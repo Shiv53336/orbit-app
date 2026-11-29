@@ -38,8 +38,47 @@ export function splitShares(amountPaise: number, memberIds: string[]): Record<st
 
 export function effectiveSplit(expense: Expense, members: Member[]): string[] {
   const valid = new Set(members.map((m) => m.id));
+  if (expense.splitMode === "exact" && expense.exactShares) {
+    const ids = Object.keys(expense.exactShares).filter((id) => valid.has(id) && expense.exactShares![id] > 0);
+    if (ids.length) return ids;
+  }
   const ids = expense.splitAmong.filter((id) => valid.has(id));
   return ids.length ? ids : members.map((m) => m.id);
+}
+
+/**
+ * Who owes what for one expense, in paise. Exact splits use the typed amounts
+ * (any rounding gap goes to the payer's side so totals always match);
+ * equal splits divide among splitAmong.
+ */
+export function expenseShares(expense: Expense, members: Member[]): Record<string, number> {
+  const valid = new Set(members.map((m) => m.id));
+  if (expense.splitMode === "exact" && expense.exactShares) {
+    const out: Record<string, number> = {};
+    let sum = 0;
+    for (const [id, paise] of Object.entries(expense.exactShares)) {
+      if (!valid.has(id) || !(paise > 0)) continue;
+      out[id] = Math.round(paise);
+      sum += out[id];
+    }
+    if (sum > 0) {
+      const gap = expense.amountPaise - sum;
+      if (gap !== 0) {
+        const absorb = expense.paidBy in out ? expense.paidBy : Object.keys(out)[0];
+        out[absorb] += gap;
+      }
+      return out;
+    }
+  }
+  return splitShares(expense.amountPaise, effectiveSplit(expense, members));
+}
+
+export type SplitLabel = { kind: "all" | "subset" | "exact"; text: string };
+
+export function splitLabel(expense: Expense, members: Member[]): SplitLabel {
+  if (expense.splitMode === "exact") return { kind: "exact", text: "Exact split" };
+  const n = effectiveSplit(expense, members).length;
+  return n === members.length ? { kind: "all", text: `Split ${n} way${n === 1 ? "" : "s"}` } : { kind: "subset", text: `${n} of ${members.length}` };
 }
 
 export interface Transfer {
@@ -54,22 +93,29 @@ export interface Ledger {
   balances: Record<string, number>;
   /** each member's consumption (their share of expenses) */
   shares: Record<string, number>;
+  /** what each member paid out for expenses (settle-ups not included) */
+  paid: Record<string, number>;
   transfers: Transfer[];
 }
 
 export function computeLedger(members: Member[], expenses: Expense[], payments: Payment[]): Ledger {
   const balances: Record<string, number> = {};
   const shares: Record<string, number> = {};
+  const paid: Record<string, number> = {};
   for (const m of members) {
     balances[m.id] = 0;
     shares[m.id] = 0;
+    paid[m.id] = 0;
   }
   let totalPaise = 0;
 
   for (const e of expenses) {
     totalPaise += e.amountPaise;
-    if (e.paidBy in balances) balances[e.paidBy] += e.amountPaise;
-    const split = splitShares(e.amountPaise, effectiveSplit(e, members));
+    if (e.paidBy in balances) {
+      balances[e.paidBy] += e.amountPaise;
+      paid[e.paidBy] += e.amountPaise;
+    }
+    const split = expenseShares(e, members);
     for (const [id, share] of Object.entries(split)) {
       balances[id] -= share;
       shares[id] += share;
@@ -81,7 +127,7 @@ export function computeLedger(members: Member[], expenses: Expense[], payments: 
     if (p.to in balances) balances[p.to] -= p.amountPaise;
   }
 
-  return { totalPaise, balances, shares, transfers: simplifyDebts(balances) };
+  return { totalPaise, balances, shares, paid, transfers: simplifyDebts(balances) };
 }
 
 /** Greedy min-cash-flow: biggest debtor pays biggest creditor until everyone is square. */

@@ -31,9 +31,8 @@ export async function saveFile(blob: Blob, fileName: string, title?: string): Pr
   if (isNative()) {
     try {
       const [{ Filesystem, Directory }, { Share }] = await Promise.all([import("@capacitor/filesystem"), import("@capacitor/share")]);
-      const safeName = fileName.replace(/[^\w.\-]+/g, "_") || "orbit-file";
       const { uri } = await Filesystem.writeFile({
-        path: `shared/${Date.now()}-${safeName}`,
+        path: `shared/${Date.now()}-${safeName(fileName)}`,
         data: await blobToBase64(blob),
         directory: Directory.Cache,
         recursive: true,
@@ -57,6 +56,75 @@ export async function saveFile(blob: Blob, fileName: string, title?: string): Pr
   } catch {
     return "failed";
   }
+}
+
+export interface NamedBlob {
+  blob: Blob;
+  name: string;
+}
+
+function safeName(name: string) {
+  return name.replace(/[^\w.\-]+/g, "_") || "orbit-file";
+}
+
+async function zipBlobs(files: NamedBlob[]): Promise<Blob> {
+  const { zip } = await import("fflate");
+  const entries: Record<string, [Uint8Array, { level: 0 }]> = {};
+  const used = new Set<string>();
+  for (const f of files) {
+    let name = safeName(f.name);
+    for (let i = 2; used.has(name); i++) name = safeName(f.name).replace(/(\.\w+)?$/, (ext) => `-${i}${ext}`);
+    used.add(name);
+    // Photos and PDFs are already compressed: store, don't deflate.
+    entries[name] = [new Uint8Array(await f.blob.arrayBuffer()), { level: 0 }];
+  }
+  const out = await new Promise<Uint8Array>((resolve, reject) => zip(entries, (err, data) => (err ? reject(err) : resolve(data))));
+  return new Blob([out as BlobPart], { type: "application/zip" });
+}
+
+/**
+ * Several files at once (a day's photos, a selection):
+ * - App: one share sheet with every file (save to Gallery/Drive, WhatsApp…)
+ * - Browser: a single file downloads as is; more come as one .zip
+ */
+export async function saveFiles(files: NamedBlob[], zipName: string, title: string): Promise<"shared" | "downloaded" | "cancelled" | "failed"> {
+  if (!files.length) return "failed";
+  if (isNative()) {
+    try {
+      const [{ Filesystem, Directory }, { Share }] = await Promise.all([import("@capacitor/filesystem"), import("@capacitor/share")]);
+      const uris: string[] = [];
+      const stamp = Date.now();
+      for (const f of files) {
+        const { uri } = await Filesystem.writeFile({ path: `shared/${stamp}/${safeName(f.name)}`, data: await blobToBase64(f.blob), directory: Directory.Cache, recursive: true });
+        uris.push(uri);
+      }
+      await Share.share({ title, files: uris, dialogTitle: title });
+      return "shared";
+    } catch (err) {
+      return isCancel(err) ? "cancelled" : "failed";
+    }
+  }
+  if (files.length === 1) return saveFile(files[0].blob, files[0].name, title);
+  try {
+    return await saveFile(await zipBlobs(files), zipName.endsWith(".zip") ? zipName : `${zipName}.zip`, title);
+  } catch {
+    return "failed";
+  }
+}
+
+/** Share files to another app (WhatsApp etc.); falls back to saving them. */
+export async function shareFiles(files: NamedBlob[], title: string, text?: string): Promise<"shared" | "downloaded" | "cancelled" | "failed"> {
+  if (isNative()) return saveFiles(files, title, title);
+  const asFiles = files.map((f) => new File([f.blob], safeName(f.name), { type: f.blob.type || "application/octet-stream" }));
+  if (typeof navigator.share === "function" && navigator.canShare?.({ files: asFiles })) {
+    try {
+      await navigator.share({ files: asFiles, title, text });
+      return "shared";
+    } catch (err) {
+      return (err as DOMException)?.name === "AbortError" ? "cancelled" : "failed";
+    }
+  }
+  return saveFiles(files, title, title);
 }
 
 /** Native share sheet for plain text (invite codes). Returns false when not in the app. */

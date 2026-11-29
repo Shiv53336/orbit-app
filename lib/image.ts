@@ -3,23 +3,44 @@ export const THUMB_DIMENSION = 480;
 const JPEG_QUALITY = 0.82;
 const THUMB_QUALITY = 0.72;
 
-/** EXIF capture time in ms, or null when the file carries none. */
-export async function readTakenAt(file: Blob): Promise<number | null> {
+export interface ExifInfo {
+  /** capture time in ms, null when the file carries none */
+  takenAt: number | null;
+  gps: { lat: number; lng: number } | null;
+}
+
+/** EXIF capture time + GPS. Missing tags come back null (WhatsApp forwards, screenshots). */
+export async function readExif(file: Blob): Promise<ExifInfo> {
+  const out: ExifInfo = { takenAt: null, gps: null };
   try {
     // Loaded on first upload only — keeps it out of the initial bundle and off the server.
     const { default: exifr } = await import("exifr");
-    const tags = await exifr.parse(file, ["DateTimeOriginal", "CreateDate", "DateTimeDigitized"]);
+    const tags = await exifr.parse(file, { pick: ["DateTimeOriginal", "CreateDate", "DateTimeDigitized", "GPSLatitude", "GPSLongitude", "GPSLatitudeRef", "GPSLongitudeRef"], gps: true });
     const value: unknown = tags?.DateTimeOriginal ?? tags?.CreateDate ?? tags?.DateTimeDigitized;
-    if (value instanceof Date && !Number.isNaN(value.getTime())) return value.getTime();
-    if (typeof value === "string") {
+    if (value instanceof Date && !Number.isNaN(value.getTime())) out.takenAt = value.getTime();
+    else if (typeof value === "string") {
       // "2026:11:29 11:20:00"
       const m = value.match(/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
-      if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime();
+      if (m) out.takenAt = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime();
     }
+    const dms = (v: unknown, ref: unknown, neg: string) => {
+      if (typeof v === "number") return v;
+      if (!Array.isArray(v) || v.length < 1) return NaN;
+      const [d, m = 0, s = 0] = v.map(Number);
+      const deg = d + m / 60 + s / 3600;
+      return String(ref).toUpperCase() === neg ? -deg : deg;
+    };
+    const lat = Number(tags?.latitude ?? dms(tags?.GPSLatitude, tags?.GPSLatitudeRef, "S"));
+    const lng = Number(tags?.longitude ?? dms(tags?.GPSLongitude, tags?.GPSLongitudeRef, "W"));
+    if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) out.gps = { lat, lng };
   } catch {
     /* no EXIF block */
   }
-  return null;
+  return out;
+}
+
+export async function readTakenAt(file: Blob): Promise<number | null> {
+  return (await readExif(file)).takenAt;
 }
 
 type Drawable = ImageBitmap | HTMLImageElement;
@@ -46,7 +67,7 @@ async function decode(file: Blob): Promise<{ source: Drawable; width: number; he
   }
 }
 
-function render(source: Drawable, w: number, h: number, quality: number): Promise<Blob> {
+function render(source: Drawable, w: number, h: number, quality: number, crop?: { sx: number; sy: number; sw: number; sh: number }): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -54,7 +75,8 @@ function render(source: Drawable, w: number, h: number, quality: number): Promis
   if (!ctx) return Promise.reject(new Error("Canvas unavailable"));
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(source, 0, 0, w, h);
+  if (crop) ctx.drawImage(source, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, w, h);
+  else ctx.drawImage(source, 0, 0, w, h);
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
@@ -100,6 +122,29 @@ export async function processImage(file: Blob, compress: boolean): Promise<Proce
       return { main: file, thumb, width, height, compressed: false };
     }
     return { main, thumb, width: mw, height: mh, compressed: true };
+  } finally {
+    release();
+  }
+}
+
+/** Trip badge cover: centre-cropped square, 256×256 JPEG (~15–30 KB). */
+export async function squareCover(file: Blob, size = 256): Promise<Blob> {
+  const { source, width, height, release } = await decode(file);
+  try {
+    const side = Math.min(width, height);
+    return await render(source, size, size, 0.8, { sx: (width - side) / 2, sy: (height - side) / 2, sw: side, sh: side });
+  } finally {
+    release();
+  }
+}
+
+/** Receipt photo: readable text at a fraction of the size (longest side 1280px). */
+export async function compressReceipt(file: Blob): Promise<{ blob: Blob; width: number; height: number }> {
+  const { source, width, height, release } = await decode(file);
+  try {
+    const [w, h] = fit(width, height, 1280);
+    const blob = await render(source, w, h, 0.72);
+    return { blob: blob.size < file.size || file.type !== "image/jpeg" ? blob : file, width: w, height: h };
   } finally {
     release();
   }

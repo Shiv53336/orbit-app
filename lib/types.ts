@@ -7,7 +7,10 @@
  *   trips/{tripId}/photos/{photoId}     -> Photo  (bytes in Storage at blobKey / thumbKey)
  *   trips/{tripId}/expenses/{id}        -> Expense
  *   trips/{tripId}/payments/{id}        -> Payment
- *   trips/{tripId}/docs/{id}            -> TripDoc (file bytes in Storage at file.blobKey)
+ *   trips/{tripId}/docs/{id}            -> TripDoc (file bytes in Storage at file.blobKey;
+ *                                          private docs: users/{uid}/tripDocs/{id} in the Firebase phase)
+ *   trips/{tripId}/bookings/{id}        -> Booking   (Prep: advance bookings)
+ *   trips/{tripId}/checklist/{id}       -> ChecklistItem
  *   inviteCodes/{code}                  -> { tripId }  (uniqueness + lookup)
  *   (Firebase phase: Trip.joinRequests becomes trips/{tripId}/joinRequests/{uid})
  */
@@ -39,22 +42,64 @@ export interface Member {
   upiId?: string | null;
 }
 
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/** Rule-chip colours on the itinerary (gate timings, dress code, tickets…) */
+export const CHIP_TONES = ["indigo", "amber", "rose", "emerald", "slate"] as const;
+export type ChipTone = (typeof CHIP_TONES)[number];
+
+export interface StopChip {
+  text: string;
+  tone: ChipTone;
+}
+
+/** Drive to the next stop, typed in by the group (beats the straight-line estimate). */
+export interface Leg {
+  km: number;
+  minutes: number;
+  /** The stop it was measured to — inserting a stop in between makes it stale, so it's ignored */
+  toStopId?: string;
+}
+
 export interface Stop {
   id: string;
   /** 24h "HH:mm" */
   time: string;
   place: string;
   note: string;
-  docId: string | null;
+  /** v1 only: the linked ticket. Since v2 the link lives on TripDoc.stopId (one stop, many docs). */
+  docId?: string | null;
+  chips?: StopChip[];
+  /** "HH:mm" the gate / temple / ferry closes — drives the "Running late?" cutoff guard */
+  closesAt?: string | null;
+  /** Ticked off on the timeline */
+  done?: boolean;
+  coords?: LatLng | null;
+  /** Drive from this stop to the next one on the same day */
+  legOverride?: Leg | null;
 }
 
 export interface Day {
+  /** The day's route, e.g. "Hyderabad → Srisailam → Mahanandi" */
   title: string;
   stops: Stop[];
+  /** Where the group sleeps that night */
+  stay?: string;
 }
 
 export const TRIP_THEMES = ["orbit", "sunset", "forest", "ocean", "blossom"] as const;
 export type TripTheme = (typeof TRIP_THEMES)[number];
+
+export const BADGE_ICONS = ["temple", "car", "mountain", "waves", "plane", "compass", "tent", "camera"] as const;
+export type BadgeIcon = (typeof BADGE_ICONS)[number];
+export const BADGE_COLORS = ["amber", "indigo", "emerald", "rose", "sky", "violet"] as const;
+export type BadgeColor = (typeof BADGE_COLORS)[number];
+
+/** The 48×48 tile on the hub: a vector icon on a colour, or a 256×256 cover photo (blob). */
+export type TripBadge = { kind: "icon"; icon: BadgeIcon; color: BadgeColor } | { kind: "photo"; blobKey: string; bytes: number };
 
 /** open: the invite code lets anyone in. approval: the owner approves each request. */
 export type JoinPolicy = "open" | "approval";
@@ -77,6 +122,8 @@ export interface Trip {
   /** days[0] is Day 1. Dates are derived from startDate. */
   days: Day[];
   theme: TripTheme;
+  /** Missing on v1 trips; derived from the theme until someone picks one */
+  badge?: TripBadge;
   ownerId: UserId;
   /** Denormalised for "my trips" queries and security rules */
   memberUserIds: UserId[];
@@ -94,9 +141,16 @@ export interface Photo {
   tripId: string;
   /** 1-based day, or null when it needs manual tagging */
   day: number | null;
+  /** The itinerary stop it was taken at (EXIF GPS / time), when known */
+  stopId?: string | null;
   uploaderMemberId: string;
   /** EXIF DateTimeOriginal in ms, null when the file had none */
   takenAt: number | null;
+  /** EXIF GPS, when the camera recorded it */
+  gps?: LatLng | null;
+  caption?: string;
+  /** Users who hearted it — favourites are per person */
+  favBy?: UserId[];
   uploadedAt: number;
   fileName: string;
   originalBytes: number;
@@ -108,8 +162,10 @@ export interface Photo {
   thumbKey: string;
 }
 
-export const EXPENSE_CATEGORIES = ["Food", "Stay", "Transport", "Activities", "Shopping", "Other"] as const;
+export const EXPENSE_CATEGORIES = ["Fuel & FASTag", "Stay", "Food", "Tickets", "Car/Parking", "Misc"] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+export type SplitMode = "equal" | "exact";
 
 export interface Expense {
   id: string;
@@ -121,7 +177,14 @@ export interface Expense {
   paidBy: string;
   /** Member ids sharing this expense equally */
   splitAmong: string[];
+  /** Missing = equal */
+  splitMode?: SplitMode;
+  /** Exact split: member id -> paise. Sums to amountPaise. */
+  exactShares?: Record<string, number> | null;
   day: number | null;
+  stopId?: string | null;
+  /** Compressed receipt photo */
+  receipt?: DocFile | null;
   createdAt: number;
   createdBy: UserId;
 }
@@ -137,8 +200,15 @@ export interface Payment {
   createdBy: UserId;
 }
 
+/** v1 document types (kept for migrating old data) */
 export const DOC_TYPES = ["Ticket", "Hotel", "Permit / ID", "Insurance", "Other"] as const;
 export type DocType = (typeof DOC_TYPES)[number];
+
+export const VAULT_CATEGORIES = ["Tickets & Darshan", "Hotels & Stays", "Car & Road", "Personal IDs"] as const;
+export type VaultCategory = (typeof VAULT_CATEGORIES)[number];
+
+/** shared: the whole orbit sees it. private: only the person who added it. */
+export type DocVisibility = "shared" | "private";
 
 export interface DocFile {
   blobKey: string;
@@ -151,11 +221,46 @@ export interface TripDoc {
   id: string;
   tripId: string;
   title: string;
-  type: DocType;
+  category: VaultCategory;
+  /** v1 only */
+  type?: DocType;
+  /** Linked itinerary stop (two-way: the stop shows its tickets) */
+  stopId: string | null;
+  /** Day of the linked stop (kept in step with stopId; set alone for v1 docs) */
   day: number | null;
+  /** Booking ref / PNR */
   code: string;
   details: string;
   file: DocFile | null;
+  visibility: DocVisibility;
+  createdAt: number;
+  createdBy: UserId;
+}
+
+export const BOOKING_TAGS = ["Urgent", "Book Early", "Optional"] as const;
+export type BookingTag = (typeof BOOKING_TAGS)[number];
+
+/** Prep → Advance Bookings. A booking without a doc shows in the Vault's "Needs Ticket Linked". */
+export interface Booking {
+  id: string;
+  tripId: string;
+  title: string;
+  tag: BookingTag;
+  category: VaultCategory;
+  stopId: string | null;
+  booked: boolean;
+  docId: string | null;
+  createdAt: number;
+  createdBy: UserId;
+}
+
+/** Prep → Checklists (Documents, Dress Code, Car & Road Prep…) */
+export interface ChecklistItem {
+  id: string;
+  tripId: string;
+  group: string;
+  text: string;
+  done: boolean;
   createdAt: number;
   createdBy: UserId;
 }
@@ -165,8 +270,10 @@ export interface CollectionMap {
   expenses: Expense;
   payments: Payment;
   docs: TripDoc;
+  bookings: Booking;
+  checklist: ChecklistItem;
 }
 export type CollectionName = keyof CollectionMap;
-export const COLLECTIONS: CollectionName[] = ["photos", "expenses", "payments", "docs"];
+export const COLLECTIONS: CollectionName[] = ["photos", "expenses", "payments", "docs", "bookings", "checklist"];
 
-export type TabKey = "dashboard" | "photos" | "expenses" | "vault";
+export type TabKey = "itinerary" | "photos" | "expenses" | "vault";

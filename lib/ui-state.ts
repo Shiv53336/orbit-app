@@ -1,26 +1,44 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import type { ExpenseCategory } from "./types";
+import type { ExpenseCategory, VaultCategory } from "./types";
 
 /**
- * Per-trip view state (selected day, filters) shared across tabs so
- * "Day Photos" / "Day Expenses" on the dashboard can hand a filter over.
- * In-memory only: it resets on reload, which is what you want for filters.
+ * Per-trip view state (selected day, filters, sub-tabs) shared across tabs so
+ * one screen can hand a filter to another ("Schedule →" on a route card, a
+ * stop's ticket chip opening the Vault). In-memory only: it resets on reload,
+ * which is what you want for filters.
  */
-export type PhotoMode = "all" | "day" | "uploader";
+export type ItinView = "route" | "schedule" | "prep";
+export type PhotoView = "day-stop" | "person" | "favorites";
+export type ExpenseView = "expenses" | "balances" | "breakdown";
+export type VaultScope = "all" | "shared" | "private";
 
 export interface TripUI {
-  /** null = follow the clock (today's day while the trip is live) */
+  itinView: ItinView;
+  /** Schedule day; null = follow the clock (today while the trip is live) */
   day: number | null;
-  photoMode: PhotoMode;
-  /** "all" | day number as string | member id */
-  photoVal: string;
+  /** Route map focus; null = whole trip */
+  mapDay: number | null;
+  photoView: PhotoView;
+  photoDay: number | "all";
+  expView: ExpenseView;
   expCategory: "All" | ExpenseCategory;
-  expDay: number | null;
+  vaultScope: VaultScope;
+  vaultCategory: "All" | VaultCategory;
 }
 
-const DEFAULT_UI: TripUI = { day: null, photoMode: "all", photoVal: "all", expCategory: "All", expDay: null };
+const DEFAULT_UI: TripUI = {
+  itinView: "route",
+  day: null,
+  mapDay: null,
+  photoView: "day-stop",
+  photoDay: "all",
+  expView: "expenses",
+  expCategory: "All",
+  vaultScope: "all",
+  vaultCategory: "All",
+};
 
 const state = new Map<string, TripUI>();
 const listeners = new Set<() => void>();

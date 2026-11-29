@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { AppUser, Expense, Member, Payment, Photo, Trip, TripDoc } from "@/lib/types";
+import type { AppUser, Booking, ChecklistItem, Expense, Member, Payment, Photo, Trip, TripDoc } from "@/lib/types";
 
 export interface TripData {
   trip: Trip;
@@ -12,7 +12,12 @@ export interface TripData {
   photos: Photo[];
   expenses: Expense[];
   payments: Payment[];
+  /** Shared docs + this user's private ones (others' private docs never reach the UI) */
   docs: TripDoc[];
+  bookings: Booking[];
+  checklist: ChecklistItem[];
+  pendingRequests: number;
+  openSettings: () => void;
 }
 
 const Ctx = createContext<TripData | null>(null);

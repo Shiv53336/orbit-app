@@ -1,19 +1,20 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { normalizeCode } from "./ids";
 import type { TabKey } from "./types";
 
 /**
  * Hash routes keep the app a single static page: trivially cacheable offline
  * by the service worker and deployable anywhere.
  *   #orbits                  -> My Orbits hub
- *   #trip-<id>               -> trip dashboard
+ *   #trip-<id>               -> trip itinerary (Route / Schedule / Prep)
  *   #trip-<id>-<tab>         -> photos | expenses | vault
  *   #join-<CODE>             -> invite link (e.g. #join-ORB-HIM42), shared on WhatsApp
  */
 export type Route = { name: "hub" } | { name: "trip"; tripId: string; tab: TabKey } | { name: "join"; code: string };
 
-const TABS: TabKey[] = ["dashboard", "photos", "expenses", "vault"];
+const TABS: TabKey[] = ["itinerary", "photos", "expenses", "vault"];
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");
@@ -21,7 +22,8 @@ export function parseHash(hash: string): Route {
   if (j) return { name: "join", code: j[1].toUpperCase() };
   const m = h.match(/^trip-([a-z0-9]+)(?:-([a-z]+))?$/);
   if (m) {
-    const tab = (TABS as string[]).includes(m[2] ?? "") ? (m[2] as TabKey) : "dashboard";
+    // "-dashboard" links from v1 open the itinerary
+    const tab = (TABS as string[]).includes(m[2] ?? "") ? (m[2] as TabKey) : "itinerary";
     return { name: "trip", tripId: m[1], tab };
   }
   return { name: "hub" };
@@ -30,7 +32,7 @@ export function parseHash(hash: string): Route {
 export function routeHash(r: Route): string {
   if (r.name === "hub") return "#orbits";
   if (r.name === "join") return `#join-${r.code}`;
-  return r.tab === "dashboard" ? `#trip-${r.tripId}` : `#trip-${r.tripId}-${r.tab}`;
+  return r.tab === "itinerary" ? `#trip-${r.tripId}` : `#trip-${r.tripId}-${r.tab}`;
 }
 
 export function navigate(r: Route, opts: { replace?: boolean } = {}) {
@@ -68,4 +70,15 @@ export function useRoute(): Route {
     () => "",
   );
   return parseHash(hash);
+}
+
+/**
+ * Invite code from whatever was pasted: a bare code ("orb-goa7k", "goa7k") or a
+ * WhatsApp message containing an invite link ("…/#join-ORB-GOA7K").
+ */
+export function codeFromInput(input: string): string {
+  const link = input.match(/join[-/](ORB-?[A-Z0-9]{2,12})/i);
+  if (link) return normalizeCode(link[1]);
+  const bare = input.match(/\bORB-?[A-Z0-9]{2,12}\b/i);
+  return normalizeCode(bare ? bare[0] : input);
 }

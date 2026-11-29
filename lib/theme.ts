@@ -1,4 +1,4 @@
-import type { ExpenseCategory, MemberColor, TripTheme } from "./types";
+import type { BadgeColor, ChipTone, ExpenseCategory, MemberColor, TripTheme, VaultCategory } from "./types";
 
 // Full class strings live here so Tailwind can see them at build time.
 
@@ -46,11 +46,52 @@ export const TRIP_THEME: Record<TripTheme, { label: string; gradient: string; ba
   },
 };
 
-export const CATEGORY_STYLE: Record<ExpenseCategory, { emoji: string; bar: string }> = {
-  Food: { emoji: "🍽️", bar: "bg-amber-500" },
-  Stay: { emoji: "🏨", bar: "bg-violetacc-500" },
-  Transport: { emoji: "🚙", bar: "bg-sky-500" },
-  Activities: { emoji: "🎟️", bar: "bg-emerald-500" },
-  Shopping: { emoji: "🛍️", bar: "bg-rose-500" },
-  Other: { emoji: "🧾", bar: "bg-slate-400" },
+export const CATEGORY_STYLE: Record<ExpenseCategory, { emoji: string; bar: string; soft: string }> = {
+  "Fuel & FASTag": { emoji: "⛽", bar: "bg-amber-500", soft: "bg-amber-50 text-amber-700" },
+  Stay: { emoji: "🏨", bar: "bg-indigo-600", soft: "bg-indigo-50 text-indigo-700" },
+  Food: { emoji: "🍽️", bar: "bg-emerald-500", soft: "bg-emerald-50 text-emerald-700" },
+  Tickets: { emoji: "🎟️", bar: "bg-violet-600", soft: "bg-violet-50 text-violet-700" },
+  "Car/Parking": { emoji: "🅿️", bar: "bg-sky-500", soft: "bg-sky-50 text-sky-700" },
+  Misc: { emoji: "🛍️", bar: "bg-rose-500", soft: "bg-rose-50 text-rose-700" },
+};
+
+/** Day colours on the route map and day badges (from the Screen 3 design). */
+export const DAY_COLORS = ["#EA580C", "#0D9488", "#7C3AED", "#DB2777", "#2563EB", "#16A34A", "#B45309", "#0284C7", "#9333EA", "#E11D48", "#059669", "#4F46E5"];
+
+export function dayColor(day: number): string {
+  return DAY_COLORS[(day - 1) % DAY_COLORS.length];
+}
+
+export const CHIP_CLASS: Record<ChipTone, string> = {
+  indigo: "bg-indigo-50 text-indigo-700",
+  amber: "bg-amber-50 text-amber-800",
+  rose: "bg-rose-50 text-rose-700",
+  emerald: "bg-emerald-50 text-emerald-700",
+  slate: "bg-slate-100 text-slate-600",
+};
+
+/** Picks a chip colour from what the tag says (⏰ timings amber, 🏨 stays green…). */
+export function chipToneFor(text: string): ChipTone {
+  const t = text.toLowerCase();
+  if (/⏰|close|exit|gate|cutoff|slot|before|< ?\d|reach|early/.test(t)) return "amber";
+  if (/🏨|stay|check-?in|hotel|camp|🏁|home|food|🍽/.test(t)) return "emerald";
+  if (/👔|dress|📵|phone|no |strict/.test(t)) return "rose";
+  if (/🎟|₹|ticket|pass|darshan|entry|🚗|start/.test(t)) return "indigo";
+  return "slate";
+}
+
+export const BADGE_COLOR_CLASS: Record<BadgeColor, { tile: string; dot: string }> = {
+  amber: { tile: "bg-amber-100 text-amber-700", dot: "bg-amber-500" },
+  indigo: { tile: "bg-indigo-100 text-indigo-700", dot: "bg-indigo-600" },
+  emerald: { tile: "bg-emerald-100 text-emerald-700", dot: "bg-emerald-500" },
+  rose: { tile: "bg-rose-100 text-rose-700", dot: "bg-rose-500" },
+  sky: { tile: "bg-sky-100 text-sky-700", dot: "bg-sky-500" },
+  violet: { tile: "bg-violet-100 text-violet-700", dot: "bg-violet-600" },
+};
+
+export const VAULT_STYLE: Record<VaultCategory, { emoji: string; band: string }> = {
+  "Tickets & Darshan": { emoji: "🎟️", band: "bg-indigo-600" },
+  "Hotels & Stays": { emoji: "🏨", band: "bg-teal-600" },
+  "Car & Road": { emoji: "🚗", band: "bg-sky-600" },
+  "Personal IDs": { emoji: "🪪", band: "bg-violet-600" },
 };
