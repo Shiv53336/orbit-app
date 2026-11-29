@@ -60,3 +60,55 @@ jobs:
           name: orbit-preview-${{ github.sha }}
           path: .preview/index.html
           retention-days: 14
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      ORBIT_VERSION_NAME: 0.0.0-ci.${{ github.run_number }}
+      ORBIT_VERSION_CODE: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: gradle/actions/wrapper-validation@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Install
+        run: npm ci
+
+      - name: Build web app for Android + cap sync
+        run: npm run build:android
+
+      - name: Gradle assembleRelease
+        working-directory: android
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle.log
+
+      - name: Report Gradle failure
+        if: failure()
+        working-directory: android
+        run: |
+          if [ -f gradle.log ]; then
+            msg=$(grep -E "FAILURE|What went wrong|error:|Error:|> " gradle.log | head -40 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Gradle build failed::${msg}"
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: orbit-android-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/*.apk
+          retention-days: 14

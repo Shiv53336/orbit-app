@@ -35,12 +35,31 @@ npm run build:static # static export to ./out (any static host / Capacitor)
 
 Node 20+ recommended.
 
+## Android app (APK)
+
+The same app ships as a native Android app via [Capacitor 8](https://capacitorjs.com) (`android/`, app id `com.shiv53336.orbit`, Android 7.0+).
+
+**Install on your phone:** open the repo's **Releases** on GitHub → newest release → download `orbit-vX.Y.Z.apk` → open it and allow "install unknown apps" for your browser. Newer APKs install over older ones and keep your data (all builds share one signing key, see `android/keystore/README.md`).
+
+Native differences from the web build: Save photo and vault files open Android's share sheet (Save to Files/Drive, open in a PDF viewer, WhatsApp); invite Share uses the native sheet; the back button closes sheets first, then steps back through screens.
+
+Build locally (needs Android Studio / SDK and JDK 21):
+
+```bash
+npm run build:android            # static export + cap sync
+cd android && ./gradlew assembleRelease
+# → android/app/build/outputs/apk/release/app-release.apk
+# or: npx cap open android
+```
+
+Regenerate the launcher icons and splash after a brand change: `node scripts/make-android-assets.mjs`.
+
 ## CI/CD (GitHub Actions)
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| `ci.yml` | every PR, every push to `main`, manual | `npm ci` → typecheck → unit tests → Next.js build → static export → single-file preview. Uploads `out/` and the preview page as run artifacts (kept 14 days). |
-| `release.yml` | pushing a `v*` tag, or manual with a tag | Same checks, then publishes a GitHub Release with `orbit-<tag>-static.zip` (deploy anywhere) and `orbit-<tag>-preview.html` (open on a phone, works offline). |
+| `ci.yml` | every PR, every push to `main`, manual | **Web:** `npm ci` → typecheck → unit tests → Next.js build → static export → single-file preview. **Android:** Gradle wrapper check → `build:android` → signed `assembleRelease`. Uploads the static build, preview page and APK as run artifacts (14 days). |
+| `release.yml` | pushing a `v*` tag, or manual with a tag | Same checks, then publishes a GitHub Release with **`orbit-<tag>.apk`** (install on Android), `orbit-<tag>-static.zip` (deploy anywhere) and `orbit-<tag>-preview.html`. Tags with a suffix (`v0.2.0-beta.1`) are marked pre-release. |
 | `dependabot.yml` | weekly (npm), monthly (actions) | Grouped minor/patch dependency PRs, which CI then verifies. |
 
 Cut a release:

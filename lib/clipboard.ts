@@ -1,3 +1,5 @@
+import { nativeShareText } from "./native";
+
 export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -23,6 +25,7 @@ export async function copyText(text: string): Promise<boolean> {
 
 /** Native share sheet when available (WhatsApp etc.), otherwise copy. */
 export async function shareOrCopy(data: { title: string; text: string }): Promise<"shared" | "copied" | "failed"> {
+  if (await nativeShareText(data.title, data.text)) return "shared";
   if (typeof navigator.share === "function") {
     try {
       await navigator.share(data);

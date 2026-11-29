@@ -42,6 +42,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
       - name: Install
         run: npm ci
 
@@ -54,19 +60,41 @@ jobs:
         run: |
           npm run build:static
           npm run preview:bundle
+          cp -r out web-out
 
-      - name: Package
+      - name: Package web builds
         run: |
-          (cd out && zip -qr "../orbit-${TAG}-static.zip" .)
+          (cd web-out && zip -qr "../orbit-${TAG}-static.zip" .)
           cp .preview/index.html "orbit-${TAG}-preview.html"
+
+      - name: Build Android APK
+        env:
+          ORBIT_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          export ORBIT_VERSION_NAME="${TAG#v}"
+          npm run build:android
+          (cd android && ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle.log)
+          cp android/app/build/outputs/apk/release/app-release.apk "orbit-${TAG}.apk"
+
+      - name: Report Gradle failure
+        if: failure()
+        run: |
+          if [ -f android/gradle.log ]; then
+            msg=$(grep -E "FAILURE|What went wrong|error:|Error:|> " android/gradle.log | head -40 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+            echo "::error title=Gradle build failed::${msg}"
+          fi
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          PRE=""
+          [[ "$TAG" == *-* ]] && PRE="--prerelease"
           gh release create "$TAG" \
+            "orbit-${TAG}.apk" \
             "orbit-${TAG}-static.zip" \
             "orbit-${TAG}-preview.html" \
             --title "Orbit ${TAG}" \
             --target "$GITHUB_SHA" \
-            --generate-notes
+            --generate-notes $PRE

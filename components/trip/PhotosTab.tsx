@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { dayDate, fmtDateTime, fmtMonthDay } from "@/lib/dates";
 import { useBlobUrl, useStorageEstimate } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
+import { saveFile } from "@/lib/native";
 import { deletePhoto, uploadPhotos, type UploadSummary } from "@/lib/photos";
 import { repo } from "@/lib/repo";
 import { simulateBulkUpload } from "@/lib/seed";
@@ -303,6 +304,18 @@ function Lightbox({ photoId, list, onNavigate, onClose }: { photoId: string; lis
   const saved = photo.originalBytes > 0 ? Math.round((1 - photo.storedBytes / photo.originalBytes) * 100) : 0;
   const src = full ?? thumb;
 
+  async function savePhoto() {
+    if (!photo) return;
+    const blob = await repo().getBlob(photo.blobKey);
+    if (!blob) {
+      toast("Photo file not found on this device");
+      return;
+    }
+    const name = photo.compressed ? photo.fileName.replace(/\.\w+$/, "") + ".jpg" : photo.fileName;
+    const r = await saveFile(blob, name, "Save photo");
+    if (r === "failed") toast("Couldn't save this photo");
+  }
+
   async function remove() {
     if (!photo) return;
     const ok = await confirmAction({ title: "Delete this photo?", message: "It will be removed from this orbit for everyone.", confirmLabel: "Delete", danger: true });
@@ -376,13 +389,9 @@ function Lightbox({ photoId, list, onNavigate, onClose }: { photoId: string; lis
                 </option>
               ))}
             </select>
-            {full ? (
-              <a href={full} download={photo.compressed ? photo.fileName.replace(/\.\w+$/, "") + ".jpg" : photo.fileName} className="px-3.5 py-2 rounded-xl bg-orbit-600 hover:bg-orbit-500 text-white font-bold text-xs flex items-center gap-1.5">
-                <Icon name="download" className="w-3.5 h-3.5" /> Save
-              </a>
-            ) : (
-              <span />
-            )}
+            <button type="button" onClick={savePhoto} className="px-3.5 py-2 rounded-xl bg-orbit-600 hover:bg-orbit-500 text-white font-bold text-xs flex items-center gap-1.5">
+              <Icon name="download" className="w-3.5 h-3.5" /> Save
+            </button>
             <button type="button" onClick={remove} aria-label="Delete photo" className="px-3 py-2 rounded-xl bg-white/10 hover:bg-rose-600 text-white transition">
               <Icon name="trash" className="w-3.5 h-3.5" />
             </button>

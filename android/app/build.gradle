@@ -1,0 +1,74 @@
+apply plugin: 'com.android.application'
+
+// Version comes from CI (release tag / run number); local builds get a dev version.
+def orbitVersionName = System.getenv("ORBIT_VERSION_NAME") ?: "0.1.0-dev"
+def orbitVersionCode = (System.getenv("ORBIT_VERSION_CODE") ?: "1").toInteger()
+
+android {
+    namespace = "com.shiv53336.orbit"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.shiv53336.orbit"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode orbitVersionCode
+        versionName orbitVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Every APK must be signed with the SAME key, or Android refuses to update the
+    // installed app (and uninstalling wipes v0's on-device data).
+    // Default: the committed dev key (sideloading only). For Play Store, set the
+    // ORBIT_KEYSTORE_* env vars from GitHub secrets to a private upload key.
+    signingConfigs {
+        orbit {
+            storeFile file(System.getenv("ORBIT_KEYSTORE_FILE") ?: "../keystore/orbit-dev.jks")
+            storePassword System.getenv("ORBIT_KEYSTORE_PASSWORD") ?: "orbit-dev-only"
+            keyAlias System.getenv("ORBIT_KEY_ALIAS") ?: "orbit"
+            keyPassword System.getenv("ORBIT_KEY_PASSWORD") ?: "orbit-dev-only"
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.orbit
+        }
+        release {
+            signingConfig signingConfigs.orbit
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

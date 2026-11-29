@@ -3,6 +3,8 @@
 import { copyText } from "@/lib/clipboard";
 import { useBlobUrl } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
+import { isNative, saveFile } from "@/lib/native";
+import { repo } from "@/lib/repo";
 import { TRIP_THEME } from "@/lib/theme";
 import type { TripDoc } from "@/lib/types";
 import { Icon } from "../ui/Icon";
@@ -29,6 +31,17 @@ export async function copyRef(code: string) {
 export function DocPreview({ doc, onClose, onEdit }: { doc: TripDoc | null; onClose: () => void; onEdit?: (doc: TripDoc) => void }) {
   const { trip } = useTripData();
   const fileUrl = useBlobUrl(doc?.file?.blobKey);
+  const native = isNative();
+
+  async function openNative(d: TripDoc) {
+    if (!d.file) return;
+    const blob = await repo().getBlob(d.file.blobKey);
+    if (!blob) {
+      toast("File not found on this device");
+      return;
+    }
+    if ((await saveFile(blob, d.file.name, d.title)) === "failed") toast("Couldn't open this file");
+  }
 
   return (
     <CenterModal open={!!doc} onClose={onClose}>
@@ -62,7 +75,7 @@ export function DocPreview({ doc, onClose, onEdit }: { doc: TripDoc | null; onCl
               </div>
             </div>
 
-            {doc.file && fileUrl && (
+            {doc.file && fileUrl && !native && (
               <div className="grid grid-cols-2 gap-2">
                 <a href={fileUrl} target="_blank" rel="noopener noreferrer" className="py-2.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white font-bold text-xs flex items-center justify-center gap-1.5">
                   <Icon name="external" className="w-3.5 h-3.5" /> Open file
@@ -71,6 +84,11 @@ export function DocPreview({ doc, onClose, onEdit }: { doc: TripDoc | null; onCl
                   <Icon name="download" className="w-3.5 h-3.5" /> Download
                 </a>
               </div>
+            )}
+            {doc.file && native && (
+              <button type="button" onClick={() => openNative(doc)} className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white font-bold text-xs flex items-center justify-center gap-1.5">
+                <Icon name="share" className="w-3.5 h-3.5" /> Open / Save / Share file
+              </button>
             )}
 
             <div className={cn("grid gap-2", onEdit ? "grid-cols-2" : "grid-cols-1")}>
