@@ -1,10 +1,15 @@
 name: Release
 
-# CD for now: every version tag produces a GitHub Release with deployable builds.
+# CD: every release gets the Android APK + web builds attached.
+# Start one either way:
+#   - GitHub → Releases → "Draft a new release" → new tag (e.g. v0.1.0) → Publish
+#   - or push a tag: git tag v0.1.0 && git push origin v0.1.0
 # Hosting (Vercel) plugs in later; Vercel's Git integration deploys on push by itself.
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
@@ -26,7 +31,7 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: 1
       TZ: Asia/Kolkata
-      TAG: ${{ inputs.tag || github.ref_name }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
     steps:
       - name: Validate tag
         run: |
@@ -89,12 +94,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PRE=""
-          [[ "$TAG" == *-* ]] && PRE="--prerelease"
-          gh release create "$TAG" \
-            "orbit-${TAG}.apk" \
-            "orbit-${TAG}-static.zip" \
-            "orbit-${TAG}-preview.html" \
-            --title "Orbit ${TAG}" \
-            --target "$GITHUB_SHA" \
-            --generate-notes $PRE
+          FILES=("orbit-${TAG}.apk" "orbit-${TAG}-static.zip" "orbit-${TAG}-preview.html")
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Release was published on GitHub (or by an earlier run): attach / refresh the builds
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            PRE=""
+            if [[ "$TAG" == *-* ]]; then PRE="--prerelease"; fi
+            gh release create "$TAG" "${FILES[@]}" \
+              --title "Orbit ${TAG}" \
+              --target "$GITHUB_SHA" \
+              --generate-notes $PRE
+          fi

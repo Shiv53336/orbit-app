@@ -62,11 +62,10 @@ Regenerate the launcher icons and splash after a brand change: `node scripts/mak
 | `release.yml` | pushing a `v*` tag, or manual with a tag | Same checks, then publishes a GitHub Release with **`orbit-<tag>.apk`** (install on Android), `orbit-<tag>-static.zip` (deploy anywhere) and `orbit-<tag>-preview.html`. Tags with a suffix (`v0.2.0-beta.1`) are marked pre-release. |
 | `dependabot.yml` | weekly (npm), monthly (actions) | Grouped minor/patch dependency PRs, which CI then verifies. |
 
-Cut a release:
+Cut a release (either way):
 
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
+- On GitHub: **Releases → Draft a new release** → type a new tag such as `v0.1.0` → pick the branch → **Publish release**. About 5 minutes later the APK and web builds appear on that release.
+- From a terminal: `git tag v0.1.0 && git push origin v0.1.0`
 
 Hosting is not wired in yet: when Vercel is connected through its GitHub integration, it deploys `main` and gives every PR a preview URL with no workflow changes.
 
