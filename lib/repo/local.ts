@@ -1,4 +1,5 @@
 import { makeInviteCode, newId } from "../ids";
+import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
 import { readJSON, writeJSON } from "../storage";
 import {
   MEMBER_COLORS,
@@ -19,12 +20,20 @@ const DB_KEY = "orbit.v1.db";
 type TripItems = { [K in CollectionName]?: Record<string, CollectionMap[K]> };
 
 interface LocalDB {
-  version: 1;
+  version: number;
   trips: Record<string, Trip>;
   items: Record<string, TripItems>;
 }
 
-const emptyDB = (): LocalDB => ({ version: 1, trips: {}, items: {} });
+const emptyDB = (): LocalDB => ({ version: DB_VERSION, trips: {}, items: {} });
+
+/** Reads the stored DB and upgrades v1 data (written back on the next change). */
+function loadDB(): LocalDB {
+  const raw = readJSON<LocalDB>(DB_KEY, emptyDB());
+  const db = migrateDB(raw) as LocalDB;
+  if (db !== raw) writeJSON(DB_KEY, db);
+  return db;
+}
 
 function sameArray<T>(a: T[] | undefined, b: T[]): boolean {
   if (!a || a.length !== b.length) return false;
@@ -67,12 +76,12 @@ export class LocalRepository implements Repository {
   private blobs = new BlobStore();
 
   constructor() {
-    this.db = readJSON<LocalDB>(DB_KEY, emptyDB());
+    this.db = loadDB();
     if (typeof window !== "undefined") {
       // Another tab (e.g. a second "traveler" signed in) changed the data.
       window.addEventListener("storage", (e) => {
         if (e.key === DB_KEY) {
-          this.db = readJSON<LocalDB>(DB_KEY, emptyDB());
+          this.db = loadDB();
           this.emit();
         }
       });
@@ -161,6 +170,7 @@ export class LocalRepository implements Repository {
       startDate: input.startDate,
       days: input.days ?? defaultDays(input.dayCount),
       theme: input.theme,
+      badge: input.badge ?? defaultBadge(input.theme),
       ownerId: owner.id,
       memberUserIds: [owner.id],
       members,
@@ -182,6 +192,9 @@ export class LocalRepository implements Repository {
     const keys: string[] = [];
     for (const p of Object.values(items.photos ?? {})) keys.push(p.blobKey, p.thumbKey);
     for (const d of Object.values(items.docs ?? {})) if (d.file) keys.push(d.file.blobKey);
+    for (const e of Object.values(items.expenses ?? {})) if (e.receipt) keys.push(e.receipt.blobKey);
+    const badge = this.db.trips[tripId]?.badge;
+    if (badge?.kind === "photo") keys.push(badge.blobKey);
     this.commit((db) => {
       const trips = { ...db.trips };
       const rest = { ...db.items };

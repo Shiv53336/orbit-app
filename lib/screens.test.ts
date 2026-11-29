@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import { delayOutcome, latestSafeExit, liveDelay } from "./cutoff";
+import { dayRoute, fmtDrive, legBetween, parseLatLng } from "./geo";
+import { migrateDB, migrateDoc, migrateExpense } from "./migrate";
+import { computeLedger, expenseShares, splitLabel } from "./money";
+import { stopForPhoto } from "./photos";
+import type { Expense, Member, Stop, Trip, TripDoc } from "./types";
+
+const stop = (id: string, time: string, extra: Partial<Stop> = {}): Stop => ({ id, time, place: id, note: "", ...extra });
+
+describe("cutoff guard", () => {
+  // Day 1 of the South India circuit: leave 04:00, Srisailam darshan exit by 14:00
+  const day1 = [
+    stop("depart", "04:00", { done: true }),
+    stop("mannanur", "06:45"),
+    stop("srisailam", "09:30", { closesAt: "14:00" }),
+    stop("mahanandi", "17:30", { closesAt: "19:30" }),
+  ];
+
+  it("latest safe exit = first remaining stop + tightest buffer", () => {
+    // remaining starts at 06:45; buffers: srisailam 270m, mahanandi 120m -> 06:45 + 2h = 08:45
+    expect(latestSafeExit(day1)).toMatchObject({ minutes: 8 * 60 + 45, bottleneck: { id: "mahanandi" } });
+    expect(latestSafeExit([stop("a", "08:00")])).toBeNull();
+  });
+
+  it("grades delays green → amber → red", () => {
+    expect(delayOutcome(day1, 30, 2).level).toBe("green");
+    expect(delayOutcome(day1, 100, 2)).toMatchObject({ level: "amber", title: "Tight at mahanandi" });
+    const red = delayOutcome(day1, 150, 2);
+    expect(red.level).toBe("red");
+    expect(red.detail).toContain("Move it to Day 2");
+    expect(red.last).toMatchObject({ stop: { id: "mahanandi" }, eta: 17 * 60 + 30 + 150 });
+  });
+
+  it("knows how late the group is right now", () => {
+    expect(liveDelay(day1, 7 * 60 + 30)).toBe(45); // 07:30, Mannanur planned 06:45
+    expect(liveDelay(day1, 6 * 60)).toBe(0);
+  });
+});
+
+describe("route legs", () => {
+  const hyd = stop("hyd", "04:00", { coords: { lat: 17.385, lng: 78.4867 } });
+  const srisailam = stop("srisailam", "09:30", { coords: { lat: 16.0733, lng: 78.8687 } });
+
+  it("typed drives win over estimates", () => {
+    expect(legBetween({ ...hyd, legOverride: { km: 210, minutes: 290 } }, srisailam)).toEqual({ km: 210, minutes: 290, estimated: false });
+  });
+
+  it("a typed drive goes stale when a stop is inserted before its target", () => {
+    const typed = { ...hyd, legOverride: { km: 210, minutes: 290, toStopId: "srisailam" } };
+    expect(legBetween(typed, srisailam)?.estimated).toBe(false);
+    expect(legBetween(typed, { ...srisailam, id: "coffee" })?.estimated).toBe(true);
+  });
+
+  it("estimates from coordinates when nothing is typed", () => {
+    const leg = legBetween(hyd, srisailam)!;
+    expect(leg.estimated).toBe(true);
+    expect(leg.km).toBeGreaterThan(180);
+    expect(leg.km).toBeLessThan(220);
+    expect(legBetween(stop("a", "08:00"), srisailam)).toBeNull();
+  });
+
+  it("sums a day and formats it", () => {
+    const r = dayRoute([{ ...hyd, legOverride: { km: 210, minutes: 290 } }, { ...srisailam, legOverride: { km: 115, minutes: 230 } }, stop("x", "18:00")]);
+    expect(r).toMatchObject({ km: 325, minutes: 520, estimated: false, known: true });
+    expect(fmtDrive(520)).toBe("8h 40m");
+    expect(fmtDrive(55)).toBe("55m");
+  });
+
+  it("parses pasted coordinates", () => {
+    expect(parseLatLng("17.385, 78.4867")).toEqual({ lat: 17.385, lng: 78.4867 });
+    expect(parseLatLng("Srisailam")).toBeNull();
+  });
+});
+
+describe("photo → stop", () => {
+  const trip = {
+    days: [
+      { title: "Day 1", stops: [stop("srisailam", "09:30", { coords: { lat: 16.0733, lng: 78.8687 } }), stop("mahanandi", "17:30", { coords: { lat: 15.4712, lng: 78.6345 } })] },
+    ],
+  } as Pick<Trip, "days">;
+  const at = (hh: number, mm: number) => new Date(2027, 0, 23, hh, mm).getTime();
+
+  it("GPS picks the nearest stop", () => {
+    expect(stopForPhoto(trip, 1, at(10, 0), { lat: 15.48, lng: 78.63 })).toBe("mahanandi");
+  });
+  it("otherwise the stop that had started", () => {
+    expect(stopForPhoto(trip, 1, at(12, 15), null)).toBe("srisailam");
+    expect(stopForPhoto(trip, 1, at(18, 0), null)).toBe("mahanandi");
+    expect(stopForPhoto(trip, 1, at(7, 0), null)).toBe("srisailam");
+  });
+});
+
+describe("exact splits", () => {
+  const members: Member[] = ["shiv", "aarav", "priya"].map((id) => ({ id, name: id, color: "indigo", userId: id, role: "member" }));
+  const base: Expense = { id: "e", tripId: "t", title: "Puja", amountPaise: 150000, category: "Tickets", paidBy: "shiv", splitAmong: [], day: 2, createdAt: 0, createdBy: "shiv" };
+
+  it("uses the typed amounts", () => {
+    const e: Expense = { ...base, splitMode: "exact", exactShares: { shiv: 50000, priya: 100000 } };
+    expect(expenseShares(e, members)).toEqual({ shiv: 50000, priya: 100000 });
+    expect(splitLabel(e, members).kind).toBe("exact");
+    const l = computeLedger(members, [e], []);
+    expect(l.balances).toEqual({ shiv: 100000, aarav: 0, priya: -100000 });
+    expect(l.transfers).toEqual([{ from: "priya", to: "shiv", amountPaise: 100000 }]);
+  });
+
+  it("subset equal splits are labelled", () => {
+    expect(splitLabel({ ...base, splitAmong: ["shiv", "aarav"] }, members)).toEqual({ kind: "subset", text: "2 of 3" });
+    expect(splitLabel({ ...base, splitAmong: ["shiv", "aarav", "priya"] }, members).text).toBe("Split 3 ways");
+  });
+});
+
+describe("v1 → v2 migration", () => {
+  const trip = {
+    id: "t1",
+    name: "Himachal",
+    code: "ORB-HIM42",
+    startDate: "2026-12-01",
+    theme: "sunset",
+    ownerId: "u",
+    memberUserIds: ["u"],
+    members: [],
+    createdAt: 0,
+    updatedAt: 0,
+    days: [{ title: "Day 1", stops: [{ id: "s1", time: "09:00", place: "Atal Tunnel", note: "", docId: "d1" }] }],
+  } as unknown as Trip;
+  const v1doc = { id: "d1", tripId: "t1", title: "ILP", type: "Permit / ID", day: 3, code: "ILP-1", details: "", file: null, createdAt: 0, createdBy: "u" } as unknown as TripDoc;
+
+  it("moves the stop link onto the doc and picks a category", () => {
+    expect(migrateDoc(v1doc, trip)).toMatchObject({ category: "Personal IDs", visibility: "shared", stopId: "s1", day: 1 });
+  });
+
+  it("maps old expense categories", () => {
+    expect(migrateExpense({ category: "Transport" } as unknown as Expense).category).toBe("Car/Parking");
+    expect(migrateExpense({ category: "Activities" } as unknown as Expense).category).toBe("Tickets");
+    const food = { category: "Food" } as Expense;
+    expect(migrateExpense(food)).toBe(food);
+  });
+
+  it("upgrades a whole DB once", () => {
+    const db = { version: 1, trips: { t1: trip }, items: { t1: { docs: { d1: v1doc } } } };
+    const v2 = migrateDB(db);
+    expect(v2.version).toBe(2);
+    expect(v2.trips.t1.badge).toEqual({ kind: "icon", icon: "compass", color: "amber" });
+    expect("docId" in v2.trips.t1.days[0].stops[0]).toBe(false);
+    expect(v2.items.t1.docs?.d1.stopId).toBe("s1");
+    expect(migrateDB(v2)).toBe(v2);
+  });
+});

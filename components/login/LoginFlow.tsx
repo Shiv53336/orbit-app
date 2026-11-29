@@ -331,7 +331,7 @@ function WelcomeStep({ user, outcome }: { user: AppUser; outcome: Extract<Outcom
         <div className="space-y-2.5">
           {outcome.joined && trip ? (
             <>
-              <button type="button" onClick={() => finishOnboarding({ name: "trip", tripId: trip.id, tab: "dashboard" })} className={primaryCta}>
+              <button type="button" onClick={() => finishOnboarding({ name: "trip", tripId: trip.id, tab: "itinerary" })} className={primaryCta}>
                 Open {trip.name} →
               </button>
               <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={secondaryCta}>
@@ -464,7 +464,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
 
         <div className="space-y-2.5">
           {approved && (
-            <button type="button" onClick={() => finishOnboarding({ name: "trip", tripId: trip.id, tab: "dashboard" })} className={primaryCta}>
+            <button type="button" onClick={() => finishOnboarding({ name: "trip", tripId: trip.id, tab: "itinerary" })} className={primaryCta}>
               Open {trip.name} →
             </button>
           )}

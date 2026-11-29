@@ -3,14 +3,12 @@
 import { useState, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { fmtTripRange } from "@/lib/dates";
-import { shareOrCopy } from "@/lib/clipboard";
 import { newId } from "@/lib/ids";
 import { repo } from "@/lib/repo";
 import { nextColor } from "@/lib/repo/local";
-import { inviteLink, navigate } from "@/lib/router";
+import { navigate } from "@/lib/router";
 import { getPrefs, setPrefs } from "@/lib/storage";
-import { TRIP_THEME } from "@/lib/theme";
-import { TRIP_THEMES, type Member, type TripTheme } from "@/lib/types";
+import type { Member } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
@@ -18,7 +16,7 @@ import { CloseButton, Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { dangerBtn, inputCls, labelCls } from "../ui/form";
-import { copyInvite } from "./actions";
+import { copyInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
 
 const card = "bg-white rounded-2xl p-4 border border-slate-100 shadow-sm";
@@ -68,15 +66,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     await repo().updateTrip(trip.id, { members: trip.members.filter((x) => x.id !== m.id) });
   }
 
-  async function share() {
-    const link = inviteLink(trip.code);
-    const result = await shareOrCopy({
-      title: `Join ${trip.name} on Orbit`,
-      text: `Join our private trip circle “${trip.name}” on Orbit — invite code ${trip.code}${link ? `\n${link}` : ""}`,
-    });
-    if (result === "copied") toast("Invite message copied");
-    if (result === "failed") toast(`Invite code: ${trip.code}`);
-  }
+  const share = () => shareInvite(trip);
 
   async function deleteOrbit() {
     const ok = await confirmAction({
@@ -306,7 +296,6 @@ function DetailsForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState(trip.name);
   const [startDate, setStartDate] = useState(trip.startDate);
   const [days, setDays] = useState(String(trip.days.length));
-  const [theme, setTheme] = useState<TripTheme>(trip.theme);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -326,7 +315,7 @@ function DetailsForm({ onDone }: { onDone: () => void }) {
       n <= trip.days.length
         ? trip.days.slice(0, n)
         : [...trip.days, ...Array.from({ length: n - trip.days.length }, (_, i) => ({ title: `Day ${trip.days.length + i + 1} Highlights`, stops: [] }))];
-    await repo().updateTrip(trip.id, { name: name.trim() || trip.name, startDate, days: nextDays, theme });
+    await repo().updateTrip(trip.id, { name: name.trim() || trip.name, startDate, days: nextDays });
     toast("Trip details saved");
     onDone();
   }
@@ -353,18 +342,7 @@ function DetailsForm({ onDone }: { onDone: () => void }) {
           <input id="set-days" type="number" min={1} max={30} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} className={inputCls} />
         </div>
       </div>
-      <div className="flex gap-2">
-        {TRIP_THEMES.map((t) => (
-          <button
-            key={t}
-            type="button"
-            aria-label={TRIP_THEME[t].label}
-            aria-pressed={theme === t}
-            onClick={() => setTheme(t)}
-            className={cn("w-8 h-8 rounded-lg", TRIP_THEME[t].swatch, theme === t ? "ring-2 ring-offset-2 ring-orbit-600" : "opacity-75")}
-          />
-        ))}
-      </div>
+      <p className="text-[11px] text-slate-400">The trip badge is edited from My Orbits (✎ on the trip card).</p>
       <div className="grid grid-cols-2 gap-2 pt-1">
         <button type="button" onClick={onDone} className="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">
           Cancel

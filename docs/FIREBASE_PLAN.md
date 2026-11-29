@@ -16,9 +16,16 @@ trips/{tripId}                  Trip  — memberUserIds[] is the isolation key
 trips/{tripId}/photos/{id}      Photo — bytes at blobKey / thumbKey
 trips/{tripId}/expenses/{id}    Expense (integer paise)
 trips/{tripId}/payments/{id}    Payment (settle-ups)
-trips/{tripId}/docs/{id}        TripDoc — optional file at file.blobKey
+trips/{tripId}/docs/{id}        TripDoc — optional file at file.blobKey (visibility "shared")
+trips/{tripId}/bookings/{id}    Booking — Prep advance bookings (docId links the ticket)
+trips/{tripId}/checklist/{id}   ChecklistItem
+users/{uid}/tripDocs/{id}       TripDoc with visibility "private" — never readable by other members
 inviteCodes/{code}              { tripId } — uniqueness + lookup
 ```
+
+Blobs: photos + thumbnails, vault files, expense receipts (`Expense.receipt`) and trip badge photos (`Trip.badge.blobKey`, 256×256) all go through `putBlob/getBlob`.
+
+Private vault docs: v0 keeps them in the trip and filters them in `TripScreen` before any screen sees them. In Firestore that isn't enough (members could read them), so `FirebaseRepository.listen(tripId, "docs")` merges `trips/{tripId}/docs` with the caller's `users/{uid}/tripDocs` where `tripId == …`, and writes go to one or the other by `visibility`.
 
 `listenMyTrips(uid)` becomes `query(collection(db,"trips"), where("memberUserIds","array-contains",uid))`.
 

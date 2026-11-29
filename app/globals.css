@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Map controls/markers base styles (the library itself is loaded on demand from /vendor) */
+@import "maplibre-gl/dist/maplibre-gl.css";
 
 /* Dark mode is class-based (.dark on <html>). Screens carry dark: styles as they're
    redesigned; the switch turns on once every screen has them. */
@@ -102,4 +104,47 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Route map pins (MapLibre markers are plain DOM, outside React) */
+.orbit-pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.orbit-pin-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+  transition: transform 0.18s ease;
+}
+.orbit-pin:hover .orbit-pin-dot {
+  transform: scale(1.15);
+}
+.orbit-pin-label {
+  margin-top: 2px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.maplibregl-ctrl-attrib {
+  font-size: 8px !important;
+  opacity: 0.7;
 }

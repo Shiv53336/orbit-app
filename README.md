@@ -11,18 +11,17 @@ This is the **v0 build** of the HTML prototype: real Next.js + TypeScript + Tail
 | Area | What it does |
 | --- | --- |
 | **Sign in** (Screen 1) | "Continue with Google" → account picker (v0: profiles on this device) → first-time **Confirm your trip profile** (display name, optional UPI ID) → welcome. Invite links (`#join-ORB-XXXX`) show the trip on the login screen; approval-only trips go to **Access Requested** and update live when the admin decides. |
-| **My Orbits** | Trips sorted Live → Upcoming → Completed, with photo / spend / doc counts. Create (name, start date, days, travelers, colour) or join by invite code (claim your traveler slot). Demo loader for the two prototype trips. |
-| **Dashboard** | Day pills with real dates; "Happening now / Up next" is computed from the clock, not stored. Add, edit and delete stops; link stops to vault tickets; Google Maps links; jump to that day's photos or expenses. |
-| **Photos** | Real uploads: EXIF capture date → trip day, otherwise **Needs Tagging**. On-device resize to 2048px JPEG plus a 480px thumbnail. Filter by day or uploader, lightbox with prev/next, move to another day, save, delete. "Simulate Bulk" demo button. |
-| **Expenses** | Integer-paise ledger, equal split among chosen members, minimal "who owes whom", Mark Settled records a payment (with Undo), category breakdown, filters by category and day, edit and delete. |
-| **Vault** | Tickets, hotels and permits with PNR copy, optional PDF or image attachment stored on the device, open or download offline. |
+| **My Orbits** (Screen 2) | Each trip is a card with its **badge** (vector icon + colour, or a 256×256 photo compressed on the device), dates, stop and member counts, and a Live / Offline Ready tag. **New Orbit** (name, start → end dates, travelers, badge) and **Join Orbit** (invite code or a pasted WhatsApp invite link). Owners approve or decline join requests right on the card. |
+| **Itinerary** (Screen 3) | **Route:** MapLibre map on free OpenFreeMap tiles (no API key) with per-day coloured routes and numbered pins; day pills focus a day; fullscreen. With no signal it draws the route from the saved coordinates instead. Trip stats (days, km, drive time, stops) and day cards with drive and night stay. **Schedule:** day strip, route and night stay, live "Now / Next", rule chips (tickets, dress code, timings), tick-off, drive connectors that open Google Maps directions, linked tickets. **Running Late?** shifts the rest of the day by +30/60/90 min (or how late you are right now) and checks every stop's closing time — green / tight / cutoff risk. Stops get a map location by place search (Photon/OpenStreetMap) or pasted coordinates. **Prep:** readiness %, advance bookings (booked / to book, attach the ticket to the Vault) and checklists. |
+| **Photos** (Screen 4) | Real uploads go through a pausable queue: EXIF time → day, EXIF GPS or time → **stop**, on-device 2048px JPEG + thumbnail. By Day & Stop / By Person / Favorites (per person), day filter, **Needs Tagging** strip, batch select → tag / download (.zip on web, share sheet in the app) / share, lightbox with captions, favourite, re-tag, download, share, delete. |
+| **Expenses** (Screen 5) | Balance hero (your net, total spend, your share), Expenses / Balances / Breakdown. Equal split among chosen members or **exact amounts** (must add up), category and day & stop, **receipt photo** compressed on the device. Minimal transfers with **Pay via UPI** (opens GPay/PhonePe/Paytm) or **Show my UPI QR** (a real, scannable UPI QR for the person paying you), Mark Paid with undo, category and per-day charts, **WhatsApp summary** (copy or share). |
+| **Vault** (Screen 6) | Offline-readiness card (checks every file is really on the device), **Needs Ticket Linked** from Prep bookings, All / Shared / 🔒 Private (private docs are only ever shown to the person who added them), category filters, search by title / PNR / stop, PNR copy, masked IDs with Reveal, two-way **stop linking** (the stop shows its tickets in the Schedule). **Gate-ready viewer**: full-screen ticket, Boost = white max-contrast page that keeps the screen awake, share (warns for private docs), open the PDF. |
 | **Settings** | Invite code copy and share (with link), **Require admin approval** switch, **Join requests** approve/decline, members (add, remove unjoined), edit trip details, compression toggle, leave or delete the orbit, sign out. |
-| **UPI** | Members' UPI IDs come from their profiles; "Pay via UPI" in Who Owes Whom opens GPay/PhonePe/Paytm with the payee and amount filled in. |
 | **PWA** | Installable (manifest + icons); a service worker caches the app shell so it opens without signal. |
 
 **Isolation:** every read goes through `listenMyTrips(userId)` / membership checks. A profile only ever sees orbits whose `memberUserIds` include it (the same boundary the Firestore rules enforce later).
 
-**v0 limits:** data lives in this browser only (localStorage + IndexedDB). No cross-device sync, so invite codes only work between profiles on the same device. That is what the Firebase phase adds.
+**v0 limits:** data lives in this browser only (localStorage + IndexedDB). No cross-device sync, so invite codes only work between profiles on the same device. That is what the Firebase phase adds. Map tiles and place search need a connection; everything else works offline. Data from earlier builds is upgraded automatically on first launch (`lib/migrate.ts`).
 
 ## Run it
 
@@ -87,17 +86,29 @@ app/                 layout, single page, web manifest
 components/
   OrbitApp.tsx       auth gate + hash router (#orbits, #trip-<id>-<tab>)
   AppShell.tsx       phone frame on desktop, full-screen on phones
-  screens/           Login, My Orbits hub, New/Join sheet
-  trip/              TripScreen (top bar + nav), Dashboard, Photos, Expenses, Vault, Settings
-  ui/                Sheet/drawer, toast, confirm, avatar, icons
+  login/             Screen 1: sign-in, profile, welcome, invite / access requested
+  screens/           Screen 2: My Orbits hub, New Orbit / Edit Badge, Join Orbit, profile
+  trip/              TripScreen (tabs + nav) and per-tab headers
+    ItineraryTab     Screen 3: Route (RouteMap), ScheduleView, PrepView
+    PhotosTab        Screen 4
+    ExpensesTab      Screen 5
+    VaultTab         Screen 6 (+ DocSheet, DocViewer)
+    SettingsDrawer   members, approvals, invite, trip details
+  ui/                Sheet/drawer, toast, confirm, avatar, icons, trip badge
 lib/
   types.ts           domain model (Firestore-shaped)
   repo/              Repository interface + LocalRepository (swap point for Firebase)
   auth.ts            AuthService interface + local auth (swap point for Firebase Auth)
   money.ts           paise maths, splits, debt simplification (+ tests)
   dates.ts           trip phase, live stop status, EXIF→day (+ tests)
-  image.ts photos.ts EXIF read, on-device compression, upload pipeline
-  seed.ts            demo trips
+  geo.ts             drive legs (typed or ≈ estimated), place search, Maps links
+  cutoff.ts          "Running late?" cutoff guard
+  migrate.ts         v1 → v2 data upgrade (+ tests)
+  image.ts photos.ts EXIF time + GPS, compression, stop matching, upload queue
+  qr.ts              UPI QR codes
+  ops.ts             multi-record writes (delete a stop, link a ticket…)
+  seed.ts            demo trips (South India Circuit, Varanasi Getaway)
+scripts/copy-vendor.mjs  copies MapLibre into public/vendor on npm install
 public/sw.js         offline app-shell service worker
 docs/FIREBASE_PLAN.md   the next phase, step by step
 firebase/firestore.rules draft isolation rules

@@ -1,15 +1,20 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
-import { fmtMonthDay, tripPhase } from "@/lib/dates";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { copyText, shareOrCopy } from "@/lib/clipboard";
+import { dayDate, fmtDateTime, fmtMonthDay, fmtTime, sortStops, tripPhase } from "@/lib/dates";
+import { useBlobUrl } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
-import { computeLedger, formatINR, paiseToInput, parseRupees, type Transfer } from "@/lib/money";
+import { compressReceipt } from "@/lib/image";
+import { computeLedger, expenseShares, formatBytes, formatINR, paiseToInput, parseRupees, splitLabel, type Ledger, type Transfer } from "@/lib/money";
 import { isNative } from "@/lib/native";
+import { dayOfStop, deleteExpense } from "@/lib/ops";
+import { qrPath } from "@/lib/qr";
 import { repo } from "@/lib/repo";
-import { upiPayUrl } from "@/lib/upi";
 import { CATEGORY_STYLE } from "@/lib/theme";
-import { EXPENSE_CATEGORIES, type Expense, type ExpenseCategory, type Payment } from "@/lib/types";
-import { useTripUI } from "@/lib/ui-state";
+import { EXPENSE_CATEGORIES, type DocFile, type Expense, type ExpenseCategory, type Member, type SplitMode } from "@/lib/types";
+import { useTripUI, type ExpenseView } from "@/lib/ui-state";
+import { upiPayUrl } from "@/lib/upi";
 import { Avatar } from "../ui/Avatar";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
@@ -17,287 +22,510 @@ import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
+import { EmptyCard, FilterPill, HeaderButton, SectionLabel, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
 import { memberName, useTripData } from "./TripContext";
 
+const VIEWS: { key: ExpenseView; label: string }[] = [
+  { key: "expenses", label: "Expenses" },
+  { key: "balances", label: "Balances" },
+  { key: "breakdown", label: "Breakdown" },
+];
+
+type UpiTarget = { transfer: Transfer; mode: "pay" | "collect" };
+
 export function ExpensesTab() {
-  const { trip, me, user, expenses, payments } = useTripData();
+  const { trip, me, expenses, payments } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [edit, setEdit] = useState<Expense | "new" | null>(null);
-  const [showSettled, setShowSettled] = useState(false);
-
+  const [detail, setDetail] = useState<Expense | null>(null);
+  const [upi, setUpi] = useState<UpiTarget | null>(null);
+  const [summary, setSummary] = useState(false);
+  const body = useRef<HTMLElement>(null);
   const ledger = useMemo(() => computeLedger(trip.members, expenses, payments), [trip.members, expenses, payments]);
+
   const myNet = ledger.balances[me.id] ?? 0;
-  const myShare = ledger.shares[me.id] ?? 0;
+  const hero =
+    myNet >= 50
+      ? { text: `You're owed ${formatINR(myNet)}`, cls: "text-emerald-300", pill: "To Receive", pillCls: "bg-emerald-400/20 text-emerald-200 border-emerald-300/30" }
+      : myNet <= -50
+        ? { text: `You owe ${formatINR(-myNet)}`, cls: "text-amber-300", pill: "To Pay", pillCls: "bg-amber-400/20 text-amber-200 border-amber-300/30" }
+        : { text: "All Settled ✓", cls: "text-emerald-300", pill: "Balanced", pillCls: "bg-emerald-400/20 text-emerald-200 border-emerald-300/30" };
 
-  const byCategory = EXPENSE_CATEGORIES.map((c) => ({ c, total: expenses.filter((e) => e.category === c).reduce((s, e) => s + e.amountPaise, 0) })).filter((x) => x.total > 0);
-
-  const items = useMemo(() => {
-    let list = expenses;
-    if (ui.expCategory !== "All") list = list.filter((e) => e.category === ui.expCategory);
-    if (ui.expDay) list = list.filter((e) => e.day === ui.expDay);
-    return [...list].sort((a, b) => b.createdAt - a.createdAt);
-  }, [expenses, ui.expCategory, ui.expDay]);
-  const filteredTotal = items.reduce((s, e) => s + e.amountPaise, 0);
-
-  const settledList = useMemo(() => [...payments].sort((a, b) => b.createdAt - a.createdAt), [payments]);
-  // UPI apps live on phones; hide the link on desktop browsers.
-  const canUpi = isNative() || (typeof navigator !== "undefined" && /Android|iPhone|iPad/i.test(navigator.userAgent));
-  const label = (id: string) => (id === me.id ? `${memberName(trip, id)} (you)` : memberName(trip, id));
-
-  async function markSettled(t: Transfer) {
-    const p: Payment = { id: newId(), tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, createdAt: Date.now(), createdBy: user.id };
-    await repo().add(trip.id, "payments", p);
-    toast(`${memberName(trip, t.from)} paid ${memberName(trip, t.to)} ${formatINR(t.amountPaise)} ✓`, {
-      label: "Undo",
-      run: () => repo().remove(trip.id, "payments", p.id),
-    });
+  function setView(v: ExpenseView) {
+    setUI({ expView: v });
   }
-
-  const netTone = myNet >= 50 ? "owed" : myNet <= -50 ? "owe" : "square";
 
   return (
     <>
-      <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-sm space-y-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="text-xs font-semibold text-slate-500">Total Orbit Spend</p>
-            <h3 className="text-2xl font-extrabold text-slate-900 mt-0.5">{formatINR(ledger.totalPaise)}</h3>
-          </div>
-          <button type="button" onClick={() => setEdit("new")} className="px-3.5 py-2 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-bold shadow-sm flex items-center gap-1 transition shrink-0">
+      <TripHeader
+        subtitle={`${trip.members.length} traveler${trip.members.length === 1 ? "" : "s"} • INR (₹)`}
+        right={
+          <HeaderButton onClick={() => setEdit("new")}>
             <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.6} />
-            <span>Add Expense</span>
-          </button>
-        </div>
-
-        {byCategory.length > 0 && (
-          <div className="space-y-2">
-            <div className="flex h-2 rounded-full overflow-hidden bg-slate-100">
-              {byCategory.map(({ c, total }) => (
-                <div key={c} className={CATEGORY_STYLE[c].bar} style={{ width: `${(total / ledger.totalPaise) * 100}%` }} title={`${c} ${formatINR(total)}`} />
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-1">
-              {byCategory.map(({ c, total }) => (
-                <span key={c} className="flex items-center gap-1 text-[11px] text-slate-500">
-                  <span className={cn("w-2 h-2 rounded-full", CATEGORY_STYLE[c].bar)} />
-                  {c} <span className="font-bold text-slate-700">{formatINR(total)}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-          <div className="bg-slate-50 rounded-2xl p-3">
-            <p className="text-[11px] text-slate-500 font-medium">Your Share</p>
-            <p className="text-base font-bold text-slate-800 mt-0.5">{formatINR(myShare)}</p>
-          </div>
-          <div className={cn("rounded-2xl p-3", netTone === "owe" ? "bg-rose-50" : "bg-emerald-50")}>
-            <p className={cn("text-[11px] font-medium", netTone === "owe" ? "text-rose-700" : "text-emerald-700")}>
-              {netTone === "owed" ? "You are owed" : netTone === "owe" ? "You owe" : "You're all square"}
-            </p>
-            <p className={cn("text-base font-bold mt-0.5", netTone === "owe" ? "text-rose-800" : "text-emerald-800")}>{formatINR(Math.abs(myNet) < 50 ? 0 : Math.abs(myNet))}</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 px-1">Who Owes Whom</h4>
-        {ledger.transfers.length === 0 ? (
-          <div className="bg-emerald-50 text-emerald-800 rounded-2xl p-3.5 text-xs font-semibold text-center">{expenses.length ? "All settled up in this orbit!" : "Add an expense to start splitting."}</div>
-        ) : (
-          ledger.transfers.map((t) => {
-            const from = trip.members.find((m) => m.id === t.from);
-            const to = trip.members.find((m) => m.id === t.to);
-            const involvesMe = t.from === me.id || t.to === me.id;
-            const upiUrl = canUpi && t.from === me.id && to?.upiId ? upiPayUrl({ upiId: to.upiId, name: to.name, amountPaise: t.amountPaise, note: `Orbit: ${trip.name}` }) : null;
-            return (
-              <div key={`${t.from}-${t.to}`} className={cn("bg-white rounded-2xl p-3.5 border shadow-sm flex items-center justify-between gap-2", involvesMe ? "border-orbit-200" : "border-slate-100")}>
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {from && <Avatar member={from} className="w-8 h-8 text-xs" />}
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-800 truncate">
-                      {label(t.from)} → {label(t.to)}
-                    </p>
-                    <p className="text-xs font-extrabold text-orbit-700">{formatINR(t.amountPaise)}</p>
-                    {upiUrl && (
-                      <a href={upiUrl} className="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800">
-                        Pay via UPI →
-                      </a>
-                    )}
-                  </div>
+            <span>Add</span>
+          </HeaderButton>
+        }
+      />
+      <TabBody bodyRef={body}>
+        <div className="px-3.5 pt-3 space-y-3.5">
+          <section className="rounded-[26px] bg-linear-to-br from-indigo-600 via-indigo-700 to-violet-700 text-white p-4 shadow-lg shadow-indigo-900/20 relative overflow-hidden">
+            <div className="w-36 h-36 rounded-full bg-white/10 absolute -right-10 -top-10 pointer-events-none" />
+            <div className="w-24 h-24 rounded-full bg-violet-400/15 absolute -left-8 -bottom-8 pointer-events-none" />
+            <div className="relative space-y-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-200">Your Net Balance ({me.name})</p>
+                  <p className={cn("text-xl font-extrabold tracking-tight tabular-nums mt-0.5", hero.cls)}>{hero.text}</p>
                 </div>
-                <button type="button" onClick={() => markSettled(t)} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-orbit-600 hover:bg-orbit-700 text-white transition shrink-0">
-                  Mark Settled
+                <span className={cn("px-2.5 py-1 rounded-full text-[10px] font-extrabold border shrink-0", hero.pillCls)}>{hero.pill}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 bg-white/10 rounded-2xl p-3 border border-white/10">
+                <div>
+                  <p className="text-[10px] font-semibold text-indigo-200">Total Trip Spend</p>
+                  <p className="text-base font-extrabold tabular-nums mt-0.5">{formatINR(ledger.totalPaise)}</p>
+                </div>
+                <div className="border-l border-white/15 pl-3">
+                  <p className="text-[10px] font-semibold text-indigo-200">Your Share</p>
+                  <p className="text-base font-extrabold tabular-nums mt-0.5">{formatINR(ledger.shares[me.id] ?? 0)}</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setView("balances")} className="py-2.5 px-3 rounded-xl bg-white text-indigo-800 hover:bg-indigo-50 active:scale-[0.98] text-xs font-extrabold shadow-xs transition">
+                  Settle Up
+                </button>
+                <button type="button" onClick={() => setSummary(true)} className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] text-white text-xs font-bold border border-white/15 transition">
+                  WhatsApp Summary
                 </button>
               </div>
-            );
-          })
-        )}
-        {settledList.length > 0 && (
-          <div className="px-1">
-            <button type="button" onClick={() => setShowSettled((v) => !v)} className="text-[11px] font-bold text-slate-500 hover:text-orbit-700">
-              {showSettled ? "Hide" : "Show"} settled payments ({settledList.length})
-            </button>
-            {showSettled && (
-              <div className="mt-2 space-y-1.5">
-                {settledList.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between gap-2 bg-emerald-50/70 rounded-xl px-3 py-2 text-[11px]">
-                    <span className="text-emerald-800 font-semibold truncate">
-                      ✓ {memberName(trip, p.from)} paid {memberName(trip, p.to)} {formatINR(p.amountPaise)}
-                    </span>
-                    <button type="button" onClick={() => repo().remove(trip.id, "payments", p.id)} className="text-emerald-700/80 hover:text-rose-600 font-bold shrink-0">
-                      Undo
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+            </div>
+          </section>
 
-      <div className="space-y-2.5">
-        <div className="flex items-center justify-between px-1 gap-2">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Expense History</h4>
-          {ui.expDay && (
-            <button type="button" onClick={() => setUI({ expDay: null })} className="text-[11px] font-bold text-orbit-600 underline">
-              Day {ui.expDay} only • Show all days
-            </button>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {(["All", ...EXPENSE_CATEGORIES] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setUI({ expCategory: c })}
-              className={cn(
-                "shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition",
-                ui.expCategory === c ? "bg-orbit-600 text-white border-orbit-600" : "bg-white text-slate-600 border-slate-200",
-              )}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
+          <Segmented options={VIEWS} value={ui.expView} onChange={setView} />
 
-        {items.length === 0 ? (
-          <div className="text-center py-6 text-xs text-slate-400">No expenses match this filter.</div>
-        ) : (
-          <div className="space-y-2.5">
-            {(ui.expDay || ui.expCategory !== "All") && <p className="text-[11px] text-slate-400 px-1">{items.length} shown • {formatINR(filteredTotal)}</p>}
-            {items.map((e) => {
-              const n = e.splitAmong.length || trip.members.length;
-              return (
-                <button key={e.id} type="button" onClick={() => setEdit(e)} className="w-full text-left bg-white rounded-2xl p-3.5 border border-slate-100 shadow-sm flex items-center justify-between gap-2 hover:border-orbit-200 transition">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center text-base shrink-0" aria-hidden>
-                      {CATEGORY_STYLE[e.category].emoji}
-                    </span>
-                    <div className="min-w-0">
-                      <h4 className="text-xs font-bold text-slate-800 truncate">{e.title}</h4>
-                      <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                        {e.day ? `Day ${e.day} • ` : ""}
-                        {e.category} • Paid by <span className="font-semibold text-slate-700">{memberName(trip, e.paidBy)}</span>
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-extrabold text-slate-900">{formatINR(e.amountPaise)}</p>
-                    <p className="text-[10px] text-slate-400">{n === trip.members.length ? `Split ${n} ways` : `Split among ${n}`}</p>
-                  </div>
-                </button>
-              );
-            })}
+          <div key={ui.expView} className="space-y-3.5 animate-fade-up [animation-duration:0.18s]">
+            {ui.expView === "expenses" && <ExpenseFeed onOpen={setDetail} />}
+            {ui.expView === "balances" && <Balances ledger={ledger} onUpi={setUpi} />}
+            {ui.expView === "breakdown" && <Breakdown ledger={ledger} />}
           </div>
-        )}
-      </div>
+        </div>
+      </TabBody>
 
       {edit && <ExpenseSheet key={edit === "new" ? "new" : edit.id} expense={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
+      {detail && (
+        <ExpenseDetail
+          expense={detail}
+          onClose={() => setDetail(null)}
+          onEdit={(e) => {
+            setDetail(null);
+            setEdit(e);
+          }}
+        />
+      )}
+      {upi && <UpiSheet target={upi} onClose={() => setUpi(null)} />}
+      {summary && <SummarySheet ledger={ledger} onClose={() => setSummary(false)} />}
     </>
   );
 }
 
+function dayHeader(trip: { startDate: string; days: { title: string }[] }, day: number | null) {
+  if (!day) return "Outside the trip days";
+  return `Day ${day} • ${fmtMonthDay(dayDate(trip, day))} — ${trip.days[day - 1]?.title ?? ""}`;
+}
+
+function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
+  const { trip, expenses } = useTripData();
+  const [ui, setUI] = useTripUI(trip.id);
+  const stops = useStopIndex();
+  const filtered = expenses.filter((e) => ui.expCategory === "All" || e.category === ui.expCategory);
+  const groups = useMemo(() => {
+    const m = new Map<number, Expense[]>();
+    for (const e of filtered) m.set(e.day ?? 0, [...(m.get(e.day ?? 0) ?? []), e]);
+    return [...m.entries()].sort((a, b) => (a[0] || 999) - (b[0] || 999)).map(([d, items]) => ({ day: d || null, items: items.sort((a, b) => b.createdAt - a.createdAt) }));
+  }, [filtered]);
+
+  return (
+    <>
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-3.5 px-3.5">
+        {(["All", ...EXPENSE_CATEGORIES] as const).map((c) => (
+          <FilterPill key={c} active={ui.expCategory === c} onClick={() => setUI({ expCategory: c })}>
+            {c === "All" ? "All" : `${CATEGORY_STYLE[c].emoji} ${c}`}
+          </FilterPill>
+        ))}
+      </div>
+      {groups.length === 0 ? (
+        <EmptyCard title={ui.expCategory === "All" ? "No expenses yet" : `No expenses in ${ui.expCategory}`} hint="Tap + Add to log a trip expense — it splits instantly." />
+      ) : (
+        <div className="space-y-4">
+          {groups.map((g) => (
+            <div key={g.day ?? 0} className="space-y-2">
+              <h3 className="text-[11px] font-extrabold text-slate-500 px-1 truncate">{dayHeader(trip, g.day)}</h3>
+              {g.items.map((e) => {
+                const cat = CATEGORY_STYLE[e.category] ?? CATEGORY_STYLE.Misc;
+                const at = e.stopId ? stops.get(e.stopId) : undefined;
+                return (
+                  <button
+                    key={e.id}
+                    type="button"
+                    onClick={() => onOpen(e)}
+                    className="w-full text-left bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs hover:border-indigo-400 transition flex items-start gap-3"
+                  >
+                    <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center text-base shrink-0", cat.soft)}>{cat.emoji}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-extrabold text-slate-900 leading-snug truncate">{e.title}</span>
+                        <span className="text-sm font-extrabold tabular-nums text-slate-900 shrink-0">{formatINR(e.amountPaise)}</span>
+                      </span>
+                      <span className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px] font-bold">
+                        <span className="text-slate-500">
+                          Paid by <strong className="text-slate-700">{memberName(trip, e.paidBy)}</strong>
+                        </span>
+                        <span className="text-slate-300">•</span>
+                        <span className="text-indigo-600">{splitLabel(e, trip.members).text}</span>
+                      </span>
+                      {(at || e.receipt) && (
+                        <span className="flex flex-wrap items-center gap-1.5 mt-2">
+                          {at && <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[9px] font-bold truncate max-w-[200px]">📍 Day {at.day} • {at.stop.place}</span>}
+                          {e.receipt && <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[9px] font-bold">🧾 Receipt</span>}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Balances({ ledger, onUpi }: { ledger: Ledger; onUpi: (t: UpiTarget) => void }) {
+  const { trip, me, user, payments } = useTripData();
+
+  async function markPaid(t: Transfer) {
+    await repo().add(trip.id, "payments", { id: newId(), tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, createdAt: Date.now(), createdBy: user.id });
+    toast(`Settled ${formatINR(t.amountPaise)} (${memberName(trip, t.from)} → ${memberName(trip, t.to)}) ✓`);
+  }
+
+  return (
+    <>
+      <div className="space-y-2.5">
+        <SectionLabel right={<span className="text-[10px] font-bold text-indigo-600">Min. Transfers</span>}>Simplified Settlements</SectionLabel>
+        {ledger.transfers.length === 0 ? (
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-center space-y-1">
+            <p className="text-sm font-extrabold text-emerald-800">Everyone is All Settled ✓</p>
+            <p className="text-xs text-emerald-700/80">Zero pending transfers in {trip.name}.</p>
+          </div>
+        ) : (
+          ledger.transfers.map((t) => {
+            const toMe = t.to === me.id;
+            const fromMe = t.from === me.id;
+            return (
+              <div key={`${t.from}-${t.to}`} className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0 text-xs font-extrabold">
+                    <span className="text-slate-900 truncate">{fromMe ? "You" : memberName(trip, t.from)}</span>
+                    <span className="text-slate-400">→</span>
+                    <span className="text-indigo-600 truncate">{toMe ? "You" : memberName(trip, t.to)}</span>
+                  </div>
+                  <span className="text-sm font-extrabold tabular-nums text-slate-900 shrink-0">{formatINR(t.amountPaise)}</span>
+                </div>
+                <div className={cn("grid gap-2", fromMe || toMe ? "grid-cols-2" : "grid-cols-1")}>
+                  {fromMe && (
+                    <button type="button" onClick={() => onUpi({ transfer: t, mode: "pay" })} className="py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow-xs transition">
+                      Pay via UPI
+                    </button>
+                  )}
+                  {toMe && (
+                    <button type="button" onClick={() => onUpi({ transfer: t, mode: "collect" })} className="py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow-xs transition">
+                      Show my UPI QR
+                    </button>
+                  )}
+                  <button type="button" onClick={() => markPaid(t)} className="py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-extrabold transition">
+                    Mark Paid ✓
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <SectionLabel>Member Balances</SectionLabel>
+        {trip.members.map((m) => {
+          const net = ledger.balances[m.id] ?? 0;
+          const paid = ledger.paid[m.id] ?? 0;
+          const share = ledger.shares[m.id] ?? 0;
+          return (
+            <div key={m.id} className="bg-white rounded-2xl p-3 border border-slate-200/80 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Avatar member={m} className="w-9 h-9 text-xs" />
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-slate-900 truncate">
+                    {m.name}
+                    {m.id === me.id ? " (You)" : ""}
+                  </p>
+                  <p className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                    Paid {formatINR(paid)} • Share {formatINR(share)}
+                  </p>
+                </div>
+              </div>
+              <span className={cn("text-xs font-extrabold tabular-nums shrink-0", net >= 50 ? "text-emerald-600" : net <= -50 ? "text-amber-600" : "text-slate-400")}>
+                {net >= 50 ? `+${formatINR(net)}` : net <= -50 ? formatINR(net) : "Settled"}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {payments.length > 0 && (
+        <div className="space-y-2">
+          <SectionLabel>Recorded Payments</SectionLabel>
+          {[...payments]
+            .sort((a, b) => b.createdAt - a.createdAt)
+            .map((p) => (
+              <div key={p.id} className="bg-white rounded-2xl px-3 py-2.5 border border-slate-200/80 flex items-center justify-between gap-2 text-xs">
+                <span className="min-w-0 truncate">
+                  <strong className="text-slate-800">{memberName(trip, p.from)}</strong> paid <strong className="text-slate-800">{memberName(trip, p.to)}</strong>
+                  <span className="block text-[10px] text-slate-400">{fmtDateTime(p.createdAt)}</span>
+                </span>
+                <span className="flex items-center gap-2 shrink-0">
+                  <span className="font-extrabold tabular-nums text-emerald-700">{formatINR(p.amountPaise)}</span>
+                  <button
+                    type="button"
+                    aria-label="Undo this payment"
+                    onClick={async () => {
+                      const ok = await confirmAction({ title: "Undo this payment?", message: "The balance goes back to what it was before.", confirmLabel: "Undo", danger: true });
+                      if (ok) await repo().remove(trip.id, "payments", p.id);
+                    }}
+                    className="p-1 text-slate-300 hover:text-rose-600"
+                  >
+                    <Icon name="x" className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              </div>
+            ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Breakdown({ ledger }: { ledger: Ledger }) {
+  const { trip, expenses } = useTripData();
+  const total = ledger.totalPaise;
+  const cats = EXPENSE_CATEGORIES.map((c) => ({ c, amt: expenses.filter((e) => e.category === c).reduce((s, e) => s + e.amountPaise, 0) })).sort((a, b) => b.amt - a.amt);
+  const byDay = new Map<number, number>();
+  for (const e of expenses) if (e.day) byDay.set(e.day, (byDay.get(e.day) ?? 0) + e.amountPaise);
+  const days = [...byDay.entries()].sort((a, b) => a[0] - b[0]);
+  const maxDay = Math.max(1, ...days.map((d) => d[1]));
+  const activeDays = Math.max(1, days.length);
+
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-2">
+        {[
+          { lbl: "Daily Avg", val: formatINR(Math.round(total / activeDays / 100) * 100) },
+          { lbl: "Top Spend", val: cats[0]?.amt ? cats[0].c.split(" ")[0] : "—", accent: true },
+          { lbl: "Per Person", val: formatINR(Math.round(total / Math.max(1, trip.members.length) / 100) * 100) },
+        ].map((s) => (
+          <div key={s.lbl} className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
+            <p className="text-[9px] font-bold uppercase text-slate-400">{s.lbl}</p>
+            <p className={cn("text-xs font-extrabold tabular-nums mt-0.5 truncate", s.accent ? "text-indigo-600" : "text-slate-900")}>{s.val}</p>
+          </div>
+        ))}
+      </div>
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
+        <h2 className="text-xs font-extrabold text-slate-900">Spend by Category</h2>
+        {cats.map(({ c, amt }) => {
+          const pct = total ? Math.round((amt / total) * 100) : 0;
+          return (
+            <div key={c} className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-bold">
+                <span className="text-slate-700">
+                  {CATEGORY_STYLE[c].emoji} {c}
+                </span>
+                <span className="tabular-nums text-slate-900">
+                  {formatINR(amt)} <span className="text-slate-400 font-semibold">({pct}%)</span>
+                </span>
+              </div>
+              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div className={cn("h-full rounded-full transition-all duration-300", CATEGORY_STYLE[c].bar)} style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-extrabold text-slate-900">Per-Day Spending</h2>
+          <span className="text-[10px] font-semibold text-slate-400">INR (₹)</span>
+        </div>
+        {days.length ? (
+          days.map(([d, amt]) => (
+            <div key={d} className="flex items-center gap-2.5 text-xs">
+              <span className="w-11 font-bold text-slate-500 shrink-0">Day {d}</span>
+              <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-full bg-indigo-600 rounded-full transition-all duration-300" style={{ width: `${Math.max(6, Math.round((amt / maxDay) * 100))}%` }} />
+              </div>
+              <span className="w-16 text-right font-extrabold tabular-nums text-slate-800 shrink-0">{formatINR(amt)}</span>
+            </div>
+          ))
+        ) : (
+          <p className="text-xs text-slate-400 text-center py-3">No daily spend logged yet.</p>
+        )}
+      </div>
+    </>
+  );
+}
+
+// ---------------- add / edit ----------------
+
 function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: () => void }) {
   const { trip, me, user } = useTripData();
-  const [ui] = useTripUI(trip.id);
   const phase = tripPhase(trip, new Date());
-  const defaultDay = ui.expDay ?? (phase.phase === "live" ? phase.day : null);
-
-  const [title, setTitle] = useState(expense?.title ?? "");
   const [amount, setAmount] = useState(expense ? paiseToInput(expense.amountPaise) : "");
-  const [category, setCategory] = useState<ExpenseCategory>(expense?.category ?? "Food");
+  const [title, setTitle] = useState(expense?.title ?? "");
+  const [category, setCategory] = useState<ExpenseCategory>(expense?.category ?? "Fuel & FASTag");
   const [paidBy, setPaidBy] = useState(expense?.paidBy ?? me.id);
-  const [day, setDay] = useState<string>(expense ? (expense.day ? String(expense.day) : "") : defaultDay ? String(defaultDay) : "");
-  const [split, setSplit] = useState<string[]>(expense?.splitAmong.length ? expense.splitAmong : trip.members.map((m) => m.id));
+  const [where, setWhere] = useState(() => {
+    if (expense?.stopId && dayOfStop(trip, expense.stopId)) return `s:${expense.stopId}`;
+    if (expense) return expense.day ? `d:${expense.day}` : "";
+    return `d:${phase.phase === "live" ? phase.day : 1}`;
+  });
+  const [mode, setMode] = useState<SplitMode>(expense?.splitMode ?? "equal");
+  const [among, setAmong] = useState<string[]>(() => {
+    const valid = (expense?.splitAmong ?? []).filter((id) => trip.members.some((m) => m.id === id));
+    return valid.length ? valid : trip.members.map((m) => m.id);
+  });
+  const [exact, setExact] = useState<Record<string, string>>(() =>
+    Object.fromEntries(trip.members.map((m) => [m.id, expense?.exactShares?.[m.id] ? paiseToInput(expense.exactShares[m.id]) : ""])),
+  );
+  const [receipt, setReceipt] = useState<{ blob: Blob; bytes: number } | null>(null);
+  const [dropReceipt, setDropReceipt] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const existingReceipt = dropReceipt ? null : expense?.receipt ?? null;
+  const receiptPreview = useObjectUrl(receipt?.blob ?? null);
+  const existingUrl = useBlobUrl(existingReceipt?.blobKey);
 
-  const paise = parseRupees(amount);
-  const each = paise && split.length ? Math.round(paise / split.length) : 0;
-  const uneven = !!paise && split.length > 0 && paise % split.length !== 0;
+  const paise = parseRupees(amount) ?? 0;
+  const equalShares = paise && among.length ? expenseShares({ amountPaise: paise, splitAmong: among, paidBy } as Expense, trip.members) : {};
+  const exactPaise = Object.fromEntries(Object.entries(exact).map(([id, v]) => [id, v.trim() ? parseRupees(v) ?? 0 : 0]));
+  const exactSum = Object.values(exactPaise).reduce((s, v) => s + v, 0);
+  const remaining = paise - exactSum;
+  const valid = paise > 0 && !!title.trim() && (mode === "equal" ? among.length > 0 : remaining === 0 && exactSum > 0);
 
   function toggle(id: string) {
-    setSplit((s) => (s.includes(id) ? s.filter((x) => x !== id) : trip.members.map((m) => m.id).filter((m) => m === id || s.includes(m))));
+    setAmong((a) => (a.includes(id) ? (a.length > 1 ? a.filter((x) => x !== id) : a) : [...a, id]));
+  }
+
+  async function pickReceipt(file: File | undefined) {
+    if (!file) return;
+    try {
+      const { blob } = await compressReceipt(file);
+      setReceipt({ blob, bytes: blob.size });
+      setDropReceipt(false);
+      toast(`Receipt compressed: ${formatBytes(file.size)} → ${formatBytes(blob.size)}`);
+    } catch {
+      toast("Couldn't read that image");
+    }
   }
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!paise || !split.length) return;
-    const data = { title: title.trim(), amountPaise: paise, category, paidBy, day: day ? Number(day) : null, splitAmong: split };
-    if (expense) {
-      await repo().update(trip.id, "expenses", expense.id, data);
-      toast("Expense updated");
-    } else {
-      await repo().add(trip.id, "expenses", { ...data, id: newId(), tripId: trip.id, createdAt: Date.now(), createdBy: user.id });
-      toast(`Added ${formatINR(paise)} expense`);
+    if (!valid) {
+      if (mode === "exact" && remaining !== 0) toast(`Exact shares must total ${formatINR(paise)}`);
+      return;
     }
-    onClose();
+    setBusy(true);
+    try {
+      const id = expense?.id ?? newId();
+      let file: DocFile | null = existingReceipt;
+      if ((dropReceipt || receipt) && expense?.receipt) await repo().deleteBlob(expense.receipt.blobKey);
+      if (receipt) {
+        const blobKey = `receipt-${trip.id}-${id}-${Date.now().toString(36)}`;
+        await repo().putBlob(blobKey, receipt.blob);
+        file = { blobKey, name: `receipt-${title.trim().replace(/\W+/g, "-").slice(0, 30) || id}.jpg`, mime: receipt.blob.type || "image/jpeg", bytes: receipt.bytes };
+      }
+      const stopId = where.startsWith("s:") ? where.slice(2) : null;
+      const day = stopId ? dayOfStop(trip, stopId) : where.startsWith("d:") ? Number(where.slice(2)) : null;
+      const data = {
+        title: title.trim(),
+        amountPaise: paise,
+        category,
+        paidBy,
+        splitMode: mode,
+        splitAmong: mode === "equal" ? among : Object.keys(exactPaise).filter((k) => exactPaise[k] > 0),
+        exactShares: mode === "exact" ? Object.fromEntries(Object.entries(exactPaise).filter(([, v]) => v > 0)) : null,
+        day,
+        stopId,
+        receipt: file,
+      };
+      if (expense) await repo().update(trip.id, "expenses", expense.id, data);
+      else await repo().add(trip.id, "expenses", { ...data, id, tripId: trip.id, createdAt: Date.now(), createdBy: user.id });
+      toast(expense ? "Expense updated" : `Added ${data.title} (${formatINR(paise)}) ✓`);
+      onClose();
+    } catch (err) {
+      toast(`Couldn't save: ${(err as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
   }
 
-  async function remove() {
-    if (!expense) return;
-    const ok = await confirmAction({ title: "Delete expense?", message: `“${expense.title}” (${formatINR(expense.amountPaise)}) will be removed and balances recalculated.`, confirmLabel: "Delete", danger: true });
-    if (!ok) return;
-    await repo().remove(trip.id, "expenses", expense.id);
-    toast("Expense deleted", { label: "Undo", run: () => repo().add(trip.id, "expenses", expense) });
-    onClose();
-  }
+  const receiptUrl = receipt ? receiptPreview : existingUrl;
 
   return (
-    <Sheet open onClose={onClose} title={expense ? "Edit Expense" : "Add Orbit Expense"}>
-      <form onSubmit={save} className="space-y-3.5">
-        <div>
-          <label className={labelCls} htmlFor="exp-title">
-            Description
-          </label>
-          <input id="exp-title" required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Boat Ride / Dinner" className={inputCls} />
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className={labelCls} htmlFor="exp-amount">
+    <Sheet
+      open
+      onClose={onClose}
+      title={
+        <span>
+          <span className="block">{expense ? "Edit Expense" : "Add Expense"}</span>
+          <span className="block text-[10px] font-semibold text-slate-400">Saves on this device & updates splits instantly</span>
+        </span>
+      }
+    >
+      <form onSubmit={save} className="space-y-3">
+        <div className="grid grid-cols-5 gap-2">
+          <div className="col-span-2">
+            <label className={labelCls} htmlFor="ex-amount">
               Amount (₹)
             </label>
-            <input id="exp-amount" required inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="1500" className={cn(inputCls, "font-bold", amount && !paise && "border-rose-300")} />
+            <input id="ex-amount" required inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="1200" className={cn(inputCls, "font-extrabold tabular-nums")} />
           </div>
-          <div>
-            <label className={labelCls} htmlFor="exp-cat">
-              Category
+          <div className="col-span-3">
+            <label className={labelCls} htmlFor="ex-title">
+              Description
             </label>
-            <select id="exp-cat" value={category} onChange={(e) => setCategory(e.target.value as ExpenseCategory)} className={selectCls}>
-              {EXPENSE_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY_STYLE[c].emoji} {c}
-                </option>
-              ))}
-            </select>
+            <input id="ex-title" required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Highway Diesel Refill" className={inputCls} />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+
+        <div>
+          <span className={labelCls}>Category</span>
+          <div className="flex flex-wrap gap-1.5">
+            {EXPENSE_CATEGORIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCategory(c)}
+                aria-pressed={category === c}
+                className={cn("px-2.5 py-1.5 rounded-xl text-[10px] font-bold border transition", category === c ? "bg-indigo-600 text-white border-indigo-600 shadow-xs" : "bg-slate-50 text-slate-600 border-slate-200")}
+              >
+                {CATEGORY_STYLE[c].emoji} {c}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className={labelCls} htmlFor="exp-payer">
+            <label className={labelCls} htmlFor="ex-payer">
               Paid By
             </label>
-            <select id="exp-payer" value={paidBy} onChange={(e) => setPaidBy(e.target.value)} className={selectCls}>
+            <select id="ex-payer" value={paidBy} onChange={(e) => setPaidBy(e.target.value)} className={selectCls}>
               {trip.members.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
@@ -307,58 +535,330 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
             </select>
           </div>
           <div>
-            <label className={labelCls} htmlFor="exp-day">
-              Itinerary Day
+            <label className={labelCls} htmlFor="ex-where">
+              Day & Stop
             </label>
-            <select id="exp-day" value={day} onChange={(e) => setDay(e.target.value)} className={selectCls}>
+            <select id="ex-where" value={where} onChange={(e) => setWhere(e.target.value)} className={selectCls}>
               <option value="">No specific day</option>
-              {trip.days.map((_, i) => (
-                <option key={i} value={i + 1}>
-                  Day {i + 1}
-                </option>
+              {trip.days.map((d, i) => (
+                <optgroup key={i} label={`Day ${i + 1} • ${fmtMonthDay(dayDate(trip, i + 1))}`}>
+                  <option value={`d:${i + 1}`}>Day {i + 1} — whole day</option>
+                  {sortStops(d.stops).map((s) => (
+                    <option key={s.id} value={`s:${s.id}`}>
+                      Day {i + 1} • {s.place} ({fmtTime(s.time)})
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
         </div>
-        <div>
-          <span className={labelCls}>Split equally between</span>
-          <div className="flex flex-wrap gap-1.5">
-            {trip.members.map((m) => {
-              const on = split.includes(m.id);
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => toggle(m.id)}
-                  className={cn("px-2.5 py-1.5 rounded-full text-xs font-bold border transition flex items-center gap-1", on ? "bg-orbit-600 text-white border-orbit-600" : "bg-white text-slate-500 border-slate-200")}
-                >
-                  {on && <Icon name="check" className="w-3 h-3" strokeWidth={3} />}
-                  {m.name}
+
+        <div className="bg-slate-50 rounded-2xl p-3 border border-slate-200/70 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-extrabold text-slate-700">Split Mode</span>
+            <div className="flex bg-slate-200/70 p-0.5 rounded-xl text-[10px] font-bold">
+              {(["equal", "exact"] as const).map((m) => (
+                <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={mode === m} className={cn("px-2.5 py-1 rounded-lg transition", mode === m ? "bg-white text-indigo-600 shadow-xs" : "text-slate-500")}>
+                  {m === "equal" ? "Equal Split" : "Exact (₹)"}
                 </button>
-              );
-            })}
+              ))}
+            </div>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1.5">
-            {split.length === 0
-              ? "Pick at least one person."
-              : paise
-                ? `${uneven ? "≈ " : ""}${formatINR(each)} each across ${split.length} ${split.length === 1 ? "person" : "people"}`
-                : `Split equally among ${split.length === trip.members.length ? "all members" : `${split.length} people`} of this orbit.`}
-          </p>
+          {mode === "equal" ? (
+            <div className="space-y-1.5">
+              {trip.members.map((m) => (
+                <label key={m.id} className="flex items-center justify-between py-1 cursor-pointer">
+                  <span className="flex items-center gap-2">
+                    <input type="checkbox" checked={among.includes(m.id)} onChange={() => toggle(m.id)} className="w-4 h-4 accent-indigo-600 rounded" />
+                    <span className="text-xs font-bold text-slate-700">{m.name}</span>
+                  </span>
+                  <span className="text-xs font-extrabold tabular-nums text-indigo-600">{formatINR(equalShares[m.id] ?? 0)}</span>
+                </label>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {trip.members.map((m) => (
+                <div key={m.id} className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-700">{m.name}</span>
+                  <input
+                    inputMode="decimal"
+                    aria-label={`${m.name}'s share`}
+                    value={exact[m.id] ?? ""}
+                    onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))}
+                    placeholder="0"
+                    className="w-24 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-right text-base md:text-xs font-extrabold tabular-nums"
+                  />
+                </div>
+              ))}
+              <p className={cn("text-[11px] font-extrabold text-right tabular-nums", remaining === 0 && paise > 0 ? "text-emerald-600" : "text-amber-600")}>
+                Remaining: {remaining === 0 && paise > 0 ? "₹0 ✓" : formatINR(remaining)}
+              </p>
+            </div>
+          )}
         </div>
-        <button type="submit" disabled={!paise || !split.length || !title.trim()} className={primaryBtn}>
-          {expense ? "Save Changes" : "Save Expense"}
+
+        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2.5">
+          <span className="flex items-center gap-2.5 min-w-0">
+            {receiptUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={receiptUrl} alt="Receipt" className="w-8 h-8 rounded-xl object-cover shrink-0" />
+            ) : (
+              <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-sm shrink-0">🧾</span>
+            )}
+            <span className="min-w-0">
+              <span className="block text-xs font-bold text-slate-800">{receipt || existingReceipt ? "Receipt attached" : "Attach Receipt Photo"}</span>
+              <span className="block text-[10px] text-slate-500 truncate">
+                {receipt ? `Compressed to ${formatBytes(receipt.bytes)}` : existingReceipt ? formatBytes(existingReceipt.bytes) : "Auto-compressed on this device"}
+              </span>
+            </span>
+          </span>
+          <span className="flex items-center gap-2 shrink-0">
+            {(receipt || existingReceipt) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setReceipt(null);
+                  setDropReceipt(true);
+                }}
+                className="text-[11px] font-bold text-rose-600"
+              >
+                Remove
+              </button>
+            )}
+            <label className="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold">
+              {receipt || existingReceipt ? "Replace" : "Add"}
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  void pickReceipt(f);
+                }}
+              />
+            </label>
+          </span>
+        </div>
+
+        <button type="submit" disabled={busy || !valid} className={primaryBtn}>
+          {busy ? "Saving…" : expense ? "Save Changes" : "Save Expense"}
         </button>
-        {expense && (
-          <div className="flex items-center justify-between text-[11px] text-slate-400">
-            <span>Added {fmtMonthDay(new Date(expense.createdAt))}</span>
-            <button type="button" onClick={remove} className="font-bold text-rose-600">
-              Delete expense
-            </button>
-          </div>
-        )}
       </form>
+    </Sheet>
+  );
+}
+
+function useObjectUrl(blob: Blob | null) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!blob) {
+      setUrl(null);
+      return;
+    }
+    const u = URL.createObjectURL(blob);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [blob]);
+  return url;
+}
+
+function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose: () => void; onEdit: (e: Expense) => void }) {
+  const { trip, expenses } = useTripData();
+  const stops = useStopIndex();
+  const e = expenses.find((x) => x.id === expense.id) ?? expense;
+  const shares = expenseShares(e, trip.members);
+  const receiptUrl = useBlobUrl(e.receipt?.blobKey);
+  const at = e.stopId ? stops.get(e.stopId) : undefined;
+
+  async function remove() {
+    const ok = await confirmAction({ title: "Delete this expense?", message: `“${e.title}” (${formatINR(e.amountPaise)}) will be removed and balances recalculated.`, confirmLabel: "Delete", danger: true });
+    if (!ok) return;
+    await deleteExpense(trip, e);
+    toast("Expense deleted");
+    onClose();
+  }
+
+  return (
+    <Sheet open onClose={onClose} title={<span className="inline-block px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-extrabold">{CATEGORY_STYLE[e.category]?.emoji} {e.category}</span>}>
+      <div className="-mt-2">
+        <h3 className="text-base font-extrabold text-slate-900">{e.title}</h3>
+        <p className="text-[11px] text-slate-500 mt-0.5">{at ? `Day ${at.day} • ${at.stop.place}` : e.day ? dayHeader(trip, e.day) : "No specific day"}</p>
+      </div>
+      <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70 flex items-center justify-between">
+        <div>
+          <p className="text-[10px] font-bold uppercase text-slate-400">Total Paid</p>
+          <p className="text-xl font-extrabold tabular-nums text-slate-900">{formatINR(e.amountPaise)}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-[10px] font-bold uppercase text-slate-400">Paid By</p>
+          <p className="text-xs font-extrabold text-indigo-600 mt-0.5">{memberName(trip, e.paidBy)}</p>
+        </div>
+      </div>
+      <div className="space-y-2">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Per-Member Breakdown • {splitLabel(e, trip.members).text}</p>
+        <div className="bg-slate-50 rounded-2xl p-3 border border-slate-200/70 divide-y divide-slate-200/60">
+          {Object.entries(shares).map(([id, amt]) => (
+            <div key={id} className="py-1.5 flex items-center justify-between text-xs">
+              <span className="font-bold text-slate-700">{memberName(trip, id)}</span>
+              <span className="font-extrabold tabular-nums text-slate-900">{formatINR(amt)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      {e.receipt && (
+        <div className="space-y-2">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Attached Receipt • {formatBytes(e.receipt.bytes)} on this device</p>
+          <div className="rounded-2xl overflow-hidden border border-slate-200 bg-white flex justify-center p-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {receiptUrl ? <img src={receiptUrl} alt="Receipt" className="max-h-72 w-auto rounded-xl" /> : <div className="h-40 w-full bg-slate-100 animate-pulse rounded-xl" />}
+          </div>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => onEdit(e)} className="py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold transition">
+          Edit
+        </button>
+        <button type="button" onClick={remove} className="py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-extrabold transition">
+          Delete Expense
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------- UPI ----------------
+
+function QrCode({ text }: { text: string }) {
+  const { size, d } = useMemo(() => qrPath(text), [text]);
+  return (
+    <svg viewBox={`-2 -2 ${size + 4} ${size + 4}`} className="w-[168px] h-[168px] block" shapeRendering="crispEdges" role="img" aria-label="UPI payment QR code">
+      <rect x="-2" y="-2" width={size + 4} height={size + 4} fill="#fff" />
+      <path d={d} fill="#0f172a" />
+    </svg>
+  );
+}
+
+function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void }) {
+  const { trip, user, me } = useTripData();
+  const { transfer: t, mode } = target;
+  const payee: Member | undefined = trip.members.find((m) => m.id === t.to);
+  const payer = memberName(trip, t.from);
+  const vpa = mode === "collect" ? (me.upiId ?? user.upiId ?? null) : (payee?.upiId ?? null);
+  const url = vpa && payee ? upiPayUrl({ upiId: vpa, name: payee.name, amountPaise: t.amountPaise, note: `Orbit: ${trip.name}` }) : null;
+  const onPhone = isNative() || (typeof navigator !== "undefined" && /Android|iPhone|iPad/i.test(navigator.userAgent));
+
+  async function settle() {
+    await repo().add(trip.id, "payments", { id: newId(), tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, createdAt: Date.now(), createdBy: user.id });
+    toast(`Settled ${formatINR(t.amountPaise)} (${payer} → ${payee?.name ?? "member"}) ✓`);
+    onClose();
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={
+        <span>
+          <span className="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-600">Instant UPI Settlement</span>
+          <span className="block">{mode === "collect" ? `${payer} pays you` : `Pay ${payee?.name ?? "member"}`}</span>
+        </span>
+      }
+    >
+      <p className="text-[11px] text-slate-500 -mt-2">{mode === "collect" ? `Let ${payer} scan this with any UPI app — amount is filled in.` : "Opens your UPI app with the amount filled in. You confirm the payment there."}</p>
+      <div className="text-center py-2 bg-slate-50 rounded-2xl border border-slate-200/70">
+        <p className="text-[10px] font-bold uppercase text-slate-400">Settlement Amount</p>
+        <p className="text-2xl font-extrabold tabular-nums text-indigo-600 mt-0.5">{formatINR(t.amountPaise)}</p>
+      </div>
+      {url && vpa ? (
+        <>
+          {(mode === "collect" || !onPhone) && (
+            <div className="flex flex-col items-center space-y-2">
+              <div className="p-3 bg-white rounded-2xl border border-slate-200 shadow-xs">
+                <QrCode text={url} />
+              </div>
+              {mode === "pay" && <p className="text-[10px] text-slate-400">Scan with the UPI app on your phone</p>}
+            </div>
+          )}
+          <div className="flex items-center justify-center gap-2">
+            <span className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200/70">
+              <span className="text-xs font-bold text-slate-700">{vpa}</span>
+              <button
+                type="button"
+                onClick={async () => toast((await copyText(vpa)) ? `Copied UPI ID: ${vpa}` : vpa)}
+                className="text-[10px] font-extrabold text-indigo-600 hover:underline"
+              >
+                Copy
+              </button>
+            </span>
+          </div>
+          {mode === "pay" && onPhone && (
+            <a href={url} className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-md shadow-indigo-600/20 transition flex items-center justify-center gap-1.5">
+              Open UPI App (GPay / PhonePe / Paytm) ↗
+            </a>
+          )}
+        </>
+      ) : (
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 leading-relaxed">
+          {mode === "collect"
+            ? "Add your UPI ID in your profile (My Orbits → your name) to show a QR here."
+            : `${payee?.name ?? "They"} hasn't added a UPI ID yet. Pay them any way you like, then mark it settled.`}
+        </p>
+      )}
+      <button type="button" onClick={settle} className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-sm transition">
+        {mode === "collect" ? `${payer} Paid — Mark Settled ✓` : "I've Paid — Mark Settled ✓"}
+      </button>
+    </Sheet>
+  );
+}
+
+function SummarySheet({ ledger, onClose }: { ledger: Ledger; onClose: () => void }) {
+  const { trip } = useTripData();
+  const lines = [
+    `🧭 *${trip.name} — Expense Summary*`,
+    `Total Trip Spend: *${formatINR(ledger.totalPaise)}*`,
+    `Per Person Avg: *${formatINR(Math.round(ledger.totalPaise / Math.max(1, trip.members.length)))}*`,
+    "",
+    "💸 *Simplified Settlements:*",
+    ...(ledger.transfers.length ? ledger.transfers.map((t) => `• ${memberName(trip, t.from)} → ${memberName(trip, t.to)}: *${formatINR(t.amountPaise)}*`) : ["✅ Everyone is all settled!"]),
+    "",
+    "_Tracked via Orbit_",
+  ];
+  const text = lines.join("\n");
+
+  async function copy() {
+    toast((await copyText(text)) ? "WhatsApp summary copied ✓" : "Couldn't copy — select the text instead");
+    onClose();
+  }
+
+  async function share() {
+    const r = await shareOrCopy({ title: `${trip.name} expenses`, text });
+    if (r === "copied") toast("Summary copied — paste it in WhatsApp");
+    onClose();
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={
+        <span>
+          <span className="block">WhatsApp Group Summary</span>
+          <span className="block text-[11px] font-semibold text-slate-500">Clean breakdown ready to paste</span>
+        </span>
+      }
+    >
+      <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed bg-emerald-50/70 text-slate-800 p-3.5 rounded-2xl border border-emerald-200/70 max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={copy} className="py-3.5 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-extrabold shadow-md transition">
+          Copy for WhatsApp
+        </button>
+        <button type="button" onClick={share} className="py-3.5 rounded-2xl bg-slate-900 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5">
+          <Icon name="share" className="w-3.5 h-3.5" /> Share…
+        </button>
+      </div>
     </Sheet>
   );
 }

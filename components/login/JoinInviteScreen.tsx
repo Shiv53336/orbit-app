@@ -21,7 +21,7 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
   useEffect(() => {
     if (!trip) return;
     if (member) {
-      navigate({ name: "trip", tripId: trip.id, tab: "dashboard" }, { replace: true });
+      navigate({ name: "trip", tripId: trip.id, tab: "itinerary" }, { replace: true });
       toast(`You're already in ${trip.name}`);
     } else if (pending) {
       setOutcome({ kind: "requested", tripId: trip.id });

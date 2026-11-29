@@ -1,0 +1,58 @@
+"use client";
+
+import { sortStops } from "./dates";
+import { forgetBlobUrl } from "./hooks";
+import { repo } from "./repo";
+import type { Booking, Expense, Photo, Stop, Trip, TripDoc } from "./types";
+
+/** Writes that touch more than one record, kept in one place so every screen does them the same way. */
+
+export function dayOfStop(trip: Pick<Trip, "days">, stopId: string | null): number | null {
+  if (!stopId) return null;
+  const i = trip.days.findIndex((d) => d.stops.some((s) => s.id === stopId));
+  return i >= 0 ? i + 1 : null;
+}
+
+export async function saveStop(trip: Trip, day: number, stop: Stop) {
+  const days = trip.days.map((d, i) => {
+    if (i !== day - 1) return d;
+    const exists = d.stops.some((s) => s.id === stop.id);
+    return { ...d, stops: sortStops(exists ? d.stops.map((s) => (s.id === stop.id ? stop : s)) : [...d.stops, stop]) };
+  });
+  await repo().updateTrip(trip.id, { days });
+}
+
+export async function patchStop(trip: Trip, stopId: string, patch: Partial<Stop>) {
+  const days = trip.days.map((d) => (d.stops.some((s) => s.id === stopId) ? { ...d, stops: d.stops.map((s) => (s.id === stopId ? { ...s, ...patch } : s)) } : d));
+  await repo().updateTrip(trip.id, { days });
+}
+
+/** Removes a stop and unhooks everything that pointed at it (tickets, photos, expenses, bookings keep their day). */
+export async function deleteStop(trip: Trip, stopId: string, refs: { docs: TripDoc[]; photos: Photo[]; expenses: Expense[]; bookings: Booking[] }) {
+  await repo().updateTrip(trip.id, { days: trip.days.map((d) => ({ ...d, stops: d.stops.filter((s) => s.id !== stopId) })) });
+  for (const d of refs.docs) if (d.stopId === stopId) await repo().update(trip.id, "docs", d.id, { stopId: null });
+  for (const p of refs.photos) if (p.stopId === stopId) await repo().update(trip.id, "photos", p.id, { stopId: null });
+  for (const e of refs.expenses) if (e.stopId === stopId) await repo().update(trip.id, "expenses", e.id, { stopId: null });
+  for (const b of refs.bookings) if (b.stopId === stopId) await repo().update(trip.id, "bookings", b.id, { stopId: null });
+}
+
+export async function linkDoc(trip: Trip, doc: TripDoc, stopId: string | null) {
+  await repo().update(trip.id, "docs", doc.id, { stopId, day: stopId ? dayOfStop(trip, stopId) : null });
+}
+
+export async function deleteDoc(trip: Trip, doc: TripDoc, bookings: Booking[]) {
+  await repo().remove(trip.id, "docs", doc.id);
+  if (doc.file) {
+    await repo().deleteBlob(doc.file.blobKey);
+    forgetBlobUrl(doc.file.blobKey);
+  }
+  for (const b of bookings) if (b.docId === doc.id) await repo().update(trip.id, "bookings", b.id, { docId: null });
+}
+
+export async function deleteExpense(trip: Trip, e: Expense) {
+  await repo().remove(trip.id, "expenses", e.id);
+  if (e.receipt) {
+    await repo().deleteBlob(e.receipt.blobKey);
+    forgetBlobUrl(e.receipt.blobKey);
+  }
+}

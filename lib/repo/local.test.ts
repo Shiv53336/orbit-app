@@ -12,7 +12,7 @@ const tripOf = (id: string) => new Promise<NonNullable<Parameters<Parameters<Loc
 beforeEach(() => {
   repo = new LocalRepository();
   // Fresh in-memory DB per test (storage falls back to memory outside the browser)
-  (repo as unknown as { db: unknown }).db = { version: 1, trips: {}, items: {} };
+  (repo as unknown as { db: unknown }).db = { version: 2, trips: {}, items: {} };
 });
 
 async function newTrip(policy: "open" | "approval") {

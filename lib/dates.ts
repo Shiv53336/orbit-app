@@ -94,7 +94,23 @@ export function fmtTime(hhmm: string): string {
   if (Number.isNaN(h)) return hhmm;
   const suffix = h >= 12 ? "PM" : "AM";
   const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${String(h12).padStart(2, "0")}:${String(m || 0).padStart(2, "0")} ${suffix}`;
+  return `${h12}:${String(m || 0).padStart(2, "0")} ${suffix}`;
+}
+
+/** Minutes since midnight (may run past 24h after a delay) -> "4:30 PM", "1:15 AM (+1)" */
+export function fmtMinutes(total: number): string {
+  const days = Math.floor(total / 1440);
+  const min = ((total % 1440) + 1440) % 1440;
+  const hhmm = `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+  return fmtTime(hhmm) + (days > 0 ? ` (+${days})` : "");
+}
+
+export function fmtDuration(min: number): string {
+  const m = Math.max(0, Math.round(min));
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (!h) return `${r}m`;
+  return r ? `${h}h ${r}m` : `${h}h`;
 }
 
 export function fmtDateTime(ts: number): string {
