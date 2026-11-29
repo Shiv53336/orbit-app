@@ -1,0 +1,250 @@
+import { makeInviteCode, newId } from "../ids";
+import { readJSON, writeJSON } from "../storage";
+import {
+  MEMBER_COLORS,
+  type AppUser,
+  type CollectionMap,
+  type CollectionName,
+  type Day,
+  type Member,
+  type Trip,
+  type UserId,
+} from "../types";
+import { BlobStore } from "./blobs";
+import type { NewTripInput, Repository, TripPatch, Unsubscribe } from "./types";
+
+const DB_KEY = "orbit.v1.db";
+
+type TripItems = { [K in CollectionName]?: Record<string, CollectionMap[K]> };
+
+interface LocalDB {
+  version: 1;
+  trips: Record<string, Trip>;
+  items: Record<string, TripItems>;
+}
+
+const emptyDB = (): LocalDB => ({ version: 1, trips: {}, items: {} });
+
+function sameArray<T>(a: T[] | undefined, b: T[]): boolean {
+  if (!a || a.length !== b.length) return false;
+  return a.every((x, i) => x === b[i]);
+}
+
+export function defaultDays(count: number): Day[] {
+  return Array.from({ length: count }, (_, i) => ({
+    title: i === 0 ? "Arrival & Kickoff" : count > 1 && i === count - 1 ? "Wrap-up & Departure" : `Day ${i + 1} Highlights`,
+    stops: [],
+  }));
+}
+
+export function nextColor(members: Member[]) {
+  const used = new Set(members.map((m) => m.color));
+  return MEMBER_COLORS.find((c) => !used.has(c)) ?? MEMBER_COLORS[members.length % MEMBER_COLORS.length];
+}
+
+export class LocalRepository implements Repository {
+  readonly kind = "local" as const;
+  private db: LocalDB;
+  private listeners = new Set<() => void>();
+  private blobs = new BlobStore();
+
+  constructor() {
+    this.db = readJSON<LocalDB>(DB_KEY, emptyDB());
+    if (typeof window !== "undefined") {
+      // Another tab (e.g. a second "traveler" signed in) changed the data.
+      window.addEventListener("storage", (e) => {
+        if (e.key === DB_KEY) {
+          this.db = readJSON<LocalDB>(DB_KEY, emptyDB());
+          this.emit();
+        }
+      });
+    }
+  }
+
+  // ---------- plumbing ----------
+
+  private commit(mutate: (db: LocalDB) => LocalDB) {
+    this.db = mutate(this.db);
+    writeJSON(DB_KEY, this.db);
+    this.emit();
+  }
+
+  private emit() {
+    for (const l of this.listeners) l();
+  }
+
+  /** Re-runs compute on every change; only calls back when the result actually changed. */
+  private watch<T>(compute: () => T[], cb: (v: T[]) => void): Unsubscribe {
+    let last: T[] | undefined;
+    const run = () => {
+      const next = compute();
+      if (!sameArray(last, next)) {
+        last = next;
+        cb(next);
+      }
+    };
+    this.listeners.add(run);
+    run();
+    return () => {
+      this.listeners.delete(run);
+    };
+  }
+
+  private requireTrip(tripId: string): Trip {
+    const t = this.db.trips[tripId];
+    if (!t) throw new Error("Orbit not found");
+    return t;
+  }
+
+  private patchTrip(tripId: string, fn: (t: Trip) => Trip) {
+    const t = this.requireTrip(tripId);
+    this.commit((db) => ({ ...db, trips: { ...db.trips, [tripId]: { ...fn(t), updatedAt: Date.now() } } }));
+  }
+
+  private uniqueCode(name: string): string {
+    const taken = new Set(Object.values(this.db.trips).map((t) => t.code));
+    for (let i = 0; i < 50; i++) {
+      const code = makeInviteCode(name);
+      if (!taken.has(code)) return code;
+    }
+    return `ORB-${newId().slice(-6).toUpperCase()}`;
+  }
+
+  // ---------- trips ----------
+
+  listenMyTrips(userId: UserId, cb: (trips: Trip[]) => void): Unsubscribe {
+    return this.watch(
+      () =>
+        Object.values(this.db.trips)
+          .filter((t) => t.memberUserIds.includes(userId))
+          .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+      cb,
+    );
+  }
+
+  listenTrip(tripId: string, cb: (trip: Trip | null) => void): Unsubscribe {
+    return this.watch(
+      () => [this.db.trips[tripId] ?? null],
+      (arr) => cb(arr[0]),
+    );
+  }
+
+  async createTrip(input: NewTripInput, owner: AppUser): Promise<Trip> {
+    const members: Member[] = [{ id: newId(), name: owner.name, color: "indigo", userId: owner.id, role: "owner" }];
+    for (const name of input.travelerNames) {
+      if (members.some((m) => m.name.toLowerCase() === name.toLowerCase())) continue;
+      members.push({ id: newId(), name, color: nextColor(members), userId: null, role: "member" });
+    }
+    const now = Date.now();
+    const trip: Trip = {
+      id: newId(),
+      name: input.name,
+      code: this.uniqueCode(input.name),
+      startDate: input.startDate,
+      days: input.days ?? defaultDays(input.dayCount),
+      theme: input.theme,
+      ownerId: owner.id,
+      memberUserIds: [owner.id],
+      members,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.commit((db) => ({ ...db, trips: { ...db.trips, [trip.id]: trip }, items: { ...db.items, [trip.id]: {} } }));
+    return trip;
+  }
+
+  async updateTrip(tripId: string, patch: TripPatch): Promise<void> {
+    this.patchTrip(tripId, (t) => ({ ...t, ...patch }));
+  }
+
+  async deleteTrip(tripId: string): Promise<void> {
+    const items = this.db.items[tripId] ?? {};
+    const keys: string[] = [];
+    for (const p of Object.values(items.photos ?? {})) keys.push(p.blobKey, p.thumbKey);
+    for (const d of Object.values(items.docs ?? {})) if (d.file) keys.push(d.file.blobKey);
+    this.commit((db) => {
+      const trips = { ...db.trips };
+      const rest = { ...db.items };
+      delete trips[tripId];
+      delete rest[tripId];
+      return { ...db, trips, items: rest };
+    });
+    await Promise.all(keys.map((k) => this.blobs.delete(k)));
+  }
+
+  async findTripByCode(code: string): Promise<Trip | null> {
+    return Object.values(this.db.trips).find((t) => t.code === code) ?? null;
+  }
+
+  async joinTrip(tripId: string, user: AppUser, claimMemberId: string | null): Promise<void> {
+    this.patchTrip(tripId, (t) => {
+      if (t.memberUserIds.includes(user.id)) return t;
+      let members = t.members;
+      const slot = claimMemberId ? members.find((m) => m.id === claimMemberId && m.userId === null) : undefined;
+      if (slot) {
+        members = members.map((m) => (m.id === slot.id ? { ...m, userId: user.id } : m));
+      } else {
+        members = [...members, { id: newId(), name: user.name, color: nextColor(members), userId: user.id, role: "member" }];
+      }
+      return { ...t, members, memberUserIds: [...t.memberUserIds, user.id] };
+    });
+  }
+
+  async leaveTrip(tripId: string, user: AppUser): Promise<void> {
+    const t = this.requireTrip(tripId);
+    if (t.ownerId === user.id) throw new Error("The owner can't leave — delete the orbit instead.");
+    this.patchTrip(tripId, (trip) => ({
+      ...trip,
+      // Keep the traveler slot so expenses and photos still resolve to a name.
+      members: trip.members.map((m) => (m.userId === user.id ? { ...m, userId: null } : m)),
+      memberUserIds: trip.memberUserIds.filter((id) => id !== user.id),
+    }));
+  }
+
+  // ---------- per-trip collections ----------
+
+  listen<K extends CollectionName>(tripId: string, name: K, cb: (items: CollectionMap[K][]) => void): Unsubscribe {
+    return this.watch(() => Object.values((this.db.items[tripId]?.[name] ?? {}) as Record<string, CollectionMap[K]>), cb);
+  }
+
+  private writeCollection<K extends CollectionName>(
+    tripId: string,
+    name: K,
+    fn: (col: Record<string, CollectionMap[K]>) => Record<string, CollectionMap[K]>,
+  ) {
+    this.requireTrip(tripId);
+    this.commit((db) => {
+      const tripItems: TripItems = db.items[tripId] ?? {};
+      const col = (tripItems[name] ?? {}) as Record<string, CollectionMap[K]>;
+      return { ...db, items: { ...db.items, [tripId]: { ...tripItems, [name]: fn(col) } } };
+    });
+  }
+
+  async add<K extends CollectionName>(tripId: string, name: K, item: CollectionMap[K]): Promise<void> {
+    this.writeCollection(tripId, name, (col) => ({ ...col, [item.id]: item }));
+  }
+
+  async update<K extends CollectionName>(tripId: string, name: K, id: string, patch: Partial<CollectionMap[K]>): Promise<void> {
+    this.writeCollection(tripId, name, (col) => (col[id] ? { ...col, [id]: { ...col[id], ...patch } } : col));
+  }
+
+  async remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void> {
+    this.writeCollection(tripId, name, (col) => {
+      const next = { ...col };
+      delete next[id];
+      return next;
+    });
+  }
+
+  // ---------- blobs ----------
+
+  putBlob(key: string, blob: Blob) {
+    return this.blobs.put(key, blob);
+  }
+  getBlob(key: string) {
+    return this.blobs.get(key);
+  }
+  deleteBlob(key: string) {
+    return this.blobs.delete(key);
+  }
+}

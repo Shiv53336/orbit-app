@@ -1,0 +1,43 @@
+rules_version = '2';
+
+// DRAFT for the Firebase phase — mirrors the isolation rule v0 enforces in LocalRepository.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function tripDoc(tripId) { return get(/databases/$(database)/documents/trips/$(tripId)); }
+    function isMember(tripId) { return signedIn() && request.auth.uid in tripDoc(tripId).data.memberUserIds; }
+    function isOwner(tripId) { return signedIn() && tripDoc(tripId).data.ownerId == request.auth.uid; }
+
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /trips/{tripId} {
+      // array-contains query on memberUserIds satisfies this for "My Orbits"
+      allow read: if signedIn() && request.auth.uid in resource.data.memberUserIds;
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberUserIds == [request.auth.uid];
+
+      // Members edit itinerary/members; nobody but the server (join route) adds other uids,
+      // and ownership/code never change from the client.
+      allow update: if isMember(tripId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.memberUserIds.toSet().difference(resource.data.memberUserIds.toSet()).size() == 0;
+
+      allow delete: if isOwner(tripId);
+
+      match /{collection}/{itemId} {
+        allow read, write: if collection in ['photos', 'expenses', 'payments', 'docs'] && isMember(tripId);
+      }
+    }
+
+    // Written only by the server (api/join + trip creation via admin SDK or a transaction you trust).
+    match /inviteCodes/{code} {
+      allow read, write: if false;
+    }
+  }
+}

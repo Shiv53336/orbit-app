@@ -1,0 +1,30 @@
+"use client";
+
+import { createContext, useContext } from "react";
+import type { AppUser, Expense, Member, Payment, Photo, Trip, TripDoc } from "@/lib/types";
+
+export interface TripData {
+  trip: Trip;
+  user: AppUser;
+  /** The signed-in user's member record in THIS trip */
+  me: Member;
+  isOwner: boolean;
+  photos: Photo[];
+  expenses: Expense[];
+  payments: Payment[];
+  docs: TripDoc[];
+}
+
+const Ctx = createContext<TripData | null>(null);
+
+export const TripProvider = Ctx.Provider;
+
+export function useTripData(): TripData {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useTripData must be used inside <TripProvider>");
+  return v;
+}
+
+export function memberName(trip: Trip, id: string): string {
+  return trip.members.find((m) => m.id === id)?.name ?? "Former member";
+}

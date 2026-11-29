@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, test & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      TZ: Asia/Kolkata
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Next.js production build (Vercel target)
+        run: npm run build
+
+      - name: Static export (any static host / Capacitor)
+        run: npm run build:static
+
+      - name: Single-file preview bundle
+        run: npm run preview:bundle
+
+      - name: Upload static build
+        uses: actions/upload-artifact@v7
+        with:
+          name: orbit-static-${{ github.sha }}
+          path: out/
+          retention-days: 14
+
+      - name: Upload preview page
+        uses: actions/upload-artifact@v7
+        with:
+          name: orbit-preview-${{ github.sha }}
+          path: .preview/index.html
+          retention-days: 14
