@@ -12,7 +12,7 @@ export interface NewTripInput {
   days?: Day[];
 }
 
-export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme">>;
+export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy">>;
 
 /**
  * Everything the UI needs from storage. v0 ships LocalRepository
@@ -32,9 +32,25 @@ export interface Repository {
   deleteTrip(tripId: string): Promise<void>;
 
   findTripByCode(code: string): Promise<Trip | null>;
-  /** claimMemberId: an unjoined traveler slot to take over, or null to join as a new member */
+  /**
+   * Join an open trip. claimMemberId: an unjoined traveler slot to take over,
+   * null to match a slot by name or join as a new member.
+   * Throws for approval-only trips — use requestToJoin.
+   */
   joinTrip(tripId: string, user: AppUser, claimMemberId: string | null): Promise<void>;
   leaveTrip(tripId: string, user: AppUser): Promise<void>;
+
+  /** Ask to join an approval-only trip. The requester can see only the trip's name, dates and admin. */
+  requestToJoin(tripId: string, user: AppUser): Promise<void>;
+  /** Owner approves: the requester becomes a member (claiming a same-name traveler slot if one is free). */
+  approveJoinRequest(tripId: string, userId: UserId): Promise<void>;
+  /** Owner declines, or the requester withdraws. */
+  removeJoinRequest(tripId: string, userId: UserId): Promise<void>;
+  /** Trips where userId has a pending request (for "Waiting for approval" cards). */
+  listenMyJoinRequests(userId: UserId, cb: (trips: Trip[]) => void): Unsubscribe;
+
+  /** Push a changed display name / UPI ID to the user's member records in all their trips. */
+  syncMemberProfile(user: AppUser): Promise<void>;
 
   listen<K extends CollectionName>(tripId: string, name: K, cb: (items: CollectionMap[K][]) => void): Unsubscribe;
   add<K extends CollectionName>(tripId: string, name: K, item: CollectionMap[K]): Promise<void>;

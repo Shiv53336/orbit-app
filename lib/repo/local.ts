@@ -6,6 +6,7 @@ import {
   type CollectionMap,
   type CollectionName,
   type Day,
+  type JoinRequest,
   type Member,
   type Trip,
   type UserId,
@@ -40,6 +41,23 @@ export function defaultDays(count: number): Day[] {
 export function nextColor(members: Member[]) {
   const used = new Set(members.map((m) => m.color));
   return MEMBER_COLORS.find((c) => !used.has(c)) ?? MEMBER_COLORS[members.length % MEMBER_COLORS.length];
+}
+
+/**
+ * Adds user to trip: takes the requested traveler slot, else an unjoined slot
+ * with the same name (case-insensitive), else appends a new member.
+ */
+export function addMember(t: Trip, user: AppUser, claimMemberId: string | null): Trip {
+  if (t.memberUserIds.includes(user.id)) return t;
+  const free = (m: Member) => m.userId === null;
+  const slot =
+    (claimMemberId ? t.members.find((m) => m.id === claimMemberId && free(m)) : undefined) ??
+    t.members.find((m) => free(m) && m.name.trim().toLowerCase() === user.name.trim().toLowerCase());
+  const upiId = user.upiId ?? null;
+  const members = slot
+    ? t.members.map((m) => (m.id === slot.id ? { ...m, userId: user.id, upiId: upiId ?? m.upiId ?? null } : m))
+    : [...t.members, { id: newId(), name: user.name, color: nextColor(t.members), userId: user.id, role: "member" as const, upiId }];
+  return { ...t, members, memberUserIds: [...t.memberUserIds, user.id] };
 }
 
 export class LocalRepository implements Repository {
@@ -130,7 +148,7 @@ export class LocalRepository implements Repository {
   }
 
   async createTrip(input: NewTripInput, owner: AppUser): Promise<Trip> {
-    const members: Member[] = [{ id: newId(), name: owner.name, color: "indigo", userId: owner.id, role: "owner" }];
+    const members: Member[] = [{ id: newId(), name: owner.name, color: "indigo", userId: owner.id, role: "owner", upiId: owner.upiId ?? null }];
     for (const name of input.travelerNames) {
       if (members.some((m) => m.name.toLowerCase() === name.toLowerCase())) continue;
       members.push({ id: newId(), name, color: nextColor(members), userId: null, role: "member" });
@@ -146,6 +164,8 @@ export class LocalRepository implements Repository {
       ownerId: owner.id,
       memberUserIds: [owner.id],
       members,
+      joinPolicy: "open",
+      joinRequests: [],
       createdAt: now,
       updatedAt: now,
     };
@@ -177,16 +197,57 @@ export class LocalRepository implements Repository {
   }
 
   async joinTrip(tripId: string, user: AppUser, claimMemberId: string | null): Promise<void> {
+    const t = this.requireTrip(tripId);
+    if (t.memberUserIds.includes(user.id)) return;
+    if ((t.joinPolicy ?? "open") === "approval") throw new Error("This orbit needs the admin's approval to join");
+    this.patchTrip(tripId, (trip) => addMember(trip, user, claimMemberId));
+  }
+
+  async requestToJoin(tripId: string, user: AppUser): Promise<void> {
     this.patchTrip(tripId, (t) => {
-      if (t.memberUserIds.includes(user.id)) return t;
-      let members = t.members;
-      const slot = claimMemberId ? members.find((m) => m.id === claimMemberId && m.userId === null) : undefined;
-      if (slot) {
-        members = members.map((m) => (m.id === slot.id ? { ...m, userId: user.id } : m));
-      } else {
-        members = [...members, { id: newId(), name: user.name, color: nextColor(members), userId: user.id, role: "member" }];
+      if (t.memberUserIds.includes(user.id) || t.joinRequests?.some((r) => r.userId === user.id)) return t;
+      const req: JoinRequest = { userId: user.id, name: user.name, email: user.email, upiId: user.upiId ?? null, requestedAt: Date.now() };
+      return { ...t, joinRequests: [...(t.joinRequests ?? []), req] };
+    });
+  }
+
+  async approveJoinRequest(tripId: string, userId: UserId): Promise<void> {
+    this.patchTrip(tripId, (t) => {
+      const req = t.joinRequests?.find((r) => r.userId === userId);
+      if (!req) return t;
+      const rest = (t.joinRequests ?? []).filter((r) => r.userId !== userId);
+      const user: AppUser = { id: req.userId, name: req.name, email: req.email, upiId: req.upiId, createdAt: req.requestedAt };
+      return { ...addMember(t, user, null), joinRequests: rest };
+    });
+  }
+
+  async removeJoinRequest(tripId: string, userId: UserId): Promise<void> {
+    this.patchTrip(tripId, (t) => ({ ...t, joinRequests: (t.joinRequests ?? []).filter((r) => r.userId !== userId) }));
+  }
+
+  listenMyJoinRequests(userId: UserId, cb: (trips: Trip[]) => void): Unsubscribe {
+    return this.watch(
+      () =>
+        Object.values(this.db.trips)
+          .filter((t) => !t.memberUserIds.includes(userId) && (t.joinRequests ?? []).some((r) => r.userId === userId))
+          .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+      cb,
+    );
+  }
+
+  async syncMemberProfile(user: AppUser): Promise<void> {
+    const mine = Object.values(this.db.trips).filter((t) => t.memberUserIds.includes(user.id));
+    if (!mine.length) return;
+    this.commit((db) => {
+      const trips = { ...db.trips };
+      for (const t of mine) {
+        trips[t.id] = {
+          ...t,
+          members: t.members.map((m) => (m.userId === user.id ? { ...m, name: user.name, upiId: user.upiId ?? null } : m)),
+          updatedAt: Date.now(),
+        };
       }
-      return { ...t, members, memberUserIds: [...t.memberUserIds, user.id] };
+      return { ...db, trips };
     });
   }
 

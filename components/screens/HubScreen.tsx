@@ -3,8 +3,9 @@
 import { useMemo, useState } from "react";
 import { auth } from "@/lib/auth";
 import { fmtTripRange, phaseLabel, sortTripsByPhase, tripPhase } from "@/lib/dates";
-import { useCollection, useMyTrips, useNow } from "@/lib/hooks";
+import { useCollection, useMyJoinRequests, useMyTrips, useNow } from "@/lib/hooks";
 import { formatINR } from "@/lib/money";
+import { setOutcome } from "@/lib/onboarding";
 import { navigate } from "@/lib/router";
 import { loadDemoTrips } from "@/lib/seed";
 import { TRIP_THEME } from "@/lib/theme";
@@ -14,6 +15,7 @@ import { Icon, OrbitMark } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { NewOrbitSheet } from "./NewOrbitSheet";
+import { ProfileSheet } from "./ProfileSheet";
 
 const TONE_CLASS = {
   live: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -21,7 +23,8 @@ const TONE_CLASS = {
   done: "bg-slate-100 text-slate-500 border-slate-200",
 } as const;
 
-function TripCard({ trip, now }: { trip: Trip; now: Date }) {
+function TripCard({ trip, now, userId }: { trip: Trip; now: Date; userId: string }) {
+  const requests = trip.ownerId === userId ? (trip.joinRequests ?? []).length : 0;
   const photos = useCollection(trip.id, "photos");
   const expenses = useCollection(trip.id, "expenses");
   const docs = useCollection(trip.id, "docs");
@@ -39,6 +42,11 @@ function TripCard({ trip, now }: { trip: Trip; now: Date }) {
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full border", theme.badge)}>Private Circle</span>
+            {requests > 0 && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-50 text-amber-700 border-amber-200">
+                {requests} join request{requests === 1 ? "" : "s"}
+              </span>
+            )}
             <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full border", TONE_CLASS[phase.tone])}>
               {phase.tone === "live" && "● "}
               {phase.label}
@@ -89,6 +97,8 @@ export function HubScreen({ user }: { user: AppUser }) {
   const now = useNow(60_000);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [demoProgress, setDemoProgress] = useState<string | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const waiting = useMyJoinRequests(user.id);
   const sorted = useMemo(() => sortTripsByPhase(trips ?? [], now), [trips, now]);
 
   async function loadDemo() {
@@ -113,11 +123,14 @@ export function HubScreen({ user }: { user: AppUser }) {
       <header className="px-5 pt-4 pb-3 safe-top bg-white/90 backdrop-blur-md border-b border-slate-100 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-2xl bg-linear-to-br from-orbit-600 to-violetacc-600 text-white flex items-center justify-center shadow-sm shrink-0">
-            <OrbitMark className="w-5 h-5" moon={false} />
+            <OrbitMark className="w-6 h-6" />
           </div>
           <div className="min-w-0">
             <h2 className="text-base font-extrabold text-slate-900 leading-tight">My Orbits</h2>
-            <p className="text-[11px] text-slate-500 truncate">Signed in as {user.name}</p>
+            <button type="button" onClick={() => setProfileOpen(true)} className="block text-[11px] text-slate-500 hover:text-orbit-700 truncate max-w-full text-left">
+              Signed in as {user.name}
+              {user.upiId ? " • UPI ✓" : ""} <span className="text-orbit-600 font-semibold">· Edit</span>
+            </button>
           </div>
         </div>
         <button
@@ -145,6 +158,28 @@ export function HubScreen({ user }: { user: AppUser }) {
             </p>
           </div>
         </div>
+
+        {waiting.length > 0 && (
+          <div className="space-y-2">
+            <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">Waiting for approval</h3>
+            {waiting.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setOutcome({ kind: "requested", tripId: t.id })}
+                className="w-full text-left bg-white rounded-2xl p-3.5 border border-amber-200 shadow-sm flex items-center justify-between gap-2"
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm font-extrabold text-slate-900 truncate">{t.name}</span>
+                  <span className="block text-[11px] text-slate-500">
+                    {fmtTripRange(t)} • Admin: {t.members.find((m) => m.role === "owner")?.name ?? "—"}
+                  </span>
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">🔒 Pending</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {trips === null ? (
           <div className="space-y-3.5">
@@ -178,7 +213,7 @@ export function HubScreen({ user }: { user: AppUser }) {
         ) : (
           <div className="space-y-3.5">
             {sorted.map((t) => (
-              <TripCard key={t.id} trip={t} now={now} />
+              <TripCard key={t.id} trip={t} now={now} userId={user.id} />
             ))}
           </div>
         )}
@@ -193,6 +228,7 @@ export function HubScreen({ user }: { user: AppUser }) {
       </div>
 
       <NewOrbitSheet open={sheetOpen} onClose={() => setSheetOpen(false)} user={user} />
+      {profileOpen && <ProfileSheet user={user} onClose={() => setProfileOpen(false)} />}
     </section>
   );
 }

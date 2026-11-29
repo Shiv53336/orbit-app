@@ -10,8 +10,14 @@ const USERS_KEY = "orbit.v1.users";
  * Firebase phase: swap for Firebase Auth (Google / email link); AppUser.id becomes the uid.
  */
 export interface AuthService {
+  /** "device" in v0; "google" once Firebase Auth is connected */
+  readonly provider: "device" | "google";
+  /** Whether signing in needs internet (Google does; device profiles don't) */
+  readonly requiresNetwork: boolean;
   current(): AppUser | null;
   signIn(identifier: string): Promise<AppUser>;
+  /** Save the first-time profile (or later edits): display name, UPI ID. */
+  updateProfile(patch: { name?: string; upiId?: string | null }): Promise<AppUser>;
   signOut(): Promise<void>;
   onChange(cb: (user: AppUser | null) => void): () => void;
   knownUsers(): AppUser[];
@@ -25,6 +31,8 @@ export function displayNameFrom(identifier: string): string {
 }
 
 class LocalAuth implements AuthService {
+  readonly provider = "device" as const;
+  readonly requiresNetwork = false;
   private listeners = new Set<(u: AppUser | null) => void>();
   private user: AppUser | null = readJSON<AppUser | null>(SESSION_KEY, null);
 
@@ -49,6 +57,22 @@ class LocalAuth implements AuthService {
       createdAt: Date.now(),
     };
     writeJSON(USERS_KEY, [user, ...known.filter((u) => u.id !== id)].slice(0, 8));
+    writeJSON(SESSION_KEY, user);
+    this.user = user;
+    this.listeners.forEach((l) => l(user));
+    return user;
+  }
+
+  async updateProfile(patch: { name?: string; upiId?: string | null }): Promise<AppUser> {
+    if (!this.user) throw new Error("Not signed in");
+    const name = patch.name?.trim();
+    const user: AppUser = {
+      ...this.user,
+      ...(name ? { name } : {}),
+      ...(patch.upiId !== undefined ? { upiId: patch.upiId?.trim() || null } : {}),
+      profileCompletedAt: this.user.profileCompletedAt ?? Date.now(),
+    };
+    writeJSON(USERS_KEY, [user, ...this.knownUsers().filter((u) => u.id !== user.id)].slice(0, 8));
     writeJSON(SESSION_KEY, user);
     this.user = user;
     this.listeners.forEach((l) => l(user));

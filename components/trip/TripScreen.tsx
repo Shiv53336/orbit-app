@@ -57,6 +57,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
 
   const data: TripData = { trip, user, me, isOwner: trip.ownerId === user.id, photos, expenses, payments, docs };
   const untagged = photos.filter((p) => p.day === null).length;
+  const pendingRequests = data.isOwner ? (trip.joinRequests ?? []).length : 0;
   const theme = TRIP_THEME[trip.theme];
 
   return (
@@ -91,8 +92,14 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
             >
               {trip.code}
             </button>
-            <button type="button" onClick={() => setSettingsOpen(true)} aria-label="Orbit settings" className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            <button type="button" onClick={() => setSettingsOpen(true)} aria-label="Orbit settings" className="relative p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
               <Icon name="settings" />
+              {pendingRequests > 0 && (
+                <>
+                  <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white" aria-hidden />
+                  <span className="sr-only">, {pendingRequests} join request{pendingRequests === 1 ? "" : "s"}</span>
+                </>
+              )}
             </button>
           </div>
         </header>

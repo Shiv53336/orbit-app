@@ -9,13 +9,16 @@ import type { TabKey } from "./types";
  *   #orbits                  -> My Orbits hub
  *   #trip-<id>               -> trip dashboard
  *   #trip-<id>-<tab>         -> photos | expenses | vault
+ *   #join-<CODE>             -> invite link (e.g. #join-ORB-HIM42), shared on WhatsApp
  */
-export type Route = { name: "hub" } | { name: "trip"; tripId: string; tab: TabKey };
+export type Route = { name: "hub" } | { name: "trip"; tripId: string; tab: TabKey } | { name: "join"; code: string };
 
 const TABS: TabKey[] = ["dashboard", "photos", "expenses", "vault"];
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");
+  const j = h.match(/^join-([A-Za-z0-9-]{3,20})$/);
+  if (j) return { name: "join", code: j[1].toUpperCase() };
   const m = h.match(/^trip-([a-z0-9]+)(?:-([a-z]+))?$/);
   if (m) {
     const tab = (TABS as string[]).includes(m[2] ?? "") ? (m[2] as TabKey) : "dashboard";
@@ -26,6 +29,7 @@ export function parseHash(hash: string): Route {
 
 export function routeHash(r: Route): string {
   if (r.name === "hub") return "#orbits";
+  if (r.name === "join") return `#join-${r.code}`;
   return r.tab === "dashboard" ? `#trip-${r.tripId}` : `#trip-${r.tripId}-${r.tab}`;
 }
 
@@ -42,6 +46,14 @@ export function navigate(r: Route, opts: { replace?: boolean } = {}) {
     }
   }
   window.location.hash = hash;
+}
+
+/** Shareable invite URL, or null where the app has no public address (localhost, the Android app). */
+export function inviteLink(code: string): string | null {
+  if (typeof window === "undefined") return null;
+  const { protocol, hostname, origin, pathname } = window.location;
+  if (!/^https?:$/.test(protocol) || hostname === "localhost" || hostname === "127.0.0.1") return null;
+  return `${origin}${pathname}#join-${code}`;
 }
 
 function subscribe(cb: () => void) {
