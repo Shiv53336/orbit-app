@@ -1,0 +1,53 @@
+// Builds .preview/index.html: the whole app (same components as the Next.js build) as ONE
+// self-contained page — inline JS, compiled Tailwind and the Inter font as a data URI.
+// Used to try v0 on a phone without deploying. Run: npm run preview:bundle
+import { build } from "esbuild";
+import postcss from "postcss";
+import tailwind from "@tailwindcss/postcss";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+
+const root = new URL("..", import.meta.url).pathname;
+
+const js = await build({
+  entryPoints: [`${root}scripts/preview-entry.tsx`],
+  bundle: true,
+  write: false,
+  format: "iife",
+  minify: true,
+  target: "es2020",
+  jsx: "automatic",
+  tsconfig: `${root}tsconfig.json`,
+  logLevel: "error",
+  define: {
+    "process.env.NODE_ENV": '"production"',
+    "process.env.NEXT_PUBLIC_DISABLE_SW": '"1"',
+    "process.env.NEXT_PUBLIC_DEMO_TOOLS": '"1"',
+  },
+});
+
+const cssIn = await readFile(`${root}app/globals.css`, "utf8");
+const css = (await postcss([tailwind({ base: root })]).process(cssIn, { from: `${root}app/globals.css` })).css;
+
+const font = await readFile(`${root}node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2`);
+const fontFace = `@font-face{font-family:"Inter Variable";font-style:normal;font-display:swap;font-weight:100 900;src:url(data:font/woff2;base64,${font.toString("base64")}) format("woff2")}`;
+
+const script = js.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
+const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#4F46E5">
+<title>Orbit v0 preview</title>
+<style>${fontFace}${css}</style>
+</head>
+<body class="font-sans text-slate-800 antialiased">
+<div id="root"></div>
+<script>${script}</script>
+</body>
+</html>
+`;
+
+await mkdir(`${root}.preview`, { recursive: true });
+await writeFile(`${root}.preview/index.html`, html);
+console.log(`.preview/index.html  ${(html.length / 1024).toFixed(0)} KB`);

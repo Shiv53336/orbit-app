@@ -1,0 +1,144 @@
+import type { Day, Stop, Trip } from "./types";
+
+const DAY_MS = 86_400_000;
+
+export function parseISODate(s: string): Date {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function toISODate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function startOfDay(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+export function addDays(d: Date, n: number): Date {
+  const x = new Date(d);
+  x.setDate(x.getDate() + n);
+  return x;
+}
+
+/** Whole calendar days from b to a (DST-safe). */
+export function diffDays(a: Date, b: Date): number {
+  return Math.round((startOfDay(a).getTime() - startOfDay(b).getTime()) / DAY_MS);
+}
+
+export function dayDate(trip: Pick<Trip, "startDate">, dayNumber: number): Date {
+  return addDays(parseISODate(trip.startDate), dayNumber - 1);
+}
+
+/** 1-based trip day for "now"; may be < 1 (not started) or > length (finished). */
+export function todayIndex(trip: Pick<Trip, "startDate">, now: Date): number {
+  return diffDays(now, parseISODate(trip.startDate)) + 1;
+}
+
+export type TripPhase =
+  | { phase: "upcoming"; inDays: number }
+  | { phase: "live"; day: number }
+  | { phase: "done"; daysAgo: number };
+
+export function tripPhase(trip: Pick<Trip, "startDate" | "days">, now: Date): TripPhase {
+  const idx = todayIndex(trip, now);
+  if (idx < 1) return { phase: "upcoming", inDays: 1 - idx };
+  if (idx > trip.days.length) return { phase: "done", daysAgo: idx - trip.days.length };
+  return { phase: "live", day: idx };
+}
+
+export function phaseLabel(p: TripPhase): { label: string; tone: "live" | "soon" | "done" } {
+  if (p.phase === "live") return { label: `Live • Day ${p.day}`, tone: "live" };
+  if (p.phase === "upcoming") return { label: p.inDays === 1 ? "Starts tomorrow" : `Starts in ${p.inDays} days`, tone: "soon" };
+  return { label: "Completed", tone: "done" };
+}
+
+/** Live trips first, then upcoming (soonest first), then finished (most recent first). */
+export function sortTripsByPhase<T extends Pick<Trip, "startDate" | "days">>(trips: T[], now: Date): T[] {
+  const rank = (t: T) => {
+    const p = tripPhase(t, now);
+    if (p.phase === "live") return 0;
+    if (p.phase === "upcoming") return 1 + p.inDays / 100_000;
+    return 2 + p.daysAgo / 100_000;
+  };
+  return [...trips].sort((a, b) => rank(a) - rank(b));
+}
+
+/** Map a timestamp (e.g. EXIF capture time) onto a trip day, or null if outside the trip. */
+export function dayForTimestamp(trip: Pick<Trip, "startDate" | "days">, ts: number): number | null {
+  const idx = diffDays(new Date(ts), parseISODate(trip.startDate)) + 1;
+  return idx >= 1 && idx <= trip.days.length ? idx : null;
+}
+
+export function fmtMonthDay(d: Date): string {
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+export function fmtWeekdayMonthDay(d: Date): string {
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+export function fmtTripRange(trip: Pick<Trip, "startDate" | "days">): string {
+  const n = trip.days.length;
+  const start = parseISODate(trip.startDate);
+  const end = addDays(start, n - 1);
+  const range = n === 1 ? fmtMonthDay(start) : `${fmtMonthDay(start)} – ${fmtMonthDay(end)}`;
+  return `${range} • ${n} ${n === 1 ? "Day" : "Days"}`;
+}
+
+export function fmtTime(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  if (Number.isNaN(h)) return hhmm;
+  const suffix = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12).padStart(2, "0")}:${String(m || 0).padStart(2, "0")} ${suffix}`;
+}
+
+export function fmtDateTime(ts: number): string {
+  return new Date(ts).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function minutesOf(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+export function sortStops(stops: Stop[]): Stop[] {
+  return [...stops].sort((a, b) => minutesOf(a.time) - minutesOf(b.time));
+}
+
+export type StopStatus = "completed" | "now" | "upcoming";
+
+/**
+ * Status is derived from the clock, never stored:
+ * - past days: completed; future days: upcoming
+ * - today: the latest stop that has started is "now" (the last stop of the day stays
+ *   "now" until midnight — it's usually where you're staying), earlier ones completed.
+ */
+export function stopStatuses(trip: Pick<Trip, "startDate">, dayNumber: number, day: Day, now: Date): StopStatus[] {
+  const offset = dayNumber - todayIndex(trip, now);
+  if (offset < 0) return day.stops.map(() => "completed");
+  if (offset > 0) return day.stops.map(() => "upcoming");
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  let current = -1;
+  day.stops.forEach((s, i) => {
+    if (minutesOf(s.time) <= nowMin) current = i;
+  });
+  return day.stops.map((_, i) => (i < current ? "completed" : i === current ? "now" : "upcoming"));
+}
+
+export function fmtCountdown(fromMin: number, toMin: number): string {
+  const diff = Math.max(0, toMin - fromMin);
+  const h = Math.floor(diff / 60);
+  const m = diff % 60;
+  if (h === 0) return `in ${m}m`;
+  return m === 0 ? `in ${h}h` : `in ${h}h ${m}m`;
+}

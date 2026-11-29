@@ -1,0 +1,61 @@
+import { createStore, del, get, set, type UseStore } from "idb-keyval";
+
+/**
+ * Binary storage for photos and vault files. IndexedDB on device (offline by
+ * nature); falls back to memory where IndexedDB is unavailable.
+ */
+export class BlobStore {
+  private store: UseStore | null = null;
+  private memory = new Map<string, Blob>();
+  private failed = false;
+
+  private db(): UseStore | null {
+    if (this.failed) return null;
+    if (!this.store) {
+      try {
+        if (typeof indexedDB === "undefined") throw new Error("no indexedDB");
+        this.store = createStore("orbit-blobs", "blobs");
+      } catch {
+        this.failed = true;
+        return null;
+      }
+    }
+    return this.store;
+  }
+
+  async put(key: string, blob: Blob): Promise<void> {
+    const store = this.db();
+    if (store) {
+      try {
+        await set(key, blob, store);
+        return;
+      } catch {
+        this.failed = true;
+      }
+    }
+    this.memory.set(key, blob);
+  }
+
+  async get(key: string): Promise<Blob | undefined> {
+    const local = this.memory.get(key);
+    if (local) return local;
+    const store = this.db();
+    if (!store) return undefined;
+    try {
+      return await get<Blob>(key, store);
+    } catch {
+      return undefined;
+    }
+  }
+
+  async delete(key: string): Promise<void> {
+    this.memory.delete(key);
+    const store = this.db();
+    if (!store) return;
+    try {
+      await del(key, store);
+    } catch {
+      /* ignore */
+    }
+  }
+}
