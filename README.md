@@ -10,13 +10,14 @@ This is the **v0 build** of the HTML prototype: real Next.js + TypeScript + Tail
 
 | Area | What it does |
 | --- | --- |
-| **Sign in** | Name or email, no password (device-local profiles). Several profiles per device, so you can test joining. |
+| **Sign in** (Screen 1) | "Continue with Google" → account picker (v0: profiles on this device) → first-time **Confirm your trip profile** (display name, optional UPI ID) → welcome. Invite links (`#join-ORB-XXXX`) show the trip on the login screen; approval-only trips go to **Access Requested** and update live when the admin decides. |
 | **My Orbits** | Trips sorted Live → Upcoming → Completed, with photo / spend / doc counts. Create (name, start date, days, travelers, colour) or join by invite code (claim your traveler slot). Demo loader for the two prototype trips. |
 | **Dashboard** | Day pills with real dates; "Happening now / Up next" is computed from the clock, not stored. Add, edit and delete stops; link stops to vault tickets; Google Maps links; jump to that day's photos or expenses. |
 | **Photos** | Real uploads: EXIF capture date → trip day, otherwise **Needs Tagging**. On-device resize to 2048px JPEG plus a 480px thumbnail. Filter by day or uploader, lightbox with prev/next, move to another day, save, delete. "Simulate Bulk" demo button. |
 | **Expenses** | Integer-paise ledger, equal split among chosen members, minimal "who owes whom", Mark Settled records a payment (with Undo), category breakdown, filters by category and day, edit and delete. |
 | **Vault** | Tickets, hotels and permits with PNR copy, optional PDF or image attachment stored on the device, open or download offline. |
-| **Settings** | Invite code copy and share, members (add, remove unjoined), edit trip details, compression toggle, leave or delete the orbit, sign out. |
+| **Settings** | Invite code copy and share (with link), **Require admin approval** switch, **Join requests** approve/decline, members (add, remove unjoined), edit trip details, compression toggle, leave or delete the orbit, sign out. |
+| **UPI** | Members' UPI IDs come from their profiles; "Pay via UPI" in Who Owes Whom opens GPay/PhonePe/Paytm with the payee and amount filled in. |
 | **PWA** | Installable (manifest + icons); a service worker caches the app shell so it opens without signal. |
 
 **Isolation:** every read goes through `listenMyTrips(userId)` / membership checks. A profile only ever sees orbits whose `memberUserIds` include it (the same boundary the Firestore rules enforce later).

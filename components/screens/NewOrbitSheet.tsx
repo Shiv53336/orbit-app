@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { fmtTripRange, toISODate } from "@/lib/dates";
 import { normalizeCode } from "@/lib/ids";
+import { setOutcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
 import { navigate } from "@/lib/router";
 import { TRIP_THEME } from "@/lib/theme";
@@ -55,6 +56,11 @@ export function NewOrbitSheet({ open, onClose, user }: { open: boolean; onClose:
       toast(`Switched to ${t.name}`);
       return;
     }
+    if ((t.joinRequests ?? []).some((r) => r.userId === user.id)) {
+      close();
+      setOutcome({ kind: "requested", tripId: t.id });
+      return;
+    }
     const slot = t.members.find((m) => m.userId === null && m.name.toLowerCase() === user.name.toLowerCase());
     setClaim(slot?.id ?? "new");
     setFound(t);
@@ -64,6 +70,12 @@ export function NewOrbitSheet({ open, onClose, user }: { open: boolean; onClose:
     if (!found) return;
     setBusy(true);
     try {
+      if ((found.joinPolicy ?? "open") === "approval") {
+        await repo().requestToJoin(found.id, user);
+        close();
+        setOutcome({ kind: "requested", tripId: found.id });
+        return;
+      }
       await repo().joinTrip(found.id, user, claim === "new" ? null : claim);
       toast(`Joined private orbit ${found.name}`);
       openTrip(found);
@@ -97,6 +109,8 @@ export function NewOrbitSheet({ open, onClose, user }: { open: boolean; onClose:
   }
 
   const openSlots = found?.members.filter((m) => m.userId === null) ?? [];
+  const locked = (found?.joinPolicy ?? "open") === "approval";
+  const admin = found?.members.find((m) => m.role === "owner")?.name ?? "the admin";
 
   return (
     <Sheet open={open} onClose={close} title={found ? `Join ${found.name}` : "New or Join Orbit"}>
@@ -107,6 +121,11 @@ export function NewOrbitSheet({ open, onClose, user }: { open: boolean; onClose:
             <p className="text-sm font-extrabold text-slate-900">{found.name}</p>
             <p className="text-xs text-slate-600">{fmtTripRange(found)}</p>
           </div>
+          {locked ? (
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 leading-relaxed">
+              🔒 {admin} approves each new traveler for this orbit. You&apos;ll get access once they approve your request.
+            </p>
+          ) : (
           <div className="space-y-2">
             <p className="text-xs font-bold text-slate-700">Which traveler are you?</p>
             {openSlots.map((m) => (
@@ -132,12 +151,13 @@ export function NewOrbitSheet({ open, onClose, user }: { open: boolean; onClose:
               <span className="text-sm font-bold text-slate-800">Join as a new traveler ({user.name})</span>
             </label>
           </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setFound(null)} className="py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm">
               Back
             </button>
             <button type="button" onClick={join} disabled={busy} className="py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white font-bold text-sm disabled:opacity-50">
-              Join Orbit
+              {locked ? "Request Access" : "Join Orbit"}
             </button>
           </div>
         </div>

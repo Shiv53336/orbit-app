@@ -8,20 +8,21 @@ const res = new URL("../android/app/src/main/res/", import.meta.url).pathname;
 if (!existsSync(res)) throw new Error("android/ not found — run `npx cap add android` first");
 
 const FROM = "#4F46E5";
-const TO = "#7C3AED";
+const TO = "#6D28D9";
 
-// The orbit mark on a 36x36 grid, white with a lavender moon.
+// The Orbit mark on a 40x40 grid: orbital ring, compass pin, amber moon.
 const mark = `
-  <circle cx="18" cy="18" r="5" fill="#fff"/>
-  <ellipse cx="18" cy="18" rx="14" ry="6.5" transform="rotate(-28 18 18)" fill="none" stroke="#fff" stroke-width="2.2"/>
-  <circle cx="29.5" cy="12" r="2.3" fill="#C7D2FE"/>`;
+  <ellipse cx="20" cy="20" rx="15.5" ry="6.5" transform="rotate(-26 20 20)" fill="none" stroke="#fff" stroke-opacity="0.85" stroke-width="2.2"/>
+  <path d="M20 9.5C16.4 9.5 13.5 12.4 13.5 16c0 4.6 6.5 12 6.5 12s6.5-7.4 6.5-12c0-3.6-2.9-6.5-6.5-6.5z" fill="#fff"/>
+  <circle cx="20" cy="16" r="2.6" fill="${FROM}"/>
+  <circle cx="32.5" cy="13.5" r="2.6" fill="#FBBF24"/>`;
 
 const gradient = `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${FROM}"/><stop offset="1" stop-color="${TO}"/></linearGradient></defs>`;
 
 /** mark centred in a w×h box, occupying `scale` of the shorter side */
 function markGroup(w, h, scale) {
   const size = Math.min(w, h) * scale;
-  const k = size / 36;
+  const k = size / 40;
   return `<g transform="translate(${(w - size) / 2} ${(h - size) / 2}) scale(${k})">${mark}</g>`;
 }
 

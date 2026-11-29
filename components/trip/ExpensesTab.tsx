@@ -4,7 +4,9 @@ import { useMemo, useState, type FormEvent } from "react";
 import { fmtMonthDay, tripPhase } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { computeLedger, formatINR, paiseToInput, parseRupees, type Transfer } from "@/lib/money";
+import { isNative } from "@/lib/native";
 import { repo } from "@/lib/repo";
+import { upiPayUrl } from "@/lib/upi";
 import { CATEGORY_STYLE } from "@/lib/theme";
 import { EXPENSE_CATEGORIES, type Expense, type ExpenseCategory, type Payment } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
@@ -38,6 +40,8 @@ export function ExpensesTab() {
   const filteredTotal = items.reduce((s, e) => s + e.amountPaise, 0);
 
   const settledList = useMemo(() => [...payments].sort((a, b) => b.createdAt - a.createdAt), [payments]);
+  // UPI apps live on phones; hide the link on desktop browsers.
+  const canUpi = isNative() || (typeof navigator !== "undefined" && /Android|iPhone|iPad/i.test(navigator.userAgent));
   const label = (id: string) => (id === me.id ? `${memberName(trip, id)} (you)` : memberName(trip, id));
 
   async function markSettled(t: Transfer) {
@@ -104,7 +108,9 @@ export function ExpensesTab() {
         ) : (
           ledger.transfers.map((t) => {
             const from = trip.members.find((m) => m.id === t.from);
+            const to = trip.members.find((m) => m.id === t.to);
             const involvesMe = t.from === me.id || t.to === me.id;
+            const upiUrl = canUpi && t.from === me.id && to?.upiId ? upiPayUrl({ upiId: to.upiId, name: to.name, amountPaise: t.amountPaise, note: `Orbit: ${trip.name}` }) : null;
             return (
               <div key={`${t.from}-${t.to}`} className={cn("bg-white rounded-2xl p-3.5 border shadow-sm flex items-center justify-between gap-2", involvesMe ? "border-orbit-200" : "border-slate-100")}>
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -114,6 +120,11 @@ export function ExpensesTab() {
                       {label(t.from)} → {label(t.to)}
                     </p>
                     <p className="text-xs font-extrabold text-orbit-700">{formatINR(t.amountPaise)}</p>
+                    {upiUrl && (
+                      <a href={upiUrl} className="inline-flex items-center gap-1 mt-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800">
+                        Pay via UPI →
+                      </a>
+                    )}
                   </div>
                 </div>
                 <button type="button" onClick={() => markSettled(t)} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-orbit-600 hover:bg-orbit-700 text-white transition shrink-0">

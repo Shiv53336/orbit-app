@@ -9,6 +9,7 @@
  *   trips/{tripId}/payments/{id}        -> Payment
  *   trips/{tripId}/docs/{id}            -> TripDoc (file bytes in Storage at file.blobKey)
  *   inviteCodes/{code}                  -> { tripId }  (uniqueness + lookup)
+ *   (Firebase phase: Trip.joinRequests becomes trips/{tripId}/joinRequests/{uid})
  */
 
 export type UserId = string;
@@ -18,6 +19,10 @@ export interface AppUser {
   name: string;
   email: string | null;
   createdAt: number;
+  /** UPI VPA for 1-tap settle-ups, e.g. shiv@okhdfcbank */
+  upiId?: string | null;
+  /** Set once the first-time "Confirm your trip profile" step is done */
+  profileCompletedAt?: number | null;
 }
 
 export const MEMBER_COLORS = ["indigo", "violet", "sky", "rose", "amber", "emerald", "pink", "teal"] as const;
@@ -30,6 +35,8 @@ export interface Member {
   /** null = a traveler added by name who hasn't joined with the invite code yet */
   userId: UserId | null;
   role: "owner" | "member";
+  /** Copied from the user's profile so others can pay them via UPI */
+  upiId?: string | null;
 }
 
 export interface Stop {
@@ -49,6 +56,17 @@ export interface Day {
 export const TRIP_THEMES = ["orbit", "sunset", "forest", "ocean", "blossom"] as const;
 export type TripTheme = (typeof TRIP_THEMES)[number];
 
+/** open: the invite code lets anyone in. approval: the owner approves each request. */
+export type JoinPolicy = "open" | "approval";
+
+export interface JoinRequest {
+  userId: UserId;
+  name: string;
+  email: string | null;
+  upiId?: string | null;
+  requestedAt: number;
+}
+
 export interface Trip {
   id: string;
   name: string;
@@ -63,6 +81,10 @@ export interface Trip {
   /** Denormalised for "my trips" queries and security rules */
   memberUserIds: UserId[];
   members: Member[];
+  /** Defaults to "open" when missing (trips created before approvals existed) */
+  joinPolicy?: JoinPolicy;
+  /** Pending requests for approval-only trips */
+  joinRequests?: JoinRequest[];
   createdAt: number;
   updatedAt: number;
 }

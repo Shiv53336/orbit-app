@@ -36,6 +36,18 @@ A non-member can't be allowed to edit a trip directly, so joining goes through t
 
 A Vercel route handler avoids Cloud Functions, which need the Blaze plan.
 
+### Approval-only trips (Screen 1 "locked invite")
+
+- `trips/{tripId}/joinRequests/{uid}`: the requester creates only their own doc (rule: `request.auth.uid == uid`); members can't read it, the owner can.
+- Approve = `app/api/join` with `approve: uid` (owner-only, admin SDK) — same transaction as an open join, then delete the request doc.
+- The waiting screen listens to its own request doc + the trip's `memberUserIds` membership (a `get` on the trip succeeds once approved).
+
+### Google sign-in
+
+- Web/PWA: `signInWithPopup(GoogleAuthProvider)`; Android app: `@capacitor-firebase/authentication` (native account picker) — register the SHA-1/SHA-256 of `android/keystore` (and the Play upload key later) in the Firebase Android app.
+- `FirebaseAuth` sets `provider = "google"`, `requiresNetwork = true` — the login screen then shows the offline banner and "Retry when online", and skips the device account sheet.
+- First sign-in → `users/{uid}` without `profileCompletedAt` → the existing profile step runs unchanged.
+
 ## 4. Photos and vault files (the ₹0 question)
 
 Since **Feb 3, 2026, Cloud Storage for Firebase requires the pay-as-you-go Blaze plan** (no-cost usage still applies on Blaze; Spark projects get 402/403 errors). Two options:

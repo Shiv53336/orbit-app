@@ -7,7 +7,7 @@ import { shareOrCopy } from "@/lib/clipboard";
 import { newId } from "@/lib/ids";
 import { repo } from "@/lib/repo";
 import { nextColor } from "@/lib/repo/local";
-import { navigate } from "@/lib/router";
+import { inviteLink, navigate } from "@/lib/router";
 import { getPrefs, setPrefs } from "@/lib/storage";
 import { TRIP_THEME } from "@/lib/theme";
 import { TRIP_THEMES, type Member, type TripTheme } from "@/lib/types";
@@ -35,6 +35,8 @@ export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () =
 function SettingsBody({ onClose }: { onClose: () => void }) {
   const data = useTripData();
   const { trip, me, isOwner, photos, expenses, payments, docs } = data;
+  const approvalOnly = (trip.joinPolicy ?? "open") === "approval";
+  const requests = trip.joinRequests ?? [];
   const [newName, setNewName] = useState("");
   const [compression, setCompression] = useState(() => getPrefs().compression);
   const [editing, setEditing] = useState(false);
@@ -67,9 +69,10 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
   }
 
   async function share() {
+    const link = inviteLink(trip.code);
     const result = await shareOrCopy({
       title: `Join ${trip.name} on Orbit`,
-      text: `Join our private trip circle “${trip.name}” on Orbit — invite code ${trip.code}`,
+      text: `Join our private trip circle “${trip.name}” on Orbit — invite code ${trip.code}${link ? `\n${link}` : ""}`,
     });
     if (result === "copied") toast("Invite message copied");
     if (result === "failed") toast(`Invite code: ${trip.code}`);
@@ -121,8 +124,63 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               </button>
             </div>
           </div>
+          {isOwner ? (
+            <label className="flex items-center justify-between gap-3 pt-1">
+              <span>
+                <span className="block text-xs font-bold text-slate-800">Require admin approval</span>
+                <span className="block text-[11px] text-slate-500">{approvalOnly ? "You approve each person who uses the code" : "Anyone with the code joins right away"}</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={approvalOnly}
+                onChange={async (e) => {
+                  await repo().updateTrip(trip.id, { joinPolicy: e.target.checked ? "approval" : "open" });
+                  toast(e.target.checked ? "New travelers now need your approval" : "Invite code now joins directly");
+                }}
+                className="w-4 h-4 accent-orbit-600 shrink-0"
+              />
+            </label>
+          ) : (
+            approvalOnly && <p className="text-[11px] text-amber-700">🔒 New travelers need {trip.members.find((m) => m.role === "owner")?.name ?? "the admin"}&apos;s approval.</p>
+          )}
           <p className="text-[11px] text-slate-400 leading-relaxed">v0: other profiles on this device can join with it. Cross-phone invites switch on with Firebase sync.</p>
         </div>
+
+        {isOwner && requests.length > 0 && (
+          <div className={cn(card, "space-y-2.5 border-amber-200")}>
+            <p className={cardTitle}>Join requests ({requests.length})</p>
+            {requests.map((r) => (
+              <div key={r.userId} className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-800 truncate">{r.name}</p>
+                  <p className="text-[11px] text-slate-400 truncate">{r.email ?? "Profile on this device"}</p>
+                </div>
+                <div className="flex gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await repo().removeJoinRequest(trip.id, r.userId);
+                      toast(`Declined ${r.name}`);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 text-[11px] font-bold"
+                  >
+                    Decline
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await repo().approveJoinRequest(trip.id, r.userId);
+                      toast(`${r.name} can now see ${trip.name}`);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                  >
+                    Approve
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className={cn(card, "space-y-2.5")}>
           <p className={cardTitle}>
@@ -134,6 +192,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Avatar member={m} className="w-7 h-7 text-[11px]" />
                   <span className="text-xs font-bold text-slate-800 truncate">{m.name}</span>
+                  {m.upiId && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 shrink-0" title={m.upiId}>UPI</span>}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className={cn("text-[10px] font-semibold", m.userId ? "text-slate-400" : "text-amber-600")}>{memberBadge(m)}</span>

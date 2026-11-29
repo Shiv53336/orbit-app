@@ -3,19 +3,21 @@
 import { useEffect } from "react";
 import { useAuthUser, useMounted } from "@/lib/hooks";
 import { installBackButton } from "@/lib/native";
-import { navigate, useRoute } from "@/lib/router";
+import { useOutcome } from "@/lib/onboarding";
+import { useRoute } from "@/lib/router";
 import { AppShell } from "./AppShell";
+import { JoinInviteScreen } from "./login/JoinInviteScreen";
+import { LoginFlow } from "./login/LoginFlow";
 import { HubScreen } from "./screens/HubScreen";
-import { LoginScreen } from "./screens/LoginScreen";
 import { TripScreen } from "./trip/TripScreen";
-import { OrbitMark } from "./ui/Icon";
+import { OrbitLogo } from "./ui/Icon";
 import { OVERLAY_ROOT_ID } from "./ui/Sheet";
 
 function Splash() {
   return (
-    <div className="flex-1 flex items-center justify-center bg-linear-to-b from-orbit-50 to-[#F8FAFC]">
-      <div className="w-16 h-16 rounded-3xl bg-linear-to-br from-orbit-600 to-violetacc-600 text-white flex items-center justify-center shadow-lg shadow-orbit-600/30 animate-pulse">
-        <OrbitMark className="w-9 h-9" />
+    <div className="flex-1 flex items-center justify-center bg-warmbg">
+      <div className="animate-pulse">
+        <OrbitLogo />
       </div>
     </div>
   );
@@ -34,12 +36,13 @@ function useServiceWorker() {
 function Router() {
   const user = useAuthUser();
   const route = useRoute();
+  const outcome = useOutcome();
 
-  useEffect(() => {
-    if (!user && window.location.hash) navigate({ name: "hub" }, { replace: true });
-  }, [user]);
-
-  if (!user) return <LoginScreen />;
+  // Login, first-time profile and the welcome / access-requested screens
+  if (!user || !user.profileCompletedAt || outcome) {
+    return <LoginFlow user={user} inviteCode={route.name === "join" ? route.code : null} />;
+  }
+  if (route.name === "join") return <JoinInviteScreen key={route.code} code={route.code} user={user} />;
   if (route.name === "trip") return <TripScreen key={route.tripId} tripId={route.tripId} tab={route.tab} user={user} />;
   return <HubScreen user={user} />;
 }

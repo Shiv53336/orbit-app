@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { auth } from "./auth";
+import { normalizeCode } from "./ids";
 import { repo } from "./repo";
 import type { AppUser, CollectionMap, CollectionName, Trip } from "./types";
 
@@ -106,4 +107,64 @@ export function useStorageEstimate(deps: unknown[] = []): { usage: number; quota
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return est;
+}
+
+function subscribeOnline(cb: () => void) {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
+
+/** navigator.onLine, live. */
+export function useOnline(): boolean {
+  return useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
+}
+
+export type InviteState =
+  | { status: "none"; code: null; trip: null }
+  | { status: "loading"; code: string; trip: null }
+  | { status: "missing"; code: string; trip: null }
+  | { status: "found"; code: string; trip: Trip };
+
+/** Resolve an invite code to its trip and keep it live (approval status, members). */
+export function useInviteTrip(code: string | null): InviteState {
+  const [state, setState] = useState<InviteState>(() => (code ? { status: "loading", code, trip: null } : { status: "none", code: null, trip: null }));
+  useEffect(() => {
+    if (!code) {
+      setState({ status: "none", code: null, trip: null });
+      return;
+    }
+    let off: (() => void) | undefined;
+    let alive = true;
+    setState({ status: "loading", code, trip: null });
+    repo()
+      .findTripByCode(normalizeCode(code))
+      .then((t) => {
+        if (!alive) return;
+        if (!t) {
+          setState({ status: "missing", code, trip: null });
+          return;
+        }
+        off = repo().listenTrip(t.id, (live) => setState(live ? { status: "found", code, trip: live } : { status: "missing", code, trip: null }));
+      });
+    return () => {
+      alive = false;
+      off?.();
+    };
+  }, [code]);
+  return state;
+}
+
+/** Approval-only trips this user has asked to join and is waiting on. */
+export function useMyJoinRequests(userId: string): Trip[] {
+  const [trips, setTrips] = useState<Trip[]>([]);
+  useEffect(() => repo().listenMyJoinRequests(userId, setTrips), [userId]);
+  return trips;
 }

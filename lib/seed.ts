@@ -266,6 +266,8 @@ export async function loadDemoTrips(user: AppUser, onProgress?: (msg: string) =>
     },
     user,
   );
+  // Demo of a locked invite: joining Varanasi needs the admin's approval.
+  await repo().updateTrip(varanasi.id, { joinPolicy: "approval" });
 
   for (const d of [
     doc(varanasi, user, v.train, {
