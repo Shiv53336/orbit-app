@@ -2,12 +2,14 @@
 
 import { useEffect } from "react";
 import { useAuthUser, useMounted } from "@/lib/hooks";
+import { installBackButton } from "@/lib/native";
 import { navigate, useRoute } from "@/lib/router";
 import { AppShell } from "./AppShell";
 import { HubScreen } from "./screens/HubScreen";
 import { LoginScreen } from "./screens/LoginScreen";
 import { TripScreen } from "./trip/TripScreen";
 import { OrbitMark } from "./ui/Icon";
+import { OVERLAY_ROOT_ID } from "./ui/Sheet";
 
 function Splash() {
   return (
@@ -42,8 +44,21 @@ function Router() {
   return <HubScreen user={user} />;
 }
 
+function useAndroidBackButton() {
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    let alive = true;
+    installBackButton(OVERLAY_ROOT_ID).then((off) => (alive ? (cleanup = off) : off()));
+    return () => {
+      alive = false;
+      cleanup?.();
+    };
+  }, []);
+}
+
 export function OrbitApp() {
   const mounted = useMounted();
   useServiceWorker();
+  useAndroidBackButton();
   return <AppShell>{mounted ? <Router /> : <Splash />}</AppShell>;
 }
