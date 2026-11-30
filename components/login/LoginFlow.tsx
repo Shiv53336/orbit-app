@@ -67,8 +67,8 @@ const HIGHLIGHTS: { title: string; body: string; tone: string; icon: ReactNode }
     ),
   },
   {
-    title: "Offline Maps, Vault & Expenses",
-    body: "Routes, darshan tickets, and split logging work even with zero highway signal.",
+    title: "Offline Route, Vault & Expenses",
+    body: "Your route, darshan tickets, and split logging keep working with zero highway signal.",
     tone: "bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400",
     icon: (
       <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden>
@@ -79,8 +79,8 @@ const HIGHLIGHTS: { title: string; body: string; tone: string; icon: ReactNode }
     ),
   },
   {
-    title: "Zero-Compression Photo Hub",
-    body: "EXIF auto-sorted by day & stop—no more messy WhatsApp photo dumps.",
+    title: "Smart Photo Hub",
+    body: "Auto-sorted by day & stop, shrunk on your phone to save data—no more messy WhatsApp photo dumps.",
     tone: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
     icon: (
       <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden>
