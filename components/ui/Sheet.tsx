@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "./cn";
 
@@ -12,13 +12,28 @@ export function Overlay({ children }: { children: ReactNode }) {
   return root ? createPortal(children, root) : <>{children}</>;
 }
 
+/** Open overlays, oldest first: Escape closes only the top one (a picker over a form). */
+const escapeStack: object[] = [];
+
 function useEscape(open: boolean, onClose: () => void) {
+  const latest = useRef(onClose);
+  useLayoutEffect(() => {
+    latest.current = onClose;
+  });
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const token = {};
+    escapeStack.push(token);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && escapeStack[escapeStack.length - 1] === token) latest.current();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      const i = escapeStack.indexOf(token);
+      if (i >= 0) escapeStack.splice(i, 1);
+    };
+  }, [open]);
 }
 
 export function CloseButton({ onClick, dark = false }: { onClick: () => void; dark?: boolean }) {
@@ -43,9 +58,13 @@ interface SheetProps {
   title?: ReactNode;
   children: ReactNode;
   variant?: "bottom" | "drawer";
+  /** Pinned under the title (e.g. a search box) — doesn't scroll away */
+  headerExtra?: ReactNode;
+  /** Pinned at the bottom above the safe area (the sheet's main button) */
+  footer?: ReactNode;
 }
 
-export function Sheet({ open, onClose, title, children, variant = "bottom" }: SheetProps) {
+export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer }: SheetProps) {
   useEscape(open, onClose);
   if (!open) return null;
 
@@ -74,19 +93,19 @@ export function Sheet({ open, onClose, title, children, variant = "bottom" }: Sh
         className="absolute inset-0 bg-slate-900/50 backdrop-blur-xs flex items-end"
         onClick={(e) => e.target === e.currentTarget && onClose()}
       >
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="w-full bg-white rounded-t-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 animate-sheet max-h-[90%] overflow-y-auto overscroll-contain"
-        >
-          <div className="mx-auto -mt-2 mb-1 h-1 w-10 rounded-full bg-slate-200" aria-hidden />
-          {title != null && (
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-base font-extrabold text-slate-900">{title}</h3>
-              <CloseButton onClick={onClose} />
-            </div>
-          )}
-          {children}
+        <div role="dialog" aria-modal="true" className="w-full bg-white rounded-t-[28px] shadow-2xl animate-sheet max-h-[92%] flex flex-col">
+          <div className={cn("shrink-0 px-5 pt-3", headerExtra ? "pb-3 border-b border-slate-100 space-y-3" : "pb-2")}>
+            <div className={cn("mx-auto h-1 w-10 rounded-full bg-slate-300", title != null && "mb-3")} aria-hidden />
+            {title != null && (
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="text-[17px] leading-snug font-extrabold tracking-tight text-slate-900 min-w-0">{title}</h3>
+                <CloseButton onClick={onClose} />
+              </div>
+            )}
+            {headerExtra}
+          </div>
+          <div className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 space-y-4", footer ? "pb-4" : "pb-[max(1.25rem,env(safe-area-inset-bottom))]")}>{children}</div>
+          {footer && <div className="shrink-0 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-100 bg-white rounded-b-none">{footer}</div>}
         </div>
       </div>
     </Overlay>

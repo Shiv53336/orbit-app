@@ -165,14 +165,21 @@ export interface Photo {
 export const EXPENSE_CATEGORIES = ["Fuel & FASTag", "Stay", "Food", "Tickets", "Car/Parking", "Misc"] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 
-export type SplitMode = "equal" | "exact";
+/** equal: split evenly • exact: typed amounts • shares: weighted (a couple = 2 shares) */
+export type SplitMode = "equal" | "exact" | "shares";
+
+/** Currencies an expense can be logged in. Balances are kept per currency — no conversion. */
+export const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "THB", "SGD", "MYR", "LKR", "NPR", "AUD", "JPY"] as const;
+export type CurrencyCode = (typeof CURRENCIES)[number];
 
 export interface Expense {
   id: string;
   tripId: string;
   title: string;
-  /** Integer paise — never floats for money */
+  /** Integer hundredths of `currency` (paise for INR) — never floats for money */
   amountPaise: number;
+  /** Missing = INR (everything logged before currencies existed) */
+  currency?: CurrencyCode;
   category: ExpenseCategory;
   paidBy: string;
   /** Member ids sharing this expense equally */
@@ -181,6 +188,8 @@ export interface Expense {
   splitMode?: SplitMode;
   /** Exact split: member id -> paise. Sums to amountPaise. */
   exactShares?: Record<string, number> | null;
+  /** Shares split: member id -> whole number of shares (0 / missing = not in it) */
+  shareUnits?: Record<string, number> | null;
   day: number | null;
   stopId?: string | null;
   /** Compressed receipt photo */
@@ -196,6 +205,8 @@ export interface Payment {
   from: string;
   to: string;
   amountPaise: number;
+  /** Missing = INR */
+  currency?: CurrencyCode;
   createdAt: number;
   createdBy: UserId;
 }

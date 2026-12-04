@@ -12,9 +12,9 @@ import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { selectCls } from "../ui/form";
 import { copyWithToast } from "./actions";
-import { DocSheet, fileKind, StopOptions, type DocPreset } from "./DocSheet";
+import { DocSheet, fileKind, type DocPreset } from "./DocSheet";
+import { StopPickerField } from "./StopPicker";
 import { DocViewer } from "./DocViewer";
 import { Chips, EmptyCard, FilterPill, HeaderButton, IconButton, Segmented, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
@@ -405,9 +405,9 @@ function LinkedStopSheet({ doc, onClose, onOpenDoc }: { doc: TripDoc; onClose: (
           {at ? "Change Linked Stop" : "Link to Stop"}
         </label>
         <div className="flex gap-2">
-          <select id="relink" value={target} onChange={(e) => setTarget(e.target.value)} className={cn(selectCls, "flex-1")}>
-            <StopOptions trip={trip} />
-          </select>
+          <div className="flex-1 min-w-0">
+            <StopPickerField id="relink" value={target} onChange={setTarget} />
+          </div>
           <button type="button" onClick={relink} disabled={(target || null) === (live.stopId ?? null)} className="px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-extrabold transition">
             Save
           </button>

@@ -1,41 +1,23 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { dayDate, fmtMonthDay, fmtTime, sortStops } from "@/lib/dates";
 import { forgetBlobUrl } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { formatBytes } from "@/lib/money";
 import { dayOfStop, deleteDoc } from "@/lib/ops";
 import { repo } from "@/lib/repo";
-import { VAULT_CATEGORIES, type DocFile, type DocVisibility, type Trip, type TripDoc, type VaultCategory } from "@/lib/types";
+import type { DocFile, DocVisibility, TripDoc, VaultCategory } from "@/lib/types";
 import { confirmAction } from "../ui/Confirm";
+import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
+import { inputCls, labelCls, primaryBtn } from "../ui/form";
+import { VaultCategoryField } from "./CategoryPicker";
+import { StopPickerField } from "./StopPicker";
 import { useTripData } from "./TripContext";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
-
-/** <option>s for "General trip" + every stop, grouped by day. */
-export function StopOptions({ trip, generalLabel = "General Trip / Unlinked" }: { trip: Trip; generalLabel?: string }) {
-  return (
-    <>
-      <option value="">{generalLabel}</option>
-      {trip.days.map((d, i) =>
-        d.stops.length ? (
-          <optgroup key={i} label={`Day ${i + 1} • ${fmtMonthDay(dayDate(trip, i + 1))}`}>
-            {sortStops(d.stops).map((s) => (
-              <option key={s.id} value={s.id}>
-                Day {i + 1} • {s.place} ({fmtTime(s.time)})
-              </option>
-            ))}
-          </optgroup>
-        ) : null,
-      )}
-    </>
-  );
-}
 
 export interface DocPreset {
   title?: string;
@@ -77,7 +59,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
     setCategory(c);
     if (c === "Personal IDs" && visibility !== "private") {
       setVisibility("private");
-      toast("Personal IDs are set to 🔒 Private (only you)");
+      toast("🔒 Auto-switched to Private (Only Me) for Personal IDs");
     }
   }
 
@@ -139,6 +121,8 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
 
   const shownFile = newFile ? { name: newFile.name, bytes: newFile.size } : currentFile;
 
+  const kind = shownFile ? fileKind({ mime: newFile ? newFile.type || "application/octet-stream" : currentFile?.mime ?? "" }) : null;
+
   return (
     <Sheet
       open
@@ -146,13 +130,40 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       title={
         <span>
           <span className="block">{doc ? "Edit Document" : "Add Document to Vault"}</span>
-          <span className="block text-[10px] font-semibold text-slate-400">Saved on this device for offline gates • links to the itinerary</span>
+          <span className="block text-[11px] font-medium text-slate-400 tracking-normal mt-0.5">Saved on this device for offline gates • links to the itinerary</span>
         </span>
       }
+      footer={
+        <button type="submit" form="doc-form" disabled={busy || !title.trim()} className={primaryBtn}>
+          {busy ? "Saving…" : doc ? "Save Changes" : "Save to Vault"}
+        </button>
+      }
     >
-      <form onSubmit={save} className="space-y-3">
-        <div className="space-y-1.5">
-          <label className="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-indigo-300 bg-indigo-50/60 hover:bg-indigo-50 text-indigo-700 text-xs font-extrabold text-center block transition">
+      <form id="doc-form" onSubmit={save} className="space-y-3.5">
+        {shownFile ? (
+          <div className="rounded-2xl px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 animate-fade-up [animation-duration:0.15s]">
+            <span className="flex items-center gap-2.5 min-w-0">
+              <span className={cn("w-8 h-8 rounded-xl text-white text-[10px] font-extrabold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-rose-500")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
+              <span className="min-w-0">
+                <span className="block text-xs font-extrabold text-slate-900 truncate">{shownFile.name}</span>
+                <span className="block text-[10px] font-semibold text-emerald-700">
+                  {formatBytes(shownFile.bytes)} • {newFile ? "Cached Offline" : "Saved on this device"}
+                </span>
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setNewFile(null);
+                setDropFile(true);
+              }}
+              className="text-xs font-bold text-slate-400 hover:text-rose-600 px-1.5 py-1 shrink-0"
+            >
+              Remove
+            </button>
+          </div>
+        ) : (
+          <label className="w-full py-3 px-4 rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 text-indigo-600 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition">
             <input
               type="file"
               accept="application/pdf,image/*"
@@ -170,21 +181,10 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
                 if (!title.trim()) setTitle(f.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "));
               }}
             />
-            {shownFile ? `✓ ${shownFile.name} (${formatBytes(shownFile.bytes)}) • tap to replace` : "+ Upload PDF or Image from Device"}
+            <Icon name="plus" className="w-4 h-4" strokeWidth={2.5} />
+            <span>Upload PDF or Image from Device</span>
           </label>
-          {shownFile && (
-            <button
-              type="button"
-              onClick={() => {
-                setNewFile(null);
-                setDropFile(true);
-              }}
-              className="text-[11px] font-bold text-rose-600"
-            >
-              Remove file
-            </button>
-          )}
-        </div>
+        )}
 
         <div>
           <label className={labelCls} htmlFor="doc-title">
@@ -192,33 +192,25 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
           </label>
           <input id="doc-title" required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Rameshwaram Daiwik Hotel" className={inputCls} />
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
+        <div className="grid grid-cols-[1.15fr_0.85fr] gap-2.5">
+          <div className="min-w-0">
             <label className={labelCls} htmlFor="doc-cat">
               Category
             </label>
-            <select id="doc-cat" value={category} onChange={(e) => pickCategory(e.target.value as VaultCategory)} className={selectCls}>
-              {VAULT_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            <VaultCategoryField id="doc-cat" value={category} onChange={pickCategory} />
           </div>
-          <div>
+          <div className="min-w-0">
             <label className={labelCls} htmlFor="doc-ref">
               Booking Ref / PNR
             </label>
-            <input id="doc-ref" maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Optional (e.g. DWK-409)" autoCapitalize="characters" className={cn(inputCls, "uppercase")} />
+            <input id="doc-ref" maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g., TTD-8841" autoCapitalize="characters" className={cn(inputCls, "uppercase placeholder:normal-case px-3")} />
           </div>
         </div>
         <div>
           <label className={labelCls} htmlFor="doc-stop">
             Link to Itinerary Day & Stop
           </label>
-          <select id="doc-stop" value={stopId} onChange={(e) => setStopId(e.target.value)} className={selectCls}>
-            <StopOptions trip={trip} />
-          </select>
+          <StopPickerField id="doc-stop" value={stopId} onChange={setStopId} />
         </div>
         <div>
           <label className={labelCls} htmlFor="doc-notes">
@@ -228,25 +220,22 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         </div>
 
         {mine && (
-          <div className="bg-slate-50 rounded-2xl p-2.5 border border-slate-200/70 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold text-slate-700">Visibility</span>
-              <span className="text-[10px] font-semibold text-slate-400">{visibility === "private" ? "Hidden from the trip group" : "Visible to the orbit group"}</span>
+          <div className="bg-slate-50/90 rounded-2xl p-3 border border-slate-200/80 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-slate-800">Visibility</span>
+              <span className="text-[11px] font-medium text-slate-400">{visibility === "private" ? "Only visible on your account" : "Visible to the orbit group"}</span>
             </div>
-            <div className="grid grid-cols-2 bg-slate-200/70 p-0.5 rounded-xl text-[11px] font-bold">
-              <button type="button" onClick={() => setVisibility("shared")} className={cn("py-1.5 rounded-lg transition", visibility === "shared" ? "bg-white text-indigo-600 shadow-xs" : "text-slate-500")}>
+            <div className="grid grid-cols-2 bg-slate-200/70 p-0.5 rounded-xl text-xs font-bold">
+              <button type="button" onClick={() => setVisibility("shared")} aria-pressed={visibility === "shared"} className={cn("py-1.5 rounded-lg transition", visibility === "shared" ? "bg-white text-indigo-600 shadow-xs" : "text-slate-500")}>
                 Shared with Orbit
               </button>
-              <button type="button" onClick={() => setVisibility("private")} className={cn("py-1.5 rounded-lg transition", visibility === "private" ? "bg-violet-600 text-white shadow-xs" : "text-slate-500")}>
+              <button type="button" onClick={() => setVisibility("private")} aria-pressed={visibility === "private"} className={cn("py-1.5 rounded-lg transition", visibility === "private" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-500")}>
                 🔒 Private (Only Me)
               </button>
             </div>
           </div>
         )}
 
-        <button type="submit" disabled={busy || !title.trim()} className={primaryBtn}>
-          {busy ? "Saving…" : doc ? "Save Changes" : "Save to Vault"}
-        </button>
         {doc && (
           <button type="button" onClick={remove} className="w-full py-2 text-xs font-bold text-rose-600">
             Delete document

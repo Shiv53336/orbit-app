@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import type { ExpenseCategory, VaultCategory } from "./types";
+import type { CurrencyCode, ExpenseCategory, VaultCategory } from "./types";
 
 /**
  * Per-trip view state (selected day, filters, sub-tabs) shared across tabs so
@@ -24,6 +24,8 @@ export interface TripUI {
   photoDay: number | "all";
   expView: ExpenseView;
   expCategory: "All" | ExpenseCategory;
+  /** Which currency's balances to show; null = the trip's main currency */
+  expCurrency: CurrencyCode | null;
   vaultScope: VaultScope;
   vaultCategory: "All" | VaultCategory;
 }
@@ -36,6 +38,7 @@ const DEFAULT_UI: TripUI = {
   photoDay: "all",
   expView: "expenses",
   expCategory: "All",
+  expCurrency: null,
   vaultScope: "all",
   vaultCategory: "All",
 };
