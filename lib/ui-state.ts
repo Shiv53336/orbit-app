@@ -13,6 +13,7 @@ export type ItinView = "route" | "schedule" | "prep";
 export type PhotoView = "day-stop" | "person" | "favorites";
 export type ExpenseView = "expenses" | "balances" | "breakdown";
 export type VaultScope = "all" | "shared" | "private";
+export type PollFilter = "active" | "decided" | "all";
 
 export interface TripUI {
   itinView: ItinView;
@@ -27,6 +28,7 @@ export interface TripUI {
   /** Which currency's balances to show; null = the trip's main currency */
   expCurrency: CurrencyCode | null;
   vaultScope: VaultScope;
+  pollFilter: PollFilter;
   vaultCategory: "All" | VaultCategory;
 }
 
@@ -40,6 +42,7 @@ const DEFAULT_UI: TripUI = {
   expCategory: "All",
   expCurrency: null,
   vaultScope: "all",
+  pollFilter: "active",
   vaultCategory: "All",
 };
 
