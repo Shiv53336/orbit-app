@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { AppUser, Booking, ChecklistItem, Expense, Member, Payment, Photo, Poll, PollNote, Trip, TripDoc } from "@/lib/types";
+import type { AppUser, Booking, ChecklistItem, Expense, Idea, Member, Payment, Photo, Poll, PollNote, Trip, TripDoc } from "@/lib/types";
 
 export interface TripData {
   trip: Trip;
@@ -18,6 +18,7 @@ export interface TripData {
   checklist: ChecklistItem[];
   polls: Poll[];
   pollNotes: PollNote[];
+  ideas: Idea[];
   pendingRequests: number;
   openSettings: () => void;
 }

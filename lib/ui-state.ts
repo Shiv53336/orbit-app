@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import type { CurrencyCode, ExpenseCategory, VaultCategory } from "./types";
+import type { CurrencyCode, ExpenseCategory, IdeaCategory, VaultCategory } from "./types";
 
 /**
  * Per-trip view state (selected day, filters, sub-tabs) shared across tabs so
@@ -14,6 +14,7 @@ export type PhotoView = "day-stop" | "person" | "favorites";
 export type ExpenseView = "expenses" | "balances" | "breakdown";
 export type VaultScope = "all" | "shared" | "private";
 export type PollFilter = "active" | "decided" | "all";
+export type PollsView = "polls" | "ideas";
 
 export interface TripUI {
   itinView: ItinView;
@@ -29,6 +30,9 @@ export interface TripUI {
   expCurrency: CurrencyCode | null;
   vaultScope: VaultScope;
   pollFilter: PollFilter;
+  /** Polls tab: the polls, or the shared Ideas wishlist */
+  pollsView: PollsView;
+  ideaFilter: "All" | IdeaCategory;
   vaultCategory: "All" | VaultCategory;
 }
 
@@ -43,6 +47,8 @@ const DEFAULT_UI: TripUI = {
   expCurrency: null,
   vaultScope: "all",
   pollFilter: "active",
+  pollsView: "polls",
+  ideaFilter: "All",
   vaultCategory: "All",
 };
 

@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { copyText, shareOrCopy } from "@/lib/clipboard";
 import { fmtTime } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
+import { ideasInPoll, pollDraft, type PollDraft } from "@/lib/ideas";
 import { newId } from "@/lib/ids";
 import { applyPin, castVote, closesLabel, leaders, nudgeText, pinPlan, pinText, pollState, tally, undoPin, voterIds, votersFor, type PinPlan } from "@/lib/polls";
 import { repo } from "@/lib/repo";
@@ -18,7 +19,8 @@ import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn } from "../ui/form";
-import { EmptyCard, HeaderButton, Segmented, TabBody, TripHeader } from "./parts";
+import { IdeaSheet, IdeasBoard, PromoteSheet } from "./IdeasView";
+import { EmptyCard, FilterPill, HeaderButton, Segmented, TabBody, TripHeader } from "./parts";
 import { parsePick, StopPickerField, type StopPick } from "./StopPicker";
 import { memberName, useTripData } from "./TripContext";
 
@@ -29,13 +31,21 @@ function linkLabel(trip: Trip, poll: Poll): string | null {
   return stop ? `Day ${poll.day} • ${stop.place}` : `Day ${poll.day} — whole day`;
 }
 
-type SheetState = { kind: "new" } | { kind: "lock"; pollId: string } | { kind: "nudge"; pollId: string } | null;
+type SheetState =
+  | { kind: "new"; draft?: PollDraft }
+  | { kind: "lock"; pollId: string }
+  | { kind: "nudge"; pollId: string }
+  | { kind: "idea"; ideaId?: string }
+  | { kind: "promote"; ideaId: string }
+  | null;
 
 export function PollsTab() {
-  const { trip, polls, pollNotes } = useTripData();
+  const { trip, polls, pollNotes, ideas } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const now = useNow(30_000).getTime();
   const [sheet, setSheet] = useState<SheetState>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const showIdeas = ui.pollsView === "ideas";
 
   const { active, decided } = useMemo(() => {
     const byNew = [...polls].sort((a, b) => b.createdAt - a.createdAt);
@@ -45,61 +55,119 @@ export function PollsTab() {
     };
   }, [polls]);
   const list = ui.pollFilter === "active" ? active : ui.pollFilter === "decided" ? decided : [...active, ...decided];
-  const sheetPoll = sheet && sheet.kind !== "new" ? polls.find((p) => p.id === sheet.pollId) : undefined;
+  const sheetPoll = sheet && (sheet.kind === "lock" || sheet.kind === "nudge") ? polls.find((p) => p.id === sheet.pollId) : undefined;
+  const sheetIdea = sheet && (sheet.kind === "idea" || sheet.kind === "promote") && sheet.ideaId ? ideas.find((i) => i.id === sheet.ideaId) : undefined;
+
+  // "View Poll" on an idea: switch to the poll and scroll it into view
+  useEffect(() => {
+    if (!flash || showIdeas) return;
+    const t = setTimeout(() => document.getElementById(`poll-${flash}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+    const off = setTimeout(() => setFlash(null), 1800);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(off);
+    };
+  }, [flash, showIdeas]);
+
+  function openPoll(pollId: string) {
+    const p = polls.find((x) => x.id === pollId);
+    if (!p) return;
+    setUI({ pollsView: "polls", pollFilter: p.decision ? "decided" : "active" });
+    setFlash(pollId);
+  }
+
+  function makePoll(ideaId: string) {
+    const idea = ideas.find((i) => i.id === ideaId);
+    if (!idea) return;
+    const open = polls.filter((p) => !p.decision).map((p) => p.id);
+    setSheet({ kind: "new", draft: pollDraft(idea, ideas, trip.days, (id) => memberName(trip, id), open) });
+  }
 
   return (
     <>
       <TripHeader
-        subtitle={`Group Polls • ${trip.members.length} member${trip.members.length === 1 ? "" : "s"}`}
+        subtitle={showIdeas ? `Shared Wishlist • ${ideas.length} idea${ideas.length === 1 ? "" : "s"}` : `Group Polls • ${trip.members.length} member${trip.members.length === 1 ? "" : "s"}`}
         right={
-          <HeaderButton onClick={() => setSheet({ kind: "new" })}>
-            <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.6} /> New Poll
-          </HeaderButton>
+          showIdeas ? (
+            <HeaderButton onClick={() => setSheet({ kind: "idea" })}>
+              <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.6} /> Add Idea
+            </HeaderButton>
+          ) : (
+            <HeaderButton onClick={() => setSheet({ kind: "new" })}>
+              <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.6} /> New Poll
+            </HeaderButton>
+          )
         }
       >
         <Segmented
-          value={ui.pollFilter}
-          onChange={(v) => setUI({ pollFilter: v })}
-          className="text-[11px]"
+          value={ui.pollsView}
+          onChange={(v) => setUI({ pollsView: v })}
           options={[
-            { key: "active", label: `Active (${active.length})` },
-            { key: "decided", label: `Decided (${decided.length})` },
-            { key: "all", label: `All (${polls.length})` },
+            { key: "polls", label: `📊 Polls (${polls.length})` },
+            { key: "ideas", label: `💡 Ideas (${ideas.length})` },
           ]}
         />
       </TripHeader>
 
       <TabBody className="px-3.5 pt-3 space-y-3.5">
-        {list.length ? (
-          list.map((p) => (
-            <PollCard
-              key={p.id}
-              poll={p}
-              notes={pollNotes.filter((n) => n.pollId === p.id)}
-              now={now}
-              onLock={() => setSheet({ kind: "lock", pollId: p.id })}
-              onNudge={() => setSheet({ kind: "nudge", pollId: p.id })}
-            />
-          ))
-        ) : (
-          <EmptyCard
-            title={ui.pollFilter === "decided" ? "No decisions yet" : ui.pollFilter === "active" ? "No open polls" : "No polls yet"}
-            hint="Tap New Poll to settle stays, food stops and timings with a quick group vote."
+        {showIdeas ? (
+          <IdeasBoard
+            onAdd={() => setSheet({ kind: "idea" })}
+            onEdit={(id) => setSheet({ kind: "idea", ideaId: id })}
+            onPromote={(id) => setSheet({ kind: "promote", ideaId: id })}
+            onMakePoll={makePoll}
+            onOpenPoll={openPoll}
           />
+        ) : (
+          <>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3.5 px-3.5" role="group" aria-label="Filter polls">
+              <FilterPill active={ui.pollFilter === "active"} onClick={() => setUI({ pollFilter: "active" })}>
+                Active ({active.length})
+              </FilterPill>
+              <FilterPill active={ui.pollFilter === "decided"} onClick={() => setUI({ pollFilter: "decided" })}>
+                Decided ({decided.length})
+              </FilterPill>
+              <FilterPill active={ui.pollFilter === "all"} onClick={() => setUI({ pollFilter: "all" })}>
+                All ({polls.length})
+              </FilterPill>
+            </div>
+            {list.length ? (
+              list.map((p) => (
+                <PollCard
+                  key={p.id}
+                  poll={p}
+                  notes={pollNotes.filter((n) => n.pollId === p.id)}
+                  now={now}
+                  highlight={flash === p.id}
+                  onLock={() => setSheet({ kind: "lock", pollId: p.id })}
+                  onNudge={() => setSheet({ kind: "nudge", pollId: p.id })}
+                />
+              ))
+            ) : (
+              <EmptyCard
+                title={ui.pollFilter === "decided" ? "No decisions yet" : ui.pollFilter === "active" ? "No open polls" : "No polls yet"}
+                hint="Tap New Poll to settle stays, food stops and timings with a quick group vote — or turn a wishlist idea into one."
+              />
+            )}
+          </>
         )}
       </TabBody>
 
       {sheet?.kind === "new" && (
         <NewPollSheet
+          draft={sheet.draft}
           onClose={() => setSheet(null)}
-          onCreated={(id, notify) => {
-            setUI({ pollFilter: "active" });
-            setSheet(notify ? { kind: "nudge", pollId: id } : null);
+          onCreated={async (poll, notify) => {
+            if (sheet.draft) for (const i of ideasInPoll(poll, ideas, sheet.draft.ideaIds)) await repo().update(trip.id, "ideas", i.id, { pollId: poll.id });
+            setUI({ pollsView: "polls", pollFilter: "active" });
+            setSheet(notify ? { kind: "nudge", pollId: poll.id } : null);
           }}
         />
       )}
       {sheet?.kind === "lock" && sheetPoll && <LockSheet poll={sheetPoll} onClose={() => setSheet(null)} />}
       {sheet?.kind === "nudge" && sheetPoll && <NudgeSheet poll={sheetPoll} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "idea" && (!sheet.ideaId || sheetIdea) && <IdeaSheet idea={sheetIdea} onClose={() => setSheet(null)} />}
+      {sheet?.kind === "promote" && sheetIdea && <PromoteSheet idea={sheetIdea} onClose={() => setSheet(null)} />}
     </>
   );
 }
@@ -111,7 +179,7 @@ function fmtNoteTime(ts: number): string {
   return today ? fmtTime(hhmm) : `${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}, ${fmtTime(hhmm)}`;
 }
 
-function PollCard({ poll, notes, now, onLock, onNudge }: { poll: Poll; notes: PollNote[]; now: number; onLock: () => void; onNudge: () => void }) {
+function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll; notes: PollNote[]; now: number; highlight?: boolean; onLock: () => void; onNudge: () => void }) {
   const { trip, me, user, isOwner } = useTripData();
   const [, setUI] = useTripUI(trip.id);
   const [whoOpen, setWhoOpen] = useState(false);
@@ -171,7 +239,10 @@ function PollCard({ poll, notes, now, onLock, onNudge }: { poll: Poll; notes: Po
   }
 
   return (
-    <article className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-xs space-y-3 animate-fade-up [animation-duration:0.2s]">
+    <article
+      id={`poll-${poll.id}`}
+      className={cn("bg-white rounded-3xl p-4 border shadow-xs space-y-3 animate-fade-up [animation-duration:0.2s] scroll-mt-3 transition-shadow", highlight ? "border-indigo-400 ring-4 ring-indigo-500/20" : "border-slate-200/80")}
+    >
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={cn("px-2 py-0.5 rounded-lg text-[10px] font-extrabold", style.chip)}>
@@ -387,15 +458,17 @@ function lockHint(category: PollCategory, linked: { stopId: string | null; day: 
   return "Locking just records the decision.";
 }
 
-function NewPollSheet({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string, notify: boolean) => void }) {
+function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClose: () => void; onCreated: (poll: Poll, notify: boolean) => void | Promise<void> }) {
   const { trip, user } = useTripData();
-  const [question, setQuestion] = useState("");
-  const [category, setCategory] = useState<PollCategory>("Stay");
+  const [question, setQuestion] = useState(draft?.question ?? "");
+  const [category, setCategory] = useState<PollCategory>(draft?.category ?? "Stay");
   const [where, setWhere] = useState<StopPick>("");
-  const [options, setOptions] = useState([
-    { text: "", note: "" },
-    { text: "", note: "" },
-  ]);
+  const [options, setOptions] = useState(
+    draft?.options ?? [
+      { text: "", note: "" },
+      { text: "", note: "" },
+    ],
+  );
   const [multi, setMulti] = useState(false);
   const [deadline, setDeadline] = useState<DeadlineKey>("none");
   const [notify, setNotify] = useState(true);
@@ -431,7 +504,7 @@ function NewPollSheet({ onClose, onCreated }: { onClose: () => void; onCreated: 
       };
       await repo().add(trip.id, "polls", poll);
       toast("Poll created ✓");
-      onCreated(id, notify);
+      await onCreated(poll, notify);
     } catch (err) {
       toast(`Couldn't create the poll: ${(err as Error).message}`);
     } finally {
@@ -446,7 +519,7 @@ function NewPollSheet({ onClose, onCreated }: { onClose: () => void; onCreated: 
       title={
         <span>
           <span className="block">Create Group Poll</span>
-          <span className="block text-[11px] font-medium text-slate-400 tracking-normal mt-0.5">Fast 1-tap voting for your trip crew</span>
+          <span className="block text-[11px] font-medium text-slate-400 tracking-normal mt-0.5">{draft ? "Pre-filled from the wishlist — edit anything" : "Fast 1-tap voting for your trip crew"}</span>
         </span>
       }
       footer={

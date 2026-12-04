@@ -48,6 +48,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const checklist = useCollection(tripId, "checklist");
   const polls = useCollection(tripId, "polls");
   const pollNotes = useCollection(tripId, "pollNotes");
+  const ideas = useCollection(tripId, "ideas");
   const now = useNow(60_000).getTime();
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Private docs belong to whoever added them — filtered here, before any screen sees them.
@@ -72,6 +73,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     checklist,
     polls,
     pollNotes,
+    ideas,
     pendingRequests: isOwner ? (trip.joinRequests ?? []).length : 0,
     openSettings: () => setSettingsOpen(true),
   };
