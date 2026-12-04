@@ -15,7 +15,7 @@ export function Overlay({ children }: { children: ReactNode }) {
 /** Open overlays, oldest first: Escape closes only the top one (a picker over a form). */
 const escapeStack: object[] = [];
 
-function useEscape(open: boolean, onClose: () => void) {
+export function useEscape(open: boolean, onClose: () => void) {
   const latest = useRef(onClose);
   useLayoutEffect(() => {
     latest.current = onClose;

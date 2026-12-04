@@ -47,7 +47,20 @@ function useWakeLock(on: boolean) {
  * Gate-ready viewer: the ticket full screen, "Boost" flips to a white,
  * max-contrast page and keeps the screen awake for the scanner.
  */
-export function DocViewer({ doc, onClose, onOpenStop, onEdit }: { doc: TripDoc; onClose: () => void; onOpenStop?: (doc: TripDoc) => void; onEdit?: (doc: TripDoc) => void }) {
+export function DocViewer({
+  doc,
+  onClose,
+  onOpenStop,
+  onEdit,
+  onImport,
+}: {
+  doc: TripDoc;
+  onClose: () => void;
+  onOpenStop?: (doc: TripDoc) => void;
+  onEdit?: (doc: TripDoc) => void;
+  /** PDFs: read the plan into the itinerary */
+  onImport?: (doc: TripDoc) => void;
+}) {
   const { trip, docs, bookings, user } = useTripData();
   const live = docs.find((d) => d.id === doc.id) ?? null;
   const d = live ?? doc;
@@ -181,6 +194,11 @@ export function DocViewer({ doc, onClose, onOpenStop, onEdit }: { doc: TripDoc; 
                 {d.file && (
                   <button type="button" onClick={openFile} className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5">
                     <Icon name="external" className="w-3.5 h-3.5" /> Open {d.file.mime === "application/pdf" ? "PDF" : "file"} • {formatBytes(d.file.bytes)}
+                  </button>
+                )}
+                {d.file?.mime === "application/pdf" && onImport && (
+                  <button type="button" onClick={() => onImport(d)} className="w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-extrabold flex items-center justify-center gap-1.5">
+                    ✨ Import to Itinerary
                   </button>
                 )}
                 <p className="pt-3 border-t border-dashed border-slate-300 text-center text-[10px] font-extrabold text-emerald-600">✓ SAVED ON THIS DEVICE • OPENS WITH NO SIGNAL</p>

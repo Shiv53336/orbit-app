@@ -13,6 +13,7 @@ This is the **v0 build** of the HTML prototype: real Next.js + TypeScript + Tail
 | **Sign in** (Screen 1) | "Continue with Google" → account picker (v0: profiles on this device) → first-time **Confirm your trip profile** (display name, optional UPI ID) → welcome. Invite links (`#join-ORB-XXXX`) show the trip on the login screen; approval-only trips go to **Access Requested** and update live when the admin decides. |
 | **My Orbits** (Screen 2) | Each trip is a card with its **badge** (vector icon + colour, or a 256×256 photo compressed on the device), dates, stop and member counts, and a Live / Offline Ready tag. **New Orbit** (name, start → end dates, travelers, badge) and **Join Orbit** (invite code or a pasted WhatsApp invite link). Owners approve or decline join requests right on the card. |
 | **Itinerary** (Screen 3) | **Route:** MapLibre map on free OpenFreeMap tiles (no API key) with per-day coloured routes and numbered pins; day pills focus a day; fullscreen. With no signal it draws the route from the saved coordinates instead. Trip stats (days, km, drive time, stops) and day cards with drive and night stay. **Schedule:** day strip, route and night stay, live "Now / Next", rule chips (tickets, dress code, timings), tick-off, drive connectors that open Google Maps directions, linked tickets. **Running Late?** shifts the rest of the day by +30/60/90 min (or how late you are right now) and checks every stop's closing time — green / tight / cutoff risk. Stops get a map location by place search (Photon/OpenStreetMap) or pasted coordinates. **Prep:** readiness %, advance bookings (booked / to book, attach the ticket to the Vault) and checklists. |
+| **Import itinerary** | 📄 in the Itinerary header (and **Import PDF Itinerary** while the itinerary is empty, or **✨ Import to Itinerary** on a PDF in the Vault). Upload a travel-agent PDF, a screenshot, or paste a WhatsApp plan → **Gemini** reads days, times, stays and transport legs (✈️ 🚆 🚌 🚗 🚤); with no AI (offline, or not set up) the **offline reader** handles day-wise plans with times from text PDFs and pasted text. **Review Extracted Plan**: untick stops, fix estimated times, rename, add notes, tap to change the mode, map pins found automatically (Photon). Dated plans land on the matching trip days, undated ones by day number; an empty orbit can move to the PDF's dates, longer plans add days, re-importing skips stops already there. The original PDF can be saved to the Vault (**Itinerary & Plans**); a scanned PDF that can't be read offline can be saved and imported later. |
 | **Photos** (Screen 4) | Real uploads go through a pausable queue: EXIF time → day, EXIF GPS or time → **stop**, on-device 2048px JPEG + thumbnail. By Day & Stop / By Person / Favorites (per person), day filter, **Needs Tagging** strip, batch select → tag / download (.zip on web, share sheet in the app) / share, lightbox with captions, favourite, re-tag, download, share, delete. |
 | **Polls** | Group polls tab (Stay, Food, Timing, Activity, Other): single or multi choice, optional deadline, link to a day or stop, 1-tap voting with live bars and voter avatars, Who voted / Waiting on, a notes thread per poll, **Nudge on WhatsApp** (copy or share). The admin's **Lock Decision** picks the winner (asks on a tie) and can pin it to the schedule: a Stay poll sets that day's stay, a Timing poll moves the linked stop to the time in the winning option, Food/Activity adds the winner as a stop at a time you choose. Notes and votes freeze; **Reopen** puts the schedule back unless someone edited it since. |
 | **Ideas** | Shared wishlist inside the Polls tab (**Polls | Ideas**). Paste a Google Maps link, Instagram reel, YouTube short or any link — it's tagged 📍 Maps / 🎬 IG Reel / ▶️ YouTube, a full Maps link fills in the place name and pin, and pasting the same place twice upvotes it instead. Stay / Food / Sightseeing / Stop filters, 1-tap upvotes, sorted by votes. **Promote to Day** adds it as a stop at the time you pick (with a preview of the day) or makes a Stay idea that night's stay; promoting again moves it, and Remove puts the schedule back. **Make Poll** drafts a poll from the idea plus its most-upvoted rivals in the same category. |
@@ -81,6 +82,17 @@ Hosting is not wired in yet: when Vercel is connected through its GitHub integra
 
 Set `NEXT_PUBLIC_DEMO_TOOLS=0` to hide the "Simulate Bulk" demo button.
 
+## AI itinerary import (Gemini)
+
+The app never holds the Gemini key: the Vercel deployment runs `POST /api/import` (`app/api/import/route.server.ts`), which calls Gemini and returns the plan. Without it, import still works with the offline reader.
+
+1. **Key:** [Google AI Studio](https://aistudio.google.com/apikey) → Create API key. Turn on billing for that Google Cloud project before real users use it — free-tier prompts may be used to improve Google's products, and itineraries carry names and PNRs.
+2. **Cap the cost:** Google Cloud console → APIs & Services → Generative Language API → **Quotas** → lower *requests per day* (e.g. 500). The route also limits each IP to 12 imports per 10 minutes, text to 60k characters and scans to 8 pages.
+3. **Vercel** (see above) → Project → Settings → Environment Variables: `GEMINI_API_KEY`. Optional: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `IMPORT_APP_KEY` (a shared value the app must send).
+4. **APK:** GitHub repo → Settings → Secrets and variables → Actions → **Variables**: `ORBIT_IMPORT_API` = `https://<your-app>.vercel.app/api/import` (and `ORBIT_IMPORT_KEY` = the same value as `IMPORT_APP_KEY`, if you set one). The next CI / release build bakes them in.
+
+The web deployment uses its own `/api/import` with no extra setup. `route.server.ts` is only picked up by the server build (`pageExtensions` in `next.config.ts`), so `npm run build:static` still works.
+
 ## Project map
 
 ```
@@ -95,6 +107,7 @@ components/
     PhotosTab        Screen 4
     ExpensesTab      Screen 5
     VaultTab         Screen 6 (+ DocSheet, DocViewer)
+    ImportFlow       Import Itinerary sheet + Review Extracted Plan
     SettingsDrawer   members, approvals, invite, trip details
   ui/                Sheet/drawer, toast, confirm, avatar, icons, trip badge
 lib/
@@ -112,7 +125,10 @@ lib/
   qr.ts              UPI QR codes
   ops.ts             multi-record writes (delete a stop, link a ticket…)
   seed.ts            demo trips (South India Circuit, Varanasi Getaway)
-scripts/copy-vendor.mjs  copies MapLibre into public/vendor on npm install
+  import/            itinerary import: offline reader (parse.ts), Gemini prompt + schema (gemini.ts),
+                     server route logic (server.ts), PDF text/pages via pdf.js (pdf.ts), map pins,
+                     placing the plan in a trip (apply.ts) (+ tests)
+scripts/copy-vendor.mjs  copies MapLibre and pdf.js into public/vendor on npm install
 public/sw.js         offline app-shell service worker
 docs/FIREBASE_PLAN.md   the next phase, step by step
 firebase/firestore.rules draft isolation rules

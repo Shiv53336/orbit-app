@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtTripRange, sortStops } from "@/lib/dates";
 import { dayRoute, fmtDrive, fmtKm, tripRoute } from "@/lib/geo";
 import { dayColor } from "@/lib/theme";
@@ -8,6 +8,7 @@ import { useTripUI, type ItinView } from "@/lib/ui-state";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { shareInvite } from "./actions";
+import { ImportFlow } from "./ImportFlow";
 import { DayBadge, IconButton, SectionLabel, Segmented, TabBody, TripHeader } from "./parts";
 import { PrepView } from "./PrepView";
 import { RouteMap, type MapDay } from "./RouteMap";
@@ -21,9 +22,19 @@ const VIEWS: { key: ItinView; label: string }[] = [
 ];
 
 export function ItineraryTab() {
-  const { trip, openSettings, pendingRequests } = useTripData();
+  const { trip, docs, openSettings, pendingRequests } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const body = useRef<HTMLElement>(null);
+  const [importing, setImporting] = useState<{ docId?: string } | null>(null);
+  const empty = trip.days.every((d) => !d.stops.length);
+
+  // Vault → "Import to Itinerary" lands here with the doc to read
+  useEffect(() => {
+    if (!ui.importDocId) return;
+    setImporting({ docId: ui.importDocId });
+    setUI({ importDocId: null });
+  }, [ui.importDocId, setUI]);
+  const fromDoc = importing?.docId ? docs.find((d) => d.id === importing.docId) : undefined;
 
   function setView(v: ItinView) {
     setUI({ itinView: v });
@@ -36,6 +47,9 @@ export function ItineraryTab() {
         subtitle={fmtTripRange(trip)}
         right={
           <>
+            <IconButton onClick={() => setImporting({})} label="Import itinerary">
+              <Icon name="file" className="w-3.5 h-3.5" />
+            </IconButton>
             <IconButton onClick={() => shareInvite(trip)} label="Share invite">
               <Icon name="share" className="w-3.5 h-3.5" />
             </IconButton>
@@ -49,12 +63,34 @@ export function ItineraryTab() {
       </TripHeader>
       <TabBody bodyRef={body}>
         <div key={ui.itinView} className="p-3.5 space-y-3.5 animate-fade-up [animation-duration:0.18s]">
+          {empty && ui.itinView !== "prep" && <ImportCard onImport={() => setImporting({})} />}
           {ui.itinView === "route" && <RouteView onSchedule={(day) => setUI({ itinView: "schedule", day })} />}
           {ui.itinView === "schedule" && <ScheduleView />}
           {ui.itinView === "prep" && <PrepView />}
         </div>
       </TabBody>
+      {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} onClose={() => setImporting(null)} />}
     </>
+  );
+}
+
+/** Shown while the itinerary has no stops: the quickest way to fill it is the agent's PDF. */
+function ImportCard({ onImport }: { onImport: () => void }) {
+  return (
+    <div className="bg-white rounded-3xl border border-indigo-100 shadow-xs p-4 flex items-start gap-3">
+      <span className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+        <Icon name="file" className="w-5 h-5" />
+      </span>
+      <div className="min-w-0 flex-1 space-y-2">
+        <div>
+          <p className="text-sm font-extrabold text-slate-900">Your itinerary is empty</p>
+          <p className="text-xs font-medium text-slate-500 leading-relaxed">Import a travel-agent PDF or paste a WhatsApp plan to fill in your days, transport legs &amp; map pins.</p>
+        </div>
+        <button type="button" onClick={onImport} className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs font-extrabold shadow-sm shadow-indigo-600/20 transition">
+          + Import PDF Itinerary
+        </button>
+      </div>
+    </div>
   );
 }
 

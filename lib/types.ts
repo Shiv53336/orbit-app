@@ -215,7 +215,7 @@ export interface Payment {
 export const DOC_TYPES = ["Ticket", "Hotel", "Permit / ID", "Insurance", "Other"] as const;
 export type DocType = (typeof DOC_TYPES)[number];
 
-export const VAULT_CATEGORIES = ["Tickets & Darshan", "Hotels & Stays", "Car & Road", "Personal IDs"] as const;
+export const VAULT_CATEGORIES = ["Tickets & Darshan", "Hotels & Stays", "Car & Road", "Itinerary & Plans", "Personal IDs"] as const;
 export type VaultCategory = (typeof VAULT_CATEGORIES)[number];
 
 /** shared: the whole orbit sees it. private: only the person who added it. */

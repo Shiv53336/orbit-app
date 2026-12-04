@@ -69,6 +69,9 @@ jobs:
       NEXT_TELEMETRY_DISABLED: 1
       ORBIT_VERSION_NAME: 0.0.0-ci.${{ github.run_number }}
       ORBIT_VERSION_CODE: 1
+      # AI itinerary import: the deployed /api/import URL (repo Settings → Variables). Empty = offline reader only.
+      NEXT_PUBLIC_IMPORT_API: ${{ vars.ORBIT_IMPORT_API }}
+      NEXT_PUBLIC_IMPORT_KEY: ${{ vars.ORBIT_IMPORT_KEY }}
     steps:
       - uses: actions/checkout@v7
 

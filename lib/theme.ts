@@ -94,6 +94,7 @@ export const VAULT_STYLE: Record<VaultCategory, { emoji: string; band: string }>
   "Tickets & Darshan": { emoji: "🎟️", band: "bg-indigo-600" },
   "Hotels & Stays": { emoji: "🏨", band: "bg-teal-600" },
   "Car & Road": { emoji: "🚗", band: "bg-sky-600" },
+  "Itinerary & Plans": { emoji: "🗺️", band: "bg-amber-600" },
   "Personal IDs": { emoji: "🪪", band: "bg-violet-600" },
 };
 
@@ -119,5 +120,6 @@ export const VAULT_CATEGORY_DESC: Record<VaultCategory, string> = {
   "Tickets & Darshan": "Temple passes, ferries, flights & trains",
   "Hotels & Stays": "Room vouchers & check-in confirmations",
   "Car & Road": "RC, insurance, PUC & FASTag papers",
+  "Itinerary & Plans": "Travel-agent PDFs & day-wise plans",
   "Personal IDs": "Driving licence, Aadhaar & private IDs",
 };
