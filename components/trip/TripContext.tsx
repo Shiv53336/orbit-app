@@ -19,6 +19,8 @@ export interface TripData {
   polls: Poll[];
   pollNotes: PollNote[];
   ideas: Idea[];
+  /** Road routes being fetched in the background */
+  roadsBusy?: boolean;
   pendingRequests: number;
   openSettings: () => void;
 }

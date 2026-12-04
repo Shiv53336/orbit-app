@@ -1,0 +1,233 @@
+import { sortStops } from "./dates";
+import type { Day, LatLng, RoadLeg, Stop } from "./types";
+
+/**
+ * Road routes between stops (OSRM). A day's stops with map pins are sent as one
+ * request; the drive is split per leg, simplified and saved on the stop it starts
+ * from, so the map, the schedule and trip videos follow real roads — offline too.
+ */
+
+/** Public OSRM demo server: fair use only (≈1 request/second). Swap for your own via NEXT_PUBLIC_ROUTER_URL. */
+export const ROUTER_URL = (process.env.NEXT_PUBLIC_ROUTER_URL || "https://router.project-osrm.org").replace(/\/+$/, "");
+
+const f5 = (n: number) => n.toFixed(5);
+
+/** Which drive a saved road belongs to: changes when the next stop changes or either stop moves. */
+export function roadKey(a: Pick<Stop, "coords">, b: Pick<Stop, "id" | "coords">): string {
+  return `${b.id}|${f5(a.coords!.lat)},${f5(a.coords!.lng)}|${f5(b.coords!.lat)},${f5(b.coords!.lng)}`;
+}
+
+/** The saved road from a to b, if it still matches both stops. */
+export function roadFor(a: Stop, b: Stop): RoadLeg | null {
+  if (!a.road || !a.coords || !b.coords) return null;
+  return a.road.key === roadKey(a, b) ? a.road : null;
+}
+
+// ---------- polyline (Google encoding, [lat, lng]) ----------
+
+export function encodePolyline(points: LatLng[], precision = 5): string {
+  const k = 10 ** precision;
+  let out = "";
+  let pLat = 0;
+  let pLng = 0;
+  const enc = (v: number) => {
+    let n = v < 0 ? ~(v << 1) : v << 1;
+    let s = "";
+    while (n >= 0x20) {
+      s += String.fromCharCode((0x20 | (n & 0x1f)) + 63);
+      n >>= 5;
+    }
+    return s + String.fromCharCode(n + 63);
+  };
+  for (const p of points) {
+    const lat = Math.round(p.lat * k);
+    const lng = Math.round(p.lng * k);
+    out += enc(lat - pLat) + enc(lng - pLng);
+    pLat = lat;
+    pLng = lng;
+  }
+  return out;
+}
+
+export function decodePolyline(s: string, precision = 5): LatLng[] {
+  const k = 10 ** precision;
+  const out: LatLng[] = [];
+  let i = 0;
+  let lat = 0;
+  let lng = 0;
+  const next = () => {
+    let shift = 0;
+    let result = 0;
+    let b: number;
+    do {
+      b = s.charCodeAt(i++) - 63;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+    } while (b >= 0x20 && i <= s.length);
+    return result & 1 ? ~(result >> 1) : result >> 1;
+  };
+  while (i < s.length) {
+    lat += next();
+    lng += next();
+    out.push({ lat: lat / k, lng: lng / k });
+  }
+  return out;
+}
+
+/** Douglas–Peucker in degrees (≈ 0.0002° ≈ 20 m): keeps the bends, drops the noise. */
+export function simplify(points: LatLng[], tolerance = 0.0002): LatLng[] {
+  if (points.length <= 2) return points;
+  const keep = new Uint8Array(points.length);
+  keep[0] = keep[points.length - 1] = 1;
+  const stack: [number, number][] = [[0, points.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop()!;
+    const A = points[a];
+    const B = points[b];
+    const dx = B.lng - A.lng;
+    const dy = B.lat - A.lat;
+    const len2 = dx * dx + dy * dy;
+    let maxD = 0;
+    let idx = -1;
+    for (let i = a + 1; i < b; i++) {
+      const P = points[i];
+      let t = len2 ? ((P.lng - A.lng) * dx + (P.lat - A.lat) * dy) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const ex = A.lng + t * dx - P.lng;
+      const ey = A.lat + t * dy - P.lat;
+      const d = ex * ex + ey * ey;
+      if (d > maxD) {
+        maxD = d;
+        idx = i;
+      }
+    }
+    if (idx >= 0 && maxD > tolerance * tolerance) {
+      keep[idx] = 1;
+      stack.push([a, idx], [idx, b]);
+    }
+  }
+  return points.filter((_, i) => keep[i]);
+}
+
+// ---------- what needs fetching ----------
+
+export interface RoadChain {
+  day: number;
+  /** Consecutive stops (by time) that all have pins */
+  stops: Stop[];
+  /** Identity of this request — skip it for a while after a failure */
+  key: string;
+}
+
+/** Runs of pinned stops per day where at least one drive has no (or a stale) road. */
+export function missingChains(days: Day[]): RoadChain[] {
+  const out: RoadChain[] = [];
+  days.forEach((d, i) => {
+    const stops = sortStops(d.stops);
+    let run: Stop[] = [];
+    const flush = () => {
+      if (run.length >= 2 && run.some((s, j) => j < run.length - 1 && !roadFor(s, run[j + 1]))) {
+        out.push({ day: i + 1, stops: run.slice(0, 25), key: run.map((s, j) => (j < run.length - 1 ? roadKey(s, run[j + 1]) : s.id)).join(";") });
+      }
+      run = [];
+    };
+    for (const s of stops) {
+      if (s.coords) run.push(s);
+      else flush();
+    }
+    flush();
+  });
+  return out;
+}
+
+/** One drive per leg of the chain, from an OSRM /route response. */
+export function legsFromOsrm(chain: Stop[], res: unknown): { stopId: string; road: RoadLeg }[] {
+  const r = res as {
+    code?: string;
+    routes?: { geometry?: string; legs?: { distance: number; duration: number }[] }[];
+    waypoints?: { location: [number, number] }[];
+  };
+  const route = r.routes?.[0];
+  if (r.code !== "Ok" || !route?.geometry || !route.legs || route.legs.length !== chain.length - 1) throw new Error(`No road route (${r.code ?? "bad reply"})`);
+  const line = decodePolyline(route.geometry);
+  // split the drive at the vertex nearest each snapped stop, walking forward
+  const cuts = [0];
+  let from = 0;
+  for (let w = 1; w < chain.length - 1; w++) {
+    const loc = r.waypoints?.[w]?.location;
+    const target = loc ? { lat: loc[1], lng: loc[0] } : chain[w].coords!;
+    let best = from;
+    let bestD = Infinity;
+    for (let i = from; i < line.length; i++) {
+      const d = (line[i].lat - target.lat) ** 2 + (line[i].lng - target.lng) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    cuts.push(best);
+    from = best;
+  }
+  cuts.push(line.length - 1);
+  return route.legs.map((leg, i) => {
+    const part = line.slice(cuts[i], cuts[i + 1] + 1);
+    const pts = part.length >= 2 ? part : [chain[i].coords!, chain[i + 1].coords!];
+    return {
+      stopId: chain[i].id,
+      road: {
+        key: roadKey(chain[i], chain[i + 1]),
+        km: Math.round(leg.distance / 100) / 10 >= 10 ? Math.round(leg.distance / 1000) : Math.round(leg.distance / 100) / 10,
+        minutes: Math.max(1, Math.round(leg.duration / 60 / 5) * 5 || Math.round(leg.duration / 60)),
+        line: encodePolyline(simplify(pts)),
+      },
+    };
+  });
+}
+
+export async function fetchChain(chain: Stop[], signal?: AbortSignal, base = ROUTER_URL): Promise<{ stopId: string; road: RoadLeg }[]> {
+  const coords = chain.map((s) => `${s.coords!.lng.toFixed(6)},${s.coords!.lat.toFixed(6)}`).join(";");
+  const res = await fetch(`${base}/route/v1/driving/${coords}?overview=full&geometries=polyline&steps=false`, { signal });
+  if (!res.ok) throw new Error(`Router ${res.status}`);
+  return legsFromOsrm(chain, await res.json());
+}
+
+/** Saves fetched roads onto the stops they start from — only where the stops still match. */
+export function applyRoads(days: Day[], roads: { stopId: string; road: RoadLeg }[]): Day[] {
+  const byId = new Map(roads.map((r) => [r.stopId, r.road]));
+  return days.map((d) => {
+    const sorted = sortStops(d.stops);
+    let changed = false;
+    const stops = d.stops.map((s) => {
+      const road = byId.get(s.id);
+      if (!road) return s;
+      const next = sorted[sorted.findIndex((x) => x.id === s.id) + 1];
+      if (!next?.coords || !s.coords || roadKey(s, next) !== road.key) return s;
+      changed = true;
+      return { ...s, road };
+    });
+    return changed ? { ...d, stops } : d;
+  });
+}
+
+/** The day's drive as points: road shapes where saved, straight hops elsewhere. */
+export function dayLine(stops: Stop[]): LatLng[] {
+  return dayLineWithStops(stops).line;
+}
+
+/** dayLine plus where each pinned stop sits on it (index into line, by stop id). */
+export function dayLineWithStops(stops: Stop[]): { line: LatLng[]; at: Record<string, number> } {
+  const sorted = sortStops(stops).filter((s) => s.coords);
+  const line: LatLng[] = [];
+  const at: Record<string, number> = {};
+  for (let i = 0; i < sorted.length; i++) {
+    const a = sorted[i];
+    if (!line.length) line.push(a.coords!);
+    at[a.id] = line.length - 1;
+    const b = sorted[i + 1];
+    if (!b) break;
+    const road = roadFor(a, b);
+    if (road) line.push(...decodePolyline(road.line).slice(1));
+    else line.push(b.coords!);
+  }
+  return { line, at };
+}

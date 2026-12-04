@@ -80,6 +80,17 @@ export interface Stop {
   coords?: LatLng | null;
   /** Drive from this stop to the next one on the same day */
   legOverride?: Leg | null;
+  /** Road route to the next stop (fetched from the router); stale once either stop moves */
+  road?: RoadLeg | null;
+}
+
+export interface RoadLeg {
+  /** Next stop id + both stops' coordinates (see roadKey) */
+  key: string;
+  km: number;
+  minutes: number;
+  /** The drive as an encoded polyline (precision 5) */
+  line: string;
 }
 
 export interface Day {

@@ -1,9 +1,11 @@
+import { roadFor } from "./roads";
 import type { Day, LatLng, Leg, Stop, Trip } from "./types";
 
 /**
- * Route maths for the itinerary. No routing API: legs the group typed in win;
- * otherwise a stop pair with coordinates gets a straight-line estimate scaled
- * for Indian highways. Estimates are always labelled "≈" in the UI.
+ * Route maths for the itinerary. Legs the group typed in win; then the road
+ * route fetched for the pair (roads.ts); otherwise a stop pair with coordinates
+ * gets a straight-line estimate scaled for Indian highways. Estimates are always
+ * labelled "≈" in the UI.
  */
 
 export const ROAD_FACTOR = 1.3;
@@ -20,6 +22,8 @@ export function haversineKm(a: LatLng, b: LatLng): number {
 
 export interface LegInfo extends Leg {
   estimated: boolean;
+  /** Measured along the real road (router) */
+  road?: boolean;
 }
 
 /** Drive from stop a to the next stop b. */
@@ -27,6 +31,8 @@ export function legBetween(a: Stop, b: Stop): LegInfo | null {
   const typed = a.legOverride;
   if (typed && (!typed.toStopId || typed.toStopId === b.id)) return { km: typed.km, minutes: typed.minutes, estimated: false };
   if (!a.coords || !b.coords) return null;
+  const road = roadFor(a, b);
+  if (road) return { km: road.km, minutes: road.minutes, estimated: false, road: true };
   const km = Math.round(haversineKm(a.coords, b.coords) * ROAD_FACTOR);
   if (km < 1) return { km: 0, minutes: 5, estimated: true };
   return { km, minutes: Math.max(5, Math.round((km / AVG_KMH) * 60 / 5) * 5), estimated: true };
@@ -57,7 +63,7 @@ export function dayRoute(stops: Stop[]): DayRoute {
       known = true;
     }
   }
-  return { legs, km, minutes, estimated, known };
+  return { legs, km: Math.round(km), minutes, estimated, known };
 }
 
 export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[]): { km: number; minutes: number; stops: number; estimated: boolean; known: boolean } {
@@ -74,7 +80,7 @@ export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[])
     estimated ||= r.estimated;
     known ||= r.known;
   }
-  return { km, minutes, stops, estimated, known };
+  return { km: Math.round(km), minutes, stops, estimated, known };
 }
 
 export function fmtKm(km: number): string {
