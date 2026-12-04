@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLedger, formatINR, parseRupees, simplifyDebts, splitShares } from "./money";
+import { computeLedger, expenseShares, formatINR, formatMoney, parseRupees, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
 import type { Expense, Member, Payment } from "./types";
 
 const members: Member[] = ["shiv", "aarav", "rohan", "priya"].map((id, i) => ({
@@ -80,5 +80,67 @@ describe("computeLedger", () => {
 
   it("ignores dust below 50 paise", () => {
     expect(simplifyDebts({ a: 30, b: -30 })).toEqual([]);
+  });
+});
+
+describe("shares split", () => {
+  const base: Expense = { ...exp("dinner", 1250, "shiv"), splitMode: "shares" };
+
+  it("weights by shares — a couple counted as 2", () => {
+    const e = { ...base, shareUnits: { shiv: 1, aarav: 2, rohan: 1, priya: 1 } };
+    expect(expenseShares(e, members)).toEqual({ shiv: 25000, aarav: 50000, rohan: 25000, priya: 25000 });
+  });
+
+  it("keeps the parts adding up to the paisa", () => {
+    const parts = splitByUnits(100000, [
+      ["a", 1],
+      ["b", 1],
+      ["c", 1],
+    ]);
+    expect(Object.values(parts).reduce((s, v) => s + v, 0)).toBe(100000);
+    expect(parts).toEqual({ a: 33334, b: 33333, c: 33333 });
+  });
+
+  it("leaves out people with 0 shares and ignores ex-members", () => {
+    const e = { ...base, shareUnits: { shiv: 3, aarav: 0, ghost: 4, priya: 1 } };
+    expect(expenseShares(e, members)).toEqual({ shiv: 93750, priya: 31250 });
+    expect(splitLabel(e, members).text).toBe("By shares (3:1)");
+  });
+
+  it("falls back to an equal split when no one has a share", () => {
+    const e = { ...base, shareUnits: {} };
+    expect(Object.keys(expenseShares(e, members))).toHaveLength(4);
+  });
+});
+
+describe("currencies", () => {
+  it("formats each currency with its symbol and decimals", () => {
+    expect(formatMoney(4500, "USD")).toBe("$45");
+    expect(formatMoney(4550, "EUR")).toBe("€45.50");
+    expect(formatMoney(150000, "JPY")).toBe("¥1,500");
+    expect(formatMoney(-125000)).toBe("−₹1,250");
+  });
+
+  it("keeps balances per currency — no mixing ₹ and $", () => {
+    const expenses: Expense[] = [exp("fuel", 4000, "shiv"), { ...exp("ferry", 40, "aarav"), currency: "USD" }];
+    const inr = computeLedger(members, expenses, [], "INR");
+    const usd = computeLedger(members, expenses, [], "USD");
+    expect(inr.totalPaise).toBe(400000);
+    expect(usd.totalPaise).toBe(4000);
+    expect(usd.balances.aarav).toBe(3000);
+    expect(inr.balances.aarav).toBe(-100000);
+  });
+
+  it("applies a settle-up only to its own currency", () => {
+    const expenses: Expense[] = [{ ...exp("ferry", 40, "aarav"), currency: "USD" }];
+    const paid: Payment[] = [{ id: "p", tripId: "t", from: "shiv", to: "aarav", amountPaise: 1000, currency: "USD", createdAt: 0, createdBy: "u_shiv" }];
+    expect(computeLedger(members, expenses, paid, "USD").balances.shiv).toBe(0);
+    expect(computeLedger(members, expenses, paid, "INR").balances.shiv).toBe(0);
+  });
+
+  it("lists the trip's currencies, most used first and INR by default", () => {
+    expect(tripCurrencies([])).toEqual(["INR"]);
+    expect(tripCurrencies([{ currency: "USD" }, {}, { currency: "USD" }])).toEqual(["USD", "INR"]);
+    expect(tripCurrencies([{ currency: "THB" }, {}])).toEqual(["INR", "THB"]);
   });
 });

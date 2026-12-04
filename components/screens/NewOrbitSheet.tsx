@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { addDays, diffDays, fmtTripRange, parseISODate, toISODate } from "@/lib/dates";
 import { forgetBlobUrl } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
+import { COVER_PRESETS, renderCoverPreset, type CoverPreset } from "@/lib/cover-presets";
 import { squareCover } from "@/lib/image";
 import { defaultBadge } from "@/lib/migrate";
 import { formatBytes } from "@/lib/money";
@@ -96,6 +97,15 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
     }
   }
 
+  async function pickPreset(p: CoverPreset) {
+    try {
+      const blob = await renderCoverPreset(p);
+      setCover({ blob, url: URL.createObjectURL(blob), source: p.id });
+    } catch {
+      toast("Couldn't draw that cover");
+    }
+  }
+
   async function storeCover(): Promise<TripBadge | null> {
     if (!cover) return null;
     const blobKey = `badge-${newId()}`;
@@ -142,59 +152,73 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
     }
   }
 
+  const canSubmit = !busy && (editing || (!!name.trim() && datesOk)) && !(tab === "photo" && !cover && !keepPhoto);
+  const coverBytes = cover ? cover.blob.size : keepPhoto ? currentPhoto?.bytes ?? 0 : 0;
+
   return (
-    <Sheet open onClose={onClose} title={trip ? `Edit Badge • ${trip.name}` : "Create New Orbit"}>
-      <form onSubmit={submit} className="space-y-3.5">
+    <Sheet
+      open
+      onClose={onClose}
+      title={trip ? `Edit Badge • ${trip.name}` : "Create New Orbit"}
+      footer={
+        <button type="submit" form="orbit-form" disabled={!canSubmit} className={primaryBtn}>
+          {busy ? "Saving…" : editing ? "Save Badge" : "Create Orbit"}
+        </button>
+      }
+    >
+      <form id="orbit-form" onSubmit={submit} className="space-y-4">
         <div className="flex items-center gap-3">
           <BadgeTile badge={previewBadge} previewUrl={tab === "photo" ? cover?.url : null} />
           {trip ? (
             <p className="text-xs text-slate-500 leading-relaxed">Shown on the My Orbits card for everyone in {trip.name}.</p>
           ) : (
-            <input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Trip name (e.g., Coorg Roadtrip)" aria-label="Trip name" className={cn(inputCls, "flex-1 font-bold")} />
+            <input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Coorg Roadtrip" aria-label="Trip name" className={cn(inputCls, "flex-1 min-w-0 font-semibold")} />
           )}
         </div>
 
         {!editing && (
           <>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className={labelCls} htmlFor="orb-start">
-                  Start Date
-                </label>
-                <input
-                  id="orb-start"
-                  type="date"
-                  required
-                  value={start}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (v && diffDays(parseISODate(end), parseISODate(v)) < 0) setEnd(v);
-                    setStart(v);
-                  }}
-                  className={inputCls}
-                />
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className={cn(labelCls, "font-bold")} htmlFor="orb-start">
+                    Start Date
+                  </label>
+                  <input
+                    id="orb-start"
+                    type="date"
+                    required
+                    value={start}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (v && diffDays(parseISODate(end), parseISODate(v)) < 0) setEnd(v);
+                      setStart(v);
+                    }}
+                    className={cn(inputCls, "px-3 font-semibold")}
+                  />
+                </div>
+                <div>
+                  <label className={cn(labelCls, "font-bold")} htmlFor="orb-end">
+                    End Date
+                  </label>
+                  <input id="orb-end" type="date" required min={start} value={end} onChange={(e) => setEnd(e.target.value)} className={cn(inputCls, "px-3 font-semibold")} />
+                </div>
               </div>
-              <div>
-                <label className={labelCls} htmlFor="orb-end">
-                  End Date
-                </label>
-                <input id="orb-end" type="date" required min={start} value={end} onChange={(e) => setEnd(e.target.value)} className={inputCls} />
-              </div>
+              <p className={cn("text-[11px] font-semibold pl-0.5", datesOk ? "text-indigo-600" : "text-rose-600")}>
+                {datesOk ? `${fmtTripRange({ startDate: start, days: Array.from({ length: days }, () => ({ title: "", stops: [] })) })}${span > 30 ? " (30 days max)" : ""}` : "End date is before the start date"}
+              </p>
             </div>
-            <p className="text-[11px] font-semibold text-slate-400 -mt-2">
-              {datesOk ? `${fmtTripRange({ startDate: start, days: Array.from({ length: days }, () => ({ title: "", stops: [] })) })}${span > 30 ? " (30 days max)" : ""}` : "End date is before the start date"}
-            </p>
             <div>
-              <label className={labelCls} htmlFor="orb-travelers">
+              <label className={cn(labelCls, "font-bold")} htmlFor="orb-travelers">
                 Fellow travelers (optional, comma separated)
               </label>
               <input id="orb-travelers" value={travelers} onChange={(e) => setTravelers(e.target.value)} placeholder="e.g., Aarav, Rohan, Priya" className={inputCls} />
-              <p className="text-[11px] text-slate-400 mt-1">They can be in expense splits now and claim their name when they join.</p>
+              <p className="text-[11px] text-slate-400 mt-1 leading-snug">They can be in expense splits now and claim their name when they join.</p>
             </div>
           </>
         )}
 
-        <div className="bg-slate-50 rounded-2xl p-3 border border-slate-200/70 space-y-3">
+        <div className="bg-slate-50/90 rounded-2xl p-3 border border-slate-200/80 space-y-3">
           <div className="grid grid-cols-2 bg-slate-200/70 p-0.5 rounded-xl text-xs font-bold">
             {(["icon", "photo"] as const).map((t) => (
               <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={cn("py-1.5 rounded-lg transition", tab === t ? "bg-white text-indigo-600 shadow-xs" : "text-slate-500")}>
@@ -211,25 +235,32 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
                     type="button"
                     onClick={() => setIcon(ic)}
                     aria-pressed={icon === ic}
-                    className={cn("p-2 rounded-xl border flex flex-col items-center gap-1 transition", icon === ic ? "bg-indigo-50 border-indigo-500 text-indigo-700" : "bg-white border-slate-200 text-slate-500")}
+                    className={cn("py-2 px-1 rounded-xl border flex flex-col items-center gap-1 transition", icon === ic ? BADGE_COLOR_CLASS[color].pick : "bg-white border-slate-200/80 text-slate-500 hover:border-slate-300")}
                   >
-                    <BadgeGlyph icon={ic} />
-                    <span className="text-[9px] font-bold">{BADGE_ICON_META[ic].label}</span>
+                    <BadgeGlyph icon={ic} className="w-5 h-5" />
+                    <span className="text-[10px] font-bold leading-none">{BADGE_ICON_META[ic].label}</span>
                   </button>
                 ))}
               </div>
-              <div className="flex items-center justify-between pt-1">
-                <span className="text-[10px] font-bold uppercase text-slate-400">Accent Color</span>
-                <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between pt-2.5 border-t border-slate-200/70">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Accent Color</span>
+                <div className="flex items-center gap-3">
                   {BADGE_COLORS.map((c) => (
-                    <button key={c} type="button" onClick={() => setColor(c)} aria-label={c} aria-pressed={color === c} className={cn("w-6 h-6 rounded-full transition", BADGE_COLOR_CLASS[c].dot, color === c && "ring-2 ring-offset-2 ring-indigo-600 scale-110")} />
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setColor(c)}
+                      aria-label={c}
+                      aria-pressed={color === c}
+                      className={cn("w-7 h-7 rounded-full transition", BADGE_COLOR_CLASS[c].dot, color === c ? cn("ring-2 ring-offset-2 scale-105", BADGE_COLOR_CLASS[c].ring) : "opacity-90 hover:opacity-100")}
+                    />
                   ))}
                 </div>
               </div>
             </div>
           ) : (
             <div className="space-y-3">
-              <label className="block border-2 border-dashed border-indigo-300 bg-indigo-50/60 rounded-xl p-3 text-center hover:bg-indigo-50 transition">
+              <label className="block w-full py-3 px-3 rounded-xl border-2 border-dashed border-indigo-300 bg-indigo-50/60 text-center hover:bg-indigo-50 cursor-pointer transition">
                 <input
                   type="file"
                   accept="image/*"
@@ -240,17 +271,39 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
                     if (f) void pickPhoto(f, "device");
                   }}
                 />
-                <span className="block text-xs font-bold text-indigo-700">+ Upload Photo from Device</span>
-                <span className="block text-[10px] text-slate-500 mt-0.5">Auto-cropped square • compressed on this device</span>
+                <span className="block text-xs font-bold text-indigo-600">+ Choose Cover Photo</span>
+                <span className="block text-[10px] text-slate-500 mt-0.5">Auto-cropped square • Offline cached</span>
               </label>
-              {(cover || keepPhoto) && (
-                <div className="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700 text-center">
-                  ✓ Compressed to 256×256 • {formatBytes(cover ? cover.blob.size : currentPhoto?.bytes ?? 0)}
-                </div>
-              )}
+
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Quick Presets</span>
+                <span className={cn("px-2 py-0.5 rounded-md text-[10px] font-bold", coverBytes ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500")}>
+                  256×256{coverBytes ? ` • ${formatBytes(coverBytes)}` : ""}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {COVER_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => pickPreset(p)}
+                    aria-pressed={cover?.source === p.id}
+                    aria-label={`${p.label} cover`}
+                    className={cn("h-14 rounded-xl flex flex-col items-center justify-center gap-0.5 border-2 transition", p.css, cover?.source === p.id ? "border-indigo-600 ring-2 ring-indigo-500/30" : "border-transparent")}
+                  >
+                    <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      {p.paths.map((d) => (
+                        <path key={d} d={d} />
+                      ))}
+                    </svg>
+                    <span className="text-[9px] font-bold text-white/95">{p.label}</span>
+                  </button>
+                ))}
+              </div>
+
               {photos.length > 0 && (
                 <div>
-                  <p className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">From this trip&apos;s photos</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">From this trip&apos;s photos</p>
                   <div className="grid grid-cols-3 gap-2">
                     {photos.slice(0, 6).map((p) => (
                       <Thumb key={p.id} photo={p} active={cover?.source === p.id} onPick={(b) => pickPhoto(b, p.id)} />
@@ -261,10 +314,6 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
             </div>
           )}
         </div>
-
-        <button type="submit" disabled={busy || (!editing && (!name.trim() || !datesOk)) || (tab === "photo" && !cover && !keepPhoto)} className={primaryBtn}>
-          {busy ? "Saving…" : editing ? "Save Badge" : "Create Orbit"}
-        </button>
       </form>
     </Sheet>
   );

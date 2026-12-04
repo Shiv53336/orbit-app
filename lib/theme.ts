@@ -80,13 +80,14 @@ export function chipToneFor(text: string): ChipTone {
   return "slate";
 }
 
-export const BADGE_COLOR_CLASS: Record<BadgeColor, { tile: string; dot: string }> = {
-  amber: { tile: "bg-amber-100 text-amber-700", dot: "bg-amber-500" },
-  indigo: { tile: "bg-indigo-100 text-indigo-700", dot: "bg-indigo-600" },
-  emerald: { tile: "bg-emerald-100 text-emerald-700", dot: "bg-emerald-500" },
-  rose: { tile: "bg-rose-100 text-rose-700", dot: "bg-rose-500" },
-  sky: { tile: "bg-sky-100 text-sky-700", dot: "bg-sky-500" },
-  violet: { tile: "bg-violet-100 text-violet-700", dot: "bg-violet-600" },
+/** tile: the badge itself • dot: colour swatch • pick/ring: the selected icon and swatch in the editor */
+export const BADGE_COLOR_CLASS: Record<BadgeColor, { tile: string; dot: string; pick: string; ring: string }> = {
+  amber: { tile: "bg-amber-100 text-amber-700", dot: "bg-amber-500", pick: "bg-amber-100 border-amber-500 text-amber-600", ring: "ring-amber-500" },
+  indigo: { tile: "bg-indigo-100 text-indigo-700", dot: "bg-indigo-600", pick: "bg-indigo-100 border-indigo-500 text-indigo-600", ring: "ring-indigo-600" },
+  emerald: { tile: "bg-emerald-100 text-emerald-700", dot: "bg-emerald-500", pick: "bg-emerald-100 border-emerald-500 text-emerald-600", ring: "ring-emerald-500" },
+  rose: { tile: "bg-rose-100 text-rose-700", dot: "bg-rose-500", pick: "bg-rose-100 border-rose-500 text-rose-600", ring: "ring-rose-500" },
+  sky: { tile: "bg-sky-100 text-sky-700", dot: "bg-sky-500", pick: "bg-sky-100 border-sky-500 text-sky-600", ring: "ring-sky-500" },
+  violet: { tile: "bg-violet-100 text-violet-700", dot: "bg-violet-600", pick: "bg-violet-100 border-violet-500 text-violet-600", ring: "ring-violet-600" },
 };
 
 export const VAULT_STYLE: Record<VaultCategory, { emoji: string; band: string }> = {
@@ -94,4 +95,12 @@ export const VAULT_STYLE: Record<VaultCategory, { emoji: string; band: string }>
   "Hotels & Stays": { emoji: "🏨", band: "bg-teal-600" },
   "Car & Road": { emoji: "🚗", band: "bg-sky-600" },
   "Personal IDs": { emoji: "🪪", band: "bg-violet-600" },
+};
+
+/** One-liners under each category in the category picker */
+export const VAULT_CATEGORY_DESC: Record<VaultCategory, string> = {
+  "Tickets & Darshan": "Temple passes, ferries, flights & trains",
+  "Hotels & Stays": "Room vouchers & check-in confirmations",
+  "Car & Road": "RC, insurance, PUC & FASTag papers",
+  "Personal IDs": "Driving licence, Aadhaar & private IDs",
 };

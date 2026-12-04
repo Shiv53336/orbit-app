@@ -3,14 +3,16 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { newId } from "@/lib/ids";
 import { repo } from "@/lib/repo";
-import { BOOKING_TAGS, VAULT_CATEGORIES, type Booking, type BookingTag, type ChecklistItem, type TripDoc, type VaultCategory } from "@/lib/types";
+import { BOOKING_TAGS, type Booking, type BookingTag, type ChecklistItem, type TripDoc, type VaultCategory } from "@/lib/types";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
-import { DocSheet, StopOptions, type DocPreset } from "./DocSheet";
+import { VaultCategoryField } from "./CategoryPicker";
+import { DocSheet, type DocPreset } from "./DocSheet";
+import { StopPickerField } from "./StopPicker";
 import { DocViewer } from "./DocViewer";
 import { SectionLabel, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
@@ -260,8 +262,17 @@ function BookingSheet({ booking, onClose }: { booking: Booking | null; onClose: 
   }
 
   return (
-    <Sheet open onClose={onClose} title={booking ? "Edit Booking" : "Add Advance Booking"}>
-      <form onSubmit={save} className="space-y-3">
+    <Sheet
+      open
+      onClose={onClose}
+      title={booking ? "Edit Booking" : "Add Advance Booking"}
+      footer={
+        <button type="submit" form="booking-form" disabled={!title.trim()} className={primaryBtn}>
+          {booking ? "Save Booking" : "Add Booking"}
+        </button>
+      }
+    >
+      <form id="booking-form" onSubmit={save} className="space-y-3">
         <div>
           <label className={labelCls} htmlFor="bk-title">
             What needs booking
@@ -283,24 +294,15 @@ function BookingSheet({ booking, onClose }: { booking: Booking | null; onClose: 
             <label className={labelCls} htmlFor="bk-cat">
               Vault category
             </label>
-            <select id="bk-cat" value={category} onChange={(e) => setCategory(e.target.value as VaultCategory)} className={selectCls}>
-              {VAULT_CATEGORIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
+            <VaultCategoryField id="bk-cat" value={category} onChange={setCategory} />
           </div>
         </div>
         <div>
           <label className={labelCls} htmlFor="bk-stop">
             For which stop
           </label>
-          <select id="bk-stop" value={stopId} onChange={(e) => setStopId(e.target.value)} className={selectCls}>
-            <StopOptions trip={trip} generalLabel="Whole trip" />
-          </select>
+          <StopPickerField id="bk-stop" value={stopId} onChange={setStopId} generalLabel="Whole trip" title="Booking for which stop?" />
         </div>
-        <button type="submit" disabled={!title.trim()} className={primaryBtn}>
-          {booking ? "Save Booking" : "Add Booking"}
-        </button>
         {booking && (
           <button type="button" onClick={remove} className="w-full py-2 text-xs font-bold text-rose-600">
             Remove booking
