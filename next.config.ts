@@ -10,6 +10,10 @@ const isStaticExport = process.env.STATIC_EXPORT === "1";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Server-only routes are named route.server.ts: the server build serves them,
+  // the static export (no server) leaves them out.
+  pageExtensions: isStaticExport ? ["tsx", "ts", "jsx", "js"] : ["tsx", "ts", "jsx", "js", "server.ts"],
+  env: { NEXT_PUBLIC_STATIC_EXPORT: isStaticExport ? "1" : "0" },
   ...(isStaticExport
     ? { output: "export", images: { unoptimized: true } }
     : {

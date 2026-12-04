@@ -6,6 +6,7 @@ import { formatBytes } from "@/lib/money";
 import { isNative } from "@/lib/native";
 import { linkDoc } from "@/lib/ops";
 import { repo } from "@/lib/repo";
+import { navigate } from "@/lib/router";
 import { VAULT_CATEGORIES, type TripDoc } from "@/lib/types";
 import { useTripUI, type VaultScope } from "@/lib/ui-state";
 import { Icon } from "../ui/Icon";
@@ -332,6 +333,11 @@ export function VaultTab() {
           onEdit={(d) => {
             setView(null);
             setEdit(d);
+          }}
+          onImport={(d) => {
+            setView(null);
+            setUI({ importDocId: d.id, itinView: "schedule" });
+            navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
           }}
         />
       )}

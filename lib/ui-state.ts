@@ -32,6 +32,8 @@ export interface TripUI {
   pollFilter: PollFilter;
   /** Polls tab: the polls, or the shared Ideas wishlist */
   pollsView: PollsView;
+  /** Vault → "Import to Itinerary": the itinerary tab opens the import with this doc */
+  importDocId: string | null;
   ideaFilter: "All" | IdeaCategory;
   vaultCategory: "All" | VaultCategory;
 }
@@ -48,6 +50,7 @@ const DEFAULT_UI: TripUI = {
   vaultScope: "all",
   pollFilter: "active",
   pollsView: "polls",
+  importDocId: null,
   ideaFilter: "All",
   vaultCategory: "All",
 };
