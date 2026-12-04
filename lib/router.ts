@@ -9,12 +9,12 @@ import type { TabKey } from "./types";
  * by the service worker and deployable anywhere.
  *   #orbits                  -> My Orbits hub
  *   #trip-<id>               -> trip itinerary (Route / Schedule / Prep)
- *   #trip-<id>-<tab>         -> photos | expenses | vault
+ *   #trip-<id>-<tab>         -> photos | polls | expenses | vault
  *   #join-<CODE>             -> invite link (e.g. #join-ORB-HIM42), shared on WhatsApp
  */
 export type Route = { name: "hub" } | { name: "trip"; tripId: string; tab: TabKey } | { name: "join"; code: string };
 
-const TABS: TabKey[] = ["itinerary", "photos", "expenses", "vault"];
+const TABS: TabKey[] = ["itinerary", "photos", "polls", "expenses", "vault"];
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");

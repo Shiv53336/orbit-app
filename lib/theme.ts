@@ -1,4 +1,4 @@
-import type { BadgeColor, ChipTone, ExpenseCategory, MemberColor, TripTheme, VaultCategory } from "./types";
+import type { BadgeColor, ChipTone, ExpenseCategory, MemberColor, PollCategory, TripTheme, VaultCategory } from "./types";
 
 // Full class strings live here so Tailwind can see them at build time.
 
@@ -95,6 +95,15 @@ export const VAULT_STYLE: Record<VaultCategory, { emoji: string; band: string }>
   "Hotels & Stays": { emoji: "🏨", band: "bg-teal-600" },
   "Car & Road": { emoji: "🚗", band: "bg-sky-600" },
   "Personal IDs": { emoji: "🪪", band: "bg-violet-600" },
+};
+
+/** Poll category chips (Polls tab) */
+export const POLL_CATEGORY_STYLE: Record<PollCategory, { emoji: string; chip: string }> = {
+  Stay: { emoji: "🏨", chip: "bg-indigo-50 text-indigo-700" },
+  Food: { emoji: "🍽️", chip: "bg-emerald-50 text-emerald-700" },
+  Timing: { emoji: "⏰", chip: "bg-amber-50 text-amber-700" },
+  Activity: { emoji: "🚤", chip: "bg-sky-50 text-sky-700" },
+  Other: { emoji: "📌", chip: "bg-slate-100 text-slate-600" },
 };
 
 /** One-liners under each category in the category picker */

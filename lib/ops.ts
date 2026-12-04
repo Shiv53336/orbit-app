@@ -3,7 +3,7 @@
 import { sortStops } from "./dates";
 import { forgetBlobUrl } from "./hooks";
 import { repo } from "./repo";
-import type { Booking, Expense, Photo, Stop, Trip, TripDoc } from "./types";
+import type { Booking, Expense, Photo, Poll, Stop, Trip, TripDoc } from "./types";
 
 /** Writes that touch more than one record, kept in one place so every screen does them the same way. */
 
@@ -27,13 +27,14 @@ export async function patchStop(trip: Trip, stopId: string, patch: Partial<Stop>
   await repo().updateTrip(trip.id, { days });
 }
 
-/** Removes a stop and unhooks everything that pointed at it (tickets, photos, expenses, bookings keep their day). */
-export async function deleteStop(trip: Trip, stopId: string, refs: { docs: TripDoc[]; photos: Photo[]; expenses: Expense[]; bookings: Booking[] }) {
+/** Removes a stop and unhooks everything that pointed at it (tickets, photos, expenses, bookings and polls keep their day). */
+export async function deleteStop(trip: Trip, stopId: string, refs: { docs: TripDoc[]; photos: Photo[]; expenses: Expense[]; bookings: Booking[]; polls?: Poll[] }) {
   await repo().updateTrip(trip.id, { days: trip.days.map((d) => ({ ...d, stops: d.stops.filter((s) => s.id !== stopId) })) });
   for (const d of refs.docs) if (d.stopId === stopId) await repo().update(trip.id, "docs", d.id, { stopId: null });
   for (const p of refs.photos) if (p.stopId === stopId) await repo().update(trip.id, "photos", p.id, { stopId: null });
   for (const e of refs.expenses) if (e.stopId === stopId) await repo().update(trip.id, "expenses", e.id, { stopId: null });
   for (const b of refs.bookings) if (b.stopId === stopId) await repo().update(trip.id, "bookings", b.id, { stopId: null });
+  for (const p of refs.polls ?? []) if (p.stopId === stopId) await repo().update(trip.id, "polls", p.id, { stopId: null });
 }
 
 export async function linkDoc(trip: Trip, doc: TripDoc, stopId: string | null) {

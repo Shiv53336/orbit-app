@@ -299,7 +299,7 @@ function textToChips(text: string): StopChip[] {
 }
 
 function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onClose: () => void }) {
-  const { trip, docs, photos, expenses, bookings } = useTripData();
+  const { trip, docs, photos, expenses, bookings, polls } = useTripData();
   const online = useOnline();
   const [time, setTime] = useState(stop?.time ?? "10:00");
   const [place, setPlace] = useState(stop?.place ?? "");
@@ -370,7 +370,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
     if (!stop) return;
     const ok = await confirmAction({ title: "Remove this stop?", message: `“${stop.place}” will be removed from Day ${day}. Linked tickets and photos stay in the orbit.`, confirmLabel: "Remove", danger: true });
     if (!ok) return;
-    await deleteStop(trip, stop.id, { docs, photos, expenses, bookings });
+    await deleteStop(trip, stop.id, { docs, photos, expenses, bookings, polls });
     toast("Stop removed");
     onClose();
   }
