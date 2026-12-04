@@ -1,11 +1,12 @@
 "use client";
 
 import { addDays, dayDate, minutesOf, sortStops, startOfDay, toISODate, tripPhase } from "./dates";
+import { promoteIdea } from "./ideas";
 import { newId } from "./ids";
 import { processImage, type ExifInfo } from "./image";
 import { repo } from "./repo";
 import { chipToneFor } from "./theme";
-import type { AppUser, Booking, BookingTag, ChecklistItem, Day, Expense, ExpenseCategory, Photo, PollCategory, PollPin, Trip, TripDoc, VaultCategory } from "./types";
+import type { AppUser, Booking, BookingTag, ChecklistItem, Day, Expense, ExpenseCategory, IdeaCategory, Photo, PollCategory, PollPin, Trip, TripDoc, VaultCategory } from "./types";
 
 /**
  * Demo orbits from the Screen 2–6 designs, dated relative to today so the
@@ -244,6 +245,47 @@ interface PollSpec {
   decided?: { option: number; hoursAgo: number; pin?: PollPin };
   notes?: [string, string][];
   createdHoursAgo: number;
+}
+
+interface IdeaSpec {
+  title: string;
+  category: IdeaCategory;
+  link?: string;
+  by: string;
+  votes: string[];
+  hoursAgo: number;
+  /** put it on the schedule: day + time */
+  promote?: [number, string];
+}
+
+/** Adds wishlist ideas; promoted ones go on the schedule. Returns the days after promotion. */
+async function addDemoIdeas(trip: Trip, user: AppUser, days: Day[], specs: IdeaSpec[]): Promise<Day[]> {
+  const byName = (n: string) => trip.members.find((m) => m.name === n) ?? trip.members[0];
+  const now = Date.now();
+  for (const it of specs) {
+    const idea = {
+      id: newId(),
+      tripId: trip.id,
+      title: it.title,
+      category: it.category,
+      link: it.link ?? null,
+      memberId: byName(it.by).id,
+      votes: it.votes.map((n) => byName(n).id),
+      promoted: null,
+      pollId: null,
+      createdAt: now - it.hoursAgo * 3_600_000,
+      createdBy: user.id,
+    };
+    if (it.promote) {
+      const r = promoteIdea(days, idea, it.promote[0], it.promote[1], it.by);
+      days = r.days;
+      await repo().add(trip.id, "ideas", { ...idea, promoted: r.pin });
+    } else {
+      await repo().add(trip.id, "ideas", idea);
+    }
+  }
+  await repo().updateTrip(trip.id, { days });
+  return days;
 }
 
 async function addDemoPoll(trip: Trip, user: AppUser, refs: Record<string, { id: string; day: number }>, p: PollSpec) {
@@ -490,6 +532,44 @@ export async function loadDemoTrips(user: AppUser, onProgress?: (msg: string) =>
     },
   ];
   for (const p of southPolls) await addDemoPoll(south, user, si.refs, p);
+
+  onProgress?.("Adding wishlist ideas…");
+  const ramDay = si.refs.rameswaram.day;
+  await addDemoIdeas(south, user, si.days, [
+    {
+      title: "Dhanushkodi Sunrise Point",
+      category: "Sightseeing",
+      link: "https://www.instagram.com/explore/tags/dhanushkodi/",
+      by: "Priya",
+      votes: ["Priya", "Aarav", me],
+      hoursAgo: 26,
+    },
+    {
+      title: "Murugan Idli Shop, Madurai",
+      category: "Food",
+      link: "https://www.google.com/maps/search/?api=1&query=Murugan+Idli+Shop+Madurai",
+      by: "Rohan",
+      votes: ["Rohan", "Priya"],
+      hoursAgo: 20,
+    },
+    {
+      title: "Rameswaram Sea-View Homestay",
+      category: "Stay",
+      link: "https://www.google.com/maps/search/?api=1&query=Rameswaram+homestay+sea+view",
+      by: "Aarav",
+      votes: ["Aarav"],
+      hoursAgo: 8,
+    },
+    {
+      title: "Pamban Bridge Photo Stop",
+      category: "Sightseeing",
+      link: "https://maps.google.com/?q=9.2814,79.2050",
+      by: me,
+      votes: [me, "Rohan", "Aarav", "Priya"],
+      hoursAgo: 30,
+      promote: [ramDay, "15:30"],
+    },
+  ]);
 
   // ---------------- Varanasi Getaway (upcoming, approval-only) ----------------
   onProgress?.("Adding Varanasi Getaway…");

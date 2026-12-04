@@ -334,6 +334,32 @@ export interface PollNote {
   createdBy: UserId;
 }
 
+/** Shared wishlist (Polls tab → Ideas): places the group might add to the plan */
+export const IDEA_CATEGORIES = ["Stay", "Food", "Sightseeing", "Stop"] as const;
+export type IdeaCategory = (typeof IDEA_CATEGORIES)[number];
+
+/** What Promote to Day did: set that day's stay, or added a stop (same shape as a poll's pin). */
+export type IdeaPin = Extract<PollPin, { kind: "stay" | "stop" }>;
+
+export interface Idea {
+  id: string;
+  tripId: string;
+  title: string;
+  category: IdeaCategory;
+  /** Google Maps / Instagram / YouTube / any link, or null */
+  link: string | null;
+  /** Member who suggested it */
+  memberId: string;
+  /** Member ids who upvoted */
+  votes: string[];
+  /** Set by Promote to Day; the card checks the schedule still shows it */
+  promoted: IdeaPin | null;
+  /** The poll Make Poll turned it into */
+  pollId: string | null;
+  createdAt: number;
+  createdBy: UserId;
+}
+
 export interface CollectionMap {
   photos: Photo;
   expenses: Expense;
@@ -343,8 +369,9 @@ export interface CollectionMap {
   checklist: ChecklistItem;
   polls: Poll;
   pollNotes: PollNote;
+  ideas: Idea;
 }
 export type CollectionName = keyof CollectionMap;
-export const COLLECTIONS: CollectionName[] = ["photos", "expenses", "payments", "docs", "bookings", "checklist", "polls", "pollNotes"];
+export const COLLECTIONS: CollectionName[] = ["photos", "expenses", "payments", "docs", "bookings", "checklist", "polls", "pollNotes", "ideas"];
 
 export type TabKey = "itinerary" | "photos" | "polls" | "expenses" | "vault";

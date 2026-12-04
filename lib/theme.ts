@@ -1,4 +1,4 @@
-import type { BadgeColor, ChipTone, ExpenseCategory, MemberColor, PollCategory, TripTheme, VaultCategory } from "./types";
+import type { BadgeColor, ChipTone, ExpenseCategory, IdeaCategory, MemberColor, PollCategory, TripTheme, VaultCategory } from "./types";
 
 // Full class strings live here so Tailwind can see them at build time.
 
@@ -104,6 +104,14 @@ export const POLL_CATEGORY_STYLE: Record<PollCategory, { emoji: string; chip: st
   Timing: { emoji: "⏰", chip: "bg-amber-50 text-amber-700" },
   Activity: { emoji: "🚤", chip: "bg-sky-50 text-sky-700" },
   Other: { emoji: "📌", chip: "bg-slate-100 text-slate-600" },
+};
+
+/** Wishlist category chips (Polls tab → Ideas) */
+export const IDEA_CATEGORY_STYLE: Record<IdeaCategory, { emoji: string; hint: string }> = {
+  Stay: { emoji: "🏨", hint: "Hotels, homestays" },
+  Food: { emoji: "🍽️", hint: "Eateries, cafés" },
+  Sightseeing: { emoji: "📸", hint: "Views, temples, beaches" },
+  Stop: { emoji: "☕", hint: "Chai, fuel, quick halts" },
 };
 
 /** One-liners under each category in the category picker */
