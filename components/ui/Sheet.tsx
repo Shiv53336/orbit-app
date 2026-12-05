@@ -44,7 +44,7 @@ export function CloseButton({ onClick, dark = false }: { onClick: () => void; da
       aria-label="Close"
       className={cn(
         "w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 transition",
-        dark ? "bg-white/15 hover:bg-white/25 text-white" : "bg-slate-100 hover:bg-slate-200 text-slate-500",
+        dark ? "bg-white/15 hover:bg-white/25 text-white" : "bg-well hover:bg-line text-muted hover:text-ink",
       )}
     >
       ✕
@@ -72,13 +72,13 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
     return (
       <Overlay>
         <div
-          className="absolute inset-0 bg-slate-900/50 backdrop-blur-xs flex justify-end animate-fade-up [animation-duration:0.15s]"
+          className="absolute inset-0 bg-stone-950/55 backdrop-blur-xs flex justify-end animate-fade-up [animation-duration:0.15s]"
           onClick={(e) => e.target === e.currentTarget && onClose()}
         >
           <div
             role="dialog"
             aria-modal="true"
-            className="w-[86%] max-w-[340px] h-full bg-[#F8FAFC] shadow-2xl p-5 safe-top flex flex-col overflow-y-auto animate-drawer"
+            className="w-[86%] max-w-[340px] h-full bg-warmbg text-ink shadow-2xl p-5 safe-top flex flex-col overflow-y-auto animate-drawer"
           >
             {children}
           </div>
@@ -90,22 +90,22 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
   return (
     <Overlay>
       <div
-        className="absolute inset-0 bg-slate-900/50 backdrop-blur-xs flex items-end"
+        className="absolute inset-0 bg-stone-950/55 backdrop-blur-xs flex items-end"
         onClick={(e) => e.target === e.currentTarget && onClose()}
       >
-        <div role="dialog" aria-modal="true" className="w-full bg-white rounded-t-[28px] shadow-2xl animate-sheet max-h-[92%] flex flex-col">
-          <div className={cn("shrink-0 px-5 pt-3", headerExtra ? "pb-3 border-b border-slate-100 space-y-3" : "pb-2")}>
-            <div className={cn("mx-auto h-1 w-10 rounded-full bg-slate-300", title != null && "mb-3")} aria-hidden />
+        <div role="dialog" aria-modal="true" className="w-full bg-card text-ink border-t border-line rounded-t-[28px] shadow-2xl animate-sheet max-h-[92%] flex flex-col">
+          <div className={cn("shrink-0 px-5 pt-3", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")}>
+            <div className={cn("mx-auto h-1 w-10 rounded-full bg-line", title != null && "mb-3")} aria-hidden />
             {title != null && (
               <div className="flex items-start justify-between gap-3">
-                <h3 className="text-[17px] leading-snug font-extrabold tracking-tight text-slate-900 min-w-0">{title}</h3>
+                <h3 className="text-[17px] leading-snug font-bold tracking-tight text-ink min-w-0">{title}</h3>
                 <CloseButton onClick={onClose} />
               </div>
             )}
             {headerExtra}
           </div>
           <div className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 space-y-4", footer ? "pb-4" : "pb-[max(1.25rem,env(safe-area-inset-bottom))]")}>{children}</div>
-          {footer && <div className="shrink-0 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-100 bg-white rounded-b-none">{footer}</div>}
+          {footer && <div className="shrink-0 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-line bg-card rounded-b-none">{footer}</div>}
         </div>
       </div>
     </Overlay>
@@ -118,10 +118,10 @@ export function CenterModal({ open, onClose, children }: { open: boolean; onClos
   return (
     <Overlay>
       <div
-        className="absolute inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+        className="absolute inset-0 bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4"
         onClick={(e) => e.target === e.currentTarget && onClose()}
       >
-        <div role="dialog" aria-modal="true" className="w-full max-w-[350px] bg-white rounded-3xl overflow-hidden shadow-2xl animate-fade-up">
+        <div role="dialog" aria-modal="true" className="w-full max-w-[350px] bg-card text-ink border border-line rounded-3xl overflow-hidden shadow-2xl animate-fade-up">
           {children}
         </div>
       </div>

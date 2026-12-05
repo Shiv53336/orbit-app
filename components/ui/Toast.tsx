@@ -40,7 +40,7 @@ export function ToastHost() {
   if (!t) return null;
   return (
     <div className="absolute bottom-24 inset-x-0 z-[80] flex justify-center px-4 pointer-events-none" role="status" aria-live="polite">
-      <div key={t.id} className="pointer-events-auto max-w-full bg-slate-900 text-white text-xs font-semibold pl-4 pr-1.5 py-1.5 rounded-2xl shadow-xl animate-toast flex items-center gap-2">
+      <div key={t.id} className="pointer-events-auto max-w-full bg-stone-900 dark:bg-card dark:border dark:border-line text-white t-label pl-4 pr-1.5 py-1.5 rounded-2xl shadow-xl animate-toast flex items-center gap-2">
         <span className="py-1 pr-2.5 leading-snug">{t.msg}</span>
         {t.action && (
           <button

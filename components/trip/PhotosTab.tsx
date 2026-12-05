@@ -143,7 +143,7 @@ export function PhotosTab() {
           </HeaderButton>
         }
       >
-        <Segmented options={VIEWS} value={ui.photoView} onChange={(v) => setUI({ photoView: v })} className="text-[11px]" />
+        <Segmented options={VIEWS} value={ui.photoView} onChange={(v) => setUI({ photoView: v })} className="t-caption" />
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 py-0.5">
             {dayPills.map((p) => (
@@ -155,7 +155,7 @@ export function PhotosTab() {
           <button
             type="button"
             onClick={() => (selectMode ? endSelect() : setSelectMode(true))}
-            className={cn("shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-extrabold border transition", selectMode ? "bg-slate-900 text-white border-transparent" : "bg-white text-slate-700 border-slate-200/80")}
+            className={cn("shrink-0 px-2.5 py-1 rounded-xl t-caption border transition", selectMode ? "bg-ink text-warmbg border-transparent" : "bg-card text-ink border-line")}
           >
             {selectMode ? "Done" : "Select"}
           </button>
@@ -167,16 +167,16 @@ export function PhotosTab() {
           <QueueBanner />
 
           {untagged.length > 0 && (
-            <div className="rounded-2xl p-3 bg-amber-50/95 border border-amber-200 space-y-2.5">
+            <div className="rounded-2xl p-3 bg-terracotta-50 border border-terracotta-200 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-700 flex items-center justify-center text-xs font-extrabold shrink-0">!</span>
+                  <span className="w-6 h-6 rounded-lg bg-terracotta-600/20 text-terracotta-700 flex items-center justify-center t-label shrink-0">!</span>
                   <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-amber-950 truncate">Needs Tagging ({untagged.length})</p>
-                    <p className="text-[10px] text-amber-800/85">No EXIF date, or taken outside the trip dates — assign to the itinerary</p>
+                    <p className="t-label text-ink truncate">Needs Tagging ({untagged.length})</p>
+                    <p className="t-caption font-medium text-muted">No EXIF date, or taken outside the trip dates — assign to the itinerary</p>
                   </div>
                 </div>
-                <button type="button" onClick={() => setTagging([untagged[0].id])} className="shrink-0 px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-extrabold shadow-xs transition">
+                <button type="button" onClick={() => setTagging([untagged[0].id])} className="shrink-0 px-2.5 py-1.5 rounded-xl bg-terracotta-600 hover:bg-terracotta-700 text-white t-caption shadow-xs transition">
                   Tag Now
                 </button>
               </div>
@@ -186,12 +186,12 @@ export function PhotosTab() {
                     key={p.id}
                     type="button"
                     onClick={() => (selectMode ? tap(p, []) : setTagging([p.id]))}
-                    className={cn("shrink-0 flex items-center gap-1.5 bg-white pr-2.5 pl-1 py-1 rounded-xl border transition", selected.includes(p.id) ? "border-orbit-600 ring-2 ring-orbit-500/30" : "border-amber-200 hover:border-amber-400")}
+                    className={cn("shrink-0 flex items-center gap-1.5 bg-card pr-2.5 pl-1 py-1 rounded-xl border transition", selected.includes(p.id) ? "border-orbit-600 ring-2 ring-orbit-500/30" : "border-terracotta-200 hover:border-terracotta-600")}
                   >
                     <span className="w-8 h-8 rounded-lg overflow-hidden">
                       <PhotoThumb photo={p} />
                     </span>
-                    <span className="text-[10px] font-bold text-slate-700 max-w-[92px] truncate">{p.caption || p.fileName.replace(/\.\w+$/, "")}</span>
+                    <span className="t-caption text-ink max-w-[92px] truncate">{p.caption || p.fileName.replace(/\.\w+$/, "")}</span>
                   </button>
                 ))}
               </div>
@@ -206,16 +206,16 @@ export function PhotosTab() {
           ) : (
             <div className="space-y-4">
               {groups.map((g) => (
-                <div key={g.key} className="bg-white rounded-3xl p-3.5 border border-slate-200/80 shadow-xs space-y-3">
+                <div key={g.key} className="bg-card rounded-3xl p-3.5 border border-line shadow-xs space-y-3">
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <div className="min-w-0">
-                      <h2 className="text-xs font-extrabold text-slate-900 truncate">{g.title}</h2>
-                      <p className="text-[10px] font-semibold text-slate-400">
+                      <h2 className="t-label text-ink truncate">{g.title}</h2>
+                      <p className="t-caption font-medium text-muted">
                         {g.items.length} {g.items.length === 1 ? "photo" : "photos"}
                       </p>
                     </div>
                     {g.downloadName && (
-                      <button type="button" onClick={() => download(g.items, g.downloadName!)} className="shrink-0 px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-orbit-50 text-slate-600 hover:text-orbit-600 text-[10px] font-bold transition">
+                      <button type="button" onClick={() => download(g.items, g.downloadName!)} className="shrink-0 px-2.5 py-1 rounded-xl bg-well hover:bg-orbit-50 text-muted hover:text-orbit-700 t-caption transition">
                         Download Day
                       </button>
                     )}
@@ -232,7 +232,7 @@ export function PhotosTab() {
                           onClick={() => tap(p, visibleIds)}
                           aria-pressed={selectMode ? sel : undefined}
                           aria-label={`${p.caption || p.fileName}${fav ? ", favorite" : ""}`}
-                          className={cn("relative aspect-square rounded-2xl overflow-hidden bg-slate-100 border transition", sel ? "border-orbit-600 ring-2 ring-orbit-500/40 scale-[0.96]" : "border-slate-200/60")}
+                          className={cn("relative aspect-square rounded-2xl overflow-hidden bg-well border transition", sel ? "border-orbit-600 ring-2 ring-orbit-500/40 scale-[0.96]" : "border-line")}
                         >
                           <PhotoThumb photo={p} />
                           {up && <Avatar member={up} ring className="absolute bottom-1.5 left-1.5 w-5 h-5 text-[9px] shadow-xs" />}
@@ -334,18 +334,18 @@ function QueueBanner() {
   const saved = q.originalBytes > 0 ? Math.round((1 - q.storedBytes / q.originalBytes) * 100) : 0;
   const done = !!q.finished;
   return (
-    <div className={cn("rounded-2xl p-3 border space-y-2 animate-fade-up", done ? "bg-emerald-50 border-emerald-200" : "bg-orbit-50 border-orbit-200")}>
+    <div className={cn("rounded-2xl p-3 border space-y-2 animate-fade-up", done ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30" : "bg-orbit-50 border-orbit-200")}>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className={cn("text-[11px] font-extrabold truncate", done ? "text-emerald-900" : "text-orbit-950")}>
+          <p className={cn("t-label truncate", done ? "text-emerald-900 dark:text-emerald-200" : "text-ink")}>
             {done ? `Done • ${q.done - q.failed} of ${q.total} added` : q.paused ? `Paused (${q.done} of ${q.total})` : `Compressing & saving ${Math.min(q.done + 1, q.total)} of ${q.total}`}
           </p>
-          <p className={cn("text-[10px] font-semibold truncate", done ? "text-emerald-700" : "text-orbit-700/90")}>
+          <p className={cn("t-caption font-medium truncate", done ? "text-emerald-700 dark:text-emerald-300" : "text-orbit-700")}>
             {q.done > 0 ? `${formatBytes(q.originalBytes)} → ${formatBytes(q.storedBytes)} (${saved}% saved)` : "On-device: EXIF → day & stop → 2048px JPEG"}
           </p>
         </div>
         {!done && (
-          <button type="button" onClick={() => setQueuePaused(!q.paused)} className="shrink-0 px-2.5 py-1 rounded-xl bg-white border border-orbit-200 text-orbit-700 text-[10px] font-extrabold shadow-xs transition">
+          <button type="button" onClick={() => setQueuePaused(!q.paused)} className="shrink-0 px-2.5 py-1 rounded-xl bg-card border border-orbit-200 text-orbit-700 t-caption shadow-xs transition">
             {q.paused ? "Resume" : "Pause"}
           </button>
         )}
@@ -393,7 +393,7 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
       title={
         <span>
           <span className="block">Upload Trip Photos</span>
-          <span className="block text-[11px] font-semibold text-slate-500">Auto-sorted by EXIF time & GPS into days and stops</span>
+          <span className="block text-[11px] font-semibold text-muted">Auto-sorted by EXIF time & GPS into days and stops</span>
         </span>
       }
     >
@@ -420,13 +420,13 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
           Choose from Device Gallery
         </label>
         {SHOW_DEMO_TOOLS && (
-          <button type="button" onClick={demo} disabled={demoBusy} className="w-full py-3 px-4 rounded-2xl bg-white hover:bg-slate-50 disabled:opacity-60 border border-slate-200 text-slate-800 text-xs font-bold transition flex items-center justify-between">
+          <button type="button" onClick={demo} disabled={demoBusy} className="w-full py-3 px-4 rounded-2xl bg-card hover:bg-well disabled:opacity-60 border border-line text-ink text-xs font-bold transition flex items-center justify-between">
             <span>{demoBusy ? "Drawing demo photos…" : "Add 6 demo photos"}</span>
             <span className="text-[10px] font-extrabold text-amber-600">4 sorted • 2 to tag</span>
           </button>
         )}
       </div>
-      <p className="text-[11px] text-slate-400 leading-relaxed">Photos stay on this device for now. Cloud sync for the whole group arrives with Firebase.</p>
+      <p className="text-[11px] text-muted leading-relaxed">Photos stay on this device for now. Cloud sync for the whole group arrives with Firebase.</p>
     </Sheet>
   );
 }
@@ -450,17 +450,17 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
       title={
         <span>
           <span className="block">{ids.length > 1 ? `Tag ${ids.length} Selected Photos` : "Assign Day & Stop"}</span>
-          <span className="block text-[11px] font-semibold text-slate-500">Tap a stop to sort {ids.length > 1 ? "them" : "it"} immediately</span>
+          <span className="block text-[11px] font-semibold text-muted">Tap a stop to sort {ids.length > 1 ? "them" : "it"} immediately</span>
         </span>
       }
     >
       {single && (
-        <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+        <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-well border border-line">
           <span className="w-12 h-12 rounded-xl overflow-hidden shrink-0">
             <PhotoThumb photo={single} />
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-extrabold text-slate-900 truncate">{single.caption || single.fileName}</p>
+            <p className="text-xs font-extrabold text-ink truncate">{single.caption || single.fileName}</p>
             <p className="text-[10px] font-semibold text-amber-600">
               {uploader?.name ?? "Former member"} • {single.takenAt ? fmtDateTime(single.takenAt) : "Missing EXIF"}
             </p>
@@ -472,7 +472,7 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
           const n = i + 1;
           return (
             <div key={n} className="space-y-1.5">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">
                 Day {n} • {fmtMonthDay(dayDate(trip, n))}
               </p>
               {sortStops(d.stops).map((s) => (
@@ -480,15 +480,15 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
                   key={s.id}
                   type="button"
                   onClick={() => assign(n, s.id, `Day ${n} • ${s.place}`)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-orbit-50 border border-slate-200 hover:border-orbit-400 text-left flex items-center justify-between gap-2 transition"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-orbit-50 border border-line hover:border-orbit-400 text-left flex items-center justify-between gap-2 transition"
                 >
-                  <span className="text-xs font-bold text-slate-800 truncate">
-                    {s.place} <span className="font-semibold text-slate-400">• {fmtTime(s.time)}</span>
+                  <span className="text-xs font-bold text-ink truncate">
+                    {s.place} <span className="font-semibold text-muted">• {fmtTime(s.time)}</span>
                   </span>
                   <span className="text-[10px] font-extrabold text-orbit-600 shrink-0">Assign →</span>
                 </button>
               ))}
-              <button type="button" onClick={() => assign(n, null, `Day ${n}`)} className="w-full px-3.5 py-2 rounded-xl border border-dashed border-slate-300 text-left text-[11px] font-bold text-slate-500 hover:border-orbit-400 hover:text-orbit-600">
+              <button type="button" onClick={() => assign(n, null, `Day ${n}`)} className="w-full px-3.5 py-2 rounded-xl border border-dashed border-line text-left text-[11px] font-bold text-muted hover:border-orbit-400 hover:text-orbit-600">
                 Day {n} — no specific stop
               </button>
             </div>
@@ -496,7 +496,7 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
         })}
       </div>
       {single?.day !== null && single && (
-        <button type="button" onClick={() => assign(null, null, "Needs Tagging")} className="w-full py-2 text-xs font-bold text-slate-500">
+        <button type="button" onClick={() => assign(null, null, "Needs Tagging")} className="w-full py-2 text-xs font-bold text-muted">
           Move back to Needs Tagging
         </button>
       )}

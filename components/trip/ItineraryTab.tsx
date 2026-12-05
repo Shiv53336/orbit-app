@@ -77,7 +77,7 @@ export function ItineraryTab() {
 /** Shown while the itinerary has no stops: the quickest way to fill it is the agent's PDF. */
 function ImportCard({ onImport }: { onImport: () => void }) {
   return (
-    <div className="bg-white rounded-3xl border border-line shadow-xs p-4 flex items-start gap-3">
+    <div className="bg-card rounded-3xl border border-line shadow-xs p-4 flex items-start gap-3">
       <span className="w-11 h-11 rounded-2xl bg-orbit-50 border border-orbit-200 text-orbit-700 flex items-center justify-center shrink-0">
         <Icon name="file" className="w-5 h-5" />
       </span>
@@ -127,16 +127,16 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
 
   return (
     <>
-      <div className="bg-white rounded-3xl border border-line shadow-sm overflow-hidden">
+      <div className="bg-card rounded-3xl border border-line shadow-sm overflow-hidden">
         <div className="relative">
           <RouteMap days={mapDays} focus={focus} onFocus={(d) => setUI({ mapDay: d })} expanded={expanded} />
           <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
             {focus !== null && (
-              <button type="button" onClick={() => setUI({ mapDay: null })} className="px-2.5 py-1.5 rounded-xl bg-white/95 text-orbit-700 t-caption shadow-md border border-line">
+              <button type="button" onClick={() => setUI({ mapDay: null })} className="px-2.5 py-1.5 rounded-xl bg-card/95 text-orbit-700 t-caption shadow-md border border-line">
                 Show All
               </button>
             )}
-            <button type="button" onClick={() => setExpanded((e) => !e)} className="px-2.5 py-1.5 rounded-xl bg-white/95 text-ink t-caption shadow-md border border-line hover:bg-orbit-50 transition">
+            <button type="button" onClick={() => setExpanded((e) => !e)} className="px-2.5 py-1.5 rounded-xl bg-card/95 text-ink t-caption shadow-md border border-line hover:bg-orbit-50 transition">
               {expanded ? "✕ Collapse" : "⤢ Fullscreen"}
             </button>
           </div>
@@ -151,7 +151,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
                 type="button"
                 onClick={() => setUI({ mapDay: active ? null : n })}
                 aria-pressed={active}
-                className={cn("shrink-0 px-2.5 py-1 rounded-full t-caption border transition flex items-center gap-1", active ? "bg-ink text-white border-transparent" : "bg-well text-muted border-line")}
+                className={cn("shrink-0 px-2.5 py-1 rounded-full t-caption border transition flex items-center gap-1", active ? "bg-ink text-warmbg border-transparent" : "bg-well text-muted border-line")}
               >
                 <span className="w-2 h-2 rounded-full" style={{ background: dayColor(n) }} />
                 D{n}
@@ -163,7 +163,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
 
       <div className="grid grid-cols-4 gap-2">
         {stats.map((s, i) => (
-          <div key={s.lbl} className="bg-white rounded-2xl p-2.5 border border-line text-center shadow-xs">
+          <div key={s.lbl} className="bg-card rounded-2xl p-2.5 border border-line text-center shadow-xs">
             <p className={cn("t-title tabular-nums", i === 0 ? "text-orbit-700" : "text-ink")}>{s.val}</p>
             <p className="t-caption font-medium text-muted">{s.lbl}</p>
           </div>
@@ -182,7 +182,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
               tabIndex={0}
               onClick={() => setUI({ mapDay: n })}
               onKeyDown={(e) => e.key === "Enter" && setUI({ mapDay: n })}
-              className={cn("bg-white rounded-2xl p-3.5 border shadow-xs hover:border-orbit-500 cursor-pointer transition space-y-2", focus === n ? "border-orbit-500 ring-2 ring-orbit-500/15" : "border-line")}
+              className={cn("bg-card rounded-2xl p-3.5 border shadow-xs hover:border-orbit-500 cursor-pointer transition space-y-2", focus === n ? "border-orbit-500 ring-2 ring-orbit-500/15" : "border-line")}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">

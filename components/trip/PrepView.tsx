@@ -18,9 +18,9 @@ import { SectionLabel, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
 
 const TAG_STYLE: Record<BookingTag, string> = {
-  Urgent: "bg-rose-50 text-rose-700",
-  "Book Early": "bg-amber-50 text-amber-700",
-  Optional: "bg-slate-100 text-slate-600",
+  Urgent: "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  "Book Early": "bg-terracotta-50 text-terracotta-700",
+  Optional: "bg-well text-muted",
 };
 
 const SUGGESTED_GROUPS = ["Documents", "Temple Dress Code", "Car & Road Prep"];
@@ -61,17 +61,17 @@ export function PrepView() {
 
   return (
     <>
-      <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
+      <div className="bg-card rounded-3xl p-4 border border-line shadow-sm space-y-2.5">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-extrabold text-slate-900">Trip Readiness</h2>
-            <p className="text-[11px] font-semibold text-slate-500 mt-0.5">
+            <h2 className="t-title text-ink">Trip Readiness</h2>
+            <p className="t-label font-medium text-muted mt-0.5">
               Bookings: {bDone}/{bookings.length} • Checklist: {cDone}/{checklist.length}
             </p>
           </div>
-          <span className="text-xs font-extrabold px-2.5 py-1 rounded-xl bg-orbit-50 text-orbit-700">{pct}%</span>
+          <span className="t-label px-2.5 py-1 rounded-xl bg-orbit-50 text-orbit-700">{pct}%</span>
         </div>
-        <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+        <div className="w-full h-2 bg-well rounded-full overflow-hidden">
           <div className="h-full bg-linear-to-r from-orbit-600 to-emerald-500 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
         </div>
       </div>
@@ -79,33 +79,33 @@ export function PrepView() {
       <div className="space-y-2.5">
         <SectionLabel
           right={
-            <button type="button" onClick={() => setBookingEdit("new")} className="text-[11px] font-extrabold text-orbit-600">
+            <button type="button" onClick={() => setBookingEdit("new")} className="t-label text-orbit-700">
               + Add
             </button>
           }
         >
           Advance Bookings
         </SectionLabel>
-        {sortedBookings.length === 0 && <p className="text-xs text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200 p-4 text-center">Rooms, darshan slots, ferries — add what needs booking ahead.</p>}
+        {sortedBookings.length === 0 && <p className="t-label font-medium text-muted bg-card rounded-2xl border border-dashed border-line p-4 text-center">Rooms, darshan slots, ferries — add what needs booking ahead.</p>}
         {sortedBookings.map((b) => {
           const doc = b.docId ? docs.find((d) => d.id === b.docId) : undefined;
           const at = b.stopId ? stops.get(b.stopId) : undefined;
           return (
-            <div key={b.id} className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs flex items-center justify-between gap-2">
+            <div key={b.id} className="bg-card rounded-2xl p-3.5 border border-line shadow-xs flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className={cn("text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
-                  {at && <span className="text-[10px] font-semibold text-slate-400 truncate">Day {at.day} • {at.stop.place}</span>}
+                  <span className={cn("t-caption uppercase px-2 py-0.5 rounded whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
+                  {at && <span className="t-caption font-medium text-muted truncate">Day {at.day} • {at.stop.place}</span>}
                 </div>
-                <button type="button" onClick={() => setBookingEdit(b)} className="block text-left text-xs font-extrabold text-slate-900 mt-1 truncate max-w-full hover:text-orbit-700">
+                <button type="button" onClick={() => setBookingEdit(b)} className="block text-left t-body font-semibold text-ink mt-1 truncate max-w-full hover:text-orbit-700">
                   {b.title}
                 </button>
                 {doc ? (
-                  <button type="button" onClick={() => setViewDoc(doc)} className="text-[10px] font-bold text-orbit-600 hover:underline mt-0.5">
+                  <button type="button" onClick={() => setViewDoc(doc)} className="t-caption text-orbit-700 hover:underline mt-0.5">
                     🎫 Attached in Vault ✓
                   </button>
                 ) : (
-                  <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="text-[10px] font-bold text-orbit-600 hover:underline mt-0.5">
+                  <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="t-caption text-orbit-700 hover:underline mt-0.5">
                     + Attach to Vault
                   </button>
                 )}
@@ -115,8 +115,8 @@ export function PrepView() {
                 onClick={() => repo().update(trip.id, "bookings", b.id, { booked: !b.booked })}
                 aria-pressed={b.booked}
                 className={cn(
-                  "shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold transition border",
-                  b.booked ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200",
+                  "shrink-0 px-2.5 py-1.5 rounded-xl t-caption transition border",
+                  b.booked ? "bg-orbit-50 text-orbit-700 border-orbit-200" : "bg-well text-muted border-line",
                 )}
               >
                 {b.booked ? "Booked ✓" : "To Book"}
@@ -138,14 +138,14 @@ export function PrepView() {
             list="prep-groups"
             maxLength={40}
             placeholder={groups.length ? "New checklist (e.g., Medicines)" : "Start a checklist (e.g., Documents)"}
-            className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-white border border-dashed border-slate-300 text-base md:text-xs focus:outline-none focus:border-orbit-500"
+            className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-card border border-dashed border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-500"
           />
           <datalist id="prep-groups">
             {SUGGESTED_GROUPS.filter((g) => !groups.some(([x]) => x === g)).map((g) => (
               <option key={g} value={g} />
             ))}
           </datalist>
-          <button type="submit" disabled={!newGroup.trim()} className="px-3.5 rounded-xl bg-orbit-600 disabled:opacity-40 text-white text-xs font-bold">
+          <button type="submit" disabled={!newGroup.trim()} className="px-3.5 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label">
             Add list
           </button>
         </form>
@@ -171,9 +171,9 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
   }
 
   return (
-    <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs space-y-1.5">
-      <h4 className="text-xs font-extrabold text-slate-800">{group}</h4>
-      <div className="divide-y divide-slate-100">
+    <div className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-1.5">
+      <h4 className="t-label text-ink">{group}</h4>
+      <div className="divide-y divide-line">
         {items.map((item) => (
           <div key={item.id} className="flex items-center gap-2.5 py-2">
             <input
@@ -190,7 +190,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={() => commit(item.id)}
                 onKeyDown={(e) => e.key === "Enter" && commit(item.id)}
-                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-base md:text-xs"
+                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-well border border-line text-base md:text-xs text-ink"
               />
             ) : (
               <button
@@ -199,7 +199,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                   setEditing(item.id);
                   setDraft(item.text);
                 }}
-                className={cn("flex-1 min-w-0 text-left text-xs font-medium", item.done ? "line-through text-slate-400" : "text-slate-700")}
+                className={cn("flex-1 min-w-0 text-left t-label font-medium", item.done ? "line-through text-muted/60" : "text-ink")}
               >
                 {item.text}
               </button>
@@ -211,7 +211,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                 toast("Removed", { label: "Undo", run: () => repo().add(trip.id, "checklist", item) });
               }}
               aria-label={`Remove ${item.text}`}
-              className="p-1 text-slate-300 hover:text-rose-600 shrink-0"
+              className="p-1 text-muted/60 hover:text-rose-500 shrink-0"
             >
               <Icon name="x" className="w-3.5 h-3.5" />
             </button>
@@ -226,9 +226,9 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
         }}
         className="flex gap-2 pt-1"
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-base md:text-xs focus:outline-none focus:border-orbit-500" />
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-well border border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-500" />
         {text.trim() && (
-          <button type="submit" className="px-2.5 rounded-lg bg-orbit-600 text-white text-[11px] font-bold">
+          <button type="submit" className="px-2.5 rounded-lg bg-orbit-600 text-white t-caption">
             Add
           </button>
         )}

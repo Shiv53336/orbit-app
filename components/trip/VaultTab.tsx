@@ -22,10 +22,10 @@ import { Chips, EmptyCard, FilterPill, HeaderButton, IconButton, Segmented, stop
 import { useTripData } from "./TripContext";
 
 const KIND_STYLE = {
-  PDF: "bg-rose-50 text-rose-600 border-rose-200/70",
-  IMG: "bg-sky-50 text-sky-600 border-sky-200/70",
-  ID: "bg-violet-50 text-violet-600 border-violet-200/70",
-  REF: "bg-slate-50 text-slate-500 border-slate-200/70",
+  PDF: "bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-200/70 dark:border-rose-500/30",
+  IMG: "bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-200/70 dark:border-sky-500/30",
+  ID: "bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-300 border-violet-200/70 dark:border-violet-500/30",
+  REF: "bg-well text-muted border-line",
 } as const;
 
 export function maskRef(ref: string): string {
@@ -152,10 +152,10 @@ export function VaultTab() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search title, PNR, or stop..."
               aria-label="Search title, PNR, or stop"
-              className="w-full pl-3.5 pr-8 py-2 rounded-xl bg-white border border-slate-200 text-base md:text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-orbit-500"
+              className="w-full pl-3.5 pr-8 py-2 rounded-xl bg-card border border-line text-base md:text-xs font-semibold text-ink placeholder:text-muted focus:outline-none focus:border-orbit-500"
             />
             {query && (
-              <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold">
+              <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-muted text-xs font-bold">
                 ✕
               </button>
             )}
@@ -165,7 +165,7 @@ export function VaultTab() {
 
       <TabBody>
         <div className="px-3.5 pt-3 space-y-3.5">
-          <section className="bg-white rounded-2xl p-3.5 border border-line shadow-xs space-y-2.5">
+          <section className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="t-label text-ink truncate">
@@ -208,7 +208,7 @@ export function VaultTab() {
                 <button
                   type="button"
                   onClick={() => setView(spotlightDoc.doc)}
-                  className="flex-1 py-2 px-3 rounded-xl bg-white text-ink hover:bg-warmbg t-label transition"
+                  className="flex-1 py-2 px-3 rounded-xl bg-white text-stone-900 hover:bg-stone-100 t-label transition"
                 >
                   ☀️ Open Gate Viewer
                 </button>
@@ -226,25 +226,25 @@ export function VaultTab() {
           )}
 
           {needsLink.length > 0 && (
-            <section className="rounded-2xl bg-amber-50/90 border border-amber-200 overflow-hidden">
+            <section className="rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 overflow-hidden">
               <button type="button" onClick={() => setNeedsOpen((o) => !o)} aria-expanded={needsOpen} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left">
                 <span className="flex items-center gap-2 min-w-0">
                   <span className="w-5 h-5 rounded-lg bg-amber-500/20 text-[11px] flex items-center justify-center shrink-0">🔗</span>
                   <span className="min-w-0">
-                    <span className="block text-xs font-extrabold text-amber-950 truncate">Needs Ticket Linked ({needsLink.length})</span>
-                    <span className="block text-[10px] text-amber-800/80">From Itinerary → Prep bookings</span>
+                    <span className="block text-xs font-extrabold text-amber-900 dark:text-amber-200 truncate">Needs Ticket Linked ({needsLink.length})</span>
+                    <span className="block text-[10px] text-amber-900 dark:text-amber-200/80">From Itinerary → Prep bookings</span>
                   </span>
                 </span>
                 <Icon name="chevronDown" className={cn("w-4 h-4 text-amber-700 transition-transform", !needsOpen && "-rotate-90")} strokeWidth={2.4} />
               </button>
               {needsOpen && (
-                <div className="px-3.5 pb-3 space-y-2 border-t border-amber-200/60 pt-2.5">
+                <div className="px-3.5 pb-3 space-y-2 border-t border-amber-200 dark:border-amber-500/30 pt-2.5">
                   {needsLink.map((b) => {
                     const at = b.stopId ? stops.get(b.stopId) : undefined;
                     return (
-                      <div key={b.id} className="bg-white rounded-xl p-2.5 border border-amber-200/80 flex items-center justify-between gap-2">
+                      <div key={b.id} className="bg-card rounded-xl p-2.5 border border-amber-200 dark:border-amber-500/30 flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-[11px] font-extrabold text-slate-900 truncate">{b.title}</p>
+                          <p className="text-[11px] font-extrabold text-ink truncate">{b.title}</p>
                           <p className="text-[10px] font-semibold text-amber-700 truncate">
                             {at ? `Day ${at.day} • ${fmtMonthDay(dayDate(trip, at.day))}` : "Whole trip"} • {b.category}
                           </p>
@@ -287,13 +287,13 @@ export function VaultTab() {
                     tabIndex={0}
                     onClick={() => setView(d)}
                     onKeyDown={(e) => e.key === "Enter" && setView(d)}
-                    className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs hover:border-orbit-400 cursor-pointer transition space-y-2.5"
+                    className="bg-card rounded-2xl p-3.5 border border-line shadow-xs hover:border-orbit-400 cursor-pointer transition space-y-2.5"
                   >
                     <div className="flex items-start gap-3">
                       <div className={cn("w-10 h-10 rounded-xl border font-extrabold text-[10px] flex items-center justify-center shrink-0", KIND_STYLE[kind])}>{kind}</div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-xs font-extrabold text-slate-900 leading-snug truncate">{d.title}</h3>
+                          <h3 className="text-xs font-extrabold text-ink leading-snug truncate">{d.title}</h3>
                           {isCached(d) ? (
                             <span className="shrink-0 text-[10px] font-extrabold text-emerald-600">Offline ✓</span>
                           ) : (
@@ -302,18 +302,18 @@ export function VaultTab() {
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 mt-1">
                           {priv ? (
-                            <span className="px-1.5 py-0.5 rounded-md bg-violet-50 text-violet-700 text-[9px] font-extrabold">🔒 Private (Only Me)</span>
+                            <span className="px-1.5 py-0.5 rounded-md bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 t-caption">🔒 Private (Only Me)</span>
                           ) : (
-                            <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[9px] font-bold">Shared</span>
+                            <span className="px-1.5 py-0.5 rounded-md bg-well text-muted t-caption font-medium">Shared</span>
                           )}
-                          <span className="text-[10px] text-slate-400 font-semibold">
+                          <span className="text-[10px] text-muted font-semibold">
                             {d.category}
                             {d.file ? ` • ${formatBytes(d.file.bytes)}` : ""}
                           </span>
                         </div>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-line">
                       <div className="flex items-center gap-1">
                         {d.code && (
                           <button
@@ -322,10 +322,10 @@ export function VaultTab() {
                               e.stopPropagation();
                               copyWithToast(d.code);
                             }}
-                            className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-orbit-50 text-slate-700 text-[10px] font-bold tabular-nums flex items-center gap-1 transition"
+                            className="px-2 py-1 rounded-lg bg-well hover:bg-orbit-50 text-ink text-[10px] font-bold tabular-nums flex items-center gap-1 transition"
                           >
                             <span>{masked ? maskRef(d.code) : d.code}</span>
-                            <Icon name="copy" className="w-3 h-3 text-slate-400" />
+                            <Icon name="copy" className="w-3 h-3 text-muted" />
                           </button>
                         )}
                         {priv && d.code && (
@@ -340,7 +340,7 @@ export function VaultTab() {
                                 return n;
                               });
                             }}
-                            className="px-1.5 py-1 rounded-lg bg-violet-50 text-violet-700 text-[9px] font-extrabold"
+                            className="px-1.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 t-caption"
                           >
                             {masked ? "Reveal" : "Mask"}
                           </button>
@@ -352,7 +352,7 @@ export function VaultTab() {
                           e.stopPropagation();
                           setStopSheet(d);
                         }}
-                        className={cn("px-2 py-1 rounded-lg text-[10px] font-extrabold transition truncate max-w-[190px]", at ? "bg-orbit-50 text-orbit-700 hover:bg-orbit-100" : "bg-slate-100 text-slate-500 hover:text-orbit-600")}
+                        className={cn("px-2 py-1 rounded-lg text-[10px] font-extrabold transition truncate max-w-[190px]", at ? "bg-orbit-50 text-orbit-700 hover:bg-orbit-100" : "bg-well text-muted hover:text-orbit-600")}
                       >
                         {at ? `🔗 Day ${at.day} • ${at.stop.place}` : "+ Link to Stop"}
                       </button>
@@ -428,18 +428,18 @@ function LinkedStopSheet({ doc, onClose, onOpenDoc }: { doc: TripDoc; onClose: (
     >
       {at ? (
         <>
-          <p className="text-[11px] font-semibold text-slate-500 -mt-2">
+          <p className="text-[11px] font-semibold text-muted -mt-2">
             Day {at.day} • {fmtMonthDay(dayDate(trip, at.day))} • {fmtTime(at.stop.time)}
             {trip.days[at.day - 1]?.stay ? ` • 🏨 ${trip.days[at.day - 1].stay}` : ""}
           </p>
           <Chips chips={stopChips(at.stop)} />
           <div className="space-y-2">
-            <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Documents Attached to This Stop</p>
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">Documents Attached to This Stop</p>
             {attached.map((d) => (
-              <button key={d.id} type="button" onClick={() => onOpenDoc(d)} className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2 hover:border-orbit-400 transition text-left">
+              <button key={d.id} type="button" onClick={() => onOpenDoc(d)} className="w-full p-2.5 rounded-xl bg-well border border-line flex items-center justify-between gap-2 hover:border-orbit-400 transition text-left">
                 <span className="min-w-0">
-                  <span className="block text-xs font-bold text-slate-900 truncate">{d.title}</span>
-                  <span className="block text-[10px] text-slate-500">
+                  <span className="block text-xs font-bold text-ink truncate">{d.title}</span>
+                  <span className="block text-[10px] text-muted">
                     {fileKind(d.file, d.category)} • {d.code || "No ref"}
                   </span>
                 </span>
@@ -449,10 +449,10 @@ function LinkedStopSheet({ doc, onClose, onOpenDoc }: { doc: TripDoc; onClose: (
           </div>
         </>
       ) : (
-        <p className="text-[11px] text-slate-500 -mt-2">Pick the stop this document is for — it shows up on that stop in the Schedule.</p>
+        <p className="text-[11px] text-muted -mt-2">Pick the stop this document is for — it shows up on that stop in the Schedule.</p>
       )}
-      <div className="space-y-1.5 pt-1 border-t border-slate-100">
-        <label htmlFor="relink" className="block text-[10px] font-bold uppercase text-slate-400 pt-2">
+      <div className="space-y-1.5 pt-1 border-t border-line">
+        <label htmlFor="relink" className="block text-[10px] font-bold uppercase text-muted pt-2">
           {at ? "Change Linked Stop" : "Link to Stop"}
         </label>
         <div className="flex gap-2">
@@ -472,7 +472,7 @@ function LinkedStopSheet({ doc, onClose, onOpenDoc }: { doc: TripDoc; onClose: (
             toast("Unlinked — moved to General Trip");
             onClose();
           }}
-          className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-xs font-bold transition"
+          className="w-full py-2.5 rounded-xl bg-well hover:bg-rose-50 text-muted hover:text-rose-600 text-xs font-bold transition"
         >
           Unlink from Stop (Move to General Trip)
         </button>

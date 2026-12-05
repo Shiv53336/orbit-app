@@ -108,7 +108,7 @@ export function ExpensesTab() {
                       role="tab"
                       aria-selected={c === cur}
                       onClick={() => setUI({ expCurrency: c })}
-                      className={cn("shrink-0 px-2.5 py-1 rounded-full t-caption border transition", c === cur ? "bg-white text-ink border-white" : "bg-white/10 text-white/90 border-white/20")}
+                      className={cn("shrink-0 px-2.5 py-1 rounded-full t-caption border transition", c === cur ? "bg-white text-stone-900 border-white" : "bg-white/10 text-white/90 border-white/20")}
                     >
                       {CURRENCY_META[c].symbol.trim()} {c}
                     </button>
@@ -127,7 +127,7 @@ export function ExpensesTab() {
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setView("balances")} className="py-2.5 px-3 rounded-xl bg-white text-ink hover:bg-warmbg active:scale-[0.98] t-label shadow-xs transition">
+                <button type="button" onClick={() => setView("balances")} className="py-2.5 px-3 rounded-xl bg-white text-stone-900 hover:bg-stone-100 active:scale-[0.98] t-label shadow-xs transition">
                   Settle Up
                 </button>
                 <button type="button" onClick={() => setSummary(true)} className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] text-white t-label border border-white/20 transition">
@@ -195,7 +195,7 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
         <div className="space-y-4">
           {groups.map((g) => (
             <div key={g.day ?? 0} className="space-y-2">
-              <h3 className="text-[11px] font-extrabold text-slate-500 px-1 truncate">{dayHeader(trip, g.day)}</h3>
+              <h3 className="text-[11px] font-extrabold text-muted px-1 truncate">{dayHeader(trip, g.day)}</h3>
               {g.items.map((e) => {
                 const cat = CATEGORY_STYLE[e.category] ?? CATEGORY_STYLE.Misc;
                 const at = e.stopId ? stops.get(e.stopId) : undefined;
@@ -204,7 +204,7 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
                     key={e.id}
                     type="button"
                     onClick={() => onOpen(e)}
-                    className="w-full text-left bg-white rounded-2xl p-3.5 border border-line shadow-xs hover:border-orbit-500 transition flex items-start gap-3"
+                    className="w-full text-left bg-card rounded-2xl p-3.5 border border-line shadow-xs hover:border-orbit-500 transition flex items-start gap-3"
                   >
                     <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center text-base shrink-0", cat.soft)}>{cat.emoji}</span>
                     <span className="flex-1 min-w-0">
@@ -253,23 +253,23 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
       <div className="space-y-2.5">
         <SectionLabel right={<span className="text-[10px] font-bold text-orbit-600">Min. Transfers</span>}>Simplified Settlements</SectionLabel>
         {ledger.transfers.length === 0 ? (
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-center space-y-1">
-            <p className="text-sm font-extrabold text-emerald-800">Everyone is All Settled ✓</p>
-            <p className="text-xs text-emerald-700/80">Zero pending transfers in {trip.name}.</p>
+          <div className="bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 rounded-2xl p-5 text-center space-y-1">
+            <p className="t-title text-emerald-800 dark:text-emerald-200">Everyone is All Settled ✓</p>
+            <p className="t-label font-medium text-emerald-700/80 dark:text-emerald-300/80">Zero pending transfers in {trip.name}.</p>
           </div>
         ) : (
           ledger.transfers.map((t) => {
             const toMe = t.to === me.id;
             const fromMe = t.from === me.id;
             return (
-              <div key={`${t.from}-${t.to}`} className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs space-y-3">
+              <div key={`${t.from}-${t.to}`} className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0 text-xs font-extrabold">
-                    <span className="text-slate-900 truncate">{fromMe ? "You" : memberName(trip, t.from)}</span>
-                    <span className="text-slate-400">→</span>
+                    <span className="text-ink truncate">{fromMe ? "You" : memberName(trip, t.from)}</span>
+                    <span className="text-muted">→</span>
                     <span className="text-orbit-600 truncate">{toMe ? "You" : memberName(trip, t.to)}</span>
                   </div>
-                  <span className="text-sm font-extrabold tabular-nums text-slate-900 shrink-0">{fm(t.amountPaise)}</span>
+                  <span className="text-sm font-extrabold tabular-nums text-ink shrink-0">{fm(t.amountPaise)}</span>
                 </div>
                 <div className={cn("grid gap-2", upi && (fromMe || toMe) ? "grid-cols-2" : "grid-cols-1")}>
                   {upi && fromMe && (
@@ -282,7 +282,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                       Show my UPI QR
                     </button>
                   )}
-                  <button type="button" onClick={() => markPaid(t)} className="py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-extrabold transition">
+                  <button type="button" onClick={() => markPaid(t)} className="py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 t-caption transition">
                     Mark Paid ✓
                   </button>
                 </div>
@@ -299,20 +299,20 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
           const paid = ledger.paid[m.id] ?? 0;
           const share = ledger.shares[m.id] ?? 0;
           return (
-            <div key={m.id} className="bg-white rounded-2xl p-3 border border-slate-200/80 flex items-center justify-between gap-2">
+            <div key={m.id} className="bg-card rounded-2xl p-3 border border-line flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <Avatar member={m} className="w-9 h-9 text-xs" />
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-slate-900 truncate">
+                  <p className="text-xs font-extrabold text-ink truncate">
                     {m.name}
                     {m.id === me.id ? " (You)" : ""}
                   </p>
-                  <p className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                  <p className="text-[10px] font-semibold text-muted tabular-nums">
                     Paid {fm(paid)} • Share {fm(share)}
                   </p>
                 </div>
               </div>
-              <span className={cn("text-xs font-extrabold tabular-nums shrink-0", net >= 50 ? "text-emerald-600" : net <= -50 ? "text-amber-600" : "text-slate-400")}>
+              <span className={cn("text-xs font-extrabold tabular-nums shrink-0", net >= 50 ? "text-emerald-600" : net <= -50 ? "text-amber-600" : "text-muted")}>
                 {net >= 50 ? `+${fm(net)}` : net <= -50 ? fm(net) : "Settled"}
               </span>
             </div>
@@ -327,10 +327,10 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
             .filter((p) => currencyOf(p) === cur)
             .sort((a, b) => b.createdAt - a.createdAt)
             .map((p) => (
-              <div key={p.id} className="bg-white rounded-2xl px-3 py-2.5 border border-slate-200/80 flex items-center justify-between gap-2 text-xs">
+              <div key={p.id} className="bg-card rounded-2xl px-3 py-2.5 border border-line flex items-center justify-between gap-2 text-xs">
                 <span className="min-w-0 truncate">
-                  <strong className="text-slate-800">{memberName(trip, p.from)}</strong> paid <strong className="text-slate-800">{memberName(trip, p.to)}</strong>
-                  <span className="block text-[10px] text-slate-400">{fmtDateTime(p.createdAt)}</span>
+                  <strong className="text-ink">{memberName(trip, p.from)}</strong> paid <strong className="text-ink">{memberName(trip, p.to)}</strong>
+                  <span className="block text-[10px] text-muted">{fmtDateTime(p.createdAt)}</span>
                 </span>
                 <span className="flex items-center gap-2 shrink-0">
                   <span className="font-extrabold tabular-nums text-emerald-700">{fm(p.amountPaise)}</span>
@@ -374,52 +374,52 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
           { lbl: "Top Spend", val: cats[0]?.amt ? cats[0].c.split(" ")[0] : "—", accent: true },
           { lbl: "Per Person", val: formatINR(Math.round(total / Math.max(1, trip.members.length) / 100) * 100) },
         ].map((s) => (
-          <div key={s.lbl} className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
-            <p className="text-[9px] font-bold uppercase text-slate-400">{s.lbl}</p>
-            <p className={cn("text-xs font-extrabold tabular-nums mt-0.5 truncate", s.accent ? "text-orbit-600" : "text-slate-900")}>{s.val}</p>
+          <div key={s.lbl} className="bg-card rounded-2xl p-2.5 border border-line text-center">
+            <p className="text-[9px] font-bold uppercase text-muted">{s.lbl}</p>
+            <p className={cn("text-xs font-extrabold tabular-nums mt-0.5 truncate", s.accent ? "text-orbit-600" : "text-ink")}>{s.val}</p>
           </div>
         ))}
       </div>
-      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
-        <h2 className="text-xs font-extrabold text-slate-900">Spend by Category</h2>
+      <div className="bg-card rounded-2xl p-4 border border-line shadow-xs space-y-3">
+        <h2 className="text-xs font-extrabold text-ink">Spend by Category</h2>
         {cats.map(({ c, amt }) => {
           const pct = total ? Math.round((amt / total) * 100) : 0;
           return (
             <div key={c} className="space-y-1">
               <div className="flex items-center justify-between text-[11px] font-bold">
-                <span className="text-slate-700">
+                <span className="text-ink">
                   {CATEGORY_STYLE[c].emoji} {c}
                 </span>
-                <span className="tabular-nums text-slate-900">
-                  {formatINR(amt)} <span className="text-slate-400 font-semibold">({pct}%)</span>
+                <span className="tabular-nums text-ink">
+                  {formatINR(amt)} <span className="text-muted font-semibold">({pct}%)</span>
                 </span>
               </div>
-              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div className="w-full h-2 bg-well rounded-full overflow-hidden">
                 <div className={cn("h-full rounded-full transition-all duration-300", CATEGORY_STYLE[c].bar)} style={{ width: `${pct}%` }} />
               </div>
             </div>
           );
         })}
       </div>
-      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
+      <div className="bg-card rounded-2xl p-4 border border-line shadow-xs space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-extrabold text-slate-900">Per-Day Spending</h2>
-          <span className="text-[10px] font-semibold text-slate-400">
+          <h2 className="text-xs font-extrabold text-ink">Per-Day Spending</h2>
+          <span className="text-[10px] font-semibold text-muted">
             {cur} ({CURRENCY_META[cur].symbol.trim()})
           </span>
         </div>
         {days.length ? (
           days.map(([d, amt]) => (
             <div key={d} className="flex items-center gap-2.5 text-xs">
-              <span className="w-11 font-bold text-slate-500 shrink-0">Day {d}</span>
-              <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
+              <span className="w-11 font-bold text-muted shrink-0">Day {d}</span>
+              <div className="flex-1 h-3 bg-well rounded-full overflow-hidden">
                 <div className="h-full bg-orbit-600 rounded-full transition-all duration-300" style={{ width: `${Math.max(6, Math.round((amt / maxDay) * 100))}%` }} />
               </div>
-              <span className="w-16 text-right font-extrabold tabular-nums text-slate-800 shrink-0">{formatINR(amt)}</span>
+              <span className="w-16 text-right font-extrabold tabular-nums text-ink shrink-0">{formatINR(amt)}</span>
             </div>
           ))
         ) : (
-          <p className="text-xs text-slate-400 text-center py-3">No daily spend logged yet.</p>
+          <p className="text-xs text-muted text-center py-3">No daily spend logged yet.</p>
         )}
       </div>
     </>
@@ -550,7 +550,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
       title={
         <span>
           <span className="block">{expense ? "Edit Expense" : "Add Expense"}</span>
-          <span className="block text-[11px] font-medium text-slate-400 tracking-normal mt-0.5">Saves on this device & updates splits instantly</span>
+          <span className="block text-[11px] font-medium text-muted tracking-normal mt-0.5">Saves on this device & updates splits instantly</span>
         </span>
       }
       footer={
@@ -565,12 +565,12 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
             <label className={labelCls} htmlFor="ex-amount">
               Amount
             </label>
-            <div className="flex rounded-xl bg-slate-50 border border-slate-200 focus-within:border-orbit-600 focus-within:ring-2 focus-within:ring-orbit-500/20 overflow-hidden transition">
+            <div className="flex rounded-xl bg-well border border-line focus-within:border-orbit-600 focus-within:ring-2 focus-within:ring-orbit-500/20 overflow-hidden transition">
               <select
                 aria-label="Currency"
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="shrink-0 bg-slate-100 border-r border-slate-200 pl-2 pr-1 text-base md:text-xs font-extrabold text-slate-700 focus:outline-none"
+                className="shrink-0 bg-well border-r border-line pl-2 pr-1 text-base md:text-xs font-extrabold text-ink focus:outline-none"
               >
                 {CURRENCIES.map((c) => (
                   <option key={c} value={c}>
@@ -585,7 +585,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="1200"
-                className="min-w-0 flex-1 px-2.5 py-2.5 bg-transparent text-base md:text-sm font-extrabold tabular-nums text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                className="min-w-0 flex-1 px-2.5 py-2.5 bg-transparent text-base md:text-sm font-extrabold tabular-nums text-ink placeholder:text-muted focus:outline-none"
               />
             </div>
           </div>
@@ -606,7 +606,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                 type="button"
                 onClick={() => setCategory(c)}
                 aria-pressed={category === c}
-                className={cn("px-2.5 py-1.5 rounded-xl text-[10px] font-bold border transition", category === c ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-slate-50 text-slate-600 border-slate-200")}
+                className={cn("px-2.5 py-1.5 rounded-xl text-[10px] font-bold border transition", category === c ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-well text-muted border-line")}
               >
                 {CATEGORY_STYLE[c].emoji} {c}
               </button>
@@ -634,12 +634,12 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
           <StopPickerField id="ex-where" value={where} onChange={setWhere} allowDays generalLabel="No specific day" title="Which day & stop?" />
         </div>
 
-        <div className="bg-slate-50 rounded-2xl p-3 border border-slate-200/70 space-y-2.5">
+        <div className="bg-well rounded-2xl p-3 border border-line space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold text-slate-700">Split Mode</span>
+            <span className="text-[11px] font-extrabold text-ink">Split Mode</span>
             <div className="flex bg-slate-200/70 p-0.5 rounded-xl text-[10px] font-bold" role="group" aria-label="Split mode">
               {SPLIT_MODES.map((m) => (
-                <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={mode === m} className={cn("px-2.5 py-1 rounded-lg transition whitespace-nowrap", mode === m ? "bg-white text-orbit-600 shadow-xs" : "text-slate-500")}>
+                <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={mode === m} className={cn("px-2.5 py-1 rounded-lg transition whitespace-nowrap", mode === m ? "bg-card text-orbit-600 shadow-xs" : "text-muted")}>
                   {m === "equal" ? "Equal" : m === "exact" ? `Exact (${sym})` : "Shares"}
                 </button>
               ))}
@@ -651,7 +651,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                 <label key={m.id} className="flex items-center justify-between py-1 cursor-pointer">
                   <span className="flex items-center gap-2">
                     <input type="checkbox" checked={among.includes(m.id)} onChange={() => toggle(m.id)} className="w-4 h-4 accent-orbit-600 rounded" />
-                    <span className="text-xs font-bold text-slate-700">{m.name}</span>
+                    <span className="text-xs font-bold text-ink">{m.name}</span>
                   </span>
                   <span className="text-xs font-extrabold tabular-nums text-orbit-600">{fm(equalShares[m.id] ?? 0)}</span>
                 </label>
@@ -662,14 +662,14 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
             <div className="space-y-1.5">
               {trip.members.map((m) => (
                 <div key={m.id} className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-700">{m.name}</span>
+                  <span className="text-xs font-bold text-ink">{m.name}</span>
                   <input
                     inputMode="decimal"
                     aria-label={`${m.name}'s share`}
                     value={exact[m.id] ?? ""}
                     onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))}
                     placeholder="0"
-                    className="w-24 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-right text-base md:text-xs font-extrabold tabular-nums"
+                    className="w-24 px-2.5 py-1.5 rounded-xl bg-card border border-line text-right text-base md:text-xs font-extrabold tabular-nums"
                   />
                 </div>
               ))}
@@ -684,14 +684,14 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                 const n = units[m.id] ?? 0;
                 return (
                   <div key={m.id} className="flex items-center justify-between gap-2">
-                    <span className={cn("text-xs font-bold truncate", n ? "text-slate-700" : "text-slate-400")}>{m.name}</span>
+                    <span className={cn("text-xs font-bold truncate", n ? "text-ink" : "text-muted")}>{m.name}</span>
                     <span className="flex items-center gap-2 shrink-0">
                       <span className="w-16 text-right text-xs font-extrabold tabular-nums text-orbit-600">{n ? fm(unitShares[m.id] ?? 0) : "—"}</span>
-                      <span className="flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden">
-                        <button type="button" onClick={() => bump(m.id, -1)} disabled={n === 0} aria-label={`One share less for ${m.name}`} className="w-8 h-8 text-sm font-extrabold text-slate-600 disabled:opacity-30">
+                      <span className="flex items-center rounded-xl border border-line bg-card overflow-hidden">
+                        <button type="button" onClick={() => bump(m.id, -1)} disabled={n === 0} aria-label={`One share less for ${m.name}`} className="w-8 h-8 text-sm font-extrabold text-muted disabled:opacity-30">
                           −
                         </button>
-                        <span className="w-6 text-center text-xs font-extrabold tabular-nums text-slate-900" aria-label={`${m.name}: ${n} share${n === 1 ? "" : "s"}`}>
+                        <span className="w-6 text-center text-xs font-extrabold tabular-nums text-ink" aria-label={`${m.name}: ${n} share${n === 1 ? "" : "s"}`}>
                           {n}
                         </span>
                         <button type="button" onClick={() => bump(m.id, 1)} disabled={n >= 9} aria-label={`One share more for ${m.name}`} className="w-8 h-8 text-sm font-extrabold text-orbit-600 disabled:opacity-30">
@@ -702,10 +702,10 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                   </div>
                 );
               })}
-              <p className="text-[11px] text-slate-500 leading-snug pt-0.5">
+              <p className="text-[11px] text-muted leading-snug pt-0.5">
                 Give a couple or a family 2+ shares.{" "}
                 {totalUnits ? (
-                  <strong className="text-slate-700 tabular-nums">
+                  <strong className="text-ink tabular-nums">
                     {totalUnits} share{totalUnits === 1 ? "" : "s"}
                     {paise ? ` • ≈${fm(Math.round(paise / totalUnits))} each` : ""}
                   </strong>
@@ -717,7 +717,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
           )}
         </div>
 
-        <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2.5">
+        <div className="p-3 rounded-2xl bg-well border border-line flex items-center justify-between gap-2.5">
           <span className="flex items-center gap-2.5 min-w-0">
             {receiptUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -726,8 +726,8 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
               <span className="w-8 h-8 rounded-xl bg-orbit-50 text-orbit-600 flex items-center justify-center text-sm shrink-0">🧾</span>
             )}
             <span className="min-w-0">
-              <span className="block text-xs font-bold text-slate-800">{receipt || existingReceipt ? "Receipt attached" : "Attach Receipt Photo"}</span>
-              <span className="block text-[10px] text-slate-500 truncate">
+              <span className="block text-xs font-bold text-ink">{receipt || existingReceipt ? "Receipt attached" : "Attach Receipt Photo"}</span>
+              <span className="block text-[10px] text-muted truncate">
                 {receipt ? `Compressed to ${formatBytes(receipt.bytes)}` : existingReceipt ? formatBytes(existingReceipt.bytes) : "Auto-compressed on this device"}
               </span>
             </span>
@@ -799,44 +799,44 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
   return (
     <Sheet open onClose={onClose} title={<span className="inline-block px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-700 text-[10px] font-extrabold">{CATEGORY_STYLE[e.category]?.emoji} {e.category}</span>}>
       <div className="-mt-2">
-        <h3 className="text-base font-extrabold text-slate-900">{e.title}</h3>
-        <p className="text-[11px] text-slate-500 mt-0.5">{at ? `Day ${at.day} • ${at.stop.place}` : e.day ? dayHeader(trip, e.day) : "No specific day"}</p>
+        <h3 className="text-base font-extrabold text-ink">{e.title}</h3>
+        <p className="text-[11px] text-muted mt-0.5">{at ? `Day ${at.day} • ${at.stop.place}` : e.day ? dayHeader(trip, e.day) : "No specific day"}</p>
       </div>
-      <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/70 flex items-center justify-between">
+      <div className="bg-well rounded-2xl p-3.5 border border-line flex items-center justify-between">
         <div>
-          <p className="text-[10px] font-bold uppercase text-slate-400">Total Paid</p>
-          <p className="text-xl font-extrabold tabular-nums text-slate-900">{formatINR(e.amountPaise)}</p>
+          <p className="text-[10px] font-bold uppercase text-muted">Total Paid</p>
+          <p className="text-xl font-extrabold tabular-nums text-ink">{formatINR(e.amountPaise)}</p>
         </div>
         <div className="text-right">
-          <p className="text-[10px] font-bold uppercase text-slate-400">Paid By</p>
+          <p className="text-[10px] font-bold uppercase text-muted">Paid By</p>
           <p className="text-xs font-extrabold text-orbit-600 mt-0.5">{memberName(trip, e.paidBy)}</p>
         </div>
       </div>
       <div className="space-y-2">
-        <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Per-Member Breakdown • {splitLabel(e, trip.members).text}</p>
-        <div className="bg-slate-50 rounded-2xl p-3 border border-slate-200/70 divide-y divide-slate-200/60">
+        <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">Per-Member Breakdown • {splitLabel(e, trip.members).text}</p>
+        <div className="bg-well rounded-2xl p-3 border border-line divide-y divide-line/60">
           {Object.entries(shares).map(([id, amt]) => (
             <div key={id} className="py-1.5 flex items-center justify-between text-xs">
-              <span className="font-bold text-slate-700">
+              <span className="font-bold text-ink">
                 {memberName(trip, id)}
-                {e.splitMode === "shares" && e.shareUnits?.[id] ? <span className="text-slate-400 font-semibold"> × {e.shareUnits[id]}</span> : null}
+                {e.splitMode === "shares" && e.shareUnits?.[id] ? <span className="text-muted font-semibold"> × {e.shareUnits[id]}</span> : null}
               </span>
-              <span className="font-extrabold tabular-nums text-slate-900">{formatINR(amt)}</span>
+              <span className="font-extrabold tabular-nums text-ink">{formatINR(amt)}</span>
             </div>
           ))}
         </div>
       </div>
       {e.receipt && (
         <div className="space-y-2">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Attached Receipt • {formatBytes(e.receipt.bytes)} on this device</p>
-          <div className="rounded-2xl overflow-hidden border border-slate-200 bg-white flex justify-center p-2">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">Attached Receipt • {formatBytes(e.receipt.bytes)} on this device</p>
+          <div className="rounded-2xl overflow-hidden border border-line bg-card flex justify-center p-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {receiptUrl ? <img src={receiptUrl} alt="Receipt" className="max-h-72 w-auto rounded-xl" /> : <div className="h-40 w-full bg-slate-100 animate-pulse rounded-xl" />}
+            {receiptUrl ? <img src={receiptUrl} alt="Receipt" className="max-h-72 w-auto rounded-xl" /> : <div className="h-40 w-full bg-well animate-pulse rounded-xl" />}
           </div>
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => onEdit(e)} className="py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold transition">
+        <button type="button" onClick={() => onEdit(e)} className="py-3 rounded-2xl bg-well hover:bg-slate-200 text-ink text-xs font-extrabold transition">
           Edit
         </button>
         <button type="button" onClick={remove} className="py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-extrabold transition">
@@ -885,24 +885,24 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
         </span>
       }
     >
-      <p className="text-[11px] text-slate-500 -mt-2">{mode === "collect" ? `Let ${payer} scan this with any UPI app — amount is filled in.` : "Opens your UPI app with the amount filled in. You confirm the payment there."}</p>
-      <div className="text-center py-2 bg-slate-50 rounded-2xl border border-slate-200/70">
-        <p className="text-[10px] font-bold uppercase text-slate-400">Settlement Amount</p>
+      <p className="text-[11px] text-muted -mt-2">{mode === "collect" ? `Let ${payer} scan this with any UPI app — amount is filled in.` : "Opens your UPI app with the amount filled in. You confirm the payment there."}</p>
+      <div className="text-center py-2 bg-well rounded-2xl border border-line">
+        <p className="text-[10px] font-bold uppercase text-muted">Settlement Amount</p>
         <p className="text-2xl font-extrabold tabular-nums text-orbit-600 mt-0.5">{formatINR(t.amountPaise)}</p>
       </div>
       {url && vpa ? (
         <>
           {(mode === "collect" || !onPhone) && (
             <div className="flex flex-col items-center space-y-2">
-              <div className="p-3 bg-white rounded-2xl border border-slate-200 shadow-xs">
+              <div className="p-3 bg-card rounded-2xl border border-line shadow-xs">
                 <QrCode text={url} />
               </div>
-              {mode === "pay" && <p className="text-[10px] text-slate-400">Scan with the UPI app on your phone</p>}
+              {mode === "pay" && <p className="text-[10px] text-muted">Scan with the UPI app on your phone</p>}
             </div>
           )}
           <div className="flex items-center justify-center gap-2">
-            <span className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200/70">
-              <span className="text-xs font-bold text-slate-700">{vpa}</span>
+            <span className="flex items-center gap-2 bg-well px-3 py-1.5 rounded-xl border border-line">
+              <span className="text-xs font-bold text-ink">{vpa}</span>
               <button
                 type="button"
                 onClick={async () => toast((await copyText(vpa)) ? `Copied UPI ID: ${vpa}` : vpa)}
@@ -919,7 +919,7 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
           )}
         </>
       ) : (
-        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3 leading-relaxed">
+        <p className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">
           {mode === "collect"
             ? "Add your UPI ID in your profile (My Orbits → your name) to show a QR here."
             : `${payee?.name ?? "They"} hasn't added a UPI ID yet. Pay them any way you like, then mark it settled.`}
@@ -970,11 +970,11 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
       title={
         <span>
           <span className="block">WhatsApp Group Summary</span>
-          <span className="block text-[11px] font-semibold text-slate-500">Clean breakdown ready to paste</span>
+          <span className="block text-[11px] font-semibold text-muted">Clean breakdown ready to paste</span>
         </span>
       }
     >
-      <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed bg-emerald-50/70 text-slate-800 p-3.5 rounded-2xl border border-emerald-200/70 max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
+      <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed bg-emerald-50/70 text-ink p-3.5 rounded-2xl border border-emerald-200/70 max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={copy} className="py-3.5 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-extrabold shadow-md transition">
           Copy for WhatsApp

@@ -35,18 +35,36 @@ export function removeKey(key: string): void {
   }
 }
 
+export type ThemeMode = "light" | "dark";
+
 export interface Prefs {
   compression: boolean;
+  theme: ThemeMode;
 }
 
 const PREFS_KEY = "orbit.v1.prefs";
+const prefListeners = new Set<() => void>();
 
 export function getPrefs(): Prefs {
-  return { compression: true, ...readJSON<Partial<Prefs>>(PREFS_KEY, {}) };
+  return { compression: true, theme: "light", ...readJSON<Partial<Prefs>>(PREFS_KEY, {}) };
+}
+
+export function applyThemeMode(mode: ThemeMode): void {
+  if (typeof document === "undefined") return;
+  document.documentElement.classList.toggle("dark", mode === "dark");
 }
 
 export function setPrefs(patch: Partial<Prefs>): Prefs {
   const next = { ...getPrefs(), ...patch };
   writeJSON(PREFS_KEY, next);
+  if (patch.theme) applyThemeMode(next.theme);
+  prefListeners.forEach((l) => l());
   return next;
+}
+
+export function subscribePrefs(cb: () => void): () => void {
+  prefListeners.add(cb);
+  return () => {
+    prefListeners.delete(cb);
+  };
 }

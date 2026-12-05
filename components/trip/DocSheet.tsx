@@ -130,7 +130,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       title={
         <span>
           <span className="block">{doc ? "Edit Document" : "Add Document to Vault"}</span>
-          <span className="block text-[11px] font-medium text-slate-400 tracking-normal mt-0.5">Saved on this device for offline gates • links to the itinerary</span>
+          <span className="block text-[11px] font-medium text-muted tracking-normal mt-0.5">Saved on this device for offline gates • links to the itinerary</span>
         </span>
       }
       footer={
@@ -145,7 +145,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
             <span className="flex items-center gap-2.5 min-w-0">
               <span className={cn("w-8 h-8 rounded-xl text-white text-[10px] font-extrabold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-rose-500")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
               <span className="min-w-0">
-                <span className="block text-xs font-extrabold text-slate-900 truncate">{shownFile.name}</span>
+                <span className="block text-xs font-extrabold text-ink truncate">{shownFile.name}</span>
                 <span className="block text-[10px] font-semibold text-emerald-700">
                   {formatBytes(shownFile.bytes)} • {newFile ? "Cached Offline" : "Saved on this device"}
                 </span>
@@ -157,7 +157,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
                 setNewFile(null);
                 setDropFile(true);
               }}
-              className="text-xs font-bold text-slate-400 hover:text-rose-600 px-1.5 py-1 shrink-0"
+              className="text-xs font-bold text-muted hover:text-rose-600 px-1.5 py-1 shrink-0"
             >
               Remove
             </button>
@@ -220,16 +220,16 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         </div>
 
         {mine && (
-          <div className="bg-slate-50/90 rounded-2xl p-3 border border-slate-200/80 space-y-2">
+          <div className="bg-slate-50/90 rounded-2xl p-3 border border-line space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-slate-800">Visibility</span>
-              <span className="text-[11px] font-medium text-slate-400">{visibility === "private" ? "Only visible on your account" : "Visible to the orbit group"}</span>
+              <span className="text-xs font-extrabold text-ink">Visibility</span>
+              <span className="text-[11px] font-medium text-muted">{visibility === "private" ? "Only visible on your account" : "Visible to the orbit group"}</span>
             </div>
             <div className="grid grid-cols-2 bg-slate-200/70 p-0.5 rounded-xl text-xs font-bold">
-              <button type="button" onClick={() => setVisibility("shared")} aria-pressed={visibility === "shared"} className={cn("py-1.5 rounded-lg transition", visibility === "shared" ? "bg-white text-orbit-600 shadow-xs" : "text-slate-500")}>
+              <button type="button" onClick={() => setVisibility("shared")} aria-pressed={visibility === "shared"} className={cn("py-1.5 rounded-lg transition", visibility === "shared" ? "bg-card text-orbit-600 shadow-xs" : "text-muted")}>
                 Shared with Orbit
               </button>
-              <button type="button" onClick={() => setVisibility("private")} aria-pressed={visibility === "private"} className={cn("py-1.5 rounded-lg transition", visibility === "private" ? "bg-orbit-600 text-white shadow-xs" : "text-slate-500")}>
+              <button type="button" onClick={() => setVisibility("private")} aria-pressed={visibility === "private"} className={cn("py-1.5 rounded-lg transition", visibility === "private" ? "bg-orbit-600 text-white shadow-xs" : "text-muted")}>
                 🔒 Private (Only Me)
               </button>
             </div>

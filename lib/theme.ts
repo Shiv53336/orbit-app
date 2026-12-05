@@ -47,12 +47,12 @@ export const TRIP_THEME: Record<TripTheme, { label: string; gradient: string; ba
 };
 
 export const CATEGORY_STYLE: Record<ExpenseCategory, { emoji: string; bar: string; soft: string }> = {
-  "Fuel & FASTag": { emoji: "⛽", bar: "bg-amber-500", soft: "bg-amber-50 text-amber-700" },
-  Stay: { emoji: "🏨", bar: "bg-indigo-600", soft: "bg-indigo-50 text-indigo-700" },
-  Food: { emoji: "🍽️", bar: "bg-emerald-500", soft: "bg-emerald-50 text-emerald-700" },
-  Tickets: { emoji: "🎟️", bar: "bg-violet-600", soft: "bg-violet-50 text-violet-700" },
-  "Car/Parking": { emoji: "🅿️", bar: "bg-sky-500", soft: "bg-sky-50 text-sky-700" },
-  Misc: { emoji: "🛍️", bar: "bg-rose-500", soft: "bg-rose-50 text-rose-700" },
+  "Fuel & FASTag": { emoji: "⛽", bar: "bg-amber-500", soft: "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300" },
+  Stay: { emoji: "🏨", bar: "bg-teal-600", soft: "bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300" },
+  Food: { emoji: "🍽️", bar: "bg-emerald-500", soft: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
+  Tickets: { emoji: "🎟️", bar: "bg-orange-600", soft: "bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300" },
+  "Car/Parking": { emoji: "🅿️", bar: "bg-sky-500", soft: "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300" },
+  Misc: { emoji: "🛍️", bar: "bg-rose-500", soft: "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300" },
 };
 
 /** Day colours on the route map and day badges (from the Screen 3 design). */
@@ -63,10 +63,10 @@ export function dayColor(day: number): string {
 }
 
 export const CHIP_CLASS: Record<ChipTone, string> = {
-  indigo: "bg-teal-50 text-teal-800",
-  amber: "bg-orange-50 text-orange-800",
-  rose: "bg-rose-50 text-rose-700",
-  emerald: "bg-emerald-50 text-emerald-700",
+  indigo: "bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300",
+  amber: "bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300",
+  rose: "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  emerald: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
   slate: "bg-well text-muted",
 };
 
@@ -100,10 +100,10 @@ export const VAULT_STYLE: Record<VaultCategory, { emoji: string; band: string }>
 
 /** Poll category chips (Polls tab) */
 export const POLL_CATEGORY_STYLE: Record<PollCategory, { emoji: string; chip: string }> = {
-  Stay: { emoji: "🏨", chip: "bg-teal-50 text-teal-800" },
-  Food: { emoji: "🍽️", chip: "bg-emerald-50 text-emerald-700" },
-  Timing: { emoji: "⏰", chip: "bg-orange-50 text-orange-800" },
-  Activity: { emoji: "🚤", chip: "bg-sky-50 text-sky-700" },
+  Stay: { emoji: "🏨", chip: "bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300" },
+  Food: { emoji: "🍽️", chip: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
+  Timing: { emoji: "⏰", chip: "bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300" },
+  Activity: { emoji: "🚤", chip: "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300" },
   Other: { emoji: "📌", chip: "bg-well text-muted" },
 };
 

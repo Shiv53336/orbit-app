@@ -26,11 +26,11 @@ const TABS: { key: TabKey; label: string; icon: IconName }[] = [
 function Unavailable() {
   return (
     <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-3 bg-warmbg">
-      <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center">
+      <div className="w-12 h-12 rounded-2xl bg-well text-muted flex items-center justify-center">
         <Icon name="lock" className="w-5 h-5" />
       </div>
-      <h2 className="text-base font-extrabold text-slate-900">This orbit isn&apos;t available</h2>
-      <p className="text-xs text-slate-500 leading-relaxed max-w-[260px]">It was deleted, or you&apos;re not a member. Orbits are private — join with the invite code to see one.</p>
+      <h2 className="t-title text-ink">This orbit isn&apos;t available</h2>
+      <p className="t-label font-medium text-muted leading-relaxed max-w-[260px]">It was deleted, or you&apos;re not a member. Orbits are private — join with the invite code to see one.</p>
       <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} className="mt-2 px-4 py-2.5 rounded-2xl bg-orbit-600 text-white t-label">
         Back to My Orbits
       </button>
@@ -93,7 +93,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
         </div>
 
         <nav className="absolute bottom-0 inset-x-0 px-2.5 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-linear-to-t from-warmbg via-warmbg/90 to-transparent z-30 pointer-events-none">
-          <div className="pointer-events-auto bg-white/95 backdrop-blur-md border border-line rounded-3xl p-1.5 flex items-center justify-around shadow-lg shadow-stone-900/10">
+          <div className="pointer-events-auto bg-card/95 backdrop-blur-md border border-line rounded-3xl p-1.5 flex items-center justify-around shadow-lg shadow-stone-900/10">
             {TABS.map((t) => {
               const active = t.key === tab;
               const badgeCount = t.key === "photos" ? untagged : t.key === "polls" ? toVote : t.key === "vault" ? needsLink : 0;
