@@ -6,6 +6,7 @@ import { fmtTime, fmtTripRange, phaseLabel, sortStops, sortTripsByPhase, tripPha
 import { useCollection, useMyJoinRequests, useMyTrips, useNow } from "@/lib/hooks";
 import { setOutcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
+import { localTripsForMigration, migrateLocalTripsToCloud } from "@/lib/repo/firebase";
 import { navigate } from "@/lib/router";
 import { loadDemoTrips } from "@/lib/seed";
 import { getPrefs, setPrefs, subscribePrefs, type ThemeMode } from "@/lib/storage";
@@ -194,9 +195,28 @@ export function HubScreen({ user }: { user: AppUser }) {
   const [joining, setJoining] = useState(false);
   const [badgeFor, setBadgeFor] = useState<Trip | null>(null);
   const [demoProgress, setDemoProgress] = useState<string | null>(null);
+  const [migrateProgress, setMigrateProgress] = useState<string | null>(null);
+  const [migratedOnce, setMigratedOnce] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const waiting = useMyJoinRequests(user.id);
   const sorted = useMemo(() => sortTripsByPhase(trips ?? [], now), [trips, now]);
+  const localPending = useMemo(
+    () => (!migratedOnce && repo().kind === "firebase" ? localTripsForMigration(user.id) : []),
+    [user.id, migratedOnce],
+  );
+
+  async function moveToCloud() {
+    setMigrateProgress("Preparing local trips…");
+    try {
+      const count = await migrateLocalTripsToCloud(user, setMigrateProgress);
+      setMigratedOnce(true);
+      toast(count ? `Moved ${count} trip${count === 1 ? "" : "s"} to the cloud ✓` : "All trips are already in the cloud");
+    } catch (err) {
+      toast(`Cloud move failed: ${(err as Error).message}`);
+    } finally {
+      setMigrateProgress(null);
+    }
+  }
   const themeMode = useSyncExternalStore(
     subscribePrefs,
     () => getPrefs().theme,
@@ -276,6 +296,27 @@ export function HubScreen({ user }: { user: AppUser }) {
             <span>Join Orbit</span>
           </button>
         </div>
+
+        {localPending.length > 0 && (
+          <div className="bg-card rounded-3xl p-4 border border-orbit-200 shadow-sm space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="t-title text-ink">Move my trips to the cloud</h3>
+                <p className="t-label font-medium text-muted mt-0.5">
+                  {localPending.length} local trip{localPending.length === 1 ? "" : "s"} found on this phone — upload once so they sync across your devices.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={moveToCloud}
+              disabled={!!migrateProgress}
+              className="w-full py-2.5 px-4 rounded-2xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-60 text-white t-label transition"
+            >
+              {migrateProgress ?? `Move ${localPending.length} trip${localPending.length === 1 ? "" : "s"} to the cloud`}
+            </button>
+          </div>
+        )}
 
         {waiting.length > 0 && (
           <div className="space-y-2">
