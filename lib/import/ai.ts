@@ -1,55 +1,64 @@
+import { getFunctions, httpsCallable } from "firebase/functions";
+import { auth } from "../auth";
 import { toISODate } from "../dates";
+import { firebaseApp, firebaseAuth } from "../firebase";
+import { AiError, aiErrorFrom } from "./aiErrors";
 import { normalizeDraft, type ImportDraft } from "./draft";
 
-/**
- * Calls the server's Gemini route. The web build (Vercel) uses its own /api/import;
- * the Android APK has no server, so its build gets the deployed URL in
- * NEXT_PUBLIC_IMPORT_API. Neither: AI reading is off and the offline reader is used.
- */
-const ENDPOINT = process.env.NEXT_PUBLIC_IMPORT_API || (process.env.NEXT_PUBLIC_STATIC_EXPORT === "1" ? "" : "/api/import");
-const CLIENT_KEY = process.env.NEXT_PUBLIC_IMPORT_KEY || "";
+export { AiError } from "./aiErrors";
 
-/** Server said it has no Gemini key: stop asking for this session. */
+/**
+ * Reads an itinerary with Gemini through the importItinerary Cloud Function
+ * (functions/src/index.ts, region asia-south1). The Gemini key stays on the
+ * server; the call carries the user's Google sign-in. Not signed in with Google,
+ * or the function isn't deployed: AI reading is off and the offline reader is used.
+ */
+export const FUNCTIONS_REGION = "asia-south1";
+
+/** The server said AI reading is unavailable: stop asking for this session. */
 let serverOff = false;
 
 export function aiConfigured(): boolean {
-  return !!ENDPOINT && !serverOff;
+  if (serverOff) return false;
+  const a = auth();
+  return a.provider === "google" && !!a.current();
 }
 
-export class AiError extends Error {
-  constructor(
-    message: string,
-    /** off: no AI on this build/server; busy: rate limited; failed: anything else */
-    readonly code: "off" | "busy" | "failed" | "network",
-  ) {
-    super(message);
-  }
+function abortable<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  if (signal.aborted) return Promise.reject(new DOMException("Aborted", "AbortError"));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    p.then(
+      (v) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(e);
+      },
+    );
+  });
 }
 
 export async function aiExtract(input: { text?: string; images?: string[] }, ctx: { startDate?: string; tripName?: string }, signal?: AbortSignal): Promise<ImportDraft> {
   if (!aiConfigured()) throw new AiError("AI reading isn't set up", "off");
-  let res: Response;
+  const fbAuth = firebaseAuth();
+  await abortable(fbAuth.authStateReady(), signal);
+  if (!fbAuth.currentUser) throw new AiError("Sign in again to use AI reading", "off");
+
+  const call = httpsCallable<object, { draft?: unknown; model?: string }>(getFunctions(firebaseApp(), FUNCTIONS_REGION), "importItinerary", { timeout: 70_000 });
+  let data: { draft?: unknown };
   try {
-    res = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...(CLIENT_KEY ? { "x-orbit-client": CLIENT_KEY } : {}) },
-      body: JSON.stringify({ ...input, ...ctx, today: toISODate(new Date()) }),
-      signal,
-    });
+    ({ data } = await abortable(call({ ...input, ...ctx, today: toISODate(new Date()) }), signal));
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
-    throw new AiError("Couldn't reach the AI — check your connection", "network");
+    const err = aiErrorFrom(e, typeof navigator === "undefined" || navigator.onLine);
+    if (err.sticky) serverOff = true;
+    throw err;
   }
-  const body = (await res.json().catch(() => ({}))) as { draft?: unknown; error?: string; code?: string };
-  if (res.status === 503 && body.code === "not_configured") {
-    serverOff = true;
-    throw new AiError("AI reading isn't set up on the server yet", "off");
-  }
-  if (res.status === 404) {
-    serverOff = true;
-    throw new AiError("AI reading isn't available on this build", "off");
-  }
-  if (res.status === 429) throw new AiError(body.error || "The AI is busy — try again in a minute", "busy");
-  if (!res.ok || !body.draft) throw new AiError(body.error || "The AI couldn't read this file", "failed");
-  return normalizeDraft(body.draft);
+  if (!data?.draft) throw new AiError("The AI couldn't read this file", "failed");
+  return normalizeDraft(data.draft);
 }

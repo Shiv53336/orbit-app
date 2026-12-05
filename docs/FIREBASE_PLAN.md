@@ -1,5 +1,7 @@
 # Firebase phase plan
 
+> **Update (Dec 2026):** the project is on the Blaze plan, so server code runs as Cloud Functions in `asia-south1` (`functions/`) instead of Vercel routes. Itinerary import is `importItinerary`; join and upload URLs will follow the same way. Where this plan says "Vercel route handler", read "callable Cloud Function".
+
 v0 already talks to storage only through two interfaces. The Firebase phase means writing two new implementations and switching them on. No screen code changes.
 
 | Swap point | v0 (now) | Firebase phase |

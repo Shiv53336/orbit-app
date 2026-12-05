@@ -31,9 +31,6 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: 1
       TZ: Asia/Kolkata
-      # AI itinerary import: the deployed /api/import URL (repo Settings → Variables). Empty = offline reader only.
-      NEXT_PUBLIC_IMPORT_API: ${{ vars.ORBIT_IMPORT_API }}
-      NEXT_PUBLIC_IMPORT_KEY: ${{ vars.ORBIT_IMPORT_KEY }}
       TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
     steps:
       - name: Validate tag

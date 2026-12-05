@@ -16,7 +16,9 @@
     "preview:bundle": "node scripts/build-preview.mjs",
     "build:android": "STATIC_EXPORT=1 NEXT_PUBLIC_DISABLE_SW=1 next build && cap sync android",
     "android:apk": "npm run build:android && cd android && ./gradlew assembleRelease",
-    "postinstall": "node scripts/copy-vendor.mjs"
+    "postinstall": "node scripts/copy-vendor.mjs",
+    "build:functions": "esbuild functions/src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=functions/lib/index.js --external:firebase-functions --external:firebase-admin --log-level=warning",
+    "deploy:functions": "npm ci --prefix functions && npm run build:functions && npx -y firebase-tools@15 deploy --only functions --project orbit-7ae96"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.7.0",

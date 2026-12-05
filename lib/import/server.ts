@@ -1,38 +1,40 @@
-import { normalizeDraft } from "./draft";
+import { normalizeDraft, type ImportDraft } from "./draft";
 import { DEFAULT_GEMINI_MODEL, buildGeminiRequest, parseModelJson, responseText, validateInput, type ExtractInput } from "./gemini";
 
 /**
- * POST /api/import — reads an itinerary with Gemini. Runs on the server (Vercel)
- * so the Gemini API key never ships inside the app. Server-only: imported by
- * app/api/import/route.server.ts, never by client code.
- *
- * Env: GEMINI_API_KEY (required), GEMINI_MODEL, IMPORT_APP_KEY (optional shared
- * header the app sends), IMPORT_ALLOWED_ORIGINS (extra comma-separated origins).
+ * Reads an itinerary with Gemini. Runs inside the importItinerary Cloud Function
+ * (functions/src/index.ts), so the Gemini key never ships inside the app.
+ * Server-only: never imported by client code.
  */
 
 export interface ImportEnv {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
-  IMPORT_APP_KEY?: string;
-  IMPORT_ALLOWED_ORIGINS?: string;
 }
 
-/** The Android app (Capacitor) and local dev; same-origin web requests are always fine. */
-const APP_ORIGINS = ["https://localhost", "http://localhost", "capacitor://localhost"];
+/**
+ * not_configured: no key, or Google refused it · paused: the Gemini prepay balance is empty ·
+ * busy: rate limited · bad_input: the app sent something unreadable · timeout · failed: anything else
+ */
+export type ImportErrorCode = "not_configured" | "paused" | "busy" | "bad_input" | "timeout" | "failed";
+
+export type ImportResult = { ok: true; draft: ImportDraft; model: string } | { ok: false; code: ImportErrorCode; error: string };
+
+const fail = (code: ImportErrorCode, error: string): ImportResult => ({ ok: false, code, error });
 
 const WINDOW_MS = 10 * 60_000;
 const MAX_PER_WINDOW = 12;
 const hits = new Map<string, number[]>();
 
-/** Best-effort per-IP limit (per server instance). The hard cap is the key's quota in Google Cloud. */
-export function rateLimited(ip: string, now = Date.now()): boolean {
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+/** Short-term limit per signed-in user (per function instance). The daily cap is kept in Firestore. */
+export function rateLimited(uid: string, now = Date.now()): boolean {
+  const recent = (hits.get(uid) ?? []).filter((t) => now - t < WINDOW_MS);
   if (recent.length >= MAX_PER_WINDOW) {
-    hits.set(ip, recent);
+    hits.set(uid, recent);
     return true;
   }
   recent.push(now);
-  hits.set(ip, recent);
+  hits.set(uid, recent);
   if (hits.size > 5000) hits.clear();
   return false;
 }
@@ -41,38 +43,21 @@ export function resetRateLimit() {
   hits.clear();
 }
 
-function allowedOrigin(req: Request, env: ImportEnv): string | null {
-  const origin = req.headers.get("origin");
-  if (!origin) return null;
-  const extra = (env.IMPORT_ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (APP_ORIGINS.includes(origin) || extra.includes(origin)) return origin;
-  try {
-    if (new URL(origin).host === new URL(req.url).host) return origin;
-  } catch {
-    /* fall through */
-  }
-  return null;
+/** The day the daily cap counts against, in India time ("YYYY-MM-DD"). */
+export function istDay(now: Date): string {
+  return new Date(now.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 }
 
-function cors(origin: string | null): Record<string, string> {
-  return origin
-    ? {
-        "Access-Control-Allow-Origin": origin,
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "content-type, x-orbit-client",
-        "Access-Control-Max-Age": "86400",
-        Vary: "Origin",
-      }
-    : {};
+export interface UsageDoc {
+  day?: string;
+  count?: number;
 }
 
-function json(status: number, body: unknown, origin: string | null): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...cors(origin) } });
-}
-
-export function handleOptions(req: Request, env: ImportEnv): Response {
-  const origin = allowedOrigin(req, env);
-  return new Response(null, { status: origin ? 204 : 403, headers: cors(origin) });
+/** One more import today? Returns the doc to store when allowed. */
+export function takeSlot(prev: UsageDoc | undefined, day: string, limit: number): { allowed: boolean; next: { day: string; count: number } } {
+  const used = prev?.day === day ? Math.max(0, Number(prev.count) || 0) : 0;
+  if (used >= limit) return { allowed: false, next: { day, count: used } };
+  return { allowed: true, next: { day, count: used + 1 } };
 }
 
 async function callGemini(input: ExtractInput, key: string, model: string, fetchImpl: typeof fetch): Promise<Response> {
@@ -90,23 +75,10 @@ async function callGemini(input: ExtractInput, key: string, model: string, fetch
   return send({ ...body, generationConfig: { ...rest, responseMimeType: "application/json", responseJsonSchema: responseFormat.text.schema } });
 }
 
-export async function handleImport(req: Request, env: ImportEnv, fetchImpl: typeof fetch = fetch): Promise<Response> {
-  const origin = allowedOrigin(req, env);
-  if (req.headers.get("origin") && !origin) return json(403, { error: "Origin not allowed" }, null);
-  if (!env.GEMINI_API_KEY) return json(503, { error: "AI reading isn't set up on the server", code: "not_configured" }, origin);
-  if (env.IMPORT_APP_KEY && req.headers.get("x-orbit-client") !== env.IMPORT_APP_KEY) return json(401, { error: "Unknown client" }, origin);
-  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "unknown";
-  if (rateLimited(ip)) return json(429, { error: "Too many imports — try again in a few minutes", code: "rate_limited" }, origin);
-  if (Number(req.headers.get("content-length") ?? 0) > 4_200_000) return json(413, { error: "That file is too big to send" }, origin);
-
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return json(400, { error: "Send JSON" }, origin);
-  }
+export async function runImport(body: unknown, env: ImportEnv, fetchImpl: typeof fetch = fetch): Promise<ImportResult> {
+  if (!env.GEMINI_API_KEY) return fail("not_configured", "AI reading isn't set up on the server");
   const input = validateInput(body);
-  if (typeof input === "string") return json(400, { error: input }, origin);
+  if (typeof input === "string") return fail("bad_input", input);
 
   const model = env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
   let res: Response;
@@ -114,19 +86,26 @@ export async function handleImport(req: Request, env: ImportEnv, fetchImpl: type
     res = await callGemini(input, env.GEMINI_API_KEY, model, fetchImpl);
   } catch (e) {
     const timeout = (e as Error).name === "TimeoutError" || (e as Error).name === "AbortError";
-    return json(504, { error: timeout ? "The AI took too long — try a shorter file" : "Couldn't reach the AI" }, origin);
+    return timeout ? fail("timeout", "The AI took too long — try a shorter file") : fail("failed", "Couldn't reach the AI");
   }
-  if (res.status === 429) return json(429, { error: "The AI is busy — try again in a minute", code: "rate_limited" }, origin);
+  if (res.status === 429) return fail("busy", "The AI is busy — try again in a minute");
+  if (res.status === 402) {
+    console.error("[import] Gemini 402: prepay balance is empty");
+    return fail("paused", "AI reading is paused for now");
+  }
+  if (res.status === 401 || res.status === 403) {
+    console.error(`[import] Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    return fail("not_configured", "AI reading isn't set up on the server");
+  }
   if (!res.ok) {
-    const detail = (await res.text()).slice(0, 300);
-    console.error(`[import] Gemini ${res.status}: ${detail}`);
-    return json(502, { error: "The AI couldn't read this file" }, origin);
+    console.error(`[import] Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    return fail("failed", "The AI couldn't read this file");
   }
   try {
     const draft = normalizeDraft(parseModelJson(responseText(await res.json())));
-    return json(200, { draft, model }, origin);
+    return { ok: true, draft, model };
   } catch (e) {
     console.error(`[import] bad model reply: ${(e as Error).message}`);
-    return json(502, { error: "The AI reply couldn't be read — try again" }, origin);
+    return fail("failed", "The AI reply couldn't be read — try again");
   }
 }

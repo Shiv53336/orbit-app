@@ -5,7 +5,8 @@ import type { ImportDraft } from "./draft";
 import { buildGeminiRequest, buildPrompt, parseModelJson, responseText, validateInput } from "./gemini";
 import { itemsToLines } from "./pdf";
 import { fallbackQuery } from "./pins";
-import { handleImport, handleOptions, resetRateLimit } from "./server";
+import { AiError, aiErrorFrom } from "./aiErrors";
+import { istDay, rateLimited, resetRateLimit, runImport, takeSlot } from "./server";
 
 const emptyDays = (n: number): Day[] => Array.from({ length: n }, () => ({ title: "", stops: [] }));
 
@@ -111,28 +112,23 @@ describe("Gemini request", () => {
   });
 });
 
-describe("server route", () => {
+describe("import function", () => {
   afterEach(() => resetRateLimit());
-  const req = (body: unknown, headers: Record<string, string> = {}) =>
-    new Request("https://orbit.example.com/api/import", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "1.2.3.4", ...headers }, body: JSON.stringify(body) });
   const gemini = (reply: unknown, status = 200) => vi.fn(async () => new Response(JSON.stringify(reply), { status }));
   const ok = { candidates: [{ content: { parts: [{ text: JSON.stringify({ title: "T", days: [{ day: 1, date: null, title: "", stay: "", stops: [{ time: "7:15 AM", estimated: false, place: "Flight", note: "", mode: "flight", mapQuery: "" }] }] }) }] } }] };
 
-  it("is off without a key, and checks origin and client key", async () => {
-    expect((await handleImport(req({ text: "x" }), {})).status).toBe(503);
-    expect((await handleImport(req({ text: "x" }, { origin: "https://evil.example" }), { GEMINI_API_KEY: "k" })).status).toBe(403);
-    expect((await handleImport(req({ text: "x" }), { GEMINI_API_KEY: "k", IMPORT_APP_KEY: "s" })).status).toBe(401);
-    expect(handleOptions(new Request("https://orbit.example.com/api/import", { method: "OPTIONS", headers: { origin: "https://localhost" } }), {}).headers.get("access-control-allow-origin")).toBe("https://localhost");
+  it("is off without a key and rejects bad input", async () => {
+    expect(await runImport({ text: "x" }, {})).toMatchObject({ ok: false, code: "not_configured" });
+    expect(await runImport({}, { GEMINI_API_KEY: "k" }, gemini(ok))).toMatchObject({ ok: false, code: "bad_input", error: "Nothing to read" });
   });
 
   it("calls Gemini with the key in a header and returns a cleaned draft", async () => {
     const f = gemini(ok);
-    const res = await handleImport(req({ text: "Day 1" }, { origin: "https://localhost", "x-orbit-client": "s" }), { GEMINI_API_KEY: "secret", IMPORT_APP_KEY: "s", GEMINI_MODEL: "gemini-test" }, f);
-    expect(res.status).toBe(200);
-    expect(res.headers.get("access-control-allow-origin")).toBe("https://localhost");
-    const body = (await res.json()) as { draft: ImportDraft; model: string };
-    expect(body.model).toBe("gemini-test");
-    expect(body.draft.days[0].stops[0]).toMatchObject({ time: "07:15", mode: "flight", mapQuery: "Flight" });
+    const res = await runImport({ text: "Day 1" }, { GEMINI_API_KEY: "secret", GEMINI_MODEL: "gemini-test" }, f);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.model).toBe("gemini-test");
+    expect(res.draft.days[0].stops[0]).toMatchObject({ time: "07:15", mode: "flight", mapQuery: "Flight" });
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toContain("/models/gemini-test:generateContent");
     expect(url).not.toContain("secret");
@@ -141,25 +137,54 @@ describe("server route", () => {
 
   it("retries with the older schema fields when the API rejects responseFormat", async () => {
     const f = vi.fn().mockResolvedValueOnce(new Response('{"error":{"message":"Invalid JSON payload received. Unknown name \\"responseFormat\\""}}', { status: 400 })).mockResolvedValueOnce(new Response(JSON.stringify(ok)));
-    const res = await handleImport(req({ text: "Day 1" }), { GEMINI_API_KEY: "k" }, f);
-    expect(res.status).toBe(200);
+    const res = await runImport({ text: "Day 1" }, { GEMINI_API_KEY: "k" }, f);
+    expect(res.ok).toBe(true);
     const second = JSON.parse((f.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
     expect(second.generationConfig.responseMimeType).toBe("application/json");
     expect(second.generationConfig.responseJsonSchema.required).toEqual(["title", "days"]);
     expect(second.generationConfig.responseFormat).toBeUndefined();
   });
 
-  it("maps Gemini errors and rate-limits a busy caller", async () => {
-    expect((await handleImport(req({ text: "x" }), { GEMINI_API_KEY: "k" }, gemini({}, 429))).status).toBe(429);
-    expect((await handleImport(req({ text: "x" }), { GEMINI_API_KEY: "k" }, gemini({}, 500))).status).toBe(502);
-    expect((await handleImport(req({ text: "x" }), { GEMINI_API_KEY: "k" }, gemini({ candidates: [{ content: { parts: [{ text: "not json" }] } }] }))).status).toBe(502);
-    expect((await handleImport(req({}), { GEMINI_API_KEY: "k" }, gemini(ok))).status).toBe(400);
-    resetRateLimit();
-    const f = gemini(ok);
-    const codes: number[] = [];
-    for (let i = 0; i < 13; i++) codes.push((await handleImport(req({ text: "x" }), { GEMINI_API_KEY: "k" }, f)).status);
-    expect(codes.filter((c) => c === 200)).toHaveLength(12);
-    expect(codes[12]).toBe(429);
+  it("maps Gemini errors", async () => {
+    const run = async (reply: unknown, status: number) => ((await runImport({ text: "x" }, { GEMINI_API_KEY: "k" }, gemini(reply, status))) as { code?: string }).code;
+    expect(await run({}, 429)).toBe("busy");
+    expect(await run({}, 402)).toBe("paused");
+    expect(await run({}, 403)).toBe("not_configured");
+    expect(await run({}, 500)).toBe("failed");
+    expect(await run({ candidates: [{ content: { parts: [{ text: "not json" }] } }] }, 200)).toBe("failed");
+    const timeout = vi.fn(async () => {
+      throw Object.assign(new Error("t"), { name: "TimeoutError" });
+    });
+    expect(await runImport({ text: "x" }, { GEMINI_API_KEY: "k" }, timeout)).toMatchObject({ code: "timeout" });
+  });
+
+  it("limits each user, and counts the daily cap in India time", () => {
+    const codes = Array.from({ length: 13 }, () => rateLimited("u1", 1_000));
+    expect(codes.filter((c) => !c)).toHaveLength(12);
+    expect(codes[12]).toBe(true);
+    expect(rateLimited("u2", 1_000)).toBe(false);
+    expect(rateLimited("u1", 1_000 + 11 * 60_000)).toBe(false);
+
+    expect(istDay(new Date("2026-12-05T18:29:00Z"))).toBe("2026-12-05");
+    expect(istDay(new Date("2026-12-05T18:31:00Z"))).toBe("2026-12-06");
+    expect(takeSlot(undefined, "2026-12-06", 25)).toEqual({ allowed: true, next: { day: "2026-12-06", count: 1 } });
+    expect(takeSlot({ day: "2026-12-05", count: 25 }, "2026-12-06", 25).next.count).toBe(1);
+    expect(takeSlot({ day: "2026-12-06", count: 24 }, "2026-12-06", 25)).toEqual({ allowed: true, next: { day: "2026-12-06", count: 25 } });
+    expect(takeSlot({ day: "2026-12-06", count: 25 }, "2026-12-06", 25).allowed).toBe(false);
+  });
+
+  it("turns callable errors into what the import screen shows", () => {
+    const fe = (code: string, message = "", details?: unknown) => Object.assign(new Error(message), { code: `functions/${code}`, details });
+    expect(aiErrorFrom(fe("failed-precondition", "x", { code: "not_configured" }))).toMatchObject({ code: "off", sticky: true });
+    expect(aiErrorFrom(fe("not-found", "NOT FOUND"))).toMatchObject({ code: "off", sticky: true });
+    expect(aiErrorFrom(fe("unavailable", "AI reading is paused for now", { code: "paused" }))).toMatchObject({ code: "off", sticky: true });
+    expect(aiErrorFrom(fe("unauthenticated", "Sign in"))).toMatchObject({ code: "off", sticky: false });
+    expect(aiErrorFrom(fe("resource-exhausted", "You've used today's 25 AI imports"))).toMatchObject({ code: "busy", message: "You've used today's 25 AI imports" });
+    expect(aiErrorFrom(fe("internal", "internal"), false)).toMatchObject({ code: "network" });
+    const failed = aiErrorFrom(fe("invalid-argument", "Text is too long"));
+    expect(failed).toBeInstanceOf(AiError);
+    expect(failed).toMatchObject({ code: "failed", message: "Text is too long" });
+    expect(aiErrorFrom(fe("internal", "internal")).message).toBe("The AI couldn't read this file");
   });
 });
 

@@ -25,8 +25,6 @@ const js = await build({
     "process.env.NEXT_PUBLIC_DISABLE_SW": '"1"',
     "process.env.NEXT_PUBLIC_DEMO_TOOLS": '"1"',
     "process.env.NEXT_PUBLIC_STATIC_EXPORT": '"1"',
-    "process.env.NEXT_PUBLIC_IMPORT_API": '""',
-    "process.env.NEXT_PUBLIC_IMPORT_KEY": '""',
     "process.env.NEXT_PUBLIC_ROUTER_URL": '""',
   },
 });

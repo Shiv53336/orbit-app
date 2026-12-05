@@ -1,0 +1,43 @@
+# Orbit Cloud Functions
+
+Server code for Orbit, on Cloud Functions for Firebase (project `orbit-7ae96`, region `asia-south1`).
+The source is `src/index.ts`. It reuses the app's own code from `lib/` (for example `lib/import/server.ts`),
+and `npm run build:functions` at the repo root bundles everything into `lib/index.js`, which is what gets deployed.
+
+| Function | What it does |
+|---|---|
+| `importItinerary` | Callable. Reads an itinerary (text or JPEG pages) with Gemini and returns a draft plan. Needs a signed-in user; 12 calls per 10 minutes and 25 per day per user. |
+
+## One-time setup
+
+1. The Firebase project is on the **Blaze** plan.
+2. A Gemini API key from [AI Studio](https://aistudio.google.com/apikey), created in the Orbit project.
+3. That key saved in **Secret Manager** as `GEMINI_API_KEY`
+   ([console](https://console.cloud.google.com/security/secret-manager?project=orbit-7ae96)).
+4. On the computer you deploy from: Node.js 22 or newer.
+
+## Deploy
+
+From the repo root:
+
+```bash
+npm ci                     # once, or after package.json changes
+npm run deploy:functions   # installs functions deps, bundles, deploys
+```
+
+The first run opens a browser to sign in to Firebase (use the account that owns the project).
+If it asks how long to keep container images, answer `1` (day).
+It may also ask to enable a few Google Cloud APIs: say yes.
+
+## Optional settings
+
+Create `functions/.env` (not secret, can be committed) to change defaults:
+
+```
+GEMINI_MODEL=gemini-3.5-flash-lite
+IMPORT_DAILY_LIMIT=25
+```
+
+## Logs
+
+Firebase console → Functions → `importItinerary` → Logs, or `npx firebase-tools@15 functions:log`.
