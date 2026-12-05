@@ -69,7 +69,7 @@ export class VideoRenderer {
   private tripBox: [number, number, number, number] | null;
   private ends: Cam[] = [];
 
-  constructor(story: Story, images: Map<string, Img>, font = '"Inter Variable", Inter, system-ui, sans-serif') {
+  constructor(story: Story, images: Map<string, Img>, font = '"Plus Jakarta Sans Variable", system-ui, sans-serif') {
     this.story = story;
     this.images = images;
     this.font = font;

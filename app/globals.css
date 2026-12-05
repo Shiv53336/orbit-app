@@ -7,16 +7,16 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --color-orbit-50: #f0fdfa;
-  --color-orbit-100: #ccfbf1;
+  --color-orbit-50: #e3f1ef;
+  --color-orbit-100: #cfe6e2;
   --color-orbit-200: #99f6e4;
   --color-orbit-300: #5eead4;
   --color-orbit-400: #2dd4bf;
   --color-orbit-500: #14b8a6;
-  --color-orbit-600: #0f766e;
-  --color-orbit-700: #115e59;
+  --color-orbit-600: #0e6b67;
+  --color-orbit-700: #0b5753;
   --color-orbit-800: #134e4a;
   --color-orbit-900: #042f2e;
 
@@ -30,13 +30,16 @@
   --color-terracotta-600: #c2410c;
   --color-terracotta-700: #9a3412;
 
-  /* Sage & Terracotta surfaces + Starlight dark surfaces */
-  --color-warmbg: #f7f4ee;
+  /* Surfaces and text (see the design rules board: one job per colour) */
+  --color-warmbg: #f5f6f4;
   --color-card: #ffffff;
-  --color-well: #efece4;
-  --color-line: #e5dfd3;
-  --color-ink: #1c1917;
-  --color-muted: #57534e;
+  --color-well: #eef0ef;
+  --color-line: #e4e7e5;
+  --color-ink: #13201f;
+  --color-muted: #5b6766;
+  /* Live and summary cards: dark on every trip theme so white text always reads */
+  --color-hero: #10302d;
+  --color-hero-muted: #b7c9c6;
   --color-obsidian: #0d1321;
   --color-surface: #151e32;
 
@@ -94,12 +97,13 @@
 
 .dark {
   color-scheme: dark;
-  --color-warmbg: #0d1321;
-  --color-card: #151e32;
-  --color-well: #1e2942;
-  --color-line: rgba(148, 163, 184, 0.16);
-  --color-ink: #f8fafc;
-  --color-muted: #94a3b8;
+  --color-warmbg: #0e1716;
+  --color-card: #16211f;
+  --color-well: #1e2b29;
+  --color-line: #2a3836;
+  --color-ink: #eef3f2;
+  --color-muted: #9db0ad;
+  --color-hero: #17423e;
   --color-orbit-50: rgba(45, 212, 191, 0.14);
   --color-orbit-100: rgba(45, 212, 191, 0.22);
   --color-orbit-200: rgba(45, 212, 191, 0.34);
@@ -127,41 +131,49 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Unified 5-step type scale (weights 500, 600, 700) */
+/* Unified type scale. Nothing smaller than 11px (t-eyebrow) and no hand-set sizes. */
 @utility t-display {
-  font-size: 1.25rem;
-  line-height: 1.2;
+  font-size: 1.5rem;
+  line-height: 1.25;
   font-weight: 700;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
 @utility t-title {
-  font-size: 0.9375rem;
-  line-height: 1.3;
+  font-size: 1rem;
+  line-height: 1.375;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 @utility t-body {
-  font-size: 0.84375rem;
-  line-height: 1.45;
+  font-size: 0.875rem;
+  line-height: 1.43;
   font-weight: 500;
 }
 
 @utility t-label {
-  font-size: 0.75rem;
-  line-height: 1.3;
+  font-size: 0.8125rem;
+  line-height: 1.38;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 @utility t-caption {
-  font-size: 0.6875rem;
-  line-height: 1.25;
+  font-size: 0.75rem;
+  line-height: 1.33;
   font-weight: 600;
-  letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
+}
+
+/* Section labels: the one uppercase style */
+@utility t-eyebrow {
+  font-size: 0.6875rem;
+  line-height: 1.27;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -184,11 +196,11 @@
   cursor: pointer;
 }
 .orbit-pin-dot {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 9999px;
   color: #fff;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -202,16 +214,24 @@
 }
 .orbit-pin-label {
   margin-top: 2px;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 6px;
-  background: rgba(15, 23, 42, 0.88);
+  background: rgba(19, 32, 31, 0.88);
   color: #fff;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 }
+/* Small stop markers between the overnight pins */
+.orbit-stop-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 2.5px solid currentColor;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+}
 .maplibregl-ctrl-attrib {
-  font-size: 8px !important;
-  opacity: 0.7;
+  font-size: 11px !important;
 }

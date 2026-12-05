@@ -1,5 +1,5 @@
 // Builds .preview/index.html: the whole app (same components as the Next.js build) as ONE
-// self-contained page — inline JS, compiled Tailwind and the Inter font as a data URI.
+// self-contained page — inline JS, compiled Tailwind and the Plus Jakarta Sans font as a data URI.
 // Used to try v0 on a phone without deploying. Run: npm run preview:bundle
 import { build } from "esbuild";
 import postcss from "postcss";
@@ -34,8 +34,8 @@ const js = await build({
 const cssIn = await readFile(`${root}app/globals.css`, "utf8");
 const css = (await postcss([tailwind({ base: root })]).process(cssIn, { from: `${root}app/globals.css` })).css;
 
-const font = await readFile(`${root}node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2`);
-const fontFace = `@font-face{font-family:"Inter Variable";font-style:normal;font-display:swap;font-weight:100 900;src:url(data:font/woff2;base64,${font.toString("base64")}) format("woff2")}`;
+const font = await readFile(`${root}node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2`);
+const fontFace = `@font-face{font-family:"Plus Jakarta Sans Variable";font-style:normal;font-display:swap;font-weight:100 900;src:url(data:font/woff2;base64,${font.toString("base64")}) format("woff2")}`;
 
 const script = js.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
 const html = `<!DOCTYPE html>

@@ -80,7 +80,7 @@ async function demoImage(from: string, to: string, emoji: string, label: string)
   ctx.font = `${Math.round(h * 0.26)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
   ctx.fillText(emoji, w / 2, h * 0.44);
   ctx.fillStyle = "rgba(255,255,255,0.92)";
-  ctx.font = `800 ${Math.round(h * 0.055)}px Inter, system-ui, sans-serif`;
+  ctx.font = `800 ${Math.round(h * 0.055)}px "Plus Jakarta Sans Variable", system-ui, sans-serif`;
   ctx.fillText(label.toUpperCase(), w / 2, h * 0.7);
   const blob = await new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error("encode"))), "image/jpeg", 0.95));
   c.width = 0;
@@ -423,12 +423,12 @@ export async function loadDemoTrips(user: AppUser, onProgress?: (msg: string) =>
 
   const sd = { tirumala: newId(), mahanandi: newId(), srisailam: newId(), srirangam: newId(), car: newId(), dl: newId() };
   for (const d of [
-    doc(south, user, si.refs, { key: sd.tirumala, title: "Tirumala ₹300 Special Entry Darshan", category: "Tickets & Darshan", code: "TTD-2501-8842", stop: "tirumala", details: "9:00 AM slot • 4 devotees • carry original photo ID" }),
-    doc(south, user, si.refs, { key: sd.mahanandi, title: "Mahanandi AP Haritha Hotel", category: "Hotels & Stays", code: "APTDC-77319", stop: "mahanandi", details: "2 AC rooms • check-in 5:30 PM" }),
+    doc(south, user, si.refs, { key: sd.tirumala, title: "Tirumala ₹300 Special Entry Darshan", category: "Tickets & Darshan", code: "TTD-2501-8842", stop: "tirumala", details: "9:00 AM slot · 4 devotees · carry original photo ID" }),
+    doc(south, user, si.refs, { key: sd.mahanandi, title: "Mahanandi AP Haritha Hotel", category: "Hotels & Stays", code: "APTDC-77319", stop: "mahanandi", details: "2 AC rooms · check-in 5:30 PM" }),
     doc(south, user, si.refs, { key: sd.srisailam, title: "Srisailam Sheeghra Darshan", category: "Tickets & Darshan", code: "SRLM-44102", stop: "srisailam", details: "9:30 AM morning session" }),
-    doc(south, user, si.refs, { key: sd.srirangam, title: "Srirangam Grand Residency", category: "Hotels & Stays", code: "SRG-90211", stop: "srirangam", details: "2 deluxe rooms • parking included • late check-in informed" }),
-    doc(south, user, si.refs, { key: sd.car, title: "Car RC, Insurance & PUC Bundle", category: "Car & Road", code: "MH12-AB-4821", details: "Valid thru Dec 2027 • comprehensive policy" }),
-    doc(south, user, si.refs, { key: sd.dl, title: `${me} — Driver's License (DL)`, category: "Personal IDs", code: "DL-DEMO-00049482", details: "LMV / MCWG • demo document", private: true }),
+    doc(south, user, si.refs, { key: sd.srirangam, title: "Srirangam Grand Residency", category: "Hotels & Stays", code: "SRG-90211", stop: "srirangam", details: "2 deluxe rooms · parking included · late check-in informed" }),
+    doc(south, user, si.refs, { key: sd.car, title: "Car RC, Insurance & PUC Bundle", category: "Car & Road", code: "MH12-AB-4821", details: "Valid thru Dec 2027 · comprehensive policy" }),
+    doc(south, user, si.refs, { key: sd.dl, title: `${me} — Driver's License (DL)`, category: "Personal IDs", code: "DL-DEMO-00049482", details: "LMV / MCWG · demo document", private: true }),
   ]) {
     await repo().add(south.id, "docs", d);
   }
@@ -495,9 +495,9 @@ export async function loadDemoTrips(user: AppUser, onProgress?: (msg: string) =>
       stop: "rameswaram",
       closesIn: 120,
       options: [
-        ["Daiwik Hotel Rameshwaram", "₹4,400/room • Breakfast & parking"],
-        ["Hotel Brindavan Residency", "₹3,200/room • Near the temple gate"],
-        ["Sea-View Beach Cottages", "₹3,800/room • 15 mins from the temple"],
+        ["Daiwik Hotel Rameshwaram", "₹4,400/room · Breakfast & parking"],
+        ["Hotel Brindavan Residency", "₹3,200/room · Near the temple gate"],
+        ["Sea-View Beach Cottages", "₹3,800/room · 15 mins from the temple"],
       ],
       votes: { Rohan: [0], Aarav: [0], Priya: [1] },
       notes: [
@@ -513,7 +513,7 @@ export async function loadDemoTrips(user: AppUser, onProgress?: (msg: string) =>
       multi: true,
       closesIn: 240,
       options: [
-        ["Vellore Saravana Bhavan", "Veg meals • 2h after Tirumala"],
+        ["Vellore Saravana Bhavan", "Veg meals · 2h after Tirumala"],
         ["Pack laddu & fruit from Tirupati", "Saves 45 min on the highway"],
         ["Krishnagiri highway dhaba", "Hot dosa & filter coffee"],
       ],
@@ -629,9 +629,9 @@ export async function loadDemoTrips(user: AppUser, onProgress?: (msg: string) =>
 
   const vd = { kashi: newId(), hotel: newId(), flight: newId() };
   for (const d of [
-    doc(varanasi, user, vn.refs, { key: vd.kashi, title: "Kashi Vishwanath Sugam Darshan", category: "Tickets & Darshan", code: "KV-0412-5519", stop: "kashi", details: "8:30 AM slot • 3 devotees" }),
-    doc(varanasi, user, vn.refs, { key: vd.hotel, title: "BrijRama Palace Ghat Stay", category: "Hotels & Stays", code: "BRP-11820", stop: "hotel", details: "3 nights • 2 heritage rooms" }),
-    doc(varanasi, user, vn.refs, { key: vd.flight, title: "IndiGo Flight PNQ → VNS", category: "Tickets & Darshan", code: "6E-K9M4P2", stop: "arrival", details: "Flight 6E-412 • seats 14A–C" }),
+    doc(varanasi, user, vn.refs, { key: vd.kashi, title: "Kashi Vishwanath Sugam Darshan", category: "Tickets & Darshan", code: "KV-0412-5519", stop: "kashi", details: "8:30 AM slot · 3 devotees" }),
+    doc(varanasi, user, vn.refs, { key: vd.hotel, title: "BrijRama Palace Ghat Stay", category: "Hotels & Stays", code: "BRP-11820", stop: "hotel", details: "3 nights · 2 heritage rooms" }),
+    doc(varanasi, user, vn.refs, { key: vd.flight, title: "IndiGo Flight PNQ → VNS", category: "Tickets & Darshan", code: "6E-K9M4P2", stop: "arrival", details: "Flight 6E-412 · seats 14A–C" }),
   ]) {
     await repo().add(varanasi.id, "docs", d);
   }
@@ -663,8 +663,8 @@ export async function loadDemoTrips(user: AppUser, onProgress?: (msg: string) =>
     category: "Activity",
     stop: "boat",
     options: [
-      ["Private bajra boat", "₹2,400 split • Quiet upper deck"],
-      ["Shared motor boat", "₹300/person • Faster, more crowded"],
+      ["Private bajra boat", "₹2,400 split · Quiet upper deck"],
+      ["Shared motor boat", "₹300/person · Faster, more crowded"],
     ],
     votes: { [me]: [0], Kabir: [0], Meera: [1] },
     createdHoursAgo: 20,

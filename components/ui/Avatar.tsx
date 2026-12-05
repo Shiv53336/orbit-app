@@ -6,7 +6,7 @@ export function initialOf(name: string): string {
   return (name.trim()[0] ?? "?").toUpperCase();
 }
 
-export function Avatar({ member, className = "w-7 h-7 text-[10px]", ring = false }: { member: Member; className?: string; ring?: boolean }) {
+export function Avatar({ member, className = "w-7 h-7 text-xs", ring = false }: { member: Member; className?: string; ring?: boolean }) {
   return (
     <span
       title={member.name}

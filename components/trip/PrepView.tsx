@@ -64,9 +64,9 @@ export function PrepView() {
       <div className="bg-card rounded-3xl p-4 border border-line shadow-sm space-y-2.5">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="t-title text-ink">Trip Readiness</h2>
+            <h2 className="t-title text-ink">Trip readiness</h2>
             <p className="t-label font-medium text-muted mt-0.5">
-              Bookings: {bDone}/{bookings.length} • Checklist: {cDone}/{checklist.length}
+              Bookings: {bDone}/{bookings.length} · Checklist: {cDone}/{checklist.length}
             </p>
           </div>
           <span className="t-label px-2.5 py-1 rounded-xl bg-orbit-50 text-orbit-700">{pct}%</span>
@@ -95,18 +95,19 @@ export function PrepView() {
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className={cn("t-caption uppercase px-2 py-0.5 rounded whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
-                  {at && <span className="t-caption font-medium text-muted truncate">Day {at.day} • {at.stop.place}</span>}
+                  {at && <span className="t-caption font-medium text-muted truncate">Day {at.day} · {at.stop.place}</span>}
                 </div>
                 <button type="button" onClick={() => setBookingEdit(b)} className="block text-left t-body font-semibold text-ink mt-1 truncate max-w-full hover:text-orbit-700">
                   {b.title}
                 </button>
                 {doc ? (
-                  <button type="button" onClick={() => setViewDoc(doc)} className="t-caption text-orbit-700 hover:underline mt-0.5">
-                    🎫 Attached in Vault ✓
+                  <button type="button" onClick={() => setViewDoc(doc)} className="min-h-9 t-caption text-orbit-700 hover:underline inline-flex items-center gap-1">
+                    <Icon name="ticket" className="w-3.5 h-3.5" />
+                    Ticket in the Vault
                   </button>
                 ) : (
-                  <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="t-caption text-orbit-700 hover:underline mt-0.5">
-                    + Attach to Vault
+                  <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="min-h-9 t-caption text-orbit-700 hover:underline">
+                    + Attach a ticket
                   </button>
                 )}
               </div>
@@ -115,11 +116,12 @@ export function PrepView() {
                 onClick={() => repo().update(trip.id, "bookings", b.id, { booked: !b.booked })}
                 aria-pressed={b.booked}
                 className={cn(
-                  "shrink-0 px-2.5 py-1.5 rounded-xl t-caption transition border",
+                  "shrink-0 min-h-10 px-3 rounded-xl t-caption transition border inline-flex items-center gap-1",
                   b.booked ? "bg-orbit-50 text-orbit-700 border-orbit-200" : "bg-well text-muted border-line",
                 )}
               >
-                {b.booked ? "Booked ✓" : "To Book"}
+                {b.booked && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.6} />}
+                {b.booked ? "Booked" : "To book"}
               </button>
             </div>
           );
@@ -127,7 +129,7 @@ export function PrepView() {
       </div>
 
       <div className="space-y-3">
-        <SectionLabel>Prep Checklists</SectionLabel>
+        <SectionLabel>Checklists</SectionLabel>
         {groups.map(([group, items]) => (
           <ChecklistCard key={group} group={group} items={items} onAdd={(t) => addItem(group, t)} />
         ))}
@@ -265,7 +267,7 @@ function BookingSheet({ booking, onClose }: { booking: Booking | null; onClose: 
     <Sheet
       open
       onClose={onClose}
-      title={booking ? "Edit Booking" : "Add Advance Booking"}
+      title={booking ? "Edit booking" : "Add a booking"}
       footer={
         <button type="submit" form="booking-form" disabled={!title.trim()} className={primaryBtn}>
           {booking ? "Save Booking" : "Add Booking"}

@@ -44,24 +44,53 @@ interface Pin {
   color: string;
 }
 
-/** Number places across the trip; a place you come back to (night stay → next morning, home) keeps its number. */
-function buildPins(days: MapDay[]): Pin[] {
+interface StopDot {
+  name: string;
+  coords: LatLng;
+  day: number;
+  color: string;
+}
+
+/**
+ * One numbered pin per day, at that night's stay (the day's last stop), so pin 7 is Day 7 and matches the
+ * day chips. The stops in between are small dots in the day's colour. Two nights in one place share a pin.
+ */
+function buildMarkers(days: MapDay[]): { pins: Pin[]; dots: StopDot[] } {
   const pins: Pin[] = [];
+  const dots: StopDot[] = [];
   for (const d of days) {
-    for (const p of d.points) {
-      const same = pins.find((x) => haversineKm(x.coords, p.coords) < 3);
-      if (same) {
-        if (!same.days.includes(d.day)) same.days.push(d.day);
-      } else pins.push({ num: pins.length + 1, name: p.name, coords: p.coords, days: [d.day], color: d.color });
-    }
+    if (!d.points.length) continue;
+    const last = d.points[d.points.length - 1];
+    const same = pins.find((x) => haversineKm(x.coords, last.coords) < 1);
+    if (same) same.days.push(d.day);
+    else pins.push({ num: d.day, name: last.name, coords: last.coords, days: [d.day], color: d.color });
   }
-  return pins;
+  for (const d of days) {
+    d.points.slice(0, -1).forEach((p) => {
+      if (pins.some((x) => haversineKm(x.coords, p.coords) < 1)) return; // the morning after a night stay
+      if (dots.some((x) => haversineKm(x.coords, p.coords) < 1)) return;
+      dots.push({ name: p.name, coords: p.coords, day: d.day, color: d.color });
+    });
+  }
+  return { pins, dots };
+}
+
+/** Show place names in English (the free tiles default to each country's own script). */
+function applyEnglishLabels(map: MLMap) {
+  try {
+    for (const layer of map.getStyle().layers) {
+      if (layer.type !== "symbol" || !map.getLayoutProperty(layer.id, "text-field")) continue;
+      map.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name:latin"], ["get", "name"]]);
+    }
+  } catch {
+    // A style without these fields keeps its own labels.
+  }
 }
 
 export function RouteMap({ days, focus, onFocus, expanded }: { days: MapDay[]; focus: number | null; onFocus: (day: number | null) => void; expanded: boolean }) {
   const online = useOnline();
   const [mode, setMode] = useState<"loading" | "live" | "sketch">(online ? "loading" : "sketch");
-  const pins = useMemo(() => buildPins(days), [days]);
+  const { pins, dots } = useMemo(() => buildMarkers(days), [days]);
   const hasPoints = pins.length > 0;
 
   useEffect(() => {
@@ -71,7 +100,7 @@ export function RouteMap({ days, focus, onFocus, expanded }: { days: MapDay[]; f
 
   if (!hasPoints) {
     return (
-      <div className={cn("w-full flex flex-col items-center justify-center text-center p-5 bg-well transition-all duration-300", expanded ? "h-[470px]" : "h-[240px]")}>
+      <div className={cn("w-full flex flex-col items-center justify-center text-center p-5 bg-well transition-all duration-300", expanded ? "h-[520px]" : "h-[300px]")}>
         <p className="t-label text-ink">No stops on the map yet</p>
         <p className="t-caption font-medium text-muted mt-1 max-w-[240px]">Add a location to a stop (Schedule → edit stop → Find on map) and the route draws itself.</p>
       </div>
@@ -79,12 +108,12 @@ export function RouteMap({ days, focus, onFocus, expanded }: { days: MapDay[]; f
   }
 
   return (
-    <div className={cn("relative w-full bg-well transition-all duration-300", expanded ? "h-[470px]" : "h-[240px]")}>
-      {mode !== "sketch" && <LiveMap days={days} pins={pins} focus={focus} onFocus={onFocus} expanded={expanded} onFail={() => setMode("sketch")} onReady={() => setMode("live")} />}
-      {mode === "sketch" && <SketchMap days={days} pins={pins} focus={focus} onFocus={onFocus} />}
+    <div className={cn("relative w-full bg-well transition-all duration-300", expanded ? "h-[520px]" : "h-[300px]")}>
+      {mode !== "sketch" && <LiveMap days={days} pins={pins} dots={dots} focus={focus} onFocus={onFocus} expanded={expanded} onFail={() => setMode("sketch")} onReady={() => setMode("live")} />}
+      {mode === "sketch" && <SketchMap days={days} pins={pins} dots={dots} focus={focus} onFocus={onFocus} />}
       {mode === "sketch" && (
-        <span className="absolute top-2.5 left-2.5 z-10 px-2 py-1 rounded-lg bg-card/90 border border-line t-caption font-medium text-muted">
-          {online ? "Route sketch • map tiles unavailable" : "Offline route • from saved stops"}
+        <span className="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-lg bg-card/90 border border-line t-caption font-medium text-muted">
+          {online ? "Route sketch · map tiles unavailable" : "Offline route · from saved stops"}
         </span>
       )}
       {mode === "loading" && <div className="absolute inset-0 flex items-center justify-center t-caption font-medium text-muted pointer-events-none">Loading map…</div>}
@@ -95,6 +124,7 @@ export function RouteMap({ days, focus, onFocus, expanded }: { days: MapDay[]; f
 function LiveMap({
   days,
   pins,
+  dots,
   focus,
   onFocus,
   expanded,
@@ -103,6 +133,7 @@ function LiveMap({
 }: {
   days: MapDay[];
   pins: Pin[];
+  dots: StopDot[];
   focus: number | null;
   onFocus: (d: number | null) => void;
   expanded: boolean;
@@ -133,6 +164,9 @@ function LiveMap({
           loaded = true;
           clearTimeout(timer);
           if (cancelled) return;
+          applyEnglishLabels(map);
+          // The compact credits start open and cover the map until it's moved: start them closed (the "i" opens them)
+          el.current?.querySelectorAll(".maplibregl-compact-show").forEach((n) => n.classList.remove("maplibregl-compact-show"));
           setReady(true);
           cb.current.onReady();
         });
@@ -183,13 +217,30 @@ function LiveMap({
         paint: { "line-color": d.color, "line-width": focus === d.day ? 4.5 : 3, "line-opacity": dim ? 0.2 : 0.9 },
       });
     }
+    for (const d of dots) {
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = "orbit-pin";
+      node.style.opacity = focus === null || focus === d.day ? "1" : "0.3";
+      node.setAttribute("aria-label", `Day ${d.day}: ${d.name}`);
+      const dot = document.createElement("span");
+      dot.className = "orbit-stop-dot";
+      dot.style.color = d.color;
+      node.appendChild(dot);
+      node.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        cb.current.onFocus(d.day);
+      });
+      markers.current.push(new ml.Marker({ element: node }).setLngLat([d.coords.lng, d.coords.lat]).addTo(map));
+      if (focus === null || focus === d.day) bounds.extend([d.coords.lng, d.coords.lat]);
+    }
     for (const p of pins) {
       const inFocus = focus === null || p.days.includes(focus);
       const node = document.createElement("button");
       node.type = "button";
       node.className = "orbit-pin";
       node.style.opacity = inFocus ? "1" : "0.3";
-      node.setAttribute("aria-label", `${p.num}. ${p.name}`);
+      node.setAttribute("aria-label", `Day ${p.days.join(" and ")} night stay: ${p.name}`);
       const dot = document.createElement("span");
       dot.className = "orbit-pin-dot";
       dot.style.background = focus !== null && p.days.includes(focus) ? days.find((d) => d.day === focus)?.color ?? p.color : p.color;
@@ -205,11 +256,11 @@ function LiveMap({
         ev.stopPropagation();
         cb.current.onFocus(p.days[0]);
       });
-      markers.current.push(new ml.Marker({ element: node, anchor: "top", offset: [0, -11] }).setLngLat([p.coords.lng, p.coords.lat]).addTo(map));
+      markers.current.push(new ml.Marker({ element: node, anchor: "top", offset: [0, -12] }).setLngLat([p.coords.lng, p.coords.lat]).addTo(map));
     }
-    // Room for the buttons (top) and pin labels (below each dot)
-    if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: { top: 64, bottom: 44, left: 56, right: 56 }, maxZoom: 12, duration: 600 });
-  }, [ready, days, pins, focus]);
+    // Room for the buttons (top right) and pin labels (below each pin) — no more, so the route fills the box
+    if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: { top: 60, bottom: 36, left: 36, right: 36 }, maxZoom: 12, duration: 600 });
+  }, [ready, days, pins, dots, focus]);
 
   useEffect(() => {
     const t = setTimeout(() => mapRef.current?.resize(), 320);
@@ -225,14 +276,17 @@ function LiveMap({
 }
 
 /** Offline / no-WebGL fallback: the route drawn from the saved coordinates. */
-function SketchMap({ days, pins, focus, onFocus }: { days: MapDay[]; pins: Pin[]; focus: number | null; onFocus: (d: number | null) => void }) {
+function SketchMap({ days, pins, dots, focus, onFocus }: { days: MapDay[]; pins: Pin[]; dots: StopDot[]; focus: number | null; onFocus: (d: number | null) => void }) {
   const W = 360;
-  const H = 240;
+  const H = 300;
   const pad = 26;
-  const visible = focus === null ? pins : pins.filter((p) => p.days.includes(focus));
-  const pts = visible.length ? visible : pins;
-  const lats = pts.map((p) => p.coords.lat);
-  const lngs = pts.map((p) => p.coords.lng);
+  const visible =
+    focus === null
+      ? [...pins.map((p) => p.coords), ...dots.map((d) => d.coords)]
+      : [...pins.filter((p) => p.days.includes(focus)).map((p) => p.coords), ...dots.filter((d) => d.day === focus).map((d) => d.coords)];
+  const pts = visible.length ? visible : pins.map((p) => p.coords);
+  const lats = pts.map((c) => c.lat);
+  const lngs = pts.map((c) => c.lng);
   const midLat = (Math.min(...lats) + Math.max(...lats)) / 2;
   const kx = Math.cos((midLat * Math.PI) / 180);
   const minX = Math.min(...lngs) * kx;
@@ -250,7 +304,7 @@ function SketchMap({ days, pins, focus, onFocus }: { days: MapDay[]; pins: Pin[]
     <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 w-full h-full" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Route sketch">
       <defs>
         <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-          <path d="M24 0H0V24" fill="none" stroke="#bae6fd" strokeWidth="0.6" />
+          <path d="M24 0H0V24" fill="none" stroke="currentColor" strokeOpacity="0.12" strokeWidth="0.6" />
         </pattern>
       </defs>
       <rect width={W} height={H} fill="url(#grid)" />
@@ -270,19 +324,36 @@ function SketchMap({ days, pins, focus, onFocus }: { days: MapDay[]; pins: Pin[]
           />
         );
       })}
+      {dots.map((d, i) => {
+        const [x, y] = proj(d.coords);
+        return (
+          <circle
+            key={`dot-${i}`}
+            cx={x}
+            cy={y}
+            r="3.5"
+            fill="#fff"
+            stroke={d.color}
+            strokeWidth="2"
+            opacity={focus === null || focus === d.day ? 1 : 0.3}
+            className="cursor-pointer"
+            onClick={() => onFocus(d.day)}
+          />
+        );
+      })}
       {pins.map((p) => {
         const [x, y] = proj(p.coords);
         const inFocus = focus === null || p.days.includes(focus);
         return (
           <g key={p.num} transform={`translate(${x},${y})`} opacity={inFocus ? 1 : 0.3} className="cursor-pointer" onClick={() => onFocus(p.days[0])}>
-            <circle r="9" fill={p.color} stroke="#fff" strokeWidth="2" />
-            <text textAnchor="middle" dy="3.2" fontSize="8.5" fontWeight="800" fill="#fff">
+            <circle r="10" fill={p.color} stroke="#fff" strokeWidth="2" />
+            <text textAnchor="middle" dy="3.6" fontSize="10" fontWeight="800" fill="#fff">
               {p.num}
             </text>
             {showLabels && inFocus && (
               <g transform="translate(0,13)">
-                <rect x={-p.name.length * 2.3 - 4} y="0" width={p.name.length * 4.6 + 8} height="12" rx="4" fill="rgba(15,23,42,0.88)" />
-                <text textAnchor="middle" y="8.6" fontSize="7.5" fontWeight="700" fill="#fff">
+                <rect x={-p.name.length * 2.75 - 5} y="0" width={p.name.length * 5.5 + 10} height="14" rx="4" fill="rgba(19,32,31,0.88)" />
+                <text textAnchor="middle" y="10" fontSize="9" fontWeight="700" fill="#fff">
                   {p.name}
                 </text>
               </g>

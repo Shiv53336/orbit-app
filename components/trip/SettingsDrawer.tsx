@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { auth } from "@/lib/auth";
 import { fmtTripRange } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { repo } from "@/lib/repo";
@@ -20,7 +19,7 @@ import { copyInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
 
 const card = "bg-card rounded-2xl p-4 border border-line shadow-sm";
-const cardTitle = "t-caption uppercase tracking-wider text-muted";
+const cardTitle = "t-eyebrow text-muted";
 
 export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
@@ -97,20 +96,20 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     <div className="flex-1 flex flex-col justify-between gap-4">
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="t-title text-ink">Orbit Settings</h3>
+          <h3 className="t-display text-ink">Orbit settings</h3>
           <CloseButton onClick={onClose} />
         </div>
 
         <div className={cn(card, "space-y-2")}>
-          <p className={cardTitle}>Active Orbit Invite Code</p>
+          <p className={cardTitle}>Invite code</p>
           <div className="flex items-center justify-between bg-orbit-50 px-3 py-2.5 rounded-xl border border-orbit-200 gap-2">
             <span className="t-body font-bold tracking-widest text-orbit-700">{trip.code}</span>
             <div className="flex gap-1.5">
-              <button type="button" onClick={() => copyInvite(trip.code)} className="px-2.5 py-1 rounded-lg bg-orbit-600 text-white t-label">
+              <button type="button" onClick={() => copyInvite(trip.code)} className="min-h-10 px-3.5 rounded-xl bg-orbit-600 text-white t-label font-bold">
                 Copy
               </button>
-              <button type="button" onClick={share} aria-label="Share invite" className="px-2 py-1 rounded-lg bg-card border border-orbit-200 text-orbit-700">
-                <Icon name="share" className="w-3.5 h-3.5" />
+              <button type="button" onClick={share} aria-label="Share invite" className="w-10 h-10 rounded-xl bg-card border border-orbit-200 text-orbit-700 flex items-center justify-center">
+                <Icon name="share" className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -125,13 +124,18 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                 checked={approvalOnly}
                 onChange={async (e) => {
                   await repo().updateTrip(trip.id, { joinPolicy: e.target.checked ? "approval" : "open" });
-                  toast(e.target.checked ? "New travelers now need your approval" : "Invite code now joins directly");
+                  toast(e.target.checked ? "New members now need your approval" : "Invite code now joins directly");
                 }}
                 className="w-4 h-4 accent-orbit-600 shrink-0"
               />
             </label>
           ) : (
-            approvalOnly && <p className="t-caption text-terracotta-700">🔒 New travelers need {trip.members.find((m) => m.role === "owner")?.name ?? "the admin"}&apos;s approval.</p>
+            approvalOnly && (
+              <p className="t-caption text-terracotta-700 flex items-center gap-1.5">
+                <Icon name="lock" className="w-3.5 h-3.5 shrink-0" />
+                New members need {trip.members.find((m) => m.role === "owner")?.name ?? "the admin"}&apos;s approval.
+              </p>
+            )
           )}
           <p className="t-caption font-medium text-muted leading-relaxed">v0: other profiles on this device can join with it. Cross-phone invites switch on with Firebase sync.</p>
         </div>
@@ -180,7 +184,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             {trip.members.map((m) => (
               <div key={m.id} className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Avatar member={m} className="w-7 h-7 text-[11px]" />
+                  <Avatar member={m} className="w-7 h-7 text-xs" />
                   <span className="t-label text-ink truncate">{m.name}</span>
                   {m.upiId && <span className="t-caption px-1.5 py-0.5 rounded bg-orbit-50 text-orbit-700 shrink-0" title={m.upiId}>UPI</span>}
                 </div>
@@ -196,7 +200,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             ))}
           </div>
           <form onSubmit={addMember} className="flex gap-2 pt-1">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Add a traveler" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-600" />
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Add a member" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-600" />
             <button type="submit" disabled={!newName.trim()} className="px-3 py-2 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label">
               Add
             </button>
@@ -206,14 +210,14 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
         {isOwner && (
           <div className={cn(card, "space-y-3")}>
             <div className="flex items-center justify-between">
-              <p className={cardTitle}>Trip Details</p>
+              <p className={cardTitle}>Trip details</p>
               {!editing && (
                 <button type="button" onClick={() => setEditing(true)} className="t-caption text-orbit-700">
                   Edit
                 </button>
               )}
             </div>
-            {editing ? <DetailsForm onDone={() => setEditing(false)} /> : <p className="t-label font-medium text-muted">{trip.name} • {fmtTripRange(trip)}</p>}
+            {editing ? <DetailsForm onDone={() => setEditing(false)} /> : <p className="t-label font-medium text-muted">{trip.name} · {fmtTripRange(trip)}</p>}
           </div>
         )}
 
@@ -247,9 +251,9 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             </select>
           </div>
           <div className="flex items-center justify-between pt-2 border-t border-line t-label">
-            <span className="font-medium text-muted">Offline Vault Cache</span>
+            <span className="font-medium text-muted">Vault files</span>
             <span className="text-orbit-700">
-              Active • {docs.filter((d) => d.file).length}/{docs.length} with files
+              Saved offline · {docs.filter((d) => d.file).length} of {docs.length} have files
             </span>
           </div>
         </div>
@@ -262,30 +266,19 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             onClose();
             navigate({ name: "hub" });
           }}
-          className="w-full py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white t-label transition"
+          className="w-full min-h-12 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-semibold transition"
         >
-          Switch Trip (My Orbits)
+          Back to My Orbits
         </button>
         {isOwner ? (
           <button type="button" onClick={deleteOrbit} className={dangerBtn}>
-            Delete this Orbit
+            Delete this orbit
           </button>
         ) : (
           <button type="button" onClick={leaveOrbit} className={dangerBtn}>
-            Leave this Orbit
+            Leave this orbit
           </button>
         )}
-        <button
-          type="button"
-          onClick={async () => {
-            onClose();
-            await auth().signOut();
-            toast("Signed out");
-          }}
-          className="w-full py-3 rounded-2xl bg-card border border-line text-muted hover:text-rose-500 t-label transition"
-        >
-          Sign Out
-        </button>
       </div>
     </div>
   );
@@ -342,7 +335,7 @@ function DetailsForm({ onDone }: { onDone: () => void }) {
           <input id="set-days" type="number" min={1} max={30} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} className={inputCls} />
         </div>
       </div>
-      <p className="t-caption font-medium text-muted">The trip badge is edited from My Orbits (✎ on the trip card).</p>
+      <p className="t-caption font-medium text-muted">Change the trip badge from My Orbits — tap the pencil on the trip card.</p>
       <div className="grid grid-cols-2 gap-2 pt-1">
         <button type="button" onClick={onDone} className="py-2.5 rounded-xl bg-well text-ink t-label">
           Cancel

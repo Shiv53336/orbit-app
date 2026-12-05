@@ -33,8 +33,8 @@ export async function loadImages(story: Story, getBlob: (key: string) => Promise
 }
 
 export function appFont(): string {
-  if (typeof document === "undefined") return '"Inter Variable", Inter, system-ui, sans-serif';
-  return getComputedStyle(document.body).fontFamily || '"Inter Variable", Inter, system-ui, sans-serif';
+  if (typeof document === "undefined") return '"Plus Jakarta Sans Variable", system-ui, sans-serif';
+  return getComputedStyle(document.body).fontFamily || '"Plus Jakarta Sans Variable", system-ui, sans-serif';
 }
 
 export async function fontsReady(font: string) {

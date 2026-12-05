@@ -8,7 +8,7 @@ import { useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { deleteStop, linkDoc, patchStop, saveStop } from "@/lib/ops";
 import { repo } from "@/lib/repo";
-import { chipToneFor, TRIP_THEME, VAULT_STYLE } from "@/lib/theme";
+import { chipToneFor, VAULT_STYLE } from "@/lib/theme";
 import type { LatLng, Stop, StopChip, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { confirmAction } from "../ui/Confirm";
@@ -48,7 +48,6 @@ export function ScheduleView() {
   }, [docs]);
 
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const theme = TRIP_THEME[trip.theme] ?? TRIP_THEME.orbit;
 
   // Live "Up Next" card data when today is active
   const liveDayNum = today ?? null;
@@ -88,13 +87,13 @@ export function ScheduleView() {
           onClick={() => setUI({ day: "all" })}
           className={cn(
             "relative shrink-0 px-3.5 py-2 rounded-2xl border text-center min-w-[74px] transition",
-            selected === "all" ? "bg-orbit-600 text-white border-orbit-600 shadow-sm" : "bg-card text-ink border-line hover:border-orbit-400",
+            selected === "all" ? "bg-ink text-warmbg border-ink shadow-sm" : "bg-card text-ink border-line hover:border-orbit-400",
           )}
         >
-          <span className={cn("block t-caption font-medium", selected === "all" ? "text-orbit-100" : "text-muted")}>
-            {trip.days.length} Day{trip.days.length === 1 ? "" : "s"}
+          <span className={cn("block t-caption font-medium", selected === "all" ? "text-warmbg/75" : "text-muted")}>
+            {trip.days.length} day{trip.days.length === 1 ? "" : "s"}
           </span>
-          <span className="block t-label">All Days</span>
+          <span className="block t-label">All days</span>
         </button>
 
         {trip.days.map((_, i) => {
@@ -108,10 +107,10 @@ export function ScheduleView() {
               onClick={() => setUI({ day: n })}
               className={cn(
                 "relative shrink-0 px-3 py-2 rounded-2xl border text-center min-w-[66px] transition",
-                active ? "bg-orbit-600 text-white border-orbit-600 shadow-sm" : "bg-card text-ink border-line hover:border-orbit-400",
+                active ? "bg-ink text-warmbg border-ink shadow-sm" : "bg-card text-ink border-line hover:border-orbit-400",
               )}
             >
-              <span className={cn("block t-caption font-medium", active ? "text-orbit-100" : "text-muted")}>{fmtMonthDay(dayDate(trip, n))}</span>
+              <span className={cn("block t-caption font-medium", active ? "text-warmbg/75" : "text-muted")}>{fmtMonthDay(dayDate(trip, n))}</span>
               <span className="block t-label">Day {n}</span>
               {n === today && <span className={cn("absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full", active ? "bg-card" : "bg-terracotta-600")} aria-label="Today" />}
             </button>
@@ -120,29 +119,30 @@ export function ScheduleView() {
       </div>
 
       {liveDayNum && (selected === "all" || selected === liveDayNum) && heroStop && (
-        <section className={cn("rounded-3xl p-4 text-white shadow-md bg-linear-to-br space-y-3", theme.gradient)}>
+        <section className="rounded-3xl p-4 text-white shadow-md bg-hero space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-white t-caption">
-                <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-white t-caption font-bold">
+                <span className={cn("w-2 h-2 rounded-full", liveNowIdx >= 0 ? "bg-emerald-400 animate-pulse" : "bg-amber-400")} />
                 {liveNowIdx >= 0
-                  ? `Day ${liveDayNum} • Happening Now`
-                  : `Day ${liveDayNum} • Up Next ${fmtCountdown(nowMin, minutesOf(heroStop.time))}`}
+                  ? `Day ${liveDayNum} · Happening now`
+                  : `Day ${liveDayNum} · Up next ${fmtCountdown(nowMin, minutesOf(heroStop.time))}`}
               </span>
-              <h2 className="t-title text-white mt-2 truncate">{heroStop.place}</h2>
-              <p className="t-label font-medium text-white/85 truncate mt-0.5">
+              <h2 className="t-title font-extrabold text-white mt-2 line-clamp-2">{heroStop.place}</h2>
+              <p className="t-label font-medium text-hero-muted truncate mt-0.5">
                 {fmtTime(heroStop.time)}
-                {heroStop.closesAt ? ` • Closes ${fmtTime(heroStop.closesAt)}` : ""}
-                {heroStop.note ? ` • ${heroStop.note}` : ""}
+                {heroStop.closesAt ? ` · Closes ${fmtTime(heroStop.closesAt)}` : ""}
+                {heroStop.note ? ` · ${heroStop.note}` : ""}
               </p>
             </div>
             {heroDocs[0] && (
               <button
                 type="button"
                 onClick={() => setViewDoc(heroDocs[0])}
-                className="shrink-0 px-3 py-1.5 rounded-xl bg-white text-stone-900 t-label shadow-xs hover:bg-stone-100 transition"
+                className="shrink-0 min-h-11 px-3.5 rounded-xl bg-white text-hero t-label font-bold shadow-xs hover:bg-white/90 transition inline-flex items-center gap-1.5"
               >
-                🎟️ Ticket
+                <Icon name="ticket" className="w-4 h-4" strokeWidth={1.9} />
+                Ticket
               </button>
             )}
           </div>
@@ -151,16 +151,18 @@ export function ScheduleView() {
               href={mapsPlaceUrl(heroStop)}
               target="_blank"
               rel="noopener noreferrer"
-              className="py-2 px-3 rounded-xl bg-white/20 hover:bg-white/25 border border-white/20 text-white t-label text-center transition"
+              className="min-h-11 px-3 rounded-xl bg-white text-hero hover:bg-white/90 t-label font-bold transition inline-flex items-center justify-center gap-1.5"
             >
-              🧭 Navigate
+              <Icon name="navigate" className="w-4 h-4" strokeWidth={2} />
+              Navigate
             </a>
             <button
               type="button"
               onClick={() => setCutoffDay(liveDayNum)}
-              className="py-2 px-3 rounded-xl bg-black/20 hover:bg-black/30 border border-white/20 text-white t-label transition"
+              className="min-h-11 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white t-label font-bold transition inline-flex items-center justify-center gap-1.5"
             >
-              ⏱️ Running Late?
+              <Icon name="timer" className="w-4 h-4" strokeWidth={2} />
+              Running late?
             </button>
           </div>
         </section>
@@ -184,22 +186,25 @@ export function ScheduleView() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <DayBadge day={dayNum}>
-                        Day {dayNum} • {fmtMonthDay(dayDate(trip, dayNum))}
+                        Day {dayNum} · {fmtMonthDay(dayDate(trip, dayNum))}
                       </DayBadge>
                       {route.known && (
                         <span className="t-label font-medium text-muted">
                           {route.estimated ? "≈" : ""}
-                          {fmtKm(route.km)} • {fmtDrive(route.minutes)}
+                          {fmtKm(route.km)} · {fmtDrive(route.minutes)}
                         </span>
                       )}
-                      {isToday && <span className="t-caption px-2 py-0.5 rounded-full bg-orbit-50 text-orbit-700">● Today</span>}
+                      {isToday && <span className="t-caption px-2 py-0.5 rounded-full bg-orbit-50 text-orbit-700">Today</span>}
                     </div>
                     <button type="button" onClick={() => setDayEdit(dayNum)} className="flex items-center gap-1.5 mt-1.5 text-left group">
                       <h2 className="t-title text-ink group-hover:text-orbit-700">{data.title}</h2>
                       <Icon name="pencil" className="w-3.5 h-3.5 text-muted shrink-0" />
                     </button>
-                    <p className="t-label font-medium text-muted mt-0.5">
-                      🏨 Night Stay: <span className="font-semibold text-ink">{data.stay || "Not set"}</span>
+                    <p className="t-label font-medium text-muted mt-0.5 flex items-center gap-1.5">
+                      <Icon name="bed" className="w-4 h-4 shrink-0" strokeWidth={1.9} />
+                      <span>
+                        Night stay: <span className="font-semibold text-ink">{data.stay || "Not set"}</span>
+                      </span>
                     </p>
                   </div>
 
@@ -209,7 +214,7 @@ export function ScheduleView() {
                       onClick={() => setCollapsed((c) => ({ ...c, [dayNum]: !c[dayNum] }))}
                       aria-expanded={!isCollapsed}
                       aria-label={isCollapsed ? `Expand Day ${dayNum}` : `Collapse Day ${dayNum}`}
-                      className="shrink-0 px-2.5 py-1 rounded-xl bg-well text-muted hover:text-ink t-label flex items-center gap-1 transition"
+                      className="shrink-0 min-h-10 px-3 rounded-xl bg-well text-ink t-label flex items-center gap-1 transition"
                     >
                       <span>
                         {doneCount}/{stops.length}
@@ -223,20 +228,22 @@ export function ScheduleView() {
                   <button
                     type="button"
                     onClick={() => setCutoffDay(dayNum)}
-                    className="w-full py-2 px-3 rounded-2xl bg-terracotta-50 hover:bg-terracotta-100 border border-terracotta-200 flex items-center justify-between gap-2 transition text-left"
+                    className="w-full min-h-11 py-2 px-3 rounded-2xl bg-terracotta-50 hover:bg-terracotta-100 border border-terracotta-200 flex items-center justify-between gap-2 transition text-left"
                   >
-                    <span className="t-label font-medium text-terracotta-700">
+                    <span className="t-label font-medium text-terracotta-700 flex items-center gap-1.5">
+                      <Icon name={stops.length && stops.every((s) => s.done) && !exit ? "check" : "timer"} className="w-4 h-4 shrink-0" strokeWidth={2} />
                       {exit ? (
-                        <>
-                          ⏱️ Latest Safe Exit: <strong className="font-bold">{fmtMinutes(exit.minutes)}</strong>
-                        </>
+                        <span>
+                          Latest safe exit: <strong className="font-bold">{fmtMinutes(exit.minutes)}</strong>
+                        </span>
                       ) : stops.length && stops.every((s) => s.done) ? (
-                        "✓ Day complete — every stop ticked off"
+                        "Day complete — every stop ticked off"
                       ) : (
-                        "⏱️ No timed cutoffs on this day"
+                        "No timed cutoffs on this day"
                       )}
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-lg bg-terracotta-600 text-white t-caption shrink-0">Running Late?</span>
+                    {/* Today's hero card already has Running late — one button per screen */}
+                    {!(isToday && heroStop) && <span className="px-2.5 py-1 rounded-lg bg-terracotta-600 text-white t-caption shrink-0">Running late?</span>}
                   </button>
                 )}
               </div>
@@ -266,16 +273,20 @@ export function ScheduleView() {
                                 onClick={() => patchStop(trip, stop.id, { done: !stop.done })}
                                 aria-label={stop.done ? `Mark ${stop.place} not done` : `Mark ${stop.place} done`}
                                 aria-pressed={!!stop.done}
-                                className={cn(
-                                  "mt-1.5 w-6 h-6 rounded-full border-2 flex items-center justify-center t-caption shrink-0 transition",
-                                  stop.done
-                                    ? "bg-orbit-600 border-orbit-600 text-white"
-                                    : live
-                                      ? "bg-card border-orbit-600 text-orbit-700"
-                                      : "bg-card border-line text-muted hover:border-orbit-500",
-                                )}
+                                className="w-11 h-11 flex items-center justify-center shrink-0 group"
                               >
-                                {stop.done ? <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} /> : idx + 1}
+                                <span
+                                  className={cn(
+                                    "w-7 h-7 rounded-full border-2 flex items-center justify-center t-caption transition",
+                                    stop.done
+                                      ? "bg-orbit-600 border-orbit-600 text-white"
+                                      : live
+                                        ? "bg-card border-orbit-600 text-orbit-700"
+                                        : "bg-card border-line text-muted group-hover:border-orbit-500",
+                                  )}
+                                >
+                                  {stop.done ? <Icon name="check" className="w-4 h-4" strokeWidth={3} /> : idx + 1}
+                                </span>
                               </button>
                               {next && <div className="w-0.5 flex-1 min-h-6 bg-line my-1 rounded-full" />}
                             </div>
@@ -306,7 +317,8 @@ export function ScheduleView() {
                                           onClick={() => setViewDoc(d)}
                                           className="px-2.5 py-1 rounded-lg bg-orbit-50 hover:bg-orbit-100 text-orbit-800 border border-orbit-200 t-caption max-w-full truncate transition"
                                         >
-                                          {VAULT_STYLE[d.category]?.emoji ?? "🎫"} {d.title}
+                                          <Icon name={VAULT_STYLE[d.category]?.icon ?? "ticket"} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                                          {d.title}
                                         </button>
                                       ))}
                                     </div>
@@ -316,9 +328,9 @@ export function ScheduleView() {
                                   type="button"
                                   onClick={() => setStopEdit({ stop, day: dayNum })}
                                   aria-label={`Edit ${stop.place}`}
-                                  className="p-1.5 -mr-1 rounded-lg text-muted hover:text-orbit-700 hover:bg-orbit-50 shrink-0"
+                                  className="w-10 h-10 -mr-2 -mt-2 rounded-xl text-muted hover:text-orbit-700 hover:bg-orbit-50 shrink-0 flex items-center justify-center"
                                 >
-                                  <Icon name="pencil" className="w-3.5 h-3.5" />
+                                  <Icon name="pencil" className="w-4 h-4" strokeWidth={1.9} />
                                 </button>
                               </div>
 
@@ -327,10 +339,19 @@ export function ScheduleView() {
                                   href={mapsDirectionsUrl(stop, next)}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 mt-1.5 ml-1 t-label font-medium text-muted hover:text-orbit-700 transition"
+                                  className="min-h-11 inline-flex items-center gap-1.5 ml-1 t-label font-medium text-muted hover:text-orbit-700 transition"
                                 >
-                                  <span>🚗 {leg ? `${leg.estimated ? "≈" : ""}${fmtKm(leg.km)} • ${fmtDrive(leg.minutes)} •` : ""}</span>
-                                  <span className="font-semibold text-orbit-700">Directions ↗</span>
+                                  <Icon name="car" className="w-4 h-4" strokeWidth={1.9} />
+                                  {leg && (
+                                    <span>
+                                      {leg.estimated ? "≈" : ""}
+                                      {fmtKm(leg.km)} · {fmtDrive(leg.minutes)} ·
+                                    </span>
+                                  )}
+                                  <span className="font-semibold text-orbit-700 inline-flex items-center gap-0.5">
+                                    Directions
+                                    <Icon name="external" className="w-3.5 h-3.5" />
+                                  </span>
                                 </a>
                               )}
                             </div>
@@ -343,10 +364,10 @@ export function ScheduleView() {
                   <button
                     type="button"
                     onClick={() => setStopEdit({ stop: null, day: dayNum })}
-                    className="w-full py-2.5 rounded-2xl bg-orbit-50 hover:bg-orbit-100 border border-dashed border-orbit-300 text-orbit-700 t-label transition flex items-center justify-center gap-1.5"
+                    className="w-full min-h-11 rounded-2xl bg-orbit-50 hover:bg-orbit-100 border border-dashed border-orbit-300 text-orbit-700 t-label font-bold transition flex items-center justify-center gap-1.5"
                   >
                     <Icon name="plus" className="w-4 h-4" strokeWidth={2.5} />
-                    {selected === "all" ? `Add Stop to Day ${dayNum}` : "Add Stop"}
+                    {selected === "all" ? `Add a stop to Day ${dayNum}` : "Add a stop"}
                   </button>
                 </>
               )}
@@ -413,12 +434,12 @@ function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: St
       onClose={onClose}
       title={
         <span>
-          <span className="block text-[10px] font-extrabold uppercase tracking-wider text-amber-600">Cutoff Guard</span>
+          <span className="block t-eyebrow text-amber-600">Cutoff guard</span>
           <span className="block">Day {day}: Running Late?</span>
         </span>
       }
     >
-      <p className="text-[11px] text-muted -mt-2">Shifts the rest of the day by the delay and checks every gate, darshan slot and ferry closing time.</p>
+      <p className="text-xs text-muted -mt-2">Shifts the rest of the day by the delay and checks every gate, darshan slot and ferry closing time.</p>
       <div className={cn("grid gap-2", options.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
         {options.map((o) => (
           <button
@@ -426,7 +447,7 @@ function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: St
             type="button"
             onClick={() => setDelay(o.key)}
             aria-pressed={delay === o.key}
-            className={cn("py-2 rounded-xl text-xs font-extrabold border transition", delay === o.key ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-well text-ink border-line")}
+            className={cn("py-2 rounded-xl text-xs font-extrabold border transition", delay === o.key ? "bg-ink text-warmbg border-ink shadow-xs" : "bg-well text-ink border-line")}
           >
             {o.label}
           </button>
@@ -438,22 +459,23 @@ function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: St
         {out.checks.length > 0 && (
           <ul className="pt-2 border-t border-current/15 space-y-1">
             {out.checks.map((c) => (
-              <li key={c.stop.id} className="flex items-center justify-between gap-2 text-[11px]">
+              <li key={c.stop.id} className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-semibold truncate">{c.stop.place}</span>
                 <span className="font-bold shrink-0 tabular-nums">
-                  ~{fmtMinutes(c.eta)} / closes {fmtMinutes(c.closes)} {c.buffer < 0 ? "✕" : c.buffer < 30 ? "!" : "✓"}
+                  ~{fmtMinutes(c.eta)} / closes {fmtMinutes(c.closes)} · {c.buffer < 0 ? "missed" : c.buffer < 30 ? "tight" : "OK"}
                 </span>
               </li>
             ))}
           </ul>
         )}
         {out.last && (
-          <p className="text-[11px] font-bold pt-2 border-t border-current/15">
-            🏨 {stay ? `Reach ${stay}` : `Last stop`} ~{fmtMinutes(out.last.eta)}
+          <p className="text-xs font-bold pt-2 border-t border-current/15 flex items-center gap-1.5">
+            <Icon name="bed" className="w-4 h-4" strokeWidth={1.9} />
+            {stay ? `Reach ${stay}` : `Last stop`} ~{fmtMinutes(out.last.eta)}
           </p>
         )}
       </div>
-      {stops.every((s) => !s.closesAt) && <p className="text-[11px] text-muted">Tip: add a “Closes at” time to temple, gate and ferry stops to get real cutoff warnings.</p>}
+      {stops.every((s) => !s.closesAt) && <p className="text-xs text-muted">Tip: add a “Closes at” time to temple, gate and ferry stops to get real cutoff warnings.</p>}
     </Sheet>
   );
 }
@@ -551,7 +573,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
   }
 
   return (
-    <Sheet open onClose={onClose} title={stop ? "Edit Stop" : `Add Stop to Day ${day}`}>
+    <Sheet open onClose={onClose} title={stop ? "Edit stop" : `Add a stop to Day ${day}`}>
       <form onSubmit={save} className="space-y-3">
         <div className="grid grid-cols-[128px_1fr] gap-2.5">
           <div>
@@ -570,18 +592,21 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
 
         <div className="rounded-2xl border border-line p-2.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-muted">📍 Map location</span>
+            <span className="text-xs font-semibold text-muted inline-flex items-center gap-1.5">
+              <Icon name="pin" className="w-4 h-4" strokeWidth={1.9} />
+              Map location
+            </span>
             {coords ? (
               <span className="flex items-center gap-2 min-w-0">
-                <a href={mapsPlaceUrl({ place, coords })} target="_blank" rel="noopener noreferrer" className="text-[11px] font-bold text-orbit-600 truncate">
+                <a href={mapsPlaceUrl({ place, coords })} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-orbit-600 truncate">
                   {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
                 </a>
-                <button type="button" onClick={() => setCoords(null)} className="text-[11px] font-bold text-rose-600 shrink-0">
+                <button type="button" onClick={() => setCoords(null)} className="text-xs font-bold text-rose-600 shrink-0">
                   Clear
                 </button>
               </span>
             ) : (
-              <span className="text-[11px] text-muted">Not on the map yet</span>
+              <span className="text-xs text-muted">Not on the map yet</span>
             )}
           </div>
           <div className="flex gap-2">
@@ -598,11 +623,11 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
               aria-label="Find on map"
               className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs focus:outline-none focus:border-orbit-500"
             />
-            <button type="button" onClick={find} disabled={searching || !(query || place).trim()} className="px-3 py-2 rounded-xl bg-slate-900 disabled:opacity-40 text-white text-xs font-bold shrink-0">
+            <button type="button" onClick={find} disabled={searching || !(query || place).trim()} className="min-h-11 px-4 rounded-xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-40 text-white t-label font-bold shrink-0">
               {searching ? "…" : "Find"}
             </button>
           </div>
-          {searchErr && <p className="text-[11px] font-semibold text-amber-700">{searchErr}</p>}
+          {searchErr && <p className="text-xs font-semibold text-amber-700">{searchErr}</p>}
           {hits && hits.length > 0 && (
             <div className="space-y-1 max-h-40 overflow-y-auto">
               {hits.map((h, i) => (
@@ -618,7 +643,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
                   className="w-full text-left px-2.5 py-1.5 rounded-lg bg-well hover:bg-orbit-50 border border-line"
                 >
                   <span className="block text-xs font-bold text-ink truncate">{h.label}</span>
-                  <span className="block text-[10px] text-muted truncate">{h.detail}</span>
+                  <span className="block text-xs text-muted truncate">{h.detail}</span>
                 </button>
               ))}
             </div>
@@ -663,8 +688,11 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
           <span className={labelCls}>Tickets for this stop</span>
           {linked.map((d) => (
             <div key={d.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-orbit-50 text-xs">
-              <span className="font-bold text-orbit-800 truncate">🎫 {d.title}</span>
-              <button type="button" onClick={() => linkDoc(trip, d, null)} className="text-[11px] font-bold text-muted hover:text-rose-600 shrink-0">
+              <span className="font-bold text-orbit-800 truncate">
+                <Icon name="ticket" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                {d.title}
+              </span>
+              <button type="button" onClick={() => linkDoc(trip, d, null)} className="text-xs font-bold text-muted hover:text-rose-600 shrink-0">
                 Unlink
               </button>
             </div>
@@ -679,12 +707,12 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
               ))}
             </select>
           ) : (
-            !linked.length && <p className="text-[11px] text-muted">Add tickets in the Vault, then link them here.</p>
+            !linked.length && <p className="text-xs text-muted">Add tickets in the Vault, then link them here.</p>
           )}
         </div>
 
         <button type="submit" disabled={!place.trim()} className={primaryBtn}>
-          {stop ? "Save Stop" : "Add to Day Timeline"}
+          {stop ? "Save stop" : "Add to the day"}
         </button>
         {stop && (
           <button type="button" onClick={remove} className="w-full py-2 text-xs font-bold text-rose-600">
@@ -709,7 +737,7 @@ function DaySheet({ day, onClose }: { day: number; onClose: () => void }) {
   }
 
   return (
-    <Sheet open onClose={onClose} title={`Day ${day} • ${fmtMonthDay(dayDate(trip, day))}`}>
+    <Sheet open onClose={onClose} title={`Day ${day} · ${fmtMonthDay(dayDate(trip, day))}`}>
       <form onSubmit={save} className="space-y-3.5">
         <div>
           <label className={labelCls} htmlFor="day-title">

@@ -53,6 +53,6 @@ describe("formatting", () => {
     expect(fmtTime("08:30")).toBe("8:30 AM");
     expect(fmtTime("16:30")).toBe("4:30 PM");
     expect(fmtTime("00:15")).toBe("12:15 AM");
-    expect(fmtTripRange(trip)).toBe("Nov 27 – Dec 6 • 10 Days");
+    expect(fmtTripRange(trip)).toBe("Nov 27 – Dec 6 · 10 days");
   });
 });

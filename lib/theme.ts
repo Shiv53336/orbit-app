@@ -1,3 +1,4 @@
+import type { IconName } from "@/components/ui/Icon";
 import type { BadgeColor, ChipTone, ExpenseCategory, IdeaCategory, MemberColor, PollCategory, TripTheme, VaultCategory } from "./types";
 
 // Full class strings live here so Tailwind can see them at build time.
@@ -46,17 +47,20 @@ export const TRIP_THEME: Record<TripTheme, { label: string; gradient: string; ba
   },
 };
 
-export const CATEGORY_STYLE: Record<ExpenseCategory, { emoji: string; bar: string; soft: string }> = {
-  "Fuel & FASTag": { emoji: "⛽", bar: "bg-amber-500", soft: "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300" },
-  Stay: { emoji: "🏨", bar: "bg-teal-600", soft: "bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300" },
-  Food: { emoji: "🍽️", bar: "bg-emerald-500", soft: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
-  Tickets: { emoji: "🎟️", bar: "bg-orange-600", soft: "bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300" },
-  "Car/Parking": { emoji: "🅿️", bar: "bg-sky-500", soft: "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300" },
-  Misc: { emoji: "🛍️", bar: "bg-rose-500", soft: "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300" },
+export const CATEGORY_STYLE: Record<ExpenseCategory, { icon: IconName; bar: string; soft: string }> = {
+  "Fuel & FASTag": { icon: "fuel", bar: "bg-amber-500", soft: "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300" },
+  Stay: { icon: "bed", bar: "bg-teal-600", soft: "bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300" },
+  Food: { icon: "utensils", bar: "bg-emerald-500", soft: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
+  Tickets: { icon: "ticket", bar: "bg-orange-600", soft: "bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300" },
+  "Car/Parking": { icon: "parking", bar: "bg-sky-500", soft: "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300" },
+  Misc: { icon: "bag", bar: "bg-rose-500", soft: "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300" },
 };
 
-/** Day colours on the route map and day badges (from the Screen 3 design). */
-export const DAY_COLORS = ["#EA580C", "#0D9488", "#7C3AED", "#DB2777", "#2563EB", "#16A34A", "#B45309", "#0284C7", "#9333EA", "#E11D48", "#059669", "#4F46E5"];
+/**
+ * Day colours on the route map, day chips and day badges. Every one passes 4.5:1 with white
+ * text, and neighbouring days differ in hue and lightness (design rules board, card 03).
+ */
+export const DAY_COLORS = ["#C9480A", "#0B7285", "#364FC7", "#C2255C", "#A15C00", "#237032", "#862E9C", "#7D5E52", "#343A40", "#1864AB", "#087F5B", "#B02A37"];
 
 export function dayColor(day: number): string {
   return DAY_COLORS[(day - 1) % DAY_COLORS.length];
@@ -90,29 +94,29 @@ export const BADGE_COLOR_CLASS: Record<BadgeColor, { tile: string; dot: string; 
   violet: { tile: "bg-violet-100 text-violet-700", dot: "bg-violet-600", pick: "bg-violet-100 border-violet-500 text-violet-600", ring: "ring-violet-600" },
 };
 
-export const VAULT_STYLE: Record<VaultCategory, { emoji: string; band: string }> = {
-  "Tickets & Darshan": { emoji: "🎟️", band: "bg-teal-700" },
-  "Hotels & Stays": { emoji: "🏨", band: "bg-emerald-700" },
-  "Car & Road": { emoji: "🚗", band: "bg-sky-700" },
-  "Itinerary & Plans": { emoji: "🗺️", band: "bg-orange-700" },
-  "Personal IDs": { emoji: "🪪", band: "bg-stone-700" },
+export const VAULT_STYLE: Record<VaultCategory, { icon: IconName; band: string }> = {
+  "Tickets & Darshan": { icon: "ticket", band: "bg-teal-700" },
+  "Hotels & Stays": { icon: "bed", band: "bg-emerald-700" },
+  "Car & Road": { icon: "car", band: "bg-sky-700" },
+  "Itinerary & Plans": { icon: "map", band: "bg-orange-700" },
+  "Personal IDs": { icon: "idCard", band: "bg-stone-700" },
 };
 
 /** Poll category chips (Polls tab) */
-export const POLL_CATEGORY_STYLE: Record<PollCategory, { emoji: string; chip: string }> = {
-  Stay: { emoji: "🏨", chip: "bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300" },
-  Food: { emoji: "🍽️", chip: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
-  Timing: { emoji: "⏰", chip: "bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300" },
-  Activity: { emoji: "🚤", chip: "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300" },
-  Other: { emoji: "📌", chip: "bg-well text-muted" },
+export const POLL_CATEGORY_STYLE: Record<PollCategory, { icon: IconName; chip: string }> = {
+  Stay: { icon: "bed", chip: "bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300" },
+  Food: { icon: "utensils", chip: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
+  Timing: { icon: "clock", chip: "bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300" },
+  Activity: { icon: "compass", chip: "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300" },
+  Other: { icon: "tag", chip: "bg-well text-muted" },
 };
 
 /** Wishlist category chips (Polls tab → Ideas) */
-export const IDEA_CATEGORY_STYLE: Record<IdeaCategory, { emoji: string; hint: string }> = {
-  Stay: { emoji: "🏨", hint: "Hotels, homestays" },
-  Food: { emoji: "🍽️", hint: "Eateries, cafés" },
-  Sightseeing: { emoji: "📸", hint: "Views, temples, beaches" },
-  Stop: { emoji: "☕", hint: "Chai, fuel, quick halts" },
+export const IDEA_CATEGORY_STYLE: Record<IdeaCategory, { icon: IconName; hint: string }> = {
+  Stay: { icon: "bed", hint: "Hotels, homestays" },
+  Food: { icon: "utensils", hint: "Eateries, cafés" },
+  Sightseeing: { icon: "camera", hint: "Views, temples, beaches" },
+  Stop: { icon: "coffee", hint: "Chai, fuel, quick halts" },
 };
 
 /** One-liners under each category in the category picker */
@@ -123,3 +127,26 @@ export const VAULT_CATEGORY_DESC: Record<VaultCategory, string> = {
   "Itinerary & Plans": "Travel-agent PDFs & day-wise plans",
   "Personal IDs": "Driving licence, Aadhaar & private IDs",
 };
+
+/** Rule chips arrive as text with an emoji in front ("🎟️ ₹300 Ticket"): show the common ones as line icons. */
+const CHIP_ICONS: [RegExp, IconName][] = [
+  [/^(?:🎟\uFE0F?|🎫)\s*/u, "ticket"],
+  [/^👔\s*/u, "shirt"],
+  [/^📵\s*/u, "phoneOff"],
+  [/^(?:🏨|🛌)\s*/u, "bed"],
+  [/^(?:⏰|⏱\uFE0F?)\s*/u, "clock"],
+  [/^🚗\s*/u, "car"],
+  [/^☕\s*/u, "coffee"],
+  [/^🏁\s*/u, "flag"],
+  [/^(?:🌅|🌄)\s*/u, "sun"],
+  [/^📍\s*/u, "pin"],
+  [/^🍽\uFE0F?\s*/u, "utensils"],
+];
+
+export function chipParts(text: string): { icon: IconName | null; label: string } {
+  for (const [re, icon] of CHIP_ICONS) {
+    const m = text.match(re);
+    if (m) return { icon, label: text.slice(m[0].length) };
+  }
+  return { icon: null, label: text };
+}

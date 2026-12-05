@@ -8,6 +8,7 @@ import { repo } from "@/lib/repo";
 import { VideoRenderer } from "@/lib/video/draw";
 import { appFont, encodeVideo, fontsReady, loadImages } from "@/lib/video/encode";
 import { buildStory, videoDays } from "@/lib/video/story";
+import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -123,8 +124,8 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
       }}
       title={
         <span>
-          <span className="block">Trip Video 🎬</span>
-          <span className="block text-[11px] font-medium text-slate-400 tracking-normal mt-0.5">Vertical video for WhatsApp Status &amp; Reels</span>
+          <span className="block">Trip video</span>
+          <span className="block t-caption font-medium text-muted mt-0.5">Vertical video for WhatsApp Status and Reels</span>
         </span>
       }
       footer={
@@ -134,10 +135,11 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
               type="button"
               onClick={async () => {
                 const r = await saveFiles([{ blob: phase.blob, name: fileName }], fileName, "Trip video");
-                if (r === "downloaded") toast("Video saved ✓");
+                if (r === "downloaded") toast("Video saved");
               }}
-              className="py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-extrabold"
+              className="min-h-12 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-semibold inline-flex items-center justify-center gap-2"
             >
+              <Icon name="download" className="w-[18px] h-[18px]" strokeWidth={2} />
               Save
             </button>
             <button type="button" onClick={() => void shareFiles([{ blob: phase.blob, name: fileName }], `${trip.name} — trip video`)} className={primaryBtn}>
@@ -145,18 +147,18 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
             </button>
           </div>
         ) : phase.kind === "rendering" ? (
-          <button type="button" onClick={() => run.current?.abort()} className="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 text-sm font-extrabold">
+          <button type="button" onClick={() => run.current?.abort()} className="w-full min-h-12 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-semibold">
             Cancel
           </button>
         ) : (
           <button type="button" onClick={() => void make()} disabled={!story} className={primaryBtn}>
-            {phase.kind === "error" ? "Try Again" : `Make Video${story ? ` • ${fmtDur(story.duration)}` : ""}`}
+            {phase.kind === "error" ? "Try again" : `Make the video${story ? ` · ${fmtDur(story.duration)}` : ""}`}
           </button>
         )
       }
     >
       {!story ? (
-        <p className="text-sm text-slate-500 pb-4">Add stops to the itinerary first — the video follows your route and photos.</p>
+        <p className="t-body text-muted pb-4">Add stops to the itinerary first — the video follows your route and photos.</p>
       ) : (
         <div className="space-y-3.5 pb-3">
           {phase.kind === "setup" || phase.kind === "error" ? (
@@ -169,7 +171,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                     role="radio"
                     aria-checked={scope === d}
                     onClick={() => setScope(d)}
-                    className={cn("shrink-0 px-3 py-1.5 rounded-xl border text-xs font-bold transition", scope === d ? "bg-indigo-600 border-indigo-600 text-white" : "bg-white border-slate-200 text-slate-600")}
+                    className={cn("shrink-0 min-h-9 px-3.5 py-1.5 rounded-full border t-label transition", scope === d ? "bg-ink text-warmbg border-ink" : "bg-card text-ink border-line")}
                   >
                     {d === "trip" ? "Whole trip" : `Day ${d}`}
                   </button>
@@ -177,55 +179,68 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
               </div>
               <label className="flex items-center justify-between gap-3 cursor-pointer">
                 <span>
-                  <span className="block text-xs font-bold text-slate-800">Include photos</span>
-                  <span className="block text-[10px] font-medium text-slate-500">{photoCount ? `Up to 3 per stop, favourites first • ${photoCount} in ${scope === "trip" ? "the trip" : `Day ${scope}`}` : "No photos in this part of the trip yet"}</span>
+                  <span className="block t-label text-ink">Include photos</span>
+                  <span className="block t-caption font-medium text-muted">{photoCount ? `Up to 3 per stop, favourites first · ${photoCount} in ${scope === "trip" ? "the trip" : `Day ${scope}`}` : "No photos in this part of the trip yet"}</span>
                 </span>
-                <input type="checkbox" checked={withPhotos} disabled={!photoCount} onChange={(e) => setWithPhotos(e.target.checked)} aria-label="Include photos" className="w-4 h-4 accent-indigo-600" />
+                <input type="checkbox" checked={withPhotos} disabled={!photoCount} onChange={(e) => setWithPhotos(e.target.checked)} aria-label="Include photos" className="w-5 h-5 accent-orbit-600" />
               </label>
             </>
           ) : null}
 
           <div className="flex gap-3.5 items-start">
-            <div className="relative shrink-0 rounded-2xl overflow-hidden bg-slate-900 shadow-md" style={{ width: 540 * PREVIEW_SCALE, height: 960 * PREVIEW_SCALE }}>
+            <div className="relative shrink-0 rounded-2xl overflow-hidden bg-hero shadow-md" style={{ width: 540 * PREVIEW_SCALE, height: 960 * PREVIEW_SCALE }}>
               {phase.kind === "done" ? (
                 <video src={phase.url} controls autoPlay muted loop playsInline className="w-full h-full object-cover" aria-label="Trip video" />
               ) : (
                 <canvas ref={preview} width={Math.round(540 * PREVIEW_SCALE * dpr)} height={Math.round(960 * PREVIEW_SCALE * dpr)} className="w-full h-full" aria-label="Video preview" />
               )}
             </div>
-            <div className="min-w-0 flex-1 space-y-2 text-xs">
+            <div className="min-w-0 flex-1 space-y-2 t-caption">
               {phase.kind === "rendering" ? (
                 <div className="space-y-2" role="status">
-                  <p className="font-extrabold text-slate-900">Making your video…</p>
-                  <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                    <div className="h-full bg-indigo-600 rounded-full transition-[width]" style={{ width: `${Math.round((phase.done / Math.max(1, phase.total)) * 100)}%` }} />
+                  <p className="t-label font-extrabold text-ink">Making your video…</p>
+                  <div className="h-2 rounded-full bg-well overflow-hidden">
+                    <div className="h-full bg-orbit-600 rounded-full transition-[width]" style={{ width: `${Math.round((phase.done / Math.max(1, phase.total)) * 100)}%` }} />
                   </div>
-                  <p className="text-slate-500 font-semibold tabular-nums">{Math.round((phase.done / Math.max(1, phase.total)) * 100)}% • frame {phase.done} of {phase.total}</p>
-                  <p className="text-[11px] text-slate-400 font-medium">Made on this phone — nothing is uploaded.</p>
+                  <p className="text-muted font-semibold tabular-nums">{Math.round((phase.done / Math.max(1, phase.total)) * 100)}% · frame {phase.done} of {phase.total}</p>
+                  <p className="text-muted font-medium">Made on this phone — nothing is uploaded.</p>
                 </div>
               ) : phase.kind === "done" ? (
                 <div className="space-y-1.5">
-                  <p className="font-extrabold text-emerald-700">Video ready ✓</p>
-                  <p className="text-slate-600 font-semibold">
-                    {fmtDur(story.duration)} • {formatBytes(phase.blob.size)} • MP4
+                  <p className="t-label font-extrabold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
+                    <Icon name="check" className="w-4 h-4" strokeWidth={2.6} />
+                    Video ready
                   </p>
-                  <p className="text-[11px] text-slate-400 font-medium">1080×1920 — fits WhatsApp Status, Reels and Shorts.</p>
-                  <button type="button" onClick={() => setPhase({ kind: "setup" })} className="text-[11px] font-bold text-indigo-600 hover:underline">
+                  <p className="text-muted font-semibold">
+                    {fmtDur(story.duration)} · {formatBytes(phase.blob.size)} · MP4
+                  </p>
+                  <p className="text-muted font-medium">1080×1920 — fits WhatsApp Status, Reels and Shorts.</p>
+                  <button type="button" onClick={() => setPhase({ kind: "setup" })} className="min-h-10 t-label font-bold text-orbit-700 hover:underline">
                     Make another
                   </button>
                 </div>
               ) : (
                 <>
-                  <p className="font-extrabold text-slate-900">{fmtDur(story.duration)} video</p>
-                  <ul className="space-y-1 text-slate-600 font-semibold">
-                    <li>📍 {story.totals.stops} stops</li>
-                    {story.totals.km > 0 && <li>🚗 {story.totals.km.toLocaleString("en-IN")} km</li>}
-                    <li>🖼️ {withPhotos ? story.days.reduce((a, d) => a + d.stops.reduce((b, s) => b + s.photos.length, 0), 0) : 0} photos shown</li>
+                  <p className="t-label font-extrabold text-ink">{fmtDur(story.duration)} video</p>
+                  <ul className="space-y-1.5 text-muted font-semibold">
+                    <li className="flex items-center gap-1.5">
+                      <Icon name="pin" className="w-4 h-4" strokeWidth={1.9} />
+                      {story.totals.stops} stops
+                    </li>
+                    {story.totals.km > 0 && (
+                      <li className="flex items-center gap-1.5">
+                        <Icon name="car" className="w-4 h-4" strokeWidth={1.9} />
+                        {story.totals.km.toLocaleString("en-IN")} km
+                      </li>
+                    )}
+                    <li className="flex items-center gap-1.5">
+                      <Icon name="image" className="w-4 h-4" strokeWidth={1.9} />
+                      {withPhotos ? story.days.reduce((a, d) => a + d.stops.reduce((b, s) => b + s.photos.length, 0), 0) : 0} photos shown</li>
                   </ul>
-                  {!pinned && <p className="text-[11px] text-amber-700 font-semibold">Add map locations to stops to get the drive animation.</p>}
-                  {pinned && straight && <p className="text-[11px] text-slate-500 font-medium">{online ? "Some drives are still straight lines — road routes are loading." : "Some drives are straight lines — road routes load when you're online."}</p>}
+                  {!pinned && <p className="text-amber-700 dark:text-amber-300 font-semibold">Add map locations to stops to get the drive animation.</p>}
+                  {pinned && straight && <p className="text-muted font-medium">{online ? "Some drives are still straight lines — road routes are loading." : "Some drives are straight lines — road routes load when you're online."}</p>}
                   {phase.kind === "error" && (
-                    <p role="alert" className="text-[11px] text-rose-700 font-semibold">
+                    <p role="alert" className="text-rose-700 dark:text-rose-300 font-semibold">
                       {phase.message}
                     </p>
                   )}

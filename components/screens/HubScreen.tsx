@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { auth } from "@/lib/auth";
 import { fmtTime, fmtTripRange, phaseLabel, sortStops, sortTripsByPhase, tripPhase } from "@/lib/dates";
 import { useCollection, useMyJoinRequests, useMyTrips, useNow } from "@/lib/hooks";
 import { setOutcome } from "@/lib/onboarding";
@@ -10,7 +9,6 @@ import { localTripsForMigration, migrateLocalTripsToCloud } from "@/lib/repo/fir
 import { navigate } from "@/lib/router";
 import { loadDemoTrips } from "@/lib/seed";
 import { getPrefs, setPrefs, subscribePrefs, type ThemeMode } from "@/lib/storage";
-import { TRIP_THEME } from "@/lib/theme";
 import type { AppUser, Trip } from "@/lib/types";
 import { Avatar, initialOf } from "../ui/Avatar";
 import { Icon, OrbitMark } from "../ui/Icon";
@@ -25,20 +23,20 @@ function PendingBanner({ trip }: { trip: Trip }) {
   const requests = trip.joinRequests ?? [];
   if (!requests.length) return null;
   return (
-    <div className="bg-amber-50 border-t border-amber-200/80 px-3.5 py-2.5 space-y-2">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="w-full flex items-center justify-between text-left">
-        <span className="text-[11px] font-extrabold text-amber-900 flex items-center gap-1.5">
+    <div className="bg-amber-50 dark:bg-amber-500/10 border-t border-amber-200/80 dark:border-amber-500/30 px-3.5 py-1.5 space-y-2">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="w-full min-h-10 flex items-center justify-between text-left">
+        <span className="t-label font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-amber-500" />
-          {requests.length} Pending Approval{requests.length === 1 ? "" : "s"}
+          {requests.length} join request{requests.length === 1 ? "" : "s"}
         </span>
-        <Icon name="chevronDown" className={cn("w-3.5 h-3.5 text-amber-700 transition-transform", open && "rotate-180")} strokeWidth={2.5} />
+        <Icon name="chevronDown" className={cn("w-4 h-4 text-amber-700 dark:text-amber-300 transition-transform", open && "rotate-180")} strokeWidth={2.5} />
       </button>
       {open &&
         requests.map((r) => (
-          <div key={r.userId} className="flex items-center justify-between gap-2 pt-1">
+          <div key={r.userId} className="flex items-center justify-between gap-2 pb-1.5">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="w-6 h-6 rounded-full bg-pink-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">{initialOf(r.name)}</span>
-              <p className="text-[11px] font-semibold text-amber-950 truncate">{r.name} wants to join</p>
+              <span className="w-7 h-7 rounded-full bg-pink-600 text-white text-xs font-bold flex items-center justify-center shrink-0">{initialOf(r.name)}</span>
+              <p className="t-label font-semibold text-amber-950 dark:text-amber-100 truncate">{r.name} wants to join</p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
@@ -47,7 +45,7 @@ function PendingBanner({ trip }: { trip: Trip }) {
                   await repo().removeJoinRequest(trip.id, r.userId);
                   toast(`Declined ${r.name}'s request`);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-[10px] font-bold text-amber-900"
+                className="min-h-10 px-3.5 rounded-xl bg-card border border-amber-200 dark:border-amber-500/30 t-label font-bold text-ink"
               >
                 Decline
               </button>
@@ -55,9 +53,9 @@ function PendingBanner({ trip }: { trip: Trip }) {
                 type="button"
                 onClick={async () => {
                   await repo().approveJoinRequest(trip.id, r.userId);
-                  toast(`${r.name} approved for ${trip.name} ✓`);
+                  toast(`${r.name} approved for ${trip.name}`);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-orbit-600 text-white t-caption font-semibold"
+                className="min-h-10 px-3.5 rounded-xl bg-orbit-600 text-white t-label font-bold"
               >
                 Approve
               </button>
@@ -74,7 +72,6 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
   const label = phaseLabel(phase);
   const stops = trip.days.reduce((s, d) => s + d.stops.length, 0);
   const open = () => navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
-  const theme = TRIP_THEME[trip.theme] ?? TRIP_THEME.orbit;
   const nextStop =
     phase.phase === "live"
       ? sortStops(trip.days[phase.day - 1]?.stops ?? []).find((s) => !s.done)
@@ -84,7 +81,7 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
     return (
       <div className="bg-card rounded-3xl border border-line shadow-sm overflow-hidden transition hover:border-orbit-500">
         <div role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()} className="cursor-pointer group" aria-label={`Open ${trip.name}`}>
-          <div className={cn("p-4 text-white bg-linear-to-br", theme.gradient)}>
+          <div className="p-4 text-white bg-hero">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="relative shrink-0">
@@ -97,38 +94,51 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
                         onEditBadge(trip);
                       }}
                       aria-label={`Edit ${trip.name} badge`}
-                      className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-card border border-line text-muted hover:text-orbit-600 flex items-center justify-center shadow-xs"
+                      className="absolute -bottom-2 -right-2 w-7 h-7 rounded-full bg-card border border-line text-ink hover:text-orbit-600 flex items-center justify-center shadow-xs"
                     >
-                      <Icon name="pencil" className="w-2.5 h-2.5" strokeWidth={2.6} />
+                      <Icon name="pencil" className="w-3.5 h-3.5" strokeWidth={2.2} />
                     </button>
                   )}
                 </div>
                 <div className="min-w-0">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-white t-caption">
-                    <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse" />
-                    Live • {label.label} of {trip.days.length}
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-white t-caption font-bold">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    Live · Day {phase.day} of {trip.days.length}
                   </span>
                   <h3 className="t-title text-white truncate mt-1">{trip.name}</h3>
                 </div>
               </div>
-              <span className="shrink-0 px-2.5 py-1 rounded-full bg-black/20 text-white t-caption" title="Everything in this orbit is saved on this device">
-                Offline ✓
+              <span className="shrink-0 inline-flex items-center gap-1 text-hero-muted t-caption" title="Everything in this orbit is saved on this device">
+                <Icon name="cloudCheck" className="w-4 h-4" strokeWidth={1.9} />
+                Saved offline
               </span>
             </div>
-            <div className="mt-3 pt-2.5 border-t border-white/20 flex items-center justify-between gap-2 t-label">
-              <span className="truncate text-white/90 font-medium">
-                {nextStop ? `Next: ${nextStop.place} • ${fmtTime(nextStop.time)}` : `${stops} stops • ${trip.days.length} days`}
+            <div className="mt-3 pt-3 border-t border-white/15 flex items-center justify-between gap-3">
+              <span className="min-w-0">
+                {nextStop ? (
+                  <>
+                    <span className="block t-eyebrow text-hero-muted">Next up · {fmtTime(nextStop.time)}</span>
+                    <span className="block t-label text-white line-clamp-2">{nextStop.place}</span>
+                  </>
+                ) : (
+                  <span className="block t-label text-white/90">
+                    {stops} stops · {trip.days.length} days
+                  </span>
+                )}
               </span>
-              <span className="shrink-0 font-bold">Open →</span>
+              <span className="shrink-0 min-h-11 px-3.5 rounded-xl bg-white text-hero t-label font-bold inline-flex items-center gap-1">
+                Open
+                <Icon name="chevronRight" className="w-4 h-4" />
+              </span>
             </div>
           </div>
           <div className="px-4 py-2.5 flex items-center justify-between gap-2">
             <p className="t-label font-medium text-muted truncate">
-              {fmtTripRange(trip)} • {stops} Stop{stops === 1 ? "" : "s"}
+              {fmtTripRange(trip)} · {stops} stop{stops === 1 ? "" : "s"}
             </p>
             <div className="flex -space-x-1.5 shrink-0">
               {trip.members.slice(0, 5).map((m) => (
-                <Avatar key={m.id} member={m} ring className="w-6 h-6 text-[10px]" />
+                <Avatar key={m.id} member={m} ring className="w-7 h-7 text-xs" />
               ))}
             </div>
           </div>
@@ -151,30 +161,37 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
                 onEditBadge(trip);
               }}
               aria-label={`Edit ${trip.name} badge`}
-              className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-card border border-line text-muted hover:text-orbit-600 flex items-center justify-center shadow-xs"
+              className="absolute -bottom-2 -right-2 w-7 h-7 rounded-full bg-card border border-line text-ink hover:text-orbit-600 flex items-center justify-center shadow-xs"
             >
-              <Icon name="pencil" className="w-2.5 h-2.5" strokeWidth={2.6} />
+              <Icon name="pencil" className="w-3.5 h-3.5" strokeWidth={2.2} />
             </button>
           )}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <h3 className="t-title text-ink truncate group-hover:text-orbit-600 transition">{trip.name}</h3>
-            <span className="shrink-0 inline-flex items-center gap-1 t-caption text-orbit-700" title="Everything in this orbit is saved on this device">
-              <span className="w-1.5 h-1.5 rounded-full bg-orbit-500" />
-              Offline Ready
+            <span
+              className={cn(
+                "shrink-0 px-2.5 py-0.5 rounded-full t-caption",
+                phase.phase === "upcoming" ? "bg-orbit-50 text-orbit-700" : "bg-well text-muted",
+              )}
+            >
+              {label.label}
             </span>
           </div>
           <p className="t-label font-medium text-muted mt-0.5 truncate">
-            {fmtTripRange(trip)} • {stops} Stop{stops === 1 ? "" : "s"} • {trip.members.length} Member{trip.members.length === 1 ? "" : "s"}
+            {fmtTripRange(trip)} · {stops} stop{stops === 1 ? "" : "s"}
           </p>
           <div className="flex items-center justify-between mt-2">
             <div className="flex -space-x-1.5">
               {trip.members.slice(0, 6).map((m) => (
-                <Avatar key={m.id} member={m} ring className="w-5 h-5 text-[10px]" />
+                <Avatar key={m.id} member={m} ring className="w-6 h-6 text-xs" />
               ))}
             </div>
-            <span className="t-label text-orbit-700">{phase.phase === "upcoming" ? `${label.label} →` : "Open →"}</span>
+            <span className="inline-flex items-center gap-1 t-caption font-medium text-muted" title="Everything in this orbit is saved on this device">
+              <Icon name="cloudCheck" className="w-4 h-4" strokeWidth={1.9} />
+              Saved offline
+            </span>
           </div>
         </div>
       </div>
@@ -210,7 +227,7 @@ export function HubScreen({ user }: { user: AppUser }) {
     try {
       const count = await migrateLocalTripsToCloud(user, setMigrateProgress);
       setMigratedOnce(true);
-      toast(count ? `Moved ${count} trip${count === 1 ? "" : "s"} to the cloud ✓` : "All trips are already in the cloud");
+      toast(count ? `Moved ${count} trip${count === 1 ? "" : "s"} to the cloud` : "All trips are already in the cloud");
     } catch (err) {
       toast(`Cloud move failed: ${(err as Error).message}`);
     } finally {
@@ -261,16 +278,16 @@ export function HubScreen({ user }: { user: AppUser }) {
             onClick={() => setPrefs({ theme: themeMode === "dark" ? "light" : "dark" })}
             aria-label={themeMode === "dark" ? "Switch to Sage Light mode" : "Switch to Starlight Dark mode"}
             title={themeMode === "dark" ? "Sage Light" : "Starlight Dark"}
-            className="w-9 h-9 rounded-full bg-card border border-line text-muted hover:text-ink hover:border-orbit-500 flex items-center justify-center transition"
+            className="w-11 h-11 rounded-full bg-card border border-line text-ink hover:border-orbit-500 flex items-center justify-center transition"
           >
-            <Icon name={themeMode === "dark" ? "sun" : "moon"} className="w-4 h-4" />
+            <Icon name={themeMode === "dark" ? "sun" : "moon"} className="w-5 h-5" strokeWidth={1.9} />
           </button>
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
             aria-label={`Your profile (${user.name})${user.upiId ? ", UPI added" : ""}`}
-            title={`${user.name}${user.upiId ? " • UPI ✓" : ""}`}
-            className="w-9 h-9 rounded-full bg-orbit-600 text-white t-label flex items-center justify-center shadow-xs ring-2 ring-orbit-100 shrink-0"
+            title={user.name}
+            className="w-11 h-11 rounded-full bg-orbit-600 text-white t-label font-bold flex items-center justify-center shadow-xs shrink-0"
           >
             {initials}
           </button>
@@ -282,18 +299,18 @@ export function HubScreen({ user }: { user: AppUser }) {
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="py-3 px-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] text-white t-label shadow-md shadow-orbit-600/20 transition flex items-center justify-center gap-1.5"
+            className="min-h-12 px-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] text-white t-body font-bold shadow-md shadow-orbit-600/20 transition flex items-center justify-center gap-2"
           >
-            <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+            <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
             <span>New Orbit</span>
           </button>
           <button
             type="button"
             onClick={() => setJoining(true)}
-            className="py-3 px-3 rounded-2xl bg-card hover:bg-well active:scale-[0.98] text-ink border border-line t-label shadow-xs transition flex items-center justify-center gap-1.5"
+            className="min-h-12 px-3 rounded-2xl bg-card hover:bg-well active:scale-[0.98] text-ink border border-line t-body font-semibold shadow-xs transition flex items-center justify-center gap-2"
           >
-            <Icon name="scan" className="w-4 h-4 text-orbit-600" />
-            <span>Join Orbit</span>
+            <Icon name="scan" className="w-[18px] h-[18px] text-orbit-600" />
+            <span>Join with code</span>
           </button>
         </div>
 
@@ -320,7 +337,7 @@ export function HubScreen({ user }: { user: AppUser }) {
 
         {waiting.length > 0 && (
           <div className="space-y-2">
-            <h3 className="t-caption uppercase tracking-wider text-muted px-1">Waiting for approval</h3>
+            <h3 className="t-eyebrow text-muted px-1">Waiting for approval</h3>
             {waiting.map((t) => (
               <button
                 key={t.id}
@@ -331,10 +348,13 @@ export function HubScreen({ user }: { user: AppUser }) {
                 <span className="min-w-0">
                   <span className="block t-title text-ink truncate">{t.name}</span>
                   <span className="block t-label font-medium text-muted">
-                    {fmtTripRange(t)} • Admin: {t.members.find((m) => m.role === "owner")?.name ?? "—"}
+                    {fmtTripRange(t)} · Admin: {t.members.find((m) => m.role === "owner")?.name ?? "—"}
                   </span>
                 </span>
-                <span className="t-caption px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 shrink-0">🔒 Pending</span>
+                <span className="t-caption px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 shrink-0 inline-flex items-center gap-1">
+                  <Icon name="lock" className="w-3.5 h-3.5" />
+                  Pending
+                </span>
               </button>
             ))}
           </div>
@@ -371,17 +391,6 @@ export function HubScreen({ user }: { user: AppUser }) {
             ))}
           </div>
         )}
-
-        <button
-          type="button"
-          onClick={async () => {
-            await auth().signOut();
-            toast("Signed out");
-          }}
-          className="w-full py-3 rounded-2xl bg-card border border-line text-muted hover:text-rose-500 hover:border-rose-300 t-label transition"
-        >
-          Sign Out
-        </button>
       </div>
 
       {creating && <OrbitEditorSheet user={user} onClose={() => setCreating(false)} />}

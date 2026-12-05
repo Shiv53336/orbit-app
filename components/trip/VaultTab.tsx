@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { dayDate, fmtMonthDay, fmtTime } from "@/lib/dates";
 import { formatBytes } from "@/lib/money";
 import { isNative } from "@/lib/native";
 import { linkDoc } from "@/lib/ops";
 import { repo } from "@/lib/repo";
 import { navigate } from "@/lib/router";
-import { TRIP_THEME } from "@/lib/theme";
 import { VAULT_CATEGORIES, type TripDoc } from "@/lib/types";
 import { useTripUI, type VaultScope } from "@/lib/ui-state";
 import { Icon } from "../ui/Icon";
@@ -18,7 +17,7 @@ import { copyWithToast } from "./actions";
 import { DocSheet, fileKind, type DocPreset } from "./DocSheet";
 import { StopPickerField } from "./StopPicker";
 import { DocViewer } from "./DocViewer";
-import { Chips, EmptyCard, FilterPill, HeaderButton, IconButton, Segmented, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
+import { Chips, EmptyCard, FilterPill, HeaderButton, Segmented, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
 
 const KIND_STYLE = {
@@ -71,7 +70,6 @@ export function VaultTab() {
   const { trip, docs, bookings } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const stops = useStopIndex();
-  const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [needsOpen, setNeedsOpen] = useState(true);
   const [unmasked, setUnmasked] = useState<Set<string>>(new Set());
@@ -79,7 +77,6 @@ export function VaultTab() {
   const [edit, setEdit] = useState<TripDoc | null>(null);
   const [view, setView] = useState<TripDoc | null>(null);
   const [stopSheet, setStopSheet] = useState<TripDoc | null>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const [persisted, persist] = usePersisted();
 
   const fileKeys = useMemo(() => docs.filter((d) => d.file).map((d) => d.file!.blobKey), [docs]);
@@ -89,7 +86,6 @@ export function VaultTab() {
   const totalBytes = docs.reduce((s, d) => s + (d.file?.bytes ?? 0), 0);
   const allCached = cachedCount === docs.length;
   const needsLink = bookings.filter((b) => !b.docId);
-  const theme = TRIP_THEME[trip.theme] ?? TRIP_THEME.orbit;
   const spotlightDoc = useMemo(() => {
     const linked = docs
       .map((d) => ({ doc: d, at: d.stopId ? stops.get(d.stopId) : undefined }))
@@ -114,53 +110,48 @@ export function VaultTab() {
     })
     .sort((a, b) => b.createdAt - a.createdAt);
 
-  const scopes: { key: VaultScope; label: string }[] = [
-    { key: "all", label: `All (${counts.all})` },
-    { key: "shared", label: `Shared (${counts.shared})` },
-    { key: "private", label: `🔒 Private (${counts.private})` },
+  const scopes: { key: VaultScope; label: ReactNode }[] = [
+    { key: "all", label: `All · ${counts.all}` },
+    { key: "shared", label: `Shared · ${counts.shared}` },
+    {
+      key: "private",
+      label: (
+        <>
+          <Icon name="lock" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+          Private · {counts.private}
+        </>
+      ),
+    },
   ];
 
   return (
     <>
       <TripHeader
-        align="left"
-        subtitle="Document Vault"
-        right={
-          <>
-            <IconButton
-              onClick={() => {
-                setSearchOpen((o) => !o);
-                if (searchOpen) setQuery("");
-                else setTimeout(() => searchRef.current?.focus(), 30);
-              }}
-              label="Search vault"
-            >
-              <Icon name="search" className="w-4 h-4" strokeWidth={2.3} />
-            </IconButton>
-            <HeaderButton onClick={() => setAdd({})}>
-              <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.6} />
-              <span>Add Doc</span>
-            </HeaderButton>
-          </>
+        title="Vault"
+        meta="Tickets, stays and IDs — saved on this device"
+        action={
+          <HeaderButton onClick={() => setAdd({})}>
+            <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+            <span>Add document</span>
+          </HeaderButton>
         }
       >
-        {searchOpen && (
-          <div className="relative animate-fade-up [animation-duration:0.15s]">
-            <input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search title, PNR, or stop..."
-              aria-label="Search title, PNR, or stop"
-              className="w-full pl-3.5 pr-8 py-2 rounded-xl bg-card border border-line text-base md:text-xs font-semibold text-ink placeholder:text-muted focus:outline-none focus:border-orbit-500"
-            />
-            {query && (
-              <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-muted text-xs font-bold">
-                ✕
-              </button>
-            )}
-          </div>
-        )}
+        <div className="relative">
+          <Icon name="search" className="w-4.5 h-4.5 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={2.2} />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search title, PNR or stop"
+            aria-label="Search title, PNR or stop"
+            className="w-full min-h-11 pl-10 pr-11 py-2 rounded-2xl bg-card border border-line text-base font-medium text-ink placeholder:text-muted focus:outline-none focus:border-orbit-500"
+          />
+          {query && (
+            <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center text-muted hover:text-ink">
+              <Icon name="x" className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </TripHeader>
 
       <TabBody>
@@ -169,12 +160,16 @@ export function VaultTab() {
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="t-label text-ink truncate">
-                  {cachedCount} of {docs.length} Cached Offline{totalBytes > 0 ? ` • ${formatBytes(totalBytes)}` : ""}
+                  {allCached ? `All ${docs.length} saved offline` : `${cachedCount} of ${docs.length} saved offline`}
+                  {totalBytes > 0 ? ` · ${formatBytes(totalBytes)}` : ""}
                 </p>
-                <p className="t-caption font-medium text-muted">Stored on this device for zero-signal gates</p>
+                <p className="t-caption font-medium text-muted">Ready for gates with no signal</p>
               </div>
               {allCached ? (
-                <span className="shrink-0 px-2.5 py-1 rounded-xl bg-orbit-50 text-orbit-800 border border-orbit-200 t-caption">{docs.length ? "Gate-Ready ✓" : "Ready"}</span>
+                <span className="shrink-0 px-2.5 py-1 rounded-xl bg-orbit-50 text-orbit-800 border border-orbit-200 t-caption inline-flex items-center gap-1">
+                  <Icon name="cloudCheck" className="w-4 h-4" strokeWidth={1.9} />
+                  Ready
+                </span>
               ) : (
                 <span className="shrink-0 px-2.5 py-1 rounded-xl bg-terracotta-50 text-terracotta-700 border border-terracotta-200 t-caption">{docs.length - cachedCount} missing</span>
               )}
@@ -183,41 +178,42 @@ export function VaultTab() {
               <div className={cn("h-full rounded-full transition-all duration-300", allCached ? "bg-orbit-600" : "bg-terracotta-600")} style={{ width: `${docs.length ? Math.round((cachedCount / docs.length) * 100) : 100}%` }} />
             </div>
             {persisted === false && docs.some((d) => d.file) && (
-              <button type="button" onClick={persist} className="t-caption text-orbit-700 hover:underline">
-                Protect vault files from browser cleanup →
+              <button type="button" onClick={persist} className="min-h-10 t-label font-bold text-orbit-700 hover:underline inline-flex items-center gap-1">
+                Protect vault files from browser cleanup
+                <Icon name="chevronRight" className="w-4 h-4" />
               </button>
             )}
           </section>
 
           {spotlightDoc && (
-            <section className={cn("rounded-3xl p-4 text-white shadow-md bg-linear-to-br space-y-3", theme.gradient)}>
+            <section className="rounded-3xl p-4 text-white shadow-md bg-hero space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-white t-caption">
-                  🎟️ Next Gate Pass • Day {spotlightDoc.at!.day}
-                </span>
-                <span className="t-caption text-white/85">{fmtTime(spotlightDoc.at!.stop.time)}</span>
+                <span className="t-eyebrow text-hero-muted">Next ticket · Day {spotlightDoc.at!.day}</span>
+                <span className="t-caption text-hero-muted">{fmtTime(spotlightDoc.at!.stop.time)}</span>
               </div>
               <div className="min-w-0">
-                <h3 className="t-title text-white truncate">{spotlightDoc.doc.title}</h3>
-                <p className="t-label font-medium text-white/85 truncate mt-0.5">
+                <h3 className="t-title font-extrabold text-white line-clamp-2">{spotlightDoc.doc.title}</h3>
+                <p className="t-label font-medium text-hero-muted truncate mt-0.5">
                   {spotlightDoc.at!.stop.place}
-                  {spotlightDoc.doc.code ? ` • Ref: ${spotlightDoc.doc.code}` : ""}
+                  {spotlightDoc.doc.code ? ` · Ref ${spotlightDoc.doc.code}` : ""}
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setView(spotlightDoc.doc)}
-                  className="flex-1 py-2 px-3 rounded-xl bg-white text-stone-900 hover:bg-stone-100 t-label transition"
+                  className="flex-1 min-h-11 px-3 rounded-xl bg-white text-hero hover:bg-white/90 t-label font-bold transition inline-flex items-center justify-center gap-1.5"
                 >
-                  ☀️ Open Gate Viewer
+                  <Icon name="ticket" className="w-4 h-4" strokeWidth={1.9} />
+                  Open ticket
                 </button>
                 {spotlightDoc.doc.code && (
                   <button
                     type="button"
                     onClick={() => copyWithToast(spotlightDoc.doc.code)}
-                    className="py-2 px-3.5 rounded-xl bg-white/20 hover:bg-white/25 border border-white/20 text-white t-label transition"
+                    className="flex-1 min-h-11 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white t-label font-bold transition inline-flex items-center justify-center gap-1.5"
                   >
+                    <Icon name="copy" className="w-4 h-4" strokeWidth={1.9} />
                     Copy PNR
                   </button>
                 )}
@@ -229,10 +225,12 @@ export function VaultTab() {
             <section className="rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 overflow-hidden">
               <button type="button" onClick={() => setNeedsOpen((o) => !o)} aria-expanded={needsOpen} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left">
                 <span className="flex items-center gap-2 min-w-0">
-                  <span className="w-5 h-5 rounded-lg bg-amber-500/20 text-[11px] flex items-center justify-center shrink-0">🔗</span>
+                  <span className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-800 dark:text-amber-200 flex items-center justify-center shrink-0">
+                    <Icon name="link" className="w-4 h-4" strokeWidth={2} />
+                  </span>
                   <span className="min-w-0">
-                    <span className="block text-xs font-extrabold text-amber-900 dark:text-amber-200 truncate">Needs Ticket Linked ({needsLink.length})</span>
-                    <span className="block text-[10px] text-amber-900 dark:text-amber-200/80">From Itinerary → Prep bookings</span>
+                    <span className="block text-xs font-extrabold text-amber-900 dark:text-amber-200 truncate">{needsLink.length} booking{needsLink.length === 1 ? " needs" : "s need"} a ticket</span>
+                    <span className="block text-xs text-amber-900 dark:text-amber-200/80">From Itinerary → Prep bookings</span>
                   </span>
                 </span>
                 <Icon name="chevronDown" className={cn("w-4 h-4 text-amber-700 transition-transform", !needsOpen && "-rotate-90")} strokeWidth={2.4} />
@@ -244,12 +242,12 @@ export function VaultTab() {
                     return (
                       <div key={b.id} className="bg-card rounded-xl p-2.5 border border-amber-200 dark:border-amber-500/30 flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-[11px] font-extrabold text-ink truncate">{b.title}</p>
-                          <p className="text-[10px] font-semibold text-amber-700 truncate">
-                            {at ? `Day ${at.day} • ${fmtMonthDay(dayDate(trip, at.day))}` : "Whole trip"} • {b.category}
+                          <p className="text-xs font-extrabold text-ink truncate">{b.title}</p>
+                          <p className="text-xs font-semibold text-amber-700 truncate">
+                            {at ? `Day ${at.day} · ${fmtMonthDay(dayDate(trip, at.day))}` : "Whole trip"} · {b.category}
                           </p>
                         </div>
-                        <button type="button" onClick={() => setAdd({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="shrink-0 px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-extrabold shadow-xs transition">
+                        <button type="button" onClick={() => setAdd({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="shrink-0 min-h-10 px-3.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white t-label font-bold shadow-xs transition">
                           Attach
                         </button>
                       </div>
@@ -261,7 +259,7 @@ export function VaultTab() {
           )}
 
           <section className="space-y-2">
-            <Segmented options={scopes} value={ui.vaultScope} onChange={(v) => setUI({ vaultScope: v })} className="text-[10px]" />
+            <Segmented options={scopes} value={ui.vaultScope} onChange={(v) => setUI({ vaultScope: v })} />
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-3.5 px-3.5">
               {(["All", ...VAULT_CATEGORIES] as const).map((c) => (
                 <FilterPill key={c} active={ui.vaultCategory === c} onClick={() => setUI({ vaultCategory: c })}>
@@ -290,25 +288,31 @@ export function VaultTab() {
                     className="bg-card rounded-2xl p-3.5 border border-line shadow-xs hover:border-orbit-400 cursor-pointer transition space-y-2.5"
                   >
                     <div className="flex items-start gap-3">
-                      <div className={cn("w-10 h-10 rounded-xl border font-extrabold text-[10px] flex items-center justify-center shrink-0", KIND_STYLE[kind])}>{kind}</div>
+                      <div className={cn("w-10 h-10 rounded-xl border font-extrabold text-xs flex items-center justify-center shrink-0", KIND_STYLE[kind])}>{kind}</div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2">
                           <h3 className="text-xs font-extrabold text-ink leading-snug truncate">{d.title}</h3>
                           {isCached(d) ? (
-                            <span className="shrink-0 text-[10px] font-extrabold text-emerald-600">Offline ✓</span>
+                            <span className="shrink-0 text-xs font-bold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
+                              <Icon name="cloudCheck" className="w-3.5 h-3.5" />
+                              Saved offline
+                            </span>
                           ) : (
-                            <span className="shrink-0 text-[10px] font-extrabold text-amber-600">File missing</span>
+                            <span className="shrink-0 text-xs font-bold text-amber-700 dark:text-amber-300">File missing</span>
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 mt-1">
                           {priv ? (
-                            <span className="px-1.5 py-0.5 rounded-md bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 t-caption">🔒 Private (Only Me)</span>
+                            <span className="px-1.5 py-0.5 rounded-md bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 t-caption inline-flex items-center gap-1">
+                              <Icon name="lock" className="w-3 h-3" />
+                              Private
+                            </span>
                           ) : (
                             <span className="px-1.5 py-0.5 rounded-md bg-well text-muted t-caption font-medium">Shared</span>
                           )}
-                          <span className="text-[10px] text-muted font-semibold">
+                          <span className="text-xs text-muted font-semibold">
                             {d.category}
-                            {d.file ? ` • ${formatBytes(d.file.bytes)}` : ""}
+                            {d.file ? ` · ${formatBytes(d.file.bytes)}` : ""}
                           </span>
                         </div>
                       </div>
@@ -322,7 +326,7 @@ export function VaultTab() {
                               e.stopPropagation();
                               copyWithToast(d.code);
                             }}
-                            className="px-2 py-1 rounded-lg bg-well hover:bg-orbit-50 text-ink text-[10px] font-bold tabular-nums flex items-center gap-1 transition"
+                            className="px-2 py-1 rounded-lg bg-well hover:bg-orbit-50 text-ink text-xs font-bold tabular-nums flex items-center gap-1 transition"
                           >
                             <span>{masked ? maskRef(d.code) : d.code}</span>
                             <Icon name="copy" className="w-3 h-3 text-muted" />
@@ -352,9 +356,16 @@ export function VaultTab() {
                           e.stopPropagation();
                           setStopSheet(d);
                         }}
-                        className={cn("px-2 py-1 rounded-lg text-[10px] font-extrabold transition truncate max-w-[190px]", at ? "bg-orbit-50 text-orbit-700 hover:bg-orbit-100" : "bg-well text-muted hover:text-orbit-600")}
+                        className={cn("min-h-9 px-2.5 rounded-lg text-xs font-extrabold transition truncate max-w-[220px]", at ? "bg-orbit-50 text-orbit-700 hover:bg-orbit-100" : "bg-well text-muted hover:text-orbit-600")}
                       >
-                        {at ? `🔗 Day ${at.day} • ${at.stop.place}` : "+ Link to Stop"}
+                        {at ? (
+                          <>
+                            <Icon name="link" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                            Day {at.day} · {at.stop.place}
+                          </>
+                        ) : (
+                          "+ Link to a stop"
+                        )}
                       </button>
                     </div>
                   </div>
@@ -411,7 +422,7 @@ function LinkedStopSheet({ doc, onClose, onOpenDoc }: { doc: TripDoc; onClose: (
   async function relink() {
     await linkDoc(trip, live, target || null);
     const to = target ? stops.get(target) : undefined;
-    toast(to ? `Linked to Day ${to.day} • ${to.stop.place} ✓` : "Unlinked — moved to General Trip");
+    toast(to ? `Linked to Day ${to.day} · ${to.stop.place}` : "Unlinked — moved to General Trip");
     onClose();
   }
 
@@ -421,39 +432,39 @@ function LinkedStopSheet({ doc, onClose, onOpenDoc }: { doc: TripDoc; onClose: (
       onClose={onClose}
       title={
         <span>
-          <span className="block text-[10px] font-extrabold uppercase tracking-wider text-orbit-600">{at ? "Linked Itinerary Stop" : "Link to Itinerary"}</span>
+          <span className="block t-eyebrow text-orbit-600">{at ? "Linked Itinerary Stop" : "Link to Itinerary"}</span>
           <span className="block">{at ? at.stop.place : live.title}</span>
         </span>
       }
     >
       {at ? (
         <>
-          <p className="text-[11px] font-semibold text-muted -mt-2">
-            Day {at.day} • {fmtMonthDay(dayDate(trip, at.day))} • {fmtTime(at.stop.time)}
-            {trip.days[at.day - 1]?.stay ? ` • 🏨 ${trip.days[at.day - 1].stay}` : ""}
+          <p className="text-xs font-semibold text-muted -mt-2">
+            Day {at.day} · {fmtMonthDay(dayDate(trip, at.day))} · {fmtTime(at.stop.time)}
+            {trip.days[at.day - 1]?.stay ? ` · stay: ${trip.days[at.day - 1].stay}` : ""}
           </p>
           <Chips chips={stopChips(at.stop)} />
           <div className="space-y-2">
-            <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">Documents Attached to This Stop</p>
+            <p className="t-eyebrow text-muted">Documents for this stop</p>
             {attached.map((d) => (
               <button key={d.id} type="button" onClick={() => onOpenDoc(d)} className="w-full p-2.5 rounded-xl bg-well border border-line flex items-center justify-between gap-2 hover:border-orbit-400 transition text-left">
                 <span className="min-w-0">
                   <span className="block text-xs font-bold text-ink truncate">{d.title}</span>
-                  <span className="block text-[10px] text-muted">
-                    {fileKind(d.file, d.category)} • {d.code || "No ref"}
+                  <span className="block text-xs text-muted">
+                    {fileKind(d.file, d.category)} · {d.code || "No ref"}
                   </span>
                 </span>
-                <span className="text-[10px] font-extrabold text-orbit-600 shrink-0">View →</span>
+                <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" />
               </button>
             ))}
           </div>
         </>
       ) : (
-        <p className="text-[11px] text-muted -mt-2">Pick the stop this document is for — it shows up on that stop in the Schedule.</p>
+        <p className="text-xs text-muted -mt-2">Pick the stop this document is for — it shows up on that stop in the Schedule.</p>
       )}
       <div className="space-y-1.5 pt-1 border-t border-line">
-        <label htmlFor="relink" className="block text-[10px] font-bold uppercase text-muted pt-2">
-          {at ? "Change Linked Stop" : "Link to Stop"}
+        <label htmlFor="relink" className="block t-eyebrow text-muted pt-2">
+          {at ? "Change the linked stop" : "Link to a stop"}
         </label>
         <div className="flex gap-2">
           <div className="flex-1 min-w-0">

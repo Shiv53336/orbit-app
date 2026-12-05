@@ -24,11 +24,11 @@ import { EmptyCard, FilterPill, HeaderButton, Segmented, TabBody, TripHeader } f
 import { parsePick, StopPickerField, type StopPick } from "./StopPicker";
 import { memberName, useTripData } from "./TripContext";
 
-/** "Day 2 • Tirupati Check-in", "Day 2 — whole day", or null when the poll isn't linked. */
+/** "Day 2 · Tirupati Check-in", "Day 2 — whole day", or null when the poll isn't linked. */
 function linkLabel(trip: Trip, poll: Poll): string | null {
   if (!poll.day || poll.day > trip.days.length) return null;
   const stop = poll.stopId ? trip.days[poll.day - 1].stops.find((s) => s.id === poll.stopId) : undefined;
-  return stop ? `Day ${poll.day} • ${stop.place}` : `Day ${poll.day} — whole day`;
+  return stop ? `Day ${poll.day} · ${stop.place}` : `Day ${poll.day} — whole day`;
 }
 
 type SheetState =
@@ -86,15 +86,18 @@ export function PollsTab() {
   return (
     <>
       <TripHeader
-        subtitle={showIdeas ? `Shared Wishlist • ${ideas.length} idea${ideas.length === 1 ? "" : "s"}` : `Group Polls • ${trip.members.length} member${trip.members.length === 1 ? "" : "s"}`}
-        right={
+        title="Polls"
+        meta={showIdeas ? "Shared wishlist — vote, then add the winners to a day" : `${trip.members.length} member${trip.members.length === 1 ? "" : "s"} vote on stays, food and timings`}
+        action={
           showIdeas ? (
             <HeaderButton onClick={() => setSheet({ kind: "idea" })}>
-              <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.6} /> Add Idea
+              <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+              <span>Add idea</span>
             </HeaderButton>
           ) : (
             <HeaderButton onClick={() => setSheet({ kind: "new" })}>
-              <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.6} /> New Poll
+              <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+              <span>New poll</span>
             </HeaderButton>
           )
         }
@@ -103,8 +106,8 @@ export function PollsTab() {
           value={ui.pollsView}
           onChange={(v) => setUI({ pollsView: v })}
           options={[
-            { key: "polls", label: `📊 Polls (${polls.length})` },
-            { key: "ideas", label: `💡 Ideas (${ideas.length})` },
+            { key: "polls", label: `Polls · ${polls.length}` },
+            { key: "ideas", label: `Ideas · ${ideas.length}` },
           ]}
         />
       </TripHeader>
@@ -122,13 +125,13 @@ export function PollsTab() {
           <>
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3.5 px-3.5" role="group" aria-label="Filter polls">
               <FilterPill active={ui.pollFilter === "active"} onClick={() => setUI({ pollFilter: "active" })}>
-                Active ({active.length})
+                Active · {active.length}
               </FilterPill>
               <FilterPill active={ui.pollFilter === "decided"} onClick={() => setUI({ pollFilter: "decided" })}>
-                Decided ({decided.length})
+                Decided · {decided.length}
               </FilterPill>
               <FilterPill active={ui.pollFilter === "all"} onClick={() => setUI({ pollFilter: "all" })}>
-                All ({polls.length})
+                All · {polls.length}
               </FilterPill>
             </div>
             {list.length ? (
@@ -208,7 +211,7 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
     const restored = pin ? undoPin(trip.days, pin) : null;
     if (restored) await repo().updateTrip(trip.id, { days: restored });
     await repo().update(trip.id, "polls", poll.id, { decision: null });
-    toast(restored ? "Poll reopened • schedule change undone" : pin ? "Poll reopened • schedule kept (it was edited since)" : "Poll reopened for voting");
+    toast(restored ? "Poll reopened · schedule change undone" : pin ? "Poll reopened · schedule kept (it was edited since)" : "Poll reopened for voting");
   }
 
   async function remove() {
@@ -246,21 +249,25 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={cn("px-2 py-0.5 rounded-lg t-caption", style.chip)}>
-            {style.emoji} {poll.category}
+            <Icon name={style.icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+            {poll.category}
           </span>
-          <span className="px-2 py-0.5 rounded-lg bg-well text-muted t-caption font-medium">{poll.multi ? "Multi-Choice" : "Single-Choice"}</span>
+          <span className="px-2 py-0.5 rounded-lg bg-well text-muted t-caption font-medium">{poll.multi ? "Pick any" : "Pick one"}</span>
         </div>
         <span className="flex items-center gap-1.5">
           {decided ? (
-            <span className="px-2.5 py-0.5 rounded-full bg-orbit-50 text-orbit-700 border border-orbit-200 t-caption">Decided ✓</span>
+            <span className="px-2.5 py-0.5 rounded-full bg-orbit-50 text-orbit-700 border border-orbit-200 t-caption inline-flex items-center gap-1">
+              <Icon name="lock" className="w-3.5 h-3.5" />
+              Decided
+            </span>
           ) : (
             <span className={cn("t-caption tabular-nums", state === "closed" ? "text-terracotta-700" : "text-muted")}>
-              {voters.length}/{trip.members.length} voted{closes ? ` • ${closes}` : ""}
+              {voters.length} of {trip.members.length} voted{closes ? ` · ${closes}` : ""}
             </span>
           )}
           {canManage && (
-            <button type="button" onClick={remove} aria-label="Delete poll" title="Delete poll" className="w-6 h-6 -mr-1 rounded-lg text-muted/60 hover:text-rose-500 flex items-center justify-center">
-              <Icon name="trash" className="w-3.5 h-3.5" />
+            <button type="button" onClick={remove} aria-label="Delete poll" title="Delete poll" className="w-10 h-10 -mr-2 -my-2 rounded-lg text-muted hover:text-rose-600 flex items-center justify-center">
+              <Icon name="trash" className="w-[18px] h-[18px]" strokeWidth={1.9} />
             </button>
           )}
         </span>
@@ -272,7 +279,8 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
           <div className="flex flex-wrap items-center gap-1.5">
             {link && (
               <button type="button" onClick={openStop} className="px-2 py-0.5 rounded-lg bg-orbit-50 hover:bg-orbit-100 text-orbit-700 t-caption transition max-w-full truncate">
-                🔗 {link}
+                <Icon name="link" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                {link}
               </button>
             )}
             {poll.decision?.pin && <span className="px-2 py-0.5 rounded-lg bg-orbit-50 text-orbit-700 t-caption">{pinText(poll.decision.pin, trip)}</span>}
@@ -313,7 +321,7 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
                   <span className="min-w-0">
                     <span className="block t-label text-ink leading-snug">
                       {o.text}
-                      {winner ? " 🏆" : ""}
+                      {winner && <Icon name="trophy" className="w-3.5 h-3.5 inline-block align-[-2px] ml-1 text-amber-600" />}
                     </span>
                     {o.note && <span className="block t-caption font-medium text-muted mt-0.5">{o.note}</span>}
                   </span>
@@ -330,7 +338,7 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
                   <span className="flex -space-x-1 shrink-0">
                     {who.map((id) => {
                       const m = trip.members.find((x) => x.id === id)!;
-                      return <Avatar key={id} member={m} className="w-4 h-4 text-[8px]" ring />;
+                      return <Avatar key={id} member={m} className="w-5 h-5 text-xs" ring />;
                     })}
                   </span>
                   <span className="t-caption font-medium text-muted ml-1 truncate">{who.map((id) => memberName(trip, id)).join(", ")}</span>
@@ -351,7 +359,7 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
           </div>
           <div className="flex items-start justify-between gap-3 pt-1.5 border-t border-line">
             <span className="text-muted shrink-0">Waiting on</span>
-            <span className={cn("t-caption text-right", waiting.length ? "text-terracotta-700" : "text-orbit-700")}>{waiting.length ? waiting.map((m) => m.name).join(", ") : "Everyone voted ✓"}</span>
+            <span className={cn("t-caption text-right", waiting.length ? "text-terracotta-700" : "text-orbit-700")}>{waiting.length ? waiting.map((m) => m.name).join(", ") : "Everyone voted"}</span>
           </div>
         </div>
       )}
@@ -370,14 +378,17 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
               ))}
             </div>
           ) : (
-            <p className="text-[11px] text-muted text-center">No notes yet — add parking, prices or a reason for your pick.</p>
+            <p className="text-xs text-muted text-center">No notes yet — add parking, prices or a reason for your pick.</p>
           )}
           {decided ? (
-            <div className="px-3 py-2 rounded-xl bg-slate-200/70 text-muted text-[11px] font-bold text-center">🔒 Notes frozen — decision locked</div>
+            <div className="px-3 py-2 rounded-xl bg-well text-muted text-xs font-bold text-center inline-flex w-full items-center justify-center gap-1.5">
+              <Icon name="lock" className="w-3.5 h-3.5" />
+              Notes are closed — the decision is locked
+            </div>
           ) : (
             <form onSubmit={sendNote} className="flex items-center gap-1.5">
               <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} placeholder="Add a note..." aria-label="Add a note" className={cn(inputCls, "flex-1 min-w-0 py-2 bg-card")} />
-              <button type="submit" disabled={!draft.trim()} className="px-3 py-2 rounded-xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-40 text-white text-xs font-bold shrink-0 transition">
+              <button type="submit" disabled={!draft.trim()} className="min-h-11 px-4 rounded-xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-40 text-white text-xs font-bold shrink-0 transition">
                 Send
               </button>
             </form>
@@ -387,36 +398,40 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
 
       <div className="pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setWhoOpen((v) => !v)} aria-expanded={whoOpen} className="text-[11px] font-bold text-muted hover:text-orbit-600 transition">
-            {whoOpen ? "Hide voters ▲" : "Who voted ▼"}
+          <button type="button" onClick={() => setWhoOpen((v) => !v)} aria-expanded={whoOpen} className="min-h-10 t-label text-ink hover:text-orbit-600 transition inline-flex items-center gap-1">
+            {whoOpen ? "Hide voters" : "Who voted"}
+            <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform", whoOpen && "rotate-180")} />
           </button>
           <button
             type="button"
             onClick={() => setNotesOpen((v) => !v)}
             aria-expanded={notesOpen}
-            className="px-2 py-1 rounded-lg bg-well hover:bg-orbit-50 text-ink hover:text-orbit-700 text-[11px] font-bold transition"
+            className="min-h-10 px-3 rounded-lg bg-well hover:bg-orbit-50 text-ink hover:text-orbit-700 t-label transition inline-flex items-center gap-1.5"
           >
-            💬 {notes.length} {notes.length === 1 ? "note" : "notes"} {notesOpen ? "▲" : "▼"}
+            <Icon name="chat" className="w-4 h-4" strokeWidth={1.9} />
+            {notes.length} {notes.length === 1 ? "note" : "notes"}
+            <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform", notesOpen && "rotate-180")} />
           </button>
         </div>
         <div className="flex items-center gap-1.5 ml-auto">
           {!decided && (
-            <button type="button" onClick={onNudge} className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-extrabold transition">
+            <button type="button" onClick={onNudge} className="min-h-10 px-3 rounded-xl bg-orbit-50 hover:bg-orbit-100 text-orbit-700 t-label font-bold transition inline-flex items-center gap-1.5">
+              <Icon name="send" className="w-4 h-4" strokeWidth={1.9} />
               Nudge on WhatsApp
             </button>
           )}
           {isOwner &&
             (decided ? (
-              <button type="button" onClick={reopen} className="px-2.5 py-1.5 rounded-xl bg-well hover:bg-slate-200 text-muted text-[10px] font-extrabold transition">
-                Reopen Poll
+              <button type="button" onClick={reopen} className="min-h-10 px-3 rounded-xl bg-well hover:bg-line text-ink t-label font-bold transition">
+                Reopen poll
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => (voters.length ? onLock() : toast("No votes yet — nudge the group first"))}
-                className="px-2.5 py-1.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white text-[10px] font-extrabold shadow-xs transition"
+                className="min-h-10 px-3 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white t-label font-bold shadow-xs transition"
               >
-                Lock Decision
+                Lock decision
               </button>
             ))}
         </div>
@@ -503,7 +518,7 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
         createdBy: user.id,
       };
       await repo().add(trip.id, "polls", poll);
-      toast("Poll created ✓");
+      toast("Poll created");
       await onCreated(poll, notify);
     } catch (err) {
       toast(`Couldn't create the poll: ${(err as Error).message}`);
@@ -518,13 +533,13 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
       onClose={onClose}
       title={
         <span>
-          <span className="block">Create Group Poll</span>
-          <span className="block text-[11px] font-medium text-muted tracking-normal mt-0.5">{draft ? "Pre-filled from the wishlist — edit anything" : "Fast 1-tap voting for your trip crew"}</span>
+          <span className="block">Create a poll</span>
+          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5">{draft ? "Pre-filled from the wishlist — edit anything" : "Fast 1-tap voting for your trip crew"}</span>
         </span>
       }
       footer={
         <button type="submit" form="poll-form" disabled={busy || !valid} className={primaryBtn}>
-          {busy ? "Creating…" : "Create Poll"}
+          {busy ? "Creating…" : "Create poll"}
         </button>
       }
     >
@@ -544,27 +559,31 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
                 type="button"
                 onClick={() => setCategory(c)}
                 aria-pressed={category === c}
-                className={cn("px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition", category === c ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-well text-muted border-line")}
+                className={cn("px-2.5 py-1.5 rounded-xl text-xs font-bold border transition", category === c ? "bg-ink text-warmbg border-ink shadow-xs" : "bg-well text-muted border-line")}
               >
-                {POLL_CATEGORY_STYLE[c].emoji} {c}
+                <Icon name={POLL_CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                {c}
               </button>
             ))}
           </div>
         </div>
         <div>
           <label className={labelCls} htmlFor="poll-stop">
-            Link to Itinerary Day & Stop
+            Link to a day or stop
           </label>
           <StopPickerField id="poll-stop" value={where} onChange={setWhere} allowDays />
-          <p className="text-[10px] font-semibold text-muted mt-1 pl-0.5">🔒 {lockHint(category, linked)}</p>
+          <p className="text-xs font-semibold text-muted mt-1 pl-0.5 flex items-start gap-1.5">
+            <Icon name="lock" className="w-3.5 h-3.5 mt-px shrink-0" />
+            {lockHint(category, linked)}
+          </p>
         </div>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-muted">Options (2–5)</span>
             {options.length < 5 && (
-              <button type="button" onClick={() => setOptions((o) => [...o, { text: "", note: "" }])} className="text-[11px] font-extrabold text-orbit-600 hover:underline">
-                + Add Option
+              <button type="button" onClick={() => setOptions((o) => [...o, { text: "", note: "" }])} className="text-xs font-extrabold text-orbit-600 hover:underline">
+                + Add an option
               </button>
             )}
           </div>
@@ -580,8 +599,8 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
                   className={cn(inputCls, "flex-1 min-w-0 py-2 bg-card")}
                 />
                 {options.length > 2 && (
-                  <button type="button" onClick={() => setOptions((list) => list.filter((_, j) => j !== i))} aria-label={`Remove option ${i + 1}`} className="w-7 h-7 rounded-lg text-muted hover:text-rose-500 text-xs font-bold">
-                    ✕
+                  <button type="button" onClick={() => setOptions((list) => list.filter((_, j) => j !== i))} aria-label={`Remove option ${i + 1}`} className="w-10 h-10 rounded-lg text-muted hover:text-rose-600 flex items-center justify-center">
+                    <Icon name="x" className="w-4 h-4" />
                   </button>
                 )}
               </div>
@@ -591,7 +610,7 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
                 maxLength={80}
                 placeholder="Optional price or note (e.g., ₹3,500/room)"
                 aria-label={`Option ${i + 1} note`}
-                className="w-full px-3 py-1.5 rounded-xl bg-white/80 border border-line text-base md:text-xs font-medium text-ink placeholder:text-muted focus:outline-none focus:border-orbit-500"
+                className="w-full px-3 py-1.5 rounded-xl bg-card border border-line text-base md:text-xs font-medium text-ink placeholder:text-muted focus:outline-none focus:border-orbit-500"
               />
             </div>
           ))}
@@ -601,14 +620,14 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
           <label className="flex items-center justify-between gap-3 cursor-pointer">
             <span>
               <span className="block text-xs font-bold text-ink">Allow multiple choices</span>
-              <span className="block text-[10px] text-muted">Members can pick more than one option</span>
+              <span className="block text-xs text-muted">Members can pick more than one option</span>
             </span>
             <input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} className="w-4 h-4 accent-orbit-600 rounded shrink-0" />
           </label>
           <div className="flex items-center justify-between gap-3 border-t border-line pt-2.5">
             <span>
               <span className="block text-xs font-bold text-ink">Voting closes</span>
-              <span className="block text-[10px] text-muted">The admin locks the decision after</span>
+              <span className="block text-xs text-muted">The admin locks the decision after</span>
             </span>
             <select value={deadline} onChange={(e) => setDeadline(e.target.value as DeadlineKey)} aria-label="Voting closes" className="shrink-0 px-2.5 py-1.5 rounded-xl bg-card border border-line text-base md:text-xs font-bold text-ink">
               {DEADLINES.map((d) => (
@@ -621,7 +640,7 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
           <label className="flex items-center justify-between gap-3 border-t border-line pt-2.5 cursor-pointer">
             <span>
               <span className="block text-xs font-bold text-ink">Notify group on WhatsApp</span>
-              <span className="block text-[10px] text-muted">Opens a message to share right after creating</span>
+              <span className="block text-xs text-muted">Opens a message to share right after creating</span>
             </span>
             <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="w-4 h-4 accent-orbit-600 rounded shrink-0" />
           </label>
@@ -665,7 +684,7 @@ function LockSheet({ poll, onClose }: { poll: Poll; onClose: () => void }) {
         record = applied.pin;
       }
       await repo().update(trip.id, "polls", poll.id, { decision: { optionId: choice, at: Date.now(), by: user.id, pin: record } });
-      toast(`Locked “${winner.text}”${record ? " • Pinned to Schedule ✓" : " ✓"}`);
+      toast(`Locked “${winner.text}”${record ? " · Pinned to Schedule" : ""}`);
       onClose();
     } catch (err) {
       toast(`Couldn't lock: ${(err as Error).message}`);
@@ -681,7 +700,7 @@ function LockSheet({ poll, onClose }: { poll: Poll; onClose: () => void }) {
       title={
         <span>
           <span className="block">Lock Decision</span>
-          <span className="block text-[11px] font-medium text-muted tracking-normal mt-0.5 truncate">{poll.question}</span>
+          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5 truncate">{poll.question}</span>
         </span>
       }
       footer={
@@ -690,7 +709,7 @@ function LockSheet({ poll, onClose }: { poll: Poll; onClose: () => void }) {
         </button>
       }
     >
-      {top.length > 1 && <p className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-[11px] font-bold text-amber-900 dark:text-amber-200">It&apos;s a tie — pick the winner.</p>}
+      {top.length > 1 && <p className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-xs font-bold text-amber-900 dark:text-amber-200">It&apos;s a tie — pick the winner.</p>}
       <div className="space-y-1.5" role="radiogroup" aria-label="Winning option">
         {poll.options.map((o, i) => (
           <button
@@ -704,11 +723,11 @@ function LockSheet({ poll, onClose }: { poll: Poll; onClose: () => void }) {
             <span className="min-w-0">
               <span className="block text-xs font-extrabold text-ink">
                 {o.text}
-                {top.includes(o.id) ? " 🏆" : ""}
+                {top.includes(o.id) && <Icon name="trophy" className="w-3.5 h-3.5 inline-block align-[-2px] ml-1 text-amber-600" />}
               </span>
-              {o.note && <span className="block text-[10px] text-muted truncate">{o.note}</span>}
+              {o.note && <span className="block text-xs text-muted truncate">{o.note}</span>}
             </span>
-            <span className="text-[11px] font-extrabold tabular-nums text-muted shrink-0">
+            <span className="text-xs font-extrabold tabular-nums text-muted shrink-0">
               {counts[i].count} {counts[i].count === 1 ? "vote" : "votes"}
             </span>
           </button>
@@ -722,17 +741,17 @@ function LockSheet({ poll, onClose }: { poll: Poll; onClose: () => void }) {
               <span className="text-xs font-extrabold text-ink">Pin to Day {plan.day} schedule</span>
               <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} className="w-4 h-4 accent-orbit-600 rounded shrink-0" />
             </label>
-            <div className={cn("flex items-center gap-2 text-[11px] font-semibold", pin ? "text-muted" : "text-muted line-through")}>
+            <div className={cn("flex items-center gap-2 text-xs font-semibold", pin ? "text-muted" : "text-muted line-through")}>
               <span className="min-w-0">{pinSentence(plan)}</span>
               {plan.kind === "stop" && <input type="time" value={time} onChange={(e) => setTime(e.target.value)} disabled={!pin} aria-label="Time for the new stop" className="shrink-0 w-[118px] px-2 py-1 rounded-lg bg-well border border-line text-base md:text-xs font-bold text-ink" />}
             </div>
-            <p className="text-[10px] text-muted">Reopening the poll puts this back.</p>
+            <p className="text-xs text-muted">Reopening the poll puts this back.</p>
           </>
         ) : (
-          <p className="text-[11px] font-semibold text-muted">{timingWithoutTime ? "No time found in this option — the schedule stays as it is." : "Not linked to the schedule — this just records the decision."}</p>
+          <p className="text-xs font-semibold text-muted">{timingWithoutTime ? "No time found in this option — the schedule stays as it is." : "Not linked to the schedule — this just records the decision."}</p>
         )}
       </div>
-      <p className="text-[10px] text-muted text-center">Voting and notes freeze once it&apos;s locked.</p>
+      <p className="text-xs text-muted text-center">Voting and notes freeze once it&apos;s locked.</p>
     </Sheet>
   );
 }
@@ -742,7 +761,7 @@ function NudgeSheet({ poll, onClose }: { poll: Poll; onClose: () => void }) {
   const text = nudgeText(trip, poll, linkLabel(trip, poll), inviteLink(trip.code));
 
   async function copy() {
-    toast((await copyText(text)) ? "WhatsApp reminder copied ✓" : "Couldn't copy — select the text instead");
+    toast((await copyText(text)) ? "WhatsApp reminder copied" : "Couldn't copy — select the text instead");
     onClose();
   }
 
@@ -759,17 +778,19 @@ function NudgeSheet({ poll, onClose }: { poll: Poll; onClose: () => void }) {
       title={
         <span>
           <span className="block">Nudge on WhatsApp</span>
-          <span className="block text-[11px] font-medium text-muted tracking-normal mt-0.5">Ready to paste into your trip group</span>
+          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5">Ready to paste into your trip group</span>
         </span>
       }
     >
       <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed bg-emerald-50/75 text-ink p-3.5 rounded-2xl border border-emerald-200/80 max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={copy} className="py-3.5 rounded-2xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-extrabold shadow-md transition">
+        <button type="button" onClick={copy} className="min-h-12 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-semibold transition flex items-center justify-center gap-2">
+          <Icon name="chat" className="w-[18px] h-[18px] text-orbit-600" strokeWidth={1.9} />
           Copy for WhatsApp
         </button>
-        <button type="button" onClick={share} className="py-3.5 rounded-2xl bg-slate-900 text-white text-xs font-extrabold transition flex items-center justify-center gap-1.5">
-          <Icon name="share" className="w-3.5 h-3.5" /> Share…
+        <button type="button" onClick={share} className="min-h-12 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white t-body font-bold transition flex items-center justify-center gap-2">
+          <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2} />
+          Share…
         </button>
       </div>
     </Sheet>

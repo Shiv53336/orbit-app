@@ -31,7 +31,7 @@ const SOURCE_CHIP: Record<IdeaSource, string> = {
   reel: "bg-pink-50 text-pink-700 hover:bg-pink-100",
   instagram: "bg-pink-50 text-pink-700 hover:bg-pink-100",
   youtube: "bg-rose-50 text-rose-700 hover:bg-rose-100",
-  link: "bg-well text-muted hover:bg-slate-200",
+  link: "bg-well text-muted hover:bg-line",
 };
 
 function openScheduleDay(trip: Trip, day: number, setUI: ReturnType<typeof useTripUI>[1]) {
@@ -66,7 +66,8 @@ export function IdeasBoard({
           const n = ideas.filter((i) => i.category === c).length;
           return (
             <FilterPill key={c} active={ui.ideaFilter === c} onClick={() => setUI({ ideaFilter: c })}>
-              {IDEA_CATEGORY_STYLE[c].emoji} {c}
+              <Icon name={IDEA_CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+              {c}
               {n ? ` (${n})` : ""}
             </FilterPill>
           );
@@ -122,8 +123,9 @@ function IdeaCard({ idea, onEdit, onPromote, onMakePoll, onOpenPoll }: { idea: I
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="px-2 py-0.5 rounded-lg bg-well text-muted text-[10px] font-extrabold">
-              {style.emoji} {idea.category}
+            <span className="px-2 py-0.5 rounded-lg bg-well text-muted text-xs font-extrabold">
+              <Icon name={style.icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+              {idea.category}
             </span>
             {idea.link && (
               <a
@@ -131,14 +133,16 @@ function IdeaCard({ idea, onEdit, onPromote, onMakePoll, onOpenPoll }: { idea: I
                 target="_blank"
                 rel="noopener noreferrer"
                 title={idea.link}
-                className={cn("px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition max-w-[160px] truncate", SOURCE_CHIP[ideaSource(idea.link)])}
+                className={cn("px-2 py-0.5 rounded-lg text-xs font-extrabold transition max-w-[160px] truncate", SOURCE_CHIP[ideaSource(idea.link)])}
               >
-                {sourceLabel(idea.link)} ↗
+                {sourceLabel(idea.link)}
+                <Icon name="external" className="w-3 h-3 inline-block align-[-1px] ml-1" />
               </a>
             )}
             {day && (
-              <button type="button" onClick={() => openScheduleDay(trip, day, setUI)} className="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-extrabold transition">
-                {isStay ? `Day ${day} stay ✓` : `Added to Day ${day} ✓`}
+              <button type="button" onClick={() => openScheduleDay(trip, day, setUI)} className="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold transition">
+                <Icon name="check" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                {isStay ? `Day ${day} stay` : `Added to Day ${day}`}
               </button>
             )}
           </div>
@@ -150,29 +154,27 @@ function IdeaCard({ idea, onEdit, onPromote, onMakePoll, onOpenPoll }: { idea: I
           aria-pressed={mine}
           aria-label={`Upvote ${idea.title} (${n})`}
           className={cn(
-            "min-w-[46px] shrink-0 flex flex-col items-center rounded-2xl border px-2 py-1.5 transition active:scale-95",
+            "min-w-12 min-h-12 shrink-0 flex flex-col items-center justify-center rounded-2xl border px-2 py-1.5 transition active:scale-95",
             mine ? "bg-orbit-600 border-orbit-600 text-white shadow-sm shadow-orbit-600/25" : "bg-well border-line text-muted hover:border-orbit-300",
           )}
         >
-          <span className="text-[11px] leading-none" aria-hidden>
-            ▲
-          </span>
+          <Icon name="chevronDown" className="w-4 h-4 rotate-180" strokeWidth={2.6} />
           <span className="text-sm font-extrabold tabular-nums leading-tight">{n}</span>
         </button>
       </div>
 
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 min-w-0 text-[11px] font-semibold text-muted">
-          {suggester && <Avatar member={suggester} className="w-5 h-5 text-[8px]" />}
+        <span className="flex items-center gap-1.5 min-w-0 text-xs font-semibold text-muted">
+          {suggester && <Avatar member={suggester} className="w-5 h-5 text-xs" />}
           <span className="truncate">Suggested by {suggester?.id === me.id ? "you" : (suggester?.name ?? "Former member")}</span>
         </span>
         {canManage && (
           <span className="flex items-center gap-0.5 shrink-0">
-            <button type="button" onClick={onEdit} className="px-2 py-1 rounded-lg text-[10px] font-bold text-muted hover:text-orbit-600">
+            <button type="button" onClick={onEdit} className="min-h-10 px-3 rounded-lg t-label text-ink hover:text-orbit-600">
               Edit
             </button>
-            <button type="button" onClick={remove} aria-label={`Delete idea ${idea.title}`} title="Delete idea" className="w-6 h-6 -mr-1 rounded-lg text-slate-300 hover:text-rose-500 flex items-center justify-center">
-              <Icon name="trash" className="w-3.5 h-3.5" />
+            <button type="button" onClick={remove} aria-label={`Delete idea ${idea.title}`} title="Delete idea" className="w-10 h-10 -mr-2 rounded-lg text-muted hover:text-rose-600 flex items-center justify-center">
+              <Icon name="trash" className="w-[18px] h-[18px]" strokeWidth={1.9} />
             </button>
           </span>
         )}
@@ -182,17 +184,17 @@ function IdeaCard({ idea, onEdit, onPromote, onMakePoll, onOpenPoll }: { idea: I
         <button
           type="button"
           onClick={onPromote}
-          className={cn("py-2 rounded-xl text-[11px] font-extrabold transition", day ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100" : "bg-orbit-50 text-orbit-700 hover:bg-orbit-100")}
+          className={cn("min-h-11 rounded-xl t-label font-bold transition", day ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100" : "bg-orbit-50 text-orbit-700 hover:bg-orbit-100")}
         >
-          {day ? `Day ${day} ✓ (Change)` : isStay ? "Set as Day Stay" : "Promote to Day"}
+          {day ? `Day ${day} · change` : isStay ? "Set as a day's stay" : "Add to a day"}
         </button>
         <button
           type="button"
           onClick={() => (poll ? onOpenPoll(poll.id) : onMakePoll())}
-          className="py-2 rounded-xl bg-well hover:bg-slate-200 text-ink text-[11px] font-extrabold transition flex items-center justify-center gap-1"
+          className="min-h-11 rounded-xl bg-well hover:bg-line text-ink t-label font-bold transition flex items-center justify-center gap-1.5"
         >
-          <Icon name="poll" className="w-3.5 h-3.5" />
-          {poll ? (poll.decision ? "Poll Decided ✓" : "View Poll") : "Make Poll"}
+          <Icon name="poll" className="w-4 h-4" />
+          {poll ? (poll.decision ? "Poll decided" : "View poll") : "Make a poll"}
         </button>
       </div>
     </article>
@@ -246,14 +248,14 @@ export function IdeaSheet({ idea, onClose }: { idea?: Idea; onClose: () => void 
         const renamed = retitlePromoted(trip.days, idea, name);
         if (renamed) await repo().updateTrip(trip.id, { days: renamed.days });
         await repo().update(trip.id, "ideas", idea.id, { title: name, link: url, category, ...(renamed ? { promoted: renamed.pin } : {}) });
-        toast(renamed ? `Idea updated • Day ${day} renamed too` : "Idea updated ✓");
+        toast(renamed ? `Idea updated · Day ${day} renamed too` : "Idea updated");
         return onClose();
       }
       const dup = findDuplicate(ideas, name, url);
       if (dup) {
         const had = dup.votes.includes(me.id);
         if (!had) await repo().update(trip.id, "ideas", dup.id, { votes: [...dup.votes, me.id] });
-        toast(had ? "Already on the wishlist — you've upvoted it" : "Already on the wishlist — added your upvote ▲");
+        toast(had ? "Already on the wishlist — you've upvoted it" : "Already on the wishlist — added your upvote");
         return onClose();
       }
       await repo().add(trip.id, "ideas", {
@@ -270,7 +272,7 @@ export function IdeaSheet({ idea, onClose }: { idea?: Idea; onClose: () => void 
         createdBy: user.id,
       });
       if (ui.ideaFilter !== "All" && ui.ideaFilter !== category) setUI({ ideaFilter: "All" });
-      toast("Added to the wishlist ✓");
+      toast("Added to the wishlist");
       onClose();
     } catch (err) {
       toast(`Couldn't save the idea: ${(err as Error).message}`);
@@ -286,12 +288,12 @@ export function IdeaSheet({ idea, onClose }: { idea?: Idea; onClose: () => void 
       title={
         <span>
           <span className="block">{idea ? "Edit Idea" : "Add Trip Idea"}</span>
-          <span className="block text-[11px] font-medium text-muted tracking-normal mt-0.5">The group upvotes — winners go on the schedule</span>
+          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5">The group upvotes — winners go on the schedule</span>
         </span>
       }
       footer={
         <button type="submit" form="idea-form" disabled={busy || !valid} className={primaryBtn}>
-          {busy ? "Saving…" : idea ? "Save Changes" : "Add to Wishlist"}
+          {busy ? "Saving…" : idea ? "Save changes" : "Add to the wishlist"}
         </button>
       }
     >
@@ -319,12 +321,12 @@ export function IdeaSheet({ idea, onClose }: { idea?: Idea; onClose: () => void 
             className={cn(inputCls, badLink && "border-rose-300")}
           />
           {parsed.link ? (
-            <p className="text-[10px] font-semibold text-muted mt-1 pl-0.5">
+            <p className="text-xs font-semibold text-muted mt-1 pl-0.5">
               Detected: <span className="text-muted">{sourceLabel(parsed.link)}</span>
-              {coordsFromLink(parsed.link) ? " • map pin included" : ""}
+              {coordsFromLink(parsed.link) ? " · map pin included" : ""}
             </p>
           ) : badLink ? (
-            <p className="text-[10px] font-semibold text-rose-500 mt-1 pl-0.5">That doesn&apos;t look like a link — paste the full share link</p>
+            <p className="text-xs font-semibold text-rose-500 mt-1 pl-0.5">That doesn&apos;t look like a link — paste the full share link</p>
           ) : null}
         </div>
         <div>
@@ -339,17 +341,15 @@ export function IdeaSheet({ idea, onClose }: { idea?: Idea; onClose: () => void 
                 aria-pressed={category === c}
                 className={cn(
                   "py-2 rounded-xl border transition disabled:opacity-40",
-                  category === c ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-well text-muted border-line",
+                  category === c ? "bg-ink text-warmbg border-ink shadow-xs" : "bg-well text-muted border-line",
                 )}
               >
-                <span className="block text-base leading-none" aria-hidden>
-                  {IDEA_CATEGORY_STYLE[c].emoji}
-                </span>
-                <span className="block text-[10px] font-bold mt-1">{c}</span>
+                <Icon name={IDEA_CATEGORY_STYLE[c].icon} className="w-5 h-5 mx-auto" strokeWidth={1.9} />
+                <span className="block text-xs font-bold mt-1">{c}</span>
               </button>
             ))}
           </div>
-          <p className="text-[10px] font-semibold text-muted mt-1 pl-0.5">
+          <p className="text-xs font-semibold text-muted mt-1 pl-0.5">
             {day && idea ? (idea.category === "Stay" ? `Day ${day}'s stay — remove it from the day to change it into a stop.` : `On Day ${day} — remove it from the day to make it a stay.`) : IDEA_CATEGORY_STYLE[category].hint}
           </p>
         </div>
@@ -384,7 +384,7 @@ export function PromoteSheet({ idea, onClose }: { idea: Idea; onClose: () => voi
       const r = promoteIdea(trip.days, idea, day, time, memberName(trip, idea.memberId));
       await repo().updateTrip(trip.id, { days: r.days });
       await repo().update(trip.id, "ideas", idea.id, { promoted: r.pin });
-      toast(isStay ? `Set as Day ${day} stay ✓` : `Added to Day ${day} at ${fmtTime(time)} ✓`, { label: "View", run: () => openScheduleDay(trip, day, setUI) });
+      toast(isStay ? `Set as Day ${day} stay` : `Added to Day ${day} at ${fmtTime(time)}`, { label: "View", run: () => openScheduleDay(trip, day, setUI) });
       onClose();
     } catch (err) {
       toast(`Couldn't update the schedule: ${(err as Error).message}`);
@@ -416,7 +416,7 @@ export function PromoteSheet({ idea, onClose }: { idea: Idea; onClose: () => voi
     onClose();
   }
 
-  const label = isStay ? (current === day ? `Day ${day} Stay ✓` : `Set as Day ${day} Stay`) : current ? (current === day ? `Update Day ${day} Time` : `Move to Day ${day}`) : `Add to Day ${day}`;
+  const label = isStay ? (current === day ? `Day ${day} stay is set` : `Set as Day ${day} stay`) : current ? (current === day ? `Update the Day ${day} time` : `Move to Day ${day}`) : `Add to Day ${day}`;
 
   return (
     <Sheet
@@ -425,7 +425,7 @@ export function PromoteSheet({ idea, onClose }: { idea: Idea; onClose: () => voi
       title={
         <span>
           <span className="block">Promote to Itinerary Day</span>
-          <span className="block text-[12px] font-bold text-orbit-600 tracking-normal mt-0.5 truncate">{idea.title}</span>
+          <span className="block text-xs font-bold text-orbit-600 tracking-normal mt-0.5 truncate">{idea.title}</span>
         </span>
       }
       footer={
@@ -434,7 +434,7 @@ export function PromoteSheet({ idea, onClose }: { idea: Idea; onClose: () => voi
             {busy ? "Saving…" : label}
           </button>
           {current && (
-            <button type="button" onClick={unpromote} className="w-full py-1.5 text-[12px] font-bold text-rose-600 hover:text-rose-700">
+            <button type="button" onClick={unpromote} className="w-full py-1.5 text-xs font-bold text-rose-600 hover:text-rose-700">
               Remove from Day {current}
             </button>
           )}
@@ -459,9 +459,9 @@ export function PromoteSheet({ idea, onClose }: { idea: Idea; onClose: () => voi
                 >
                   <span className="block text-xs font-extrabold">
                     Day {n}
-                    {n === current ? " ✓" : ""}
+                    {n === current ? " · now" : ""}
                   </span>
-                  <span className={cn("block text-[10px] font-semibold", on ? "text-orbit-100" : "text-muted")}>{fmtMonthDay(dayDate(trip, n))}</span>
+                  <span className={cn("block text-xs font-semibold", on ? "text-orbit-100" : "text-muted")}>{fmtMonthDay(dayDate(trip, n))}</span>
                 </button>
               );
             })}
@@ -470,10 +470,11 @@ export function PromoteSheet({ idea, onClose }: { idea: Idea; onClose: () => voi
 
         {d && (
           <div className="rounded-2xl bg-well border border-line p-3 space-y-2.5">
-            <p className="text-[11px] font-extrabold text-ink truncate">{d.title || `Day ${day}`}</p>
+            <p className="text-xs font-extrabold text-ink truncate">{d.title || `Day ${day}`}</p>
             {isStay ? (
               <p className="text-xs text-muted">
-                🏨 Stay tonight: <span className={cn("font-bold", current !== day && "line-through text-muted")}>{d.stay || "not set"}</span>
+                <Icon name="bed" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                Stay tonight: <span className={cn("font-bold", current !== day && "line-through text-muted")}>{d.stay || "not set"}</span>
                 {current !== day && (
                   <>
                     {" "}
@@ -491,10 +492,10 @@ export function PromoteSheet({ idea, onClose }: { idea: Idea; onClose: () => voi
                   {preview.map((s) => {
                     const mine = s.id === "__idea";
                     return (
-                      <li key={s.id} className={cn("flex items-center gap-2 text-[11px] rounded-lg px-1.5 py-0.5", mine ? "bg-orbit-100/70 text-orbit-800 font-extrabold" : "text-muted font-semibold")}>
+                      <li key={s.id} className={cn("flex items-center gap-2 text-xs rounded-lg px-1.5 py-0.5", mine ? "bg-orbit-100/70 text-orbit-800 font-extrabold" : "text-muted font-semibold")}>
                         <span className="w-14 shrink-0 tabular-nums">{fmtTime(s.time)}</span>
                         <span className="truncate">{s.place}</span>
-                        {mine && <span className="ml-auto shrink-0 text-[9px] uppercase tracking-wide">{current ? "Moved" : "New"}</span>}
+                        {mine && <span className="ml-auto shrink-0 text-xs uppercase tracking-wide">{current ? "Moved" : "New"}</span>}
                       </li>
                     );
                   })}

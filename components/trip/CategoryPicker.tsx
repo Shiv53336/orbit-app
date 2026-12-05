@@ -22,7 +22,7 @@ export function VaultCategoryField({ id, value, onChange }: { id?: string; value
         <Icon name="chevronDown" className="w-4 h-4 text-muted shrink-0" />
       </button>
       {open && (
-        <Sheet open onClose={() => setOpen(false)} title="Select Category">
+        <Sheet open onClose={() => setOpen(false)} title="Choose a category">
           <div className="space-y-1.5 pb-1">
             {VAULT_CATEGORIES.map((c) => {
               const active = c === value;
@@ -41,12 +41,10 @@ export function VaultCategoryField({ id, value, onChange }: { id?: string; value
                   )}
                 >
                   <span className="flex items-center gap-3 min-w-0">
-                    <span className="text-lg shrink-0" aria-hidden>
-                      {VAULT_STYLE[c].emoji}
-                    </span>
+                    <Icon name={VAULT_STYLE[c].icon} className="w-5 h-5 shrink-0 text-muted" strokeWidth={1.9} />
                     <span className="min-w-0">
                       <span className="block text-xs font-extrabold text-ink">{c}</span>
-                      <span className="block text-[11px] text-muted truncate">{VAULT_CATEGORY_DESC[c]}</span>
+                      <span className="block text-xs text-muted truncate">{VAULT_CATEGORY_DESC[c]}</span>
                     </span>
                   </span>
                   <span className={cn("w-5 h-5 rounded-full flex items-center justify-center shrink-0", active ? "bg-orbit-600 text-white" : "border-2 border-line")} aria-hidden>

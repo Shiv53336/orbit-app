@@ -10,7 +10,7 @@ import { navigate, type Route } from "@/lib/router";
 import type { AppUser, Trip } from "@/lib/types";
 import { isValidUpi, normalizeUpi } from "@/lib/upi";
 import { initialOf } from "../ui/Avatar";
-import { GoogleG, OrbitLogo } from "../ui/Icon";
+import { GoogleG, Icon, OrbitLogo } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { AccountSheet } from "./AccountSheet";
@@ -144,7 +144,7 @@ function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: st
                 <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", h.tone)}>{h.icon}</div>
                 <div>
                   <h3 className="text-xs font-extrabold text-slate-900 dark:text-white">{h.title}</h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">{h.body}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug mt-0.5">{h.body}</p>
                 </div>
               </div>
             ))}
@@ -159,7 +159,7 @@ function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: st
                 <path d="M8.5 16.5a5 5 0 0 1 7 0" />
                 <line x1="12" y1="20" x2="12.01" y2="20" />
               </svg>
-              <p className="text-[11px] font-semibold text-amber-900 dark:text-amber-200 leading-snug">You&apos;re offline. Sign in once with internet to cache your trips locally.</p>
+              <p className="text-xs font-semibold text-amber-900 dark:text-amber-200 leading-snug">You&apos;re offline. Sign in once with internet to cache your trips locally.</p>
             </div>
           )}
 
@@ -182,7 +182,7 @@ function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: st
             <span>{blocked ? "Retry when online" : busy ? "Signing in…" : "Continue with Google"}</span>
           </button>
 
-          <p className="text-[10px] text-center text-slate-400 dark:text-slate-500 leading-relaxed px-4">Your trips stay strictly private to invited members. No ads, no public feed.</p>
+          <p className="text-xs text-center text-slate-400 dark:text-slate-500 leading-relaxed px-4">Your trips stay strictly private to invited members. No ads, no public feed.</p>
         </div>
       </div>
 
@@ -226,14 +226,14 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
             <button
               type="button"
               onClick={() => auth().signOut()}
-              className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-surface border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1"
+              className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-surface border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1"
             >
               <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
                 <path d="m15 18-6-6 6-6" />
               </svg>
               <span>Back</span>
             </button>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-orbit-600 dark:text-orbit-400 bg-orbit-50 dark:bg-orbit-500/15 px-2.5 py-1 rounded-full">Step 2 of 2</span>
+            <span className="text-xs font-extrabold uppercase tracking-wider text-orbit-600 dark:text-orbit-400 bg-orbit-50 dark:bg-orbit-500/15 px-2.5 py-1 rounded-full">Step 2 of 2</span>
           </div>
 
           <div className="text-center space-y-2.5 pt-1">
@@ -242,7 +242,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
             </div>
             <div>
               <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Confirm your trip profile</h2>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">{user.email ?? "Profile on this device"}</p>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">{user.email ?? "Profile on this device"}</p>
             </div>
           </div>
 
@@ -251,7 +251,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
           <div className={cn(card, "p-4 space-y-4")}>
             <div>
               <label htmlFor="prof-name" className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
-                Display Name
+                Display name
               </label>
               <input
                 id="prof-name"
@@ -262,7 +262,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
                 autoComplete="nickname"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-base md:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-orbit-500"
               />
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5">Shown on shared expenses, photo uploads, and itineraries.</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Shown on shared expenses, photo uploads, and itineraries.</p>
             </div>
 
             <div>
@@ -270,7 +270,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
                 <label htmlFor="prof-upi" className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
                   UPI ID
                 </label>
-                <span className="text-[10px] font-bold text-slate-400">Optional</span>
+                <span className="text-xs font-bold text-slate-400">Optional</span>
               </div>
               <input
                 id="prof-upi"
@@ -287,7 +287,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
                   upiError ? "border-rose-300 focus:border-rose-500" : "border-slate-200 dark:border-slate-700 focus:border-orbit-500",
                 )}
               />
-              <p className={cn("text-[10px] mt-1.5", upiError ? "text-rose-600 font-semibold" : "text-slate-500 dark:text-slate-400")}>
+              <p className={cn("text-xs mt-1.5", upiError ? "text-rose-600 font-semibold" : "text-slate-500 dark:text-slate-400")}>
                 {upiError ?? "Optional — makes 1-tap UPI settlements faster in Group Expenses."}
               </p>
             </div>
@@ -336,16 +336,16 @@ function WelcomeStep({ user, outcome }: { user: AppUser; outcome: Extract<Outcom
             <div className={cn(card, "p-4 text-left flex items-center gap-3.5")}>
               <TripBadge trip={trip} />
               <div className="flex-1 min-w-0">
-                <span className="inline-block text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">{pill}</span>
+                <span className="inline-block text-xs font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">{pill}</span>
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate mt-1">{trip.name}</h3>
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{fmtTripRange(trip)} • Offline Ready</p>
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{fmtTripRange(trip)} · Saved offline</p>
               </div>
             </div>
           ) : (
             myTrips !== null && (
               <div className={cn(card, "p-4 text-left")}>
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">No orbits yet</h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Create your first trip in the hub, or join one with an invite code.</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Create your first orbit from My Orbits, or join one with an invite code.</p>
               </div>
             )
           )}
@@ -355,15 +355,15 @@ function WelcomeStep({ user, outcome }: { user: AppUser; outcome: Extract<Outcom
           {outcome.joined && trip ? (
             <>
               <button type="button" onClick={() => finishOnboarding({ name: "trip", tripId: trip.id, tab: "itinerary" })} className={primaryCta}>
-                Open {trip.name} →
+                Open {trip.name}
               </button>
               <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={secondaryCta}>
-                Go to My Orbits Hub
+                Go to My Orbits
               </button>
             </>
           ) : (
             <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={primaryCta}>
-              Enter My Orbits Hub →
+              Go to My Orbits
             </button>
           )}
         </div>
@@ -385,7 +385,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
         <div className="my-auto text-center space-y-3">
           <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">This orbit no longer exists</h2>
           <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={primaryCta}>
-            Go to My Orbits Hub
+            Go to My Orbits
           </button>
         </div>
       </section>
@@ -433,7 +433,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
           <div className="space-y-1">
             <span
               className={cn(
-                "inline-block px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold",
+                "inline-block px-2.5 py-0.5 rounded-full border text-xs font-extrabold",
                 approved
                   ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30"
                   : declined
@@ -441,9 +441,9 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
                     : "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-500/30",
               )}
             >
-              {approved ? `Approved by ${admin} ✓` : declined ? "Not approved" : "Pending Admin Approval"}
+              {approved ? `Approved by ${admin}` : declined ? "Not approved" : "Waiting for admin approval"}
             </span>
-            <h2 className="text-xl font-extrabold text-slate-900 dark:text-white pt-1">{approved ? "You're Approved!" : declined ? "Request Not Approved" : "Access Requested"}</h2>
+            <h2 className="text-xl font-extrabold text-slate-900 dark:text-white pt-1">{approved ? "You're approved" : declined ? "Request not approved" : "Access requested"}</h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed px-2">
               {approved ? (
                 <>
@@ -466,36 +466,34 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
               <TripBadge trip={trip} />
               <div className="min-w-0">
                 <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">{trip.name}</h3>
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {fmtTripRange(trip)} • Admin: {admin}
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  {fmtTripRange(trip)} · Admin: {admin}
                 </p>
               </div>
             </div>
             <div className="rounded-2xl p-3 bg-slate-50 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 flex items-start gap-2">
-              <span className="text-xs mt-0.5" aria-hidden>
-                {approved ? "✨" : "🛡️"}
-              </span>
-              <p className={cn("text-[11px] leading-snug", approved ? "text-emerald-700 dark:text-emerald-300 font-semibold" : "text-slate-600 dark:text-slate-300")}>
+              <Icon name={approved ? "cloudCheck" : "shield"} className="w-4 h-4 mt-px shrink-0 text-muted" strokeWidth={2} />
+              <p className={cn("text-xs leading-snug", approved ? "text-emerald-700 dark:text-emerald-300 font-semibold" : "text-slate-600 dark:text-slate-300")}>
                 {approved ? "Offline route & documents are ready on your device." : "Only approved members can view itineraries, photos, and expenses."}
               </p>
             </div>
           </div>
           {pending && auth().provider === "device" && (
-            <p className="text-[10px] text-slate-400 leading-relaxed px-3">v0 tip: on this device, sign in as {admin} and approve from the trip&apos;s Settings → Join requests.</p>
+            <p className="text-xs text-slate-400 leading-relaxed px-3">v0 tip: on this device, sign in as {admin} and approve from the trip&apos;s Settings → Join requests.</p>
           )}
         </div>
 
         <div className="space-y-2.5">
           {approved && (
             <button type="button" onClick={() => finishOnboarding({ name: "trip", tripId: trip.id, tab: "itinerary" })} className={primaryCta}>
-              Open {trip.name} →
+              Open {trip.name}
             </button>
           )}
           <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={approved ? secondaryCta : declined ? primaryCta : secondaryCta}>
-            Go to My Orbits Hub
+            Go to My Orbits
           </button>
           {pending && (
-            <button type="button" onClick={withdraw} className="w-full py-2 text-[11px] font-bold text-slate-400 hover:text-rose-600">
+            <button type="button" onClick={withdraw} className="w-full py-2 text-xs font-bold text-slate-400 hover:text-rose-600">
               Withdraw request
             </button>
           )}
