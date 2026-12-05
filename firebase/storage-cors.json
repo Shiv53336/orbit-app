@@ -1,0 +1,7 @@
+[
+  {
+    "origin": ["https://localhost", "http://localhost", "capacitor://localhost", "http://localhost:3000", "https://orbit-7ae96.web.app", "https://orbit-7ae96.firebaseapp.com"],
+    "method": ["GET"],
+    "maxAgeSeconds": 3600
+  }
+]

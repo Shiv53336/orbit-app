@@ -74,7 +74,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       if (newFile) {
         const blobKey = `doc-${trip.id}-${id}-${Date.now().toString(36)}`;
         // Tickets keep their original bytes: gate scanners need the QR sharp.
-        await repo().putBlob(blobKey, newFile);
+        await repo().putBlob(blobKey, newFile, { private: visibility === "private" });
         file = { blobKey, name: newFile.name, mime: newFile.type || "application/octet-stream", bytes: newFile.size };
       }
       const data = {

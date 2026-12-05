@@ -14,6 +14,7 @@ import {
 import { callFunction } from "../cloud";
 import { firebaseAuth, firebaseDb } from "../firebase";
 import { makeInviteCode, newId } from "../ids";
+import { tripIdOfKey } from "../blobPaths";
 import { tripFromRequest, type InviteOp, type JoinRequestRecord } from "../invites";
 import { nextColor } from "../members";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
@@ -40,7 +41,7 @@ const TRIP_COLLECTIONS: readonly CollectionName[] = [
   "pollNotes",
   "ideas",
 ];
-import { BlobStore } from "./blobs";
+import { CloudBlobs } from "./cloudBlobs";
 import type { NewTripInput, Repository, TripPatch, Unsubscribe } from "./types";
 
 const LOCAL_DB_KEY = "orbit.v1.db";
@@ -90,9 +91,19 @@ export async function registerInviteCode(tripId: string): Promise<string | null>
   }
 }
 
+let current: FirebaseRepository | null = null;
+
 export class FirebaseRepository implements Repository {
   readonly kind = "firebase" as const;
-  private blobs = new BlobStore();
+  private blobs = new CloudBlobs();
+
+  constructor() {
+    current = this;
+    if (typeof window === "undefined") return;
+    // Photos and files saved here before cloud sync: send them up once, a little after start.
+    const start = (uid: string) => setTimeout(() => void this.uploadLocalBlobs(uid).catch(() => undefined), 4000);
+    firebaseAuth().onAuthStateChanged((u) => u && start(u.uid));
+  }
 
   private db(): Firestore {
     return firebaseDb();
@@ -407,6 +418,8 @@ export class FirebaseRepository implements Repository {
         if (existing) {
           await setDoc(privRef, clean({ ...existing, ...p }));
           await deleteDoc(sharedRef);
+          const key = (p.file ?? existing.file)?.blobKey;
+          if (key) void this.blobs.move(key, true);
           return;
         }
       } else if (p.visibility === "shared" && privRef) {
@@ -415,6 +428,8 @@ export class FirebaseRepository implements Repository {
         if (existing) {
           await setDoc(sharedRef, clean({ ...existing, ...p }));
           await deleteDoc(privRef);
+          const key = (p.file ?? existing.file)?.blobKey;
+          if (key) void this.blobs.move(key, false);
           return;
         }
       }
@@ -440,14 +455,58 @@ export class FirebaseRepository implements Repository {
     await deleteDoc(doc(db, "trips", tripId, name, id)).catch(() => undefined);
   }
 
-  putBlob(key: string, blob: Blob) {
-    return this.blobs.put(key, blob);
+  putBlob(key: string, blob: Blob, opts?: { private?: boolean }) {
+    return this.blobs.put(key, blob, !!opts?.private);
   }
   getBlob(key: string) {
     return this.blobs.get(key);
   }
   deleteBlob(key: string) {
     return this.blobs.delete(key);
+  }
+  onPendingUploads(cb: (pending: number) => void): Unsubscribe {
+    return this.blobs.onPending(cb);
+  }
+
+  /**
+   * One-time per user on this phone: queue the photos and files saved here before
+   * cloud sync stored them (and after moving local trips to the cloud). Only keys
+   * that belong to the user's trips or private vault are sent.
+   */
+  async uploadLocalBlobs(uid: string, force = false): Promise<number> {
+    const flag = `orbit.v1.blobsUploaded.${uid}`;
+    if (!force && readJSON<boolean>(flag, false)) return 0;
+    const keys = await this.blobs.local.keys();
+    if (!keys.length) {
+      writeJSON(flag, true);
+      return 0;
+    }
+    const db = this.db();
+    const myTrips = new Set((await getDocs(query(collection(db, "trips"), where("memberUserIds", "array-contains", uid)))).docs.map((d) => d.id));
+    const privateKeys = new Set(
+      (await getDocs(collection(db, "users", uid, "tripDocs"))).docs.map((d) => (d.data() as TripDoc).file?.blobKey).filter((k): k is string => !!k),
+    );
+    const sharedDocKeys = new Set<string>();
+    const docTrips = new Set(keys.filter((k) => k.startsWith("doc-")).map(tripIdOfKey).filter((t): t is string => !!t && myTrips.has(t)));
+    for (const tripId of docTrips) {
+      for (const d of (await getDocs(collection(db, "trips", tripId, "docs"))).docs) {
+        const k = (d.data() as TripDoc).file?.blobKey;
+        if (k) sharedDocKeys.add(k);
+      }
+    }
+    let queued = 0;
+    for (const key of keys) {
+      const tripId = tripIdOfKey(key);
+      if (privateKeys.has(key)) this.blobs.enqueue(key, true);
+      else if (key.startsWith("badge-")) this.blobs.enqueue(key);
+      else if (!tripId || !myTrips.has(tripId)) continue;
+      else if (key.startsWith("doc-") && !sharedDocKeys.has(key)) continue;
+      else this.blobs.enqueue(key);
+      queued++;
+    }
+    writeJSON(flag, true);
+    void this.blobs.flush();
+    return queued;
   }
 }
 
@@ -498,5 +557,7 @@ export async function migrateLocalTripsToCloud(user: AppUser, onProgress?: (msg:
     done.add(t.id);
     writeJSON(MIGRATED_KEY, [...done]);
   }
+  // The moved trips' photos and files are still only on this phone: queue them.
+  await current?.uploadLocalBlobs(user.id, true).catch(() => 0);
   return pending.length;
 }

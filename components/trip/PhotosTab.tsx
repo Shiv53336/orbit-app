@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { dayDate, fmtDateTime, fmtMonthDay, fmtTime, minutesOf, sortStops } from "@/lib/dates";
-import { useBlobUrl } from "@/lib/hooks";
+import { useBlobUrl, useOnline, usePendingUploads } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { saveFiles, shareFiles, type NamedBlob } from "@/lib/native";
 import { deletePhoto, dismissQueue, enqueueUploads, photoName, setQueuePaused, tagPhotos, toggleFavorite, useUploadQueue } from "@/lib/photos";
@@ -165,6 +165,7 @@ export function PhotosTab() {
       <TabBody>
         <div className="px-3.5 pt-3 space-y-3.5">
           <QueueBanner />
+          <CloudNote />
 
           {untagged.length > 0 && (
             <div className="rounded-2xl p-3 bg-terracotta-50 border border-terracotta-200 space-y-2.5">
@@ -316,6 +317,15 @@ export function PhotosTab() {
       )}
     </>
   );
+}
+
+/** Files that are saved here but haven't reached the group's phones yet. */
+function CloudNote() {
+  const pending = usePendingUploads();
+  const online = useOnline();
+  if (!pending) return null;
+  const files = `${pending} file${pending === 1 ? "" : "s"}`;
+  return <p className="t-caption font-medium text-muted px-1">{online ? `☁️ Sharing ${files} with the group…` : `☁️ ${files} will reach the group when you're back online`}</p>;
 }
 
 function QueueBanner() {
