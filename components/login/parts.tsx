@@ -43,11 +43,11 @@ export function InviteCard({ invite }: { invite: InviteState }) {
   if (invite.status === "missing") {
     return (
       <div className={cn(card, "p-3.5 space-y-2 animate-fade-up")}>
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 text-[10px] font-extrabold">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 text-xs font-extrabold">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
           Invite {invite.code}
         </span>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+        <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
           This orbit isn&apos;t on this device yet. Invites between phones start working once cloud sync is connected — until then, ask the admin to add you on their phone.
         </p>
       </div>
@@ -59,13 +59,14 @@ export function InviteCard({ invite }: { invite: InviteState }) {
   return (
     <div className={cn(card, "p-3.5 space-y-3 animate-fade-up")}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 text-[10px] font-extrabold">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 text-xs font-extrabold">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
           Invited via link
         </span>
         {locked && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30 text-[10px] font-extrabold">
-            🔒 Admin Approval Required
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30 text-xs font-extrabold">
+            <Icon name="lock" className="w-3.5 h-3.5" />
+            Admin approval required
           </span>
         )}
       </div>
@@ -73,15 +74,15 @@ export function InviteCard({ invite }: { invite: InviteState }) {
         <TripBadge trip={trip} />
         <div className="flex-1 min-w-0">
           <h2 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">{trip.name}</h2>
-          <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">{fmtTripRange(trip)}</p>
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">{fmtTripRange(trip)}</p>
           <div className="flex items-center gap-2 mt-1.5">
             <div className="flex -space-x-1.5">
               {trip.members.slice(0, 4).map((m) => (
-                <Avatar key={m.id} member={m} ring className="w-5 h-5 text-[9px]" />
+                <Avatar key={m.id} member={m} ring className="w-5 h-5 text-xs" />
               ))}
             </div>
-            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-              {trip.members.length} traveler{trip.members.length === 1 ? "" : "s"}
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+              {trip.members.length} member{trip.members.length === 1 ? "" : "s"}
             </span>
           </div>
         </div>

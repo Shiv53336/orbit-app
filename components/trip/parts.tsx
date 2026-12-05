@@ -1,112 +1,130 @@
 "use client";
 
-import type { ReactNode, Ref } from "react";
-import { useOnline } from "@/lib/hooks";
+import { useState, type ReactNode, type Ref } from "react";
+import { useNow, useOnline } from "@/lib/hooks";
 import { navigate } from "@/lib/router";
-import { CHIP_CLASS, chipToneFor, dayColor, TRIP_THEME } from "@/lib/theme";
-import { fmtTime } from "@/lib/dates";
+import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
+import { fmtTime, phaseLabel, tripPhase } from "@/lib/dates";
 import type { Stop, StopChip } from "@/lib/types";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
+import { Sheet } from "../ui/Sheet";
 import { cn } from "../ui/cn";
+import { shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
 
-/** Green = online, amber = offline (everything still works from the device). */
-export function NetDot() {
+/** The trip's status line under its name: "Live · Day 3 of 9", "Starts in 4 days", "Completed" — plus Offline when there's no signal. */
+export function TripStatus() {
+  const { trip } = useTripData();
   const online = useOnline();
+  const now = useNow(60_000);
+  const phase = tripPhase(trip, now);
+  const text =
+    phase.phase === "live" ? `Live · Day ${phase.day} of ${trip.days.length}` : phase.phase === "upcoming" ? phaseLabel(phase).label : "Completed";
   return (
-    <span
-      title={online ? "Online" : "Offline — working from this device"}
-      className={cn("w-2 h-2 rounded-full shrink-0 ring-2", online ? "bg-emerald-500 ring-emerald-500/25" : "bg-amber-500 ring-amber-500/25")}
-    >
-      <span className="sr-only">{online ? "Online" : "Offline"}</span>
+    <span className="flex items-center justify-center gap-1.5 t-caption font-medium text-muted min-w-0">
+      <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", phase.phase === "live" ? "bg-emerald-600" : phase.phase === "upcoming" ? "bg-orbit-600" : "bg-muted")} aria-hidden />
+      <span className="truncate">{text}</span>
+      {!online && (
+        <span className="shrink-0 inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+          · <Icon name="wifiOff" className="w-3.5 h-3.5" strokeWidth={2} /> Offline
+        </span>
+      )}
     </span>
   );
 }
 
-export function BackPill({ compact = false }: { compact?: boolean }) {
+export function BackPill() {
   return (
     <button
       type="button"
       onClick={() => navigate({ name: "hub" })}
       aria-label="Back to My Orbits"
-      className={cn(
-        "rounded-2xl bg-card border border-line t-label text-ink hover:border-orbit-500 transition shrink-0 flex items-center gap-0.5",
-        compact ? "w-9 h-9 justify-center" : "px-2.5 py-1.5",
-      )}
+      className="w-11 h-11 rounded-full bg-card border border-line text-ink hover:border-orbit-500 transition shrink-0 flex items-center justify-center"
     >
-      <Icon name="chevronLeft" className="w-4 h-4" strokeWidth={2.4} />
-      {!compact && <span>Orbits</span>}
+      <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.2} />
     </button>
   );
 }
 
+export interface MoreItem {
+  label: string;
+  icon: IconName;
+  onSelect: () => void;
+  badge?: number;
+}
+
 /**
- * Per-tab header (each screen of the design has its own). The trip name opens
- * the orbit settings from any tab.
+ * The same header on every tab: back, trip name + status, More (settings, share invite and the
+ * tab's own extras), then the tab name as the page title with one main action.
  */
 export function TripHeader({
-  subtitle,
-  right,
-  align = "center",
+  title,
+  meta,
+  action,
+  more = [],
   children,
 }: {
-  subtitle: ReactNode;
-  right?: ReactNode;
-  align?: "center" | "left";
+  title: string;
+  meta?: ReactNode;
+  action?: ReactNode;
+  more?: MoreItem[];
   children?: ReactNode;
 }) {
   const { trip, openSettings, pendingRequests } = useTripData();
-  const theme = TRIP_THEME[trip.theme] ?? TRIP_THEME.orbit;
-  const title = (
-    <button type="button" onClick={openSettings} className={cn("min-w-0 group", align === "center" ? "text-center" : "text-left")} aria-label={`${trip.name} — orbit settings`}>
-      <span className={cn("flex items-center gap-1.5", align === "center" && "justify-center")}>
-        <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", theme.swatch)} aria-hidden />
-        <span className="t-title text-ink truncate group-hover:text-orbit-700">{trip.name}</span>
-        <NetDot />
-        {pendingRequests > 0 && <span className="w-2 h-2 rounded-full bg-terracotta-600 shrink-0" title={`${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}`} />}
-      </span>
-      <span className="block t-label font-medium text-muted truncate leading-tight mt-0.5">{subtitle}</span>
-    </button>
-  );
+  const [moreOpen, setMoreOpen] = useState(false);
+  const items: MoreItem[] = [
+    ...more,
+    { label: "Share invite", icon: "share", onSelect: () => shareInvite(trip) },
+    { label: "Orbit settings", icon: "settings", onSelect: openSettings, badge: pendingRequests },
+  ];
   return (
-    <header className="relative z-20 px-4 pt-2.5 pb-2.5 safe-top bg-warmbg/95 backdrop-blur-md border-b border-line shrink-0 space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        {align === "center" ? (
-          <>
-            <BackPill />
-            <div className="flex-1 min-w-0 flex justify-center">{title}</div>
-          </>
-        ) : (
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <BackPill compact />
-            {title}
-          </div>
-        )}
-        <div className="flex items-center gap-1.5 shrink-0">{right}</div>
+    <header className="relative z-20 px-4 pt-2.5 pb-3 safe-top bg-warmbg/95 backdrop-blur-md border-b border-line shrink-0 space-y-3">
+      <div className="flex items-center gap-3">
+        <BackPill />
+        <div className="flex-1 min-w-0 text-center">
+          <p className="t-title font-extrabold text-ink truncate">{trip.name}</p>
+          <TripStatus />
+        </div>
+        <IconButton onClick={() => setMoreOpen(true)} label={pendingRequests > 0 ? `More — ${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}` : "More"} badge={pendingRequests > 0}>
+          <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
+        </IconButton>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="t-display text-ink">{title}</h1>
+          {meta && <p className="t-caption font-medium text-muted truncate">{meta}</p>}
+        </div>
+        {action && <div className="flex items-center gap-2 shrink-0">{action}</div>}
       </div>
       {children}
+      <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title={trip.name}>
+        <div className="-mx-1 pb-1">
+          {items.map((it) => (
+            <button
+              key={it.label}
+              type="button"
+              onClick={() => {
+                setMoreOpen(false);
+                it.onSelect();
+              }}
+              className="w-full min-h-12 px-2 rounded-2xl flex items-center gap-3 text-left text-ink t-body font-semibold hover:bg-well transition"
+            >
+              <span className="w-10 h-10 rounded-xl bg-well text-ink flex items-center justify-center shrink-0">
+                <Icon name={it.icon} className="w-5 h-5" strokeWidth={1.9} />
+              </span>
+              <span className="flex-1">{it.label}</span>
+              {!!it.badge && <span className="min-w-6 h-6 px-1.5 rounded-full bg-terracotta-600 text-white t-caption flex items-center justify-center">{it.badge}</span>}
+              <Icon name="chevronRight" className="w-4 h-4 text-muted" />
+            </button>
+          ))}
+        </div>
+      </Sheet>
     </header>
   );
 }
 
-export function Segmented<T extends string>({ options, value, onChange, className }: { options: { key: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; className?: string }) {
-  return (
-    <div className={cn("grid bg-well p-1 rounded-2xl border border-line t-label", className)} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="tablist">
-      {options.map((o) => (
-        <button
-          key={o.key}
-          type="button"
-          role="tab"
-          aria-selected={o.key === value}
-          onClick={() => onChange(o.key)}
-          className={cn("py-1.5 rounded-xl transition truncate px-1", o.key === value ? "bg-card text-orbit-700 shadow-xs font-bold" : "text-muted")}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
+// The one two/three-way toggle, also used inside sheets (see components/ui/Segmented).
+export { Segmented } from "../ui/Segmented";
 
 export function FilterPill({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
@@ -115,8 +133,8 @@ export function FilterPill({ active, onClick, children }: { active: boolean; onC
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "shrink-0 px-3 py-1 rounded-full t-caption border transition whitespace-nowrap",
-        active ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-card text-muted border-line hover:border-orbit-400",
+        "shrink-0 min-h-9 px-3.5 py-1.5 rounded-full t-label border transition whitespace-nowrap inline-flex items-center gap-1.5",
+        active ? "bg-ink text-warmbg border-ink" : "bg-card text-ink border-line hover:border-orbit-400",
       )}
     >
       {children}
@@ -130,7 +148,7 @@ export function HeaderButton({ onClick, children, label }: { onClick: () => void
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="px-3 py-1.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label shadow-sm shadow-orbit-600/20 transition flex items-center gap-1"
+      className="min-h-11 px-3.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label font-bold shadow-sm shadow-orbit-600/20 transition flex items-center gap-1.5"
     >
       {children}
     </button>
@@ -144,10 +162,10 @@ export function IconButton({ onClick, label, children, badge }: { onClick: () =>
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="relative w-9 h-9 rounded-xl bg-card border border-line text-muted hover:border-orbit-500 hover:text-orbit-700 flex items-center justify-center transition"
+      className="relative w-11 h-11 rounded-full bg-card border border-line text-ink hover:border-orbit-500 flex items-center justify-center transition shrink-0"
     >
       {children}
-      {badge && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-terracotta-600 ring-2 ring-warmbg" aria-hidden />}
+      {badge && <span className="absolute top-0 right-0 w-3 h-3 rounded-full bg-terracotta-600 ring-2 ring-warmbg" aria-hidden />}
     </button>
   );
 }
@@ -155,7 +173,7 @@ export function IconButton({ onClick, label, children, badge }: { onClick: () =>
 export function SectionLabel({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="flex items-center justify-between px-1 gap-2">
-      <h2 className="t-caption uppercase tracking-wider text-muted">{children}</h2>
+      <h2 className="t-eyebrow text-muted">{children}</h2>
       {right}
     </div>
   );
@@ -190,16 +208,20 @@ export function Chips({ chips, className }: { chips: StopChip[]; className?: str
   if (!chips.length) return null;
   return (
     <div className={cn("flex flex-wrap gap-1.5", className)}>
-      {chips.map((c, i) => (
-        <span key={i} className={cn("px-2 py-0.5 rounded-lg t-caption font-medium tracking-normal", CHIP_CLASS[c.tone] ?? CHIP_CLASS[chipToneFor(c.text)])}>
-          {c.text}
-        </span>
-      ))}
+      {chips.map((c, i) => {
+        const { icon, label } = chipParts(c.text);
+        return (
+          <span key={i} className={cn("min-h-6 px-2 py-0.5 rounded-lg t-caption font-semibold inline-flex items-center gap-1", CHIP_CLASS[c.tone] ?? CHIP_CLASS[chipToneFor(c.text)])}>
+            {icon && <Icon name={icon} className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />}
+            {label}
+          </span>
+        );
+      })}
     </div>
   );
 }
 
-/** "Day 3 • Tirumala Darshan" for a stop id, or null. */
+/** "Day 3 · Tirumala Darshan" for a stop id, or null. */
 export function useStopIndex() {
   const { trip } = useTripData();
   const map = new Map<string, { stop: Stop; day: number }>();

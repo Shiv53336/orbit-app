@@ -17,6 +17,7 @@ import { Avatar } from "../ui/Avatar";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { BADGE_ICON_META, BadgeGlyph, BadgeTile } from "../ui/TripBadge";
+import { Segmented } from "../ui/Segmented";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn } from "../ui/form";
 
@@ -125,7 +126,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
           forgetBlobUrl(currentPhoto.blobKey);
         }
         await repo().updateTrip(trip.id, { badge, ...(badge.kind === "icon" ? { theme: COLOR_THEME[badge.color] } : {}) });
-        toast("Trip badge updated ✓");
+        toast("Trip badge updated");
         onClose();
         return;
       }
@@ -142,7 +143,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
         { name: name.trim(), startDate: start, dayCount: days, travelerNames, theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color } },
         user,
       );
-      toast(`Created “${created.name}” • invite code ${created.code}`);
+      toast(`Created “${created.name}” · invite code ${created.code}`);
       onClose();
       navigate({ name: "trip", tripId: created.id, tab: "itinerary" });
     } catch (err) {
@@ -159,7 +160,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
     <Sheet
       open
       onClose={onClose}
-      title={trip ? `Edit Badge • ${trip.name}` : "Create New Orbit"}
+      title={trip ? `Edit Badge · ${trip.name}` : "Create New Orbit"}
       footer={
         <button type="submit" form="orbit-form" disabled={!canSubmit} className={primaryBtn}>
           {busy ? "Saving…" : editing ? "Save Badge" : "Create Orbit"}
@@ -204,28 +205,29 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
                   <input id="orb-end" type="date" required min={start} value={end} onChange={(e) => setEnd(e.target.value)} className={cn(inputCls, "px-3 font-semibold")} />
                 </div>
               </div>
-              <p className={cn("text-[11px] font-semibold pl-0.5", datesOk ? "text-orbit-600" : "text-rose-600")}>
+              <p className={cn("text-xs font-semibold pl-0.5", datesOk ? "text-orbit-600" : "text-rose-600")}>
                 {datesOk ? `${fmtTripRange({ startDate: start, days: Array.from({ length: days }, () => ({ title: "", stops: [] })) })}${span > 30 ? " (30 days max)" : ""}` : "End date is before the start date"}
               </p>
             </div>
             <div>
               <label className={cn(labelCls, "font-bold")} htmlFor="orb-travelers">
-                Fellow travelers (optional, comma separated)
+                Other members (optional, comma separated)
               </label>
               <input id="orb-travelers" value={travelers} onChange={(e) => setTravelers(e.target.value)} placeholder="e.g., Aarav, Rohan, Priya" className={inputCls} />
-              <p className="text-[11px] text-muted mt-1 leading-snug">They can be in expense splits now and claim their name when they join.</p>
+              <p className="text-xs text-muted mt-1 leading-snug">They can be in expense splits now and claim their name when they join.</p>
             </div>
           </>
         )}
 
-        <div className="bg-slate-50/90 rounded-2xl p-3 border border-line space-y-3">
-          <div className="grid grid-cols-2 bg-slate-200/70 p-0.5 rounded-xl text-xs font-bold">
-            {(["icon", "photo"] as const).map((t) => (
-              <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={cn("py-1.5 rounded-lg transition", tab === t ? "bg-card text-orbit-600 shadow-xs" : "text-muted")}>
-                {t === "icon" ? "Vector Icon" : "Upload Photo"}
-              </button>
-            ))}
-          </div>
+        <div className="bg-well rounded-2xl p-3 border border-line space-y-3">
+          <Segmented
+            options={[
+              { key: "icon", label: "Icon" },
+              { key: "photo", label: "Photo" },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
           {tab === "icon" ? (
             <div className="space-y-3">
               <div className="grid grid-cols-4 gap-2">
@@ -238,12 +240,12 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
                     className={cn("py-2 px-1 rounded-xl border flex flex-col items-center gap-1 transition", icon === ic ? BADGE_COLOR_CLASS[color].pick : "bg-card border-line text-muted hover:border-line")}
                   >
                     <BadgeGlyph icon={ic} className="w-5 h-5" />
-                    <span className="text-[10px] font-bold leading-none">{BADGE_ICON_META[ic].label}</span>
+                    <span className="text-xs font-bold leading-none">{BADGE_ICON_META[ic].label}</span>
                   </button>
                 ))}
               </div>
               <div className="flex items-center justify-between pt-2.5 border-t border-line">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted">Accent Color</span>
+                <span className="t-eyebrow text-muted">Accent colour</span>
                 <div className="flex items-center gap-3">
                   {BADGE_COLORS.map((c) => (
                     <button
@@ -272,13 +274,13 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
                   }}
                 />
                 <span className="block text-xs font-bold text-orbit-600">+ Choose Cover Photo</span>
-                <span className="block text-[10px] text-muted mt-0.5">Auto-cropped square • Offline cached</span>
+                <span className="block text-xs text-muted mt-0.5">Auto-cropped square · Offline cached</span>
               </label>
 
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Quick Presets</span>
-                <span className={cn("px-2 py-0.5 rounded-md text-[10px] font-bold", coverBytes ? "bg-emerald-50 text-emerald-700" : "bg-well text-muted")}>
-                  256×256{coverBytes ? ` • ${formatBytes(coverBytes)}` : ""}
+                <span className="t-eyebrow text-muted">Quick presets</span>
+                <span className={cn("px-2 py-0.5 rounded-md text-xs font-bold", coverBytes ? "bg-emerald-50 text-emerald-700" : "bg-well text-muted")}>
+                  256×256{coverBytes ? ` · ${formatBytes(coverBytes)}` : ""}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -296,14 +298,14 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
                         <path key={d} d={d} />
                       ))}
                     </svg>
-                    <span className="text-[9px] font-bold text-white/95">{p.label}</span>
+                    <span className="text-xs font-bold text-white/95">{p.label}</span>
                   </button>
                 ))}
               </div>
 
               {photos.length > 0 && (
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">From this trip&apos;s photos</p>
+                  <p className="t-eyebrow text-muted mb-1.5">From this trip&apos;s photos</p>
                   <div className="grid grid-cols-3 gap-2">
                     {photos.slice(0, 6).map((p) => (
                       <Thumb key={p.id} photo={p} active={cover?.source === p.id} onPick={(b) => pickPhoto(b, p.id)} />
@@ -384,7 +386,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
         return;
       }
       await repo().joinTrip(found.id, user, claim === "new" ? null : claim);
-      toast(`Joined ${found.name} ✓`);
+      toast(`Joined ${found.name}`);
       openTrip(found);
     } catch (err) {
       toast((err as Error).message);
@@ -402,17 +404,17 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
       {found ? (
         <div className="space-y-4">
           <div className="rounded-2xl border border-orbit-200 bg-orbit-50 p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-orbit-700/80">{found.code}</p>
+            <p className="t-eyebrow text-orbit-700/80">{found.code}</p>
             <p className="text-sm font-extrabold text-ink">{found.name}</p>
             <p className="text-xs text-muted">
-              {fmtTripRange(found)} • Admin: {admin}
+              {fmtTripRange(found)} · Admin: {admin}
             </p>
           </div>
           {locked ? (
-            <p className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">🔒 {admin} approves each new traveler for this orbit. You&apos;ll get access once they approve your request.</p>
+            <p className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">{admin} approves each new member of this orbit. You&apos;ll get access once they approve your request.</p>
           ) : (
             <div className="space-y-2">
-              <p className="text-xs font-bold text-ink">Which traveler are you?</p>
+              <p className="text-xs font-bold text-ink">Which member are you?</p>
               {openSlots.map((m) => (
                 <label key={m.id} className={cn("flex items-center gap-2.5 p-2.5 rounded-xl border transition", claim === m.id ? "border-orbit-500 bg-orbit-50" : "border-line bg-card")}>
                   <input type="radio" name="claim" className="accent-orbit-600" checked={claim === m.id} onChange={() => setClaim(m.id)} />
@@ -422,7 +424,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
               ))}
               <label className={cn("flex items-center gap-2.5 p-2.5 rounded-xl border transition", claim === "new" ? "border-orbit-500 bg-orbit-50" : "border-line bg-card")}>
                 <input type="radio" name="claim" className="accent-orbit-600" checked={claim === "new"} onChange={() => setClaim("new")} />
-                <span className="text-sm font-bold text-ink">Join as a new traveler ({user.name})</span>
+                <span className="text-sm font-bold text-ink">Join as a new member ({user.name})</span>
               </label>
             </div>
           )}
@@ -455,7 +457,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             autoCapitalize="characters"
             className="w-full px-4 py-3 rounded-2xl bg-well border border-line text-base md:text-xs font-bold text-ink focus:outline-none focus:border-orbit-500"
           />
-          {error && <p className="text-[11px] font-semibold text-amber-700 leading-relaxed">{error}</p>}
+          {error && <p className="text-xs font-semibold text-amber-700 leading-relaxed">{error}</p>}
           <div className="grid grid-cols-2 gap-2">
             <button type="submit" className="py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-bold shadow-sm transition">
               Join Orbit

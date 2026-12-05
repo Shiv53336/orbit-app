@@ -92,10 +92,10 @@ export function BadgeTile({ badge, previewUrl, className = "w-12 h-12 rounded-2x
   const blobUrl = useBlobUrl(badge.kind === "photo" && !previewUrl ? badge.blobKey : null);
   const url = previewUrl ?? blobUrl;
   return (
-    <div className={cn("overflow-hidden shrink-0 border border-slate-200/60 shadow-xs flex items-center justify-center", className)}>
+    <div className={cn("overflow-hidden shrink-0 border border-line shadow-xs flex items-center justify-center", className)}>
       {badge.kind === "photo" ? (
         // eslint-disable-next-line @next/next/no-img-element
-        url ? <img src={url} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full bg-slate-200 animate-pulse" />
+        url ? <img src={url} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full bg-well animate-pulse" />
       ) : (
         <div className={cn("w-full h-full flex items-center justify-center", BADGE_COLOR_CLASS[badge.color]?.tile ?? BADGE_COLOR_CLASS.indigo.tile)}>
           <BadgeGlyph icon={badge.icon} />

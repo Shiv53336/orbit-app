@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "./Icon";
 import { cn } from "./cn";
 
 export const OVERLAY_ROOT_ID = "orbit-overlay-root";
@@ -43,11 +44,11 @@ export function CloseButton({ onClick, dark = false }: { onClick: () => void; da
       onClick={onClick}
       aria-label="Close"
       className={cn(
-        "w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 transition",
-        dark ? "bg-white/15 hover:bg-white/25 text-white" : "bg-well hover:bg-line text-muted hover:text-ink",
+        "w-11 h-11 -my-1.5 -mr-1.5 rounded-full flex items-center justify-center shrink-0 transition",
+        dark ? "bg-white/15 hover:bg-white/25 text-white" : "bg-well hover:bg-line text-ink",
       )}
     >
-      ✕
+      <Icon name="x" className="w-5 h-5" strokeWidth={2.2} />
     </button>
   );
 }
@@ -97,8 +98,8 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
           <div className={cn("shrink-0 px-5 pt-3", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")}>
             <div className={cn("mx-auto h-1 w-10 rounded-full bg-line", title != null && "mb-3")} aria-hidden />
             {title != null && (
-              <div className="flex items-start justify-between gap-3">
-                <h3 className="text-[17px] leading-snug font-bold tracking-tight text-ink min-w-0">{title}</h3>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-lg leading-snug font-extrabold tracking-tight text-ink min-w-0">{title}</h3>
                 <CloseButton onClick={onClose} />
               </div>
             )}

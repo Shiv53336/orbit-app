@@ -55,7 +55,7 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
           <OrbitLogo size="sm" />
           <div>
             <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Choose an account</h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               to continue to <strong>Orbit</strong>
             </p>
           </div>
@@ -80,7 +80,7 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
               <span className={cn("w-10 h-10 rounded-full text-white text-sm font-extrabold flex items-center justify-center shrink-0", AVATAR_BG[i % AVATAR_BG.length])}>{initialOf(u.name)}</span>
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-extrabold text-slate-900 dark:text-white truncate">{u.name}</span>
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">{u.email ?? "Profile on this device"}</span>
+                <span className="block text-xs text-slate-500 dark:text-slate-400 truncate">{u.email ?? "Profile on this device"}</span>
               </span>
             </button>
           ))}
@@ -115,14 +115,14 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-bold text-slate-800 dark:text-slate-200">Use another account</span>
-                <span className="block text-[10px] text-slate-400">Sign in with a different email</span>
+                <span className="block text-xs text-slate-400">Sign in with a different email</span>
               </span>
             </button>
           )}
         </div>
       )}
 
-      <p className="text-[10px] text-slate-400 dark:text-slate-500 text-center leading-relaxed">
+      <p className="text-xs text-slate-400 dark:text-slate-500 text-center leading-relaxed">
         Orbit only uses your name and email for trip invites and expense splits.
         {auth().provider === "device" && (
           <>

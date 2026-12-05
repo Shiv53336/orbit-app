@@ -116,7 +116,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                   <span className={cn("t-caption tracking-normal", active ? "font-bold" : "font-medium")}>{t.label}</span>
                   {badgeCount > 0 && (
                     <>
-                      <span className="absolute -top-0.5 right-1 min-w-4 h-4 px-1 rounded-full bg-terracotta-600 text-white text-[10px] font-bold flex items-center justify-center" aria-hidden>
+                      <span className="absolute -top-0.5 right-1 min-w-5 h-5 px-1 rounded-full bg-terracotta-600 text-white text-xs font-bold flex items-center justify-center" aria-hidden>
                         {badgeCount}
                       </span>
                       <span className="sr-only">, {dotText}</span>

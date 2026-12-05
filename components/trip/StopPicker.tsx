@@ -34,7 +34,7 @@ export function pickLabel(trip: Trip, pick: StopPick, generalLabel: string): str
   if (!day) return generalLabel;
   if (!stopId) return `Day ${day} — whole day`;
   const stop = trip.days[day - 1].stops.find((s) => s.id === stopId)!;
-  return `Day ${day} • ${stop.place} (${fmtTime(stop.time)})`;
+  return `Day ${day} · ${stop.place} (${fmtTime(stop.time)})`;
 }
 
 interface PickerOptions {
@@ -92,7 +92,7 @@ export function StopPickerSheet({
     () =>
       trip.days.map((d, i) => {
         const n = i + 1;
-        const header = `Day ${n} • ${fmtMonthDay(dayDate(trip, n))}`;
+        const header = `Day ${n} · ${fmtMonthDay(dayDate(trip, n))}`;
         // "day 2" / "nov 29" finds the whole day; anything else matches stop names.
         const dayHit = !query || header.toLowerCase().includes(query);
         const stops = sortStops(d.stops).filter((s) => dayHit || s.place.toLowerCase().includes(query));
@@ -117,8 +117,8 @@ export function StopPickerSheet({
       title={
         <span>
           <span className="block">{title}</span>
-          <span className="block text-[11px] font-semibold text-muted tracking-normal mt-0.5">
-            {trip.name} • {trip.days.length} {trip.days.length === 1 ? "Day" : "Days"}
+          <span className="block text-xs font-semibold text-muted tracking-normal mt-0.5">
+            {trip.name} · {trip.days.length} {trip.days.length === 1 ? "Day" : "Days"}
           </span>
         </span>
       }
@@ -130,7 +130,7 @@ export function StopPickerSheet({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search stop or day..."
-            className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-slate-100/80 border border-line text-base md:text-sm font-medium text-ink placeholder:text-muted focus:outline-none focus:border-orbit-500 transition"
+            className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-well border border-line text-base md:text-sm font-medium text-ink placeholder:text-muted focus:outline-none focus:border-orbit-500 transition"
           />
         </label>
       }
@@ -153,8 +153,8 @@ export function StopPickerSheet({
 
         {visible.map((g) => (
           <div key={g.n} className="space-y-1.5">
-            <div className="sticky -top-2 z-10 py-1 bg-white/95 backdrop-blur-xs">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-well text-[10px] font-extrabold uppercase tracking-wider text-muted">{g.header}</span>
+            <div className="sticky -top-2 z-10 py-1 bg-card/95 backdrop-blur-xs">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-well t-eyebrow text-muted">{g.header}</span>
             </div>
             <div className="divide-y divide-line rounded-2xl border border-line overflow-hidden bg-card">
               {g.showDay && (
@@ -171,7 +171,7 @@ export function StopPickerSheet({
                   <button key={s.id} type="button" onClick={() => pick(s.id)} aria-pressed={sel} className={rowCls(sel)}>
                     <span className={cn("text-sm truncate flex-1", sel ? "text-orbit-700 font-bold" : "text-ink font-semibold")}>{s.place}</span>
                     <span className="flex items-center gap-2 shrink-0">
-                      <span className="px-2 py-0.5 rounded-md bg-well text-[11px] font-semibold text-muted tabular-nums">{fmtTime(s.time)}</span>
+                      <span className="px-2 py-0.5 rounded-md bg-well text-xs font-semibold text-muted tabular-nums">{fmtTime(s.time)}</span>
                       {sel && <Check />}
                     </span>
                   </button>

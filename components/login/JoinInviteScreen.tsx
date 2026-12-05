@@ -48,13 +48,13 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
             <OrbitLogo size="sm" />
             <div>
               <h1 className="text-base font-extrabold text-slate-900 dark:text-white leading-tight">You&apos;re invited</h1>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Signed in as {user.name}</p>
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Signed in as {user.name}</p>
             </div>
           </div>
           <InviteCard invite={invite} />
           {trip && isApprovalOnly(trip) && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed px-1">
-              The admin approves each new traveler. You&apos;ll see this trip in My Orbits once they do.
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed px-1">
+              The admin approves each new member. You&apos;ll see this trip in My Orbits once they do.
             </p>
           )}
         </div>
@@ -65,7 +65,7 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
             </button>
           )}
           <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} className={trip ? secondaryCta : primaryCta}>
-            {trip ? "Not now" : "Go to My Orbits Hub"}
+            {trip ? "Not now" : "Go to My Orbits"}
           </button>
         </div>
       </div>

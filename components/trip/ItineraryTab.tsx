@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fmtTripRange, sortStops } from "@/lib/dates";
+import { fmtTripRange, sortStops, tripPhase } from "@/lib/dates";
+import { useNow } from "@/lib/hooks";
 import { dayRoute, fmtDrive, fmtKm, tripRoute } from "@/lib/geo";
 import { dayLine } from "@/lib/roads";
 import { dayColor } from "@/lib/theme";
 import { useTripUI, type ItinView } from "@/lib/ui-state";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
-import { shareInvite } from "./actions";
 import { ImportFlow } from "./ImportFlow";
-import { DayBadge, IconButton, SectionLabel, Segmented, TabBody, TripHeader } from "./parts";
+import { DayBadge, FilterPill, HeaderButton, SectionLabel, Segmented, TabBody, TripHeader } from "./parts";
 import { PrepView } from "./PrepView";
 import { RouteMap, type MapDay } from "./RouteMap";
 import { ScheduleView } from "./ScheduleView";
@@ -24,7 +24,7 @@ const VIEWS: { key: ItinView; label: string }[] = [
 ];
 
 export function ItineraryTab() {
-  const { trip, docs, openSettings, pendingRequests } = useTripData();
+  const { trip, docs } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const body = useRef<HTMLElement>(null);
   const [importing, setImporting] = useState<{ docId?: string } | null>(null);
@@ -46,19 +46,13 @@ export function ItineraryTab() {
   return (
     <>
       <TripHeader
-        subtitle={fmtTripRange(trip)}
-        right={
-          <>
-            <IconButton onClick={() => setImporting({})} label="Import itinerary">
-              <Icon name="file" className="w-3.5 h-3.5" />
-            </IconButton>
-            <IconButton onClick={() => shareInvite(trip)} label="Share invite">
-              <Icon name="share" className="w-3.5 h-3.5" />
-            </IconButton>
-            <IconButton onClick={openSettings} label="Orbit settings" badge={pendingRequests > 0}>
-              <Icon name="settings" className="w-3.5 h-3.5" />
-            </IconButton>
-          </>
+        title="Itinerary"
+        meta={fmtTripRange(trip)}
+        action={
+          <HeaderButton onClick={() => setImporting({})}>
+            <Icon name="file" className="w-4 h-4" />
+            <span>Import plan</span>
+          </HeaderButton>
         }
       >
         <Segmented options={VIEWS} value={ui.itinView} onChange={setView} />
@@ -88,8 +82,9 @@ function ImportCard({ onImport }: { onImport: () => void }) {
           <p className="t-title text-ink">Your itinerary is empty</p>
           <p className="t-label font-medium text-muted leading-relaxed">Import a travel-agent PDF or paste a WhatsApp plan to fill in your days, transport legs &amp; map pins.</p>
         </div>
-        <button type="button" onClick={onImport} className="px-4 py-2 rounded-xl bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label shadow-sm shadow-orbit-600/20 transition">
-          + Import PDF Itinerary
+        <button type="button" onClick={onImport} className="min-h-11 px-4 rounded-xl bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label font-bold shadow-sm shadow-orbit-600/20 transition inline-flex items-center gap-1.5">
+          <Icon name="file" className="w-4 h-4" />
+          Import a PDF itinerary
         </button>
       </div>
     </div>
@@ -101,6 +96,10 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
   const [ui, setUI] = useTripUI(trip.id);
   const [expanded, setExpanded] = useState(false);
   const [video, setVideo] = useState(false);
+  const mapCard = useRef<HTMLDivElement>(null);
+  const now = useNow(60_000);
+  const phase = tripPhase(trip, now);
+  const today = phase.phase === "live" ? phase.day : null;
   const focus = ui.mapDay;
 
   const sortedDays = useMemo(() => trip.days.map((d) => ({ ...d, stops: sortStops(d.stops) })), [trip.days]);
@@ -117,121 +116,140 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
   const total = tripRoute(trip, sortStops);
   const stats = total.known
     ? [
-        { val: String(trip.days.length), lbl: "Days" },
+        { val: String(trip.days.length), lbl: "days" },
         { val: `${total.estimated ? "≈" : ""}${total.km.toLocaleString("en-IN")}`, lbl: "km" },
-        { val: `${Math.round(total.minutes / 60)}h${total.minutes % 60 >= 30 ? "+" : ""}`, lbl: "Drive" },
-        { val: String(total.stops), lbl: "Stops" },
+        { val: `${Math.round(total.minutes / 60)}h`, lbl: "driving" },
+        { val: String(total.stops), lbl: "stops" },
       ]
     : [
-        { val: String(trip.days.length), lbl: "Days" },
-        { val: String(total.stops), lbl: "Stops" },
-        { val: String(trip.members.length), lbl: "Members" },
-        { val: String(photos.length), lbl: "Photos" },
+        { val: String(trip.days.length), lbl: "days" },
+        { val: String(total.stops), lbl: "stops" },
+        { val: String(trip.members.length), lbl: "members" },
+        { val: String(photos.length), lbl: "photos" },
       ];
+
+  /** Tapping a day focuses it on the map — and brings the map into view, so the tap visibly does something. */
+  function focusDay(n: number) {
+    setUI({ mapDay: n });
+    mapCard.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   return (
     <>
-      <div className="bg-card rounded-3xl border border-line shadow-sm overflow-hidden">
+      <div ref={mapCard} className="bg-card rounded-3xl border border-line shadow-sm overflow-hidden scroll-mt-3">
         <div className="relative">
           <RouteMap days={mapDays} focus={focus} onFocus={(d) => setUI({ mapDay: d })} expanded={expanded} />
-          <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
+          <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-2">
             {focus !== null && (
-              <button type="button" onClick={() => setUI({ mapDay: null })} className="px-2.5 py-1.5 rounded-xl bg-card/95 text-orbit-700 t-caption shadow-md border border-line">
-                Show All
+              <button type="button" onClick={() => setUI({ mapDay: null })} className="min-h-11 px-3.5 rounded-full bg-card/95 text-ink t-label font-bold shadow-md border border-line">
+                Show all days
               </button>
             )}
-            <button type="button" onClick={() => setExpanded((e) => !e)} className="px-2.5 py-1.5 rounded-xl bg-card/95 text-ink t-caption shadow-md border border-line hover:bg-orbit-50 transition">
-              {expanded ? "✕ Collapse" : "⤢ Fullscreen"}
+            <button
+              type="button"
+              onClick={() => setExpanded((e) => !e)}
+              aria-label={expanded ? "Make the map smaller" : "Make the map bigger"}
+              className="w-11 h-11 rounded-full bg-card/95 text-ink shadow-md border border-line hover:bg-well flex items-center justify-center transition"
+            >
+              <Icon name={expanded ? "collapse" : "expand"} className="w-[18px] h-[18px]" strokeWidth={2} />
             </button>
           </div>
         </div>
-        <div className="px-3 py-2 border-t border-line flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="px-3 py-2.5 border-t border-line flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <FilterPill active={focus === null} onClick={() => setUI({ mapDay: null })}>
+            All days
+          </FilterPill>
           {trip.days.map((_, i) => {
             const n = i + 1;
-            const active = focus === n;
             return (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setUI({ mapDay: active ? null : n })}
-                aria-pressed={active}
-                className={cn("shrink-0 px-2.5 py-1 rounded-full t-caption border transition flex items-center gap-1", active ? "bg-ink text-warmbg border-transparent" : "bg-well text-muted border-line")}
-              >
-                <span className="w-2 h-2 rounded-full" style={{ background: dayColor(n) }} />
-                D{n}
-              </button>
+              <FilterPill key={n} active={focus === n} onClick={() => setUI({ mapDay: focus === n ? null : n })}>
+                <span className="w-2 h-2 rounded-full" style={{ background: dayColor(n) }} aria-hidden />
+                Day {n}
+                {n === today ? " · Today" : ""}
+              </FilterPill>
             );
           })}
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-4 bg-card rounded-2xl border border-line shadow-xs py-3">
         {stats.map((s, i) => (
-          <div key={s.lbl} className="bg-card rounded-2xl p-2.5 border border-line text-center shadow-xs">
-            <p className={cn("t-title tabular-nums", i === 0 ? "text-orbit-700" : "text-ink")}>{s.val}</p>
+          <div key={s.lbl} className={cn("text-center", i > 0 && "border-l border-line")}>
+            <p className="t-title font-extrabold tabular-nums text-ink">{s.val}</p>
             <p className="t-caption font-medium text-muted">{s.lbl}</p>
           </div>
         ))}
       </div>
 
-      {roadsBusy && <p className="text-[10px] font-semibold text-slate-400 text-center -mt-1.5">🛣️ Getting road routes…</p>}
+      {roadsBusy && (
+        <p className="t-caption font-medium text-muted text-center -mt-1.5 flex items-center justify-center gap-1.5">
+          <Icon name="car" className="w-4 h-4" strokeWidth={1.9} />
+          Getting road routes…
+        </p>
+      )}
 
       {total.stops > 0 && (
         <button
           type="button"
           onClick={() => setVideo(true)}
-          className="w-full text-left bg-linear-to-br from-indigo-600 to-violet-600 rounded-3xl p-4 shadow-md shadow-indigo-600/20 flex items-center gap-3.5 active:scale-[0.99] transition"
+          className="w-full min-h-16 text-left bg-card border border-line rounded-2xl p-3.5 shadow-xs flex items-center gap-3 hover:border-orbit-500 active:scale-[0.99] transition"
         >
-          <span className="w-12 h-12 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center text-2xl shrink-0" aria-hidden>
-            🎬
+          <span className="w-11 h-11 rounded-xl bg-orbit-50 text-orbit-700 flex items-center justify-center shrink-0">
+            <Icon name="video" className="w-5 h-5" strokeWidth={1.9} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-extrabold text-white">Make a trip video</span>
-            <span className="block text-[11px] font-medium text-indigo-100 leading-snug">Your route, the 🚗 drive and photos at each stop — ready for WhatsApp Status &amp; Reels</span>
+            <span className="block t-label font-bold text-ink">Make a trip video</span>
+            <span className="block t-caption font-medium text-muted">Your route, the drive and photos at each stop — for WhatsApp Status and Reels</span>
           </span>
-          <span className="text-white/80 text-lg shrink-0" aria-hidden>
-            →
-          </span>
+          <Icon name="chevronRight" className="w-5 h-5 text-muted shrink-0" />
         </button>
       )}
       {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
 
       <div className="space-y-2.5">
-        <SectionLabel right={<span className="t-caption font-medium text-muted">Tap to focus map / schedule</span>}>Day-by-Day Overview</SectionLabel>
+        <SectionLabel>Day by day</SectionLabel>
         {sortedDays.map((d, i) => {
           const n = i + 1;
           const r = dayRoute(d.stops);
           return (
             <div
               key={n}
-              role="button"
-              tabIndex={0}
-              onClick={() => setUI({ mapDay: n })}
-              onKeyDown={(e) => e.key === "Enter" && setUI({ mapDay: n })}
-              className={cn("bg-card rounded-2xl p-3.5 border shadow-xs hover:border-orbit-500 cursor-pointer transition space-y-2", focus === n ? "border-orbit-500 ring-2 ring-orbit-500/15" : "border-line")}
+              className={cn("bg-card rounded-2xl border shadow-xs transition flex items-stretch", focus === n ? "border-orbit-500 ring-2 ring-orbit-500/15" : "border-line")}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <DayBadge day={n} />
-                  <p className="t-label text-ink truncate">{d.title}</p>
+              <button type="button" onClick={() => focusDay(n)} aria-label={`Show Day ${n} on the map`} className="flex-1 min-w-0 text-left p-3.5 space-y-2 rounded-l-2xl hover:bg-well/50 transition">
+                <div className="flex items-start gap-2">
+                  <DayBadge day={n}>{n === today ? `Day ${n} · Today` : undefined}</DayBadge>
+                  <p className="t-label text-ink line-clamp-2">{d.title}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSchedule(n);
-                  }}
-                  className="t-caption text-orbit-700 shrink-0 hover:underline"
-                >
-                  Schedule →
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-lg bg-well text-muted t-caption font-medium">
-                  {r.known ? `🚗 ${r.estimated ? "≈" : ""}${fmtKm(r.km)} • ${fmtDrive(r.minutes)}` : `📍 ${d.stops.length} stop${d.stops.length === 1 ? "" : "s"}`}
-                </span>
-                {d.stay && <span className="px-2 py-0.5 rounded-lg bg-orbit-50 text-orbit-800 t-caption font-medium">🏨 {d.stay}</span>}
-              </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 t-caption font-medium text-muted">
+                  {r.known ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Icon name="car" className="w-4 h-4" strokeWidth={1.9} />
+                      {r.estimated ? "≈" : ""}
+                      {fmtKm(r.km)} · {fmtDrive(r.minutes)}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Icon name="pin" className="w-4 h-4" strokeWidth={1.9} />
+                      {d.stops.length} stop{d.stops.length === 1 ? "" : "s"}
+                    </span>
+                  )}
+                  {d.stay && (
+                    <span className="inline-flex items-center gap-1.5 text-ink">
+                      <Icon name="bed" className="w-4 h-4 text-muted" strokeWidth={1.9} />
+                      {d.stay}
+                    </span>
+                  )}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSchedule(n)}
+                aria-label={`Open the Day ${n} schedule`}
+                className="w-12 shrink-0 flex items-center justify-center text-muted hover:text-ink border-l border-line rounded-r-2xl hover:bg-well/50 transition"
+              >
+                <Icon name="chevronRight" className="w-5 h-5" />
+              </button>
             </div>
           );
         })}

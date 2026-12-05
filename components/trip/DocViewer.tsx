@@ -89,7 +89,7 @@ export function DocViewer({
       return;
     }
     setWarn(false);
-    const text = [d.title, d.code && `Ref: ${d.code}`, linked && `For: Day ${linked.day} • ${linked.stop.place}`, d.details].filter(Boolean).join("\n");
+    const text = [d.title, d.code && `Ref: ${d.code}`, linked && `For: Day ${linked.day} · ${linked.stop.place}`, d.details].filter(Boolean).join("\n");
     if (d.file) {
       const blob = await repo().getBlob(d.file.blobKey);
       if (!blob) {
@@ -135,12 +135,12 @@ export function DocViewer({
       <div role="dialog" aria-modal="true" aria-label={d.title} className={cn("absolute inset-0 flex flex-col justify-between p-4 safe-top animate-fade-up [animation-duration:0.15s] transition-colors", boost ? "bg-white" : "bg-slate-950/[0.97]")}>
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between gap-2">
-            <button type="button" onClick={onClose} aria-label="Close" className={cn("w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold transition shrink-0", boost ? "bg-slate-200 text-slate-900" : "bg-white/15 hover:bg-white/25 text-white")}>
-              ✕
+            <button type="button" onClick={onClose} aria-label="Close" className={cn("w-11 h-11 rounded-full flex items-center justify-center transition shrink-0", boost ? "bg-slate-200 text-slate-900" : "bg-white/15 hover:bg-white/25 text-white")}>
+              <Icon name="x" className="w-5 h-5" />
             </button>
             <p className={cn("text-xs font-extrabold truncate flex-1 text-center", boost ? "text-slate-900" : "text-white")}>{d.title}</p>
             {onEdit && d.createdBy === user.id ? (
-              <button type="button" onClick={() => onEdit(d)} aria-label="Edit document" className={cn("w-9 h-9 rounded-full flex items-center justify-center shrink-0", boost ? "bg-slate-200 text-slate-900" : "bg-white/15 text-white")}>
+              <button type="button" onClick={() => onEdit(d)} aria-label="Edit document" className={cn("w-11 h-11 rounded-full flex items-center justify-center shrink-0", boost ? "bg-slate-200 text-slate-900" : "bg-white/15 text-white")}>
                 <Icon name="pencil" className="w-3.5 h-3.5" />
               </button>
             ) : null}
@@ -148,12 +148,13 @@ export function DocViewer({
               type="button"
               onClick={() => setBoost((b) => !b)}
               aria-pressed={boost}
-              className={cn("px-2.5 py-1.5 rounded-full text-[10px] font-extrabold shrink-0 transition", boost ? "bg-amber-500 text-white shadow-sm" : "bg-amber-400/20 text-amber-200 border border-amber-400/40")}
+              className={cn("min-h-11 px-3.5 rounded-full text-xs font-extrabold shrink-0 transition inline-flex items-center gap-1.5", boost ? "bg-amber-500 text-white shadow-sm" : "bg-amber-400/20 text-amber-200 border border-amber-400/40")}
             >
-              ☀️ {boost ? "Gate mode" : "Boost"}
+              <Icon name="sun" className="w-4 h-4" />
+              {boost ? "Gate mode" : "Boost"}
             </button>
           </div>
-          {boost && <div className="rounded-xl py-1.5 px-3 bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold text-center">☀️ Max contrast • screen stays on • turn brightness up for the scanner</div>}
+          {boost && <div className="rounded-xl py-1.5 px-3 bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold text-center">Max contrast · screen stays on · turn brightness up for the scanner</div>}
         </div>
 
         <div className="flex-1 min-h-0 flex items-center justify-center py-3 overflow-y-auto no-scrollbar">
@@ -163,45 +164,50 @@ export function DocViewer({
           ) : (
             <div className="w-full rounded-2xl overflow-hidden shadow-2xl border border-slate-200/30 bg-white">
               <div className={cn("px-5 py-4 text-white", band)}>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-white/80">
-                  {style.emoji} {d.category}
-                  {d.file ? ` • ${d.file.mime === "application/pdf" ? "PDF" : "File"}` : ""}
+                <p className="t-eyebrow text-white/80">
+                  <Icon name={style.icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                  {d.category}
+                  {d.file ? ` · ${d.file.mime === "application/pdf" ? "PDF" : "File"}` : ""}
                 </p>
-                <p className="text-[15px] font-extrabold leading-snug mt-1">{d.title}</p>
+                <p className="text-base font-extrabold leading-snug mt-1">{d.title}</p>
               </div>
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="min-w-0">
-                    <p className="text-[9px] font-bold uppercase text-slate-500">Booking Ref / ID</p>
+                    <p className="t-eyebrow text-slate-500">Booking Ref / ID</p>
                     <p className="text-base font-extrabold tracking-wide text-slate-900 break-words">{d.code || "—"}</p>
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[9px] font-bold uppercase text-slate-500">Linked Stop</p>
-                    <p className="text-xs font-bold text-slate-900">{linked ? `Day ${linked.day} • ${linked.stop.place}` : "General trip"}</p>
-                    {linked && <p className="text-[11px] text-slate-500">{fmtTime(linked.stop.time)}</p>}
+                    <p className="t-eyebrow text-slate-500">Linked stop</p>
+                    <p className="text-xs font-bold text-slate-900">{linked ? `Day ${linked.day} · ${linked.stop.place}` : "General trip"}</p>
+                    {linked && <p className="text-xs text-slate-500">{fmtTime(linked.stop.time)}</p>}
                   </div>
                 </div>
                 {d.details && (
                   <div>
-                    <p className="text-[9px] font-bold uppercase text-slate-500">Schedule / Details</p>
+                    <p className="t-eyebrow text-slate-500">Schedule / Details</p>
                     <p className="text-xs font-semibold text-slate-800 whitespace-pre-line">{d.details}</p>
                   </div>
                 )}
                 <div>
-                  <p className="text-[9px] font-bold uppercase text-slate-500">{isPrivate ? "Holder" : "Travelers"}</p>
+                  <p className="t-eyebrow text-slate-500">{isPrivate ? "Holder" : "Travelers"}</p>
                   <p className="text-xs font-semibold text-slate-800">{holder}</p>
                 </div>
                 {d.file && (
                   <button type="button" onClick={openFile} className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5">
-                    <Icon name="external" className="w-3.5 h-3.5" /> Open {d.file.mime === "application/pdf" ? "PDF" : "file"} • {formatBytes(d.file.bytes)}
+                    <Icon name="external" className="w-3.5 h-3.5" /> Open {d.file.mime === "application/pdf" ? "PDF" : "file"} · {formatBytes(d.file.bytes)}
                   </button>
                 )}
                 {d.file?.mime === "application/pdf" && onImport && (
                   <button type="button" onClick={() => onImport(d)} className="w-full py-2.5 rounded-xl bg-orbit-50 hover:bg-orbit-100 text-orbit-700 border border-orbit-200 text-xs font-extrabold flex items-center justify-center gap-1.5">
-                    ✨ Import to Itinerary
+                    <Icon name="sparkles" className="w-4 h-4" />
+                    Import to itinerary
                   </button>
                 )}
-                <p className="pt-3 border-t border-dashed border-slate-300 text-center text-[10px] font-extrabold text-emerald-600">✓ SAVED ON THIS DEVICE • OPENS WITH NO SIGNAL</p>
+                <p className="pt-3 border-t border-dashed border-slate-300 text-xs font-bold text-emerald-700 flex items-center justify-center gap-1.5">
+                  <Icon name="cloudCheck" className="w-4 h-4" />
+                  Saved on this device · opens with no signal
+                </p>
               </div>
             </div>
           )}
@@ -209,38 +215,42 @@ export function DocViewer({
 
         <div className={cn("rounded-2xl p-2.5 space-y-2 mb-[env(safe-area-inset-bottom)]", boost ? "bg-slate-900" : "bg-white/10 backdrop-blur-md border border-white/15")}>
           {isImage && (d.code || linked) && (
-            <p className="text-[11px] font-bold text-white/90 text-center truncate px-1">
+            <p className="text-xs font-bold text-white/90 text-center truncate px-1">
               {d.code && <span className="tracking-wider">{d.code}</span>}
-              {d.code && linked && " • "}
-              {linked && `Day ${linked.day} • ${linked.stop.place}`}
+              {d.code && linked && " · "}
+              {linked && `Day ${linked.day} · ${linked.stop.place}`}
             </p>
           )}
           {warn && (
-            <div className="rounded-xl p-2.5 bg-violet-600/90 text-white text-[11px] flex items-center justify-between gap-2">
-              <span className="font-bold">🔒 Private doc — share anyway?</span>
+            <div className="rounded-xl p-2.5 bg-violet-600/90 text-white text-xs flex items-center justify-between gap-2">
+              <span className="font-bold inline-flex items-center gap-1.5">
+                <Icon name="lock" className="w-3.5 h-3.5" />
+                Private document — share anyway?
+              </span>
               <div className="flex gap-1.5 shrink-0">
-                <button type="button" onClick={() => setWarn(false)} className="px-2 py-1 rounded-lg bg-white/20 text-[10px] font-bold">
+                <button type="button" onClick={() => setWarn(false)} className="min-h-10 px-3 rounded-lg bg-white/20 text-xs font-bold">
                   Cancel
                 </button>
-                <button type="button" onClick={() => share(true)} className="px-2 py-1 rounded-lg bg-white text-violet-900 text-[10px] font-extrabold">
+                <button type="button" onClick={() => share(true)} className="min-h-10 px-3 rounded-lg bg-white text-violet-900 text-xs font-extrabold">
                   Share
                 </button>
               </div>
             </div>
           )}
           <div className={cn("grid gap-1.5", onOpenStop ? "grid-cols-4" : "grid-cols-3")}>
-            <button type="button" disabled={!d.code} onClick={() => copyWithToast(d.code)} className="py-2 px-1 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-40 text-white text-[10px] font-extrabold transition truncate">
-              Copy Ref
+            <button type="button" disabled={!d.code} onClick={() => copyWithToast(d.code)} className="py-2 px-1 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-40 text-white text-xs font-extrabold transition truncate">
+              Copy ref
             </button>
             {onOpenStop && (
-              <button type="button" onClick={() => onOpenStop(d)} className="py-2 px-1 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[10px] font-extrabold transition truncate">
-                🔗 Stop
+              <button type="button" onClick={() => onOpenStop(d)} className="py-2 px-1 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold transition truncate">
+                <Icon name="link" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                Stop
               </button>
             )}
-            <button type="button" onClick={() => share()} className="py-2 px-1 rounded-xl bg-orbit-600 hover:bg-orbit-500 text-white text-[10px] font-extrabold transition truncate">
+            <button type="button" onClick={() => share()} className="py-2 px-1 rounded-xl bg-orbit-600 hover:bg-orbit-500 text-white text-xs font-extrabold transition truncate">
               Share
             </button>
-            <button type="button" onClick={remove} className="py-2 px-1 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 text-rose-200 text-[10px] font-extrabold transition truncate">
+            <button type="button" onClick={remove} className="py-2 px-1 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 text-rose-200 text-xs font-extrabold transition truncate">
               Delete
             </button>
           </div>

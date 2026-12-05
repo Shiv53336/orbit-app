@@ -11,6 +11,7 @@ import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
+import { Segmented } from "../ui/Segmented";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn } from "../ui/form";
 import { VaultCategoryField } from "./CategoryPicker";
@@ -59,7 +60,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
     setCategory(c);
     if (c === "Personal IDs" && visibility !== "private") {
       setVisibility("private");
-      toast("🔒 Auto-switched to Private (Only Me) for Personal IDs");
+      toast("Switched to Private (only you) for personal IDs");
     }
   }
 
@@ -100,7 +101,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         const open = bookings.find((b) => b.stopId === stopId && !b.docId && b.category === category);
         if (open) await repo().update(trip.id, "bookings", open.id, { docId: id, booked: true });
       }
-      toast(doc ? "Document updated" : `Added “${saved.title}” • saved for offline`);
+      toast(doc ? "Document updated" : `Added “${saved.title}” · saved for offline`);
       onSaved?.(saved);
       onClose();
     } catch (err) {
@@ -129,13 +130,13 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       onClose={onClose}
       title={
         <span>
-          <span className="block">{doc ? "Edit Document" : "Add Document to Vault"}</span>
-          <span className="block text-[11px] font-medium text-muted tracking-normal mt-0.5">Saved on this device for offline gates • links to the itinerary</span>
+          <span className="block">{doc ? "Edit document" : "Add a document"}</span>
+          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5">Saved on this device for offline gates · links to the itinerary</span>
         </span>
       }
       footer={
         <button type="submit" form="doc-form" disabled={busy || !title.trim()} className={primaryBtn}>
-          {busy ? "Saving…" : doc ? "Save Changes" : "Save to Vault"}
+          {busy ? "Saving…" : doc ? "Save changes" : "Save to the Vault"}
         </button>
       }
     >
@@ -143,11 +144,11 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         {shownFile ? (
           <div className="rounded-2xl px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 animate-fade-up [animation-duration:0.15s]">
             <span className="flex items-center gap-2.5 min-w-0">
-              <span className={cn("w-8 h-8 rounded-xl text-white text-[10px] font-extrabold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-rose-500")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
+              <span className={cn("w-8 h-8 rounded-xl text-white text-xs font-extrabold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-rose-500")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
               <span className="min-w-0">
                 <span className="block text-xs font-extrabold text-ink truncate">{shownFile.name}</span>
-                <span className="block text-[10px] font-semibold text-emerald-700">
-                  {formatBytes(shownFile.bytes)} • {newFile ? "Cached Offline" : "Saved on this device"}
+                <span className="block text-xs font-semibold text-emerald-700">
+                  {formatBytes(shownFile.bytes)} · {newFile ? "Saved offline" : "Saved on this device"}
                 </span>
               </span>
             </span>
@@ -208,7 +209,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         </div>
         <div>
           <label className={labelCls} htmlFor="doc-stop">
-            Link to Itinerary Day & Stop
+            Link to a day or stop
           </label>
           <StopPickerField id="doc-stop" value={stopId} onChange={setStopId} />
         </div>
@@ -216,23 +217,31 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
           <label className={labelCls} htmlFor="doc-notes">
             Details (slot, rooms, seats, validity)
           </label>
-          <textarea id="doc-notes" rows={2} maxLength={400} value={details} onChange={(e) => setDetails(e.target.value)} placeholder="e.g., 9:00 AM slot • 4 devotees" className={cn(inputCls, "resize-none")} />
+          <textarea id="doc-notes" rows={2} maxLength={400} value={details} onChange={(e) => setDetails(e.target.value)} placeholder="e.g., 9:00 AM slot · 4 devotees" className={cn(inputCls, "resize-none")} />
         </div>
 
         {mine && (
-          <div className="bg-slate-50/90 rounded-2xl p-3 border border-line space-y-2">
+          <div className="bg-well rounded-2xl p-3 border border-line space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-extrabold text-ink">Visibility</span>
-              <span className="text-[11px] font-medium text-muted">{visibility === "private" ? "Only visible on your account" : "Visible to the orbit group"}</span>
+              <span className="text-xs font-medium text-muted">{visibility === "private" ? "Only visible on your account" : "Visible to the orbit group"}</span>
             </div>
-            <div className="grid grid-cols-2 bg-slate-200/70 p-0.5 rounded-xl text-xs font-bold">
-              <button type="button" onClick={() => setVisibility("shared")} aria-pressed={visibility === "shared"} className={cn("py-1.5 rounded-lg transition", visibility === "shared" ? "bg-card text-orbit-600 shadow-xs" : "text-muted")}>
-                Shared with Orbit
-              </button>
-              <button type="button" onClick={() => setVisibility("private")} aria-pressed={visibility === "private"} className={cn("py-1.5 rounded-lg transition", visibility === "private" ? "bg-orbit-600 text-white shadow-xs" : "text-muted")}>
-                🔒 Private (Only Me)
-              </button>
-            </div>
+            <Segmented
+              options={[
+                { key: "shared", label: "Shared with orbit" },
+                {
+                  key: "private",
+                  label: (
+                    <>
+                      <Icon name="lock" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                      Private (only you)
+                    </>
+                  ),
+                },
+              ]}
+              value={visibility}
+              onChange={setVisibility}
+            />
           </div>
         )}
 

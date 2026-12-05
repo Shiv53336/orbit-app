@@ -182,8 +182,8 @@ describe("Make Poll", () => {
     expect(d.question).toBe("Which stay should we book?");
     expect(d.category).toBe("Stay");
     expect(d.options.map((o) => o.text)).toEqual(["Rameswaram Sea-View Homestay", "Daiwik Hotel", "Brindavan Residency", "Old poll"]);
-    expect(d.options[1].note).toBe("💡 Rohan • ▲ 2");
-    expect(d.options[2].note).toBe("💡 Priya");
+    expect(d.options[1].note).toBe("Idea from Rohan · 2 upvotes");
+    expect(d.options[2].note).toBe("Idea from Priya");
     expect(d.ideaIds).toEqual(["me", "r1", "r2", "r4"]);
   });
 

@@ -6,6 +6,7 @@ import { repo } from "@/lib/repo";
 import { getPrefs, setPrefs, subscribePrefs, type ThemeMode } from "@/lib/storage";
 import type { AppUser } from "@/lib/types";
 import { isValidUpi, normalizeUpi } from "@/lib/upi";
+import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -41,8 +42,8 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
           <div className="grid grid-cols-2 gap-1.5 bg-well p-1 rounded-2xl border border-line" role="radiogroup" aria-label="Appearance">
             {(
               [
-                { key: "light", label: "☀️ Sage Light" },
-                { key: "dark", label: "🌙 Starlight Dark" },
+                { key: "light", label: "Light", icon: "sun" },
+                { key: "dark", label: "Dark", icon: "moon" },
               ] as const
             ).map((opt) => {
               const active = theme === opt.key;
@@ -54,10 +55,11 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
                   aria-checked={active}
                   onClick={() => setPrefs({ theme: opt.key })}
                   className={cn(
-                    "py-2 px-3 rounded-xl t-label transition",
-                    active ? "bg-card text-orbit-700 shadow-xs font-bold" : "text-muted hover:text-ink",
+                    "min-h-10 px-3 rounded-xl t-body transition inline-flex items-center justify-center gap-2",
+                    active ? "bg-card text-ink shadow-xs font-bold" : "text-muted font-semibold hover:text-ink",
                   )}
                 >
+                  <Icon name={opt.icon} className="w-4 h-4" strokeWidth={2} />
                   {opt.label}
                 </button>
               );
@@ -67,7 +69,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
 
         <div>
           <label className={labelCls} htmlFor="ps-name">
-            Display Name
+            Display name
           </label>
           <input id="ps-name" required maxLength={30} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
         </div>
@@ -94,6 +96,18 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
           Save
         </button>
       </form>
+      <button
+        type="button"
+        onClick={async () => {
+          onClose();
+          await auth().signOut();
+          toast("Signed out");
+        }}
+        className="w-full min-h-12 rounded-2xl bg-card border border-line text-ink hover:text-rose-700 hover:border-rose-300 t-body font-semibold inline-flex items-center justify-center gap-2 transition"
+      >
+        <Icon name="logout" className="w-[18px] h-[18px]" strokeWidth={2} />
+        Sign out
+      </button>
     </Sheet>
   );
 }

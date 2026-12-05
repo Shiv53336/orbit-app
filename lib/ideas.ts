@@ -242,7 +242,7 @@ export function pollDraft(idea: Idea, ideas: Idea[], days: Day[], nameOf: (membe
   const busy = (x: Idea) => promotedDay(days, x) !== null || (!!x.pollId && livePollIds.includes(x.pollId));
   const rivals = sortIdeas(ideas.filter((x) => x.id !== idea.id && x.category === idea.category && !busy(x))).slice(0, 4);
   const picks = [idea, ...rivals];
-  const options = picks.map((x) => ({ text: x.title, note: `💡 ${nameOf(x.memberId)}${x.votes.length ? ` • ▲ ${x.votes.length}` : ""}` }));
+  const options = picks.map((x) => ({ text: x.title, note: `Idea from ${nameOf(x.memberId)}${x.votes.length ? ` · ${x.votes.length} upvote${x.votes.length === 1 ? "" : "s"}` : ""}` }));
   if (options.length < 2) options.push({ text: "", note: "" });
   return { question: QUESTION[idea.category], category: TO_POLL[idea.category], options, ideaIds: picks.map((x) => x.id) };
 }

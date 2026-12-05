@@ -51,7 +51,7 @@ export function tripPhase(trip: Pick<Trip, "startDate" | "days">, now: Date): Tr
 }
 
 export function phaseLabel(p: TripPhase): { label: string; tone: "live" | "soon" | "done" } {
-  if (p.phase === "live") return { label: `Live • Day ${p.day}`, tone: "live" };
+  if (p.phase === "live") return { label: `Live · Day ${p.day}`, tone: "live" };
   if (p.phase === "upcoming") return { label: p.inDays === 1 ? "Starts tomorrow" : `Starts in ${p.inDays} days`, tone: "soon" };
   return { label: "Completed", tone: "done" };
 }
@@ -86,7 +86,7 @@ export function fmtTripRange(trip: Pick<Trip, "startDate" | "days">): string {
   const start = parseISODate(trip.startDate);
   const end = addDays(start, n - 1);
   const range = n === 1 ? fmtMonthDay(start) : `${fmtMonthDay(start)} – ${fmtMonthDay(end)}`;
-  return `${range} • ${n} ${n === 1 ? "Day" : "Days"}`;
+  return `${range} · ${n} ${n === 1 ? "day" : "days"}`;
 }
 
 export function fmtTime(hhmm: string): string {

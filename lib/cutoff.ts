@@ -84,7 +84,7 @@ export function delayOutcome(stops: Stop[], delay: number, nextDayNumber: number
     const move = nextDayNumber ? ` Move it to Day ${nextDayNumber} or cut a halt before it.` : " Cut a halt before it or skip it.";
     return {
       level: "red",
-      title: `Cutoff risk • ${c.stop.place}`,
+      title: `Cutoff risk · ${c.stop.place}`,
       detail: `It closes at ${fmtMinutes(c.closes)} but you'd reach ~${fmtMinutes(c.eta)} (${fmtDuration(-c.buffer)} too late).${move}`,
       checks,
       last,
@@ -103,7 +103,7 @@ export function delayOutcome(stops: Stop[], delay: number, nextDayNumber: number
   const c = checks.reduce((a, b) => (b.buffer < a.buffer ? b : a));
   return {
     level: "green",
-    title: `On track • ${fmtDuration(c.buffer)} buffer`,
+    title: `On track · ${fmtDuration(c.buffer)} buffer`,
     detail: `All ${checks.length} timed stop${checks.length === 1 ? "" : "s"} stay open. Tightest: ${c.stop.place} (closes ${fmtMinutes(c.closes)}).`,
     checks,
     last,
