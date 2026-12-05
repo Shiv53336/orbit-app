@@ -32,6 +32,8 @@ export interface MapDay {
   day: number;
   color: string;
   points: { name: string; coords: LatLng }[];
+  /** The drive along real roads where known (roads.ts), else straight hops */
+  line?: LatLng[];
 }
 
 interface Pin {
@@ -167,7 +169,7 @@ function LiveMap({
 
     const bounds = new ml.LngLatBounds();
     for (const d of days) {
-      const coords = d.points.map((p) => [p.coords.lng, p.coords.lat] as [number, number]);
+      const coords = (d.line ?? d.points.map((p) => p.coords)).map((c) => [c.lng, c.lat] as [number, number]);
       const dim = focus !== null && focus !== d.day;
       if (focus === null || focus === d.day) coords.forEach((c) => bounds.extend(c));
       if (coords.length < 2) continue;
@@ -258,7 +260,7 @@ function SketchMap({ days, pins, focus, onFocus }: { days: MapDay[]; pins: Pin[]
         return (
           <polyline
             key={d.day}
-            points={d.points.map((p) => proj(p.coords).join(",")).join(" ")}
+            points={(d.line ?? d.points.map((p) => p.coords)).map((c) => proj(c).join(",")).join(" ")}
             fill="none"
             stroke={d.color}
             strokeWidth={focus === d.day ? 4 : 2.6}

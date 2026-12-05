@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtTripRange, sortStops } from "@/lib/dates";
 import { dayRoute, fmtDrive, fmtKm, tripRoute } from "@/lib/geo";
+import { dayLine } from "@/lib/roads";
 import { dayColor } from "@/lib/theme";
 import { useTripUI, type ItinView } from "@/lib/ui-state";
 import { Icon } from "../ui/Icon";
@@ -13,6 +14,7 @@ import { DayBadge, IconButton, SectionLabel, Segmented, TabBody, TripHeader } fr
 import { PrepView } from "./PrepView";
 import { RouteMap, type MapDay } from "./RouteMap";
 import { ScheduleView } from "./ScheduleView";
+import { VideoSheet } from "./VideoSheet";
 import { useTripData } from "./TripContext";
 
 const VIEWS: { key: ItinView; label: string }[] = [
@@ -95,9 +97,10 @@ function ImportCard({ onImport }: { onImport: () => void }) {
 }
 
 function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
-  const { trip, photos } = useTripData();
+  const { trip, photos, roadsBusy } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [expanded, setExpanded] = useState(false);
+  const [video, setVideo] = useState(false);
   const focus = ui.mapDay;
 
   const sortedDays = useMemo(() => trip.days.map((d) => ({ ...d, stops: sortStops(d.stops) })), [trip.days]);
@@ -107,6 +110,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
         day: i + 1,
         color: dayColor(i + 1),
         points: d.stops.filter((s) => s.coords).map((s) => ({ name: shortName(s.place), coords: s.coords! })),
+        line: dayLine(d.stops),
       })),
     [sortedDays],
   );
@@ -169,6 +173,28 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
           </div>
         ))}
       </div>
+
+      {roadsBusy && <p className="text-[10px] font-semibold text-slate-400 text-center -mt-1.5">🛣️ Getting road routes…</p>}
+
+      {total.stops > 0 && (
+        <button
+          type="button"
+          onClick={() => setVideo(true)}
+          className="w-full text-left bg-linear-to-br from-indigo-600 to-violet-600 rounded-3xl p-4 shadow-md shadow-indigo-600/20 flex items-center gap-3.5 active:scale-[0.99] transition"
+        >
+          <span className="w-12 h-12 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center text-2xl shrink-0" aria-hidden>
+            🎬
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-extrabold text-white">Make a trip video</span>
+            <span className="block text-[11px] font-medium text-indigo-100 leading-snug">Your route, the 🚗 drive and photos at each stop — ready for WhatsApp Status &amp; Reels</span>
+          </span>
+          <span className="text-white/80 text-lg shrink-0" aria-hidden>
+            →
+          </span>
+        </button>
+      )}
+      {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
 
       <div className="space-y-2.5">
         <SectionLabel right={<span className="t-caption font-medium text-muted">Tap to focus map / schedule</span>}>Day-by-Day Overview</SectionLabel>

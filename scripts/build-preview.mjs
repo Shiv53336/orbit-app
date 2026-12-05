@@ -18,6 +18,8 @@ const js = await build({
   jsx: "automatic",
   tsconfig: `${root}tsconfig.json`,
   logLevel: "error",
+  // the video encoder is loaded on demand in the app; the one-file preview leaves it out
+  external: ["mediabunny"],
   define: {
     "process.env.NODE_ENV": '"production"',
     "process.env.NEXT_PUBLIC_DISABLE_SW": '"1"',
@@ -25,6 +27,7 @@ const js = await build({
     "process.env.NEXT_PUBLIC_STATIC_EXPORT": '"1"',
     "process.env.NEXT_PUBLIC_IMPORT_API": '""',
     "process.env.NEXT_PUBLIC_IMPORT_KEY": '""',
+    "process.env.NEXT_PUBLIC_ROUTER_URL": '""',
   },
 });
 

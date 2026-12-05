@@ -13,6 +13,7 @@ import { PhotosTab } from "./PhotosTab";
 import { PollsTab } from "./PollsTab";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { TripProvider, type TripData } from "./TripContext";
+import { useRoadRoutes } from "./useRoadRoutes";
 import { VaultTab } from "./VaultTab";
 
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
@@ -50,6 +51,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const pollNotes = useCollection(tripId, "pollNotes");
   const ideas = useCollection(tripId, "ideas");
   const now = useNow(60_000).getTime();
+  const roadsBusy = useRoadRoutes(trip);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Private docs belong to whoever added them — filtered here, before any screen sees them.
   const docs = useMemo(() => allDocs.filter((d) => d.visibility !== "private" || d.createdBy === user.id), [allDocs, user.id]);
@@ -74,6 +76,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     polls,
     pollNotes,
     ideas,
+    roadsBusy,
     pendingRequests: isOwner ? (trip.joinRequests ?? []).length : 0,
     openSettings: () => setSettingsOpen(true),
   };
