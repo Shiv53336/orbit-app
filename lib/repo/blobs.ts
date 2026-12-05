@@ -1,4 +1,4 @@
-import { createStore, del, get, set, type UseStore } from "idb-keyval";
+import { createStore, del, get, keys, set, type UseStore } from "idb-keyval";
 
 /**
  * Binary storage for photos and vault files. IndexedDB on device (offline by
@@ -57,5 +57,19 @@ export class BlobStore {
     } catch {
       /* ignore */
     }
+  }
+
+  /** Every key on this device (IndexedDB and the in-memory fallback). */
+  async keys(): Promise<string[]> {
+    const out = new Set(this.memory.keys());
+    const store = this.db();
+    if (store) {
+      try {
+        for (const k of await keys(store)) if (typeof k === "string") out.add(k);
+      } catch {
+        /* ignore */
+      }
+    }
+    return [...out];
   }
 }

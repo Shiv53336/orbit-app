@@ -19,7 +19,7 @@
     "postinstall": "node scripts/copy-vendor.mjs",
     "build:functions": "esbuild functions/src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=functions/lib/index.js --external:firebase-functions --external:firebase-admin --log-level=warning",
     "deploy:functions": "npm ci --prefix functions && npm run build:functions && npx -y firebase-tools@15 deploy --only functions --project orbit-7ae96",
-    "deploy:firebase": "npm ci --prefix functions && npm run build:functions && npx -y firebase-tools@15 deploy --only functions,firestore:rules --project orbit-7ae96"
+    "deploy:firebase": "npm ci --prefix functions && npm run build:functions && npx -y firebase-tools@15 deploy --only functions,firestore:rules,storage --project orbit-7ae96"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.7.0",

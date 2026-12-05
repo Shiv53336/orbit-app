@@ -1,6 +1,7 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
 import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, type Firestore } from "firebase/firestore";
+import { getStorage, type FirebaseStorage } from "firebase/storage";
 
 /**
  * Public Firebase web configuration for the Orbit project (orbit-7ae96).
@@ -18,6 +19,7 @@ export const firebaseConfig = {
 let cachedApp: FirebaseApp | null = null;
 let cachedAuth: Auth | null = null;
 let cachedDb: Firestore | null = null;
+let cachedStorage: FirebaseStorage | null = null;
 
 export function firebaseApp(): FirebaseApp {
   if (!cachedApp) {
@@ -46,4 +48,10 @@ export function firebaseDb(): Firestore {
     }
   }
   return cachedDb;
+}
+
+/** Cloud Storage (default bucket) for photos and vault files. */
+export function firebaseStorage(): FirebaseStorage {
+  if (!cachedStorage) cachedStorage = getStorage(firebaseApp());
+  return cachedStorage;
 }

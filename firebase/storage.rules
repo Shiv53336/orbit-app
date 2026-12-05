@@ -1,0 +1,35 @@
+rules_version = '2';
+
+// Photos and vault files (lib/blobPaths.ts). Deployed with `npm run deploy:firebase`.
+// Trip files check membership in Firestore (cross-service rules).
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function isMember(tripId) {
+      return signedIn() && request.auth.uid in firestore.get(/databases/(default)/documents/trips/$(tripId)).data.memberUserIds;
+    }
+    // Deletes have no request.resource; uploads are capped at 30 MB (vault PDFs, original photos).
+    function sizeOk(maxMb) { return request.resource == null || request.resource.size < maxMb * 1024 * 1024; }
+
+    // Photos, thumbnails, shared vault files, receipts: the trip's members.
+    match /trips/{tripId}/files/{key} {
+      allow read: if isMember(tripId);
+      allow write: if isMember(tripId) && sizeOk(30);
+    }
+
+    // Private vault files: only their owner.
+    match /users/{uid}/files/{key} {
+      allow read, write: if signedIn() && request.auth.uid == uid && sizeOk(30);
+    }
+
+    // Trip badge covers (256 px). Readable by anyone signed in who has the random key,
+    // so non-members see the badge on an invite; only the uploader can replace or delete it.
+    match /badges/{key} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.size < 1024 * 1024
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.metadata.owner == request.auth.uid;
+      allow update, delete: if signedIn() && resource.metadata.owner == request.auth.uid;
+    }
+  }
+}

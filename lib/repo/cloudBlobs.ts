@@ -1,0 +1,177 @@
+import { deleteObject, getBlob, ref, uploadBytes } from "firebase/storage";
+import { readPaths, retryable, uploadPath } from "../blobPaths";
+import { firebaseAuth, firebaseStorage } from "../firebase";
+import { readJSON, writeJSON } from "../storage";
+import { BlobStore } from "./blobs";
+
+/**
+ * Photos and vault files with cloud sync. Every blob is saved on the device first
+ * (IndexedDB: instant, works offline) and queued for upload to Cloud Storage; the
+ * queue survives restarts and drains when the app is online and signed in. Reads
+ * come from the device, else download once and stay cached (so a trip's vault
+ * keeps working offline).
+ */
+
+interface Pending {
+  key: string;
+  /** Private vault file: goes under users/{uid} instead of the trip */
+  private: boolean;
+  tries: number;
+}
+
+const QUEUE_KEY = "orbit.v1.uploads";
+const PARALLEL = 3;
+const MAX_TRIES = 30;
+
+export class CloudBlobs {
+  readonly local = new BlobStore();
+  private queue: Pending[] = readJSON<Pending[]>(QUEUE_KEY, []);
+  private running: Promise<void> | null = null;
+  private reading = new Map<string, Promise<Blob | undefined>>();
+  private listeners = new Set<(pending: number) => void>();
+
+  constructor() {
+    if (typeof window === "undefined") return;
+    window.addEventListener("online", () => void this.flush());
+    void firebaseAuth()
+      .authStateReady()
+      .then(() => this.flush())
+      .catch(() => undefined);
+    firebaseAuth().onAuthStateChanged((u) => u && void this.flush());
+  }
+
+  private uid(): string | null {
+    return firebaseAuth().currentUser?.uid ?? null;
+  }
+
+  private save() {
+    writeJSON(QUEUE_KEY, this.queue);
+    this.listeners.forEach((l) => l(this.queue.length));
+  }
+
+  /** Files still waiting to upload from this phone. */
+  onPending(cb: (pending: number) => void): () => void {
+    this.listeners.add(cb);
+    cb(this.queue.length);
+    return () => {
+      this.listeners.delete(cb);
+    };
+  }
+
+  enqueue(key: string, isPrivate = false) {
+    this.queue = [...this.queue.filter((p) => p.key !== key), { key, private: isPrivate, tries: 0 }];
+    this.save();
+  }
+
+  async put(key: string, blob: Blob, isPrivate = false): Promise<void> {
+    await this.local.put(key, blob);
+    this.enqueue(key, isPrivate);
+    void this.flush();
+  }
+
+  async get(key: string): Promise<Blob | undefined> {
+    const cached = await this.local.get(key);
+    if (cached) return cached;
+    let p = this.reading.get(key);
+    if (!p) {
+      p = this.download(key).finally(() => this.reading.delete(key));
+      this.reading.set(key, p);
+    }
+    return p;
+  }
+
+  private async download(key: string): Promise<Blob | undefined> {
+    const uid = this.uid();
+    if (!uid) return undefined;
+    for (const path of readPaths(key, uid)) {
+      try {
+        const blob = await getBlob(ref(firebaseStorage(), path));
+        await this.local.put(key, blob);
+        return blob;
+      } catch {
+        /* not there (or not ours): try the next place */
+      }
+    }
+    return undefined;
+  }
+
+  async delete(key: string): Promise<void> {
+    await this.local.delete(key);
+    if (this.queue.some((p) => p.key === key)) {
+      this.queue = this.queue.filter((p) => p.key !== key);
+      this.save();
+    }
+    const uid = this.uid();
+    if (!uid) return;
+    await Promise.all(readPaths(key, uid).map((path) => deleteObject(ref(firebaseStorage(), path)).catch(() => undefined)));
+  }
+
+  /** A vault file switched between shared and private: upload it to the new place, then drop the old copy. */
+  async move(key: string, toPrivate: boolean): Promise<void> {
+    const uid = this.uid();
+    if (!uid || !(await this.get(key))) return;
+    const old = uploadPath(key, uid, !toPrivate);
+    this.enqueue(key, toPrivate);
+    await this.flush();
+    if (old && old !== uploadPath(key, uid, toPrivate)) await deleteObject(ref(firebaseStorage(), old)).catch(() => undefined);
+  }
+
+  flush(): Promise<void> {
+    if (!this.running) {
+      this.running = this.drain().finally(() => {
+        this.running = null;
+        this.retryLater();
+      });
+    }
+    return this.running;
+  }
+
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Something failed for a passing reason (network, server busy): try again in a minute. */
+  private retryLater() {
+    if (this.retryTimer || !this.queue.length || typeof window === "undefined") return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.flush();
+    }, 60_000);
+  }
+
+  private async drain(): Promise<void> {
+    const tried = new Set<string>();
+    for (let guard = 0; guard < 1000; guard++) {
+      const uid = this.uid();
+      if (!uid || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+      const next = this.queue.filter((p) => !tried.has(p.key)).slice(0, PARALLEL);
+      if (!next.length) return;
+      next.forEach((p) => tried.add(p.key));
+      await Promise.all(next.map((p) => this.upload(p, uid)));
+    }
+  }
+
+  /** Uploads one item; it leaves the queue when done or when it can never work. */
+  private async upload(item: Pending, uid: string): Promise<void> {
+    const drop = () => {
+      this.queue = this.queue.filter((p) => p !== item);
+      this.save();
+    };
+    const blob = await this.local.get(item.key);
+    const path = uploadPath(item.key, uid, item.private);
+    if (!blob || !path) return drop();
+    try {
+      await uploadBytes(ref(firebaseStorage(), path), blob, {
+        contentType: blob.type || "application/octet-stream",
+        ...(path.startsWith("badges/") ? { customMetadata: { owner: uid } } : {}),
+      });
+      return drop();
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (!retryable(code) || item.tries + 1 >= MAX_TRIES) {
+        console.warn(`[blobs] gave up on ${item.key}: ${code ?? (e as Error).message}`);
+        return drop();
+      }
+      this.queue = this.queue.map((p) => (p === item ? { ...p, tries: p.tries + 1 } : p));
+      this.save();
+    }
+  }
+}
