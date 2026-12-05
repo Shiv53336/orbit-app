@@ -340,9 +340,15 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
       return;
     }
     const c = codeFromInput(input);
-    const t = await repo().findTripByCode(c);
+    let t: Trip | null;
+    try {
+      t = await repo().findTripByCode(c);
+    } catch (err) {
+      setError((err as Error).message);
+      return;
+    }
     if (!t) {
-      setError(`No orbit with code ${c} on this device yet. Invites across phones start working once cloud sync (Firebase) is connected.`);
+      setError(repo().kind === "local" ? `No orbit with code ${c} on this device yet.` : `No orbit found with code ${c}. Check the code with whoever shared it.`);
       return;
     }
     setError(null);

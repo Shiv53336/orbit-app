@@ -1,5 +1,6 @@
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { auth } from "../auth";
+import { FUNCTIONS_REGION } from "../cloud";
 import { toISODate } from "../dates";
 import { firebaseApp, firebaseAuth } from "../firebase";
 import { AiError, aiErrorFrom } from "./aiErrors";
@@ -13,8 +14,6 @@ export { AiError } from "./aiErrors";
  * server; the call carries the user's Google sign-in. Not signed in with Google,
  * or the function isn't deployed: AI reading is off and the offline reader is used.
  */
-export const FUNCTIONS_REGION = "asia-south1";
-
 /** The server said AI reading is unavailable: stop asking for this session. */
 let serverOff = false;
 

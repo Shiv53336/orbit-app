@@ -105,7 +105,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
           <div className="flex items-center justify-between bg-orbit-50 px-3 py-2.5 rounded-xl border border-orbit-200 gap-2">
             <span className="t-body font-bold tracking-widest text-orbit-700">{trip.code}</span>
             <div className="flex gap-1.5">
-              <button type="button" onClick={() => copyInvite(trip.code)} className="min-h-10 px-3.5 rounded-xl bg-orbit-600 text-white t-label font-bold">
+              <button type="button" onClick={() => copyInvite(trip)} className="min-h-10 px-3.5 rounded-xl bg-orbit-600 text-white t-label font-bold">
                 Copy
               </button>
               <button type="button" onClick={share} aria-label="Share invite" className="w-10 h-10 rounded-xl bg-card border border-orbit-200 text-orbit-700 flex items-center justify-center">

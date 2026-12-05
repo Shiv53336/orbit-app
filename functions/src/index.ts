@@ -1,16 +1,16 @@
-import { initializeApp } from "firebase-admin/app";
-import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { FieldValue } from "firebase-admin/firestore";
 import { HttpsError, onCall, type FunctionsErrorCode } from "firebase-functions/https";
 import { defineSecret } from "firebase-functions/params";
 import { istDay, rateLimited, runImport, takeSlot, type ImportErrorCode, type UsageDoc } from "../../lib/import/server";
+import { db as firestore } from "./db";
+
+export { invite } from "./invites";
 
 /**
  * Orbit's server side, on Cloud Functions for Firebase (project orbit-7ae96).
  * Bundled by `npm run build:functions` (esbuild) into functions/lib/index.js,
  * which `firebase deploy --only functions` uploads. See functions/README.md.
  */
-
-initializeApp();
 
 /** Stored in Google Cloud Secret Manager; never in the app or the repo. */
 const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
@@ -29,7 +29,7 @@ const STATUS: Record<ImportErrorCode, FunctionsErrorCode> = {
 
 /** Counts one import against today's cap; false when the cap is reached. */
 async function takeDailySlot(uid: string): Promise<boolean> {
-  const db = getFirestore();
+  const db = firestore();
   const ref = db.collection("importUsage").doc(uid);
   const day = istDay(new Date());
   return db.runTransaction(async (tx) => {

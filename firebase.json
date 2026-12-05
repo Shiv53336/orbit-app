@@ -1,10 +1,21 @@
 {
+  "firestore": {
+    "rules": "firebase/firestore.rules"
+  },
   "functions": [
     {
       "source": "functions",
       "codebase": "default",
       "runtime": "nodejs22",
-      "ignore": ["node_modules", ".git", "src", "tsconfig.json", "README.md", "*.log", "*.local"]
+      "ignore": [
+        "node_modules",
+        ".git",
+        "src",
+        "tsconfig.json",
+        "README.md",
+        "*.log",
+        "*.local"
+      ]
     }
   ]
 }
