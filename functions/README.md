@@ -7,6 +7,7 @@ and `npm run build:functions` at the repo root bundles everything into `lib/inde
 | Function | What it does |
 |---|---|
 | `importItinerary` | Callable. Reads an itinerary (text or JPEG pages) with Gemini and returns a draft plan. Needs a signed-in user; 12 calls per 10 minutes and 25 per day per user. |
+| `invite` | Callable. Joining across phones: register a trip's invite code (unique, in `inviteCodes/{code}`), look up a code (preview only: no stops, UPI IDs or user ids), join an open trip, request / approve / decline / withdraw for approval-only trips (`users/{uid}/joinRequests/{tripId}` holds the requester's view). Logic in `inviteOps.ts`, tested against an in-memory Firestore. |
 
 ## One-time setup
 
@@ -22,8 +23,10 @@ From the repo root:
 
 ```bash
 npm ci                     # once, or after package.json changes
-npm run deploy:functions   # installs functions deps, bundles, deploys
+npm run deploy:firebase    # installs functions deps, bundles, deploys functions + Firestore rules
 ```
+
+`npm run deploy:functions` deploys only the functions.
 
 The first run opens a browser to sign in to Firebase (use the account that owns the project).
 If it asks how long to keep container images, answer `1` (day).

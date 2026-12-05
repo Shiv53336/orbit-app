@@ -144,16 +144,22 @@ export function useInviteTrip(code: string | null): InviteState {
     let off: (() => void) | undefined;
     let alive = true;
     setState({ status: "loading", code, trip: null });
-    repo()
-      .findTripByCode(normalizeCode(code))
+    const r = repo();
+    r.findTripByCode(normalizeCode(code))
       .then((t) => {
         if (!alive) return;
         if (!t) {
           setState({ status: "missing", code, trip: null });
           return;
         }
-        off = repo().listenTrip(t.id, (live) => setState(live ? { status: "found", code, trip: live } : { status: "missing", code, trip: null }));
-      });
+        // With cloud sync a non-member only gets the preview; keep it when the live trip isn't readable.
+        setState({ status: "found", code, trip: t });
+        off = r.listenTrip(t.id, (live) => {
+          if (live) setState({ status: "found", code, trip: live });
+          else if (r.kind === "local") setState({ status: "missing", code, trip: null });
+        });
+      })
+      .catch(() => alive && setState({ status: "missing", code, trip: null }));
     return () => {
       alive = false;
       off?.();

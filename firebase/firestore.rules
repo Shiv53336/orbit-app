@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// DRAFT for the Firebase phase — mirrors the isolation rule v0 enforces in LocalRepository.
+// Deployed with `npm run deploy:firebase` (firebase.json). Mirrors the isolation rule LocalRepository enforces.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -16,6 +16,12 @@ service cloud.firestore {
       match /tripDocs/{docId} {
         allow read, write: if signedIn() && request.auth.uid == uid;
       }
+
+      // The user's own join requests (status + trip preview). Written only by the invite function.
+      match /joinRequests/{tripId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if false;
+      }
     }
 
     match /trips/{tripId} {
@@ -26,7 +32,7 @@ service cloud.firestore {
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.memberUserIds == [request.auth.uid];
 
-      // Members edit itinerary/members; nobody but the server (join route) adds other uids,
+      // Members edit itinerary/members; nobody but the server (invite function) adds other uids,
       // and ownership/code never change from the client.
       allow update: if isMember(tripId)
         && request.resource.data.ownerId == resource.data.ownerId
@@ -40,8 +46,11 @@ service cloud.firestore {
       }
     }
 
-    // Written only by the server (api/join + trip creation via admin SDK or a transaction you trust).
+    // Server-only (the invite and importItinerary Cloud Functions use the admin SDK).
     match /inviteCodes/{code} {
+      allow read, write: if false;
+    }
+    match /importUsage/{uid} {
       allow read, write: if false;
     }
   }

@@ -11,8 +11,11 @@ import {
   writeBatch,
   type Firestore,
 } from "firebase/firestore";
+import { callFunction } from "../cloud";
 import { firebaseAuth, firebaseDb } from "../firebase";
 import { makeInviteCode, newId } from "../ids";
+import { tripFromRequest, type InviteOp, type JoinRequestRecord } from "../invites";
+import { nextColor } from "../members";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
 import { readJSON, writeJSON } from "../storage";
 import {
@@ -56,12 +59,6 @@ function defaultDays(count: number): Day[] {
   }));
 }
 
-function nextColor(members: Member[]) {
-  const palette = ["indigo", "violet", "sky", "rose", "amber", "emerald", "pink", "teal"] as const;
-  const used = new Set(members.map((m) => m.color));
-  return palette.find((c) => !used.has(c)) ?? palette[members.length % palette.length];
-}
-
 /** Strips undefined keys recursively so Firestore never rejects optional properties. */
 function clean<T>(value: T): T {
   if (Array.isArray(value)) return value.map((v) => clean(v)) as unknown as T;
@@ -77,6 +74,20 @@ function clean<T>(value: T): T {
 
 function currentUid(): string | null {
   return firebaseAuth().currentUser?.uid ?? null;
+}
+
+/** The invite Cloud Function (functions/src/invites.ts). */
+function invite<Res>(op: InviteOp, data: Record<string, unknown>): Promise<Res> {
+  return callFunction<Res>("invite", { op, ...data });
+}
+
+/** Registers the trip's invite code on the server; returns the code to show (a new one if it clashed). */
+export async function registerInviteCode(tripId: string): Promise<string | null> {
+  try {
+    return (await invite<{ code: string }>("register", { tripId })).code;
+  } catch {
+    return null;
+  }
 }
 
 export class FirebaseRepository implements Repository {
@@ -101,12 +112,55 @@ export class FirebaseRepository implements Repository {
     );
   }
 
+  /**
+   * Members read the trip itself. Someone who asked to join can't (security rules),
+   * so they follow their own request record instead, and switch to the trip once approved.
+   */
   listenTrip(tripId: string, cb: (trip: Trip | null) => void): Unsubscribe {
-    return onSnapshot(
-      doc(this.db(), "trips", tripId),
-      (snap) => cb(snap.exists() ? (snap.data() as Trip) : null),
-      () => cb(null),
-    );
+    let stopTrip: Unsubscribe = () => {};
+    let stopRequest: Unsubscribe = () => {};
+    let retries = 0;
+    let stopped = false;
+
+    const watchTrip = () => {
+      stopTrip = onSnapshot(
+        doc(this.db(), "trips", tripId),
+        (snap) => cb(snap.exists() ? (snap.data() as Trip) : null),
+        (err) => {
+          if (stopped) return;
+          if ((err as { code?: string }).code === "permission-denied") watchRequest();
+          else cb(null);
+        },
+      );
+    };
+
+    const watchRequest = () => {
+      const uid = currentUid();
+      if (!uid) return cb(null);
+      stopRequest();
+      stopRequest = onSnapshot(
+        doc(this.db(), "users", uid, "joinRequests", tripId),
+        (snap) => {
+          if (!snap.exists()) return cb(null);
+          const record = snap.data() as JoinRequestRecord;
+          if (record.status === "approved" && retries < 3) {
+            retries++;
+            stopRequest();
+            watchTrip();
+            return;
+          }
+          cb(tripFromRequest(record, uid));
+        },
+        () => cb(null),
+      );
+    };
+
+    watchTrip();
+    return () => {
+      stopped = true;
+      stopTrip();
+      stopRequest();
+    };
   }
 
   async createTrip(input: NewTripInput, owner: AppUser): Promise<Trip> {
@@ -135,6 +189,8 @@ export class FirebaseRepository implements Repository {
       updatedAt: now,
     };
     await setDoc(doc(this.db(), "trips", trip.id), clean(trip));
+    // In the background: the server only changes the code if another trip already has it.
+    void registerInviteCode(trip.id);
     return trip;
   }
 
@@ -185,13 +241,23 @@ export class FirebaseRepository implements Repository {
     await Promise.all(blobKeys.map((k) => this.blobs.delete(k).catch(() => undefined)));
   }
 
-  // Invites & cross-user joining are wired through app/api/join in Part 8.
-  async findTripByCode(): Promise<Trip | null> {
-    return null;
+  /** Invite codes this phone looked up, so join/request can prove the user holds one. */
+  private codes = new Map<string, string>();
+
+  async findTripByCode(code: string): Promise<Trip | null> {
+    const { trip } = await invite<{ trip: Trip | null }>("lookup", { code });
+    if (trip) this.codes.set(trip.id, code);
+    return trip;
   }
 
-  async joinTrip(): Promise<void> {
-    throw new Error("Invite joining connects in Part 8 (server route).");
+  private codeFor(tripId: string): string {
+    const code = this.codes.get(tripId);
+    if (!code) throw new Error("Open the invite again to join");
+    return code;
+  }
+
+  async joinTrip(tripId: string, _user: AppUser, claimMemberId: string | null): Promise<void> {
+    await invite("join", { tripId, code: this.codeFor(tripId), claimMemberId });
   }
 
   async leaveTrip(tripId: string, user: AppUser): Promise<void> {
@@ -208,21 +274,27 @@ export class FirebaseRepository implements Repository {
     });
   }
 
-  async requestToJoin(): Promise<void> {
-    throw new Error("Join requests connect in Part 8 (server route).");
+  async requestToJoin(tripId: string): Promise<void> {
+    await invite("request", { tripId, code: this.codeFor(tripId) });
   }
 
-  async approveJoinRequest(): Promise<void> {
-    throw new Error("Approvals connect in Part 8 (server route).");
+  async approveJoinRequest(tripId: string, userId: UserId): Promise<void> {
+    await invite("approve", { tripId, userId });
   }
 
-  async removeJoinRequest(): Promise<void> {
-    throw new Error("Approvals connect in Part 8 (server route).");
+  /** The owner declines, or the requester withdraws their own request. */
+  async removeJoinRequest(tripId: string, userId: UserId): Promise<void> {
+    if (userId === currentUid()) await invite("withdraw", { tripId });
+    else await invite("decline", { tripId, userId });
   }
 
-  listenMyJoinRequests(_userId: UserId, cb: (trips: Trip[]) => void): Unsubscribe {
-    cb([]);
-    return () => {};
+  listenMyJoinRequests(userId: UserId, cb: (trips: Trip[]) => void): Unsubscribe {
+    const q = query(collection(this.db(), "users", userId, "joinRequests"), where("status", "==", "pending"));
+    return onSnapshot(
+      q,
+      (snap) => cb(snap.docs.map((d) => tripFromRequest(d.data() as JoinRequestRecord, userId)).sort((a, b) => a.startDate.localeCompare(b.startDate))),
+      () => cb([]),
+    );
   }
 
   async syncMemberProfile(user: AppUser): Promise<void> {
@@ -409,6 +481,7 @@ export async function migrateLocalTripsToCloud(user: AppUser, onProgress?: (msg:
       updatedAt: Date.now(),
     };
     await setDoc(doc(fs, "trips", t.id), clean(cloudTrip));
+    await registerInviteCode(t.id);
 
     const tripItems = db.items[t.id] ?? {};
     for (const colName of TRIP_COLLECTIONS) {

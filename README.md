@@ -93,9 +93,13 @@ The app never holds the Gemini key. Import calls the `importItinerary` Cloud Fun
 1. **Blaze plan** on the Firebase project (Cloud Functions need it).
 2. **Key:** [Google AI Studio](https://aistudio.google.com/apikey) → Create API key in the Orbit project. With billing linked, prompts aren't used to improve Google's products (itineraries carry names and PNRs).
 3. **Secret:** Google Cloud console → Secret Manager → create `GEMINI_API_KEY` with the key.
-4. **Deploy:** `npm run deploy:functions` (see `functions/README.md`).
+4. **Deploy:** `npm run deploy:firebase` (functions + Firestore rules; see `functions/README.md`).
 
 Limits: 12 imports per 10 minutes and 25 per day per user (`IMPORT_DAILY_LIMIT`), text up to 60k characters, scans up to 8 pages. Usage counts live in Firestore `importUsage/{uid}` (server-only).
+
+## Invites across phones
+
+Share the trip's invite code (Trip → Share invite). A friend signs in with Google and enters it under **Join Orbit**. The `invite` Cloud Function checks the code and adds them; for approval-only trips the admin approves the request in the trip's settings. Codes are registered on the server so no two trips share one; new codes look like `ORB-GOA7K2M`.
 
 ## Project map
 

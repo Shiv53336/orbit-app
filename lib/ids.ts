@@ -8,12 +8,12 @@ export function newId(): string {
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
 
-/** ORB-<3 letters from the trip name><2 random chars>, e.g. ORB-GOA7K */
+/** ORB-<3 letters from the trip name><4 random chars>, e.g. ORB-GOA7K2M (older trips have 2) */
 export function makeInviteCode(tripName: string): string {
   const letters = tripName.toUpperCase().replace(/[^A-Z]/g, "");
   const prefix = (letters + "ORB").slice(0, 3);
   let suffix = "";
-  for (let i = 0; i < 2; i++) suffix += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  for (let i = 0; i < 4; i++) suffix += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
   return `ORB-${prefix}${suffix}`;
 }
 
