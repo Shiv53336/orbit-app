@@ -101,6 +101,17 @@ Limits: 12 imports per 10 minutes and 25 per day per user (`IMPORT_DAILY_LIMIT`)
 
 Share the trip's invite code (Trip → Share invite). A friend signs in with Google and enters it under **Join Orbit**. The `invite` Cloud Function checks the code and adds them; for approval-only trips the admin approves the request in the trip's settings. Codes are registered on the server so no two trips share one; new codes look like `ORB-GOA7K2M`.
 
+## Photos and files across phones
+
+Photos, vault files, receipts and badge covers are saved on the phone first (IndexedDB: instant, offline) and then uploaded to **Cloud Storage for Firebase** in the background (`lib/repo/cloudBlobs.ts`). The upload queue survives restarts. Other members download a file the first time they open it, and it stays cached for offline use. Private vault files go under `users/{uid}/files/`, everything else under `trips/{tripId}/files/` (members only, checked against Firestore in `firebase/storage.rules`). Badge covers go to `badges/`.
+
+One-time setup:
+1. Firebase console → **Storage** → Get started → production mode → location `asia-south1`.
+2. Let the app read files (CORS). In the Google Cloud console open **Cloud Shell** and run
+   `gcloud storage buckets update gs://orbit-7ae96.firebasestorage.app --cors-file=cors.json`
+   with the contents of `firebase/storage-cors.json` saved as `cors.json`.
+3. `npm run deploy:firebase` (also deploys the Storage rules; say yes when it asks to let Storage read Firestore).
+
 ## Project map
 
 ```

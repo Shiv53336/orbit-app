@@ -58,7 +58,10 @@ export interface Repository {
   update<K extends CollectionName>(tripId: string, name: K, id: string, patch: Partial<CollectionMap[K]>): Promise<void>;
   remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void>;
 
-  putBlob(key: string, blob: Blob): Promise<void>;
+  /** Saves a photo / file. opts.private: a private vault file (only its owner may read it). */
+  putBlob(key: string, blob: Blob, opts?: { private?: boolean }): Promise<void>;
   getBlob(key: string): Promise<Blob | undefined>;
   deleteBlob(key: string): Promise<void>;
+  /** Files saved on this phone that haven't reached the cloud yet (always 0 without cloud sync). */
+  onPendingUploads(cb: (pending: number) => void): Unsubscribe;
 }

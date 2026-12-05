@@ -70,6 +70,10 @@ function loadUrl(key: string): Promise<string | null> {
       .then((b) => (b ? URL.createObjectURL(b) : null))
       .catch(() => null);
     urlCache.set(key, p);
+    // A file another phone hasn't finished uploading: look again next time instead of caching the miss.
+    void p.then((u) => {
+      if (!u && urlCache.get(key) === p) urlCache.delete(key);
+    });
   }
   return p;
 }
@@ -173,4 +177,11 @@ export function useMyJoinRequests(userId: string): Trip[] {
   const [trips, setTrips] = useState<Trip[]>([]);
   useEffect(() => repo().listenMyJoinRequests(userId, setTrips), [userId]);
   return trips;
+}
+
+/** Photos and files saved on this phone that are still uploading to the group. */
+export function usePendingUploads(): number {
+  const [pending, setPending] = useState(0);
+  useEffect(() => repo().onPendingUploads(setPending), []);
+  return pending;
 }

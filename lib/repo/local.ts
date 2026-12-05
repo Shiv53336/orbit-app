@@ -292,7 +292,7 @@ export class LocalRepository implements Repository {
 
   // ---------- blobs ----------
 
-  putBlob(key: string, blob: Blob) {
+  putBlob(key: string, blob: Blob, _opts?: { private?: boolean }) {
     return this.blobs.put(key, blob);
   }
   getBlob(key: string) {
@@ -300,5 +300,10 @@ export class LocalRepository implements Repository {
   }
   deleteBlob(key: string) {
     return this.blobs.delete(key);
+  }
+
+  onPendingUploads(cb: (pending: number) => void): Unsubscribe {
+    cb(0);
+    return () => {};
   }
 }
