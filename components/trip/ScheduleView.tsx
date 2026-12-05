@@ -88,7 +88,7 @@ export function ScheduleView() {
           onClick={() => setUI({ day: "all" })}
           className={cn(
             "relative shrink-0 px-3.5 py-2 rounded-2xl border text-center min-w-[74px] transition",
-            selected === "all" ? "bg-orbit-600 text-white border-orbit-600 shadow-sm" : "bg-white text-ink border-line hover:border-orbit-400",
+            selected === "all" ? "bg-orbit-600 text-white border-orbit-600 shadow-sm" : "bg-card text-ink border-line hover:border-orbit-400",
           )}
         >
           <span className={cn("block t-caption font-medium", selected === "all" ? "text-orbit-100" : "text-muted")}>
@@ -108,12 +108,12 @@ export function ScheduleView() {
               onClick={() => setUI({ day: n })}
               className={cn(
                 "relative shrink-0 px-3 py-2 rounded-2xl border text-center min-w-[66px] transition",
-                active ? "bg-orbit-600 text-white border-orbit-600 shadow-sm" : "bg-white text-ink border-line hover:border-orbit-400",
+                active ? "bg-orbit-600 text-white border-orbit-600 shadow-sm" : "bg-card text-ink border-line hover:border-orbit-400",
               )}
             >
               <span className={cn("block t-caption font-medium", active ? "text-orbit-100" : "text-muted")}>{fmtMonthDay(dayDate(trip, n))}</span>
               <span className="block t-label">Day {n}</span>
-              {n === today && <span className={cn("absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full", active ? "bg-white" : "bg-terracotta-600")} aria-label="Today" />}
+              {n === today && <span className={cn("absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full", active ? "bg-card" : "bg-terracotta-600")} aria-label="Today" />}
             </button>
           );
         })}
@@ -140,7 +140,7 @@ export function ScheduleView() {
               <button
                 type="button"
                 onClick={() => setViewDoc(heroDocs[0])}
-                className="shrink-0 px-3 py-1.5 rounded-xl bg-white text-ink t-label shadow-xs hover:bg-warmbg transition"
+                className="shrink-0 px-3 py-1.5 rounded-xl bg-white text-stone-900 t-label shadow-xs hover:bg-stone-100 transition"
               >
                 🎟️ Ticket
               </button>
@@ -179,7 +179,7 @@ export function ScheduleView() {
 
           return (
             <section key={dayNum} className="space-y-2.5">
-              <div className={cn("bg-white rounded-3xl p-4 border shadow-xs space-y-2.5", isToday ? "border-orbit-500" : "border-line")}>
+              <div className={cn("bg-card rounded-3xl p-4 border shadow-xs space-y-2.5", isToday ? "border-orbit-500" : "border-line")}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -244,7 +244,7 @@ export function ScheduleView() {
               {!isCollapsed && (
                 <>
                   {stops.length === 0 ? (
-                    <div className="text-center py-6 t-label font-medium text-muted bg-white rounded-2xl border border-dashed border-line">
+                    <div className="text-center py-6 t-label font-medium text-muted bg-card rounded-2xl border border-dashed border-line">
                       No stops on Day {dayNum} yet.
                     </div>
                   ) : (
@@ -271,8 +271,8 @@ export function ScheduleView() {
                                   stop.done
                                     ? "bg-orbit-600 border-orbit-600 text-white"
                                     : live
-                                      ? "bg-white border-orbit-600 text-orbit-700"
-                                      : "bg-white border-line text-muted hover:border-orbit-500",
+                                      ? "bg-card border-orbit-600 text-orbit-700"
+                                      : "bg-card border-line text-muted hover:border-orbit-500",
                                 )}
                               >
                                 {stop.done ? <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} /> : idx + 1}
@@ -284,7 +284,7 @@ export function ScheduleView() {
                             <div className="flex-1 min-w-0 pb-2">
                               <div
                                 className={cn(
-                                  "bg-white rounded-2xl p-3.5 border shadow-xs flex items-start gap-2.5 transition",
+                                  "bg-card rounded-2xl p-3.5 border shadow-xs flex items-start gap-2.5 transition",
                                   stop.done ? "opacity-65 border-line" : live ? "border-orbit-500 ring-2 ring-orbit-500/15" : "border-line",
                                 )}
                               >
@@ -390,9 +390,9 @@ export function ScheduleView() {
 // ---------------- cutoff guard ----------------
 
 const LEVEL_STYLE: Record<Level, string> = {
-  green: "bg-emerald-50 border-emerald-200 text-emerald-950",
-  amber: "bg-amber-50 border-amber-200 text-amber-950",
-  red: "bg-rose-50 border-rose-200 text-rose-950",
+  green: "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-950 dark:text-emerald-200",
+  amber: "bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200",
+  red: "bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-rose-950 dark:text-rose-200",
 };
 
 function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: Stop[]; liveLate: number; onClose: () => void }) {
@@ -418,7 +418,7 @@ function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: St
         </span>
       }
     >
-      <p className="text-[11px] text-slate-500 -mt-2">Shifts the rest of the day by the delay and checks every gate, darshan slot and ferry closing time.</p>
+      <p className="text-[11px] text-muted -mt-2">Shifts the rest of the day by the delay and checks every gate, darshan slot and ferry closing time.</p>
       <div className={cn("grid gap-2", options.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
         {options.map((o) => (
           <button
@@ -426,7 +426,7 @@ function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: St
             type="button"
             onClick={() => setDelay(o.key)}
             aria-pressed={delay === o.key}
-            className={cn("py-2 rounded-xl text-xs font-extrabold border transition", delay === o.key ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-slate-50 text-slate-700 border-slate-200")}
+            className={cn("py-2 rounded-xl text-xs font-extrabold border transition", delay === o.key ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-well text-ink border-line")}
           >
             {o.label}
           </button>
@@ -453,7 +453,7 @@ function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: St
           </p>
         )}
       </div>
-      {stops.every((s) => !s.closesAt) && <p className="text-[11px] text-slate-400">Tip: add a “Closes at” time to temple, gate and ferry stops to get real cutoff warnings.</p>}
+      {stops.every((s) => !s.closesAt) && <p className="text-[11px] text-muted">Tip: add a “Closes at” time to temple, gate and ferry stops to get real cutoff warnings.</p>}
     </Sheet>
   );
 }
@@ -568,9 +568,9 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 p-2.5 space-y-2">
+        <div className="rounded-2xl border border-line p-2.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">📍 Map location</span>
+            <span className="text-xs font-semibold text-muted">📍 Map location</span>
             {coords ? (
               <span className="flex items-center gap-2 min-w-0">
                 <a href={mapsPlaceUrl({ place, coords })} target="_blank" rel="noopener noreferrer" className="text-[11px] font-bold text-orbit-600 truncate">
@@ -581,7 +581,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
                 </button>
               </span>
             ) : (
-              <span className="text-[11px] text-slate-400">Not on the map yet</span>
+              <span className="text-[11px] text-muted">Not on the map yet</span>
             )}
           </div>
           <div className="flex gap-2">
@@ -596,7 +596,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
               }}
               placeholder={place ? `Search “${place.slice(0, 24)}” or paste lat, lng` : "Search a place or paste lat, lng"}
               aria-label="Find on map"
-              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-base md:text-xs focus:outline-none focus:border-orbit-500"
+              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs focus:outline-none focus:border-orbit-500"
             />
             <button type="button" onClick={find} disabled={searching || !(query || place).trim()} className="px-3 py-2 rounded-xl bg-slate-900 disabled:opacity-40 text-white text-xs font-bold shrink-0">
               {searching ? "…" : "Find"}
@@ -615,10 +615,10 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
                     setQuery("");
                     if (!place.trim()) setPlace(h.label);
                   }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-orbit-50 border border-slate-200"
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg bg-well hover:bg-orbit-50 border border-line"
                 >
-                  <span className="block text-xs font-bold text-slate-800 truncate">{h.label}</span>
-                  <span className="block text-[10px] text-slate-500 truncate">{h.detail}</span>
+                  <span className="block text-xs font-bold text-ink truncate">{h.label}</span>
+                  <span className="block text-[10px] text-muted truncate">{h.detail}</span>
                 </button>
               ))}
             </div>
@@ -664,7 +664,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
           {linked.map((d) => (
             <div key={d.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-orbit-50 text-xs">
               <span className="font-bold text-orbit-800 truncate">🎫 {d.title}</span>
-              <button type="button" onClick={() => linkDoc(trip, d, null)} className="text-[11px] font-bold text-slate-500 hover:text-rose-600 shrink-0">
+              <button type="button" onClick={() => linkDoc(trip, d, null)} className="text-[11px] font-bold text-muted hover:text-rose-600 shrink-0">
                 Unlink
               </button>
             </div>
@@ -679,7 +679,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
               ))}
             </select>
           ) : (
-            !linked.length && <p className="text-[11px] text-slate-400">Add tickets in the Vault, then link them here.</p>
+            !linked.length && <p className="text-[11px] text-muted">Add tickets in the Vault, then link them here.</p>
           )}
         </div>
 

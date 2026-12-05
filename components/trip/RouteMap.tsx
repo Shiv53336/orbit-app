@@ -69,23 +69,23 @@ export function RouteMap({ days, focus, onFocus, expanded }: { days: MapDay[]; f
 
   if (!hasPoints) {
     return (
-      <div className={cn("w-full flex flex-col items-center justify-center text-center p-5 bg-sky-50 transition-all duration-300", expanded ? "h-[470px]" : "h-[240px]")}>
-        <p className="text-xs font-extrabold text-slate-700">No stops on the map yet</p>
-        <p className="text-[11px] text-slate-500 mt-1 max-w-[240px]">Add a location to a stop (Schedule → edit stop → Find on map) and the route draws itself.</p>
+      <div className={cn("w-full flex flex-col items-center justify-center text-center p-5 bg-well transition-all duration-300", expanded ? "h-[470px]" : "h-[240px]")}>
+        <p className="t-label text-ink">No stops on the map yet</p>
+        <p className="t-caption font-medium text-muted mt-1 max-w-[240px]">Add a location to a stop (Schedule → edit stop → Find on map) and the route draws itself.</p>
       </div>
     );
   }
 
   return (
-    <div className={cn("relative w-full bg-sky-50 transition-all duration-300", expanded ? "h-[470px]" : "h-[240px]")}>
+    <div className={cn("relative w-full bg-well transition-all duration-300", expanded ? "h-[470px]" : "h-[240px]")}>
       {mode !== "sketch" && <LiveMap days={days} pins={pins} focus={focus} onFocus={onFocus} expanded={expanded} onFail={() => setMode("sketch")} onReady={() => setMode("live")} />}
       {mode === "sketch" && <SketchMap days={days} pins={pins} focus={focus} onFocus={onFocus} />}
       {mode === "sketch" && (
-        <span className="absolute top-2.5 left-2.5 z-10 px-2 py-1 rounded-lg bg-white/90 border border-slate-200 text-[9px] font-bold text-slate-500">
+        <span className="absolute top-2.5 left-2.5 z-10 px-2 py-1 rounded-lg bg-card/90 border border-line t-caption font-medium text-muted">
           {online ? "Route sketch • map tiles unavailable" : "Offline route • from saved stops"}
         </span>
       )}
-      {mode === "loading" && <div className="absolute inset-0 flex items-center justify-center text-[11px] font-semibold text-slate-400 pointer-events-none">Loading map…</div>}
+      {mode === "loading" && <div className="absolute inset-0 flex items-center justify-center t-caption font-medium text-muted pointer-events-none">Loading map…</div>}
     </div>
   );
 }

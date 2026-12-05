@@ -30,7 +30,7 @@ export function BackPill({ compact = false }: { compact?: boolean }) {
       onClick={() => navigate({ name: "hub" })}
       aria-label="Back to My Orbits"
       className={cn(
-        "rounded-2xl bg-white border border-line t-label text-ink hover:border-orbit-500 transition shrink-0 flex items-center gap-0.5",
+        "rounded-2xl bg-card border border-line t-label text-ink hover:border-orbit-500 transition shrink-0 flex items-center gap-0.5",
         compact ? "w-9 h-9 justify-center" : "px-2.5 py-1.5",
       )}
     >
@@ -99,7 +99,7 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
           role="tab"
           aria-selected={o.key === value}
           onClick={() => onChange(o.key)}
-          className={cn("py-1.5 rounded-xl transition truncate px-1", o.key === value ? "bg-white text-orbit-700 shadow-xs font-bold" : "text-muted")}
+          className={cn("py-1.5 rounded-xl transition truncate px-1", o.key === value ? "bg-card text-orbit-700 shadow-xs font-bold" : "text-muted")}
         >
           {o.label}
         </button>
@@ -116,7 +116,7 @@ export function FilterPill({ active, onClick, children }: { active: boolean; onC
       aria-pressed={active}
       className={cn(
         "shrink-0 px-3 py-1 rounded-full t-caption border transition whitespace-nowrap",
-        active ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-white text-muted border-line hover:border-orbit-400",
+        active ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-card text-muted border-line hover:border-orbit-400",
       )}
     >
       {children}
@@ -144,7 +144,7 @@ export function IconButton({ onClick, label, children, badge }: { onClick: () =>
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="relative w-9 h-9 rounded-xl bg-white border border-line text-muted hover:border-orbit-500 hover:text-orbit-700 flex items-center justify-center transition"
+      className="relative w-9 h-9 rounded-xl bg-card border border-line text-muted hover:border-orbit-500 hover:text-orbit-700 flex items-center justify-center transition"
     >
       {children}
       {badge && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-terracotta-600 ring-2 ring-warmbg" aria-hidden />}
@@ -163,7 +163,7 @@ export function SectionLabel({ children, right }: { children: ReactNode; right?:
 
 export function EmptyCard({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
   return (
-    <div className="bg-white rounded-2xl p-7 border border-line text-center space-y-1.5">
+    <div className="bg-card rounded-2xl p-7 border border-line text-center space-y-1.5">
       <p className="t-title text-ink">{title}</p>
       {hint && <p className="t-label font-medium text-muted leading-relaxed">{hint}</p>}
       {children}

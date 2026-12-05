@@ -5,6 +5,7 @@ import { useAuthUser, useMounted } from "@/lib/hooks";
 import { installBackButton } from "@/lib/native";
 import { useOutcome } from "@/lib/onboarding";
 import { useRoute } from "@/lib/router";
+import { applyThemeMode, getPrefs } from "@/lib/storage";
 import { AppShell } from "./AppShell";
 import { JoinInviteScreen } from "./login/JoinInviteScreen";
 import { LoginFlow } from "./login/LoginFlow";
@@ -63,5 +64,8 @@ export function OrbitApp() {
   const mounted = useMounted();
   useServiceWorker();
   useAndroidBackButton();
+  useEffect(() => {
+    applyThemeMode(getPrefs().theme);
+  }, []);
   return <AppShell>{mounted ? <Router /> : <Splash />}</AppShell>;
 }

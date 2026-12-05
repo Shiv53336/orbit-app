@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { auth } from "@/lib/auth";
 import { fmtTime, fmtTripRange, phaseLabel, sortStops, sortTripsByPhase, tripPhase } from "@/lib/dates";
 import { useCollection, useMyJoinRequests, useMyTrips, useNow } from "@/lib/hooks";
@@ -8,6 +8,7 @@ import { setOutcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
 import { navigate } from "@/lib/router";
 import { loadDemoTrips } from "@/lib/seed";
+import { getPrefs, setPrefs, subscribePrefs, type ThemeMode } from "@/lib/storage";
 import { TRIP_THEME } from "@/lib/theme";
 import type { AppUser, Trip } from "@/lib/types";
 import { Avatar, initialOf } from "../ui/Avatar";
@@ -80,7 +81,7 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
 
   if (phase.phase === "live") {
     return (
-      <div className="bg-white rounded-3xl border border-line shadow-sm overflow-hidden transition hover:border-orbit-500">
+      <div className="bg-card rounded-3xl border border-line shadow-sm overflow-hidden transition hover:border-orbit-500">
         <div role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()} className="cursor-pointer group" aria-label={`Open ${trip.name}`}>
           <div className={cn("p-4 text-white bg-linear-to-br", theme.gradient)}>
             <div className="flex items-start justify-between gap-2">
@@ -95,7 +96,7 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
                         onEditBadge(trip);
                       }}
                       aria-label={`Edit ${trip.name} badge`}
-                      className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white border border-line text-muted hover:text-orbit-600 flex items-center justify-center shadow-xs"
+                      className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-card border border-line text-muted hover:text-orbit-600 flex items-center justify-center shadow-xs"
                     >
                       <Icon name="pencil" className="w-2.5 h-2.5" strokeWidth={2.6} />
                     </button>
@@ -137,7 +138,7 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
   }
 
   return (
-    <div className="bg-white rounded-3xl border border-line shadow-sm overflow-hidden transition hover:border-orbit-500">
+    <div className="bg-card rounded-3xl border border-line shadow-sm overflow-hidden transition hover:border-orbit-500">
       <div role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()} className="p-3.5 cursor-pointer flex items-center gap-3.5 group" aria-label={`Open ${trip.name}`}>
         <div className="relative shrink-0">
           <TripBadgeTile trip={trip} />
@@ -149,7 +150,7 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
                 onEditBadge(trip);
               }}
               aria-label={`Edit ${trip.name} badge`}
-              className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white border border-line text-muted hover:text-orbit-600 flex items-center justify-center shadow-xs"
+              className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-card border border-line text-muted hover:text-orbit-600 flex items-center justify-center shadow-xs"
             >
               <Icon name="pencil" className="w-2.5 h-2.5" strokeWidth={2.6} />
             </button>
@@ -169,10 +170,10 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
           <div className="flex items-center justify-between mt-2">
             <div className="flex -space-x-1.5">
               {trip.members.slice(0, 6).map((m) => (
-                <Avatar key={m.id} member={m} ring className="w-5 h-5 text-[9px]" />
+                <Avatar key={m.id} member={m} ring className="w-5 h-5 text-[10px]" />
               ))}
             </div>
-            <span className="t-label text-orbit-600">{phase.phase === "upcoming" ? `${label.label} →` : "Open →"}</span>
+            <span className="t-label text-orbit-700">{phase.phase === "upcoming" ? `${label.label} →` : "Open →"}</span>
           </div>
         </div>
       </div>
@@ -196,6 +197,11 @@ export function HubScreen({ user }: { user: AppUser }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const waiting = useMyJoinRequests(user.id);
   const sorted = useMemo(() => sortTripsByPhase(trips ?? [], now), [trips, now]);
+  const themeMode = useSyncExternalStore(
+    subscribePrefs,
+    () => getPrefs().theme,
+    () => "light" as ThemeMode,
+  );
 
   async function loadDemo() {
     setDemoProgress("Creating demo orbits…");
@@ -229,15 +235,26 @@ export function HubScreen({ user }: { user: AppUser }) {
             <p className="t-label font-medium text-muted">{trips === null ? "Loading…" : `${sorted.length} private circle${sorted.length === 1 ? "" : "s"}`}</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setProfileOpen(true)}
-          aria-label={`Your profile (${user.name})${user.upiId ? ", UPI added" : ""}`}
-          title={`${user.name}${user.upiId ? " • UPI ✓" : ""}`}
-          className="w-9 h-9 rounded-full bg-orbit-600 text-white t-label flex items-center justify-center shadow-xs ring-2 ring-orbit-100 shrink-0"
-        >
-          {initials}
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setPrefs({ theme: themeMode === "dark" ? "light" : "dark" })}
+            aria-label={themeMode === "dark" ? "Switch to Sage Light mode" : "Switch to Starlight Dark mode"}
+            title={themeMode === "dark" ? "Sage Light" : "Starlight Dark"}
+            className="w-9 h-9 rounded-full bg-card border border-line text-muted hover:text-ink hover:border-orbit-500 flex items-center justify-center transition"
+          >
+            <Icon name={themeMode === "dark" ? "sun" : "moon"} className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            aria-label={`Your profile (${user.name})${user.upiId ? ", UPI added" : ""}`}
+            title={`${user.name}${user.upiId ? " • UPI ✓" : ""}`}
+            className="w-9 h-9 rounded-full bg-orbit-600 text-white t-label flex items-center justify-center shadow-xs ring-2 ring-orbit-100 shrink-0"
+          >
+            {initials}
+          </button>
+        </div>
       </header>
 
       <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-3.5 pb-[max(2.5rem,env(safe-area-inset-bottom))] space-y-4">
@@ -253,7 +270,7 @@ export function HubScreen({ user }: { user: AppUser }) {
           <button
             type="button"
             onClick={() => setJoining(true)}
-            className="py-3 px-3 rounded-2xl bg-white hover:bg-well active:scale-[0.98] text-ink border border-line t-label shadow-xs transition flex items-center justify-center gap-1.5"
+            className="py-3 px-3 rounded-2xl bg-card hover:bg-well active:scale-[0.98] text-ink border border-line t-label shadow-xs transition flex items-center justify-center gap-1.5"
           >
             <Icon name="scan" className="w-4 h-4 text-orbit-600" />
             <span>Join Orbit</span>
@@ -262,21 +279,21 @@ export function HubScreen({ user }: { user: AppUser }) {
 
         {waiting.length > 0 && (
           <div className="space-y-2">
-            <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">Waiting for approval</h3>
+            <h3 className="t-caption uppercase tracking-wider text-muted px-1">Waiting for approval</h3>
             {waiting.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setOutcome({ kind: "requested", tripId: t.id })}
-                className="w-full text-left bg-white rounded-2xl p-3.5 border border-amber-200 shadow-sm flex items-center justify-between gap-2"
+                className="w-full text-left bg-card rounded-2xl p-3.5 border border-amber-200 dark:border-amber-500/30 shadow-sm flex items-center justify-between gap-2"
               >
                 <span className="min-w-0">
-                  <span className="block text-sm font-extrabold text-slate-900 truncate">{t.name}</span>
-                  <span className="block text-[11px] text-slate-500">
+                  <span className="block t-title text-ink truncate">{t.name}</span>
+                  <span className="block t-label font-medium text-muted">
                     {fmtTripRange(t)} • Admin: {t.members.find((m) => m.role === "owner")?.name ?? "—"}
                   </span>
                 </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">🔒 Pending</span>
+                <span className="t-caption px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 shrink-0">🔒 Pending</span>
               </button>
             ))}
           </div>
@@ -285,11 +302,11 @@ export function HubScreen({ user }: { user: AppUser }) {
         {trips === null ? (
           <div className="space-y-3.5">
             {[0, 1].map((i) => (
-              <div key={i} className="h-28 rounded-3xl bg-white border border-slate-100 animate-pulse" />
+              <div key={i} className="h-28 rounded-3xl bg-card border border-line animate-pulse" />
             ))}
           </div>
         ) : sorted.length === 0 ? (
-          <div className="bg-white rounded-3xl p-6 border border-line text-center space-y-4">
+          <div className="bg-card rounded-3xl p-6 border border-line text-center space-y-4">
             <div className="w-14 h-14 mx-auto rounded-3xl bg-orbit-50 text-orbit-600 flex items-center justify-center">
               <OrbitMark className="w-8 h-8" moon={false} />
             </div>
@@ -320,7 +337,7 @@ export function HubScreen({ user }: { user: AppUser }) {
             await auth().signOut();
             toast("Signed out");
           }}
-          className="w-full py-3 rounded-2xl bg-white border border-line text-muted hover:text-rose-600 hover:border-rose-200 t-label transition"
+          className="w-full py-3 rounded-2xl bg-card border border-line text-muted hover:text-rose-500 hover:border-rose-300 t-label transition"
         >
           Sign Out
         </button>

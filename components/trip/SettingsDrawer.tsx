@@ -19,8 +19,8 @@ import { dangerBtn, inputCls, labelCls } from "../ui/form";
 import { copyInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
 
-const card = "bg-white rounded-2xl p-4 border border-slate-100 shadow-sm";
-const cardTitle = "text-[10px] font-bold uppercase tracking-wider text-slate-400";
+const card = "bg-card rounded-2xl p-4 border border-line shadow-sm";
+const cardTitle = "t-caption uppercase tracking-wider text-muted";
 
 export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
@@ -97,19 +97,19 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     <div className="flex-1 flex flex-col justify-between gap-4">
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-extrabold text-slate-900">Orbit Settings</h3>
+          <h3 className="t-title text-ink">Orbit Settings</h3>
           <CloseButton onClick={onClose} />
         </div>
 
         <div className={cn(card, "space-y-2")}>
           <p className={cardTitle}>Active Orbit Invite Code</p>
-          <div className="flex items-center justify-between bg-orbit-50 px-3 py-2.5 rounded-xl border border-orbit-100 gap-2">
-            <span className="text-sm font-extrabold tracking-widest text-orbit-800">{trip.code}</span>
+          <div className="flex items-center justify-between bg-orbit-50 px-3 py-2.5 rounded-xl border border-orbit-200 gap-2">
+            <span className="t-body font-bold tracking-widest text-orbit-700">{trip.code}</span>
             <div className="flex gap-1.5">
-              <button type="button" onClick={() => copyInvite(trip.code)} className="px-2.5 py-1 rounded-lg bg-orbit-600 text-white text-xs font-bold">
+              <button type="button" onClick={() => copyInvite(trip.code)} className="px-2.5 py-1 rounded-lg bg-orbit-600 text-white t-label">
                 Copy
               </button>
-              <button type="button" onClick={share} aria-label="Share invite" className="px-2 py-1 rounded-lg bg-white border border-orbit-200 text-orbit-700">
+              <button type="button" onClick={share} aria-label="Share invite" className="px-2 py-1 rounded-lg bg-card border border-orbit-200 text-orbit-700">
                 <Icon name="share" className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -117,8 +117,8 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
           {isOwner ? (
             <label className="flex items-center justify-between gap-3 pt-1">
               <span>
-                <span className="block text-xs font-bold text-slate-800">Require admin approval</span>
-                <span className="block text-[11px] text-slate-500">{approvalOnly ? "You approve each person who uses the code" : "Anyone with the code joins right away"}</span>
+                <span className="block t-label text-ink">Require admin approval</span>
+                <span className="block t-caption font-medium text-muted">{approvalOnly ? "You approve each person who uses the code" : "Anyone with the code joins right away"}</span>
               </span>
               <input
                 type="checkbox"
@@ -131,19 +131,19 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               />
             </label>
           ) : (
-            approvalOnly && <p className="text-[11px] text-amber-700">🔒 New travelers need {trip.members.find((m) => m.role === "owner")?.name ?? "the admin"}&apos;s approval.</p>
+            approvalOnly && <p className="t-caption text-terracotta-700">🔒 New travelers need {trip.members.find((m) => m.role === "owner")?.name ?? "the admin"}&apos;s approval.</p>
           )}
-          <p className="text-[11px] text-slate-400 leading-relaxed">v0: other profiles on this device can join with it. Cross-phone invites switch on with Firebase sync.</p>
+          <p className="t-caption font-medium text-muted leading-relaxed">v0: other profiles on this device can join with it. Cross-phone invites switch on with Firebase sync.</p>
         </div>
 
         {isOwner && requests.length > 0 && (
-          <div className={cn(card, "space-y-2.5 border-amber-200")}>
+          <div className={cn(card, "space-y-2.5 border-amber-200 dark:border-amber-500/30")}>
             <p className={cardTitle}>Join requests ({requests.length})</p>
             {requests.map((r) => (
               <div key={r.userId} className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-slate-800 truncate">{r.name}</p>
-                  <p className="text-[11px] text-slate-400 truncate">{r.email ?? "Profile on this device"}</p>
+                  <p className="t-label text-ink truncate">{r.name}</p>
+                  <p className="t-caption font-medium text-muted truncate">{r.email ?? "Profile on this device"}</p>
                 </div>
                 <div className="flex gap-1.5 shrink-0">
                   <button
@@ -152,7 +152,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                       await repo().removeJoinRequest(trip.id, r.userId);
                       toast(`Declined ${r.name}`);
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 text-[11px] font-bold"
+                    className="px-2.5 py-1.5 rounded-lg bg-well hover:bg-rose-500/15 hover:text-rose-500 text-muted t-caption"
                   >
                     Decline
                   </button>
@@ -162,7 +162,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                       await repo().approveJoinRequest(trip.id, r.userId);
                       toast(`${r.name} can now see ${trip.name}`);
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                    className="px-2.5 py-1.5 rounded-lg bg-orbit-600 hover:bg-orbit-700 text-white t-caption"
                   >
                     Approve
                   </button>
@@ -181,13 +181,13 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               <div key={m.id} className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Avatar member={m} className="w-7 h-7 text-[11px]" />
-                  <span className="text-xs font-bold text-slate-800 truncate">{m.name}</span>
-                  {m.upiId && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 shrink-0" title={m.upiId}>UPI</span>}
+                  <span className="t-label text-ink truncate">{m.name}</span>
+                  {m.upiId && <span className="t-caption px-1.5 py-0.5 rounded bg-orbit-50 text-orbit-700 shrink-0" title={m.upiId}>UPI</span>}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className={cn("text-[10px] font-semibold", m.userId ? "text-slate-400" : "text-amber-600")}>{memberBadge(m)}</span>
+                  <span className={cn("t-caption font-medium", m.userId ? "text-muted" : "text-terracotta-700")}>{memberBadge(m)}</span>
                   {isOwner && m.userId === null && (
-                    <button type="button" onClick={() => removeMember(m)} aria-label={`Remove ${m.name}`} className="p-1 rounded-md text-slate-300 hover:text-rose-600">
+                    <button type="button" onClick={() => removeMember(m)} aria-label={`Remove ${m.name}`} className="p-1 rounded-md text-muted/60 hover:text-rose-500">
                       <Icon name="x" className="w-3.5 h-3.5" />
                     </button>
                   )}
@@ -196,8 +196,8 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             ))}
           </div>
           <form onSubmit={addMember} className="flex gap-2 pt-1">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Add a traveler" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-base md:text-xs focus:outline-none focus:border-orbit-600" />
-            <button type="submit" disabled={!newName.trim()} className="px-3 py-2 rounded-xl bg-orbit-600 disabled:opacity-40 text-white text-xs font-bold">
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Add a traveler" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-600" />
+            <button type="submit" disabled={!newName.trim()} className="px-3 py-2 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label">
               Add
             </button>
           </form>
@@ -208,21 +208,21 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             <div className="flex items-center justify-between">
               <p className={cardTitle}>Trip Details</p>
               {!editing && (
-                <button type="button" onClick={() => setEditing(true)} className="text-[11px] font-bold text-orbit-600">
+                <button type="button" onClick={() => setEditing(true)} className="t-caption text-orbit-700">
                   Edit
                 </button>
               )}
             </div>
-            {editing ? <DetailsForm onDone={() => setEditing(false)} /> : <p className="text-xs text-slate-600">{trip.name} • {fmtTripRange(trip)}</p>}
+            {editing ? <DetailsForm onDone={() => setEditing(false)} /> : <p className="t-label font-medium text-muted">{trip.name} • {fmtTripRange(trip)}</p>}
           </div>
         )}
 
         <div className={cn(card, "space-y-3.5")}>
-          <p className={cardTitle}>Cost-Saver & Storage</p>
+          <p className={cardTitle}>Cost-Saver &amp; Storage</p>
           <label className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-bold text-slate-800">On-Device Compression</p>
-              <p className="text-[11px] text-slate-500">2048px JPEG (~300–600 KB/photo)</p>
+              <p className="t-label text-ink">On-Device Compression</p>
+              <p className="t-caption font-medium text-muted">2048px JPEG (~300–600 KB/photo)</p>
             </div>
             <input
               type="checkbox"
@@ -236,19 +236,19 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             />
           </label>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 mb-1" htmlFor="backend">
+            <label className="block t-caption text-muted mb-1" htmlFor="backend">
               Media Storage Backend
             </label>
-            <select id="backend" defaultValue="device" className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-base md:text-xs font-semibold text-slate-700">
+            <select id="backend" defaultValue="device" className="w-full px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs font-semibold text-ink">
               <option value="device">This device (IndexedDB) — ₹0</option>
               <option disabled>Cloudflare R2 — 10 GB free (with sync)</option>
               <option disabled>Firebase Storage — 5 GB free (with sync)</option>
               <option disabled>Google Drive — 15 GB free (with sync)</option>
             </select>
           </div>
-          <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
-            <span className="font-semibold text-slate-600">Offline Vault Cache</span>
-            <span className="font-bold text-emerald-600">
+          <div className="flex items-center justify-between pt-2 border-t border-line t-label">
+            <span className="font-medium text-muted">Offline Vault Cache</span>
+            <span className="text-orbit-700">
               Active • {docs.filter((d) => d.file).length}/{docs.length} with files
             </span>
           </div>
@@ -262,7 +262,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             onClose();
             navigate({ name: "hub" });
           }}
-          className="w-full py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white font-bold text-xs transition"
+          className="w-full py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white t-label transition"
         >
           Switch Trip (My Orbits)
         </button>
@@ -282,7 +282,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             await auth().signOut();
             toast("Signed out");
           }}
-          className="w-full py-3 rounded-2xl bg-white border border-slate-200 text-slate-500 hover:text-rose-600 font-bold text-xs transition"
+          className="w-full py-3 rounded-2xl bg-card border border-line text-muted hover:text-rose-500 t-label transition"
         >
           Sign Out
         </button>
@@ -342,12 +342,12 @@ function DetailsForm({ onDone }: { onDone: () => void }) {
           <input id="set-days" type="number" min={1} max={30} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} className={inputCls} />
         </div>
       </div>
-      <p className="text-[11px] text-slate-400">The trip badge is edited from My Orbits (✎ on the trip card).</p>
+      <p className="t-caption font-medium text-muted">The trip badge is edited from My Orbits (✎ on the trip card).</p>
       <div className="grid grid-cols-2 gap-2 pt-1">
-        <button type="button" onClick={onDone} className="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">
+        <button type="button" onClick={onDone} className="py-2.5 rounded-xl bg-well text-ink t-label">
           Cancel
         </button>
-        <button type="submit" className="py-2.5 rounded-xl bg-orbit-600 text-white text-xs font-bold">
+        <button type="submit" className="py-2.5 rounded-xl bg-orbit-600 text-white t-label">
           Save
         </button>
       </div>

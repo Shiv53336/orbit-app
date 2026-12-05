@@ -46,6 +46,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
     </>
   ),
+  moon: <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />,
   vault: (
     <>
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -247,7 +248,7 @@ export function OrbitMark({ className = "w-9 h-9", moon = true }: { className?: 
     <svg className={className} viewBox="0 0 40 40" fill="none" aria-hidden="true">
       <ellipse cx="20" cy="20" rx="15.5" ry="6.5" transform="rotate(-26 20 20)" stroke="currentColor" strokeOpacity="0.85" strokeWidth="2.2" />
       <path d="M20 9.5C16.4 9.5 13.5 12.4 13.5 16c0 4.6 6.5 12 6.5 12s6.5-7.4 6.5-12c0-3.6-2.9-6.5-6.5-6.5z" fill="currentColor" />
-      <circle cx="20" cy="16" r="2.6" fill="#4F46E5" />
+      <circle cx="20" cy="16" r="2.6" fill="#0F766E" />
       {moon && <circle cx="32.5" cy="13.5" r="2.6" fill="#FBBF24" />}
     </svg>
   );

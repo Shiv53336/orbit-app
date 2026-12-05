@@ -32,6 +32,7 @@
 
   /* Sage & Terracotta surfaces + Starlight dark surfaces */
   --color-warmbg: #f7f4ee;
+  --color-card: #ffffff;
   --color-well: #efece4;
   --color-line: #e5dfd3;
   --color-ink: #1c1917;
@@ -89,6 +90,25 @@
     /* 16px stops iOS Safari from zooming into focused fields */
     font-size: 16px;
   }
+}
+
+.dark {
+  color-scheme: dark;
+  --color-warmbg: #0d1321;
+  --color-card: #151e32;
+  --color-well: #1e2942;
+  --color-line: rgba(148, 163, 184, 0.16);
+  --color-ink: #f8fafc;
+  --color-muted: #94a3b8;
+  --color-orbit-50: rgba(45, 212, 191, 0.14);
+  --color-orbit-100: rgba(45, 212, 191, 0.22);
+  --color-orbit-200: rgba(45, 212, 191, 0.34);
+  --color-orbit-700: #5eead4;
+  --color-orbit-800: #99f6e4;
+  --color-terracotta-50: rgba(251, 146, 60, 0.14);
+  --color-terracotta-100: rgba(251, 146, 60, 0.22);
+  --color-terracotta-200: rgba(251, 146, 60, 0.32);
+  --color-terracotta-700: #fdba74;
 }
 
 @utility no-scrollbar {
