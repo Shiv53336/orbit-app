@@ -11,3 +11,8 @@ next-env.d.ts
 # CI scratch
 web-out
 public/vendor/
+
+# Cloud Functions bundle (npm run build:functions)
+functions/lib/
+.firebase/
+firebase-debug.log

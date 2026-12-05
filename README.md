@@ -88,14 +88,14 @@ Set `NEXT_PUBLIC_DEMO_TOOLS=0` to hide the "Simulate Bulk" demo button.
 
 ## AI itinerary import (Gemini)
 
-The app never holds the Gemini key: the Vercel deployment runs `POST /api/import` (`app/api/import/route.server.ts`), which calls Gemini and returns the plan. Without it, import still works with the offline reader.
+The app never holds the Gemini key. Import calls the `importItinerary` Cloud Function (`functions/`, region `asia-south1`), which checks the user's Google sign-in, calls Gemini and returns the plan. Not signed in, offline, or the function not deployed: import uses the offline reader.
 
-1. **Key:** [Google AI Studio](https://aistudio.google.com/apikey) → Create API key. Turn on billing for that Google Cloud project before real users use it — free-tier prompts may be used to improve Google's products, and itineraries carry names and PNRs.
-2. **Cap the cost:** Google Cloud console → APIs & Services → Generative Language API → **Quotas** → lower *requests per day* (e.g. 500). The route also limits each IP to 12 imports per 10 minutes, text to 60k characters and scans to 8 pages.
-3. **Vercel** (see above) → Project → Settings → Environment Variables: `GEMINI_API_KEY`. Optional: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `IMPORT_APP_KEY` (a shared value the app must send).
-4. **APK:** GitHub repo → Settings → Secrets and variables → Actions → **Variables**: `ORBIT_IMPORT_API` = `https://<your-app>.vercel.app/api/import` (and `ORBIT_IMPORT_KEY` = the same value as `IMPORT_APP_KEY`, if you set one). The next CI / release build bakes them in.
+1. **Blaze plan** on the Firebase project (Cloud Functions need it).
+2. **Key:** [Google AI Studio](https://aistudio.google.com/apikey) → Create API key in the Orbit project. With billing linked, prompts aren't used to improve Google's products (itineraries carry names and PNRs).
+3. **Secret:** Google Cloud console → Secret Manager → create `GEMINI_API_KEY` with the key.
+4. **Deploy:** `npm run deploy:functions` (see `functions/README.md`).
 
-The web deployment uses its own `/api/import` with no extra setup. `route.server.ts` is only picked up by the server build (`pageExtensions` in `next.config.ts`), so `npm run build:static` still works.
+Limits: 12 imports per 10 minutes and 25 per day per user (`IMPORT_DAILY_LIMIT`), text up to 60k characters, scans up to 8 pages. Usage counts live in Firestore `importUsage/{uid}` (server-only).
 
 ## Project map
 

@@ -1,0 +1,56 @@
+import { initializeApp } from "firebase-admin/app";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { HttpsError, onCall, type FunctionsErrorCode } from "firebase-functions/https";
+import { defineSecret } from "firebase-functions/params";
+import { istDay, rateLimited, runImport, takeSlot, type ImportErrorCode, type UsageDoc } from "../../lib/import/server";
+
+/**
+ * Orbit's server side, on Cloud Functions for Firebase (project orbit-7ae96).
+ * Bundled by `npm run build:functions` (esbuild) into functions/lib/index.js,
+ * which `firebase deploy --only functions` uploads. See functions/README.md.
+ */
+
+initializeApp();
+
+/** Stored in Google Cloud Secret Manager; never in the app or the repo. */
+const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
+
+/** AI imports per user per day (India time). Override in functions/.env. */
+const DAILY_LIMIT = Math.max(1, Number(process.env.IMPORT_DAILY_LIMIT) || 25);
+
+const STATUS: Record<ImportErrorCode, FunctionsErrorCode> = {
+  not_configured: "failed-precondition",
+  paused: "unavailable",
+  busy: "resource-exhausted",
+  bad_input: "invalid-argument",
+  timeout: "deadline-exceeded",
+  failed: "unknown",
+};
+
+/** Counts one import against today's cap; false when the cap is reached. */
+async function takeDailySlot(uid: string): Promise<boolean> {
+  const db = getFirestore();
+  const ref = db.collection("importUsage").doc(uid);
+  const day = istDay(new Date());
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const { allowed, next } = takeSlot(snap.data() as UsageDoc | undefined, day, DAILY_LIMIT);
+    if (allowed) tx.set(ref, { ...next, updatedAt: FieldValue.serverTimestamp() });
+    return allowed;
+  });
+}
+
+/** Reads an itinerary (text, or JPEG pages) with Gemini and returns a draft plan. */
+export const importItinerary = onCall(
+  { region: "asia-south1", secrets: [GEMINI_API_KEY], timeoutSeconds: 60, memory: "512MiB", maxInstances: 3 },
+  async (req) => {
+    const uid = req.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Sign in to use AI reading");
+    if (rateLimited(uid)) throw new HttpsError("resource-exhausted", "Too many imports — try again in a few minutes", { code: "busy" });
+    if (!(await takeDailySlot(uid))) throw new HttpsError("resource-exhausted", `You've used today's ${DAILY_LIMIT} AI imports — the offline reader still works`, { code: "busy" });
+
+    const result = await runImport(req.data, { GEMINI_API_KEY: GEMINI_API_KEY.value(), GEMINI_MODEL: process.env.GEMINI_MODEL });
+    if (!result.ok) throw new HttpsError(STATUS[result.code], result.error, { code: result.code });
+    return { draft: result.draft, model: result.model };
+  },
+);

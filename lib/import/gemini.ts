@@ -2,7 +2,7 @@ import { TRANSPORT_MODES } from "./draft";
 
 /**
  * The Gemini side of the import: prompt, response schema and request body.
- * Shared by the server route (app/api/import) and the tests. No secrets here —
+ * Shared by the importItinerary Cloud Function (functions/) and the tests. No secrets here —
  * the API key only ever lives in the server's environment.
  */
 
