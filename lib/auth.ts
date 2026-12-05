@@ -8,8 +8,7 @@ import {
   signOut as firebaseSignOut,
   type User as FirebaseUser,
 } from "firebase/auth";
-import { doc, getDoc, setDoc } from "firebase/firestore";
-import { firebaseAuth, firebaseDb } from "./firebase";
+import { firebaseAuth } from "./firebase";
 import { slugUserId } from "./ids";
 import { isNative } from "./native";
 import { readJSON, removeKey, writeJSON } from "./storage";
@@ -136,13 +135,13 @@ class FirebaseAuth implements AuthService {
     this.started = true;
     const fbAuth = firebaseAuth();
     getRedirectResult(fbAuth).catch(() => null);
-    onAuthStateChanged(fbAuth, async (fbUser) => {
+    onAuthStateChanged(fbAuth, (fbUser) => {
       if (!fbUser) {
         this.setUser(null);
         return;
       }
-      const mapped = await this.hydrateUser(fbUser);
-      this.setUser(mapped);
+      if (this.user?.id === fbUser.uid) return;
+      this.setUser(this.hydrateUser(fbUser));
     });
   }
 
@@ -156,22 +155,12 @@ class FirebaseAuth implements AuthService {
     writeJSON(PROFILES_KEY, all);
   }
 
-  private async hydrateUser(fbUser: FirebaseUser): Promise<AppUser> {
+  private hydrateUser(fbUser: FirebaseUser): AppUser {
     const local = this.profiles()[fbUser.uid];
-    let remote: Partial<SavedProfile> | null = null;
-    try {
-      const snap = await getDoc(doc(firebaseDb(), "users", fbUser.uid));
-      if (snap.exists()) remote = snap.data() as Partial<SavedProfile>;
-    } catch {
-      /* Firestore rules may not be deployed yet (Part 4); local profile cache handles persistence. */
-    }
-    const profileCompletedAt = remote?.profileCompletedAt ?? local?.profileCompletedAt ?? null;
     const fallbackName = fbUser.displayName?.trim() || (fbUser.email ? displayNameFrom(fbUser.email) : "Traveler");
-    const name = remote?.name?.trim() || local?.name?.trim() || fallbackName;
-    const upiId = remote?.upiId !== undefined ? remote.upiId : (local?.upiId ?? null);
-    if (profileCompletedAt && (!local || local.name !== name || local.upiId !== upiId)) {
-      this.saveLocalProfile(fbUser.uid, { name, upiId, profileCompletedAt });
-    }
+    const name = local?.name?.trim() || fallbackName;
+    const upiId = local?.upiId ?? null;
+    const profileCompletedAt = local?.profileCompletedAt ?? null;
     const createdMs = fbUser.metadata.creationTime ? Date.parse(fbUser.metadata.creationTime) : Date.now();
     return {
       id: fbUser.uid,
@@ -208,7 +197,7 @@ class FirebaseAuth implements AuthService {
         if (!idToken) throw new Error("Google sign-in didn't return an ID token — check SHA-1 in Firebase");
         const cred = GoogleAuthProvider.credential(idToken);
         const signed = await signInWithCredential(fbAuth, cred);
-        const user = await this.hydrateUser(signed.user);
+        const user = this.hydrateUser(signed.user);
         this.setUser(user);
         return user;
       }
@@ -217,7 +206,7 @@ class FirebaseAuth implements AuthService {
       provider.setCustomParameters({ prompt: "select_account" });
       try {
         const signed = await signInWithPopup(fbAuth, provider);
-        const user = await this.hydrateUser(signed.user);
+        const user = this.hydrateUser(signed.user);
         this.setUser(user);
         return user;
       } catch (err) {
@@ -247,22 +236,6 @@ class FirebaseAuth implements AuthService {
     };
     this.saveLocalProfile(user.id, { name, upiId, profileCompletedAt });
     this.setUser(user);
-    try {
-      await setDoc(
-        doc(firebaseDb(), "users", user.id),
-        {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          upiId: user.upiId ?? null,
-          profileCompletedAt,
-          updatedAt: Date.now(),
-        },
-        { merge: true },
-      );
-    } catch {
-      /* Safe in Part 4 before Firestore rules are deployed. */
-    }
     return user;
   }
 
