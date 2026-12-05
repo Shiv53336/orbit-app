@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Orbit</string>
     <string name="title_activity_main">Orbit</string>
-    <string name="package_name">com.shiv53336.orbit</string>
-    <string name="custom_url_scheme">com.shiv53336.orbit</string>
+    <string name="package_name">com.minionlabs.orbit</string>
+    <string name="custom_url_scheme">com.minionlabs.orbit</string>
 </resources>

@@ -1,13 +1,34 @@
+import {
+  getRedirectResult,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithCredential,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut as firebaseSignOut,
+  type User as FirebaseUser,
+} from "firebase/auth";
+import { doc, getDoc, setDoc } from "firebase/firestore";
+import { firebaseAuth, firebaseDb } from "./firebase";
 import { slugUserId } from "./ids";
+import { isNative } from "./native";
 import { readJSON, removeKey, writeJSON } from "./storage";
 import type { AppUser } from "./types";
 
 const SESSION_KEY = "orbit.v1.session";
 const USERS_KEY = "orbit.v1.users";
+const PROFILES_KEY = "orbit.v1.profiles";
+
+type SavedProfile = {
+  name: string;
+  upiId?: string | null;
+  profileCompletedAt?: number | null;
+};
 
 /**
- * v0 identity: a name or email on this device — no password.
- * Firebase phase: swap for Firebase Auth (Google / email link); AppUser.id becomes the uid.
+ * Identity service:
+ * - LocalAuth ("device"): v0 local-only fallback when NEXT_PUBLIC_AUTH_PROVIDER=device
+ * - FirebaseAuth ("google"): Google Sign-In via native Android picker or web popup
  */
 export interface AuthService {
   /** "device" in v0; "google" once Firebase Auth is connected */
@@ -15,7 +36,7 @@ export interface AuthService {
   /** Whether signing in needs internet (Google does; device profiles don't) */
   readonly requiresNetwork: boolean;
   current(): AppUser | null;
-  signIn(identifier: string): Promise<AppUser>;
+  signIn(identifier?: string): Promise<AppUser>;
   /** Save the first-time profile (or later edits): display name, UPI ID. */
   updateProfile(patch: { name?: string; upiId?: string | null }): Promise<AppUser>;
   signOut(): Promise<void>;
@@ -28,6 +49,12 @@ export function displayNameFrom(identifier: string): string {
   if (!trimmed.includes("@")) return trimmed.replace(/\s+/g, " ");
   const local = trimmed.split("@")[0].replace(/[._-]+/g, " ").trim();
   return local.replace(/\b\w/g, (c) => c.toUpperCase()) || trimmed;
+}
+
+function isCancelledError(err: unknown): boolean {
+  const code = (err as { code?: string })?.code ?? "";
+  const msg = String((err as Error)?.message ?? err);
+  return code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request" || /cancel|dismissed/i.test(msg);
 }
 
 class LocalAuth implements AuthService {
@@ -44,7 +71,7 @@ class LocalAuth implements AuthService {
     return readJSON<AppUser[]>(USERS_KEY, []);
   }
 
-  async signIn(identifier: string): Promise<AppUser> {
+  async signIn(identifier = ""): Promise<AppUser> {
     const trimmed = identifier.trim();
     if (!trimmed) throw new Error("Enter your name or email");
     const id = slugUserId(trimmed);
@@ -93,8 +120,173 @@ class LocalAuth implements AuthService {
   }
 }
 
+class FirebaseAuth implements AuthService {
+  readonly provider = "google" as const;
+  readonly requiresNetwork = true;
+  private listeners = new Set<(u: AppUser | null) => void>();
+  private user: AppUser | null = readJSON<AppUser | null>(SESSION_KEY, null);
+  private started = false;
+
+  constructor() {
+    if (typeof window !== "undefined") this.init();
+  }
+
+  private init() {
+    if (this.started) return;
+    this.started = true;
+    const fbAuth = firebaseAuth();
+    getRedirectResult(fbAuth).catch(() => null);
+    onAuthStateChanged(fbAuth, async (fbUser) => {
+      if (!fbUser) {
+        this.setUser(null);
+        return;
+      }
+      const mapped = await this.hydrateUser(fbUser);
+      this.setUser(mapped);
+    });
+  }
+
+  private profiles(): Record<string, SavedProfile> {
+    return readJSON<Record<string, SavedProfile>>(PROFILES_KEY, {});
+  }
+
+  private saveLocalProfile(uid: string, profile: SavedProfile) {
+    const all = this.profiles();
+    all[uid] = profile;
+    writeJSON(PROFILES_KEY, all);
+  }
+
+  private async hydrateUser(fbUser: FirebaseUser): Promise<AppUser> {
+    const local = this.profiles()[fbUser.uid];
+    let remote: Partial<SavedProfile> | null = null;
+    try {
+      const snap = await getDoc(doc(firebaseDb(), "users", fbUser.uid));
+      if (snap.exists()) remote = snap.data() as Partial<SavedProfile>;
+    } catch {
+      /* Firestore rules may not be deployed yet (Part 4); local profile cache handles persistence. */
+    }
+    const profileCompletedAt = remote?.profileCompletedAt ?? local?.profileCompletedAt ?? null;
+    const fallbackName = fbUser.displayName?.trim() || (fbUser.email ? displayNameFrom(fbUser.email) : "Traveler");
+    const name = remote?.name?.trim() || local?.name?.trim() || fallbackName;
+    const upiId = remote?.upiId !== undefined ? remote.upiId : (local?.upiId ?? null);
+    if (profileCompletedAt && (!local || local.name !== name || local.upiId !== upiId)) {
+      this.saveLocalProfile(fbUser.uid, { name, upiId, profileCompletedAt });
+    }
+    const createdMs = fbUser.metadata.creationTime ? Date.parse(fbUser.metadata.creationTime) : Date.now();
+    return {
+      id: fbUser.uid,
+      name,
+      email: fbUser.email ?? null,
+      createdAt: Number.isFinite(createdMs) ? createdMs : Date.now(),
+      upiId,
+      profileCompletedAt,
+    };
+  }
+
+  private setUser(next: AppUser | null) {
+    this.user = next;
+    if (next) writeJSON(SESSION_KEY, next);
+    else removeKey(SESSION_KEY);
+    this.listeners.forEach((l) => l(next));
+  }
+
+  current() {
+    return this.user;
+  }
+
+  knownUsers(): AppUser[] {
+    return this.user ? [this.user] : [];
+  }
+
+  async signIn(): Promise<AppUser> {
+    const fbAuth = firebaseAuth();
+    try {
+      if (isNative()) {
+        const { FirebaseAuthentication } = await import("@capacitor-firebase/authentication");
+        const res = await FirebaseAuthentication.signInWithGoogle();
+        const idToken = res.credential?.idToken;
+        if (!idToken) throw new Error("Google sign-in didn't return an ID token — check SHA-1 in Firebase");
+        const cred = GoogleAuthProvider.credential(idToken);
+        const signed = await signInWithCredential(fbAuth, cred);
+        const user = await this.hydrateUser(signed.user);
+        this.setUser(user);
+        return user;
+      }
+
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      try {
+        const signed = await signInWithPopup(fbAuth, provider);
+        const user = await this.hydrateUser(signed.user);
+        this.setUser(user);
+        return user;
+      } catch (err) {
+        const code = (err as { code?: string })?.code;
+        if (code === "auth/popup-blocked") {
+          await signInWithRedirect(fbAuth, provider);
+          throw new Error("Redirecting to Google sign-in…");
+        }
+        throw err;
+      }
+    } catch (err) {
+      if (isCancelledError(err)) throw new Error("Sign-in cancelled");
+      throw err;
+    }
+  }
+
+  async updateProfile(patch: { name?: string; upiId?: string | null }): Promise<AppUser> {
+    if (!this.user) throw new Error("Not signed in");
+    const name = patch.name?.trim() || this.user.name;
+    const upiId = patch.upiId !== undefined ? patch.upiId?.trim() || null : (this.user.upiId ?? null);
+    const profileCompletedAt = this.user.profileCompletedAt ?? Date.now();
+    const user: AppUser = {
+      ...this.user,
+      name,
+      upiId,
+      profileCompletedAt,
+    };
+    this.saveLocalProfile(user.id, { name, upiId, profileCompletedAt });
+    this.setUser(user);
+    try {
+      await setDoc(
+        doc(firebaseDb(), "users", user.id),
+        {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          upiId: user.upiId ?? null,
+          profileCompletedAt,
+          updatedAt: Date.now(),
+        },
+        { merge: true },
+      );
+    } catch {
+      /* Safe in Part 4 before Firestore rules are deployed. */
+    }
+    return user;
+  }
+
+  async signOut() {
+    this.setUser(null);
+    await firebaseSignOut(firebaseAuth()).catch(() => undefined);
+    if (isNative()) {
+      const { FirebaseAuthentication } = await import("@capacitor-firebase/authentication");
+      await FirebaseAuthentication.signOut().catch(() => undefined);
+    }
+  }
+
+  onChange(cb: (u: AppUser | null) => void) {
+    this.listeners.add(cb);
+    return () => {
+      this.listeners.delete(cb);
+    };
+  }
+}
+
 let instance: AuthService | null = null;
 export function auth(): AuthService {
-  if (!instance) instance = new LocalAuth();
+  if (!instance) {
+    instance = process.env.NEXT_PUBLIC_AUTH_PROVIDER === "device" ? new LocalAuth() : new FirebaseAuth();
+  }
   return instance;
 }

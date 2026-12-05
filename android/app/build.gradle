@@ -5,10 +5,10 @@ def orbitVersionName = System.getenv("ORBIT_VERSION_NAME") ?: "0.1.0-dev"
 def orbitVersionCode = (System.getenv("ORBIT_VERSION_CODE") ?: "1").toInteger()
 
 android {
-    namespace = "com.shiv53336.orbit"
+    namespace = "com.minionlabs.orbit"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.shiv53336.orbit"
+        applicationId "com.minionlabs.orbit"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode orbitVersionCode

@@ -94,8 +94,10 @@ const HIGHLIGHTS: { title: string; body: string; tone: string; icon: ReactNode }
 
 function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: string | null }) {
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
   const online = useOnline();
-  const blocked = auth().requiresNetwork && !online;
+  const svc = auth();
+  const blocked = svc.requiresNetwork && !online;
 
   function onSignedIn(u: AppUser) {
     setSheetOpen(false);
@@ -103,6 +105,23 @@ function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: st
     // Returning user: an invite link opens the join screen, otherwise the hub.
     if (!inviteCode) navigate({ name: "hub" }, { replace: true });
     toast(`Welcome back, ${u.name}!`);
+  }
+
+  async function continueWithGoogle() {
+    if (svc.provider === "device") {
+      setSheetOpen(true);
+      return;
+    }
+    setBusy(true);
+    try {
+      const u = await svc.signIn();
+      onSignedIn(u);
+    } catch (err) {
+      const msg = (err as Error).message || "Couldn't sign in with Google";
+      if (!/cancel/i.test(msg)) toast(msg);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -146,17 +165,21 @@ function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: st
 
           <button
             type="button"
-            disabled={blocked}
-            onClick={() => setSheetOpen(true)}
+            disabled={blocked || busy}
+            onClick={continueWithGoogle}
             className={cn(
               "w-full py-3.5 px-4 rounded-2xl text-sm flex items-center justify-center gap-3 transition",
-              blocked
-                ? "bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 font-bold cursor-not-allowed"
-                : "bg-white dark:bg-surface hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-[0.98] border border-slate-200/90 dark:border-slate-700 shadow-md shadow-slate-900/5 text-slate-800 dark:text-white font-extrabold",
+              blocked || busy
+                ? "bg-well border border-line text-muted font-bold cursor-not-allowed"
+                : "bg-card hover:bg-well active:scale-[0.98] border border-line shadow-md shadow-stone-900/5 text-ink font-extrabold",
             )}
           >
-            <GoogleG className={cn("w-5 h-5 shrink-0", blocked && "opacity-40")} />
-            <span>{blocked ? "Retry when online" : "Continue with Google"}</span>
+            {busy ? (
+              <span className="w-5 h-5 rounded-full border-2 border-orbit-200 border-t-orbit-600 animate-spin shrink-0" />
+            ) : (
+              <GoogleG className={cn("w-5 h-5 shrink-0", blocked && "opacity-40")} />
+            )}
+            <span>{blocked ? "Retry when online" : busy ? "Signing in…" : "Continue with Google"}</span>
           </button>
 
           <p className="text-[10px] text-center text-slate-400 dark:text-slate-500 leading-relaxed px-4">Your trips stay strictly private to invited members. No ads, no public feed.</p>
