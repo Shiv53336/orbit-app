@@ -8,7 +8,8 @@ import {
   signOut as firebaseSignOut,
   type User as FirebaseUser,
 } from "firebase/auth";
-import { firebaseAuth } from "./firebase";
+import { doc, getDoc, setDoc } from "firebase/firestore";
+import { firebaseAuth, firebaseDb } from "./firebase";
 import { slugUserId } from "./ids";
 import { isNative } from "./native";
 import { readJSON, removeKey, writeJSON } from "./storage";
@@ -140,9 +141,31 @@ class FirebaseAuth implements AuthService {
         this.setUser(null);
         return;
       }
-      if (this.user?.id === fbUser.uid) return;
-      this.setUser(this.hydrateUser(fbUser));
+      if (this.user?.id !== fbUser.uid) {
+        this.setUser(this.hydrateUser(fbUser));
+      }
+      void this.syncFromRemote(fbUser);
     });
+  }
+
+  private async syncFromRemote(fbUser: FirebaseUser) {
+    try {
+      const snap = await getDoc(doc(firebaseDb(), "users", fbUser.uid));
+      if (!snap.exists()) return;
+      const remote = snap.data() as Partial<SavedProfile>;
+      const local = this.profiles()[fbUser.uid];
+      const profileCompletedAt = remote.profileCompletedAt ?? local?.profileCompletedAt ?? null;
+      if (!profileCompletedAt) return;
+      const name = remote.name?.trim() || local?.name?.trim() || this.user?.name || "Traveler";
+      const upiId = remote.upiId !== undefined ? remote.upiId : (local?.upiId ?? null);
+      if (local && local.name === name && (local.upiId ?? null) === (upiId ?? null) && local.profileCompletedAt === profileCompletedAt) return;
+      this.saveLocalProfile(fbUser.uid, { name, upiId, profileCompletedAt });
+      if (this.user?.id === fbUser.uid) {
+        this.setUser({ ...this.user, name, upiId, profileCompletedAt });
+      }
+    } catch {
+      /* Ignore offline / locked rules errors. */
+    }
   }
 
   private profiles(): Record<string, SavedProfile> {
@@ -236,6 +259,18 @@ class FirebaseAuth implements AuthService {
     };
     this.saveLocalProfile(user.id, { name, upiId, profileCompletedAt });
     this.setUser(user);
+    void setDoc(
+      doc(firebaseDb(), "users", user.id),
+      {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        upiId: user.upiId ?? null,
+        profileCompletedAt,
+        updatedAt: Date.now(),
+      },
+      { merge: true },
+    ).catch(() => undefined);
     return user;
   }
 

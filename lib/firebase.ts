@@ -39,6 +39,7 @@ export function firebaseDb(): Firestore {
     try {
       cachedDb = initializeFirestore(app, {
         localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+        ignoreUndefinedProperties: true,
       });
     } catch {
       cachedDb = getFirestore(app);

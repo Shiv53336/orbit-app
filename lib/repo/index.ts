@@ -1,3 +1,4 @@
+import { FirebaseRepository } from "./firebase";
 import { LocalRepository } from "./local";
 import type { Repository } from "./types";
 
@@ -7,9 +8,11 @@ let instance: Repository | null = null;
 
 /**
  * The single data access point for the UI.
- * Firebase phase: return `new FirebaseRepository()` here (behind an env flag).
+ * Uses Firestore (FirebaseRepository) by default; set NEXT_PUBLIC_REPO_PROVIDER=local for v0 local-only storage.
  */
 export function repo(): Repository {
-  if (!instance) instance = new LocalRepository();
+  if (!instance) {
+    instance = process.env.NEXT_PUBLIC_REPO_PROVIDER === "local" ? new LocalRepository() : new FirebaseRepository();
+  }
   return instance;
 }
