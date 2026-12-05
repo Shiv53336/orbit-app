@@ -5,7 +5,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
  * The web app is the static export in ./out (npm run build:android).
  */
 const config: CapacitorConfig = {
-  appId: "com.shiv53336.orbit",
+  appId: "com.minionlabs.orbit",
   appName: "Orbit",
   webDir: "out",
   backgroundColor: "#F8FAFC",

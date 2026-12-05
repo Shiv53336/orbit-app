@@ -1,4 +1,4 @@
-package com.shiv53336.orbit;
+package com.minionlabs.orbit;
 
 import com.getcapacitor.BridgeActivity;
 

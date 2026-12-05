@@ -40,9 +40,11 @@ Node 20+ recommended.
 
 ## Android app (APK)
 
-The same app ships as a native Android app via [Capacitor 8](https://capacitorjs.com) (`android/`, app id `com.shiv53336.orbit`, Android 7.0+).
+The same app ships as a native Android app via [Capacitor 8](https://capacitorjs.com) (`android/`, app id `com.minionlabs.orbit`, Android 7.0+).
 
 **Install on your phone:** open the repo's **Releases** on GitHub → newest release → download `orbit-vX.Y.Z.apk` → open it and allow "install unknown apps" for your browser. Newer APKs install over older ones and keep your data (all builds share one signing key, see `android/keystore/README.md`).
+
+> **App id changed after v0.4:** builds before the change used `com.shiv53336.orbit`. A newer APK installs as a separate "Orbit" next to the old one, and trips saved in the old app don't carry over. Uninstall the old one once you no longer need its trips.
 
 Native differences from the web build: Save photo and vault files open Android's share sheet (Save to Files/Drive, open in a PDF viewer, WhatsApp); invite Share uses the native sheet; the back button closes sheets first, then steps back through screens.
 
