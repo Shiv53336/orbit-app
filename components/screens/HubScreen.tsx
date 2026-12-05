@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from "react";
 import { auth } from "@/lib/auth";
-import { fmtTripRange, phaseLabel, sortTripsByPhase, tripPhase } from "@/lib/dates";
+import { fmtTime, fmtTripRange, phaseLabel, sortStops, sortTripsByPhase, tripPhase } from "@/lib/dates";
 import { useCollection, useMyJoinRequests, useMyTrips, useNow } from "@/lib/hooks";
 import { setOutcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
 import { navigate } from "@/lib/router";
 import { loadDemoTrips } from "@/lib/seed";
+import { TRIP_THEME } from "@/lib/theme";
 import type { AppUser, Trip } from "@/lib/types";
 import { Avatar, initialOf } from "../ui/Avatar";
 import { Icon, OrbitMark } from "../ui/Icon";
@@ -54,7 +55,7 @@ function PendingBanner({ trip }: { trip: Trip }) {
                   await repo().approveJoinRequest(trip.id, r.userId);
                   toast(`${r.name} approved for ${trip.name} ✓`);
                 }}
-                className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[10px] font-bold"
+                className="px-2.5 py-1 rounded-lg bg-orbit-600 text-white t-caption font-semibold"
               >
                 Approve
               </button>
@@ -71,9 +72,72 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
   const label = phaseLabel(phase);
   const stops = trip.days.reduce((s, d) => s + d.stops.length, 0);
   const open = () => navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
+  const theme = TRIP_THEME[trip.theme] ?? TRIP_THEME.orbit;
+  const nextStop =
+    phase.phase === "live"
+      ? sortStops(trip.days[phase.day - 1]?.stops ?? []).find((s) => !s.done)
+      : undefined;
+
+  if (phase.phase === "live") {
+    return (
+      <div className="bg-white rounded-3xl border border-line shadow-sm overflow-hidden transition hover:border-orbit-500">
+        <div role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()} className="cursor-pointer group" aria-label={`Open ${trip.name}`}>
+          <div className={cn("p-4 text-white bg-linear-to-br", theme.gradient)}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="relative shrink-0">
+                  <TripBadgeTile trip={trip} />
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEditBadge(trip);
+                      }}
+                      aria-label={`Edit ${trip.name} badge`}
+                      className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white border border-line text-muted hover:text-orbit-600 flex items-center justify-center shadow-xs"
+                    >
+                      <Icon name="pencil" className="w-2.5 h-2.5" strokeWidth={2.6} />
+                    </button>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-white t-caption">
+                    <span className="w-2 h-2 rounded-full bg-emerald-300 animate-pulse" />
+                    Live • {label.label} of {trip.days.length}
+                  </span>
+                  <h3 className="t-title text-white truncate mt-1">{trip.name}</h3>
+                </div>
+              </div>
+              <span className="shrink-0 px-2.5 py-1 rounded-full bg-black/20 text-white t-caption" title="Everything in this orbit is saved on this device">
+                Offline ✓
+              </span>
+            </div>
+            <div className="mt-3 pt-2.5 border-t border-white/20 flex items-center justify-between gap-2 t-label">
+              <span className="truncate text-white/90 font-medium">
+                {nextStop ? `Next: ${nextStop.place} • ${fmtTime(nextStop.time)}` : `${stops} stops • ${trip.days.length} days`}
+              </span>
+              <span className="shrink-0 font-bold">Open →</span>
+            </div>
+          </div>
+          <div className="px-4 py-2.5 flex items-center justify-between gap-2">
+            <p className="t-label font-medium text-muted truncate">
+              {fmtTripRange(trip)} • {stops} Stop{stops === 1 ? "" : "s"}
+            </p>
+            <div className="flex -space-x-1.5 shrink-0">
+              {trip.members.slice(0, 5).map((m) => (
+                <Avatar key={m.id} member={m} ring className="w-6 h-6 text-[10px]" />
+              ))}
+            </div>
+          </div>
+        </div>
+        {isOwner && <PendingBanner trip={trip} />}
+      </div>
+    );
+  }
 
   return (
-    <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden transition hover:border-indigo-400">
+    <div className="bg-white rounded-3xl border border-line shadow-sm overflow-hidden transition hover:border-orbit-500">
       <div role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()} className="p-3.5 cursor-pointer flex items-center gap-3.5 group" aria-label={`Open ${trip.name}`}>
         <div className="relative shrink-0">
           <TripBadgeTile trip={trip} />
@@ -85,7 +149,7 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
                 onEditBadge(trip);
               }}
               aria-label={`Edit ${trip.name} badge`}
-              className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white border border-slate-200 text-slate-600 hover:text-indigo-600 flex items-center justify-center shadow-xs"
+              className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white border border-line text-muted hover:text-orbit-600 flex items-center justify-center shadow-xs"
             >
               <Icon name="pencil" className="w-2.5 h-2.5" strokeWidth={2.6} />
             </button>
@@ -93,17 +157,13 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-extrabold text-slate-900 truncate group-hover:text-indigo-600 transition">{trip.name}</h3>
-            {phase.phase === "live" ? (
-              <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-extrabold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md">● {label.label}</span>
-            ) : (
-              <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600" title="Everything in this orbit is saved on this device">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Offline Ready
-              </span>
-            )}
+            <h3 className="t-title text-ink truncate group-hover:text-orbit-600 transition">{trip.name}</h3>
+            <span className="shrink-0 inline-flex items-center gap-1 t-caption text-orbit-700" title="Everything in this orbit is saved on this device">
+              <span className="w-1.5 h-1.5 rounded-full bg-orbit-500" />
+              Offline Ready
+            </span>
           </div>
-          <p className="text-[11px] font-semibold text-slate-500 mt-0.5 truncate">
+          <p className="t-label font-medium text-muted mt-0.5 truncate">
             {fmtTripRange(trip)} • {stops} Stop{stops === 1 ? "" : "s"} • {trip.members.length} Member{trip.members.length === 1 ? "" : "s"}
           </p>
           <div className="flex items-center justify-between mt-2">
@@ -112,7 +172,7 @@ function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; use
                 <Avatar key={m.id} member={m} ring className="w-5 h-5 text-[9px]" />
               ))}
             </div>
-            <span className="text-[11px] font-bold text-indigo-600">{phase.phase === "upcoming" ? `${label.label} →` : "Open →"}</span>
+            <span className="t-label text-orbit-600">{phase.phase === "upcoming" ? `${label.label} →` : "Open →"}</span>
           </div>
         </div>
       </div>
@@ -159,14 +219,14 @@ export function HubScreen({ user }: { user: AppUser }) {
 
   return (
     <section className="flex-1 flex flex-col overflow-hidden bg-warmbg">
-      <header className="px-5 pt-3 pb-3 safe-top bg-warmbg/95 backdrop-blur-md border-b border-slate-200/70 flex items-center justify-between shrink-0">
+      <header className="px-5 pt-3 pb-3 safe-top bg-warmbg/95 backdrop-blur-md border-b border-line flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-2xl bg-linear-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-sm shadow-indigo-600/25 shrink-0">
+          <div className="w-9 h-9 rounded-2xl bg-linear-to-br from-orbit-600 to-orbit-800 text-white flex items-center justify-center shadow-sm shadow-orbit-600/25 shrink-0">
             <OrbitMark className="w-6 h-6" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-[17px] font-extrabold tracking-tight text-slate-900 leading-tight">My Orbits</h1>
-            <p className="text-[11px] font-medium text-slate-500">{trips === null ? "Loading…" : `${sorted.length} isolated trip space${sorted.length === 1 ? "" : "s"}`}</p>
+            <h1 className="t-display text-ink">My Orbits</h1>
+            <p className="t-label font-medium text-muted">{trips === null ? "Loading…" : `${sorted.length} private circle${sorted.length === 1 ? "" : "s"}`}</p>
           </div>
         </div>
         <button
@@ -174,7 +234,7 @@ export function HubScreen({ user }: { user: AppUser }) {
           onClick={() => setProfileOpen(true)}
           aria-label={`Your profile (${user.name})${user.upiId ? ", UPI added" : ""}`}
           title={`${user.name}${user.upiId ? " • UPI ✓" : ""}`}
-          className="w-8 h-8 rounded-full bg-indigo-600 text-white text-xs font-extrabold flex items-center justify-center shadow-xs ring-2 ring-indigo-100 shrink-0"
+          className="w-9 h-9 rounded-full bg-orbit-600 text-white t-label flex items-center justify-center shadow-xs ring-2 ring-orbit-100 shrink-0"
         >
           {initials}
         </button>
@@ -185,7 +245,7 @@ export function HubScreen({ user }: { user: AppUser }) {
           <button
             type="button"
             onClick={() => setCreating(true)}
-            className="py-3 px-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-md shadow-indigo-600/25 transition flex items-center justify-center gap-1.5"
+            className="py-3 px-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] text-white t-label shadow-md shadow-orbit-600/20 transition flex items-center justify-center gap-1.5"
           >
             <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
             <span>New Orbit</span>
@@ -193,9 +253,9 @@ export function HubScreen({ user }: { user: AppUser }) {
           <button
             type="button"
             onClick={() => setJoining(true)}
-            className="py-3 px-3 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.98] text-slate-800 border border-slate-200 text-xs font-extrabold shadow-xs transition flex items-center justify-center gap-1.5"
+            className="py-3 px-3 rounded-2xl bg-white hover:bg-well active:scale-[0.98] text-ink border border-line t-label shadow-xs transition flex items-center justify-center gap-1.5"
           >
-            <Icon name="scan" className="w-4 h-4 text-indigo-600" />
+            <Icon name="scan" className="w-4 h-4 text-orbit-600" />
             <span>Join Orbit</span>
           </button>
         </div>
@@ -229,19 +289,19 @@ export function HubScreen({ user }: { user: AppUser }) {
             ))}
           </div>
         ) : sorted.length === 0 ? (
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/80 text-center space-y-4">
-            <div className="w-14 h-14 mx-auto rounded-3xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+          <div className="bg-white rounded-3xl p-6 border border-line text-center space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-3xl bg-orbit-50 text-orbit-600 flex items-center justify-center">
               <OrbitMark className="w-8 h-8" moon={false} />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-slate-900">No orbits yet</h3>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">Each orbit is a private, isolated space for one trip — its route, photos, expenses and tickets never mix with another.</p>
+              <h3 className="t-title text-ink">No orbits yet</h3>
+              <p className="t-label font-medium text-muted mt-1 leading-relaxed">Each orbit is a private, isolated space for one trip — its route, photos, expenses and tickets never mix with another.</p>
             </div>
             <button
               type="button"
               onClick={loadDemo}
               disabled={!!demoProgress}
-              className="w-full py-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 disabled:opacity-70 text-indigo-700 text-sm font-bold border border-indigo-100 transition"
+              className="w-full py-3 rounded-2xl bg-orbit-50 hover:bg-orbit-100 disabled:opacity-70 text-orbit-700 t-body font-semibold border border-orbit-200 transition"
             >
               {demoProgress ?? "Load demo orbits (South India & Varanasi)"}
             </button>
@@ -260,7 +320,7 @@ export function HubScreen({ user }: { user: AppUser }) {
             await auth().signOut();
             toast("Signed out");
           }}
-          className="w-full py-3 rounded-2xl bg-white border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-200 text-xs font-semibold transition"
+          className="w-full py-3 rounded-2xl bg-white border border-line text-muted hover:text-rose-600 hover:border-rose-200 t-label transition"
         >
           Sign Out
         </button>

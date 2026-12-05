@@ -258,8 +258,8 @@ export function OrbitLogo({ size = "lg" }: { size?: "sm" | "lg" }) {
   const outer = size === "lg" ? "w-16 h-16 rounded-[22px]" : "w-9 h-9 rounded-[13px]";
   const inner = size === "lg" ? "rounded-[20px]" : "rounded-[11px]";
   return (
-    <div className={`${outer} bg-linear-to-br from-indigo-600 via-indigo-600 to-amber-500 p-[2px] shadow-lg shadow-indigo-600/25 shrink-0`}>
-      <div className={`w-full h-full ${inner} bg-linear-to-br from-indigo-600 to-violet-700 flex items-center justify-center text-white`}>
+    <div className={`${outer} bg-linear-to-br from-orbit-600 via-orbit-600 to-terracotta-600 p-[2px] shadow-lg shadow-orbit-600/25 shrink-0`}>
+      <div className={`w-full h-full ${inner} bg-linear-to-br from-orbit-600 to-orbit-800 flex items-center justify-center text-white`}>
         <OrbitMark className={size === "lg" ? "w-10 h-10" : "w-6 h-6"} />
       </div>
     </div>

@@ -3,7 +3,7 @@
 import type { ReactNode, Ref } from "react";
 import { useOnline } from "@/lib/hooks";
 import { navigate } from "@/lib/router";
-import { CHIP_CLASS, chipToneFor, dayColor } from "@/lib/theme";
+import { CHIP_CLASS, chipToneFor, dayColor, TRIP_THEME } from "@/lib/theme";
 import { fmtTime } from "@/lib/dates";
 import type { Stop, StopChip } from "@/lib/types";
 import { Icon } from "../ui/Icon";
@@ -30,11 +30,11 @@ export function BackPill({ compact = false }: { compact?: boolean }) {
       onClick={() => navigate({ name: "hub" })}
       aria-label="Back to My Orbits"
       className={cn(
-        "rounded-xl bg-white border border-slate-200/80 text-[11px] font-bold text-slate-700 hover:border-indigo-400 transition shrink-0 flex items-center gap-0.5",
-        compact ? "w-8 h-8 justify-center" : "px-2 py-1.5",
+        "rounded-2xl bg-white border border-line t-label text-ink hover:border-orbit-500 transition shrink-0 flex items-center gap-0.5",
+        compact ? "w-9 h-9 justify-center" : "px-2.5 py-1.5",
       )}
     >
-      <Icon name="chevronLeft" className="w-3.5 h-3.5" strokeWidth={2.5} />
+      <Icon name="chevronLeft" className="w-4 h-4" strokeWidth={2.4} />
       {!compact && <span>Orbits</span>}
     </button>
   );
@@ -56,18 +56,20 @@ export function TripHeader({
   children?: ReactNode;
 }) {
   const { trip, openSettings, pendingRequests } = useTripData();
+  const theme = TRIP_THEME[trip.theme] ?? TRIP_THEME.orbit;
   const title = (
     <button type="button" onClick={openSettings} className={cn("min-w-0 group", align === "center" ? "text-center" : "text-left")} aria-label={`${trip.name} — orbit settings`}>
       <span className={cn("flex items-center gap-1.5", align === "center" && "justify-center")}>
-        <span className={cn("font-extrabold tracking-tight text-slate-900 truncate group-hover:text-indigo-700", align === "center" ? "text-[14px]" : "text-[16px]")}>{trip.name}</span>
+        <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", theme.swatch)} aria-hidden />
+        <span className="t-title text-ink truncate group-hover:text-orbit-700">{trip.name}</span>
         <NetDot />
-        {pendingRequests > 0 && <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" title={`${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}`} />}
+        {pendingRequests > 0 && <span className="w-2 h-2 rounded-full bg-terracotta-600 shrink-0" title={`${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}`} />}
       </span>
-      <span className={cn("block font-semibold text-slate-500 truncate leading-tight mt-0.5", align === "center" ? "text-[10px]" : "text-[11px]")}>{subtitle}</span>
+      <span className="block t-label font-medium text-muted truncate leading-tight mt-0.5">{subtitle}</span>
     </button>
   );
   return (
-    <header className="relative z-20 px-3.5 pt-2 pb-2.5 safe-top bg-warmbg/95 backdrop-blur-md border-b border-slate-200/70 shrink-0 space-y-2.5">
+    <header className="relative z-20 px-4 pt-2.5 pb-2.5 safe-top bg-warmbg/95 backdrop-blur-md border-b border-line shrink-0 space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         {align === "center" ? (
           <>
@@ -75,7 +77,7 @@ export function TripHeader({
             <div className="flex-1 min-w-0 flex justify-center">{title}</div>
           </>
         ) : (
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <BackPill compact />
             {title}
           </div>
@@ -89,7 +91,7 @@ export function TripHeader({
 
 export function Segmented<T extends string>({ options, value, onChange, className }: { options: { key: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; className?: string }) {
   return (
-    <div className={cn("grid bg-slate-100 p-1 rounded-2xl border border-slate-200/60 text-xs font-bold", className)} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="tablist">
+    <div className={cn("grid bg-well p-1 rounded-2xl border border-line t-label", className)} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="tablist">
       {options.map((o) => (
         <button
           key={o.key}
@@ -97,7 +99,7 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
           role="tab"
           aria-selected={o.key === value}
           onClick={() => onChange(o.key)}
-          className={cn("py-1.5 rounded-xl transition truncate px-1", o.key === value ? "bg-white text-indigo-600 shadow-xs" : "text-slate-500")}
+          className={cn("py-1.5 rounded-xl transition truncate px-1", o.key === value ? "bg-white text-orbit-700 shadow-xs font-bold" : "text-muted")}
         >
           {o.label}
         </button>
@@ -113,8 +115,8 @@ export function FilterPill({ active, onClick, children }: { active: boolean; onC
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border transition whitespace-nowrap",
-        active ? "bg-indigo-600 text-white border-indigo-600 shadow-xs" : "bg-white text-slate-600 border-slate-200/80",
+        "shrink-0 px-3 py-1 rounded-full t-caption border transition whitespace-nowrap",
+        active ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-white text-muted border-line hover:border-orbit-400",
       )}
     >
       {children}
@@ -128,7 +130,7 @@ export function HeaderButton({ onClick, children, label }: { onClick: () => void
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs font-extrabold shadow-sm shadow-indigo-600/25 transition flex items-center gap-1"
+      className="px-3 py-1.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label shadow-sm shadow-orbit-600/20 transition flex items-center gap-1"
     >
       {children}
     </button>
@@ -142,10 +144,10 @@ export function IconButton({ onClick, label, children, badge }: { onClick: () =>
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="relative w-8 h-8 rounded-xl bg-white border border-slate-200/80 text-slate-600 hover:border-indigo-400 hover:text-indigo-600 flex items-center justify-center transition"
+      className="relative w-9 h-9 rounded-xl bg-white border border-line text-muted hover:border-orbit-500 hover:text-orbit-700 flex items-center justify-center transition"
     >
       {children}
-      {badge && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-warmbg" aria-hidden />}
+      {badge && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-terracotta-600 ring-2 ring-warmbg" aria-hidden />}
     </button>
   );
 }
@@ -153,7 +155,7 @@ export function IconButton({ onClick, label, children, badge }: { onClick: () =>
 export function SectionLabel({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="flex items-center justify-between px-1 gap-2">
-      <h2 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{children}</h2>
+      <h2 className="t-caption uppercase tracking-wider text-muted">{children}</h2>
       {right}
     </div>
   );
@@ -161,9 +163,9 @@ export function SectionLabel({ children, right }: { children: ReactNode; right?:
 
 export function EmptyCard({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
   return (
-    <div className="bg-white rounded-2xl p-7 border border-slate-200/80 text-center space-y-1.5">
-      <p className="text-sm font-extrabold text-slate-800">{title}</p>
-      {hint && <p className="text-xs text-slate-500 leading-relaxed">{hint}</p>}
+    <div className="bg-white rounded-2xl p-7 border border-line text-center space-y-1.5">
+      <p className="t-title text-ink">{title}</p>
+      {hint && <p className="t-label font-medium text-muted leading-relaxed">{hint}</p>}
       {children}
     </div>
   );
@@ -171,7 +173,7 @@ export function EmptyCard({ title, hint, children }: { title: string; hint?: str
 
 export function DayBadge({ day, children }: { day: number; children?: ReactNode }) {
   return (
-    <span className="shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-extrabold text-white" style={{ background: dayColor(day) }}>
+    <span className="shrink-0 px-2.5 py-0.5 rounded-lg t-caption text-white" style={{ background: dayColor(day) }}>
       {children ?? `Day ${day}`}
     </span>
   );
@@ -189,7 +191,7 @@ export function Chips({ chips, className }: { chips: StopChip[]; className?: str
   return (
     <div className={cn("flex flex-wrap gap-1.5", className)}>
       {chips.map((c, i) => (
-        <span key={i} className={cn("px-2 py-0.5 rounded-lg text-[10px] font-bold", CHIP_CLASS[c.tone] ?? CHIP_CLASS[chipToneFor(c.text)])}>
+        <span key={i} className={cn("px-2 py-0.5 rounded-lg t-caption font-medium tracking-normal", CHIP_CLASS[c.tone] ?? CHIP_CLASS[chipToneFor(c.text)])}>
           {c.text}
         </span>
       ))}

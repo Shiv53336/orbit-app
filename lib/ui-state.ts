@@ -18,8 +18,8 @@ export type PollsView = "polls" | "ideas";
 
 export interface TripUI {
   itinView: ItinView;
-  /** Schedule day; null = follow the clock (today while the trip is live) */
-  day: number | null;
+  /** Schedule day; "all" or null = complete trip schedule, number = focused day */
+  day: number | "all" | null;
   /** Route map focus; null = whole trip */
   mapDay: number | null;
   photoView: PhotoView;

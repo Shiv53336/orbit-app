@@ -241,7 +241,7 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
   return (
     <article
       id={`poll-${poll.id}`}
-      className={cn("bg-white rounded-3xl p-4 border shadow-xs space-y-3 animate-fade-up [animation-duration:0.2s] scroll-mt-3 transition-shadow", highlight ? "border-indigo-400 ring-4 ring-indigo-500/20" : "border-slate-200/80")}
+      className={cn("bg-white rounded-3xl p-4 border shadow-xs space-y-3 animate-fade-up [animation-duration:0.2s] scroll-mt-3 transition-shadow", highlight ? "border-orbit-400 ring-4 ring-orbit-500/20" : "border-slate-200/80")}
     >
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -271,7 +271,7 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
         {(link || poll.decision?.pin) && (
           <div className="flex flex-wrap items-center gap-1.5">
             {link && (
-              <button type="button" onClick={openStop} className="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold transition max-w-full truncate">
+              <button type="button" onClick={openStop} className="px-2 py-0.5 rounded-lg bg-orbit-50 hover:bg-orbit-100 text-orbit-700 text-[10px] font-bold transition max-w-full truncate">
                 🔗 {link}
               </button>
             )}
@@ -294,17 +294,17 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
               aria-pressed={mine}
               className={cn(
                 "relative w-full text-left rounded-2xl p-3 border overflow-hidden transition",
-                winner ? "border-emerald-500 bg-emerald-50/40" : mine ? "border-indigo-500 bg-indigo-50/40" : "border-slate-200/90 bg-slate-50/50 hover:border-indigo-300",
+                winner ? "border-emerald-500 bg-emerald-50/40" : mine ? "border-orbit-500 bg-orbit-50/40" : "border-slate-200/90 bg-slate-50/50 hover:border-orbit-300",
               )}
             >
-              <span className={cn("absolute inset-y-0 left-0 transition-all duration-300 pointer-events-none", winner ? "bg-emerald-500/15" : mine ? "bg-indigo-500/12" : "bg-slate-200/50")} style={{ width: `${pct}%` }} aria-hidden />
+              <span className={cn("absolute inset-y-0 left-0 transition-all duration-300 pointer-events-none", winner ? "bg-emerald-500/15" : mine ? "bg-orbit-500/12" : "bg-slate-200/50")} style={{ width: `${pct}%` }} aria-hidden />
               <span className="relative flex items-start justify-between gap-2">
                 <span className="flex items-start gap-2.5 min-w-0">
                   <span
                     className={cn(
                       "mt-0.5 w-4 h-4 shrink-0 flex items-center justify-center border-2 transition",
                       poll.multi ? "rounded-md" : "rounded-full",
-                      winner ? "bg-emerald-500 border-emerald-500 text-white" : mine ? "bg-indigo-600 border-indigo-600 text-white" : "border-slate-300",
+                      winner ? "bg-emerald-500 border-emerald-500 text-white" : mine ? "bg-orbit-600 border-orbit-600 text-white" : "border-slate-300",
                     )}
                     aria-hidden
                   >
@@ -319,7 +319,7 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
                   </span>
                 </span>
                 <span className="text-right shrink-0">
-                  <span className={cn("block text-xs font-extrabold tabular-nums", winner ? "text-emerald-700" : mine ? "text-indigo-700" : "text-slate-700")}>{pct}%</span>
+                  <span className={cn("block text-xs font-extrabold tabular-nums", winner ? "text-emerald-700" : mine ? "text-orbit-700" : "text-slate-700")}>{pct}%</span>
                   <span className="block text-[9px] font-bold text-slate-400 tabular-nums">
                     {count} {count === 1 ? "vote" : "votes"}
                   </span>
@@ -377,7 +377,7 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
           ) : (
             <form onSubmit={sendNote} className="flex items-center gap-1.5">
               <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} placeholder="Add a note..." aria-label="Add a note" className={cn(inputCls, "flex-1 min-w-0 py-2 bg-white")} />
-              <button type="submit" disabled={!draft.trim()} className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-bold shrink-0 transition">
+              <button type="submit" disabled={!draft.trim()} className="px-3 py-2 rounded-xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-40 text-white text-xs font-bold shrink-0 transition">
                 Send
               </button>
             </form>
@@ -387,14 +387,14 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
 
       <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setWhoOpen((v) => !v)} aria-expanded={whoOpen} className="text-[11px] font-bold text-slate-500 hover:text-indigo-600 transition">
+          <button type="button" onClick={() => setWhoOpen((v) => !v)} aria-expanded={whoOpen} className="text-[11px] font-bold text-slate-500 hover:text-orbit-600 transition">
             {whoOpen ? "Hide voters ▲" : "Who voted ▼"}
           </button>
           <button
             type="button"
             onClick={() => setNotesOpen((v) => !v)}
             aria-expanded={notesOpen}
-            className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-bold transition"
+            className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-orbit-50 text-slate-700 hover:text-orbit-700 text-[11px] font-bold transition"
           >
             💬 {notes.length} {notes.length === 1 ? "note" : "notes"} {notesOpen ? "▲" : "▼"}
           </button>
@@ -414,7 +414,7 @@ function PollCard({ poll, notes, now, highlight, onLock, onNudge }: { poll: Poll
               <button
                 type="button"
                 onClick={() => (voters.length ? onLock() : toast("No votes yet — nudge the group first"))}
-                className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-extrabold shadow-xs transition"
+                className="px-2.5 py-1.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white text-[10px] font-extrabold shadow-xs transition"
               >
                 Lock Decision
               </button>
@@ -544,7 +544,7 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
                 type="button"
                 onClick={() => setCategory(c)}
                 aria-pressed={category === c}
-                className={cn("px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition", category === c ? "bg-indigo-600 text-white border-indigo-600 shadow-xs" : "bg-slate-50 text-slate-600 border-slate-200")}
+                className={cn("px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition", category === c ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-slate-50 text-slate-600 border-slate-200")}
               >
                 {POLL_CATEGORY_STYLE[c].emoji} {c}
               </button>
@@ -563,7 +563,7 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-600">Options (2–5)</span>
             {options.length < 5 && (
-              <button type="button" onClick={() => setOptions((o) => [...o, { text: "", note: "" }])} className="text-[11px] font-extrabold text-indigo-600 hover:underline">
+              <button type="button" onClick={() => setOptions((o) => [...o, { text: "", note: "" }])} className="text-[11px] font-extrabold text-orbit-600 hover:underline">
                 + Add Option
               </button>
             )}
@@ -591,7 +591,7 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
                 maxLength={80}
                 placeholder="Optional price or note (e.g., ₹3,500/room)"
                 aria-label={`Option ${i + 1} note`}
-                className="w-full px-3 py-1.5 rounded-xl bg-white/80 border border-slate-200/70 text-base md:text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-1.5 rounded-xl bg-white/80 border border-slate-200/70 text-base md:text-xs font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-orbit-500"
               />
             </div>
           ))}
@@ -603,7 +603,7 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
               <span className="block text-xs font-bold text-slate-800">Allow multiple choices</span>
               <span className="block text-[10px] text-slate-400">Members can pick more than one option</span>
             </span>
-            <input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} className="w-4 h-4 accent-indigo-600 rounded shrink-0" />
+            <input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} className="w-4 h-4 accent-orbit-600 rounded shrink-0" />
           </label>
           <div className="flex items-center justify-between gap-3 border-t border-slate-200/70 pt-2.5">
             <span>
@@ -623,7 +623,7 @@ function NewPollSheet({ draft, onClose, onCreated }: { draft?: PollDraft; onClos
               <span className="block text-xs font-bold text-slate-800">Notify group on WhatsApp</span>
               <span className="block text-[10px] text-slate-400">Opens a message to share right after creating</span>
             </span>
-            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="w-4 h-4 accent-indigo-600 rounded shrink-0" />
+            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="w-4 h-4 accent-orbit-600 rounded shrink-0" />
           </label>
         </div>
       </form>
@@ -720,7 +720,7 @@ function LockSheet({ poll, onClose }: { poll: Poll; onClose: () => void }) {
           <>
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <span className="text-xs font-extrabold text-slate-800">Pin to Day {plan.day} schedule</span>
-              <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} className="w-4 h-4 accent-indigo-600 rounded shrink-0" />
+              <input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} className="w-4 h-4 accent-orbit-600 rounded shrink-0" />
             </label>
             <div className={cn("flex items-center gap-2 text-[11px] font-semibold", pin ? "text-slate-600" : "text-slate-400 line-through")}>
               <span className="min-w-0">{pinSentence(plan)}</span>

@@ -163,7 +163,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
             </button>
           </div>
         ) : (
-          <label className="w-full py-3 px-4 rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 text-indigo-600 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition">
+          <label className="w-full py-3 px-4 rounded-2xl border-2 border-dashed border-orbit-300 bg-orbit-50/50 hover:bg-orbit-50 text-orbit-600 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition">
             <input
               type="file"
               accept="application/pdf,image/*"
@@ -226,10 +226,10 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
               <span className="text-[11px] font-medium text-slate-400">{visibility === "private" ? "Only visible on your account" : "Visible to the orbit group"}</span>
             </div>
             <div className="grid grid-cols-2 bg-slate-200/70 p-0.5 rounded-xl text-xs font-bold">
-              <button type="button" onClick={() => setVisibility("shared")} aria-pressed={visibility === "shared"} className={cn("py-1.5 rounded-lg transition", visibility === "shared" ? "bg-white text-indigo-600 shadow-xs" : "text-slate-500")}>
+              <button type="button" onClick={() => setVisibility("shared")} aria-pressed={visibility === "shared"} className={cn("py-1.5 rounded-lg transition", visibility === "shared" ? "bg-white text-orbit-600 shadow-xs" : "text-slate-500")}>
                 Shared with Orbit
               </button>
-              <button type="button" onClick={() => setVisibility("private")} aria-pressed={visibility === "private"} className={cn("py-1.5 rounded-lg transition", visibility === "private" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-500")}>
+              <button type="button" onClick={() => setVisibility("private")} aria-pressed={visibility === "private"} className={cn("py-1.5 rounded-lg transition", visibility === "private" ? "bg-orbit-600 text-white shadow-xs" : "text-slate-500")}>
                 🔒 Private (Only Me)
               </button>
             </div>

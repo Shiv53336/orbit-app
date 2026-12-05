@@ -21,13 +21,13 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#4F46E5",
+  themeColor: "#0F766E",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="font-sans text-slate-800 antialiased">{children}</body>
+      <body className="font-sans text-ink bg-warmbg antialiased">{children}</body>
     </html>
   );
 }
