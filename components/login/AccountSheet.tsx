@@ -9,7 +9,7 @@ import { CloseButton, Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 
-const AVATAR_BG = ["bg-indigo-600", "bg-emerald-600", "bg-amber-600", "bg-rose-600", "bg-sky-600", "bg-violet-600"];
+const AVATAR_BG = ["bg-orbit-600", "bg-emerald-600", "bg-amber-600", "bg-rose-600", "bg-sky-600", "bg-violet-600"];
 
 /**
  * "Choose an account" sheet. v0 lists the profiles saved on this device;
@@ -65,7 +65,7 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
 
       {busy ? (
         <div className="py-6 flex flex-col items-center justify-center space-y-3">
-          <div className="w-8 h-8 rounded-full border-[3px] border-indigo-200 dark:border-slate-700 border-t-indigo-600 animate-spin" />
+          <div className="w-8 h-8 rounded-full border-[3px] border-orbit-200 dark:border-slate-700 border-t-orbit-600 animate-spin" />
           <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Signing in…</p>
         </div>
       ) : (
@@ -98,9 +98,9 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 placeholder="you@gmail.com"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-base md:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-base md:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-orbit-500"
               />
-              <button type="submit" disabled={!value.trim()} className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-extrabold transition">
+              <button type="submit" disabled={!value.trim()} className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-50 text-white text-xs font-extrabold transition">
                 Continue
               </button>
             </form>

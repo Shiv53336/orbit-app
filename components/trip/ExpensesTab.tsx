@@ -26,7 +26,7 @@ import { isNative } from "@/lib/native";
 import { dayOfStop, deleteExpense } from "@/lib/ops";
 import { qrPath } from "@/lib/qr";
 import { repo } from "@/lib/repo";
-import { CATEGORY_STYLE } from "@/lib/theme";
+import { CATEGORY_STYLE, TRIP_THEME } from "@/lib/theme";
 import { CURRENCIES, EXPENSE_CATEGORIES, type CurrencyCode, type DocFile, type Expense, type ExpenseCategory, type Member, type SplitMode } from "@/lib/types";
 import { useTripUI, type ExpenseView } from "@/lib/ui-state";
 import { upiPayUrl } from "@/lib/upi";
@@ -62,13 +62,14 @@ export function ExpensesTab() {
   const ledger = useMemo(() => computeLedger(trip.members, expenses, payments, cur), [trip.members, expenses, payments, cur]);
   const fm = (minor: number) => formatMoney(minor, cur);
 
+  const theme = TRIP_THEME[trip.theme] ?? TRIP_THEME.orbit;
   const myNet = ledger.balances[me.id] ?? 0;
   const hero =
     myNet >= 50
-      ? { text: `You're owed ${fm(myNet)}`, cls: "text-emerald-300", pill: "To Receive", pillCls: "bg-emerald-400/20 text-emerald-200 border-emerald-300/30" }
+      ? { text: `You're owed ${fm(myNet)}`, cls: "text-emerald-200", pill: "To Receive", pillCls: "bg-emerald-400/20 text-emerald-100 border-emerald-300/30" }
       : myNet <= -50
-        ? { text: `You owe ${fm(-myNet)}`, cls: "text-amber-300", pill: "To Pay", pillCls: "bg-amber-400/20 text-amber-200 border-amber-300/30" }
-        : { text: "All Settled ✓", cls: "text-emerald-300", pill: "Balanced", pillCls: "bg-emerald-400/20 text-emerald-200 border-emerald-300/30" };
+        ? { text: `You owe ${fm(-myNet)}`, cls: "text-orange-200", pill: "To Pay", pillCls: "bg-orange-400/20 text-orange-100 border-orange-300/30" }
+        : { text: "All Settled ✓", cls: "text-emerald-200", pill: "Balanced", pillCls: "bg-emerald-400/20 text-emerald-100 border-emerald-300/30" };
 
   function setView(v: ExpenseView) {
     setUI({ expView: v });
@@ -87,16 +88,16 @@ export function ExpensesTab() {
       />
       <TabBody bodyRef={body}>
         <div className="px-3.5 pt-3 space-y-3.5">
-          <section className="rounded-[26px] bg-linear-to-br from-indigo-600 via-indigo-700 to-violet-700 text-white p-4 shadow-lg shadow-indigo-900/20 relative overflow-hidden">
+          <section className={cn("rounded-3xl bg-linear-to-br text-white p-4 shadow-lg shadow-stone-900/15 relative overflow-hidden", theme.gradient)}>
             <div className="w-36 h-36 rounded-full bg-white/10 absolute -right-10 -top-10 pointer-events-none" />
-            <div className="w-24 h-24 rounded-full bg-violet-400/15 absolute -left-8 -bottom-8 pointer-events-none" />
+            <div className="w-24 h-24 rounded-full bg-white/10 absolute -left-8 -bottom-8 pointer-events-none" />
             <div className="relative space-y-3.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-200">Your Net Balance ({me.name})</p>
-                  <p className={cn("text-xl font-extrabold tracking-tight tabular-nums mt-0.5", hero.cls)}>{hero.text}</p>
+                  <p className="t-caption uppercase tracking-wider text-white/80">Your Net Balance ({me.name})</p>
+                  <p className={cn("t-display mt-0.5", hero.cls)}>{hero.text}</p>
                 </div>
-                <span className={cn("px-2.5 py-1 rounded-full text-[10px] font-extrabold border shrink-0", hero.pillCls)}>{hero.pill}</span>
+                <span className={cn("px-2.5 py-1 rounded-full t-caption border shrink-0", hero.pillCls)}>{hero.pill}</span>
               </div>
               {currencies.length > 1 && (
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label="Balance currency">
@@ -107,29 +108,29 @@ export function ExpensesTab() {
                       role="tab"
                       aria-selected={c === cur}
                       onClick={() => setUI({ expCurrency: c })}
-                      className={cn("shrink-0 px-2.5 py-1 rounded-full text-[10px] font-extrabold border transition", c === cur ? "bg-white text-indigo-700 border-white" : "bg-white/10 text-indigo-100 border-white/20")}
+                      className={cn("shrink-0 px-2.5 py-1 rounded-full t-caption border transition", c === cur ? "bg-white text-ink border-white" : "bg-white/10 text-white/90 border-white/20")}
                     >
                       {CURRENCY_META[c].symbol.trim()} {c}
                     </button>
                   ))}
-                  <span className="text-[10px] font-semibold text-indigo-200 pl-1 shrink-0">Kept separate — no conversion</span>
+                  <span className="t-caption font-medium text-white/80 pl-1 shrink-0">Kept separate — no conversion</span>
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-2.5 bg-white/10 rounded-2xl p-3 border border-white/10">
+              <div className="grid grid-cols-2 gap-2.5 bg-black/15 rounded-2xl p-3 border border-white/15">
                 <div>
-                  <p className="text-[10px] font-semibold text-indigo-200">Total Trip Spend</p>
-                  <p className="text-base font-extrabold tabular-nums mt-0.5">{fm(ledger.totalPaise)}</p>
+                  <p className="t-caption font-medium text-white/80">Total Trip Spend</p>
+                  <p className="t-title tabular-nums mt-0.5">{fm(ledger.totalPaise)}</p>
                 </div>
                 <div className="border-l border-white/15 pl-3">
-                  <p className="text-[10px] font-semibold text-indigo-200">Your Share</p>
-                  <p className="text-base font-extrabold tabular-nums mt-0.5">{fm(ledger.shares[me.id] ?? 0)}</p>
+                  <p className="t-caption font-medium text-white/80">Your Share</p>
+                  <p className="t-title tabular-nums mt-0.5">{fm(ledger.shares[me.id] ?? 0)}</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setView("balances")} className="py-2.5 px-3 rounded-xl bg-white text-indigo-800 hover:bg-indigo-50 active:scale-[0.98] text-xs font-extrabold shadow-xs transition">
+                <button type="button" onClick={() => setView("balances")} className="py-2.5 px-3 rounded-xl bg-white text-ink hover:bg-warmbg active:scale-[0.98] t-label shadow-xs transition">
                   Settle Up
                 </button>
-                <button type="button" onClick={() => setSummary(true)} className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] text-white text-xs font-bold border border-white/15 transition">
+                <button type="button" onClick={() => setSummary(true)} className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] text-white t-label border border-white/20 transition">
                   WhatsApp Summary
                 </button>
               </div>
@@ -203,25 +204,25 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
                     key={e.id}
                     type="button"
                     onClick={() => onOpen(e)}
-                    className="w-full text-left bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs hover:border-indigo-400 transition flex items-start gap-3"
+                    className="w-full text-left bg-white rounded-2xl p-3.5 border border-line shadow-xs hover:border-orbit-500 transition flex items-start gap-3"
                   >
                     <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center text-base shrink-0", cat.soft)}>{cat.emoji}</span>
                     <span className="flex-1 min-w-0">
                       <span className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-extrabold text-slate-900 leading-snug truncate">{e.title}</span>
-                        <span className="text-sm font-extrabold tabular-nums text-slate-900 shrink-0">{formatMoney(e.amountPaise, currencyOf(e))}</span>
+                        <span className="t-body font-semibold text-ink leading-snug truncate">{e.title}</span>
+                        <span className="t-body font-bold tabular-nums text-ink shrink-0">{formatMoney(e.amountPaise, currencyOf(e))}</span>
                       </span>
-                      <span className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px] font-bold">
-                        <span className="text-slate-500">
-                          Paid by <strong className="text-slate-700">{memberName(trip, e.paidBy)}</strong>
+                      <span className="flex flex-wrap items-center gap-1.5 mt-1 t-caption font-medium">
+                        <span className="text-muted">
+                          Paid by <strong className="text-ink font-semibold">{memberName(trip, e.paidBy)}</strong>
                         </span>
-                        <span className="text-slate-300">•</span>
-                        <span className="text-indigo-600">{splitLabel(e, trip.members).text}</span>
+                        <span className="text-line">•</span>
+                        <span className="text-orbit-700 font-semibold">{splitLabel(e, trip.members).text}</span>
                       </span>
                       {(at || e.receipt) && (
                         <span className="flex flex-wrap items-center gap-1.5 mt-2">
-                          {at && <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[9px] font-bold truncate max-w-[200px]">📍 Day {at.day} • {at.stop.place}</span>}
-                          {e.receipt && <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[9px] font-bold">🧾 Receipt</span>}
+                          {at && <span className="px-2 py-0.5 rounded-md bg-well text-muted t-caption font-medium truncate max-w-[200px]">📍 Day {at.day} • {at.stop.place}</span>}
+                          {e.receipt && <span className="px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-700 t-caption">🧾 Receipt</span>}
                         </span>
                       )}
                     </span>
@@ -250,7 +251,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
   return (
     <>
       <div className="space-y-2.5">
-        <SectionLabel right={<span className="text-[10px] font-bold text-indigo-600">Min. Transfers</span>}>Simplified Settlements</SectionLabel>
+        <SectionLabel right={<span className="text-[10px] font-bold text-orbit-600">Min. Transfers</span>}>Simplified Settlements</SectionLabel>
         {ledger.transfers.length === 0 ? (
           <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 text-center space-y-1">
             <p className="text-sm font-extrabold text-emerald-800">Everyone is All Settled ✓</p>
@@ -266,18 +267,18 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                   <div className="flex items-center gap-2 min-w-0 text-xs font-extrabold">
                     <span className="text-slate-900 truncate">{fromMe ? "You" : memberName(trip, t.from)}</span>
                     <span className="text-slate-400">→</span>
-                    <span className="text-indigo-600 truncate">{toMe ? "You" : memberName(trip, t.to)}</span>
+                    <span className="text-orbit-600 truncate">{toMe ? "You" : memberName(trip, t.to)}</span>
                   </div>
                   <span className="text-sm font-extrabold tabular-nums text-slate-900 shrink-0">{fm(t.amountPaise)}</span>
                 </div>
                 <div className={cn("grid gap-2", upi && (fromMe || toMe) ? "grid-cols-2" : "grid-cols-1")}>
                   {upi && fromMe && (
-                    <button type="button" onClick={() => onUpi({ transfer: t, mode: "pay" })} className="py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow-xs transition">
+                    <button type="button" onClick={() => onUpi({ transfer: t, mode: "pay" })} className="py-2 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white text-[11px] font-extrabold shadow-xs transition">
                       Pay via UPI
                     </button>
                   )}
                   {upi && toMe && (
-                    <button type="button" onClick={() => onUpi({ transfer: t, mode: "collect" })} className="py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold shadow-xs transition">
+                    <button type="button" onClick={() => onUpi({ transfer: t, mode: "collect" })} className="py-2 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white text-[11px] font-extrabold shadow-xs transition">
                       Show my UPI QR
                     </button>
                   )}
@@ -375,7 +376,7 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
         ].map((s) => (
           <div key={s.lbl} className="bg-white rounded-2xl p-2.5 border border-slate-200/80 text-center">
             <p className="text-[9px] font-bold uppercase text-slate-400">{s.lbl}</p>
-            <p className={cn("text-xs font-extrabold tabular-nums mt-0.5 truncate", s.accent ? "text-indigo-600" : "text-slate-900")}>{s.val}</p>
+            <p className={cn("text-xs font-extrabold tabular-nums mt-0.5 truncate", s.accent ? "text-orbit-600" : "text-slate-900")}>{s.val}</p>
           </div>
         ))}
       </div>
@@ -412,7 +413,7 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
             <div key={d} className="flex items-center gap-2.5 text-xs">
               <span className="w-11 font-bold text-slate-500 shrink-0">Day {d}</span>
               <div className="flex-1 h-3 bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-indigo-600 rounded-full transition-all duration-300" style={{ width: `${Math.max(6, Math.round((amt / maxDay) * 100))}%` }} />
+                <div className="h-full bg-orbit-600 rounded-full transition-all duration-300" style={{ width: `${Math.max(6, Math.round((amt / maxDay) * 100))}%` }} />
               </div>
               <span className="w-16 text-right font-extrabold tabular-nums text-slate-800 shrink-0">{formatINR(amt)}</span>
             </div>
@@ -605,7 +606,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                 type="button"
                 onClick={() => setCategory(c)}
                 aria-pressed={category === c}
-                className={cn("px-2.5 py-1.5 rounded-xl text-[10px] font-bold border transition", category === c ? "bg-indigo-600 text-white border-indigo-600 shadow-xs" : "bg-slate-50 text-slate-600 border-slate-200")}
+                className={cn("px-2.5 py-1.5 rounded-xl text-[10px] font-bold border transition", category === c ? "bg-orbit-600 text-white border-orbit-600 shadow-xs" : "bg-slate-50 text-slate-600 border-slate-200")}
               >
                 {CATEGORY_STYLE[c].emoji} {c}
               </button>
@@ -638,7 +639,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
             <span className="text-[11px] font-extrabold text-slate-700">Split Mode</span>
             <div className="flex bg-slate-200/70 p-0.5 rounded-xl text-[10px] font-bold" role="group" aria-label="Split mode">
               {SPLIT_MODES.map((m) => (
-                <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={mode === m} className={cn("px-2.5 py-1 rounded-lg transition whitespace-nowrap", mode === m ? "bg-white text-indigo-600 shadow-xs" : "text-slate-500")}>
+                <button key={m} type="button" onClick={() => setMode(m)} aria-pressed={mode === m} className={cn("px-2.5 py-1 rounded-lg transition whitespace-nowrap", mode === m ? "bg-white text-orbit-600 shadow-xs" : "text-slate-500")}>
                   {m === "equal" ? "Equal" : m === "exact" ? `Exact (${sym})` : "Shares"}
                 </button>
               ))}
@@ -649,10 +650,10 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
               {trip.members.map((m) => (
                 <label key={m.id} className="flex items-center justify-between py-1 cursor-pointer">
                   <span className="flex items-center gap-2">
-                    <input type="checkbox" checked={among.includes(m.id)} onChange={() => toggle(m.id)} className="w-4 h-4 accent-indigo-600 rounded" />
+                    <input type="checkbox" checked={among.includes(m.id)} onChange={() => toggle(m.id)} className="w-4 h-4 accent-orbit-600 rounded" />
                     <span className="text-xs font-bold text-slate-700">{m.name}</span>
                   </span>
-                  <span className="text-xs font-extrabold tabular-nums text-indigo-600">{fm(equalShares[m.id] ?? 0)}</span>
+                  <span className="text-xs font-extrabold tabular-nums text-orbit-600">{fm(equalShares[m.id] ?? 0)}</span>
                 </label>
               ))}
             </div>
@@ -685,7 +686,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                   <div key={m.id} className="flex items-center justify-between gap-2">
                     <span className={cn("text-xs font-bold truncate", n ? "text-slate-700" : "text-slate-400")}>{m.name}</span>
                     <span className="flex items-center gap-2 shrink-0">
-                      <span className="w-16 text-right text-xs font-extrabold tabular-nums text-indigo-600">{n ? fm(unitShares[m.id] ?? 0) : "—"}</span>
+                      <span className="w-16 text-right text-xs font-extrabold tabular-nums text-orbit-600">{n ? fm(unitShares[m.id] ?? 0) : "—"}</span>
                       <span className="flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden">
                         <button type="button" onClick={() => bump(m.id, -1)} disabled={n === 0} aria-label={`One share less for ${m.name}`} className="w-8 h-8 text-sm font-extrabold text-slate-600 disabled:opacity-30">
                           −
@@ -693,7 +694,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                         <span className="w-6 text-center text-xs font-extrabold tabular-nums text-slate-900" aria-label={`${m.name}: ${n} share${n === 1 ? "" : "s"}`}>
                           {n}
                         </span>
-                        <button type="button" onClick={() => bump(m.id, 1)} disabled={n >= 9} aria-label={`One share more for ${m.name}`} className="w-8 h-8 text-sm font-extrabold text-indigo-600 disabled:opacity-30">
+                        <button type="button" onClick={() => bump(m.id, 1)} disabled={n >= 9} aria-label={`One share more for ${m.name}`} className="w-8 h-8 text-sm font-extrabold text-orbit-600 disabled:opacity-30">
                           +
                         </button>
                       </span>
@@ -722,7 +723,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
               // eslint-disable-next-line @next/next/no-img-element
               <img src={receiptUrl} alt="Receipt" className="w-8 h-8 rounded-xl object-cover shrink-0" />
             ) : (
-              <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-sm shrink-0">🧾</span>
+              <span className="w-8 h-8 rounded-xl bg-orbit-50 text-orbit-600 flex items-center justify-center text-sm shrink-0">🧾</span>
             )}
             <span className="min-w-0">
               <span className="block text-xs font-bold text-slate-800">{receipt || existingReceipt ? "Receipt attached" : "Attach Receipt Photo"}</span>
@@ -744,7 +745,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                 Remove
               </button>
             )}
-            <label className="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold">
+            <label className="px-2.5 py-1.5 rounded-lg bg-orbit-600 text-white text-[11px] font-bold">
               {receipt || existingReceipt ? "Replace" : "Add"}
               <input
                 type="file"
@@ -796,7 +797,7 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
   }
 
   return (
-    <Sheet open onClose={onClose} title={<span className="inline-block px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-extrabold">{CATEGORY_STYLE[e.category]?.emoji} {e.category}</span>}>
+    <Sheet open onClose={onClose} title={<span className="inline-block px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-700 text-[10px] font-extrabold">{CATEGORY_STYLE[e.category]?.emoji} {e.category}</span>}>
       <div className="-mt-2">
         <h3 className="text-base font-extrabold text-slate-900">{e.title}</h3>
         <p className="text-[11px] text-slate-500 mt-0.5">{at ? `Day ${at.day} • ${at.stop.place}` : e.day ? dayHeader(trip, e.day) : "No specific day"}</p>
@@ -808,7 +809,7 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
         </div>
         <div className="text-right">
           <p className="text-[10px] font-bold uppercase text-slate-400">Paid By</p>
-          <p className="text-xs font-extrabold text-indigo-600 mt-0.5">{memberName(trip, e.paidBy)}</p>
+          <p className="text-xs font-extrabold text-orbit-600 mt-0.5">{memberName(trip, e.paidBy)}</p>
         </div>
       </div>
       <div className="space-y-2">
@@ -887,7 +888,7 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
       <p className="text-[11px] text-slate-500 -mt-2">{mode === "collect" ? `Let ${payer} scan this with any UPI app — amount is filled in.` : "Opens your UPI app with the amount filled in. You confirm the payment there."}</p>
       <div className="text-center py-2 bg-slate-50 rounded-2xl border border-slate-200/70">
         <p className="text-[10px] font-bold uppercase text-slate-400">Settlement Amount</p>
-        <p className="text-2xl font-extrabold tabular-nums text-indigo-600 mt-0.5">{formatINR(t.amountPaise)}</p>
+        <p className="text-2xl font-extrabold tabular-nums text-orbit-600 mt-0.5">{formatINR(t.amountPaise)}</p>
       </div>
       {url && vpa ? (
         <>
@@ -905,14 +906,14 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
               <button
                 type="button"
                 onClick={async () => toast((await copyText(vpa)) ? `Copied UPI ID: ${vpa}` : vpa)}
-                className="text-[10px] font-extrabold text-indigo-600 hover:underline"
+                className="text-[10px] font-extrabold text-orbit-600 hover:underline"
               >
                 Copy
               </button>
             </span>
           </div>
           {mode === "pay" && onPhone && (
-            <a href={url} className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-md shadow-indigo-600/20 transition flex items-center justify-center gap-1.5">
+            <a href={url} className="w-full py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-extrabold shadow-md shadow-orbit-600/20 transition flex items-center justify-center gap-1.5">
               Open UPI App (GPay / PhonePe / Paytm) ↗
             </a>
           )}

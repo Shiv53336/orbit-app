@@ -31,7 +31,7 @@ function Unavailable() {
       </div>
       <h2 className="text-base font-extrabold text-slate-900">This orbit isn&apos;t available</h2>
       <p className="text-xs text-slate-500 leading-relaxed max-w-[260px]">It was deleted, or you&apos;re not a member. Orbits are private — join with the invite code to see one.</p>
-      <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} className="mt-2 px-4 py-2.5 rounded-2xl bg-indigo-600 text-white text-xs font-bold">
+      <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} className="mt-2 px-4 py-2.5 rounded-2xl bg-orbit-600 text-white t-label">
         Back to My Orbits
       </button>
     </div>
@@ -92,30 +92,37 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
           {tab === "vault" && <VaultTab />}
         </div>
 
-        <nav className="absolute bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-1.5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-around z-30">
-          {TABS.map((t) => {
-            const active = t.key === tab;
-            const dot = (t.key === "photos" && untagged > 0) || (t.key === "vault" && needsLink > 0) || (t.key === "polls" && toVote > 0);
-            const dotText = t.key === "photos" ? `${untagged} need tagging` : t.key === "polls" ? `${toVote} waiting for your vote` : `${needsLink} need a ticket`;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => navigate({ name: "trip", tripId: trip.id, tab: t.key })}
-                aria-current={active ? "page" : undefined}
-                className={cn("relative flex flex-col items-center gap-1 px-2.5 py-1 rounded-xl transition", active ? "text-indigo-600" : "text-slate-400 hover:text-slate-600")}
-              >
-                <Icon name={t.icon} className="w-5 h-5" strokeWidth={active ? 2.2 : 2} />
-                <span className={cn("text-[10px]", active ? "font-bold" : "font-semibold")}>{t.label}</span>
-                {dot && (
-                  <>
-                    <span className="w-2 h-2 rounded-full bg-amber-500 absolute top-1 right-2" aria-hidden />
-                    <span className="sr-only">, {dotText}</span>
-                  </>
-                )}
-              </button>
-            );
-          })}
+        <nav className="absolute bottom-0 inset-x-0 px-2.5 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-linear-to-t from-warmbg via-warmbg/90 to-transparent z-30 pointer-events-none">
+          <div className="pointer-events-auto bg-white/95 backdrop-blur-md border border-line rounded-3xl p-1.5 flex items-center justify-around shadow-lg shadow-stone-900/10">
+            {TABS.map((t) => {
+              const active = t.key === tab;
+              const badgeCount = t.key === "photos" ? untagged : t.key === "polls" ? toVote : t.key === "vault" ? needsLink : 0;
+              const dotText = t.key === "photos" ? `${untagged} need tagging` : t.key === "polls" ? `${toVote} waiting for your vote` : `${needsLink} need a ticket`;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => navigate({ name: "trip", tripId: trip.id, tab: t.key })}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "relative flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-2xl transition",
+                    active ? "bg-orbit-50 text-orbit-700" : "text-muted hover:text-ink",
+                  )}
+                >
+                  <Icon name={t.icon} className="w-5 h-5" strokeWidth={active ? 2.2 : 1.9} />
+                  <span className={cn("t-caption tracking-normal", active ? "font-bold" : "font-medium")}>{t.label}</span>
+                  {badgeCount > 0 && (
+                    <>
+                      <span className="absolute -top-0.5 right-1 min-w-4 h-4 px-1 rounded-full bg-terracotta-600 text-white text-[10px] font-bold flex items-center justify-center" aria-hidden>
+                        {badgeCount}
+                      </span>
+                      <span className="sr-only">, {dotText}</span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </nav>
 
         <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />

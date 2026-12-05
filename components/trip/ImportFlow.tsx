@@ -269,7 +269,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
       title={
         <span className="flex items-center gap-2">
           {step === "reading" ? "Reading your plan" : "Import Itinerary"}
-          <span className={cn("px-2 py-0.5 rounded-full border text-[10px] font-extrabold tracking-normal", ai ? "bg-indigo-50 border-indigo-200/80 text-indigo-700" : "bg-slate-100 border-slate-200 text-slate-600")}>{ai ? "AI ✨" : "Offline reader"}</span>
+          <span className={cn("px-2 py-0.5 rounded-full border text-[10px] font-extrabold tracking-normal", ai ? "bg-orbit-50 border-orbit-200/80 text-orbit-700" : "bg-slate-100 border-slate-200 text-slate-600")}>{ai ? "AI ✨" : "Offline reader"}</span>
         </span>
       }
     >
@@ -277,13 +277,13 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
         <div className="pb-4 space-y-5 animate-fade-up [animation-duration:0.2s]">
           <div className="flex flex-col items-center text-center space-y-2.5 pt-1">
             <div className="relative w-14 h-14 flex items-center justify-center" aria-hidden>
-              <div className="absolute inset-0 rounded-2xl border-2 border-indigo-100" />
-              <div className="absolute inset-0 rounded-2xl border-2 border-transparent border-t-indigo-600 animate-spin [animation-duration:2.4s]" />
+              <div className="absolute inset-0 rounded-2xl border-2 border-orbit-100" />
+              <div className="absolute inset-0 rounded-2xl border-2 border-transparent border-t-orbit-600 animate-spin [animation-duration:2.4s]" />
               <span className="text-lg">✨</span>
             </div>
             <div>
               <p className="text-sm font-extrabold text-slate-900">Extracting your itinerary…</p>
-              <p className="text-xs font-semibold text-indigo-600 mt-0.5 truncate max-w-[280px]">{source?.kind === "text" ? "Pasted plan" : (source?.name ?? fromDoc?.title)}</p>
+              <p className="text-xs font-semibold text-orbit-600 mt-0.5 truncate max-w-[280px]">{source?.kind === "text" ? "Pasted plan" : (source?.name ?? fromDoc?.title)}</p>
             </div>
           </div>
           <ol className="bg-slate-50 rounded-2xl border border-slate-200/80 p-3.5 space-y-3" aria-label="Progress">
@@ -292,7 +292,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               const active = progress === i;
               return (
                 <li key={label} className={cn("flex items-center gap-3 text-xs transition", done ? "font-bold text-slate-900" : active ? "font-semibold text-slate-700" : "font-semibold text-slate-400")}>
-                  <span className={cn("w-5 h-5 rounded-full flex items-center justify-center text-[10px] shrink-0", done ? "bg-emerald-500 text-white font-bold" : active ? "border-2 border-indigo-500 border-t-transparent animate-spin" : "border-2 border-slate-300")}>
+                  <span className={cn("w-5 h-5 rounded-full flex items-center justify-center text-[10px] shrink-0", done ? "bg-emerald-500 text-white font-bold" : active ? "border-2 border-orbit-500 border-t-transparent animate-spin" : "border-2 border-slate-300")}>
                     {done ? "✓" : active ? "" : i + 1}
                   </span>
                   <span>
@@ -338,9 +338,9 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               <button
                 type="button"
                 onClick={() => fileInput.current?.click()}
-                className="w-full rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/70 hover:bg-indigo-50/30 p-5 flex flex-col items-center text-center gap-2 transition group"
+                className="w-full rounded-2xl border-2 border-dashed border-slate-300 hover:border-orbit-400 bg-slate-50/70 hover:bg-orbit-50/30 p-5 flex flex-col items-center text-center gap-2 transition group"
               >
-                <span className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-sm group-active:scale-95 transition">
+                <span className="w-11 h-11 rounded-2xl bg-orbit-600 text-white flex items-center justify-center shadow-sm group-active:scale-95 transition">
                   <Icon name="upload" className="w-5 h-5" />
                 </span>
                 <span className="block text-sm font-extrabold text-slate-900">Select Itinerary PDF</span>
@@ -355,10 +355,10 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
                 rows={8}
                 aria-label="Itinerary text"
                 placeholder={"Paste a WhatsApp plan, e.g.\nDay 1 (Dec 18):\n07:15 AM - Flight Pune to Varanasi\n05:45 PM - Ganga Aarti"}
-                className="w-full p-3 rounded-2xl bg-slate-50 border border-slate-200 text-base md:text-xs font-medium text-slate-800 leading-relaxed focus:outline-none focus:border-indigo-500 resize-none"
+                className="w-full p-3 rounded-2xl bg-slate-50 border border-slate-200 text-base md:text-xs font-medium text-slate-800 leading-relaxed focus:outline-none focus:border-orbit-500 resize-none"
               />
               <div className="flex items-center justify-between gap-2">
-                <button type="button" onClick={() => setText(SAMPLE)} className="text-[11px] font-bold text-indigo-600 hover:underline">
+                <button type="button" onClick={() => setText(SAMPLE)} className="text-[11px] font-bold text-orbit-600 hover:underline">
                   Use a sample plan
                 </button>
                 <span className="text-[10px] font-semibold text-slate-400 tabular-nums">{text.length ? `${text.length.toLocaleString("en-IN")} chars` : ""}</span>
@@ -442,7 +442,7 @@ function ReviewScreen({
               <Icon name="chevronLeft" className="w-3.5 h-3.5" /> Back
             </button>
             <h2 className="text-sm font-extrabold text-slate-900">Review Extracted Plan</h2>
-            <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-extrabold", reader === "ai" ? "bg-indigo-50 text-indigo-700" : "bg-slate-100 text-slate-600")}>{reader === "ai" ? "AI ✨" : "Offline"}</span>
+            <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-extrabold", reader === "ai" ? "bg-orbit-50 text-orbit-700" : "bg-slate-100 text-slate-600")}>{reader === "ai" ? "AI ✨" : "Offline"}</span>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <p className="text-xs font-extrabold text-slate-800 tabular-nums">
@@ -459,12 +459,12 @@ function ReviewScreen({
         <div className="flex-1 overflow-y-auto no-scrollbar px-3.5 py-3 space-y-4">
           <div className="rounded-2xl bg-white border border-slate-200/90 p-3 space-y-2 text-xs">
             <p className="font-bold text-slate-800">
-              Into <span className="text-indigo-700">{trip.name}</span> • {lo === hi ? `Day ${lo}` : `Days ${lo}–${hi}`}
+              Into <span className="text-orbit-700">{trip.name}</span> • {lo === hi ? `Day ${lo}` : `Days ${lo}–${hi}`}
               {plan.by === "dates" ? " by date" : ""}
             </p>
             {plan.canMoveStart && plan.draftStart && (
               <label className="flex items-start gap-2.5 cursor-pointer">
-                <input type="checkbox" checked={moveStart} onChange={(e) => setMoveStart(e.target.checked)} className="mt-0.5 w-4 h-4 accent-indigo-600 shrink-0" />
+                <input type="checkbox" checked={moveStart} onChange={(e) => setMoveStart(e.target.checked)} className="mt-0.5 w-4 h-4 accent-orbit-600 shrink-0" />
                 <span className="text-slate-600 font-medium leading-snug">
                   Use the PDF&apos;s dates — the orbit moves to <b className="text-slate-800">{fmt(plan.draftStart)}</b>
                   {moveStart ? ` – ${fmt(planEndDate(trip, plan))}` : ""}
@@ -485,7 +485,7 @@ function ReviewScreen({
             return (
               <section key={dayIdx} className="space-y-2" aria-label={`Day ${plan.targets[dayIdx]}`}>
                 <div className="sticky top-0 z-10 py-1 bg-slate-50/95 backdrop-blur-xs flex items-center gap-2 min-w-0">
-                  <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-[10px] font-extrabold uppercase tracking-wider">{targetLabel(trip, plan, plan.targets[dayIdx])}</span>
+                  <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-orbit-50 border border-orbit-100 text-orbit-700 text-[10px] font-extrabold uppercase tracking-wider">{targetLabel(trip, plan, plan.targets[dayIdx])}</span>
                   {d.title && <span className="text-[11px] font-bold text-slate-500 truncate">{d.title}</span>}
                 </div>
                 {d.stay && <p className="text-[11px] font-semibold text-emerald-700 px-1">🏨 Stay: {d.stay}</p>}
@@ -504,7 +504,7 @@ function ReviewScreen({
                 <span className="block text-xs font-bold text-slate-800 truncate">Save original PDF to Document Vault</span>
                 <span className="block text-[10px] font-medium text-slate-500">Shared with the whole orbit • Offline ready</span>
               </span>
-              <input type="checkbox" checked={saveVault} onChange={(e) => setSaveVault(e.target.checked)} className="w-4 h-4 accent-indigo-600 shrink-0" aria-label="Save original PDF to Document Vault" />
+              <input type="checkbox" checked={saveVault} onChange={(e) => setSaveVault(e.target.checked)} className="w-4 h-4 accent-orbit-600 shrink-0" aria-label="Save original PDF to Document Vault" />
             </label>
           )}
           <button type="button" onClick={onImport} disabled={busy || !included.length} className={primaryBtn}>
@@ -523,7 +523,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
   return (
     <article className={cn("bg-white rounded-2xl border p-3 shadow-xs transition", s.included ? "border-slate-200/90" : "border-slate-200/50 opacity-50")}>
       <div className="flex items-start gap-2.5">
-        <input type="checkbox" checked={s.included} onChange={() => update({ included: !s.included })} aria-label={`Include ${s.place}`} className="mt-1 w-4 h-4 accent-indigo-600 shrink-0" />
+        <input type="checkbox" checked={s.included} onChange={() => update({ included: !s.included })} aria-label={`Include ${s.place}`} className="mt-1 w-4 h-4 accent-orbit-600 shrink-0" />
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             {editing ? (
@@ -535,9 +535,9 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
                   aria-label={`Time for ${s.place}`}
                   onChange={(e) => e.target.value && update({ time: e.target.value, estimated: false })}
                   onKeyDown={(e) => e.key === "Enter" && onEdit(false)}
-                  className="px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-400 text-base md:text-[11px] font-extrabold text-indigo-800 focus:outline-none"
+                  className="px-2 py-0.5 rounded-lg bg-orbit-50 border border-orbit-400 text-base md:text-[11px] font-extrabold text-orbit-800 focus:outline-none"
                 />
-                <button type="button" onClick={() => onEdit(false)} className="px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">
+                <button type="button" onClick={() => onEdit(false)} className="px-2 py-0.5 rounded-lg bg-orbit-600 text-white text-[10px] font-bold">
                   OK
                 </button>
               </span>
@@ -546,7 +546,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
                 type="button"
                 onClick={() => onEdit(true)}
                 aria-label={`${fmtTime(s.time)}${s.estimated ? ", estimated" : ""} — change time`}
-                className={cn("px-2 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums transition", s.estimated ? "bg-amber-50 text-amber-800 border border-amber-300" : "bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700")}
+                className={cn("px-2 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums transition", s.estimated ? "bg-amber-50 text-amber-800 border border-amber-300" : "bg-slate-100 text-slate-700 hover:bg-orbit-50 hover:text-orbit-700")}
               >
                 {fmtTime(s.time)}
               </button>
@@ -560,7 +560,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
             onChange={(e) => update({ place: e.target.value })}
             maxLength={80}
             aria-label="Stop name"
-            className="w-full text-base md:text-xs font-extrabold text-slate-900 bg-transparent border-b border-transparent focus:border-indigo-300 focus:outline-none pb-0.5"
+            className="w-full text-base md:text-xs font-extrabold text-slate-900 bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none pb-0.5"
           />
           <input
             value={s.note}
@@ -568,14 +568,14 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
             maxLength={140}
             placeholder="Add a note"
             aria-label={`Note for ${s.place}`}
-            className="w-full text-base md:text-[11px] font-medium text-slate-500 placeholder:text-slate-300 bg-transparent border-b border-transparent focus:border-indigo-300 focus:outline-none"
+            className="w-full text-base md:text-[11px] font-medium text-slate-500 placeholder:text-slate-300 bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none"
           />
           <div className="pt-0.5 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={cycle}
               aria-label={`Transport: ${mode.label} — tap to change`}
-              className={cn("px-2.5 py-1 rounded-xl border text-[10px] font-extrabold flex items-center gap-1 transition active:scale-95", isLeg ? "bg-indigo-50 text-indigo-700 border-indigo-200" : "bg-slate-50 text-slate-600 border-slate-200")}
+              className={cn("px-2.5 py-1 rounded-xl border text-[10px] font-extrabold flex items-center gap-1 transition active:scale-95", isLeg ? "bg-orbit-50 text-orbit-700 border-orbit-200" : "bg-slate-50 text-slate-600 border-slate-200")}
             >
               <span aria-hidden>{mode.icon}</span>
               {mode.label}

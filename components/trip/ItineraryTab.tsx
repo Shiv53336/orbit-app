@@ -77,16 +77,16 @@ export function ItineraryTab() {
 /** Shown while the itinerary has no stops: the quickest way to fill it is the agent's PDF. */
 function ImportCard({ onImport }: { onImport: () => void }) {
   return (
-    <div className="bg-white rounded-3xl border border-indigo-100 shadow-xs p-4 flex items-start gap-3">
-      <span className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+    <div className="bg-white rounded-3xl border border-line shadow-xs p-4 flex items-start gap-3">
+      <span className="w-11 h-11 rounded-2xl bg-orbit-50 border border-orbit-200 text-orbit-700 flex items-center justify-center shrink-0">
         <Icon name="file" className="w-5 h-5" />
       </span>
       <div className="min-w-0 flex-1 space-y-2">
         <div>
-          <p className="text-sm font-extrabold text-slate-900">Your itinerary is empty</p>
-          <p className="text-xs font-medium text-slate-500 leading-relaxed">Import a travel-agent PDF or paste a WhatsApp plan to fill in your days, transport legs &amp; map pins.</p>
+          <p className="t-title text-ink">Your itinerary is empty</p>
+          <p className="t-label font-medium text-muted leading-relaxed">Import a travel-agent PDF or paste a WhatsApp plan to fill in your days, transport legs &amp; map pins.</p>
         </div>
-        <button type="button" onClick={onImport} className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white text-xs font-extrabold shadow-sm shadow-indigo-600/20 transition">
+        <button type="button" onClick={onImport} className="px-4 py-2 rounded-xl bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label shadow-sm shadow-orbit-600/20 transition">
           + Import PDF Itinerary
         </button>
       </div>
@@ -127,21 +127,21 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
 
   return (
     <>
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-3xl border border-line shadow-sm overflow-hidden">
         <div className="relative">
           <RouteMap days={mapDays} focus={focus} onFocus={(d) => setUI({ mapDay: d })} expanded={expanded} />
           <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
             {focus !== null && (
-              <button type="button" onClick={() => setUI({ mapDay: null })} className="px-2.5 py-1.5 rounded-xl bg-white/95 text-indigo-700 text-[10px] font-extrabold shadow-md border border-slate-200/80">
+              <button type="button" onClick={() => setUI({ mapDay: null })} className="px-2.5 py-1.5 rounded-xl bg-white/95 text-orbit-700 t-caption shadow-md border border-line">
                 Show All
               </button>
             )}
-            <button type="button" onClick={() => setExpanded((e) => !e)} className="px-2.5 py-1.5 rounded-xl bg-white/95 text-slate-800 text-[10px] font-extrabold shadow-md border border-slate-200/80 hover:bg-indigo-50 transition">
+            <button type="button" onClick={() => setExpanded((e) => !e)} className="px-2.5 py-1.5 rounded-xl bg-white/95 text-ink t-caption shadow-md border border-line hover:bg-orbit-50 transition">
               {expanded ? "✕ Collapse" : "⤢ Fullscreen"}
             </button>
           </div>
         </div>
-        <div className="px-3 py-2 border-t border-slate-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="px-3 py-2 border-t border-line flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {trip.days.map((_, i) => {
             const n = i + 1;
             const active = focus === n;
@@ -151,7 +151,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
                 type="button"
                 onClick={() => setUI({ mapDay: active ? null : n })}
                 aria-pressed={active}
-                className={cn("shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold border transition flex items-center gap-1", active ? "bg-slate-900 text-white border-transparent" : "bg-slate-50 text-slate-600 border-slate-200")}
+                className={cn("shrink-0 px-2.5 py-1 rounded-full t-caption border transition flex items-center gap-1", active ? "bg-ink text-white border-transparent" : "bg-well text-muted border-line")}
               >
                 <span className="w-2 h-2 rounded-full" style={{ background: dayColor(n) }} />
                 D{n}
@@ -163,15 +163,15 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
 
       <div className="grid grid-cols-4 gap-2">
         {stats.map((s, i) => (
-          <div key={s.lbl} className="bg-white rounded-2xl p-2 border border-slate-200/75 text-center shadow-xs">
-            <p className={cn("text-[13px] font-extrabold", i === 0 ? "text-indigo-600" : "text-slate-900")}>{s.val}</p>
-            <p className="text-[10px] font-semibold text-slate-500">{s.lbl}</p>
+          <div key={s.lbl} className="bg-white rounded-2xl p-2.5 border border-line text-center shadow-xs">
+            <p className={cn("t-title tabular-nums", i === 0 ? "text-orbit-700" : "text-ink")}>{s.val}</p>
+            <p className="t-caption font-medium text-muted">{s.lbl}</p>
           </div>
         ))}
       </div>
 
       <div className="space-y-2.5">
-        <SectionLabel right={<span className="text-[10px] font-semibold text-slate-400">Tap to focus map / schedule</span>}>Day-by-Day Overview</SectionLabel>
+        <SectionLabel right={<span className="t-caption font-medium text-muted">Tap to focus map / schedule</span>}>Day-by-Day Overview</SectionLabel>
         {sortedDays.map((d, i) => {
           const n = i + 1;
           const r = dayRoute(d.stops);
@@ -182,12 +182,12 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
               tabIndex={0}
               onClick={() => setUI({ mapDay: n })}
               onKeyDown={(e) => e.key === "Enter" && setUI({ mapDay: n })}
-              className={cn("bg-white rounded-2xl p-3.5 border shadow-xs hover:border-indigo-400 cursor-pointer transition space-y-2", focus === n ? "border-indigo-400 ring-2 ring-indigo-500/15" : "border-slate-200/80")}
+              className={cn("bg-white rounded-2xl p-3.5 border shadow-xs hover:border-orbit-500 cursor-pointer transition space-y-2", focus === n ? "border-orbit-500 ring-2 ring-orbit-500/15" : "border-line")}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <DayBadge day={n} />
-                  <p className="text-xs font-extrabold text-slate-900 truncate">{d.title}</p>
+                  <p className="t-label text-ink truncate">{d.title}</p>
                 </div>
                 <button
                   type="button"
@@ -195,16 +195,16 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
                     e.stopPropagation();
                     onSchedule(n);
                   }}
-                  className="text-[10px] font-bold text-indigo-600 shrink-0 hover:underline"
+                  className="t-caption text-orbit-700 shrink-0 hover:underline"
                 >
                   Schedule →
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-lg bg-well text-muted t-caption font-medium">
                   {r.known ? `🚗 ${r.estimated ? "≈" : ""}${fmtKm(r.km)} • ${fmtDrive(r.minutes)}` : `📍 ${d.stops.length} stop${d.stops.length === 1 ? "" : "s"}`}
                 </span>
-                {d.stay && <span className="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-bold">🏨 {d.stay}</span>}
+                {d.stay && <span className="px-2 py-0.5 rounded-lg bg-orbit-50 text-orbit-800 t-caption font-medium">🏨 {d.stay}</span>}
               </div>
             </div>
           );

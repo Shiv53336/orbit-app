@@ -15,10 +15,10 @@ export const MEMBER_COLOR_CLASS: Record<MemberColor, string> = {
 
 export const TRIP_THEME: Record<TripTheme, { label: string; gradient: string; badge: string; swatch: string }> = {
   orbit: {
-    label: "Orbit",
-    gradient: "from-orbit-600 to-violetacc-600",
-    badge: "bg-orbit-50 text-orbit-700 border-orbit-200",
-    swatch: "bg-linear-to-br from-orbit-600 to-violetacc-600",
+    label: "Sage",
+    gradient: "from-teal-700 to-teal-900",
+    badge: "bg-teal-50 text-teal-800 border-teal-200",
+    swatch: "bg-linear-to-br from-teal-700 to-teal-900",
   },
   sunset: {
     label: "Sunset",
@@ -63,11 +63,11 @@ export function dayColor(day: number): string {
 }
 
 export const CHIP_CLASS: Record<ChipTone, string> = {
-  indigo: "bg-indigo-50 text-indigo-700",
-  amber: "bg-amber-50 text-amber-800",
+  indigo: "bg-teal-50 text-teal-800",
+  amber: "bg-orange-50 text-orange-800",
   rose: "bg-rose-50 text-rose-700",
   emerald: "bg-emerald-50 text-emerald-700",
-  slate: "bg-slate-100 text-slate-600",
+  slate: "bg-well text-muted",
 };
 
 /** Picks a chip colour from what the tag says (⏰ timings amber, 🏨 stays green…). */
@@ -91,20 +91,20 @@ export const BADGE_COLOR_CLASS: Record<BadgeColor, { tile: string; dot: string; 
 };
 
 export const VAULT_STYLE: Record<VaultCategory, { emoji: string; band: string }> = {
-  "Tickets & Darshan": { emoji: "🎟️", band: "bg-indigo-600" },
-  "Hotels & Stays": { emoji: "🏨", band: "bg-teal-600" },
-  "Car & Road": { emoji: "🚗", band: "bg-sky-600" },
-  "Itinerary & Plans": { emoji: "🗺️", band: "bg-amber-600" },
-  "Personal IDs": { emoji: "🪪", band: "bg-violet-600" },
+  "Tickets & Darshan": { emoji: "🎟️", band: "bg-teal-700" },
+  "Hotels & Stays": { emoji: "🏨", band: "bg-emerald-700" },
+  "Car & Road": { emoji: "🚗", band: "bg-sky-700" },
+  "Itinerary & Plans": { emoji: "🗺️", band: "bg-orange-700" },
+  "Personal IDs": { emoji: "🪪", band: "bg-stone-700" },
 };
 
 /** Poll category chips (Polls tab) */
 export const POLL_CATEGORY_STYLE: Record<PollCategory, { emoji: string; chip: string }> = {
-  Stay: { emoji: "🏨", chip: "bg-indigo-50 text-indigo-700" },
+  Stay: { emoji: "🏨", chip: "bg-teal-50 text-teal-800" },
   Food: { emoji: "🍽️", chip: "bg-emerald-50 text-emerald-700" },
-  Timing: { emoji: "⏰", chip: "bg-amber-50 text-amber-700" },
+  Timing: { emoji: "⏰", chip: "bg-orange-50 text-orange-800" },
   Activity: { emoji: "🚤", chip: "bg-sky-50 text-sky-700" },
-  Other: { emoji: "📌", chip: "bg-slate-100 text-slate-600" },
+  Other: { emoji: "📌", chip: "bg-well text-muted" },
 };
 
 /** Wishlist category chips (Polls tab → Ideas) */

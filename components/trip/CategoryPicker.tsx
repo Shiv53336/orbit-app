@@ -16,7 +16,7 @@ export function VaultCategoryField({ id, value, onChange }: { id?: string; value
         id={id}
         type="button"
         onClick={() => setOpen(true)}
-        className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-indigo-400 text-sm font-semibold text-slate-800 flex items-center justify-between gap-1.5 transition text-left"
+        className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-orbit-400 text-sm font-semibold text-slate-800 flex items-center justify-between gap-1.5 transition text-left"
       >
         <span className="truncate">{value}</span>
         <Icon name="chevronDown" className="w-4 h-4 text-slate-400 shrink-0" />
@@ -37,7 +37,7 @@ export function VaultCategoryField({ id, value, onChange }: { id?: string; value
                   }}
                   className={cn(
                     "w-full p-3 rounded-2xl border text-left flex items-center justify-between gap-3 transition",
-                    active ? "bg-indigo-50/80 border-indigo-500" : "bg-slate-50 border-slate-200/80 hover:border-indigo-300",
+                    active ? "bg-orbit-50/80 border-orbit-500" : "bg-slate-50 border-slate-200/80 hover:border-orbit-300",
                   )}
                 >
                   <span className="flex items-center gap-3 min-w-0">
@@ -49,7 +49,7 @@ export function VaultCategoryField({ id, value, onChange }: { id?: string; value
                       <span className="block text-[11px] text-slate-500 truncate">{VAULT_CATEGORY_DESC[c]}</span>
                     </span>
                   </span>
-                  <span className={cn("w-5 h-5 rounded-full flex items-center justify-center shrink-0", active ? "bg-indigo-600 text-white" : "border-2 border-slate-300")} aria-hidden>
+                  <span className={cn("w-5 h-5 rounded-full flex items-center justify-center shrink-0", active ? "bg-orbit-600 text-white" : "border-2 border-slate-300")} aria-hidden>
                     {active && <Icon name="check" className="w-3 h-3" strokeWidth={3} />}
                   </span>
                 </button>

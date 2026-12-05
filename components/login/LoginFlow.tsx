@@ -58,7 +58,7 @@ const HIGHLIGHTS: { title: string; body: string; tone: string; icon: ReactNode }
   {
     title: "Isolated Trip Spaces",
     body: "Each group trip stays strictly separate—only invited members see your plans.",
-    tone: "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-600 dark:text-indigo-400",
+    tone: "bg-orbit-50 dark:bg-orbit-500/15 text-orbit-600 dark:text-orbit-400",
     icon: (
       <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden>
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -210,11 +210,11 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
               </svg>
               <span>Back</span>
             </button>
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/15 px-2.5 py-1 rounded-full">Step 2 of 2</span>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-orbit-600 dark:text-orbit-400 bg-orbit-50 dark:bg-orbit-500/15 px-2.5 py-1 rounded-full">Step 2 of 2</span>
           </div>
 
           <div className="text-center space-y-2.5 pt-1">
-            <div className="w-16 h-16 rounded-full bg-linear-to-br from-indigo-600 to-violet-600 text-white text-xl font-extrabold flex items-center justify-center mx-auto shadow-lg shadow-indigo-600/25 ring-4 ring-white dark:ring-slate-900">
+            <div className="w-16 h-16 rounded-full bg-linear-to-br from-orbit-600 to-orbit-800 text-white text-xl font-extrabold flex items-center justify-center mx-auto shadow-lg shadow-orbit-600/25 ring-4 ring-white dark:ring-slate-900">
               {name.trim() ? initialOf(name) : "?"}
             </div>
             <div>
@@ -237,7 +237,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 autoComplete="nickname"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-base md:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-base md:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-orbit-500"
               />
               <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5">Shown on shared expenses, photo uploads, and itineraries.</p>
             </div>
@@ -261,7 +261,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
                 aria-invalid={!!upiError}
                 className={cn(
                   "w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border text-base md:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none",
-                  upiError ? "border-rose-300 focus:border-rose-500" : "border-slate-200 dark:border-slate-700 focus:border-indigo-500",
+                  upiError ? "border-rose-300 focus:border-rose-500" : "border-slate-200 dark:border-slate-700 focus:border-orbit-500",
                 )}
               />
               <p className={cn("text-[10px] mt-1.5", upiError ? "text-rose-600 font-semibold" : "text-slate-500 dark:text-slate-400")}>

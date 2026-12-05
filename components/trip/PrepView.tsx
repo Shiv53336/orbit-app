@@ -69,17 +69,17 @@ export function PrepView() {
               Bookings: {bDone}/{bookings.length} • Checklist: {cDone}/{checklist.length}
             </p>
           </div>
-          <span className="text-xs font-extrabold px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-700">{pct}%</span>
+          <span className="text-xs font-extrabold px-2.5 py-1 rounded-xl bg-orbit-50 text-orbit-700">{pct}%</span>
         </div>
         <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-          <div className="h-full bg-linear-to-r from-indigo-600 to-emerald-500 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
+          <div className="h-full bg-linear-to-r from-orbit-600 to-emerald-500 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
         </div>
       </div>
 
       <div className="space-y-2.5">
         <SectionLabel
           right={
-            <button type="button" onClick={() => setBookingEdit("new")} className="text-[11px] font-extrabold text-indigo-600">
+            <button type="button" onClick={() => setBookingEdit("new")} className="text-[11px] font-extrabold text-orbit-600">
               + Add
             </button>
           }
@@ -97,15 +97,15 @@ export function PrepView() {
                   <span className={cn("text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
                   {at && <span className="text-[10px] font-semibold text-slate-400 truncate">Day {at.day} • {at.stop.place}</span>}
                 </div>
-                <button type="button" onClick={() => setBookingEdit(b)} className="block text-left text-xs font-extrabold text-slate-900 mt-1 truncate max-w-full hover:text-indigo-700">
+                <button type="button" onClick={() => setBookingEdit(b)} className="block text-left text-xs font-extrabold text-slate-900 mt-1 truncate max-w-full hover:text-orbit-700">
                   {b.title}
                 </button>
                 {doc ? (
-                  <button type="button" onClick={() => setViewDoc(doc)} className="text-[10px] font-bold text-indigo-600 hover:underline mt-0.5">
+                  <button type="button" onClick={() => setViewDoc(doc)} className="text-[10px] font-bold text-orbit-600 hover:underline mt-0.5">
                     🎫 Attached in Vault ✓
                   </button>
                 ) : (
-                  <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="text-[10px] font-bold text-indigo-600 hover:underline mt-0.5">
+                  <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="text-[10px] font-bold text-orbit-600 hover:underline mt-0.5">
                     + Attach to Vault
                   </button>
                 )}
@@ -138,14 +138,14 @@ export function PrepView() {
             list="prep-groups"
             maxLength={40}
             placeholder={groups.length ? "New checklist (e.g., Medicines)" : "Start a checklist (e.g., Documents)"}
-            className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-white border border-dashed border-slate-300 text-base md:text-xs focus:outline-none focus:border-indigo-500"
+            className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-white border border-dashed border-slate-300 text-base md:text-xs focus:outline-none focus:border-orbit-500"
           />
           <datalist id="prep-groups">
             {SUGGESTED_GROUPS.filter((g) => !groups.some(([x]) => x === g)).map((g) => (
               <option key={g} value={g} />
             ))}
           </datalist>
-          <button type="submit" disabled={!newGroup.trim()} className="px-3.5 rounded-xl bg-indigo-600 disabled:opacity-40 text-white text-xs font-bold">
+          <button type="submit" disabled={!newGroup.trim()} className="px-3.5 rounded-xl bg-orbit-600 disabled:opacity-40 text-white text-xs font-bold">
             Add list
           </button>
         </form>
@@ -181,7 +181,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
               checked={item.done}
               onChange={() => repo().update(trip.id, "checklist", item.id, { done: !item.done })}
               aria-label={item.text}
-              className="w-4 h-4 accent-indigo-600 rounded shrink-0"
+              className="w-4 h-4 accent-orbit-600 rounded shrink-0"
             />
             {editing === item.id ? (
               <input
@@ -226,9 +226,9 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
         }}
         className="flex gap-2 pt-1"
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-base md:text-xs focus:outline-none focus:border-indigo-500" />
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-base md:text-xs focus:outline-none focus:border-orbit-500" />
         {text.trim() && (
-          <button type="submit" className="px-2.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold">
+          <button type="submit" className="px-2.5 rounded-lg bg-orbit-600 text-white text-[11px] font-bold">
             Add
           </button>
         )}

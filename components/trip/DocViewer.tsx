@@ -192,12 +192,12 @@ export function DocViewer({
                   <p className="text-xs font-semibold text-slate-800">{holder}</p>
                 </div>
                 {d.file && (
-                  <button type="button" onClick={openFile} className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5">
+                  <button type="button" onClick={openFile} className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5">
                     <Icon name="external" className="w-3.5 h-3.5" /> Open {d.file.mime === "application/pdf" ? "PDF" : "file"} • {formatBytes(d.file.bytes)}
                   </button>
                 )}
                 {d.file?.mime === "application/pdf" && onImport && (
-                  <button type="button" onClick={() => onImport(d)} className="w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-extrabold flex items-center justify-center gap-1.5">
+                  <button type="button" onClick={() => onImport(d)} className="w-full py-2.5 rounded-xl bg-orbit-50 hover:bg-orbit-100 text-orbit-700 border border-orbit-200 text-xs font-extrabold flex items-center justify-center gap-1.5">
                     ✨ Import to Itinerary
                   </button>
                 )}
@@ -237,7 +237,7 @@ export function DocViewer({
                 🔗 Stop
               </button>
             )}
-            <button type="button" onClick={() => share()} className="py-2 px-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[10px] font-extrabold transition truncate">
+            <button type="button" onClick={() => share()} className="py-2 px-1 rounded-xl bg-orbit-600 hover:bg-orbit-500 text-white text-[10px] font-extrabold transition truncate">
               Share
             </button>
             <button type="button" onClick={remove} className="py-2 px-1 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 text-rose-200 text-[10px] font-extrabold transition truncate">

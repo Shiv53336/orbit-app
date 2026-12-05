@@ -47,7 +47,7 @@ function Thumb({ photo, onPick, active }: { photo: Photo; onPick: (blob: Blob) =
         if (b) onPick(b);
       }}
       aria-label={`Use ${photo.caption || photo.fileName} as the badge`}
-      className={cn("relative h-16 rounded-xl overflow-hidden border-2 transition bg-slate-100", active ? "border-indigo-600 ring-2 ring-indigo-500/30" : "border-transparent")}
+      className={cn("relative h-16 rounded-xl overflow-hidden border-2 transition bg-slate-100", active ? "border-orbit-600 ring-2 ring-orbit-500/30" : "border-transparent")}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url && <img src={url} alt="" className="w-full h-full object-cover" />}
@@ -204,7 +204,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
                   <input id="orb-end" type="date" required min={start} value={end} onChange={(e) => setEnd(e.target.value)} className={cn(inputCls, "px-3 font-semibold")} />
                 </div>
               </div>
-              <p className={cn("text-[11px] font-semibold pl-0.5", datesOk ? "text-indigo-600" : "text-rose-600")}>
+              <p className={cn("text-[11px] font-semibold pl-0.5", datesOk ? "text-orbit-600" : "text-rose-600")}>
                 {datesOk ? `${fmtTripRange({ startDate: start, days: Array.from({ length: days }, () => ({ title: "", stops: [] })) })}${span > 30 ? " (30 days max)" : ""}` : "End date is before the start date"}
               </p>
             </div>
@@ -221,7 +221,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
         <div className="bg-slate-50/90 rounded-2xl p-3 border border-slate-200/80 space-y-3">
           <div className="grid grid-cols-2 bg-slate-200/70 p-0.5 rounded-xl text-xs font-bold">
             {(["icon", "photo"] as const).map((t) => (
-              <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={cn("py-1.5 rounded-lg transition", tab === t ? "bg-white text-indigo-600 shadow-xs" : "text-slate-500")}>
+              <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={cn("py-1.5 rounded-lg transition", tab === t ? "bg-white text-orbit-600 shadow-xs" : "text-slate-500")}>
                 {t === "icon" ? "Vector Icon" : "Upload Photo"}
               </button>
             ))}
@@ -260,7 +260,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
             </div>
           ) : (
             <div className="space-y-3">
-              <label className="block w-full py-3 px-3 rounded-xl border-2 border-dashed border-indigo-300 bg-indigo-50/60 text-center hover:bg-indigo-50 cursor-pointer transition">
+              <label className="block w-full py-3 px-3 rounded-xl border-2 border-dashed border-orbit-300 bg-orbit-50/60 text-center hover:bg-orbit-50 cursor-pointer transition">
                 <input
                   type="file"
                   accept="image/*"
@@ -271,7 +271,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
                     if (f) void pickPhoto(f, "device");
                   }}
                 />
-                <span className="block text-xs font-bold text-indigo-600">+ Choose Cover Photo</span>
+                <span className="block text-xs font-bold text-orbit-600">+ Choose Cover Photo</span>
                 <span className="block text-[10px] text-slate-500 mt-0.5">Auto-cropped square • Offline cached</span>
               </label>
 
@@ -289,7 +289,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
                     onClick={() => pickPreset(p)}
                     aria-pressed={cover?.source === p.id}
                     aria-label={`${p.label} cover`}
-                    className={cn("h-14 rounded-xl flex flex-col items-center justify-center gap-0.5 border-2 transition", p.css, cover?.source === p.id ? "border-indigo-600 ring-2 ring-indigo-500/30" : "border-transparent")}
+                    className={cn("h-14 rounded-xl flex flex-col items-center justify-center gap-0.5 border-2 transition", p.css, cover?.source === p.id ? "border-orbit-600 ring-2 ring-orbit-500/30" : "border-transparent")}
                   >
                     <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                       {p.paths.map((d) => (
@@ -401,8 +401,8 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
     <Sheet open onClose={onClose} title={found ? `Join ${found.name}` : "Join an Orbit"}>
       {found ? (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-3.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700/80">{found.code}</p>
+          <div className="rounded-2xl border border-orbit-200 bg-orbit-50 p-3.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-orbit-700/80">{found.code}</p>
             <p className="text-sm font-extrabold text-slate-900">{found.name}</p>
             <p className="text-xs text-slate-600">
               {fmtTripRange(found)} • Admin: {admin}
@@ -414,14 +414,14 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             <div className="space-y-2">
               <p className="text-xs font-bold text-slate-700">Which traveler are you?</p>
               {openSlots.map((m) => (
-                <label key={m.id} className={cn("flex items-center gap-2.5 p-2.5 rounded-xl border transition", claim === m.id ? "border-indigo-500 bg-indigo-50" : "border-slate-200 bg-white")}>
-                  <input type="radio" name="claim" className="accent-indigo-600" checked={claim === m.id} onChange={() => setClaim(m.id)} />
+                <label key={m.id} className={cn("flex items-center gap-2.5 p-2.5 rounded-xl border transition", claim === m.id ? "border-orbit-500 bg-orbit-50" : "border-slate-200 bg-white")}>
+                  <input type="radio" name="claim" className="accent-orbit-600" checked={claim === m.id} onChange={() => setClaim(m.id)} />
                   <Avatar member={m} />
                   <span className="text-sm font-bold text-slate-800">I&apos;m {m.name}</span>
                 </label>
               ))}
-              <label className={cn("flex items-center gap-2.5 p-2.5 rounded-xl border transition", claim === "new" ? "border-indigo-500 bg-indigo-50" : "border-slate-200 bg-white")}>
-                <input type="radio" name="claim" className="accent-indigo-600" checked={claim === "new"} onChange={() => setClaim("new")} />
+              <label className={cn("flex items-center gap-2.5 p-2.5 rounded-xl border transition", claim === "new" ? "border-orbit-500 bg-orbit-50" : "border-slate-200 bg-white")}>
+                <input type="radio" name="claim" className="accent-orbit-600" checked={claim === "new"} onChange={() => setClaim("new")} />
                 <span className="text-sm font-bold text-slate-800">Join as a new traveler ({user.name})</span>
               </label>
             </div>
@@ -430,7 +430,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             <button type="button" onClick={() => setFound(null)} className="py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-sm">
               Back
             </button>
-            <button type="button" onClick={join} disabled={busy} className="py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm disabled:opacity-50">
+            <button type="button" onClick={join} disabled={busy} className="py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white font-bold text-sm disabled:opacity-50">
               {locked ? "Request Access" : "Join Orbit"}
             </button>
           </div>
@@ -453,11 +453,11 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             placeholder="Enter invite code or paste WhatsApp link"
             aria-label="Invite code or link"
             autoCapitalize="characters"
-            className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-base md:text-xs font-bold text-slate-900 focus:outline-none focus:border-indigo-500"
+            className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-base md:text-xs font-bold text-slate-900 focus:outline-none focus:border-orbit-500"
           />
           {error && <p className="text-[11px] font-semibold text-amber-700 leading-relaxed">{error}</p>}
           <div className="grid grid-cols-2 gap-2">
-            <button type="submit" className="py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition">
+            <button type="submit" className="py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-bold shadow-sm transition">
               Join Orbit
             </button>
             <button type="button" onClick={paste} className="py-3 rounded-2xl bg-slate-100 text-slate-800 text-xs font-bold transition">

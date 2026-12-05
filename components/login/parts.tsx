@@ -11,7 +11,7 @@ import { cn } from "../ui/cn";
 export const card = "bg-white dark:bg-surface rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm";
 export const page = "flex-1 flex flex-col overflow-y-auto no-scrollbar bg-warmbg dark:bg-obsidian px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]";
 export const primaryCta =
-  "w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none text-white text-sm font-extrabold shadow-lg shadow-indigo-600/25 transition";
+  "w-full py-3.5 px-4 rounded-2xl bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none text-white text-sm font-extrabold shadow-lg shadow-orbit-600/25 transition";
 export const secondaryCta =
   "w-full py-3 rounded-2xl bg-white dark:bg-surface hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition";
 
