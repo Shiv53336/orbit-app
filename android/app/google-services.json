@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "959854398323",
+    "project_id": "orbit-7ae96",
+    "storage_bucket": "orbit-7ae96.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:959854398323:android:31b894878161de9941d306",
+        "android_client_info": {
+          "package_name": "com.minionlabs.orbit"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "959854398323-rq283n1j2lct9e263o92jhts1qdn9ail.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.minionlabs.orbit",
+            "certificate_hash": "6f49c9c3d3508ddb76dbdfdcec901a4c8a906779"
+          }
+        },
+        {
+          "client_id": "959854398323-t89au4eihqubpn5921tot4g18nqr6vhh.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCZ2lKpw97vqYnLrzUtyV5b0-7Jjl2bqnY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "959854398323-t89au4eihqubpn5921tot4g18nqr6vhh.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
