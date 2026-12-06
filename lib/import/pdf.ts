@@ -122,12 +122,14 @@ export function needsPageImages(text: string): boolean {
 }
 
 /** The first pages as JPEGs (base64, no prefix) for the AI to read, up to `maxTotal` characters in all. */
-export async function renderPdfPages(file: Blob, maxPages = 6, width = 1100, maxTotal = Infinity): Promise<string[]> {
+export async function renderPdfPages(file: Blob, maxPages = 6, width = 1100, maxTotal = Infinity, onPage?: (page: number, of: number) => void): Promise<string[]> {
   const { doc, close } = await open(file);
   try {
     const pages: string[] = [];
     let total = 0;
-    for (let p = 1; p <= Math.min(doc.numPages, maxPages); p++) {
+    const count = Math.min(doc.numPages, maxPages);
+    for (let p = 1; p <= count; p++) {
+      onPage?.(p, count);
       const page = await doc.getPage(p);
       const vp1 = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: Math.min(2.5, width / vp1.width) });

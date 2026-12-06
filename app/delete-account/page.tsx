@@ -26,15 +26,15 @@ export default function DeleteAccountPage() {
       <Section title="What gets deleted">
         <ul className="list-disc pl-5 space-y-1.5">
           <li>Your profile (name, email, UPI ID) and your Google sign-in for Orbit.</li>
-          <li>Orbits where you&apos;re the only member, with their photos, expenses, documents and receipts.</li>
-          <li>Your private vault files and any pending requests to join an orbit.</li>
+          <li>Trips where you&apos;re the only member, with their photos, expenses, documents and receipts.</li>
+          <li>Your private vault files and any pending requests to join a trip.</li>
         </ul>
       </Section>
 
       <Section title="What stays">
         <p>
-          In orbits shared with other people, what you added (photos, expenses, plans) stays for them under your name, so their records still add
-          up. Your UPI ID is removed from those orbits. Deleted data may stay in Google&apos;s backups for a short time.
+          In trips shared with other people, what you added (photos, expenses, plans) stays for them under your name, so their records still add
+          up. Your UPI ID is removed from those trips. Deleted data may stay in Google&apos;s backups for a short time.
         </p>
       </Section>
 

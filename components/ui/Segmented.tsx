@@ -6,7 +6,7 @@ import { cn } from "./cn";
 /** The one toggle for 2–3 views or modes: selected is the raised card with ink text. */
 export function Segmented<T extends string>({ options, value, onChange, className }: { options: { key: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; className?: string }) {
   return (
-    <div className={cn("grid bg-well p-1 rounded-2xl border border-line t-body", className)} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="tablist">
+    <div className={cn("grid bg-well p-1 rounded-2xl border border-line", options.length > 2 ? "t-label" : "t-body", className)} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="tablist">
       {options.map((o) => (
         <button
           key={o.key}

@@ -192,7 +192,7 @@ export class LocalRepository implements Repository {
   async joinTrip(tripId: string, user: AppUser, claimMemberId: string | null): Promise<void> {
     const t = this.requireTrip(tripId);
     if (t.memberUserIds.includes(user.id)) return;
-    if ((t.joinPolicy ?? "open") === "approval") throw new Error("This orbit needs the admin's approval to join");
+    if ((t.joinPolicy ?? "open") === "approval") throw new Error("This trip needs the admin's approval to join");
     this.patchTrip(tripId, (trip) => addMember(trip, user, claimMemberId));
   }
 
@@ -246,7 +246,7 @@ export class LocalRepository implements Repository {
 
   async leaveTrip(tripId: string, user: AppUser): Promise<void> {
     const t = this.requireTrip(tripId);
-    if (t.ownerId === user.id) throw new Error("The owner can't leave — delete the orbit instead.");
+    if (t.ownerId === user.id) throw new Error("The owner can't leave — delete the trip instead.");
     this.patchTrip(tripId, (trip) => ({
       ...trip,
       // Keep the traveler slot so expenses and photos still resolve to a name.

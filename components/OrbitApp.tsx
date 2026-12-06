@@ -19,13 +19,13 @@ const INTRO_KEY = "orbit.v1.introSeen";
 
 /**
  * Navy, like the Android launch screen, so opening the app is one continuous colour.
- * `intro`: the first launch plays the orbit turning and the name; later launches show it only while loading.
+ * `intro`: the first launch plays the trip turning and the name; later launches show it only while loading.
  */
 function Splash({ intro = false, leaving = false }: { intro?: boolean; leaving?: boolean }) {
   return (
     <div className={`absolute inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-[#14213d] transition-opacity duration-300 ${leaving ? "opacity-0 pointer-events-none" : "opacity-100"}`} aria-label="Orbit is starting" role="status">
       <svg viewBox="0 0 200 200" className="w-40 h-40" aria-hidden>
-        {/* The Orbit mark (public/icons/icon.svg); the orbit and its moon circle the world. */}
+        {/* The Orbit mark (public/icons/icon.svg); the trip and its moon circle the world. */}
         <g transform="translate(100 100) scale(3.75) translate(-20 -20)">
           <circle cx="20" cy="20" r="10.17" fill="#e9c46a" />
           <g>
@@ -68,7 +68,8 @@ function useIntro(): "show" | "leaving" | "done" {
           /* private mode: the intro may play again, which is harmless */
         }
       },
-      stage === "show" ? 1900 : 350,
+      // Long enough to read the name once, short enough not to feel like waiting
+      stage === "show" ? 800 : 250,
     );
     return () => clearTimeout(t);
   }, [stage]);

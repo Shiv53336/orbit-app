@@ -10,6 +10,8 @@ export interface ActivityItem {
   sub: string;
   tab: TabKey | "hub";
   icon: "users" | "card" | "file" | "image" | "check";
+  /** A join request the owner can approve or decline right in the list */
+  request?: { userId: UserId; name: string; tripName: string };
 }
 
 const DAY = 86_400_000;
@@ -31,7 +33,7 @@ export function activityFor(
 
   if (trip.ownerId === userId)
     for (const r of trip.joinRequests ?? [])
-      out.push({ id: `jr-${trip.id}-${r.userId}`, tripId: trip.id, at: r.requestedAt, title: `${r.name} wants to join ${trip.name}`, sub: "Approve or decline on Home", tab: "hub", icon: "users" });
+      out.push({ id: `jr-${trip.id}-${r.userId}`, tripId: trip.id, at: r.requestedAt, title: `${r.name} wants to join ${trip.name}`, sub: "Join request", tab: "hub", icon: "users", request: { userId: r.userId, name: r.name, tripName: trip.name } });
 
   for (const e of data.expenses) {
     if (e.createdBy === userId || now - e.createdAt > 7 * DAY) continue;

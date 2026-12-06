@@ -68,15 +68,15 @@ export function inviteOps(db: Firestore) {
   }
 
   async function checkCode(tripId: string, code: string) {
-    if ((await resolveCode(code)) !== tripId) throw new InviteError("not-found", "That invite code doesn't match this orbit — open the invite again");
+    if ((await resolveCode(code)) !== tripId) throw new InviteError("not-found", "That invite code doesn't match this trip — open the invite again");
   }
 
   async function register(uid: string, tripId: string): Promise<{ code: string }> {
     return db.runTransaction(async (tx) => {
       const tripSnap = await tx.get(trips().doc(tripId));
-      if (!tripSnap.exists) throw new InviteError("not-found", "This orbit no longer exists");
+      if (!tripSnap.exists) throw new InviteError("not-found", "This trip no longer exists");
       const t = tripSnap.data() as Trip;
-      if (!t.memberUserIds.includes(uid)) throw new InviteError("permission-denied", "Only members can share this orbit");
+      if (!t.memberUserIds.includes(uid)) throw new InviteError("permission-denied", "Only members can share this trip");
 
       const current = await tx.get(codes().doc(t.code));
       if (!current.exists) {
@@ -109,10 +109,10 @@ export function inviteOps(db: Firestore) {
     const me = await profileOf(uid, token);
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(trips().doc(tripId));
-      if (!snap.exists) throw new InviteError("not-found", "This orbit no longer exists");
+      if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
       const t = snap.data() as Trip;
       if (t.memberUserIds.includes(uid)) return;
-      if ((t.joinPolicy ?? "open") === "approval") throw new InviteError("failed-precondition", "This orbit needs the admin's approval to join");
+      if ((t.joinPolicy ?? "open") === "approval") throw new InviteError("failed-precondition", "This trip needs the admin's approval to join");
       const next = withoutRequest(addMember(t, me, claim), uid);
       tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], updatedAt: Date.now() });
     });
@@ -124,7 +124,7 @@ export function inviteOps(db: Firestore) {
     const me = await profileOf(uid, token);
     return db.runTransaction(async (tx) => {
       const snap = await tx.get(trips().doc(tripId));
-      if (!snap.exists) throw new InviteError("not-found", "This orbit no longer exists");
+      if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
       const t = snap.data() as Trip;
       if (t.memberUserIds.includes(uid)) return { status: "member" as const };
       const now = Date.now();
@@ -140,7 +140,7 @@ export function inviteOps(db: Firestore) {
   async function decide(owner: string, tripId: string, userId: string, approve: boolean): Promise<{ ok: true }> {
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(trips().doc(tripId));
-      if (!snap.exists) throw new InviteError("not-found", "This orbit no longer exists");
+      if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
       const t = snap.data() as Trip;
       if (t.ownerId !== owner) throw new InviteError("permission-denied", "Only the trip admin can approve requests");
       const req = (t.joinRequests ?? []).find((r) => r.userId === userId);

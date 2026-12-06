@@ -67,6 +67,9 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
   const [text, setText] = useState("");
   const [error, setError] = useState<{ message: string; saveable?: Source } | null>(null);
   const [progress, setProgress] = useState(0);
+  /** What the reading step is doing right now, and for how long (long plans take a while) */
+  const [detail, setDetail] = useState("");
+  const [elapsed, setElapsed] = useState(0);
   const [source, setSource] = useState<Source | null>(null);
   const [draft, setDraft] = useState<ImportDraft | null>(null);
   const [reader, setReader] = useState<Reader>("offline");
@@ -78,6 +81,12 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
   const run = useRef<AbortController | null>(null);
 
   useEffect(() => () => run.current?.abort(), []);
+  useEffect(() => {
+    if (step !== "reading") return;
+    setElapsed(0);
+    const t = setInterval(() => setElapsed((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [step]);
 
   // Vault → "Import to Plan"
   const started = useRef(false);
@@ -103,6 +112,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
     setSource(src);
     setError(null);
     setProgress(0);
+    setDetail("");
     setStep("reading");
     const useAi = aiConfigured() && navigator.onLine;
     try {
@@ -115,7 +125,8 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
         scanned = !r.hasText;
         // Scanned pages, or an Indian-script PDF whose text layer can't be trusted for spelling
         const indic = !scanned && needsPageImages(pdfText);
-        if ((scanned || indic) && useAi) images = await renderPdfPages(src.file, indic ? MAX_IMAGES : 6, indic ? 1000 : 1100, MAX_IMAGES_TOTAL_B64);
+        if ((scanned || indic) && useAi) images = await renderPdfPages(src.file, indic ? MAX_IMAGES : 6, indic ? 1000 : 1100, MAX_IMAGES_TOTAL_B64, (n, of) => setDetail(`Preparing page ${n} of ${of}`));
+        setDetail(images.length > 4 ? "Long plans can take up to 2 minutes" : "");
       } else if (src.kind === "image") {
         scanned = true;
         if (useAi) images = [await imageToJpeg(src.file)];
@@ -291,10 +302,13 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               <Icon name="sparkles" className="w-6 h-6 text-orbit-600" strokeWidth={1.9} />
             </div>
             <div>
-              <p className="text-sm font-extrabold text-ink">Extracting your itinerary…</p>
+              <p className="text-sm font-extrabold text-ink">Reading your plan…</p>
               <p className="text-xs font-semibold text-orbit-600 mt-0.5 truncate max-w-[280px]">{source?.kind === "text" ? "Pasted plan" : (source?.name ?? fromDoc?.title)}</p>
             </div>
           </div>
+          <p className="text-center text-xs font-semibold text-muted min-h-4" aria-live="polite">
+            {[detail, elapsed >= 5 ? `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}` : ""].filter(Boolean).join(" · ")}
+          </p>
           <ol className="bg-well rounded-2xl border border-line p-3.5 space-y-3" aria-label="Progress">
             {STEPS.map((label, i) => {
               const done = progress > i;
@@ -334,8 +348,8 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               setError(null);
             }}
             options={[
-              { key: "pdf", label: "Upload PDF" },
-              { key: "text", label: "Paste Text" },
+              { key: "pdf", label: "Upload a file" },
+              { key: "text", label: "Paste text" },
             ]}
           />
 
@@ -350,8 +364,8 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
                 <span className="w-11 h-11 rounded-2xl bg-orbit-600 text-white flex items-center justify-center shadow-sm group-active:scale-95 transition">
                   <Icon name="upload" className="w-5 h-5" />
                 </span>
-                <span className="block text-sm font-extrabold text-ink">Choose an itinerary PDF</span>
-                <span className="block text-xs font-medium text-muted">Agent brochures, MakeMyTrip PDFs{ai ? " or a screenshot" : ""}</span>
+                <span className="block text-sm font-extrabold text-ink">{ai ? "Choose a PDF, photo or screenshot" : "Choose an itinerary PDF"}</span>
+                <span className="block text-xs font-medium text-muted">{ai ? "A travel agent's plan, a booking, or a WhatsApp screenshot" : "Agent brochures, MakeMyTrip PDFs"}</span>
               </button>
             </>
           ) : (
@@ -473,16 +487,16 @@ function ReviewScreen({
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input type="checkbox" checked={moveStart} onChange={(e) => setMoveStart(e.target.checked)} className="mt-0.5 w-4 h-4 accent-orbit-600 shrink-0" />
                 <span className="text-muted font-medium leading-snug">
-                  Use the PDF&apos;s dates — the orbit moves to <b className="text-ink">{fmt(plan.draftStart)}</b>
+                  Use the PDF&apos;s dates — the trip moves to <b className="text-ink">{fmt(plan.draftStart)}</b>
                   {moveStart ? ` – ${fmt(planEndDate(trip, plan))}` : ""}
                 </span>
               </label>
             )}
-            {plan.mismatch && !plan.canMoveStart && plan.draftStart && <p className="text-gold-800 dark:text-amber-200 font-semibold leading-snug">The PDF starts {fmt(plan.draftStart)}, outside this orbit&apos;s dates — days are matched by number instead.</p>}
+            {plan.mismatch && !plan.canMoveStart && plan.draftStart && <p className="text-gold-800 dark:text-amber-200 font-semibold leading-snug">The PDF starts {fmt(plan.draftStart)}, outside this trip&apos;s dates — days are matched by number instead.</p>}
             {plan.extraDays > 0 && (
               <p className="text-muted font-medium">
                 <Icon name="plus" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                Adds {plan.extraDays} day{plan.extraDays === 1 ? "" : "s"} — the orbit will end {fmt(planEndDate(trip, plan))}
+                Adds {plan.extraDays} day{plan.extraDays === 1 ? "" : "s"} — the trip will end {fmt(planEndDate(trip, plan))}
               </p>
             )}
             {looking && (
@@ -497,7 +511,7 @@ function ReviewScreen({
             const dayStops = stops.filter((s) => s.dayIdx === dayIdx);
             return (
               <section key={dayIdx} className="space-y-2" aria-label={`Day ${plan.targets[dayIdx]}`}>
-                <div className="sticky top-0 z-10 py-1 bg-warmbg/95 backdrop-blur-xs flex items-center gap-2 min-w-0">
+                <div className="sticky top-0 z-10 py-1 bg-warmbg flex items-center gap-2 min-w-0">
                   <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-orbit-50 border border-orbit-100 text-orbit-700 t-eyebrow">{targetLabel(trip, plan, plan.targets[dayIdx])}</span>
                   {d.title && <span className="text-xs font-bold text-muted truncate">{d.title}</span>}
                 </div>
@@ -520,7 +534,7 @@ function ReviewScreen({
             <label className="flex items-center justify-between gap-2 cursor-pointer">
               <span className="min-w-0">
                 <span className="block text-xs font-bold text-ink truncate">Save the original PDF to the Vault</span>
-                <span className="block text-xs font-medium text-muted">Shared with the whole orbit · saved offline</span>
+                <span className="block text-xs font-medium text-muted">Shared with everyone on the trip · saved offline</span>
               </span>
               <input type="checkbox" checked={saveVault} onChange={(e) => setSaveVault(e.target.checked)} className="w-4 h-4 accent-orbit-600 shrink-0" aria-label="Save original PDF to Document Vault" />
             </label>

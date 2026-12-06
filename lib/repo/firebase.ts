@@ -269,7 +269,7 @@ export class FirebaseRepository implements Repository {
     const snap = await getDocs(query(collection(db, "trips"), where("memberUserIds", "array-contains", user.id)));
     const found = snap.docs.find((d) => d.id === tripId)?.data() as Trip | undefined;
     if (!found) return;
-    if (found.ownerId === user.id) throw new Error("The owner can't leave — delete the orbit instead.");
+    if (found.ownerId === user.id) throw new Error("The owner can't leave — delete the trip instead.");
     await updateDoc(tripRef, {
       members: found.members.map((m) => (m.userId === user.id ? { ...m, userId: null } : m)),
       memberUserIds: found.memberUserIds.filter((id) => id !== user.id),

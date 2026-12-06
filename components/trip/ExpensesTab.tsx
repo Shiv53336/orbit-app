@@ -598,7 +598,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
       title={
         <span>
           <span className="block">{expense ? "Edit expense" : "Add expense"}</span>
-          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5">Saves on this device & updates splits instantly</span>
+          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5">Everyone on the trip sees it right away</span>
         </span>
       }
       footer={
@@ -641,7 +641,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
             <label className={labelCls} htmlFor="ex-title">
               Description
             </label>
-            <input id="ex-title" required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Highway Diesel Refill" className={inputCls} />
+            <input id="ex-title" required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Diesel" className={inputCls} />
           </div>
         </div>
 
@@ -973,7 +973,7 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
       ) : (
         <p className="text-xs text-gold-800 dark:text-amber-200 bg-gold-50 dark:bg-amber-500/15 border border-gold-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">
           {mode === "collect"
-            ? "Add your UPI ID in your profile (My Orbits, then your initials at the top) to show a QR here."
+            ? "Add your UPI ID in your profile (Home, then your initials at the top) to show a QR here."
             : `${payee?.name ?? "They"} hasn't added a UPI ID yet. Pay them any way you like, then mark it settled.`}
         </p>
       )}

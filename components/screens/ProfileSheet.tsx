@@ -32,7 +32,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
     if (!name.trim() || upiError) return;
     const u = await auth().updateProfile({ name, upiId: upi.trim() ? normalizeUpi(upi) : null });
     await repo().syncMemberProfile(u);
-    toast("Profile updated in all your orbits");
+    toast("Profile updated");
     onClose();
   }
 
@@ -114,12 +114,12 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
         <Icon name="logout" className="w-[18px] h-[18px]" strokeWidth={2} />
         Sign out
       </button>
-      <div className="flex items-center justify-center gap-4 pt-1 t-caption font-semibold text-muted">
-        <a href={PRIVACY_URL} target={isNative() ? undefined : "_blank"} rel="noopener" className="hover:text-ink underline-offset-2 hover:underline">
+      <div className="flex items-center justify-center gap-2 t-caption font-semibold text-muted">
+        <a href={PRIVACY_URL} target={isNative() ? undefined : "_blank"} rel="noopener" className="min-h-11 px-2 inline-flex items-center hover:text-ink underline-offset-2 hover:underline">
           Privacy policy
         </a>
         <span aria-hidden>·</span>
-        <button type="button" onClick={() => setDeleting(true)} className="hover:text-rose-600 underline-offset-2 hover:underline">
+        <button type="button" onClick={() => setDeleting(true)} className="min-h-11 px-2 inline-flex items-center hover:text-rose-600 underline-offset-2 hover:underline">
           Delete account
         </button>
       </div>
