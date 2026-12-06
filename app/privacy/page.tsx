@@ -1,0 +1,103 @@
+import type { Metadata } from "next";
+import { ContactEmail, LegalPage, Section } from "@/components/legal/LegalPage";
+import { DELETE_ACCOUNT_URL, POLICY_DATE, PUBLISHER } from "@/lib/legal";
+
+export const metadata: Metadata = { title: "Privacy policy · Orbit", robots: { index: true } };
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage title="Privacy policy" updated={POLICY_DATE}>
+      <p>
+        Orbit is a trip-planning app made by {PUBLISHER} (&quot;we&quot;). This policy explains what Orbit collects, why, who can see it, and how
+        to delete it. Orbit has no ads and no analytics trackers, and we don&apos;t sell your data.
+      </p>
+
+      <Section title="What Orbit collects">
+        <ul className="list-disc pl-5 space-y-1.5">
+          <li>
+            <b>Your Google account basics</b> when you sign in: your name, email address and an account ID from Google. We never see your Google
+            password.
+          </li>
+          <li>
+            <b>Your profile</b>: the display name you choose and, if you add it, your UPI ID so trip members can pay you back.
+          </li>
+          <li>
+            <b>What you add to a trip</b>: itinerary, places, dates, expenses and payments, bookings, checklists, documents and receipts in the vault,
+            and photos.
+          </li>
+          <li>
+            <b>Photo details</b>: the time a photo was taken and, if your camera saved it, its location. Orbit uses these to put photos on the right
+            day and stop.
+          </li>
+          <li>
+            <b>Files you import with AI</b>: when you use AI import, the PDF, image or text you choose is sent for reading. We count how many imports
+            you make each day to keep the feature fair.
+          </li>
+        </ul>
+        <p>Orbit does not use your phone&apos;s location, contacts, microphone or camera roll beyond the photos and files you pick.</p>
+      </Section>
+
+      <Section title="How it is used">
+        <p>
+          Only to run Orbit: to sign you in, sync your trips between your devices and your trip members, show maps and routes, split expenses, and
+          read itineraries you import. Orbit also keeps a copy on your phone so trips work offline.
+        </p>
+      </Section>
+
+      <Section title="Who can see it">
+        <ul className="list-disc pl-5 space-y-1.5">
+          <li>
+            <b>Your trip members.</b> Everyone in an orbit sees what is shared in it, along with your display name and UPI ID. Private vault files
+            are visible only to you.
+          </li>
+          <li>
+            <b>Service providers</b> that run parts of Orbit for us:
+            <ul className="list-[circle] pl-5 mt-1 space-y-1">
+              <li>Google Firebase (sign-in, database, file storage and server functions).</li>
+              <li>Google Gemini API, which reads files you send to AI import.</li>
+              <li>OpenFreeMap for map tiles, Photon (komoot) for place search, and the OSRM route service for driving routes between your stops.</li>
+            </ul>
+          </li>
+          <li>
+            <b>The law.</b> We may share data if a valid legal request requires it.
+          </li>
+        </ul>
+      </Section>
+
+      <Section title="How long we keep it">
+        <p>
+          Your data stays until you delete it. Deleting a trip removes it for everyone in it. Deleting your account removes your profile, private
+          files and the trips only you are in. In trips shared with others, what you added stays for them under your name, without your UPI ID.
+          Deleted data leaves our live systems right away and may stay in Google&apos;s backups for a short time.
+        </p>
+      </Section>
+
+      <Section title="Delete your account">
+        <p>
+          In the app: <b>Profile → Delete account</b>. Without the app:{" "}
+          <a href={DELETE_ACCOUNT_URL} className="font-semibold underline underline-offset-2">
+            {DELETE_ACCOUNT_URL.replace(/^https:\/\//, "")}
+          </a>
+          .
+        </p>
+      </Section>
+
+      <Section title="Security">
+        <p>
+          Data travels over encrypted connections. Server rules check that only members of a trip can read or change it, and only you can open your
+          private files.
+        </p>
+      </Section>
+
+      <Section title="Children">
+        <p>Orbit is not meant for children under 13, and we don&apos;t knowingly collect their data.</p>
+      </Section>
+
+      <Section title="Changes and contact">
+        <p>
+          If this policy changes, we&apos;ll update the date at the top. For questions or requests, email <ContactEmail />.
+        </p>
+      </Section>
+    </LegalPage>
+  );
+}
