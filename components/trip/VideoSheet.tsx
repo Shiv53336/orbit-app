@@ -158,7 +158,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
       }
     >
       {!story ? (
-        <p className="t-body text-muted pb-4">Add stops to the itinerary first — the video follows your route and photos.</p>
+        <p className="t-body text-muted pb-4">Add stops to the Plan first — the video follows your route and photos.</p>
       ) : (
         <div className="space-y-3.5 pb-3">
           {phase.kind === "setup" || phase.kind === "error" ? (

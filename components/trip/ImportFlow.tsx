@@ -78,7 +78,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
 
   useEffect(() => () => run.current?.abort(), []);
 
-  // Vault → "Import to Itinerary"
+  // Vault → "Import to Plan"
   const started = useRef(false);
   useEffect(() => {
     if (!fromDoc || started.current) return;
@@ -374,7 +374,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
                 <button
                   type="button"
                   onClick={async () => {
-                    await saveToVault(error.saveable as Extract<Source, { kind: "pdf" }>, "Saved to import later — open it here and tap Import to Itinerary");
+                    await saveToVault(error.saveable as Extract<Source, { kind: "pdf" }>, "Saved to import later — open it here and tap Import to Plan");
                     toast("PDF saved to the Vault · import it from there when you're online");
                     onClose();
                   }}

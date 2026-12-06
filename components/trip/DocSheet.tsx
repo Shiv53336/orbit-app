@@ -131,7 +131,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       title={
         <span>
           <span className="block">{doc ? "Edit document" : "Add a document"}</span>
-          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5">Saved on this device for offline gates · links to the itinerary</span>
+          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5">Saved on this device for offline gates · links to your plan</span>
         </span>
       }
       footer={

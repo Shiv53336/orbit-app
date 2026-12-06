@@ -287,90 +287,6 @@ export interface ChecklistItem {
   createdBy: UserId;
 }
 
-/** Group polls (Polls tab) */
-export const POLL_CATEGORIES = ["Stay", "Food", "Timing", "Activity", "Other"] as const;
-export type PollCategory = (typeof POLL_CATEGORIES)[number];
-
-export interface PollOption {
-  id: string;
-  text: string;
-  /** Price or a short reason, e.g. "₹3,800/room • Free breakfast" */
-  note?: string;
-}
-
-/**
- * What Lock Decision changed in the schedule, so Reopen can put it back:
- * a day's stay, a stop's time, or a stop it added.
- */
-export type PollPin =
-  | { kind: "stay"; day: number; prev: string | null; value: string }
-  | { kind: "time"; stopId: string; prev: string; value: string }
-  | { kind: "stop"; day: number; stopId: string };
-
-export interface PollDecision {
-  optionId: string;
-  at: number;
-  by: UserId;
-  pin: PollPin | null;
-}
-
-export interface Poll {
-  id: string;
-  tripId: string;
-  question: string;
-  category: PollCategory;
-  /** Linked stop (and its day), or just a day, or neither */
-  stopId: string | null;
-  day: number | null;
-  multi: boolean;
-  options: PollOption[];
-  /** member id -> the option ids they picked (one for single-choice) */
-  votes: Record<string, string[]>;
-  /** Voting stops after this (ms); the admin can still lock */
-  closesAt: number | null;
-  /** Set by the admin's Lock Decision; null while voting */
-  decision: PollDecision | null;
-  createdAt: number;
-  createdBy: UserId;
-}
-
-/** Short comments under a poll; frozen once it's decided */
-export interface PollNote {
-  id: string;
-  tripId: string;
-  pollId: string;
-  memberId: string;
-  text: string;
-  createdAt: number;
-  createdBy: UserId;
-}
-
-/** Shared wishlist (Polls tab → Ideas): places the group might add to the plan */
-export const IDEA_CATEGORIES = ["Stay", "Food", "Sightseeing", "Stop"] as const;
-export type IdeaCategory = (typeof IDEA_CATEGORIES)[number];
-
-/** What Promote to Day did: set that day's stay, or added a stop (same shape as a poll's pin). */
-export type IdeaPin = Extract<PollPin, { kind: "stay" | "stop" }>;
-
-export interface Idea {
-  id: string;
-  tripId: string;
-  title: string;
-  category: IdeaCategory;
-  /** Google Maps / Instagram / YouTube / any link, or null */
-  link: string | null;
-  /** Member who suggested it */
-  memberId: string;
-  /** Member ids who upvoted */
-  votes: string[];
-  /** Set by Promote to Day; the card checks the schedule still shows it */
-  promoted: IdeaPin | null;
-  /** The poll Make Poll turned it into */
-  pollId: string | null;
-  createdAt: number;
-  createdBy: UserId;
-}
-
 export interface CollectionMap {
   photos: Photo;
   expenses: Expense;
@@ -378,11 +294,8 @@ export interface CollectionMap {
   docs: TripDoc;
   bookings: Booking;
   checklist: ChecklistItem;
-  polls: Poll;
-  pollNotes: PollNote;
-  ideas: Idea;
 }
 export type CollectionName = keyof CollectionMap;
-export const COLLECTIONS: CollectionName[] = ["photos", "expenses", "payments", "docs", "bookings", "checklist", "polls", "pollNotes", "ideas"];
+export const COLLECTIONS: CollectionName[] = ["photos", "expenses", "payments", "docs", "bookings", "checklist"];
 
 export type TabKey = "itinerary" | "todo" | "photos" | "expenses" | "vault";

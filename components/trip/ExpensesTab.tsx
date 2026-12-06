@@ -279,44 +279,61 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
   return (
     <>
       <div className="space-y-2.5">
-        <SectionLabel right={<span className="t-caption text-muted">Fewest transfers</span>}>Who pays whom</SectionLabel>
+        <SectionLabel right={ledger.transfers.length > 0 ? <span className="t-caption text-muted">{ledger.transfers.length === 1 ? "1 payment settles it" : `${ledger.transfers.length} payments settle it`}</span> : undefined}>
+          Who pays whom
+        </SectionLabel>
         {ledger.transfers.length === 0 ? (
-          <div className="bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 rounded-2xl p-5 text-center space-y-1">
-            <p className="t-title text-emerald-800 dark:text-emerald-200">Everyone is settled up</p>
-            <p className="t-label font-medium text-emerald-700/80 dark:text-emerald-300/80">Zero pending transfers in {trip.name}.</p>
+          <div className="bg-orbit-50 border border-orbit-100 rounded-2xl p-5 text-center space-y-1">
+            <p className="t-title text-orbit-700 flex items-center justify-center gap-2">
+              <Icon name="check" className="w-5 h-5" strokeWidth={2.8} />
+              Everyone is settled up
+            </p>
+            <p className="t-label font-medium text-muted">Nothing left to pay in {trip.name}.</p>
           </div>
         ) : (
-          ledger.transfers.map((t) => {
-            const toMe = t.to === me.id;
-            const fromMe = t.from === me.id;
-            return (
-              <div key={`${t.from}-${t.to}`} className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0 text-xs font-extrabold">
-                    <span className="text-ink truncate">{fromMe ? "You" : memberName(trip, t.from)}</span>
-                    <Icon name="arrowRight" className="w-4 h-4 text-muted shrink-0" />
-                    <span className="text-orbit-600 truncate">{toMe ? "You" : memberName(trip, t.to)}</span>
+          <div className="bg-card rounded-2xl border border-line divide-y divide-line px-4">
+            {[...ledger.transfers]
+              .sort((x, y) => Number(y.from === me.id || y.to === me.id) - Number(x.from === me.id || x.to === me.id))
+              .map((t) => {
+                const toMe = t.to === me.id;
+                const fromMe = t.from === me.id;
+                const mine = toMe || fromMe;
+                return (
+                  <div key={`${t.from}-${t.to}`} className="py-3.5 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <span className={cn("flex-1 min-w-0 flex items-center gap-1.5 t-body text-ink", mine ? "font-extrabold" : "font-semibold")}>
+                        <span className="truncate">{fromMe ? "You" : memberName(trip, t.from).split(" ")[0]}</span>
+                        <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.6} />
+                        <span className="truncate">{toMe ? "you" : memberName(trip, t.to).split(" ")[0]}</span>
+                      </span>
+                      <span className="t-body font-extrabold tabular-nums text-ink shrink-0">{fm(t.amountPaise)}</span>
+                      {!mine && (
+                        <button type="button" onClick={() => markPaid(t)} className="min-h-11 pl-2 t-label font-bold text-orbit-600 shrink-0">
+                          Mark paid
+                        </button>
+                      )}
+                    </div>
+                    {mine && (
+                      <div className="grid grid-cols-2 gap-2">
+                        {upi && fromMe && (
+                          <button type="button" onClick={() => onUpi({ transfer: t, mode: "pay" })} className="min-h-12 rounded-xl bg-orbit-600 text-white t-label font-extrabold">
+                            Pay with UPI
+                          </button>
+                        )}
+                        {upi && toMe && (
+                          <button type="button" onClick={() => onUpi({ transfer: t, mode: "collect" })} className="min-h-12 rounded-xl bg-card border-[1.5px] border-orbit-600 text-orbit-600 t-label font-extrabold">
+                            Show my UPI QR
+                          </button>
+                        )}
+                        <button type="button" onClick={() => markPaid(t)} className={cn("min-h-12 rounded-xl bg-card border border-line text-ink t-label font-bold", !upi && "col-span-2")}>
+                          {toMe ? "Mark received" : "Mark paid"}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <span className="text-sm font-extrabold tabular-nums text-ink shrink-0">{fm(t.amountPaise)}</span>
-                </div>
-                <div className={cn("grid gap-2", upi && (fromMe || toMe) ? "grid-cols-2" : "grid-cols-1")}>
-                  {upi && fromMe && (
-                    <button type="button" onClick={() => onUpi({ transfer: t, mode: "pay" })} className="min-h-11 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-extrabold shadow-xs transition">
-                      Pay via UPI
-                    </button>
-                  )}
-                  {upi && toMe && (
-                    <button type="button" onClick={() => onUpi({ transfer: t, mode: "collect" })} className="min-h-11 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-extrabold shadow-xs transition">
-                      Show my UPI QR
-                    </button>
-                  )}
-                  <button type="button" onClick={() => markPaid(t)} className="min-h-11 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30 t-caption transition">
-                    Mark paid
-                  </button>
-                </div>
-              </div>
-            );
-          })
+                );
+              })}
+          </div>
         )}
       </div>
 
@@ -340,7 +357,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                   </p>
                 </div>
               </div>
-              <span className={cn("text-xs font-extrabold tabular-nums shrink-0", net >= 50 ? "text-emerald-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
+              <span className={cn("t-label font-extrabold tabular-nums shrink-0", net >= 50 ? "text-orbit-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
                 {net >= 50 ? `+${fm(net)}` : net <= -50 ? fm(net) : "Settled"}
               </span>
             </div>
@@ -361,7 +378,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                   <span className="block text-xs text-muted">{fmtDateTime(p.createdAt)}</span>
                 </span>
                 <span className="flex items-center gap-2 shrink-0">
-                  <span className="font-extrabold tabular-nums text-emerald-700">{fm(p.amountPaise)}</span>
+                  <span className="font-extrabold tabular-nums text-ink">{fm(p.amountPaise)}</span>
                   <button
                     type="button"
                     aria-label="Undo this payment"
@@ -424,12 +441,14 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
                 </span>
               </div>
               <div className="w-full h-2 bg-well rounded-full overflow-hidden">
-                <div className={cn("h-full rounded-full transition-all duration-300", CATEGORY_STYLE[c].bar)} style={{ width: `${pct}%` }} />
+                <div className="h-full rounded-full bg-orbit-600 transition-all duration-300" style={{ width: `${Math.max(2, pct)}%` }} />
               </div>
             </div>
           );
         })}
       </div>
+      <WhoPaid ledger={ledger} cur={cur} />
+
       <div className="bg-card rounded-2xl p-4 border border-line shadow-xs space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-extrabold text-ink">Spend by day</h2>
@@ -1019,5 +1038,33 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
         </button>
       </div>
     </Sheet>
+  );
+}
+
+/** Who paid how much, against an even share: the quick answer to "who's been carrying the trip?" */
+function WhoPaid({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
+  const { trip, me } = useTripData();
+  const rows = trip.members.map((m) => ({ m, paid: ledger.paid[m.id] ?? 0, share: ledger.shares[m.id] ?? 0 })).sort((a, b) => b.paid - a.paid);
+  const max = Math.max(1, ...rows.map((r) => Math.max(r.paid, r.share)));
+  if (!ledger.totalPaise) return null;
+  return (
+    <div className="bg-card rounded-2xl p-4 border border-line shadow-xs space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="t-label font-extrabold text-ink">Who paid</h2>
+        <span className="t-caption font-medium text-muted">Line = their share</span>
+      </div>
+      {rows.map(({ m, paid, share }) => (
+        <div key={m.id} className="space-y-1">
+          <div className="flex items-center justify-between t-label">
+            <span className="font-bold text-ink truncate">{m.id === me.id ? "You" : m.name}</span>
+            <span className="tabular-nums font-extrabold text-ink">{formatMoney(paid, cur)}</span>
+          </div>
+          <div className="relative w-full h-2 bg-well rounded-full">
+            <div className="h-full rounded-full bg-orbit-600" style={{ width: `${Math.max(paid ? 2 : 0, (paid / max) * 100)}%` }} />
+            <span className="absolute -top-1 w-0.5 h-4 rounded-full bg-gold-500" style={{ left: `calc(${(share / max) * 100}% - 1px)` }} aria-hidden />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

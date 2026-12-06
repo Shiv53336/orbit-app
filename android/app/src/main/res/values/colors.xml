@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#4F46E5</color>
-    <color name="colorPrimaryDark">#4338CA</color>
-    <color name="colorAccent">#7C3AED</color>
-    <color name="orbit_background">#F8FAFC</color>
+    <color name="colorPrimary">#1F3A68</color>
+    <color name="colorPrimaryDark">#14213D</color>
+    <color name="colorAccent">#E9C46A</color>
+    <color name="orbit_background">#F7F5F0</color>
 </resources>

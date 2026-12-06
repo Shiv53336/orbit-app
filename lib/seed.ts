@@ -1,12 +1,11 @@
 "use client";
 
 import { addDays, dayDate, minutesOf, sortStops, startOfDay, toISODate, tripPhase } from "./dates";
-import { promoteIdea } from "./ideas";
 import { newId } from "./ids";
 import { processImage, type ExifInfo } from "./image";
 import { repo } from "./repo";
 import { chipToneFor } from "./theme";
-import type { AppUser, Booking, BookingTag, ChecklistItem, Day, Expense, ExpenseCategory, IdeaCategory, Photo, PollCategory, PollPin, Trip, TripDoc, VaultCategory } from "./types";
+import type { AppUser, Booking, BookingTag, ChecklistItem, Day, Expense, ExpenseCategory, Photo, Stop, Trip, TripDoc, VaultCategory } from "./types";
 
 /**
  * Demo orbits from the Screen 2–6 designs, dated relative to today so the
@@ -231,89 +230,12 @@ function check(trip: Trip, user: AppUser, group: string, text: string, done: boo
 
 const DEMO_REQUESTER: AppUser = { id: "demo-ananya", name: "Ananya Sharma", email: "ananya.sharma@example.com", createdAt: 0 };
 
-interface PollSpec {
-  q: string;
-  category: PollCategory;
-  stop?: string;
-  multi?: boolean;
-  /** minutes from now; omitted = no deadline */
-  closesIn?: number;
-  options: [string, string?][];
-  /** member name -> option indexes */
-  votes: Record<string, number[]>;
-  /** decided: winning option index, and what it pinned */
-  decided?: { option: number; hoursAgo: number; pin?: PollPin };
-  notes?: [string, string][];
-  createdHoursAgo: number;
-}
-
-interface IdeaSpec {
-  title: string;
-  category: IdeaCategory;
-  link?: string;
-  by: string;
-  votes: string[];
-  hoursAgo: number;
-  /** put it on the schedule: day + time */
-  promote?: [number, string];
-}
-
-/** Adds wishlist ideas; promoted ones go on the schedule. Returns the days after promotion. */
-async function addDemoIdeas(trip: Trip, user: AppUser, days: Day[], specs: IdeaSpec[]): Promise<Day[]> {
-  const byName = (n: string) => trip.members.find((m) => m.name === n) ?? trip.members[0];
-  const now = Date.now();
-  for (const it of specs) {
-    const idea = {
-      id: newId(),
-      tripId: trip.id,
-      title: it.title,
-      category: it.category,
-      link: it.link ?? null,
-      memberId: byName(it.by).id,
-      votes: it.votes.map((n) => byName(n).id),
-      promoted: null,
-      pollId: null,
-      createdAt: now - it.hoursAgo * 3_600_000,
-      createdBy: user.id,
-    };
-    if (it.promote) {
-      const r = promoteIdea(days, idea, it.promote[0], it.promote[1], it.by);
-      days = r.days;
-      await repo().add(trip.id, "ideas", { ...idea, promoted: r.pin });
-    } else {
-      await repo().add(trip.id, "ideas", idea);
-    }
-  }
-  await repo().updateTrip(trip.id, { days });
-  return days;
-}
-
-async function addDemoPoll(trip: Trip, user: AppUser, refs: Record<string, { id: string; day: number }>, p: PollSpec) {
-  const now = Date.now();
-  const byName = (n: string) => trip.members.find((m) => m.name === n) ?? trip.members[0];
-  const options = p.options.map(([text, note]) => ({ id: newId(), text, ...(note ? { note } : {}) }));
-  const at = p.stop ? refs[p.stop] : undefined;
-  const id = newId();
-  const created = now - p.createdHoursAgo * 3_600_000;
-  await repo().add(trip.id, "polls", {
-    id,
-    tripId: trip.id,
-    question: p.q,
-    category: p.category,
-    stopId: at?.id ?? null,
-    day: at?.day ?? null,
-    multi: !!p.multi,
-    options,
-    votes: Object.fromEntries(Object.entries(p.votes).map(([name, idx]) => [byName(name).id, idx.map((i) => options[i].id)])),
-    closesAt: p.closesIn ? now + p.closesIn * 60_000 : null,
-    decision: p.decided ? { optionId: options[p.decided.option].id, at: now - p.decided.hoursAgo * 3_600_000, by: user.id, pin: p.decided.pin ?? null } : null,
-    createdAt: created,
-    createdBy: user.id,
-  });
-  let k = 0;
-  for (const [name, text] of p.notes ?? []) {
-    await repo().add(trip.id, "pollNotes", { id: newId(), tripId: trip.id, pollId: id, memberId: byName(name).id, text, createdAt: created + ++k * 7 * 60_000, createdBy: user.id });
-  }
+/** A stop the group suggested: shows who put it forward. */
+async function addSuggestedStop(trip: Trip, days: Day[], day: number, time: string, place: string, by: string, coords?: { lat: number; lng: number }): Promise<Day[]> {
+  const stop: Stop = { id: newId(), time, place, note: `Suggested by ${by}`, chips: [{ text: "💡 Group idea", tone: "amber" }], ...(coords ? { coords } : {}) };
+  const next = days.map((d, i) => (i === day - 1 ? { ...d, stops: sortStops([...d.stops, stop]) } : d));
+  await repo().updateTrip(trip.id, { days: next });
+  return next;
 }
 
 export async function loadDemoTrips(user: AppUser, onProgress?: (msg: string) => void): Promise<void> {
@@ -487,89 +409,8 @@ export async function loadDemoTrips(user: AppUser, onProgress?: (msg: string) =>
     await addDemoPhoto(southTrip, user, si.refs, photoSpecs[i]);
   }
 
-  onProgress?.("Adding group polls…");
-  const southPolls: PollSpec[] = [
-    {
-      q: "Day 4 stay in Rameswaram?",
-      category: "Stay",
-      stop: "rameswaram",
-      closesIn: 120,
-      options: [
-        ["Daiwik Hotel Rameshwaram", "₹4,400/room · Breakfast & parking"],
-        ["Hotel Brindavan Residency", "₹3,200/room · Near the temple gate"],
-        ["Sea-View Beach Cottages", "₹3,800/room · 15 mins from the temple"],
-      ],
-      votes: { Rohan: [0], Aarav: [0], Priya: [1] },
-      notes: [
-        ["Rohan", "Daiwik has covered parking for both cars"],
-        ["Priya", "Brindavan is right at the gate for the 5 AM darshan"],
-      ],
-      createdHoursAgo: 3,
-    },
-    {
-      q: "Lunch on the way to Srirangam?",
-      category: "Food",
-      stop: "tirumala",
-      multi: true,
-      closesIn: 240,
-      options: [
-        ["Vellore Saravana Bhavan", "Veg meals · 2h after Tirumala"],
-        ["Pack laddu & fruit from Tirupati", "Saves 45 min on the highway"],
-        ["Krishnagiri highway dhaba", "Hot dosa & filter coffee"],
-      ],
-      votes: { Aarav: [0, 2], Rohan: [0], Priya: [1] },
-      createdHoursAgo: 1,
-    },
-    {
-      q: "Day 2 departure from Mahanandi?",
-      category: "Timing",
-      stop: "kadapa",
-      options: [["6:30 AM — Beat the ghat traffic"], ["7:00 AM — Breakfast first", "Kadapa tea stop on the way"]],
-      votes: { [me]: [1], Aarav: [1], Rohan: [1], Priya: [0] },
-      decided: { option: 1, hoursAgo: 30, pin: { kind: "time", stopId: si.refs.kadapa.id, prev: "06:30", value: "07:00" } },
-      notes: [["Aarav", "Kids won't eat at 6 — let's do breakfast first"]],
-      createdHoursAgo: 40,
-    },
-  ];
-  for (const p of southPolls) await addDemoPoll(south, user, si.refs, p);
 
-  onProgress?.("Adding wishlist ideas…");
-  const ramDay = si.refs.rameswaram.day;
-  await addDemoIdeas(south, user, si.days, [
-    {
-      title: "Dhanushkodi Sunrise Point",
-      category: "Sightseeing",
-      link: "https://www.instagram.com/explore/tags/dhanushkodi/",
-      by: "Priya",
-      votes: ["Priya", "Aarav", me],
-      hoursAgo: 26,
-    },
-    {
-      title: "Murugan Idli Shop, Madurai",
-      category: "Food",
-      link: "https://www.google.com/maps/search/?api=1&query=Murugan+Idli+Shop+Madurai",
-      by: "Rohan",
-      votes: ["Rohan", "Priya"],
-      hoursAgo: 20,
-    },
-    {
-      title: "Rameswaram Sea-View Homestay",
-      category: "Stay",
-      link: "https://www.google.com/maps/search/?api=1&query=Rameswaram+homestay+sea+view",
-      by: "Aarav",
-      votes: ["Aarav"],
-      hoursAgo: 8,
-    },
-    {
-      title: "Pamban Bridge Photo Stop",
-      category: "Sightseeing",
-      link: "https://maps.google.com/?q=9.2814,79.2050",
-      by: me,
-      votes: [me, "Rohan", "Aarav", "Priya"],
-      hoursAgo: 30,
-      promote: [ramDay, "15:30"],
-    },
-  ]);
+  await addSuggestedStop(south, si.days, si.refs.rameswaram.day, "15:30", "Pamban Bridge Photo Stop", me, { lat: 9.2814, lng: 79.205 });
 
   // ---------------- Varanasi Getaway (upcoming, approval-only) ----------------
   onProgress?.("Adding Varanasi Getaway…");
@@ -658,15 +499,4 @@ export async function loadDemoTrips(user: AppUser, onProgress?: (msg: string) =>
   ] as const) {
     await repo().add(varanasi.id, "checklist", check(varanasi, user, g, text, done, n++));
   }
-  await addDemoPoll(varanasi, user, vn.refs, {
-    q: "Sunrise boat ride on Day 2?",
-    category: "Activity",
-    stop: "boat",
-    options: [
-      ["Private bajra boat", "₹2,400 split · Quiet upper deck"],
-      ["Shared motor boat", "₹300/person · Faster, more crowded"],
-    ],
-    votes: { [me]: [0], Kabir: [0], Meera: [1] },
-    createdHoursAgo: 20,
-  });
 }

@@ -75,7 +75,7 @@ function Check() {
   );
 }
 
-/** Screen 6 mock "Link to Itinerary Stop": search, sticky day headers, one clean row per stop. */
+/** Screen 6 mock "Link to a Plan stop": search, sticky day headers, one clean row per stop. */
 export function StopPickerSheet({
   trip,
   value,
@@ -83,7 +83,7 @@ export function StopPickerSheet({
   onClose,
   generalLabel = "General Trip / Unlinked",
   allowDays = false,
-  title = "Link to Itinerary Stop",
+  title = "Link to a Plan stop",
 }: PickerOptions & { trip: Trip; value: StopPick; onPick: (v: StopPick) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
