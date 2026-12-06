@@ -25,10 +25,25 @@ const TAG_STYLE: Record<BookingTag, string> = {
 
 const SUGGESTED_GROUPS = ["Documents", "Temple Dress Code", "Car & Road Prep"];
 
-export function PrepView() {
+/** One tap to start the usual bookings; each opens the booking form filled in. */
+const BOOKING_STARTERS: { label: string; title: string; category: VaultCategory }[] = [
+  { label: "Stay", title: "Hotel stay", category: "Hotels & Stays" },
+  { label: "Darshan slot", title: "Darshan slot", category: "Tickets & Darshan" },
+  { label: "Train / Flight", title: "Train / flight tickets", category: "Tickets & Darshan" },
+  { label: "Ferry / Cab", title: "Ferry / cab", category: "Car & Road" },
+];
+
+/** One tap to start a checklist with a couple of common items, which the group can edit or remove. */
+const CHECKLIST_STARTERS: { group: string; items: string[] }[] = [
+  { group: "Documents", items: ["Photo ID for everyone", "Tickets saved offline"] },
+  { group: "Packing", items: ["Phone chargers and power bank", "Comfortable walking shoes"] },
+  { group: "Medicines", items: ["Basic first-aid kit", "Everyone's regular medicines"] },
+];
+
+export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; onAddClose?: () => void }) {
   const { trip, user, bookings, checklist, docs } = useTripData();
   const stops = useStopIndex();
-  const [bookingEdit, setBookingEdit] = useState<Booking | "new" | null>(null);
+  const [bookingEdit, setBookingEdit] = useState<Booking | BookingDraft | null>(null);
   const [attach, setAttach] = useState<DocPreset | null>(null);
   const [viewDoc, setViewDoc] = useState<TripDoc | null>(null);
   const [newGroup, setNewGroup] = useState("");
@@ -61,77 +76,118 @@ export function PrepView() {
 
   return (
     <>
-      <div className="bg-card rounded-3xl p-4 border border-line shadow-sm space-y-2.5">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="t-title text-ink">Trip readiness</h2>
-            <p className="t-label font-medium text-muted mt-0.5">
-              Bookings: {bDone}/{bookings.length} · Checklist: {cDone}/{checklist.length}
+      <div className="bg-card rounded-2xl p-4 border border-line shadow-xs">
+        {total === 0 ? (
+          <>
+            <h2 className="t-title text-ink">Ready to prep for {trip.name}?</h2>
+            <p className="t-label font-medium text-muted mt-1">Tap a starter below to track bookings and packing.</p>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h2 className="t-title text-ink">Trip readiness</h2>
+              <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-extrabold">{pct}% ready</span>
+            </div>
+            <div className="w-full h-2 bg-well rounded-full overflow-hidden" aria-hidden>
+              <div className="h-full bg-orbit-600 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
+            </div>
+            <p className="t-label font-medium text-muted mt-2">
+              {[bookings.length ? `${bDone} of ${bookings.length} booked` : "", checklist.length ? `${cDone} of ${checklist.length} ticked off` : ""].filter(Boolean).join(" · ")}
             </p>
-          </div>
-          <span className="t-label px-2.5 py-1 rounded-xl bg-orbit-50 text-orbit-700">{pct}%</span>
-        </div>
-        <div className="w-full h-2 bg-well rounded-full overflow-hidden">
-          <div className="h-full bg-linear-to-r from-orbit-600 to-emerald-500 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
-        </div>
+          </>
+        )}
       </div>
 
       <div className="space-y-2.5">
         <SectionLabel
           right={
-            <button type="button" onClick={() => setBookingEdit("new")} className="min-h-11 px-2 -my-2 -mr-2 t-label font-bold text-orbit-700">
+            <button type="button" onClick={() => setBookingEdit({})} className="min-h-11 px-2 -my-2 -mr-2 t-label font-bold text-orbit-700">
               + Add booking
             </button>
           }
         >
           Advance Bookings
         </SectionLabel>
-        {sortedBookings.length === 0 && <p className="t-label font-medium text-muted bg-card rounded-2xl border border-dashed border-line p-4 text-center">Rooms, darshan slots, ferries — add what needs booking ahead.</p>}
-        {sortedBookings.map((b) => {
-          const doc = b.docId ? docs.find((d) => d.id === b.docId) : undefined;
-          const at = b.stopId ? stops.get(b.stopId) : undefined;
-          return (
-            <div key={b.id} className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-1.5">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className={cn("t-caption uppercase px-2 py-0.5 rounded whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
-                {at && <span className="t-caption font-medium text-muted truncate">Day {at.day} · {at.stop.place}</span>}
-              </div>
-              <button type="button" onClick={() => setBookingEdit(b)} className="block w-full text-left t-body font-semibold text-ink line-clamp-2 hover:text-orbit-700">
-                {b.title}
+        {sortedBookings.length === 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {BOOKING_STARTERS.map((st) => (
+              <button
+                key={st.label}
+                type="button"
+                onClick={() => setBookingEdit({ title: st.title, category: st.category })}
+                className="min-h-10 px-3.5 rounded-full bg-card border border-line t-label font-bold text-orbit-700 shadow-xs active:scale-95 transition"
+              >
+                + {st.label}
               </button>
-              <div className="flex flex-wrap items-center justify-between gap-x-2">
-                {doc ? (
-                  <button type="button" onClick={() => setViewDoc(doc)} className="min-h-11 min-w-0 t-label font-bold text-orbit-700 inline-flex items-center gap-1.5">
-                    <Icon name="ticket" className="w-4 h-4 shrink-0" />
-                    <span className="whitespace-nowrap">Ticket in the Vault</span>
+            ))}
+          </div>
+        ) : (
+          <div className="bg-card rounded-2xl border border-line shadow-xs divide-y divide-line overflow-hidden">
+            {sortedBookings.map((b) => {
+              const doc = b.docId ? docs.find((d) => d.id === b.docId) : undefined;
+              const at = b.stopId ? stops.get(b.stopId) : undefined;
+              return (
+                <div key={b.id} className="px-4 py-3 flex items-start gap-3">
+                  <div className="flex-1 min-w-0">
+                    <button type="button" onClick={() => setBookingEdit(b)} className={cn("block w-full text-left t-body font-bold line-clamp-2 hover:text-orbit-700", b.booked ? "text-muted" : "text-ink")}>
+                      {b.title}
+                    </button>
+                    <div className="flex items-center gap-1.5 mt-1 min-w-0">
+                      <span className={cn("text-[10px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
+                      <span className="t-caption font-medium text-muted truncate">{at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}</span>
+                    </div>
+                    {doc ? (
+                      <button type="button" onClick={() => setViewDoc(doc)} className="min-h-9 -mb-1.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
+                        <Icon name="ticket" className="w-3.5 h-3.5 shrink-0" />
+                        Ticket in the Vault
+                      </button>
+                    ) : (
+                      <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="min-h-9 -mb-1.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
+                        <Icon name="paperclip" className="w-3.5 h-3.5 shrink-0" />
+                        Attach a ticket
+                      </button>
+                    )}
+                  </div>
+                  {/* The pill says where it stands; tapping it flips it */}
+                  <button
+                    type="button"
+                    onClick={() => repo().update(trip.id, "bookings", b.id, { booked: !b.booked })}
+                    aria-pressed={b.booked}
+                    aria-label={b.booked ? `${b.title}: booked. Tap to mark not booked` : `${b.title}: to book. Tap to mark booked`}
+                    className={cn(
+                      "shrink-0 min-h-9 px-3 rounded-full t-caption font-extrabold inline-flex items-center gap-1 transition",
+                      b.booked ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-gold-50 text-gold-800",
+                    )}
+                  >
+                    {b.booked && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />}
+                    {b.booked ? "Booked" : "To book"}
                   </button>
-                ) : (
-                  <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="min-h-11 min-w-0 t-label font-bold text-orbit-700 inline-flex items-center gap-1.5">
-                    <Icon name="paperclip" className="w-4 h-4 shrink-0" />
-                    <span className="whitespace-nowrap">Attach a ticket</span>
-                  </button>
-                )}
-                {/* A button that says what tapping does; the done state looks done */}
-                <button
-                  type="button"
-                  onClick={() => repo().update(trip.id, "bookings", b.id, { booked: !b.booked })}
-                  aria-pressed={b.booked}
-                  className={cn(
-                    "shrink-0 ml-auto min-h-11 px-3.5 rounded-xl t-label font-bold transition border inline-flex items-center gap-1.5",
-                    b.booked ? "bg-orbit-50 text-orbit-700 border-orbit-200" : "bg-card text-orbit-700 border-orbit-600",
-                  )}
-                >
-                  {b.booked ? <Icon name="check" className="w-4 h-4" strokeWidth={2.6} /> : <span className="w-4 h-4 rounded-full border-2 border-current" aria-hidden />}
-                  {b.booked ? "Booked" : "Mark booked"}
-                </button>
-              </div>
-            </div>
-          );
-        })}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="space-y-3">
         <SectionLabel>Checklists</SectionLabel>
+        {groups.length === 0 && (
+          <div className="flex flex-wrap gap-2">
+            {CHECKLIST_STARTERS.map((st) => (
+              <button
+                key={st.group}
+                type="button"
+                onClick={async () => {
+                  for (const it of st.items) await addItem(st.group, it);
+                  toast(`Started a ${st.group} list`);
+                }}
+                className="min-h-10 px-3.5 rounded-full bg-card border border-line t-label font-bold text-orbit-700 shadow-xs active:scale-95 transition"
+              >
+                + {st.group}
+              </button>
+            ))}
+          </div>
+        )}
         {groups.map(([group, items]) => (
           <ChecklistCard key={group} group={group} items={items} onAdd={(t) => addItem(group, t)} />
         ))}
@@ -155,7 +211,16 @@ export function PrepView() {
         </form>
       </div>
 
-      {bookingEdit && <BookingSheet booking={bookingEdit === "new" ? null : bookingEdit} onClose={() => setBookingEdit(null)} />}
+      {(bookingEdit || addOpen) && (
+        <BookingSheet
+          booking={bookingEdit && "id" in bookingEdit ? bookingEdit : null}
+          draft={bookingEdit && !("id" in bookingEdit) ? bookingEdit : undefined}
+          onClose={() => {
+            setBookingEdit(null);
+            onAddClose?.();
+          }}
+        />
+      )}
       {attach && <DocSheet doc={null} preset={attach} onClose={() => setAttach(null)} />}
       {viewDoc && <DocViewer doc={viewDoc} onClose={() => setViewDoc(null)} />}
     </>
@@ -241,11 +306,13 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
   );
 }
 
-function BookingSheet({ booking, onClose }: { booking: Booking | null; onClose: () => void }) {
+type BookingDraft = { title?: string; category?: VaultCategory };
+
+function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; draft?: BookingDraft; onClose: () => void }) {
   const { trip, user } = useTripData();
-  const [title, setTitle] = useState(booking?.title ?? "");
+  const [title, setTitle] = useState(booking?.title ?? draft?.title ?? "");
   const [tag, setTag] = useState<BookingTag>(booking?.tag ?? "Book Early");
-  const [category, setCategory] = useState<VaultCategory>(booking?.category ?? "Hotels & Stays");
+  const [category, setCategory] = useState<VaultCategory>(booking?.category ?? draft?.category ?? "Hotels & Stays");
   const [stopId, setStopId] = useState(booking?.stopId ?? "");
 
   async function save(e: FormEvent) {

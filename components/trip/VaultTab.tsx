@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { dayDate, fmtMonthDay, fmtTime } from "@/lib/dates";
 import { formatBytes } from "@/lib/money";
 import { isNative } from "@/lib/native";
 import { linkDoc } from "@/lib/ops";
 import { repo } from "@/lib/repo";
 import { navigate } from "@/lib/router";
-import { VAULT_CATEGORIES, type TripDoc } from "@/lib/types";
+import { VAULT_CATEGORIES, type TripDoc, type VaultCategory } from "@/lib/types";
 import { useTripUI, type VaultScope } from "@/lib/ui-state";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
@@ -17,7 +17,7 @@ import { copyWithToast } from "./actions";
 import { DocSheet, fileKind, type DocPreset } from "./DocSheet";
 import { StopPickerField } from "./StopPicker";
 import { DocViewer } from "./DocViewer";
-import { AddButton, Chips, EmptyCard, FilterPill, Segmented, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
+import { AddButton, Chips, EmptyCard, FilterPill, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
 import { VAULT_STYLE } from "@/lib/theme";
 import { useTripData } from "./TripContext";
 
@@ -67,6 +67,51 @@ function usePersisted(): [boolean | null, () => Promise<void>] {
   return [p, ask];
 }
 
+const SCOPE_NEXT: Record<VaultScope, VaultScope> = { all: "shared", shared: "private", private: "all" };
+const SCOPE_SPOKEN: Record<VaultScope, string> = { all: "Showing all documents", shared: "Showing shared documents", private: "Showing your private documents" };
+
+/** The empty vault: what it's for, and one tap to add each kind of document. */
+function VaultEmpty({ onStart }: { onStart: (p: DocPreset) => void }) {
+  const starters: { label: string; hint: string; category: VaultCategory; priv?: boolean }[] = [
+    { label: "Ticket / Darshan", hint: "Flights, trains, passes", category: "Tickets & Darshan" },
+    { label: "Hotel voucher", hint: "Check-in and booking ID", category: "Hotels & Stays" },
+    { label: "Car papers", hint: "RC, permit, cab details", category: "Car & Road" },
+    { label: "Personal ID", hint: "Kept private to you", category: "Personal IDs", priv: true },
+  ];
+  return (
+    <div className="bg-card rounded-3xl border border-line shadow-xs p-6 text-center">
+      <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gold-50 flex items-center justify-center" aria-hidden>
+        <svg className="w-9 h-9" viewBox="0 0 36 36" fill="none">
+          <path d="M18 3L6 8V17C6 24.5 11.1 31.3 18 33C24.9 31.3 30 24.5 30 17V8L18 3Z" fill="#1F3A68" />
+          <path d="M13.5 18.2L16.5 21.2L23 14.7" stroke="#E9C46A" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </div>
+      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-50 text-gold-800 t-caption font-bold">
+        <span className="w-1.5 h-1.5 rounded-full bg-gold-400" aria-hidden />
+        Works offline · No signal needed
+      </span>
+      <h2 className="t-title font-extrabold text-ink mt-3">Your offline trip vault</h2>
+      <p className="t-label font-medium text-muted mt-1 leading-relaxed">Keep tickets, hotel vouchers, car papers and IDs ready at every checkpoint.</p>
+      <div className="mt-5 grid grid-cols-2 gap-2.5 text-left">
+        {starters.map((st) => (
+          <button
+            key={st.label}
+            type="button"
+            onClick={() => onStart({ category: st.category })}
+            className={cn("min-h-16 p-3 rounded-2xl text-left active:scale-[0.98] transition", st.priv ? "bg-gold-50 border border-gold-200 hover:border-gold-400" : "bg-warmbg border border-line hover:border-orbit-400")}
+          >
+            <span className="flex items-center gap-1 t-label font-bold text-ink">
+              {st.label}
+              {st.priv && <Icon name="lock" className="w-3.5 h-3.5 text-gold-800" />}
+            </span>
+            <span className={cn("block t-caption font-medium mt-0.5", st.priv ? "text-gold-800" : "text-muted")}>{st.hint}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function VaultTab() {
   const { trip, docs, bookings } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
@@ -111,26 +156,13 @@ export function VaultTab() {
     })
     .sort((a, b) => b.createdAt - a.createdAt);
 
-  const scopes: { key: VaultScope; label: ReactNode }[] = [
-    { key: "all", label: `All · ${counts.all}` },
-    { key: "shared", label: `Shared · ${counts.shared}` },
-    {
-      key: "private",
-      label: (
-        <>
-          <Icon name="lock" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-          Private · {counts.private}
-        </>
-      ),
-    },
-  ];
-
   return (
     <>
       <TripHeader
         title="Vault"
         action={<AddButton onClick={() => setAdd({})} label="Add document" />}
       >
+        {docs.length > 0 && (
         <div className="relative">
           <Icon name="search" className="w-4.5 h-4.5 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={2.2} />
           <input
@@ -147,6 +179,7 @@ export function VaultTab() {
             </button>
           )}
         </div>
+        )}
       </TripHeader>
 
       <TabBody>
@@ -256,19 +289,35 @@ export function VaultTab() {
             </section>
           )}
 
-          <section className="space-y-2">
-            <Segmented options={scopes} value={ui.vaultScope} onChange={(v) => setUI({ vaultScope: v })} />
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-3.5 px-3.5">
-              {(["All", ...VAULT_CATEGORIES] as const).map((c) => (
-                <FilterPill key={c} active={ui.vaultCategory === c} onClick={() => setUI({ vaultCategory: c })}>
-                  {c}
-                </FilterPill>
-              ))}
+          {docs.length > 0 && (
+            <div className="flex items-center gap-2">
+              <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -ml-3.5 pl-3.5">
+                {(["All", ...VAULT_CATEGORIES] as const).map((c) => (
+                  <FilterPill key={c} active={ui.vaultCategory === c} onClick={() => setUI({ vaultCategory: c })}>
+                    {c}
+                  </FilterPill>
+                ))}
+              </div>
+              {/* One button instead of a row: All → Shared → Private */}
+              <button
+                type="button"
+                onClick={() => setUI({ vaultScope: SCOPE_NEXT[ui.vaultScope] })}
+                aria-label={`${SCOPE_SPOKEN[ui.vaultScope]} (${counts[ui.vaultScope]}). Tap to show ${SCOPE_SPOKEN[SCOPE_NEXT[ui.vaultScope]].toLowerCase()}`}
+                className={cn(
+                  "shrink-0 min-h-9 px-3 rounded-full border t-caption font-extrabold inline-flex items-center gap-1 transition",
+                  ui.vaultScope === "private" ? "bg-gold-50 border-gold-400 text-gold-800" : ui.vaultScope === "shared" ? "bg-orbit-50 border-orbit-200 text-orbit-700" : "bg-card border-line text-muted",
+                )}
+              >
+                {ui.vaultScope !== "shared" && <Icon name="lock" className="w-3.5 h-3.5" strokeWidth={2.2} />}
+                {ui.vaultScope === "all" ? "Filter" : ui.vaultScope === "shared" ? `Shared · ${counts.shared}` : `Private · ${counts.private}`}
+              </button>
             </div>
-          </section>
+          )}
 
-          {filtered.length === 0 ? (
-            <EmptyCard title={docs.length ? "No matching documents" : "Your vault is empty"} hint={docs.length ? "Try clearing filters or tap + Add Doc." : "Add tickets, hotel vouchers, car papers and IDs — they open with no signal."} />
+          {docs.length === 0 ? (
+            <VaultEmpty onStart={setAdd} />
+          ) : filtered.length === 0 ? (
+            <EmptyCard title="No matching documents" hint="Try clearing your search or filter." />
           ) : (
             <section className="space-y-2.5">
               {filtered.map((d) => {
@@ -283,7 +332,7 @@ export function VaultTab() {
                     tabIndex={0}
                     onClick={() => setView(d)}
                     onKeyDown={(e) => e.key === "Enter" && setView(d)}
-                    className="bg-card rounded-2xl p-3.5 border border-line shadow-xs hover:border-orbit-400 cursor-pointer transition space-y-2.5"
+                    className="bg-card rounded-2xl p-3.5 border border-line shadow-xs hover:border-orbit-400 active:scale-[0.99] cursor-pointer transition space-y-2.5"
                   >
                     <div className="flex items-start gap-3">
                       <div className={cn("w-10 h-10 rounded-xl border font-extrabold text-xs flex items-center justify-center shrink-0", KIND_STYLE[kind])}>
@@ -292,34 +341,25 @@ export function VaultTab() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="t-label font-extrabold text-ink leading-snug line-clamp-2">{d.title}</h3>
-                          {isCached(d) ? (
-                            <span className="shrink-0 text-xs font-bold text-orbit-600 inline-flex items-center gap-1">
-                              <Icon name="cloudCheck" className="w-3.5 h-3.5" />
-                              Saved offline
-                            </span>
-                          ) : (
-                            <span className="shrink-0 text-xs font-bold text-gold-800 dark:text-amber-300">File missing</span>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <h3 className="t-body font-bold text-ink leading-snug line-clamp-2">{d.title}</h3>
                           {priv ? (
-                            <span className="px-1.5 py-0.5 rounded-md bg-hero text-gold-400 t-caption inline-flex items-center gap-1">
+                            <span className="shrink-0 px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-bold inline-flex items-center gap-1">
                               <Icon name="lock" className="w-3 h-3" />
                               Private
                             </span>
                           ) : (
-                            <span className="px-1.5 py-0.5 rounded-md bg-well text-muted t-caption font-medium">Shared</span>
+                            <span className="shrink-0 px-2 py-0.5 rounded-full bg-well text-muted t-caption font-bold">Shared</span>
                           )}
-                          <span className="text-xs text-muted font-semibold">
-                            {d.category}
-                            {d.file ? ` · ${formatBytes(d.file.bytes)}` : ""}
-                          </span>
                         </div>
+                        <p className="t-caption font-medium text-muted mt-0.5 truncate">
+                          {d.category}
+                          {at ? ` · Day ${at.day} · ${at.stop.place}` : ""}
+                          {d.file ? ` · ${formatBytes(d.file.bytes)}` : ""}
+                        </p>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-line">
-                      <div className="flex items-center gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1 min-w-0">
                         {d.code && (
                           <button
                             type="button"
@@ -327,10 +367,11 @@ export function VaultTab() {
                               e.stopPropagation();
                               copyWithToast(d.code);
                             }}
-                            className="min-h-9 px-2.5 py-1 rounded-lg bg-well hover:bg-orbit-50 text-ink text-xs font-bold tabular-nums flex items-center gap-1 transition"
+                            aria-label={`Copy ${masked ? "reference" : d.code}`}
+                            className="min-h-9 px-3 rounded-full bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-caption font-extrabold tabular-nums inline-flex items-center gap-1.5 min-w-0 transition"
                           >
-                            <span>{masked ? maskRef(d.code) : d.code}</span>
-                            <Icon name="copy" className="w-3 h-3 text-muted" />
+                            <span className="truncate">{masked ? maskRef(d.code) : d.code}</span>
+                            <Icon name="copy" className="w-3 h-3 shrink-0" strokeWidth={2.3} />
                           </button>
                         )}
                         {priv && d.code && (
@@ -345,29 +386,20 @@ export function VaultTab() {
                                 return n;
                               });
                             }}
-                            className="px-1.5 py-1 rounded-lg bg-orbit-50 text-orbit-700 t-caption"
+                            className="min-h-9 px-2.5 rounded-full bg-orbit-50 text-orbit-700 t-caption font-bold"
                           >
                             {masked ? "Reveal" : "Mask"}
                           </button>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setStopSheet(d);
-                        }}
-                        className={cn("min-h-9 px-2.5 rounded-lg text-xs font-extrabold transition truncate max-w-[220px]", at ? "bg-orbit-50 text-orbit-700 hover:bg-orbit-100" : "bg-well text-muted hover:text-orbit-600")}
-                      >
-                        {at ? (
-                          <>
-                            <Icon name="link" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                            Day {at.day} · {at.stop.place}
-                          </>
-                        ) : (
-                          "+ Link to a stop"
-                        )}
-                      </button>
+                      {isCached(d) ? (
+                        <span className="shrink-0 t-caption font-bold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
+                          <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />
+                          Offline ready
+                        </span>
+                      ) : (
+                        <span className="shrink-0 t-caption font-bold text-gold-800 dark:text-amber-300">File missing</span>
+                      )}
                     </div>
                   </div>
                 );

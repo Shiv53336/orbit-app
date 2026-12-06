@@ -40,6 +40,7 @@ import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
 import { AddButton, EmptyCard, FilterPill, SectionLabel, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
 import { dayPick, parsePick, StopPickerField, type StopPick } from "./StopPicker";
 import { memberName, useTripData } from "./TripContext";
+import { shareInvite } from "./actions";
 
 const VIEWS: { key: ExpenseView; label: string }[] = [
   { key: "expenses", label: "Expenses" },
@@ -63,6 +64,8 @@ export function ExpensesTab() {
   const fm = (minor: number) => formatMoney(minor, cur);
 
   const myNet = ledger.balances[me.id] ?? 0;
+  // Just one person on the trip: there's nothing to split yet, so show what was spent
+  const solo = trip.members.length === 1;
   // Who you pay, or who pays you: the same transfers the Balances view settles with
   const mine = ledger.transfers.filter((t) => t.from === me.id || t.to === me.id);
   const who = mine.map((t) => (t.from === me.id ? `${fm(t.amountPaise)} to ${memberName(trip, t.to).split(" ")[0]}` : `${fm(t.amountPaise)} from ${memberName(trip, t.from).split(" ")[0]}`)).join(" · ");
@@ -85,6 +88,23 @@ export function ExpensesTab() {
       />
       <TabBody bodyRef={body}>
         <div className="px-3.5 pt-3 space-y-3.5">
+          {solo ? (
+            <section className="rounded-3xl bg-hero text-white p-4 shadow-md space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="t-eyebrow text-hero-muted">Total trip spend</p>
+                <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 t-caption text-gold-400">Solo</span>
+              </div>
+              <div>
+                <p className="t-display text-white tabular-nums">{fm(ledger.totalPaise)}</p>
+                <p className="t-label font-semibold text-hero-muted mt-0.5">
+                  {expenses.length} {expenses.length === 1 ? "expense" : "expenses"} · just you on this trip
+                </p>
+              </div>
+              <button type="button" onClick={() => void shareInvite(trip)} className="w-full min-h-12 rounded-xl bg-gold-400 text-ongold t-label font-extrabold active:scale-[0.98] transition">
+                Invite your group to split costs
+              </button>
+            </section>
+          ) : (
           <section className="rounded-3xl bg-hero text-white p-4 shadow-md">
             <div className="space-y-3.5">
               <div className="flex items-start justify-between gap-2">
@@ -137,6 +157,7 @@ export function ExpensesTab() {
               </div>
             </div>
           </section>
+          )}
 
           <Segmented options={VIEWS} value={ui.expView} onChange={setView} />
 
