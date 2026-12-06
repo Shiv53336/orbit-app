@@ -156,34 +156,37 @@ export function VaultTab() {
 
       <TabBody>
         <div className="px-3.5 pt-3 space-y-3.5">
-          <section className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="t-label text-ink truncate">
-                  {allCached ? `All ${docs.length} saved offline` : `${cachedCount} of ${docs.length} saved offline`}
-                  {totalBytes > 0 ? ` · ${formatBytes(totalBytes)}` : ""}
-                </p>
-                <p className="t-caption font-medium text-muted">Ready for gates with no signal</p>
+          {/* Offline status means something once there's a document; the empty state below covers zero. */}
+          {docs.length > 0 && (
+            <section className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="t-label text-ink truncate">
+                    {allCached ? `All ${docs.length} saved offline` : `${cachedCount} of ${docs.length} saved offline`}
+                    {totalBytes > 0 ? ` · ${formatBytes(totalBytes)}` : ""}
+                  </p>
+                  <p className="t-caption font-medium text-muted">Ready for gates with no signal</p>
+                </div>
+                {allCached ? (
+                  <span className="shrink-0 px-2.5 py-1 rounded-xl bg-orbit-50 text-orbit-800 border border-orbit-200 t-caption inline-flex items-center gap-1">
+                    <Icon name="cloudCheck" className="w-4 h-4" strokeWidth={1.9} />
+                    Ready
+                  </span>
+                ) : (
+                  <span className="shrink-0 px-2.5 py-1 rounded-xl bg-terracotta-50 text-terracotta-700 border border-terracotta-200 t-caption">{docs.length - cachedCount} missing</span>
+                )}
               </div>
-              {allCached ? (
-                <span className="shrink-0 px-2.5 py-1 rounded-xl bg-orbit-50 text-orbit-800 border border-orbit-200 t-caption inline-flex items-center gap-1">
-                  <Icon name="cloudCheck" className="w-4 h-4" strokeWidth={1.9} />
-                  Ready
-                </span>
-              ) : (
-                <span className="shrink-0 px-2.5 py-1 rounded-xl bg-terracotta-50 text-terracotta-700 border border-terracotta-200 t-caption">{docs.length - cachedCount} missing</span>
+              <div className="w-full h-1.5 bg-well rounded-full overflow-hidden">
+                <div className={cn("h-full rounded-full transition-all duration-300", allCached ? "bg-orbit-600" : "bg-terracotta-600")} style={{ width: `${docs.length ? Math.round((cachedCount / docs.length) * 100) : 100}%` }} />
+              </div>
+              {persisted === false && docs.some((d) => d.file) && (
+                <button type="button" onClick={persist} className="min-h-10 t-label font-bold text-orbit-700 hover:underline inline-flex items-center gap-1">
+                  Protect vault files from browser cleanup
+                  <Icon name="chevronRight" className="w-4 h-4" />
+                </button>
               )}
-            </div>
-            <div className="w-full h-1.5 bg-well rounded-full overflow-hidden">
-              <div className={cn("h-full rounded-full transition-all duration-300", allCached ? "bg-orbit-600" : "bg-terracotta-600")} style={{ width: `${docs.length ? Math.round((cachedCount / docs.length) * 100) : 100}%` }} />
-            </div>
-            {persisted === false && docs.some((d) => d.file) && (
-              <button type="button" onClick={persist} className="min-h-10 t-label font-bold text-orbit-700 hover:underline inline-flex items-center gap-1">
-                Protect vault files from browser cleanup
-                <Icon name="chevronRight" className="w-4 h-4" />
-              </button>
-            )}
-          </section>
+            </section>
+          )}
 
           {spotlightDoc && (
             <section className="rounded-3xl p-4 text-white shadow-md bg-hero space-y-3">

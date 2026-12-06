@@ -92,7 +92,7 @@ export function TripHeader({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="t-display text-ink">{title}</h1>
-          {meta && <p className="t-caption font-medium text-muted truncate">{meta}</p>}
+          {meta && <p className="t-caption font-medium text-muted line-clamp-2">{meta}</p>}
         </div>
         {action && <div className="flex items-center gap-2 shrink-0">{action}</div>}
       </div>
