@@ -11,6 +11,7 @@ import { localTripsForMigration, migrateLocalTripsToCloud } from "@/lib/repo/fir
 import { navigate } from "@/lib/router";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { loadDemoTrips } from "@/lib/seed";
+import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import type { AppUser, Trip } from "@/lib/types";
 import { Avatar, initialOf } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
@@ -72,6 +73,7 @@ function Faces({ trip, dark }: { trip: Trip; dark?: boolean }) {
 
 /** The trip happening today: what's next and one big Navigate. */
 function LiveCard({ trip, now, user }: { trip: Trip; now: Date; user: AppUser }) {
+  const [en] = usePlanEnglish(trip);
   const phase = tripPhase(trip, now);
   if (phase.phase !== "live") return null;
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -103,7 +105,7 @@ function LiveCard({ trip, now, user }: { trip: Trip; now: Date; user: AppUser })
                 <div>
                   <span className="inline-flex items-center h-[22px] px-2 rounded-md bg-gold-400 text-ongold t-eyebrow">Next · {fmtCountdown(nowMin, minutesOf(next.time))}</span>
                   <p className="t-title font-extrabold mt-2">
-                    {fmtTime(next.time)} · {next.place}
+                    {fmtTime(next.time)} · {stopPlace(next, en)}
                   </p>
                 </div>
                 <a
@@ -128,6 +130,7 @@ function LiveCard({ trip, now, user }: { trip: Trip; now: Date; user: AppUser })
 
 /** No trip today: the next one gets the big card, with how much is planned and a look at Day 1. */
 function NextTripCard({ trip, now, user }: { trip: Trip; now: Date; user: AppUser }) {
+  const [en] = usePlanEnglish(trip);
   const phase = tripPhase(trip, now);
   const planned = trip.days.filter((d) => d.stops.length).length;
   const day1 = sortStops(trip.days[0]?.stops ?? []).slice(0, 3);
@@ -174,7 +177,7 @@ function NextTripCard({ trip, now, user }: { trip: Trip; now: Date; user: AppUse
               {day1.map((s) => (
                 <p key={s.id} className="t-body font-bold flex gap-3">
                   <span className="w-12 shrink-0 text-hero-muted">{fmtTime(s.time)}</span>
-                  <span className="min-w-0 truncate">{s.place}</span>
+                  <span className="min-w-0 truncate">{stopPlace(s, en)}</span>
                 </p>
               ))}
             </div>

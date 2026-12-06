@@ -43,7 +43,7 @@ async function takeDailySlot(uid: string): Promise<boolean> {
 
 /** Reads an itinerary (text, or JPEG pages) with Gemini and returns a draft plan. */
 export const importItinerary = onCall(
-  { region: "asia-south1", secrets: [GEMINI_API_KEY], timeoutSeconds: 60, memory: "512MiB", maxInstances: 3 },
+  { region: "asia-south1", secrets: [GEMINI_API_KEY], timeoutSeconds: 150, memory: "512MiB", maxInstances: 3 },
   async (req) => {
     const uid = req.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Sign in to use AI reading");

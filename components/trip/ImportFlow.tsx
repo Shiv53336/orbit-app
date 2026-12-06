@@ -9,7 +9,8 @@ import { aiConfigured, aiExtract } from "@/lib/import/ai";
 import { applyImport, planEndDate, planImport, targetLabel } from "@/lib/import/apply";
 import { draftStats, MODE_META, TRANSPORT_MODES, type DraftStop, type ImportDraft } from "@/lib/import/draft";
 import { parseItineraryText } from "@/lib/import/parse";
-import { imageToJpeg, readPdfText, renderPdfPages } from "@/lib/import/pdf";
+import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
+import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
 import { matchPins } from "@/lib/import/pins";
 import { formatBytes } from "@/lib/money";
 import { repo } from "@/lib/repo";
@@ -112,7 +113,9 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
         const r = await readPdfText(src.file);
         pdfText = r.text;
         scanned = !r.hasText;
-        if (scanned && useAi) images = await renderPdfPages(src.file);
+        // Scanned pages, or an Indian-script PDF whose text layer can't be trusted for spelling
+        const indic = !scanned && needsPageImages(pdfText);
+        if ((scanned || indic) && useAi) images = await renderPdfPages(src.file, indic ? MAX_IMAGES : 6, indic ? 1000 : 1100, MAX_IMAGES_TOTAL_B64);
       } else if (src.kind === "image") {
         scanned = true;
         if (useAi) images = [await imageToJpeg(src.file)];
@@ -168,7 +171,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
       if (navigator.onLine) {
         const cap = setTimeout(() => ctrl.abort(), 20_000);
         await matchPins(
-          review.map((s) => ({ key: s.key, query: s.mapQuery, place: s.place })),
+          review.map((s) => ({ key: s.key, query: s.mapQuery, place: s.placeEn || s.place })),
           nearestKnownCoords(trip.days, trip.days.length),
           (key, coords) => setStops((prev) => prev.map((s) => (s.key === key ? { ...s, coords, pin: coords ? "found" : "none" } : s))),
           ctrl.signal,
@@ -242,9 +245,15 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
           setBusy(true);
           try {
             const plan = planImport(trip, draft, moveStart);
-            const picked = stops.filter((s) => s.included && s.place.trim()).map((s) => ({ day: plan.targets[s.dayIdx], time: s.time, place: s.place, note: s.note, mode: s.mode, estimated: s.estimated, coords: s.coords }));
+            const picked = stops
+              .filter((s) => s.included && s.place.trim())
+              .map((s) => ({ day: plan.targets[s.dayIdx], time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, coords: s.coords }));
             const r = applyImport(trip, draft, plan, picked);
-            await repo().updateTrip(trip.id, { days: r.days, ...(r.startDate !== trip.startDate ? { startDate: r.startDate } : {}) });
+            await repo().updateTrip(trip.id, {
+              days: r.days,
+              ...(r.startDate !== trip.startDate ? { startDate: r.startDate } : {}),
+              ...(draft.language && !trip.planLanguage ? { planLanguage: draft.language } : {}),
+            });
             if (saveVault && source?.kind === "pdf" && !source.doc) await saveToVault(source, `Imported ${r.added} stop${r.added === 1 ? "" : "s"} into the itinerary`);
             run.current?.abort();
             const day = r.firstDay ?? 1;
@@ -566,14 +575,14 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
           </div>
           <input
             value={s.place}
-            onChange={(e) => update({ place: e.target.value })}
+            onChange={(e) => update({ place: e.target.value, placeEn: undefined, noteEn: undefined })}
             maxLength={80}
             aria-label="Stop name"
             className="w-full text-base md:text-xs font-extrabold text-ink bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none pb-0.5"
           />
           <input
             value={s.note}
-            onChange={(e) => update({ note: e.target.value })}
+            onChange={(e) => update({ note: e.target.value, noteEn: undefined })}
             maxLength={140}
             placeholder="Add a note"
             aria-label={`Note for ${s.place}`}

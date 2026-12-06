@@ -7,11 +7,12 @@ import { dayRoute, fmtDrive, fmtKm, tripRoute } from "@/lib/geo";
 import { dayLine } from "@/lib/roads";
 import { dayColor } from "@/lib/theme";
 import { useTripUI } from "@/lib/ui-state";
+import { dayStay, dayTitle, languageLabel, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { ImportFlow } from "./ImportFlow";
 import { Overlay, useEscape } from "../ui/Sheet";
-import { DayBadge, FilterPill, HeaderButton, SectionLabel, TabBody, TripHeader } from "./parts";
+import { DayBadge, FilterPill, HeaderButton, SectionLabel, Segmented, TabBody, TripHeader } from "./parts";
 import { RouteMap, type MapDay } from "./RouteMap";
 import { ScheduleView } from "./ScheduleView";
 import { VideoSheet } from "./VideoSheet";
@@ -20,6 +21,7 @@ import { useTripData } from "./TripContext";
 export function ItineraryTab() {
   const { trip, docs } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
+  const [en, setEn] = usePlanEnglish(trip);
   const [importing, setImporting] = useState<{ docId?: string } | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [video, setVideo] = useState(false);
@@ -55,7 +57,19 @@ export function ItineraryTab() {
           { label: "Import a plan", icon: "file", onSelect: () => setImporting({}) },
           { label: "Make a trip video", icon: "video", onSelect: () => setVideo(true) },
         ]}
-      />
+      >
+        {/* A plan imported in another language keeps an English copy; each person picks which to read */}
+        {trip.planLanguage && (
+          <Segmented
+            options={[
+              { key: "original", label: languageLabel(trip.planLanguage) },
+              { key: "en", label: "English" },
+            ]}
+            value={en ? "en" : "original"}
+            onChange={(v) => setEn(v === "en")}
+          />
+        )}
+      </TripHeader>
       <TabBody>
         <div className="p-3.5 space-y-3.5">
           {empty && <ImportCard onImport={() => setImporting({})} />}
@@ -119,6 +133,7 @@ function ImportCard({ onImport }: { onImport: () => void }) {
 
 function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
   const { trip, photos, roadsBusy } = useTripData();
+  const [en] = usePlanEnglish(trip);
   const [ui, setUI] = useTripUI(trip.id);
   const [expanded, setExpanded] = useState(false);
   const [video, setVideo] = useState(false);
@@ -134,10 +149,10 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
       sortedDays.map((d, i) => ({
         day: i + 1,
         color: dayColor(i + 1),
-        points: d.stops.filter((s) => s.coords).map((s) => ({ name: shortName(s.place), coords: s.coords! })),
+        points: d.stops.filter((s) => s.coords).map((s) => ({ name: shortName(stopPlace(s, en)), coords: s.coords! })),
         line: dayLine(d.stops),
       })),
-    [sortedDays],
+    [sortedDays, en],
   );
   const total = tripRoute(trip, sortStops);
   const stats = total.known
@@ -245,7 +260,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
               <button type="button" onClick={() => focusDay(n)} aria-label={`Show Day ${n} on the map`} className="flex-1 min-w-0 text-left p-3.5 space-y-2 rounded-l-2xl hover:bg-well/50 transition">
                 <div className="flex items-start gap-2">
                   <DayBadge day={n}>{n === today ? `Day ${n} · Today` : undefined}</DayBadge>
-                  <p className="t-label text-ink line-clamp-2">{d.title}</p>
+                  <p className="t-label text-ink line-clamp-2">{dayTitle(d, en)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 t-caption font-medium text-muted">
                   {r.known ? (
@@ -263,7 +278,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
                   {d.stay && (
                     <span className="inline-flex items-center gap-1.5 text-ink">
                       <Icon name="bed" className="w-4 h-4 text-muted" strokeWidth={1.9} />
-                      {d.stay}
+                      {dayStay(d, en)}
                     </span>
                   )}
                 </div>

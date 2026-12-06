@@ -6,14 +6,15 @@ import type { ChipTone } from "../types";
  * and normalizeDraft() is the single gate everything passes through.
  */
 
-export const TRANSPORT_MODES = ["flight", "train", "bus", "cab", "boat", "stop"] as const;
+export const TRANSPORT_MODES = ["flight", "train", "bus", "car", "cab", "boat", "stop"] as const;
 export type TransportMode = (typeof TRANSPORT_MODES)[number];
 
 export const MODE_META: Record<TransportMode, { icon: string; label: string; tone: ChipTone }> = {
   flight: { icon: "✈️", label: "Flight", tone: "indigo" },
   train: { icon: "🚆", label: "Train", tone: "indigo" },
   bus: { icon: "🚌", label: "Bus", tone: "amber" },
-  cab: { icon: "🚗", label: "Cab", tone: "slate" },
+  car: { icon: "🚗", label: "Car", tone: "slate" },
+  cab: { icon: "🚕", label: "Cab", tone: "slate" },
   boat: { icon: "🚤", label: "Boat", tone: "emerald" },
   stop: { icon: "📍", label: "Stop", tone: "slate" },
 };
@@ -26,8 +27,11 @@ export interface DraftStop {
   place: string;
   note: string;
   mode: TransportMode;
-  /** What to search on the map to pin it ("Kashi Vishwanath Temple, Varanasi") */
+  /** What to search on the map to pin it ("Kashi Vishwanath Temple, Varanasi"), always in English */
   mapQuery: string;
+  /** English place / note when the source is in another language ("" otherwise) */
+  placeEn?: string;
+  noteEn?: string;
 }
 
 export interface DraftDay {
@@ -37,11 +41,16 @@ export interface DraftDay {
   date: string | null;
   title: string;
   stay: string;
+  /** English title / stay when the source is in another language ("" otherwise) */
+  titleEn?: string;
+  stayEn?: string;
   stops: DraftStop[];
 }
 
 export interface ImportDraft {
   title: string;
+  /** The source's language when it isn't English ("Marathi"); empty or missing otherwise */
+  language?: string;
   days: DraftDay[];
 }
 
@@ -114,30 +123,37 @@ export function normalizeDraft(raw: unknown): ImportDraft {
     for (const rs of Array.isArray(d.stops) ? d.stops.slice(0, LIMITS.stopsPerDay) : []) {
       if (!rs || typeof rs !== "object") continue;
       const s = rs as Record<string, unknown>;
-      let place = str(s.place, 400);
-      let note = str(s.note, LIMITS.note);
+      const [place, note] = fitPlace(str(s.place, 400), str(s.note, LIMITS.note));
       if (!place) continue;
-      if (place.length > LIMITS.place) {
-        const cut = place.lastIndexOf(" ", LIMITS.place - 1);
-        const head = place.slice(0, cut > 30 ? cut : LIMITS.place - 1);
-        note = [place.slice(head.length).trim(), note].filter(Boolean).join(" • ").slice(0, LIMITS.note);
-        place = head.trim();
-      }
+      const [placeEn, noteEn] = fitPlace(str(s.placeEn, 400), str(s.noteEn, LIMITS.note));
       const clock = typeof s.time === "string" ? parseClock(s.time) : null;
       const time = clock ?? clockOf(prev === null ? 9 * 60 : prev + 60);
       prev = minutesOfClock(time);
       const mode = TRANSPORT_MODES.includes(s.mode as TransportMode) ? (s.mode as TransportMode) : "stop";
-      stops.push({ time, estimated: !clock || s.estimated === true, place, note, mode, mapQuery: str(s.mapQuery, LIMITS.mapQuery) || place });
+      stops.push({ time, estimated: !clock || s.estimated === true, place, note, mode, mapQuery: str(s.mapQuery, LIMITS.mapQuery) || placeEn || place, ...(placeEn ? { placeEn, noteEn } : {}) });
     }
     const title = str(d.title, LIMITS.title);
     const stay = str(d.stay, LIMITS.stay);
+    const titleEn = str(d.titleEn, LIMITS.title);
+    const stayEn = str(d.stayEn, LIMITS.stay);
     if (!stops.length && !title && !stay) continue;
     const n = typeof d.day === "number" && Number.isInteger(d.day) && d.day > lastDay && d.day <= 60 ? d.day : lastDay + 1;
     lastDay = n;
     stops.sort((a, b) => minutesOfClock(a.time) - minutesOfClock(b.time));
-    days.push({ day: n, date: isoDate(d.date), title, stay, stops });
+    days.push({ day: n, date: isoDate(d.date), title, stay, ...(titleEn ? { titleEn } : {}), ...(stayEn ? { stayEn } : {}), stops });
   }
-  return { title: str(r.title, LIMITS.title), days };
+  const language = str(r.language, 30);
+  const translated = days.some((d) => d.titleEn || d.stops.some((s) => s.placeEn));
+  const lang = translated && !/^english$/i.test(language) ? language || "Original" : "";
+  return { title: str(r.title, LIMITS.title), ...(lang ? { language: lang } : {}), days };
+}
+
+/** A long place name keeps its first words; the rest moves to the front of the note. */
+function fitPlace(place: string, note: string): [string, string] {
+  if (place.length <= LIMITS.place) return [place, note];
+  const cut = place.lastIndexOf(" ", LIMITS.place - 1);
+  const head = place.slice(0, cut > 30 ? cut : LIMITS.place - 1);
+  return [head.trim(), [place.slice(head.length).trim(), note].filter(Boolean).join(" • ").slice(0, LIMITS.note)];
 }
 
 export function draftStats(draft: ImportDraft): { days: number; stops: number; legs: number; estimated: number } {

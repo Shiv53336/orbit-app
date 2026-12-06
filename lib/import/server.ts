@@ -63,7 +63,7 @@ export function takeSlot(prev: UsageDoc | undefined, day: string, limit: number)
 async function callGemini(input: ExtractInput, key: string, model: string, fetchImpl: typeof fetch): Promise<Response> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const send = (body: unknown) =>
-    fetchImpl(url, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), signal: AbortSignal.timeout(50_000) });
+    fetchImpl(url, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), signal: AbortSignal.timeout(110_000) });
   const body = buildGeminiRequest(input);
   const res = await send(body);
   if (res.status !== 400) return res;

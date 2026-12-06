@@ -33,14 +33,15 @@ describe("dates", () => {
 });
 
 describe("transport modes", () => {
-  it("spots flights, trains, buses, cabs and boats", () => {
+  it("spots flights, trains, buses, cabs, own cars and boats", () => {
     expect(detectMode("IndiGo 6E-412 flight Pune to Varanasi")).toBe("flight");
     expect(detectMode("Vande Bharat to Ayodhya • Coach C4")).toBe("train");
     expect(detectMode("Narayanadri Express to Tirupati")).toBe("train");
     expect(detectMode("AC Sleeper Bus from Hyderabad")).toBe("bus");
     expect(detectMode("Sunrise Private Bajra Boat")).toBe("boat");
     expect(detectMode("Pre-booked airport cab")).toBe("cab");
-    expect(detectMode("Roadtrip Drive (Pune → North Goa)")).toBe("cab");
+    expect(detectMode("Roadtrip Drive (Pune → North Goa)")).toBe("car");
+    expect(detectMode("Self-drive to Srisailam")).toBe("car");
     expect(detectMode("Kashi Vishwanath Darshan")).toBe("stop");
     expect(detectMode("Carry original Aadhaar")).toBe("stop");
   });

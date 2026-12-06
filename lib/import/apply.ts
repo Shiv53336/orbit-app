@@ -58,6 +58,9 @@ export interface PickedStop {
   time: string;
   place: string;
   note: string;
+  /** English copies when the plan is in another language */
+  placeEn?: string;
+  noteEn?: string;
   mode: keyof typeof MODE_META;
   estimated: boolean;
   coords: LatLng | null;
@@ -96,8 +99,16 @@ export function applyImport(
   draft.days.forEach((dd, i) => {
     const target = days[plan.targets[i] - 1];
     if (!target) return;
-    if (dd.title && isPlaceholderTitle(target)) target.title = dd.title;
-    if (dd.stay && !target.stay?.trim()) target.stay = dd.stay;
+    if (dd.title && isPlaceholderTitle(target)) {
+      target.title = dd.title;
+      if (dd.titleEn) target.titleEn = dd.titleEn;
+      else delete target.titleEn;
+    }
+    if (dd.stay && !target.stay?.trim()) {
+      target.stay = dd.stay;
+      if (dd.stayEn) target.stayEn = dd.stayEn;
+      else delete target.stayEn;
+    }
   });
 
   let added = 0;
@@ -111,7 +122,16 @@ export function applyImport(
       continue;
     }
     const chips = chipsFor(s);
-    const stop: Stop = { id: newId(), time: s.time, place: s.place.trim(), note: s.note.trim(), ...(chips.length ? { chips } : {}), ...(s.coords ? { coords: s.coords } : {}) };
+    const stop: Stop = {
+      id: newId(),
+      time: s.time,
+      place: s.place.trim(),
+      note: s.note.trim(),
+      ...(s.placeEn?.trim() ? { placeEn: s.placeEn.trim() } : {}),
+      ...(s.placeEn?.trim() && s.noteEn?.trim() ? { noteEn: s.noteEn.trim() } : {}),
+      ...(chips.length ? { chips } : {}),
+      ...(s.coords ? { coords: s.coords } : {}),
+    };
     target.stops.push(stop);
     added++;
     firstDay = firstDay === null ? s.day : Math.min(firstDay, s.day);

@@ -112,11 +112,21 @@ export async function readPdfText(file: Blob, maxPages = 30): Promise<PdfText> {
   }
 }
 
-/** Scanned PDFs: the first pages as JPEGs (base64, no prefix) for the AI to read. */
-export async function renderPdfPages(file: Blob, maxPages = 6, width = 1100): Promise<string[]> {
+/**
+ * Indian scripts (Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu,
+ * Kannada, Malayalam, Sinhala). Their PDF text layers are often broken — vowel
+ * signs dropped, words split ("दिवस" → "द वस") — so the AI also gets the pages.
+ */
+export function needsPageImages(text: string): boolean {
+  return /[\u0900-\u0DFF]/.test(text);
+}
+
+/** The first pages as JPEGs (base64, no prefix) for the AI to read, up to `maxTotal` characters in all. */
+export async function renderPdfPages(file: Blob, maxPages = 6, width = 1100, maxTotal = Infinity): Promise<string[]> {
   const { doc, close } = await open(file);
   try {
     const pages: string[] = [];
+    let total = 0;
     for (let p = 1; p <= Math.min(doc.numPages, maxPages); p++) {
       const page = await doc.getPage(p);
       const vp1 = page.getViewport({ scale: 1 });
@@ -125,8 +135,11 @@ export async function renderPdfPages(file: Blob, maxPages = 6, width = 1100): Pr
       canvas.width = Math.round(viewport.width);
       canvas.height = Math.round(viewport.height);
       await page.render({ canvas, viewport }).promise;
-      pages.push(await canvasJpeg(canvas));
+      const jpeg = await canvasJpeg(canvas);
       page.cleanup();
+      if (total + jpeg.length > maxTotal) break;
+      total += jpeg.length;
+      pages.push(jpeg);
     }
     return pages;
   } finally {

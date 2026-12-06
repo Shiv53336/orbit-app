@@ -425,7 +425,7 @@ function LinkedStopSheet({ doc, onClose, onOpenDoc }: { doc: TripDoc; onClose: (
   async function relink() {
     await linkDoc(trip, live, target || null);
     const to = target ? stops.get(target) : undefined;
-    toast(to ? `Linked to Day ${to.day} · ${to.stop.place}` : "Unlinked — moved to General Trip");
+    toast(to ? `Linked to Day ${to.day} · ${to.stop.place}` : "Linked to the whole trip");
     onClose();
   }
 
@@ -483,12 +483,12 @@ function LinkedStopSheet({ doc, onClose, onOpenDoc }: { doc: TripDoc; onClose: (
           type="button"
           onClick={async () => {
             await linkDoc(trip, live, null);
-            toast("Unlinked — moved to General Trip");
+            toast("Linked to the whole trip");
             onClose();
           }}
           className="w-full py-2.5 rounded-xl bg-well hover:bg-rose-50 text-muted hover:text-rose-600 text-xs font-bold transition"
         >
-          Unlink from Stop (Move to General Trip)
+          Link to the whole trip instead
         </button>
       )}
     </Sheet>
