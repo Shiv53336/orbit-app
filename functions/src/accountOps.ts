@@ -1,0 +1,74 @@
+import type { DocumentReference, Firestore } from "firebase-admin/firestore";
+import { planDeparture } from "../../lib/account";
+import type { Trip } from "../../lib/types";
+
+/**
+ * Everything deleteAccount (account.ts) removes, on injected services so tests
+ * can run it against fakes. Safe to run again after a partial failure: the
+ * Auth user goes last, so the person can sign in and retry.
+ */
+export interface AccountDeps {
+  db: Firestore;
+  /** Deletes every Cloud Storage object under a prefix. */
+  deleteFiles(prefix: string): Promise<void>;
+  /** Deletes one Cloud Storage object; a missing one is fine. */
+  deleteFile(path: string): Promise<void>;
+  /** Deletes the Firebase Auth user; a missing one is fine. */
+  deleteUser(uid: string): Promise<void>;
+}
+
+export interface DeletionSummary {
+  tripsDeleted: number;
+  tripsLeft: number;
+}
+
+export async function deleteAccountData(uid: string, deps: AccountDeps): Promise<DeletionSummary> {
+  const { db } = deps;
+  const summary: DeletionSummary = { tripsDeleted: 0, tripsLeft: 0 };
+
+  /** Applies the plan inside a transaction; returns the trip if it should be deleted. */
+  async function depart(ref: DocumentReference): Promise<Trip | null> {
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return null;
+      const t = snap.data() as Trip;
+      const plan = planDeparture(t, uid);
+      if (plan.kind === "delete") return t;
+      if (plan.kind === "update") {
+        tx.update(ref, { ...plan.patch, updatedAt: Date.now() });
+        if (t.memberUserIds.includes(uid)) summary.tripsLeft++;
+      }
+      return null;
+    });
+  }
+
+  async function deleteTrip(ref: DocumentReference, t: Trip) {
+    await db.recursiveDelete(ref);
+    const code = db.collection("inviteCodes").doc(t.code);
+    const reg = await code.get();
+    if (reg.exists && (reg.data() as { tripId?: string }).tripId === ref.id) await code.delete();
+    await deps.deleteFiles(`trips/${ref.id}/files/`);
+    if (t.badge?.kind === "photo") await deps.deleteFile(`badges/${t.badge.blobKey}`);
+    summary.tripsDeleted++;
+  }
+
+  // Trips they're in: delete the solo ones, leave the shared ones.
+  const mine = await db.collection("trips").where("memberUserIds", "array-contains", uid).get();
+  for (const d of mine.docs) {
+    const solo = await depart(d.ref);
+    if (solo) await deleteTrip(d.ref, solo);
+  }
+
+  // Trips they asked to join: withdraw the request.
+  const userRef = db.collection("users").doc(uid);
+  const requests = await userRef.collection("joinRequests").get();
+  for (const r of requests.docs) await depart(db.collection("trips").doc(r.id));
+
+  // Their own data: profile, private vault entries, join-request records, AI import counter, private files.
+  await db.recursiveDelete(userRef);
+  await db.collection("importUsage").doc(uid).delete();
+  await deps.deleteFiles(`users/${uid}/`);
+
+  await deps.deleteUser(uid);
+  return summary;
+}

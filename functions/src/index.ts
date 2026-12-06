@@ -4,6 +4,7 @@ import { defineSecret } from "firebase-functions/params";
 import { istDay, rateLimited, runImport, takeSlot, type ImportErrorCode, type UsageDoc } from "../../lib/import/server";
 import { db as firestore } from "./db";
 
+export { deleteAccount } from "./account";
 export { invite } from "./invites";
 
 /**

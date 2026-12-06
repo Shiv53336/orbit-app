@@ -2,6 +2,8 @@
 
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
+import { PRIVACY_URL } from "@/lib/legal";
+import { isNative } from "@/lib/native";
 import { repo } from "@/lib/repo";
 import { getPrefs, setPrefs, subscribePrefs, type ThemeMode } from "@/lib/storage";
 import type { AppUser } from "@/lib/types";
@@ -11,11 +13,13 @@ import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn } from "../ui/form";
+import { DeleteAccountSheet } from "./DeleteAccountSheet";
 
 /** Edit display name + UPI ID and app appearance. Changes flow to every orbit you're in. */
 export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => void }) {
   const [name, setName] = useState(user.name);
   const [upi, setUpi] = useState(user.upiId ?? "");
+  const [deleting, setDeleting] = useState(false);
   const theme = useSyncExternalStore(
     subscribePrefs,
     () => getPrefs().theme,
@@ -31,6 +35,8 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
     toast("Profile updated in all your orbits");
     onClose();
   }
+
+  if (deleting) return <DeleteAccountSheet user={user} onClose={() => setDeleting(false)} />;
 
   return (
     <Sheet open onClose={onClose} title="Your profile">
@@ -108,6 +114,15 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
         <Icon name="logout" className="w-[18px] h-[18px]" strokeWidth={2} />
         Sign out
       </button>
+      <div className="flex items-center justify-center gap-4 pt-1 t-caption font-semibold text-muted">
+        <a href={PRIVACY_URL} target={isNative() ? undefined : "_blank"} rel="noopener" className="hover:text-ink underline-offset-2 hover:underline">
+          Privacy policy
+        </a>
+        <span aria-hidden>·</span>
+        <button type="button" onClick={() => setDeleting(true)} className="hover:text-rose-600 underline-offset-2 hover:underline">
+          Delete account
+        </button>
+      </div>
     </Sheet>
   );
 }

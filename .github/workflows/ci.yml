@@ -97,11 +97,12 @@ jobs:
       - name: Build web app for Android + cap sync
         run: npm run build:android
 
-      - name: Gradle assembleRelease
+      - name: Gradle assembleRelease + bundleRelease
         working-directory: android
         run: |
           set -o pipefail
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle.log
+          # bundleRelease only checks the Play bundle still builds; the dev-signed AAB isn't uploaded.
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace 2>&1 | tee gradle.log
 
       - name: Report Gradle failure
         if: failure()
