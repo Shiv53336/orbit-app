@@ -35,7 +35,7 @@
     "idb-keyval": "^6.2.1",
     "maplibre-gl": "^6.20.0",
     "mediabunny": "^1.66.5",
-    "next": "^16.4.6",
+    "next": "^16.5.0",
     "pdfjs-dist": "^6.5.438",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
