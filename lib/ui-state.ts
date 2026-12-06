@@ -14,8 +14,10 @@ export type ExpenseView = "expenses" | "balances" | "breakdown";
 export type VaultScope = "all" | "shared" | "private";
 
 export interface TripUI {
-  /** Plan: the open day card. null = today (or Day 1), "all" = every card closed, number = that day */
+  /** Plan: the day pill. null or "all" = every day card, number = only that day */
   day: number | "all" | null;
+  /** The trip menu's "Import a plan": the Plan tab opens the import, then clears this */
+  importOpen: boolean;
   /** Route map focus; null = whole trip */
   mapDay: number | null;
   photoView: PhotoView;
@@ -34,6 +36,7 @@ export interface TripUI {
 
 const DEFAULT_UI: TripUI = {
   day: null,
+  importOpen: false,
   mapDay: null,
   photoView: "day-stop",
   photoDay: "all",

@@ -37,7 +37,7 @@ import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
-import { EmptyCard, FilterPill, HeaderButton, SectionLabel, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
+import { AddButton, EmptyCard, FilterPill, SectionLabel, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
 import { dayPick, parsePick, StopPickerField, type StopPick } from "./StopPicker";
 import { memberName, useTripData } from "./TripContext";
 
@@ -81,13 +81,7 @@ export function ExpensesTab() {
     <>
       <TripHeader
         title="Expenses"
-        meta={`${trip.members.length} member${trip.members.length === 1 ? "" : "s"} · ${currencies.map((c) => `${c} (${CURRENCY_META[c].symbol.trim()})`).join(" · ")}`}
-        action={
-          <HeaderButton onClick={() => setEdit("new")}>
-            <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
-            <span>Add expense</span>
-          </HeaderButton>
-        }
+        action={<AddButton onClick={() => setEdit("new")} label="Add expense" />}
       />
       <TabBody bodyRef={body}>
         <div className="px-3.5 pt-3 space-y-3.5">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { addDays, diffDays, fmtTripRange, parseISODate, toISODate } from "@/lib/dates";
+import { MAX_TRIP_DAYS, addDays, fmtDateRange, fmtTripRange, spanDays, toISODate } from "@/lib/dates";
 import { forgetBlobUrl } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { COVER_PRESETS, renderCoverPreset, type CoverPreset } from "@/lib/cover-presets";
@@ -15,6 +15,7 @@ import { BADGE_COLOR_CLASS } from "@/lib/theme";
 import { BADGE_COLORS, BADGE_ICONS, type AppUser, type BadgeColor, type BadgeIcon, type Photo, type Trip, type TripBadge, type TripTheme } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 import { Avatar } from "../ui/Avatar";
+import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { BADGE_ICON_META, BadgeGlyph, BadgeTile } from "../ui/TripBadge";
@@ -81,9 +82,10 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
     [cover],
   );
 
-  const span = diffDays(parseISODate(end), parseISODate(start)) + 1;
+  const [picking, setPicking] = useState(false);
+  const span = spanDays(start, end);
   const datesOk = span >= 1;
-  const days = Math.max(1, Math.min(30, span));
+  const days = Math.max(1, Math.min(MAX_TRIP_DAYS, span));
   const keepPhoto = tab === "photo" && !cover && !!currentPhoto;
   const previewBadge: TripBadge =
     tab === "photo" && cover ? { kind: "photo", blobKey: "", bytes: cover.blob.size } : keepPhoto && currentPhoto ? currentPhoto : { kind: "icon", icon, color };
@@ -175,38 +177,37 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
         </div>
 
         {!editing && (
-          <>
-            <div className="space-y-1.5">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className={cn(labelCls, "font-bold")} htmlFor="orb-start">
-                    Start date
-                  </label>
-                  <input
-                    id="orb-start"
-                    type="date"
-                    required
-                    value={start}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (v && diffDays(parseISODate(end), parseISODate(v)) < 0) setEnd(v);
-                      setStart(v);
-                    }}
-                    className={cn(inputCls, "px-3 font-semibold")}
-                  />
-                </div>
-                <div>
-                  <label className={cn(labelCls, "font-bold")} htmlFor="orb-end">
-                    End date
-                  </label>
-                  <input id="orb-end" type="date" required min={start} value={end} onChange={(e) => setEnd(e.target.value)} className={cn(inputCls, "px-3 font-semibold")} />
-                </div>
-              </div>
-              <p className={cn("text-xs font-semibold pl-0.5", datesOk ? "text-orbit-600" : "text-rose-600")}>
-                {datesOk ? `${fmtTripRange({ startDate: start, days: Array.from({ length: days }, () => ({ title: "", stops: [] })) })}${span > 30 ? " (30 days max)" : ""}` : "End date is before the start date"}
-              </p>
-            </div>
-          </>
+          <div>
+            <span className={cn(labelCls, "font-bold")} id="orb-dates-label">
+              Dates
+            </span>
+            <button
+              type="button"
+              onClick={() => setPicking(true)}
+              aria-labelledby="orb-dates-label orb-dates-value"
+              className={cn(inputCls, "min-h-12 flex items-center justify-between gap-2 text-left font-semibold")}
+            >
+              <span id="orb-dates-value" className="flex items-center gap-2 min-w-0">
+                <Icon name="calendar" className="w-4.5 h-4.5 text-orbit-600 shrink-0" strokeWidth={2} />
+                <span className="truncate">{fmtDateRange(start, end, true)}</span>
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-bold shrink-0">
+                {days} {days === 1 ? "day" : "days"}
+              </span>
+            </button>
+          </div>
+        )}
+        {picking && (
+          <DateRangeSheet
+            start={start}
+            end={end}
+            title="Trip dates"
+            onConfirm={(a, b) => {
+              setStart(a);
+              setEnd(b);
+            }}
+            onClose={() => setPicking(false)}
+          />
         )}
 
         {!editing && (

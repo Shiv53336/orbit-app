@@ -22,6 +22,29 @@ export function withStop(days: Day[], day: number, stop: Stop): Day[] {
   });
 }
 
+/** The trip's days at a new length: kept from the start, with empty days added at the end. */
+export function resizeDays(days: Day[], n: number): Day[] {
+  if (n <= days.length) return days.slice(0, n);
+  return [...days, ...Array.from({ length: n - days.length }, (_, i) => ({ title: `Day ${days.length + i + 1} Highlights`, stops: [] }))];
+}
+
+/** True when a day after `n` still has stops, photos, expenses or docs, so the trip can't be cut to `n` days. */
+export function daysInUse(trip: Pick<Trip, "days">, n: number, refs: { photos: Photo[]; expenses: Expense[]; docs: TripDoc[] }): boolean {
+  return (
+    trip.days.slice(n).some((d) => d.stops.length > 0) ||
+    refs.photos.some((p) => (p.day ?? 0) > n) ||
+    refs.expenses.some((x) => (x.day ?? 0) > n) ||
+    refs.docs.some((d) => (d.day ?? 0) > n)
+  );
+}
+
+/** Why a trip can't be cut to `n` days, or null when it can. */
+export function shrinkBlocker(trip: Pick<Trip, "days">, n: number, refs: { photos: Photo[]; expenses: Expense[]; docs: TripDoc[] }): string | null {
+  if (n >= trip.days.length || !daysInUse(trip, n, refs)) return null;
+  const range = n + 1 === trip.days.length ? `Day ${n + 1}` : `Days ${n + 1}–${trip.days.length}`;
+  return `${range} still ${n + 1 === trip.days.length ? "has" : "have"} stops, photos, expenses or docs. Move them first.`;
+}
+
 export async function saveStop(trip: Trip, day: number, stop: Stop) {
   await repo().updateTrip(trip.id, { days: withStop(trip.days, day, stop) });
 }

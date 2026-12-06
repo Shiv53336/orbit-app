@@ -17,10 +17,9 @@ import { Icon } from "../ui/Icon";
 import { Overlay, Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { EmptyCard, FilterPill, HeaderButton, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
+import { AddButton, EmptyCard, FilterPill, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
 import { ReportSheet } from "../safety/ReportSheet";
 import { useTripData } from "./TripContext";
-import { VideoSheet } from "./VideoSheet";
 
 // "Add 6 demo photos" is for local testing only: set NEXT_PUBLIC_DEMO_TOOLS=1 to show it.
 const SHOW_DEMO_TOOLS = process.env.NEXT_PUBLIC_DEMO_TOOLS === "1";
@@ -64,7 +63,6 @@ export function PhotosTab() {
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [video, setVideo] = useState(false);
   const [tagging, setTagging] = useState<string[] | null>(null);
   const [lightbox, setLightbox] = useState<{ id: string; list: string[] } | null>(null);
 
@@ -150,14 +148,7 @@ export function PhotosTab() {
     <>
       <TripHeader
         title="Photos"
-        more={[{ label: "Make a trip video", icon: "video", onSelect: () => setVideo(true) }]}
-        meta={`${photos.length} photo${photos.length === 1 ? "" : "s"} from everyone on the trip`}
-        action={
-          <HeaderButton onClick={() => setUploadOpen(true)}>
-            <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
-            <span>Add photos</span>
-          </HeaderButton>
-        }
+        action={<AddButton onClick={() => setUploadOpen(true)} label="Add photos" />}
       >
         <Uploaders />
         <Segmented options={VIEWS} value={ui.photoView} onChange={(v) => setUI({ photoView: v })} />
@@ -281,7 +272,6 @@ export function PhotosTab() {
           )}
         </div>
       </TabBody>
-      {video && <VideoSheet initialDay={null} onClose={() => setVideo(false)} />}
 
       {selectMode && (
         <div className="absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-3 z-30 bg-slate-900 text-white rounded-2xl px-3 py-2.5 shadow-2xl border border-slate-700/80 flex items-center justify-between gap-1.5 animate-fade-up">

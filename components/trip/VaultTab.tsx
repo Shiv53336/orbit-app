@@ -17,7 +17,7 @@ import { copyWithToast } from "./actions";
 import { DocSheet, fileKind, type DocPreset } from "./DocSheet";
 import { StopPickerField } from "./StopPicker";
 import { DocViewer } from "./DocViewer";
-import { Chips, EmptyCard, FilterPill, HeaderButton, Segmented, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
+import { AddButton, Chips, EmptyCard, FilterPill, Segmented, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
 import { VAULT_STYLE } from "@/lib/theme";
 import { useTripData } from "./TripContext";
 
@@ -129,13 +129,7 @@ export function VaultTab() {
     <>
       <TripHeader
         title="Vault"
-        meta="Tickets, stays and IDs. Opens offline."
-        action={
-          <HeaderButton onClick={() => setAdd({})}>
-            <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
-            <span>Add document</span>
-          </HeaderButton>
-        }
+        action={<AddButton onClick={() => setAdd({})} label="Add document" />}
       >
         <div className="relative">
           <Icon name="search" className="w-4.5 h-4.5 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={2.2} />
