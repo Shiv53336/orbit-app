@@ -1,6 +1,6 @@
 # Orbit — v0
 
-[![CI](https://github.com/Shiv53336/orbit/actions/workflows/ci.yml/badge.svg)](https://github.com/Shiv53336/orbit/actions/workflows/ci.yml)
+[![CI](https://github.com/ngandewa01/Orbit/actions/workflows/ci.yml/badge.svg)](https://github.com/ngandewa01/Orbit/actions/workflows/ci.yml)
 
 **Every trip, its own private world.** A mobile-first multi-trip companion: each trip is an isolated private circle with a live itinerary, auto-sorted photos, split expenses and an offline document vault.
 
