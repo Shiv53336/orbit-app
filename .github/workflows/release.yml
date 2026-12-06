@@ -7,6 +7,9 @@ name: Release
 # Start one either way:
 #   - GitHub → Releases → "Draft a new release" → new tag (e.g. v0.1.0) → Publish
 #   - or push a tag: git tag v0.1.0 && git push origin v0.1.0
+# Google Play: with PLAY_SERVICE_ACCOUNT_JSON in the secrets (a service account
+# invited in Play Console → Users and permissions), the AAB goes straight to the
+# internal testing track. See "Publishing to Google Play from CI" in the README.
 # Hosting (Vercel) plugs in later; Vercel's Git integration deploys on push by itself.
 on:
   push:
@@ -18,6 +21,10 @@ on:
       tag:
         description: "Version tag to release, e.g. v0.1.0"
         required: true
+      track:
+        description: "Google Play track for the AAB (internal, alpha = closed testing, or a custom track name)"
+        required: false
+        default: internal
 
 permissions:
   contents: write
@@ -35,6 +42,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: 1
       TZ: Asia/Kolkata
       TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     steps:
       - name: Validate tag
         run: |
@@ -43,39 +51,61 @@ jobs:
             exit 1
           fi
 
+      # Publishing a release on GitHub also pushes its tag, so two runs start for
+      # one version. The second one stops here instead of building (and sending
+      # Play) a second bundle with another version code. Run it by hand to rebuild.
+      - name: Skip if this version is already built
+        id: earlier
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | grep -qxF "orbit-${TAG}.apk"; then
+            echo "built=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Already built::$TAG was built by an earlier run; nothing to do."
+          fi
+
       - uses: actions/checkout@v7
+        if: steps.earlier.outputs.built != 'true'
 
       - uses: actions/setup-node@v7
+        if: steps.earlier.outputs.built != 'true'
         with:
           node-version-file: .nvmrc
           cache: npm
 
       - uses: actions/setup-java@v6
+        if: steps.earlier.outputs.built != 'true'
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
 
       - name: Install
+        if: steps.earlier.outputs.built != 'true'
         run: npm ci
 
       - name: Verify
+        if: steps.earlier.outputs.built != 'true'
         run: |
           npm run typecheck
           npm test
 
       - name: Build static export and preview
+        if: steps.earlier.outputs.built != 'true'
         run: |
           npm run build:static
           npm run preview:bundle
           cp -r out web-out
 
       - name: Package web builds
+        if: steps.earlier.outputs.built != 'true'
         run: |
           (cd web-out && zip -qr "../orbit-${TAG}-static.zip" .)
           cp .preview/index.html "orbit-${TAG}-preview.html"
 
       - name: Build Android APK and Play bundle
+        if: steps.earlier.outputs.built != 'true'
         env:
           UPLOAD_KEYSTORE_BASE64: ${{ secrets.ORBIT_UPLOAD_KEYSTORE_BASE64 }}
           UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ORBIT_UPLOAD_KEYSTORE_PASSWORD }}
@@ -112,7 +142,7 @@ jobs:
           echo "AAB=orbit-${TAG}.aab" >> "$GITHUB_ENV"
 
       - name: Report Gradle failure
-        if: failure()
+        if: steps.earlier.outputs.built != 'true' && (failure())
         run: |
           if [ -f android/gradle.log ]; then
             msg=$(grep -E "FAILURE|What went wrong|error:|Error:|> " android/gradle.log | head -40 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
@@ -120,6 +150,7 @@ jobs:
           fi
 
       - name: Publish GitHub Release
+        if: steps.earlier.outputs.built != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -136,3 +167,38 @@ jobs:
               --target "$GITHUB_SHA" \
               --generate-notes $PRE
           fi
+
+      # Internal testing by default. Play only accepts draft releases while it
+      # still treats the app as a draft (before its first review); the second
+      # step then leaves a draft to roll out in Play Console.
+      - name: Upload to Google Play
+        id: play
+        if: steps.earlier.outputs.built != 'true' && env.AAB != '' && env.HAS_PLAY == 'true'
+        continue-on-error: true
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.minionlabs.orbit
+          releaseFiles: ${{ env.AAB }}
+          releaseName: ${{ env.TAG }}
+          tracks: ${{ inputs.track || 'internal' }}
+          status: completed
+
+      - name: Upload to Google Play as a draft
+        if: steps.earlier.outputs.built != 'true' && steps.play.outcome == 'failure'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.minionlabs.orbit
+          releaseFiles: ${{ env.AAB }}
+          releaseName: ${{ env.TAG }}
+          tracks: ${{ inputs.track || 'internal' }}
+          status: draft
+
+      - name: Play draft notice
+        if: steps.earlier.outputs.built != 'true' && steps.play.outcome == 'failure' && success()
+        run: echo "::warning title=Draft on Google Play::$TAG is in Play Console → Test and release → ${{ inputs.track || 'internal' }} as a draft. Open it and roll it out."
+
+      - name: No Play upload
+        if: steps.earlier.outputs.built != 'true' && env.AAB != '' && env.HAS_PLAY != 'true'
+        run: echo "::notice title=Not sent to Google Play::Add the PLAY_SERVICE_ACCOUNT_JSON secret to upload the AAB automatically."
