@@ -466,7 +466,7 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
         {SHOW_DEMO_TOOLS && (
           <button type="button" onClick={demo} disabled={demoBusy} className="w-full py-3 px-4 rounded-2xl bg-card hover:bg-well disabled:opacity-60 border border-line text-ink text-xs font-bold transition flex items-center justify-between">
             <span>{demoBusy ? "Drawing demo photos…" : "Add 6 demo photos"}</span>
-            <span className="text-xs font-extrabold text-amber-600">4 sorted · 2 to tag</span>
+            <span className="text-xs font-extrabold text-gold-800">4 sorted · 2 to tag</span>
           </button>
         )}
       </div>
@@ -505,7 +505,7 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
           </span>
           <div className="min-w-0">
             <p className="text-xs font-extrabold text-ink truncate">{single.caption || single.fileName}</p>
-            <p className="text-xs font-semibold text-amber-600">
+            <p className="text-xs font-semibold text-gold-800">
               {uploader?.name ?? "Former member"} · {single.takenAt ? fmtDateTime(single.takenAt) : "Missing EXIF"}
             </p>
           </div>
@@ -626,7 +626,7 @@ function Lightbox({
           <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition">
             <Icon name="x" className="w-5 h-5" />
           </button>
-          <span className={cn("px-3 py-1 rounded-full text-white text-xs font-extrabold truncate max-w-[230px]", photo.day ? "bg-orbit-600" : "bg-amber-600")}>{pill}</span>
+          <span className={cn("px-3 py-1 rounded-full text-white text-xs font-extrabold truncate max-w-[230px]", photo.day ? "bg-orbit-600" : "bg-orbit-600")}>{pill}</span>
           <button type="button" onClick={remove} aria-label="Delete photo" className="w-11 h-11 rounded-full bg-white/10 hover:bg-rose-600 flex items-center justify-center transition">
             <Icon name="trash" className="w-[18px] h-[18px]" />
           </button>
@@ -739,7 +739,7 @@ function Uploaders() {
         null,
         "Everyone",
         tagged.length,
-        <span className="w-12 h-12 rounded-full bg-orbit-700 text-white flex items-center justify-center">
+        <span className="w-12 h-12 rounded-full bg-orbit-600 text-white flex items-center justify-center">
           <Icon name="users" className="w-5 h-5" />
         </span>,
       )}

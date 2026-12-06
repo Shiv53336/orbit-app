@@ -9,7 +9,7 @@ import { CloseButton, Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 
-const AVATAR_BG = ["bg-orbit-600", "bg-emerald-600", "bg-amber-600", "bg-rose-600", "bg-sky-600", "bg-violet-600"];
+const AVATAR_BG = ["bg-orbit-600", "bg-emerald-600", "bg-orbit-600", "bg-rose-600", "bg-sky-600", "bg-violet-600"];
 
 /**
  * "Choose an account" sheet. v0 lists the profiles saved on this device;

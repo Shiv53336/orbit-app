@@ -1,0 +1,80 @@
+import { currencyOf, expenseShares, formatMoney } from "./money";
+import type { Booking, Expense, Photo, TabKey, Trip, TripDoc, UserId } from "./types";
+
+/** One line in the Notifications sheet, with where tapping it goes. */
+export interface ActivityItem {
+  id: string;
+  tripId: string;
+  at: number;
+  title: string;
+  sub: string;
+  tab: TabKey | "hub";
+  icon: "users" | "card" | "file" | "image" | "check";
+}
+
+const DAY = 86_400_000;
+
+/**
+ * What changed in a trip that the signed-in person didn't do themselves:
+ * join requests (owner only), new expenses, files and photos from others, and urgent bookings.
+ */
+export function activityFor(
+  trip: Trip,
+  userId: UserId,
+  data: { expenses: Expense[]; docs: TripDoc[]; photos: Photo[]; bookings: Booking[] },
+  now: number,
+): ActivityItem[] {
+  const me = trip.members.find((m) => m.userId === userId);
+  const nameOf = (memberId: string) => trip.members.find((m) => m.id === memberId)?.name.split(" ")[0] ?? "Someone";
+  const nameOfUser = (uid: string) => trip.members.find((m) => m.userId === uid)?.name.split(" ")[0] ?? "Someone";
+  const out: ActivityItem[] = [];
+
+  if (trip.ownerId === userId)
+    for (const r of trip.joinRequests ?? [])
+      out.push({ id: `jr-${trip.id}-${r.userId}`, tripId: trip.id, at: r.requestedAt, title: `${r.name} wants to join ${trip.name}`, sub: "Approve or decline on Home", tab: "hub", icon: "users" });
+
+  for (const e of data.expenses) {
+    if (e.createdBy === userId || now - e.createdAt > 7 * DAY) continue;
+    const share = me ? expenseShares(e, trip.members)[me.id] ?? 0 : 0;
+    const cur = currencyOf(e);
+    out.push({
+      id: `ex-${e.id}`,
+      tripId: trip.id,
+      at: e.createdAt,
+      title: `${nameOf(e.paidBy)} added ${e.title}`,
+      sub: `${formatMoney(e.amountPaise, cur)}${share ? ` · your share ${formatMoney(share, cur)}` : ""} · ${trip.name}`,
+      tab: "expenses",
+      icon: "card",
+    });
+  }
+
+  for (const d of data.docs) {
+    if (d.createdBy === userId || d.visibility === "private" || now - d.createdAt > 7 * DAY) continue;
+    out.push({ id: `doc-${d.id}`, tripId: trip.id, at: d.createdAt, title: `${nameOfUser(d.createdBy)} added ${d.title}`, sub: `Vault · ${trip.name}`, tab: "vault", icon: "file" });
+  }
+
+  // Photos come in batches: one line per person
+  const batches = new Map<string, Photo[]>();
+  for (const p of data.photos) {
+    if (p.uploaderMemberId === me?.id || now - p.uploadedAt > 3 * DAY) continue;
+    batches.set(p.uploaderMemberId, [...(batches.get(p.uploaderMemberId) ?? []), p]);
+  }
+  for (const [who, ps] of batches) {
+    const days = [...new Set(ps.map((p) => p.day).filter((d): d is number => d !== null))].sort((a, b) => a - b);
+    const when = days.length === 1 ? `Day ${days[0]} · ` : days.length > 1 ? `Days ${days[0]}–${days[days.length - 1]} · ` : "";
+    out.push({
+      id: `ph-${trip.id}-${who}`,
+      tripId: trip.id,
+      at: Math.max(...ps.map((p) => p.uploadedAt)),
+      title: `${nameOf(who)} added ${ps.length} photo${ps.length === 1 ? "" : "s"}`,
+      sub: `${when}${trip.name}`,
+      tab: "photos",
+      icon: "image",
+    });
+  }
+
+  for (const b of data.bookings)
+    if (!b.booked && b.tag === "Urgent") out.push({ id: `bk-${b.id}`, tripId: trip.id, at: b.createdAt, title: `${b.title} is urgent`, sub: `To-do · ${trip.name}`, tab: "todo", icon: "check" });
+
+  return out.sort((a, b) => b.at - a.at);
+}

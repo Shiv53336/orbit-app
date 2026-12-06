@@ -63,12 +63,15 @@ export function ExpensesTab() {
   const fm = (minor: number) => formatMoney(minor, cur);
 
   const myNet = ledger.balances[me.id] ?? 0;
+  // Who you pay, or who pays you: the same transfers the Balances view settles with
+  const mine = ledger.transfers.filter((t) => t.from === me.id || t.to === me.id);
+  const who = mine.map((t) => (t.from === me.id ? `${fm(t.amountPaise)} to ${memberName(trip, t.to).split(" ")[0]}` : `${fm(t.amountPaise)} from ${memberName(trip, t.from).split(" ")[0]}`)).join(" · ");
   const hero =
     myNet >= 50
-      ? { text: `You're owed ${fm(myNet)}`, cls: "text-emerald-200", pill: "To receive", pillCls: "bg-emerald-400/20 text-emerald-100 border-emerald-300/30" }
+      ? { text: `You get back ${fm(myNet)}`, pill: "To receive", pillCls: "bg-white/10 text-white border-white/20" }
       : myNet <= -50
-        ? { text: `You owe ${fm(-myNet)}`, cls: "text-orange-200", pill: "To pay", pillCls: "bg-orange-400/20 text-orange-100 border-orange-300/30" }
-        : { text: "All settled", cls: "text-emerald-200", pill: "Balanced", pillCls: "bg-emerald-400/20 text-emerald-100 border-emerald-300/30" };
+        ? { text: `You owe ${fm(-myNet)}`, pill: "To pay", pillCls: "bg-gold-400 text-ongold border-gold-400" }
+        : { text: "You're all settled", pill: "Settled", pillCls: "bg-white/10 text-white border-white/20" };
 
   function setView(v: ExpenseView) {
     setUI({ expView: v });
@@ -93,7 +96,8 @@ export function ExpensesTab() {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="t-eyebrow text-hero-muted">Your balance</p>
-                  <p className={cn("t-display mt-0.5", hero.cls)}>{hero.text}</p>
+                  <p className="t-display mt-0.5 text-white">{hero.text}</p>
+                  {who && <p className="t-label font-semibold text-hero-muted mt-1">{who}</p>}
                 </div>
                 <span className={cn("px-2.5 py-1 rounded-full t-caption border shrink-0", hero.pillCls)}>{hero.pill}</span>
               </div>
@@ -125,10 +129,14 @@ export function ExpensesTab() {
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setView("balances")} className="min-h-11 px-3 rounded-xl bg-white text-hero hover:bg-white/90 active:scale-[0.98] t-label font-bold shadow-xs transition">
+                <button
+                  type="button"
+                  onClick={() => setView("balances")}
+                  className={cn("min-h-12 px-3 rounded-xl active:scale-[0.98] t-label font-extrabold shadow-xs transition", myNet <= -50 ? "bg-gold-400 text-ongold" : "bg-white text-hero")}
+                >
                   Settle up
                 </button>
-                <button type="button" onClick={() => setSummary(true)} className="min-h-11 px-3 rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.98] text-white t-label font-bold border border-white/20 transition inline-flex items-center justify-center gap-1.5">
+                <button type="button" onClick={() => setSummary(true)} className="min-h-12 px-3 rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.98] text-white t-label font-bold border border-white/20 transition inline-flex items-center justify-center gap-1.5">
                   <Icon name="chat" className="w-4 h-4" strokeWidth={1.9} />
                   Share summary
                 </button>
@@ -332,7 +340,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                   </p>
                 </div>
               </div>
-              <span className={cn("text-xs font-extrabold tabular-nums shrink-0", net >= 50 ? "text-emerald-600" : net <= -50 ? "text-amber-600" : "text-muted")}>
+              <span className={cn("text-xs font-extrabold tabular-nums shrink-0", net >= 50 ? "text-emerald-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
                 {net >= 50 ? `+${fm(net)}` : net <= -50 ? fm(net) : "Settled"}
               </span>
             </div>
@@ -694,7 +702,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                   />
                 </div>
               ))}
-              <p className={cn("text-xs font-extrabold text-right tabular-nums", remaining === 0 && paise > 0 ? "text-emerald-600" : "text-amber-600")}>
+              <p className={cn("text-xs font-extrabold text-right tabular-nums", remaining === 0 && paise > 0 ? "text-emerald-600" : "text-gold-800")}>
                 {remaining === 0 && paise > 0 ? "Adds up" : `Remaining: ${fm(remaining)}`}
               </p>
             </div>
@@ -731,7 +739,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                     {paise ? ` · ≈${fm(Math.round(paise / totalUnits))} each` : ""}
                   </strong>
                 ) : (
-                  <strong className="text-amber-600">Add at least one share.</strong>
+                  <strong className="text-gold-800">Add at least one share.</strong>
                 )}
               </p>
             </div>
@@ -944,7 +952,7 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
           )}
         </>
       ) : (
-        <p className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">
+        <p className="text-xs text-gold-800 dark:text-amber-200 bg-gold-50 dark:bg-amber-500/15 border border-gold-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">
           {mode === "collect"
             ? "Add your UPI ID in your profile (My Orbits, then your initials at the top) to show a QR here."
             : `${payee?.name ?? "They"} hasn't added a UPI ID yet. Pay them any way you like, then mark it settled.`}

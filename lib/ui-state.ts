@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import type { CurrencyCode, ExpenseCategory, IdeaCategory, VaultCategory } from "./types";
+import type { CurrencyCode, ExpenseCategory, VaultCategory } from "./types";
 
 /**
  * Per-trip view state (selected day, filters, sub-tabs) shared across tabs so
@@ -9,16 +9,12 @@ import type { CurrencyCode, ExpenseCategory, IdeaCategory, VaultCategory } from 
  * stop's ticket chip opening the Vault). In-memory only: it resets on reload,
  * which is what you want for filters.
  */
-export type ItinView = "route" | "schedule" | "prep";
 export type PhotoView = "day-stop" | "liked";
 export type ExpenseView = "expenses" | "balances" | "breakdown";
 export type VaultScope = "all" | "shared" | "private";
-export type PollFilter = "active" | "decided" | "all";
-export type PollsView = "polls" | "ideas";
 
 export interface TripUI {
-  itinView: ItinView;
-  /** Schedule day; "all" or null = complete trip schedule, number = focused day */
+  /** Plan: the open day card. null = today (or Day 1), "all" = every card closed, number = that day */
   day: number | "all" | null;
   /** Route map focus; null = whole trip */
   mapDay: number | null;
@@ -31,17 +27,12 @@ export interface TripUI {
   /** Which currency's balances to show; null = the trip's main currency */
   expCurrency: CurrencyCode | null;
   vaultScope: VaultScope;
-  pollFilter: PollFilter;
-  /** Polls tab: the polls, or the shared Ideas wishlist */
-  pollsView: PollsView;
   /** Vault → "Import to Itinerary": the itinerary tab opens the import with this doc */
   importDocId: string | null;
-  ideaFilter: "All" | IdeaCategory;
   vaultCategory: "All" | VaultCategory;
 }
 
 const DEFAULT_UI: TripUI = {
-  itinView: "route",
   day: null,
   mapDay: null,
   photoView: "day-stop",
@@ -51,10 +42,7 @@ const DEFAULT_UI: TripUI = {
   expCategory: "All",
   expCurrency: null,
   vaultScope: "all",
-  pollFilter: "active",
-  pollsView: "polls",
   importDocId: null,
-  ideaFilter: "All",
   vaultCategory: "All",
 };
 

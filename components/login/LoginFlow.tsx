@@ -120,7 +120,7 @@ function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: st
             onClick={continueWithGoogle}
             className={cn(
               "w-full min-h-14 px-4 rounded-2xl t-body flex items-center justify-center gap-3 transition",
-              blocked || busy ? "bg-well border border-line text-muted font-bold cursor-not-allowed" : "bg-orbit-700 text-white font-extrabold active:scale-[0.98]",
+              blocked || busy ? "bg-well border border-line text-muted font-bold cursor-not-allowed" : "bg-orbit-600 text-white font-extrabold active:scale-[0.98]",
             )}
           >
             {busy ? (
@@ -377,7 +377,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
                 ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
                 : declined
                   ? "bg-slate-200 dark:bg-slate-800 text-slate-500"
-                  : "bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400",
+                  : "bg-gold-100 dark:bg-amber-500/20 text-gold-800 dark:text-amber-400",
             )}
           >
             {approved ? (
@@ -400,7 +400,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
                   ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30"
                   : declined
                     ? "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
-                    : "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-500/30",
+                    : "bg-gold-50 dark:bg-amber-500/15 text-gold-800 dark:text-amber-300 border-gold-200 dark:border-amber-500/30",
               )}
             >
               {approved ? `Approved by ${admin}` : declined ? "Not approved" : "Waiting for admin approval"}
@@ -496,7 +496,7 @@ function Postcards() {
         <p className="t-label font-medium text-muted">128 photos · sorted by day</p>
       </div>
       <div className={cn(card, "left-2 right-11 top-[228px] -rotate-1 flex items-center gap-3")}>
-        <span className="w-9 h-9 rounded-full bg-gold-400 text-orbit-700 t-body font-extrabold flex items-center justify-center">A</span>
+        <span className="w-9 h-9 rounded-full bg-gold-400 text-ongold t-body font-extrabold flex items-center justify-center">A</span>
         <span className="flex-1 min-w-0">
           <span className="block t-body font-extrabold text-ink">Asha paid for scooters</span>
           <span className="block t-label font-medium text-muted">You owe ₹800</span>
@@ -534,7 +534,7 @@ function CodeSheet({ onClose }: { onClose: () => void }) {
           aria-label="Invite code"
           className="w-full min-h-12 px-4 rounded-xl border-[1.5px] border-line bg-card text-lg font-extrabold tracking-[0.2em] uppercase text-ink outline-none focus:border-orbit-600"
         />
-        <button type="submit" disabled={clean.length < 3} className="w-full min-h-12 rounded-xl bg-orbit-700 text-white t-body font-extrabold disabled:opacity-40">
+        <button type="submit" disabled={clean.length < 3} className="w-full min-h-12 rounded-xl bg-orbit-600 text-white t-body font-extrabold disabled:opacity-40">
           Continue
         </button>
       </form>

@@ -46,9 +46,6 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const allDocs = useCollection(tripId, "docs");
   const bookings = useCollection(tripId, "bookings");
   const checklist = useCollection(tripId, "checklist");
-  const polls = useCollection(tripId, "polls");
-  const pollNotes = useCollection(tripId, "pollNotes");
-  const ideas = useCollection(tripId, "ideas");
   const roadsBusy = useRoadRoutes(trip);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Private docs belong to whoever added them — filtered here, before any screen sees them.
@@ -71,9 +68,6 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     docs,
     bookings,
     checklist,
-    polls,
-    pollNotes,
-    ideas,
     roadsBusy,
     pendingRequests: isOwner ? (trip.joinRequests ?? []).length : 0,
     openSettings: () => setSettingsOpen(true),
@@ -110,7 +104,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                   <span className={cn("relative w-14 h-8 rounded-full flex items-center justify-center transition", active && "bg-orbit-50")}>
                     <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.9} />
                     {badgeCount > 0 && (
-                      <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-orbit-700 text-[11px] font-extrabold flex items-center justify-center" aria-hidden>
+                      <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold text-[11px] font-extrabold flex items-center justify-center" aria-hidden>
                         {badgeCount}
                       </span>
                     )}

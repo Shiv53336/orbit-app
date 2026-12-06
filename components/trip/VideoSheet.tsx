@@ -237,7 +237,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                       <Icon name="image" className="w-4 h-4" strokeWidth={1.9} />
                       {withPhotos ? story.days.reduce((a, d) => a + d.stops.reduce((b, s) => b + s.photos.length, 0), 0) : 0} photos shown</li>
                   </ul>
-                  {!pinned && <p className="text-amber-700 dark:text-amber-300 font-semibold">Add map locations to stops to get the drive animation.</p>}
+                  {!pinned && <p className="text-gold-800 dark:text-amber-300 font-semibold">Add map locations to stops to get the drive animation.</p>}
                   {pinned && straight && <p className="text-muted font-medium">{online ? "Some drives are still straight lines — road routes are loading." : "Some drives are straight lines — road routes load when you're online."}</p>}
                   {phase.kind === "error" && (
                     <p role="alert" className="text-rose-700 dark:text-rose-300 font-semibold">
