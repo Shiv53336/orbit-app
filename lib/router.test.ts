@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeFromInput, parseHash, routeHash } from "./router";
+import { codeFromInput, codeFromLink, inviteLink, inviteMessage, parseHash, routeHash } from "./router";
 import { isValidUpi, upiPayUrl } from "./upi";
 
 describe("routes", () => {
@@ -21,6 +21,22 @@ describe("routes", () => {
     expect(parseHash("#trip-abc123")).toEqual({ name: "trip", tripId: "abc123", tab: "itinerary" });
     expect(parseHash("#trip-abc123-dashboard")).toEqual({ name: "trip", tripId: "abc123", tab: "itinerary" });
     expect(routeHash({ name: "trip", tripId: "abc123", tab: "itinerary" })).toBe("#trip-abc123");
+  });
+  it("shares invites as a public link, also from the Android app", () => {
+    expect(inviteLink("ORB-TIRPFT6")).toBe("https://orbit-7ae96.web.app/join/ORB-TIRPFT6");
+    const msg = inviteMessage("Tirth Yatra", "ORB-TIRPFT6", inviteLink("ORB-TIRPFT6"));
+    // The link sits on its own line so WhatsApp makes it tappable
+    expect(msg.split("\n")).toContain("https://orbit-7ae96.web.app/join/ORB-TIRPFT6");
+    expect(msg).toContain("Invite code: ORB-TIRPFT6");
+    expect(codeFromInput(msg)).toBe("ORB-TIRPFT6");
+  });
+  it("reads the code from links that open the app", () => {
+    expect(codeFromLink("https://orbit-7ae96.web.app/join/ORB-TIRPFT6")).toBe("ORB-TIRPFT6");
+    expect(codeFromLink("https://orbit-7ae96.web.app/join/orb-tirpft6?utm=wa")).toBe("ORB-TIRPFT6");
+    expect(codeFromLink("com.minionlabs.orbit://join/ORB-TIRPFT6")).toBe("ORB-TIRPFT6");
+    expect(codeFromLink("https://orbit.example/#join-ORB-HIM42")).toBe("ORB-HIM42");
+    expect(codeFromLink("https://orbit-7ae96.web.app/privacy")).toBeNull();
+    expect(codeFromLink("https://orbit-7ae96.web.app/join/")).toBeNull();
   });
   it("pulls the code out of a pasted invite link", () => {
     expect(codeFromInput("https://orbit.example/#join-orb-him42")).toBe("ORB-HIM42");

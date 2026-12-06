@@ -3,7 +3,7 @@
 import { copyText, shareOrCopy } from "@/lib/clipboard";
 import { repo } from "@/lib/repo";
 import { registerInviteCode } from "@/lib/repo/firebase";
-import { inviteLink } from "@/lib/router";
+import { inviteLink, inviteMessage } from "@/lib/router";
 import type { Trip } from "@/lib/types";
 import { toast } from "../ui/Toast";
 
@@ -29,9 +29,9 @@ export async function shareInvite(trip: Pick<Trip, "id" | "name" | "code">) {
   const link = inviteLink(trip.code);
   const result = await shareOrCopy({
     title: `Join ${trip.name} on Orbit`,
-    text: `Join our private trip circle “${trip.name}” on Orbit — invite code ${trip.code}${link ? `\n${link}` : ""}`,
+    text: inviteMessage(trip.name, trip.code, link),
   });
-  if (result === "copied") toast(link ? "Invite link copied" : `Invite message copied • code ${trip.code}`);
+  if (result === "copied") toast("Invite link copied");
   if (result === "failed") toast(`Invite code: ${trip.code}`);
 }
 

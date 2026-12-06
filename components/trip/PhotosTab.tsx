@@ -21,7 +21,8 @@ import { EmptyCard, FilterPill, HeaderButton, Segmented, TabBody, TripHeader, us
 import { useTripData } from "./TripContext";
 import { VideoSheet } from "./VideoSheet";
 
-const SHOW_DEMO_TOOLS = process.env.NEXT_PUBLIC_DEMO_TOOLS !== "0";
+// "Add 6 demo photos" is for local testing only: set NEXT_PUBLIC_DEMO_TOOLS=1 to show it.
+const SHOW_DEMO_TOOLS = process.env.NEXT_PUBLIC_DEMO_TOOLS === "1";
 
 const VIEWS: { key: PhotoView; label: string }[] = [
   { key: "day-stop", label: "By day" },

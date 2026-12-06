@@ -1,7 +1,7 @@
 /* Orbit service worker — makes the app shell open with no signal.
    Trip data, photos and vault files already live on the device (localStorage + IndexedDB),
    so caching the shell is all that's needed for a fully offline vault. */
-const VERSION = "orbit-v0-1";
+const VERSION = "orbit-v0-2";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
@@ -29,12 +29,15 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Pages: network first, fall back to the cached shell (the app is a single hash-routed page).
+  // Only the app itself refreshes the cached shell: /join, /privacy and /delete-account are separate pages.
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put("/", copy));
+          if (res.ok && url.pathname === "/") {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put("/", copy));
+          }
           return res;
         })
         .catch(() => caches.match("/").then((r) => r || Response.error())),

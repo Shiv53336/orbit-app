@@ -139,6 +139,30 @@ export async function nativeShareText(title: string, text: string): Promise<bool
   return true;
 }
 
+const LAUNCH_LINK_KEY = "orbit.launchLinkHandled";
+
+/**
+ * Links that open the Android app (https://…/join/CODE via App Links, or the
+ * app's own com.minionlabs.orbit://join/CODE from the /join page): the one it
+ * was launched with, then any that arrive while it's running. The launch link
+ * is handled once per session so a reload doesn't reopen the invite.
+ */
+export async function installLinkHandler(onLink: (url: string) => void): Promise<() => void> {
+  if (!isNative()) return () => {};
+  const { App } = await import("@capacitor/app");
+  const handle = await App.addListener("appUrlOpen", ({ url }) => onLink(url));
+  try {
+    const launch = await App.getLaunchUrl();
+    if (launch?.url && sessionStorage.getItem(LAUNCH_LINK_KEY) !== launch.url) {
+      sessionStorage.setItem(LAUNCH_LINK_KEY, launch.url);
+      onLink(launch.url);
+    }
+  } catch {
+    /* no launch URL, or sessionStorage blocked */
+  }
+  return () => handle.remove();
+}
+
 /**
  * Android hardware back: close the top sheet/dialog first (they all listen for
  * Escape), then go back through the hash routes, then leave the app.

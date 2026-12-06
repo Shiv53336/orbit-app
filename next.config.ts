@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
   ...(isStaticExport
     ? { output: "export", images: { unoptimized: true } }
     : {
+        // Invite links (/join/ORB-X) share one page; firebase.json does the same on Hosting.
+        async rewrites() {
+          return [{ source: "/join/:code", destination: "/join" }];
+        },
         async headers() {
           return [
             {

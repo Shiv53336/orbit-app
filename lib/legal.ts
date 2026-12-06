@@ -15,6 +15,10 @@ export const PUBLISHER = "Minion Labs";
 /** Firebase Hosting default domain for project orbit-7ae96. */
 export const SITE_URL = "https://orbit-7ae96.web.app";
 export const PRIVACY_URL = `${SITE_URL}/privacy`;
+
+/** Android package (applicationId); also the app's own link scheme for "Open in Orbit". */
+export const APP_ID = "com.minionlabs.orbit";
+export const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${APP_ID}`;
 export const DELETE_ACCOUNT_URL = `${SITE_URL}/delete-account`;
 
 /** Shown as "Last updated" on the privacy policy. */

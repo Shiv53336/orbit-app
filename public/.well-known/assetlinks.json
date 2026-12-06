@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.minionlabs.orbit",
+      "sha256_cert_fingerprints": [
+        "E5:E4:71:7E:AF:58:22:7B:D4:84:90:A2:B8:4D:0B:D2:85:08:91:2B:4D:EF:C9:17:97:FC:0C:D5:9E:16:7A:58",
+        "2E:82:85:1D:1D:29:55:43:93:CD:D6:B5:2E:6C:3C:4F:DB:7B:9C:7C:14:B0:56:90:11:3A:8D:68:71:1D:84:85"
+      ]
+    }
+  }
+]

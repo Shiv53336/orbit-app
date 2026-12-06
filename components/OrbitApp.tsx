@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useAuthUser, useMounted } from "@/lib/hooks";
-import { installBackButton } from "@/lib/native";
+import { installBackButton, installLinkHandler } from "@/lib/native";
 import { useOutcome } from "@/lib/onboarding";
-import { useRoute } from "@/lib/router";
+import { codeFromLink, navigate, useRoute } from "@/lib/router";
 import { applyThemeMode, getPrefs } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
 import { AppShell } from "./AppShell";
@@ -111,11 +111,28 @@ function useAndroidBackButton() {
   }, []);
 }
 
+/** Invite links that open the Android app go to the join screen (through sign-in if needed). */
+function useInviteLinks() {
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    let alive = true;
+    installLinkHandler((url) => {
+      const code = codeFromLink(url);
+      if (code) navigate({ name: "join", code });
+    }).then((off) => (alive ? (cleanup = off) : off()));
+    return () => {
+      alive = false;
+      cleanup?.();
+    };
+  }, []);
+}
+
 export function OrbitApp() {
   const mounted = useMounted();
   const intro = useIntro();
   useServiceWorker();
   useAndroidBackButton();
+  useInviteLinks();
   useEffect(() => {
     applyThemeMode(getPrefs().theme);
   }, []);
