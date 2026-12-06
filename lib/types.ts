@@ -385,4 +385,4 @@ export interface CollectionMap {
 export type CollectionName = keyof CollectionMap;
 export const COLLECTIONS: CollectionName[] = ["photos", "expenses", "payments", "docs", "bookings", "checklist", "polls", "pollNotes", "ideas"];
 
-export type TabKey = "itinerary" | "photos" | "polls" | "expenses" | "vault";
+export type TabKey = "itinerary" | "todo" | "photos" | "expenses" | "vault";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { dayDate, fmtDateTime, fmtMonthDay, fmtTime, minutesOf, sortStops } from "@/lib/dates";
 import { useBlobUrl, useOnline, usePendingUploads } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
@@ -9,7 +9,7 @@ import { deletePhoto, dismissQueue, enqueueUploads, photoName, setQueuePaused, t
 import { repo } from "@/lib/repo";
 import { demoPhotoBatch } from "@/lib/seed";
 import { getPrefs, setPrefs } from "@/lib/storage";
-import type { Photo } from "@/lib/types";
+import type { Member, Photo } from "@/lib/types";
 import { useTripUI, type PhotoView } from "@/lib/ui-state";
 import { Avatar } from "../ui/Avatar";
 import { confirmAction } from "../ui/Confirm";
@@ -19,14 +19,17 @@ import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { EmptyCard, FilterPill, HeaderButton, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
+import { VideoSheet } from "./VideoSheet";
 
 const SHOW_DEMO_TOOLS = process.env.NEXT_PUBLIC_DEMO_TOOLS !== "0";
 
 const VIEWS: { key: PhotoView; label: string }[] = [
-  { key: "day-stop", label: "By day & stop" },
-  { key: "person", label: "By person" },
-  { key: "favorites", label: "Favorites" },
+  { key: "day-stop", label: "By day" },
+  { key: "liked", label: "Most liked" },
 ];
+
+/** A like is shared with the group: the count shows on every photo and drives "Most liked" and the trip video. */
+const likesOf = (p: Photo) => p.favBy?.length ?? 0;
 
 const byCapture = (a: Photo, b: Photo) => (a.takenAt ?? a.uploadedAt) - (b.takenAt ?? b.uploadedAt);
 
@@ -65,6 +68,7 @@ export function PhotosTab() {
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [video, setVideo] = useState(false);
   const [tagging, setTagging] = useState<string[] | null>(null);
   const [lightbox, setLightbox] = useState<{ id: string; list: string[] } | null>(null);
 
@@ -73,14 +77,11 @@ export function PhotosTab() {
   const groups: Group[] = useMemo(() => {
     let list = photos.filter((p) => p.day !== null);
     if (ui.photoDay !== "all") list = list.filter((p) => p.day === ui.photoDay);
-    if (ui.photoView === "favorites") list = list.filter((p) => p.favBy?.includes(user.id));
+    if (ui.photoBy) list = list.filter((p) => p.uploaderMemberId === ui.photoBy);
     list.sort(byCapture);
-    if (ui.photoView === "favorites") return list.length ? [{ key: "fav", title: "Favorited Moments", items: list }] : [];
-    if (ui.photoView === "person") {
-      return trip.members
-        .map((m) => ({ key: m.id, title: m.id === me.id ? `${m.name} (you)` : m.name, items: list.filter((p) => p.uploaderMemberId === m.id) }))
-        .concat([{ key: "former", title: "Former members", items: list.filter((p) => !trip.members.some((m) => m.id === p.uploaderMemberId)) }])
-        .filter((g) => g.items.length);
+    if (ui.photoView === "liked") {
+      const ranked = [...list].sort((a, b) => likesOf(b) - likesOf(a) || byCapture(a, b));
+      return ranked.length ? [{ key: "liked", title: "Most liked first", items: ranked }] : [];
     }
     const map = new Map<string, Group & { order: number }>();
     for (const p of list) {
@@ -100,13 +101,31 @@ export function PhotosTab() {
       map.get(key)!.items.push(p);
     }
     return [...map.values()].sort((a, b) => a.order - b.order);
-  }, [photos, ui.photoDay, ui.photoView, user.id, trip.members, me.id, stops]);
+  }, [photos, ui.photoDay, ui.photoView, ui.photoBy, stops]);
 
   const visibleIds = groups.flatMap((g) => g.items.map((p) => p.id));
 
+  const lastTap = useRef<{ id: string; at: number; timer: ReturnType<typeof setTimeout> | null }>({ id: "", at: 0, timer: null });
+  const [burst, setBurst] = useState<string | null>(null);
+
+  /** One tap opens the photo; a quick second tap likes it instead, with a heart burst. */
   function tap(p: Photo, list: string[]) {
-    if (selectMode) setSelected((s) => (s.includes(p.id) ? s.filter((x) => x !== p.id) : [...s, p.id]));
-    else setLightbox({ id: p.id, list });
+    if (selectMode) {
+      setSelected((s) => (s.includes(p.id) ? s.filter((x) => x !== p.id) : [...s, p.id]));
+      return;
+    }
+    const t = lastTap.current;
+    const now = Date.now();
+    if (t.id === p.id && now - t.at < 320) {
+      if (t.timer) clearTimeout(t.timer);
+      lastTap.current = { id: "", at: 0, timer: null };
+      if (!p.favBy?.includes(user.id)) void toggleFavorite(p, user.id);
+      setBurst(p.id);
+      setTimeout(() => setBurst((b) => (b === p.id ? null : b)), 750);
+      return;
+    }
+    if (t.timer) clearTimeout(t.timer);
+    lastTap.current = { id: p.id, at: now, timer: setTimeout(() => setLightbox({ id: p.id, list }), 280) };
   }
 
   function endSelect() {
@@ -135,6 +154,7 @@ export function PhotosTab() {
     <>
       <TripHeader
         title="Photos"
+        more={[{ label: "Make a trip video", icon: "video", onSelect: () => setVideo(true) }]}
         meta={`${photos.length} photo${photos.length === 1 ? "" : "s"} · ${savedPct(photos)}% space saved`}
         action={
           <HeaderButton onClick={() => setUploadOpen(true)}>
@@ -143,6 +163,7 @@ export function PhotosTab() {
           </HeaderButton>
         }
       >
+        <Uploaders />
         <Segmented options={VIEWS} value={ui.photoView} onChange={(v) => setUI({ photoView: v })} />
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 py-0.5">
@@ -201,8 +222,8 @@ export function PhotosTab() {
 
           {groups.length === 0 ? (
             <EmptyCard
-              title={ui.photoView === "favorites" ? "No favorites yet" : "No photos here yet"}
-              hint={ui.photoView === "favorites" ? "Open a photo and tap Favorite — favorites are just yours." : "Switch the day filter or tap Add photos."}
+              title="No photos here yet"
+              hint={ui.photoBy ? "Nothing from this person yet. Tap Everyone to see all photos." : "Switch the day filter or tap Add photos."}
             />
           ) : (
             <div className="space-y-4">
@@ -226,20 +247,27 @@ export function PhotosTab() {
                       const up = trip.members.find((m) => m.id === p.uploaderMemberId);
                       const sel = selected.includes(p.id);
                       const fav = p.favBy?.includes(user.id);
+                      const likes = likesOf(p);
                       return (
                         <button
                           key={p.id}
                           type="button"
                           onClick={() => tap(p, visibleIds)}
                           aria-pressed={selectMode ? sel : undefined}
-                          aria-label={`${p.caption || p.fileName}${fav ? ", favorite" : ""}`}
+                          aria-label={`${p.caption || p.fileName}${likes ? `, ${likes} like${likes === 1 ? "" : "s"}` : ""}${fav ? ", you liked it" : ""}`}
                           className={cn("relative aspect-square rounded-2xl overflow-hidden bg-well border transition", sel ? "border-orbit-600 ring-2 ring-orbit-500/40 scale-[0.96]" : "border-line")}
                         >
                           <PhotoThumb photo={p} />
                           {up && <Avatar member={up} ring className="absolute bottom-1.5 left-1.5 w-6 h-6 text-xs shadow-xs" />}
-                          {fav && !selectMode && (
-                            <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-black/50 text-rose-400 flex items-center justify-center">
-                              <Icon name="heart" className="w-3.5 h-3.5 fill-current" />
+                          {likes > 0 && !selectMode && (
+                            <span className="absolute bottom-1.5 right-1.5 h-6 px-2 rounded-full bg-black/55 text-white text-[11px] font-extrabold flex items-center gap-1">
+                              <Icon name="heart" className={cn("w-3 h-3 fill-current", fav ? "text-rose-300" : "text-white")} />
+                              {likes}
+                            </span>
+                          )}
+                          {burst === p.id && (
+                            <span className="absolute inset-0 flex items-center justify-center text-white animate-pop pointer-events-none drop-shadow-lg">
+                              <Icon name="heart" className="w-12 h-12 fill-current" />
                             </span>
                           )}
                           {selectMode && (
@@ -257,6 +285,7 @@ export function PhotosTab() {
           )}
         </div>
       </TabBody>
+      {video && <VideoSheet initialDay={null} onClose={() => setVideo(false)} />}
 
       {selectMode && (
         <div className="absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-3 z-30 bg-slate-900 text-white rounded-2xl px-3 py-2.5 shadow-2xl border border-slate-700/80 flex items-center justify-between gap-1.5 animate-fade-up">
@@ -644,6 +673,7 @@ function Lightbox({
                 <Icon name="pencil" className="w-3 h-3 text-white/50" />
               </button>
             )}
+            {likesOf(photo) > 0 && <p className="text-xs font-bold text-white mt-1">{likedLine(photo, trip.members, user.id)}</p>}
             <p className="text-xs text-slate-300 mt-0.5">
               Uploaded by {uploader?.name ?? "Former member"} · {photo.takenAt ? fmtDateTime(photo.takenAt) : "No EXIF date"}
               {photo.gps ? " · GPS" : ""}
@@ -655,12 +685,13 @@ function Lightbox({
           <div className="grid grid-cols-4 gap-2 pt-2 border-t border-white/10">
             <button
               type="button"
-              onClick={async () => toast((await toggleFavorite(photo, user.id)) ? "Added to your favorites" : "Removed from favorites")}
+              onClick={() => void toggleFavorite(photo, user.id)}
               aria-pressed={fav}
+              aria-label={fav ? "Unlike" : "Like"}
               className={cn("min-h-11 rounded-xl text-xs font-bold transition inline-flex items-center justify-center gap-1", fav ? "bg-rose-500/30 text-rose-100" : "bg-white/15 hover:bg-white/25")}
             >
               <Icon name="heart" className={cn("w-4 h-4", fav && "fill-current")} />
-              Favorite
+              {likesOf(photo) || "Like"}
             </button>
             <button type="button" onClick={() => onRetag(photo.id)} className="min-h-11 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold transition">
               Re-tag
@@ -675,5 +706,44 @@ function Lightbox({
         </div>
       </div>
     </Overlay>
+  );
+}
+
+/** "Liked by Asha, Rahul and 2 others" */
+function likedLine(photo: Photo, members: Member[], userId: string): string {
+  const names = (photo.favBy ?? []).map((u) => (u === userId ? "you" : members.find((m) => m.userId === u)?.name.split(" ")[0] ?? "a former member"));
+  if (names.length <= 2) return `Liked by ${names.join(" and ")}`;
+  return `Liked by ${names.slice(0, 2).join(", ")} and ${names.length - 2} other${names.length - 2 === 1 ? "" : "s"}`;
+}
+
+/** Filter by who added the photos: Everyone, then each person who has added any. */
+function Uploaders() {
+  const { trip, me, photos } = useTripData();
+  const [ui, setUI] = useTripUI(trip.id);
+  const tagged = photos.filter((p) => p.day !== null);
+  const people = trip.members.filter((m) => tagged.some((p) => p.uploaderMemberId === m.id));
+  if (people.length < 2) return null;
+  const item = (key: string | null, label: string, count: number, face: ReactNode) => {
+    const on = (ui.photoBy ?? null) === key;
+    return (
+      <button key={key ?? "all"} type="button" onClick={() => setUI({ photoBy: key })} aria-pressed={on} className="shrink-0 w-16 flex flex-col items-center gap-1 py-1">
+        <span className={cn("rounded-full transition", on ? "ring-2 ring-orbit-700 ring-offset-2 ring-offset-warmbg" : "")}>{face}</span>
+        <span className={cn("t-caption max-w-16 truncate", on ? "font-extrabold text-orbit-700" : "font-semibold text-ink")}>{label}</span>
+        <span className="text-[11px] font-semibold text-muted -mt-1">{count}</span>
+      </button>
+    );
+  };
+  return (
+    <div className="flex items-start gap-1 overflow-x-auto no-scrollbar -mx-4 px-4">
+      {item(
+        null,
+        "Everyone",
+        tagged.length,
+        <span className="w-12 h-12 rounded-full bg-orbit-700 text-white flex items-center justify-center">
+          <Icon name="users" className="w-5 h-5" />
+        </span>,
+      )}
+      {people.map((m) => item(m.id, m.id === me.id ? "You" : m.name.split(" ")[0], tagged.filter((p) => p.uploaderMemberId === m.id).length, <Avatar member={m} className="w-12 h-12 text-base" />))}
+    </div>
   );
 }

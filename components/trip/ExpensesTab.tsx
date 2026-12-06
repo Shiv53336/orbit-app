@@ -169,7 +169,7 @@ function dayHeader(trip: { startDate: string; days: { title: string }[] }, day: 
 }
 
 function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
-  const { trip, expenses } = useTripData();
+  const { trip, me, expenses } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const stops = useStopIndex();
   const filtered = expenses.filter((e) => ui.expCategory === "All" || e.category === ui.expCategory);
@@ -203,6 +203,9 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
               {g.items.map((e) => {
                 const cat = CATEGORY_STYLE[e.category] ?? CATEGORY_STYLE.Misc;
                 const at = e.stopId ? stops.get(e.stopId) : undefined;
+                // Your own part at a glance: what you lent if you paid, or your share if someone else did
+                const mine = expenseShares(e, trip.members)[me.id] ?? 0;
+                const yours = e.paidBy === me.id ? (e.amountPaise - mine > 0 ? `you lent ${formatMoney(e.amountPaise - mine, currencyOf(e))}` : "you paid") : mine ? `your share ${formatMoney(mine, currencyOf(e))}` : "not in this one";
                 return (
                   <button
                     key={e.id}
@@ -214,7 +217,10 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
                     <span className="flex-1 min-w-0">
                       <span className="flex items-start justify-between gap-2">
                         <span className="t-body font-semibold text-ink leading-snug truncate">{e.title}</span>
-                        <span className="t-body font-bold tabular-nums text-ink shrink-0">{formatMoney(e.amountPaise, currencyOf(e))}</span>
+                        <span className="shrink-0 text-right">
+                          <span className="block t-body font-extrabold tabular-nums text-ink">{formatMoney(e.amountPaise, currencyOf(e))}</span>
+                          <span className={cn("block t-caption tabular-nums", e.paidBy === me.id ? "font-bold text-orbit-600" : "font-medium text-muted")}>{yours}</span>
+                        </span>
                       </span>
                       <span className="flex flex-wrap items-center gap-1.5 mt-1 t-caption font-medium">
                         <span className="text-muted">

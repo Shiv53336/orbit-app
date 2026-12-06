@@ -10,7 +10,7 @@ import type { CurrencyCode, ExpenseCategory, IdeaCategory, VaultCategory } from 
  * which is what you want for filters.
  */
 export type ItinView = "route" | "schedule" | "prep";
-export type PhotoView = "day-stop" | "person" | "favorites";
+export type PhotoView = "day-stop" | "liked";
 export type ExpenseView = "expenses" | "balances" | "breakdown";
 export type VaultScope = "all" | "shared" | "private";
 export type PollFilter = "active" | "decided" | "all";
@@ -24,6 +24,8 @@ export interface TripUI {
   mapDay: number | null;
   photoView: PhotoView;
   photoDay: number | "all";
+  /** Photos: only this member's uploads; null = everyone */
+  photoBy: string | null;
   expView: ExpenseView;
   expCategory: "All" | ExpenseCategory;
   /** Which currency's balances to show; null = the trip's main currency */
@@ -44,6 +46,7 @@ const DEFAULT_UI: TripUI = {
   mapDay: null,
   photoView: "day-stop",
   photoDay: "all",
+  photoBy: null,
   expView: "expenses",
   expCategory: "All",
   expCurrency: null,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { fmtTripRange, sortTripsByPhase, tripPhase } from "@/lib/dates";
 import { useInviteTrip, useMyTrips, useNow, useOnline, useTrip, type InviteState } from "@/lib/hooks";
@@ -11,6 +11,7 @@ import type { AppUser, Trip } from "@/lib/types";
 import { isValidUpi, normalizeUpi } from "@/lib/upi";
 import { initialOf } from "../ui/Avatar";
 import { GoogleG, Icon, OrbitLogo } from "../ui/Icon";
+import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { AccountSheet } from "./AccountSheet";
@@ -54,43 +55,6 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
 // State 1: login
 // ---------------------------------------------------------------------------
 
-const HIGHLIGHTS: { title: string; body: string; tone: string; icon: ReactNode }[] = [
-  {
-    title: "Isolated Trip Spaces",
-    body: "Each group trip stays strictly separate—only invited members see your plans.",
-    tone: "bg-orbit-50 dark:bg-orbit-500/15 text-orbit-600 dark:text-orbit-400",
-    icon: (
-      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden>
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-        <path d="m9 12 2 2 4-4" />
-      </svg>
-    ),
-  },
-  {
-    title: "Offline Route, Vault & Expenses",
-    body: "Your route, darshan tickets, and split logging keep working with zero highway signal.",
-    tone: "bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400",
-    icon: (
-      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden>
-        <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />
-        <line x1="8" y1="2" x2="8" y2="18" />
-        <line x1="16" y1="6" x2="16" y2="22" />
-      </svg>
-    ),
-  },
-  {
-    title: "Smart Photo Hub",
-    body: "Auto-sorted by day & stop, shrunk on your phone to save data—no more messy WhatsApp photo dumps.",
-    tone: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-    icon: (
-      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden>
-        <rect x="3" y="3" width="18" height="18" rx="2" />
-        <circle cx="8.5" cy="8.5" r="1.5" />
-        <polyline points="21 15 16 10 5 21" />
-      </svg>
-    ),
-  },
-];
 
 function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: string | null }) {
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -98,6 +62,7 @@ function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: st
   const online = useOnline();
   const svc = auth();
   const blocked = svc.requiresNetwork && !online;
+  const [codeOpen, setCodeOpen] = useState(false);
 
   function onSignedIn(u: AppUser) {
     setSheetOpen(false);
@@ -126,40 +91,26 @@ function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: st
 
   return (
     <section className={page}>
-      <div className="flex-1 flex flex-col justify-between gap-5 animate-fade-up">
-        <div className="space-y-5">
-          <div className="flex flex-col items-center text-center pt-3 space-y-2.5">
+      <div className="flex-1 flex flex-col justify-between gap-6 animate-fade-up">
+        <div className="space-y-6">
+          <div className="flex items-center gap-2 pt-2">
             <OrbitLogo />
-            <div>
-              <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">Orbit</h1>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">Private group trips. Offline-ready.</p>
-            </div>
+            <span className="text-xl font-extrabold tracking-tight text-ink">Orbit</span>
           </div>
 
-          <InviteCard invite={invite} />
+          {invite.status === "none" ? <Postcards /> : <InviteCard invite={invite} />}
 
-          <div className={cn(card, "p-4 space-y-3.5 shadow-xs")}>
-            {HIGHLIGHTS.map((h) => (
-              <div key={h.title} className="flex items-start gap-3">
-                <div className={cn("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", h.tone)}>{h.icon}</div>
-                <div>
-                  <h3 className="text-xs font-extrabold text-slate-900 dark:text-white">{h.title}</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug mt-0.5">{h.body}</p>
-                </div>
-              </div>
-            ))}
+          <div>
+            <h1 className="text-[28px] leading-[1.15] font-extrabold tracking-tight text-ink">The whole trip, in one place</h1>
+            <p className="t-body text-muted mt-2 leading-relaxed">Plan, share and settle up with your group. Works offline on the road.</p>
           </div>
         </div>
 
-        <div className="space-y-3 pt-2">
+        <div className="space-y-2 pt-2">
           {blocked && (
-            <div className="rounded-2xl p-3 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 flex items-start gap-2.5 animate-fade-up">
-              <svg className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" aria-hidden>
-                <line x1="2" y1="2" x2="22" y2="22" />
-                <path d="M8.5 16.5a5 5 0 0 1 7 0" />
-                <line x1="12" y1="20" x2="12.01" y2="20" />
-              </svg>
-              <p className="text-xs font-semibold text-amber-900 dark:text-amber-200 leading-snug">You&apos;re offline. Sign in once with internet to cache your trips locally.</p>
+            <div className="rounded-2xl p-3 bg-gold-50 border border-gold-200 flex items-start gap-2.5 animate-fade-up">
+              <Icon name="wifiOff" className="w-4 h-4 text-gold-800 shrink-0 mt-0.5" />
+              <p className="t-label text-gold-800 leading-snug">You&apos;re offline. Sign in once with internet to save your trips on this phone.</p>
             </div>
           )}
 
@@ -168,24 +119,35 @@ function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: st
             disabled={blocked || busy}
             onClick={continueWithGoogle}
             className={cn(
-              "w-full py-3.5 px-4 rounded-2xl text-sm flex items-center justify-center gap-3 transition",
-              blocked || busy
-                ? "bg-well border border-line text-muted font-bold cursor-not-allowed"
-                : "bg-card hover:bg-well active:scale-[0.98] border border-line shadow-md shadow-stone-900/5 text-ink font-extrabold",
+              "w-full min-h-14 px-4 rounded-2xl t-body flex items-center justify-center gap-3 transition",
+              blocked || busy ? "bg-well border border-line text-muted font-bold cursor-not-allowed" : "bg-orbit-700 text-white font-extrabold active:scale-[0.98]",
             )}
           >
             {busy ? (
-              <span className="w-5 h-5 rounded-full border-2 border-orbit-200 border-t-orbit-600 animate-spin shrink-0" />
+              <span className="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin shrink-0" />
             ) : (
-              <GoogleG className={cn("w-5 h-5 shrink-0", blocked && "opacity-40")} />
+              <span className="w-7 h-7 rounded-full bg-white flex items-center justify-center shrink-0">
+                <GoogleG className={cn("w-4 h-4", blocked && "opacity-40")} />
+              </span>
             )}
             <span>{blocked ? "Retry when online" : busy ? "Signing in…" : "Continue with Google"}</span>
           </button>
 
-          <p className="text-xs text-center text-slate-400 dark:text-slate-500 leading-relaxed px-4">Your trips stay strictly private to invited members. No ads, no public feed.</p>
+          {invite.status === "none" && (
+            <button
+              type="button"
+              onClick={() => setCodeOpen(true)}
+              className="w-full min-h-14 rounded-2xl border-[1.5px] border-orbit-600 text-orbit-600 bg-card t-body font-extrabold flex items-center justify-center gap-2"
+            >
+              <Icon name="ticket" className="w-[18px] h-[18px]" strokeWidth={2.2} />I have an invite code
+            </button>
+          )}
+
+          <p className="t-caption font-medium text-center text-muted leading-relaxed px-4 pt-1">Your trips stay private to the people you invite. No ads, no public feed.</p>
         </div>
       </div>
 
+      {codeOpen && <CodeSheet onClose={() => setCodeOpen(false)} />}
       <AccountSheet open={sheetOpen} onClose={() => setSheetOpen(false)} onSignedIn={onSignedIn} />
     </section>
   );
@@ -500,5 +462,82 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
         </div>
       </div>
     </section>
+  );
+}
+
+/** Three tilted cards that show what a trip in Orbit looks like: the day's plan, the photos, the money. */
+function Postcards() {
+  const card = "absolute bg-card rounded-2xl shadow-[0_8px_24px_rgba(17,24,39,0.10)] p-4";
+  return (
+    <div className="relative h-[300px]" aria-hidden>
+      <div className={cn(card, "left-0 right-7 top-0 -rotate-2")}>
+        <div className="flex justify-between t-eyebrow text-muted">
+          <span>Day 2 · Goa</span>
+          <span>Sun</span>
+        </div>
+        {[
+          ["09:30", "Beach shack brunch"],
+          ["13:00", "Chapora Fort ride"],
+          ["18:15", "Vagator sunset"],
+        ].map(([t, p], i) => (
+          <div key={t} className="flex items-center gap-3 mt-3">
+            <span className="w-11 t-label font-bold text-muted">{t}</span>
+            <span className={cn("w-2.5 h-2.5 rounded-full", i === 1 ? "bg-gold-400" : "bg-orbit-700")} />
+            <span className="t-body font-extrabold text-ink">{p}</span>
+          </div>
+        ))}
+      </div>
+      <div className={cn(card, "left-9 right-0 top-[140px] rotate-2 space-y-2")}>
+        <div className="grid grid-cols-4 gap-1.5">
+          {["#2c4f86", "#c9a54a", "#6a87bd", "#e7d3a1"].map((c) => (
+            <div key={c} className="h-12 rounded-lg" style={{ background: c }} />
+          ))}
+        </div>
+        <p className="t-label font-medium text-muted">128 photos · sorted by day</p>
+      </div>
+      <div className={cn(card, "left-2 right-11 top-[228px] -rotate-1 flex items-center gap-3")}>
+        <span className="w-9 h-9 rounded-full bg-gold-400 text-orbit-700 t-body font-extrabold flex items-center justify-center">A</span>
+        <span className="flex-1 min-w-0">
+          <span className="block t-body font-extrabold text-ink">Asha paid for scooters</span>
+          <span className="block t-label font-medium text-muted">You owe ₹800</span>
+        </span>
+        <span className="t-label font-extrabold text-orbit-600">Pay</span>
+      </div>
+    </div>
+  );
+}
+
+/** Type an invite code before signing in: it opens the same join screen an invite link does. */
+function CodeSheet({ onClose }: { onClose: () => void }) {
+  const [code, setCode] = useState("");
+  const clean = code.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+  return (
+    <Sheet open onClose={onClose} title="Join a trip">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (clean.length < 3) return;
+          onClose();
+          navigate({ name: "join", code: clean });
+        }}
+        className="space-y-4"
+      >
+        <p className="t-label font-medium text-muted -mt-2">Ask whoever made the trip for its code. You&apos;ll sign in next.</p>
+        <input
+          autoFocus
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          placeholder="e.g. GOA4K2"
+          autoCapitalize="characters"
+          autoComplete="off"
+          maxLength={20}
+          aria-label="Invite code"
+          className="w-full min-h-12 px-4 rounded-xl border-[1.5px] border-line bg-card text-lg font-extrabold tracking-[0.2em] uppercase text-ink outline-none focus:border-orbit-600"
+        />
+        <button type="submit" disabled={clean.length < 3} className="w-full min-h-12 rounded-xl bg-orbit-700 text-white t-body font-extrabold disabled:opacity-40">
+          Continue
+        </button>
+      </form>
+    </Sheet>
   );
 }

@@ -12,6 +12,11 @@ describe("routes", () => {
     expect(parseHash("#trip-abc123-photos")).toEqual({ name: "trip", tripId: "abc123", tab: "photos" });
     expect(parseHash("")).toEqual({ name: "hub" });
   });
+  it("sends old Polls links to the To-do tab", () => {
+    expect(parseHash("#trip-abc123-polls")).toEqual({ name: "trip", tripId: "abc123", tab: "todo" });
+    expect(routeHash({ name: "trip", tripId: "abc123", tab: "todo" })).toBe("#trip-abc123-todo");
+  });
+
   it("opens the itinerary by default, including old -dashboard links", () => {
     expect(parseHash("#trip-abc123")).toEqual({ name: "trip", tripId: "abc123", tab: "itinerary" });
     expect(parseHash("#trip-abc123-dashboard")).toEqual({ name: "trip", tripId: "abc123", tab: "itinerary" });
