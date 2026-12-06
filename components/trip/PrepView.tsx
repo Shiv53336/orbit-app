@@ -79,8 +79,8 @@ export function PrepView() {
       <div className="space-y-2.5">
         <SectionLabel
           right={
-            <button type="button" onClick={() => setBookingEdit("new")} className="t-label text-orbit-700">
-              + Add
+            <button type="button" onClick={() => setBookingEdit("new")} className="min-h-11 px-2 -my-2 -mr-2 t-label font-bold text-orbit-700">
+              + Add booking
             </button>
           }
         >
@@ -91,38 +91,40 @@ export function PrepView() {
           const doc = b.docId ? docs.find((d) => d.id === b.docId) : undefined;
           const at = b.stopId ? stops.get(b.stopId) : undefined;
           return (
-            <div key={b.id} className="bg-card rounded-2xl p-3.5 border border-line shadow-xs flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className={cn("t-caption uppercase px-2 py-0.5 rounded whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
-                  {at && <span className="t-caption font-medium text-muted truncate">Day {at.day} · {at.stop.place}</span>}
-                </div>
-                <button type="button" onClick={() => setBookingEdit(b)} className="block text-left t-body font-semibold text-ink mt-1 truncate max-w-full hover:text-orbit-700">
-                  {b.title}
-                </button>
+            <div key={b.id} className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className={cn("t-caption uppercase px-2 py-0.5 rounded whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
+                {at && <span className="t-caption font-medium text-muted truncate">Day {at.day} · {at.stop.place}</span>}
+              </div>
+              <button type="button" onClick={() => setBookingEdit(b)} className="block w-full text-left t-body font-semibold text-ink line-clamp-2 hover:text-orbit-700">
+                {b.title}
+              </button>
+              <div className="flex flex-wrap items-center justify-between gap-x-2">
                 {doc ? (
-                  <button type="button" onClick={() => setViewDoc(doc)} className="min-h-9 t-caption text-orbit-700 hover:underline inline-flex items-center gap-1">
-                    <Icon name="ticket" className="w-3.5 h-3.5" />
-                    Ticket in the Vault
+                  <button type="button" onClick={() => setViewDoc(doc)} className="min-h-11 min-w-0 t-label font-bold text-orbit-700 inline-flex items-center gap-1.5">
+                    <Icon name="ticket" className="w-4 h-4 shrink-0" />
+                    <span className="whitespace-nowrap">Ticket in the Vault</span>
                   </button>
                 ) : (
-                  <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="min-h-9 t-caption text-orbit-700 hover:underline">
-                    + Attach a ticket
+                  <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="min-h-11 min-w-0 t-label font-bold text-orbit-700 inline-flex items-center gap-1.5">
+                    <Icon name="paperclip" className="w-4 h-4 shrink-0" />
+                    <span className="whitespace-nowrap">Attach a ticket</span>
                   </button>
                 )}
+                {/* A button that says what tapping does; the done state looks done */}
+                <button
+                  type="button"
+                  onClick={() => repo().update(trip.id, "bookings", b.id, { booked: !b.booked })}
+                  aria-pressed={b.booked}
+                  className={cn(
+                    "shrink-0 ml-auto min-h-11 px-3.5 rounded-xl t-label font-bold transition border inline-flex items-center gap-1.5",
+                    b.booked ? "bg-orbit-50 text-orbit-700 border-orbit-200" : "bg-card text-orbit-700 border-orbit-600",
+                  )}
+                >
+                  {b.booked ? <Icon name="check" className="w-4 h-4" strokeWidth={2.6} /> : <span className="w-4 h-4 rounded-full border-2 border-current" aria-hidden />}
+                  {b.booked ? "Booked" : "Mark booked"}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => repo().update(trip.id, "bookings", b.id, { booked: !b.booked })}
-                aria-pressed={b.booked}
-                className={cn(
-                  "shrink-0 min-h-10 px-3 rounded-xl t-caption transition border inline-flex items-center gap-1",
-                  b.booked ? "bg-orbit-50 text-orbit-700 border-orbit-200" : "bg-well text-muted border-line",
-                )}
-              >
-                {b.booked && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.6} />}
-                {b.booked ? "Booked" : "To book"}
-              </button>
             </div>
           );
         })}
@@ -183,7 +185,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
               checked={item.done}
               onChange={() => repo().update(trip.id, "checklist", item.id, { done: !item.done })}
               aria-label={item.text}
-              className="w-4 h-4 accent-orbit-600 rounded shrink-0"
+              className="w-5 h-5 accent-orbit-600 rounded shrink-0"
             />
             {editing === item.id ? (
               <input
@@ -201,7 +203,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                   setEditing(item.id);
                   setDraft(item.text);
                 }}
-                className={cn("flex-1 min-w-0 text-left t-label font-medium", item.done ? "line-through text-muted/60" : "text-ink")}
+                className={cn("flex-1 min-w-0 min-h-9 text-left t-label font-medium", item.done ? "line-through text-muted" : "text-ink")}
               >
                 {item.text}
               </button>
@@ -213,9 +215,9 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                 toast("Removed", { label: "Undo", run: () => repo().add(trip.id, "checklist", item) });
               }}
               aria-label={`Remove ${item.text}`}
-              className="p-1 text-muted/60 hover:text-rose-500 shrink-0"
+              className="w-10 h-10 -my-1 -mr-2 rounded-full text-muted hover:text-rose-500 shrink-0 flex items-center justify-center"
             >
-              <Icon name="x" className="w-3.5 h-3.5" />
+              <Icon name="x" className="w-4 h-4" />
             </button>
           </div>
         ))}

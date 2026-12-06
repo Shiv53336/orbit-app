@@ -40,12 +40,6 @@ export function PhotoThumb({ photo }: { photo: Photo }) {
   return url ? <img src={url} alt={photo.caption || ""} draggable={false} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-well animate-pulse" />;
 }
 
-function savedPct(photos: Photo[]) {
-  const orig = photos.reduce((s, p) => s + p.originalBytes, 0);
-  const stored = photos.reduce((s, p) => s + p.storedBytes, 0);
-  return orig > 0 ? Math.max(0, Math.round((1 - stored / orig) * 100)) : 0;
-}
-
 async function blobsOf(photos: Photo[]): Promise<NamedBlob[]> {
   const out: NamedBlob[] = [];
   for (const p of photos) {
@@ -156,7 +150,7 @@ export function PhotosTab() {
       <TripHeader
         title="Photos"
         more={[{ label: "Make a trip video", icon: "video", onSelect: () => setVideo(true) }]}
-        meta={`${photos.length} photo${photos.length === 1 ? "" : "s"} · ${savedPct(photos)}% space saved`}
+        meta={`${photos.length} photo${photos.length === 1 ? "" : "s"} from everyone on the trip`}
         action={
           <HeaderButton onClick={() => setUploadOpen(true)}>
             <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
@@ -196,7 +190,7 @@ export function PhotosTab() {
                   <span className="w-6 h-6 rounded-lg bg-terracotta-600/20 text-terracotta-700 flex items-center justify-center t-label shrink-0">!</span>
                   <div className="min-w-0">
                     <p className="t-label text-ink truncate">Needs tagging ({untagged.length})</p>
-                    <p className="t-caption font-medium text-muted">No EXIF date, or taken outside the trip dates — assign to a day in the Plan</p>
+                    <p className="t-caption font-medium text-muted">No date in the photo, or taken outside the trip dates. Pick a day for each.</p>
                   </div>
                 </div>
                 <button type="button" onClick={() => setTagging([untagged[0].id])} className="shrink-0 px-2.5 py-1.5 rounded-xl bg-terracotta-600 hover:bg-terracotta-700 text-white t-caption shadow-xs transition">
@@ -385,7 +379,7 @@ function QueueBanner() {
             {done ? `Done · ${q.done - q.failed} of ${q.total} added` : q.paused ? `Paused (${q.done} of ${q.total})` : `Compressing & saving ${Math.min(q.done + 1, q.total)} of ${q.total}`}
           </p>
           <p className={cn("t-caption font-medium truncate", done ? "text-emerald-700 dark:text-emerald-300" : "text-orbit-700")}>
-            {q.done > 0 ? `${formatBytes(q.originalBytes)} → ${formatBytes(q.storedBytes)} (${saved}% saved)` : "On-device: EXIF → day & stop → 2048px JPEG"}
+            {q.done > 0 ? `${formatBytes(q.originalBytes)} → ${formatBytes(q.storedBytes)} (${saved}% saved)` : "Sorting into days and stops…"}
           </p>
         </div>
         {!done && (
@@ -437,15 +431,15 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
       title={
         <span>
           <span className="block">Add trip photos</span>
-          <span className="block text-xs font-semibold text-muted">Auto-sorted by EXIF time & GPS into days and stops</span>
+          <span className="block text-xs font-semibold text-muted">Sorted into days and stops by when and where each was taken</span>
         </span>
       }
     >
       <label className="flex items-center justify-between p-3 rounded-2xl bg-emerald-50 border border-emerald-200/80 cursor-pointer">
         <span>
-          <span className="block text-xs font-bold text-emerald-800">On-device compression</span>
+          <span className="block text-xs font-bold text-emerald-800">Smaller uploads</span>
           <span className="block text-xs font-semibold text-emerald-700/80">
-            {compressed.length ? `This trip: ~${formatBytes(avgOrig)} → ~${formatBytes(avgStored)} per photo` : "Typical phone photo: ~4.5 MB → ~420 KB"}
+            {compressed.length ? `Uses less data: about ${formatBytes(avgStored)} a photo instead of ${formatBytes(avgOrig)}` : "Uses less data: about 420 KB a photo instead of 4.5 MB"}
           </span>
         </span>
         <input
@@ -455,7 +449,7 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
             setCompress(e.target.checked);
             setPrefs({ compression: e.target.checked });
           }}
-          className="w-4 h-4 accent-emerald-600"
+          className="w-5 h-5 accent-emerald-600 shrink-0"
         />
       </label>
       <div className="space-y-2">
@@ -471,7 +465,7 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
           </button>
         )}
       </div>
-      <p className="text-xs text-muted leading-relaxed">Photos stay on this device for now. Cloud sync for the whole group arrives with Firebase.</p>
+      <p className="text-xs text-muted leading-relaxed">Everyone on the trip sees these photos. They upload in the background, so you can keep using the app.</p>
     </Sheet>
   );
 }
@@ -507,7 +501,7 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
           <div className="min-w-0">
             <p className="text-xs font-extrabold text-ink truncate">{single.caption || single.fileName}</p>
             <p className="text-xs font-semibold text-gold-800">
-              {uploader?.name ?? "Former member"} · {single.takenAt ? fmtDateTime(single.takenAt) : "Missing EXIF"}
+              {uploader?.name ?? "Former member"} · {single.takenAt ? fmtDateTime(single.takenAt) : "No date in photo"}
             </p>
           </div>
         </div>
@@ -611,7 +605,7 @@ function Lightbox({
 
   async function remove() {
     if (!photo) return;
-    const ok = await confirmAction({ title: "Delete this photo?", message: "It will be removed from this orbit for everyone.", confirmLabel: "Delete", danger: true });
+    const ok = await confirmAction({ title: "Delete this photo?", message: "It will be removed from this trip for everyone.", confirmLabel: "Delete", danger: true });
     if (!ok) return;
     const target = next ?? prev;
     await deletePhoto(photo);
@@ -622,7 +616,7 @@ function Lightbox({
 
   return (
     <Overlay>
-      <div role="dialog" aria-modal="true" className="absolute inset-0 bg-slate-950/[0.96] backdrop-blur-md flex flex-col justify-between p-4 safe-top text-white animate-fade-up [animation-duration:0.15s]">
+      <div role="dialog" aria-modal="true" className="absolute inset-0 bg-slate-950/[0.97] flex flex-col justify-between p-4 safe-top text-white animate-fade-up [animation-duration:0.15s]">
         <div className="flex items-center justify-between gap-2 pt-2">
           <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition">
             <Icon name="x" className="w-5 h-5" />
@@ -648,7 +642,7 @@ function Lightbox({
           )}
         </div>
 
-        <div className="bg-white/10 backdrop-blur-md rounded-3xl p-4 border border-white/15 space-y-3 mb-[env(safe-area-inset-bottom)]">
+        <div className="bg-slate-800/90 rounded-3xl p-4 border border-white/15 space-y-3 mb-[env(safe-area-inset-bottom)]">
           <div>
             {editCaption ? (
               <input

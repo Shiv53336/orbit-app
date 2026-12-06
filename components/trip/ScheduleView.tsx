@@ -289,10 +289,10 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
           <button
             type="button"
             onClick={() => setStopEdit({ stop: null, day: cur })}
-            className="pointer-events-auto min-h-12 px-5 rounded-full bg-card border border-line text-orbit-700 t-body font-extrabold shadow-lg shadow-stone-900/15 flex items-center gap-2"
+            aria-label="Add stop"
+            className="pointer-events-auto w-14 h-14 rounded-full bg-orbit-600 text-white shadow-lg shadow-stone-900/25 flex items-center justify-center active:scale-95 transition"
           >
-            <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
-            Add stop
+            <Icon name="plus" className="w-6 h-6" strokeWidth={2.6} />
           </button>
         </div>
       )}
@@ -410,6 +410,9 @@ function textToChips(text: string): StopChip[] {
     .map((t) => ({ text: t.slice(0, 32), tone: chipToneFor(t) }));
 }
 
+// Half-width time fields: no clock icon (tapping the field opens the picker), so "10:00 AM" fits at large text sizes too.
+const timeCls = "px-2.5 [&::-webkit-calendar-picker-indicator]:hidden";
+
 function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onClose: () => void }) {
   const { trip, docs, photos, expenses, bookings } = useTripData();
   const online = useOnline();
@@ -434,6 +437,12 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
   const linked = stop ? docs.filter((d) => d.stopId === stop.id) : [];
   const attachable = docs.filter((d) => d.stopId !== stop?.id);
   const isLast = stop ? sortedDay.at(-1)?.id === stop.id : true;
+  // A new stop needs a name and a time; the rest opens on demand (or when the stop already uses it).
+  const [more, setMore] = useState(() => !!stop && !!(stop.note || stop.chips?.length || typedLeg || linked.length));
+  const dayChips = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dayChips.current?.querySelector("[data-on]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, []);
 
   async function find() {
     const q = (query || place).trim();
@@ -485,7 +494,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
 
   async function remove() {
     if (!stop) return;
-    const ok = await confirmAction({ title: "Remove this stop?", message: `“${stop.place}” will be removed from Day ${day}. Linked tickets and photos stay in the orbit.`, confirmLabel: "Remove", danger: true });
+    const ok = await confirmAction({ title: "Remove this stop?", message: `“${stop.place}” will be removed from Day ${day}. Linked tickets and photos stay in the trip.`, confirmLabel: "Remove", danger: true });
     if (!ok) return;
     await deleteStop(trip, stop.id, { docs, photos, expenses, bookings });
     toast("Stop removed");
@@ -498,7 +507,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
         {trip.days.length > 1 && (
           <div>
             <span className={labelCls}>{stop ? "Day (move it to another day)" : "Day"}</span>
-            <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 py-0.5" role="radiogroup" aria-label="Day">
+            <div ref={dayChips} className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5 py-0.5" role="radiogroup" aria-label="Day">
               {trip.days.map((_, i) => {
                 const n = i + 1;
                 return (
@@ -507,6 +516,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
                     type="button"
                     role="radio"
                     aria-checked={toDay === n}
+                    data-on={toDay === n || undefined}
                     onClick={() => setToDay(n)}
                     className={cn("shrink-0 min-h-11 px-3.5 rounded-full border t-label font-bold whitespace-nowrap", toDay === n ? "bg-orbit-600 border-orbit-600 text-white" : "bg-card border-line text-ink")}
                   >
@@ -517,18 +527,24 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
             </div>
           </div>
         )}
-        <div className="grid grid-cols-[128px_1fr] gap-2.5">
-          <div>
+        <div>
+          <label className={labelCls} htmlFor="stop-place">
+            Stop name
+          </label>
+          <input id="stop-place" required maxLength={90} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g., Filter coffee halt" className={inputCls} />
+        </div>
+        <div className="grid grid-cols-2 items-end gap-2.5">
+          <div className="min-w-0">
             <label className={labelCls} htmlFor="stop-time">
               Time
             </label>
-            <input id="stop-time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} className={inputCls} />
+            <input id="stop-time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} className={cn(inputCls, timeCls)} />
           </div>
-          <div>
-            <label className={labelCls} htmlFor="stop-place">
-              Stop name
+          <div className="min-w-0">
+            <label className={labelCls} htmlFor="stop-closes">
+              Closes at (optional)
             </label>
-            <input id="stop-place" required maxLength={90} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g., Filter Coffee Halt" className={inputCls} />
+            <input id="stop-closes" type="time" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} className={cn(inputCls, timeCls)} />
           </div>
         </div>
 
@@ -561,7 +577,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
                   find();
                 }
               }}
-              placeholder={place ? `Search “${place.slice(0, 24)}” or paste lat, lng` : "Search a place or paste lat, lng"}
+              placeholder={place ? `Search “${place.slice(0, 24)}”` : "Search a place"}
               aria-label="Find on map"
               className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs focus:outline-none focus:border-orbit-500"
             />
@@ -592,21 +608,20 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
           )}
         </div>
 
-        <div className="grid grid-cols-[1fr_136px] gap-2.5">
-          <div>
-            <label className={labelCls} htmlFor="stop-tags">
-              Rule tags (comma separated)
-            </label>
-            <input id="stop-tags" maxLength={160} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="🎟️ ₹300 Ticket, 👔 Dress Code" className={inputCls} />
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="stop-closes">
-              Closes at
-            </label>
-            <input id="stop-closes" type="time" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} className={inputCls} />
-          </div>
-        </div>
+        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="w-full min-h-11 flex items-center justify-between gap-2 t-label font-bold text-orbit-700">
+          <span>{more ? "Fewer details" : "More details: note, tickets, drive time"}</span>
+          <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform", more && "rotate-180")} strokeWidth={2.4} />
+        </button>
         {(tags.trim() || closesAt) && <Chips chips={stopChips({ id: "", time, place, note: "", chips: textToChips(tags), closesAt: closesAt || null })} />}
+
+        {more && (
+          <>
+        <div>
+          <label className={labelCls} htmlFor="stop-tags">
+            Things to know (comma separated)
+          </label>
+          <input id="stop-tags" maxLength={160} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="₹300 ticket, Dress code" className={inputCls} />
+        </div>
 
         <div>
           <label className={labelCls} htmlFor="stop-note">
@@ -652,6 +667,9 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
             !linked.length && <p className="text-xs text-muted">Add tickets in the Vault, then link them here.</p>
           )}
         </div>
+
+          </>
+        )}
 
         <button type="submit" disabled={!place.trim()} className={primaryBtn}>
           {stop ? "Save stop" : "Add to the day"}

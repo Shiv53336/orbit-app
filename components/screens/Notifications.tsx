@@ -8,6 +8,7 @@ import { navigate } from "@/lib/router";
 import type { Trip, UserId } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
+import { JoinRequestActions } from "./JoinRequestActions";
 
 /** Watches one trip and reports what others did in it. Renders nothing. */
 function TripFeed({ trip, userId, onItems }: { trip: Trip; userId: UserId; onItems: (tripId: string, items: ActivityItem[]) => void }) {
@@ -56,28 +57,47 @@ export function NotificationsSheet({ items, seenAt, onClose }: { items: Activity
         </div>
       ) : (
         <div className="-mx-1 pb-1">
-          {items.map((it) => (
-            <button
-              key={it.id}
-              type="button"
-              onClick={() => {
-                onClose();
-                if (it.tab !== "hub") navigate({ name: "trip", tripId: it.tripId, tab: it.tab });
-              }}
-              className="w-full min-h-14 px-2 py-2 rounded-2xl flex items-center gap-3 text-left hover:bg-well transition"
-            >
+          {items.map((it) =>
+            it.request ? (
+              // Join requests are answered here, without a trip to Home
+              <div key={it.id} className="px-2 py-2 space-y-2">
+                <div className="flex items-center gap-3">
               <span className="w-10 h-10 rounded-xl bg-orbit-50 text-orbit-600 flex items-center justify-center shrink-0">
-                <Icon name={it.icon} className="w-5 h-5" strokeWidth={1.9} />
-              </span>
-              <span className="flex-1 min-w-0">
-                <span className="block t-body font-bold text-ink">{it.title}</span>
-                <span className="block t-caption font-medium text-muted truncate">
-                  {it.sub} · {fmtDateTime(it.at)}
+                  <Icon name={it.icon} className="w-5 h-5" strokeWidth={1.9} />
                 </span>
-              </span>
-              {it.at > seenAt && <span className="w-2.5 h-2.5 rounded-full bg-gold-400 shrink-0" aria-label="New" />}
-            </button>
-          ))}
+                <span className="flex-1 min-w-0">
+                  <span className="block t-body font-bold text-ink">{it.title}</span>
+                  <span className="block t-caption font-medium text-muted truncate">
+                    {it.sub} · {fmtDateTime(it.at)}
+                  </span>
+                </span>
+                {it.at > seenAt && <span className="w-2.5 h-2.5 rounded-full bg-gold-400 shrink-0" aria-label="New" />}
+                </div>
+                <JoinRequestActions trip={{ id: it.tripId, name: it.request.tripName }} userId={it.request.userId} name={it.request.name} />
+              </div>
+            ) : (
+              <button
+                key={it.id}
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (it.tab !== "hub") navigate({ name: "trip", tripId: it.tripId, tab: it.tab });
+                }}
+                className="w-full min-h-14 px-2 py-2 rounded-2xl flex items-center gap-3 text-left hover:bg-well transition"
+              >
+              <span className="w-10 h-10 rounded-xl bg-orbit-50 text-orbit-600 flex items-center justify-center shrink-0">
+                  <Icon name={it.icon} className="w-5 h-5" strokeWidth={1.9} />
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block t-body font-bold text-ink">{it.title}</span>
+                  <span className="block t-caption font-medium text-muted truncate">
+                    {it.sub} · {fmtDateTime(it.at)}
+                  </span>
+                </span>
+                {it.at > seenAt && <span className="w-2.5 h-2.5 rounded-full bg-gold-400 shrink-0" aria-label="New" />}
+              </button>
+            ),
+          )}
         </div>
       )}
     </Sheet>

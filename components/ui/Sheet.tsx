@@ -73,7 +73,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
     return (
       <Overlay>
         <div
-          className="absolute inset-0 bg-stone-950/55 backdrop-blur-xs flex justify-end animate-fade-up [animation-duration:0.15s]"
+          className="absolute inset-0 bg-stone-950/60 flex justify-end animate-fade-up [animation-duration:0.15s]"
           onClick={(e) => e.target === e.currentTarget && onClose()}
         >
           <div
@@ -91,7 +91,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
   return (
     <Overlay>
       <div
-        className="absolute inset-0 bg-stone-950/55 backdrop-blur-xs flex items-end"
+        className="absolute inset-0 bg-stone-950/60 flex items-end"
         onClick={(e) => e.target === e.currentTarget && onClose()}
       >
         <div role="dialog" aria-modal="true" className="w-full bg-card text-ink border-t border-line rounded-t-[28px] shadow-2xl animate-sheet max-h-[92%] flex flex-col">
@@ -119,7 +119,7 @@ export function CenterModal({ open, onClose, children }: { open: boolean; onClos
   return (
     <Overlay>
       <div
-        className="absolute inset-0 bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-4"
+        className="absolute inset-0 bg-stone-950/70 flex items-center justify-center p-4"
         onClick={(e) => e.target === e.currentTarget && onClose()}
       >
         <div role="dialog" aria-modal="true" className="w-full max-w-[350px] bg-card text-ink border border-line rounded-3xl overflow-hidden shadow-2xl animate-fade-up">

@@ -119,7 +119,7 @@ export function DocViewer({
   }
 
   async function remove() {
-    const ok = await confirmAction({ title: "Delete document?", message: `“${d.title}” will be removed from this orbit${d.file ? " with its file" : ""}.`, confirmLabel: "Delete", danger: true });
+    const ok = await confirmAction({ title: "Delete document?", message: `“${d.title}” will be removed from this trip${d.file ? " with its file" : ""}.`, confirmLabel: "Delete", danger: true });
     if (!ok) return;
     await deleteDoc(trip, d, bookings);
     toast("Document removed from Vault");
@@ -213,7 +213,7 @@ export function DocViewer({
           )}
         </div>
 
-        <div className={cn("rounded-2xl p-2.5 space-y-2 mb-[env(safe-area-inset-bottom)]", boost ? "bg-slate-900" : "bg-white/10 backdrop-blur-md border border-white/15")}>
+        <div className={cn("rounded-2xl p-2.5 space-y-2 mb-[env(safe-area-inset-bottom)]", boost ? "bg-slate-900" : "bg-slate-800/90 border border-white/15")}>
           {isImage && (d.code || linked) && (
             <p className="text-xs font-bold text-white/90 text-center truncate px-1">
               {d.code && <span className="tracking-wider">{d.code}</span>}

@@ -20,7 +20,7 @@ const writes = makeLimiter(30, 10 * 60_000);
 
 export const invite = onCall({ region: "asia-south1", memory: "256MiB", timeoutSeconds: 30, maxInstances: 5 }, async (req) => {
   const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError("unauthenticated", "Sign in to join an orbit");
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in to join a trip");
   const token = (req.auth?.token ?? {}) as Record<string, unknown>;
   const data = (req.data ?? {}) as Record<string, unknown>;
   const op = data.op as InviteOp;

@@ -48,7 +48,7 @@ export function InviteCard({ invite }: { invite: InviteState }) {
           Invite {invite.code}
         </span>
         <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">
-          This orbit isn&apos;t on this device yet. Invites between phones start working once cloud sync is connected — until then, ask the admin to add you on their phone.
+          We couldn&apos;t find a trip for this code. Check it with the person who invited you, or ask them to share the invite again.
         </p>
       </div>
     );

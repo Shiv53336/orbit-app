@@ -47,7 +47,7 @@ export default function PrivacyPage() {
       <Section title="Who can see it">
         <ul className="list-disc pl-5 space-y-1.5">
           <li>
-            <b>Your trip members.</b> Everyone in an orbit sees what is shared in it, along with your display name and UPI ID. Private vault files
+            <b>Your trip members.</b> Everyone on a trip sees what is shared in it, along with your display name and UPI ID. Private vault files
             are visible only to you.
           </li>
           <li>

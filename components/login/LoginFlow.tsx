@@ -173,7 +173,12 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
     try {
       const u = await auth().updateProfile({ name, upiId: upi.trim() ? normalizeUpi(upi) : null });
       await repo().syncMemberProfile(u);
-      setOutcome(trip ? await actOnInvite(trip, u) : { kind: "welcome", tripId: null, joined: false });
+      const out: Outcome = trip ? await actOnInvite(trip, u) : { kind: "welcome", tripId: null, joined: false };
+      if (out.kind === "welcome") {
+        // No "You're in" screen in between: straight to the trip they joined, or Home.
+        finishOnboarding(out.tripId ? { name: "trip", tripId: out.tripId, tab: "itinerary" } : { name: "hub" });
+        toast(out.joined && trip ? `You've joined ${trip.name}` : `Welcome to Orbit, ${u.name.split(/\s+/)[0]}!`);
+      } else setOutcome(out);
     } catch (err) {
       toast((err as Error).message);
       setOutcome(null);
@@ -276,7 +281,7 @@ function WelcomeStep({ user, outcome }: { user: AppUser; outcome: Extract<Outcom
   const invited = useTrip(outcome.tripId ?? "__none");
   const trip = outcome.tripId ? (invited ?? null) : (sortTripsByPhase(myTrips ?? [], now)[0] ?? null);
   const phase = trip ? tripPhase(trip, now) : null;
-  const pill = !phase ? null : phase.phase === "live" ? "Active Orbit" : phase.phase === "upcoming" ? "Next Orbit" : "Recent Orbit";
+  const pill = !phase ? null : phase.phase === "live" ? "On now" : phase.phase === "upcoming" ? "Next trip" : "Recent trip";
 
   return (
     <section className={page}>
@@ -306,8 +311,8 @@ function WelcomeStep({ user, outcome }: { user: AppUser; outcome: Extract<Outcom
           ) : (
             myTrips !== null && (
               <div className={cn(card, "p-4 text-left")}>
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">No orbits yet</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Create your first orbit from My Orbits, or join one with an invite code.</p>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">No trips yet</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Create your first trip, or join one with an invite code.</p>
               </div>
             )
           )}
@@ -320,12 +325,12 @@ function WelcomeStep({ user, outcome }: { user: AppUser; outcome: Extract<Outcom
                 Open {trip.name}
               </button>
               <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={secondaryCta}>
-                Go to My Orbits
+                Go to Home
               </button>
             </>
           ) : (
             <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={primaryCta}>
-              Go to My Orbits
+              Go to Home
             </button>
           )}
         </div>
@@ -345,9 +350,9 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
     return (
       <section className={page}>
         <div className="my-auto text-center space-y-3">
-          <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">This orbit no longer exists</h2>
+          <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">This trip no longer exists</h2>
           <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={primaryCta}>
-            Go to My Orbits
+            Go to Home
           </button>
         </div>
       </section>
@@ -452,7 +457,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
             </button>
           )}
           <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={approved ? secondaryCta : declined ? primaryCta : secondaryCta}>
-            Go to My Orbits
+            Go to Home
           </button>
           {pending && (
             <button type="button" onClick={withdraw} className="w-full py-2 text-xs font-bold text-slate-400 hover:text-rose-600">
@@ -467,10 +472,11 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
 
 /** Three tilted cards that show what a trip in Orbit looks like: the day's plan, the photos, the money. */
 function Postcards() {
-  const card = "absolute bg-card rounded-2xl shadow-[0_8px_24px_rgba(17,24,39,0.10)] p-4";
+  // In the page flow (not fixed positions), so larger text makes the cards taller instead of overlapping the headline.
+  const card = "relative bg-card rounded-2xl shadow-[0_8px_24px_rgba(17,24,39,0.10)] p-4";
   return (
-    <div className="relative h-[300px]" aria-hidden>
-      <div className={cn(card, "left-0 right-7 top-0 -rotate-2")}>
+    <div className="flex flex-col pb-1" aria-hidden>
+      <div className={cn(card, "mr-7 -rotate-2")}>
         <div className="flex justify-between t-eyebrow text-muted">
           <span>Day 2 · Goa</span>
           <span>Sun</span>
@@ -487,7 +493,7 @@ function Postcards() {
           </div>
         ))}
       </div>
-      <div className={cn(card, "left-9 right-0 top-[140px] rotate-2 space-y-2")}>
+      <div className={cn(card, "ml-9 -mt-3 rotate-2 space-y-2")}>
         <div className="grid grid-cols-4 gap-1.5">
           {["#2c4f86", "#c9a54a", "#6a87bd", "#e7d3a1"].map((c) => (
             <div key={c} className="h-12 rounded-lg" style={{ background: c }} />
@@ -495,10 +501,10 @@ function Postcards() {
         </div>
         <p className="t-label font-medium text-muted">128 photos · sorted by day</p>
       </div>
-      <div className={cn(card, "left-2 right-11 top-[228px] -rotate-1 flex items-center gap-3")}>
-        <span className="w-9 h-9 rounded-full bg-gold-400 text-ongold t-body font-extrabold flex items-center justify-center">A</span>
+      <div className={cn(card, "ml-2 mr-11 -mt-4 -rotate-1 flex items-center gap-3")}>
+        <span className="w-9 h-9 rounded-full bg-gold-400 text-ongold t-body font-extrabold flex items-center justify-center shrink-0">A</span>
         <span className="flex-1 min-w-0">
-          <span className="block t-body font-extrabold text-ink">Asha paid for scooters</span>
+          <span className="block t-body font-extrabold text-ink">Asha paid for fuel</span>
           <span className="block t-label font-medium text-muted">You owe ₹800</span>
         </span>
         <span className="t-label font-extrabold text-orbit-600">Pay</span>

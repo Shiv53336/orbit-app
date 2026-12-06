@@ -38,7 +38,7 @@ export function BackPill() {
     <button
       type="button"
       onClick={() => navigate({ name: "hub" })}
-      aria-label="Back to My Orbits"
+      aria-label="Back to Home"
       className="w-11 h-11 rounded-full bg-card border border-line text-ink hover:border-orbit-500 transition shrink-0 flex items-center justify-center"
     >
       <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.2} />
@@ -75,10 +75,10 @@ export function TripHeader({
   const items: MoreItem[] = [
     ...more,
     { label: "Share invite", icon: "share", onSelect: () => shareInvite(trip) },
-    { label: "Orbit settings", icon: "settings", onSelect: openSettings, badge: pendingRequests },
+    { label: "Trip settings", icon: "settings", onSelect: openSettings, badge: pendingRequests },
   ];
   return (
-    <header className="relative z-20 px-4 pt-2.5 pb-3 safe-top bg-warmbg/95 backdrop-blur-md border-b border-line shrink-0 space-y-3">
+    <header className="relative z-20 px-4 pt-2.5 pb-3 safe-top bg-warmbg border-b border-line shrink-0 space-y-3">
       <div className="flex items-center gap-3">
         <BackPill />
         <div className="flex-1 min-w-0 text-center">

@@ -20,6 +20,7 @@ import { TripBadgeTile } from "../ui/TripBadge";
 import { TripCover } from "../ui/TripCover";
 import { cn } from "../ui/cn";
 import { JoinOrbitSheet, OrbitEditorSheet } from "./NewOrbitSheet";
+import { JoinRequestActions } from "./JoinRequestActions";
 import { ActivityFeeds, NotificationsSheet } from "./Notifications";
 import { ProfileSheet } from "./ProfileSheet";
 
@@ -29,30 +30,11 @@ function PendingBanner({ trip }: { trip: Trip }) {
   return (
     <div className="space-y-2">
       {requests.map((r) => (
-        <div key={r.userId} className="rounded-2xl bg-gold-50 border border-gold-200 p-2 pl-4 flex items-center gap-2">
-          <p className="flex-1 min-w-0 t-body text-ink">
+        <div key={r.userId} className="rounded-2xl bg-gold-50 border border-gold-200 p-3 pl-4 space-y-2">
+          <p className="t-body text-ink">
             <span className="font-extrabold">{r.name}</span> wants to join {trip.name}
           </p>
-          <button
-            type="button"
-            onClick={async () => {
-              await repo().removeJoinRequest(trip.id, r.userId);
-              toast(`Declined ${r.name}'s request`);
-            }}
-            className="min-h-11 px-3 rounded-xl t-label font-bold text-ink"
-          >
-            Decline
-          </button>
-          <button
-            type="button"
-            onClick={async () => {
-              await repo().approveJoinRequest(trip.id, r.userId);
-              toast(`${r.name} approved for ${trip.name}`);
-            }}
-            className="min-h-11 px-4 rounded-xl bg-orbit-600 text-white t-label font-extrabold"
-          >
-            Approve
-          </button>
+          <JoinRequestActions trip={trip} userId={r.userId} name={r.name} />
         </div>
       ))}
     </div>
@@ -193,7 +175,6 @@ function NextTripCard({ trip, now, user }: { trip: Trip; now: Date; user: AppUse
 
 function TripRow({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; user: AppUser; onEditBadge: (t: Trip) => void }) {
   const phase = tripPhase(trip, now);
-  const stops = trip.days.reduce((n, d) => n + d.stops.length, 0);
   return (
     <div className="space-y-2">
       <div className="bg-card rounded-2xl border border-line flex items-center gap-4 p-3 pr-4">
@@ -204,7 +185,7 @@ function TripRow({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; user
               type="button"
               onClick={() => onEditBadge(trip)}
               aria-label={`Edit ${trip.name} badge`}
-              className="absolute -bottom-2 -right-2 w-7 h-7 rounded-full bg-card border border-line text-ink flex items-center justify-center shadow-xs"
+              className="absolute -bottom-2 -right-2 w-7 h-7 rounded-full bg-card border border-line text-ink flex items-center justify-center shadow-xs before:absolute before:-inset-2.5 before:content-['']"
             >
               <Icon name="pencil" className="w-3.5 h-3.5" strokeWidth={2.2} />
             </button>
@@ -214,7 +195,7 @@ function TripRow({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; user
           <span className="flex-1 min-w-0">
             <span className="block t-body font-extrabold text-ink truncate">{trip.name}</span>
             <span className="block t-label font-medium text-muted truncate mt-0.5">
-              {fmtTripRange(trip)} · {stops} stop{stops === 1 ? "" : "s"}
+              {fmtTripRange(trip)}
             </span>
           </span>
           {phase.phase === "upcoming" ? (
@@ -270,7 +251,7 @@ export function HubScreen({ user }: { user: AppUser }) {
   }
 
   async function loadDemo() {
-    setDemoProgress("Creating demo orbits…");
+    setDemoProgress("Creating demo trips…");
     try {
       await loadDemoTrips(user, setDemoProgress);
       toast("Loaded South India Circuit and Varanasi Getaway");

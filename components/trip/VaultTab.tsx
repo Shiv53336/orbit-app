@@ -18,13 +18,14 @@ import { DocSheet, fileKind, type DocPreset } from "./DocSheet";
 import { StopPickerField } from "./StopPicker";
 import { DocViewer } from "./DocViewer";
 import { Chips, EmptyCard, FilterPill, HeaderButton, Segmented, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
+import { VAULT_STYLE } from "@/lib/theme";
 import { useTripData } from "./TripContext";
 
 const KIND_STYLE = {
   PDF: "bg-[#f6e3da] dark:bg-rose-500/15 text-[#8a3a1f] dark:text-rose-300 border-transparent",
   IMG: "bg-orbit-50 text-orbit-700 border-transparent",
   ID: "bg-hero text-gold-400 border-transparent",
-  REF: "bg-well text-muted border-line",
+  REF: "bg-orbit-50 text-orbit-700 border-transparent",
 } as const;
 
 export function maskRef(ref: string): string {
@@ -128,7 +129,7 @@ export function VaultTab() {
     <>
       <TripHeader
         title="Vault"
-        meta="Tickets, stays and IDs — saved on this device"
+        meta="Tickets, stays and IDs. Opens offline."
         action={
           <HeaderButton onClick={() => setAdd({})}>
             <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
@@ -291,10 +292,13 @@ export function VaultTab() {
                     className="bg-card rounded-2xl p-3.5 border border-line shadow-xs hover:border-orbit-400 cursor-pointer transition space-y-2.5"
                   >
                     <div className="flex items-start gap-3">
-                      <div className={cn("w-10 h-10 rounded-xl border font-extrabold text-xs flex items-center justify-center shrink-0", KIND_STYLE[kind])}>{kind}</div>
+                      <div className={cn("w-10 h-10 rounded-xl border font-extrabold text-xs flex items-center justify-center shrink-0", KIND_STYLE[kind])}>
+                        {/* A reference with no file shows what it is (ticket, hotel, car…) rather than "REF" */}
+                        {kind === "REF" ? <Icon name={VAULT_STYLE[d.category]?.icon ?? "ticket"} className="w-5 h-5" strokeWidth={1.9} /> : kind}
+                      </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-xs font-extrabold text-ink leading-snug truncate">{d.title}</h3>
+                          <h3 className="t-label font-extrabold text-ink leading-snug line-clamp-2">{d.title}</h3>
                           {isCached(d) ? (
                             <span className="shrink-0 text-xs font-bold text-orbit-600 inline-flex items-center gap-1">
                               <Icon name="cloudCheck" className="w-3.5 h-3.5" />
@@ -329,7 +333,7 @@ export function VaultTab() {
                               e.stopPropagation();
                               copyWithToast(d.code);
                             }}
-                            className="px-2 py-1 rounded-lg bg-well hover:bg-orbit-50 text-ink text-xs font-bold tabular-nums flex items-center gap-1 transition"
+                            className="min-h-9 px-2.5 py-1 rounded-lg bg-well hover:bg-orbit-50 text-ink text-xs font-bold tabular-nums flex items-center gap-1 transition"
                           >
                             <span>{masked ? maskRef(d.code) : d.code}</span>
                             <Icon name="copy" className="w-3 h-3 text-muted" />

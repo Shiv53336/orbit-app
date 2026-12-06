@@ -113,7 +113,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
 
   async function remove() {
     if (!doc) return;
-    const ok = await confirmAction({ title: "Delete document?", message: `“${doc.title}” and its file will be removed from this orbit.`, confirmLabel: "Delete", danger: true });
+    const ok = await confirmAction({ title: "Delete document?", message: `“${doc.title}” and its file will be removed from this trip.`, confirmLabel: "Delete", danger: true });
     if (!ok) return;
     await deleteDoc(trip, doc, bookings);
     toast("Document removed from Vault");
@@ -131,7 +131,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       title={
         <span>
           <span className="block">{doc ? "Edit document" : "Add a document"}</span>
-          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5">Saved on this device for offline gates · links to your plan</span>
+          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5">Opens without signal · links to your plan</span>
         </span>
       }
       footer={
@@ -224,11 +224,11 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
           <div className="bg-well rounded-2xl p-3 border border-line space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-extrabold text-ink">Visibility</span>
-              <span className="text-xs font-medium text-muted">{visibility === "private" ? "Only visible on your account" : "Visible to the orbit group"}</span>
+              <span className="text-xs font-medium text-muted">{visibility === "private" ? "Only visible on your account" : "Visible to everyone on the trip"}</span>
             </div>
             <Segmented
               options={[
-                { key: "shared", label: "Shared with orbit" },
+                { key: "shared", label: "Shared with group" },
                 {
                   key: "private",
                   label: (

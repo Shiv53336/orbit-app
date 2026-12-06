@@ -153,7 +153,7 @@ export function StopPickerSheet({
 
         {visible.map((g) => (
           <div key={g.n} className="space-y-1.5">
-            <div className="sticky -top-2 z-10 py-1 bg-card/95 backdrop-blur-xs">
+            <div className="sticky -top-2 z-10 py-1 bg-card">
               <span className="inline-block px-2.5 py-0.5 rounded-full bg-well t-eyebrow text-muted">{g.header}</span>
             </div>
             <div className="divide-y divide-line rounded-2xl border border-line overflow-hidden bg-card">

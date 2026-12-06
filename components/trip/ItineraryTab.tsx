@@ -120,11 +120,11 @@ function ImportCard({ onImport }: { onImport: () => void }) {
       <div className="min-w-0 flex-1 space-y-2">
         <div>
           <p className="t-title text-ink">Your itinerary is empty</p>
-          <p className="t-label font-medium text-muted leading-relaxed">Import a travel-agent PDF or paste a WhatsApp plan to fill in your days, transport legs &amp; map pins.</p>
+          <p className="t-label font-medium text-muted leading-relaxed">Import a travel agent&apos;s PDF, a screenshot or a pasted WhatsApp plan. Orbit fills in your days, stops and map pins.</p>
         </div>
         <button type="button" onClick={onImport} className="min-h-11 px-4 rounded-xl bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label font-bold shadow-sm shadow-orbit-600/20 transition inline-flex items-center gap-1.5">
           <Icon name="file" className="w-4 h-4" />
-          Import a PDF itinerary
+          Import a plan
         </button>
       </div>
     </div>

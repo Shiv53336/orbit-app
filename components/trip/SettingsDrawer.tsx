@@ -11,19 +11,19 @@ import type { Member } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
-import { CloseButton, Sheet } from "../ui/Sheet";
+import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { dangerBtn, inputCls, labelCls } from "../ui/form";
 import { copyInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
 
-const card = "bg-card rounded-2xl p-4 border border-line shadow-sm";
+const card = "bg-warmbg rounded-2xl p-4 border border-line";
 const cardTitle = "t-eyebrow text-muted";
 
 export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Sheet open={open} onClose={onClose} variant="drawer">
+    <Sheet open={open} onClose={onClose} title="Trip settings">
       {open && <SettingsBody onClose={onClose} />}
     </Sheet>
   );
@@ -46,7 +46,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     const name = newName.trim();
     if (!name) return;
     if (trip.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
-      toast(`${name} is already in this orbit`);
+      toast(`${name} is already in this trip`);
       return;
     }
     const m: Member = { id: newId(), name, color: nextColor(trip.members), userId: null, role: "member" };
@@ -60,7 +60,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
       toast(`${m.name} has expenses, payments or photos here, so they can't be removed`);
       return;
     }
-    const ok = await confirmAction({ title: `Remove ${m.name}?`, message: "They'll no longer appear in splits for this orbit.", confirmLabel: "Remove", danger: true });
+    const ok = await confirmAction({ title: `Remove ${m.name}?`, message: "They'll no longer appear in splits for this trip.", confirmLabel: "Remove", danger: true });
     if (!ok) return;
     await repo().updateTrip(trip.id, { members: trip.members.filter((x) => x.id !== m.id) });
   }
@@ -70,8 +70,8 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
   async function deleteOrbit() {
     const ok = await confirmAction({
       title: `Delete ${trip.name}?`,
-      message: `This permanently removes its itinerary, ${photos.length} photos, ${expenses.length} expenses and ${docs.length} documents from this device. It can't be undone.`,
-      confirmLabel: "Delete Orbit",
+      message: `This deletes the plan, ${photos.length} photos, ${expenses.length} expenses and ${docs.length} documents for everyone on the trip. It can't be undone.`,
+      confirmLabel: "Delete trip",
       danger: true,
     });
     if (!ok) return;
@@ -90,21 +90,16 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     toast(`Left ${trip.name}`);
   }
 
-  const memberBadge = (m: Member) => (m.id === me.id ? "You" : m.role === "owner" ? "Owner" : m.userId ? "Joined" : "Invited");
+  const memberBadge = (m: Member) => (m.id === me.id ? "You" : m.role === "owner" ? "Owner" : m.userId ? "Joined" : "Not joined yet");
 
   return (
     <div className="flex-1 flex flex-col justify-between gap-4">
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="t-display text-ink">Orbit settings</h3>
-          <CloseButton onClick={onClose} />
-        </div>
-
         <div className={cn(card, "space-y-2")}>
           <p className={cardTitle}>Invite code</p>
-          <div className="flex items-center justify-between bg-orbit-50 px-3 py-2.5 rounded-xl border border-orbit-200 gap-2">
-            <span className="t-body font-bold tracking-widest text-orbit-700">{trip.code}</span>
-            <div className="flex gap-1.5">
+          <div className="flex flex-wrap items-center justify-between bg-orbit-50 px-3 py-2.5 rounded-xl border border-orbit-200 gap-2">
+            <span className="t-body font-bold tracking-wider text-orbit-700 whitespace-nowrap">{trip.code}</span>
+            <div className="flex gap-1.5 ml-auto">
               <button type="button" onClick={() => copyInvite(trip)} className="min-h-10 px-3.5 rounded-xl bg-orbit-600 text-white t-label font-bold">
                 Copy
               </button>
@@ -137,7 +132,6 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               </p>
             )
           )}
-          <p className="t-caption font-medium text-muted leading-relaxed">v0: other profiles on this device can join with it. Cross-phone invites switch on with Firebase sync.</p>
         </div>
 
         {isOwner && requests.length > 0 && (
@@ -178,7 +172,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
 
         <div className={cn(card, "space-y-2.5")}>
           <p className={cardTitle}>
-            Members in {trip.name} only ({trip.members.length})
+            Members ({trip.members.length})
           </p>
           <div className="space-y-2">
             {trip.members.map((m) => (
@@ -191,17 +185,18 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                 <div className="flex items-center gap-1.5 shrink-0">
                   <span className={cn("t-caption font-medium", m.userId ? "text-muted" : "text-terracotta-700")}>{memberBadge(m)}</span>
                   {isOwner && m.userId === null && (
-                    <button type="button" onClick={() => removeMember(m)} aria-label={`Remove ${m.name}`} className="p-1 rounded-md text-muted/60 hover:text-rose-500">
-                      <Icon name="x" className="w-3.5 h-3.5" />
+                    <button type="button" onClick={() => removeMember(m)} aria-label={`Remove ${m.name}`} className="w-10 h-10 -my-1.5 -mr-2 rounded-full text-muted hover:text-rose-500 flex items-center justify-center">
+                      <Icon name="x" className="w-4 h-4" />
                     </button>
                   )}
                 </div>
               </div>
             ))}
           </div>
-          <form onSubmit={addMember} className="flex gap-2 pt-1">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Add a member" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-600" />
-            <button type="submit" disabled={!newName.trim()} className="px-3 py-2 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label">
+          <p className="t-caption font-medium text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
+          <form onSubmit={addMember} className="flex gap-2">
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-600" />
+            <button type="submit" disabled={!newName.trim()} className="min-h-11 px-4 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label">
               Add
             </button>
           </form>
@@ -222,11 +217,11 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
         )}
 
         <div className={cn(card, "space-y-3.5")}>
-          <p className={cardTitle}>Cost-Saver &amp; Storage</p>
+          <p className={cardTitle}>Photos &amp; files</p>
           <label className="flex items-center justify-between gap-3">
             <div>
-              <p className="t-label text-ink">On-Device Compression</p>
-              <p className="t-caption font-medium text-muted">2048px JPEG (~300–600 KB/photo)</p>
+              <p className="t-label text-ink">Smaller photo uploads</p>
+              <p className="t-caption font-medium text-muted">Uses less data and space. Turn off to keep original quality.</p>
             </div>
             <input
               type="checkbox"
@@ -234,26 +229,15 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               onChange={(e) => {
                 setCompression(e.target.checked);
                 setPrefs({ compression: e.target.checked });
-                toast(e.target.checked ? "2048px JPEG compression ON" : "Original quality uploads ON");
+                toast(e.target.checked ? "Photos will upload smaller" : "Photos will upload in original quality");
               }}
-              className="w-4 h-4 accent-orbit-600"
+              className="w-5 h-5 accent-orbit-600 shrink-0"
             />
           </label>
-          <div>
-            <label className="block t-caption text-muted mb-1" htmlFor="backend">
-              Media Storage Backend
-            </label>
-            <select id="backend" defaultValue="device" className="w-full px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs font-semibold text-ink">
-              <option value="device">This device (IndexedDB) — ₹0</option>
-              <option disabled>Cloudflare R2 — 10 GB free (with sync)</option>
-              <option disabled>Firebase Storage — 5 GB free (with sync)</option>
-              <option disabled>Google Drive — 15 GB free (with sync)</option>
-            </select>
-          </div>
-          <div className="flex items-center justify-between pt-2 border-t border-line t-label">
+          <div className="flex items-center justify-between gap-3 pt-2 border-t border-line t-label">
             <span className="font-medium text-muted">Vault files</span>
-            <span className="text-orbit-700">
-              Saved offline · {docs.filter((d) => d.file).length} of {docs.length} have files
+            <span className="text-orbit-700 text-right">
+              {docs.filter((d) => d.file).length} of {docs.length} have a file
             </span>
           </div>
         </div>
@@ -266,17 +250,17 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             onClose();
             navigate({ name: "hub" });
           }}
-          className="w-full min-h-12 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-semibold transition"
+          className="w-full min-h-12 rounded-2xl bg-warmbg border border-line hover:bg-well text-ink t-body font-semibold transition"
         >
-          Back to My Orbits
+          Back to Home
         </button>
         {isOwner ? (
           <button type="button" onClick={deleteOrbit} className={dangerBtn}>
-            Delete this orbit
+            Delete this trip
           </button>
         ) : (
           <button type="button" onClick={leaveOrbit} className={dangerBtn}>
-            Leave this orbit
+            Leave this trip
           </button>
         )}
       </div>
@@ -335,7 +319,7 @@ function DetailsForm({ onDone }: { onDone: () => void }) {
           <input id="set-days" type="number" min={1} max={30} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} className={inputCls} />
         </div>
       </div>
-      <p className="t-caption font-medium text-muted">Change the trip badge from My Orbits — tap the pencil on the trip card.</p>
+      <p className="t-caption font-medium text-muted">Change the trip badge from Home — tap the pencil on the trip card.</p>
       <div className="grid grid-cols-2 gap-2 pt-1">
         <button type="button" onClick={onDone} className="py-2.5 rounded-xl bg-well text-ink t-label">
           Cancel

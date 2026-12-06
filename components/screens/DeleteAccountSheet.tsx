@@ -43,9 +43,9 @@ export function DeleteAccountSheet({ user, onClose }: { user: AppUser; onClose: 
           <ul className="t-caption text-ink/80 space-y-1.5 list-disc pl-4">
             {cloud ? (
               <>
-                <li>Orbits where you&apos;re the only member are deleted with their photos, expenses and files.</li>
+                <li>Trips where you&apos;re the only member are deleted with their photos, expenses and files.</li>
                 <li>
-                  In shared orbits you leave the group. What you added there stays for the others, under your name, without your UPI ID. If you were the
+                  In shared trips you leave the group. What you added there stays for the others, under your name, without your UPI ID. If you were the
                   admin, the next member becomes admin.
                 </li>
                 <li>Your profile, private vault files and pending join requests are deleted.</li>
