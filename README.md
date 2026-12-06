@@ -83,7 +83,7 @@ Hosting is not wired in yet: when Vercel is connected through its GitHub integra
 
 (Or `npx vercel` from this folder.)
 
-Set `NEXT_PUBLIC_DEMO_TOOLS=0` to hide the "Simulate Bulk" demo button.
+The "Add 6 demo photos" button in the Photos tab is hidden by default. Set `NEXT_PUBLIC_DEMO_TOOLS=1` to show it while testing.
 
 ## AI itinerary import (Gemini)
 
