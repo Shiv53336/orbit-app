@@ -1,8 +1,9 @@
 // Renders every app icon and launch image from public/icons/icon.svg (run: npm run icons)
 //   PWA:     public/icons/icon-192.png, icon-512.png, apple-touch-icon.png, maskable-512.png
 //   Android: launcher icons (legacy, round, adaptive foreground) and the pre-Android-12 splash.png
+//   Play:    store/play-icon-512.png, the Play Console listing icon (full square: Play adds the corners)
 import sharp from "sharp";
-import { readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 
 const NAVY = "#14213D";
 const svg = (await readFile(new URL("../public/icons/icon.svg", import.meta.url))).toString();
@@ -16,6 +17,11 @@ await sharp(Buffer.from(svg)).resize(180, 180).flatten({ background: NAVY }).png
 // Maskable: full-bleed, mark kept inside the central safe zone (Android crops to a circle/squircle).
 const maskable = svg.replace('rx="116"', 'rx="0"').replace("scale(8.6)", "scale(6.6)");
 await png(maskable, 512).toFile(at("public/icons/maskable-512.png"));
+
+// ---- Google Play listing icon: 512 full square, 32-bit PNG; Play applies the rounded mask and shadow ----
+const play = svg.replace('rx="116"', 'rx="0"').replace("scale(8.6)", "scale(8.85)");
+await mkdir(at("store"), { recursive: true });
+await sharp(Buffer.from(play)).resize(512, 512).ensureAlpha().png().toFile(at("store/play-icon-512.png"));
 
 // ---- Android ----
 const RES = "android/app/src/main/res";
