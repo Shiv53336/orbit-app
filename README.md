@@ -100,6 +100,11 @@ Limits: 12 imports per 10 minutes and 25 per day per user (`IMPORT_DAILY_LIMIT`)
 
 Share the trip's invite code (Trip → Share invite). A friend signs in with Google and enters it under **Join Orbit**. The `invite` Cloud Function checks the code and adds them; for approval-only trips the admin approves the request in the trip's settings. Codes are registered on the server so no two trips share one; new codes look like `ORB-GOA7K2M`.
 
+The shared message carries a link, `https://orbit-7ae96.web.app/join/ORB-GOA7K2M`:
+
+- **Orbit installed (Android):** the link opens the app on the join screen. Android only does this for verified links, so `public/.well-known/assetlinks.json` must list the SHA-256 of every certificate that signs the app: Play Console → Protected with Play → **App signing** (current and previous app signing keys), plus the upload and dev keys. Deploy it with `npm run deploy:web`.
+- **Otherwise:** Hosting serves `/join` (`app/join/page.tsx`): **Open in Orbit** (opens the app, or Google Play when it isn't installed) and **Join on the web** (`/#join-<code>`).
+
 ## Photos and files across phones
 
 Photos, vault files, receipts and badge covers are saved on the phone first (IndexedDB: instant, offline) and then uploaded to **Cloud Storage for Firebase** in the background (`lib/repo/cloudBlobs.ts`). The upload queue survives restarts. Other members download a file the first time they open it, and it stays cached for offline use. Private vault files go under `users/{uid}/files/`, everything else under `trips/{tripId}/files/` (members only, checked against Firestore in `firebase/storage.rules`). Badge covers go to `badges/`.

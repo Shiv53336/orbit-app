@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { normalizeCode } from "./ids";
+import { SITE_URL } from "./legal";
 import type { TabKey } from "./types";
 
 /**
@@ -10,7 +11,9 @@ import type { TabKey } from "./types";
  *   #orbits                  -> My Orbits hub
  *   #trip-<id>               -> trip itinerary (Route / Schedule / Prep)
  *   #trip-<id>-<tab>         -> photos | polls | expenses | vault
- *   #join-<CODE>             -> invite link (e.g. #join-ORB-HIM42), shared on WhatsApp
+ *   #join-<CODE>             -> join screen for an invite (e.g. #join-ORB-HIM42)
+ * Invites are shared as https://<site>/join/<CODE> (see inviteLink): the app opens
+ * those directly, and the /join web page hands over to the app or #join-<CODE>.
  */
 export type Route = { name: "hub" } | { name: "trip"; tripId: string; tab: TabKey } | { name: "join"; code: string };
 
@@ -52,12 +55,25 @@ export function navigate(r: Route, opts: { replace?: boolean } = {}) {
   window.location.hash = hash;
 }
 
-/** Shareable invite URL, or null where the app has no public address (localhost, the Android app). */
-export function inviteLink(code: string): string | null {
-  if (typeof window === "undefined") return null;
-  const { protocol, hostname, origin, pathname } = window.location;
-  if (!/^https?:$/.test(protocol) || hostname === "localhost" || hostname === "127.0.0.1") return null;
-  return `${origin}${pathname}#join-${code}`;
+/**
+ * Shareable invite URL. On a phone with Orbit installed it opens the app
+ * (Android App Links); otherwise it shows the /join page with "Open in Orbit",
+ * the Play Store and a web fallback. Always the public site, so links shared
+ * from the Android app or a local build work for everyone.
+ */
+export function inviteLink(code: string): string {
+  return `${SITE_URL}/join/${encodeURIComponent(code)}`;
+}
+
+/** WhatsApp-friendly invite: the link on its own line (so it's tappable), the code as a fallback. */
+export function inviteMessage(name: string, code: string, link: string): string {
+  return `Join our private trip circle “${name}” on Orbit:\n${link}\n\nInvite code: ${code}`;
+}
+
+/** Invite code in a link (…/join/ORB-X from the site or the app's own scheme, older …#join-ORB-X), or null. */
+export function codeFromLink(url: string): string | null {
+  const m = url.match(/join[-/](ORB-?[A-Z0-9]{2,12})(?![A-Z0-9])/i);
+  return m ? normalizeCode(m[1]) : null;
 }
 
 function subscribe(cb: () => void) {
@@ -79,8 +95,8 @@ export function useRoute(): Route {
  * WhatsApp message containing an invite link ("…/#join-ORB-GOA7K").
  */
 export function codeFromInput(input: string): string {
-  const link = input.match(/join[-/](ORB-?[A-Z0-9]{2,12})/i);
-  if (link) return normalizeCode(link[1]);
+  const link = codeFromLink(input);
+  if (link) return link;
   const bare = input.match(/\bORB-?[A-Z0-9]{2,12}\b/i);
   return normalizeCode(bare ? bare[0] : input);
 }
