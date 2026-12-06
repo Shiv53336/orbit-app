@@ -6,12 +6,14 @@ import { installBackButton } from "@/lib/native";
 import { useOutcome } from "@/lib/onboarding";
 import { useRoute } from "@/lib/router";
 import { applyThemeMode, getPrefs } from "@/lib/storage";
+import { DELETED_FLAG } from "@/lib/wipe";
 import { AppShell } from "./AppShell";
 import { JoinInviteScreen } from "./login/JoinInviteScreen";
 import { LoginFlow } from "./login/LoginFlow";
 import { HubScreen } from "./screens/HubScreen";
 import { TripScreen } from "./trip/TripScreen";
 import { OVERLAY_ROOT_ID } from "./ui/Sheet";
+import { toast } from "./ui/Toast";
 
 const INTRO_KEY = "orbit.v1.introSeen";
 
@@ -117,6 +119,16 @@ export function OrbitApp() {
   useAndroidBackButton();
   useEffect(() => {
     applyThemeMode(getPrefs().theme);
+  }, []);
+  useEffect(() => {
+    // Shown once on the sign-in screen after Profile → Delete account reloads the app.
+    try {
+      if (!sessionStorage.getItem(DELETED_FLAG)) return;
+      sessionStorage.removeItem(DELETED_FLAG);
+      toast("Your Orbit account was deleted");
+    } catch {
+      /* sessionStorage blocked */
+    }
   }, []);
   return (
     <AppShell>

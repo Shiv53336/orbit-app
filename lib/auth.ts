@@ -9,11 +9,14 @@ import {
   type User as FirebaseUser,
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
+import { DELETE_CONFIRMATION } from "./account";
+import { callFunction } from "./cloud";
 import { firebaseAuth, firebaseDb } from "./firebase";
 import { slugUserId } from "./ids";
 import { isNative } from "./native";
 import { readJSON, removeKey, writeJSON } from "./storage";
 import type { AppUser } from "./types";
+import { DELETED_FLAG, wipeLocalData } from "./wipe";
 
 const SESSION_KEY = "orbit.v1.session";
 const USERS_KEY = "orbit.v1.users";
@@ -40,6 +43,11 @@ export interface AuthService {
   /** Save the first-time profile (or later edits): display name, UPI ID. */
   updateProfile(patch: { name?: string; upiId?: string | null }): Promise<AppUser>;
   signOut(): Promise<void>;
+  /**
+   * Deletes the account and its data for good (Google Play requirement), then
+   * clears this phone and reloads the app to the sign-in screen.
+   */
+  deleteAccount(): Promise<void>;
   onChange(cb: (user: AppUser | null) => void): () => void;
   knownUsers(): AppUser[];
 }
@@ -110,6 +118,12 @@ class LocalAuth implements AuthService {
     removeKey(SESSION_KEY);
     this.user = null;
     this.listeners.forEach((l) => l(null));
+  }
+
+  async deleteAccount() {
+    if (!this.user) throw new Error("Not signed in");
+    await wipeLocalData({ firestore: false });
+    finishDeletion();
   }
 
   onChange(cb: (u: AppUser | null) => void) {
@@ -283,12 +297,30 @@ class FirebaseAuth implements AuthService {
     }
   }
 
+  async deleteAccount() {
+    if (!this.user) throw new Error("Not signed in");
+    await callFunction("deleteAccount", { confirm: DELETE_CONFIRMATION }, 300_000);
+    await this.signOut();
+    await wipeLocalData({ firestore: true });
+    finishDeletion();
+  }
+
   onChange(cb: (u: AppUser | null) => void) {
     this.listeners.add(cb);
     return () => {
       this.listeners.delete(cb);
     };
   }
+}
+
+/** After a deletion: reload so every cache and listener starts clean; the app then says it's done. */
+function finishDeletion() {
+  try {
+    window.sessionStorage.setItem(DELETED_FLAG, "1");
+  } catch {
+    /* sessionStorage blocked: no message, still deleted. */
+  }
+  window.location.reload();
 }
 
 let instance: AuthService | null = null;

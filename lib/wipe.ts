@@ -1,0 +1,38 @@
+import { clear, createStore } from "idb-keyval";
+
+/** localStorage keys kept after a wipe: appearance and "intro already seen", nothing personal. */
+const KEEP = new Set(["orbit.v1.prefs", "orbit.v1.introSeen"]);
+
+/** Set before the reload that follows an account deletion, read once by the app. */
+export const DELETED_FLAG = "orbit.accountDeleted";
+
+/**
+ * Removes everything Orbit keeps on this phone: trips, profile, upload queue,
+ * cached photos and vault files, and (Firebase mode) Firestore's offline cache.
+ * Firestore can't be used again afterwards, so the caller reloads the page.
+ */
+export async function wipeLocalData(opts: { firestore: boolean }): Promise<void> {
+  if (opts.firestore) {
+    try {
+      const [{ firebaseDb }, { terminate, clearIndexedDbPersistence }] = await Promise.all([import("./firebase"), import("firebase/firestore")]);
+      const db = firebaseDb();
+      await terminate(db);
+      await clearIndexedDbPersistence(db);
+    } catch {
+      /* Cache already gone or never opened. */
+    }
+  }
+
+  try {
+    if (typeof indexedDB !== "undefined") await clear(createStore("orbit-blobs", "blobs"));
+  } catch {
+    /* No IndexedDB here. */
+  }
+
+  try {
+    const ls = window.localStorage;
+    for (const key of Object.keys(ls)) if (key.startsWith("orbit.") && !KEEP.has(key)) ls.removeItem(key);
+  } catch {
+    /* localStorage blocked. */
+  }
+}

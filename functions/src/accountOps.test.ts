@@ -1,0 +1,155 @@
+import type { Firestore } from "firebase-admin/firestore";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Member, Trip } from "../../lib/types";
+import { deleteAccountData, type AccountDeps } from "./accountOps";
+
+/** Just enough of the admin Firestore API for deleteAccountData, in memory. */
+class FakeDb {
+  store = new Map<string, Record<string, unknown>>();
+  collection(path: string) {
+    return new FakeCol(this, path);
+  }
+  async runTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
+    return fn({ get: (r: FakeRef) => r.get(), update: (r: FakeRef, d: Record<string, unknown>) => r.patch(d) });
+  }
+  async recursiveDelete(ref: FakeRef) {
+    for (const k of [...this.store.keys()]) if (k === ref.path || k.startsWith(`${ref.path}/`)) this.store.delete(k);
+  }
+}
+
+class FakeRef {
+  constructor(
+    readonly db: FakeDb,
+    readonly path: string,
+  ) {}
+  get id() {
+    return this.path.split("/").pop()!;
+  }
+  collection(name: string) {
+    return new FakeCol(this.db, `${this.path}/${name}`);
+  }
+  async get() {
+    const d = this.db.store.get(this.path);
+    return { exists: !!d, id: this.id, ref: this, data: () => (d ? structuredClone(d) : undefined) };
+  }
+  patch(d: Record<string, unknown>) {
+    this.db.store.set(this.path, { ...this.db.store.get(this.path), ...structuredClone(d) });
+  }
+  async delete() {
+    this.db.store.delete(this.path);
+  }
+}
+
+class FakeCol {
+  constructor(
+    readonly db: FakeDb,
+    readonly path: string,
+    private filter?: [string, unknown],
+  ) {}
+  doc(id: string) {
+    return new FakeRef(this.db, `${this.path}/${id}`);
+  }
+  where(field: string, _op: "array-contains", value: unknown) {
+    return new FakeCol(this.db, this.path, [field, value]);
+  }
+  async get() {
+    const depth = this.path.split("/").length + 1;
+    const docs = [...this.db.store.entries()]
+      .filter(([k]) => k.startsWith(`${this.path}/`) && k.split("/").length === depth)
+      .filter(([, v]) => !this.filter || (v[this.filter[0]] as unknown[] | undefined)?.includes(this.filter[1]))
+      .map(([k]) => new FakeRef(this.db, k));
+    return { docs: await Promise.all(docs.map((r) => r.get())) };
+  }
+}
+
+const member = (id: string, userId: string | null, role: Member["role"] = "member"): Member => ({ id, name: id, color: "indigo", userId, role, upiId: userId ? `${userId}@upi` : null });
+
+function trip(id: string, over: Partial<Trip>): Trip {
+  return { id, name: id, code: `ORB-${id.toUpperCase()}`, startDate: "2026-12-20", days: [], theme: "beach" as Trip["theme"], ownerId: "me", memberUserIds: ["me"], members: [member("m-me", "me", "owner")], createdAt: 1, updatedAt: 1, ...over };
+}
+
+describe("deleteAccountData", () => {
+  let db: FakeDb;
+  let deps: AccountDeps;
+  let deletedPrefixes: string[];
+  let deletedFiles: string[];
+  let deletedUsers: string[];
+
+  beforeEach(() => {
+    db = new FakeDb();
+    deletedPrefixes = [];
+    deletedFiles = [];
+    deletedUsers = [];
+    deps = {
+      db: db as unknown as Firestore,
+      deleteFiles: async (p) => void deletedPrefixes.push(p),
+      deleteFile: async (p) => void deletedFiles.push(p),
+      deleteUser: async (u) => void deletedUsers.push(u),
+    };
+    const put = (path: string, data: object) => db.store.set(path, structuredClone(data) as Record<string, unknown>);
+
+    // Solo trip with a photo badge, a photo and a registered invite code.
+    put("trips/solo", trip("solo", { badge: { kind: "photo", blobKey: "badge-x1", bytes: 10 } }));
+    put("trips/solo/photos/p1", { id: "p1" });
+    put("inviteCodes/ORB-SOLO", { tripId: "solo" });
+    // Shared trip I own, with a friend.
+    put("trips/shared", trip("shared", { memberUserIds: ["me", "friend"], members: [member("m-me", "me", "owner"), member("m-fr", "friend")] }));
+    put("trips/shared/expenses/e1", { paidBy: "m-me" });
+    put("inviteCodes/ORB-SHARED", { tripId: "shared" });
+    // Someone else's trip I'm in.
+    put("trips/theirs", trip("theirs", { ownerId: "friend", memberUserIds: ["friend", "me"], members: [member("m-fr", "friend", "owner"), member("m-me", "me")] }));
+    // A trip I asked to join.
+    put("trips/pending", trip("pending", { ownerId: "x", memberUserIds: ["x"], members: [member("m-x", "x", "owner")], joinRequests: [{ userId: "me", name: "me", email: null, requestedAt: 1 }] }));
+    put("users/me/joinRequests/pending", { tripId: "pending", status: "pending" });
+    // My own data.
+    put("users/me", { name: "me" });
+    put("users/me/tripDocs/d1", { tripId: "shared" });
+    put("importUsage/me", { day: "2026-12-06", count: 2 });
+    // Someone else's data must survive.
+    put("users/friend", { name: "friend" });
+  });
+
+  it("deletes solo trips, leaves shared ones, and removes the user's own data", async () => {
+    const res = await deleteAccountData("me", deps);
+    expect(res).toEqual({ tripsDeleted: 1, tripsLeft: 2 });
+
+    expect(db.store.has("trips/solo")).toBe(false);
+    expect(db.store.has("trips/solo/photos/p1")).toBe(false);
+    expect(db.store.has("inviteCodes/ORB-SOLO")).toBe(false);
+    expect(deletedPrefixes).toContain("trips/solo/files/");
+    expect(deletedFiles).toEqual(["badges/badge-x1"]);
+
+    const shared = db.store.get("trips/shared") as unknown as Trip;
+    expect(shared.ownerId).toBe("friend");
+    expect(shared.memberUserIds).toEqual(["friend"]);
+    expect(shared.members.find((m) => m.id === "m-me")).toMatchObject({ userId: null, upiId: null });
+    expect(db.store.has("trips/shared/expenses/e1")).toBe(true);
+    expect(db.store.has("inviteCodes/ORB-SHARED")).toBe(true);
+
+    const theirs = db.store.get("trips/theirs") as unknown as Trip;
+    expect(theirs.ownerId).toBe("friend");
+    expect(theirs.memberUserIds).toEqual(["friend"]);
+
+    const pending = db.store.get("trips/pending") as unknown as Trip;
+    expect(pending.joinRequests).toEqual([]);
+
+    expect([...db.store.keys()].filter((k) => k.startsWith("users/me"))).toEqual([]);
+    expect(db.store.has("importUsage/me")).toBe(false);
+    expect(deletedPrefixes).toContain("users/me/");
+    expect(db.store.has("users/friend")).toBe(true);
+    expect(deletedUsers).toEqual(["me"]);
+  });
+
+  it("can run again after it already finished", async () => {
+    await deleteAccountData("me", deps);
+    await expect(deleteAccountData("me", deps)).resolves.toEqual({ tripsDeleted: 0, tripsLeft: 0 });
+  });
+
+  it("keeps the Auth user if a step fails, so the user can retry", async () => {
+    deps.deleteFiles = async () => {
+      throw new Error("storage down");
+    };
+    await expect(deleteAccountData("me", deps)).rejects.toThrow("storage down");
+    expect(deletedUsers).toEqual([]);
+  });
+});
