@@ -5,10 +5,10 @@
 
 /**
  * Minion Labs contact address, shown on /privacy and /delete-account.
- * TODO(owner): set this before deploying the pages or submitting to Play.
- * While empty, the pages point people to the email on Orbit's Play listing.
+ * Use the same address as the Play listing's developer email.
+ * If empty, the pages point people to the email on Orbit's Play listing.
  */
-export const CONTACT_EMAIL = "";
+export const CONTACT_EMAIL = "minionlabs.apps@gmail.com";
 
 export const PUBLISHER = "Minion Labs";
 
