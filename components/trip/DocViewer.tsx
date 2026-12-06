@@ -148,13 +148,13 @@ export function DocViewer({
               type="button"
               onClick={() => setBoost((b) => !b)}
               aria-pressed={boost}
-              className={cn("min-h-11 px-3.5 rounded-full text-xs font-extrabold shrink-0 transition inline-flex items-center gap-1.5", boost ? "bg-amber-500 text-white shadow-sm" : "bg-amber-400/20 text-amber-200 border border-amber-400/40")}
+              className={cn("min-h-11 px-3.5 rounded-full text-xs font-extrabold shrink-0 transition inline-flex items-center gap-1.5", boost ? "bg-gold-400 text-white shadow-sm" : "bg-gold-400/30 text-gold-400 border border-gold-400/50")}
             >
               <Icon name="sun" className="w-4 h-4" />
               {boost ? "Gate mode" : "Boost"}
             </button>
           </div>
-          {boost && <div className="rounded-xl py-1.5 px-3 bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold text-center">Max contrast · screen stays on · turn brightness up for the scanner</div>}
+          {boost && <div className="rounded-xl py-1.5 px-3 bg-gold-100 text-gold-800 border border-gold-200 text-xs font-extrabold text-center">Max contrast · screen stays on · turn brightness up for the scanner</div>}
         </div>
 
         <div className="flex-1 min-h-0 flex items-center justify-center py-3 overflow-y-auto no-scrollbar">

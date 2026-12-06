@@ -141,7 +141,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
         </div>
 
         {isOwner && requests.length > 0 && (
-          <div className={cn(card, "space-y-2.5 border-amber-200 dark:border-amber-500/30")}>
+          <div className={cn(card, "space-y-2.5 border-gold-200 dark:border-amber-500/30")}>
             <p className={cardTitle}>Join requests ({requests.length})</p>
             {requests.map((r) => (
               <div key={r.userId} className="flex items-center justify-between gap-2">

@@ -3,7 +3,7 @@
 import { sortStops } from "./dates";
 import { forgetBlobUrl } from "./hooks";
 import { repo } from "./repo";
-import type { Booking, Expense, Photo, Poll, Stop, Trip, TripDoc } from "./types";
+import type { Booking, Day, Expense, Photo, Poll, Stop, Trip, TripDoc } from "./types";
 
 /** Writes that touch more than one record, kept in one place so every screen does them the same way. */
 
@@ -13,13 +13,17 @@ export function dayOfStop(trip: Pick<Trip, "days">, stopId: string | null): numb
   return i >= 0 ? i + 1 : null;
 }
 
-export async function saveStop(trip: Trip, day: number, stop: Stop) {
-  const days = trip.days.map((d, i) => {
-    if (i !== day - 1) return d;
-    const exists = d.stops.some((s) => s.id === stop.id);
-    return { ...d, stops: sortStops(exists ? d.stops.map((s) => (s.id === stop.id ? stop : s)) : [...d.stops, stop]) };
+/** The days with `stop` placed on `day`: added, updated in place, or moved there from another day. */
+export function withStop(days: Day[], day: number, stop: Stop): Day[] {
+  return days.map((d, i) => {
+    const others = d.stops.filter((s) => s.id !== stop.id);
+    if (i !== day - 1) return others.length === d.stops.length ? d : { ...d, stops: others };
+    return { ...d, stops: sortStops([...others, stop]) };
   });
-  await repo().updateTrip(trip.id, { days });
+}
+
+export async function saveStop(trip: Trip, day: number, stop: Stop) {
+  await repo().updateTrip(trip.id, { days: withStop(trip.days, day, stop) });
 }
 
 export async function patchStop(trip: Trip, stopId: string, patch: Partial<Stop>) {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import type { ActivityItem } from "@/lib/activity";
 import { fmtCountdown, fmtTime, fmtTripRange, minutesOf, sortStops, sortTripsByPhase, tripPhase } from "@/lib/dates";
 import { mapsPlaceUrl } from "@/lib/geo";
 import { useCollection, useMyJoinRequests, useMyTrips, useNow } from "@/lib/hooks";
@@ -8,14 +9,17 @@ import { setOutcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
 import { localTripsForMigration, migrateLocalTripsToCloud } from "@/lib/repo/firebase";
 import { navigate } from "@/lib/router";
+import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { loadDemoTrips } from "@/lib/seed";
 import type { AppUser, Trip } from "@/lib/types";
 import { Avatar, initialOf } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { TripBadgeTile } from "../ui/TripBadge";
+import { TripCover } from "../ui/TripCover";
 import { cn } from "../ui/cn";
 import { JoinOrbitSheet, OrbitEditorSheet } from "./NewOrbitSheet";
+import { ActivityFeeds, NotificationsSheet } from "./Notifications";
 import { ProfileSheet } from "./ProfileSheet";
 
 function PendingBanner({ trip }: { trip: Trip }) {
@@ -75,37 +79,47 @@ function LiveCard({ trip, now, user }: { trip: Trip; now: Date; user: AppUser })
   return (
     <div className="space-y-3">
       {trip.ownerId === user.id && <PendingBanner trip={trip} />}
-      <div className="rounded-3xl bg-hero text-white p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="t-eyebrow text-gold-400 flex items-center gap-2">
+      <div className="rounded-3xl bg-hero text-white overflow-hidden">
+        <div className="relative h-28">
+          <TripCover trip={trip} className="absolute inset-0" />
+          <span className="absolute left-4 top-4 h-7 px-2.5 rounded-full bg-hero/85 t-eyebrow text-gold-400 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-gold-400" />
             Live · Day {phase.day} of {trip.days.length}
           </span>
-          <Faces trip={trip} dark />
-        </div>
-        <button type="button" onClick={() => open(trip)} className="block w-full text-left min-h-12">
-          <span className="block text-2xl font-extrabold tracking-tight">{trip.name}</span>
-          <span className="t-label font-bold text-hero-muted inline-flex items-center gap-1 mt-1">
-            Open the plan <Icon name="chevronRight" className="w-4 h-4" strokeWidth={2.6} />
+          <span className="absolute right-4 top-4">
+            <Faces trip={trip} dark />
           </span>
-        </button>
-        <div className="rounded-2xl bg-white/[0.08] p-4 space-y-4">
-          {next ? (
-            <>
-              <div>
-                <span className="inline-flex items-center h-[22px] px-2 rounded-md bg-gold-400 text-orbit-700 t-eyebrow">Next · {fmtCountdown(nowMin, minutesOf(next.time))}</span>
-                <p className="t-title font-extrabold mt-2">
-                  {fmtTime(next.time)} · {next.place}
-                </p>
-              </div>
-              <a href={mapsPlaceUrl(next)} target="_blank" rel="noopener noreferrer" className="w-full min-h-12 rounded-xl bg-gold-400 text-orbit-700 t-body font-extrabold flex items-center justify-center gap-2">
-                <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.4} />
-                Navigate
-              </a>
-            </>
-          ) : (
-            <p className="t-body font-bold">Today&apos;s plan is done. Rest well.</p>
-          )}
+        </div>
+        <div className="p-5 pt-4 space-y-4">
+          <button type="button" onClick={() => open(trip)} className="block w-full text-left min-h-12">
+            <span className="block text-2xl font-extrabold tracking-tight">{trip.name}</span>
+            <span className="t-label font-bold text-hero-muted inline-flex items-center gap-1 mt-1">
+              Open the plan <Icon name="chevronRight" className="w-4 h-4" strokeWidth={2.6} />
+            </span>
+          </button>
+          <div className="rounded-2xl bg-white/[0.08] p-4 space-y-4">
+            {next ? (
+              <>
+                <div>
+                  <span className="inline-flex items-center h-[22px] px-2 rounded-md bg-gold-400 text-ongold t-eyebrow">Next · {fmtCountdown(nowMin, minutesOf(next.time))}</span>
+                  <p className="t-title font-extrabold mt-2">
+                    {fmtTime(next.time)} · {next.place}
+                  </p>
+                </div>
+                <a
+                  href={mapsPlaceUrl(next)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-12 rounded-xl bg-gold-400 text-ongold t-body font-extrabold flex items-center justify-center gap-2"
+                >
+                  <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.4} />
+                  Navigate
+                </a>
+              </>
+            ) : (
+              <p className="t-body font-bold">Today&apos;s plan is done. Rest well.</p>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -121,42 +135,54 @@ function NextTripCard({ trip, now, user }: { trip: Trip; now: Date; user: AppUse
   return (
     <div className="space-y-3">
       {trip.ownerId === user.id && <PendingBanner trip={trip} />}
-      <div className="rounded-3xl bg-hero text-white p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="t-eyebrow text-hero-muted">{inDays === 1 ? "Next trip · tomorrow" : `Next trip · in ${inDays} days`}</span>
-          <Faces trip={trip} dark />
+      <div className="rounded-3xl bg-hero text-white overflow-hidden">
+        <div className="relative h-28">
+          <TripCover trip={trip} className="absolute inset-0" />
+          <span className="absolute left-4 top-4 h-7 px-2.5 rounded-full bg-hero/85 t-eyebrow text-white flex items-center">
+            {inDays === 1 ? "Next trip · tomorrow" : `Next trip · in ${inDays} days`}
+          </span>
+          <span className="absolute right-4 top-4">
+            <Faces trip={trip} dark />
+          </span>
         </div>
-        <div>
-          <h2 className="text-2xl font-extrabold tracking-tight">{trip.name}</h2>
-          <p className="t-label font-semibold text-hero-muted mt-1">
-            {fmtTripRange(trip)} · {trip.members.length} {trip.members.length === 1 ? "person" : "people"}
-          </p>
+        <div className="p-5 pt-4 space-y-4">
+          <div>
+            <h2 className="text-2xl font-extrabold tracking-tight">{trip.name}</h2>
+            <p className="t-label font-semibold text-hero-muted mt-1">
+              {fmtTripRange(trip)} · {trip.members.length} {trip.members.length === 1 ? "person" : "people"}
+            </p>
+          </div>
+          <div>
+            <div className="flex justify-between t-label font-bold">
+              <span>
+                {planned} of {trip.days.length} days planned
+              </span>
+              {planned < trip.days.length && <span className="text-hero-muted">{trip.days.length - planned} to go</span>}
+            </div>
+            <div className="h-1.5 rounded-full bg-white/15 mt-2 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-white"
+                style={{
+                  width: `${trip.days.length ? Math.round((planned / trip.days.length) * 100) : 0}%`,
+                }}
+              />
+            </div>
+          </div>
+          {day1.length > 0 && (
+            <div className="rounded-2xl bg-white/[0.08] p-4 space-y-2">
+              <p className="t-eyebrow text-hero-muted">Day 1</p>
+              {day1.map((s) => (
+                <p key={s.id} className="t-body font-bold flex gap-3">
+                  <span className="w-12 shrink-0 text-hero-muted">{fmtTime(s.time)}</span>
+                  <span className="min-w-0 truncate">{s.place}</span>
+                </p>
+              ))}
+            </div>
+          )}
+          <button type="button" onClick={() => open(trip)} className="w-full min-h-12 rounded-xl bg-white text-hero t-body font-extrabold">
+            See full plan
+          </button>
         </div>
-        <div>
-          <div className="flex justify-between t-label font-bold">
-            <span>
-              {planned} of {trip.days.length} days planned
-            </span>
-            {planned < trip.days.length && <span className="text-hero-muted">{trip.days.length - planned} to go</span>}
-          </div>
-          <div className="h-1.5 rounded-full bg-white/15 mt-2 overflow-hidden">
-            <div className="h-full rounded-full bg-white" style={{ width: `${trip.days.length ? Math.round((planned / trip.days.length) * 100) : 0}%` }} />
-          </div>
-        </div>
-        {day1.length > 0 && (
-          <div className="rounded-2xl bg-white/[0.08] p-4 space-y-2">
-            <p className="t-eyebrow text-hero-muted">Day 1</p>
-            {day1.map((s) => (
-              <p key={s.id} className="t-body font-bold flex gap-3">
-                <span className="w-12 shrink-0 text-hero-muted">{fmtTime(s.time)}</span>
-                <span className="min-w-0 truncate">{s.place}</span>
-              </p>
-            ))}
-          </div>
-        )}
-        <button type="button" onClick={() => open(trip)} className="w-full min-h-12 rounded-xl bg-white text-hero t-body font-extrabold">
-          See full plan
-        </button>
       </div>
     </div>
   );
@@ -218,12 +244,14 @@ export function HubScreen({ user }: { user: AppUser }) {
   const [migrateProgress, setMigrateProgress] = useState<string | null>(null);
   const [migratedOnce, setMigratedOnce] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const seenAt = useSyncExternalStore(subscribePrefs, () => getPrefs().notifSeenAt ?? 0, () => 0);
+  // What was new when the sheet opened stays marked while it's open
+  const [seenAtOpen, setSeenAtOpen] = useState(0);
   const waiting = useMyJoinRequests(user.id);
   const sorted = useMemo(() => sortTripsByPhase(trips ?? [], now), [trips, now]);
-  const localPending = useMemo(
-    () => (!migratedOnce && repo().kind === "firebase" ? localTripsForMigration(user.id) : []),
-    [user.id, migratedOnce],
-  );
+  const localPending = useMemo(() => (!migratedOnce && repo().kind === "firebase" ? localTripsForMigration(user.id) : []), [user.id, migratedOnce]);
 
   async function moveToCloud() {
     setMigrateProgress("Preparing local trips…");
@@ -264,14 +292,36 @@ export function HubScreen({ user }: { user: AppUser }) {
   const hero = live.length ? null : upcoming[0];
   const later = hero ? upcoming.slice(1) : upcoming;
   const empty = trips !== null && sorted.length === 0;
+  // Notifications follow the trips that matter now: live ones and the next couple coming up
+  const feedTrips = useMemo(() => [...live, ...upcoming.slice(0, 2)].slice(0, 4), [live, upcoming]);
+  const unread = activity.filter((a) => a.at > seenAt).length;
 
   return (
     <section className="flex-1 flex flex-col overflow-hidden bg-warmbg">
       <header className="px-6 pt-4 pb-2 safe-top flex items-center gap-3 shrink-0">
         <div className="flex-1 min-w-0">
-          <p className="t-label font-semibold text-muted">{now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })}</p>
+          <p className="t-label font-semibold text-muted">
+            {now.toLocaleDateString("en-IN", {
+              weekday: "long",
+              day: "numeric",
+              month: "short",
+            })}
+          </p>
           <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-ink truncate">Hi {firstName}</h1>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            setSeenAtOpen(seenAt);
+            setNotifOpen(true);
+            setPrefs({ notifSeenAt: Date.now() });
+          }}
+          aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}
+          className="relative w-12 h-12 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0"
+        >
+          <Icon name="bell" className="w-5 h-5" strokeWidth={2} />
+          {unread > 0 && <span className="absolute top-2.5 right-3 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" />}
+        </button>
         <button
           type="button"
           onClick={() => setProfileOpen(true)}
@@ -289,7 +339,8 @@ export function HubScreen({ user }: { user: AppUser }) {
             <div>
               <h3 className="t-title text-ink">Move my trips to the cloud</h3>
               <p className="t-label font-medium text-muted mt-0.5">
-                {localPending.length} local trip{localPending.length === 1 ? "" : "s"} found on this phone. Upload them once so they sync across your devices.
+                {localPending.length} local trip
+                {localPending.length === 1 ? "" : "s"} found on this phone. Upload them once so they sync across your devices.
               </p>
             </div>
             <button type="button" onClick={moveToCloud} disabled={!!migrateProgress} className="w-full min-h-12 px-4 rounded-xl bg-orbit-600 disabled:opacity-60 text-white t-body font-bold">
@@ -375,7 +426,7 @@ export function HubScreen({ user }: { user: AppUser }) {
       </div>
 
       <div className={cn("shrink-0 px-6 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex gap-2", empty && "flex-col")}>
-        <button type="button" onClick={() => setCreating(true)} className="flex-1 min-h-14 rounded-2xl bg-orbit-700 text-white t-body font-extrabold flex items-center justify-center gap-2">
+        <button type="button" onClick={() => setCreating(true)} className="flex-1 min-h-14 rounded-2xl bg-orbit-600 text-white t-body font-extrabold flex items-center justify-center gap-2">
           <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
           {empty ? "Create a trip" : "New trip"}
         </button>
@@ -388,6 +439,8 @@ export function HubScreen({ user }: { user: AppUser }) {
       {joining && <JoinOrbitSheet user={user} onClose={() => setJoining(false)} />}
       {badgeFor && <BadgeEditor trip={badgeFor} user={user} onClose={() => setBadgeFor(null)} />}
       {profileOpen && <ProfileSheet user={user} onClose={() => setProfileOpen(false)} />}
+      {notifOpen && <NotificationsSheet items={activity} seenAt={seenAtOpen} onClose={() => setNotifOpen(false)} />}
+      <ActivityFeeds trips={feedTrips} userId={user.id} onChange={setActivity} />
     </section>
   );
 }

@@ -25,7 +25,7 @@ export function TripStatus() {
       <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", phase.phase === "live" ? "bg-emerald-600" : phase.phase === "upcoming" ? "bg-orbit-600" : "bg-muted")} aria-hidden />
       <span className="truncate">{text}</span>
       {!online && (
-        <span className="shrink-0 inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+        <span className="shrink-0 inline-flex items-center gap-1 text-gold-800 dark:text-amber-300">
           · <Icon name="wifiOff" className="w-3.5 h-3.5" strokeWidth={2} /> Offline
         </span>
       )}

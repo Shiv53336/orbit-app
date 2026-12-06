@@ -248,7 +248,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
             if (saveVault && source?.kind === "pdf" && !source.doc) await saveToVault(source, `Imported ${r.added} stop${r.added === 1 ? "" : "s"} into the itinerary`);
             run.current?.abort();
             const day = r.firstDay ?? 1;
-            setUI({ itinView: "schedule", day });
+            setUI({ day });
             navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
             toast(r.added ? `${r.added} stop${r.added === 1 ? "" : "s"} imported to ${trip.name}${r.skipped ? ` · ${r.skipped} already there` : ""}` : `Nothing new — ${r.skipped} stop${r.skipped === 1 ? " was" : "s were"} already on the schedule`);
             onClose();
@@ -310,9 +310,9 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
       ) : (
         <div className="pb-4 space-y-4">
           {!online ? (
-            <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 p-3 flex items-start gap-2.5">
-              <Icon name="wifiOff" className="w-4 h-4 shrink-0 mt-px text-amber-800 dark:text-amber-200" strokeWidth={2} />
-              <p className="text-xs font-semibold text-amber-900 dark:text-amber-200 leading-snug">You&apos;re offline. Day-wise plans with times still work; scanned PDFs and free-form brochures need internet for AI reading.</p>
+            <div className="rounded-2xl bg-gold-50 dark:bg-amber-500/15 border border-gold-200 dark:border-amber-500/30 p-3 flex items-start gap-2.5">
+              <Icon name="wifiOff" className="w-4 h-4 shrink-0 mt-px text-gold-800 dark:text-amber-200" strokeWidth={2} />
+              <p className="text-xs font-semibold text-gold-800 dark:text-amber-200 leading-snug">You&apos;re offline. Day-wise plans with times still work; scanned PDFs and free-form brochures need internet for AI reading.</p>
             </div>
           ) : !ai ? (
             <p className="text-xs font-semibold text-muted bg-well border border-line rounded-xl px-3 py-2">AI reading isn&apos;t connected on this build — the offline reader handles day-wise plans with times.</p>
@@ -378,7 +378,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
                     toast("PDF saved to the Vault · import it from there when you're online");
                     onClose();
                   }}
-                  className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold"
+                  className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-extrabold"
                 >
                   Save PDF to Vault for later
                 </button>
@@ -447,7 +447,7 @@ function ReviewScreen({
               {draft.days.length} day{draft.days.length === 1 ? "" : "s"} · {stats.stops} stop{stats.stops === 1 ? "" : "s"} · {stats.legs} transport leg{stats.legs === 1 ? "" : "s"}
             </p>
             {stats.estimated > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-500/30 text-xs font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-gold-50 dark:bg-amber-500/15 text-gold-800 dark:text-amber-200 border border-gold-200 dark:border-amber-500/30 text-xs font-bold">
                 {stats.estimated} timing{stats.estimated === 1 ? "" : "s"} estimated — tap to edit
               </span>
             )}
@@ -469,7 +469,7 @@ function ReviewScreen({
                 </span>
               </label>
             )}
-            {plan.mismatch && !plan.canMoveStart && plan.draftStart && <p className="text-amber-900 dark:text-amber-200 font-semibold leading-snug">The PDF starts {fmt(plan.draftStart)}, outside this orbit&apos;s dates — days are matched by number instead.</p>}
+            {plan.mismatch && !plan.canMoveStart && plan.draftStart && <p className="text-gold-800 dark:text-amber-200 font-semibold leading-snug">The PDF starts {fmt(plan.draftStart)}, outside this orbit&apos;s dates — days are matched by number instead.</p>}
             {plan.extraDays > 0 && (
               <p className="text-muted font-medium">
                 <Icon name="plus" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
@@ -555,12 +555,12 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
                 type="button"
                 onClick={() => onEdit(true)}
                 aria-label={`${fmtTime(s.time)}${s.estimated ? ", estimated" : ""} — change time`}
-                className={cn("px-2 py-0.5 rounded-lg text-xs font-extrabold tabular-nums transition", s.estimated ? "bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200 border border-amber-300" : "bg-well text-ink hover:bg-orbit-50 hover:text-orbit-700")}
+                className={cn("px-2 py-0.5 rounded-lg text-xs font-extrabold tabular-nums transition", s.estimated ? "bg-gold-50 dark:bg-amber-500/15 text-gold-800 dark:text-amber-200 border border-gold-200" : "bg-well text-ink hover:bg-orbit-50 hover:text-orbit-700")}
               >
                 {fmtTime(s.time)}
               </button>
             )}
-            <span className={cn("text-xs font-bold shrink-0", s.estimated ? "text-amber-600" : s.pin === "found" ? "text-emerald-600" : "text-muted")}>
+            <span className={cn("text-xs font-bold shrink-0", s.estimated ? "text-gold-800" : s.pin === "found" ? "text-emerald-600" : "text-muted")}>
               {s.estimated ? "Est. time" : s.pin === "found" ? "Pin matched" : s.pin === "looking" ? "Finding pin…" : s.pin === "offline" ? "Pin when online" : "No pin"}
             </span>
           </div>

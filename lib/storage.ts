@@ -40,6 +40,8 @@ export type ThemeMode = "light" | "dark";
 export interface Prefs {
   compression: boolean;
   theme: ThemeMode;
+  /** When the Notifications sheet was last opened; newer activity shows the bell's dot */
+  notifSeenAt?: number;
 }
 
 const PREFS_KEY = "orbit.v1.prefs";

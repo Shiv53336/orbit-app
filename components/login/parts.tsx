@@ -64,7 +64,7 @@ export function InviteCard({ invite }: { invite: InviteState }) {
           Invited via link
         </span>
         {locked && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30 text-xs font-extrabold">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold-50 dark:bg-amber-500/15 text-gold-800 dark:text-amber-300 border border-gold-200 dark:border-amber-500/30 text-xs font-extrabold">
             <Icon name="lock" className="w-3.5 h-3.5" />
             Admin approval required
           </span>

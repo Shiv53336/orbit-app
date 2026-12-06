@@ -417,7 +417,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             </p>
           </div>
           {locked ? (
-            <p className="text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">{admin} approves each new member of this orbit. You&apos;ll get access once they approve your request.</p>
+            <p className="text-xs text-gold-800 dark:text-amber-200 bg-gold-50 dark:bg-amber-500/15 border border-gold-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">{admin} approves each new member of this orbit. You&apos;ll get access once they approve your request.</p>
           ) : (
             <div className="space-y-2">
               <p className="text-xs font-bold text-ink">Which member are you?</p>
@@ -463,7 +463,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             autoCapitalize="characters"
             className="w-full px-4 py-3 rounded-2xl bg-well border border-line text-base md:text-xs font-bold text-ink focus:outline-none focus:border-orbit-500"
           />
-          {error && <p className="text-xs font-semibold text-amber-700 leading-relaxed">{error}</p>}
+          {error && <p className="text-xs font-semibold text-gold-800 leading-relaxed">{error}</p>}
           <div className="grid grid-cols-2 gap-2">
             <button type="submit" className="py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-bold shadow-sm transition">
               Join Orbit

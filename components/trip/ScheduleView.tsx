@@ -120,7 +120,7 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
                 <span className="flex-1 min-w-0 flex flex-col gap-1">
                   <span className="t-eyebrow text-muted flex items-center gap-2">
                     Day {dayNum} · {fmtMonthDay(dayDate(trip, dayNum))}
-                    {isToday && <span className="px-2 py-0.5 rounded-md bg-gold-400 text-orbit-700 tracking-wide">Today</span>}
+                    {isToday && <span className="px-2 py-0.5 rounded-md bg-gold-400 text-ongold tracking-wide">Today</span>}
                   </span>
                   <span className="t-title font-extrabold text-ink">{data.title}</span>
                   <span className="t-label font-medium text-muted">{summary}</span>
@@ -192,7 +192,7 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
                                   <span
                                     className={cn(
                                       "w-6 h-6 rounded-full flex items-center justify-center transition",
-                                      stop.done ? "bg-orbit-700 text-white animate-pop" : isHero ? "bg-gold-400 border-[3px] border-card ring-2 ring-gold-400" : "bg-card border-2 border-orbit-300",
+                                      stop.done ? "bg-orbit-600 text-white animate-pop" : isHero ? "bg-gold-400 border-[3px] border-card ring-2 ring-gold-400" : "bg-card border-2 border-orbit-300",
                                     )}
                                   >
                                     {stop.done && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} />}
@@ -204,7 +204,7 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
                                 {isHero ? (
                                   <div className="-mt-1 rounded-xl bg-gold-50 border border-gold-200 p-4 space-y-3">
                                     <div>
-                                      <span className="inline-flex items-center h-[22px] px-2 rounded-md bg-gold-400 text-orbit-700 t-eyebrow">
+                                      <span className="inline-flex items-center h-[22px] px-2 rounded-md bg-gold-400 text-ongold t-eyebrow">
                                         {live ? "Happening now" : `Next · ${fmtCountdown(nowMin, minutesOf(stop.time))}`}
                                       </span>
                                       <button type="button" onClick={() => setStopEdit({ stop, day: dayNum })} className="block w-full text-left mt-2">
@@ -217,7 +217,7 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
                                       </button>
                                       {chips}
                                     </div>
-                                    <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className="w-full min-h-12 rounded-xl bg-orbit-700 text-white t-body font-extrabold flex items-center justify-center gap-2">
+                                    <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className="w-full min-h-12 rounded-xl bg-orbit-600 text-white t-body font-extrabold flex items-center justify-center gap-2">
                                       <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.2} />
                                       Navigate
                                     </a>
@@ -316,7 +316,7 @@ function fmtShortDay(d: Date): string {
 
 const LEVEL_STYLE: Record<Level, string> = {
   green: "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-950 dark:text-emerald-200",
-  amber: "bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200",
+  amber: "bg-gold-50 dark:bg-amber-500/15 border-gold-200 dark:border-amber-500/30 text-gold-800 dark:text-amber-200",
   red: "bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-rose-950 dark:text-rose-200",
 };
 
@@ -338,7 +338,7 @@ function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: St
       onClose={onClose}
       title={
         <span>
-          <span className="block t-eyebrow text-amber-600">Cutoff guard</span>
+          <span className="block t-eyebrow text-gold-800">Cutoff guard</span>
           <span className="block">Day {day}: Running Late?</span>
         </span>
       }
@@ -400,9 +400,10 @@ function textToChips(text: string): StopChip[] {
 }
 
 function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onClose: () => void }) {
-  const { trip, docs, photos, expenses, bookings, polls } = useTripData();
+  const { trip, docs, photos, expenses, bookings } = useTripData();
   const online = useOnline();
   const [time, setTime] = useState(stop?.time ?? "10:00");
+  const [toDay, setToDay] = useState(day);
   const [place, setPlace] = useState(stop?.place ?? "");
   const [note, setNote] = useState(stop?.note ?? "");
   const [tags, setTags] = useState(chipsToText(stop?.chips));
@@ -445,7 +446,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
     const km = Number(legKm);
     const minutes = (Number(legH) || 0) * 60 + (Number(legM) || 0);
     const id = stop?.id ?? newId();
-    const order = sortStops([...trip.days[day - 1].stops.filter((s) => s.id !== id), { id, time, place: "", note: "" }]);
+    const order = sortStops([...trip.days[toDay - 1].stops.filter((s) => s.id !== id), { id, time, place: "", note: "" }]);
     const following = order[order.findIndex((s) => s.id === id) + 1];
     const next: Stop = {
       id,
@@ -458,12 +459,15 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
       coords,
       legOverride: legKm && km >= 0 && minutes > 0 && following ? { km: Math.round(km), minutes, toStopId: following.id } : null,
     };
-    await saveStop(trip, day, next);
+    // Keep the leg only if the stop stays on its day: on a new day the next stop is a different one
+    if (stop && toDay !== day) next.legOverride = null;
+    await saveStop(trip, toDay, next);
+    if (stop && toDay !== day) for (const d of docs) if (d.stopId === stop.id) await repo().update(trip.id, "docs", d.id, { day: toDay });
     if (attach) {
       const d = docs.find((x) => x.id === attach);
-      if (d) await repo().update(trip.id, "docs", d.id, { stopId: next.id, day });
+      if (d) await repo().update(trip.id, "docs", d.id, { stopId: next.id, day: toDay });
     }
-    toast(stop ? "Stop updated" : `Added “${next.place}” to Day ${day}`);
+    toast(stop ? (toDay !== day ? `Moved to Day ${toDay}` : "Stop updated") : `Added “${next.place}” to Day ${toDay}`);
     onClose();
   }
 
@@ -471,14 +475,36 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
     if (!stop) return;
     const ok = await confirmAction({ title: "Remove this stop?", message: `“${stop.place}” will be removed from Day ${day}. Linked tickets and photos stay in the orbit.`, confirmLabel: "Remove", danger: true });
     if (!ok) return;
-    await deleteStop(trip, stop.id, { docs, photos, expenses, bookings, polls });
+    await deleteStop(trip, stop.id, { docs, photos, expenses, bookings });
     toast("Stop removed");
     onClose();
   }
 
   return (
-    <Sheet open onClose={onClose} title={stop ? "Edit stop" : `Add a stop to Day ${day}`}>
+    <Sheet open onClose={onClose} title={stop ? "Edit stop" : `Add a stop to Day ${toDay}`}>
       <form onSubmit={save} className="space-y-3">
+        {trip.days.length > 1 && (
+          <div>
+            <span className={labelCls}>{stop ? "Day (move it to another day)" : "Day"}</span>
+            <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 py-0.5" role="radiogroup" aria-label="Day">
+              {trip.days.map((_, i) => {
+                const n = i + 1;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={toDay === n}
+                    onClick={() => setToDay(n)}
+                    className={cn("shrink-0 min-h-11 px-3.5 rounded-full border t-label font-bold whitespace-nowrap", toDay === n ? "bg-orbit-600 border-orbit-600 text-white" : "bg-card border-line text-ink")}
+                  >
+                    Day {n} · {fmtMonthDay(dayDate(trip, n))}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-[128px_1fr] gap-2.5">
           <div>
             <label className={labelCls} htmlFor="stop-time">
@@ -531,7 +557,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
               {searching ? "…" : "Find"}
             </button>
           </div>
-          {searchErr && <p className="text-xs font-semibold text-amber-700">{searchErr}</p>}
+          {searchErr && <p className="text-xs font-semibold text-gold-800">{searchErr}</p>}
           {hits && hits.length > 0 && (
             <div className="space-y-1 max-h-40 overflow-y-auto">
               {hits.map((h, i) => (

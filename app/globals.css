@@ -28,6 +28,8 @@
   --color-gold-400: #e9c46a;
   --color-gold-500: #d9ad48;
   --color-gold-800: #5c4300;
+  /* Text on gold: stays dark navy in dark mode too */
+  --color-ongold: #14213d;
 
   --color-violetacc-500: #3f5a8a;
   --color-violetacc-600: #1f3a68;
@@ -117,6 +119,8 @@
   --color-orbit-50: rgba(106, 135, 189, 0.16);
   --color-orbit-100: rgba(106, 135, 189, 0.24);
   --color-orbit-200: rgba(106, 135, 189, 0.36);
+  /* Mid blue in the dark: carries white text on buttons and still reads as text on the dark ground */
+  --color-orbit-600: #4a74c0;
   --color-orbit-700: #c3d1ea;
   --color-orbit-800: #dbe4f3;
   --color-terracotta-50: rgba(233, 196, 106, 0.14);

@@ -222,28 +222,28 @@ export function VaultTab() {
           )}
 
           {needsLink.length > 0 && (
-            <section className="rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 overflow-hidden">
+            <section className="rounded-2xl bg-gold-50 dark:bg-amber-500/15 border border-gold-200 dark:border-amber-500/30 overflow-hidden">
               <button type="button" onClick={() => setNeedsOpen((o) => !o)} aria-expanded={needsOpen} className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left">
                 <span className="flex items-center gap-2 min-w-0">
-                  <span className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-800 dark:text-amber-200 flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 rounded-lg bg-gold-400/30 text-gold-800 dark:text-amber-200 flex items-center justify-center shrink-0">
                     <Icon name="link" className="w-4 h-4" strokeWidth={2} />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-xs font-extrabold text-amber-900 dark:text-amber-200 truncate">{needsLink.length} booking{needsLink.length === 1 ? " needs" : "s need"} a ticket</span>
-                    <span className="block text-xs text-amber-900 dark:text-amber-200/80">From Itinerary → Prep bookings</span>
+                    <span className="block text-xs font-extrabold text-gold-800 dark:text-amber-200 truncate">{needsLink.length} booking{needsLink.length === 1 ? " needs" : "s need"} a ticket</span>
+                    <span className="block text-xs text-gold-800 dark:text-amber-200/80">From Itinerary → Prep bookings</span>
                   </span>
                 </span>
-                <Icon name="chevronDown" className={cn("w-4 h-4 text-amber-700 transition-transform", !needsOpen && "-rotate-90")} strokeWidth={2.4} />
+                <Icon name="chevronDown" className={cn("w-4 h-4 text-gold-800 transition-transform", !needsOpen && "-rotate-90")} strokeWidth={2.4} />
               </button>
               {needsOpen && (
-                <div className="px-3.5 pb-3 space-y-2 border-t border-amber-200 dark:border-amber-500/30 pt-2.5">
+                <div className="px-3.5 pb-3 space-y-2 border-t border-gold-200 dark:border-amber-500/30 pt-2.5">
                   {needsLink.map((b) => {
                     const at = b.stopId ? stops.get(b.stopId) : undefined;
                     return (
-                      <div key={b.id} className="bg-card rounded-xl p-2.5 border border-amber-200 dark:border-amber-500/30 flex items-center justify-between gap-2">
+                      <div key={b.id} className="bg-card rounded-xl p-2.5 border border-gold-200 dark:border-amber-500/30 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-xs font-extrabold text-ink truncate">{b.title}</p>
-                          <p className="text-xs font-semibold text-amber-700 truncate">
+                          <p className="text-xs font-semibold text-gold-800 truncate">
                             {at ? `Day ${at.day} · ${fmtMonthDay(dayDate(trip, at.day))}` : "Whole trip"} · {b.category}
                           </p>
                         </div>
@@ -298,7 +298,7 @@ export function VaultTab() {
                               Saved offline
                             </span>
                           ) : (
-                            <span className="shrink-0 text-xs font-bold text-amber-700 dark:text-amber-300">File missing</span>
+                            <span className="shrink-0 text-xs font-bold text-gold-800 dark:text-amber-300">File missing</span>
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 mt-1">
@@ -392,7 +392,7 @@ export function VaultTab() {
           }}
           onImport={(d) => {
             setView(null);
-            setUI({ importDocId: d.id, itinView: "schedule" });
+            setUI({ importDocId: d.id });
             navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
           }}
         />
