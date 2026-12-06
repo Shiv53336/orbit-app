@@ -239,14 +239,17 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
                               </div>
                             </div>
                             {next && (
-                              <div className="flex items-stretch">
+                              <div className={cn("flex items-stretch", leg && leg.km < 1 && "h-3")}>
                                 <span className="w-[60px] shrink-0" />
                                 <span className="w-6 shrink-0 flex justify-center">
                                   <span className="w-0.5 bg-line" />
                                 </span>
-                                <a href={mapsDirectionsUrl(stop, next)} target="_blank" rel="noopener noreferrer" className="pl-4 py-2 t-caption font-medium text-muted min-h-8 inline-flex items-center gap-1">
-                                  {leg ? `${leg.estimated ? "≈ " : ""}${fmtKm(leg.km)} · ${fmtDrive(leg.minutes)}` : "Directions"}
-                                </a>
+                                {/* Next stop at the same place (temple parking → darshan): no "0 km · 1m" row */}
+                                {!(leg && leg.km < 1) && (
+                                  <a href={mapsDirectionsUrl(stop, next)} target="_blank" rel="noopener noreferrer" className="pl-4 py-2 t-caption font-medium text-muted min-h-8 inline-flex items-center gap-1">
+                                    {leg ? `${leg.estimated ? "≈ " : ""}${fmtKm(leg.km)} · ${fmtDrive(leg.minutes)}` : "Directions"}
+                                  </a>
+                                )}
                               </div>
                             )}
                           </div>
@@ -277,9 +280,10 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
         })}
       </div>
 
-      {/* An open day with no stops has its own "Add a stop" button; the floating one would only cover it. */}
+      {/* An open day with no stops has its own "Add a stop" button; the floating one would only cover it.
+          Sticky insets count from inside TabBody's bottom padding, which already clears the tab bar. */}
       {!openDayEmpty && (
-        <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex justify-end pointer-events-none pt-2">
+        <div className="sticky -bottom-4 flex justify-end pointer-events-none pt-2">
           <button
             type="button"
             onClick={() => setStopEdit({ stop: null, day: cur })}
