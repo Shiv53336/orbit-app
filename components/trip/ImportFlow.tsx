@@ -23,6 +23,7 @@ import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { primaryBtn } from "../ui/form";
 import { Segmented } from "./parts";
+import { ReportSheet } from "../safety/ReportSheet";
 import { useTripData } from "./TripContext";
 
 /**
@@ -444,7 +445,8 @@ function ReviewScreen({
 }) {
   const { trip } = useTripData();
   const [editing, setEditing] = useState<string | null>(null);
-  useEscape(true, () => (editing ? setEditing(null) : onBack()));
+  const [reporting, setReporting] = useState(false);
+  useEscape(!reporting, () => (editing ? setEditing(null) : onBack()));
   const plan = useMemo(() => planImport(trip, draft, moveStart), [trip, draft, moveStart]);
   const included = stops.filter((s) => s.included);
   const stats = draftStats({ title: "", days: [{ day: 1, date: null, title: "", stay: "", stops: included }] });
@@ -465,6 +467,14 @@ function ReviewScreen({
             <h2 className="text-sm font-extrabold text-ink">Review the plan</h2>
             <span className={cn("px-2 py-0.5 rounded-full text-xs font-extrabold", reader === "ai" ? "bg-orbit-50 text-orbit-700" : "bg-well text-muted")}>{reader === "ai" ? "AI" : "Offline"}</span>
           </div>
+          {reader === "ai" && (
+            <p className="text-xs font-medium text-muted">
+              AI read this plan and can get details wrong. Check each stop.{" "}
+              <button type="button" onClick={() => setReporting(true)} className="font-bold text-orbit-700 underline underline-offset-2">
+                Report a problem
+              </button>
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <p className="text-xs font-extrabold text-ink tabular-nums">
               {draft.days.length} day{draft.days.length === 1 ? "" : "s"} · {stats.stops} stop{stats.stops === 1 ? "" : "s"} · {stats.legs} transport leg{stats.legs === 1 ? "" : "s"}
@@ -544,6 +554,12 @@ function ReviewScreen({
           </button>
         </div>
       </div>
+      {reporting && (
+        <ReportSheet
+          target={{ kind: "ai-import", tripId: trip.id, targetId: "", targetUserId: null, summary: `${draft.title || trip.name}: ${draft.days.length} days, ${stats.stops} stops${draft.language ? `, ${draft.language}` : ""}`, title: "Report a problem with this plan" }}
+          onClose={() => setReporting(false)}
+        />
+      )}
     </Overlay>
   );
 }

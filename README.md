@@ -127,6 +127,17 @@ The shared message carries a link, `https://orbit-7ae96.web.app/join/ORB-GOA7K2M
 - **Orbit installed (Android):** the link opens the app on the join screen. Android only does this for verified links, so `public/.well-known/assetlinks.json` must list the SHA-256 of every certificate that signs the app: Play Console → Protected with Play → **App signing** (current and previous app signing keys), plus the upload and dev keys. Deploy it with `npm run deploy:web`.
 - **Otherwise:** Hosting serves `/join` (`app/join/page.tsx`): **Open in Orbit** opens the app, or Google Play when it isn't installed. On an iPhone or computer it offers **Join on the web** (`/#join-<code>`, the same app in the browser) and a Google Play link.
 
+## Terms, reporting and blocking
+
+Google Play requires apps where people share content to have terms of use and a way to report and block.
+
+- **Terms:** `/terms` (`app/terms/page.tsx`), linked from the sign-in screen, the first profile step and the profile sheet. Use `https://orbit-7ae96.web.app/terms` in Play Console.
+- **Report:** photos (viewer), documents (viewer), members and the trip itself (Trip settings), and AI import results (review screen). Each report is one document in the Firestore collection **`reports`**: who reported, what, the reason and a note. The app can only create them (`firebase/firestore.rules`); read and act on them in the Firebase console → Firestore → `reports`. The terms say reports are reviewed within two working days.
+- **Hide (block):** Trip settings → a member's ⋯ → Hide their photos and files. Saved on the phone and in `users/{uid}.blockedUserIds`. Expenses stay visible, because they are the group's money record.
+- **Remove:** the trip's admin can remove a joined member (same menu). Their name stays on old expenses and photos; with an open invite code they can rejoin, so turn on admin approval to keep them out.
+
+Deploy the new rule with `npm run deploy:firebase`.
+
 ## Photos and files across phones
 
 Photos, vault files, receipts and badge covers are saved on the phone first (IndexedDB: instant, offline) and then uploaded to **Cloud Storage for Firebase** in the background (`lib/repo/cloudBlobs.ts`). The upload queue survives restarts. Other members download a file the first time they open it, and it stays cached for offline use. Private vault files go under `users/{uid}/files/`, everything else under `trips/{tripId}/files/` (members only, checked against Firestore in `firebase/storage.rules`). Badge covers go to `badges/`.

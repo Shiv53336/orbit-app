@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
+import { useMemo, useState, useEffect } from "react";
 import { useCollection, useTrip } from "@/lib/hooks";
 import { navigate } from "@/lib/router";
 import type { AppUser, TabKey } from "@/lib/types";
@@ -68,7 +69,7 @@ function TripLoading() {
 
 export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey; user: AppUser }) {
   const trip = useTrip(tripId);
-  const photos = useCollection(tripId, "photos");
+  const allPhotos = useCollection(tripId, "photos");
   const expenses = useCollection(tripId, "expenses");
   const payments = useCollection(tripId, "payments");
   const allDocs = useCollection(tripId, "docs");
@@ -76,8 +77,15 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const checklist = useCollection(tripId, "checklist");
   const roadsBusy = useRoadRoutes(trip);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // People this person has blocked: their photos and shared files never reach a screen.
+  const blocked = useBlocked(user.id);
+  useEffect(() => {
+    void syncBlocked(user.id);
+  }, [user.id]);
+  const hiddenMembers = useMemo(() => blockedMemberIds(trip?.members ?? [], blocked), [trip?.members, blocked]);
+  const photos = useMemo(() => (hiddenMembers.size ? allPhotos.filter((p) => !hiddenMembers.has(p.uploaderMemberId)) : allPhotos), [allPhotos, hiddenMembers]);
   // Private docs belong to whoever added them — filtered here, before any screen sees them.
-  const docs = useMemo(() => allDocs.filter((d) => d.visibility !== "private" || d.createdBy === user.id), [allDocs, user.id]);
+  const docs = useMemo(() => allDocs.filter((d) => (d.visibility !== "private" || d.createdBy === user.id) && !blocked.includes(d.createdBy)), [allDocs, user.id, blocked]);
 
   if (trip === undefined) return <TripLoading />;
   const me = trip?.members.find((m) => m.userId === user.id);

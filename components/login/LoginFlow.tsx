@@ -16,6 +16,8 @@ import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { AccountSheet } from "./AccountSheet";
 import { adminName, card, InviteCard, isApprovalOnly, page, primaryCta, secondaryCta, TripBadge } from "./parts";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
+import { isNative } from "@/lib/native";
 
 /** Leave the onboarding flow and open the app at `to`. */
 export function finishOnboarding(to: Route) {
@@ -144,6 +146,7 @@ function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: st
           )}
 
           <p className="t-caption font-medium text-center text-muted leading-relaxed px-4 pt-1">Your trips stay private to the people you invite. No ads, no public feed.</p>
+          <LegalLine lead="By continuing you agree to Orbit's" />
         </div>
       </div>
 
@@ -261,10 +264,11 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
           </div>
         </div>
 
-        <div className="pt-2">
+        <div className="pt-2 space-y-2.5">
           <button type="submit" disabled={saving || !name.trim() || !!upiError} className={primaryCta}>
             {saving ? "Saving…" : cta}
           </button>
+          <LegalLine lead="By continuing you agree to Orbit's" />
         </div>
       </form>
     </section>
@@ -467,6 +471,25 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
         </div>
       </div>
     </section>
+  );
+}
+
+/** "…you agree to Orbit's Terms of use and Privacy policy", with both linked. Shown before sign-in and on the first profile step. */
+function LegalLine({ lead }: { lead: string }) {
+  const link = "font-bold text-ink underline underline-offset-2";
+  const target = isNative() ? undefined : "_blank";
+  return (
+    <p className="t-caption font-medium text-center text-muted leading-relaxed px-4">
+      {lead}{" "}
+      <a href={TERMS_URL} target={target} rel="noopener" className={link}>
+        Terms of use
+      </a>{" "}
+      and{" "}
+      <a href={PRIVACY_URL} target={target} rel="noopener" className={link}>
+        Privacy policy
+      </a>
+      .
+    </p>
   );
 }
 

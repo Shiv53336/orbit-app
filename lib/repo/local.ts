@@ -1,7 +1,7 @@
 import { makeInviteCode, newId } from "../ids";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
 import { readJSON, writeJSON } from "../storage";
-import { addMember, nextColor } from "../members";
+import { addMember, nextColor, withoutMemberAccess } from "../members";
 import {
   type AppUser,
   type CollectionMap,
@@ -253,6 +253,10 @@ export class LocalRepository implements Repository {
       members: trip.members.map((m) => (m.userId === user.id ? { ...m, userId: null } : m)),
       memberUserIds: trip.memberUserIds.filter((id) => id !== user.id),
     }));
+  }
+
+  async removeMember(tripId: string, userId: UserId): Promise<void> {
+    this.patchTrip(tripId, (trip) => ({ ...trip, ...withoutMemberAccess(trip, userId) }));
   }
 
   // ---------- per-trip collections ----------
