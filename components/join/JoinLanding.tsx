@@ -22,7 +22,8 @@ function readCode(): string | null {
 
 /**
  * Where an invite link lands when the Android app doesn't open it directly
- * (not installed, link not verified yet, iPhone or computer).
+ * (not installed, link not verified yet, iPhone or computer). Orbit is
+ * Android-only, so this page hands over to the app or Google Play.
  * "Open in Orbit" is an intent:// link to the app; Chrome sends people to the
  * Play Store instead when Orbit isn't installed.
  */
@@ -34,7 +35,6 @@ export function JoinLanding() {
   }, []);
 
   const code = state?.code ?? null;
-  const webJoin = code ? `/#join-${code}` : "/";
   const openInApp = code ? `intent://join/${code}#Intent;scheme=${APP_ID};package=${APP_ID};S.browser_fallback_url=${encodeURIComponent(PLAY_STORE_URL)};end` : PLAY_STORE_URL;
 
   return (
@@ -51,8 +51,8 @@ export function JoinLanding() {
           <div className="mt-8 rounded-3xl bg-card border border-line p-5 space-y-3">
             <p className="t-body font-semibold">This invite link is incomplete.</p>
             <p className="t-caption text-muted leading-relaxed">Ask the person who invited you to share it again, or open Orbit and enter their invite code under Join.</p>
-            <a href="/" className={secondary}>
-              Open Orbit on the web
+            <a href={PLAY_STORE_URL} className={secondary}>
+              Get Orbit on Google Play
             </a>
           </div>
         )}
@@ -66,30 +66,20 @@ export function JoinLanding() {
 
             <div className="mt-6 space-y-2.5">
               {state.android ? (
-                <>
-                  <a href={openInApp} className={primary}>
-                    Open in Orbit
-                  </a>
-                  <a href={webJoin} className={secondary}>
-                    Join on the web instead
-                  </a>
-                </>
+                <a href={openInApp} className={primary}>
+                  Open in Orbit
+                </a>
               ) : (
-                <>
-                  <a href={webJoin} className={primary}>
-                    Join on the web
-                  </a>
-                  <a href={PLAY_STORE_URL} className={secondary}>
-                    Get Orbit for Android
-                  </a>
-                </>
+                <a href={PLAY_STORE_URL} className={primary}>
+                  Get Orbit on Google Play
+                </a>
               )}
             </div>
 
             <p className="mt-5 t-caption text-muted leading-relaxed">
               {state.android
                 ? "No Orbit yet? “Open in Orbit” takes you to Google Play. After installing, tap the invite link again, or enter the code under Join."
-                : "Orbit is on Android. On a computer or iPhone, join on the web with your Google account."}
+                : "Orbit is an Android app. Open this invite link on your Android phone to join the trip."}
             </p>
           </>
         )}

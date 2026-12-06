@@ -103,7 +103,7 @@ Share the trip's invite code (Trip → Share invite). A friend signs in with Goo
 The shared message carries a link, `https://orbit-7ae96.web.app/join/ORB-GOA7K2M`:
 
 - **Orbit installed (Android):** the link opens the app on the join screen. Android only does this for verified links, so `public/.well-known/assetlinks.json` must list the SHA-256 of every certificate that signs the app: Play Console → Protected with Play → **App signing** (current and previous app signing keys), plus the upload and dev keys. Deploy it with `npm run deploy:web`.
-- **Otherwise:** Hosting serves `/join` (`app/join/page.tsx`): **Open in Orbit** (opens the app, or Google Play when it isn't installed) and **Join on the web** (`/#join-<code>`).
+- **Otherwise:** Hosting serves `/join` (`app/join/page.tsx`): **Open in Orbit** opens the app, or Google Play when it isn't installed. On an iPhone or computer it shows the code and a Google Play link (Orbit is Android-only).
 
 ## Photos and files across phones
 
