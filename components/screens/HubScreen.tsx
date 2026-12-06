@@ -1,17 +1,17 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { fmtTime, fmtTripRange, phaseLabel, sortStops, sortTripsByPhase, tripPhase } from "@/lib/dates";
+import { useMemo, useState } from "react";
+import { fmtCountdown, fmtTime, fmtTripRange, minutesOf, sortStops, sortTripsByPhase, tripPhase } from "@/lib/dates";
+import { mapsPlaceUrl } from "@/lib/geo";
 import { useCollection, useMyJoinRequests, useMyTrips, useNow } from "@/lib/hooks";
 import { setOutcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
 import { localTripsForMigration, migrateLocalTripsToCloud } from "@/lib/repo/firebase";
 import { navigate } from "@/lib/router";
 import { loadDemoTrips } from "@/lib/seed";
-import { getPrefs, setPrefs, subscribePrefs, type ThemeMode } from "@/lib/storage";
 import type { AppUser, Trip } from "@/lib/types";
 import { Avatar, initialOf } from "../ui/Avatar";
-import { Icon, OrbitMark } from "../ui/Icon";
+import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { TripBadgeTile } from "../ui/TripBadge";
 import { cn } from "../ui/cn";
@@ -19,183 +19,186 @@ import { JoinOrbitSheet, OrbitEditorSheet } from "./NewOrbitSheet";
 import { ProfileSheet } from "./ProfileSheet";
 
 function PendingBanner({ trip }: { trip: Trip }) {
-  const [open, setOpen] = useState(true);
   const requests = trip.joinRequests ?? [];
   if (!requests.length) return null;
   return (
-    <div className="bg-amber-50 dark:bg-amber-500/10 border-t border-amber-200/80 dark:border-amber-500/30 px-3.5 py-1.5 space-y-2">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="w-full min-h-10 flex items-center justify-between text-left">
-        <span className="t-label font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-amber-500" />
-          {requests.length} join request{requests.length === 1 ? "" : "s"}
-        </span>
-        <Icon name="chevronDown" className={cn("w-4 h-4 text-amber-700 dark:text-amber-300 transition-transform", open && "rotate-180")} strokeWidth={2.5} />
-      </button>
-      {open &&
-        requests.map((r) => (
-          <div key={r.userId} className="flex items-center justify-between gap-2 pb-1.5">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-7 h-7 rounded-full bg-pink-600 text-white text-xs font-bold flex items-center justify-center shrink-0">{initialOf(r.name)}</span>
-              <p className="t-label font-semibold text-amber-950 dark:text-amber-100 truncate">{r.name} wants to join</p>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={async () => {
-                  await repo().removeJoinRequest(trip.id, r.userId);
-                  toast(`Declined ${r.name}'s request`);
-                }}
-                className="min-h-10 px-3.5 rounded-xl bg-card border border-amber-200 dark:border-amber-500/30 t-label font-bold text-ink"
-              >
-                Decline
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await repo().approveJoinRequest(trip.id, r.userId);
-                  toast(`${r.name} approved for ${trip.name}`);
-                }}
-                className="min-h-10 px-3.5 rounded-xl bg-orbit-600 text-white t-label font-bold"
-              >
-                Approve
-              </button>
-            </div>
-          </div>
-        ))}
+    <div className="space-y-2">
+      {requests.map((r) => (
+        <div key={r.userId} className="rounded-2xl bg-gold-50 border border-gold-200 p-2 pl-4 flex items-center gap-2">
+          <p className="flex-1 min-w-0 t-body text-ink">
+            <span className="font-extrabold">{r.name}</span> wants to join {trip.name}
+          </p>
+          <button
+            type="button"
+            onClick={async () => {
+              await repo().removeJoinRequest(trip.id, r.userId);
+              toast(`Declined ${r.name}'s request`);
+            }}
+            className="min-h-11 px-3 rounded-xl t-label font-bold text-ink"
+          >
+            Decline
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              await repo().approveJoinRequest(trip.id, r.userId);
+              toast(`${r.name} approved for ${trip.name}`);
+            }}
+            className="min-h-11 px-4 rounded-xl bg-orbit-600 text-white t-label font-extrabold"
+          >
+            Approve
+          </button>
+        </div>
+      ))}
     </div>
   );
 }
 
-function TripCard({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; user: AppUser; onEditBadge: (t: Trip) => void }) {
-  const isOwner = trip.ownerId === user.id;
-  const phase = tripPhase(trip, now);
-  const label = phaseLabel(phase);
-  const stops = trip.days.reduce((s, d) => s + d.stops.length, 0);
-  const open = () => navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
-  const nextStop =
-    phase.phase === "live"
-      ? sortStops(trip.days[phase.day - 1]?.stops ?? []).find((s) => !s.done)
-      : undefined;
+const open = (t: Trip) => navigate({ name: "trip", tripId: t.id, tab: "itinerary" });
 
-  if (phase.phase === "live") {
-    return (
-      <div className="bg-card rounded-3xl border border-line shadow-sm overflow-hidden transition hover:border-orbit-500">
-        <div role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()} className="cursor-pointer group" aria-label={`Open ${trip.name}`}>
-          <div className="p-4 text-white bg-hero">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="relative shrink-0">
-                  <TripBadgeTile trip={trip} />
-                  {isOwner && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onEditBadge(trip);
-                      }}
-                      aria-label={`Edit ${trip.name} badge`}
-                      className="absolute -bottom-2 -right-2 w-7 h-7 rounded-full bg-card border border-line text-ink hover:text-orbit-600 flex items-center justify-center shadow-xs"
-                    >
-                      <Icon name="pencil" className="w-3.5 h-3.5" strokeWidth={2.2} />
-                    </button>
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-white t-caption font-bold">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    Live · Day {phase.day} of {trip.days.length}
-                  </span>
-                  <h3 className="t-title text-white truncate mt-1">{trip.name}</h3>
-                </div>
+function Faces({ trip, dark }: { trip: Trip; dark?: boolean }) {
+  return (
+    <div className="flex -space-x-2 shrink-0">
+      {trip.members.slice(0, 4).map((m) => (
+        <Avatar key={m.id} member={m} ring className={cn("w-7 h-7 text-xs", dark && "ring-hero")} />
+      ))}
+    </div>
+  );
+}
+
+/** The trip happening today: what's next and one big Navigate. */
+function LiveCard({ trip, now, user }: { trip: Trip; now: Date; user: AppUser }) {
+  const phase = tripPhase(trip, now);
+  if (phase.phase !== "live") return null;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const next = sortStops(trip.days[phase.day - 1]?.stops ?? []).find((s) => !s.done && minutesOf(s.time) >= nowMin - 30);
+  return (
+    <div className="space-y-3">
+      {trip.ownerId === user.id && <PendingBanner trip={trip} />}
+      <div className="rounded-3xl bg-hero text-white p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="t-eyebrow text-gold-400 flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-gold-400" />
+            Live · Day {phase.day} of {trip.days.length}
+          </span>
+          <Faces trip={trip} dark />
+        </div>
+        <button type="button" onClick={() => open(trip)} className="block w-full text-left min-h-12">
+          <span className="block text-2xl font-extrabold tracking-tight">{trip.name}</span>
+          <span className="t-label font-bold text-hero-muted inline-flex items-center gap-1 mt-1">
+            Open the plan <Icon name="chevronRight" className="w-4 h-4" strokeWidth={2.6} />
+          </span>
+        </button>
+        <div className="rounded-2xl bg-white/[0.08] p-4 space-y-4">
+          {next ? (
+            <>
+              <div>
+                <span className="inline-flex items-center h-[22px] px-2 rounded-md bg-gold-400 text-orbit-700 t-eyebrow">Next · {fmtCountdown(nowMin, minutesOf(next.time))}</span>
+                <p className="t-title font-extrabold mt-2">
+                  {fmtTime(next.time)} · {next.place}
+                </p>
               </div>
-              <span className="shrink-0 inline-flex items-center gap-1 text-hero-muted t-caption" title="Everything in this orbit is saved on this device">
-                <Icon name="cloudCheck" className="w-4 h-4" strokeWidth={1.9} />
-                Saved offline
-              </span>
-            </div>
-            <div className="mt-3 pt-3 border-t border-white/15 flex items-center justify-between gap-3">
-              <span className="min-w-0">
-                {nextStop ? (
-                  <>
-                    <span className="block t-eyebrow text-hero-muted">Next up · {fmtTime(nextStop.time)}</span>
-                    <span className="block t-label text-white line-clamp-2">{nextStop.place}</span>
-                  </>
-                ) : (
-                  <span className="block t-label text-white/90">
-                    {stops} stops · {trip.days.length} days
-                  </span>
-                )}
-              </span>
-              <span className="shrink-0 min-h-11 px-3.5 rounded-xl bg-white text-hero t-label font-bold inline-flex items-center gap-1">
-                Open
-                <Icon name="chevronRight" className="w-4 h-4" />
-              </span>
-            </div>
+              <a href={mapsPlaceUrl(next)} target="_blank" rel="noopener noreferrer" className="w-full min-h-12 rounded-xl bg-gold-400 text-orbit-700 t-body font-extrabold flex items-center justify-center gap-2">
+                <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.4} />
+                Navigate
+              </a>
+            </>
+          ) : (
+            <p className="t-body font-bold">Today&apos;s plan is done. Rest well.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** No trip today: the next one gets the big card, with how much is planned and a look at Day 1. */
+function NextTripCard({ trip, now, user }: { trip: Trip; now: Date; user: AppUser }) {
+  const phase = tripPhase(trip, now);
+  const planned = trip.days.filter((d) => d.stops.length).length;
+  const day1 = sortStops(trip.days[0]?.stops ?? []).slice(0, 3);
+  const inDays = phase.phase === "upcoming" ? phase.inDays : 0;
+  return (
+    <div className="space-y-3">
+      {trip.ownerId === user.id && <PendingBanner trip={trip} />}
+      <div className="rounded-3xl bg-hero text-white p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="t-eyebrow text-hero-muted">{inDays === 1 ? "Next trip · tomorrow" : `Next trip · in ${inDays} days`}</span>
+          <Faces trip={trip} dark />
+        </div>
+        <div>
+          <h2 className="text-2xl font-extrabold tracking-tight">{trip.name}</h2>
+          <p className="t-label font-semibold text-hero-muted mt-1">
+            {fmtTripRange(trip)} · {trip.members.length} {trip.members.length === 1 ? "person" : "people"}
+          </p>
+        </div>
+        <div>
+          <div className="flex justify-between t-label font-bold">
+            <span>
+              {planned} of {trip.days.length} days planned
+            </span>
+            {planned < trip.days.length && <span className="text-hero-muted">{trip.days.length - planned} to go</span>}
           </div>
-          <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-            <p className="t-label font-medium text-muted truncate">
-              {fmtTripRange(trip)} · {stops} stop{stops === 1 ? "" : "s"}
-            </p>
-            <div className="flex -space-x-1.5 shrink-0">
-              {trip.members.slice(0, 5).map((m) => (
-                <Avatar key={m.id} member={m} ring className="w-7 h-7 text-xs" />
-              ))}
-            </div>
+          <div className="h-1.5 rounded-full bg-white/15 mt-2 overflow-hidden">
+            <div className="h-full rounded-full bg-white" style={{ width: `${trip.days.length ? Math.round((planned / trip.days.length) * 100) : 0}%` }} />
           </div>
         </div>
-        {isOwner && <PendingBanner trip={trip} />}
+        {day1.length > 0 && (
+          <div className="rounded-2xl bg-white/[0.08] p-4 space-y-2">
+            <p className="t-eyebrow text-hero-muted">Day 1</p>
+            {day1.map((s) => (
+              <p key={s.id} className="t-body font-bold flex gap-3">
+                <span className="w-12 shrink-0 text-hero-muted">{fmtTime(s.time)}</span>
+                <span className="min-w-0 truncate">{s.place}</span>
+              </p>
+            ))}
+          </div>
+        )}
+        <button type="button" onClick={() => open(trip)} className="w-full min-h-12 rounded-xl bg-white text-hero t-body font-extrabold">
+          See full plan
+        </button>
       </div>
-    );
-  }
+    </div>
+  );
+}
 
+function TripRow({ trip, now, user, onEditBadge }: { trip: Trip; now: Date; user: AppUser; onEditBadge: (t: Trip) => void }) {
+  const phase = tripPhase(trip, now);
+  const stops = trip.days.reduce((n, d) => n + d.stops.length, 0);
   return (
-    <div className="bg-card rounded-3xl border border-line shadow-sm overflow-hidden transition hover:border-orbit-500">
-      <div role="button" tabIndex={0} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()} className="p-3.5 cursor-pointer flex items-center gap-3.5 group" aria-label={`Open ${trip.name}`}>
+    <div className="space-y-2">
+      <div className="bg-card rounded-2xl border border-line flex items-center gap-4 p-3 pr-4">
         <div className="relative shrink-0">
           <TripBadgeTile trip={trip} />
-          {isOwner && (
+          {trip.ownerId === user.id && (
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onEditBadge(trip);
-              }}
+              onClick={() => onEditBadge(trip)}
               aria-label={`Edit ${trip.name} badge`}
-              className="absolute -bottom-2 -right-2 w-7 h-7 rounded-full bg-card border border-line text-ink hover:text-orbit-600 flex items-center justify-center shadow-xs"
+              className="absolute -bottom-2 -right-2 w-7 h-7 rounded-full bg-card border border-line text-ink flex items-center justify-center shadow-xs"
             >
               <Icon name="pencil" className="w-3.5 h-3.5" strokeWidth={2.2} />
             </button>
           )}
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="t-title text-ink truncate group-hover:text-orbit-600 transition">{trip.name}</h3>
-            <span
-              className={cn(
-                "shrink-0 px-2.5 py-0.5 rounded-full t-caption",
-                phase.phase === "upcoming" ? "bg-orbit-50 text-orbit-700" : "bg-well text-muted",
-              )}
-            >
-              {label.label}
+        <button type="button" onClick={() => open(trip)} className="flex-1 min-w-0 min-h-12 text-left flex items-center gap-3" aria-label={`Open ${trip.name}`}>
+          <span className="flex-1 min-w-0">
+            <span className="block t-body font-extrabold text-ink truncate">{trip.name}</span>
+            <span className="block t-label font-medium text-muted truncate mt-0.5">
+              {fmtTripRange(trip)} · {stops} stop{stops === 1 ? "" : "s"}
             </span>
-          </div>
-          <p className="t-label font-medium text-muted mt-0.5 truncate">
-            {fmtTripRange(trip)} · {stops} stop{stops === 1 ? "" : "s"}
-          </p>
-          <div className="flex items-center justify-between mt-2">
-            <div className="flex -space-x-1.5">
-              {trip.members.slice(0, 6).map((m) => (
-                <Avatar key={m.id} member={m} ring className="w-6 h-6 text-xs" />
-              ))}
-            </div>
-            <span className="inline-flex items-center gap-1 t-caption font-medium text-muted" title="Everything in this orbit is saved on this device">
-              <Icon name="cloudCheck" className="w-4 h-4" strokeWidth={1.9} />
-              Saved offline
+          </span>
+          {phase.phase === "upcoming" ? (
+            <span className="text-center shrink-0">
+              <span className="block text-lg font-extrabold leading-none text-ink">{phase.inDays}</span>
+              <span className="t-caption text-muted">{phase.inDays === 1 ? "day" : "days"}</span>
             </span>
-          </div>
-        </div>
+          ) : (
+            <Icon name="chevronRight" className="w-5 h-5 text-muted shrink-0" />
+          )}
+        </button>
       </div>
-      {isOwner && <PendingBanner trip={trip} />}
+      {trip.ownerId === user.id && phase.phase !== "live" && <PendingBanner trip={trip} />}
     </div>
   );
 }
@@ -234,11 +237,6 @@ export function HubScreen({ user }: { user: AppUser }) {
       setMigrateProgress(null);
     }
   }
-  const themeMode = useSyncExternalStore(
-    subscribePrefs,
-    () => getPrefs().theme,
-    () => "light" as ThemeMode,
-  );
 
   async function loadDemo() {
     setDemoProgress("Creating demo orbits…");
@@ -259,77 +257,42 @@ export function HubScreen({ user }: { user: AppUser }) {
       .slice(0, 2)
       .map((w) => w[0]!.toUpperCase())
       .join("") || "?";
+  const firstName = user.name.split(/\s+/)[0] || "there";
+  const live = sorted.filter((t) => tripPhase(t, now).phase === "live");
+  const upcoming = sorted.filter((t) => tripPhase(t, now).phase === "upcoming");
+  const past = sorted.filter((t) => tripPhase(t, now).phase === "done");
+  const hero = live.length ? null : upcoming[0];
+  const later = hero ? upcoming.slice(1) : upcoming;
+  const empty = trips !== null && sorted.length === 0;
 
   return (
     <section className="flex-1 flex flex-col overflow-hidden bg-warmbg">
-      <header className="px-5 pt-3 pb-3 safe-top bg-warmbg/95 backdrop-blur-md border-b border-line flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-2xl bg-linear-to-br from-orbit-600 to-orbit-800 text-white flex items-center justify-center shadow-sm shadow-orbit-600/25 shrink-0">
-            <OrbitMark className="w-6 h-6" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="t-display text-ink">My Orbits</h1>
-            <p className="t-label font-medium text-muted">{trips === null ? "Loading…" : `${sorted.length} private circle${sorted.length === 1 ? "" : "s"}`}</p>
-          </div>
+      <header className="px-6 pt-4 pb-2 safe-top flex items-center gap-3 shrink-0">
+        <div className="flex-1 min-w-0">
+          <p className="t-label font-semibold text-muted">{now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })}</p>
+          <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-ink truncate">Hi {firstName}</h1>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setPrefs({ theme: themeMode === "dark" ? "light" : "dark" })}
-            aria-label={themeMode === "dark" ? "Switch to Sage Light mode" : "Switch to Starlight Dark mode"}
-            title={themeMode === "dark" ? "Sage Light" : "Starlight Dark"}
-            className="w-11 h-11 rounded-full bg-card border border-line text-ink hover:border-orbit-500 flex items-center justify-center transition"
-          >
-            <Icon name={themeMode === "dark" ? "sun" : "moon"} className="w-5 h-5" strokeWidth={1.9} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setProfileOpen(true)}
-            aria-label={`Your profile (${user.name})${user.upiId ? ", UPI added" : ""}`}
-            title={user.name}
-            className="w-11 h-11 rounded-full bg-orbit-600 text-white t-label font-bold flex items-center justify-center shadow-xs shrink-0"
-          >
-            {initials}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setProfileOpen(true)}
+          aria-label={`Your profile (${user.name})${user.upiId ? ", UPI added" : ""}`}
+          title={user.name}
+          className="w-12 h-12 rounded-full bg-orbit-600 text-white t-body font-extrabold flex items-center justify-center shrink-0"
+        >
+          {initials}
+        </button>
       </header>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-3.5 pb-[max(2.5rem,env(safe-area-inset-bottom))] space-y-4">
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="min-h-12 px-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] text-white t-body font-bold shadow-md shadow-orbit-600/20 transition flex items-center justify-center gap-2"
-          >
-            <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
-            <span>New Orbit</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setJoining(true)}
-            className="min-h-12 px-3 rounded-2xl bg-card hover:bg-well active:scale-[0.98] text-ink border border-line t-body font-semibold shadow-xs transition flex items-center justify-center gap-2"
-          >
-            <Icon name="scan" className="w-[18px] h-[18px] text-orbit-600" />
-            <span>Join with code</span>
-          </button>
-        </div>
-
+      <div className="flex-1 overflow-y-auto no-scrollbar px-6 pt-3 pb-6 space-y-6">
         {localPending.length > 0 && (
-          <div className="bg-card rounded-3xl p-4 border border-orbit-200 shadow-sm space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="t-title text-ink">Move my trips to the cloud</h3>
-                <p className="t-label font-medium text-muted mt-0.5">
-                  {localPending.length} local trip{localPending.length === 1 ? "" : "s"} found on this phone — upload once so they sync across your devices.
-                </p>
-              </div>
+          <div className="bg-card rounded-2xl p-4 border border-orbit-200 space-y-3">
+            <div>
+              <h3 className="t-title text-ink">Move my trips to the cloud</h3>
+              <p className="t-label font-medium text-muted mt-0.5">
+                {localPending.length} local trip{localPending.length === 1 ? "" : "s"} found on this phone. Upload them once so they sync across your devices.
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={moveToCloud}
-              disabled={!!migrateProgress}
-              className="w-full py-2.5 px-4 rounded-2xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-60 text-white t-label transition"
-            >
+            <button type="button" onClick={moveToCloud} disabled={!!migrateProgress} className="w-full min-h-12 px-4 rounded-xl bg-orbit-600 disabled:opacity-60 text-white t-body font-bold">
               {migrateProgress ?? `Move ${localPending.length} trip${localPending.length === 1 ? "" : "s"} to the cloud`}
             </button>
           </div>
@@ -337,21 +300,21 @@ export function HubScreen({ user }: { user: AppUser }) {
 
         {waiting.length > 0 && (
           <div className="space-y-2">
-            <h3 className="t-eyebrow text-muted px-1">Waiting for approval</h3>
+            <h3 className="t-eyebrow text-muted">Waiting for approval</h3>
             {waiting.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setOutcome({ kind: "requested", tripId: t.id })}
-                className="w-full text-left bg-card rounded-2xl p-3.5 border border-amber-200 dark:border-amber-500/30 shadow-sm flex items-center justify-between gap-2"
+                className="w-full text-left bg-gold-50 rounded-2xl p-4 border border-gold-200 flex items-center justify-between gap-2"
               >
                 <span className="min-w-0">
-                  <span className="block t-title text-ink truncate">{t.name}</span>
+                  <span className="block t-body font-extrabold text-ink truncate">{t.name}</span>
                   <span className="block t-label font-medium text-muted">
                     {fmtTripRange(t)} · Admin: {t.members.find((m) => m.role === "owner")?.name ?? "—"}
                   </span>
                 </span>
-                <span className="t-caption px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 shrink-0 inline-flex items-center gap-1">
+                <span className="t-caption font-bold text-gold-800 shrink-0 inline-flex items-center gap-1">
                   <Icon name="lock" className="w-3.5 h-3.5" />
                   Pending
                 </span>
@@ -361,36 +324,64 @@ export function HubScreen({ user }: { user: AppUser }) {
         )}
 
         {trips === null ? (
-          <div className="space-y-3.5">
+          <div className="space-y-4">
             {[0, 1].map((i) => (
-              <div key={i} className="h-28 rounded-3xl bg-card border border-line animate-pulse" />
+              <div key={i} className="h-32 rounded-3xl bg-card border border-line animate-pulse" />
             ))}
           </div>
-        ) : sorted.length === 0 ? (
-          <div className="bg-card rounded-3xl p-6 border border-line text-center space-y-4">
-            <div className="w-14 h-14 mx-auto rounded-3xl bg-orbit-50 text-orbit-600 flex items-center justify-center">
-              <OrbitMark className="w-8 h-8" moon={false} />
-            </div>
+        ) : empty ? (
+          <div className="flex flex-col items-center text-center gap-5 pt-6">
+            <svg width="180" height="180" viewBox="0 0 200 200" aria-hidden="true">
+              <circle cx="100" cy="100" r="88" fill="none" stroke="#d9dfea" strokeWidth="2" strokeDasharray="4 8" />
+              <circle cx="100" cy="100" r="56" fill="none" stroke="#d9dfea" strokeWidth="2" />
+              <circle cx="100" cy="100" r="28" fill="#14213d" />
+              <circle cx="156" cy="100" r="10" fill="#e9c46a" />
+              <circle cx="40" cy="160" r="9" fill="#2c4f86" />
+              <circle cx="30" cy="70" r="7" fill="#c9a54a" />
+              <circle cx="160" cy="40" r="8" fill="#1f3a68" />
+            </svg>
             <div>
-              <h3 className="t-title text-ink">No orbits yet</h3>
-              <p className="t-label font-medium text-muted mt-1 leading-relaxed">Each orbit is a private, isolated space for one trip — its route, photos, expenses and tickets never mix with another.</p>
+              <h2 className="text-2xl font-extrabold tracking-tight text-ink">Plan your first trip</h2>
+              <p className="t-body text-muted mt-2 max-w-[300px]">One place for your group&apos;s plan, money and photos.</p>
             </div>
-            <button
-              type="button"
-              onClick={loadDemo}
-              disabled={!!demoProgress}
-              className="w-full py-3 rounded-2xl bg-orbit-50 hover:bg-orbit-100 disabled:opacity-70 text-orbit-700 t-body font-semibold border border-orbit-200 transition"
-            >
-              {demoProgress ?? "Load demo orbits (South India & Varanasi)"}
+            <button type="button" onClick={loadDemo} disabled={!!demoProgress} className="min-h-12 px-4 t-label font-bold text-orbit-600 disabled:opacity-60">
+              {demoProgress ?? "Or look around with two demo trips"}
             </button>
           </div>
         ) : (
-          <div className="space-y-3.5">
-            {sorted.map((t) => (
-              <TripCard key={t.id} trip={t} now={now} user={user} onEditBadge={setBadgeFor} />
+          <>
+            {live.map((t) => (
+              <LiveCard key={t.id} trip={t} now={now} user={user} />
             ))}
-          </div>
+            {hero && <NextTripCard trip={hero} now={now} user={user} />}
+            {later.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="t-title font-extrabold text-ink">{live.length ? "Coming up" : "Later"}</h3>
+                {later.map((t) => (
+                  <TripRow key={t.id} trip={t} now={now} user={user} onEditBadge={setBadgeFor} />
+                ))}
+              </div>
+            )}
+            {past.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="t-title font-extrabold text-ink">Memories</h3>
+                {past.map((t) => (
+                  <TripRow key={t.id} trip={t} now={now} user={user} onEditBadge={setBadgeFor} />
+                ))}
+              </div>
+            )}
+          </>
         )}
+      </div>
+
+      <div className={cn("shrink-0 px-6 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex gap-2", empty && "flex-col")}>
+        <button type="button" onClick={() => setCreating(true)} className="flex-1 min-h-14 rounded-2xl bg-orbit-700 text-white t-body font-extrabold flex items-center justify-center gap-2">
+          <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
+          {empty ? "Create a trip" : "New trip"}
+        </button>
+        <button type="button" onClick={() => setJoining(true)} className="flex-1 min-h-14 rounded-2xl bg-card border-[1.5px] border-orbit-600 text-orbit-600 t-body font-extrabold">
+          {empty ? "I have an invite code" : "Join with code"}
+        </button>
       </div>
 
       {creating && <OrbitEditorSheet user={user} onClose={() => setCreating(false)} />}

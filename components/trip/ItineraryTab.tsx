@@ -6,28 +6,23 @@ import { useNow } from "@/lib/hooks";
 import { dayRoute, fmtDrive, fmtKm, tripRoute } from "@/lib/geo";
 import { dayLine } from "@/lib/roads";
 import { dayColor } from "@/lib/theme";
-import { useTripUI, type ItinView } from "@/lib/ui-state";
+import { useTripUI } from "@/lib/ui-state";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { ImportFlow } from "./ImportFlow";
-import { DayBadge, FilterPill, HeaderButton, SectionLabel, Segmented, TabBody, TripHeader } from "./parts";
-import { PrepView } from "./PrepView";
+import { Overlay, useEscape } from "../ui/Sheet";
+import { DayBadge, FilterPill, HeaderButton, SectionLabel, TabBody, TripHeader } from "./parts";
 import { RouteMap, type MapDay } from "./RouteMap";
 import { ScheduleView } from "./ScheduleView";
 import { VideoSheet } from "./VideoSheet";
 import { useTripData } from "./TripContext";
 
-const VIEWS: { key: ItinView; label: string }[] = [
-  { key: "route", label: "Route" },
-  { key: "schedule", label: "Schedule" },
-  { key: "prep", label: "Prep" },
-];
-
 export function ItineraryTab() {
   const { trip, docs } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
-  const body = useRef<HTMLElement>(null);
   const [importing, setImporting] = useState<{ docId?: string } | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [video, setVideo] = useState(false);
   const empty = trip.days.every((d) => !d.stops.length);
 
   // Vault → "Import to Itinerary" lands here with the doc to read
@@ -37,34 +32,65 @@ export function ItineraryTab() {
     setUI({ importDocId: null });
   }, [ui.importDocId, setUI]);
   const fromDoc = importing?.docId ? docs.find((d) => d.id === importing.docId) : undefined;
+  useEscape(mapOpen, () => setMapOpen(false));
 
-  function setView(v: ItinView) {
-    setUI({ itinView: v });
-    body.current?.scrollTo({ top: 0 });
+  /** The map opens on one day (a day card's Map button) or the whole trip (header). */
+  function openMap(day: number | null) {
+    setUI({ mapDay: day });
+    setMapOpen(true);
   }
 
   return (
     <>
       <TripHeader
-        title="Itinerary"
+        title="Plan"
         meta={fmtTripRange(trip)}
         action={
-          <HeaderButton onClick={() => setImporting({})}>
-            <Icon name="file" className="w-4 h-4" />
-            <span>Import plan</span>
+          <HeaderButton onClick={() => openMap(null)} label="Show the whole trip on a map">
+            <Icon name="map" className="w-4 h-4" />
+            <span>Map</span>
           </HeaderButton>
         }
-      >
-        <Segmented options={VIEWS} value={ui.itinView} onChange={setView} />
-      </TripHeader>
-      <TabBody bodyRef={body}>
-        <div key={ui.itinView} className="p-3.5 space-y-3.5 animate-fade-up [animation-duration:0.18s]">
-          {empty && ui.itinView !== "prep" && <ImportCard onImport={() => setImporting({})} />}
-          {ui.itinView === "route" && <RouteView onSchedule={(day) => setUI({ itinView: "schedule", day })} />}
-          {ui.itinView === "schedule" && <ScheduleView />}
-          {ui.itinView === "prep" && <PrepView />}
+        more={[
+          { label: "Import a plan", icon: "file", onSelect: () => setImporting({}) },
+          { label: "Make a trip video", icon: "video", onSelect: () => setVideo(true) },
+        ]}
+      />
+      <TabBody>
+        <div className="p-3.5 space-y-3.5">
+          {empty && <ImportCard onImport={() => setImporting({})} />}
+          <ScheduleView onMap={openMap} />
         </div>
       </TabBody>
+      {mapOpen && (
+        <Overlay>
+          <div className="absolute inset-0 z-40 bg-warmbg flex flex-col animate-fade-up [animation-duration:0.18s]">
+            <header className="px-4 pt-2.5 pb-3 safe-top border-b border-line flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setMapOpen(false)}
+                aria-label="Back to the plan"
+                className="w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0"
+              >
+                <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
+              </button>
+              <div className="min-w-0">
+                <h1 className="t-title font-extrabold text-ink">Map</h1>
+                <p className="t-caption font-medium text-muted truncate">{trip.name}</p>
+              </div>
+            </header>
+            <main className="flex-1 overflow-y-auto overscroll-contain no-scrollbar p-3.5 space-y-3.5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+              <RouteView
+                onSchedule={(day) => {
+                  setUI({ day });
+                  setMapOpen(false);
+                }}
+              />
+            </main>
+          </div>
+        </Overlay>
+      )}
+      {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
       {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} onClose={() => setImporting(null)} />}
     </>
   );

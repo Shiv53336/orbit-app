@@ -1,8 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useCollection, useNow, useTrip } from "@/lib/hooks";
-import { pollState, voterIds } from "@/lib/polls";
+import { useCollection, useTrip } from "@/lib/hooks";
 import { navigate } from "@/lib/router";
 import type { AppUser, TabKey } from "@/lib/types";
 import { Icon, type IconName } from "../ui/Icon";
@@ -10,16 +9,16 @@ import { cn } from "../ui/cn";
 import { ExpensesTab } from "./ExpensesTab";
 import { ItineraryTab } from "./ItineraryTab";
 import { PhotosTab } from "./PhotosTab";
-import { PollsTab } from "./PollsTab";
 import { SettingsDrawer } from "./SettingsDrawer";
+import { TodoTab } from "./TodoTab";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
 import { VaultTab } from "./VaultTab";
 
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
-  { key: "itinerary", label: "Itinerary", icon: "compass" },
+  { key: "itinerary", label: "Plan", icon: "calendar" },
+  { key: "todo", label: "To-do", icon: "check" },
   { key: "photos", label: "Photos", icon: "image" },
-  { key: "polls", label: "Polls", icon: "poll" },
   { key: "expenses", label: "Expenses", icon: "card" },
   { key: "vault", label: "Vault", icon: "vault" },
 ];
@@ -50,7 +49,6 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const polls = useCollection(tripId, "polls");
   const pollNotes = useCollection(tripId, "pollNotes");
   const ideas = useCollection(tripId, "ideas");
-  const now = useNow(60_000).getTime();
   const roadsBusy = useRoadRoutes(trip);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Private docs belong to whoever added them — filtered here, before any screen sees them.
@@ -82,7 +80,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   };
   const untagged = photos.filter((p) => p.day === null).length;
   const needsLink = bookings.filter((b) => !b.docId).length;
-  const toVote = polls.filter((p) => pollState(p, now) === "open" && !voterIds(p, trip.members).includes(me.id)).length;
+  const toBook = bookings.filter((b) => !b.booked && b.tag !== "Optional").length;
 
   return (
     <TripProvider value={data}>
@@ -90,35 +88,36 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
         <div key={tab} className="flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]">
           {tab === "itinerary" && <ItineraryTab />}
           {tab === "photos" && <PhotosTab />}
-          {tab === "polls" && <PollsTab />}
+          {tab === "todo" && <TodoTab />}
           {tab === "expenses" && <ExpensesTab />}
           {tab === "vault" && <VaultTab />}
         </div>
 
-        <nav className="absolute bottom-0 inset-x-0 px-2.5 pt-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-linear-to-t from-warmbg via-warmbg/90 to-transparent z-30 pointer-events-none">
-          <div className="pointer-events-auto bg-card/95 backdrop-blur-md border border-line rounded-3xl p-1.5 flex items-center justify-around shadow-lg shadow-stone-900/10">
+        <nav className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[env(safe-area-inset-bottom)]">
+          <div className="flex items-stretch px-1">
             {TABS.map((t) => {
               const active = t.key === tab;
-              const badgeCount = t.key === "photos" ? untagged : t.key === "polls" ? toVote : t.key === "vault" ? needsLink : 0;
-              const dotText = t.key === "photos" ? `${untagged} need tagging` : t.key === "polls" ? `${toVote} waiting for your vote` : `${needsLink} need a ticket`;
+              const badgeCount = t.key === "photos" ? untagged : t.key === "todo" ? toBook : t.key === "vault" ? needsLink : 0;
+              const dotText = t.key === "photos" ? `${untagged} need a day` : t.key === "todo" ? `${toBook} bookings to make` : `${needsLink} need a ticket`;
               return (
                 <button
                   key={t.key}
                   type="button"
                   onClick={() => navigate({ name: "trip", tripId: trip.id, tab: t.key })}
                   aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "relative flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-2xl transition",
-                    active ? "bg-orbit-50 text-orbit-700" : "text-muted hover:text-ink",
-                  )}
+                  className={cn("flex-1 min-w-0 min-h-16 flex flex-col items-center justify-center gap-1 transition", active ? "text-orbit-700" : "text-muted hover:text-ink")}
                 >
-                  <Icon name={t.icon} className="w-5 h-5" strokeWidth={active ? 2.2 : 1.9} />
-                  <span className={cn("t-caption tracking-normal", active ? "font-bold" : "font-medium")}>{t.label}</span>
-                  {badgeCount > 0 && (
-                    <>
-                      <span className="absolute -top-0.5 right-1 min-w-5 h-5 px-1 rounded-full bg-terracotta-600 text-white text-xs font-bold flex items-center justify-center" aria-hidden>
+                  <span className={cn("relative w-14 h-8 rounded-full flex items-center justify-center transition", active && "bg-orbit-50")}>
+                    <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.9} />
+                    {badgeCount > 0 && (
+                      <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-orbit-700 text-[11px] font-extrabold flex items-center justify-center" aria-hidden>
                         {badgeCount}
                       </span>
+                    )}
+                  </span>
+                  <span className={cn("t-caption tracking-normal", active ? "font-extrabold" : "font-medium")}>{t.label}</span>
+                  {badgeCount > 0 && (
+                    <>
                       <span className="sr-only">, {dotText}</span>
                     </>
                   )}

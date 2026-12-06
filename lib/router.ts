@@ -14,7 +14,7 @@ import type { TabKey } from "./types";
  */
 export type Route = { name: "hub" } | { name: "trip"; tripId: string; tab: TabKey } | { name: "join"; code: string };
 
-const TABS: TabKey[] = ["itinerary", "photos", "polls", "expenses", "vault"];
+const TABS: TabKey[] = ["itinerary", "todo", "photos", "expenses", "vault"];
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");
@@ -23,7 +23,9 @@ export function parseHash(hash: string): Route {
   const m = h.match(/^trip-([a-z0-9]+)(?:-([a-z]+))?$/);
   if (m) {
     // "-dashboard" links from v1 open the itinerary
-    const tab = (TABS as string[]).includes(m[2] ?? "") ? (m[2] as TabKey) : "itinerary";
+    // "-polls" links from before the redesign open the To-do tab that replaced it
+    const raw = m[2] === "polls" ? "todo" : m[2] ?? "";
+    const tab = (TABS as string[]).includes(raw) ? (raw as TabKey) : "itinerary";
     return { name: "trip", tripId: m[1], tab };
   }
   return { name: "hub" };
