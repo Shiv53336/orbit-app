@@ -41,6 +41,7 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
   /** One day card is open at a time. null in the UI state = today (or Day 1); "all" = every card closed. */
   const open: number | null = ui.day === "all" ? null : Math.min(total, Math.max(1, ui.day ?? home));
   const cur = open ?? home;
+  const openDayEmpty = open !== null && (trip.days[open - 1]?.stops.length ?? 0) === 0;
 
   const docsByStop = useMemo(() => {
     const m = new Map<string, TripDoc[]>();
@@ -73,9 +74,9 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
           <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
         </button>
         <button type="button" onClick={() => openDay(home)} className="flex-1 min-w-0 h-12 rounded-full bg-card border border-line flex flex-col items-center justify-center px-2">
-          <span className="t-label font-extrabold text-ink truncate">{cur === today ? `Today · ${curDate}` : `${curDate} · Day ${cur} of ${total}`}</span>
-          <span className="t-caption font-medium text-muted truncate">
-            {cur === today ? `Day ${cur} of ${total}` : today ? "Tap to go back to today" : cur === 1 ? (phase.phase === "upcoming" ? "Swipe or tap the arrows to move between days" : `Day 1 of ${total}`) : "Tap to go back to Day 1"}
+          <span className="max-w-full t-label font-extrabold text-ink truncate">{cur === today ? `Today · ${curDate}` : `${curDate} · Day ${cur} of ${total}`}</span>
+          <span className="max-w-full t-caption font-medium text-muted truncate">
+            {cur === today ? `Day ${cur} of ${total}` : today ? "Tap to go back to today" : cur === 1 ? (phase.phase === "upcoming" ? "Swipe to change day" : `Day 1 of ${total}`) : "Tap to go back to Day 1"}
           </span>
         </button>
         <button type="button" onClick={() => step(1)} disabled={cur >= total} aria-label="Next day" className="w-12 h-12 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0 disabled:opacity-35">
@@ -238,14 +239,17 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
                               </div>
                             </div>
                             {next && (
-                              <div className="flex items-stretch">
+                              <div className={cn("flex items-stretch", leg && leg.km < 1 && "h-3")}>
                                 <span className="w-[60px] shrink-0" />
                                 <span className="w-6 shrink-0 flex justify-center">
                                   <span className="w-0.5 bg-line" />
                                 </span>
-                                <a href={mapsDirectionsUrl(stop, next)} target="_blank" rel="noopener noreferrer" className="pl-4 py-2 t-caption font-medium text-muted min-h-8 inline-flex items-center gap-1">
-                                  {leg ? `${leg.estimated ? "≈ " : ""}${fmtKm(leg.km)} · ${fmtDrive(leg.minutes)}` : "Directions"}
-                                </a>
+                                {/* Next stop at the same place (temple parking → darshan): no "0 km · 1m" row */}
+                                {!(leg && leg.km < 1) && (
+                                  <a href={mapsDirectionsUrl(stop, next)} target="_blank" rel="noopener noreferrer" className="pl-4 py-2 t-caption font-medium text-muted min-h-8 inline-flex items-center gap-1">
+                                    {leg ? `${leg.estimated ? "≈ " : ""}${fmtKm(leg.km)} · ${fmtDrive(leg.minutes)}` : "Directions"}
+                                  </a>
+                                )}
                               </div>
                             )}
                           </div>
@@ -276,16 +280,20 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
         })}
       </div>
 
-      <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex justify-end pointer-events-none pt-2">
-        <button
-          type="button"
-          onClick={() => setStopEdit({ stop: null, day: cur })}
-          className="pointer-events-auto min-h-12 px-5 rounded-full bg-card border border-line text-orbit-700 t-body font-extrabold shadow-lg shadow-stone-900/15 flex items-center gap-2"
-        >
-          <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
-          Add stop
-        </button>
-      </div>
+      {/* An open day with no stops has its own "Add a stop" button; the floating one would only cover it.
+          Sticky insets count from inside TabBody's bottom padding, which already clears the tab bar. */}
+      {!openDayEmpty && (
+        <div className="sticky -bottom-4 flex justify-end pointer-events-none pt-2">
+          <button
+            type="button"
+            onClick={() => setStopEdit({ stop: null, day: cur })}
+            className="pointer-events-auto min-h-12 px-5 rounded-full bg-card border border-line text-orbit-700 t-body font-extrabold shadow-lg shadow-stone-900/15 flex items-center gap-2"
+          >
+            <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
+            Add stop
+          </button>
+        </div>
+      )}
 
       {stopEdit && <StopSheet key={stopEdit.stop ? stopEdit.stop.id : `new-${stopEdit.day}`} stop={stopEdit.stop} day={stopEdit.day} onClose={() => setStopEdit(null)} />}
       {dayEdit !== null && <DaySheet day={dayEdit} onClose={() => setDayEdit(null)} />}
