@@ -124,7 +124,9 @@ const MODE_RULES: [TransportMode, RegExp][] = [
   ["bus", /\b(?:bus|volvo|ksrtc|msrtc|apsrtc|tsrtc|tnstc|gsrtc|redbus|sleeper coach)\b/i],
   ["train", /\b(?:train|express|exp\b|rajdhani|shatabdi|vande bharat|duronto|garib rath|humsafar|tejas|junction|jn\b|railway|rly|coach [a-z]\d|sleeper class|3ac|2ac|3a\b|2a\b|1a\b|pnr)\b/i],
   ["flight", /\b(?:flight|fly|flies|indigo|air india|vistara|akasa|spicejet|air asia|go first|emirates|[a-z0-9]{2}[- ]?\d{3,4}\b.*(?:→|->|to)|airlines?)\b/i],
-  ["cab", /\b(?:cab|taxi|uber|ola|drive|driving|road ?trip|car|transfer|pick-?up|self-?drive|tempo traveller|innova|ertiga)\b/i],
+  ["cab", /\b(?:cab|taxi|uber|ola|transfer|pick-?up|tempo traveller|innova|ertiga|chauffeur)\b/i],
+  // The group's own car (self-drive road trips)
+  ["car", /\b(?:drive|driving|road ?trip|car|self-?drive)\b/i],
 ];
 
 export function detectMode(text: string): TransportMode {

@@ -42,6 +42,8 @@ export interface Prefs {
   theme: ThemeMode;
   /** When the Notifications sheet was last opened; newer activity shows the bell's dot */
   notifSeenAt?: number;
+  /** Trips (by id) whose imported plan this person reads in English instead of the original language */
+  planEnglish?: Record<string, boolean>;
 }
 
 const PREFS_KEY = "orbit.v1.prefs";

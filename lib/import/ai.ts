@@ -48,7 +48,7 @@ export async function aiExtract(input: { text?: string; images?: string[] }, ctx
   await abortable(fbAuth.authStateReady(), signal);
   if (!fbAuth.currentUser) throw new AiError("Sign in again to use AI reading", "off");
 
-  const call = httpsCallable<object, { draft?: unknown; model?: string }>(getFunctions(firebaseApp(), FUNCTIONS_REGION), "importItinerary", { timeout: 70_000 });
+  const call = httpsCallable<object, { draft?: unknown; model?: string }>(getFunctions(firebaseApp(), FUNCTIONS_REGION), "importItinerary", { timeout: 160_000 });
   let data: { draft?: unknown };
   try {
     ({ data } = await abortable(call({ ...input, ...ctx, today: toISODate(new Date()) }), signal));

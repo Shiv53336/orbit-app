@@ -82,6 +82,12 @@ export interface Stop {
   legOverride?: Leg | null;
   /** Road route to the next stop (fetched from the router); stale once either stop moves */
   road?: RoadLeg | null;
+  /**
+   * English copy of place / note for a plan imported in another language
+   * (see Trip.planLanguage). Dropped when someone edits the stop.
+   */
+  placeEn?: string;
+  noteEn?: string;
 }
 
 export interface RoadLeg {
@@ -99,6 +105,9 @@ export interface Day {
   stops: Stop[];
   /** Where the group sleeps that night */
   stay?: string;
+  /** English copy of title / stay for a plan imported in another language. Dropped on edit. */
+  titleEn?: string;
+  stayEn?: string;
 }
 
 export const TRIP_THEMES = ["orbit", "sunset", "forest", "ocean", "blossom"] as const;
@@ -143,6 +152,11 @@ export interface Trip {
   joinPolicy?: JoinPolicy;
   /** Pending requests for approval-only trips */
   joinRequests?: JoinRequest[];
+  /**
+   * Language an imported plan is written in ("Marathi") when it isn't English.
+   * Its days and stops then carry English copies, and Plan can switch between them.
+   */
+  planLanguage?: string;
   createdAt: number;
   updatedAt: number;
 }

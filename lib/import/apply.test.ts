@@ -93,8 +93,11 @@ describe("Gemini request", () => {
     expect(prompt).toContain("attached as images");
     expect(body.contents[0].parts[1]).toEqual({ inlineData: { mimeType: "image/jpeg", data: "QUJD" } });
     expect(body.generationConfig.responseFormat.text.mimeType).toBe("application/json");
-    expect(body.generationConfig.responseFormat.text.schema.required).toEqual(["title", "days"]);
+    expect(body.generationConfig.responseFormat.text.schema.required).toEqual(["title", "language", "days"]);
     expect(buildPrompt({ text: "x" })).not.toContain("on or after");
+    // Map searches stay in English for plans in other languages, and durations aren't times
+    expect(prompt).toMatch(/mapQuery: always in English/);
+    expect(prompt).toContain("४ ता. ५० मि.");
   });
 
   it("reads the reply text and tolerates code fences", () => {
@@ -141,7 +144,7 @@ describe("import function", () => {
     expect(res.ok).toBe(true);
     const second = JSON.parse((f.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
     expect(second.generationConfig.responseMimeType).toBe("application/json");
-    expect(second.generationConfig.responseJsonSchema.required).toEqual(["title", "days"]);
+    expect(second.generationConfig.responseJsonSchema.required).toEqual(["title", "language", "days"]);
     expect(second.generationConfig.responseFormat).toBeUndefined();
   });
 

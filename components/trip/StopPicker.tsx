@@ -44,7 +44,7 @@ interface PickerOptions {
 }
 
 /** The form row: shows the current pick, opens the picker sheet. */
-export function StopPickerField({ id, value, onChange, generalLabel = "General Trip / Unlinked", allowDays, title }: PickerOptions & { id?: string; value: StopPick; onChange: (v: StopPick) => void }) {
+export function StopPickerField({ id, value, onChange, generalLabel = "Whole trip", allowDays, title }: PickerOptions & { id?: string; value: StopPick; onChange: (v: StopPick) => void }) {
   const { trip } = useTripData();
   const [open, setOpen] = useState(false);
   const linked = !!parsePick(trip, value).day;
@@ -81,7 +81,7 @@ export function StopPickerSheet({
   value,
   onPick,
   onClose,
-  generalLabel = "General Trip / Unlinked",
+  generalLabel = "Whole trip",
   allowDays = false,
   title = "Link to a Plan stop",
 }: PickerOptions & { trip: Trip; value: StopPick; onPick: (v: StopPick) => void; onClose: () => void }) {

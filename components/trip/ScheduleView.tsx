@@ -19,11 +19,13 @@ import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
 import { DocSheet } from "./DocSheet";
 import { DocViewer } from "./DocViewer";
+import { dayStay, dayTitle, editedDay, keptEnglish, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { Chips, DayBadge, stopChips } from "./parts";
 import { useTripData } from "./TripContext";
 
 export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
   const { trip, docs } = useTripData();
+  const [en] = usePlanEnglish(trip);
   const now = useNow();
   const [ui, setUI] = useTripUI(trip.id);
   const [stopEdit, setStopEdit] = useState<{ stop: Stop | null; day: number } | null>(null);
@@ -123,7 +125,7 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
                     Day {dayNum} · {fmtMonthDay(dayDate(trip, dayNum))}
                     {isToday && <span className="px-2 py-0.5 rounded-md bg-gold-400 text-ongold tracking-wide">Today</span>}
                   </span>
-                  <span className="t-title font-extrabold text-ink">{data.title}</span>
+                  <span className="t-title font-extrabold text-ink">{dayTitle(data, en)}</span>
                   <span className="t-label font-medium text-muted">{summary}</span>
                 </span>
                 <span className={cn("w-8 h-8 rounded-full bg-well text-ink flex items-center justify-center shrink-0 transition-transform duration-200", isOpen && "rotate-180")}>
@@ -186,7 +188,7 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
                                 <button
                                   type="button"
                                   onClick={() => patchStop(trip, stop.id, { done: !stop.done })}
-                                  aria-label={stop.done ? `Mark ${stop.place} not done` : `Mark ${stop.place} done`}
+                                  aria-label={stop.done ? `Mark ${stopPlace(stop, en)} not done` : `Mark ${stopPlace(stop, en)} done`}
                                   aria-pressed={!!stop.done}
                                   className="w-12 h-12 -m-3 shrink-0 flex items-center justify-center"
                                 >
@@ -209,10 +211,10 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
                                         {live ? "Happening now" : `Next · ${fmtCountdown(nowMin, minutesOf(stop.time))}`}
                                       </span>
                                       <button type="button" onClick={() => setStopEdit({ stop, day: dayNum })} className="block w-full text-left mt-2">
-                                        <span className="block t-title font-extrabold text-ink">{stop.place}</span>
+                                        <span className="block t-title font-extrabold text-ink">{stopPlace(stop, en)}</span>
                                         {(stop.note || stop.closesAt) && (
                                           <span className="block t-label font-medium text-muted mt-0.5">
-                                            {[stop.note, stop.closesAt ? `Closes ${fmtTime(stop.closesAt)}` : ""].filter(Boolean).join(" · ")}
+                                            {[stopNote(stop, en), stop.closesAt ? `Closes ${fmtTime(stop.closesAt)}` : ""].filter(Boolean).join(" · ")}
                                           </span>
                                         )}
                                       </button>
@@ -230,8 +232,8 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
                                 ) : (
                                   <>
                                     <button type="button" onClick={() => setStopEdit({ stop, day: dayNum })} className="block w-full text-left pt-0.5">
-                                      <span className={cn("block t-body font-extrabold", stop.done ? "text-muted" : "text-ink")}>{stop.place}</span>
-                                      {stop.note && <span className="block t-label font-medium text-muted mt-0.5">{stop.note}</span>}
+                                      <span className={cn("block t-body font-extrabold", stop.done ? "text-muted" : "text-ink")}>{stopPlace(stop, en)}</span>
+                                      {stop.note && <span className="block t-label font-medium text-muted mt-0.5">{stopNote(stop, en)}</span>}
                                     </button>
                                     {chips}
                                   </>
@@ -262,7 +264,7 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
                         <button type="button" onClick={() => setDayEdit(dayNum)} className="flex-1 min-w-0 min-h-11 text-left t-label font-medium text-muted flex items-center gap-2">
                           <Icon name="bed" className="w-4 h-4 shrink-0" strokeWidth={1.9} />
                           <span className="truncate">
-                            Night stay: <span className="font-bold text-ink">{data.stay || "Not set"}</span>
+                            Night stay: <span className="font-bold text-ink">{dayStay(data, en) || "Not set"}</span>
                           </span>
                         </button>
                         {route.known && <span className="t-caption font-medium text-muted shrink-0">{route.estimated ? "≈ " : ""}{fmtKm(route.km)}</span>}
@@ -330,6 +332,7 @@ const LEVEL_STYLE: Record<Level, string> = {
 
 function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: Stop[]; liveLate: number; onClose: () => void }) {
   const { trip } = useTripData();
+  const [en] = usePlanEnglish(trip);
   const options = [
     ...(liveLate > 0 ? [{ key: liveLate, label: `Now +${fmtDuration(liveLate)}` }] : []),
     { key: 30, label: "+30m" },
@@ -338,7 +341,7 @@ function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: St
   ];
   const [delay, setDelay] = useState(options[0].key);
   const out = delayOutcome(stops, delay, day < trip.days.length ? day + 1 : null);
-  const stay = trip.days[day - 1]?.stay;
+  const stay = trip.days[day - 1] ? dayStay(trip.days[day - 1], en) : "";
 
   return (
     <Sheet
@@ -372,7 +375,7 @@ function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: St
           <ul className="pt-2 border-t border-current/15 space-y-1">
             {out.checks.map((c) => (
               <li key={c.stop.id} className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold truncate">{c.stop.place}</span>
+                <span className="font-semibold truncate">{stopPlace(c.stop, en)}</span>
                 <span className="font-bold shrink-0 tabular-nums">
                   ~{fmtMinutes(c.eta)} / closes {fmtMinutes(c.closes)} · {c.buffer < 0 ? "missed" : c.buffer < 30 ? "tight" : "OK"}
                 </span>
@@ -461,6 +464,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
       time,
       place: place.trim(),
       note: note.trim(),
+      ...keptEnglish(stop, place.trim(), note.trim()),
       chips: textToChips(tags),
       closesAt: closesAt || null,
       done: stop?.done ?? false,
@@ -669,7 +673,7 @@ function DaySheet({ day, onClose }: { day: number; onClose: () => void }) {
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    const days = trip.days.map((d, i) => (i === day - 1 ? { ...d, title: title.trim() || `Day ${day}`, stay: stay.trim() || undefined } : d));
+    const days = trip.days.map((d, i) => (i === day - 1 ? editedDay(d, title.trim() || `Day ${day}`, stay.trim() || undefined) : d));
     await repo().updateTrip(trip.id, { days });
     onClose();
   }

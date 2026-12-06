@@ -179,7 +179,7 @@ export function DocViewer({
                   </div>
                   <div className="min-w-0">
                     <p className="t-eyebrow text-slate-500">Linked stop</p>
-                    <p className="text-xs font-bold text-slate-900">{linked ? `Day ${linked.day} · ${linked.stop.place}` : "General trip"}</p>
+                    <p className="text-xs font-bold text-slate-900">{linked ? `Day ${linked.day} · ${linked.stop.place}` : "Whole trip"}</p>
                     {linked && <p className="text-xs text-slate-500">{fmtTime(linked.stop.time)}</p>}
                   </div>
                 </div>

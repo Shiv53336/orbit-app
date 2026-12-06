@@ -94,6 +94,12 @@ The app never holds the Gemini key. Import calls the `importItinerary` Cloud Fun
 3. **Secret:** Google Cloud console → Secret Manager → create `GEMINI_API_KEY` with the key.
 4. **Deploy:** `npm run deploy:firebase` (functions + Firestore rules; see `functions/README.md`).
 
+Plans in other languages:
+
+- **Indian-script PDFs** (Marathi, Hindi, Tamil…): the PDF's text layer often drops vowel signs and splits words, so the app also sends the first 12 pages as images and the AI copies names from them (`needsPageImages` in `lib/import/pdf.ts`).
+- **Map pins:** the AI always writes each stop's map search in English, because the free place search (Photon) barely matches Devanagari.
+- **English switch:** the AI also returns English copies of day titles, stays, stop names and notes. They're stored next to the original (`titleEn`, `stayEn`, `placeEn`, `noteEn`, and `Trip.planLanguage`), and each person picks मराठी / English on the Plan screen (`lib/planText.ts`). Editing a stop or day drops the English copy of whatever changed.
+
 Limits: 12 imports per 10 minutes and 25 per day per user (`IMPORT_DAILY_LIMIT`), text up to 60k characters, scans up to 8 pages. Usage counts live in Firestore `importUsage/{uid}` (server-only).
 
 ## Invites across phones

@@ -13,7 +13,7 @@ export interface NewTripInput {
   days?: Day[];
 }
 
-export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge">>;
+export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage">>;
 
 /**
  * Everything the UI needs from storage. v0 ships LocalRepository
