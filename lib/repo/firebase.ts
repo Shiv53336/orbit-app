@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
@@ -16,7 +17,7 @@ import { firebaseAuth, firebaseDb } from "../firebase";
 import { makeInviteCode, newId } from "../ids";
 import { tripIdOfKey } from "../blobPaths";
 import { tripFromRequest, type InviteOp, type JoinRequestRecord } from "../invites";
-import { nextColor } from "../members";
+import { nextColor, withoutMemberAccess } from "../members";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
 import { readJSON, writeJSON } from "../storage";
 import {
@@ -275,6 +276,15 @@ export class FirebaseRepository implements Repository {
       memberUserIds: found.memberUserIds.filter((id) => id !== user.id),
       updatedAt: Date.now(),
     });
+  }
+
+  async removeMember(tripId: string, userId: UserId): Promise<void> {
+    const tripRef = doc(this.db(), "trips", tripId);
+    const snap = await getDoc(tripRef);
+    const found = snap.data() as Trip | undefined;
+    if (!found) return;
+    if (found.ownerId !== firebaseAuth().currentUser?.uid) throw new Error("Only the trip's admin can remove members");
+    await updateDoc(tripRef, { ...withoutMemberAccess(found, userId), updatedAt: Date.now() });
   }
 
   async requestToJoin(tripId: string): Promise<void> {

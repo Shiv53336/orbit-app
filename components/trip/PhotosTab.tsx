@@ -18,6 +18,7 @@ import { Overlay, Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { EmptyCard, FilterPill, HeaderButton, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
+import { ReportSheet } from "../safety/ReportSheet";
 import { useTripData } from "./TripContext";
 import { VideoSheet } from "./VideoSheet";
 
@@ -570,20 +571,21 @@ function Lightbox({
   const thumb = useBlobUrl(photo?.thumbKey);
   const [editCaption, setEditCaption] = useState(false);
   const [caption, setCaption] = useState("");
+  const [reporting, setReporting] = useState(false);
   const idx = list.indexOf(photoId);
   const prev = idx > 0 ? list[idx - 1] : null;
   const next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (editCaption) return;
+      if (editCaption || reporting) return; // the open sheet handles Escape / back itself
       if (e.key === "Escape") onClose();
       if (e.key === "ArrowLeft" && prev) onNavigate(prev);
       if (e.key === "ArrowRight" && next) onNavigate(next);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [prev, next, onNavigate, onClose, editCaption]);
+  }, [prev, next, onNavigate, onClose, editCaption, reporting]);
 
   useEffect(() => {
     if (!photo) onClose();
@@ -670,11 +672,16 @@ function Lightbox({
             )}
             {likesOf(photo) > 0 && <p className="text-xs font-bold text-white mt-1">{likedLine(photo, trip.members, user.id)}</p>}
             <p className="text-xs text-slate-300 mt-0.5">
-              Uploaded by {uploader?.name ?? "Former member"} · {photo.takenAt ? fmtDateTime(photo.takenAt) : "No EXIF date"}
-              {photo.gps ? " · GPS" : ""}
+              Uploaded by {uploader?.name ?? "Former member"} · {photo.takenAt ? fmtDateTime(photo.takenAt) : "No date in photo"}
             </p>
+            {uploader?.userId !== user.id && (
+              <button type="button" onClick={() => setReporting(true)} className="min-h-9 mt-0.5 text-xs font-bold text-white/80 underline underline-offset-2 inline-flex items-center gap-1.5">
+                <Icon name="flag" className="w-3.5 h-3.5" />
+                Report this photo
+              </button>
+            )}
             <p className="text-xs font-bold text-emerald-300 mt-1">
-              {photo.compressed ? `On-device compression: ${formatBytes(photo.originalBytes)} → ${formatBytes(photo.storedBytes)} (−${saved}%)` : `Original kept: ${formatBytes(photo.storedBytes)}`} · {photo.width}×{photo.height}
+              {photo.compressed ? `Smaller upload: ${formatBytes(photo.storedBytes)} instead of ${formatBytes(photo.originalBytes)}` : `Original quality: ${formatBytes(photo.storedBytes)}`}
             </p>
           </div>
           <div className="grid grid-cols-4 gap-2 pt-2 border-t border-white/10">
@@ -700,6 +707,13 @@ function Lightbox({
           </div>
         </div>
       </div>
+      {reporting && (
+        <ReportSheet
+          target={{ kind: "photo", tripId: trip.id, targetId: photo.id, targetUserId: uploader?.userId ?? null, targetName: uploader?.name, summary: photo.caption || photo.fileName, title: "Report this photo" }}
+          onClose={() => setReporting(false)}
+          onSent={onClose}
+        />
+      )}
     </Overlay>
   );
 }

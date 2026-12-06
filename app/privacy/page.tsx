@@ -33,6 +33,10 @@ export default function PrivacyPage() {
             <b>Files you import with AI</b>: when you use AI import, the PDF, image or text you choose is sent for reading. We count how many imports
             you make each day to keep the feature fair.
           </li>
+          <li>
+            <b>Reports and hidden members</b>: if you report a photo, file, member, trip or AI result, we keep your report (what you reported, the
+            reason and any note). If you hide a member&apos;s photos and files, we keep that choice with your profile.
+          </li>
         </ul>
         <p>Orbit does not use your phone&apos;s location, contacts, microphone or camera roll beyond the photos and files you pick.</p>
       </Section>
@@ -90,7 +94,7 @@ export default function PrivacyPage() {
       </Section>
 
       <Section title="Children">
-        <p>Orbit is not meant for children under 13, and we don&apos;t knowingly collect their data.</p>
+        <p>Orbit is for adults aged 18 and over. It is not meant for children, and we don&apos;t knowingly collect their data.</p>
       </Section>
 
       <Section title="Changes and contact">

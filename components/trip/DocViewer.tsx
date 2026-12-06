@@ -17,6 +17,7 @@ import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { copyWithToast } from "./actions";
 import { useStopIndex } from "./parts";
+import { ReportSheet } from "../safety/ReportSheet";
 import { useTripData } from "./TripContext";
 
 type WakeLockSentinelLike = { release: () => Promise<void> };
@@ -69,15 +70,16 @@ export function DocViewer({
   const fileUrl = useBlobUrl(d.file?.blobKey);
   const [boost, setBoost] = useState(false);
   const [warn, setWarn] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const isImage = d.file?.mime.startsWith("image/");
   const isPrivate = d.visibility === "private";
   useWakeLock(boost);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !reporting && onClose(); // the report sheet handles Escape / back itself
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, reporting]);
 
   useEffect(() => {
     if (!live) onClose();
@@ -254,8 +256,21 @@ export function DocViewer({
               Delete
             </button>
           </div>
+          {d.createdBy !== user.id && (
+            <button type="button" onClick={() => setReporting(true)} className="w-full min-h-9 text-xs font-bold text-white/80 underline underline-offset-2 inline-flex items-center justify-center gap-1.5">
+              <Icon name="flag" className="w-3.5 h-3.5" />
+              Report this document
+            </button>
+          )}
         </div>
       </div>
+      {reporting && (
+        <ReportSheet
+          target={{ kind: "document", tripId: trip.id, targetId: d.id, targetUserId: d.createdBy, targetName: trip.members.find((m) => m.userId === d.createdBy)?.name, summary: d.title, title: "Report this document" }}
+          onClose={() => setReporting(false)}
+          onSent={onClose}
+        />
+      )}
     </Overlay>
   );
 }

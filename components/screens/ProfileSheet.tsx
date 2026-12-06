@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
-import { PRIVACY_URL } from "@/lib/legal";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { isNative } from "@/lib/native";
 import { repo } from "@/lib/repo";
 import { getPrefs, setPrefs, subscribePrefs, type ThemeMode } from "@/lib/storage";
@@ -115,11 +115,15 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
         Sign out
       </button>
       <div className="flex items-center justify-center gap-2 t-caption font-semibold text-muted">
-        <a href={PRIVACY_URL} target={isNative() ? undefined : "_blank"} rel="noopener" className="min-h-11 px-2 inline-flex items-center hover:text-ink underline-offset-2 hover:underline">
-          Privacy policy
+        <a href={TERMS_URL} target={isNative() ? undefined : "_blank"} rel="noopener" className="min-h-11 px-1.5 inline-flex items-center hover:text-ink underline-offset-2 hover:underline">
+          Terms
         </a>
         <span aria-hidden>·</span>
-        <button type="button" onClick={() => setDeleting(true)} className="min-h-11 px-2 inline-flex items-center hover:text-rose-600 underline-offset-2 hover:underline">
+        <a href={PRIVACY_URL} target={isNative() ? undefined : "_blank"} rel="noopener" className="min-h-11 px-1.5 inline-flex items-center hover:text-ink underline-offset-2 hover:underline">
+          Privacy
+        </a>
+        <span aria-hidden>·</span>
+        <button type="button" onClick={() => setDeleting(true)} className="min-h-11 px-1.5 inline-flex items-center hover:text-rose-600 underline-offset-2 hover:underline">
           Delete account
         </button>
       </div>

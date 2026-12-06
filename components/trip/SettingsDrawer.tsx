@@ -11,6 +11,8 @@ import type { Member } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
+import { blockUser, unblockUser, useBlocked } from "@/lib/safety";
+import { ReportSheet, type ReportTarget } from "../safety/ReportSheet";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -37,6 +39,26 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
   const [newName, setNewName] = useState("");
   const [compression, setCompression] = useState(() => getPrefs().compression);
   const [editing, setEditing] = useState(false);
+  const [memberMenu, setMemberMenu] = useState<Member | null>(null);
+  const [report, setReport] = useState<ReportTarget | null>(null);
+  const blocked = useBlocked(data.user.id);
+
+  async function removeFromTrip(m: Member) {
+    if (!m.userId) return;
+    const ok = await confirmAction({
+      title: `Remove ${m.name} from this trip?`,
+      message: `They lose access right away. Their name stays on old expenses and photos.${approvalOnly ? "" : " They can join again with the invite code unless you turn on admin approval."}`,
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await repo().removeMember(trip.id, m.userId);
+      toast(`${m.name} was removed from ${trip.name}`);
+    } catch (e) {
+      toast(`Couldn't remove ${m.name}: ${(e as Error).message}`);
+    }
+  }
 
   const referenced = (id: string) =>
     expenses.some((e) => e.paidBy === id || e.splitAmong.includes(id)) || payments.some((p) => p.from === id || p.to === id) || photos.some((p) => p.uploaderMemberId === id);
@@ -183,7 +205,12 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                   {m.upiId && <span className="t-caption px-1.5 py-0.5 rounded bg-orbit-50 text-orbit-700 shrink-0" title={m.upiId}>UPI</span>}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className={cn("t-caption font-medium", m.userId ? "text-muted" : "text-terracotta-700")}>{memberBadge(m)}</span>
+                  <span className={cn("t-caption font-medium", m.userId ? "text-muted" : "text-terracotta-700")}>{m.userId && blocked.includes(m.userId) ? "Hidden by you" : memberBadge(m)}</span>
+                  {m.userId && m.userId !== data.user.id && (
+                    <button type="button" onClick={() => setMemberMenu(m)} aria-label={`Options for ${m.name}`} className="w-10 h-10 -my-1.5 -mr-2 rounded-full text-muted hover:text-ink flex items-center justify-center">
+                      <Icon name="more" className="w-4 h-4" strokeWidth={2.6} />
+                    </button>
+                  )}
                   {isOwner && m.userId === null && (
                     <button type="button" onClick={() => removeMember(m)} aria-label={`Remove ${m.name}`} className="w-10 h-10 -my-1.5 -mr-2 rounded-full text-muted hover:text-rose-500 flex items-center justify-center">
                       <Icon name="x" className="w-4 h-4" />
@@ -259,11 +286,57 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             Delete this trip
           </button>
         ) : (
-          <button type="button" onClick={leaveOrbit} className={dangerBtn}>
-            Leave this trip
-          </button>
+          <>
+            <button type="button" onClick={leaveOrbit} className={dangerBtn}>
+              Leave this trip
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const owner = trip.members.find((m) => m.role === "owner");
+                setReport({ kind: "trip", tripId: trip.id, targetId: "", targetUserId: owner?.userId ?? null, targetName: owner?.name, summary: trip.name, title: "Report this trip" });
+              }}
+              className="w-full min-h-11 t-label font-bold text-muted underline underline-offset-2"
+            >
+              Report this trip
+            </button>
+          </>
         )}
       </div>
+
+      {memberMenu && (
+        <Sheet open onClose={() => setMemberMenu(null)} title={memberMenu.name}>
+          <div className="-mx-1 pb-1">
+            {[
+              {
+                label: `Report ${memberMenu.name}`,
+                icon: "flag",
+                run: () => setReport({ kind: "member", tripId: trip.id, targetId: memberMenu.userId!, targetUserId: memberMenu.userId, targetName: memberMenu.name, summary: memberMenu.name, title: `Report ${memberMenu.name}` }),
+              },
+              blocked.includes(memberMenu.userId!)
+                ? { label: `Show ${memberMenu.name}'s photos and files again`, icon: "image", run: () => (unblockUser(data.user.id, memberMenu.userId!), toast(`${memberMenu.name}'s photos and files are back`)) }
+                : { label: `Hide ${memberMenu.name}'s photos and files`, icon: "lock", run: () => (blockUser(data.user.id, memberMenu.userId!), toast(`You won't see ${memberMenu.name}'s photos and files`)) },
+              ...(isOwner ? [{ label: "Remove from this trip", icon: "trash", run: () => void removeFromTrip(memberMenu) }] : []),
+            ].map((it) => (
+              <button
+                key={it.label}
+                type="button"
+                onClick={() => {
+                  setMemberMenu(null);
+                  it.run();
+                }}
+                className="w-full min-h-12 px-2 rounded-2xl flex items-center gap-3 text-left text-ink t-body font-semibold hover:bg-well transition"
+              >
+                <span className="w-10 h-10 rounded-xl bg-well text-ink flex items-center justify-center shrink-0">
+                  <Icon name={it.icon} className="w-5 h-5" strokeWidth={1.9} />
+                </span>
+                <span className="flex-1">{it.label}</span>
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      {report && <ReportSheet target={report} onClose={() => setReport(null)} />}
     </div>
   );
 }

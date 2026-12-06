@@ -40,6 +40,8 @@ export interface Repository {
    */
   joinTrip(tripId: string, user: AppUser, claimMemberId: string | null): Promise<void>;
   leaveTrip(tripId: string, user: AppUser): Promise<void>;
+  /** Admin only: takes away someone's access. Their name stays on old expenses and photos. */
+  removeMember(tripId: string, userId: UserId): Promise<void>;
 
   /** Ask to join an approval-only trip. The requester can see only the trip's name, dates and admin. */
   requestToJoin(tripId: string, user: AppUser): Promise<void>;
