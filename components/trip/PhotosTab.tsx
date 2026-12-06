@@ -195,7 +195,7 @@ export function PhotosTab() {
                   <span className="w-6 h-6 rounded-lg bg-terracotta-600/20 text-terracotta-700 flex items-center justify-center t-label shrink-0">!</span>
                   <div className="min-w-0">
                     <p className="t-label text-ink truncate">Needs tagging ({untagged.length})</p>
-                    <p className="t-caption font-medium text-muted">No EXIF date, or taken outside the trip dates — assign to the itinerary</p>
+                    <p className="t-caption font-medium text-muted">No EXIF date, or taken outside the trip dates — assign to a day in the Plan</p>
                   </div>
                 </div>
                 <button type="button" onClick={() => setTagging([untagged[0].id])} className="shrink-0 px-2.5 py-1.5 rounded-xl bg-terracotta-600 hover:bg-terracotta-700 text-white t-caption shadow-xs transition">

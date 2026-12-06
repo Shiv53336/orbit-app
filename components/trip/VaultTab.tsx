@@ -21,9 +21,9 @@ import { Chips, EmptyCard, FilterPill, HeaderButton, Segmented, stopChips, TabBo
 import { useTripData } from "./TripContext";
 
 const KIND_STYLE = {
-  PDF: "bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-200/70 dark:border-rose-500/30",
-  IMG: "bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-200/70 dark:border-sky-500/30",
-  ID: "bg-violet-50 dark:bg-violet-500/15 text-violet-600 dark:text-violet-300 border-violet-200/70 dark:border-violet-500/30",
+  PDF: "bg-[#f6e3da] dark:bg-rose-500/15 text-[#8a3a1f] dark:text-rose-300 border-transparent",
+  IMG: "bg-orbit-50 text-orbit-700 border-transparent",
+  ID: "bg-hero text-gold-400 border-transparent",
   REF: "bg-well text-muted border-line",
 } as const;
 
@@ -230,7 +230,7 @@ export function VaultTab() {
                   </span>
                   <span className="min-w-0">
                     <span className="block text-xs font-extrabold text-gold-800 dark:text-amber-200 truncate">{needsLink.length} booking{needsLink.length === 1 ? " needs" : "s need"} a ticket</span>
-                    <span className="block text-xs text-gold-800 dark:text-amber-200/80">From Itinerary → Prep bookings</span>
+                    <span className="block text-xs text-gold-800 dark:text-amber-200/80">From your Plan → To-do bookings</span>
                   </span>
                 </span>
                 <Icon name="chevronDown" className={cn("w-4 h-4 text-gold-800 transition-transform", !needsOpen && "-rotate-90")} strokeWidth={2.4} />
@@ -293,7 +293,7 @@ export function VaultTab() {
                         <div className="flex items-start justify-between gap-2">
                           <h3 className="text-xs font-extrabold text-ink leading-snug truncate">{d.title}</h3>
                           {isCached(d) ? (
-                            <span className="shrink-0 text-xs font-bold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
+                            <span className="shrink-0 text-xs font-bold text-orbit-600 inline-flex items-center gap-1">
                               <Icon name="cloudCheck" className="w-3.5 h-3.5" />
                               Saved offline
                             </span>
@@ -303,7 +303,7 @@ export function VaultTab() {
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 mt-1">
                           {priv ? (
-                            <span className="px-1.5 py-0.5 rounded-md bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 t-caption inline-flex items-center gap-1">
+                            <span className="px-1.5 py-0.5 rounded-md bg-hero text-gold-400 t-caption inline-flex items-center gap-1">
                               <Icon name="lock" className="w-3 h-3" />
                               Private
                             </span>
@@ -344,7 +344,7 @@ export function VaultTab() {
                                 return n;
                               });
                             }}
-                            className="px-1.5 py-1 rounded-lg bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 t-caption"
+                            className="px-1.5 py-1 rounded-lg bg-orbit-50 text-orbit-700 t-caption"
                           >
                             {masked ? "Reveal" : "Mask"}
                           </button>
@@ -432,7 +432,7 @@ function LinkedStopSheet({ doc, onClose, onOpenDoc }: { doc: TripDoc; onClose: (
       onClose={onClose}
       title={
         <span>
-          <span className="block t-eyebrow text-orbit-600">{at ? "Linked Itinerary Stop" : "Link to Itinerary"}</span>
+          <span className="block t-eyebrow text-orbit-600">{at ? "Linked Plan stop" : "Link to a Plan stop"}</span>
           <span className="block">{at ? at.stop.place : live.title}</span>
         </span>
       }

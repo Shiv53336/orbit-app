@@ -1,5 +1,5 @@
 import type { IconName } from "@/components/ui/Icon";
-import type { BadgeColor, ChipTone, ExpenseCategory, IdeaCategory, MemberColor, PollCategory, TripTheme, VaultCategory } from "./types";
+import type { BadgeColor, ChipTone, ExpenseCategory, MemberColor, TripTheme, VaultCategory } from "./types";
 
 // Full class strings live here so Tailwind can see them at build time.
 
@@ -100,23 +100,6 @@ export const VAULT_STYLE: Record<VaultCategory, { icon: IconName; band: string }
   "Car & Road": { icon: "car", band: "bg-sky-700" },
   "Itinerary & Plans": { icon: "map", band: "bg-orange-700" },
   "Personal IDs": { icon: "idCard", band: "bg-stone-700" },
-};
-
-/** Poll category chips (Polls tab) */
-export const POLL_CATEGORY_STYLE: Record<PollCategory, { icon: IconName; chip: string }> = {
-  Stay: { icon: "bed", chip: "bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300" },
-  Food: { icon: "utensils", chip: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
-  Timing: { icon: "clock", chip: "bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300" },
-  Activity: { icon: "compass", chip: "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300" },
-  Other: { icon: "tag", chip: "bg-well text-muted" },
-};
-
-/** Wishlist category chips (Polls tab → Ideas) */
-export const IDEA_CATEGORY_STYLE: Record<IdeaCategory, { icon: IconName; hint: string }> = {
-  Stay: { icon: "bed", hint: "Hotels, homestays" },
-  Food: { icon: "utensils", hint: "Eateries, cafés" },
-  Sightseeing: { icon: "camera", hint: "Views, temples, beaches" },
-  Stop: { icon: "coffee", hint: "Chai, fuel, quick halts" },
 };
 
 /** One-liners under each category in the category picker */

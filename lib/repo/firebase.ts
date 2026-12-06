@@ -30,17 +30,9 @@ import {
   type UserId,
 } from "../types";
 
-const TRIP_COLLECTIONS: readonly CollectionName[] = [
-  "photos",
-  "expenses",
-  "payments",
-  "docs",
-  "bookings",
-  "checklist",
-  "polls",
-  "pollNotes",
-  "ideas",
-];
+const TRIP_COLLECTIONS: readonly CollectionName[] = ["photos", "expenses", "payments", "docs", "bookings", "checklist"];
+/** Collections from features that were removed (Polls, Ideas). Only cleaned up when a trip is deleted. */
+const LEGACY_COLLECTIONS = ["polls", "pollNotes", "ideas"] as const;
 import { CloudBlobs } from "./cloudBlobs";
 import type { NewTripInput, Repository, TripPatch, Unsubscribe } from "./types";
 
@@ -214,7 +206,7 @@ export class FirebaseRepository implements Repository {
     const blobKeys: string[] = [];
 
     // Delete subcollections BEFORE removing the parent trip doc so isMember(tripId) passes in security rules.
-    for (const colName of TRIP_COLLECTIONS) {
+    for (const colName of [...TRIP_COLLECTIONS, ...LEGACY_COLLECTIONS]) {
       const snap = await getDocs(collection(db, "trips", tripId, colName));
       if (!snap.empty) {
         const batch = writeBatch(db);
