@@ -1,16 +1,16 @@
 "use client";
 
 import { useState, type ReactNode, type Ref } from "react";
-import { MAX_TRIP_DAYS, fmtDateRange, fmtMonthDay, fmtTime, fmtTripRange, parseISODate, spanDays, tripEndISO, tripPhase } from "@/lib/dates";
+import { fmtDateRange, fmtMonthDay, fmtTime, fmtTripRange, parseISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
-import { resizeDays, shrinkBlocker } from "@/lib/ops";
-import { repo } from "@/lib/repo";
+import { setTripDates } from "@/lib/ops";
 import { navigate } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
 import type { Stop, StopChip, Trip } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
-import { Icon, type IconName } from "../ui/Icon";
+import { Icon } from "../ui/Icon";
+import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -79,31 +79,6 @@ function DateChip({ onEdit }: { onEdit?: () => void }) {
   );
 }
 
-function MenuRow({ icon, label, sub, tag, tone = "navy", badge, onClick }: { icon: IconName; label: string; sub: string; tag?: string; tone?: "navy" | "gold"; badge?: number; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="w-full min-h-16 px-3.5 py-3 flex items-center gap-3 text-left hover:bg-well transition">
-      <MenuIcon icon={icon} tone={tone} />
-      <span className="flex-1 min-w-0">
-        <span className="flex items-center gap-2">
-          <span className="t-body font-bold text-ink">{label}</span>
-          {tag && <span className="px-1.5 py-0.5 rounded-md bg-gold-50 text-gold-800 text-[10px] leading-none font-extrabold tracking-wider uppercase">{tag}</span>}
-        </span>
-        <span className="block t-caption font-medium text-muted truncate">{sub}</span>
-      </span>
-      {!!badge && <span className="min-w-6 h-6 px-1.5 rounded-full bg-terracotta-600 text-white t-caption flex items-center justify-center shrink-0">{badge}</span>}
-      <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
-    </button>
-  );
-}
-
-function MenuIcon({ icon, tone }: { icon: IconName; tone: "navy" | "gold" }) {
-  return (
-    <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0", tone === "gold" ? "bg-gold-50 text-gold-800" : "bg-card border border-line text-orbit-600")}>
-      <Icon name={icon} className="w-5 h-5" strokeWidth={1.9} />
-    </span>
-  );
-}
-
 /**
  * The same slim header on every tab: back, the trip's name with its dates, the tab's one action,
  * and ⋯ for everything else about the trip (dates, import, video, invite, settings).
@@ -122,14 +97,12 @@ export function TripHeader({ title, action, children }: { title: string; action?
   }
 
   async function saveDates(start: string, end: string): Promise<boolean> {
-    const n = Math.min(MAX_TRIP_DAYS, spanDays(start, end));
-    const blocker = shrinkBlocker(trip, n, { photos, expenses, docs });
-    if (blocker) {
-      toast(blocker);
+    const refused = await setTripDates(trip, start, end, { photos, expenses, docs });
+    if (refused) {
+      toast(refused);
       return false;
     }
-    await repo().updateTrip(trip.id, { startDate: start, days: resizeDays(trip.days, n) });
-    toast(`Dates updated: ${fmtDateRange(start, end)} · ${n} ${n === 1 ? "day" : "days"}`);
+    toast(`Dates updated: ${fmtDateRange(start, end)}`);
     return true;
   }
 
@@ -164,7 +137,7 @@ export function TripHeader({ title, action, children }: { title: string; action?
         }
       >
         <div className="space-y-3 pb-1">
-          <div className="bg-warmbg rounded-2xl border border-line divide-y divide-line overflow-hidden">
+          <MenuCard>
             {isOwner && <MenuRow icon="calendar" label="Edit dates" sub={fmtTripRange(trip)} onClick={() => run(() => setDates(true))} />}
             <MenuRow
               icon="file"
@@ -178,28 +151,11 @@ export function TripHeader({ title, action, children }: { title: string; action?
               }
             />
             <MenuRow icon="video" label="Make a trip video" tag="Reel" tone="gold" sub="Your route and photos as a short video" onClick={() => run(() => setVideo(true))} />
-            <div className="flex items-center">
-              <button type="button" onClick={() => run(() => void shareInvite(trip))} className="flex-1 min-w-0 min-h-16 pl-3.5 py-3 flex items-center gap-3 text-left hover:bg-well transition">
-                <MenuIcon icon="share" tone="navy" />
-                <span className="min-w-0">
-                  <span className="block t-body font-bold text-ink">Share invite</span>
-                  <span className="block t-caption font-medium text-muted truncate">Invite your group</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void copyInvite(trip)}
-                aria-label={`Copy invite code ${trip.code}`}
-                className="mr-3 ml-2 min-h-10 px-3 rounded-full bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-caption font-extrabold tracking-wide inline-flex items-center gap-1.5 shrink-0 transition"
-              >
-                {trip.code}
-                <Icon name="copy" className="w-3.5 h-3.5" strokeWidth={2.3} />
-              </button>
-            </div>
-          </div>
-          <div className="bg-warmbg rounded-2xl border border-line overflow-hidden">
+            <InviteRow code={trip.code} onShare={() => run(() => void shareInvite(trip))} onCopy={() => void copyInvite(trip)} />
+          </MenuCard>
+          <MenuCard>
             <MenuRow icon="settings" label="Trip settings" sub={pendingRequests > 0 ? `${pendingRequests} join request${pendingRequests === 1 ? "" : "s"} waiting` : "Members, invite code, photos and files"} badge={pendingRequests} onClick={() => run(openSettings)} />
-          </div>
+          </MenuCard>
         </div>
       </Sheet>
 

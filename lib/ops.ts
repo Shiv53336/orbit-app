@@ -1,6 +1,6 @@
 "use client";
 
-import { sortStops } from "./dates";
+import { MAX_TRIP_DAYS, sortStops, spanDays } from "./dates";
 import { forgetBlobUrl } from "./hooks";
 import { repo } from "./repo";
 import type { Booking, Day, Expense, Photo, Stop, Trip, TripDoc } from "./types";
@@ -43,6 +43,15 @@ export function shrinkBlocker(trip: Pick<Trip, "days">, n: number, refs: { photo
   if (n >= trip.days.length || !daysInUse(trip, n, refs)) return null;
   const range = n + 1 === trip.days.length ? `Day ${n + 1}` : `Days ${n + 1}–${trip.days.length}`;
   return `${range} still ${n + 1 === trip.days.length ? "has" : "have"} stops, photos, expenses or docs. Move them first.`;
+}
+
+/** Moves the trip to new dates; returns why not (days that still hold things) instead of cutting them. */
+export async function setTripDates(trip: Trip, start: string, end: string, refs: { photos: Photo[]; expenses: Expense[]; docs: TripDoc[] }): Promise<string | null> {
+  const n = Math.min(MAX_TRIP_DAYS, spanDays(start, end));
+  const refused = shrinkBlocker(trip, n, refs);
+  if (refused) return refused;
+  await repo().updateTrip(trip.id, { startDate: start, days: resizeDays(trip.days, n) });
+  return null;
 }
 
 export async function saveStop(trip: Trip, day: number, stop: Stop) {
