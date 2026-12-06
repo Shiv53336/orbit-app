@@ -49,6 +49,22 @@ The same app ships as a native Android app via [Capacitor 8](https://capacitorjs
 
 Native differences from the web build: Save photo and vault files open Android's share sheet (Save to Files/Drive, open in a PDF viewer, WhatsApp); invite Share uses the native sheet; the back button closes sheets first, then steps back through screens.
 
+### Publishing to Google Play from CI
+
+Every release (publish one on GitHub, or push a `v*` tag) builds the Play bundle and, once the secret below is set, uploads it to the **internal testing** track. Testers get the update from Play; no manual AAB upload. To send a build to closed testing instead, run the Release workflow by hand with track `alpha` (or your closed track's name), or promote the internal release in Play Console.
+
+One-time setup (keeps the Firebase project untouched):
+
+1. **Google Cloud console** → create a project just for publishing (e.g. `orbit-play-publish`) → APIs & Services → enable **Google Play Android Developer API**.
+2. IAM & Admin → **Service accounts** → Create service account (e.g. `github-play-upload`, no roles) → Keys → Add key → **JSON**. The file downloads once; treat it like a password.
+3. **Play Console** (account owner or admin) → Users and permissions → **Invite new users** → the service account's email → App permissions: Orbit → **Release apps to testing tracks** (add "Release to production" later) → Invite. New permissions can take a while to apply.
+4. Save the key as a repo secret, then delete the file:
+   ```bash
+   gh secret set PLAY_SERVICE_ACCOUNT_JSON -R ngandewa01/Orbit < key.json
+   ```
+
+While Play still treats Orbit as a draft app (before its first review), it only accepts draft releases: the workflow then leaves the build as a draft on the track, to roll out in Play Console. A release published on GitHub also pushes its tag, which starts a second run; that run stops early, so each version reaches Play once.
+
 Build locally (needs Android Studio / SDK and JDK 21):
 
 ```bash
