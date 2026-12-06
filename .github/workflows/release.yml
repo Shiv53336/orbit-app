@@ -1,6 +1,9 @@
 name: Release
 
-# CD: every release gets the Android APK + web builds attached.
+# CD: every release gets the Android APK + web builds attached, plus the Play
+# bundle (AAB) once the upload key is in the repo secrets:
+#   ORBIT_UPLOAD_KEYSTORE_BASE64  base64 of the upload .jks
+#   ORBIT_UPLOAD_KEYSTORE_PASSWORD, ORBIT_UPLOAD_KEY_ALIAS, ORBIT_UPLOAD_KEY_PASSWORD
 # Start one either way:
 #   - GitHub → Releases → "Draft a new release" → new tag (e.g. v0.1.0) → Publish
 #   - or push a tag: git tag v0.1.0 && git push origin v0.1.0
@@ -27,7 +30,7 @@ jobs:
   release:
     name: Build & publish release
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       NEXT_TELEMETRY_DISABLED: 1
       TZ: Asia/Kolkata
@@ -72,15 +75,41 @@ jobs:
           (cd web-out && zip -qr "../orbit-${TAG}-static.zip" .)
           cp .preview/index.html "orbit-${TAG}-preview.html"
 
-      - name: Build Android APK
+      - name: Build Android APK and Play bundle
         env:
-          ORBIT_VERSION_CODE: ${{ github.run_number }}
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.ORBIT_UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ORBIT_UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.ORBIT_UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.ORBIT_UPLOAD_KEY_PASSWORD }}
         run: |
           set -o pipefail
+          # Above every APK released from Shiv53336/orbit-app (version codes 1-4),
+          # so phones with a sideloaded build still take this one as an update.
+          export ORBIT_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           export ORBIT_VERSION_NAME="${TAG#v}"
           npm run build:android
+
+          # APK for sideloading: the dev key, like every earlier release.
           (cd android && ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle.log)
           cp android/app/build/outputs/apk/release/app-release.apk "orbit-${TAG}.apk"
+
+          # AAB for Google Play: only with the private upload key. A dev-signed
+          # bundle is never built, so it can't be uploaded to Play by mistake.
+          if [ -z "$UPLOAD_KEYSTORE_BASE64" ]; then
+            echo "::warning title=No Play bundle::Add the ORBIT_UPLOAD_* secrets to build the AAB for Google Play."
+            exit 0
+          fi
+          KS="$RUNNER_TEMP/upload.jks"
+          trap 'rm -f "$KS"' EXIT
+          echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$KS"
+          (
+            cd android
+            ORBIT_KEYSTORE_FILE="$KS" ORBIT_KEYSTORE_PASSWORD="$UPLOAD_KEYSTORE_PASSWORD" \
+            ORBIT_KEY_ALIAS="$UPLOAD_KEY_ALIAS" ORBIT_KEY_PASSWORD="$UPLOAD_KEY_PASSWORD" \
+              ./gradlew bundleRelease --no-daemon --stacktrace 2>&1 | tee -a gradle.log
+          )
+          cp android/app/build/outputs/bundle/release/app-release.aab "orbit-${TAG}.aab"
+          echo "AAB=orbit-${TAG}.aab" >> "$GITHUB_ENV"
 
       - name: Report Gradle failure
         if: failure()
@@ -95,6 +124,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           FILES=("orbit-${TAG}.apk" "orbit-${TAG}-static.zip" "orbit-${TAG}-preview.html")
+          if [ -n "${AAB:-}" ]; then FILES+=("$AAB"); fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             # Release was published on GitHub (or by an earlier run): attach / refresh the builds
             gh release upload "$TAG" "${FILES[@]}" --clobber
