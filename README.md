@@ -58,7 +58,7 @@ cd android && ./gradlew assembleRelease
 # or: npx cap open android
 ```
 
-Regenerate the launcher icons and splash after a brand change: `node scripts/make-android-assets.mjs`.
+Regenerate every icon after a brand change: edit `public/icons/icon.svg`, then `npm run icons` (web icons, Android launcher and splash, and `store/play-icon-512.png` for the Play listing).
 
 ## CI/CD (GitHub Actions)
 

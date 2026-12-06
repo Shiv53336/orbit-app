@@ -19,22 +19,21 @@ const INTRO_KEY = "orbit.v1.introSeen";
 
 /**
  * Navy, like the Android launch screen, so opening the app is one continuous colour.
- * `intro`: the first launch plays the moon's full orbit and the name; later launches show it only while loading.
+ * `intro`: the first launch plays the orbit turning and the name; later launches show it only while loading.
  */
 function Splash({ intro = false, leaving = false }: { intro?: boolean; leaving?: boolean }) {
   return (
     <div className={`absolute inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-[#14213d] transition-opacity duration-300 ${leaving ? "opacity-0 pointer-events-none" : "opacity-100"}`} aria-label="Orbit is starting" role="status">
       <svg viewBox="0 0 200 200" className="w-40 h-40" aria-hidden>
-        <g transform="rotate(-25 100 100)">
-          <path id="orbit-path" d="M22 100a78 30 0 1 0 156 0a78 30 0 1 0-156 0" fill="none" stroke="#3f5a8a" strokeWidth="3" />
-          <circle r="10" fill="#e9c46a">
-            <animateMotion dur={intro ? "1.6s" : "1.2s"} repeatCount="indefinite" rotate="auto">
-              <mpath href="#orbit-path" />
-            </animateMotion>
-          </circle>
+        {/* The Orbit mark (public/icons/icon.svg); the orbit and its moon circle the world. */}
+        <g transform="translate(100 100) scale(3.75) translate(-20 -20)">
+          <circle cx="20" cy="20" r="10.17" fill="#e9c46a" />
+          <g>
+            <animateTransform attributeName="transform" type="rotate" from="0 20 20" to="360 20 20" dur={intro ? "1.6s" : "1.2s"} repeatCount="indefinite" />
+            <path d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93" fill="none" stroke="#e9c46a" strokeWidth="3.84" strokeLinecap="round" />
+            <circle cx="29.04" cy="4.34" r="3.39" fill="#fff" />
+          </g>
         </g>
-        <path d="M100 58c-13 0-23.5 10.5-23.5 23.5 0 16.6 23.5 43.5 23.5 43.5s23.5-26.9 23.5-43.5C123.5 68.5 113 58 100 58z" fill="#fff" />
-        <circle cx="100" cy="81.5" r="9.5" fill="#14213d" />
       </svg>
       {intro && (
         <div className="text-center animate-fade-up [animation-delay:0.35s]">

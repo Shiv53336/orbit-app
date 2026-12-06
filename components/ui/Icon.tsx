@@ -412,19 +412,18 @@ export function Icon({ name, className = "w-4 h-4", strokeWidth = 2.2 }: { name:
   );
 }
 
-/** Orbit mark: orbital ring around a compass pin, with an amber "moon". */
+/** Orbit mark: a gold world inside an open orbit, the white moon leading (same drawing as public/icons/icon.svg). */
 export function OrbitMark({ className = "w-9 h-9", moon = true }: { className?: string; moon?: boolean }) {
   return (
     <svg className={className} viewBox="0 0 40 40" fill="none" aria-hidden="true">
-      <ellipse cx="20" cy="20" rx="15.5" ry="6.5" transform="rotate(-26 20 20)" stroke="currentColor" strokeOpacity="0.85" strokeWidth="2.2" />
-      <path d="M20 9.5C16.4 9.5 13.5 12.4 13.5 16c0 4.6 6.5 12 6.5 12s6.5-7.4 6.5-12c0-3.6-2.9-6.5-6.5-6.5z" fill="currentColor" />
-      <circle cx="20" cy="16" r="2.6" fill="#0E6B67" />
-      {moon && <circle cx="32.5" cy="13.5" r="2.6" fill="#FBBF24" />}
+      <path d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93" stroke="#E9C46A" strokeWidth="3.84" strokeLinecap="round" />
+      <circle cx="20" cy="20" r="10.17" fill="#E9C46A" />
+      {moon && <circle cx="29.04" cy="4.34" r="3.39" fill="#fff" />}
     </svg>
   );
 }
 
-/** The logo tile from the login design: indigo→violet tile with an indigo→amber rim. */
+/** The logo tile on the sign-in, invite and account screens: the Orbit mark on a navy tile. */
 export function OrbitLogo({ size = "lg" }: { size?: "sm" | "lg" }) {
   const outer = size === "lg" ? "w-16 h-16 rounded-[22px]" : "w-9 h-9 rounded-[13px]";
   const inner = size === "lg" ? "rounded-[20px]" : "rounded-[11px]";
