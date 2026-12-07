@@ -100,6 +100,7 @@ export const VAULT_STYLE: Record<VaultCategory, { icon: IconName; band: string }
   "Car & Road": { icon: "car", band: "bg-sky-700" },
   "Itinerary & Plans": { icon: "map", band: "bg-orange-700" },
   "Personal IDs": { icon: "idCard", band: "bg-stone-700" },
+  Other: { icon: "tag", band: "bg-slate-700" },
 };
 
 /** One-liners under each category in the category picker */
@@ -109,6 +110,7 @@ export const VAULT_CATEGORY_DESC: Record<VaultCategory, string> = {
   "Car & Road": "RC, insurance, PUC & FASTag papers",
   "Itinerary & Plans": "Travel-agent PDFs & day-wise plans",
   "Personal IDs": "Driving licence, Aadhaar & private IDs",
+  Other: "Activities, tours, reservations & anything else",
 };
 
 /** Rule chips arrive as text with an emoji in front ("🎟️ ₹300 Ticket"): show the common ones as line icons. */

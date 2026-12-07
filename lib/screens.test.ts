@@ -130,6 +130,11 @@ describe("v1 → v2 migration", () => {
     expect(migrateDoc(v1doc, trip)).toMatchObject({ category: "Personal IDs", visibility: "shared", stopId: "s1", day: 1 });
   });
 
+  it("keeps a document filed under Other", () => {
+    const other = { ...v1doc, category: "Other", visibility: "shared", stopId: null, day: null } as unknown as TripDoc;
+    expect(migrateDoc(other, trip)).toBe(other);
+  });
+
   it("maps old expense categories", () => {
     expect(migrateExpense({ category: "Transport" } as unknown as Expense).category).toBe("Car/Parking");
     expect(migrateExpense({ category: "Activities" } as unknown as Expense).category).toBe("Tickets");

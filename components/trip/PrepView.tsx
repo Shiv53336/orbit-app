@@ -48,6 +48,8 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
   const [attach, setAttach] = useState<DocPreset | null>(null);
   const [viewDoc, setViewDoc] = useState<TripDoc | null>(null);
   const [newGroup, setNewGroup] = useState("");
+  /** On the empty card, "+ Your own list" opens the list-name field right there */
+  const [ownList, setOwnList] = useState(false);
 
   const sortedBookings = useMemo(() => [...bookings].sort((a, b) => Number(a.booked) - Number(b.booked) || a.createdAt - b.createdAt), [bookings]);
   const groups = useMemo(() => {
@@ -78,11 +80,39 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
       + {st.label}
     </button>
   ));
+  // Anything the starters don't cover: a booking under "Other", named by the person
+  bookingStarters.push(
+    <button key="other" type="button" onClick={() => setBookingEdit({ category: "Other" })} className={cn(chipCls, total ? "bg-card shadow-xs" : "bg-warmbg")}>
+      + Something else
+    </button>,
+  );
   const checklistStarters = CHECKLIST_STARTERS.map((st) => (
     <button key={st.group} type="button" onClick={() => void startChecklist(st)} className={cn(chipCls, total ? "bg-card shadow-xs" : "bg-warmbg")}>
       + {st.group}
     </button>
   ));
+  const listForm = (
+    <form onSubmit={addGroup} className="flex gap-2">
+      <input
+        value={newGroup}
+        onChange={(e) => setNewGroup(e.target.value)}
+        list="prep-groups"
+        maxLength={40}
+        autoFocus={total === 0}
+        aria-label="New checklist name"
+        placeholder={groups.length ? "New checklist (e.g., Medicines)" : total ? "Start a checklist (e.g., Documents)" : "Name your list (e.g., Snacks)"}
+        className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-card border border-dashed border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-500"
+      />
+      <datalist id="prep-groups">
+        {SUGGESTED_GROUPS.filter((g) => !groups.some(([x]) => x === g)).map((g) => (
+          <option key={g} value={g} />
+        ))}
+      </datalist>
+      <button type="submit" disabled={!newGroup.trim()} className="min-h-11 px-3.5 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label">
+        Add list
+      </button>
+    </form>
+  );
 
   async function addGroup(e: FormEvent) {
     e.preventDefault();
@@ -103,7 +133,15 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
           <p className="t-eyebrow text-muted mt-4 mb-2">Bookings</p>
           <div className="flex flex-wrap justify-center gap-2">{bookingStarters}</div>
           <p className="t-eyebrow text-muted mt-4 mb-2">Checklists</p>
-          <div className="flex flex-wrap justify-center gap-2">{checklistStarters}</div>
+          <div className="flex flex-wrap justify-center gap-2">
+            {checklistStarters}
+            {!ownList && (
+              <button type="button" onClick={() => setOwnList(true)} className={cn(chipCls, "bg-warmbg")}>
+                + Your own list
+              </button>
+            )}
+          </div>
+          {ownList && <div className="mt-3 text-left">{listForm}</div>}
         </div>
       ) : (
         <div className="bg-card rounded-2xl p-4 border border-line shadow-xs">
@@ -189,24 +227,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
         {groups.map(([group, items]) => (
           <ChecklistCard key={group} group={group} items={items} onAdd={(t) => addItem(group, t)} />
         ))}
-        <form onSubmit={addGroup} className="flex gap-2">
-          <input
-            value={newGroup}
-            onChange={(e) => setNewGroup(e.target.value)}
-            list="prep-groups"
-            maxLength={40}
-            placeholder={groups.length ? "New checklist (e.g., Medicines)" : total ? "Start a checklist (e.g., Documents)" : "Or name your own list"}
-            className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-card border border-dashed border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-500"
-          />
-          <datalist id="prep-groups">
-            {SUGGESTED_GROUPS.filter((g) => !groups.some(([x]) => x === g)).map((g) => (
-              <option key={g} value={g} />
-            ))}
-          </datalist>
-          <button type="submit" disabled={!newGroup.trim()} className="px-3.5 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label">
-            Add list
-          </button>
-        </form>
+        {total > 0 && listForm}
       </div>
 
       {(bookingEdit || addOpen) && (
