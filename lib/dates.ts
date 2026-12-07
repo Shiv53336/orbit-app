@@ -81,6 +81,29 @@ export function fmtWeekdayMonthDay(d: Date): string {
   return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }
 
+/** Longest trip Orbit plans: the calendar stops a range here. */
+export const MAX_TRIP_DAYS = 30;
+
+/** Days from one ISO date to another, counting both (the same day is 1). */
+export function spanDays(startISO: string, endISO: string): number {
+  return diffDays(parseISODate(endISO), parseISODate(startISO)) + 1;
+}
+
+/** ISO date of the trip's last day. */
+export function tripEndISO(trip: Pick<Trip, "startDate" | "days">): string {
+  return toISODate(addDays(parseISODate(trip.startDate), Math.max(1, trip.days.length) - 1));
+}
+
+/** "Dec 13 – Dec 16", or with the year "Dec 13 – Dec 16, 2026" ("Dec 30, 2026 – Jan 2, 2027" across a new year). */
+export function fmtDateRange(startISO: string, endISO: string, withYear = false): string {
+  const a = parseISODate(startISO);
+  const b = parseISODate(endISO);
+  const md = (d: Date) => fmtMonthDay(d);
+  if (!withYear) return startISO === endISO ? md(a) : `${md(a)} – ${md(b)}`;
+  if (startISO === endISO) return `${md(a)}, ${a.getFullYear()}`;
+  return a.getFullYear() === b.getFullYear() ? `${md(a)} – ${md(b)}, ${b.getFullYear()}` : `${md(a)}, ${a.getFullYear()} – ${md(b)}, ${b.getFullYear()}`;
+}
+
 export function fmtTripRange(trip: Pick<Trip, "startDate" | "days">): string {
   const n = trip.days.length;
   const start = parseISODate(trip.startDate);

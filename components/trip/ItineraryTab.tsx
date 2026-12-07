@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fmtTripRange, sortStops, tripPhase } from "@/lib/dates";
+import { sortStops, tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import { dayRoute, fmtDrive, fmtKm, tripRoute } from "@/lib/geo";
 import { dayLine } from "@/lib/roads";
@@ -24,7 +24,6 @@ export function ItineraryTab() {
   const [en, setEn] = usePlanEnglish(trip);
   const [importing, setImporting] = useState<{ docId?: string } | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
-  const [video, setVideo] = useState(false);
   const empty = trip.days.every((d) => !d.stops.length);
 
   // Vault → "Import to Itinerary" lands here with the doc to read
@@ -33,6 +32,12 @@ export function ItineraryTab() {
     setImporting({ docId: ui.importDocId });
     setUI({ importDocId: null });
   }, [ui.importDocId, setUI]);
+  // The trip menu's "Import a plan", from any tab
+  useEffect(() => {
+    if (!ui.importOpen) return;
+    setImporting({});
+    setUI({ importOpen: false });
+  }, [ui.importOpen, setUI]);
   const fromDoc = importing?.docId ? docs.find((d) => d.id === importing.docId) : undefined;
   useEscape(mapOpen, () => setMapOpen(false));
 
@@ -46,17 +51,12 @@ export function ItineraryTab() {
     <>
       <TripHeader
         title="Plan"
-        meta={fmtTripRange(trip)}
         action={
-          <HeaderButton onClick={() => openMap(null)} label="Show the whole trip on a map">
-            <Icon name="map" className="w-4 h-4" />
+          <HeaderButton plain onClick={() => openMap(null)} label="Show the whole trip on a map">
+            <Icon name="map" className="w-4 h-4 text-orbit-600" />
             <span>Map</span>
           </HeaderButton>
         }
-        more={[
-          { label: "Import a plan", icon: "file", onSelect: () => setImporting({}) },
-          { label: "Make a trip video", icon: "video", onSelect: () => setVideo(true) },
-        ]}
       >
         {/* A plan imported in another language keeps an English copy; each person picks which to read */}
         {trip.planLanguage && (
@@ -104,7 +104,6 @@ export function ItineraryTab() {
           </div>
         </Overlay>
       )}
-      {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
       {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} onClose={() => setImporting(null)} />}
     </>
   );

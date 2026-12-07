@@ -17,10 +17,9 @@ import { Icon } from "../ui/Icon";
 import { Overlay, Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { EmptyCard, FilterPill, HeaderButton, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
+import { AddButton, EmptyCard, FilterPill, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
 import { ReportSheet } from "../safety/ReportSheet";
 import { useTripData } from "./TripContext";
-import { VideoSheet } from "./VideoSheet";
 
 // "Add 6 demo photos" is for local testing only: set NEXT_PUBLIC_DEMO_TOOLS=1 to show it.
 const SHOW_DEMO_TOOLS = process.env.NEXT_PUBLIC_DEMO_TOOLS === "1";
@@ -64,7 +63,6 @@ export function PhotosTab() {
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [video, setVideo] = useState(false);
   const [tagging, setTagging] = useState<string[] | null>(null);
   const [lightbox, setLightbox] = useState<{ id: string; list: string[] } | null>(null);
 
@@ -144,39 +142,48 @@ export function PhotosTab() {
     if (r === "downloaded") toast("Sharing isn't available here — downloaded instead");
   }
 
-  const dayPills: { val: number | "all"; label: string }[] = [{ val: "all", label: "All" }, ...trip.days.map((_, i) => ({ val: i + 1, label: `Day ${i + 1}` }))];
+  const dayPills: { val: number | "all"; label: string; has?: boolean }[] = [
+    { val: "all", label: "All" },
+    ...trip.days.map((_, i) => ({ val: i + 1, label: `D${i + 1} · ${dayDate(trip, i + 1).getDate()}`, has: photos.some((p) => p.day === i + 1) })),
+  ];
 
   return (
     <>
       <TripHeader
         title="Photos"
-        more={[{ label: "Make a trip video", icon: "video", onSelect: () => setVideo(true) }]}
-        meta={`${photos.length} photo${photos.length === 1 ? "" : "s"} from everyone on the trip`}
-        action={
-          <HeaderButton onClick={() => setUploadOpen(true)}>
-            <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
-            <span>Add photos</span>
-          </HeaderButton>
-        }
+        action={<AddButton onClick={() => setUploadOpen(true)} label="Add photos" />}
       >
-        <Uploaders />
-        <Segmented options={VIEWS} value={ui.photoView} onChange={(v) => setUI({ photoView: v })} />
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 py-0.5">
-            {dayPills.map((p) => (
-              <FilterPill key={String(p.val)} active={ui.photoDay === p.val} onClick={() => setUI({ photoDay: p.val })}>
-                {p.label}
-              </FilterPill>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => (selectMode ? endSelect() : setSelectMode(true))}
-            className={cn("shrink-0 min-h-9 px-3.5 py-1.5 rounded-full t-label border transition", selectMode ? "bg-ink text-warmbg border-ink" : "bg-card text-ink border-line")}
-          >
-            {selectMode ? "Done" : "Select"}
-          </button>
-        </div>
+        {photos.length > 0 && (
+          <>
+            <Uploaders />
+            <div className="flex items-center justify-between gap-2">
+              <Segmented options={VIEWS} value={ui.photoView} onChange={(v) => setUI({ photoView: v })} className="w-[230px] max-w-[65%]" />
+              <button
+                type="button"
+                onClick={() => (selectMode ? endSelect() : setSelectMode(true))}
+                aria-pressed={selectMode}
+                className={cn("shrink-0 min-h-10 px-4 rounded-full t-label font-bold border transition", selectMode ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-orbit-700 border-line")}
+              >
+                {selectMode ? "Done" : "Select"}
+              </button>
+            </div>
+            {ui.photoView === "day-stop" && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-4 px-4" role="group" aria-label="Days">
+                {dayPills.map((p) => (
+                  <FilterPill key={String(p.val)} active={ui.photoDay === p.val} onClick={() => setUI({ photoDay: p.val })}>
+                    <span>{p.label}</span>
+                    {p.has && (
+                      <>
+                        <span className="w-1.5 h-1.5 rounded-full bg-gold-400 shrink-0" aria-hidden />
+                        <span className="sr-only">, has photos</span>
+                      </>
+                    )}
+                  </FilterPill>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </TripHeader>
 
       <TabBody>
@@ -216,7 +223,22 @@ export function PhotosTab() {
             </div>
           )}
 
-          {groups.length === 0 ? (
+          {photos.length === 0 ? (
+            <div className="bg-card rounded-3xl border border-line shadow-xs p-7 text-center">
+              <svg className="w-24 h-20 mx-auto mb-4" viewBox="0 0 96 80" fill="none" aria-hidden>
+                <rect x="10" y="14" width="54" height="44" rx="10" transform="rotate(-10 10 14)" fill="#FBF4DF" stroke="#E9C46A" strokeWidth="2" />
+                <rect x="28" y="10" width="56" height="46" rx="10" transform="rotate(6 28 10)" fill="#1F3A68" />
+                <circle cx="44" cy="28" r="5" fill="#E9C46A" />
+                <path d="M32 48 L48 34 L60 44 L68 38 L78 50 L32 50 Z" fill="#E9C46A" opacity="0.85" />
+              </svg>
+              <h2 className="t-title font-extrabold text-ink">Shared trip album</h2>
+              <p className="t-label font-medium text-muted mt-1.5 leading-relaxed">Everyone&apos;s photos in one place. Orbit sorts them by day from the date in each photo.</p>
+              <button type="button" onClick={() => setUploadOpen(true)} className="mt-5 min-h-12 px-6 rounded-full bg-orbit-600 hover:bg-orbit-700 text-white t-body font-bold shadow-md shadow-orbit-600/20 active:scale-95 transition inline-flex items-center gap-2">
+                <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+                Add photos
+              </button>
+            </div>
+          ) : groups.length === 0 ? (
             <EmptyCard
               title="No photos here yet"
               hint={ui.photoBy ? "Nothing from this person yet. Tap Everyone to see all photos." : "Switch the day filter or tap Add photos."}
@@ -281,13 +303,12 @@ export function PhotosTab() {
           )}
         </div>
       </TabBody>
-      {video && <VideoSheet initialDay={null} onClose={() => setVideo(false)} />}
 
       {selectMode && (
-        <div className="absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-3 z-30 bg-slate-900 text-white rounded-2xl px-3 py-2.5 shadow-2xl border border-slate-700/80 flex items-center justify-between gap-1.5 animate-fade-up">
-          <span className="text-xs font-extrabold text-orbit-300 pl-1 shrink-0">{selected.length} selected</span>
+        <div className="absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-3 z-30 bg-hero text-white rounded-2xl px-3 py-2.5 shadow-2xl shadow-orbit-900/40 flex items-center justify-between gap-1.5 animate-fade-up">
+          <span className="text-xs font-extrabold text-gold-400 pl-1 shrink-0">{selected.length} selected</span>
           <div className="flex items-center gap-1">
-            <button type="button" disabled={!selected.length} onClick={() => setTagging(selected)} className="px-2.5 py-1.5 rounded-xl bg-orbit-600 hover:bg-orbit-500 disabled:opacity-40 text-xs font-extrabold transition">
+            <button type="button" disabled={!selected.length} onClick={() => setTagging(selected)} className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-40 text-xs font-extrabold transition">
               Tag
             </button>
             <button
@@ -297,7 +318,7 @@ export function PhotosTab() {
                 await download(photos.filter((p) => selected.includes(p.id)), `${trip.name}-photos`);
                 endSelect();
               }}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-extrabold transition"
+              className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-40 text-xs font-extrabold transition"
             >
               Download
             </button>
@@ -308,11 +329,11 @@ export function PhotosTab() {
                 await share(photos.filter((p) => selected.includes(p.id)));
                 endSelect();
               }}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 disabled:opacity-40 text-xs font-extrabold transition"
+              className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-40 text-xs font-extrabold transition"
             >
               Share
             </button>
-            <button type="button" onClick={endSelect} className="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-600/80 text-slate-300 hover:text-white text-xs font-bold transition">
+            <button type="button" onClick={endSelect} className="min-h-9 px-3 rounded-full bg-gold-400 text-ongold text-xs font-extrabold transition">
               Cancel
             </button>
           </div>
@@ -732,27 +753,34 @@ function Uploaders() {
   const tagged = photos.filter((p) => p.day !== null);
   const people = trip.members.filter((m) => tagged.some((p) => p.uploaderMemberId === m.id));
   if (people.length < 2) return null;
-  const item = (key: string | null, label: string, count: number, face: ReactNode) => {
+  // Whose photos: one compact row of chips, each with a face and a count
+  const chip = (key: string | null, label: string, count: number, face: ReactNode) => {
     const on = (ui.photoBy ?? null) === key;
     return (
-      <button key={key ?? "all"} type="button" onClick={() => setUI({ photoBy: key })} aria-pressed={on} className="shrink-0 w-16 flex flex-col items-center gap-1 py-1">
-        <span className={cn("rounded-full transition", on ? "ring-2 ring-orbit-700 ring-offset-2 ring-offset-warmbg" : "")}>{face}</span>
-        <span className={cn("t-caption max-w-16 truncate", on ? "font-extrabold text-orbit-700" : "font-semibold text-ink")}>{label}</span>
-        <span className="text-[11px] font-semibold text-muted -mt-1">{count}</span>
+      <button
+        key={key ?? "all"}
+        type="button"
+        onClick={() => setUI({ photoBy: key })}
+        aria-pressed={on}
+        className={cn("shrink-0 min-h-10 pl-1 pr-3 rounded-full border inline-flex items-center gap-1.5 t-label transition", on ? "bg-orbit-600 border-orbit-600 text-white" : "bg-card border-line text-ink")}
+      >
+        {face}
+        <span className="font-bold max-w-24 truncate">{label}</span>
+        <span className={cn("t-caption font-semibold", on ? "text-white/75" : "text-muted")}>{count}</span>
       </button>
     );
   };
   return (
-    <div className="flex items-start gap-1 overflow-x-auto no-scrollbar -mx-4 px-4">
-      {item(
+    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 py-0.5" role="group" aria-label="Whose photos">
+      {chip(
         null,
         "Everyone",
         tagged.length,
-        <span className="w-12 h-12 rounded-full bg-orbit-600 text-white flex items-center justify-center">
-          <Icon name="users" className="w-5 h-5" />
+        <span className="w-8 h-8 rounded-full bg-orbit-50 text-orbit-700 flex items-center justify-center">
+          <Icon name="users" className="w-4 h-4" />
         </span>,
       )}
-      {people.map((m) => item(m.id, m.id === me.id ? "You" : m.name.split(" ")[0], tagged.filter((p) => p.uploaderMemberId === m.id).length, <Avatar member={m} className="w-12 h-12 text-base" />))}
+      {people.map((m) => chip(m.id, m.id === me.id ? "You" : m.name.split(" ")[0], tagged.filter((p) => p.uploaderMemberId === m.id).length, <Avatar member={m} className="w-8 h-8 text-xs" />))}
     </div>
   );
 }

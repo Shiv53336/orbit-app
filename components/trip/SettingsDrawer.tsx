@@ -1,14 +1,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { fmtTripRange } from "@/lib/dates";
+import { MAX_TRIP_DAYS, fmtDateRange, fmtTripRange, spanDays, tripEndISO } from "@/lib/dates";
 import { newId } from "@/lib/ids";
+import { resizeDays, shrinkBlocker } from "@/lib/ops";
 import { repo } from "@/lib/repo";
 import { nextColor } from "@/lib/repo/local";
 import { navigate } from "@/lib/router";
 import { getPrefs, setPrefs } from "@/lib/storage";
 import type { Member } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
+import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
 import { blockUser, unblockUser, useBlocked } from "@/lib/safety";
@@ -345,27 +347,18 @@ function DetailsForm({ onDone }: { onDone: () => void }) {
   const { trip, photos, expenses, docs } = useTripData();
   const [name, setName] = useState(trip.name);
   const [startDate, setStartDate] = useState(trip.startDate);
-  const [days, setDays] = useState(String(trip.days.length));
+  const [endDate, setEndDate] = useState(() => tripEndISO(trip));
+  const [picking, setPicking] = useState(false);
+  const n = Math.min(MAX_TRIP_DAYS, spanDays(startDate, endDate));
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    const n = Math.max(1, Math.min(30, parseInt(days, 10) || trip.days.length));
-    if (n < trip.days.length) {
-      const used =
-        trip.days.slice(n).some((d) => d.stops.length > 0) ||
-        photos.some((p) => (p.day ?? 0) > n) ||
-        expenses.some((x) => (x.day ?? 0) > n) ||
-        docs.some((d) => (d.day ?? 0) > n);
-      if (used) {
-        toast(`Days ${n + 1}–${trip.days.length} still have stops, photos, expenses or docs — move them first`);
-        return;
-      }
+    const blocker = shrinkBlocker(trip, n, { photos, expenses, docs });
+    if (blocker) {
+      toast(blocker);
+      return;
     }
-    const nextDays =
-      n <= trip.days.length
-        ? trip.days.slice(0, n)
-        : [...trip.days, ...Array.from({ length: n - trip.days.length }, (_, i) => ({ title: `Day ${trip.days.length + i + 1} Highlights`, stops: [] }))];
-    await repo().updateTrip(trip.id, { name: name.trim() || trip.name, startDate, days: nextDays });
+    await repo().updateTrip(trip.id, { name: name.trim() || trip.name, startDate, days: resizeDays(trip.days, n) });
     toast("Trip details saved");
     onDone();
   }
@@ -378,19 +371,24 @@ function DetailsForm({ onDone }: { onDone: () => void }) {
         </label>
         <input id="set-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
       </div>
-      <div className="grid grid-cols-[1fr_72px] gap-2">
-        <div>
-          <label className={labelCls} htmlFor="set-start">
-            Start Date
-          </label>
-          <input id="set-start" type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputCls} />
-        </div>
-        <div>
-          <label className={labelCls} htmlFor="set-days">
-            Days
-          </label>
-          <input id="set-days" type="number" min={1} max={30} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} className={inputCls} />
-        </div>
+      <div>
+        <span className={labelCls} id="set-dates-label">
+          Dates
+        </span>
+        <button
+          type="button"
+          onClick={() => setPicking(true)}
+          aria-labelledby="set-dates-label set-dates-value"
+          className={cn(inputCls, "min-h-11 flex items-center justify-between gap-2 text-left font-semibold")}
+        >
+          <span id="set-dates-value" className="flex items-center gap-2 min-w-0">
+            <Icon name="calendar" className="w-4 h-4 text-orbit-600 shrink-0" strokeWidth={2} />
+            <span className="truncate">{fmtDateRange(startDate, endDate, true)}</span>
+          </span>
+          <span className="px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-bold shrink-0">
+            {n} {n === 1 ? "day" : "days"}
+          </span>
+        </button>
       </div>
       <p className="t-caption font-medium text-muted">Change the trip badge from Home — tap the pencil on the trip card.</p>
       <div className="grid grid-cols-2 gap-2 pt-1">
@@ -401,6 +399,18 @@ function DetailsForm({ onDone }: { onDone: () => void }) {
           Save
         </button>
       </div>
+      {picking && (
+        <DateRangeSheet
+          start={startDate}
+          end={endDate}
+          title="Trip dates"
+          onConfirm={(a, b) => {
+            setStartDate(a);
+            setEndDate(b);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </form>
   );
 }

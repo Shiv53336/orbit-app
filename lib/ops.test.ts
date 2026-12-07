@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withStop } from "./ops";
+import { daysInUse, resizeDays, shrinkBlocker, withStop } from "./ops";
 import type { Day, Stop } from "./types";
 
 const stop = (id: string, time: string): Stop => ({ id, time, place: id, note: "" });
@@ -24,5 +24,26 @@ describe("withStop", () => {
     const out = withStop(days, 2, stop("b", "13:00"));
     expect(out[0].stops.map((s) => s.id)).toEqual(["a"]);
     expect(out[1].stops.map((s) => s.id)).toEqual(["c", "b"]);
+  });
+});
+
+describe("changing a trip's length", () => {
+  const none = { photos: [], expenses: [], docs: [] };
+
+  it("adds empty days at the end and cuts from the end", () => {
+    const longer = resizeDays(days, 4);
+    expect(longer.map((d) => d.title)).toEqual(["One", "Two", "Day 3 Highlights", "Day 4 Highlights"]);
+    expect(longer[3].stops).toEqual([]);
+    expect(resizeDays(days, 1).map((d) => d.title)).toEqual(["One"]);
+  });
+
+  it("won't cut days that still hold stops or things placed on them", () => {
+    expect(daysInUse({ days }, 1, none)).toBe(true);
+    const quiet: Day[] = [...days, { title: "Three", stops: [] }];
+    expect(shrinkBlocker({ days: quiet }, 2, none)).toBeNull();
+    expect(shrinkBlocker({ days: quiet }, 2, { ...none, photos: [{ day: 3 } as never] })).toBe("Day 3 still has stops, photos, expenses or docs. Move them first.");
+    expect(shrinkBlocker({ days }, 1, none)).toBe("Day 2 still has stops, photos, expenses or docs. Move them first.");
+    expect(shrinkBlocker({ days: quiet }, 1, none)).toBe("Days 2–3 still have stops, photos, expenses or docs. Move them first.");
+    expect(shrinkBlocker({ days }, 5, none)).toBeNull();
   });
 });

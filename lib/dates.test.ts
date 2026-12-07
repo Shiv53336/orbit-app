@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayForTimestamp, fmtTime, fmtTripRange, sortStops, stopStatuses, tripPhase } from "./dates";
+import { dayForTimestamp, fmtDateRange, fmtTime, fmtTripRange, sortStops, spanDays, stopStatuses, tripEndISO, tripPhase } from "./dates";
 import type { Day } from "./types";
 
 const trip = { startDate: "2026-11-27", days: Array.from({ length: 10 }, () => ({ title: "", stops: [] })) as Day[] };
@@ -54,5 +54,25 @@ describe("formatting", () => {
     expect(fmtTime("16:30")).toBe("4:30 PM");
     expect(fmtTime("00:15")).toBe("12:15 AM");
     expect(fmtTripRange(trip)).toBe("Nov 27 – Dec 6 · 10 days");
+  });
+});
+
+describe("trip date ranges", () => {
+  it("counts both ends of a range", () => {
+    expect(spanDays("2026-12-13", "2026-12-16")).toBe(4);
+    expect(spanDays("2026-12-13", "2026-12-13")).toBe(1);
+    expect(spanDays("2026-12-30", "2027-01-02")).toBe(4);
+  });
+
+  it("finds the last day of a trip", () => {
+    expect(tripEndISO({ startDate: "2027-01-23", days: Array.from({ length: 9 }, () => ({ title: "", stops: [] })) })).toBe("2027-01-31");
+    expect(tripEndISO({ startDate: "2027-01-23", days: [] })).toBe("2027-01-23");
+  });
+
+  it("writes a range with and without the year", () => {
+    expect(fmtDateRange("2026-12-13", "2026-12-16")).toBe("Dec 13 – Dec 16");
+    expect(fmtDateRange("2026-12-13", "2026-12-16", true)).toBe("Dec 13 – Dec 16, 2026");
+    expect(fmtDateRange("2026-12-30", "2027-01-02", true)).toBe("Dec 30, 2026 – Jan 2, 2027");
+    expect(fmtDateRange("2026-12-13", "2026-12-13", true)).toBe("Dec 13, 2026");
   });
 });
