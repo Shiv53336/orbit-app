@@ -17,6 +17,7 @@ import { Icon } from "../ui/Icon";
 import { Overlay, Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
+import { PhotosArt } from "../ui/EmptyArt";
 import { AddButton, EmptyCard, FilterPill, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
 import { ReportSheet } from "../safety/ReportSheet";
 import { useTripData } from "./TripContext";
@@ -224,15 +225,10 @@ export function PhotosTab() {
           )}
 
           {photos.length === 0 ? (
-            <div className="bg-card rounded-3xl border border-line shadow-xs p-7 text-center">
-              <svg className="w-24 h-20 mx-auto mb-4" viewBox="0 0 96 80" fill="none" aria-hidden>
-                <rect x="10" y="14" width="54" height="44" rx="10" transform="rotate(-10 10 14)" fill="#FBF4DF" stroke="#E9C46A" strokeWidth="2" />
-                <rect x="28" y="10" width="56" height="46" rx="10" transform="rotate(6 28 10)" fill="#1F3A68" />
-                <circle cx="44" cy="28" r="5" fill="#E9C46A" />
-                <path d="M32 48 L48 34 L60 44 L68 38 L78 50 L32 50 Z" fill="#E9C46A" opacity="0.85" />
-              </svg>
-              <h2 className="t-title font-extrabold text-ink">Shared trip album</h2>
-              <p className="t-label font-medium text-muted mt-1.5 leading-relaxed">Everyone&apos;s photos in one place. Orbit sorts them by day from the date in each photo.</p>
+            <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-6 text-center">
+              <PhotosArt />
+              <h2 className="mt-3.5 text-xl leading-tight font-extrabold tracking-tight text-ink">Shared trip album</h2>
+              <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Everyone&apos;s photos in one place. Orbit sorts them by day from the date in each photo, and the group&apos;s favourites rise to the top.</p>
               <button type="button" onClick={() => setUploadOpen(true)} className="mt-5 min-h-12 px-6 rounded-full bg-orbit-600 hover:bg-orbit-700 text-white t-body font-bold shadow-md shadow-orbit-600/20 active:scale-95 transition inline-flex items-center gap-2">
                 <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
                 Add photos

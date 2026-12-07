@@ -89,6 +89,12 @@ export function spanDays(startISO: string, endISO: string): number {
   return diffDays(parseISODate(endISO), parseISODate(startISO)) + 1;
 }
 
+/** The coming Friday to Monday, for a long-weekend suggestion. On a Friday it's next week's. */
+export function nextLongWeekend(today: Date): { start: string; end: string } {
+  const friday = addDays(startOfDay(today), (5 - today.getDay() + 7) % 7 || 7);
+  return { start: toISODate(friday), end: toISODate(addDays(friday, 3)) };
+}
+
 /** ISO date of the trip's last day. */
 export function tripEndISO(trip: Pick<Trip, "startDate" | "days">): string {
   return toISODate(addDays(parseISODate(trip.startDate), Math.max(1, trip.days.length) - 1));

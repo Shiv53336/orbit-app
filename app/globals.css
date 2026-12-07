@@ -53,6 +53,13 @@
   --color-hero: #14213d;
   --color-hero-muted: #aab4c8;
   --color-obsidian: #0d1321;
+  /* Empty-state illustrations: navy line art on a warm halo, with gold accents (gold-400) */
+  --color-art-halo: #fbf3dc;
+  --color-art-line: #1f3a68;
+  --color-art-fill: #ffffff;
+  --color-art-solid: #1f3a68;
+  --color-art-soft: #3f5a8a;
+  --color-art-grey: #9aa3b2;
   --color-surface: #151e32;
 
   --animate-fade-up: fade-up 0.24s ease-out both;
@@ -130,6 +137,12 @@
   --color-gold-50: rgba(233, 196, 106, 0.14);
   --color-gold-200: rgba(233, 196, 106, 0.32);
   --color-gold-800: #e9c46a;
+  --color-art-halo: #262b33;
+  --color-art-line: #8fa9d6;
+  --color-art-fill: #1a2540;
+  --color-art-solid: #4a74c0;
+  --color-art-soft: #2f4f8a;
+  --color-art-grey: #5b6780;
 }
 
 @utility no-scrollbar {
@@ -193,7 +206,26 @@
   text-transform: uppercase;
 }
 
+/* A small piece of an empty-state illustration drifts up and down. Off when motion is reduced. */
+@keyframes art-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+.art-float {
+  animation: art-float 4.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .art-float {
+    animation: none;
+  }
   *,
   *::before,
   *::after {

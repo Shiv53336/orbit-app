@@ -37,6 +37,7 @@ import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
+import { ExpensesArt } from "../ui/EmptyArt";
 import { AddButton, EmptyCard, FilterPill, SectionLabel, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
 import { dayPick, parsePick, StopPickerField, type StopPick } from "./StopPicker";
 import { memberName, useTripData } from "./TripContext";
@@ -87,6 +88,11 @@ export function ExpensesTab() {
         action={<AddButton onClick={() => setEdit("new")} label="Add expense" />}
       />
       <TabBody bodyRef={body}>
+        {expenses.length === 0 && payments.length === 0 ? (
+          <div className="p-3.5">
+            <ExpensesEmpty solo={solo} onAdd={() => setEdit("new")} onInvite={() => void shareInvite(trip)} />
+          </div>
+        ) : (
         <div className="px-3.5 pt-3 space-y-3.5">
           {solo ? (
             <section className="rounded-3xl bg-hero text-white p-4 shadow-md space-y-3">
@@ -167,6 +173,7 @@ export function ExpensesTab() {
             {ui.expView === "breakdown" && <Breakdown ledger={ledger} cur={cur} />}
           </div>
         </div>
+        )}
       </TabBody>
 
       {edit && <ExpenseSheet key={edit === "new" ? "new" : edit.id} expense={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
@@ -183,6 +190,27 @@ export function ExpensesTab() {
       {upi && <UpiSheet target={upi} onClose={() => setUpi(null)} />}
       {summary && <SummarySheet currencies={currencies} onClose={() => setSummary(false)} />}
     </>
+  );
+}
+
+/** No expenses or payments yet: what the tab does, and the first expense one tap away. */
+function ExpensesEmpty({ solo, onAdd, onInvite }: { solo: boolean; onAdd: () => void; onInvite: () => void }) {
+  return (
+    <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-6 text-center">
+      <ExpensesArt />
+      <h2 className="mt-3.5 text-xl leading-tight font-extrabold tracking-tight text-ink">No expenses yet</h2>
+      <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Log the cab advance, hotel or a chai stop. Orbit splits it with your group and shows who owes whom.</p>
+      <button type="button" onClick={onAdd} className="mt-5 min-h-12 px-6 rounded-full bg-orbit-600 hover:bg-orbit-700 text-white t-body font-extrabold shadow-sm shadow-orbit-600/20 active:scale-95 transition inline-flex items-center gap-2">
+        <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+        Log first expense
+      </button>
+      {/* Alone on the trip, there's no one to split with yet */}
+      {solo && (
+        <button type="button" onClick={onInvite} className="mt-2 mx-auto min-h-11 px-4 t-label font-bold text-orbit-700 flex items-center justify-center">
+          Invite your group to split costs
+        </button>
+      )}
+    </div>
   );
 }
 

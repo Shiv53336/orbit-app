@@ -1,4 +1,4 @@
-/** UPI virtual payment address, e.g. shiv@okhdfcbank or 9876543210@ybl */
+/** UPI virtual payment address, e.g. yourname@upi or 9876543210@ybl */
 const UPI_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$/;
 
 export function normalizeUpi(v: string): string {

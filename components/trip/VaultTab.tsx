@@ -17,6 +17,7 @@ import { copyWithToast } from "./actions";
 import { DocSheet, fileKind, type DocPreset } from "./DocSheet";
 import { StopPickerField } from "./StopPicker";
 import { DocViewer } from "./DocViewer";
+import { VaultArt } from "../ui/EmptyArt";
 import { AddButton, Chips, EmptyCard, FilterPill, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
 import { VAULT_STYLE } from "@/lib/theme";
 import { useTripData } from "./TripContext";
@@ -76,23 +77,18 @@ function VaultEmpty({ onStart }: { onStart: (p: DocPreset) => void }) {
     { label: "Ticket / Darshan", hint: "Flights, trains, passes", category: "Tickets & Darshan" },
     { label: "Hotel voucher", hint: "Check-in and booking ID", category: "Hotels & Stays" },
     { label: "Car papers", hint: "RC, permit, cab details", category: "Car & Road" },
-    { label: "Personal ID", hint: "Kept private to you", category: "Personal IDs", priv: true },
+    { label: "Personal ID", hint: "Private · only you see it", category: "Personal IDs", priv: true },
   ];
   return (
-    <div className="bg-card rounded-3xl border border-line shadow-xs p-6 text-center">
-      <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gold-50 flex items-center justify-center" aria-hidden>
-        <svg className="w-9 h-9" viewBox="0 0 36 36" fill="none">
-          <path d="M18 3L6 8V17C6 24.5 11.1 31.3 18 33C24.9 31.3 30 24.5 30 17V8L18 3Z" fill="#1F3A68" />
-          <path d="M13.5 18.2L16.5 21.2L23 14.7" stroke="#E9C46A" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </div>
-      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-50 text-gold-800 t-caption font-bold">
+    <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-5 text-center">
+      <VaultArt />
+      <span className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-50 text-gold-800 t-caption font-bold">
         <span className="w-1.5 h-1.5 rounded-full bg-gold-400" aria-hidden />
         Works offline · No signal needed
       </span>
-      <h2 className="t-title font-extrabold text-ink mt-3">Your offline trip vault</h2>
-      <p className="t-label font-medium text-muted mt-1 leading-relaxed">Keep tickets, hotel vouchers, car papers and IDs ready at every checkpoint.</p>
-      <div className="mt-5 grid grid-cols-2 gap-2.5 text-left">
+      <h2 className="mt-3 text-xl leading-tight font-extrabold tracking-tight text-ink">Your offline trip vault</h2>
+      <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Tickets, hotel vouchers, car papers and IDs, ready at every checkpoint.</p>
+      <div className="mt-4 grid grid-cols-2 gap-2.5 text-left">
         {starters.map((st) => (
           <button
             key={st.label}

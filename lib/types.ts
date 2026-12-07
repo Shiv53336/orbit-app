@@ -22,7 +22,7 @@ export interface AppUser {
   name: string;
   email: string | null;
   createdAt: number;
-  /** UPI VPA for 1-tap settle-ups, e.g. shiv@okhdfcbank */
+  /** UPI VPA for 1-tap settle-ups, e.g. yourname@upi */
   upiId?: string | null;
   /** Set once the first-time "Confirm your trip profile" step is done */
   profileCompletedAt?: number | null;
