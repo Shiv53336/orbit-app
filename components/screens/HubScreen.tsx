@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ActivityItem } from "@/lib/activity";
-import { fmtCountdown, fmtDateRange, fmtTime, fmtTripRange, minutesOf, sortStops, sortTripsByPhase, tripEndISO, tripPhase } from "@/lib/dates";
+import { fmtCountdown, fmtDateRange, fmtTime, fmtTripRange, minutesOf, nextLongWeekend, sortStops, sortTripsByPhase, tripEndISO, tripPhase } from "@/lib/dates";
 import { mapsPlaceUrl } from "@/lib/geo";
 import { useCollection, useMyJoinRequests, useMyTrips, useNow } from "@/lib/hooks";
 import { setOutcome } from "@/lib/onboarding";
@@ -11,20 +11,20 @@ import { repo } from "@/lib/repo";
 import { localTripsForMigration, migrateLocalTripsToCloud } from "@/lib/repo/firebase";
 import { navigate } from "@/lib/router";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
-import { loadDemoTrips } from "@/lib/seed";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
-import type { AppUser, Expense, Photo, Trip, TripDoc } from "@/lib/types";
+import type { AppUser, Expense, Photo, Trip, TripBadge, TripDoc } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { Icon } from "../ui/Icon";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
-import { TripBadgeTile } from "../ui/TripBadge";
+import { HomeArt } from "../ui/EmptyArt";
+import { BadgeTile, TripBadgeTile } from "../ui/TripBadge";
 import { TripCover } from "../ui/TripCover";
 import { cn } from "../ui/cn";
 import { copyInvite, shareInvite } from "../trip/actions";
-import { JoinOrbitSheet, OrbitEditorSheet } from "./NewOrbitSheet";
+import { JoinOrbitSheet, OrbitEditorSheet, type TripDraft } from "./NewOrbitSheet";
 import { JoinRequestActions } from "./JoinRequestActions";
 import { ActivityFeeds, NotificationsSheet } from "./Notifications";
 import { ProfileSheet } from "./ProfileSheet";
@@ -292,15 +292,53 @@ function BadgeEditor({ trip, user, onClose }: { trip: Trip; user: AppUser; onClo
   return <OrbitEditorSheet user={user} trip={trip} photos={photos.filter((p) => p.day !== null)} onClose={onClose} />;
 }
 
+const GOA_BADGE: TripBadge = { kind: "icon", icon: "waves", color: "sky" };
+
+/** The empty Home suggests a Goa long weekend. It only fills in the New trip form: no plan, nothing saved until Create trip. */
+function goaDraft(now: Date): TripDraft {
+  return { name: "Goa", ...nextLongWeekend(now), icon: "waves", color: "sky", hint: "Suggested dates: tap to change them. No plan is added, so the trip starts empty." };
+}
+
+/** Home with no trips: what Orbit is for, and one suggested trip to start from. */
+function EmptyHome({ onUseSuggestion }: { onUseSuggestion: () => void }) {
+  return (
+    <div className="bg-card rounded-[28px] border border-line shadow-xs px-5 pt-6 pb-5 text-center">
+      <HomeArt />
+      <span className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-50 text-gold-800 t-caption font-bold">
+        <span className="w-1.5 h-1.5 rounded-full bg-gold-400" aria-hidden />
+        Your travel orbit is clear
+      </span>
+      <h2 className="mt-3 text-xl leading-tight font-extrabold tracking-tight text-ink">Plan your first trip</h2>
+      <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Keep your plan, bookings, offline tickets and group expenses in one calm place.</p>
+      <div className="mt-5 p-3 rounded-[20px] bg-warmbg border border-line flex items-center gap-3 text-left">
+        <BadgeTile badge={GOA_BADGE} />
+        <span className="flex-1 min-w-0">
+          <span className="block t-eyebrow text-muted">Suggestion</span>
+          <span className="block t-body font-extrabold text-ink">Goa · Fri to Mon</span>
+          <span className="block t-caption font-medium text-muted">Beaches, forts and seafood</span>
+        </span>
+        <button
+          type="button"
+          onClick={onUseSuggestion}
+          aria-label="Use the Goa suggestion: opens the New trip form filled in"
+          className="min-h-11 px-4 rounded-full bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label font-extrabold shrink-0 transition"
+        >
+          Use
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function HubScreen({ user }: { user: AppUser }) {
   const trips = useMyTrips(user.id);
   const now = useNow(60_000);
-  const [creating, setCreating] = useState(false);
+  /** The New trip form: blank, or filled in from a suggestion */
+  const [creating, setCreating] = useState<{ draft?: TripDraft } | null>(null);
   const [joining, setJoining] = useState(false);
   const [badgeFor, setBadgeFor] = useState<Trip | null>(null);
   const [menuFor, setMenuFor] = useState<Trip | null>(null);
   const [datesFor, setDatesFor] = useState<Trip | null>(null);
-  const [demoProgress, setDemoProgress] = useState<string | null>(null);
   const [migrateProgress, setMigrateProgress] = useState<string | null>(null);
   const [migratedOnce, setMigratedOnce] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -323,18 +361,6 @@ export function HubScreen({ user }: { user: AppUser }) {
       toast(`Cloud move failed: ${(err as Error).message}`);
     } finally {
       setMigrateProgress(null);
-    }
-  }
-
-  async function loadDemo() {
-    setDemoProgress("Creating demo trips…");
-    try {
-      await loadDemoTrips(user, setDemoProgress);
-      toast("Loaded South India Circuit and Varanasi Getaway");
-    } catch (err) {
-      toast(`Couldn't load demo: ${(err as Error).message}`);
-    } finally {
-      setDemoProgress(null);
     }
   }
 
@@ -441,24 +467,7 @@ export function HubScreen({ user }: { user: AppUser }) {
             ))}
           </div>
         ) : empty ? (
-          <div className="flex flex-col items-center text-center gap-5 pt-6">
-            <svg width="180" height="180" viewBox="0 0 200 200" aria-hidden="true">
-              <circle cx="100" cy="100" r="88" fill="none" stroke="#d9dfea" strokeWidth="2" strokeDasharray="4 8" />
-              <circle cx="100" cy="100" r="56" fill="none" stroke="#d9dfea" strokeWidth="2" />
-              <circle cx="100" cy="100" r="28" fill="#14213d" />
-              <circle cx="156" cy="100" r="10" fill="#e9c46a" />
-              <circle cx="40" cy="160" r="9" fill="#2c4f86" />
-              <circle cx="30" cy="70" r="7" fill="#c9a54a" />
-              <circle cx="160" cy="40" r="8" fill="#1f3a68" />
-            </svg>
-            <div>
-              <h2 className="text-2xl font-extrabold tracking-tight text-ink">Plan your first trip</h2>
-              <p className="t-body text-muted mt-2 max-w-[300px]">One place for your group&apos;s plan, money and photos.</p>
-            </div>
-            <button type="button" onClick={loadDemo} disabled={!!demoProgress} className="min-h-12 px-4 t-label font-bold text-orbit-600 disabled:opacity-60">
-              {demoProgress ?? "Or look around with two demo trips"}
-            </button>
-          </div>
+          <EmptyHome onUseSuggestion={() => setCreating({ draft: goaDraft(now) })} />
         ) : (
           <>
             {live.map((t) => (
@@ -488,17 +497,17 @@ export function HubScreen({ user }: { user: AppUser }) {
         )}
       </div>
 
-      <div className={cn("shrink-0 px-6 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex gap-2", empty && "flex-col")}>
-        <button type="button" onClick={() => setCreating(true)} className="flex-1 min-h-14 rounded-2xl bg-orbit-600 text-white t-body font-extrabold flex items-center justify-center gap-2">
+      <div className="shrink-0 px-6 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex gap-2">
+        <button type="button" onClick={() => setCreating({})} className="flex-1 min-h-14 rounded-2xl bg-orbit-600 text-white t-body font-extrabold flex items-center justify-center gap-2">
           <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
-          {empty ? "Create a trip" : "New trip"}
+          New trip
         </button>
         <button type="button" onClick={() => setJoining(true)} className="flex-1 min-h-14 rounded-2xl bg-card border border-line hover:border-orbit-400 text-ink t-body font-extrabold shadow-xs transition">
-          {empty ? "I have an invite code" : "Join with code"}
+          Join with code
         </button>
       </div>
 
-      {creating && <OrbitEditorSheet user={user} onClose={() => setCreating(false)} />}
+      {creating && <OrbitEditorSheet user={user} draft={creating.draft} onClose={() => setCreating(null)} />}
       {joining && <JoinOrbitSheet user={user} onClose={() => setJoining(false)} />}
       {badgeFor && <BadgeEditor trip={badgeFor} user={user} onClose={() => setBadgeFor(null)} />}
       {menuFor && <CardMenu trip={menuFor} user={user} onClose={() => setMenuFor(null)} onDates={() => setDatesFor(menuFor)} onBadge={() => setBadgeFor(menuFor)} />}

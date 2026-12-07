@@ -5,6 +5,7 @@ import { newId } from "@/lib/ids";
 import { repo } from "@/lib/repo";
 import { BOOKING_TAGS, type Booking, type BookingTag, type ChecklistItem, type TripDoc, type VaultCategory } from "@/lib/types";
 import { confirmAction } from "../ui/Confirm";
+import { TodoArt } from "../ui/EmptyArt";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
@@ -66,6 +67,23 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
     await repo().add(trip.id, "checklist", { id: newId(), tripId: trip.id, group: group.trim().slice(0, 40), text: t.slice(0, 120), done: false, createdAt: Date.now(), createdBy: user.id });
   }
 
+  async function startChecklist(st: (typeof CHECKLIST_STARTERS)[number]) {
+    for (const it of st.items) await addItem(st.group, it);
+    toast(`Started a ${st.group} list`);
+  }
+
+  const chipCls = "min-h-11 px-3.5 rounded-full border border-line t-label font-bold text-orbit-700 active:scale-95 transition";
+  const bookingStarters = BOOKING_STARTERS.map((st) => (
+    <button key={st.label} type="button" onClick={() => setBookingEdit({ title: st.title, category: st.category })} className={cn(chipCls, total ? "bg-card shadow-xs" : "bg-warmbg")}>
+      + {st.label}
+    </button>
+  ));
+  const checklistStarters = CHECKLIST_STARTERS.map((st) => (
+    <button key={st.group} type="button" onClick={() => void startChecklist(st)} className={cn(chipCls, total ? "bg-card shadow-xs" : "bg-warmbg")}>
+      + {st.group}
+    </button>
+  ));
+
   async function addGroup(e: FormEvent) {
     e.preventDefault();
     const g = newGroup.trim();
@@ -76,118 +94,98 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
 
   return (
     <>
-      <div className="bg-card rounded-2xl p-4 border border-line shadow-xs">
-        {total === 0 ? (
-          <>
-            <h2 className="t-title text-ink">Ready to prep for {trip.name}?</h2>
-            <p className="t-label font-medium text-muted mt-1">Tap a starter below to track bookings and packing.</p>
-          </>
-        ) : (
-          <>
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h2 className="t-title text-ink">Trip readiness</h2>
-              <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-extrabold">{pct}% ready</span>
-            </div>
-            <div className="w-full h-2 bg-well rounded-full overflow-hidden" aria-hidden>
-              <div className="h-full bg-orbit-600 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
-            </div>
-            <p className="t-label font-medium text-muted mt-2">
-              {[bookings.length ? `${bDone} of ${bookings.length} booked` : "", checklist.length ? `${cDone} of ${checklist.length} ticked off` : ""].filter(Boolean).join(" · ")}
-            </p>
-          </>
-        )}
-      </div>
+      {total === 0 ? (
+        // Nothing yet: what this tab is for, with the starters inside the card
+        <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-5 text-center">
+          <TodoArt />
+          <h2 className="mt-3 text-xl leading-tight font-extrabold tracking-tight text-ink">Bookings and packing, ready</h2>
+          <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Track stays, tickets and shared checklists for the whole group.</p>
+          <p className="t-eyebrow text-muted mt-4 mb-2">Bookings</p>
+          <div className="flex flex-wrap justify-center gap-2">{bookingStarters}</div>
+          <p className="t-eyebrow text-muted mt-4 mb-2">Checklists</p>
+          <div className="flex flex-wrap justify-center gap-2">{checklistStarters}</div>
+        </div>
+      ) : (
+        <div className="bg-card rounded-2xl p-4 border border-line shadow-xs">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <h2 className="t-title text-ink">Trip readiness</h2>
+            <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-extrabold">{pct}% ready</span>
+          </div>
+          <div className="w-full h-2 bg-well rounded-full overflow-hidden" aria-hidden>
+            <div className="h-full bg-orbit-600 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="t-label font-medium text-muted mt-2">
+            {[bookings.length ? `${bDone} of ${bookings.length} booked` : "", checklist.length ? `${cDone} of ${checklist.length} ticked off` : ""].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+      )}
 
-      <div className="space-y-2.5">
-        <SectionLabel
-          right={
-            <button type="button" onClick={() => setBookingEdit({})} className="min-h-11 px-2 -my-2 -mr-2 t-label font-bold text-orbit-700">
-              + Add booking
-            </button>
-          }
-        >
-          Advance Bookings
-        </SectionLabel>
-        {sortedBookings.length === 0 ? (
-          <div className="flex flex-wrap gap-2">
-            {BOOKING_STARTERS.map((st) => (
-              <button
-                key={st.label}
-                type="button"
-                onClick={() => setBookingEdit({ title: st.title, category: st.category })}
-                className="min-h-10 px-3.5 rounded-full bg-card border border-line t-label font-bold text-orbit-700 shadow-xs active:scale-95 transition"
-              >
-                + {st.label}
+      {total > 0 && (
+        <div className="space-y-2.5">
+          <SectionLabel
+            right={
+              <button type="button" onClick={() => setBookingEdit({})} className="min-h-11 px-2 -my-2 -mr-2 t-label font-bold text-orbit-700">
+                + Add booking
               </button>
-            ))}
-          </div>
-        ) : (
-          <div className="bg-card rounded-2xl border border-line shadow-xs divide-y divide-line overflow-hidden">
-            {sortedBookings.map((b) => {
-              const doc = b.docId ? docs.find((d) => d.id === b.docId) : undefined;
-              const at = b.stopId ? stops.get(b.stopId) : undefined;
-              return (
-                <div key={b.id} className="px-4 py-3 flex items-start gap-3">
-                  <div className="flex-1 min-w-0">
-                    <button type="button" onClick={() => setBookingEdit(b)} className={cn("block w-full text-left t-body font-bold line-clamp-2 hover:text-orbit-700", b.booked ? "text-muted" : "text-ink")}>
-                      {b.title}
-                    </button>
-                    <div className="flex items-center gap-1.5 mt-1 min-w-0">
-                      <span className={cn("text-[10px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
-                      <span className="t-caption font-medium text-muted truncate">{at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}</span>
+            }
+          >
+            Advance Bookings
+          </SectionLabel>
+          {sortedBookings.length === 0 ? (
+            <div className="flex flex-wrap gap-2">{bookingStarters}</div>
+          ) : (
+            <div className="bg-card rounded-2xl border border-line shadow-xs divide-y divide-line overflow-hidden">
+              {sortedBookings.map((b) => {
+                const doc = b.docId ? docs.find((d) => d.id === b.docId) : undefined;
+                const at = b.stopId ? stops.get(b.stopId) : undefined;
+                return (
+                  <div key={b.id} className="px-4 py-3 flex items-start gap-3">
+                    <div className="flex-1 min-w-0">
+                      <button type="button" onClick={() => setBookingEdit(b)} className={cn("block w-full text-left t-body font-bold line-clamp-2 hover:text-orbit-700", b.booked ? "text-muted" : "text-ink")}>
+                        {b.title}
+                      </button>
+                      <div className="flex items-center gap-1.5 mt-1 min-w-0">
+                        <span className={cn("text-[10px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
+                        <span className="t-caption font-medium text-muted truncate">{at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}</span>
+                      </div>
+                      {doc ? (
+                        <button type="button" onClick={() => setViewDoc(doc)} className="min-h-9 -mb-1.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
+                          <Icon name="ticket" className="w-3.5 h-3.5 shrink-0" />
+                          Ticket in the Vault
+                        </button>
+                      ) : (
+                        <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="min-h-9 -mb-1.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
+                          <Icon name="paperclip" className="w-3.5 h-3.5 shrink-0" />
+                          Attach a ticket
+                        </button>
+                      )}
                     </div>
-                    {doc ? (
-                      <button type="button" onClick={() => setViewDoc(doc)} className="min-h-9 -mb-1.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
-                        <Icon name="ticket" className="w-3.5 h-3.5 shrink-0" />
-                        Ticket in the Vault
-                      </button>
-                    ) : (
-                      <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="min-h-9 -mb-1.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
-                        <Icon name="paperclip" className="w-3.5 h-3.5 shrink-0" />
-                        Attach a ticket
-                      </button>
-                    )}
+                    {/* The pill says where it stands; tapping it flips it */}
+                    <button
+                      type="button"
+                      onClick={() => repo().update(trip.id, "bookings", b.id, { booked: !b.booked })}
+                      aria-pressed={b.booked}
+                      aria-label={b.booked ? `${b.title}: booked. Tap to mark not booked` : `${b.title}: to book. Tap to mark booked`}
+                      className={cn(
+                        "shrink-0 min-h-9 px-3 rounded-full t-caption font-extrabold inline-flex items-center gap-1 transition",
+                        b.booked ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-gold-50 text-gold-800",
+                      )}
+                    >
+                      {b.booked && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />}
+                      {b.booked ? "Booked" : "To book"}
+                    </button>
                   </div>
-                  {/* The pill says where it stands; tapping it flips it */}
-                  <button
-                    type="button"
-                    onClick={() => repo().update(trip.id, "bookings", b.id, { booked: !b.booked })}
-                    aria-pressed={b.booked}
-                    aria-label={b.booked ? `${b.title}: booked. Tap to mark not booked` : `${b.title}: to book. Tap to mark booked`}
-                    className={cn(
-                      "shrink-0 min-h-9 px-3 rounded-full t-caption font-extrabold inline-flex items-center gap-1 transition",
-                      b.booked ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-gold-50 text-gold-800",
-                    )}
-                  >
-                    {b.booked && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />}
-                    {b.booked ? "Booked" : "To book"}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+      )}
 
       <div className="space-y-3">
-        <SectionLabel>Checklists</SectionLabel>
-        {groups.length === 0 && (
-          <div className="flex flex-wrap gap-2">
-            {CHECKLIST_STARTERS.map((st) => (
-              <button
-                key={st.group}
-                type="button"
-                onClick={async () => {
-                  for (const it of st.items) await addItem(st.group, it);
-                  toast(`Started a ${st.group} list`);
-                }}
-                className="min-h-10 px-3.5 rounded-full bg-card border border-line t-label font-bold text-orbit-700 shadow-xs active:scale-95 transition"
-              >
-                + {st.group}
-              </button>
-            ))}
-          </div>
-        )}
+        {total > 0 && <SectionLabel>Checklists</SectionLabel>}
+        {total > 0 && groups.length === 0 && <div className="flex flex-wrap gap-2">{checklistStarters}</div>}
         {groups.map(([group, items]) => (
           <ChecklistCard key={group} group={group} items={items} onAdd={(t) => addItem(group, t)} />
         ))}
@@ -197,7 +195,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
             onChange={(e) => setNewGroup(e.target.value)}
             list="prep-groups"
             maxLength={40}
-            placeholder={groups.length ? "New checklist (e.g., Medicines)" : "Start a checklist (e.g., Documents)"}
+            placeholder={groups.length ? "New checklist (e.g., Medicines)" : total ? "Start a checklist (e.g., Documents)" : "Or name your own list"}
             className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-card border border-dashed border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-500"
           />
           <datalist id="prep-groups">

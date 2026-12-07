@@ -58,20 +58,23 @@ function Thumb({ photo, onPick, active }: { photo: Photo; onPick: (blob: Blob) =
   );
 }
 
+/** A suggested trip that fills in the New trip form; nothing is created until the person taps Create trip. */
+export type TripDraft = { name: string; start: string; end: string; icon: BadgeIcon; color: BadgeColor; hint?: string };
+
 /**
  * Screen 2 "New trip" / "Edit Badge": name + dates, and a badge that's
  * either a vector icon on a colour or a 256×256 photo compressed on the device.
  */
-export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: AppUser; trip?: Trip; photos?: Photo[]; onClose: () => void }) {
+export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { user: AppUser; trip?: Trip; photos?: Photo[]; draft?: TripDraft; onClose: () => void }) {
   const editing = !!trip;
   const current = trip ? trip.badge ?? defaultBadge(trip.theme) : null;
   const currentPhoto = current?.kind === "photo" ? current : null;
-  const [name, setName] = useState("");
-  const [start, setStart] = useState(() => toISODate(addDays(new Date(), 7)));
-  const [end, setEnd] = useState(() => toISODate(addDays(new Date(), 10)));
+  const [name, setName] = useState(draft?.name ?? "");
+  const [start, setStart] = useState(() => draft?.start ?? toISODate(addDays(new Date(), 7)));
+  const [end, setEnd] = useState(() => draft?.end ?? toISODate(addDays(new Date(), 10)));
   const [tab, setTab] = useState<"icon" | "photo">(currentPhoto ? "photo" : "icon");
-  const [icon, setIcon] = useState<BadgeIcon>(current?.kind === "icon" ? current.icon : "compass");
-  const [color, setColor] = useState<BadgeColor>(current?.kind === "icon" ? current.color : "indigo");
+  const [icon, setIcon] = useState<BadgeIcon>(current?.kind === "icon" ? current.icon : draft?.icon ?? "compass");
+  const [color, setColor] = useState<BadgeColor>(current?.kind === "icon" ? current.color : draft?.color ?? "indigo");
   const [cover, setCover] = useState<{ blob: Blob; url: string; source: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -195,6 +198,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], onClose }: { user: A
                 {days} {days === 1 ? "day" : "days"}
               </span>
             </button>
+            {draft?.hint && <p className="t-caption font-medium text-muted mt-1.5 leading-relaxed">{draft.hint}</p>}
           </div>
         )}
         {picking && (

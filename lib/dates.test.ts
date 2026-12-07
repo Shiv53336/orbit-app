@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayForTimestamp, fmtDateRange, fmtTime, fmtTripRange, sortStops, spanDays, stopStatuses, tripEndISO, tripPhase } from "./dates";
+import { dayForTimestamp, fmtDateRange, fmtTime, fmtTripRange, nextLongWeekend, sortStops, spanDays, stopStatuses, tripEndISO, tripPhase } from "./dates";
 import type { Day } from "./types";
 
 const trip = { startDate: "2026-11-27", days: Array.from({ length: 10 }, () => ({ title: "", stops: [] })) as Day[] };
@@ -74,5 +74,17 @@ describe("trip date ranges", () => {
     expect(fmtDateRange("2026-12-13", "2026-12-16", true)).toBe("Dec 13 – Dec 16, 2026");
     expect(fmtDateRange("2026-12-30", "2027-01-02", true)).toBe("Dec 30, 2026 – Jan 2, 2027");
     expect(fmtDateRange("2026-12-13", "2026-12-13", true)).toBe("Dec 13, 2026");
+  });
+});
+
+describe("nextLongWeekend", () => {
+  it("suggests the coming Friday to Monday", () => {
+    expect(nextLongWeekend(at("2026-12-07T17:44"))).toEqual({ start: "2026-12-11", end: "2026-12-14" }); // Monday
+    expect(nextLongWeekend(at("2026-12-10T09:00"))).toEqual({ start: "2026-12-11", end: "2026-12-14" }); // Thursday
+    expect(nextLongWeekend(at("2026-12-12T09:00"))).toEqual({ start: "2026-12-18", end: "2026-12-21" }); // Saturday
+  });
+  it("skips to next week on a Friday, and crosses months and years", () => {
+    expect(nextLongWeekend(at("2026-12-11T08:00"))).toEqual({ start: "2026-12-18", end: "2026-12-21" });
+    expect(nextLongWeekend(at("2026-12-28T08:00"))).toEqual({ start: "2027-01-01", end: "2027-01-04" });
   });
 });

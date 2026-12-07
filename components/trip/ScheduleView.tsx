@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { delayOutcome, latestSafeExit, liveDelay, type Level } from "@/lib/cutoff";
-import { dayDate, fmtCountdown, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, minutesOf, sortStops, stopStatuses, tripPhase } from "@/lib/dates";
+import { dayDate, fmtCountdown, fmtDateRange, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, minutesOf, sortStops, stopStatuses, tripEndISO, tripPhase } from "@/lib/dates";
 import { dayRoute, fmtDrive, fmtKm, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, searchPlaces, type PlaceHit } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -12,6 +12,7 @@ import { chipToneFor, VAULT_STYLE } from "@/lib/theme";
 import type { LatLng, Stop, StopChip, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { confirmAction } from "../ui/Confirm";
+import { PlanArt } from "../ui/EmptyArt";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
@@ -28,7 +29,7 @@ const PREVIEW_STOPS = 3;
 /** The title a new day gets ("Day 4 Highlights"): the DAY 4 chip already says it. */
 const DEFAULT_TITLE = /^Day \d+ Highlights$/;
 
-export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
+export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void; onImport: () => void }) {
   const { trip, docs } = useTripData();
   const [en] = usePlanEnglish(trip);
   const now = useNow();
@@ -89,6 +90,20 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
   }
 
   const cutoffStops = cutoffDay ? sortStops(trip.days[cutoffDay - 1]?.stops ?? []) : [];
+
+  // No stops anywhere yet: one card that says how to fill the plan, instead of a column of empty days
+  if (trip.days.every((d) => !d.stops.length)) {
+    return (
+      <>
+        <PlanEmpty
+          dates={`${total} ${total === 1 ? "day" : "days"} · ${fmtDateRange(trip.startDate, tripEndISO(trip))}`}
+          onImport={onImport}
+          onAdd={() => setStopEdit({ stop: null, day: 1 })}
+        />
+        {stopEdit && <StopSheet key={`new-${stopEdit.day}`} stop={null} day={stopEdit.day} onClose={() => setStopEdit(null)} />}
+      </>
+    );
+  }
 
   return (
     <>
@@ -342,6 +357,27 @@ export function ScheduleView({ onMap }: { onMap: (day: number) => void }) {
   );
 }
 
+/** The plan before any stop: the agent's PDF or a WhatsApp plan is the quickest way in; a first stop by hand is the other. */
+function PlanEmpty({ dates, onImport, onAdd }: { dates: string; onImport: () => void; onAdd: () => void }) {
+  return (
+    <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-5 text-center">
+      <PlanArt />
+      <span className="mt-2 inline-flex px-3 py-1 rounded-full bg-gold-50 text-gold-800 t-caption font-bold">{dates}</span>
+      <h2 className="mt-3 text-xl leading-tight font-extrabold tracking-tight text-ink">Map out your journey</h2>
+      <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Import your travel agent&apos;s PDF or WhatsApp plan, or add your first stop yourself.</p>
+      <div className="mt-5 flex flex-col gap-2.5">
+        <button type="button" onClick={onImport} className="min-h-12 px-4 rounded-full bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] text-white t-body font-extrabold shadow-sm shadow-orbit-600/20 transition inline-flex items-center justify-center gap-2">
+          <Icon name="file" className="w-4 h-4" />
+          Import a PDF or WhatsApp plan
+        </button>
+        <button type="button" onClick={onAdd} className="min-h-12 px-4 rounded-full bg-warmbg border border-line hover:border-orbit-400 text-ink t-body font-bold transition inline-flex items-center justify-center gap-1.5">
+          <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+          Add a Day 1 stop
+        </button>
+      </div>
+    </div>
+  );
+}
 
 // ---------------- cutoff guard ----------------
 

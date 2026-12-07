@@ -24,7 +24,6 @@ export function ItineraryTab() {
   const [en, setEn] = usePlanEnglish(trip);
   const [importing, setImporting] = useState<{ docId?: string } | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
-  const empty = trip.days.every((d) => !d.stops.length);
 
   // Vault → "Import to Itinerary" lands here with the doc to read
   useEffect(() => {
@@ -72,8 +71,7 @@ export function ItineraryTab() {
       </TripHeader>
       <TabBody>
         <div className="p-3.5 space-y-3.5">
-          {empty && <ImportCard onImport={() => setImporting({})} />}
-          <ScheduleView onMap={openMap} />
+          <ScheduleView onMap={openMap} onImport={() => setImporting({})} />
         </div>
       </TabBody>
       {mapOpen && (
@@ -106,27 +104,6 @@ export function ItineraryTab() {
       )}
       {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} onClose={() => setImporting(null)} />}
     </>
-  );
-}
-
-/** Shown while the itinerary has no stops: the quickest way to fill it is the agent's PDF. */
-function ImportCard({ onImport }: { onImport: () => void }) {
-  return (
-    <div className="bg-card rounded-3xl border border-line shadow-xs p-4 flex items-start gap-3">
-      <span className="w-11 h-11 rounded-2xl bg-orbit-50 border border-orbit-200 text-orbit-700 flex items-center justify-center shrink-0">
-        <Icon name="file" className="w-5 h-5" />
-      </span>
-      <div className="min-w-0 flex-1 space-y-2">
-        <div>
-          <p className="t-title text-ink">Your itinerary is empty</p>
-          <p className="t-label font-medium text-muted leading-relaxed">Import a travel agent&apos;s PDF, a screenshot or a pasted WhatsApp plan. Orbit fills in your days, stops and map pins.</p>
-        </div>
-        <button type="button" onClick={onImport} className="min-h-11 px-4 rounded-xl bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label font-bold shadow-sm shadow-orbit-600/20 transition inline-flex items-center gap-1.5">
-          <Icon name="file" className="w-4 h-4" />
-          Import a plan
-        </button>
-      </div>
-    </div>
   );
 }
 
