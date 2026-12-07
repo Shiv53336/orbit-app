@@ -163,7 +163,7 @@ function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: st
 function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteState; saving: boolean }) {
   const [name, setName] = useState(user.name);
   const [upi, setUpi] = useState(user.upiId ?? "");
-  const upiError = upi.trim() && !isValidUpi(upi) ? "Use the format name@bank, e.g. shiv@okhdfcbank" : null;
+  const upiError = upi.trim() && !isValidUpi(upi) ? "Use the format name@bank, like yourname@upi" : null;
 
   const trip = invite.status === "found" ? invite.trip : null;
   const joining = trip && !trip.memberUserIds.includes(user.id);
@@ -246,7 +246,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
                 id="prof-upi"
                 value={upi}
                 onChange={(e) => setUpi(e.target.value)}
-                placeholder="e.g., shiv@okhdfcbank"
+                placeholder="e.g., yourname@upi"
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}

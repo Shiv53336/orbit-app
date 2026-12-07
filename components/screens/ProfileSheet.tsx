@@ -25,7 +25,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
     () => getPrefs().theme,
     () => "light" as ThemeMode,
   );
-  const upiError = upi.trim() && !isValidUpi(upi) ? "Use the format name@bank, e.g. shiv@okhdfcbank" : null;
+  const upiError = upi.trim() && !isValidUpi(upi) ? "Use the format name@bank, like yourname@upi" : null;
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -87,7 +87,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
             id="ps-upi"
             value={upi}
             onChange={(e) => setUpi(e.target.value)}
-            placeholder="e.g., shiv@okhdfcbank"
+            placeholder="e.g., yourname@upi"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
