@@ -54,18 +54,22 @@ jobs:
         run: npm run preview:bundle
 
       - name: Upload static build
+        # A copy to download for a few days. If the account's artifact storage is full, warn instead of failing the check.
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: orbit-static-${{ github.sha }}
           path: out/
-          retention-days: 14
+          retention-days: 3
 
       - name: Upload preview page
+        # A copy to download for a few days. If the account's artifact storage is full, warn instead of failing the check.
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: orbit-preview-${{ github.sha }}
           path: .preview/index.html
-          retention-days: 14
+          retention-days: 3
 
   android:
     name: Android APK
@@ -114,8 +118,10 @@ jobs:
           fi
 
       - name: Upload APK
+        # A copy to download for a few days. If the account's artifact storage is full, warn instead of failing the check.
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: orbit-android-${{ github.sha }}
           path: android/app/build/outputs/apk/release/*.apk
-          retention-days: 14
+          retention-days: 3
