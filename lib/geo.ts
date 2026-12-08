@@ -120,35 +120,73 @@ export interface PlaceHit {
   label: string;
   detail: string;
   coords: LatLng;
+  /** OpenStreetMap class, e.g. "place:town" or "amenity:place_of_worship" */
+  kind?: string;
+}
+
+/** How town-like a result is, for a trip's places: towns and cities first, then villages, regions, the rest. */
+const TOWN_RANK: Record<string, number> = { city: 0, town: 0, municipality: 0, village: 1, state: 2, region: 2, province: 2, county: 2, district: 2, island: 2, archipelago: 2, suburb: 3, quarter: 3, neighbourhood: 4, hamlet: 4 };
+
+function townRank(h: PlaceHit): number {
+  const [key, value] = (h.kind ?? "").split(":");
+  if (key === "place") return TOWN_RANK[value] ?? 3;
+  if (key === "boundary") return 2;
+  return 5;
+}
+
+/** Answers already fetched this session, so retyping or going back to a word is instant */
+const searchCache = new Map<string, PlaceHit[]>();
+const MAX_CACHED = 80;
+
+function cacheKey(q: string, near: LatLng | null | undefined, towns: boolean): string {
+  return `${towns ? "t" : "a"}|${q.trim().toLowerCase()}|${near ? `${near.lat.toFixed(1)},${near.lng.toFixed(1)}` : ""}`;
+}
+
+/** Results for this text that were already fetched (no network), or undefined. */
+export function cachedPlaces(query: string, near?: LatLng | null, opts: { towns?: boolean } = {}): PlaceHit[] | undefined {
+  const direct = parseLatLng(query);
+  if (direct) return [{ label: `${direct.lat.toFixed(5)}, ${direct.lng.toFixed(5)}`, detail: "Coordinates", coords: direct }];
+  return searchCache.get(cacheKey(query, near, !!opts.towns));
+}
+
+/** Turns Photon's answer into hits: duplicates dropped, and for a trip's places, towns first. */
+export function placeHits(json: { features?: { geometry?: { coordinates?: [number, number] }; properties?: Record<string, string | undefined> }[] }, towns: boolean): PlaceHit[] {
+  const hits: PlaceHit[] = [];
+  const seen = new Set<string>();
+  for (const f of json.features ?? []) {
+    const c = f.geometry?.coordinates;
+    const p = f.properties ?? {};
+    if (!c || !p.name) continue;
+    const detail = [p.city ?? p.county ?? p.district, p.state, p.country].filter((x) => x && x !== p.name).join(", ");
+    const key = `${p.name}|${detail}`.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    hits.push({ label: p.name, detail, coords: { lat: c[1], lng: c[0] }, kind: p.osm_key ? `${p.osm_key}:${p.osm_value ?? ""}` : undefined });
+  }
+  if (towns) hits.sort((a, b) => townRank(a) - townRank(b));
+  return hits;
 }
 
 /**
  * Place search via Photon (OpenStreetMap data, free, no key). Online only;
- * typing "lat, lng" works offline.
+ * typing "lat, lng" works offline. `towns` puts towns and cities first (a trip's places).
  */
-export async function searchPlaces(query: string, near?: LatLng | null, signal?: AbortSignal): Promise<PlaceHit[]> {
-  const direct = parseLatLng(query);
-  if (direct) return [{ label: `${direct.lat.toFixed(5)}, ${direct.lng.toFixed(5)}`, detail: "Coordinates", coords: direct }];
+export async function searchPlaces(query: string, near?: LatLng | null, signal?: AbortSignal, opts: { towns?: boolean } = {}): Promise<PlaceHit[]> {
+  const known = cachedPlaces(query, near, opts);
+  if (known) return known;
   const q = query.trim();
   if (q.length < 2) return [];
-  const params = new URLSearchParams({ q, limit: "6", lang: "en" });
+  const params = new URLSearchParams({ q, limit: opts.towns ? "8" : "6", lang: "en" });
   if (near) {
     params.set("lat", String(near.lat));
     params.set("lon", String(near.lng));
   }
   const res = await fetch(`https://photon.komoot.io/api/?${params}`, { signal });
   if (!res.ok) throw new Error(`Search failed (${res.status})`);
-  const json = (await res.json()) as {
-    features?: { geometry?: { coordinates?: [number, number] }; properties?: Record<string, string | undefined> }[];
-  };
-  const hits: PlaceHit[] = [];
-  for (const f of json.features ?? []) {
-    const c = f.geometry?.coordinates;
-    const p = f.properties ?? {};
-    if (!c || !p.name) continue;
-    const detail = [p.city ?? p.county, p.state, p.country].filter(Boolean).join(", ");
-    hits.push({ label: p.name, detail, coords: { lat: c[1], lng: c[0] } });
-  }
+  const hits = placeHits(await res.json(), !!opts.towns);
+  const key = cacheKey(query, near, !!opts.towns);
+  searchCache.set(key, hits);
+  if (searchCache.size > MAX_CACHED) searchCache.delete(searchCache.keys().next().value!);
   return hits;
 }
 
