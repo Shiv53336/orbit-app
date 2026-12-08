@@ -6,6 +6,7 @@ import { fetchSights, type PlacePhoto, type Sight } from "@/lib/placePhoto";
 import { repo } from "@/lib/repo";
 import type { LatLng, Trip } from "@/lib/types";
 import { Icon } from "../ui/Icon";
+import { buttonCls } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -77,14 +78,14 @@ export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place
           {n} {n === 1 ? "place" : "places"} · {range ? daysText : `${dayCount} days`}. You can change everything afterwards.
         </p>
         <div className="mt-4 flex flex-col gap-2.5">
-          <button type="button" disabled={busy} onClick={() => add("spread")} className="w-full text-left p-4 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white transition disabled:opacity-60 flex items-center gap-3">
+          <button type="button" disabled={busy} onClick={() => add("spread")} className="w-full text-left p-4 rounded-2xl bg-orbit-600 hover:bg-primary-hover text-white transition disabled:opacity-45 flex items-center gap-3">
             <Icon name="sparkles" className="w-5 h-5 shrink-0" />
             <span className="min-w-0">
               <span className="block t-body font-extrabold">Plan the days for me</span>
               <span className="block t-caption font-medium text-white/80">Places near each other go on the same day, spread over {daysText}.</span>
             </span>
           </button>
-          <button type="button" disabled={busy} onClick={() => add("day1")} className="w-full text-left p-4 rounded-2xl bg-card border border-line hover:border-orbit-400 text-ink transition disabled:opacity-60 flex items-center gap-3">
+          <button type="button" disabled={busy} onClick={() => add("day1")} className="w-full text-left p-4 rounded-2xl bg-card border border-line hover:border-orbit-400 text-ink transition disabled:opacity-45 flex items-center gap-3">
             <Icon name="pencil" className="w-5 h-5 shrink-0 text-muted" />
             <span className="min-w-0">
               <span className="block t-body font-extrabold">I&apos;ll do it myself</span>
@@ -118,7 +119,7 @@ export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place
               type="button"
               disabled={!n || busy}
               onClick={() => (dayCount > 1 ? setStep("days") : add("day1"))}
-              className="w-full min-h-12 rounded-full bg-orbit-600 hover:bg-orbit-700 text-white t-body font-extrabold transition disabled:opacity-40"
+              className={buttonCls({ variant: "primary", size: "lg", full: true })}
             >
               {n ? `Add ${n} ${n === 1 ? "place" : "places"}` : "Tick the places you want"}
             </button>

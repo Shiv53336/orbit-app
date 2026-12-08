@@ -15,14 +15,14 @@ function Clock() {
 export function AppShell({ children }: { children: ReactNode }) {
   const mounted = useMounted();
   return (
-    <div className="min-h-[100dvh] bg-well md:bg-linear-to-br md:from-[#134e4a] md:via-[#0d1321] md:to-[#1c1917] flex items-center justify-center md:p-6 overflow-hidden">
+    <div className="min-h-[100dvh] bg-well md:bg-linear-to-br md:from-hero md:via-obsidian md:to-obsidian flex items-center justify-center md:p-6 overflow-hidden">
       <div
         id="app-shell"
         className="relative w-full h-[100dvh] md:w-[412px] md:h-[852px] md:max-h-[92vh] bg-warmbg md:rounded-[44px] md:border-[10px] md:border-stone-900 md:shadow-2xl md:shadow-stone-950/60 overflow-hidden flex flex-col"
       >
         <div className="hidden md:flex items-center justify-between px-6 pt-2.5 pb-1 bg-warmbg text-xs font-semibold text-muted select-none z-30 shrink-0">
           {mounted ? <Clock /> : <span>9:41</span>}
-          <div className="w-24 h-5 bg-slate-950 rounded-full" />
+          <div className="w-24 h-5 bg-obsidian rounded-full" />
           <div className="flex items-center gap-1.5">
             <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
               <path d="M5 12.55a11 11 0 0 1 14.08 0" />

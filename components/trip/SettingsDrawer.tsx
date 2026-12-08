@@ -13,6 +13,7 @@ import { Avatar } from "../ui/Avatar";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
+import { SwitchRow } from "../ui/Toggle";
 import { blockUser, unblockUser, useBlocked } from "@/lib/safety";
 import { ReportSheet, type ReportTarget } from "../safety/ReportSheet";
 import { Sheet } from "../ui/Sheet";
@@ -133,24 +134,21 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             </div>
           </div>
           {isOwner ? (
-            <label className="flex items-center justify-between gap-3 pt-1">
-              <span>
-                <span className="block t-label text-ink">Require admin approval</span>
-                <span className="block t-caption font-medium text-muted">{approvalOnly ? "You approve each person who uses the code" : "Anyone with the code joins right away"}</span>
-              </span>
-              <input
-                type="checkbox"
+            <div className="pt-1">
+              <SwitchRow
+                id="set-approval"
+                title="Require admin approval"
+                description={approvalOnly ? "You approve each person who uses the code" : "Anyone with the code joins right away"}
                 checked={approvalOnly}
-                onChange={async (e) => {
-                  await repo().updateTrip(trip.id, { joinPolicy: e.target.checked ? "approval" : "open" });
-                  toast(e.target.checked ? "New members now need your approval" : "Invite code now joins directly");
+                onChange={async (on) => {
+                  await repo().updateTrip(trip.id, { joinPolicy: on ? "approval" : "open" });
+                  toast(on ? "New members now need your approval" : "Invite code now joins directly");
                 }}
-                className="w-4 h-4 accent-orbit-600 shrink-0"
               />
-            </label>
+            </div>
           ) : (
             approvalOnly && (
-              <p className="t-caption text-terracotta-700 flex items-center gap-1.5">
+              <p className="t-caption text-gold-800 flex items-center gap-1.5">
                 <Icon name="lock" className="w-3.5 h-3.5 shrink-0" />
                 New members need {trip.members.find((m) => m.role === "owner")?.name ?? "the admin"}&apos;s approval.
               </p>
@@ -159,7 +157,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
         </div>
 
         {isOwner && requests.length > 0 && (
-          <div className={cn(card, "space-y-2.5 border-gold-200 dark:border-amber-500/30")}>
+          <div className={cn(card, "space-y-2.5 border-gold-200")}>
             <p className={cardTitle}>Join requests ({requests.length})</p>
             {requests.map((r) => (
               <div key={r.userId} className="flex items-center justify-between gap-2">
@@ -174,7 +172,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                       await repo().removeJoinRequest(trip.id, r.userId);
                       toast(`Declined ${r.name}`);
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-well hover:bg-rose-500/15 hover:text-rose-500 text-muted t-caption"
+                    className="px-2.5 py-1.5 rounded-lg bg-well hover:bg-danger-bright/15 hover:text-danger text-muted t-caption"
                   >
                     Decline
                   </button>
@@ -184,7 +182,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                       await repo().approveJoinRequest(trip.id, r.userId);
                       toast(`${r.name} can now see ${trip.name}`);
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-orbit-600 hover:bg-orbit-700 text-white t-caption"
+                    className="px-2.5 py-1.5 rounded-lg bg-orbit-600 hover:bg-primary-hover text-white t-caption"
                   >
                     Approve
                   </button>
@@ -207,14 +205,14 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                   {m.upiId && <span className="t-caption px-1.5 py-0.5 rounded bg-orbit-50 text-orbit-700 shrink-0" title={m.upiId}>UPI</span>}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className={cn("t-caption font-medium", m.userId ? "text-muted" : "text-terracotta-700")}>{m.userId && blocked.includes(m.userId) ? "Hidden by you" : memberBadge(m)}</span>
+                  <span className={cn("t-caption font-medium", m.userId ? "text-muted" : "text-gold-800")}>{m.userId && blocked.includes(m.userId) ? "Hidden by you" : memberBadge(m)}</span>
                   {m.userId && m.userId !== data.user.id && (
                     <button type="button" onClick={() => setMemberMenu(m)} aria-label={`Options for ${m.name}`} className="w-10 h-10 -my-1.5 -mr-2 rounded-full text-muted hover:text-ink flex items-center justify-center">
                       <Icon name="more" className="w-4 h-4" strokeWidth={2.6} />
                     </button>
                   )}
                   {isOwner && m.userId === null && (
-                    <button type="button" onClick={() => removeMember(m)} aria-label={`Remove ${m.name}`} className="w-10 h-10 -my-1.5 -mr-2 rounded-full text-muted hover:text-rose-500 flex items-center justify-center">
+                    <button type="button" onClick={() => removeMember(m)} aria-label={`Remove ${m.name}`} className="w-10 h-10 -my-1.5 -mr-2 rounded-full text-muted hover:text-danger flex items-center justify-center">
                       <Icon name="x" className="w-4 h-4" />
                     </button>
                   )}
@@ -224,8 +222,8 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
           </div>
           <p className="t-caption font-medium text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
           <form onSubmit={addMember} className="flex gap-2">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base md:text-xs text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
-            <button type="submit" disabled={!newName.trim()} className="min-h-11 px-4 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label">
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
+            <button type="submit" disabled={!newName.trim()} className="min-h-11 px-4 rounded-xl bg-orbit-600 disabled:opacity-45 text-white t-label">
               Add
             </button>
           </form>
@@ -247,22 +245,17 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
 
         <div className={cn(card, "space-y-3.5")}>
           <p className={cardTitle}>Photos &amp; files</p>
-          <label className="flex items-center justify-between gap-3">
-            <div>
-              <p className="t-label text-ink">Smaller photo uploads</p>
-              <p className="t-caption font-medium text-muted">Uses less data and space. Turn off to keep original quality.</p>
-            </div>
-            <input
-              type="checkbox"
-              checked={compression}
-              onChange={(e) => {
-                setCompression(e.target.checked);
-                setPrefs({ compression: e.target.checked });
-                toast(e.target.checked ? "Photos will upload smaller" : "Photos will upload in original quality");
-              }}
-              className="w-5 h-5 accent-orbit-600 shrink-0"
-            />
-          </label>
+          <SwitchRow
+            id="set-compression"
+            title="Smaller photo uploads"
+            description="Uses less data and space. Turn off to keep original quality."
+            checked={compression}
+            onChange={(on) => {
+              setCompression(on);
+              setPrefs({ compression: on });
+              toast(on ? "Photos will upload smaller" : "Photos will upload in original quality");
+            }}
+          />
           <div className="flex items-center justify-between gap-3 pt-2 border-t border-line t-label">
             <span className="font-medium text-muted">Vault files</span>
             <span className="text-orbit-700 text-right">

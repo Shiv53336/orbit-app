@@ -1,8 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { Button } from "./Button";
 import { CenterModal } from "./Sheet";
-import { cn } from "./cn";
 
 interface ConfirmRequest {
   title: string;
@@ -52,20 +52,12 @@ export function ConfirmHost() {
             <p className="t-body text-muted">{req.message}</p>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => settle(false)} className="py-3 rounded-2xl bg-well hover:bg-line text-ink t-label">
+            <Button variant="secondary" size="lg" onClick={() => settle(false)}>
               Cancel
-            </button>
-            <button
-              type="button"
-              autoFocus
-              onClick={() => settle(true)}
-              className={cn(
-                "py-3 rounded-2xl text-white font-bold text-sm",
-                req.danger ? "bg-rose-600 hover:bg-rose-700" : "bg-orbit-600 hover:bg-orbit-700",
-              )}
-            >
+            </Button>
+            <Button variant={req.danger ? "danger" : "primary"} size="lg" autoFocus onClick={() => settle(true)}>
               {req.confirmLabel}
-            </button>
+            </Button>
           </div>
         </div>
       )}

@@ -216,7 +216,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
           </div>
 
           <div className="text-center space-y-2.5 pt-1">
-            <div className="w-16 h-16 rounded-full bg-linear-to-br from-orbit-600 to-orbit-800 text-white text-xl font-extrabold flex items-center justify-center mx-auto shadow-lg shadow-orbit-600/25 ring-4 ring-white dark:ring-slate-900">
+            <div className="w-16 h-16 rounded-full bg-linear-to-br from-orbit-600 to-hero text-white text-xl font-extrabold flex items-center justify-center mx-auto shadow-lg shadow-orbit-600/25 ring-4 ring-card">
               {name.trim() ? initialOf(name) : "?"}
             </div>
             <div>
@@ -239,7 +239,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 autoComplete="nickname"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-warmbg border border-control text-base md:text-sm font-bold text-ink focus:outline-none focus:border-orbit-500"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-warmbg border border-control text-base font-bold text-ink focus:outline-none focus:border-orbit-500"
               />
               <p className="t-caption font-medium text-muted mt-1.5">Shown to your group on expenses, photos and the plan.</p>
             </div>
@@ -273,14 +273,14 @@ function WelcomeStep({ user, outcome }: { user: AppUser; outcome: Extract<Outcom
     <section className={page}>
       <div className="flex-1 flex flex-col justify-between gap-5 animate-fade-up">
         <div className="my-auto space-y-5 text-center">
-          <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto animate-pop">
+          <div className="w-16 h-16 rounded-full bg-success-tint text-success flex items-center justify-center mx-auto animate-pop">
             <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" aria-hidden>
               <polyline points="20 6 9 17 4 12" />
             </svg>
           </div>
           <div className="space-y-1">
-            <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">Welcome, {user.name}! You&apos;re in.</h2>
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <h2 className="text-xl font-extrabold text-ink">Welcome, {user.name}! You&apos;re in.</h2>
+            <p className="text-xs font-medium text-muted">
               {outcome.joined && trip ? `You've joined ${trip.name}. Its plans, photos and expenses are ready.` : "Your Orbit profile is ready — trips you open work offline."}
             </p>
           </div>
@@ -289,16 +289,16 @@ function WelcomeStep({ user, outcome }: { user: AppUser; outcome: Extract<Outcom
             <div className={cn(card, "p-4 text-left flex items-center gap-3.5")}>
               <TripBadge trip={trip} />
               <div className="flex-1 min-w-0">
-                <span className="inline-block text-xs font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">{pill}</span>
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate mt-1">{trip.name}</h3>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{fmtTripRange(trip)} · Saved offline</p>
+                <span className="inline-block text-xs font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md bg-success-tint text-success">{pill}</span>
+                <h3 className="text-sm font-extrabold text-ink truncate mt-1">{trip.name}</h3>
+                <p className="text-xs font-semibold text-muted">{fmtTripRange(trip)} · Saved offline</p>
               </div>
             </div>
           ) : (
             myTrips !== null && (
               <div className={cn(card, "p-4 text-left")}>
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">No trips yet</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Create your first trip, or join one with an invite code.</p>
+                <h3 className="text-sm font-extrabold text-ink">No trips yet</h3>
+                <p className="text-xs text-muted mt-0.5">Create your first trip, or join one with an invite code.</p>
               </div>
             )
           )}
@@ -336,7 +336,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
     return (
       <section className={page}>
         <div className="my-auto text-center space-y-3">
-          <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">This trip no longer exists</h2>
+          <h2 className="text-lg font-extrabold text-ink">This trip no longer exists</h2>
           <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={primaryCta}>
             Go to Home
           </button>
@@ -365,10 +365,10 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
             className={cn(
               "w-16 h-16 rounded-full flex items-center justify-center mx-auto animate-pop",
               approved
-                ? "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                ? "bg-success-tint text-success"
                 : declined
-                  ? "bg-slate-200 dark:bg-slate-800 text-slate-500"
-                  : "bg-gold-100 dark:bg-amber-500/20 text-gold-800 dark:text-amber-400",
+                  ? "bg-line text-muted"
+                  : "bg-gold-100 text-gold-800",
             )}
           >
             {approved ? (
@@ -388,16 +388,16 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
               className={cn(
                 "inline-block px-2.5 py-0.5 rounded-full border text-xs font-extrabold",
                 approved
-                  ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-500/30"
+                  ? "bg-success-tint text-success border-success-line/80"
                   : declined
-                    ? "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
-                    : "bg-gold-50 dark:bg-amber-500/15 text-gold-800 dark:text-amber-300 border-gold-200 dark:border-amber-500/30",
+                    ? "bg-well text-muted border-line"
+                    : "bg-gold-50 text-gold-800 border-gold-200",
               )}
             >
               {approved ? `Approved by ${admin}` : declined ? "Not approved" : "Waiting for admin approval"}
             </span>
-            <h2 className="text-xl font-extrabold text-slate-900 dark:text-white pt-1">{approved ? "You're approved" : declined ? "Request not approved" : "Access requested"}</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed px-2">
+            <h2 className="text-xl font-extrabold text-ink pt-1">{approved ? "You're approved" : declined ? "Request not approved" : "Access requested"}</h2>
+            <p className="text-xs text-muted leading-relaxed px-2">
               {approved ? (
                 <>
                   Welcome to <strong>{trip.name}</strong>, {user.name}. Itinerary, photos, and expenses are now unlocked.
@@ -418,15 +418,15 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
             <div className="flex items-center gap-3">
               <TripBadge trip={trip} />
               <div className="min-w-0">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">{trip.name}</h3>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <h3 className="text-sm font-extrabold text-ink truncate">{trip.name}</h3>
+                <p className="text-xs font-semibold text-muted">
                   {fmtTripRange(trip)} · Admin: {admin}
                 </p>
               </div>
             </div>
-            <div className="rounded-2xl p-3 bg-slate-50 dark:bg-slate-900/90 border border-slate-200/70 dark:border-slate-800 flex items-start gap-2">
+            <div className="rounded-2xl p-3 bg-well border border-line flex items-start gap-2">
               <Icon name={approved ? "cloudCheck" : "shield"} className="w-4 h-4 mt-px shrink-0 text-muted" strokeWidth={2} />
-              <p className={cn("text-xs leading-snug", approved ? "text-emerald-700 dark:text-emerald-300 font-semibold" : "text-slate-600 dark:text-slate-300")}>
+              <p className={cn("text-xs leading-snug", approved ? "text-success font-semibold" : "text-muted")}>
                 {approved ? "Offline route & documents are ready on your device." : "Only approved members can view itineraries, photos, and expenses."}
               </p>
             </div>
@@ -446,7 +446,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
             Go to Home
           </button>
           {pending && (
-            <button type="button" onClick={withdraw} className="w-full py-2 text-xs font-bold text-muted hover:text-rose-600">
+            <button type="button" onClick={withdraw} className="w-full py-2 text-xs font-bold text-muted hover:text-danger">
               Withdraw request
             </button>
           )}
@@ -545,7 +545,7 @@ function CodeSheet({ onClose }: { onClose: () => void }) {
           aria-label="Invite code"
           className="w-full min-h-12 px-4 rounded-xl border-[1.5px] border-control bg-card text-lg font-extrabold tracking-[0.2em] uppercase text-ink outline-none focus:border-orbit-600"
         />
-        <button type="submit" disabled={clean.length < 3} className="w-full min-h-12 rounded-xl bg-orbit-600 text-white t-body font-extrabold disabled:opacity-40">
+        <button type="submit" disabled={clean.length < 3} className="w-full min-h-12 rounded-xl bg-orbit-600 text-white t-body font-extrabold disabled:opacity-45">
           Continue
         </button>
       </form>

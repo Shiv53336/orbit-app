@@ -19,6 +19,7 @@ import { useTripPlace } from "@/lib/usePlacePhotos";
 import { destinationRange } from "@/lib/destinations";
 import { PlanArt } from "../ui/EmptyArt";
 import { Icon } from "../ui/Icon";
+import { buttonCls } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -537,7 +538,7 @@ function PlanEmpty({ dates, placeName, onPick, onImport, onAdd }: { dates: strin
       </p>
       <div className="mt-5 flex flex-col gap-2.5">
         {placeName && (
-          <button type="button" onClick={onPick} className="min-h-12 px-4 rounded-full bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] text-white t-body font-extrabold shadow-sm shadow-orbit-600/20 transition inline-flex items-center justify-center gap-2">
+          <button type="button" onClick={onPick} className={buttonCls({ variant: "primary", size: "lg" })}>
             <Icon name="pin" className="w-4 h-4" />
             Pick places in {placeName}
           </button>
@@ -547,7 +548,7 @@ function PlanEmpty({ dates, placeName, onPick, onImport, onAdd }: { dates: strin
           onClick={onImport}
           className={cn(
             "min-h-12 px-4 rounded-full active:scale-[0.98] t-body transition inline-flex items-center justify-center gap-2",
-            placeName ? "bg-warmbg border border-line hover:border-orbit-400 text-ink font-bold" : "bg-orbit-600 hover:bg-orbit-700 text-white font-extrabold shadow-sm shadow-orbit-600/20",
+            placeName ? "bg-warmbg border border-line hover:border-orbit-400 text-ink font-bold" : "bg-orbit-600 hover:bg-primary-hover text-white font-extrabold shadow-sm shadow-orbit-600/20",
           )}
         >
           <Icon name="file" className="w-4 h-4" />
@@ -565,9 +566,9 @@ function PlanEmpty({ dates, placeName, onPick, onImport, onAdd }: { dates: strin
 // ---------------- running late ----------------
 
 const LEVEL_STYLE: Record<Level, string> = {
-  green: "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-950 dark:text-emerald-200",
-  amber: "bg-gold-50 dark:bg-amber-500/15 border-gold-200 dark:border-amber-500/30 text-gold-800 dark:text-amber-200",
-  red: "bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-rose-950 dark:text-rose-200",
+  green: "bg-success-tint border-success-line text-ink",
+  amber: "bg-gold-50 border-gold-200 text-gold-800",
+  red: "bg-danger-tint border-danger-line text-ink",
 };
 
 /**
@@ -856,7 +857,7 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
               <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
             </button>
           </div>
-          <button type="button" onClick={() => void remove()} className="w-full min-h-12 rounded-2xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 t-body font-extrabold">
+          <button type="button" onClick={() => void remove()} className="w-full min-h-12 rounded-2xl bg-danger-tint border border-danger-line text-danger t-body font-extrabold">
             Delete stop
           </button>
           <p className="t-caption font-medium text-muted text-center">Tip: long-press a stop to open this.</p>
@@ -1110,7 +1111,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
                 <a href={mapsPlaceUrl({ place, coords })} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-orbit-600 truncate">
                   {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
                 </a>
-                <button type="button" onClick={() => setCoords(null)} className="text-xs font-bold text-rose-600 shrink-0">
+                <button type="button" onClick={() => setCoords(null)} className="text-xs font-bold text-danger shrink-0">
                   Clear
                 </button>
               </span>
@@ -1130,9 +1131,9 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
               }}
               placeholder={place ? `Search “${place.slice(0, 24)}”` : "Search a place"}
               aria-label="Find on map"
-              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base md:text-xs focus:outline-none focus:border-orbit-500"
+              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base focus:outline-none focus:border-orbit-500"
             />
-            <button type="button" onClick={find} disabled={searching || !(query || place).trim()} className="min-h-11 px-4 rounded-xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-40 text-white t-label font-bold shrink-0">
+            <button type="button" onClick={find} disabled={searching || !(query || place).trim()} className={buttonCls({ variant: "primary", size: "md", className: "shrink-0" })}>
               {searching ? "…" : "Find"}
             </button>
           </div>
@@ -1200,7 +1201,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
                 <Icon name="ticket" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
                 {d.title}
               </span>
-              <button type="button" onClick={() => linkDoc(trip, d, null)} className="text-xs font-bold text-muted hover:text-rose-600 shrink-0">
+              <button type="button" onClick={() => linkDoc(trip, d, null)} className="text-xs font-bold text-muted hover:text-danger shrink-0">
                 Unlink
               </button>
             </div>
@@ -1226,7 +1227,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
           {stop ? "Save stop" : "Add to the day"}
         </button>
         {stop && (
-          <button type="button" onClick={remove} className="w-full py-2 text-xs font-bold text-rose-600">
+          <button type="button" onClick={remove} className="w-full py-2 text-xs font-bold text-danger">
             Remove stop
           </button>
         )}

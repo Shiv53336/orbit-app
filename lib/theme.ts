@@ -1,55 +1,27 @@
 import type { IconName } from "@/components/ui/Icon";
-import type { BadgeColor, ChipTone, ExpenseCategory, MemberColor, TripTheme, VaultCategory } from "./types";
+import type { BadgeColor, ChipTone, ExpenseCategory, MemberColor, VaultCategory } from "./types";
 
 // Full class strings live here so Tailwind can see them at build time.
+//
+// The palettes in this file are identity colours that people pick or that tell things apart
+// (members, trip badges, expense categories, document bands). Status colours never come from
+// here: they use the tokens in globals.css (success, danger, live).
 
 export const MEMBER_COLOR_CLASS: Record<MemberColor, string> = {
   indigo: "bg-orbit-600 text-white",
-  violet: "bg-violetacc-600 text-white",
+  violet: "bg-violet-600 text-white",
   sky: "bg-sky-600 text-white",
   rose: "bg-rose-600 text-white",
   amber: "bg-amber-600 text-white",
   emerald: "bg-emerald-600 text-white",
   pink: "bg-pink-600 text-white",
-  teal: "bg-teal-600 text-white",
-};
-
-export const TRIP_THEME: Record<TripTheme, { label: string; gradient: string; badge: string; swatch: string }> = {
-  orbit: {
-    label: "Sage",
-    gradient: "from-teal-700 to-teal-900",
-    badge: "bg-teal-50 text-teal-800 border-teal-200",
-    swatch: "bg-linear-to-br from-teal-700 to-teal-900",
-  },
-  sunset: {
-    label: "Sunset",
-    gradient: "from-amber-500 to-orange-600",
-    badge: "bg-amber-50 text-amber-800 border-amber-200",
-    swatch: "bg-linear-to-br from-amber-500 to-orange-600",
-  },
-  forest: {
-    label: "Forest",
-    gradient: "from-emerald-500 to-teal-600",
-    badge: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    swatch: "bg-linear-to-br from-emerald-500 to-teal-600",
-  },
-  ocean: {
-    label: "Ocean",
-    gradient: "from-sky-500 to-indigo-600",
-    badge: "bg-sky-50 text-sky-700 border-sky-200",
-    swatch: "bg-linear-to-br from-sky-500 to-indigo-600",
-  },
-  blossom: {
-    label: "Blossom",
-    gradient: "from-rose-500 to-pink-600",
-    badge: "bg-rose-50 text-rose-700 border-rose-200",
-    swatch: "bg-linear-to-br from-rose-500 to-pink-600",
-  },
+  // Stored name kept for older trips; the colour is no longer teal
+  teal: "bg-orange-700 text-white",
 };
 
 export const CATEGORY_STYLE: Record<ExpenseCategory, { icon: IconName; bar: string; soft: string }> = {
   "Fuel & FASTag": { icon: "fuel", bar: "bg-amber-500", soft: "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300" },
-  Stay: { icon: "bed", bar: "bg-teal-600", soft: "bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300" },
+  Stay: { icon: "bed", bar: "bg-violet-600", soft: "bg-violet-50 dark:bg-violet-500/15 text-violet-800 dark:text-violet-300" },
   Food: { icon: "utensils", bar: "bg-emerald-500", soft: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" },
   Tickets: { icon: "ticket", bar: "bg-orange-600", soft: "bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300" },
   "Car/Parking": { icon: "parking", bar: "bg-sky-500", soft: "bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300" },
@@ -83,10 +55,10 @@ export function dayColor(day: number): string {
 }
 
 export const CHIP_CLASS: Record<ChipTone, string> = {
-  indigo: "bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300",
+  indigo: "bg-orbit-50 text-orbit-700",
   amber: "bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300",
-  rose: "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300",
-  emerald: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  rose: "bg-danger-tint text-danger",
+  emerald: "bg-success-tint text-success",
   slate: "bg-well text-muted",
 };
 
@@ -111,7 +83,7 @@ export const BADGE_COLOR_CLASS: Record<BadgeColor, { tile: string; dot: string; 
 };
 
 export const VAULT_STYLE: Record<VaultCategory, { icon: IconName; band: string }> = {
-  "Tickets & Darshan": { icon: "ticket", band: "bg-teal-700" },
+  "Tickets & Darshan": { icon: "ticket", band: "bg-orbit-600" },
   "Hotels & Stays": { icon: "bed", band: "bg-emerald-700" },
   "Car & Road": { icon: "car", band: "bg-sky-700" },
   "Itinerary & Plans": { icon: "map", band: "bg-orange-700" },

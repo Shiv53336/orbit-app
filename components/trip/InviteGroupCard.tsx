@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { Icon } from "../ui/Icon";
+import { buttonCls } from "../ui/Button";
 import { copyInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
 
@@ -40,7 +41,7 @@ export function InviteGroupCard() {
         <button
           type="button"
           onClick={() => void shareInvite(trip)}
-          className="flex-1 min-h-11 px-4 rounded-xl bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] text-white t-label font-bold inline-flex items-center justify-center gap-2 transition"
+          className={buttonCls({ variant: "primary", size: "md", className: "flex-1" })}
         >
           <Icon name="share" className="w-4 h-4" strokeWidth={2.2} />
           Share invite

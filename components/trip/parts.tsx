@@ -9,6 +9,7 @@ import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
 import type { Stop, StopChip, Trip } from "@/lib/types";
 import { saveScroll, savedScroll, useTripUI } from "@/lib/ui-state";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
+import { FilterChip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
@@ -56,13 +57,13 @@ function DateChip({ onEdit }: { onEdit?: () => void }) {
         : `${range}, completed`;
   const inner = (
     <>
-      <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", phase.phase === "live" ? "bg-emerald-600" : phase.phase === "upcoming" ? "bg-gold-400" : "bg-muted")} aria-hidden />
+      <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", phase.phase === "live" ? "bg-live" : phase.phase === "upcoming" ? "bg-gold-400" : "bg-muted")} aria-hidden />
       <span className="truncate" aria-hidden>
         {text}
       </span>
       <span className="sr-only">{spoken}</span>
       {!online && (
-        <span className="shrink-0 inline-flex items-center gap-1 text-gold-800 dark:text-amber-300">
+        <span className="shrink-0 inline-flex items-center gap-1 text-gold-800">
           · <Icon name="wifiOff" className="w-3.5 h-3.5" strokeWidth={2} /> Offline
         </span>
       )}
@@ -170,17 +171,9 @@ export { Segmented } from "../ui/Segmented";
 
 export function FilterPill({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "shrink-0 min-h-9 px-3.5 py-1.5 rounded-full t-label border transition whitespace-nowrap inline-flex items-center gap-1.5",
-        active ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-ink border-line hover:border-orbit-400",
-      )}
-    >
+    <FilterChip active={active} onClick={onClick}>
       {children}
-    </button>
+    </FilterChip>
   );
 }
 
@@ -193,7 +186,7 @@ export function HeaderButton({ onClick, children, label, plain = false }: { onCl
       aria-label={label}
       className={cn(
         "min-h-11 px-3.5 rounded-full active:scale-95 t-label font-bold transition flex items-center gap-1.5",
-        plain ? "bg-card border border-line text-ink hover:border-orbit-400" : "bg-orbit-600 hover:bg-orbit-700 text-white shadow-sm shadow-orbit-600/20",
+        plain ? "bg-card border border-line text-ink hover:border-orbit-400" : "bg-orbit-600 hover:bg-primary-hover text-white shadow-sm shadow-orbit-600/20",
       )}
     >
       {children}
@@ -221,7 +214,7 @@ export function IconButton({ onClick, label, children, badge }: { onClick: () =>
       className="relative w-11 h-11 rounded-full bg-card border border-line text-ink hover:border-orbit-500 flex items-center justify-center transition shrink-0"
     >
       {children}
-      {badge && <span className="absolute top-0 right-0 w-3 h-3 rounded-full bg-terracotta-600 ring-2 ring-warmbg" aria-hidden />}
+      {badge && <span className="absolute top-0 right-0 w-3 h-3 rounded-full bg-orbit-600 ring-2 ring-warmbg" aria-hidden />}
     </button>
   );
 }

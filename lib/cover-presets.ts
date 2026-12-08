@@ -35,8 +35,8 @@ export const COVER_PRESETS: CoverPreset[] = [
   {
     id: "coast",
     label: "Coast",
-    css: "bg-linear-to-br from-sky-400 via-teal-500 to-emerald-800 text-sky-100/90",
-    colors: ["#38bdf8", "#14b8a6", "#065f46"],
+    css: "bg-linear-to-br from-sky-400 via-blue-600 to-indigo-950 text-sky-100/90",
+    colors: ["#38bdf8", "#2563eb", "#1e1b4b"],
     stroke: "rgba(224, 242, 254, 0.92)",
     paths: ["M2 14c2-2 4-2 6 0s4 2 6 0 4-2 6 0", "M14.5 7a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0"],
   },

@@ -18,6 +18,7 @@ import { switchTab } from "@/lib/router";
 import type { LatLng, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { Icon } from "../ui/Icon";
+import { Checkbox } from "../ui/Toggle";
 import { Overlay, Sheet, useEscape } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -316,7 +317,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               const active = progress === i;
               return (
                 <li key={label} className={cn("flex items-center gap-3 text-xs transition", done ? "font-bold text-ink" : active ? "font-semibold text-ink" : "font-semibold text-muted")}>
-                  <span className={cn("w-5 h-5 rounded-full flex items-center justify-center text-xs shrink-0", done ? "bg-emerald-500 text-white font-bold" : active ? "border-2 border-orbit-500 border-t-transparent animate-spin" : "border-2 border-line")}>
+                  <span className={cn("w-5 h-5 rounded-full flex items-center justify-center text-xs shrink-0", done ? "bg-orbit-600 text-white font-bold" : active ? "border-2 border-orbit-500 border-t-transparent animate-spin" : "border-2 border-line")}>
                     {done ? <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} /> : active ? "" : i + 1}
                   </span>
                   <span>
@@ -334,9 +335,9 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
       ) : (
         <div className="pb-4 space-y-4">
           {!online ? (
-            <div className="rounded-2xl bg-gold-50 dark:bg-amber-500/15 border border-gold-200 dark:border-amber-500/30 p-3 flex items-start gap-2.5">
-              <Icon name="wifiOff" className="w-4 h-4 shrink-0 mt-px text-gold-800 dark:text-amber-200" strokeWidth={2} />
-              <p className="text-xs font-semibold text-gold-800 dark:text-amber-200 leading-snug">You&apos;re offline. Day-wise plans with times still work; scanned PDFs and free-form brochures need internet for AI reading.</p>
+            <div className="rounded-2xl bg-gold-50 border border-gold-200 p-3 flex items-start gap-2.5">
+              <Icon name="wifiOff" className="w-4 h-4 shrink-0 mt-px text-gold-800" strokeWidth={2} />
+              <p className="text-xs font-semibold text-gold-800 leading-snug">You&apos;re offline. Day-wise plans with times still work; scanned PDFs and free-form brochures need internet for AI reading.</p>
             </div>
           ) : !ai ? (
             <p className="text-xs font-semibold text-muted bg-well border border-line rounded-xl px-3 py-2">AI reading isn&apos;t connected on this build — the offline reader handles day-wise plans with times.</p>
@@ -377,7 +378,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
                 rows={8}
                 aria-label="Itinerary text"
                 placeholder={"Paste a WhatsApp plan, e.g.\nDay 1 (Dec 18):\n07:15 AM - Flight Pune to Varanasi\n05:45 PM - Ganga Aarti"}
-                className="w-full p-3 rounded-2xl bg-well border border-control text-base md:text-xs font-medium text-ink leading-relaxed focus:outline-none focus:border-orbit-500 resize-none"
+                className="w-full p-3 rounded-2xl bg-well border border-control text-base font-medium text-ink leading-relaxed focus:outline-none focus:border-orbit-500 resize-none"
               />
               <div className="flex items-center justify-between gap-2">
                 <button type="button" onClick={() => setText(SAMPLE)} className="text-xs font-bold text-orbit-600 hover:underline">
@@ -392,8 +393,8 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
           )}
 
           {error && (
-            <div role="alert" className="rounded-2xl bg-rose-50 border border-rose-200 p-3 space-y-2.5">
-              <p className="text-xs font-semibold text-rose-800 leading-snug">{error.message}</p>
+            <div role="alert" className="rounded-2xl bg-danger-tint border border-danger-line p-3 space-y-2.5">
+              <p className="text-xs font-semibold text-danger leading-snug">{error.message}</p>
               {error.saveable && error.saveable.kind === "pdf" && (
                 <button
                   type="button"
@@ -402,7 +403,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
                     toast("PDF saved to the Vault · import it from there when you're online");
                     onClose();
                   }}
-                  className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-extrabold"
+                  className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-primary-hover text-white text-xs font-extrabold"
                 >
                   Save PDF to Vault for later
                 </button>
@@ -480,7 +481,7 @@ function ReviewScreen({
               {draft.days.length} day{draft.days.length === 1 ? "" : "s"} · {stats.stops} stop{stats.stops === 1 ? "" : "s"} · {stats.legs} transport leg{stats.legs === 1 ? "" : "s"}
             </p>
             {stats.estimated > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-gold-50 dark:bg-amber-500/15 text-gold-800 dark:text-amber-200 border border-gold-200 dark:border-amber-500/30 text-xs font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 border border-gold-200 text-xs font-bold">
                 {stats.estimated} timing{stats.estimated === 1 ? "" : "s"} estimated — tap to edit
               </span>
             )}
@@ -495,14 +496,14 @@ function ReviewScreen({
             </p>
             {plan.canMoveStart && plan.draftStart && (
               <label className="flex items-start gap-2.5 cursor-pointer">
-                <input type="checkbox" checked={moveStart} onChange={(e) => setMoveStart(e.target.checked)} className="mt-0.5 w-4 h-4 accent-orbit-600 shrink-0" />
+                <Checkbox checked={moveStart} onChange={setMoveStart} />
                 <span className="text-muted font-medium leading-snug">
                   Use the PDF&apos;s dates — the trip moves to <b className="text-ink">{fmt(plan.draftStart)}</b>
                   {moveStart ? ` – ${fmt(planEndDate(trip, plan))}` : ""}
                 </span>
               </label>
             )}
-            {plan.mismatch && !plan.canMoveStart && plan.draftStart && <p className="text-gold-800 dark:text-amber-200 font-semibold leading-snug">The PDF starts {fmt(plan.draftStart)}, outside this trip&apos;s dates — days are matched by number instead.</p>}
+            {plan.mismatch && !plan.canMoveStart && plan.draftStart && <p className="text-gold-800 font-semibold leading-snug">The PDF starts {fmt(plan.draftStart)}, outside this trip&apos;s dates — days are matched by number instead.</p>}
             {plan.extraDays > 0 && (
               <p className="text-muted font-medium">
                 <Icon name="plus" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
@@ -526,7 +527,7 @@ function ReviewScreen({
                   {d.title && <span className="text-xs font-bold text-muted truncate">{d.title}</span>}
                 </div>
                 {d.stay && (
-                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 px-1 inline-flex items-center gap-1.5">
+                  <p className="text-xs font-semibold text-success px-1 inline-flex items-center gap-1.5">
                     <Icon name="bed" className="w-3.5 h-3.5" />
                     Stay: {d.stay}
                   </p>
@@ -546,7 +547,7 @@ function ReviewScreen({
                 <span className="block text-xs font-bold text-ink truncate">Save the original PDF to the Vault</span>
                 <span className="block text-xs font-medium text-muted">Shared with everyone on the trip · saved offline</span>
               </span>
-              <input type="checkbox" checked={saveVault} onChange={(e) => setSaveVault(e.target.checked)} className="w-4 h-4 accent-orbit-600 shrink-0" aria-label="Save original PDF to Document Vault" />
+              <Checkbox checked={saveVault} onChange={setSaveVault} label="Save original PDF to Document Vault" />
             </label>
           )}
           <button type="button" onClick={onImport} disabled={busy || !included.length} className={primaryBtn}>
@@ -571,7 +572,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
   return (
     <article className={cn("bg-card rounded-2xl border p-3 shadow-xs transition", s.included ? "border-line" : "border-line/50 opacity-50")}>
       <div className="flex items-start gap-2.5">
-        <input type="checkbox" checked={s.included} onChange={() => update({ included: !s.included })} aria-label={`Include ${s.place}`} className="mt-1 w-4 h-4 accent-orbit-600 shrink-0" />
+        <Checkbox checked={s.included} onChange={(on) => update({ included: on })} label={`Include ${s.place}`} />
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             {editing ? (
@@ -583,7 +584,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
                   aria-label={`Time for ${s.place}`}
                   onChange={(e) => e.target.value && update({ time: e.target.value, estimated: false })}
                   onKeyDown={(e) => e.key === "Enter" && onEdit(false)}
-                  className="px-2 py-0.5 rounded-lg bg-orbit-50 border border-orbit-400 text-base md:text-xs font-extrabold text-orbit-800 focus:outline-none"
+                  className="px-2 py-0.5 rounded-lg bg-orbit-50 border border-orbit-400 text-base font-extrabold text-orbit-800 focus:outline-none"
                 />
                 <button type="button" onClick={() => onEdit(false)} className="px-2 py-0.5 rounded-lg bg-orbit-600 text-white text-xs font-bold">
                   OK
@@ -594,12 +595,12 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
                 type="button"
                 onClick={() => onEdit(true)}
                 aria-label={`${fmtTime(s.time)}${s.estimated ? ", estimated" : ""} — change time`}
-                className={cn("px-2 py-0.5 rounded-lg text-xs font-extrabold tabular-nums transition", s.estimated ? "bg-gold-50 dark:bg-amber-500/15 text-gold-800 dark:text-amber-200 border border-gold-200" : "bg-well text-ink hover:bg-orbit-50 hover:text-orbit-700")}
+                className={cn("px-2 py-0.5 rounded-lg text-xs font-extrabold tabular-nums transition", s.estimated ? "bg-gold-50 text-gold-800 border border-gold-200" : "bg-well text-ink hover:bg-orbit-50 hover:text-orbit-700")}
               >
                 {fmtTime(s.time)}
               </button>
             )}
-            <span className={cn("text-xs font-bold shrink-0", s.estimated ? "text-gold-800" : s.pin === "found" ? "text-emerald-600" : "text-muted")}>
+            <span className={cn("text-xs font-bold shrink-0", s.estimated ? "text-gold-800" : s.pin === "found" ? "text-success" : "text-muted")}>
               {s.estimated ? "Est. time" : s.pin === "found" ? "Pin matched" : s.pin === "looking" ? "Finding pin…" : s.pin === "offline" ? "Pin when online" : "No pin"}
             </span>
           </div>
@@ -608,7 +609,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
             onChange={(e) => update({ place: e.target.value, placeEn: undefined, noteEn: undefined })}
             maxLength={80}
             aria-label="Stop name"
-            className="w-full text-base md:text-xs font-extrabold text-ink bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none pb-0.5"
+            className="w-full text-base font-extrabold text-ink bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none pb-0.5"
           />
           <input
             value={s.note}
@@ -616,7 +617,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
             maxLength={140}
             placeholder="Add a note"
             aria-label={`Note for ${s.place}`}
-            className="w-full text-base md:text-xs font-medium text-muted placeholder:text-placeholder bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none"
+            className="w-full text-base font-medium text-muted placeholder:text-placeholder bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none"
           />
           <div className="pt-0.5 flex items-center justify-between gap-2">
             <button
@@ -629,7 +630,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
               {mode.label}
               <Icon name="rotate" className="w-3.5 h-3.5 opacity-60" />
             </button>
-            {s.estimated && s.pin === "found" && <span className="text-xs font-bold text-emerald-700">Pin matched</span>}
+            {s.estimated && s.pin === "found" && <span className="text-xs font-bold text-success">Pin matched</span>}
           </div>
         </div>
       </div>

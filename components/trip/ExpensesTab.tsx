@@ -35,6 +35,8 @@ import { isValidUpi, normalizeUpi, upiPayUrl } from "@/lib/upi";
 import { Avatar } from "../ui/Avatar";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
+import { Stepper } from "../ui/Stepper";
+import { Checkbox } from "../ui/Toggle";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -220,7 +222,7 @@ function ExpensesEmpty({ solo, onAdd, onInvite }: { solo: boolean; onAdd: () => 
       <ExpensesArt />
       <h2 className="mt-3.5 text-xl leading-tight font-extrabold tracking-tight text-ink">No expenses yet</h2>
       <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Log the taxi, the hotel or a coffee stop. Orbit splits it with your group and shows who owes whom.</p>
-      <button type="button" onClick={onAdd} className="mt-5 min-h-12 px-6 rounded-full bg-orbit-600 hover:bg-orbit-700 text-white t-body font-extrabold shadow-sm shadow-orbit-600/20 active:scale-95 transition inline-flex items-center gap-2">
+      <button type="button" onClick={onAdd} className="mt-5 min-h-12 px-6 rounded-full bg-orbit-600 hover:bg-primary-hover text-white t-body font-extrabold shadow-sm shadow-orbit-600/20 active:scale-95 transition inline-flex items-center gap-2">
         <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
         Log first expense
       </button>
@@ -449,7 +451,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                       const ok = await confirmAction({ title: "Undo this payment?", message: "The balance goes back to what it was before.", confirmLabel: "Undo", danger: true });
                       if (ok) await repo().remove(trip.id, "payments", p.id);
                     }}
-                    className="p-1 text-muted hover:text-rose-600"
+                    className="p-1 text-muted hover:text-danger"
                   >
                     <Icon name="x" className="w-3.5 h-3.5" />
                   </button>
@@ -693,7 +695,7 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                 aria-label="Currency"
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="shrink-0 bg-well border-r border-control pl-2 pr-1 text-base md:text-xs font-extrabold text-ink focus:outline-none"
+                className="shrink-0 bg-well border-r border-control pl-2 pr-1 text-base font-extrabold text-ink focus:outline-none"
               >
                 {CURRENCIES.map((c) => (
                   <option key={c} value={c}>
@@ -709,7 +711,7 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
-                className="min-w-0 flex-1 px-2.5 py-2.5 bg-transparent text-base md:text-sm font-extrabold tabular-nums text-ink placeholder:text-placeholder focus:outline-none"
+                className="min-w-0 flex-1 px-2.5 py-2.5 bg-transparent text-base font-extrabold tabular-nums text-ink placeholder:text-placeholder focus:outline-none"
               />
             </div>
           </div>
@@ -772,10 +774,10 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
           {mode === "equal" && (
             <div className="space-y-1.5">
               {trip.members.map((m) => (
-                <label key={m.id} className="flex items-center justify-between py-1 cursor-pointer">
-                  <span className="flex items-center gap-2">
-                    <input type="checkbox" checked={among.includes(m.id)} onChange={() => toggle(m.id)} className="w-4 h-4 accent-orbit-600 rounded" />
-                    <span className="text-xs font-bold text-ink">{m.name}</span>
+                <label key={m.id} className="flex items-center justify-between min-h-11 cursor-pointer">
+                  <span className="flex items-center gap-3 pl-2.5">
+                    <Checkbox checked={among.includes(m.id)} onChange={() => toggle(m.id)} label={`Split with ${m.name}`} />
+                    <span className="t-label font-bold text-ink">{m.name}</span>
                   </span>
                   <span className="text-xs font-extrabold tabular-nums text-orbit-600">{fm(equalShares[m.id] ?? 0)}</span>
                 </label>
@@ -793,11 +795,11 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                     value={exact[m.id] ?? ""}
                     onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))}
                     placeholder="0"
-                    className="w-24 px-2.5 py-1.5 rounded-xl bg-card border border-control text-right text-base md:text-xs font-extrabold tabular-nums"
+                    className="w-24 px-2.5 py-1.5 rounded-xl bg-card border border-control text-right text-base font-extrabold tabular-nums"
                   />
                 </div>
               ))}
-              <p className={cn("text-xs font-extrabold text-right tabular-nums", remaining === 0 && paise > 0 ? "text-emerald-600" : "text-gold-800")}>
+              <p className={cn("text-xs font-extrabold text-right tabular-nums", remaining === 0 && paise > 0 ? "text-success" : "text-gold-800")}>
                 {remaining === 0 && paise > 0 ? "Adds up" : `Remaining: ${fm(remaining)}`}
               </p>
             </div>
@@ -811,17 +813,11 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                     <span className={cn("text-xs font-bold truncate", n ? "text-ink" : "text-muted")}>{m.name}</span>
                     <span className="flex items-center gap-2 shrink-0">
                       <span className="w-16 text-right text-xs font-extrabold tabular-nums text-orbit-600">{n ? fm(unitShares[m.id] ?? 0) : "—"}</span>
-                      <span className="flex items-center rounded-xl border border-line bg-card overflow-hidden">
-                        <button type="button" onClick={() => bump(m.id, -1)} disabled={n === 0} aria-label={`One share less for ${m.name}`} className="w-8 h-8 text-sm font-extrabold text-muted disabled:opacity-30">
-                          −
-                        </button>
-                        <span className="w-6 text-center text-xs font-extrabold tabular-nums text-ink" aria-label={`${m.name}: ${n} share${n === 1 ? "" : "s"}`}>
-                          {n}
-                        </span>
-                        <button type="button" onClick={() => bump(m.id, 1)} disabled={n >= 9} aria-label={`One share more for ${m.name}`} className="w-8 h-8 text-sm font-extrabold text-orbit-600 disabled:opacity-30">
-                          +
-                        </button>
-                      </span>
+                      <Stepper value={n} onChange={(v) => bump(m.id, v - n)} min={0} max={9} decLabel={`One share less for ${m.name}`} incLabel={`One share more for ${m.name}`}>
+                        <span className="sr-only">{m.name}: </span>
+                        {n}
+                        <span className="sr-only"> share{n === 1 ? "" : "s"}</span>
+                      </Stepper>
                     </span>
                   </div>
                 );
@@ -866,7 +862,7 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                   setReceipt(null);
                   setDropReceipt(true);
                 }}
-                className="text-xs font-bold text-rose-600"
+                className="text-xs font-bold text-danger"
               >
                 Remove
               </button>
@@ -966,7 +962,7 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
         <button type="button" onClick={() => onEdit(e)} className="py-3 rounded-2xl bg-well hover:bg-line text-ink text-xs font-extrabold transition">
           Edit
         </button>
-        <button type="button" onClick={remove} className="py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-extrabold transition">
+        <button type="button" onClick={remove} className="py-3 rounded-2xl bg-danger-tint hover:bg-danger-line/50 text-danger border border-danger-line text-xs font-extrabold transition">
           Delete Expense
         </button>
       </div>
@@ -1026,11 +1022,11 @@ function AddUpiId({ onSaved }: { onSaved: (vpa: string) => void }) {
           aria-invalid={!!error}
           className={cn(inputCls, "flex-1 min-w-0")}
         />
-        <button type="submit" disabled={busy || !value.trim() || !!error} className="min-h-11 px-4 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label font-bold shrink-0">
+        <button type="submit" disabled={busy || !value.trim() || !!error} className="min-h-11 px-4 rounded-xl bg-orbit-600 disabled:opacity-45 text-white t-label font-bold shrink-0">
           {busy ? "Saving…" : "Save"}
         </button>
       </div>
-      <p className={cn("t-caption font-medium", error ? "text-rose-600" : "text-muted")}>{error ?? "Saved to your profile; you can change it there later."}</p>
+      <p className={cn("t-caption font-medium", error ? "text-danger" : "text-muted")}>{error ?? "Saved to your profile; you can change it there later."}</p>
     </form>
   );
 }
@@ -1090,7 +1086,7 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
             </span>
           </div>
           {mode === "pay" && onPhone && (
-            <a href={url} className="w-full py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-extrabold shadow-md shadow-orbit-600/20 transition flex items-center justify-center gap-1.5">
+            <a href={url} className="w-full py-3 rounded-2xl bg-orbit-600 hover:bg-primary-hover text-white text-xs font-extrabold shadow-md shadow-orbit-600/20 transition flex items-center justify-center gap-1.5">
               Open UPI app (GPay / PhonePe / Paytm)
               <Icon name="external" className="w-4 h-4" />
             </a>
@@ -1099,11 +1095,11 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
       ) : mode === "collect" ? (
         <AddUpiId onSaved={setJustAdded} />
       ) : (
-        <p className="text-xs text-gold-800 dark:text-amber-200 bg-gold-50 dark:bg-amber-500/15 border border-gold-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">
+        <p className="text-xs text-gold-800 bg-gold-50 border border-gold-200 rounded-xl p-3 leading-relaxed">
           {`${payee?.name ?? "They"} hasn't added a UPI ID yet. Pay them any way you like, then mark it settled.`}
         </p>
       )}
-      <button type="button" onClick={settle} className="w-full min-h-12 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white t-body font-bold shadow-sm transition">
+      <button type="button" onClick={settle} className="w-full min-h-12 rounded-2xl bg-orbit-600 hover:bg-primary-hover text-white t-body font-bold shadow-sm transition">
         {mode === "collect" ? `${payer} paid — mark settled` : "I've paid — mark settled"}
       </button>
     </Sheet>
@@ -1152,13 +1148,13 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
         </span>
       }
     >
-      <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed bg-emerald-50/70 text-ink p-3.5 rounded-2xl border border-emerald-200/70 max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
+      <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed bg-success-tint/70 text-ink p-3.5 rounded-2xl border border-success-line/70 max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={copy} className="min-h-12 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-semibold transition flex items-center justify-center gap-2">
           <Icon name="chat" className="w-[18px] h-[18px] text-orbit-600" strokeWidth={1.9} />
           Copy for WhatsApp
         </button>
-        <button type="button" onClick={share} className="min-h-12 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white t-body font-bold transition flex items-center justify-center gap-2">
+        <button type="button" onClick={share} className="min-h-12 rounded-2xl bg-orbit-600 hover:bg-primary-hover text-white t-body font-bold transition flex items-center justify-center gap-2">
           <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2} />
           Share…
         </button>

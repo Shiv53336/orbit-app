@@ -92,9 +92,9 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
             autoCorrect="off"
             spellCheck={false}
             inputMode="email"
-            className={cn(inputCls, upiError && "border-rose-400")}
+            className={cn(inputCls, upiError && "border-danger")}
           />
-          <p className={cn("t-caption font-medium mt-1", upiError ? "text-rose-500 font-semibold" : "text-muted")}>
+          <p className={cn("t-caption font-medium mt-1", upiError ? "text-danger font-semibold" : "text-muted")}>
             {upiError ?? "Friends can pay you back in one tap from Who pays whom in Expenses."}
           </p>
         </div>
@@ -109,7 +109,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
           await auth().signOut();
           toast("Signed out");
         }}
-        className="w-full min-h-12 rounded-2xl bg-card border border-line text-ink hover:text-rose-700 hover:border-rose-300 t-body font-semibold inline-flex items-center justify-center gap-2 transition"
+        className="w-full min-h-12 rounded-2xl bg-card border border-line text-ink hover:text-danger hover:border-danger-line t-body font-semibold inline-flex items-center justify-center gap-2 transition"
       >
         <Icon name="logout" className="w-[18px] h-[18px]" strokeWidth={2} />
         Sign out
@@ -123,7 +123,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
           Privacy
         </a>
         <span aria-hidden>·</span>
-        <button type="button" onClick={() => setDeleting(true)} className="min-h-11 px-1.5 inline-flex items-center hover:text-rose-600 underline-offset-2 hover:underline">
+        <button type="button" onClick={() => setDeleting(true)} className="min-h-11 px-1.5 inline-flex items-center hover:text-danger underline-offset-2 hover:underline">
           Delete account
         </button>
       </div>

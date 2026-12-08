@@ -9,7 +9,8 @@ import { CloseButton, Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 
-const AVATAR_BG = ["bg-orbit-600", "bg-emerald-600", "bg-orbit-600", "bg-rose-600", "bg-sky-600", "bg-violet-600"];
+// Identity colours for the saved profiles (not status colours)
+const AVATAR_BG = ["bg-orbit-600", "bg-sky-700", "bg-violet-600", "bg-pink-600", "bg-orange-700", "bg-hero"];
 
 /**
  * "Choose an account" sheet. v0 lists the profiles saved on this device;
@@ -54,8 +55,8 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
         <div className="flex items-center gap-2.5">
           <OrbitLogo size="sm" />
           <div>
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">Choose an account</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h3 className="text-sm font-extrabold text-ink">Choose an account</h3>
+            <p className="text-xs text-muted">
               to continue to <strong>Orbit</strong>
             </p>
           </div>
@@ -65,29 +66,29 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
 
       {busy ? (
         <div className="py-6 flex flex-col items-center justify-center space-y-3">
-          <div className="w-8 h-8 rounded-full border-[3px] border-orbit-200 dark:border-slate-700 border-t-orbit-600 animate-spin" />
-          <p className="text-xs font-bold text-slate-700 dark:text-slate-200">Signing in…</p>
+          <div className="w-8 h-8 rounded-full border-[3px] border-orbit-200 border-t-orbit-600 animate-spin" />
+          <p className="text-xs font-bold text-ink">Signing in…</p>
         </div>
       ) : (
-        <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden">
+        <div className="divide-y divide-line border border-line rounded-2xl overflow-hidden">
           {known.map((u, i) => (
             <button
               key={u.id}
               type="button"
               onClick={() => signIn(u.email ?? u.name)}
-              className="w-full p-3.5 bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-3 text-left transition"
+              className="w-full p-3.5 bg-card hover:bg-well flex items-center gap-3 text-left transition"
             >
               <span className={cn("w-10 h-10 rounded-full text-white text-sm font-extrabold flex items-center justify-center shrink-0", AVATAR_BG[i % AVATAR_BG.length])}>{initialOf(u.name)}</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-xs font-extrabold text-slate-900 dark:text-white truncate">{u.name}</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400 truncate">{u.email ?? "Profile on this device"}</span>
+                <span className="block text-xs font-extrabold text-ink truncate">{u.name}</span>
+                <span className="block text-xs text-muted truncate">{u.email ?? "Profile on this device"}</span>
               </span>
             </button>
           ))}
 
           {showForm ? (
-            <form onSubmit={submit} className="p-3.5 bg-white dark:bg-slate-900/60 space-y-2.5">
-              <label htmlFor="acct-id" className="block text-xs font-extrabold text-slate-800 dark:text-slate-200">
+            <form onSubmit={submit} className="p-3.5 bg-card space-y-2.5">
+              <label htmlFor="acct-id" className="block text-xs font-extrabold text-ink">
                 Email or name
               </label>
               <input
@@ -98,9 +99,9 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 placeholder="you@gmail.com"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-control text-base md:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-placeholder focus:outline-none focus:border-orbit-500"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-well border border-control text-base font-semibold text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500"
               />
-              <button type="submit" disabled={!value.trim()} className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-50 text-white text-xs font-extrabold transition">
+              <button type="submit" disabled={!value.trim()} className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-primary-hover disabled:opacity-45 text-white text-xs font-extrabold transition">
                 Continue
               </button>
             </form>
@@ -108,13 +109,13 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
             <button
               type="button"
               onClick={() => setAdding(true)}
-              className="w-full p-3.5 bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-3 text-left transition"
+              className="w-full p-3.5 bg-card hover:bg-well flex items-center gap-3 text-left transition"
             >
-              <span className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+              <span className="w-10 h-10 rounded-full bg-well text-muted flex items-center justify-center shrink-0">
                 <Icon name="users" className="w-5 h-5" strokeWidth={2} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-xs font-bold text-slate-800 dark:text-slate-200">Use another account</span>
+                <span className="block text-xs font-bold text-ink">Use another account</span>
                 <span className="block text-xs text-muted">Sign in with a different email</span>
               </span>
             </button>
@@ -122,7 +123,7 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
         </div>
       )}
 
-      <p className="text-xs text-muted dark:text-slate-500 text-center leading-relaxed">
+      <p className="text-xs text-muted text-center leading-relaxed">
         Orbit only uses your name and email for trip invites and expense splits.
         {auth().provider === "device" && (
           <>

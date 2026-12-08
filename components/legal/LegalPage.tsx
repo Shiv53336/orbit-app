@@ -7,7 +7,7 @@ export function LegalPage({ title, updated, children }: { title: string; updated
     <main className="min-h-dvh bg-warmbg text-ink">
       <div className="max-w-2xl mx-auto px-5 py-10 sm:py-14">
         <a href="/" className="inline-flex items-center gap-2 t-label font-bold text-ink no-underline">
-          <span className="inline-block w-6 h-6 rounded-full bg-[#14213d] ring-2 ring-[#c9a227]" aria-hidden />
+          <span className="inline-block w-6 h-6 rounded-full bg-navy ring-2 ring-gold-500" aria-hidden />
           Orbit
         </a>
         <h1 className="mt-6 text-3xl font-extrabold tracking-tight">{title}</h1>

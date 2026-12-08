@@ -7,6 +7,7 @@ import { BOOKING_TAGS, type Booking, type BookingTag, type ChecklistItem, type T
 import { confirmAction } from "../ui/Confirm";
 import { TodoArt } from "../ui/EmptyArt";
 import { Icon } from "../ui/Icon";
+import { Checkbox } from "../ui/Toggle";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -19,8 +20,8 @@ import { SectionLabel, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
 
 const TAG_STYLE: Record<BookingTag, string> = {
-  Urgent: "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300",
-  "Book Early": "bg-terracotta-50 text-terracotta-700",
+  Urgent: "bg-danger-tint text-danger",
+  "Book Early": "bg-gold-50 text-gold-800",
   Optional: "bg-well text-muted",
 };
 
@@ -101,14 +102,14 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
         autoFocus={total === 0}
         aria-label="New checklist name"
         placeholder={groups.length ? "New checklist (e.g., Medicines)" : total ? "Start a checklist (e.g., Documents)" : "Name your list (e.g., Snacks)"}
-        className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-card border border-dashed border-control text-base md:text-xs text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500"
+        className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-card border border-dashed border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500"
       />
       <datalist id="prep-groups">
         {SUGGESTED_GROUPS.filter((g) => !groups.some(([x]) => x === g)).map((g) => (
           <option key={g} value={g} />
         ))}
       </datalist>
-      <button type="submit" disabled={!newGroup.trim()} className="min-h-11 px-3.5 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label">
+      <button type="submit" disabled={!newGroup.trim()} className="min-h-11 px-3.5 rounded-xl bg-orbit-600 disabled:opacity-45 text-white t-label">
         Add list
       </button>
     </form>
@@ -206,7 +207,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
                       aria-label={b.booked ? `${b.title}: booked. Tap to mark not booked` : `${b.title}: to book. Tap to mark booked`}
                       className={cn(
                         "shrink-0 min-h-9 px-3 rounded-full t-caption font-extrabold inline-flex items-center gap-1 transition",
-                        b.booked ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-gold-50 text-gold-800",
+                        b.booked ? "bg-success-tint text-success" : "bg-gold-50 text-gold-800",
                       )}
                     >
                       {b.booked && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />}
@@ -264,13 +265,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
       <div className="divide-y divide-line">
         {items.map((item) => (
           <div key={item.id} className="flex items-center gap-2.5 py-2">
-            <input
-              type="checkbox"
-              checked={item.done}
-              onChange={() => repo().update(trip.id, "checklist", item.id, { done: !item.done })}
-              aria-label={item.text}
-              className="w-5 h-5 accent-orbit-600 rounded shrink-0"
-            />
+            <Checkbox checked={item.done} onChange={(on) => repo().update(trip.id, "checklist", item.id, { done: on })} label={item.text} />
             {editing === item.id ? (
               <input
                 autoFocus
@@ -278,7 +273,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={() => commit(item.id)}
                 onKeyDown={(e) => e.key === "Enter" && commit(item.id)}
-                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-well border border-control text-base md:text-xs text-ink"
+                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-well border border-control text-base text-ink"
               />
             ) : (
               <button
@@ -299,7 +294,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                 toast("Removed", { label: "Undo", run: () => repo().add(trip.id, "checklist", item) });
               }}
               aria-label={`Remove ${item.text}`}
-              className="w-10 h-10 -my-1 -mr-2 rounded-full text-muted hover:text-rose-500 shrink-0 flex items-center justify-center"
+              className="w-10 h-10 -my-1 -mr-2 rounded-full text-muted hover:text-danger shrink-0 flex items-center justify-center"
             >
               <Icon name="x" className="w-4 h-4" />
             </button>
@@ -314,7 +309,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
         }}
         className="flex gap-2 pt-1"
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-well border border-control text-base md:text-xs text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500" />
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500" />
         {text.trim() && (
           <button type="submit" className="px-2.5 rounded-lg bg-orbit-600 text-white t-caption">
             Add
@@ -394,7 +389,7 @@ function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; dr
           <StopPickerField id="bk-stop" value={stopId} onChange={setStopId} generalLabel="Whole trip" title="Booking for which stop?" />
         </div>
         {booking && (
-          <button type="button" onClick={remove} className="w-full py-2 text-xs font-bold text-rose-600">
+          <button type="button" onClick={remove} className="w-full py-2 text-xs font-bold text-danger">
             Remove booking
           </button>
         )}

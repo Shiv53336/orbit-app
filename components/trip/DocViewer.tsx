@@ -134,15 +134,15 @@ export function DocViewer({
 
   return (
     <Overlay>
-      <div role="dialog" aria-modal="true" aria-label={d.title} className={cn("absolute inset-0 flex flex-col justify-between p-4 safe-top animate-fade-up [animation-duration:0.15s] transition-colors", boost ? "bg-white" : "bg-slate-950/[0.97]")}>
+      <div role="dialog" aria-modal="true" aria-label={d.title} className={cn("absolute inset-0 flex flex-col justify-between p-4 safe-top animate-fade-up [animation-duration:0.15s] transition-colors", boost ? "bg-white" : "bg-obsidian/[0.97]")}>
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between gap-2">
-            <button type="button" onClick={onClose} aria-label="Close" className={cn("w-11 h-11 rounded-full flex items-center justify-center transition shrink-0", boost ? "bg-slate-200 text-slate-900" : "bg-white/15 hover:bg-white/25 text-white")}>
+            <button type="button" onClick={onClose} aria-label="Close" className={cn("w-11 h-11 rounded-full flex items-center justify-center transition shrink-0", boost ? "bg-paper-well text-paper-ink" : "bg-white/15 hover:bg-white/25 text-white")}>
               <Icon name="x" className="w-5 h-5" />
             </button>
-            <p className={cn("text-xs font-extrabold truncate flex-1 text-center", boost ? "text-slate-900" : "text-white")}>{d.title}</p>
+            <p className={cn("text-xs font-extrabold truncate flex-1 text-center", boost ? "text-paper-ink" : "text-white")}>{d.title}</p>
             {onEdit && d.createdBy === user.id ? (
-              <button type="button" onClick={() => onEdit(d)} aria-label="Edit document" className={cn("w-11 h-11 rounded-full flex items-center justify-center shrink-0", boost ? "bg-slate-200 text-slate-900" : "bg-white/15 text-white")}>
+              <button type="button" onClick={() => onEdit(d)} aria-label="Edit document" className={cn("w-11 h-11 rounded-full flex items-center justify-center shrink-0", boost ? "bg-paper-well text-paper-ink" : "bg-white/15 text-white")}>
                 <Icon name="pencil" className="w-3.5 h-3.5" />
               </button>
             ) : null}
@@ -150,7 +150,7 @@ export function DocViewer({
               type="button"
               onClick={() => setBoost((b) => !b)}
               aria-pressed={boost}
-              className={cn("min-h-11 px-3.5 rounded-full text-xs font-extrabold shrink-0 transition inline-flex items-center gap-1.5", boost ? "bg-gold-400 text-white shadow-sm" : "bg-gold-400/30 text-gold-400 border border-gold-400/50")}
+              className={cn("min-h-11 px-3.5 rounded-full text-xs font-extrabold shrink-0 transition inline-flex items-center gap-1.5", boost ? "bg-gold-400 text-ongold shadow-sm" : "bg-gold-400/30 text-gold-400 border border-gold-400/50")}
             >
               <Icon name="sun" className="w-4 h-4" />
               {boost ? "Gate mode" : "Boost"}
@@ -162,9 +162,9 @@ export function DocViewer({
         <div className="flex-1 min-h-0 flex items-center justify-center py-3 overflow-y-auto no-scrollbar">
           {isImage && fileUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={fileUrl} alt={d.title} className="max-w-full max-h-full rounded-2xl object-contain bg-white shadow-2xl" />
+            <img src={fileUrl} alt={d.title} className="max-w-full max-h-full rounded-2xl object-contain bg-paper shadow-2xl" />
           ) : (
-            <div className="w-full rounded-2xl overflow-hidden shadow-2xl border border-slate-200/30 bg-white">
+            <div className="w-full rounded-2xl overflow-hidden shadow-2xl border border-white/20 bg-white">
               <div className={cn("px-5 py-4 text-white", band)}>
                 <p className="t-eyebrow text-white/80">
                   <Icon name={style.icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
@@ -176,27 +176,27 @@ export function DocViewer({
               <div className="p-5 space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div className="min-w-0">
-                    <p className="t-eyebrow text-slate-500">Booking Ref / ID</p>
-                    <p className="text-base font-extrabold tracking-wide text-slate-900 break-words">{d.code || "—"}</p>
+                    <p className="t-eyebrow text-paper-muted">Booking Ref / ID</p>
+                    <p className="text-base font-extrabold tracking-wide text-paper-ink break-words">{d.code || "—"}</p>
                   </div>
                   <div className="min-w-0">
-                    <p className="t-eyebrow text-slate-500">Linked stop</p>
-                    <p className="text-xs font-bold text-slate-900">{linked ? `Day ${linked.day} · ${linked.stop.place}` : "Whole trip"}</p>
-                    {linked && <p className="text-xs text-slate-500">{fmtTime(linked.stop.time)}</p>}
+                    <p className="t-eyebrow text-paper-muted">Linked stop</p>
+                    <p className="text-xs font-bold text-paper-ink">{linked ? `Day ${linked.day} · ${linked.stop.place}` : "Whole trip"}</p>
+                    {linked && <p className="text-xs text-paper-muted">{fmtTime(linked.stop.time)}</p>}
                   </div>
                 </div>
                 {d.details && (
                   <div>
-                    <p className="t-eyebrow text-slate-500">Schedule / Details</p>
-                    <p className="text-xs font-semibold text-slate-800 whitespace-pre-line">{d.details}</p>
+                    <p className="t-eyebrow text-paper-muted">Schedule / Details</p>
+                    <p className="text-xs font-semibold text-paper-ink whitespace-pre-line">{d.details}</p>
                   </div>
                 )}
                 <div>
-                  <p className="t-eyebrow text-slate-500">{isPrivate ? "Holder" : "Travelers"}</p>
-                  <p className="text-xs font-semibold text-slate-800">{holder}</p>
+                  <p className="t-eyebrow text-paper-muted">{isPrivate ? "Holder" : "Travelers"}</p>
+                  <p className="text-xs font-semibold text-paper-ink">{holder}</p>
                 </div>
                 {d.file && (
-                  <button type="button" onClick={openFile} className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5">
+                  <button type="button" onClick={openFile} className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-primary-hover text-white text-xs font-extrabold flex items-center justify-center gap-1.5">
                     <Icon name="external" className="w-3.5 h-3.5" /> Open {d.file.mime === "application/pdf" ? "PDF" : "file"} · {formatBytes(d.file.bytes)}
                   </button>
                 )}
@@ -206,7 +206,7 @@ export function DocViewer({
                     Import to itinerary
                   </button>
                 )}
-                <p className="pt-3 border-t border-dashed border-slate-300 text-xs font-bold text-emerald-700 flex items-center justify-center gap-1.5">
+                <p className="pt-3 border-t border-dashed border-paper-line text-xs font-bold text-paper-success flex items-center justify-center gap-1.5">
                   <Icon name="cloudCheck" className="w-4 h-4" />
                   Saved on this device · opens with no signal
                 </p>
@@ -215,7 +215,7 @@ export function DocViewer({
           )}
         </div>
 
-        <div className={cn("rounded-2xl p-2.5 space-y-2 mb-[env(safe-area-inset-bottom)]", boost ? "bg-slate-900" : "bg-slate-800/90 border border-white/15")}>
+        <div className={cn("rounded-2xl p-2.5 space-y-2 mb-[env(safe-area-inset-bottom)]", boost ? "bg-hero" : "bg-hero/90 border border-white/15")}>
           {isImage && (d.code || linked) && (
             <p className="text-xs font-bold text-white/90 text-center truncate px-1">
               {d.code && <span className="tracking-wider">{d.code}</span>}
@@ -240,7 +240,7 @@ export function DocViewer({
             </div>
           )}
           <div className={cn("grid gap-1.5", onOpenStop ? "grid-cols-4" : "grid-cols-3")}>
-            <button type="button" disabled={!d.code} onClick={() => copyWithToast(d.code)} className="py-2 px-1 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-40 text-white text-xs font-extrabold transition truncate">
+            <button type="button" disabled={!d.code} onClick={() => copyWithToast(d.code)} className="py-2 px-1 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-45 text-white text-xs font-extrabold transition truncate">
               Copy ref
             </button>
             {onOpenStop && (
@@ -252,7 +252,7 @@ export function DocViewer({
             <button type="button" onClick={() => share()} className="py-2 px-1 rounded-xl bg-orbit-600 hover:bg-orbit-500 text-white text-xs font-extrabold transition truncate">
               Share
             </button>
-            <button type="button" onClick={remove} className="py-2 px-1 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 text-rose-200 text-xs font-extrabold transition truncate">
+            <button type="button" onClick={remove} className="py-2 px-1 rounded-xl bg-danger-bright/25 hover:bg-danger-bright/40 text-danger-bright text-xs font-extrabold transition truncate">
               Delete
             </button>
           </div>

@@ -8,6 +8,7 @@ import { repo } from "@/lib/repo";
 import { intoSlots, missedCutoffs, moveItem, timeSlots, withTimes } from "@/lib/reorder";
 import type { Stop } from "@/lib/types";
 import { Icon } from "../ui/Icon";
+import { buttonCls } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -113,7 +114,7 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
             </p>
             <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1">
               {otherDays.map((n) => (
-                <button key={n} type="button" disabled={busy} onClick={() => void moveSelected(n)} className="shrink-0 min-h-11 px-4 rounded-xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-45 text-white t-label font-bold">
+                <button key={n} type="button" disabled={busy} onClick={() => void moveSelected(n)} className={buttonCls({ variant: "primary", size: "md", className: "shrink-0" })}>
                   Day {n}
                 </button>
               ))}
@@ -155,16 +156,16 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
               <span className="flex-1 min-w-0">
                 <span className="block t-body font-extrabold text-ink truncate">{name}</span>
                 {s.closesAt && (
-                  <span className={cn("block t-caption truncate", missed ? "font-extrabold text-rose-700 dark:text-rose-300" : "font-medium text-muted")}>
+                  <span className={cn("block t-caption truncate", missed ? "font-extrabold text-danger" : "font-medium text-muted")}>
                     Closes {fmtTime(s.closesAt)}
                     {missed ? " · would be missed" : ""}
                   </span>
                 )}
               </span>
-              <button type="button" disabled={i === 0} onClick={() => setOrder(moveItem(order, i, i - 1))} aria-label={`Move ${name} up`} className="w-9 h-11 flex items-center justify-center text-orbit-700 disabled:opacity-30 shrink-0">
+              <button type="button" disabled={i === 0} onClick={() => setOrder(moveItem(order, i, i - 1))} aria-label={`Move ${name} up`} className="w-9 h-11 flex items-center justify-center text-orbit-700 disabled:opacity-45 shrink-0">
                 <Icon name="chevronDown" className="w-[18px] h-[18px] rotate-180" strokeWidth={2.4} />
               </button>
-              <button type="button" disabled={i === placed.length - 1} onClick={() => setOrder(moveItem(order, i, i + 1))} aria-label={`Move ${name} down`} className="w-9 h-11 flex items-center justify-center text-orbit-700 disabled:opacity-30 shrink-0">
+              <button type="button" disabled={i === placed.length - 1} onClick={() => setOrder(moveItem(order, i, i + 1))} aria-label={`Move ${name} down`} className="w-9 h-11 flex items-center justify-center text-orbit-700 disabled:opacity-45 shrink-0">
                 <Icon name="chevronDown" className="w-[18px] h-[18px]" strokeWidth={2.4} />
               </button>
               <span

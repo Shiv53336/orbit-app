@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useBlobUrl } from "@/lib/hooks";
+import { useBlobUrlState } from "@/lib/hooks";
 import { defaultBadge } from "@/lib/migrate";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
 import type { BadgeIcon, Trip, TripBadge } from "@/lib/types";
@@ -88,23 +88,26 @@ export function BadgeGlyph({ icon, className = "w-6 h-6" }: { icon: BadgeIcon; c
 }
 
 /** Renders a badge spec (also used live in the editor before saving). previewUrl overrides a photo blob. */
-export function BadgeTile({ badge, previewUrl, className = "w-12 h-12 rounded-2xl" }: { badge: TripBadge; previewUrl?: string | null; className?: string }) {
-  const blobUrl = useBlobUrl(badge.kind === "photo" && !previewUrl ? badge.blobKey : null);
-  const url = previewUrl ?? blobUrl;
+export function BadgeTile({ badge, previewUrl, fallback, className = "w-12 h-12 rounded-2xl" }: { badge: TripBadge; previewUrl?: string | null; fallback?: TripBadge; className?: string }) {
+  const blob = useBlobUrlState(badge.kind === "photo" && !previewUrl ? badge.blobKey : null);
+  const url = previewUrl ?? blob.url;
+  // A photo that can't be loaded (offline, or not uploaded yet) shows the icon badge instead of pulsing forever
+  const shown: TripBadge = badge.kind === "photo" && !url && blob.missing ? fallback ?? { kind: "icon", icon: "compass", color: "indigo" } : badge;
   return (
     <div className={cn("overflow-hidden shrink-0 border border-line shadow-xs flex items-center justify-center", className)}>
-      {badge.kind === "photo" ? (
+      {shown.kind === "photo" ? (
         // eslint-disable-next-line @next/next/no-img-element
         url ? <img src={url} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full bg-well animate-pulse" />
       ) : (
-        <div className={cn("w-full h-full flex items-center justify-center", BADGE_COLOR_CLASS[badge.color]?.tile ?? BADGE_COLOR_CLASS.indigo.tile)}>
-          <BadgeGlyph icon={badge.icon} />
+        <div className={cn("w-full h-full flex items-center justify-center", BADGE_COLOR_CLASS[shown.color]?.tile ?? BADGE_COLOR_CLASS.indigo.tile)}>
+          <BadgeGlyph icon={shown.icon} />
         </div>
       )}
     </div>
   );
 }
 
+/** The one trip badge, used everywhere a trip is shown: Home, Join, Requested, Welcome. */
 export function TripBadgeTile({ trip, className }: { trip: Trip; className?: string }) {
-  return <BadgeTile badge={trip.badge ?? defaultBadge(trip.theme)} className={className} />;
+  return <BadgeTile badge={trip.badge ?? defaultBadge(trip.theme)} fallback={defaultBadge(trip.theme)} className={className} />;
 }

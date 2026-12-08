@@ -330,7 +330,7 @@ function EmptyHome({ onUseSuggestion }: { onUseSuggestion: () => void }) {
           type="button"
           onClick={onUseSuggestion}
           aria-label="Use the long weekend suggestion: opens the New trip form with the dates filled in"
-          className="min-h-11 px-4 rounded-full bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label font-extrabold shrink-0 transition"
+          className="min-h-11 px-4 rounded-full bg-orbit-600 hover:bg-primary-hover active:scale-95 text-white t-label font-extrabold shrink-0 transition"
         >
           Use
         </button>
@@ -438,7 +438,7 @@ export function HubScreen({ user }: { user: AppUser }) {
                 {localPending.length === 1 ? "" : "s"} found on this phone. Upload them once so they sync across your devices.
               </p>
             </div>
-            <button type="button" onClick={moveToCloud} disabled={!!migrateProgress} className="w-full min-h-12 px-4 rounded-xl bg-orbit-600 disabled:opacity-60 text-white t-body font-bold">
+            <button type="button" onClick={moveToCloud} disabled={!!migrateProgress} className="w-full min-h-12 px-4 rounded-xl bg-orbit-600 disabled:opacity-45 text-white t-body font-bold">
               {migrateProgress ?? `Move ${localPending.length} trip${localPending.length === 1 ? "" : "s"} to the cloud`}
             </button>
           </div>

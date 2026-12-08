@@ -18,6 +18,9 @@ import { codeFromInput, navigate } from "@/lib/router";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
 import { BADGE_COLORS, BADGE_ICONS, type AppUser, type BadgeColor, type BadgeIcon, type Photo, type Trip, type TripBadge, type TripTheme } from "@/lib/types";
 import { Icon } from "../ui/Icon";
+import { buttonCls } from "../ui/Button";
+import { IconButton } from "../ui/Button";
+import { Stepper } from "../ui/Stepper";
 import { Avatar } from "../ui/Avatar";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { Sheet } from "../ui/Sheet";
@@ -378,7 +381,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
                 setCover({ blob: suggest.blob, url: URL.createObjectURL(suggest.blob), source: PLACE_COVER });
                 setTab("photo");
               }}
-              className="min-h-10 px-3.5 rounded-full bg-orbit-600 hover:bg-orbit-700 text-white t-caption font-extrabold transition shrink-0"
+              className={buttonCls({ variant: "primary", size: "sm", className: "shrink-0" })}
             >
               Use photo
             </button>
@@ -436,7 +439,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <span className={cn(labelCls, "font-bold mb-0")}>Places, in order</span>
               {stays.length > 1 && (
-                <span className={cn("px-2.5 py-0.5 rounded-full t-caption font-extrabold", staysOk ? "bg-gold-50 text-gold-800" : "bg-rose-50 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200")}>
+                <span className={cn("px-2.5 py-0.5 rounded-full t-caption font-extrabold", staysOk ? "bg-gold-50 text-gold-800" : "bg-danger-tint text-danger")}>
                   {staysTotal} of {days} days
                 </span>
               )}
@@ -454,18 +457,10 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
                       <span className="block t-caption font-medium text-muted">{spanLabel(d.fromDay, d.toDay)}</span>
                     </span>
                     <span className="flex items-center gap-1 shrink-0">
-                      <button type="button" onClick={() => stepStay(stay.id, -1)} disabled={stay.days <= 1} aria-label={`One day less in ${d.name}`} className="w-9 h-9 rounded-full border border-control text-ink flex items-center justify-center disabled:opacity-40">
-                        <Icon name="minus" className="w-4 h-4" strokeWidth={2.4} />
-                      </button>
-                      <span className="w-12 text-center t-label font-bold text-ink" aria-live="polite">
+                      <Stepper value={stay.days} onChange={(v) => stepStay(stay.id, v - stay.days)} min={1} max={days} decLabel={`One day less in ${d.name}`} incLabel={`One day more in ${d.name}`}>
                         {stay.days} {stay.days === 1 ? "day" : "days"}
-                      </span>
-                      <button type="button" onClick={() => stepStay(stay.id, 1)} disabled={stay.days >= days} aria-label={`One day more in ${d.name}`} className="w-9 h-9 rounded-full border border-control text-ink flex items-center justify-center disabled:opacity-40">
-                        <Icon name="plus" className="w-4 h-4" strokeWidth={2.4} />
-                      </button>
-                      <button type="button" onClick={() => removeStay(stay.id)} aria-label={`Remove ${d.name}`} className="w-9 h-9 rounded-full text-muted hover:text-ink flex items-center justify-center">
-                        <Icon name="x" className="w-4 h-4" strokeWidth={2.4} />
-                      </button>
+                      </Stepper>
+                      <IconButton icon="x" label={`Remove ${d.name}`} tone="plain" onClick={() => removeStay(stay.id)} iconClassName="w-4 h-4" />
                     </span>
                   </li>
                 );
@@ -497,7 +492,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
               </ul>
             )}
             {stays.length > 1 && !staysOk && (
-              <p className="t-caption font-semibold text-rose-800 dark:text-rose-200 mt-1.5">
+              <p className="t-caption font-semibold text-danger mt-1.5">
                 {stays.length > days ? `That's more places than days. Remove one, or make the trip longer.` : `Make the places add up to ${days} days.`}
               </p>
             )}
@@ -577,7 +572,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
 
               <div className="flex items-center justify-between">
                 <span className="t-eyebrow text-muted">Quick presets</span>
-                <span className={cn("px-2 py-0.5 rounded-md text-xs font-bold", coverBytes ? "bg-emerald-50 text-emerald-700" : "bg-well text-muted")}>
+                <span className={cn("px-2 py-0.5 rounded-md text-xs font-bold", coverBytes ? "bg-success-tint text-success" : "bg-well text-muted")}>
                   256×256{coverBytes ? ` · ${formatBytes(coverBytes)}` : ""}
                 </span>
               </div>
@@ -716,7 +711,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             </p>
           </div>
           {locked ? (
-            <p className="text-xs text-gold-800 dark:text-amber-200 bg-gold-50 dark:bg-amber-500/15 border border-gold-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">{admin} approves each new member of this trip. You&apos;ll get access once they approve your request.</p>
+            <p className="text-xs text-gold-800 bg-gold-50 border border-gold-200 rounded-xl p-3 leading-relaxed">{admin} approves each new member of this trip. You&apos;ll get access once they approve your request.</p>
           ) : (
             <div className="space-y-2">
               <p className="text-xs font-bold text-ink">Which member are you?</p>
@@ -737,7 +732,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             <button type="button" onClick={() => setFound(null)} className="py-3 rounded-2xl bg-well text-ink font-bold text-sm">
               Back
             </button>
-            <button type="button" onClick={join} disabled={busy} className="py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white font-bold text-sm disabled:opacity-50">
+            <button type="button" onClick={join} disabled={busy} className={buttonCls({ variant: "primary", size: "md" })}>
               {locked ? "Request access" : "Join trip"}
             </button>
           </div>
@@ -760,11 +755,11 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             placeholder="Enter invite code or paste WhatsApp link"
             aria-label="Invite code or link"
             autoCapitalize="characters"
-            className="w-full px-4 py-3 rounded-2xl bg-well border border-control text-base md:text-xs font-bold text-ink focus:outline-none focus:border-orbit-500"
+            className="w-full px-4 py-3 rounded-2xl bg-well border border-control text-base font-bold text-ink focus:outline-none focus:border-orbit-500"
           />
           {error && <p className="text-xs font-semibold text-gold-800 leading-relaxed">{error}</p>}
           <div className="grid grid-cols-2 gap-2">
-            <button type="submit" className="py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-bold shadow-sm transition">
+            <button type="submit" className={buttonCls({ variant: "primary", size: "md" })}>
               Join trip
             </button>
             <button type="button" onClick={paste} className="py-3 rounded-2xl bg-well text-ink text-xs font-bold transition">

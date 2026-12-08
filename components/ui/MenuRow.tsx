@@ -44,7 +44,7 @@ export function MenuRow({
         </span>
         <span className="block t-caption font-medium text-muted truncate">{sub}</span>
       </span>
-      {!!badge && <span className="min-w-6 h-6 px-1.5 rounded-full bg-terracotta-600 text-white t-caption flex items-center justify-center shrink-0">{badge}</span>}
+      {!!badge && <span className="min-w-6 h-6 px-1.5 rounded-full bg-orbit-600 text-white t-caption flex items-center justify-center shrink-0">{badge}</span>}
       <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
     </button>
   );

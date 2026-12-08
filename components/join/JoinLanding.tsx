@@ -7,7 +7,7 @@ import { codeFromLink } from "@/lib/router";
 import { OrbitLogo } from "../ui/Icon";
 
 const primary =
-  "flex items-center justify-center w-full min-h-12 py-3.5 px-4 rounded-2xl bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] text-white text-sm font-extrabold shadow-lg shadow-orbit-600/25 transition no-underline";
+  "flex items-center justify-center w-full min-h-12 py-3.5 px-4 rounded-2xl bg-orbit-600 hover:bg-primary-hover active:scale-[0.98] text-white text-sm font-extrabold shadow-lg shadow-orbit-600/25 transition no-underline";
 const secondary =
   "flex items-center justify-center w-full min-h-12 py-3 px-4 rounded-2xl bg-card hover:bg-well border border-line text-ink text-sm font-bold transition no-underline";
 

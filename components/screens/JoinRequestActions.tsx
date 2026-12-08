@@ -23,10 +23,10 @@ export function JoinRequestActions({ trip, userId, name, onDone }: { trip: Pick<
   };
   return (
     <div className="flex items-center justify-end gap-2">
-      <button type="button" disabled={busy} onClick={() => act(false)} className="min-h-11 px-4 rounded-xl border border-line bg-card t-label font-bold text-ink disabled:opacity-50">
+      <button type="button" disabled={busy} onClick={() => act(false)} className="min-h-11 px-4 rounded-xl border border-line bg-card t-label font-bold text-ink disabled:opacity-45">
         Decline
       </button>
-      <button type="button" disabled={busy} onClick={() => act(true)} className="min-h-11 px-5 rounded-xl bg-orbit-600 text-white t-label font-extrabold disabled:opacity-50">
+      <button type="button" disabled={busy} onClick={() => act(true)} className="min-h-11 px-5 rounded-xl bg-orbit-600 text-white t-label font-extrabold disabled:opacity-45">
         Approve
       </button>
     </div>

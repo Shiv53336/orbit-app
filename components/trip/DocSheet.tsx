@@ -142,12 +142,12 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
     >
       <form id="doc-form" onSubmit={save} className="space-y-3.5">
         {shownFile ? (
-          <div className="rounded-2xl px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 animate-fade-up [animation-duration:0.15s]">
+          <div className="rounded-2xl px-3.5 py-2.5 bg-success-tint border border-success-line flex items-center justify-between gap-2 animate-fade-up [animation-duration:0.15s]">
             <span className="flex items-center gap-2.5 min-w-0">
-              <span className={cn("w-8 h-8 rounded-xl text-white text-xs font-extrabold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-rose-500")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
+              <span className={cn("w-8 h-8 rounded-xl text-white text-xs font-extrabold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-danger-solid")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
               <span className="min-w-0">
                 <span className="block text-xs font-extrabold text-ink truncate">{shownFile.name}</span>
-                <span className="block text-xs font-semibold text-emerald-700">
+                <span className="block text-xs font-semibold text-success">
                   {formatBytes(shownFile.bytes)} · {newFile ? "Saved offline" : "Saved on this device"}
                 </span>
               </span>
@@ -158,7 +158,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
                 setNewFile(null);
                 setDropFile(true);
               }}
-              className="text-xs font-bold text-muted hover:text-rose-600 px-1.5 py-1 shrink-0"
+              className="text-xs font-bold text-muted hover:text-danger px-1.5 py-1 shrink-0"
             >
               Remove
             </button>
@@ -246,7 +246,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         )}
 
         {doc && (
-          <button type="button" onClick={remove} className="w-full py-2 text-xs font-bold text-rose-600">
+          <button type="button" onClick={remove} className="w-full py-2 text-xs font-bold text-danger">
             Delete document
           </button>
         )}

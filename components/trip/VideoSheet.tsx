@@ -9,6 +9,7 @@ import { VideoRenderer } from "@/lib/video/draw";
 import { appFont, encodeVideo, fontsReady, loadImages } from "@/lib/video/encode";
 import { buildStory, videoDays } from "@/lib/video/story";
 import { Icon } from "../ui/Icon";
+import { Checkbox } from "../ui/Toggle";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -182,7 +183,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                   <span className="block t-label text-ink">Include photos</span>
                   <span className="block t-caption font-medium text-muted">{photoCount ? `Up to 3 per stop, favourites first · ${photoCount} in ${scope === "trip" ? "the trip" : `Day ${scope}`}` : "No photos in this part of the trip yet"}</span>
                 </span>
-                <input type="checkbox" checked={withPhotos} disabled={!photoCount} onChange={(e) => setWithPhotos(e.target.checked)} aria-label="Include photos" className="w-5 h-5 accent-orbit-600" />
+                <Checkbox checked={withPhotos} disabled={!photoCount} onChange={setWithPhotos} label="Include photos" />
               </label>
             </>
           ) : null}
@@ -207,7 +208,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                 </div>
               ) : phase.kind === "done" ? (
                 <div className="space-y-1.5">
-                  <p className="t-label font-extrabold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
+                  <p className="t-label font-extrabold text-success inline-flex items-center gap-1">
                     <Icon name="check" className="w-4 h-4" strokeWidth={2.6} />
                     Video ready
                   </p>
@@ -237,10 +238,10 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                       <Icon name="image" className="w-4 h-4" strokeWidth={1.9} />
                       {withPhotos ? story.days.reduce((a, d) => a + d.stops.reduce((b, s) => b + s.photos.length, 0), 0) : 0} photos shown</li>
                   </ul>
-                  {!pinned && <p className="text-gold-800 dark:text-amber-300 font-semibold">Add map locations to stops to get the drive animation.</p>}
+                  {!pinned && <p className="text-gold-800 font-semibold">Add map locations to stops to get the drive animation.</p>}
                   {pinned && straight && <p className="text-muted font-medium">{online ? "Some drives are still straight lines — road routes are loading." : "Some drives are straight lines — road routes load when you're online."}</p>}
                   {phase.kind === "error" && (
-                    <p role="alert" className="text-rose-700 dark:text-rose-300 font-semibold">
+                    <p role="alert" className="text-danger font-semibold">
                       {phase.message}
                     </p>
                   )}
