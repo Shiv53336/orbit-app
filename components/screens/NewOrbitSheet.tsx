@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { MAX_TRIP_DAYS, addDays, fmtDateRange, fmtTripRange, spanDays, toISODate } from "@/lib/dates";
 import { forgetBlobUrl, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -9,7 +9,8 @@ import { squareCover } from "@/lib/image";
 import { defaultBadge } from "@/lib/migrate";
 import { formatBytes } from "@/lib/money";
 import { setOutcome } from "@/lib/onboarding";
-import { creditLine, fetchPlacePhoto, type PlacePhoto } from "@/lib/placePhoto";
+import { patchTripUI } from "@/lib/ui-state";
+import { cachedPhoto, creditLine, fetchPlacePhoto, photoKey, rememberPhoto, type PlacePhoto } from "@/lib/placePhoto";
 import { repo } from "@/lib/repo";
 import { codeFromInput, navigate } from "@/lib/router";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
@@ -86,35 +87,70 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
   const [place, setPlace] = useState<PlacePhoto | null>(null);
   const [chose, setChose] = useState(false);
 
+  /** The photo found for the name, kept outside state so "Create trip" can use it even if it lands while saving */
+  const auto = useRef<{ photo: PlacePhoto; blob: Blob } | null>(null);
+  /** Settles when the lookup in progress ends, whatever the outcome */
+  const pending = useRef<Promise<void> | null>(null);
+  /** Editing a badge: a photo of the place the trip is named after, offered but not applied */
+  const [suggest, setSuggest] = useState<{ photo: PlacePhoto; blob: Blob; url: string } | null>(null);
+
   useEffect(() => {
-    if (editing || chose || !online) return;
-    const q = name.trim();
-    setPlace(null);
-    setCover((c) => (c?.source === PLACE_COVER ? null : c));
-    setTab((t) => (t === "photo" ? "icon" : t));
+    if (!online || (!editing && chose) || (editing && suggest)) return;
+    const q = (trip ? trip.name : name).trim();
+    if (!editing) {
+      auto.current = null;
+      setPlace(null);
+      setCover((c) => (c?.source === PLACE_COVER ? null : c));
+      setTab((t) => (t === "photo" ? "icon" : t));
+    }
     if (q.length < 3) return;
     const ctrl = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const photo = await fetchPlacePhoto(q, null, ctrl.signal, 640);
-        if (!photo || ctrl.signal.aborted) return;
-        const res = await fetch(photo.thumb, { signal: ctrl.signal, referrerPolicy: "no-referrer" });
-        if (!res.ok) return;
-        const blob = await squareCover(await res.blob());
-        if (ctrl.signal.aborted) return;
-        setCover({ blob, url: URL.createObjectURL(blob), source: PLACE_COVER });
-        setPlace(photo);
-        setTab("photo");
-      } catch {
-        // No photo: the trip keeps its icon.
-      }
-    }, 700);
+    let done = () => {};
+    const job = new Promise<void>((r) => (done = r));
+    pending.current = job;
+    const timer = setTimeout(
+      async () => {
+        try {
+          const photo = await fetchPlacePhoto(q, null, ctrl.signal, 640);
+          if (ctrl.signal.aborted) return;
+          // Remembered for the trip itself: "Pick places" on its empty plan uses the same answer
+          rememberPhoto(photoKey(q), photo);
+          if (!photo) return;
+          const res = await fetch(photo.thumb, { signal: ctrl.signal, referrerPolicy: "no-referrer" });
+          if (!res.ok) return;
+          const blob = await squareCover(await res.blob());
+          if (ctrl.signal.aborted) return;
+          if (editing) {
+            setSuggest({ photo, blob, url: URL.createObjectURL(blob) });
+            return;
+          }
+          auto.current = { photo, blob };
+          setCover({ blob, url: URL.createObjectURL(blob), source: PLACE_COVER });
+          setPlace(photo);
+          setTab("photo");
+        } catch {
+          // No photo: the trip keeps its icon.
+        } finally {
+          done();
+          if (pending.current === job) pending.current = null;
+        }
+      },
+      editing ? 0 : 700,
+    );
     return () => {
       clearTimeout(timer);
       ctrl.abort();
+      done();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, editing, chose, online]);
+
+  useEffect(
+    () => () => {
+      if (suggest) URL.revokeObjectURL(suggest.url);
+    },
+    [suggest],
+  );
 
   useEffect(
     () => () => {
@@ -181,12 +217,22 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
         toast("End date is before the start date");
         return;
       }
-      const photoBadge = tab === "photo" ? await storeCover() : null;
+      // Tapped Create while the photo for this name was still on its way: give it a moment
+      if (!chose && pending.current) await Promise.race([pending.current, new Promise((r) => setTimeout(r, 3000))]);
+      const late = !chose && !(tab === "photo" && cover) ? auto.current : null;
+      let photoBadge: TripBadge | null = null;
+      if (late) {
+        const blobKey = `badge-${newId()}`;
+        await repo().putBlob(blobKey, late.blob);
+        photoBadge = { kind: "photo", blobKey, bytes: late.blob.size, credit: { text: creditLine(late.photo), url: late.photo.source } };
+      } else if (tab === "photo") photoBadge = await storeCover();
       const created = await repo().createTrip(
         { name: name.trim(), startDate: start, dayCount: days, travelerNames: [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color } },
         user,
       );
       toast(`Created “${created.name}”. Invite people from ⋯ → Share invite.`);
+      // Named after a place: its empty plan opens with places to pick there
+      if (cachedPhoto(photoKey(created.name))?.at) patchTripUI(created.id, { pickPlaces: true });
       onClose();
       navigate({ name: "trip", tripId: created.id, tab: "itinerary" });
     } catch (err) {
@@ -244,6 +290,28 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
               className="absolute top-2 right-2 w-9 h-9 rounded-full bg-stone-950/55 text-white flex items-center justify-center hover:bg-stone-950/75 transition"
             >
               <Icon name="x" className="w-4 h-4" strokeWidth={2.4} />
+            </button>
+          </div>
+        )}
+        {editing && suggest && cover?.source !== PLACE_COVER && currentPhoto?.credit?.url !== suggest.photo.source && (
+          <div className="flex items-center gap-3 p-2.5 rounded-2xl border border-line bg-card">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={suggest.url} alt={`Photo of ${suggest.photo.title}`} className="w-14 h-14 rounded-xl object-cover bg-well shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block t-label font-extrabold text-ink truncate">Photo of {suggest.photo.title}</span>
+              <span className="block t-caption font-medium text-muted truncate">{creditLine(suggest.photo)}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setChose(true);
+                setPlace(suggest.photo);
+                setCover({ blob: suggest.blob, url: URL.createObjectURL(suggest.blob), source: PLACE_COVER });
+                setTab("photo");
+              }}
+              className="min-h-10 px-3.5 rounded-full bg-orbit-600 hover:bg-orbit-700 text-white t-caption font-extrabold transition shrink-0"
+            >
+              Use photo
             </button>
           </div>
         )}

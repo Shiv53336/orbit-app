@@ -56,3 +56,30 @@ export function usePlacePhotos(places: PhotoPlace[], online: boolean): Record<st
 
   return found;
 }
+
+/**
+ * The place a trip is named after ("Varanasi", "Goa with friends"), with where it
+ * is, or null when the name isn't a place Wikipedia knows. Answers from the cache
+ * at once; otherwise looks it up while online.
+ */
+export function useTripPlace(name: string, online: boolean): (PlacePhoto & { at: LatLng }) | null {
+  const key = photoKey(name);
+  const [found, setFound] = useState<PlacePhoto | null>(() => cachedPhoto(key) ?? null);
+  useEffect(() => {
+    let alive = true;
+    const hit = cachedPhoto(key);
+    setFound(hit ?? null);
+    if (hit === undefined && online && name.trim().length >= 3) {
+      placePhoto(name)
+        .then((p) => {
+          if (alive) setFound(p);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, online]);
+  return found?.at ? { ...found, at: found.at } : null;
+}

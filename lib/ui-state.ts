@@ -18,6 +18,8 @@ export interface TripUI {
   day: number | "all" | null;
   /** The trip menu's "Import a plan": the Plan tab opens the import, then clears this */
   importOpen: boolean;
+  /** A new trip named after a place: the Plan tab opens "Pick your places" once, then clears this */
+  pickPlaces: boolean;
   /** Route map focus; null = whole trip */
   mapDay: number | null;
   photoView: PhotoView;
@@ -37,6 +39,7 @@ export interface TripUI {
 const DEFAULT_UI: TripUI = {
   day: null,
   importOpen: false,
+  pickPlaces: false,
   mapDay: null,
   photoView: "day-stop",
   photoDay: "all",
