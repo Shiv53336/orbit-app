@@ -9,7 +9,7 @@ export interface ActivityItem {
   title: string;
   sub: string;
   tab: TabKey | "hub";
-  icon: "users" | "card" | "file" | "image" | "check";
+  icon: "users" | "card" | "file" | "image" | "check" | "timer";
   /** A join request the owner can approve or decline right in the list */
   request?: { userId: UserId; name: string; tripName: string };
 }
@@ -34,6 +34,19 @@ export function activityFor(
   if (trip.ownerId === userId)
     for (const r of trip.joinRequests ?? [])
       out.push({ id: `jr-${trip.id}-${r.userId}`, tripId: trip.id, at: r.requestedAt, title: `${r.name} wants to join ${trip.name}`, sub: "Join request", tab: "hub", icon: "users", request: { userId: r.userId, name: r.name, tripName: trip.name } });
+
+  // Someone shifted the rest of a day: everyone else's plan moved under them
+  const sh = trip.lastShift;
+  if (sh && sh.by !== userId && now - sh.at < 2 * DAY)
+    out.push({
+      id: `shift-${trip.id}-${sh.at}`,
+      tripId: trip.id,
+      at: sh.at,
+      title: `${nameOfUser(sh.by)} moved the rest of Day ${sh.day} by ${sh.minutes >= 60 ? `${Math.floor(sh.minutes / 60)} h${sh.minutes % 60 ? ` ${sh.minutes % 60} min` : ""}` : `${sh.minutes} min`}`,
+      sub: `${sh.stops} ${sh.stops === 1 ? "stop" : "stops"} have new times · ${trip.name}`,
+      tab: "itinerary",
+      icon: "timer",
+    });
 
   for (const e of data.expenses) {
     if (e.createdBy === userId || now - e.createdAt > 7 * DAY) continue;

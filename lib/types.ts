@@ -140,6 +140,17 @@ export interface JoinRequest {
   requestedAt: number;
 }
 
+/** One place of a trip that goes to several (Mumbai on Days 1–2, Pune on Days 3–5). */
+export interface Destination {
+  id: string;
+  name: string;
+  /** Where Plan looks for places near it; null when the search found none */
+  coords?: LatLng | null;
+  /** 1-based and inclusive. The places of a trip cover its days in order, with no gaps. */
+  fromDay: number;
+  toDay: number;
+}
+
 export interface Trip {
   id: string;
   name: string;
@@ -165,6 +176,10 @@ export interface Trip {
    * Its days and stops then carry English copies, and Plan can switch between them.
    */
   planLanguage?: string;
+  /** The last time someone shifted the rest of a day (Running late), so the others hear about it */
+  lastShift?: { by: UserId; day: number; minutes: number; stops: number; at: number } | null;
+  /** Set when the trip goes to more than one place; missing on single-place trips */
+  destinations?: Destination[];
   createdAt: number;
   updatedAt: number;
 }

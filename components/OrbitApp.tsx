@@ -24,7 +24,7 @@ const INTRO_KEY = "orbit.v1.introSeen";
  */
 function Splash({ intro = false, leaving = false }: { intro?: boolean; leaving?: boolean }) {
   return (
-    <div className={`absolute inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-[#14213d] transition-opacity duration-300 ${leaving ? "opacity-0 pointer-events-none" : "opacity-100"}`} aria-label="Orbit is starting" role="status">
+    <div className={`absolute inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-navy transition-opacity duration-300 ${leaving ? "opacity-0 pointer-events-none" : "opacity-100"}`} aria-label="Orbit is starting" role="status">
       <svg viewBox="0 0 200 200" className="w-40 h-40" aria-hidden>
         {/* The Orbit mark (public/icons/icon.svg); the trip and its moon circle the world. */}
         <g transform="translate(100 100) scale(3.75) translate(-20 -20)">
@@ -38,8 +38,8 @@ function Splash({ intro = false, leaving = false }: { intro?: boolean; leaving?:
       </svg>
       {intro && (
         <div className="text-center animate-fade-up [animation-delay:0.35s]">
-          <p className="text-3xl font-extrabold tracking-tight text-white">Orbit</p>
-          <p className="t-label font-semibold text-[#aab4c8] mt-1">Every trip, its own little world</p>
+          <p className="t-hero font-extrabold tracking-tight text-white">Orbit</p>
+          <p className="t-label font-semibold text-hero-muted mt-1">Every trip, its own little world</p>
         </div>
       )}
     </div>

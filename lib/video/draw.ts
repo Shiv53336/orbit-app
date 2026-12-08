@@ -757,7 +757,7 @@ export class VideoRenderer {
     const c = ease(prog(u, 0.8, 2.0));
     const hours = st.totals.minutes / 60;
     const tiles = [
-      [`${Math.round(st.totals.km * c).toLocaleString("en-IN")} km`, "DISTANCE"],
+      [`${Math.round(st.totals.km * c).toLocaleString()} km`, "DISTANCE"],
       [`${(hours * c).toFixed(hours * c >= 10 ? 0 : 1).replace(/\.0$/, "")}h`, "ON THE ROAD"],
       [String(Math.round(st.totals.stops * c)), "STOPS"],
       [String(Math.round(st.totals.photos * c)), "PHOTOS"],

@@ -7,12 +7,21 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m12 5 7 7-7 7" />
     </>
   ),
+  reorder: (
+    <>
+      <path d="M7 4v16" />
+      <path d="m3 8 4-4 4 4" />
+      <path d="M17 20V4" />
+      <path d="m13 16 4 4 4-4" />
+    </>
+  ),
   plus: (
     <>
       <path d="M12 5v14" />
       <path d="M5 12h14" />
     </>
   ),
+  minus: <path d="M5 12h14" />,
   lock: (
     <>
       <rect x="3" y="11" width="18" height="11" rx="2" />
@@ -428,8 +437,8 @@ export function OrbitLogo({ size = "lg" }: { size?: "sm" | "lg" }) {
   const outer = size === "lg" ? "w-16 h-16 rounded-[22px]" : "w-9 h-9 rounded-[13px]";
   const inner = size === "lg" ? "rounded-[20px]" : "rounded-[11px]";
   return (
-    <div className={`${outer} bg-linear-to-br from-orbit-600 via-orbit-600 to-terracotta-600 p-[2px] shadow-lg shadow-orbit-600/25 shrink-0`}>
-      <div className={`w-full h-full ${inner} bg-linear-to-br from-orbit-600 to-orbit-800 flex items-center justify-center text-white`}>
+    <div className={`${outer} bg-linear-to-br from-orbit-600 via-orbit-600 to-orbit-600 p-[2px] shadow-lg shadow-orbit-600/25 shrink-0`}>
+      <div className={`w-full h-full ${inner} bg-linear-to-br from-orbit-600 to-hero flex items-center justify-center text-white`}>
         <OrbitMark className={size === "lg" ? "w-10 h-10" : "w-6 h-6"} />
       </div>
     </div>

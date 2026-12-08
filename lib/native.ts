@@ -165,20 +165,21 @@ export async function installLinkHandler(onLink: (url: string) => void): Promise
 
 /**
  * Android hardware back: close the top sheet/dialog first (they all listen for
- * Escape), then go back through the hash routes, then leave the app.
+ * Escape), then a trip tab -> its Plan -> Home -> leave the app (backTarget in lib/router.ts).
  */
 export async function installBackButton(overlayRootId: string): Promise<() => void> {
   if (!isNative()) return () => {};
   const { App } = await import("@capacitor/app");
-  const handle = await App.addListener("backButton", ({ canGoBack }) => {
+  const { backTarget, navigate, parseHash } = await import("./router");
+  const handle = await App.addListener("backButton", () => {
     const overlays = document.getElementById(overlayRootId);
     if (overlays && overlays.childElementCount > 0) {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    } else if (canGoBack && window.location.hash && window.location.hash !== "#orbits") {
-      window.history.back();
-    } else {
-      App.exitApp();
+      return;
     }
+    const target = backTarget(parseHash(window.location.hash));
+    if (target === "exit") App.exitApp();
+    else navigate(target, { replace: true });
   });
   return () => handle.remove();
 }

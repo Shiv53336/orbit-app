@@ -3,7 +3,7 @@
 import { MAX_TRIP_DAYS, sortStops, spanDays } from "./dates";
 import { forgetBlobUrl } from "./hooks";
 import { repo } from "./repo";
-import type { Booking, Day, Expense, Photo, Stop, Trip, TripDoc } from "./types";
+import type { Booking, CollectionMap, CollectionName, Day, Expense, Photo, Stop, Trip, TripDoc } from "./types";
 
 /** Writes that touch more than one record, kept in one place so every screen does them the same way. */
 
@@ -76,19 +76,123 @@ export async function linkDoc(trip: Trip, doc: TripDoc, stopId: string | null) {
   await repo().update(trip.id, "docs", doc.id, { stopId, day: stopId ? dayOfStop(trip, stopId) : null });
 }
 
-export async function deleteDoc(trip: Trip, doc: TripDoc, bookings: Booking[]) {
-  await repo().remove(trip.id, "docs", doc.id);
-  if (doc.file) {
-    await repo().deleteBlob(doc.file.blobKey);
-    forgetBlobUrl(doc.file.blobKey);
-  }
-  for (const b of bookings) if (b.docId === doc.id) await repo().update(trip.id, "bookings", b.id, { docId: null });
+/** How long a removed record can be put back (the Undo toast stays this long). */
+export const UNDO_MS = 5000;
+
+/** File deletions waiting for their Undo to expire; done at once if the app is closed. */
+const pendingPurges = new Set<() => Promise<void>>();
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => pendingPurges.forEach((p) => void p()));
+
+/**
+ * Removes a record at once and returns `undo`. Its files are deleted only after the Undo
+ * window, so undo brings back the record, its links (`relink`) and its file.
+ */
+export async function removeWithUndo<K extends CollectionName>(
+  tripId: string,
+  name: K,
+  item: CollectionMap[K],
+  opts: { blobs?: string[]; unlink?: () => Promise<void>; relink?: () => Promise<void> } = {},
+): Promise<() => Promise<void>> {
+  await opts.unlink?.();
+  await repo().remove(tripId, name, item.id);
+  let settled = false;
+  const purge = async () => {
+    if (settled) return;
+    settled = true;
+    pendingPurges.delete(purge);
+    for (const key of opts.blobs ?? []) {
+      await repo()
+        .deleteBlob(key)
+        .catch(() => undefined);
+      forgetBlobUrl(key);
+    }
+  };
+  pendingPurges.add(purge);
+  setTimeout(() => void purge(), UNDO_MS + 1500);
+  return async () => {
+    if (settled) return;
+    settled = true;
+    pendingPurges.delete(purge);
+    await repo().add(tripId, name, item);
+    await opts.relink?.();
+  };
 }
 
-export async function deleteExpense(trip: Trip, e: Expense) {
-  await repo().remove(trip.id, "expenses", e.id);
-  if (e.receipt) {
-    await repo().deleteBlob(e.receipt.blobKey);
-    forgetBlobUrl(e.receipt.blobKey);
-  }
+/** Removes a Vault document (and its file after the Undo window); bookings that pointed at it let go. */
+export function deleteDoc(trip: Trip, doc: TripDoc, bookings: Booking[]) {
+  const linked = bookings.filter((b) => b.docId === doc.id).map((b) => b.id);
+  return removeWithUndo(trip.id, "docs", doc, {
+    blobs: doc.file ? [doc.file.blobKey] : [],
+    unlink: async () => {
+      for (const id of linked) await repo().update(trip.id, "bookings", id, { docId: null });
+    },
+    relink: async () => {
+      for (const id of linked) await repo().update(trip.id, "bookings", id, { docId: doc.id });
+    },
+  });
+}
+
+export function deleteExpense(trip: Trip, e: Expense) {
+  return removeWithUndo(trip.id, "expenses", e, { blobs: e.receipt ? [e.receipt.blobKey] : [] });
+}
+
+/** The trip as it is right now (one read of the live listener): undo must not write back a stale copy. */
+export function currentTrip(tripId: string): Promise<Trip | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let off: (() => void) | null = null;
+    off = repo().listenTrip(tripId, (t) => {
+      if (settled) return;
+      settled = true;
+      resolve(t);
+      queueMicrotask(() => off?.());
+    });
+    if (settled) off();
+  });
+}
+
+/** What pointed at a stop, so a deleted stop can be put back with its links. */
+export interface StopLinks {
+  docs: string[];
+  photos: string[];
+  expenses: string[];
+  bookings: string[];
+}
+
+export function linksOf(stopId: string, refs: { docs: TripDoc[]; photos: Photo[]; expenses: Expense[]; bookings: Booking[] }): StopLinks {
+  return {
+    docs: refs.docs.filter((d) => d.stopId === stopId).map((d) => d.id),
+    photos: refs.photos.filter((p) => p.stopId === stopId).map((p) => p.id),
+    expenses: refs.expenses.filter((e) => e.stopId === stopId).map((e) => e.id),
+    bookings: refs.bookings.filter((b) => b.stopId === stopId).map((b) => b.id),
+  };
+}
+
+/** Undo for deleteStop: the stop back on its day, and its tickets, photos, expenses and bookings linked again. */
+export async function restoreStop(tripId: string, day: number, stop: Stop, links: StopLinks) {
+  const trip = await currentTrip(tripId);
+  if (!trip || !trip.days[day - 1]) return;
+  await saveStop(trip, day, stop);
+  for (const id of links.docs) await repo().update(tripId, "docs", id, { stopId: stop.id, day });
+  for (const id of links.photos) await repo().update(tripId, "photos", id, { stopId: stop.id });
+  for (const id of links.expenses) await repo().update(tripId, "expenses", id, { stopId: stop.id });
+  for (const id of links.bookings) await repo().update(tripId, "bookings", id, { stopId: stop.id });
+}
+
+/**
+ * Moves a stop to another day at the same time. A typed drive time is dropped (the next stop is a
+ * different one there) and its tickets follow it to the new day.
+ */
+export async function moveStopToDay(tripId: string, stopId: string, toDay: number, docs: TripDoc[]) {
+  const trip = await currentTrip(tripId);
+  const stop = trip?.days.flatMap((d) => d.stops).find((s) => s.id === stopId);
+  if (!trip || !stop || !trip.days[toDay - 1]) return;
+  await saveStop(trip, toDay, { ...stop, legOverride: null });
+  for (const d of docs) if (d.stopId === stopId) await repo().update(tripId, "docs", d.id, { day: toDay });
+}
+
+/** Sets one stop's fields on the trip as it is now. */
+export async function patchStopNow(tripId: string, stopId: string, patch: Partial<Stop>) {
+  const trip = await currentTrip(tripId);
+  if (trip) await patchStop(trip, stopId, patch);
 }

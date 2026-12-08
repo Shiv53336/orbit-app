@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { destinationOf, destinationRange, fitDays, spanLabel, toDestinations } from "./destinations";
+import { addPlaces } from "./arrange";
+
+describe("trips with several places", () => {
+  it("turns stays into day ranges", () => {
+    const d = toDestinations([
+      { id: "a", name: "Srisailam", days: 2 },
+      { id: "b", name: "Mahanandi", days: 1 },
+      { id: "c", name: "Tirupati", coords: { lat: 13.6, lng: 79.4 }, days: 2 },
+    ]);
+    expect(d.map((x) => [x.name, x.fromDay, x.toDay])).toEqual([["Srisailam", 1, 2], ["Mahanandi", 3, 3], ["Tirupati", 4, 5]]);
+    expect(d[2].coords).toEqual({ lat: 13.6, lng: 79.4 });
+    expect("coords" in d[0]).toBe(false);
+    expect([spanLabel(3, 3), spanLabel(1, 2)]).toEqual(["Day 3", "Days 1–2"]);
+  });
+
+  it("fits the stays to the trip's length", () => {
+    expect(fitDays([2, 1], 5)).toEqual([2, 3]);
+    expect(fitDays([3, 2, 1], 5)).toEqual([2, 2, 1]);
+    expect(fitDays([2, 2, 1], 4)).toEqual([2, 1, 1]);
+    // More places than days: each keeps one, and the total stays too high
+    expect(fitDays([1, 1, 1], 2)).toEqual([1, 1, 1]);
+  });
+
+  it("finds the place of each day", () => {
+    const trip = { destinations: toDestinations([{ id: "a", name: "A", days: 2 }, { id: "b", name: "B", days: 1 }]) };
+    expect([1, 2, 3, 4].map((n) => destinationOf(trip, n)?.name)).toEqual(["A", "A", "B", "B"]);
+    expect(destinationOf({ destinations: trip.destinations.slice(0, 1) }, 1)).toBeNull();
+    expect(destinationRange(trip.destinations[1], 5, true)).toEqual({ from: 3, to: 5 });
+    expect(destinationRange(trip.destinations[1], 2, true)).toBeNull();
+  });
+
+  it("puts picked places only on that place's days", () => {
+    const at = (lat: number, lng: number) => ({ lat, lng });
+    const empty = Array.from({ length: 5 }, () => ({ title: "", stops: [] }));
+    const r = addPlaces(empty, [{ title: "P1", at: at(13.6, 79.4) }, { title: "P2", at: at(13.7, 79.4) }, { title: "P3", at: at(13.8, 79.4) }], "spread", { from: 4, to: 5 });
+    expect(r.added).toBe(3);
+    expect(r.days.map((d) => d.stops.length)).toEqual([0, 0, 0, 2, 1]);
+    const mine = addPlaces(empty, [{ title: "P1", at: at(13.6, 79.4) }], "day1", { from: 3, to: 3 });
+    expect(mine.days[2].stops.map((s) => s.place)).toEqual(["P1"]);
+  });
+});

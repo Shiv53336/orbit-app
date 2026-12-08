@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, type ReactNode, type Ref } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { fmtDateRange, fmtMonthDay, fmtTime, fmtTripRange, parseISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { setTripDates } from "@/lib/ops";
-import { navigate } from "@/lib/router";
+import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
 import type { Stop, StopChip, Trip } from "@/lib/types";
-import { useTripUI } from "@/lib/ui-state";
+import { saveScroll, savedScroll, useTripUI } from "@/lib/ui-state";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
+import { FilterChip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
@@ -16,6 +17,7 @@ import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { copyInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
+import { TripInfoSheet } from "./TripInfoSheet";
 import { VideoSheet } from "./VideoSheet";
 
 export function BackPill() {
@@ -56,13 +58,13 @@ function DateChip({ onEdit }: { onEdit?: () => void }) {
         : `${range}, completed`;
   const inner = (
     <>
-      <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", phase.phase === "live" ? "bg-emerald-600" : phase.phase === "upcoming" ? "bg-gold-400" : "bg-muted")} aria-hidden />
+      <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", phase.phase === "live" ? "bg-live" : phase.phase === "upcoming" ? "bg-gold-400" : "bg-muted")} aria-hidden />
       <span className="truncate" aria-hidden>
         {text}
       </span>
       <span className="sr-only">{spoken}</span>
       {!online && (
-        <span className="shrink-0 inline-flex items-center gap-1 text-gold-800 dark:text-amber-300">
+        <span className="shrink-0 inline-flex items-center gap-1 text-gold-800">
           · <Icon name="wifiOff" className="w-3.5 h-3.5" strokeWidth={2} /> Offline
         </span>
       )}
@@ -71,7 +73,7 @@ function DateChip({ onEdit }: { onEdit?: () => void }) {
   );
   const cls = "max-w-full inline-flex items-center gap-1.5 t-caption font-semibold text-muted min-w-0";
   return onEdit ? (
-    <button type="button" onClick={onEdit} aria-label={`${spoken}. Change dates`} className={cn(cls, "min-h-7 -my-1 hover:text-orbit-600 transition")}>
+    <button type="button" onClick={onEdit} aria-label={`${spoken}. Change dates`} className={cn(cls, "relative min-h-7 -my-1 hover:text-orbit-600 transition before:absolute before:-inset-y-2 before:inset-x-0 before:content-['']")}>
       {inner}
     </button>
   ) : (
@@ -89,6 +91,7 @@ export function TripHeader({ title, action, children }: { title: string; action?
   const [menu, setMenu] = useState(false);
   const [dates, setDates] = useState(false);
   const [video, setVideo] = useState(false);
+  const [info, setInfo] = useState(false);
   const members = trip.members.length;
 
   function run(fn: () => void) {
@@ -111,9 +114,11 @@ export function TripHeader({ title, action, children }: { title: string; action?
       <div className="flex items-center gap-2">
         <BackPill />
         <div className="flex-1 min-w-0 flex flex-col items-start">
-          <h1 className="max-w-full t-title font-extrabold text-ink truncate leading-tight">
-            {trip.name}
-            <span className="sr-only">, {title}</span>
+          <h1 className="max-w-full t-title font-bold text-ink leading-tight min-w-0">
+            <button type="button" onClick={() => setInfo(true)} aria-label={`Trip info for ${trip.name}`} className="max-w-full min-h-11 -my-1.5 flex items-center text-left hover:text-orbit-700 transition">
+              <span className="truncate">{trip.name}</span>
+            </button>
+            <span className="sr-only">{title}</span>
           </h1>
           <DateChip onEdit={isOwner ? () => setDates(true) : undefined} />
         </div>
@@ -138,6 +143,7 @@ export function TripHeader({ title, action, children }: { title: string; action?
       >
         <div className="space-y-3 pb-1">
           <MenuCard>
+            <MenuRow icon="pin" label="Trip info" sub={isOwner ? "Name, cover, dates, places and members" : "Dates, places and members"} onClick={() => run(() => setInfo(true))} />
             {isOwner && <MenuRow icon="calendar" label="Edit dates" sub={fmtTripRange(trip)} onClick={() => run(() => setDates(true))} />}
             <MenuRow
               icon="file"
@@ -146,7 +152,7 @@ export function TripHeader({ title, action, children }: { title: string; action?
               onClick={() =>
                 run(() => {
                   setUI({ importOpen: true });
-                  navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
+                  switchTab(trip.id, "itinerary");
                 })
               }
             />
@@ -161,6 +167,7 @@ export function TripHeader({ title, action, children }: { title: string; action?
 
       {dates && <DateRangeSheet start={trip.startDate} end={tripEndISO(trip)} title="Trip dates" onConfirm={saveDates} onClose={() => setDates(false)} />}
       {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
+      {info && <TripInfoSheet onClose={() => setInfo(false)} />}
     </header>
   );
 }
@@ -170,17 +177,9 @@ export { Segmented } from "../ui/Segmented";
 
 export function FilterPill({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "shrink-0 min-h-9 px-3.5 py-1.5 rounded-full t-label border transition whitespace-nowrap inline-flex items-center gap-1.5",
-        active ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-ink border-line hover:border-orbit-400",
-      )}
-    >
+    <FilterChip active={active} onClick={onClick}>
       {children}
-    </button>
+    </FilterChip>
   );
 }
 
@@ -193,7 +192,7 @@ export function HeaderButton({ onClick, children, label, plain = false }: { onCl
       aria-label={label}
       className={cn(
         "min-h-11 px-3.5 rounded-full active:scale-95 t-label font-bold transition flex items-center gap-1.5",
-        plain ? "bg-card border border-line text-ink hover:border-orbit-400" : "bg-orbit-600 hover:bg-orbit-700 text-white shadow-sm shadow-orbit-600/20",
+        plain ? "bg-card border border-line text-ink hover:border-orbit-400" : "bg-orbit-600 hover:bg-primary-hover text-white shadow-sm shadow-orbit-600/20",
       )}
     >
       {children}
@@ -221,7 +220,7 @@ export function IconButton({ onClick, label, children, badge }: { onClick: () =>
       className="relative w-11 h-11 rounded-full bg-card border border-line text-ink hover:border-orbit-500 flex items-center justify-center transition shrink-0"
     >
       {children}
-      {badge && <span className="absolute top-0 right-0 w-3 h-3 rounded-full bg-terracotta-600 ring-2 ring-warmbg" aria-hidden />}
+      {badge && <span className="absolute top-0 right-0 w-3 h-3 rounded-full bg-orbit-600 ring-2 ring-warmbg" aria-hidden />}
     </button>
   );
 }
@@ -280,15 +279,40 @@ export function Chips({ chips, className }: { chips: StopChip[]; className?: str
 /** "Day 3 · Tirumala Darshan" for a stop id, or null. */
 export function useStopIndex() {
   const { trip } = useTripData();
-  const map = new Map<string, { stop: Stop; day: number }>();
-  trip.days.forEach((d, i) => d.stops.forEach((s) => map.set(s.id, { stop: s, day: i + 1 })));
-  return map;
+  return useMemo(() => {
+    const map = new Map<string, { stop: Stop; day: number }>();
+    trip.days.forEach((d, i) => d.stops.forEach((s) => map.set(s.id, { stop: s, day: i + 1 })));
+    return map;
+  }, [trip.days]);
 }
 
-/** Scroll area under a tab header; leaves room for the bottom nav. */
+/**
+ * Scroll area under a tab header; leaves room for the bottom nav. Remembers how far each
+ * tab was scrolled, so switching tabs and coming back lands in the same place.
+ */
 export function TabBody({ children, className, bodyRef }: { children: ReactNode; className?: string; bodyRef?: Ref<HTMLElement> }) {
+  const { trip } = useTripData();
+  const route = useRoute();
+  const tab = route.name === "trip" ? route.tab : "itinerary";
+  const own = useRef<HTMLElement | null>(null);
+  const setRef = useCallback(
+    (el: HTMLElement | null) => {
+      own.current = el;
+      if (typeof bodyRef === "function") bodyRef(el);
+      else if (bodyRef) (bodyRef as { current: HTMLElement | null }).current = el;
+    },
+    [bodyRef],
+  );
+  useLayoutEffect(() => {
+    const top = savedScroll(trip.id, tab);
+    if (top && own.current) own.current.scrollTop = top;
+  }, [trip.id, tab]);
   return (
-    <main ref={bodyRef} className={cn("flex-1 overflow-y-auto overscroll-contain no-scrollbar pb-[calc(6rem+env(safe-area-inset-bottom))]", className)}>
+    <main
+      ref={setRef}
+      onScroll={(e) => saveScroll(trip.id, tab, e.currentTarget.scrollTop)}
+      className={cn("flex-1 overflow-y-auto overscroll-contain no-scrollbar pb-[calc(6rem+env(safe-area-inset-bottom))]", className)}
+    >
       {children}
     </main>
   );

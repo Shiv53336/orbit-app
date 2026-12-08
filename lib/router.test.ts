@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeFromInput, codeFromLink, inviteLink, inviteMessage, parseHash, routeHash } from "./router";
+import { backTarget, codeFromInput, codeFromLink, inviteLink, inviteMessage, parseHash, routeHash } from "./router";
 import { isValidUpi, upiPayUrl } from "./upi";
 
 describe("routes", () => {
@@ -37,6 +37,13 @@ describe("routes", () => {
     expect(codeFromLink("https://orbit.example/#join-ORB-HIM42")).toBe("ORB-HIM42");
     expect(codeFromLink("https://orbit-7ae96.web.app/privacy")).toBeNull();
     expect(codeFromLink("https://orbit-7ae96.web.app/join/")).toBeNull();
+  });
+  it("steps Back from a tab to the Plan, then Home, then out of the app", () => {
+    expect(backTarget(parseHash("#trip-abc123-expenses"))).toEqual({ name: "trip", tripId: "abc123", tab: "itinerary" });
+    expect(backTarget(parseHash("#trip-abc123"))).toEqual({ name: "hub" });
+    expect(backTarget(parseHash("#join-ORB-HIM42"))).toEqual({ name: "hub" });
+    expect(backTarget(parseHash("#orbits"))).toBe("exit");
+    expect(backTarget(parseHash(""))).toBe("exit");
   });
   it("pulls the code out of a pasted invite link", () => {
     expect(codeFromInput("https://orbit.example/#join-orb-him42")).toBe("ORB-HIM42");

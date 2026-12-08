@@ -18,8 +18,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  // Pinch-zoom stays on (WCAG 1.4.4). Inputs are 16px, so iOS doesn't zoom into a focused field.
   viewportFit: "cover",
   themeColor: "#14213D",
 };

@@ -9,8 +9,8 @@ import type { TabKey } from "./types";
  * Hash routes keep the app a single static page: trivially cacheable offline
  * by the service worker and deployable anywhere.
  *   #orbits                  -> My Orbits hub
- *   #trip-<id>               -> trip itinerary (Route / Schedule / Prep)
- *   #trip-<id>-<tab>         -> photos | polls | expenses | vault
+ *   #trip-<id>               -> trip Plan
+ *   #trip-<id>-<tab>         -> todo | photos | expenses | vault (old -polls links open To-do)
  *   #join-<CODE>             -> join screen for an invite (e.g. #join-ORB-HIM42)
  * Invites are shared as https://<site>/join/<CODE> (see inviteLink): the app opens
  * those directly, and the /join web page hands over to the app or #join-<CODE>.
@@ -53,6 +53,25 @@ export function navigate(r: Route, opts: { replace?: boolean } = {}) {
     }
   }
   window.location.hash = hash;
+}
+
+/**
+ * What the Android back button does once no sheet is open (lib/native.ts):
+ *   a trip tab other than Plan -> that trip's Plan
+ *   a trip's Plan, or an invite -> Home
+ *   Home                        -> leave the app
+ * Tab taps replace the hash instead of pushing it, so Back never walks
+ * through every tab that was visited.
+ */
+export function backTarget(r: Route): Route | "exit" {
+  if (r.name === "trip" && r.tab !== "itinerary") return { name: "trip", tripId: r.tripId, tab: "itinerary" };
+  if (r.name === "trip" || r.name === "join") return { name: "hub" };
+  return "exit";
+}
+
+/** Switching tabs inside a trip: replaces the current entry so the history holds one entry per trip. */
+export function switchTab(tripId: string, tab: TabKey) {
+  navigate({ name: "trip", tripId, tab }, { replace: true });
 }
 
 /**
