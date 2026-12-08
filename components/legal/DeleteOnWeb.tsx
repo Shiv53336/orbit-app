@@ -100,7 +100,7 @@ export function DeleteOnWeb() {
       <button
         type="submit"
         disabled={busy || typed.trim().toUpperCase() !== DELETE_CONFIRMATION}
-        className="w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 disabled:opacity-45 text-white font-semibold text-sm"
+        className="w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 disabled:opacity-45 text-white font-semibold t-body"
       >
         {busy ? "Deleting…" : "Delete my account"}
       </button>

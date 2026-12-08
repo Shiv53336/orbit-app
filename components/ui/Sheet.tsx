@@ -261,7 +261,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
             <div className={cn("mx-auto h-1 w-10 rounded-full bg-control/60", title != null && "mb-3")} aria-hidden />
             {title != null && (
               <div className="flex items-center justify-between gap-3">
-                <h2 id={titleId} tabIndex={-1} className="text-lg leading-snug font-extrabold tracking-tight text-ink min-w-0 outline-none">
+                <h2 id={titleId} tabIndex={-1} className="t-headline leading-snug font-extrabold tracking-tight text-ink min-w-0 outline-none">
                   {title}
                 </h2>
                 <CloseButton onClick={onClose} />

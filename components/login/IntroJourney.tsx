@@ -296,7 +296,7 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
   if (panel !== null) lastPanel.current = panel;
   const view = panel ?? lastPanel.current;
 
-  const cta = "w-full min-h-[52px] rounded-full text-[15px] font-extrabold transition active:scale-[0.98] flex items-center justify-center gap-2";
+  const cta = "w-full min-h-[52px] rounded-full t-body font-bold transition active:scale-[0.98] flex items-center justify-center gap-2";
   const sc = geo?.sc ?? 1;
 
   return (
@@ -375,7 +375,7 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
             <i key={k} className={cn("h-1.5 rounded-full transition-all duration-300", k === cur ? "w-5 bg-gold-400" : k < cur ? "w-1.5 bg-gold-400/70" : "w-1.5 bg-white/25")} />
           ))}
         </div>
-        <button type="button" onClick={(e) => (e.stopPropagation(), leave(false))} className="min-h-10 px-3 rounded-full text-[13px] font-bold text-hero-muted hover:text-white transition">
+        <button type="button" onClick={(e) => (e.stopPropagation(), leave(false))} className="min-h-10 px-3 rounded-full t-label font-bold text-hero-muted hover:text-white transition">
           Skip
         </button>
       </div>
@@ -384,10 +384,10 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
       <div className={cn("ij-panel", panel !== null && "ij-show")} onClick={(e) => e.stopPropagation()} aria-live="polite">
         {view === 0 && (
           <>
-            <h2 className="text-[30px] leading-[1.1] font-extrabold tracking-tight">
+            <h2 className="t-hero leading-[1.1] font-extrabold tracking-tight">
               Let&apos;s travel, <span className="text-gold-400">together.</span>
             </h2>
-            <p className="mt-2 text-[15px] font-medium text-hero-muted leading-relaxed">Plan together, split costs, and keep tickets and photos in one place for your group.</p>
+            <p className="mt-2 t-body font-medium text-hero-muted leading-relaxed">Plan together, split costs, and keep tickets and photos in one place for your group.</p>
             <div className="mt-5 flex flex-col gap-2.5">
               <button type="button" onClick={next} className={cn(cta, "bg-gold-400 text-ongold")}>
                 Get started
@@ -404,7 +404,7 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
 
         {view === 1 && (
           <>
-            <h2 className="text-[24px] leading-tight font-extrabold tracking-tight">Who do you usually travel with?</h2>
+            <h2 className="t-display leading-tight font-extrabold tracking-tight">Who do you usually travel with?</h2>
             <div className="mt-4 grid grid-cols-2 gap-2.5">
               {WHO.map((w) => (
                 <button
@@ -415,7 +415,7 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
                     setWho(w.id);
                     eng.current.timers.push(setTimeout(next, eng.current.still ? 0 : 420)); // picking an answer moves the dot on
                   }}
-                  className={cn("min-h-[58px] px-3 rounded-2xl border-[1.5px] flex items-center gap-2.5 text-left text-[14px] font-bold transition", who === w.id ? "border-gold-400 bg-gold-400/15" : "border-white/15 bg-white/5")}
+                  className={cn("min-h-[58px] px-3 rounded-2xl border-[1.5px] flex items-center gap-2.5 text-left t-body font-bold transition", who === w.id ? "border-gold-400 bg-gold-400/15" : "border-white/15 bg-white/5")}
                 >
                   <Glyph d={w.d} className="w-5 h-5 shrink-0 text-gold-400" />
                   {w.label}
@@ -430,8 +430,8 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
 
         {view === 2 && (
           <>
-            <h2 className="text-[24px] leading-tight font-extrabold tracking-tight">What&apos;s the hardest part of a group trip?</h2>
-            <p className="mt-1 text-[13px] font-medium text-hero-muted">Pick as many as you like</p>
+            <h2 className="t-display leading-tight font-extrabold tracking-tight">What&apos;s the hardest part of a group trip?</h2>
+            <p className="mt-1 t-label font-medium text-hero-muted">Pick as many as you like</p>
             <div className="mt-3.5 grid grid-cols-2 gap-2">
               {PAINS.map((p) => {
                 const on = pains.includes(p.id);
@@ -441,7 +441,7 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
                     type="button"
                     aria-pressed={on}
                     onClick={() => setPains((x) => (on ? x.filter((id) => id !== p.id) : [...x, p.id]))}
-                    className={cn("min-h-[54px] px-2.5 rounded-2xl border-[1.5px] flex items-center gap-2 text-left text-[13px] leading-tight font-bold transition", on ? "border-gold-400 bg-gold-400/15" : "border-white/15 bg-white/5")}
+                    className={cn("min-h-[54px] px-2.5 rounded-2xl border-[1.5px] flex items-center gap-2 text-left t-label leading-tight font-bold transition", on ? "border-gold-400 bg-gold-400/15" : "border-white/15 bg-white/5")}
                   >
                     <Glyph d={p.d} className="w-[18px] h-[18px] shrink-0 text-gold-400" />
                     {p.ask}
@@ -457,8 +457,8 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
 
         {view === 3 && (
           <>
-            <h2 className="text-[24px] leading-tight font-extrabold tracking-tight">{whoAs ? `Made for trips with ${whoAs}` : "Orbit has it covered"}</h2>
-            <p className="mt-1 text-[13px] font-medium text-hero-muted">{picked.length ? "What you picked comes first" : "Here's what it does for your group"}</p>
+            <h2 className="t-display leading-tight font-extrabold tracking-tight">{whoAs ? `Made for trips with ${whoAs}` : "Orbit has it covered"}</h2>
+            <p className="mt-1 t-label font-medium text-hero-muted">{picked.length ? "What you picked comes first" : "Here's what it does for your group"}</p>
             <ul className="mt-3.5 flex flex-col gap-2">
               {covered.map((p) => (
                 <li key={p.id} className="px-3 py-2.5 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-3">
@@ -466,13 +466,13 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
                     <Glyph d={p.d} className="w-[18px] h-[18px]" />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-[14px] font-extrabold leading-snug">{p.t}</span>
-                    <span className="block text-[12.5px] font-medium text-hero-muted leading-snug">{p.id === "split" ? (inIndia() ? "Settle up by UPI in one tap" : "See who owes whom, in any currency") : p.s}</span>
+                    <span className="block t-body font-bold leading-snug">{p.t}</span>
+                    <span className="block t-label font-medium text-hero-muted leading-snug">{p.id === "split" ? (inIndia() ? "Settle up by UPI in one tap" : "See who owes whom, in any currency") : p.s}</span>
                   </span>
                 </li>
               ))}
             </ul>
-            {picked.length > 3 && <p className="mt-2 text-[12.5px] font-medium text-hero-muted">Plus {picked.length - 3} more you picked, ready when you need them.</p>}
+            {picked.length > 3 && <p className="mt-2 t-label font-medium text-hero-muted">Plus {picked.length - 3} more you picked, ready when you need them.</p>}
             <button type="button" onClick={next} className={cn(cta, "mt-4 bg-gold-400 text-ongold")}>
               Continue
             </button>

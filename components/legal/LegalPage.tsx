@@ -10,7 +10,7 @@ export function LegalPage({ title, updated, children }: { title: string; updated
           <span className="inline-block w-6 h-6 rounded-full bg-navy ring-2 ring-gold-500" aria-hidden />
           Orbit
         </a>
-        <h1 className="mt-6 text-3xl font-extrabold tracking-tight">{title}</h1>
+        <h1 className="mt-6 t-hero font-extrabold tracking-tight">{title}</h1>
         {updated && <p className="mt-1 t-caption text-muted font-medium">Last updated {updated}</p>}
         <div className="legal mt-8 space-y-6 t-body leading-relaxed text-ink/90">{children}</div>
       </div>
@@ -21,7 +21,7 @@ export function LegalPage({ title, updated, children }: { title: string; updated
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-2">
-      <h2 className="text-lg font-bold text-ink">{title}</h2>
+      <h2 className="t-headline font-bold text-ink">{title}</h2>
       {children}
     </section>
   );

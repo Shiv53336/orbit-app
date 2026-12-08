@@ -80,7 +80,7 @@ export function DeleteAccountSheet({ user, onClose }: { user: AppUser; onClose: 
           type="submit"
           disabled={!ready}
           className={cn(
-            "w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 active:scale-[0.99] disabled:opacity-45 disabled:pointer-events-none text-white font-semibold text-sm transition",
+            "w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 active:scale-[0.99] disabled:opacity-45 disabled:pointer-events-none text-white font-semibold t-body transition",
           )}
         >
           {busy ? "Deleting…" : "Delete my account"}

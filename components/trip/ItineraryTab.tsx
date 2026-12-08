@@ -93,7 +93,7 @@ export function ItineraryTab() {
                 <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
               </button>
               <div className="min-w-0">
-                <h1 className="t-title font-extrabold text-ink">Map</h1>
+                <h1 className="t-title font-bold text-ink">Map</h1>
                 <p className="t-caption font-medium text-muted truncate">{trip.name}</p>
               </div>
             </header>

@@ -50,7 +50,7 @@ export function InviteGroupCard() {
           type="button"
           onClick={() => void copyInvite(trip)}
           aria-label={`Copy invite code ${trip.code}`}
-          className="min-h-11 px-3 rounded-xl bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-caption font-extrabold tracking-wide inline-flex items-center gap-1.5 shrink-0 transition"
+          className="min-h-11 px-3 rounded-xl bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-caption font-bold tracking-wide inline-flex items-center gap-1.5 shrink-0 transition"
         >
           {trip.code}
           <Icon name="copy" className="w-3.5 h-3.5" strokeWidth={2.3} />

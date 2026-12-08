@@ -154,7 +154,7 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
               </button>
               <span className="w-[62px] shrink-0 t-caption font-bold text-orbit-600">{fmtTime(s.time)}</span>
               <span className="flex-1 min-w-0">
-                <span className="block t-body font-extrabold text-ink truncate">{name}</span>
+                <span className="block t-body font-bold text-ink truncate">{name}</span>
                 {s.closesAt && (
                   <span className={cn("block t-caption truncate", missed ? "font-extrabold text-danger" : "font-medium text-muted")}>
                     Closes {fmtTime(s.closesAt)}

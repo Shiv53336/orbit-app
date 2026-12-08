@@ -1,7 +1,7 @@
 "use client";
 
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
-import { useMemo, useState, useEffect } from "react";
+import { useCallback, useMemo, useState, useEffect } from "react";
 import { useCollection, useTrip } from "@/lib/hooks";
 import { navigate, switchTab } from "@/lib/router";
 import type { AppUser, TabKey } from "@/lib/types";
@@ -87,27 +87,32 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   // Private docs belong to whoever added them — filtered here, before any screen sees them.
   const docs = useMemo(() => allDocs.filter((d) => (d.visibility !== "private" || d.createdBy === user.id) && !blocked.includes(d.createdBy)), [allDocs, user.id, blocked]);
 
-  if (trip === undefined) return <TripLoading />;
   const me = trip?.members.find((m) => m.userId === user.id);
-  // Isolation boundary: only members ever render a trip.
-  if (!trip || !me || !trip.memberUserIds.includes(user.id)) return <Unavailable />;
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  // One value object per change, so screens that read the trip don't re-render for nothing
+  const data = useMemo<TripData | null>(() => {
+    if (!trip || !me) return null;
+    const isOwner = trip.ownerId === user.id;
+    return {
+      trip,
+      user,
+      me,
+      isOwner,
+      photos,
+      expenses,
+      payments,
+      docs,
+      bookings,
+      checklist,
+      roadsBusy,
+      pendingRequests: isOwner ? (trip.joinRequests ?? []).length : 0,
+      openSettings,
+    };
+  }, [trip, user, me, photos, expenses, payments, docs, bookings, checklist, roadsBusy, openSettings]);
 
-  const isOwner = trip.ownerId === user.id;
-  const data: TripData = {
-    trip,
-    user,
-    me,
-    isOwner,
-    photos,
-    expenses,
-    payments,
-    docs,
-    bookings,
-    checklist,
-    roadsBusy,
-    pendingRequests: isOwner ? (trip.joinRequests ?? []).length : 0,
-    openSettings: () => setSettingsOpen(true),
-  };
+  if (trip === undefined) return <TripLoading />;
+  // Isolation boundary: only members ever render a trip.
+  if (!trip || !me || !data || !trip.memberUserIds.includes(user.id)) return <Unavailable />;
   const untagged = photos.filter((p) => p.day === null).length;
   const needsLink = bookings.filter((b) => !b.docId).length;
   const toBook = bookings.filter((b) => !b.booked && b.tag !== "Optional").length;
@@ -140,7 +145,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                   <span className={cn("relative w-14 h-8 rounded-full flex items-center justify-center transition", active && "bg-orbit-50")}>
                     <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.9} />
                     {badgeCount > 0 && (
-                      <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold text-[11px] font-extrabold flex items-center justify-center" aria-hidden>
+                      <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-caption font-bold flex items-center justify-center" aria-hidden>
                         {badgeCount}
                       </span>
                     )}

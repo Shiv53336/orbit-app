@@ -38,11 +38,11 @@ export function InviteCard({ invite }: { invite: InviteState }) {
   if (invite.status === "missing") {
     return (
       <div className={cn(card, "p-3.5 space-y-2 animate-fade-up")}>
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-tint text-success border border-success-line/80 text-xs font-extrabold">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-tint text-success border border-success-line/80 t-caption font-bold">
           <span className="w-1.5 h-1.5 rounded-full bg-success" />
           Invite {invite.code}
         </span>
-        <p className="text-xs text-muted leading-snug">
+        <p className="t-caption text-muted leading-snug">
           We couldn&apos;t find a trip for this code. Check it with the person who invited you, or ask them to share the invite again.
         </p>
       </div>
@@ -54,12 +54,12 @@ export function InviteCard({ invite }: { invite: InviteState }) {
   return (
     <div className={cn(card, "p-3.5 space-y-3 animate-fade-up")}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-tint text-success border border-success-line/80 text-xs font-extrabold">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-tint text-success border border-success-line/80 t-caption font-bold">
           <span className="w-1.5 h-1.5 rounded-full bg-success" />
           Invited via link
         </span>
         {locked && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 border border-gold-200 text-xs font-extrabold">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 border border-gold-200 t-caption font-bold">
             <Icon name="lock" className="w-3.5 h-3.5" />
             Admin approval required
           </span>
@@ -68,15 +68,15 @@ export function InviteCard({ invite }: { invite: InviteState }) {
       <div className="flex items-center gap-3">
         <TripBadge trip={trip} />
         <div className="flex-1 min-w-0">
-          <h2 className="text-sm font-extrabold text-ink truncate">{trip.name}</h2>
-          <p className="text-xs font-semibold text-muted mt-0.5">{fmtTripRange(trip)}</p>
+          <h2 className="t-body font-bold text-ink truncate">{trip.name}</h2>
+          <p className="t-caption font-semibold text-muted mt-0.5">{fmtTripRange(trip)}</p>
           <div className="flex items-center gap-2 mt-1.5">
             <div className="flex -space-x-1.5">
               {trip.members.slice(0, 4).map((m) => (
-                <Avatar key={m.id} member={m} ring className="w-5 h-5 text-xs" />
+                <Avatar key={m.id} member={m} ring className="w-5 h-5 t-caption" />
               ))}
             </div>
-            <span className="text-xs font-bold text-muted">
+            <span className="t-caption font-bold text-muted">
               {trip.members.length} member{trip.members.length === 1 ? "" : "s"}
             </span>
           </div>

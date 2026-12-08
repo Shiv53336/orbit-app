@@ -190,6 +190,20 @@
 }
 
 /* Unified type scale. Nothing smaller than 11px (t-eyebrow) and no hand-set sizes. */
+@utility t-hero {
+  font-size: 1.75rem;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+@utility t-headline {
+  font-size: 1.25rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
 @utility t-display {
   font-size: 1.5rem;
   line-height: 1.25;
@@ -206,8 +220,8 @@
 }
 
 @utility t-body {
-  font-size: 0.875rem;
-  line-height: 1.43;
+  font-size: 0.9375rem;
+  line-height: 1.45;
   font-weight: 500;
 }
 
@@ -221,7 +235,7 @@
 @utility t-caption {
   font-size: 0.75rem;
   line-height: 1.33;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 

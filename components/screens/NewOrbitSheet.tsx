@@ -11,20 +11,18 @@ import { formatBytes } from "@/lib/money";
 import { setOutcome } from "@/lib/onboarding";
 import { patchTripUI } from "@/lib/ui-state";
 import { cachedPhoto, creditLine, fetchPlacePhoto, photoKey, rememberPhoto, type PlacePhoto } from "@/lib/placePhoto";
-import { fitDays, spanLabel, toDestinations, type PlaceStay } from "@/lib/destinations";
-import { searchPlaces, type PlaceHit } from "@/lib/geo";
+import { fitDays, toDestinations, type PlaceStay } from "@/lib/destinations";
 import { repo } from "@/lib/repo";
 import { codeFromInput, navigate } from "@/lib/router";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
 import { BADGE_COLORS, BADGE_ICONS, type AppUser, type BadgeColor, type BadgeIcon, type Photo, type Trip, type TripBadge, type TripTheme } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
-import { IconButton } from "../ui/Button";
-import { Stepper } from "../ui/Stepper";
+import { PlacesEditor, staysFit } from "../trip/PlacesEditor";
 import { Avatar } from "../ui/Avatar";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { Sheet } from "../ui/Sheet";
-import { toast } from "../ui/Toast";
+import { toast, toastError } from "../ui/Toast";
 import { BADGE_ICON_META, BadgeGlyph, BadgeTile } from "../ui/TripBadge";
 import { Segmented } from "../ui/Segmented";
 import { cn } from "../ui/cn";
@@ -173,10 +171,8 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
   // A trip to several places: each one with its days, in order. Only kept when there are two or more.
   const [multi, setMulti] = useState(false);
   const [stays, setStays] = useState<PlaceStay[]>([]);
-  const [placeQ, setPlaceQ] = useState("");
-  const [placeHits, setPlaceHits] = useState<PlaceHit[]>([]);
   const staysTotal = stays.reduce((a, b) => a + b.days, 0);
-  const staysOk = !multi || stays.length < 2 || staysTotal === days;
+  const staysOk = !multi || staysFit(stays, days);
   // New dates: the stays follow, changing as little as possible
   useEffect(() => {
     setStays((list) => {
@@ -187,49 +183,10 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
       return fit.every((d, i) => d === list[i].days) ? list : list.map((x, i) => ({ ...x, days: fit[i] }));
     });
   }, [days]);
-  useEffect(() => {
-    const q = placeQ.trim();
-    if (!online || q.length < 2) {
-      setPlaceHits([]);
-      return;
-    }
-    const ctrl = new AbortController();
-    const t = setTimeout(() => {
-      const near = [...stays].reverse().find((x) => x.coords)?.coords ?? null;
-      searchPlaces(q, near, ctrl.signal)
-        .then((res) => !ctrl.signal.aborted && setPlaceHits(res.filter((h) => !stays.some((x) => x.name === h.label)).slice(0, 4)))
-        .catch(() => !ctrl.signal.aborted && setPlaceHits([]));
-    }, 400);
-    return () => {
-      clearTimeout(t);
-      ctrl.abort();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placeQ, online]);
-
   function startMulti() {
     setMulti(true);
     if (!stays.length && place) setStays([{ id: newId(), name: place.title, coords: place.at ?? null, days }]);
   }
-  function addStay(h: PlaceHit) {
-    const next = [...stays, { id: newId(), name: h.label, coords: h.coords, days: 1 }];
-    const fit = fitDays(
-      next.map((x) => x.days),
-      days,
-    );
-    setStays(next.map((x, i) => ({ ...x, days: fit[i] })));
-    setPlaceQ("");
-    setPlaceHits([]);
-  }
-  function removeStay(id: string) {
-    const next = stays.filter((x) => x.id !== id);
-    const fit = fitDays(
-      next.map((x) => x.days),
-      days,
-    );
-    setStays(next.map((x, i) => ({ ...x, days: fit[i] })));
-  }
-  const stepStay = (id: string, by: number) => setStays((list) => list.map((x) => (x.id === id ? { ...x, days: Math.max(1, Math.min(days, x.days + by)) } : x)));
   const previewBadge: TripBadge =
     tab === "photo" && cover ? { kind: "photo", blobKey: "", bytes: cover.blob.size } : keepPhoto && currentPhoto ? currentPhoto : { kind: "icon", icon, color };
 
@@ -241,7 +198,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
       setCover({ blob, url: URL.createObjectURL(blob), source });
       setTab("photo");
     } catch {
-      toast("Couldn't read that image");
+      toastError("Couldn't read that image");
     }
   }
 
@@ -252,7 +209,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
       setPlace(null);
       setCover({ blob, url: URL.createObjectURL(blob), source: p.id });
     } catch {
-      toast("Couldn't draw that cover");
+      toastError("Couldn't draw that cover");
     }
   }
 
@@ -308,7 +265,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
       onClose();
       navigate({ name: "trip", tripId: created.id, tab: "itinerary" });
     } catch (err) {
-      toast((err as Error).message);
+      toastError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -333,7 +290,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
         <div className="flex items-center gap-3">
           <BadgeTile badge={previewBadge} previewUrl={tab === "photo" ? cover?.url : null} />
           {trip ? (
-            <p className="text-xs text-muted leading-relaxed">Shown on the Home card for everyone in {trip.name}.</p>
+            <p className="t-caption text-muted leading-relaxed">Shown on the Home card for everyone in {trip.name}.</p>
           ) : (
             <input required autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Lisbon long weekend" aria-label="Trip name" className={cn(inputCls, "flex-1 min-w-0 font-semibold")} />
           )}
@@ -345,7 +302,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
             <img src={cover.url} alt={`Photo of ${place.title}`} className="absolute inset-0 w-full h-full object-cover" />
             <div className="absolute inset-0 bg-linear-to-t from-stone-950/75 via-stone-950/10 to-transparent" aria-hidden />
             <div className="absolute left-3 right-12 bottom-2.5 text-white">
-              <p className="t-label font-extrabold truncate">{place.title}</p>
+              <p className="t-label font-bold truncate">{place.title}</p>
               <a href={place.source} target="_blank" rel="noopener noreferrer" className="block t-caption font-medium text-white/85 truncate underline-offset-2 hover:underline">
                 {creditLine(place)}
               </a>
@@ -370,7 +327,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={suggest.url} alt={`Photo of ${suggest.photo.title}`} className="w-14 h-14 rounded-xl object-cover bg-well shrink-0" />
             <span className="min-w-0 flex-1">
-              <span className="block t-label font-extrabold text-ink truncate">Photo of {suggest.photo.title}</span>
+              <span className="block t-label font-bold text-ink truncate">Photo of {suggest.photo.title}</span>
               <span className="block t-caption font-medium text-muted truncate">{creditLine(suggest.photo)}</span>
             </span>
             <button
@@ -434,70 +391,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
             Going to more than one place?
           </button>
         )}
-        {!editing && multi && (
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <span className={cn(labelCls, "font-bold mb-0")}>Places, in order</span>
-              {stays.length > 1 && (
-                <span className={cn("px-2.5 py-0.5 rounded-full t-caption font-extrabold", staysOk ? "bg-gold-50 text-gold-800" : "bg-danger-tint text-danger")}>
-                  {staysTotal} of {days} days
-                </span>
-              )}
-            </div>
-            <ul className="space-y-2">
-              {toDestinations(stays).map((d, i) => {
-                const stay = stays[i];
-                return (
-                  <li key={d.id} className="flex items-center gap-2.5 p-2.5 rounded-2xl border border-line bg-card">
-                    <span className="w-9 h-9 rounded-full bg-orbit-50 text-orbit-700 flex items-center justify-center shrink-0 t-label font-extrabold" aria-hidden>
-                      {i + 1}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block t-label font-extrabold text-ink truncate">{d.name}</span>
-                      <span className="block t-caption font-medium text-muted">{spanLabel(d.fromDay, d.toDay)}</span>
-                    </span>
-                    <span className="flex items-center gap-1 shrink-0">
-                      <Stepper value={stay.days} onChange={(v) => stepStay(stay.id, v - stay.days)} min={1} max={days} decLabel={`One day less in ${d.name}`} incLabel={`One day more in ${d.name}`}>
-                        {stay.days} {stay.days === 1 ? "day" : "days"}
-                      </Stepper>
-                      <IconButton icon="x" label={`Remove ${d.name}`} tone="plain" onClick={() => removeStay(stay.id)} iconClassName="w-4 h-4" />
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            <input
-              value={placeQ}
-              onChange={(e) => setPlaceQ(e.target.value)}
-              placeholder={stays.length ? "+ Add a place" : "Search for the first place"}
-              aria-label="Add a place"
-              aria-describedby={placeHits.length ? "trip-place-hits" : undefined}
-              className={cn(inputCls, "mt-2")}
-            />
-            {!online && <p className="t-caption font-medium text-muted mt-1.5">Searching for places needs the internet.</p>}
-            {placeHits.length > 0 && (
-              <ul id="trip-place-hits" className="mt-1.5 rounded-2xl border border-line bg-card divide-y divide-line overflow-hidden">
-                {placeHits.map((h, i) => (
-                  <li key={`${h.label}-${i}`}>
-                    <button type="button" onClick={() => addStay(h)} className="w-full min-h-12 px-3 py-2 flex items-center gap-2.5 text-left hover:bg-well">
-                      <Icon name="pin" className="w-4 h-4 text-orbit-600 shrink-0" strokeWidth={2.2} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block t-label font-bold text-ink truncate">{h.label}</span>
-                        {h.detail && <span className="block t-caption font-medium text-muted truncate">{h.detail}</span>}
-                      </span>
-                      <span className="t-caption font-extrabold text-orbit-700 shrink-0">Add</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {stays.length > 1 && !staysOk && (
-              <p className="t-caption font-semibold text-danger mt-1.5">
-                {stays.length > days ? `That's more places than days. Remove one, or make the trip longer.` : `Make the places add up to ${days} days.`}
-              </p>
-            )}
-          </div>
-        )}
+        {!editing && multi && <PlacesEditor stays={stays} onChange={setStays} days={days} online={online} idPrefix="new-trip-places" />}
 
         {!editing && (
           <button type="button" onClick={() => setShowBadge((v) => !v)} aria-expanded={showBadge} className="w-full min-h-11 flex items-center justify-between gap-2 t-label font-bold text-orbit-700">
@@ -533,7 +427,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
                     className={cn("py-2 px-1 rounded-xl border flex flex-col items-center gap-1 transition", icon === ic ? BADGE_COLOR_CLASS[color].pick : "bg-card border-line text-muted hover:border-line")}
                   >
                     <BadgeGlyph icon={ic} className="w-5 h-5" />
-                    <span className="text-xs font-bold leading-none">{BADGE_ICON_META[ic].label}</span>
+                    <span className="t-caption font-bold leading-none">{BADGE_ICON_META[ic].label}</span>
                   </button>
                 ))}
               </div>
@@ -566,13 +460,13 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
                     if (f) void pickPhoto(f, "device");
                   }}
                 />
-                <span className="block text-xs font-bold text-orbit-600">+ Choose a cover photo</span>
-                <span className="block text-xs text-muted mt-0.5">Cropped to a square</span>
+                <span className="block t-caption font-bold text-orbit-600">+ Choose a cover photo</span>
+                <span className="block t-caption text-muted mt-0.5">Cropped to a square</span>
               </label>
 
               <div className="flex items-center justify-between">
                 <span className="t-eyebrow text-muted">Quick presets</span>
-                <span className={cn("px-2 py-0.5 rounded-md text-xs font-bold", coverBytes ? "bg-success-tint text-success" : "bg-well text-muted")}>
+                <span className={cn("px-2 py-0.5 rounded-md t-caption font-bold", coverBytes ? "bg-success-tint text-success" : "bg-well text-muted")}>
                   256×256{coverBytes ? ` · ${formatBytes(coverBytes)}` : ""}
                 </span>
               </div>
@@ -591,7 +485,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
                         <path key={d} d={d} />
                       ))}
                     </svg>
-                    <span className="text-xs font-bold text-white/95">{p.label}</span>
+                    <span className="t-caption font-bold text-white/95">{p.label}</span>
                   </button>
                 ))}
               </div>
@@ -689,7 +583,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
       toast(`Joined ${found.name}`);
       openTrip(found);
     } catch (err) {
-      toast((err as Error).message);
+      toastError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -705,31 +599,31 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
         <div className="space-y-4">
           <div className="rounded-2xl border border-orbit-200 bg-orbit-50 p-3.5">
             <p className="t-eyebrow text-orbit-700/80">{found.code}</p>
-            <p className="text-sm font-extrabold text-ink">{found.name}</p>
-            <p className="text-xs text-muted">
+            <p className="t-body font-bold text-ink">{found.name}</p>
+            <p className="t-caption text-muted">
               {fmtTripRange(found)} · Admin: {admin}
             </p>
           </div>
           {locked ? (
-            <p className="text-xs text-gold-800 bg-gold-50 border border-gold-200 rounded-xl p-3 leading-relaxed">{admin} approves each new member of this trip. You&apos;ll get access once they approve your request.</p>
+            <p className="t-caption text-gold-800 bg-gold-50 border border-gold-200 rounded-xl p-3 leading-relaxed">{admin} approves each new member of this trip. You&apos;ll get access once they approve your request.</p>
           ) : (
             <div className="space-y-2">
-              <p className="text-xs font-bold text-ink">Which member are you?</p>
+              <p className="t-caption font-bold text-ink">Which member are you?</p>
               {openSlots.map((m) => (
                 <label key={m.id} className={cn("flex items-center gap-2.5 p-2.5 rounded-xl border transition", claim === m.id ? "border-orbit-500 bg-orbit-50" : "border-line bg-card")}>
                   <input type="radio" name="claim" className="accent-orbit-600" checked={claim === m.id} onChange={() => setClaim(m.id)} />
                   <Avatar member={m} />
-                  <span className="text-sm font-bold text-ink">I&apos;m {m.name}</span>
+                  <span className="t-body font-bold text-ink">I&apos;m {m.name}</span>
                 </label>
               ))}
               <label className={cn("flex items-center gap-2.5 p-2.5 rounded-xl border transition", claim === "new" ? "border-orbit-500 bg-orbit-50" : "border-line bg-card")}>
                 <input type="radio" name="claim" className="accent-orbit-600" checked={claim === "new"} onChange={() => setClaim("new")} />
-                <span className="text-sm font-bold text-ink">Join as a new member ({user.name})</span>
+                <span className="t-body font-bold text-ink">Join as a new member ({user.name})</span>
               </label>
             </div>
           )}
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setFound(null)} className="py-3 rounded-2xl bg-well text-ink font-bold text-sm">
+            <button type="button" onClick={() => setFound(null)} className="py-3 rounded-2xl bg-well text-ink font-bold t-body">
               Back
             </button>
             <button type="button" onClick={join} disabled={busy} className={buttonCls({ variant: "primary", size: "md" })}>
@@ -757,12 +651,12 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             autoCapitalize="characters"
             className="w-full px-4 py-3 rounded-2xl bg-well border border-control text-base font-bold text-ink focus:outline-none focus:border-orbit-500"
           />
-          {error && <p className="text-xs font-semibold text-gold-800 leading-relaxed">{error}</p>}
+          {error && <p className="t-caption font-semibold text-gold-800 leading-relaxed">{error}</p>}
           <div className="grid grid-cols-2 gap-2">
             <button type="submit" className={buttonCls({ variant: "primary", size: "md" })}>
               Join trip
             </button>
-            <button type="button" onClick={paste} className="py-3 rounded-2xl bg-well text-ink text-xs font-bold transition">
+            <button type="button" onClick={paste} className="py-3 rounded-2xl bg-well text-ink t-caption font-bold transition">
               Paste link
             </button>
           </div>

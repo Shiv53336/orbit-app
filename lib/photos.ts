@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { dayForTimestamp, minutesOf, sortStops } from "./dates";
 import { haversineKm } from "./geo";
-import { forgetBlobUrl } from "./hooks";
+import { removeWithUndo } from "./ops";
 import { newId } from "./ids";
 import { processImage, readExif, type ExifInfo } from "./image";
 import { repo } from "./repo";
@@ -183,11 +183,9 @@ export async function tagPhotos(tripId: string, ids: string[], day: number | nul
   for (const id of ids) await repo().update(tripId, "photos", id, { day, stopId });
 }
 
-export async function deletePhoto(photo: Photo) {
-  await repo().remove(photo.tripId, "photos", photo.id);
-  await Promise.all([repo().deleteBlob(photo.blobKey), repo().deleteBlob(photo.thumbKey)]);
-  forgetBlobUrl(photo.blobKey);
-  forgetBlobUrl(photo.thumbKey);
+/** Removes a photo now; its files go once the Undo window has passed. Returns `undo`. */
+export function deletePhoto(photo: Photo) {
+  return removeWithUndo(photo.tripId, "photos", photo, { blobs: [photo.blobKey, photo.thumbKey] });
 }
 
 export function photoName(p: Photo): string {

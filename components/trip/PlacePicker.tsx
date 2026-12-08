@@ -8,7 +8,7 @@ import type { LatLng, Trip } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
-import { toast } from "../ui/Toast";
+import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { PhotoCreditsSheet } from "./PhotoCredits";
 
@@ -46,6 +46,8 @@ export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, attempt]);
 
+  /** Places already on the plan show as added (matched by name) */
+  const inPlan = useMemo(() => new Set(trip.days.flatMap((d) => d.stops.map((st) => st.place.toLowerCase()))), [trip.days]);
   const chosen = useMemo(() => (sights ?? []).filter((s) => picked.includes(s.title)), [sights, picked]);
   const n = chosen.length;
   // A trip with several places: this place's own days
@@ -65,7 +67,7 @@ export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place
       toast(r.added ? `Added ${r.added} ${r.added === 1 ? "place" : "places"} to your plan.` : "Those places are already in your plan.");
       onClose();
     } catch (e) {
-      toast((e as Error).message);
+      toastError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -81,14 +83,14 @@ export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place
           <button type="button" disabled={busy} onClick={() => add("spread")} className="w-full text-left p-4 rounded-2xl bg-orbit-600 hover:bg-primary-hover text-white transition disabled:opacity-45 flex items-center gap-3">
             <Icon name="sparkles" className="w-5 h-5 shrink-0" />
             <span className="min-w-0">
-              <span className="block t-body font-extrabold">Plan the days for me</span>
+              <span className="block t-body font-bold">Plan the days for me</span>
               <span className="block t-caption font-medium text-white/80">Places near each other go on the same day, spread over {daysText}.</span>
             </span>
           </button>
           <button type="button" disabled={busy} onClick={() => add("day1")} className="w-full text-left p-4 rounded-2xl bg-card border border-line hover:border-orbit-400 text-ink transition disabled:opacity-45 flex items-center gap-3">
             <Icon name="pencil" className="w-5 h-5 shrink-0 text-muted" />
             <span className="min-w-0">
-              <span className="block t-body font-extrabold">I&apos;ll do it myself</span>
+              <span className="block t-body font-bold">I&apos;ll do it myself</span>
               <span className="block t-caption font-medium text-muted">All {n} go on Day {from}. Move each one to the day and time you want.</span>
             </span>
           </button>
@@ -161,24 +163,30 @@ export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place
             <ul className="space-y-2.5">
               {sights.map((s) => {
                 const on = picked.includes(s.title);
+                const added = inPlan.has(s.title.toLowerCase());
                 return (
                   <li key={s.title}>
                     <button
                       type="button"
                       role="checkbox"
-                      aria-checked={on}
-                      onClick={() => toggle(s.title)}
+                      aria-checked={on || added}
+                      aria-disabled={added || undefined}
+                      onClick={() => !added && toggle(s.title)}
                       className={cn("w-full text-left p-2.5 rounded-2xl border bg-card flex items-center gap-3 transition", on ? "border-orbit-600 ring-1 ring-orbit-600" : "border-line hover:border-orbit-400")}
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={s.photo.thumb} alt="" loading="lazy" referrerPolicy="no-referrer" className="w-[68px] h-[68px] rounded-xl object-cover bg-well shrink-0" />
                       <span className="min-w-0 flex-1">
-                        <span className="block t-body font-extrabold text-ink leading-snug line-clamp-2">{s.title}</span>
+                        <span className="block t-body font-bold text-ink leading-snug line-clamp-2">{s.title}</span>
                         {s.about && <span className="block t-caption font-medium text-muted leading-snug line-clamp-2 mt-0.5">{s.about}</span>}
                       </span>
-                      <span className={cn("w-7 h-7 rounded-full border-2 shrink-0 flex items-center justify-center transition", on ? "bg-orbit-600 border-orbit-600 text-white" : "border-line text-transparent")} aria-hidden>
-                        <Icon name="check" className="w-4 h-4" strokeWidth={3} />
-                      </span>
+                      {added ? (
+                        <span className="shrink-0 px-2 py-0.5 rounded-full bg-well text-muted t-caption font-bold">In your plan</span>
+                      ) : (
+                        <span className={cn("w-7 h-7 rounded-full border-2 shrink-0 flex items-center justify-center transition", on ? "bg-orbit-600 border-orbit-600 text-white" : "border-control text-transparent")} aria-hidden>
+                          <Icon name="check" className="w-4 h-4" strokeWidth={3} />
+                        </span>
+                      )}
                     </button>
                   </li>
                 );

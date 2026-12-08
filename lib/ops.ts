@@ -3,7 +3,7 @@
 import { MAX_TRIP_DAYS, sortStops, spanDays } from "./dates";
 import { forgetBlobUrl } from "./hooks";
 import { repo } from "./repo";
-import type { Booking, Day, Expense, Photo, Stop, Trip, TripDoc } from "./types";
+import type { Booking, CollectionMap, CollectionName, Day, Expense, Photo, Stop, Trip, TripDoc } from "./types";
 
 /** Writes that touch more than one record, kept in one place so every screen does them the same way. */
 
@@ -76,21 +76,64 @@ export async function linkDoc(trip: Trip, doc: TripDoc, stopId: string | null) {
   await repo().update(trip.id, "docs", doc.id, { stopId, day: stopId ? dayOfStop(trip, stopId) : null });
 }
 
-export async function deleteDoc(trip: Trip, doc: TripDoc, bookings: Booking[]) {
-  await repo().remove(trip.id, "docs", doc.id);
-  if (doc.file) {
-    await repo().deleteBlob(doc.file.blobKey);
-    forgetBlobUrl(doc.file.blobKey);
-  }
-  for (const b of bookings) if (b.docId === doc.id) await repo().update(trip.id, "bookings", b.id, { docId: null });
+/** How long a removed record can be put back (the Undo toast stays this long). */
+export const UNDO_MS = 5000;
+
+/** File deletions waiting for their Undo to expire; done at once if the app is closed. */
+const pendingPurges = new Set<() => Promise<void>>();
+if (typeof window !== "undefined") window.addEventListener("pagehide", () => pendingPurges.forEach((p) => void p()));
+
+/**
+ * Removes a record at once and returns `undo`. Its files are deleted only after the Undo
+ * window, so undo brings back the record, its links (`relink`) and its file.
+ */
+export async function removeWithUndo<K extends CollectionName>(
+  tripId: string,
+  name: K,
+  item: CollectionMap[K],
+  opts: { blobs?: string[]; unlink?: () => Promise<void>; relink?: () => Promise<void> } = {},
+): Promise<() => Promise<void>> {
+  await opts.unlink?.();
+  await repo().remove(tripId, name, item.id);
+  let settled = false;
+  const purge = async () => {
+    if (settled) return;
+    settled = true;
+    pendingPurges.delete(purge);
+    for (const key of opts.blobs ?? []) {
+      await repo()
+        .deleteBlob(key)
+        .catch(() => undefined);
+      forgetBlobUrl(key);
+    }
+  };
+  pendingPurges.add(purge);
+  setTimeout(() => void purge(), UNDO_MS + 1500);
+  return async () => {
+    if (settled) return;
+    settled = true;
+    pendingPurges.delete(purge);
+    await repo().add(tripId, name, item);
+    await opts.relink?.();
+  };
 }
 
-export async function deleteExpense(trip: Trip, e: Expense) {
-  await repo().remove(trip.id, "expenses", e.id);
-  if (e.receipt) {
-    await repo().deleteBlob(e.receipt.blobKey);
-    forgetBlobUrl(e.receipt.blobKey);
-  }
+/** Removes a Vault document (and its file after the Undo window); bookings that pointed at it let go. */
+export function deleteDoc(trip: Trip, doc: TripDoc, bookings: Booking[]) {
+  const linked = bookings.filter((b) => b.docId === doc.id).map((b) => b.id);
+  return removeWithUndo(trip.id, "docs", doc, {
+    blobs: doc.file ? [doc.file.blobKey] : [],
+    unlink: async () => {
+      for (const id of linked) await repo().update(trip.id, "bookings", id, { docId: null });
+    },
+    relink: async () => {
+      for (const id of linked) await repo().update(trip.id, "bookings", id, { docId: doc.id });
+    },
+  });
+}
+
+export function deleteExpense(trip: Trip, e: Expense) {
+  return removeWithUndo(trip.id, "expenses", e, { blobs: e.receipt ? [e.receipt.blobKey] : [] });
 }
 
 /** The trip as it is right now (one read of the live listener): undo must not write back a stale copy. */

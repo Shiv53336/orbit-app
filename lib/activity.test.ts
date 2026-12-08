@@ -44,3 +44,26 @@ describe("activityFor", () => {
     expect(old).toEqual([]);
   });
 });
+
+describe("day shifts in the feed", () => {
+  it("tells the others when someone moves the rest of a day, not the person who did it", async () => {
+    const { activityFor } = await import("./activity");
+    const now = Date.now();
+    const trip = {
+      id: "t",
+      name: "South India",
+      ownerId: "u1",
+      members: [
+        { id: "m1", name: "Asha T", userId: "u1", color: "indigo", role: "owner" },
+        { id: "m2", name: "Ravi", userId: "u2", color: "sky", role: "member" },
+      ],
+      lastShift: { by: "u1", day: 3, minutes: 75, stops: 4, at: now - 60_000 },
+    } as never;
+    const none = { expenses: [], docs: [], photos: [], bookings: [] };
+    const forRavi = activityFor(trip, "u2", none, now);
+    expect(forRavi.map((i) => i.title)).toContain("Asha moved the rest of Day 3 by 1 h 15 min");
+    expect(forRavi.find((i) => i.icon === "timer")?.tab).toBe("itinerary");
+    expect(activityFor(trip, "u1", none, now).some((i) => i.icon === "timer")).toBe(false);
+    expect(activityFor(trip, "u2", none, now + 3 * 86_400_000).some((i) => i.icon === "timer")).toBe(false);
+  });
+});

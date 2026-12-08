@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { fmtDateRange, fmtMonthDay, fmtTime, fmtTripRange, parseISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { setTripDates } from "@/lib/ops";
@@ -17,6 +17,7 @@ import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { copyInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
+import { TripInfoSheet } from "./TripInfoSheet";
 import { VideoSheet } from "./VideoSheet";
 
 export function BackPill() {
@@ -72,7 +73,7 @@ function DateChip({ onEdit }: { onEdit?: () => void }) {
   );
   const cls = "max-w-full inline-flex items-center gap-1.5 t-caption font-semibold text-muted min-w-0";
   return onEdit ? (
-    <button type="button" onClick={onEdit} aria-label={`${spoken}. Change dates`} className={cn(cls, "min-h-7 -my-1 hover:text-orbit-600 transition")}>
+    <button type="button" onClick={onEdit} aria-label={`${spoken}. Change dates`} className={cn(cls, "relative min-h-7 -my-1 hover:text-orbit-600 transition before:absolute before:-inset-y-2 before:inset-x-0 before:content-['']")}>
       {inner}
     </button>
   ) : (
@@ -90,6 +91,7 @@ export function TripHeader({ title, action, children }: { title: string; action?
   const [menu, setMenu] = useState(false);
   const [dates, setDates] = useState(false);
   const [video, setVideo] = useState(false);
+  const [info, setInfo] = useState(false);
   const members = trip.members.length;
 
   function run(fn: () => void) {
@@ -112,9 +114,11 @@ export function TripHeader({ title, action, children }: { title: string; action?
       <div className="flex items-center gap-2">
         <BackPill />
         <div className="flex-1 min-w-0 flex flex-col items-start">
-          <h1 className="max-w-full t-title font-extrabold text-ink truncate leading-tight">
-            {trip.name}
-            <span className="sr-only">, {title}</span>
+          <h1 className="max-w-full t-title font-bold text-ink leading-tight min-w-0">
+            <button type="button" onClick={() => setInfo(true)} aria-label={`Trip info for ${trip.name}`} className="max-w-full min-h-11 -my-1.5 flex items-center text-left hover:text-orbit-700 transition">
+              <span className="truncate">{trip.name}</span>
+            </button>
+            <span className="sr-only">{title}</span>
           </h1>
           <DateChip onEdit={isOwner ? () => setDates(true) : undefined} />
         </div>
@@ -139,6 +143,7 @@ export function TripHeader({ title, action, children }: { title: string; action?
       >
         <div className="space-y-3 pb-1">
           <MenuCard>
+            <MenuRow icon="pin" label="Trip info" sub={isOwner ? "Name, cover, dates, places and members" : "Dates, places and members"} onClick={() => run(() => setInfo(true))} />
             {isOwner && <MenuRow icon="calendar" label="Edit dates" sub={fmtTripRange(trip)} onClick={() => run(() => setDates(true))} />}
             <MenuRow
               icon="file"
@@ -162,6 +167,7 @@ export function TripHeader({ title, action, children }: { title: string; action?
 
       {dates && <DateRangeSheet start={trip.startDate} end={tripEndISO(trip)} title="Trip dates" onConfirm={saveDates} onClose={() => setDates(false)} />}
       {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
+      {info && <TripInfoSheet onClose={() => setInfo(false)} />}
     </header>
   );
 }
@@ -273,9 +279,11 @@ export function Chips({ chips, className }: { chips: StopChip[]; className?: str
 /** "Day 3 · Tirumala Darshan" for a stop id, or null. */
 export function useStopIndex() {
   const { trip } = useTripData();
-  const map = new Map<string, { stop: Stop; day: number }>();
-  trip.days.forEach((d, i) => d.stops.forEach((s) => map.set(s.id, { stop: s, day: i + 1 })));
-  return map;
+  return useMemo(() => {
+    const map = new Map<string, { stop: Stop; day: number }>();
+    trip.days.forEach((d, i) => d.stops.forEach((s) => map.set(s.id, { stop: s, day: i + 1 })));
+    return map;
+  }, [trip.days]);
 }
 
 /**

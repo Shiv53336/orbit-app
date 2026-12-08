@@ -38,7 +38,7 @@ function Splash({ intro = false, leaving = false }: { intro?: boolean; leaving?:
       </svg>
       {intro && (
         <div className="text-center animate-fade-up [animation-delay:0.35s]">
-          <p className="text-3xl font-extrabold tracking-tight text-white">Orbit</p>
+          <p className="t-hero font-extrabold tracking-tight text-white">Orbit</p>
           <p className="t-label font-semibold text-hero-muted mt-1">Every trip, its own little world</p>
         </div>
       )}

@@ -40,7 +40,7 @@ export function MenuRow({
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-2">
           <span className="t-body font-bold text-ink">{label}</span>
-          {tag && <span className="px-1.5 py-0.5 rounded-md bg-gold-50 text-gold-800 text-[10px] leading-none font-extrabold tracking-wider uppercase">{tag}</span>}
+          {tag && <span className="px-1.5 py-0.5 rounded-md bg-gold-50 text-gold-800 t-eyebrow leading-none font-bold tracking-wider uppercase">{tag}</span>}
         </span>
         <span className="block t-caption font-medium text-muted truncate">{sub}</span>
       </span>
@@ -65,7 +65,7 @@ export function InviteRow({ code, onShare, onCopy }: { code: string; onShare: ()
         type="button"
         onClick={onCopy}
         aria-label={`Copy invite code ${code}`}
-        className="mr-3 ml-2 min-h-10 px-3 rounded-full bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-caption font-extrabold tracking-wide inline-flex items-center gap-1.5 shrink-0 transition"
+        className="mr-3 ml-2 min-h-11 px-3.5 rounded-full bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-caption font-bold tracking-wide inline-flex items-center gap-1.5 shrink-0 transition"
       >
         {code}
         <Icon name="copy" className="w-3.5 h-3.5" strokeWidth={2.3} />

@@ -16,7 +16,7 @@ export function VaultCategoryField({ id, value, onChange }: { id?: string; value
         id={id}
         type="button"
         onClick={() => setOpen(true)}
-        className="w-full px-3 py-2.5 rounded-xl bg-well border border-line hover:border-orbit-400 text-sm font-semibold text-ink flex items-center justify-between gap-1.5 transition text-left"
+        className="w-full min-h-11 px-3 py-2.5 rounded-xl bg-well border border-control hover:border-orbit-400 t-body font-semibold text-ink flex items-center justify-between gap-1.5 transition text-left"
       >
         <span className="truncate">{vaultCategoryLabel(value)}</span>
         <Icon name="chevronDown" className="w-4 h-4 text-muted shrink-0" />
@@ -43,8 +43,8 @@ export function VaultCategoryField({ id, value, onChange }: { id?: string; value
                   <span className="flex items-center gap-3 min-w-0">
                     <Icon name={VAULT_STYLE[c].icon} className="w-5 h-5 shrink-0 text-muted" strokeWidth={1.9} />
                     <span className="min-w-0">
-                      <span className="block text-xs font-extrabold text-ink">{vaultCategoryLabel(c)}</span>
-                      <span className="block text-xs text-muted truncate">{VAULT_CATEGORY_DESC[c]}</span>
+                      <span className="block t-caption font-bold text-ink">{vaultCategoryLabel(c)}</span>
+                      <span className="block t-caption text-muted truncate">{VAULT_CATEGORY_DESC[c]}</span>
                     </span>
                   </span>
                   <span className={cn("w-5 h-5 rounded-full flex items-center justify-center shrink-0", active ? "bg-orbit-600 text-white" : "border-2 border-line")} aria-hidden>

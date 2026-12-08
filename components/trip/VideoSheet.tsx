@@ -199,7 +199,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
             <div className="min-w-0 flex-1 space-y-2 t-caption">
               {phase.kind === "rendering" ? (
                 <div className="space-y-2" role="status">
-                  <p className="t-label font-extrabold text-ink">Making your video…</p>
+                  <p className="t-label font-bold text-ink">Making your video…</p>
                   <div className="h-2 rounded-full bg-well overflow-hidden">
                     <div className="h-full bg-orbit-600 rounded-full transition-[width]" style={{ width: `${Math.round((phase.done / Math.max(1, phase.total)) * 100)}%` }} />
                   </div>
@@ -208,7 +208,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                 </div>
               ) : phase.kind === "done" ? (
                 <div className="space-y-1.5">
-                  <p className="t-label font-extrabold text-success inline-flex items-center gap-1">
+                  <p className="t-label font-bold text-success inline-flex items-center gap-1">
                     <Icon name="check" className="w-4 h-4" strokeWidth={2.6} />
                     Video ready
                   </p>
@@ -222,7 +222,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                 </div>
               ) : (
                 <>
-                  <p className="t-label font-extrabold text-ink">{fmtDur(story.duration)} video</p>
+                  <p className="t-label font-bold text-ink">{fmtDur(story.duration)} video</p>
                   <ul className="space-y-1.5 text-muted font-semibold">
                     <li className="flex items-center gap-1.5">
                       <Icon name="pin" className="w-4 h-4" strokeWidth={1.9} />

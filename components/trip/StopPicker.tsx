@@ -54,7 +54,7 @@ export function StopPickerField({ id, value, onChange, generalLabel = "Whole tri
         id={id}
         type="button"
         onClick={() => setOpen(true)}
-        className="w-full px-3.5 py-2.5 rounded-xl bg-well border border-line hover:border-orbit-400 text-sm font-semibold text-ink flex items-center justify-between gap-2 transition text-left"
+        className="w-full min-h-11 px-3.5 py-2.5 rounded-xl bg-well border border-control hover:border-orbit-400 t-body font-semibold text-ink flex items-center justify-between gap-2 transition text-left"
       >
         <span className="flex items-center gap-2 min-w-0">
           <Icon name="link" className={cn("w-4 h-4 shrink-0", linked ? "text-orbit-600" : "text-muted")} />
@@ -117,7 +117,7 @@ export function StopPickerSheet({
       title={
         <span>
           <span className="block">{title}</span>
-          <span className="block text-xs font-semibold text-muted tracking-normal mt-0.5">
+          <span className="block t-caption font-semibold text-muted tracking-normal mt-0.5">
             {trip.name} · {trip.days.length} {trip.days.length === 1 ? "Day" : "Days"}
           </span>
         </span>
@@ -146,7 +146,7 @@ export function StopPickerSheet({
               value === "" ? "bg-orbit-50/90 border-orbit-500 text-orbit-700" : "bg-well border-line text-ink hover:border-orbit-300",
             )}
           >
-            <span className="text-sm font-bold truncate">{generalLabel}</span>
+            <span className="t-body font-bold truncate">{generalLabel}</span>
             {value === "" ? <Check /> : <span className="w-5 h-5 rounded-full border-2 border-line shrink-0" aria-hidden />}
           </button>
         )}
@@ -159,7 +159,7 @@ export function StopPickerSheet({
             <div className="divide-y divide-line rounded-2xl border border-line overflow-hidden bg-card">
               {g.showDay && (
                 <button type="button" onClick={() => pick(dayPick(g.n))} aria-pressed={value === dayPick(g.n)} className={rowCls(value === dayPick(g.n))}>
-                  <span className={cn("text-sm truncate flex-1", value === dayPick(g.n) ? "text-orbit-700 font-bold" : "text-ink font-semibold")}>
+                  <span className={cn("t-body truncate flex-1", value === dayPick(g.n) ? "text-orbit-700 font-bold" : "text-ink font-semibold")}>
                     Whole day{g.title ? <span className="text-muted font-medium"> — {g.title}</span> : null}
                   </span>
                   {value === dayPick(g.n) && <Check />}
@@ -169,9 +169,9 @@ export function StopPickerSheet({
                 const sel = value === s.id;
                 return (
                   <button key={s.id} type="button" onClick={() => pick(s.id)} aria-pressed={sel} className={rowCls(sel)}>
-                    <span className={cn("text-sm truncate flex-1", sel ? "text-orbit-700 font-bold" : "text-ink font-semibold")}>{s.place}</span>
+                    <span className={cn("t-body truncate flex-1", sel ? "text-orbit-700 font-bold" : "text-ink font-semibold")}>{s.place}</span>
                     <span className="flex items-center gap-2 shrink-0">
-                      <span className="px-2 py-0.5 rounded-md bg-well text-xs font-semibold text-muted tabular-nums">{fmtTime(s.time)}</span>
+                      <span className="px-2 py-0.5 rounded-md bg-well t-caption font-semibold text-muted tabular-nums">{fmtTime(s.time)}</span>
                       {sel && <Check />}
                     </span>
                   </button>
@@ -181,7 +181,7 @@ export function StopPickerSheet({
           </div>
         ))}
 
-        {!showGeneral && visible.length === 0 && <p className="text-xs text-muted text-center py-6">No matching stops found.</p>}
+        {!showGeneral && visible.length === 0 && <p className="t-caption text-muted text-center py-6">No matching stops found.</p>}
       </div>
     </Sheet>
   );

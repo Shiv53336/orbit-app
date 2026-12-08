@@ -111,7 +111,7 @@ export function DateRangeSheet({
           <button type="button" onClick={() => step(-1)} aria-label="Previous month" className="w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center">
             <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
           </button>
-          <span className="t-body font-extrabold text-ink" aria-live="polite">
+          <span className="t-body font-bold text-ink" aria-live="polite">
             {monthName}
           </span>
           <button type="button" onClick={() => step(1)} aria-label="Next month" className="w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center">

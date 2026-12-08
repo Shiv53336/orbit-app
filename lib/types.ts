@@ -176,6 +176,8 @@ export interface Trip {
    * Its days and stops then carry English copies, and Plan can switch between them.
    */
   planLanguage?: string;
+  /** The last time someone shifted the rest of a day (Running late), so the others hear about it */
+  lastShift?: { by: UserId; day: number; minutes: number; stops: number; at: number } | null;
   /** Set when the trip goes to more than one place; missing on single-place trips */
   destinations?: Destination[];
   createdAt: number;

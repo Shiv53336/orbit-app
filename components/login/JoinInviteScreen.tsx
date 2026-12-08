@@ -6,7 +6,7 @@ import { setOutcome } from "@/lib/onboarding";
 import { navigate } from "@/lib/router";
 import type { AppUser } from "@/lib/types";
 import { OrbitLogo } from "../ui/Icon";
-import { toast } from "../ui/Toast";
+import { toast, toastError } from "../ui/Toast";
 import { actOnInvite } from "./LoginFlow";
 import { InviteCard, isApprovalOnly, page, primaryCta, secondaryCta } from "./parts";
 
@@ -34,7 +34,7 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
     try {
       setOutcome(await actOnInvite(trip, user));
     } catch (err) {
-      toast((err as Error).message);
+      toastError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -48,12 +48,12 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
             <OrbitLogo size="sm" />
             <div>
               <h1 className="text-base font-extrabold text-ink leading-tight">You&apos;re invited</h1>
-              <p className="text-xs font-semibold text-muted">Signed in as {user.name}</p>
+              <p className="t-caption font-semibold text-muted">Signed in as {user.name}</p>
             </div>
           </div>
           <InviteCard invite={invite} />
           {trip && isApprovalOnly(trip) && (
-            <p className="text-xs text-muted leading-relaxed px-1">
+            <p className="t-caption text-muted leading-relaxed px-1">
               The admin approves each new member. You&apos;ll see this trip on Home once they do.
             </p>
           )}
