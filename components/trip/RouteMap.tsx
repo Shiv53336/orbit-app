@@ -43,7 +43,21 @@ function applyEnglishLabels(map: MLMap) {
   }
 }
 
-export function RouteMap({ days, focus, onFocus, expanded }: { days: MapDay[]; focus: number | null; onFocus: (day: number | null) => void; expanded: boolean }) {
+export function RouteMap({
+  days,
+  focus,
+  onFocus,
+  expanded,
+  strip = false,
+}: {
+  days: MapDay[];
+  focus: number | null;
+  onFocus: (day: number | null) => void;
+  expanded: boolean;
+  /** The 160 px strip on the Plan: a picture of the route that follows the day in view, not a map to pan */
+  strip?: boolean;
+}) {
+  const height = strip ? "h-[160px]" : expanded ? "h-[520px]" : "h-[300px]";
   const online = useOnline();
   const [mode, setMode] = useState<"loading" | "live" | "sketch">(online ? "loading" : "sketch");
   const { pins, dots } = useMemo(() => buildMarkers(days), [days]);
@@ -55,8 +69,9 @@ export function RouteMap({ days, focus, onFocus, expanded }: { days: MapDay[]; f
   }, [online]);
 
   if (!hasPoints) {
+    if (strip) return null;
     return (
-      <div className={cn("w-full flex flex-col items-center justify-center text-center p-5 bg-well transition-all duration-300", expanded ? "h-[520px]" : "h-[300px]")}>
+      <div className={cn("w-full flex flex-col items-center justify-center text-center p-5 bg-well transition-all duration-300", height)}>
         <p className="t-label text-ink">No stops on the map yet</p>
         <p className="t-caption font-medium text-muted mt-1 max-w-[240px]">Add a location to a stop (Schedule → edit stop → Find on map) and the route draws itself.</p>
       </div>
@@ -64,8 +79,8 @@ export function RouteMap({ days, focus, onFocus, expanded }: { days: MapDay[]; f
   }
 
   return (
-    <div className={cn("relative w-full bg-well transition-all duration-300", expanded ? "h-[520px]" : "h-[300px]")}>
-      {mode !== "sketch" && <LiveMap days={days} pins={pins} dots={dots} focus={focus} onFocus={onFocus} expanded={expanded} onFail={() => setMode("sketch")} onReady={() => setMode("live")} />}
+    <div className={cn("relative w-full bg-well transition-all duration-300", height)}>
+      {mode !== "sketch" && <LiveMap days={days} pins={pins} dots={dots} focus={focus} onFocus={onFocus} expanded={expanded} still={strip} onFail={() => setMode("sketch")} onReady={() => setMode("live")} />}
       {mode === "sketch" && <SketchMap days={days} pins={pins} dots={dots} focus={focus} onFocus={onFocus} />}
       {mode === "sketch" && (
         <span className="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-lg bg-card/90 border border-line t-caption font-medium text-muted">
@@ -84,6 +99,7 @@ function LiveMap({
   focus,
   onFocus,
   expanded,
+  still = false,
   onFail,
   onReady,
 }: {
@@ -93,6 +109,8 @@ function LiveMap({
   focus: number | null;
   onFocus: (d: number | null) => void;
   expanded: boolean;
+  /** No panning or zooming (the strip on the Plan, where a drag scrolls the page) */
+  still?: boolean;
   onFail: () => void;
   onReady: () => void;
 }) {
@@ -113,7 +131,7 @@ function LiveMap({
         const ml = await loadMapLibre();
         if (cancelled || !el.current) return;
         lib.current = ml;
-        const map = new ml.Map({ container: el.current, style: STYLE_URL, center: [78.4, 13], zoom: 4.5, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
+        const map = new ml.Map({ container: el.current, style: STYLE_URL, center: [78.4, 13], zoom: 4.5, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, interactive: !still });
         map.touchZoomRotate.disableRotation();
         mapRef.current = map;
         map.on("load", () => {

@@ -1,5 +1,7 @@
 "use client";
 
+import { introSeen, markIntroSeen } from "./introSeen";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "../ui/cn";
 
@@ -18,23 +20,6 @@ import { cn } from "../ui/cn";
  * Skip leaves at any point. With "reduce motion" on, nothing glides or pulses.
  */
 
-const SEEN_KEY = "orbit.intro.v1";
-
-export function introSeen(): boolean {
-  try {
-    return localStorage.getItem(SEEN_KEY) === "1";
-  } catch {
-    return true; // no storage: don't trap the person in the intro on every open
-  }
-}
-
-export function markIntroSeen() {
-  try {
-    localStorage.setItem(SEEN_KEY, "1");
-  } catch {
-    // nothing to remember it in
-  }
-}
 
 interface Stop {
   img?: string;
@@ -482,3 +467,5 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
     </div>
   );
 }
+
+export { introSeen, markIntroSeen };

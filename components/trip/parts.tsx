@@ -1,5 +1,6 @@
 "use client";
 
+import { DateRangeSheet, VideoSheet } from "../lazy";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { fmtDateRange, fmtMonthDay, fmtTime, fmtTripRange, parseISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
@@ -8,7 +9,6 @@ import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
 import type { Stop, StopChip, Trip } from "@/lib/types";
 import { saveScroll, savedScroll, useTripUI } from "@/lib/ui-state";
-import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { FilterChip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
@@ -18,7 +18,6 @@ import { cn } from "../ui/cn";
 import { copyInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
 import { TripInfoSheet } from "./TripInfoSheet";
-import { VideoSheet } from "./VideoSheet";
 
 export function BackPill() {
   return (

@@ -26,8 +26,8 @@ Commit `dda8d83`. Finding IDs (N-, P-, O-, I-, V-, A-, PF-, G-, C-, D-) refer to
 | UX-14 | Trip info sheet from the header title | P1 | M | 5 |
 | UX-15 | "Invite your group" card after creating a trip | P1 | S | 1 |
 | UX-16 | Compact live card; chip truncation; one Navigate style | P1 | S | 4 |
-| UX-17 | Collapsible map header on the Plan | P2 | L | Later |
-| UX-18 | Photos: one filter row, instant open, swipe | P2 | M | Later |
+| UX-17 | Collapsible map header on the Plan | P2 | L | E (built) |
+| UX-18 | Photos: one filter row, instant open, swipe | P2 | M | E (built) |
 | UX-19 | Faster expense form | P1 | S | 6 |
 | UX-20 | Semantic colour tokens; retire legacy palettes | P1 | M | 3 |
 | UX-21 | Component kit (Button, IconButton, Chip, TextField, Switch, Checkbox, Stepper) | P1 | M | 3 |
@@ -35,14 +35,14 @@ Commit `dda8d83`. Finding IDs (N-, P-, O-, I-, V-, A-, PF-, G-, C-, D-) refer to
 | UX-23 | One TripBadge; login screens on tokens | P1 | S | 3 |
 | UX-24 | Style guard in CI | P2 | S | 6 |
 | UX-25 | Render performance on the trip screen | P1 | M | 6 |
-| UX-26 | Code-split heavy sheets | P2 | S | Later |
+| UX-26 | Code-split heavy sheets | P2 | S | E (built) |
 | UX-27 | Plan headings, Segmented semantics, persistent errors | P1 | S | 6 |
 | UX-28 | Pick places from a day card at any time | P2 | M | 5 |
-| UX-29 | Android share target for imports | P3 | M | Later |
-| UX-30 | One "needs you" badge per tab | P2 | S | Later |
+| UX-29 | Android share target for imports | P3 | M | E (built) |
+| UX-30 | One "needs you" badge per tab | P2 | S | E (built) |
 | UX-31 | Readable day pills | P2 | XS | 1 |
-| UX-32 | Home footer: one primary action | P2 | S | Later |
-| UX-33 | New checklist without a placeholder item | P2 | S | Later |
+| UX-32 | Home footer: one primary action | P2 | S | E (built) |
+| UX-33 | New checklist without a placeholder item | P2 | S | E (built) |
 | UX-34 | Sentence case sweep and README sync | P3 | XS | 1 |
 | UX-35 | Trips with several places | P1 | L | 5 |
 

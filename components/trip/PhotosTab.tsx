@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { dayDate, fmtDateTime, fmtMonthDay, fmtTime, fmtWeekdayDay, minutesOf, sortStops } from "@/lib/dates";
 import { useBlobUrl, useOnline, usePendingUploads } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
@@ -13,7 +13,7 @@ import type { Member, Photo } from "@/lib/types";
 import { useTripUI, type PhotoView } from "@/lib/ui-state";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
-import { buttonCls } from "../ui/Button";
+import { Button, IconButton, buttonCls } from "../ui/Button";
 import { SwitchRow } from "../ui/Toggle";
 import { Overlay, Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
@@ -37,9 +37,27 @@ const likesOf = (p: Photo) => p.favBy?.length ?? 0;
 const byCapture = (a: Photo, b: Photo) => (a.takenAt ?? a.uploadedAt) - (b.takenAt ?? b.uploadedAt);
 
 export function PhotoThumb({ photo }: { photo: Photo }) {
-  const url = useBlobUrl(photo.thumbKey);
-  // eslint-disable-next-line @next/next/no-img-element
-  return url ? <img src={url} alt={photo.caption || ""} draggable={false} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-well animate-pulse" />;
+  // Loads only once it's near the screen, so a long trip doesn't read every thumbnail at once
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || near) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      return;
+    }
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "400px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  const url = useBlobUrl(near ? photo.thumbKey : null);
+  return (
+    <div ref={box} className="w-full h-full">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {url ? <img src={url} alt={photo.caption || ""} draggable={false} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-well animate-pulse" />}
+    </div>
+  );
 }
 
 async function blobsOf(photos: Photo[]): Promise<NamedBlob[]> {
@@ -101,27 +119,13 @@ export function PhotosTab() {
 
   const visibleIds = groups.flatMap((g) => g.items.map((p) => p.id));
 
-  const lastTap = useRef<{ id: string; at: number; timer: ReturnType<typeof setTimeout> | null }>({ id: "", at: 0, timer: null });
-  const [burst, setBurst] = useState<string | null>(null);
-
-  /** One tap opens the photo; a quick second tap likes it instead, with a heart burst. */
+  /** One tap opens the photo at once; liking is the heart on the tile or in the photo. */
   function tap(p: Photo, list: string[]) {
     if (selectMode) {
       setSelected((s) => (s.includes(p.id) ? s.filter((x) => x !== p.id) : [...s, p.id]));
       return;
     }
-    const t = lastTap.current;
-    const now = Date.now();
-    if (t.id === p.id && now - t.at < 320) {
-      if (t.timer) clearTimeout(t.timer);
-      lastTap.current = { id: "", at: 0, timer: null };
-      if (!p.favBy?.includes(user.id)) void toggleFavorite(p, user.id);
-      setBurst(p.id);
-      setTimeout(() => setBurst((b) => (b === p.id ? null : b)), 750);
-      return;
-    }
-    if (t.timer) clearTimeout(t.timer);
-    lastTap.current = { id: p.id, at: now, timer: setTimeout(() => setLightbox({ id: p.id, list }), 280) };
+    setLightbox({ id: p.id, list });
   }
 
   function endSelect() {
@@ -144,6 +148,9 @@ export function PhotosTab() {
     if (r === "downloaded") toast("Sharing isn't available here — downloaded instead");
   }
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilters = (ui.photoView === "liked" ? 1 : 0) + (ui.photoBy ? 1 : 0);
+
   const dayPills: { val: number | "all"; label: string; day?: number; has?: boolean }[] = [
     { val: "all", label: "All" },
     ...trip.days.map((_, i) => ({ val: i + 1, label: fmtWeekdayDay(dayDate(trip, i + 1)), day: i + 1, has: photos.some((p) => p.day === i + 1) })),
@@ -156,38 +163,42 @@ export function PhotosTab() {
         action={<AddButton onClick={() => setUploadOpen(true)} label="Add photos" />}
       >
         {photos.length > 0 && (
-          <>
-            <Uploaders />
-            <div className="flex items-center justify-between gap-2">
-              <Segmented options={VIEWS} value={ui.photoView} onChange={(v) => setUI({ photoView: v })} className="w-[230px] max-w-[65%]" />
-              <button
-                type="button"
-                onClick={() => (selectMode ? endSelect() : setSelectMode(true))}
-                aria-pressed={selectMode}
-                className={cn("shrink-0 min-h-10 px-4 rounded-full t-label font-bold border transition", selectMode ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-orbit-700 border-line")}
-              >
-                {selectMode ? "Done" : "Select"}
-              </button>
+          // One row: days to scroll, then Filter (who added, most liked) and Select
+          <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -ml-4 pl-4" role="group" aria-label="Days">
+              {dayPills.map((p) => (
+                <FilterPill key={String(p.val)} active={ui.photoDay === p.val} onClick={() => setUI({ photoDay: p.val })}>
+                  <span>
+                    {p.day && <span className="sr-only">Day {p.day}, </span>}
+                    {p.label}
+                  </span>
+                  {p.has && (
+                    <>
+                      <span className="w-1.5 h-1.5 rounded-full bg-gold-400 shrink-0" aria-hidden />
+                      <span className="sr-only">, has photos</span>
+                    </>
+                  )}
+                </FilterPill>
+              ))}
             </div>
-            {ui.photoView === "day-stop" && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-4 px-4" role="group" aria-label="Days">
-                {dayPills.map((p) => (
-                  <FilterPill key={String(p.val)} active={ui.photoDay === p.val} onClick={() => setUI({ photoDay: p.val })}>
-                    <span>
-                      {p.day && <span className="sr-only">Day {p.day}, </span>}
-                      {p.label}
-                    </span>
-                    {p.has && (
-                      <>
-                        <span className="w-1.5 h-1.5 rounded-full bg-gold-400 shrink-0" aria-hidden />
-                        <span className="sr-only">, has photos</span>
-                      </>
-                    )}
-                  </FilterPill>
-                ))}
-              </div>
-            )}
-          </>
+            <button
+              type="button"
+              onClick={() => setFiltersOpen(true)}
+              aria-label={activeFilters ? `Filter, ${activeFilters} on` : "Filter"}
+              className={cn("relative w-11 h-11 rounded-full border flex items-center justify-center shrink-0 transition", activeFilters ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-ink border-line")}
+            >
+              <Icon name="filter" className="w-[18px] h-[18px]" strokeWidth={2.2} />
+              {activeFilters > 0 && <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-caption font-bold flex items-center justify-center" aria-hidden>{activeFilters}</span>}
+            </button>
+            <button
+              type="button"
+              onClick={() => (selectMode ? endSelect() : setSelectMode(true))}
+              aria-pressed={selectMode}
+              className={cn("shrink-0 min-h-11 px-4 rounded-full t-label font-bold border transition", selectMode ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-orbit-700 border-line")}
+            >
+              {selectMode ? "Done" : "Select"}
+            </button>
+          </div>
         )}
       </TripHeader>
 
@@ -197,34 +208,21 @@ export function PhotosTab() {
           <CloudNote />
 
           {untagged.length > 0 && (
-            <div className="rounded-2xl p-3 bg-gold-50 border border-gold-200 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-6 h-6 rounded-lg bg-orbit-600/20 text-gold-800 flex items-center justify-center t-label shrink-0">!</span>
-                  <div className="min-w-0">
-                    <p className="t-label text-ink truncate">Needs tagging ({untagged.length})</p>
-                    <p className="t-caption font-medium text-muted">No date in the photo, or taken outside the trip dates. Pick a day for each.</p>
-                  </div>
-                </div>
-                <button type="button" onClick={() => setTagging([untagged[0].id])} className="shrink-0 px-2.5 py-1.5 rounded-xl bg-orbit-600 hover:bg-gold-800 text-white t-caption shadow-xs transition">
-                  Tag now
-                </button>
-              </div>
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5">
-                {untagged.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => (selectMode ? tap(p, []) : setTagging([p.id]))}
-                    className={cn("shrink-0 flex items-center gap-1.5 bg-card pr-2.5 pl-1 py-1 rounded-xl border transition", selected.includes(p.id) ? "border-orbit-600 ring-2 ring-orbit-500/30" : "border-gold-200 hover:border-orbit-600")}
-                  >
-                    <span className="w-8 h-8 rounded-lg overflow-hidden">
-                      <PhotoThumb photo={p} />
-                    </span>
-                    <span className="t-caption text-ink max-w-[92px] truncate">{p.caption || p.fileName.replace(/\.\w+$/, "")}</span>
-                  </button>
+            // One compact row, so the album starts near the top
+            <div className="rounded-2xl pl-2 pr-1.5 py-1.5 bg-gold-50 border border-gold-200 flex items-center gap-2.5">
+              <span className="flex -space-x-3 shrink-0" aria-hidden>
+                {untagged.slice(0, 3).map((p) => (
+                  <span key={p.id} className="w-9 h-9 rounded-lg overflow-hidden ring-2 ring-gold-50">
+                    <PhotoThumb photo={p} />
+                  </span>
                 ))}
-              </div>
+              </span>
+              <p className="flex-1 min-w-0 t-label text-gold-800">
+                {untagged.length} photo{untagged.length === 1 ? " needs" : "s need"} a day
+              </p>
+              <Button size="sm" onClick={() => setTagging([untagged[0].id])} className="shrink-0 min-h-11">
+                Tag now
+              </Button>
             </div>
           )}
 
@@ -246,19 +244,15 @@ export function PhotosTab() {
           ) : (
             <div className="space-y-4">
               {groups.map((g) => (
-                <div key={g.key} className="bg-card rounded-3xl p-3.5 border border-line shadow-xs space-y-3">
-                  <div className="flex items-center justify-between gap-2 px-0.5">
-                    <div className="min-w-0">
-                      <h2 className="t-label text-ink truncate">{g.title}</h2>
-                      <p className="t-caption font-medium text-muted">
+                <div key={g.key} className="bg-card rounded-3xl px-3 pb-3 pt-1.5 border border-line shadow-xs space-y-1.5">
+                  <div className="flex items-center justify-between gap-1 pl-0.5">
+                    <h2 className="min-w-0 t-label text-ink flex items-baseline gap-1.5">
+                      <span className="truncate">{g.title}</span>
+                      <span className="t-caption text-muted shrink-0">
                         {g.items.length} {g.items.length === 1 ? "photo" : "photos"}
-                      </p>
-                    </div>
-                    {g.downloadName && (
-                      <button type="button" onClick={() => download(g.items, g.downloadName!)} className="shrink-0 px-2.5 py-1 rounded-xl bg-well hover:bg-orbit-50 text-muted hover:text-orbit-700 t-caption transition">
-                        Download day
-                      </button>
-                    )}
+                      </span>
+                    </h2>
+                    {g.downloadName && <IconButton icon="download" tone="plain" label={`Download ${g.items.length === 1 ? "this photo" : `these ${g.items.length} photos`}`} iconClassName="w-[18px] h-[18px]" className="-mr-1.5" onClick={() => download(g.items, g.downloadName!)} />}
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     {g.items.map((p) => {
@@ -267,33 +261,38 @@ export function PhotosTab() {
                       const fav = p.favBy?.includes(user.id);
                       const likes = likesOf(p);
                       return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => tap(p, visibleIds)}
-                          aria-pressed={selectMode ? sel : undefined}
-                          aria-label={`${p.caption || p.fileName}${likes ? `, ${likes} like${likes === 1 ? "" : "s"}` : ""}${fav ? ", you liked it" : ""}`}
-                          className={cn("relative aspect-square rounded-2xl overflow-hidden bg-well border transition", sel ? "border-orbit-600 ring-2 ring-orbit-500/40 scale-[0.96]" : "border-line")}
-                        >
-                          <PhotoThumb photo={p} />
-                          {up && <Avatar member={up} ring className="absolute bottom-1.5 left-1.5 w-6 h-6 t-caption shadow-xs" />}
-                          {likes > 0 && !selectMode && (
-                            <span className="absolute bottom-1.5 right-1.5 h-6 px-2 rounded-full bg-black/55 text-white t-caption font-bold flex items-center gap-1">
-                              <Icon name="heart" className={cn("w-3 h-3 fill-current", fav ? "text-danger-bright" : "text-white")} />
-                              {likes}
-                            </span>
-                          )}
-                          {burst === p.id && (
-                            <span className="absolute inset-0 flex items-center justify-center text-white animate-pop pointer-events-none drop-shadow-lg">
-                              <Icon name="heart" className="w-12 h-12 fill-current" />
-                            </span>
+                        <div key={p.id} className={cn("relative aspect-square rounded-2xl overflow-hidden bg-well border transition", sel ? "border-orbit-600 ring-2 ring-orbit-500/40 scale-[0.96]" : "border-line")}>
+                          <button
+                            type="button"
+                            onClick={() => tap(p, visibleIds)}
+                            aria-pressed={selectMode ? sel : undefined}
+                            aria-label={`${p.caption || p.fileName}${up ? `, added by ${up.id === me.id ? "you" : up.name}` : ""}`}
+                            className="absolute inset-0"
+                          >
+                            <PhotoThumb photo={p} />
+                          </button>
+                          {up && <Avatar member={up} ring className="absolute bottom-1.5 left-1.5 w-6 h-6 t-caption shadow-xs pointer-events-none" />}
+                          {!selectMode && (
+                            // The like button: a small pill to see, a 44 px corner to tap
+                            <button
+                              type="button"
+                              onClick={() => void toggleFavorite(p, user.id)}
+                              aria-pressed={!!fav}
+                              aria-label={`${fav ? "Unlike" : "Like"} ${p.caption || "this photo"}${likes ? `, ${likes} like${likes === 1 ? "" : "s"}` : ""}`}
+                              className="absolute bottom-0 right-0 min-w-11 min-h-11 p-1.5 flex items-end justify-end"
+                            >
+                              <span className={cn("h-6 px-1.5 rounded-full t-caption font-bold flex items-center gap-1 shadow-xs", fav ? "bg-white text-danger" : "bg-black/55 text-white")}>
+                                <Icon name="heart" className={cn("w-3.5 h-3.5", fav && "fill-current")} strokeWidth={2.2} />
+                                {likes > 0 && likes}
+                              </span>
+                            </button>
                           )}
                           {selectMode && (
-                            <span className={cn("absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center t-caption font-bold shadow-sm", sel ? "bg-orbit-600 text-white" : "bg-black/45 text-white border border-white/80")}>
+                            <span className={cn("absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center t-caption font-bold shadow-sm pointer-events-none", sel ? "bg-orbit-600 text-white" : "bg-black/45 text-white border border-white/80")}>
                               {sel ? <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} /> : ""}
                             </span>
                           )}
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -340,6 +339,23 @@ export function PhotosTab() {
         </div>
       )}
 
+      {filtersOpen && (
+        <Sheet open onClose={() => setFiltersOpen(false)} title="Filter photos" footer={<Button full size="lg" onClick={() => setFiltersOpen(false)}>Show {visibleIds.length} photo{visibleIds.length === 1 ? "" : "s"}</Button>}>
+          <div>
+            <p className="t-eyebrow text-muted mb-1.5">Order</p>
+            <Segmented options={VIEWS} value={ui.photoView} onChange={(v) => setUI({ photoView: v })} label="Order" />
+          </div>
+          <div>
+            <p className="t-eyebrow text-muted mb-1.5">Added by</p>
+            <Uploaders wrap />
+          </div>
+          {activeFilters > 0 && (
+            <Button variant="ghost" full onClick={() => setUI({ photoView: "day-stop", photoBy: null })}>
+              Clear filters
+            </Button>
+          )}
+        </Sheet>
+      )}
       {uploadOpen && <UploadSheet onClose={() => setUploadOpen(false)} />}
       {tagging && (
         <TagSheet
@@ -592,6 +608,56 @@ function Lightbox({
   const prev = idx > 0 ? list[idx - 1] : null;
   const next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
 
+  // Swipe left or right for the next photo, down to close; a double tap likes it
+  const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
+  const [drag, setDrag] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const lastTap = useRef(0);
+  const [burst, setBurst] = useState(false);
+  const gesture = {
+    onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+      if ((e.target as HTMLElement).closest("button")) return;
+      swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const s0 = swipe.current;
+      if (!s0 || s0.id !== e.pointerId) return;
+      const dx = e.clientX - s0.x;
+      const dy = e.clientY - s0.y;
+      setDrag(Math.abs(dx) > Math.abs(dy) ? { dx, dy: 0 } : { dx: 0, dy: Math.max(0, dy) });
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const s0 = swipe.current;
+      if (!s0 || s0.id !== e.pointerId) return;
+      swipe.current = null;
+      const dx = e.clientX - s0.x;
+      const dy = e.clientY - s0.y;
+      setDrag({ dx: 0, dy: 0 });
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) {
+        if (dx < 0 && next) onNavigate(next);
+        if (dx > 0 && prev) onNavigate(prev);
+        return;
+      }
+      if (dy > 90 && dy > Math.abs(dx)) {
+        onClose();
+        return;
+      }
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && photo) {
+        const now = e.timeStamp;
+        if (now - lastTap.current < 320) {
+          lastTap.current = 0;
+          if (!photo.favBy?.includes(user.id)) void toggleFavorite(photo, user.id);
+          setBurst(true);
+          setTimeout(() => setBurst(false), 750);
+        } else lastTap.current = now;
+      }
+    },
+    onPointerCancel: () => {
+      swipe.current = null;
+      setDrag({ dx: 0, dy: 0 });
+    },
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (editCaption || reporting) return; // the open sheet handles Escape / back itself
@@ -643,16 +709,26 @@ function Lightbox({
           </button>
         </div>
 
-        <div className="relative flex-1 min-h-0 flex items-center justify-center my-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {src ? <img src={src} alt={photo.caption || photo.fileName} className="max-h-full max-w-full rounded-2xl object-contain shadow-2xl border border-white/10" /> : <div className="w-64 h-64 rounded-3xl bg-white/10 animate-pulse" />}
+        <div className="relative flex-1 min-h-0 flex items-center justify-center my-3 touch-none select-none" {...gesture}>
+          <div
+            className="max-h-full max-w-full flex items-center justify-center"
+            style={{ transform: `translate(${drag.dx}px, ${drag.dy}px)`, opacity: drag.dy ? Math.max(0.4, 1 - drag.dy / 400) : 1, transition: drag.dx || drag.dy ? "none" : "transform 0.2s ease, opacity 0.2s ease" }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {src ? <img src={src} alt={photo.caption || photo.fileName} draggable={false} className="max-h-full max-w-full rounded-2xl object-contain shadow-2xl border border-white/10" /> : <div className="w-64 h-64 rounded-3xl bg-white/10 animate-pulse" />}
+          </div>
+          {burst && (
+            <span className="absolute inset-0 flex items-center justify-center text-white animate-pop pointer-events-none drop-shadow-lg" aria-hidden>
+              <Icon name="heart" className="w-20 h-20 fill-current" />
+            </span>
+          )}
           {prev && (
-            <button type="button" onClick={() => onNavigate(prev)} aria-label="Previous photo" className="absolute left-0 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center">
+            <button type="button" onClick={() => onNavigate(prev)} aria-label="Previous photo" className="absolute left-0 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center">
               <Icon name="chevronLeft" />
             </button>
           )}
           {next && (
-            <button type="button" onClick={() => onNavigate(next)} aria-label="Next photo" className="absolute right-0 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center">
+            <button type="button" onClick={() => onNavigate(next)} aria-label="Next photo" className="absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center">
               <Icon name="chevronRight" />
             </button>
           )}
@@ -740,12 +816,12 @@ function likedLine(photo: Photo, members: Member[], userId: string): string {
 }
 
 /** Filter by who added the photos: Everyone, then each person who has added any. */
-function Uploaders() {
+function Uploaders({ wrap = false }: { wrap?: boolean }) {
   const { trip, me, photos } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const tagged = photos.filter((p) => p.day !== null);
   const people = trip.members.filter((m) => tagged.some((p) => p.uploaderMemberId === m.id));
-  if (people.length < 2) return null;
+  if (people.length < 2) return wrap ? <p className="t-body text-muted">Everyone&apos;s photos are showing. This fills in when more than one person adds photos.</p> : null;
   // Whose photos: one compact row of chips, each with a face and a count
   const chip = (key: string | null, label: string, count: number, face: ReactNode) => {
     const on = (ui.photoBy ?? null) === key;
@@ -755,7 +831,7 @@ function Uploaders() {
         type="button"
         onClick={() => setUI({ photoBy: key })}
         aria-pressed={on}
-        className={cn("shrink-0 min-h-10 pl-1 pr-3 rounded-full border inline-flex items-center gap-1.5 t-label transition", on ? "bg-orbit-600 border-orbit-600 text-white" : "bg-card border-line text-ink")}
+        className={cn("shrink-0 min-h-11 pl-1 pr-3 rounded-full border inline-flex items-center gap-1.5 t-label transition", on ? "bg-orbit-600 border-orbit-600 text-white" : "bg-card border-line text-ink")}
       >
         {face}
         <span className="font-bold max-w-24 truncate">{label}</span>
@@ -764,7 +840,7 @@ function Uploaders() {
     );
   };
   return (
-    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 py-0.5" role="group" aria-label="Whose photos">
+    <div className={wrap ? "flex flex-wrap gap-2" : "flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 py-0.5"} role="group" aria-label="Whose photos">
       {chip(
         null,
         "Everyone",

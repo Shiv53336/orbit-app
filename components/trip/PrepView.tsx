@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { DocViewer } from "../lazy";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { newId } from "@/lib/ids";
 import { removeWithUndo } from "@/lib/ops";
 import { repo } from "@/lib/repo";
@@ -16,7 +17,6 @@ import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
 import { VaultCategoryField } from "./CategoryPicker";
 import { DocSheet, type DocPreset } from "./DocSheet";
 import { StopPickerField } from "./StopPicker";
-import { DocViewer } from "./DocViewer";
 import { SectionLabel, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
 
@@ -43,13 +43,16 @@ const CHECKLIST_STARTERS: { group: string; items: string[] }[] = [
   { group: "Medicines", items: ["Basic first-aid kit", "Everyone's regular medicines"] },
 ];
 
-export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; onAddClose?: () => void }) {
+export function PrepView({ addOpen = false, onAddClose, newListAsk = 0 }: { addOpen?: boolean; onAddClose?: () => void; /** Bumped by the header's Add › Checklist */ newListAsk?: number }) {
   const { trip, user, bookings, checklist, docs } = useTripData();
   const stops = useStopIndex();
   const [bookingEdit, setBookingEdit] = useState<Booking | BookingDraft | null>(null);
   const [attach, setAttach] = useState<DocPreset | null>(null);
   const [viewDoc, setViewDoc] = useState<TripDoc | null>(null);
   const [newGroup, setNewGroup] = useState("");
+  /** Lists named but still empty: they exist here until their first item is typed */
+  const [pendingGroups, setPendingGroups] = useState<string[]>([]);
+  const listInput = useRef<HTMLInputElement>(null);
   /** On the empty card, "+ Your own list" opens the list-name field right there */
   const [ownList, setOwnList] = useState(false);
 
@@ -63,6 +66,16 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
   const bDone = bookings.filter((b) => b.booked).length;
   const cDone = checklist.filter((c) => c.done).length;
   const total = bookings.length + checklist.length;
+  const emptyLists = pendingGroups.filter((g) => !groups.some(([x]) => x === g));
+  // Header › Add › Checklist: show the list name field and put the cursor in it
+  useEffect(() => {
+    if (!newListAsk) return;
+    setOwnList(true);
+    requestAnimationFrame(() => {
+      listInput.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      listInput.current?.focus({ preventScroll: true });
+    });
+  }, [newListAsk]);
   const pct = total ? Math.round(((bDone + cDone) / total) * 100) : 0;
 
   async function addItem(group: string, text: string) {
@@ -97,6 +110,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
     <form onSubmit={addGroup} className="flex gap-2">
       <input
         value={newGroup}
+        ref={listInput}
         onChange={(e) => setNewGroup(e.target.value)}
         list="prep-groups"
         maxLength={40}
@@ -120,7 +134,8 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
     e.preventDefault();
     const g = newGroup.trim();
     if (!g) return;
-    await addItem(g, "First item — tap to edit text");
+    // No placeholder item: the list starts empty with its "+ Add item" field ready
+    if (!groups.some(([x]) => x === g)) setPendingGroups((p) => (p.includes(g) ? p : [...p, g]));
     setNewGroup("");
   }
 
@@ -224,10 +239,13 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
       )}
 
       <div className="space-y-3">
-        {total > 0 && <SectionLabel>Checklists</SectionLabel>}
-        {total > 0 && groups.length === 0 && <div className="flex flex-wrap gap-2">{checklistStarters}</div>}
+        {(total > 0 || emptyLists.length > 0) && <SectionLabel>Checklists</SectionLabel>}
+        {total > 0 && groups.length === 0 && emptyLists.length === 0 && <div className="flex flex-wrap gap-2">{checklistStarters}</div>}
         {groups.map(([group, items]) => (
           <ChecklistCard key={group} group={group} items={items} onAdd={(t) => addItem(group, t)} />
+        ))}
+        {emptyLists.map((group) => (
+          <ChecklistCard key={`new-${group}`} group={group} items={[]} autoFocus onAdd={(t) => addItem(group, t)} onDiscard={() => setPendingGroups((p) => p.filter((x) => x !== group))} />
         ))}
         {total > 0 && listForm}
       </div>
@@ -248,7 +266,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
   );
 }
 
-function ChecklistCard({ group, items, onAdd }: { group: string; items: ChecklistItem[]; onAdd: (text: string) => Promise<void> }) {
+function ChecklistCard({ group, items, onAdd, autoFocus = false, onDiscard }: { group: string; items: ChecklistItem[]; onAdd: (text: string) => Promise<void>; autoFocus?: boolean; onDiscard?: () => void }) {
   const { trip } = useTripData();
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -262,7 +280,15 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
 
   return (
     <div className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-1.5">
-      <h4 className="t-label text-ink">{group}</h4>
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="t-label text-ink">{group}</h4>
+        {onDiscard && items.length === 0 && (
+          <button type="button" onClick={onDiscard} aria-label={`Discard the empty list ${group}`} className="w-11 h-11 -my-2.5 -mr-2.5 rounded-full text-muted hover:text-ink shrink-0 flex items-center justify-center">
+            <Icon name="x" className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+      {items.length === 0 && <p className="t-caption text-muted">Empty for now: type the first item below.</p>}
       <div className="divide-y divide-line">
         {items.map((item) => (
           <div key={item.id} className="flex items-center gap-2.5 py-2">
@@ -310,7 +336,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
         }}
         className="flex gap-2 pt-1"
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" className="flex-1 min-w-0 min-h-11 px-3 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500" />
+        <input value={text} autoFocus={autoFocus} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" aria-label={`Add an item to ${group}`} className="flex-1 min-w-0 min-h-11 px-3 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500" />
         {text.trim() && (
           <button type="submit" className={buttonCls({ variant: "primary", size: "md" })}>
             Add

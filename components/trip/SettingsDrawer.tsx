@@ -1,5 +1,6 @@
 "use client";
 
+import { DateRangeSheet } from "../lazy";
 import { useState, type FormEvent } from "react";
 import { MAX_TRIP_DAYS, fmtDateRange, fmtTripRange, spanDays, tripEndISO } from "@/lib/dates";
 import { newId } from "@/lib/ids";
@@ -10,7 +11,6 @@ import { navigate } from "@/lib/router";
 import { getPrefs, setPrefs } from "@/lib/storage";
 import type { Member } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
-import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";

@@ -18,7 +18,7 @@
 
 ## 1. Executive summary
 
-**Score: 62 / 100** (details in §9). Orbit has a strong, distinctive brand (navy and gold, the Orbit mark, line-art empty states) and unusually thoughtful travel features: Navigate from Home, approving join requests from Home, a cutoff guard, PDF and WhatsApp import with a review step, place picking, offline tickets with "Boost", and a split ledger with UPI. The experience falls short in three places:
+**Score: 62 / 100** at the audit; **re-scored 84 / 100** after the release work (details in §9). Orbit has a strong, distinctive brand (navy and gold, the Orbit mark, line-art empty states) and unusually thoughtful travel features: Navigate from Home, approving join requests from Home, a cutoff guard, PDF and WhatsApp import with a review step, place picking, offline tickets with "Boost", and a split ledger with UPI. The experience falls short in three places:
 
 1. **Rearranging and re-timing the plan is expensive.** Stop order is derived from time, so there's no drag and drop (swapping two stops costs 12 taps). Running late only *explains* the delay and can't apply it (re-timing three stops costs 19 taps). New stops always start at 10:00.
 2. **Navigation fights the platform.** Every tab tap adds a history entry (8 back presses to reach Home in testing). Tabs lose their scroll position. Trip-level actions (invite, import, video, settings) sit behind ⋯.
@@ -319,6 +319,21 @@ Orbit is planned for travellers worldwide, but several defaults assume India. Cu
 | **Total** | **62 / 100** | |
 
 **Expected after release-plan steps 1–4:** about 78–82, mainly from navigation (+3), interaction efficiency (+5), accessibility (+3), consistency (+2) and usability (+3). This is an estimate to check by re-auditing.
+
+### Re-score after steps 1–6 and the later items (8 Dec 2026): 84 / 100
+
+Scored on the branch `ux/step1-quick-fixes` with the same harness and measures as the audit. The Android-only parts (Back button, share target, gestures on a real screen) are not yet checked on a phone, so those areas keep a point in hand.
+
+| Area | Was | Now | Evidence |
+|---|---:|---:|---|
+| **Visual design** | 14 | **17 / 20** | + No teal, violet or terracotta classes or hex literals left; live is gold everywhere (UX-20); compact live card with one Navigate (UX-16); heavy weights only for hero, headline and money (UX-22); one trip badge on every screen (UX-23). − Four page gutters remain (V-03); the welcome survey is unchanged by decision. |
+| **Usability** | 13 | **17 / 20** | + Running late shifts the day with suggestions and Undo (UX-03); reorder by time slots (UX-07); a smart default time (UX-04); neutral worldwide defaults (UX-12); Photos filters in one row (UX-18); checklists start empty (UX-33); places share a trip's days evenly. − km and maps on imported plans still later; Photos' first row is 141 px down when the "needs a day" banner shows. |
+| **Navigation** | 10 | **14 / 15** | + Back to Home in 1 press, was 8 (UX-01); tab scroll kept (UX-02); the trip name opens Trip info (UX-14); a map strip beside the plan (UX-17); one primary action on Home with Join in the header (UX-32). − Android Back still to confirm on a phone. |
+| **Interaction efficiency** | 12 | **17 / 20** | + J4 Running late = 2 taps, J6a +15 min = 2, J11 reorder = 3, J10 expense = 3 + typing; Undo replaces the delete confirms (UX-05); long-press quick actions, swipe in the photo viewer; share a PDF from another app straight into Import (UX-29). − Onboarding still 7 steps (O-01, kept by decision). |
+| **Consistency** | 5 | **8 / 10** | + One component kit (UX-21); no hand-set text sizes (UX-22); a style guard with an empty allow-list in `npm test` (UX-24); sentence case (UX-34). − Some one-off card recipes remain outside the kit. |
+| **Accessibility** | 5 | **8 / 10** | + Zoom allowed (UX-08); sheets trap and return focus, title names the dialog, background inert (UX-09); 0 controls under 44 px on the measured screens (UX-10); contrast tokens pass (UX-11); day headings and a radio-group Segmented (UX-27). − Not yet tried with TalkBack or large system fonts (A-08). |
+| **Performance** | 3 | **3 / 5** | + Initial JS 546 → 439 KB gzip with the heavy sheets split out (UX-26); memoised trip context and day cards (UX-25); photo tap 64–81 ms, was 280 ms+; thumbs load near the viewport. − 439 KB gzip is still a lot for a cold start on low-end phones. |
+| **Total** | **62** | **84 / 100** | |
 
 ---
 

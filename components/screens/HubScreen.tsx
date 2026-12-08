@@ -1,5 +1,6 @@
 "use client";
 
+import { DateRangeSheet, JoinOrbitSheet, OrbitEditorSheet } from "../lazy";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ActivityItem } from "@/lib/activity";
 import { fmtCountdown, fmtDateRange, fmtTime, fmtTripRange, minutesOf, nextLongWeekend, sortStops, sortTripsByPhase, tripEndISO, tripPhase } from "@/lib/dates";
@@ -14,9 +15,8 @@ import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import type { AppUser, Expense, Photo, Trip, TripBadge, TripDoc } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
-import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { Icon } from "../ui/Icon";
-import { buttonCls } from "../ui/Button";
+import { Button, buttonCls } from "../ui/Button";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
@@ -25,7 +25,7 @@ import { BadgeTile, TripBadgeTile } from "../ui/TripBadge";
 import { TripCover } from "../ui/TripCover";
 import { cn } from "../ui/cn";
 import { copyInvite, shareInvite } from "../trip/actions";
-import { JoinOrbitSheet, OrbitEditorSheet, type TripDraft } from "./NewOrbitSheet";
+import type { TripDraft } from "./NewOrbitSheet";
 import { JoinRequestActions } from "./JoinRequestActions";
 import { ActivityFeeds, NotificationsSheet } from "./Notifications";
 import { ProfileSheet } from "./ProfileSheet";
@@ -407,6 +407,15 @@ export function HubScreen({ user }: { user: AppUser }) {
         </div>
         <button
           type="button"
+          onClick={() => setJoining(true)}
+          aria-label="Join a trip with an invite code"
+          className="min-h-12 px-4 rounded-full bg-card border border-line hover:border-orbit-400 text-ink t-label font-bold inline-flex items-center gap-1.5 shrink-0 transition"
+        >
+          <Icon name="users" className="w-4 h-4" strokeWidth={2.2} />
+          Join
+        </button>
+        <button
+          type="button"
           onClick={() => {
             setSeenAtOpen(seenAt);
             setNotifOpen(true);
@@ -507,14 +516,11 @@ export function HubScreen({ user }: { user: AppUser }) {
         )}
       </div>
 
-      <div className="shrink-0 px-6 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex gap-2">
-        <button type="button" onClick={() => setCreating({})} className="flex-1 min-h-14 rounded-2xl bg-orbit-600 text-white t-body font-bold flex items-center justify-center gap-2">
-          <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
+      {/* One main action; joining with a code is the "Join" button at the top */}
+      <div className="shrink-0 px-6 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <Button size="lg" full icon="plus" onClick={() => setCreating({})}>
           New trip
-        </button>
-        <button type="button" onClick={() => setJoining(true)} className="flex-1 min-h-14 rounded-2xl bg-card border border-line hover:border-orbit-400 text-ink t-body font-bold shadow-xs transition">
-          Join with code
-        </button>
+        </Button>
       </div>
 
       {creating && <OrbitEditorSheet user={user} draft={creating.draft} onClose={() => setCreating(null)} />}

@@ -1,5 +1,6 @@
 "use client";
 
+import { DateRangeSheet, OrbitEditorSheet } from "../lazy";
 import { useState, type FormEvent } from "react";
 import { fmtDateRange, fmtTripRange, tripEndISO } from "@/lib/dates";
 import { fitDays, spanLabel, toDestinations, type PlaceStay } from "@/lib/destinations";
@@ -8,11 +9,9 @@ import { newId } from "@/lib/ids";
 import { setTripDates } from "@/lib/ops";
 import { repo } from "@/lib/repo";
 import { useTripPlace } from "@/lib/usePlacePhotos";
-import { OrbitEditorSheet } from "../screens/NewOrbitSheet";
 import { JoinRequestActions } from "../screens/JoinRequestActions";
 import { Avatar } from "../ui/Avatar";
 import { Button, IconButton } from "../ui/Button";
-import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { TextField } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";

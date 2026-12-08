@@ -1,5 +1,6 @@
 "use client";
 
+import { DateRangeSheet } from "../lazy";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { MAX_TRIP_DAYS, addDays, fmtDateRange, fmtTripRange, spanDays, toISODate } from "@/lib/dates";
 import { forgetBlobUrl, useOnline } from "@/lib/hooks";
@@ -20,7 +21,6 @@ import { Icon } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
 import { PlacesEditor, staysFit } from "../trip/PlacesEditor";
 import { Avatar } from "../ui/Avatar";
-import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { BADGE_ICON_META, BadgeGlyph, BadgeTile } from "../ui/TripBadge";

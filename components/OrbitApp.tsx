@@ -1,5 +1,6 @@
 "use client";
 
+import { JoinInviteScreen, LoginFlow, TripScreen } from "./lazy";
 import { useEffect, useState } from "react";
 import { useAuthUser, useMounted } from "@/lib/hooks";
 import { installBackButton, installLinkHandler } from "@/lib/native";
@@ -8,11 +9,9 @@ import { codeFromLink, navigate, useRoute } from "@/lib/router";
 import { applyThemeMode, getPrefs } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
 import { AppShell } from "./AppShell";
-import { JoinInviteScreen } from "./login/JoinInviteScreen";
-import { introSeen } from "./login/IntroJourney";
-import { LoginFlow } from "./login/LoginFlow";
+import { ShareInSheet } from "./ShareInSheet";
+import { introSeen } from "./login/introSeen";
 import { HubScreen } from "./screens/HubScreen";
-import { TripScreen } from "./trip/TripScreen";
 import { OVERLAY_ROOT_ID } from "./ui/Sheet";
 import { toast } from "./ui/Toast";
 
@@ -102,9 +101,21 @@ function Router() {
   if (!user || !user.profileCompletedAt || outcome) {
     return <LoginFlow user={user} inviteCode={route.name === "join" ? route.code : null} />;
   }
-  if (route.name === "join") return <JoinInviteScreen key={route.code} code={route.code} user={user} />;
-  if (route.name === "trip") return <TripScreen key={route.tripId} tripId={route.tripId} tab={route.tab} user={user} />;
-  return <HubScreen user={user} />;
+  const screen =
+    route.name === "join" ? (
+      <JoinInviteScreen key={route.code} code={route.code} user={user} />
+    ) : route.name === "trip" ? (
+      <TripScreen key={route.tripId} tripId={route.tripId} tab={route.tab} user={user} />
+    ) : (
+      <HubScreen user={user} />
+    );
+  return (
+    <>
+      {screen}
+      {/* A PDF, screenshot or text shared to Orbit from another app (Android) */}
+      <ShareInSheet user={user} />
+    </>
+  );
 }
 
 function useAndroidBackButton() {

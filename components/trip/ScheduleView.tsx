@@ -1,6 +1,7 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { DocViewer, PlacePicker } from "../lazy";
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { latestSafeExit, liveDelay, ruleSuggestions, shiftPlan, type LateFix, type LateSuggestion, type Level } from "@/lib/cutoff";
 import { aiLateAdvice } from "@/lib/late/ai";
 import { withTimes } from "@/lib/reorder";
@@ -25,8 +26,6 @@ import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
 import { DocSheet } from "./DocSheet";
-import { DocViewer } from "./DocViewer";
-import { PlacePicker } from "./PlacePicker";
 import { ReorderSheet } from "./ReorderSheet";
 import { dayStay, dayTitle, editedDay, keptEnglish, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { Chips, FilterPill, stopChips } from "./parts";
@@ -37,7 +36,7 @@ const PREVIEW_STOPS = 3;
 /** The title a new day gets ("Day 4 Highlights"): the DAY 4 chip already says it. */
 const DEFAULT_TITLE = /^Day \d+ Highlights$/;
 
-export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void; onImport: () => void }) {
+export function ScheduleView({ onMap, onImport, stickyTop }: { onMap: (day: number) => void; onImport: () => void; /** Pinned above the day pills (the map strip) */ stickyTop?: ReactNode }) {
   const { trip, user, docs } = useTripData();
   const [en] = usePlanEnglish(trip);
   const now = useNow();
@@ -235,7 +234,8 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
 
   return (
     <>
-      <div className="sticky top-0 z-10 -mx-3.5 -mt-3.5 pt-3 pb-2 bg-warmbg">
+      <div className="sticky top-0 z-10 -mx-3.5 -mt-3.5 pt-3 pb-2 bg-warmbg" data-plan-sticky>
+        {stickyTop}
         <div ref={pills} className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3.5 py-0.5" role="group" aria-label="Days">
           <FilterPill active={only === null} onClick={() => pickDay(null)}>
             All

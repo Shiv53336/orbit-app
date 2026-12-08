@@ -1,5 +1,6 @@
 "use client";
 
+import { DocViewer } from "../lazy";
 import { useEffect, useMemo, useState } from "react";
 import { dayDate, fmtMonthDay, fmtTime } from "@/lib/dates";
 import { formatBytes } from "@/lib/money";
@@ -17,7 +18,6 @@ import { cn } from "../ui/cn";
 import { copyWithToast } from "./actions";
 import { DocSheet, fileKind, type DocPreset } from "./DocSheet";
 import { StopPickerField } from "./StopPicker";
-import { DocViewer } from "./DocViewer";
 import { VaultArt } from "../ui/EmptyArt";
 import { AddButton, Chips, EmptyCard, FilterPill, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
 import { VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";

@@ -44,6 +44,26 @@ export function fitDays(days: number[], total: number): number[] {
   return out;
 }
 
+/**
+ * `total` days shared as evenly as `n` places allow. Spare days go to the ends first (first,
+ * last, second, second to last…), where arriving and leaving take time: 3 places over 5 days
+ * is 2/1/2. More places than days gives each one day (the form flags it).
+ */
+export function evenDays(n: number, total: number): number[] {
+  if (n <= 0) return [];
+  const base = Math.max(1, Math.floor(total / n));
+  const out = Array<number>(n).fill(base);
+  let spare = Math.max(0, total - base * n);
+  for (let k = 0; spare > 0; k++, spare--) out[k % 2 === 0 ? k / 2 : n - 1 - (k - 1) / 2]++;
+  return out;
+}
+
+/** Whether the days are still the even split (nobody changed them by hand) */
+export function isEvenSplit(days: number[], total: number): boolean {
+  const even = evenDays(days.length, total);
+  return days.every((d, i) => d === even[i]);
+}
+
 /** The place a day of the trip is in; days past the last range (the trip got longer) stay in the last place. */
 export function destinationOf(trip: Pick<Trip, "destinations">, day: number): Destination | null {
   const list = trip.destinations ?? [];

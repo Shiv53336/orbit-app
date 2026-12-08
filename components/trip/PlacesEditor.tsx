@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fitDays, spanLabel, toDestinations, type PlaceStay } from "@/lib/destinations";
+import { evenDays, fitDays, isEvenSplit, spanLabel, toDestinations, type PlaceStay } from "@/lib/destinations";
 import { cachedPlaces, searchPlaces, type PlaceHit } from "@/lib/geo";
 import { newId } from "@/lib/ids";
 import { useTripPlace } from "@/lib/usePlacePhotos";
@@ -96,10 +96,16 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
   }, [q, online]);
 
   function commit(next: PlaceStay[]) {
-    const fit = fitDays(
-      next.map((x) => x.days),
+    // Days nobody changed by hand stay shared evenly; changed ones are kept as far as they fit
+    const fit = isEvenSplit(
+      stays.map((x) => x.days),
       days,
-    );
+    )
+      ? evenDays(next.length, days)
+      : fitDays(
+          next.map((x) => x.days),
+          days,
+        );
     onChange(next.map((x, i) => ({ ...x, days: fit[i] })));
   }
   function add(name: string, coords: PlaceStay["coords"]) {

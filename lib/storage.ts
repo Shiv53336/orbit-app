@@ -46,6 +46,8 @@ export interface Prefs {
   planEnglish?: Record<string, boolean>;
   /** Trips (by id) where this person closed the "Invite your group" card on the Plan */
   inviteCardDismissed?: Record<string, boolean>;
+  /** Trips (by id) where this person folded away the map strip at the top of the Plan */
+  mapStripHidden?: Record<string, boolean>;
 }
 
 const PREFS_KEY = "orbit.v1.prefs";

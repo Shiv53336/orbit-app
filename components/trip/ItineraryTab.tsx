@@ -1,8 +1,11 @@
 "use client";
 
+import { ImportFlow, RouteMap, VideoSheet } from "../lazy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sortStops, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
+import { getPrefs, setPrefs } from "@/lib/storage";
+import { takeHeldShared, type SharedIn } from "@/lib/shareIn";
 import { dayRoute, fmtDrive, fmtKm, tripRoute } from "@/lib/geo";
 import { buildMarkers } from "@/lib/mapMarkers";
 import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
@@ -13,21 +16,19 @@ import { usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
 import { dayStay, dayTitle, languageLabel, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
-import { ImportFlow } from "./ImportFlow";
 import { InviteGroupCard } from "./InviteGroupCard";
 import { PhotoCreditsSheet } from "./PhotoCredits";
 import { Overlay, useEscape } from "../ui/Sheet";
 import { DayBadge, FilterPill, HeaderButton, SectionLabel, Segmented, TabBody, TripHeader } from "./parts";
-import { RouteMap, type MapDay } from "./RouteMap";
+import type { MapDay } from "./RouteMap";
 import { ScheduleView } from "./ScheduleView";
-import { VideoSheet } from "./VideoSheet";
 import { useTripData } from "./TripContext";
 
 export function ItineraryTab() {
   const { trip, docs } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [en, setEn] = usePlanEnglish(trip);
-  const [importing, setImporting] = useState<{ docId?: string } | null>(null);
+  const [importing, setImporting] = useState<{ docId?: string; shared?: SharedIn } | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
 
   // Vault → "Import to Plan" lands here with the doc to read
@@ -39,7 +40,8 @@ export function ItineraryTab() {
   // The trip menu's "Import a plan", from any tab
   useEffect(() => {
     if (!ui.importOpen) return;
-    setImporting({});
+    // Something shared to Orbit from another app comes along (Android)
+    setImporting({ shared: takeHeldShared() ?? undefined });
     setUI({ importOpen: false });
   }, [ui.importOpen, setUI]);
   const fromDoc = importing?.docId ? docs.find((d) => d.id === importing.docId) : undefined;
@@ -77,7 +79,7 @@ export function ItineraryTab() {
       <TabBody>
         <div className="p-3.5 space-y-3.5">
           <InviteGroupCard />
-          <ScheduleView onMap={openMap} onImport={() => setImporting({})} />
+          <ScheduleView onMap={openMap} onImport={() => setImporting({})} stickyTop={<PlanMapStrip onOpen={openMap} />} />
         </div>
       </TabBody>
       {mapOpen && (
@@ -108,8 +110,98 @@ export function ItineraryTab() {
           </div>
         </Overlay>
       )}
-      {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} onClose={() => setImporting(null)} />}
+      {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} shared={importing.shared} onClose={() => setImporting(null)} />}
     </>
+  );
+}
+
+/**
+ * The map strip at the top of the Plan (UX-17): 160 px of route that follows the day card in
+ * view, opens the full map on a tap, and folds away with one tap (remembered per trip).
+ * No map code loads until the Plan has drawn.
+ */
+function PlanMapStrip({ onOpen }: { onOpen: (day: number | null) => void }) {
+  const { trip } = useTripData();
+  const [ui] = useTripUI(trip.id);
+  const [en] = usePlanEnglish(trip);
+  const box = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState(() => !!getPrefs().mapStripHidden?.[trip.id]);
+  const [ready, setReady] = useState(false);
+  const [inView, setInView] = useState<number | null>(null);
+  const only = typeof ui.day === "number" ? ui.day : null;
+  const focus = only ?? inView;
+
+  const mapDays: MapDay[] = useMemo(
+    () =>
+      trip.days.map((d, i) => {
+        const stops = sortStops(d.stops);
+        return { day: i + 1, color: dayColor(i + 1), points: stops.filter((s) => s.coords).map((s) => ({ name: shortName(stopPlace(s, en)), coords: s.coords! })), line: dayLine(stops) };
+      }),
+    [trip.days, en],
+  );
+  const hasPoints = mapDays.some((d) => d.points.length > 0);
+
+  // After the Plan has drawn, not before
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  // The day card under the pinned area is the one the strip shows
+  useEffect(() => {
+    const scroller = box.current?.closest("main");
+    if (!scroller || hidden || only !== null) return;
+    let frame = 0;
+    const pick = () => {
+      frame = 0;
+      const pinned = scroller.querySelector("[data-plan-sticky]")?.getBoundingClientRect().bottom ?? 0;
+      for (const sec of scroller.querySelectorAll<HTMLElement>("section[data-day]")) {
+        if (sec.getBoundingClientRect().bottom > pinned + 32) {
+          setInView(Number(sec.dataset.day));
+          return;
+        }
+      }
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(pick);
+    };
+    pick();
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [hidden, only, trip.days.length]);
+
+  function fold(next: boolean) {
+    setHidden(next);
+    setPrefs({ mapStripHidden: { ...getPrefs().mapStripHidden, [trip.id]: next } });
+  }
+
+  if (!hasPoints) return null;
+  if (hidden)
+    return (
+      <div ref={box} className="px-3.5 pb-1.5">
+        <button type="button" onClick={() => fold(false)} aria-expanded={false} className="w-full min-h-11 px-3 rounded-xl bg-card border border-line t-label font-bold text-orbit-700 flex items-center gap-2">
+          <Icon name="map" className="w-4 h-4" />
+          Show the map
+          <Icon name="chevronDown" className="w-4 h-4 ml-auto" />
+        </button>
+      </div>
+    );
+  return (
+    <div ref={box} className="px-3.5 pb-2">
+      <div className="relative rounded-2xl overflow-hidden border border-line bg-well h-[160px]">
+        {ready && <RouteMap days={mapDays} focus={focus} onFocus={() => undefined} expanded={false} strip />}
+        <button type="button" onClick={() => onOpen(focus)} aria-label={focus ? `Open the map on Day ${focus}` : "Open the map of the whole trip"} className="absolute inset-0 z-[5]" />
+        {focus !== null && <span className="absolute top-2 left-2 z-[6] px-2.5 py-1 rounded-lg bg-card/95 border border-line t-caption font-bold text-ink pointer-events-none">Day {focus}</span>}
+        <button type="button" onClick={() => fold(true)} aria-expanded aria-label="Fold the map away" className="absolute top-0 right-0 z-[6] w-11 h-11 flex items-start justify-end p-1.5">
+          <span className="w-8 h-8 rounded-full bg-card/95 border border-line flex items-center justify-center">
+            <Icon name="chevronDown" className="w-4 h-4 rotate-180" />
+          </span>
+        </button>
+      </div>
+    </div>
   );
 }
 
