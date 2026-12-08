@@ -3,7 +3,7 @@
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useMemo, useState, useEffect } from "react";
 import { useCollection, useTrip } from "@/lib/hooks";
-import { navigate } from "@/lib/router";
+import { navigate, switchTab } from "@/lib/router";
 import type { AppUser, TabKey } from "@/lib/types";
 import { Icon, type IconName } from "../ui/Icon";
 import { cn } from "../ui/cn";
@@ -133,7 +133,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                 <button
                   key={t.key}
                   type="button"
-                  onClick={() => navigate({ name: "trip", tripId: trip.id, tab: t.key })}
+                  onClick={() => switchTab(trip.id, t.key)}
                   aria-current={active ? "page" : undefined}
                   className={cn("flex-1 min-w-0 min-h-16 flex flex-col items-center justify-center gap-1 transition", active ? "text-orbit-700" : "text-muted hover:text-ink")}
                 >

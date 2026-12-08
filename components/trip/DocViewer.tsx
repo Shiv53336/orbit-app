@@ -8,7 +8,7 @@ import { formatBytes } from "@/lib/money";
 import { isNative, saveFile, shareFiles } from "@/lib/native";
 import { deleteDoc } from "@/lib/ops";
 import { repo } from "@/lib/repo";
-import { VAULT_STYLE } from "@/lib/theme";
+import { VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";
 import type { TripDoc } from "@/lib/types";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
@@ -168,7 +168,7 @@ export function DocViewer({
               <div className={cn("px-5 py-4 text-white", band)}>
                 <p className="t-eyebrow text-white/80">
                   <Icon name={style.icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                  {d.category}
+                  {vaultCategoryLabel(d.category)}
                   {d.file ? ` · ${d.file.mime === "application/pdf" ? "PDF" : "File"}` : ""}
                 </p>
                 <p className="text-base font-extrabold leading-snug mt-1">{d.title}</p>

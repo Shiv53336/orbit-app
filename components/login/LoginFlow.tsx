@@ -8,7 +8,6 @@ import { setOutcome, useOutcome, type Outcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
 import { navigate, type Route } from "@/lib/router";
 import type { AppUser, Trip } from "@/lib/types";
-import { isValidUpi, normalizeUpi } from "@/lib/upi";
 import { initialOf } from "../ui/Avatar";
 import { GoogleG, Icon, OrbitLogo } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
@@ -176,19 +175,18 @@ function LoginStep({ invite, inviteCode, openCode = false }: { invite: InviteSta
 
 function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteState; saving: boolean }) {
   const [name, setName] = useState(user.name);
-  const [upi, setUpi] = useState(user.upiId ?? "");
-  const upiError = upi.trim() && !isValidUpi(upi) ? "Use the format name@bank, like yourname@upi" : null;
 
   const trip = invite.status === "found" ? invite.trip : null;
   const joining = trip && !trip.memberUserIds.includes(user.id);
-  const cta = joining ? (isApprovalOnly(trip) ? `Request Access to ${trip.name}` : `Join ${trip.name}`) : "Continue to Orbit";
+  const cta = joining ? (isApprovalOnly(trip) ? `Request access to ${trip.name}` : `Join ${trip.name}`) : "Continue to Orbit";
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!name.trim() || upiError || saving) return;
+    if (!name.trim() || saving) return;
     setOutcome({ kind: "pending" }); // keeps this flow on screen while the profile saves
     try {
-      const u = await auth().updateProfile({ name, upiId: upi.trim() ? normalizeUpi(upi) : null });
+      // Only the name here: a UPI ID is asked for in Settle up, when a trip actually has rupee balances.
+      const u = await auth().updateProfile({ name });
       await repo().syncMemberProfile(u);
       const out: Outcome = trip ? await actOnInvite(trip, u) : { kind: "welcome", tripId: null, joined: false };
       if (out.kind === "welcome") {
@@ -206,18 +204,15 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
     <section className={page}>
       <form onSubmit={submit} className="flex-1 flex flex-col justify-between gap-5 animate-fade-up">
         <div className="space-y-5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center">
             <button
               type="button"
               onClick={() => auth().signOut()}
-              className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-surface border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1"
+              className="min-h-11 px-3 rounded-xl bg-card border border-line t-label font-bold text-muted flex items-center gap-1"
             >
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
-                <path d="m15 18-6-6 6-6" />
-              </svg>
-              <span>Back</span>
+              <Icon name="chevronLeft" className="w-4 h-4" strokeWidth={2.5} />
+              <span>Use another account</span>
             </button>
-            <span className="text-xs font-extrabold uppercase tracking-wider text-orbit-600 dark:text-orbit-400 bg-orbit-50 dark:bg-orbit-500/15 px-2.5 py-1 rounded-full">Step 2 of 2</span>
           </div>
 
           <div className="text-center space-y-2.5 pt-1">
@@ -225,8 +220,8 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
               {name.trim() ? initialOf(name) : "?"}
             </div>
             <div>
-              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">Confirm your trip profile</h2>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5">{user.email ?? "Profile on this device"}</p>
+              <h2 className="text-lg font-extrabold text-ink">Confirm your trip profile</h2>
+              <p className="t-caption font-semibold text-muted mt-0.5">{user.email ?? "Profile on this device"}</p>
             </div>
           </div>
 
@@ -234,7 +229,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
 
           <div className={cn(card, "p-4 space-y-4")}>
             <div>
-              <label htmlFor="prof-name" className="block text-xs font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
+              <label htmlFor="prof-name" className="block t-label text-ink mb-1.5">
                 Display name
               </label>
               <input
@@ -244,42 +239,15 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 autoComplete="nickname"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-base md:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-orbit-500"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-warmbg border border-control text-base md:text-sm font-bold text-ink focus:outline-none focus:border-orbit-500"
               />
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Shown on shared expenses, photo uploads, and itineraries.</p>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="prof-upi" className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-                  UPI ID
-                </label>
-                <span className="text-xs font-bold text-slate-400">Optional</span>
-              </div>
-              <input
-                id="prof-upi"
-                value={upi}
-                onChange={(e) => setUpi(e.target.value)}
-                placeholder="e.g., yourname@upi"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                inputMode="email"
-                aria-invalid={!!upiError}
-                className={cn(
-                  "w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border text-base md:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none",
-                  upiError ? "border-rose-300 focus:border-rose-500" : "border-slate-200 dark:border-slate-700 focus:border-orbit-500",
-                )}
-              />
-              <p className={cn("text-xs mt-1.5", upiError ? "text-rose-600 font-semibold" : "text-slate-500 dark:text-slate-400")}>
-                {upiError ?? "Optional — makes 1-tap UPI settlements faster in Group Expenses."}
-              </p>
+              <p className="t-caption font-medium text-muted mt-1.5">Shown to your group on expenses, photos and the plan.</p>
             </div>
           </div>
         </div>
 
         <div className="pt-2 space-y-2.5">
-          <button type="submit" disabled={saving || !name.trim() || !!upiError} className={primaryCta}>
+          <button type="submit" disabled={saving || !name.trim()} className={primaryCta}>
             {saving ? "Saving…" : cta}
           </button>
           <LegalLine lead="By continuing you agree to Orbit's" />
@@ -440,7 +408,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
                 </>
               ) : (
                 <>
-                  We&apos;ve asked <strong>{admin}</strong> (Trip Admin) to let you into <strong>{trip.name}</strong>. This screen updates as soon as they decide.
+                  We&apos;ve asked <strong>{admin}</strong> (trip admin) to let you into <strong>{trip.name}</strong>. This screen updates as soon as they decide.
                 </>
               )}
             </p>
@@ -464,7 +432,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
             </div>
           </div>
           {pending && auth().provider === "device" && (
-            <p className="text-xs text-slate-400 leading-relaxed px-3">v0 tip: on this device, sign in as {admin} and approve from the trip&apos;s Settings → Join requests.</p>
+            <p className="text-xs text-muted leading-relaxed px-3">v0 tip: on this device, sign in as {admin} and approve from the trip&apos;s Settings → Join requests.</p>
           )}
         </div>
 
@@ -478,7 +446,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
             Go to Home
           </button>
           {pending && (
-            <button type="button" onClick={withdraw} className="w-full py-2 text-xs font-bold text-slate-400 hover:text-rose-600">
+            <button type="button" onClick={withdraw} className="w-full py-2 text-xs font-bold text-muted hover:text-rose-600">
               Withdraw request
             </button>
           )}
@@ -575,7 +543,7 @@ function CodeSheet({ onClose }: { onClose: () => void }) {
           autoComplete="off"
           maxLength={20}
           aria-label="Invite code"
-          className="w-full min-h-12 px-4 rounded-xl border-[1.5px] border-line bg-card text-lg font-extrabold tracking-[0.2em] uppercase text-ink outline-none focus:border-orbit-600"
+          className="w-full min-h-12 px-4 rounded-xl border-[1.5px] border-control bg-card text-lg font-extrabold tracking-[0.2em] uppercase text-ink outline-none focus:border-orbit-600"
         />
         <button type="submit" disabled={clean.length < 3} className="w-full min-h-12 rounded-xl bg-orbit-600 text-white t-body font-extrabold disabled:opacity-40">
           Continue

@@ -130,7 +130,7 @@ export function StopPickerSheet({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search stop or day..."
-            className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-well border border-line text-base md:text-sm font-medium text-ink placeholder:text-muted focus:outline-none focus:border-orbit-500 transition"
+            className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-well border border-control text-base md:text-sm font-medium text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500 transition"
           />
         </label>
       }

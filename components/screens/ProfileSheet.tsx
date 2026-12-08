@@ -95,7 +95,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
             className={cn(inputCls, upiError && "border-rose-400")}
           />
           <p className={cn("t-caption font-medium mt-1", upiError ? "text-rose-500 font-semibold" : "text-muted")}>
-            {upiError ?? "Friends can pay you back in one tap from Who Owes Whom."}
+            {upiError ?? "Friends can pay you back in one tap from Who pays whom in Expenses."}
           </p>
         </div>
         <button type="submit" disabled={!name.trim() || !!upiError} className={primaryBtn}>

@@ -77,6 +77,11 @@ export function fmtMonthDay(d: Date): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+/** Day pills: "Mon 6". */
+export function fmtWeekdayDay(d: Date): string {
+  return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.getDate()}`;
+}
+
 export function fmtWeekdayMonthDay(d: Date): string {
   return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }

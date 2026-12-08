@@ -31,9 +31,11 @@ export interface TripUI {
   /** Which currency's balances to show; null = the trip's main currency */
   expCurrency: CurrencyCode | null;
   vaultScope: VaultScope;
-  /** Vault → "Import to Itinerary": the itinerary tab opens the import with this doc */
+  /** Vault → "Import to Plan": the Plan tab opens the import with this doc */
   importDocId: string | null;
   vaultCategory: "All" | VaultCategory;
+  /** Plan has scrolled to today's card once this session (it doesn't jump there again on every visit) */
+  landedToday: boolean;
 }
 
 const DEFAULT_UI: TripUI = {
@@ -50,6 +52,7 @@ const DEFAULT_UI: TripUI = {
   vaultScope: "all",
   importDocId: null,
   vaultCategory: "All",
+  landedToday: false,
 };
 
 const state = new Map<string, TripUI>();
@@ -79,4 +82,19 @@ export function useTripUI(tripId: string): [TripUI, (patch: Partial<TripUI>) => 
   );
   const set = useCallback((patch: Partial<TripUI>) => patchTripUI(tripId, patch), [tripId]);
   return [ui, set];
+}
+
+/**
+ * Where each tab was scrolled to, per trip, so switching tabs and coming back
+ * returns to the same place. Kept outside the TripUI store: saving it on every
+ * scroll must not re-render anything.
+ */
+const scrollTops = new Map<string, number>();
+
+export function savedScroll(tripId: string, tab: string): number {
+  return scrollTops.get(`${tripId}:${tab}`) ?? 0;
+}
+
+export function saveScroll(tripId: string, tab: string, top: number) {
+  scrollTops.set(`${tripId}:${tab}`, top);
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { delayOutcome, latestSafeExit, liveDelay, type Level } from "@/lib/cutoff";
-import { dayDate, fmtCountdown, fmtDateRange, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, minutesOf, sortStops, stopStatuses, tripEndISO, tripPhase } from "@/lib/dates";
+import { dayDate, fmtCountdown, fmtDateRange, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayDay, fmtWeekdayMonthDay, minutesOf, sortStops, stopStatuses, tripEndISO, tripPhase } from "@/lib/dates";
 import { dayRoute, fmtDrive, fmtKm, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, searchPlaces, type PlaceHit } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -82,12 +82,12 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
   useEffect(() => {
     pills.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "center", block: "nearest" });
   }, [only]);
-  const landed = useRef(false);
+  // Once per session: coming back to the Plan later keeps the person's own scroll position (TabBody)
   useEffect(() => {
-    if (landed.current || !today || only !== null || today === 1) return;
-    landed.current = true;
+    if (ui.landedToday || !today || only !== null || today === 1) return;
+    setUI({ landedToday: true });
     setTimeout(() => list.current?.querySelector(`[data-day="${today}"]`)?.scrollIntoView({ block: "start" }), 50);
-  }, [today, only]);
+  }, [today, only, ui.landedToday, setUI]);
 
   function pickDay(n: number | null) {
     setUI({ day: n === null ? "all" : n });
@@ -132,7 +132,8 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
             return (
               <FilterPill key={n} active={only === n} onClick={() => pickDay(n)}>
                 <span>
-                  {n === today ? "Today" : `D${n}`} · {dayDate(trip, n).getDate()}
+                  <span className="sr-only">Day {n}, </span>
+                  {n === today ? "Today" : fmtWeekdayDay(dayDate(trip, n))}
                 </span>
                 {d.stops.length > 0 && (
                   <>
@@ -205,7 +206,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
                         <Icon name="timer" className="w-4 h-4 shrink-0" strokeWidth={2} />
                         Latest safe exit {fmtMinutes(exit.minutes)}
                       </span>
-                      <span className="t-caption font-bold text-orbit-600">Running late?</span>
+                      <span className="t-caption font-bold text-orbit-700">Running late?</span>
                     </button>
                   )}
 
@@ -246,7 +247,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
                               <span
                                 className={cn(
                                   "w-6 h-6 rounded-full flex items-center justify-center transition",
-                                  stop.done ? "bg-orbit-600 text-white animate-pop" : isHero ? "bg-gold-400 border-[3px] border-card ring-2 ring-gold-400" : "bg-card border-2 border-orbit-300",
+                                  stop.done ? "bg-orbit-600 text-white animate-pop" : isHero ? "bg-gold-400 border-[3px] border-card ring-2 ring-gold-400" : "bg-card border-2 border-orbit-400",
                                 )}
                               >
                                 {stop.done && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} />}
@@ -275,7 +276,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
                                   <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.2} />
                                   Navigate
                                 </a>
-                                <button type="button" onClick={() => setCutoffDay(dayNum)} className="w-full min-h-11 t-label font-bold text-orbit-600 flex items-center justify-center gap-2">
+                                <button type="button" onClick={() => setCutoffDay(dayNum)} className="w-full min-h-11 t-label font-bold text-orbit-700 flex items-center justify-center gap-2">
                                   <Icon name="timer" className="w-4 h-4" strokeWidth={2.2} />
                                   Running late?
                                 </button>
@@ -437,11 +438,11 @@ function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: St
       title={
         <span>
           <span className="block t-eyebrow text-gold-800">Cutoff guard</span>
-          <span className="block">Day {day}: Running Late?</span>
+          <span className="block">Day {day}: running late?</span>
         </span>
       }
     >
-      <p className="text-xs text-muted -mt-2">Shifts the rest of the day by the delay and checks every gate, darshan slot and ferry closing time.</p>
+      <p className="text-xs text-muted -mt-2">Checks how a delay affects the rest of the day: every closing time, timed entry and last boat.</p>
       <div className={cn("grid gap-2", options.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
         {options.map((o) => (
           <button
@@ -477,7 +478,7 @@ function CutoffSheet({ day, stops, liveLate, onClose }: { day: number; stops: St
           </p>
         )}
       </div>
-      {stops.every((s) => !s.closesAt) && <p className="text-xs text-muted">Tip: add a “Closes at” time to temple, gate and ferry stops to get real cutoff warnings.</p>}
+      {stops.every((s) => !s.closesAt) && <p className="text-xs text-muted">Tip: add a “Closes at” time to stops with a closing time, timed entry or last boat to get real cutoff warnings.</p>}
     </Sheet>
   );
 }
@@ -618,7 +619,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
           <label className={labelCls} htmlFor="stop-place">
             Stop name
           </label>
-          <input id="stop-place" required maxLength={90} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g., Filter coffee halt" className={inputCls} />
+          <input id="stop-place" required maxLength={90} value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g., Coffee stop" className={inputCls} />
         </div>
         <div className="grid grid-cols-2 items-end gap-2.5">
           <div className="min-w-0">
@@ -666,7 +667,7 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
               }}
               placeholder={place ? `Search “${place.slice(0, 24)}”` : "Search a place"}
               aria-label="Find on map"
-              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs focus:outline-none focus:border-orbit-500"
+              className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base md:text-xs focus:outline-none focus:border-orbit-500"
             />
             <button type="button" onClick={find} disabled={searching || !(query || place).trim()} className="min-h-11 px-4 rounded-xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-40 text-white t-label font-bold shrink-0">
               {searching ? "…" : "Find"}
@@ -707,14 +708,14 @@ function StopSheet({ stop, day, onClose }: { stop: Stop | null; day: number; onC
           <label className={labelCls} htmlFor="stop-tags">
             Things to know (comma separated)
           </label>
-          <input id="stop-tags" maxLength={160} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="₹300 ticket, Dress code" className={inputCls} />
+          <input id="stop-tags" maxLength={160} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Entry ticket, Dress code" className={inputCls} />
         </div>
 
         <div>
           <label className={labelCls} htmlFor="stop-note">
             Note (optional)
           </label>
-          <input id="stop-note" maxLength={140} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g., Carry dhoti for the inner sanctum" className={inputCls} />
+          <input id="stop-note" maxLength={140} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g., Bring ID for entry" className={inputCls} />
         </div>
 
         {!isLast && (
@@ -790,13 +791,13 @@ function DaySheet({ day, onClose }: { day: number; onClose: () => void }) {
           <label className={labelCls} htmlFor="day-title">
             Route for the day
           </label>
-          <input id="day-title" autoFocus maxLength={70} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Hyderabad → Srisailam → Mahanandi" className={inputCls} />
+          <input id="day-title" autoFocus maxLength={70} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Old town → Harbour → Beach" className={inputCls} />
         </div>
         <div>
           <label className={labelCls} htmlFor="day-stay">
             Night stay
           </label>
-          <input id="day-stay" maxLength={50} value={stay} onChange={(e) => setStay(e.target.value)} placeholder="e.g., Mahanandi" className={inputCls} />
+          <input id="day-stay" maxLength={50} value={stay} onChange={(e) => setStay(e.target.value)} placeholder="e.g., Harbour hotel" className={inputCls} />
         </div>
         <button type="submit" className={primaryBtn}>
           Save

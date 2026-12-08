@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { VAULT_CATEGORY_DESC, VAULT_STYLE } from "@/lib/theme";
+import { VAULT_CATEGORY_DESC, VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";
 import { VAULT_CATEGORIES, type VaultCategory } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
@@ -18,7 +18,7 @@ export function VaultCategoryField({ id, value, onChange }: { id?: string; value
         onClick={() => setOpen(true)}
         className="w-full px-3 py-2.5 rounded-xl bg-well border border-line hover:border-orbit-400 text-sm font-semibold text-ink flex items-center justify-between gap-1.5 transition text-left"
       >
-        <span className="truncate">{value}</span>
+        <span className="truncate">{vaultCategoryLabel(value)}</span>
         <Icon name="chevronDown" className="w-4 h-4 text-muted shrink-0" />
       </button>
       {open && (
@@ -43,7 +43,7 @@ export function VaultCategoryField({ id, value, onChange }: { id?: string; value
                   <span className="flex items-center gap-3 min-w-0">
                     <Icon name={VAULT_STYLE[c].icon} className="w-5 h-5 shrink-0 text-muted" strokeWidth={1.9} />
                     <span className="min-w-0">
-                      <span className="block text-xs font-extrabold text-ink">{c}</span>
+                      <span className="block text-xs font-extrabold text-ink">{vaultCategoryLabel(c)}</span>
                       <span className="block text-xs text-muted truncate">{VAULT_CATEGORY_DESC[c]}</span>
                     </span>
                   </span>

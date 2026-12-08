@@ -61,7 +61,7 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
         <div className="space-y-2.5">
           {trip && !member && (
             <button type="button" disabled={busy} onClick={go} className={primaryCta}>
-              {isApprovalOnly(trip) ? `Request Access to ${trip.name}` : `Join ${trip.name}`}
+              {isApprovalOnly(trip) ? `Request access to ${trip.name}` : `Join ${trip.name}`}
             </button>
           )}
           <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} className={trip ? secondaryCta : primaryCta}>

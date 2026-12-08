@@ -14,6 +14,7 @@ import { dayStay, dayTitle, languageLabel, stopPlace, usePlanEnglish } from "@/l
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { ImportFlow } from "./ImportFlow";
+import { InviteGroupCard } from "./InviteGroupCard";
 import { PhotoCreditsSheet } from "./PhotoCredits";
 import { Overlay, useEscape } from "../ui/Sheet";
 import { DayBadge, FilterPill, HeaderButton, SectionLabel, Segmented, TabBody, TripHeader } from "./parts";
@@ -29,7 +30,7 @@ export function ItineraryTab() {
   const [importing, setImporting] = useState<{ docId?: string } | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
 
-  // Vault → "Import to Itinerary" lands here with the doc to read
+  // Vault → "Import to Plan" lands here with the doc to read
   useEffect(() => {
     if (!ui.importDocId) return;
     setImporting({ docId: ui.importDocId });
@@ -75,6 +76,7 @@ export function ItineraryTab() {
       </TripHeader>
       <TabBody>
         <div className="p-3.5 space-y-3.5">
+          <InviteGroupCard />
           <ScheduleView onMap={openMap} onImport={() => setImporting({})} />
         </div>
       </TabBody>
@@ -150,7 +152,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
   const stats = total.known
     ? [
         { val: String(trip.days.length), lbl: "days" },
-        { val: `${total.estimated ? "≈" : ""}${total.km.toLocaleString("en-IN")}`, lbl: "km" },
+        { val: `${total.estimated ? "≈" : ""}${total.km.toLocaleString()}`, lbl: "km" },
         { val: `${Math.round(total.minutes / 60)}h`, lbl: "driving" },
         { val: String(total.stops), lbl: "stops" },
       ]

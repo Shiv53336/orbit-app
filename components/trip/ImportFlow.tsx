@@ -14,7 +14,7 @@ import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib
 import { matchPins } from "@/lib/import/pins";
 import { formatBytes } from "@/lib/money";
 import { repo } from "@/lib/repo";
-import { navigate } from "@/lib/router";
+import { switchTab } from "@/lib/router";
 import type { LatLng, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { Icon } from "../ui/Icon";
@@ -270,7 +270,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
             run.current?.abort();
             const day = r.firstDay ?? 1;
             setUI({ day });
-            navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
+            switchTab(trip.id, "itinerary");
             toast(r.added ? `${r.added} stop${r.added === 1 ? "" : "s"} imported to ${trip.name}${r.skipped ? ` · ${r.skipped} already there` : ""}` : `Nothing new — ${r.skipped} stop${r.skipped === 1 ? " was" : "s were"} already on the schedule`);
             onClose();
           } catch (e) {
@@ -377,7 +377,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
                 rows={8}
                 aria-label="Itinerary text"
                 placeholder={"Paste a WhatsApp plan, e.g.\nDay 1 (Dec 18):\n07:15 AM - Flight Pune to Varanasi\n05:45 PM - Ganga Aarti"}
-                className="w-full p-3 rounded-2xl bg-well border border-line text-base md:text-xs font-medium text-ink leading-relaxed focus:outline-none focus:border-orbit-500 resize-none"
+                className="w-full p-3 rounded-2xl bg-well border border-control text-base md:text-xs font-medium text-ink leading-relaxed focus:outline-none focus:border-orbit-500 resize-none"
               />
               <div className="flex items-center justify-between gap-2">
                 <button type="button" onClick={() => setText(SAMPLE)} className="text-xs font-bold text-orbit-600 hover:underline">
@@ -458,7 +458,7 @@ function ReviewScreen({
 
   return (
     <Overlay>
-      <div className="absolute inset-0 z-[65] bg-well flex flex-col animate-fade-up [animation-duration:0.18s]" role="dialog" aria-modal="true" aria-label="Review Extracted Plan">
+      <div className="absolute inset-0 z-[65] bg-well flex flex-col animate-fade-up [animation-duration:0.18s]" role="dialog" aria-modal="true" aria-label="Review the imported plan">
         <header className="bg-card border-b border-line px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 shrink-0 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <button type="button" onClick={onBack} className="text-xs font-bold text-muted hover:text-ink flex items-center gap-1">
@@ -616,7 +616,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
             maxLength={140}
             placeholder="Add a note"
             aria-label={`Note for ${s.place}`}
-            className="w-full text-base md:text-xs font-medium text-muted placeholder:text-muted/70 bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none"
+            className="w-full text-base md:text-xs font-medium text-muted placeholder:text-placeholder bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none"
           />
           <div className="pt-0.5 flex items-center justify-between gap-2">
             <button

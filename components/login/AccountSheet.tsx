@@ -98,7 +98,7 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 placeholder="you@gmail.com"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-base md:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-orbit-500"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-control text-base md:text-sm font-semibold text-slate-900 dark:text-white placeholder:text-placeholder focus:outline-none focus:border-orbit-500"
               />
               <button type="submit" disabled={!value.trim()} className="w-full py-2.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 disabled:opacity-50 text-white text-xs font-extrabold transition">
                 Continue
@@ -115,14 +115,14 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-bold text-slate-800 dark:text-slate-200">Use another account</span>
-                <span className="block text-xs text-slate-400">Sign in with a different email</span>
+                <span className="block text-xs text-muted">Sign in with a different email</span>
               </span>
             </button>
           )}
         </div>
       )}
 
-      <p className="text-xs text-slate-400 dark:text-slate-500 text-center leading-relaxed">
+      <p className="text-xs text-muted dark:text-slate-500 text-center leading-relaxed">
         Orbit only uses your name and email for trip invites and expense splits.
         {auth().provider === "device" && (
           <>

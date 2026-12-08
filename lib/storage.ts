@@ -44,6 +44,8 @@ export interface Prefs {
   notifSeenAt?: number;
   /** Trips (by id) whose imported plan this person reads in English instead of the original language */
   planEnglish?: Record<string, boolean>;
+  /** Trips (by id) where this person closed the "Invite your group" card on the Plan */
+  inviteCardDismissed?: Record<string, boolean>;
 }
 
 const PREFS_KEY = "orbit.v1.prefs";

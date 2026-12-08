@@ -49,6 +49,10 @@
   --color-line: #e6e2d8;
   --color-ink: #111827;
   --color-muted: #565d6b;
+  /* Edges of fields and controls: 3:1 against cards and the page (WCAG 1.4.11). Dividers keep --color-line. */
+  --color-control: #8f8a7e;
+  /* Placeholder text: 4.5:1 on the page and on wells, so hints don't look like filled-in values */
+  --color-placeholder: #646b78;
   /* Live and summary cards: dark on every trip theme so white text always reads */
   --color-hero: #14213d;
   --color-hero-muted: #aab4c8;
@@ -122,6 +126,8 @@
   --color-line: #26324d;
   --color-ink: #eef2f8;
   --color-muted: #9aa6bd;
+  --color-control: #5b6b8c;
+  --color-placeholder: #8b97ad;
   --color-hero: #1b2b4b;
   --color-orbit-50: rgba(106, 135, 189, 0.16);
   --color-orbit-100: rgba(106, 135, 189, 0.24);

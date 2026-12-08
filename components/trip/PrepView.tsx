@@ -24,12 +24,12 @@ const TAG_STYLE: Record<BookingTag, string> = {
   Optional: "bg-well text-muted",
 };
 
-const SUGGESTED_GROUPS = ["Documents", "Temple Dress Code", "Car & Road Prep"];
+const SUGGESTED_GROUPS = ["Documents", "Dress code", "Car & road prep"];
 
 /** One tap to start the usual bookings; each opens the booking form filled in. */
 const BOOKING_STARTERS: { label: string; title: string; category: VaultCategory }[] = [
   { label: "Stay", title: "Hotel stay", category: "Hotels & Stays" },
-  { label: "Darshan slot", title: "Darshan slot", category: "Tickets & Darshan" },
+  { label: "Timed entry", title: "Timed entry tickets", category: "Tickets & Darshan" },
   { label: "Train / Flight", title: "Train / flight tickets", category: "Tickets & Darshan" },
   { label: "Ferry / Cab", title: "Ferry / cab", category: "Car & Road" },
 ];
@@ -101,7 +101,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
         autoFocus={total === 0}
         aria-label="New checklist name"
         placeholder={groups.length ? "New checklist (e.g., Medicines)" : total ? "Start a checklist (e.g., Documents)" : "Name your list (e.g., Snacks)"}
-        className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-card border border-dashed border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-500"
+        className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-card border border-dashed border-control text-base md:text-xs text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500"
       />
       <datalist id="prep-groups">
         {SUGGESTED_GROUPS.filter((g) => !groups.some(([x]) => x === g)).map((g) => (
@@ -278,7 +278,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={() => commit(item.id)}
                 onKeyDown={(e) => e.key === "Enter" && commit(item.id)}
-                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-well border border-line text-base md:text-xs text-ink"
+                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-well border border-control text-base md:text-xs text-ink"
               />
             ) : (
               <button
@@ -314,7 +314,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
         }}
         className="flex gap-2 pt-1"
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-well border border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-500" />
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-well border border-control text-base md:text-xs text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500" />
         {text.trim() && (
           <button type="submit" className="px-2.5 rounded-lg bg-orbit-600 text-white t-caption">
             Add
@@ -345,7 +345,7 @@ function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; dr
 
   async function remove() {
     if (!booking) return;
-    const ok = await confirmAction({ title: "Remove this booking?", message: `“${booking.title}” leaves the Prep list. Any ticket in the Vault stays.`, confirmLabel: "Remove", danger: true });
+    const ok = await confirmAction({ title: "Remove this booking?", message: `“${booking.title}” leaves the To-do list. Any ticket in the Vault stays.`, confirmLabel: "Remove", danger: true });
     if (!ok) return;
     await repo().remove(trip.id, "bookings", booking.id);
     onClose();
@@ -367,7 +367,7 @@ function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; dr
           <label className={labelCls} htmlFor="bk-title">
             What needs booking
           </label>
-          <input id="bk-title" required autoFocus={!booking} maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Srirangam Stay (Day 3)" className={inputCls} />
+          <input id="bk-title" required autoFocus={!booking} maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Hotel stay (Day 3)" className={inputCls} />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>

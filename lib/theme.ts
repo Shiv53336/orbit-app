@@ -60,6 +60,22 @@ export const CATEGORY_STYLE: Record<ExpenseCategory, { icon: IconName; bar: stri
  * Day colours on the route map, day chips and day badges. Every one passes 4.5:1 with white
  * text, and neighbouring days differ in hue and lightness (design rules board, card 03).
  */
+/**
+ * What a category is called on screen. The stored values stay as they were ("Fuel & FASTag",
+ * "Tickets & Darshan"), so trips saved by older builds and the closed-test app keep working;
+ * only the wording people see is worldwide.
+ */
+const EXPENSE_CATEGORY_LABEL: Partial<Record<ExpenseCategory, string>> = { "Fuel & FASTag": "Fuel & tolls" };
+const VAULT_CATEGORY_LABEL: Partial<Record<VaultCategory, string>> = { "Tickets & Darshan": "Tickets & passes" };
+
+export function expenseCategoryLabel(c: ExpenseCategory): string {
+  return EXPENSE_CATEGORY_LABEL[c] ?? c;
+}
+
+export function vaultCategoryLabel(c: VaultCategory): string {
+  return VAULT_CATEGORY_LABEL[c] ?? c;
+}
+
 export const DAY_COLORS = ["#C9480A", "#0B7285", "#364FC7", "#C2255C", "#A15C00", "#237032", "#862E9C", "#7D5E52", "#343A40", "#1864AB", "#087F5B", "#B02A37"];
 
 export function dayColor(day: number): string {
@@ -105,11 +121,11 @@ export const VAULT_STYLE: Record<VaultCategory, { icon: IconName; band: string }
 
 /** One-liners under each category in the category picker */
 export const VAULT_CATEGORY_DESC: Record<VaultCategory, string> = {
-  "Tickets & Darshan": "Temple passes, ferries, flights & trains",
+  "Tickets & Darshan": "Flights, trains, ferries & entry passes",
   "Hotels & Stays": "Room vouchers & check-in confirmations",
-  "Car & Road": "RC, insurance, PUC & FASTag papers",
+  "Car & Road": "Registration, insurance & toll papers",
   "Itinerary & Plans": "Travel-agent PDFs & day-wise plans",
-  "Personal IDs": "Driving licence, Aadhaar & private IDs",
+  "Personal IDs": "Passport, driving licence & other IDs",
   Other: "Activities, tours, reservations & anything else",
 };
 

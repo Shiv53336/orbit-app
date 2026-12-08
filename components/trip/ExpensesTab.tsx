@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { auth } from "@/lib/auth";
 import { copyText, shareOrCopy } from "@/lib/clipboard";
 import { dayDate, fmtDateTime, fmtMonthDay, tripPhase } from "@/lib/dates";
 import { useBlobUrl } from "@/lib/hooks";
@@ -8,6 +9,7 @@ import { newId } from "@/lib/ids";
 import { compressReceipt } from "@/lib/image";
 import {
   computeLedger,
+  currencyForLocale,
   currencyOf,
   CURRENCY_META,
   expenseShares,
@@ -26,10 +28,10 @@ import { isNative } from "@/lib/native";
 import { dayOfStop, deleteExpense } from "@/lib/ops";
 import { qrPath } from "@/lib/qr";
 import { repo } from "@/lib/repo";
-import { CATEGORY_STYLE } from "@/lib/theme";
+import { CATEGORY_STYLE, expenseCategoryLabel } from "@/lib/theme";
 import { CURRENCIES, EXPENSE_CATEGORIES, type CurrencyCode, type DocFile, type Expense, type ExpenseCategory, type Member, type SplitMode } from "@/lib/types";
 import { useTripUI, type ExpenseView } from "@/lib/ui-state";
-import { upiPayUrl } from "@/lib/upi";
+import { isValidUpi, normalizeUpi, upiPayUrl } from "@/lib/upi";
 import { Avatar } from "../ui/Avatar";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
@@ -199,7 +201,7 @@ function ExpensesEmpty({ solo, onAdd, onInvite }: { solo: boolean; onAdd: () => 
     <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-6 text-center">
       <ExpensesArt />
       <h2 className="mt-3.5 text-xl leading-tight font-extrabold tracking-tight text-ink">No expenses yet</h2>
-      <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Log the cab advance, hotel or a chai stop. Orbit splits it with your group and shows who owes whom.</p>
+      <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Log the taxi, the hotel or a coffee stop. Orbit splits it with your group and shows who owes whom.</p>
       <button type="button" onClick={onAdd} className="mt-5 min-h-12 px-6 rounded-full bg-orbit-600 hover:bg-orbit-700 text-white t-body font-extrabold shadow-sm shadow-orbit-600/20 active:scale-95 transition inline-flex items-center gap-2">
         <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
         Log first expense
@@ -238,14 +240,14 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
             {c === "All" ? "All" : (
               <>
                 <Icon name={CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                {c}
+                {expenseCategoryLabel(c)}
               </>
             )}
           </FilterPill>
         ))}
       </div>
       {groups.length === 0 ? (
-        <EmptyCard title={ui.expCategory === "All" ? "No expenses yet" : `No expenses in ${ui.expCategory}`} hint="Tap + Add to log a trip expense — it splits instantly." />
+        <EmptyCard title={ui.expCategory === "All" ? "No expenses yet" : `No expenses in ${expenseCategoryLabel(ui.expCategory)}`} hint="Tap + Add to log a trip expense — it splits instantly." />
       ) : (
         <div className="space-y-4">
           {groups.map((g) => (
@@ -311,7 +313,7 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
 function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; onUpi: (t: UpiTarget) => void }) {
   const { trip, me, user, payments } = useTripData();
   const fm = (minor: number) => formatMoney(minor, cur);
-  // UPI moves rupees only; other currencies settle any way the group likes, then "Mark Paid".
+  // UPI moves rupees only; other currencies settle any way the group likes, then "Mark paid".
   const upi = cur === "INR";
 
   async function markPaid(t: Transfer) {
@@ -458,9 +460,9 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
     <>
       <div className="grid grid-cols-3 gap-2">
         {[
-          { lbl: "Daily Avg", val: formatINR(Math.round(total / activeDays / 100) * 100) },
-          { lbl: "Top Spend", val: cats[0]?.amt ? cats[0].c.split(" ")[0] : "—", accent: true },
-          { lbl: "Per Person", val: formatINR(Math.round(total / Math.max(1, trip.members.length) / 100) * 100) },
+          { lbl: "Per day", val: formatINR(Math.round(total / activeDays / 100) * 100) },
+          { lbl: "Top spend", val: cats[0]?.amt ? expenseCategoryLabel(cats[0].c).split(" ")[0] : "—", accent: true },
+          { lbl: "Per person", val: formatINR(Math.round(total / Math.max(1, trip.members.length) / 100) * 100) },
         ].map((s) => (
           <div key={s.lbl} className="bg-card rounded-2xl p-2.5 border border-line text-center">
             <p className="t-eyebrow text-muted">{s.lbl}</p>
@@ -477,7 +479,7 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-ink">
                   <Icon name={CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                  {c}
+                  {expenseCategoryLabel(c)}
                 </span>
                 <span className="tabular-nums text-ink">
                   {formatINR(amt)} <span className="text-muted font-semibold">({pct}%)</span>
@@ -519,9 +521,20 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
 
 // ---------------- add / edit ----------------
 
+function latestExpense(expenses: Expense[]): Expense | null {
+  return expenses.reduce<Expense | null>((a, e) => (!a || e.createdAt > a.createdAt ? e : a), null);
+}
+
+/** The trip's last currency; the first expense uses the phone's region (₹ in India, € in France…). */
 function lastUsedCurrency(expenses: Expense[]): CurrencyCode {
-  const latest = expenses.reduce<Expense | null>((a, e) => (!a || e.createdAt > a.createdAt ? e : a), null);
-  return latest ? currencyOf(latest) : "INR";
+  const latest = latestExpense(expenses);
+  return latest ? currencyOf(latest) : currencyForLocale(typeof navigator === "undefined" ? undefined : navigator.language);
+}
+
+/** The category this person picked last on this trip; Food for their first one. */
+function lastUsedCategory(expenses: Expense[], userId: string): ExpenseCategory {
+  const mine = latestExpense(expenses.filter((e) => e.createdBy === userId));
+  return mine && (EXPENSE_CATEGORIES as readonly string[]).includes(mine.category) ? mine.category : "Food";
 }
 
 const SPLIT_MODES: SplitMode[] = ["equal", "exact", "shares"];
@@ -532,7 +545,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
   const [amount, setAmount] = useState(expense ? paiseToInput(expense.amountPaise) : "");
   const [currency, setCurrency] = useState<CurrencyCode>(() => (expense ? currencyOf(expense) : lastUsedCurrency(expenses)));
   const [title, setTitle] = useState(expense?.title ?? "");
-  const [category, setCategory] = useState<ExpenseCategory>(expense?.category ?? "Fuel & FASTag");
+  const [category, setCategory] = useState<ExpenseCategory>(() => expense?.category ?? lastUsedCategory(expenses, user.id));
   const [paidBy, setPaidBy] = useState(expense?.paidBy ?? me.id);
   const [where, setWhere] = useState<StopPick>(() => {
     if (expense?.stopId && dayOfStop(trip, expense.stopId)) return expense.stopId;
@@ -656,12 +669,12 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
             <label className={labelCls} htmlFor="ex-amount">
               Amount
             </label>
-            <div className="flex rounded-xl bg-well border border-line focus-within:border-orbit-600 focus-within:ring-2 focus-within:ring-orbit-500/20 overflow-hidden transition">
+            <div className="flex rounded-xl bg-well border border-control focus-within:border-orbit-600 focus-within:ring-2 focus-within:ring-orbit-500/20 overflow-hidden transition">
               <select
                 aria-label="Currency"
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="shrink-0 bg-well border-r border-line pl-2 pr-1 text-base md:text-xs font-extrabold text-ink focus:outline-none"
+                className="shrink-0 bg-well border-r border-control pl-2 pr-1 text-base md:text-xs font-extrabold text-ink focus:outline-none"
               >
                 {CURRENCIES.map((c) => (
                   <option key={c} value={c}>
@@ -675,8 +688,8 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                placeholder="1200"
-                className="min-w-0 flex-1 px-2.5 py-2.5 bg-transparent text-base md:text-sm font-extrabold tabular-nums text-ink placeholder:text-muted focus:outline-none"
+                placeholder="0.00"
+                className="min-w-0 flex-1 px-2.5 py-2.5 bg-transparent text-base md:text-sm font-extrabold tabular-nums text-ink placeholder:text-placeholder focus:outline-none"
               />
             </div>
           </div>
@@ -684,7 +697,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
             <label className={labelCls} htmlFor="ex-title">
               Description
             </label>
-            <input id="ex-title" required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Diesel" className={inputCls} />
+            <input id="ex-title" required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Lunch" className={inputCls} />
           </div>
         </div>
 
@@ -700,7 +713,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                 className={cn("px-2.5 py-1.5 rounded-xl text-xs font-bold border transition", category === c ? "bg-ink text-warmbg border-ink shadow-xs" : "bg-well text-muted border-line")}
               >
                 <Icon name={CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                {c}
+                {expenseCategoryLabel(c)}
               </button>
             ))}
           </div>
@@ -760,7 +773,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
                     value={exact[m.id] ?? ""}
                     onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))}
                     placeholder="0"
-                    className="w-24 px-2.5 py-1.5 rounded-xl bg-card border border-line text-right text-base md:text-xs font-extrabold tabular-nums"
+                    className="w-24 px-2.5 py-1.5 rounded-xl bg-card border border-control text-right text-base md:text-xs font-extrabold tabular-nums"
                   />
                 </div>
               ))}
@@ -891,7 +904,7 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
 
   return (
     <Sheet open onClose={onClose} title={<span className="inline-block px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-700 text-xs font-extrabold"><Icon name={CATEGORY_STYLE[e.category]?.icon ?? "bag"} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-{e.category}</span>}>
+{expenseCategoryLabel(e.category)}</span>}>
       <div className="-mt-2">
         <h3 className="text-base font-extrabold text-ink">{e.title}</h3>
         <p className="text-xs text-muted mt-0.5">{at ? `Day ${at.day} · ${at.stop.place}` : e.day ? dayHeader(trip, e.day) : "No specific day"}</p>
@@ -953,12 +966,62 @@ function QrCode({ text }: { text: string }) {
   );
 }
 
+/** Settle up asks for your UPI ID here, the first time someone pays you in rupees (not at sign-up). */
+function AddUpiId({ onSaved }: { onSaved: (vpa: string) => void }) {
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const error = value.trim() && !isValidUpi(value) ? "Use the format name@bank, like yourname@upi" : null;
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!value.trim() || error) return;
+    setBusy(true);
+    try {
+      const u = await auth().updateProfile({ upiId: normalizeUpi(value) });
+      await repo().syncMemberProfile(u);
+      onSaved(u.upiId ?? normalizeUpi(value));
+      toast("UPI ID saved to your profile");
+    } catch (err) {
+      toast((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="rounded-2xl bg-gold-50 border border-gold-200 p-3 space-y-2">
+      <label htmlFor="settle-upi" className="block t-label text-ink">
+        Add your UPI ID to show a QR
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="settle-upi"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="yourname@upi"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          inputMode="email"
+          aria-invalid={!!error}
+          className={cn(inputCls, "flex-1 min-w-0")}
+        />
+        <button type="submit" disabled={busy || !value.trim() || !!error} className="min-h-11 px-4 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label font-bold shrink-0">
+          {busy ? "Saving…" : "Save"}
+        </button>
+      </div>
+      <p className={cn("t-caption font-medium", error ? "text-rose-600" : "text-muted")}>{error ?? "Saved to your profile; you can change it there later."}</p>
+    </form>
+  );
+}
+
 function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void }) {
   const { trip, user, me } = useTripData();
   const { transfer: t, mode } = target;
   const payee: Member | undefined = trip.members.find((m) => m.id === t.to);
   const payer = memberName(trip, t.from);
-  const vpa = mode === "collect" ? (me.upiId ?? user.upiId ?? null) : (payee?.upiId ?? null);
+  const [justAdded, setJustAdded] = useState<string | null>(null);
+  const vpa = mode === "collect" ? (justAdded ?? me.upiId ?? user.upiId ?? null) : (payee?.upiId ?? null);
   const url = vpa && payee ? upiPayUrl({ upiId: vpa, name: payee.name, amountPaise: t.amountPaise, note: `Orbit: ${trip.name}` }) : null;
   const onPhone = isNative() || (typeof navigator !== "undefined" && /Android|iPhone|iPad/i.test(navigator.userAgent));
 
@@ -974,7 +1037,7 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
       onClose={onClose}
       title={
         <span>
-          <span className="block t-eyebrow text-emerald-600">Instant UPI Settlement</span>
+          <span className="block t-eyebrow text-muted">Settle up with UPI</span>
           <span className="block">{mode === "collect" ? `${payer} pays you` : `Pay ${payee?.name ?? "member"}`}</span>
         </span>
       }
@@ -1013,11 +1076,11 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
             </a>
           )}
         </>
+      ) : mode === "collect" ? (
+        <AddUpiId onSaved={setJustAdded} />
       ) : (
         <p className="text-xs text-gold-800 dark:text-amber-200 bg-gold-50 dark:bg-amber-500/15 border border-gold-200 dark:border-amber-500/30 rounded-xl p-3 leading-relaxed">
-          {mode === "collect"
-            ? "Add your UPI ID in your profile (Home, then your initials at the top) to show a QR here."
-            : `${payee?.name ?? "They"} hasn't added a UPI ID yet. Pay them any way you like, then mark it settled.`}
+          {`${payee?.name ?? "They"} hasn't added a UPI ID yet. Pay them any way you like, then mark it settled.`}
         </p>
       )}
       <button type="button" onClick={settle} className="w-full min-h-12 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white t-body font-bold shadow-sm transition">
@@ -1038,7 +1101,7 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
     lines.push(
       ...(currencies.length > 1 ? ["", `*${CURRENCY_META[c].symbol.trim()} ${c}*`] : []),
       `Total Trip Spend${tag}: *${fm(l.totalPaise)}*`,
-      `Per Person Avg: *${fm(Math.round(l.totalPaise / n))}*`,
+      `Per person: *${fm(Math.round(l.totalPaise / n))}*`,
       "",
       `💸 *Simplified Settlements${tag}:*`,
       ...(l.transfers.length ? l.transfers.map((t) => `• ${memberName(trip, t.from)} → ${memberName(trip, t.to)}: *${fm(t.amountPaise)}*`) : ["✅ Everyone is all settled!"]),

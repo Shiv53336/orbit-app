@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipParts, DAY_COLORS, dayColor } from "./theme";
+import { chipParts, DAY_COLORS, dayColor, expenseCategoryLabel, vaultCategoryLabel } from "./theme";
 
 /** WCAG contrast ratio of two #rrggbb colours. */
 function contrast(a: string, b: string): number {
@@ -35,5 +35,14 @@ describe("chipParts", () => {
   it("leaves other text as it is", () => {
     expect(chipParts("🌲 Gate opens 6 AM")).toEqual({ icon: null, label: "🌲 Gate opens 6 AM" });
     expect(chipParts("30 km/h limit")).toEqual({ icon: null, label: "30 km/h limit" });
+  });
+});
+
+describe("category names on screen", () => {
+  it("use worldwide wording while the stored values stay the same", () => {
+    expect(expenseCategoryLabel("Fuel & FASTag")).toBe("Fuel & tolls");
+    expect(expenseCategoryLabel("Food")).toBe("Food");
+    expect(vaultCategoryLabel("Tickets & Darshan")).toBe("Tickets & passes");
+    expect(vaultCategoryLabel("Hotels & Stays")).toBe("Hotels & Stays");
   });
 });

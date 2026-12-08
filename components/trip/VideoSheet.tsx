@@ -230,7 +230,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                     {story.totals.km > 0 && (
                       <li className="flex items-center gap-1.5">
                         <Icon name="car" className="w-4 h-4" strokeWidth={1.9} />
-                        {story.totals.km.toLocaleString("en-IN")} km
+                        {story.totals.km.toLocaleString()} km
                       </li>
                     )}
                     <li className="flex items-center gap-1.5">

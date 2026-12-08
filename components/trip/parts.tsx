@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, type ReactNode, type Ref } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { fmtDateRange, fmtMonthDay, fmtTime, fmtTripRange, parseISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { setTripDates } from "@/lib/ops";
-import { navigate } from "@/lib/router";
+import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
 import type { Stop, StopChip, Trip } from "@/lib/types";
-import { useTripUI } from "@/lib/ui-state";
+import { saveScroll, savedScroll, useTripUI } from "@/lib/ui-state";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { Icon } from "../ui/Icon";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
@@ -146,7 +146,7 @@ export function TripHeader({ title, action, children }: { title: string; action?
               onClick={() =>
                 run(() => {
                   setUI({ importOpen: true });
-                  navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
+                  switchTab(trip.id, "itinerary");
                 })
               }
             />
@@ -285,10 +285,33 @@ export function useStopIndex() {
   return map;
 }
 
-/** Scroll area under a tab header; leaves room for the bottom nav. */
+/**
+ * Scroll area under a tab header; leaves room for the bottom nav. Remembers how far each
+ * tab was scrolled, so switching tabs and coming back lands in the same place.
+ */
 export function TabBody({ children, className, bodyRef }: { children: ReactNode; className?: string; bodyRef?: Ref<HTMLElement> }) {
+  const { trip } = useTripData();
+  const route = useRoute();
+  const tab = route.name === "trip" ? route.tab : "itinerary";
+  const own = useRef<HTMLElement | null>(null);
+  const setRef = useCallback(
+    (el: HTMLElement | null) => {
+      own.current = el;
+      if (typeof bodyRef === "function") bodyRef(el);
+      else if (bodyRef) (bodyRef as { current: HTMLElement | null }).current = el;
+    },
+    [bodyRef],
+  );
+  useLayoutEffect(() => {
+    const top = savedScroll(trip.id, tab);
+    if (top && own.current) own.current.scrollTop = top;
+  }, [trip.id, tab]);
   return (
-    <main ref={bodyRef} className={cn("flex-1 overflow-y-auto overscroll-contain no-scrollbar pb-[calc(6rem+env(safe-area-inset-bottom))]", className)}>
+    <main
+      ref={setRef}
+      onScroll={(e) => saveScroll(trip.id, tab, e.currentTarget.scrollTop)}
+      className={cn("flex-1 overflow-y-auto overscroll-contain no-scrollbar pb-[calc(6rem+env(safe-area-inset-bottom))]", className)}
+    >
       {children}
     </main>
   );

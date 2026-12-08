@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import { dayDate, fmtDateTime, fmtMonthDay, fmtTime, minutesOf, sortStops } from "@/lib/dates";
+import { dayDate, fmtDateTime, fmtMonthDay, fmtTime, fmtWeekdayDay, minutesOf, sortStops } from "@/lib/dates";
 import { useBlobUrl, useOnline, usePendingUploads } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { saveFiles, shareFiles, type NamedBlob } from "@/lib/native";
@@ -143,9 +143,9 @@ export function PhotosTab() {
     if (r === "downloaded") toast("Sharing isn't available here — downloaded instead");
   }
 
-  const dayPills: { val: number | "all"; label: string; has?: boolean }[] = [
+  const dayPills: { val: number | "all"; label: string; day?: number; has?: boolean }[] = [
     { val: "all", label: "All" },
-    ...trip.days.map((_, i) => ({ val: i + 1, label: `D${i + 1} · ${dayDate(trip, i + 1).getDate()}`, has: photos.some((p) => p.day === i + 1) })),
+    ...trip.days.map((_, i) => ({ val: i + 1, label: fmtWeekdayDay(dayDate(trip, i + 1)), day: i + 1, has: photos.some((p) => p.day === i + 1) })),
   ];
 
   return (
@@ -172,7 +172,10 @@ export function PhotosTab() {
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-4 px-4" role="group" aria-label="Days">
                 {dayPills.map((p) => (
                   <FilterPill key={String(p.val)} active={ui.photoDay === p.val} onClick={() => setUI({ photoDay: p.val })}>
-                    <span>{p.label}</span>
+                    <span>
+                      {p.day && <span className="sr-only">Day {p.day}, </span>}
+                      {p.label}
+                    </span>
                     {p.has && (
                       <>
                         <span className="w-1.5 h-1.5 rounded-full bg-gold-400 shrink-0" aria-hidden />

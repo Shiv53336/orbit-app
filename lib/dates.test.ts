@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayForTimestamp, fmtDateRange, fmtTime, fmtTripRange, nextLongWeekend, sortStops, spanDays, stopStatuses, tripEndISO, tripPhase } from "./dates";
+import { dayForTimestamp, fmtDateRange, fmtWeekdayDay, fmtTime, fmtTripRange, nextLongWeekend, sortStops, spanDays, stopStatuses, tripEndISO, tripPhase } from "./dates";
 import type { Day } from "./types";
 
 const trip = { startDate: "2026-11-27", days: Array.from({ length: 10 }, () => ({ title: "", stops: [] })) as Day[] };
@@ -86,5 +86,12 @@ describe("nextLongWeekend", () => {
   it("skips to next week on a Friday, and crosses months and years", () => {
     expect(nextLongWeekend(at("2026-12-11T08:00"))).toEqual({ start: "2026-12-18", end: "2026-12-21" });
     expect(nextLongWeekend(at("2026-12-28T08:00"))).toEqual({ start: "2027-01-01", end: "2027-01-04" });
+  });
+});
+
+describe("day pills", () => {
+  it("read as weekday and date", () => {
+    expect(fmtWeekdayDay(new Date(2026, 11, 7))).toBe("Mon 7");
+    expect(fmtWeekdayDay(new Date(2026, 11, 13))).toBe("Sun 13");
   });
 });

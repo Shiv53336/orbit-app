@@ -292,11 +292,11 @@ function BadgeEditor({ trip, user, onClose }: { trip: Trip; user: AppUser; onClo
   return <OrbitEditorSheet user={user} trip={trip} photos={photos.filter((p) => p.day !== null)} onClose={onClose} />;
 }
 
-const GOA_BADGE: TripBadge = { kind: "icon", icon: "waves", color: "sky" };
+const WEEKEND_BADGE: TripBadge = { kind: "icon", icon: "compass", color: "indigo" };
 
-/** The empty Home suggests a Goa long weekend. It only fills in the New trip form: no plan, nothing saved until Create trip. */
-function goaDraft(now: Date): TripDraft {
-  return { name: "Goa", ...nextLongWeekend(now), icon: "waves", color: "sky", hint: "Suggested dates: tap to change them. No plan is added, so the trip starts empty." };
+/** The empty Home suggests the next long weekend. It only fills in the New trip form's dates: nothing is saved until Create trip. */
+function weekendDraft(now: Date): TripDraft {
+  return { name: "", ...nextLongWeekend(now), icon: "compass", color: "indigo", hint: "Suggested dates: tap to change them. Name the place you're going and Orbit finds its photo and things to see." };
 }
 
 /** Home with no trips: what Orbit is for, and one suggested trip to start from. */
@@ -311,16 +311,16 @@ function EmptyHome({ onUseSuggestion }: { onUseSuggestion: () => void }) {
       <h2 className="mt-3 text-xl leading-tight font-extrabold tracking-tight text-ink">Plan your first trip</h2>
       <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Keep your plan, bookings, offline tickets and group expenses in one calm place.</p>
       <div className="mt-5 p-3 rounded-[20px] bg-warmbg border border-line flex items-center gap-3 text-left">
-        <BadgeTile badge={GOA_BADGE} />
+        <BadgeTile badge={WEEKEND_BADGE} />
         <span className="flex-1 min-w-0">
           <span className="block t-eyebrow text-muted">Suggestion</span>
-          <span className="block t-body font-extrabold text-ink">Goa · Fri to Mon</span>
-          <span className="block t-caption font-medium text-muted">Beaches, forts and seafood</span>
+          <span className="block t-body font-extrabold text-ink">Next long weekend</span>
+          <span className="block t-caption font-medium text-muted">Friday to Monday · pick the place</span>
         </span>
         <button
           type="button"
           onClick={onUseSuggestion}
-          aria-label="Use the Goa suggestion: opens the New trip form filled in"
+          aria-label="Use the long weekend suggestion: opens the New trip form with the dates filled in"
           className="min-h-11 px-4 rounded-full bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label font-extrabold shrink-0 transition"
         >
           Use
@@ -387,7 +387,7 @@ export function HubScreen({ user }: { user: AppUser }) {
       <header className="px-6 pt-4 pb-2 safe-top flex items-center gap-3 shrink-0">
         <div className="flex-1 min-w-0">
           <p className="t-label font-semibold text-muted">
-            {now.toLocaleDateString("en-IN", {
+            {now.toLocaleDateString(undefined, {
               weekday: "long",
               day: "numeric",
               month: "short",
@@ -467,7 +467,7 @@ export function HubScreen({ user }: { user: AppUser }) {
             ))}
           </div>
         ) : empty ? (
-          <EmptyHome onUseSuggestion={() => setCreating({ draft: goaDraft(now) })} />
+          <EmptyHome onUseSuggestion={() => setCreating({ draft: weekendDraft(now) })} />
         ) : (
           <>
             {live.map((t) => (

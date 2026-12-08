@@ -6,7 +6,7 @@ import { formatBytes } from "@/lib/money";
 import { isNative } from "@/lib/native";
 import { linkDoc } from "@/lib/ops";
 import { repo } from "@/lib/repo";
-import { navigate } from "@/lib/router";
+import { switchTab } from "@/lib/router";
 import { VAULT_CATEGORIES, type TripDoc, type VaultCategory } from "@/lib/types";
 import { useTripUI, type VaultScope } from "@/lib/ui-state";
 import { Icon } from "../ui/Icon";
@@ -19,7 +19,7 @@ import { StopPickerField } from "./StopPicker";
 import { DocViewer } from "./DocViewer";
 import { VaultArt } from "../ui/EmptyArt";
 import { AddButton, Chips, EmptyCard, FilterPill, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
-import { VAULT_STYLE } from "@/lib/theme";
+import { VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";
 import { useTripData } from "./TripContext";
 
 const KIND_STYLE = {
@@ -74,9 +74,9 @@ const SCOPE_SPOKEN: Record<VaultScope, string> = { all: "Showing all documents",
 /** The empty vault: what it's for, and one tap to add each kind of document. */
 function VaultEmpty({ onStart }: { onStart: (p: DocPreset) => void }) {
   const starters: { label: string; hint: string; category: VaultCategory; priv?: boolean }[] = [
-    { label: "Ticket / Darshan", hint: "Flights, trains, passes", category: "Tickets & Darshan" },
+    { label: "Ticket / pass", hint: "Flights, trains, entry passes", category: "Tickets & Darshan" },
     { label: "Hotel voucher", hint: "Check-in and booking ID", category: "Hotels & Stays" },
-    { label: "Car papers", hint: "RC, permit, cab details", category: "Car & Road" },
+    { label: "Car papers", hint: "Registration, permit, cab details", category: "Car & Road" },
     { label: "Personal ID", hint: "Private · only you see it", category: "Personal IDs", priv: true },
   ];
   return (
@@ -145,7 +145,7 @@ export function VaultTab() {
       if (ui.vaultCategory !== "All" && d.category !== ui.vaultCategory) return false;
       if (q) {
         const at = d.stopId ? stops.get(d.stopId) : undefined;
-        const hay = `${d.title} ${d.code} ${d.category} ${d.details} ${at ? `day ${at.day} ${at.stop.place}` : ""}`.toLowerCase();
+        const hay = `${d.title} ${d.code} ${d.category} ${vaultCategoryLabel(d.category)} ${d.details} ${at ? `day ${at.day} ${at.stop.place}` : ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -167,7 +167,7 @@ export function VaultTab() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search title, PNR or stop"
             aria-label="Search title, PNR or stop"
-            className="w-full min-h-11 pl-10 pr-11 py-2 rounded-2xl bg-card border border-line text-base font-medium text-ink placeholder:text-muted focus:outline-none focus:border-orbit-500"
+            className="w-full min-h-11 pl-10 pr-11 py-2 rounded-2xl bg-card border border-control text-base font-medium text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500"
           />
           {query && (
             <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center text-muted hover:text-ink">
@@ -271,7 +271,7 @@ export function VaultTab() {
                         <div className="min-w-0">
                           <p className="text-xs font-extrabold text-ink truncate">{b.title}</p>
                           <p className="text-xs font-semibold text-gold-800 truncate">
-                            {at ? `Day ${at.day} · ${fmtMonthDay(dayDate(trip, at.day))}` : "Whole trip"} · {b.category}
+                            {at ? `Day ${at.day} · ${fmtMonthDay(dayDate(trip, at.day))}` : "Whole trip"} · {vaultCategoryLabel(b.category)}
                           </p>
                         </div>
                         <button type="button" onClick={() => setAdd({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="shrink-0 min-h-10 px-3.5 rounded-xl bg-orbit-600 hover:bg-orbit-700 text-white t-label font-bold shadow-xs transition">
@@ -290,7 +290,7 @@ export function VaultTab() {
               <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -ml-3.5 pl-3.5">
                 {(["All", ...VAULT_CATEGORIES] as const).map((c) => (
                   <FilterPill key={c} active={ui.vaultCategory === c} onClick={() => setUI({ vaultCategory: c })}>
-                    {c}
+                    {c === "All" ? "All" : vaultCategoryLabel(c)}
                   </FilterPill>
                 ))}
               </div>
@@ -348,7 +348,7 @@ export function VaultTab() {
                           )}
                         </div>
                         <p className="t-caption font-medium text-muted mt-0.5 truncate">
-                          {d.category}
+                          {vaultCategoryLabel(d.category)}
                           {at ? ` · Day ${at.day} · ${at.stop.place}` : ""}
                           {d.file ? ` · ${formatBytes(d.file.bytes)}` : ""}
                         </p>
@@ -422,7 +422,7 @@ export function VaultTab() {
           onImport={(d) => {
             setView(null);
             setUI({ importDocId: d.id });
-            navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
+            switchTab(trip.id, "itinerary");
           }}
         />
       )}

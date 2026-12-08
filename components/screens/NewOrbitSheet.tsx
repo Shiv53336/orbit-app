@@ -230,7 +230,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
         { name: name.trim(), startDate: start, dayCount: days, travelerNames: [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color } },
         user,
       );
-      toast(`Created “${created.name}”. Invite people from ⋯ → Share invite.`);
+      toast(`Created “${created.name}”`);
       // Named after a place: its empty plan opens with places to pick there
       if (cachedPhoto(photoKey(created.name))?.at) patchTripUI(created.id, { pickPlaces: true });
       onClose();
@@ -263,7 +263,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
           {trip ? (
             <p className="text-xs text-muted leading-relaxed">Shown on the Home card for everyone in {trip.name}.</p>
           ) : (
-            <input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Coorg Roadtrip" aria-label="Trip name" className={cn(inputCls, "flex-1 min-w-0 font-semibold")} />
+            <input required autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Lisbon long weekend" aria-label="Trip name" className={cn(inputCls, "flex-1 min-w-0 font-semibold")} />
           )}
         </div>
 
@@ -557,7 +557,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
   const admin = found?.members.find((m) => m.role === "owner")?.name ?? "the admin";
 
   return (
-    <Sheet open onClose={onClose} title={found ? `Join ${found.name}` : "Join an Orbit"}>
+    <Sheet open onClose={onClose} title={found ? `Join ${found.name}` : "Join a trip"}>
       {found ? (
         <div className="space-y-4">
           <div className="rounded-2xl border border-orbit-200 bg-orbit-50 p-3.5">
@@ -590,7 +590,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
               Back
             </button>
             <button type="button" onClick={join} disabled={busy} className="py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white font-bold text-sm disabled:opacity-50">
-              {locked ? "Request Access" : "Join Orbit"}
+              {locked ? "Request access" : "Join trip"}
             </button>
           </div>
         </div>
@@ -612,15 +612,15 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             placeholder="Enter invite code or paste WhatsApp link"
             aria-label="Invite code or link"
             autoCapitalize="characters"
-            className="w-full px-4 py-3 rounded-2xl bg-well border border-line text-base md:text-xs font-bold text-ink focus:outline-none focus:border-orbit-500"
+            className="w-full px-4 py-3 rounded-2xl bg-well border border-control text-base md:text-xs font-bold text-ink focus:outline-none focus:border-orbit-500"
           />
           {error && <p className="text-xs font-semibold text-gold-800 leading-relaxed">{error}</p>}
           <div className="grid grid-cols-2 gap-2">
             <button type="submit" className="py-3 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white text-xs font-bold shadow-sm transition">
-              Join Orbit
+              Join trip
             </button>
             <button type="button" onClick={paste} className="py-3 rounded-2xl bg-well text-ink text-xs font-bold transition">
-              Paste Link
+              Paste link
             </button>
           </div>
         </form>

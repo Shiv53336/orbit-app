@@ -84,7 +84,7 @@ export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[])
 }
 
 export function fmtKm(km: number): string {
-  return `${km.toLocaleString("en-IN")} km`;
+  return `${km.toLocaleString()} km`;
 }
 
 export function fmtDrive(minutes: number): string {

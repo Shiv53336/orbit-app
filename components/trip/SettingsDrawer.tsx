@@ -224,7 +224,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
           </div>
           <p className="t-caption font-medium text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
           <form onSubmit={addMember} className="flex gap-2">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-600" />
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base md:text-xs text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
             <button type="submit" disabled={!newName.trim()} className="min-h-11 px-4 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label">
               Add
             </button>
