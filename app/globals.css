@@ -334,3 +334,313 @@
 .maplibregl-ctrl-attrib {
   font-size: 11px !important;
 }
+
+/* ---------- Welcome journey (components/login/IntroJourney.tsx) ---------- */
+.ij-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  overflow: clip;
+  color: #fff;
+  background: radial-gradient(120% 60% at 50% 0%, #1f3a68 0%, rgba(31, 58, 104, 0) 60%), linear-gradient(180deg, #14213d 0%, #0b1220 100%);
+  -webkit-tap-highlight-color: transparent;
+}
+.ij-halo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 460px;
+  height: 460px;
+  margin: -230px 0 0 -230px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(233, 196, 106, 0.22), rgba(233, 196, 106, 0) 62%);
+  transition: opacity 1.2s ease;
+  pointer-events: none;
+}
+.ij-lift .ij-halo {
+  opacity: 0;
+}
+.ij-cam {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 4000px;
+  will-change: transform;
+}
+/* The O draws itself, then says hello */
+.ij-intro {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  text-align: center;
+  transform: translateY(var(--y0, 40vh));
+  transition: transform 0.9s cubic-bezier(0.45, 0, 0.2, 1);
+}
+.ij-hello .ij-intro {
+  transform: translateY(var(--y1, 34vh));
+}
+.ij-lift .ij-intro {
+  transform: translateY(var(--y2, 96px));
+}
+.ij-o {
+  width: 120px;
+  height: 120px;
+  display: block;
+  margin: 0 auto;
+  overflow: visible;
+}
+.ij-o-ring {
+  fill: none;
+  stroke: #e9c46a;
+  stroke-width: 3.84;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ij-draw 0.9s 0.35s ease-out forwards;
+}
+@keyframes ij-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.ij-o-core {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: ij-glide 1.1s 0.9s cubic-bezier(0.45, 0, 0.2, 1) forwards;
+}
+@keyframes ij-glide {
+  0% {
+    opacity: 0;
+    transform: translate(13px, -15px) scale(0.4);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ij-o-moon {
+  opacity: 0;
+  animation: ij-fade 0.4s 2.1s ease-out forwards;
+}
+@keyframes ij-fade {
+  to {
+    opacity: 1;
+  }
+}
+.ij-o-lap {
+  transform-box: view-box;
+  transform-origin: 20px 20px;
+  animation: ij-lap 2.4s 2.4s cubic-bezier(0.45, 0, 0.25, 1) both;
+}
+@keyframes ij-lap {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ij-hl {
+  font-size: 40px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 22px 0 0;
+}
+.ij-hl span {
+  display: block;
+  opacity: 0;
+  transform: translateY(26px);
+  transition:
+    opacity 0.6s ease,
+    transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.ij-hl span + span {
+  transition-delay: 0.3s;
+}
+.ij-hello .ij-hl span {
+  opacity: 1;
+  transform: none;
+}
+/* The route and its landmarks */
+.ij-route {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+.ij-route-line {
+  fill: none;
+  stroke: #e9c46a;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 10;
+}
+.ij-lm {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+}
+.ij-lm img,
+.ij-lm .ij-lm-mark {
+  display: block;
+  max-width: none;
+  opacity: 0;
+  transform: translateY(34px) scale(0.94);
+  transition:
+    opacity 0.8s ease,
+    transform 1s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.ij-lm img {
+  filter: brightness(0) invert(1);
+}
+.ij-lm.ij-on img,
+.ij-lm.ij-on .ij-lm-mark {
+  opacity: 0.95;
+  transform: none;
+}
+.ij-lm.ij-past img {
+  opacity: 0.32;
+}
+.ij-lm .ij-glow {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  width: 280px;
+  height: 170px;
+  transform: translateX(-50%);
+  background: radial-gradient(50% 50% at 50% 70%, rgba(233, 196, 106, 0.3), rgba(233, 196, 106, 0));
+  opacity: 0;
+  transition: opacity 1s ease;
+  pointer-events: none;
+}
+.ij-lm.ij-on .ij-glow {
+  opacity: 1;
+}
+.ij-lm.ij-past .ij-glow {
+  opacity: 0;
+}
+.ij-lm .ij-pin {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #e9c46a;
+  border: 3px solid #fbf3dc;
+  margin-top: 4px;
+  transform: scale(0);
+  transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1.5);
+}
+.ij-lm.ij-on .ij-pin {
+  transform: scale(1);
+}
+.ij-lm.ij-here .ij-pin {
+  animation: ij-pulse 1.6s ease-out infinite;
+}
+@keyframes ij-pulse {
+  from {
+    box-shadow: 0 0 0 0 rgba(233, 196, 106, 0.7);
+  }
+  to {
+    box-shadow: 0 0 0 18px rgba(233, 196, 106, 0);
+  }
+}
+.ij-lm .ij-lbl {
+  position: absolute;
+  top: 100%;
+  margin-top: 8px;
+  white-space: nowrap;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 0.5s ease 0.3s,
+    transform 0.6s ease 0.3s;
+}
+.ij-lm.ij-on .ij-lbl {
+  opacity: 1;
+  transform: none;
+}
+.ij-lm.ij-past .ij-lbl {
+  opacity: 0.4;
+}
+.ij-lbl b {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+}
+.ij-lbl small {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e9c46a;
+}
+.ij-lm-mark {
+  overflow: visible;
+}
+/* The question at each landmark */
+.ij-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 64%;
+  overflow-y: auto;
+  padding: 22px 20px max(20px, env(safe-area-inset-bottom));
+  border-radius: 28px 28px 0 0;
+  background: rgba(22, 35, 63, 0.97);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 -18px 40px rgba(5, 8, 15, 0.45);
+  transform: translateY(104%);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.3s ease,
+    visibility 0s linear 0.5s;
+}
+.ij-panel.ij-show {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.3s ease,
+    visibility 0s;
+}
+.ij-stage :focus-visible {
+  outline: 2px solid #e9c46a;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ij-o-ring,
+  .ij-o-core,
+  .ij-o-moon,
+  .ij-o-lap,
+  .ij-lm.ij-here .ij-pin {
+    animation: none;
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  .ij-intro,
+  .ij-hl span,
+  .ij-halo,
+  .ij-lm img,
+  .ij-lm .ij-lm-mark,
+  .ij-lm .ij-glow,
+  .ij-lm .ij-pin,
+  .ij-lm .ij-lbl,
+  .ij-panel,
+  .ij-panel.ij-show {
+    transition: none;
+  }
+}
