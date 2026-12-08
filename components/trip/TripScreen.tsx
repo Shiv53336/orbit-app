@@ -4,6 +4,7 @@ import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useState, useEffect } from "react";
 import { useCollection, useTrip } from "@/lib/hooks";
 import { navigate, switchTab } from "@/lib/router";
+import { tabBadges } from "@/lib/tabBadges";
 import type { AppUser, TabKey } from "@/lib/types";
 import { Icon, type IconName } from "../ui/Icon";
 import { cn } from "../ui/cn";
@@ -113,9 +114,8 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   if (trip === undefined) return <TripLoading />;
   // Isolation boundary: only members ever render a trip.
   if (!trip || !me || !data || !trip.memberUserIds.includes(user.id)) return <Unavailable />;
-  const untagged = photos.filter((p) => p.day === null).length;
-  const needsLink = bookings.filter((b) => !b.docId).length;
-  const toBook = bookings.filter((b) => !b.booked && b.tag !== "Optional").length;
+  // One "needs you" signal per tab: a number on To-do, a dot on Photos, nothing on Vault
+  const badges = tabBadges({ meMemberId: me.id, members: trip.members, photos, bookings });
 
   return (
     <TripProvider value={data}>
@@ -132,8 +132,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
           <div className="flex items-stretch px-1">
             {TABS.map((t) => {
               const active = t.key === tab;
-              const badgeCount = t.key === "photos" ? untagged : t.key === "todo" ? toBook : t.key === "vault" ? needsLink : 0;
-              const dotText = t.key === "photos" ? `${untagged} need a day` : t.key === "todo" ? `${toBook} booking${toBook === 1 ? "" : "s"} to make` : `${needsLink} need a ticket`;
+              const badge = t.key === "todo" ? badges.todo : t.key === "photos" ? badges.photos : null;
               return (
                 <button
                   key={t.key}
@@ -144,18 +143,16 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                 >
                   <span className={cn("relative w-14 h-8 rounded-full flex items-center justify-center transition", active && "bg-orbit-50")}>
                     <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.9} />
-                    {badgeCount > 0 && (
+                    {badge?.count ? (
                       <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-caption font-bold flex items-center justify-center" aria-hidden>
-                        {badgeCount}
+                        {badge.count}
                       </span>
-                    )}
+                    ) : badge?.dot ? (
+                      <span className="absolute top-0 right-2.5 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
+                    ) : null}
                   </span>
                   <span className={cn("t-caption tracking-normal", active ? "font-extrabold" : "font-medium")}>{t.label}</span>
-                  {badgeCount > 0 && (
-                    <>
-                      <span className="sr-only">, {dotText}</span>
-                    </>
-                  )}
+                  {badge && <span className="sr-only">, {badge.say}</span>}
                 </button>
               );
             })}
