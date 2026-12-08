@@ -187,6 +187,15 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
             <div className="min-w-0">
               <h2 className="text-[22px] leading-tight font-extrabold tracking-tight">{trip.name}</h2>
               <DatesPill trip={trip} dark onEdit={trip.ownerId === user.id ? onDates : undefined} />
+              {(trip.destinations?.length ?? 0) > 1 && (
+                <p className="mt-1.5 t-label font-semibold text-white/85 flex items-center gap-1.5 min-w-0">
+                  <Icon name="pin" className="w-3.5 h-3.5 text-gold-400 shrink-0" strokeWidth={2.2} />
+                  <span className="truncate">
+                    <span className="sr-only">{trip.destinations!.length} places: </span>
+                    {trip.destinations!.map((d) => d.name).join(" → ")}
+                  </span>
+                </p>
+              )}
             </div>
             <span className="pt-1">
               <Faces trip={trip} dark />

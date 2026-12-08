@@ -16,7 +16,10 @@ Commit `dda8d83`. Items link to the [backlog](ORBIT_UX_BACKLOG.md) (UX-nn) and t
 | Step | Status (8 Dec 2026) |
 |---|---|
 | 1. Quick fixes | **Built** on branch `ux/step1-quick-fixes`. Measured in the browser harness: tab taps add no history entries (Home → trip → 6 tab taps = 1 entry; Back to Home = 1 press, was 8); Expenses scroll kept across a tab round trip (761 → 761, was 761 → 0); en-GB phone's first expense defaults to GBP; typecheck, 176 tests and the static build pass. Android Back and pinch-zoom still to check on a phone [Device]. |
-| 2–6 | Not started |
+| 2. Prototypes | **Approved** (Design canvas with the five flows). |
+| 4. B. Plan screen upgrades | **Built** on the same branch: Running late on today's card with **Shift the rest of today** + Undo, rule-based suggestions offline and Gemini suggestions through the new `lateAdvice` Cloud Function (needs `npm run deploy:functions`); smart time ±15 and place suggestions while typing in Add stop; ⋯ / long-press quick actions (+15, +30, Move to day, Add expense here, Navigate, Delete with Undo); Reorder sheet where stops swap time slots, with the missed-closing-time warning; shorter live card with one gold Navigate. Taps in the harness: J4 Running late → shift = 2, J6a +15 min = 2, J11 reorder = 3 (open, drag, save). |
+| 5. C. Several places | **UX-35 and UX-28 built:** New trip → "Going to more than one place?" → places in order with day steppers (must add up to the trip length); Plan shows place chips, each day card's place and "Pick places near …" on each place's first day; Home hero lists the places. Not yet: photos per place, editing places after the trip is made, and UX-14 (trip info sheet). |
+| 3, 6. D look and accessibility | Not started. B and C were built first, so they still use today's classes; step 3 moves them onto the new tokens with the rest. |
 
 ## Guiding rules
 

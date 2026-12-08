@@ -7,12 +7,21 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m12 5 7 7-7 7" />
     </>
   ),
+  reorder: (
+    <>
+      <path d="M7 4v16" />
+      <path d="m3 8 4-4 4 4" />
+      <path d="M17 20V4" />
+      <path d="m13 16 4 4 4-4" />
+    </>
+  ),
   plus: (
     <>
       <path d="M12 5v14" />
       <path d="M5 12h14" />
     </>
   ),
+  minus: <path d="M5 12h14" />,
   lock: (
     <>
       <rect x="3" y="11" width="18" height="11" rx="2" />

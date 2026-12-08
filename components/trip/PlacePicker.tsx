@@ -19,7 +19,7 @@ const seen = new Map<string, Sight[]>();
  * with a photo, to tick and add as stops. Then one question: plan the days for
  * me, or put them on Day 1 to arrange by hand. Opened from an empty plan.
  */
-export function PlacePicker({ trip, place, onClose }: { trip: Trip; place: PlacePhoto & { at: LatLng }; onClose: () => void }) {
+export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place: PlacePhoto & { at: LatLng }; range?: { from: number; to: number }; onClose: () => void }) {
   const key = `${place.title}@${place.at.lat.toFixed(2)},${place.at.lng.toFixed(2)}`;
   const [sights, setSights] = useState<Sight[] | null>(seen.get(key) ?? null);
   const [failed, setFailed] = useState(false);
@@ -47,7 +47,10 @@ export function PlacePicker({ trip, place, onClose }: { trip: Trip; place: Place
 
   const chosen = useMemo(() => (sights ?? []).filter((s) => picked.includes(s.title)), [sights, picked]);
   const n = chosen.length;
-  const dayCount = trip.days.length;
+  // A trip with several places: this place's own days
+  const from = range?.from ?? 1;
+  const dayCount = range ? range.to - range.from + 1 : trip.days.length;
+  const daysText = range ? (range.from === range.to ? `Day ${range.from}` : `Days ${range.from}–${range.to}`) : `your ${dayCount} days`;
   const all = !!sights?.length && n === sights.length;
   const toggle = (title: string) => setPicked((p) => (p.includes(title) ? p.filter((t) => t !== title) : [...p, title]));
 
@@ -56,7 +59,7 @@ export function PlacePicker({ trip, place, onClose }: { trip: Trip; place: Place
     try {
       // In the order they were ticked, so "do it myself" keeps the person's own order
       const places = picked.map((t) => chosen.find((s) => s.title === t)).filter((s): s is Sight => !!s);
-      const r = addPlaces(trip.days, places, mode);
+      const r = addPlaces(trip.days, places, mode, range);
       await repo().updateTrip(trip.id, { days: r.days });
       toast(r.added ? `Added ${r.added} ${r.added === 1 ? "place" : "places"} to your plan.` : "Those places are already in your plan.");
       onClose();
@@ -71,21 +74,21 @@ export function PlacePicker({ trip, place, onClose }: { trip: Trip; place: Place
     return (
       <Sheet open onClose={onClose} title="Do you want a day-by-day plan?">
         <p className="t-body font-medium text-muted -mt-1">
-          {n} {n === 1 ? "place" : "places"} · {dayCount} days. You can change everything afterwards.
+          {n} {n === 1 ? "place" : "places"} · {range ? daysText : `${dayCount} days`}. You can change everything afterwards.
         </p>
         <div className="mt-4 flex flex-col gap-2.5">
           <button type="button" disabled={busy} onClick={() => add("spread")} className="w-full text-left p-4 rounded-2xl bg-orbit-600 hover:bg-orbit-700 text-white transition disabled:opacity-60 flex items-center gap-3">
             <Icon name="sparkles" className="w-5 h-5 shrink-0" />
             <span className="min-w-0">
               <span className="block t-body font-extrabold">Plan the days for me</span>
-              <span className="block t-caption font-medium text-white/80">Places near each other go on the same day, spread over your {dayCount} days.</span>
+              <span className="block t-caption font-medium text-white/80">Places near each other go on the same day, spread over {daysText}.</span>
             </span>
           </button>
           <button type="button" disabled={busy} onClick={() => add("day1")} className="w-full text-left p-4 rounded-2xl bg-card border border-line hover:border-orbit-400 text-ink transition disabled:opacity-60 flex items-center gap-3">
             <Icon name="pencil" className="w-5 h-5 shrink-0 text-muted" />
             <span className="min-w-0">
               <span className="block t-body font-extrabold">I&apos;ll do it myself</span>
-              <span className="block t-caption font-medium text-muted">All {n} go on Day 1. Move each one to the day and time you want.</span>
+              <span className="block t-caption font-medium text-muted">All {n} go on Day {from}. Move each one to the day and time you want.</span>
             </span>
           </button>
         </div>
@@ -101,7 +104,7 @@ export function PlacePicker({ trip, place, onClose }: { trip: Trip; place: Place
       <Sheet
         open
         onClose={onClose}
-        title="Pick your places"
+        title={range ? `Pick places in ${place.title}` : "Pick your places"}
         headerExtra={
           sights?.length ? (
             <button type="button" onClick={() => setPicked(all ? [] : sights.map((s) => s.title))} className="min-h-9 px-3 rounded-full bg-well t-caption font-bold text-ink hover:bg-line transition">

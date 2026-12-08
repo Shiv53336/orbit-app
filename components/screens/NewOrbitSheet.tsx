@@ -11,6 +11,8 @@ import { formatBytes } from "@/lib/money";
 import { setOutcome } from "@/lib/onboarding";
 import { patchTripUI } from "@/lib/ui-state";
 import { cachedPhoto, creditLine, fetchPlacePhoto, photoKey, rememberPhoto, type PlacePhoto } from "@/lib/placePhoto";
+import { fitDays, spanLabel, toDestinations, type PlaceStay } from "@/lib/destinations";
+import { searchPlaces, type PlaceHit } from "@/lib/geo";
 import { repo } from "@/lib/repo";
 import { codeFromInput, navigate } from "@/lib/router";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
@@ -164,6 +166,67 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
   const datesOk = span >= 1;
   const days = Math.max(1, Math.min(MAX_TRIP_DAYS, span));
   const keepPhoto = tab === "photo" && !cover && !!currentPhoto;
+
+  // A trip to several places: each one with its days, in order. Only kept when there are two or more.
+  const [multi, setMulti] = useState(false);
+  const [stays, setStays] = useState<PlaceStay[]>([]);
+  const [placeQ, setPlaceQ] = useState("");
+  const [placeHits, setPlaceHits] = useState<PlaceHit[]>([]);
+  const staysTotal = stays.reduce((a, b) => a + b.days, 0);
+  const staysOk = !multi || stays.length < 2 || staysTotal === days;
+  // New dates: the stays follow, changing as little as possible
+  useEffect(() => {
+    setStays((list) => {
+      const fit = fitDays(
+        list.map((x) => x.days),
+        days,
+      );
+      return fit.every((d, i) => d === list[i].days) ? list : list.map((x, i) => ({ ...x, days: fit[i] }));
+    });
+  }, [days]);
+  useEffect(() => {
+    const q = placeQ.trim();
+    if (!online || q.length < 2) {
+      setPlaceHits([]);
+      return;
+    }
+    const ctrl = new AbortController();
+    const t = setTimeout(() => {
+      const near = [...stays].reverse().find((x) => x.coords)?.coords ?? null;
+      searchPlaces(q, near, ctrl.signal)
+        .then((res) => !ctrl.signal.aborted && setPlaceHits(res.filter((h) => !stays.some((x) => x.name === h.label)).slice(0, 4)))
+        .catch(() => !ctrl.signal.aborted && setPlaceHits([]));
+    }, 400);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeQ, online]);
+
+  function startMulti() {
+    setMulti(true);
+    if (!stays.length && place) setStays([{ id: newId(), name: place.title, coords: place.at ?? null, days }]);
+  }
+  function addStay(h: PlaceHit) {
+    const next = [...stays, { id: newId(), name: h.label, coords: h.coords, days: 1 }];
+    const fit = fitDays(
+      next.map((x) => x.days),
+      days,
+    );
+    setStays(next.map((x, i) => ({ ...x, days: fit[i] })));
+    setPlaceQ("");
+    setPlaceHits([]);
+  }
+  function removeStay(id: string) {
+    const next = stays.filter((x) => x.id !== id);
+    const fit = fitDays(
+      next.map((x) => x.days),
+      days,
+    );
+    setStays(next.map((x, i) => ({ ...x, days: fit[i] })));
+  }
+  const stepStay = (id: string, by: number) => setStays((list) => list.map((x) => (x.id === id ? { ...x, days: Math.max(1, Math.min(days, x.days + by)) } : x)));
   const previewBadge: TripBadge =
     tab === "photo" && cover ? { kind: "photo", blobKey: "", bytes: cover.blob.size } : keepPhoto && currentPhoto ? currentPhoto : { kind: "icon", icon, color };
 
@@ -217,6 +280,11 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
         toast("End date is before the start date");
         return;
       }
+      if (!staysOk) {
+        toast(`The places add up to ${staysTotal} days. Make them ${days}.`);
+        return;
+      }
+      const destinations = multi && stays.length > 1 ? toDestinations(stays) : undefined;
       // Tapped Create while the photo for this name was still on its way: give it a moment
       if (!chose && pending.current) await Promise.race([pending.current, new Promise((r) => setTimeout(r, 3000))]);
       const late = !chose && !(tab === "photo" && cover) ? auto.current : null;
@@ -227,12 +295,13 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
         photoBadge = { kind: "photo", blobKey, bytes: late.blob.size, credit: { text: creditLine(late.photo), url: late.photo.source } };
       } else if (tab === "photo") photoBadge = await storeCover();
       const created = await repo().createTrip(
-        { name: name.trim(), startDate: start, dayCount: days, travelerNames: [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color } },
+        { name: name.trim(), startDate: start, dayCount: days, travelerNames: [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color }, destinations },
         user,
       );
       toast(`Created “${created.name}”`);
       // Named after a place: its empty plan opens with places to pick there
-      if (cachedPhoto(photoKey(created.name))?.at) patchTripUI(created.id, { pickPlaces: true });
+      // (A trip to several places offers places on each one's first day instead)
+      if (!destinations && cachedPhoto(photoKey(created.name))?.at) patchTripUI(created.id, { pickPlaces: true });
       onClose();
       navigate({ name: "trip", tripId: created.id, tab: "itinerary" });
     } catch (err) {
@@ -243,7 +312,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
   }
 
   const [showBadge, setShowBadge] = useState(false);
-  const canSubmit = !busy && (editing || (!!name.trim() && datesOk)) && !(tab === "photo" && !cover && !keepPhoto);
+  const canSubmit = !busy && (editing || (!!name.trim() && datesOk && staysOk)) && !(tab === "photo" && !cover && !keepPhoto);
   const coverBytes = cover ? cover.blob.size : keepPhoto ? currentPhoto?.bytes ?? 0 : 0;
 
   return (
@@ -354,6 +423,85 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
             }}
             onClose={() => setPicking(false)}
           />
+        )}
+
+        {!editing && !multi && (
+          <button type="button" onClick={startMulti} className="w-full min-h-11 flex items-center gap-2 t-label font-bold text-orbit-700">
+            <Icon name="pin" className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+            Going to more than one place?
+          </button>
+        )}
+        {!editing && multi && (
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <span className={cn(labelCls, "font-bold mb-0")}>Places, in order</span>
+              {stays.length > 1 && (
+                <span className={cn("px-2.5 py-0.5 rounded-full t-caption font-extrabold", staysOk ? "bg-gold-50 text-gold-800" : "bg-rose-50 text-rose-800 dark:bg-rose-500/15 dark:text-rose-200")}>
+                  {staysTotal} of {days} days
+                </span>
+              )}
+            </div>
+            <ul className="space-y-2">
+              {toDestinations(stays).map((d, i) => {
+                const stay = stays[i];
+                return (
+                  <li key={d.id} className="flex items-center gap-2.5 p-2.5 rounded-2xl border border-line bg-card">
+                    <span className="w-9 h-9 rounded-full bg-orbit-50 text-orbit-700 flex items-center justify-center shrink-0 t-label font-extrabold" aria-hidden>
+                      {i + 1}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block t-label font-extrabold text-ink truncate">{d.name}</span>
+                      <span className="block t-caption font-medium text-muted">{spanLabel(d.fromDay, d.toDay)}</span>
+                    </span>
+                    <span className="flex items-center gap-1 shrink-0">
+                      <button type="button" onClick={() => stepStay(stay.id, -1)} disabled={stay.days <= 1} aria-label={`One day less in ${d.name}`} className="w-9 h-9 rounded-full border border-control text-ink flex items-center justify-center disabled:opacity-40">
+                        <Icon name="minus" className="w-4 h-4" strokeWidth={2.4} />
+                      </button>
+                      <span className="w-12 text-center t-label font-bold text-ink" aria-live="polite">
+                        {stay.days} {stay.days === 1 ? "day" : "days"}
+                      </span>
+                      <button type="button" onClick={() => stepStay(stay.id, 1)} disabled={stay.days >= days} aria-label={`One day more in ${d.name}`} className="w-9 h-9 rounded-full border border-control text-ink flex items-center justify-center disabled:opacity-40">
+                        <Icon name="plus" className="w-4 h-4" strokeWidth={2.4} />
+                      </button>
+                      <button type="button" onClick={() => removeStay(stay.id)} aria-label={`Remove ${d.name}`} className="w-9 h-9 rounded-full text-muted hover:text-ink flex items-center justify-center">
+                        <Icon name="x" className="w-4 h-4" strokeWidth={2.4} />
+                      </button>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <input
+              value={placeQ}
+              onChange={(e) => setPlaceQ(e.target.value)}
+              placeholder={stays.length ? "+ Add a place" : "Search for the first place"}
+              aria-label="Add a place"
+              aria-describedby={placeHits.length ? "trip-place-hits" : undefined}
+              className={cn(inputCls, "mt-2")}
+            />
+            {!online && <p className="t-caption font-medium text-muted mt-1.5">Searching for places needs the internet.</p>}
+            {placeHits.length > 0 && (
+              <ul id="trip-place-hits" className="mt-1.5 rounded-2xl border border-line bg-card divide-y divide-line overflow-hidden">
+                {placeHits.map((h, i) => (
+                  <li key={`${h.label}-${i}`}>
+                    <button type="button" onClick={() => addStay(h)} className="w-full min-h-12 px-3 py-2 flex items-center gap-2.5 text-left hover:bg-well">
+                      <Icon name="pin" className="w-4 h-4 text-orbit-600 shrink-0" strokeWidth={2.2} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block t-label font-bold text-ink truncate">{h.label}</span>
+                        {h.detail && <span className="block t-caption font-medium text-muted truncate">{h.detail}</span>}
+                      </span>
+                      <span className="t-caption font-extrabold text-orbit-700 shrink-0">Add</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {stays.length > 1 && !staysOk && (
+              <p className="t-caption font-semibold text-rose-800 dark:text-rose-200 mt-1.5">
+                {stays.length > days ? `That's more places than days. Remove one, or make the trip longer.` : `Make the places add up to ${days} days.`}
+              </p>
+            )}
+          </div>
         )}
 
         {!editing && (

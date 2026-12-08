@@ -34,6 +34,8 @@ export interface TripUI {
   /** Vault → "Import to Plan": the Plan tab opens the import with this doc */
   importDocId: string | null;
   vaultCategory: "All" | VaultCategory;
+  /** A stop's "Add expense here": the Expenses tab opens Add expense for this stop, then clears it */
+  addExpenseAt: string | null;
   /** Plan has scrolled to today's card once this session (it doesn't jump there again on every visit) */
   landedToday: boolean;
 }
@@ -52,6 +54,7 @@ const DEFAULT_UI: TripUI = {
   vaultScope: "all",
   importDocId: null,
   vaultCategory: "All",
+  addExpenseAt: null,
   landedToday: false,
 };
 

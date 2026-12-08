@@ -92,3 +92,64 @@ export async function deleteExpense(trip: Trip, e: Expense) {
     forgetBlobUrl(e.receipt.blobKey);
   }
 }
+
+/** The trip as it is right now (one read of the live listener): undo must not write back a stale copy. */
+export function currentTrip(tripId: string): Promise<Trip | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let off: (() => void) | null = null;
+    off = repo().listenTrip(tripId, (t) => {
+      if (settled) return;
+      settled = true;
+      resolve(t);
+      queueMicrotask(() => off?.());
+    });
+    if (settled) off();
+  });
+}
+
+/** What pointed at a stop, so a deleted stop can be put back with its links. */
+export interface StopLinks {
+  docs: string[];
+  photos: string[];
+  expenses: string[];
+  bookings: string[];
+}
+
+export function linksOf(stopId: string, refs: { docs: TripDoc[]; photos: Photo[]; expenses: Expense[]; bookings: Booking[] }): StopLinks {
+  return {
+    docs: refs.docs.filter((d) => d.stopId === stopId).map((d) => d.id),
+    photos: refs.photos.filter((p) => p.stopId === stopId).map((p) => p.id),
+    expenses: refs.expenses.filter((e) => e.stopId === stopId).map((e) => e.id),
+    bookings: refs.bookings.filter((b) => b.stopId === stopId).map((b) => b.id),
+  };
+}
+
+/** Undo for deleteStop: the stop back on its day, and its tickets, photos, expenses and bookings linked again. */
+export async function restoreStop(tripId: string, day: number, stop: Stop, links: StopLinks) {
+  const trip = await currentTrip(tripId);
+  if (!trip || !trip.days[day - 1]) return;
+  await saveStop(trip, day, stop);
+  for (const id of links.docs) await repo().update(tripId, "docs", id, { stopId: stop.id, day });
+  for (const id of links.photos) await repo().update(tripId, "photos", id, { stopId: stop.id });
+  for (const id of links.expenses) await repo().update(tripId, "expenses", id, { stopId: stop.id });
+  for (const id of links.bookings) await repo().update(tripId, "bookings", id, { stopId: stop.id });
+}
+
+/**
+ * Moves a stop to another day at the same time. A typed drive time is dropped (the next stop is a
+ * different one there) and its tickets follow it to the new day.
+ */
+export async function moveStopToDay(tripId: string, stopId: string, toDay: number, docs: TripDoc[]) {
+  const trip = await currentTrip(tripId);
+  const stop = trip?.days.flatMap((d) => d.stops).find((s) => s.id === stopId);
+  if (!trip || !stop || !trip.days[toDay - 1]) return;
+  await saveStop(trip, toDay, { ...stop, legOverride: null });
+  for (const d of docs) if (d.stopId === stopId) await repo().update(tripId, "docs", d.id, { day: toDay });
+}
+
+/** Sets one stop's fields on the trip as it is now. */
+export async function patchStopNow(tripId: string, stopId: string, patch: Partial<Stop>) {
+  const trip = await currentTrip(tripId);
+  if (trip) await patchStop(trip, stopId, patch);
+}

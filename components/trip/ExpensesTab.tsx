@@ -57,6 +57,14 @@ export function ExpensesTab() {
   const { trip, me, expenses, payments } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [edit, setEdit] = useState<Expense | "new" | null>(null);
+  /** "Add expense here" on a stop in the Plan: the new expense starts on that stop */
+  const [presetStop, setPresetStop] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ui.addExpenseAt) return;
+    setPresetStop(ui.addExpenseAt);
+    setEdit("new");
+    setUI({ addExpenseAt: null });
+  }, [ui.addExpenseAt, setUI]);
   const [detail, setDetail] = useState<Expense | null>(null);
   const [upi, setUpi] = useState<UpiTarget | null>(null);
   const [summary, setSummary] = useState(false);
@@ -178,7 +186,17 @@ export function ExpensesTab() {
         )}
       </TabBody>
 
-      {edit && <ExpenseSheet key={edit === "new" ? "new" : edit.id} expense={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
+      {edit && (
+        <ExpenseSheet
+          key={edit === "new" ? `new-${presetStop ?? ""}` : edit.id}
+          expense={edit === "new" ? null : edit}
+          atStop={edit === "new" ? presetStop : null}
+          onClose={() => {
+            setEdit(null);
+            setPresetStop(null);
+          }}
+        />
+      )}
       {detail && (
         <ExpenseDetail
           expense={detail}
@@ -539,7 +557,7 @@ function lastUsedCategory(expenses: Expense[], userId: string): ExpenseCategory 
 
 const SPLIT_MODES: SplitMode[] = ["equal", "exact", "shares"];
 
-function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: () => void }) {
+function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | null; atStop?: string | null; onClose: () => void }) {
   const { trip, me, user, expenses } = useTripData();
   const phase = tripPhase(trip, new Date());
   const [amount, setAmount] = useState(expense ? paiseToInput(expense.amountPaise) : "");
@@ -549,6 +567,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
   const [paidBy, setPaidBy] = useState(expense?.paidBy ?? me.id);
   const [where, setWhere] = useState<StopPick>(() => {
     if (expense?.stopId && dayOfStop(trip, expense.stopId)) return expense.stopId;
+    if (!expense && atStop && dayOfStop(trip, atStop)) return atStop;
     if (expense) return expense.day ? dayPick(expense.day) : "";
     return dayPick(phase.phase === "live" ? phase.day : 1);
   });
@@ -685,6 +704,7 @@ function ExpenseSheet({ expense, onClose }: { expense: Expense | null; onClose: 
               <input
                 id="ex-amount"
                 required
+                autoFocus={!expense}
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}

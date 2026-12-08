@@ -1,4 +1,4 @@
-import type { AppUser, CollectionMap, CollectionName, Day, Trip, TripBadge, TripTheme, UserId } from "../types";
+import type { AppUser, CollectionMap, CollectionName, Day, Destination, Trip, TripBadge, TripTheme, UserId } from "../types";
 
 export type Unsubscribe = () => void;
 
@@ -11,9 +11,11 @@ export interface NewTripInput {
   badge?: TripBadge;
   /** Optional pre-built itinerary (used by the demo seed) */
   days?: Day[];
+  /** A trip to several places, with the days spent in each */
+  destinations?: Destination[];
 }
 
-export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage">>;
+export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations">>;
 
 /**
  * Everything the UI needs from storage. v0 ships LocalRepository

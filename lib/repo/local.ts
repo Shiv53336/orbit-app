@@ -156,6 +156,7 @@ export class LocalRepository implements Repository {
       members,
       joinPolicy: "open",
       joinRequests: [],
+      ...(input.destinations && input.destinations.length > 1 ? { destinations: input.destinations } : {}),
       createdAt: now,
       updatedAt: now,
     };
