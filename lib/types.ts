@@ -119,7 +119,15 @@ export const BADGE_COLORS = ["amber", "indigo", "emerald", "rose", "sky", "viole
 export type BadgeColor = (typeof BADGE_COLORS)[number];
 
 /** The 48×48 tile on the hub: a vector icon on a colour, or a 256×256 cover photo (blob). */
-export type TripBadge = { kind: "icon"; icon: BadgeIcon; color: BadgeColor } | { kind: "photo"; blobKey: string; bytes: number };
+export type TripBadge =
+  | { kind: "icon"; icon: BadgeIcon; color: BadgeColor }
+  | {
+      kind: "photo";
+      blobKey: string;
+      bytes: number;
+      /** Who to credit when the photo came from Wikipedia (lib/placePhoto.ts): the line to show and the page it links to */
+      credit?: { text: string; url: string };
+    };
 
 /** open: the invite code lets anyone in. approval: the owner approves each request. */
 export type JoinPolicy = "open" | "approval";

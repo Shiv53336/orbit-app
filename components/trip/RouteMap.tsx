@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Map as MLMap, Marker } from "maplibre-gl";
-import { haversineKm } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
+import { PIN_PHOTO_PX, buildMarkers, pickPhotoMarkers, type MapDay, type Pin, type StopDot } from "@/lib/mapMarkers";
+import type { PlacePhoto } from "@/lib/placePhoto";
 import type { LatLng } from "@/lib/types";
+
+export type { MapDay } from "@/lib/mapMarkers";
 import { cn } from "../ui/cn";
 
 /** OpenFreeMap: free vector tiles, no API key. */
@@ -26,53 +29,6 @@ function loadMapLibre(): Promise<MapLibre> {
     });
   }
   return mapLibre;
-}
-
-export interface MapDay {
-  day: number;
-  color: string;
-  points: { name: string; coords: LatLng }[];
-  /** The drive along real roads where known (roads.ts), else straight hops */
-  line?: LatLng[];
-}
-
-interface Pin {
-  num: number;
-  name: string;
-  coords: LatLng;
-  days: number[];
-  color: string;
-}
-
-interface StopDot {
-  name: string;
-  coords: LatLng;
-  day: number;
-  color: string;
-}
-
-/**
- * One numbered pin per day, at that night's stay (the day's last stop), so pin 7 is Day 7 and matches the
- * day chips. The stops in between are small dots in the day's colour. Two nights in one place share a pin.
- */
-function buildMarkers(days: MapDay[]): { pins: Pin[]; dots: StopDot[] } {
-  const pins: Pin[] = [];
-  const dots: StopDot[] = [];
-  for (const d of days) {
-    if (!d.points.length) continue;
-    const last = d.points[d.points.length - 1];
-    const same = pins.find((x) => haversineKm(x.coords, last.coords) < 1);
-    if (same) same.days.push(d.day);
-    else pins.push({ num: d.day, name: last.name, coords: last.coords, days: [d.day], color: d.color });
-  }
-  for (const d of days) {
-    d.points.slice(0, -1).forEach((p) => {
-      if (pins.some((x) => haversineKm(x.coords, p.coords) < 1)) return; // the morning after a night stay
-      if (dots.some((x) => haversineKm(x.coords, p.coords) < 1)) return;
-      dots.push({ name: p.name, coords: p.coords, day: d.day, color: d.color });
-    });
-  }
-  return { pins, dots };
 }
 
 /** Show place names in English (the free tiles default to each country's own script). */
@@ -217,11 +173,39 @@ function LiveMap({
         paint: { "line-color": d.color, "line-width": focus === d.day ? 4.5 : 3, "line-opacity": dim ? 0.2 : 0.9 },
       });
     }
+    // Markers that carry a photo, most important first: night stays, then the stops in between
+    const withPhoto: { marker: Marker; node: HTMLElement; coords: LatLng; pin: boolean }[] = [];
+    /** A round photo inside the marker. Hidden until `orbit-show-photo` is set; if it fails to load, the plain marker stays. */
+    const addPhoto = (node: HTMLElement, photo: PlacePhoto, ring: string, badge?: string) => {
+      const wrap = document.createElement("span");
+      wrap.className = badge ? "orbit-pin-photo" : "orbit-pin-photo orbit-pin-photo-sm";
+      wrap.style.borderColor = ring;
+      const img = document.createElement("img");
+      img.alt = "";
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+      img.src = photo.thumb;
+      img.addEventListener("error", () => {
+        node.dataset.photo = "broken";
+        node.classList.remove("orbit-show-photo");
+      });
+      wrap.appendChild(img);
+      if (badge) {
+        const b = document.createElement("span");
+        b.className = "orbit-pin-photo-num";
+        b.style.background = ring;
+        b.textContent = badge;
+        wrap.appendChild(b);
+      }
+      node.prepend(wrap);
+    };
+    const dotMarkers: typeof withPhoto = [];
     for (const d of dots) {
+      const inFocus = focus === null || focus === d.day;
       const node = document.createElement("button");
       node.type = "button";
       node.className = "orbit-pin";
-      node.style.opacity = focus === null || focus === d.day ? "1" : "0.3";
+      node.style.opacity = inFocus ? "1" : "0.3";
       node.setAttribute("aria-label", `Day ${d.day}: ${d.name}`);
       const dot = document.createElement("span");
       dot.className = "orbit-stop-dot";
@@ -231,11 +215,17 @@ function LiveMap({
         ev.stopPropagation();
         cb.current.onFocus(d.day);
       });
-      markers.current.push(new ml.Marker({ element: node }).setLngLat([d.coords.lng, d.coords.lat]).addTo(map));
-      if (focus === null || focus === d.day) bounds.extend([d.coords.lng, d.coords.lat]);
+      const marker = new ml.Marker({ element: node }).setLngLat([d.coords.lng, d.coords.lat]).addTo(map);
+      markers.current.push(marker);
+      if (d.photo && inFocus) {
+        addPhoto(node, d.photo, d.color);
+        dotMarkers.push({ marker, node, coords: d.coords, pin: false });
+      }
+      if (inFocus) bounds.extend([d.coords.lng, d.coords.lat]);
     }
     for (const p of pins) {
       const inFocus = focus === null || p.days.includes(focus);
+      const color = focus !== null && p.days.includes(focus) ? days.find((d) => d.day === focus)?.color ?? p.color : p.color;
       const node = document.createElement("button");
       node.type = "button";
       node.className = "orbit-pin";
@@ -243,7 +233,7 @@ function LiveMap({
       node.setAttribute("aria-label", `Day ${p.days.join(" and ")} night stay: ${p.name}`);
       const dot = document.createElement("span");
       dot.className = "orbit-pin-dot";
-      dot.style.background = focus !== null && p.days.includes(focus) ? days.find((d) => d.day === focus)?.color ?? p.color : p.color;
+      dot.style.background = color;
       dot.textContent = String(p.num);
       node.appendChild(dot);
       if ((focus !== null && inFocus) || pins.length <= 6) {
@@ -256,10 +246,32 @@ function LiveMap({
         ev.stopPropagation();
         cb.current.onFocus(p.days[0]);
       });
-      markers.current.push(new ml.Marker({ element: node, anchor: "top", offset: [0, -12] }).setLngLat([p.coords.lng, p.coords.lat]).addTo(map));
+      const marker = new ml.Marker({ element: node, anchor: "top", offset: [0, -12] }).setLngLat([p.coords.lng, p.coords.lat]).addTo(map);
+      markers.current.push(marker);
+      if (p.photo && inFocus) {
+        addPhoto(node, p.photo, color, String(p.num));
+        withPhoto.push({ marker, node, coords: p.coords, pin: true });
+      }
     }
+    withPhoto.push(...dotMarkers);
+    // Photos that would overlap fall back to their plain marker until the map is zoomed in
+    const declutter = () => {
+      const live = withPhoto.filter((m) => m.node.dataset.photo !== "broken");
+      const show = pickPhotoMarkers(live.map((m) => map.project([m.coords.lng, m.coords.lat])));
+      live.forEach((m, i) => {
+        m.node.classList.toggle("orbit-show-photo", show[i]);
+        if (m.pin) m.marker.setOffset([0, show[i] ? -PIN_PHOTO_PX / 2 : -12]);
+      });
+    };
+    declutter();
+    map.on("moveend", declutter);
+    map.on("zoomend", declutter);
     // Room for the buttons (top right) and pin labels (below each pin) — no more, so the route fills the box
     if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: { top: 60, bottom: 36, left: 36, right: 36 }, maxZoom: 12, duration: 600 });
+    return () => {
+      map.off("moveend", declutter);
+      map.off("zoomend", declutter);
+    };
   }, [ready, days, pins, dots, focus]);
 
   useEffect(() => {

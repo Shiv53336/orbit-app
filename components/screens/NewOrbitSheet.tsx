@@ -2,13 +2,14 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { MAX_TRIP_DAYS, addDays, fmtDateRange, fmtTripRange, spanDays, toISODate } from "@/lib/dates";
-import { forgetBlobUrl } from "@/lib/hooks";
+import { forgetBlobUrl, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { COVER_PRESETS, renderCoverPreset, type CoverPreset } from "@/lib/cover-presets";
 import { squareCover } from "@/lib/image";
 import { defaultBadge } from "@/lib/migrate";
 import { formatBytes } from "@/lib/money";
 import { setOutcome } from "@/lib/onboarding";
+import { creditLine, fetchPlacePhoto, type PlacePhoto } from "@/lib/placePhoto";
 import { repo } from "@/lib/repo";
 import { codeFromInput, navigate } from "@/lib/router";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
@@ -22,6 +23,9 @@ import { BADGE_ICON_META, BadgeGlyph, BadgeTile } from "../ui/TripBadge";
 import { Segmented } from "../ui/Segmented";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn } from "../ui/form";
+
+/** `cover.source` when the cover is the photo Orbit found for the trip's name */
+const PLACE_COVER = "place";
 
 const COLOR_THEME: Record<BadgeColor, TripTheme> = { indigo: "orbit", amber: "sunset", emerald: "forest", sky: "ocean", rose: "blossom", violet: "orbit" };
 
@@ -77,6 +81,40 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
   const [color, setColor] = useState<BadgeColor>(current?.kind === "icon" ? current.color : draft?.color ?? "indigo");
   const [cover, setCover] = useState<{ blob: Blob; url: string; source: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // A new trip named after a place gets that place's photo as its cover, until the person picks something themselves
+  const online = useOnline();
+  const [place, setPlace] = useState<PlacePhoto | null>(null);
+  const [chose, setChose] = useState(false);
+
+  useEffect(() => {
+    if (editing || chose || !online) return;
+    const q = name.trim();
+    setPlace(null);
+    setCover((c) => (c?.source === PLACE_COVER ? null : c));
+    setTab((t) => (t === "photo" ? "icon" : t));
+    if (q.length < 3) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const photo = await fetchPlacePhoto(q, null, ctrl.signal, 640);
+        if (!photo || ctrl.signal.aborted) return;
+        const res = await fetch(photo.thumb, { signal: ctrl.signal, referrerPolicy: "no-referrer" });
+        if (!res.ok) return;
+        const blob = await squareCover(await res.blob());
+        if (ctrl.signal.aborted) return;
+        setCover({ blob, url: URL.createObjectURL(blob), source: PLACE_COVER });
+        setPlace(photo);
+        setTab("photo");
+      } catch {
+        // No photo: the trip keeps its icon.
+      }
+    }, 700);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, editing, chose, online]);
 
   useEffect(
     () => () => {
@@ -96,6 +134,8 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
   async function pickPhoto(file: Blob, source: string) {
     try {
       const blob = await squareCover(file);
+      setChose(true);
+      setPlace(null);
       setCover({ blob, url: URL.createObjectURL(blob), source });
       setTab("photo");
     } catch {
@@ -106,6 +146,8 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
   async function pickPreset(p: CoverPreset) {
     try {
       const blob = await renderCoverPreset(p);
+      setChose(true);
+      setPlace(null);
       setCover({ blob, url: URL.createObjectURL(blob), source: p.id });
     } catch {
       toast("Couldn't draw that cover");
@@ -116,7 +158,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
     if (!cover) return null;
     const blobKey = `badge-${newId()}`;
     await repo().putBlob(blobKey, cover.blob);
-    return { kind: "photo", blobKey, bytes: cover.blob.size };
+    return { kind: "photo", blobKey, bytes: cover.blob.size, ...(place && cover.source === PLACE_COVER ? { credit: { text: creditLine(place), url: place.source } } : {}) };
   }
 
   async function submit(e: FormEvent) {
@@ -179,6 +221,38 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
           )}
         </div>
 
+        {!editing && place && cover?.source === PLACE_COVER && (
+          <div className="relative h-32 rounded-2xl overflow-hidden border border-line bg-well">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={cover.url} alt={`Photo of ${place.title}`} className="absolute inset-0 w-full h-full object-cover" />
+            <div className="absolute inset-0 bg-linear-to-t from-stone-950/75 via-stone-950/10 to-transparent" aria-hidden />
+            <div className="absolute left-3 right-12 bottom-2.5 text-white">
+              <p className="t-label font-extrabold truncate">{place.title}</p>
+              <a href={place.source} target="_blank" rel="noopener noreferrer" className="block t-caption font-medium text-white/85 truncate underline-offset-2 hover:underline">
+                {creditLine(place)}
+              </a>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setChose(true);
+                setPlace(null);
+                setCover(null);
+                setTab("icon");
+              }}
+              aria-label="Don't use this photo"
+              className="absolute top-2 right-2 w-9 h-9 rounded-full bg-stone-950/55 text-white flex items-center justify-center hover:bg-stone-950/75 transition"
+            >
+              <Icon name="x" className="w-4 h-4" strokeWidth={2.4} />
+            </button>
+          </div>
+        )}
+        {editing && currentPhoto?.credit && tab === "photo" && !cover && (
+          <a href={currentPhoto.credit.url} target="_blank" rel="noopener noreferrer" className="block t-caption font-medium text-muted underline-offset-2 hover:underline">
+            {currentPhoto.credit.text}
+          </a>
+        )}
+
         {!editing && (
           <div>
             <span className={cn(labelCls, "font-bold")} id="orb-dates-label">
@@ -228,7 +302,10 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
               { key: "photo", label: "Photo" },
             ]}
             value={tab}
-            onChange={setTab}
+            onChange={(t) => {
+              setChose(true);
+              setTab(t);
+            }}
           />
           {tab === "icon" ? (
             <div className="space-y-3">
@@ -237,7 +314,10 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
                   <button
                     key={ic}
                     type="button"
-                    onClick={() => setIcon(ic)}
+                    onClick={() => {
+                      setChose(true);
+                      setIcon(ic);
+                    }}
                     aria-pressed={icon === ic}
                     className={cn("py-2 px-1 rounded-xl border flex flex-col items-center gap-1 transition", icon === ic ? BADGE_COLOR_CLASS[color].pick : "bg-card border-line text-muted hover:border-line")}
                   >
