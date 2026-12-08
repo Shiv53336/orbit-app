@@ -15,6 +15,7 @@ import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { AccountSheet } from "./AccountSheet";
+import { IntroJourney, introSeen } from "./IntroJourney";
 import { adminName, card, InviteCard, isApprovalOnly, page, primaryCta, secondaryCta, TripBadge } from "./parts";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { isNative } from "@/lib/native";
@@ -44,13 +45,26 @@ export async function actOnInvite(trip: Trip, user: AppUser): Promise<Outcome> {
 export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCode: string | null }) {
   const outcome = useOutcome();
   const invite = useInviteTrip(inviteCode);
+  // First time on this device, signed out and not arriving by an invite link: the welcome journey comes before sign-in
+  const [intro, setIntro] = useState(() => !introSeen());
+  const [openCode, setOpenCode] = useState(false);
 
   if (user && outcome?.kind === "welcome") return <WelcomeStep user={user} outcome={outcome} />;
   if (user && outcome?.kind === "requested") return <RequestedStep user={user} tripId={outcome.tripId} />;
   if (user && (!user.profileCompletedAt || outcome?.kind === "pending")) {
     return <ProfileStep key={user.id} user={user} invite={invite} saving={outcome?.kind === "pending"} />;
   }
-  return <LoginStep invite={invite} inviteCode={inviteCode} />;
+  if (!user && intro && !inviteCode) {
+    return (
+      <IntroJourney
+        onDone={({ code }) => {
+          setOpenCode(code);
+          setIntro(false);
+        }}
+      />
+    );
+  }
+  return <LoginStep invite={invite} inviteCode={inviteCode} openCode={openCode} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -58,13 +72,13 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
 // ---------------------------------------------------------------------------
 
 
-function LoginStep({ invite, inviteCode }: { invite: InviteState; inviteCode: string | null }) {
+function LoginStep({ invite, inviteCode, openCode = false }: { invite: InviteState; inviteCode: string | null; openCode?: boolean }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const online = useOnline();
   const svc = auth();
   const blocked = svc.requiresNetwork && !online;
-  const [codeOpen, setCodeOpen] = useState(false);
+  const [codeOpen, setCodeOpen] = useState(openCode);
 
   function onSignedIn(u: AppUser) {
     setSheetOpen(false);

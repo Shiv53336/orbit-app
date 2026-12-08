@@ -9,6 +9,7 @@ import { applyThemeMode, getPrefs } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
 import { AppShell } from "./AppShell";
 import { JoinInviteScreen } from "./login/JoinInviteScreen";
+import { introSeen } from "./login/IntroJourney";
 import { LoginFlow } from "./login/LoginFlow";
 import { HubScreen } from "./screens/HubScreen";
 import { TripScreen } from "./trip/TripScreen";
@@ -49,7 +50,13 @@ function Splash({ intro = false, leaving = false }: { intro?: boolean; leaving?:
 function useIntro(): "show" | "leaving" | "done" {
   const [stage, setStage] = useState<"show" | "leaving" | "done">(() => {
     try {
-      return typeof window !== "undefined" && !localStorage.getItem(INTRO_KEY) ? "show" : "done";
+      if (typeof window === "undefined" || localStorage.getItem(INTRO_KEY)) return "done";
+      // A first launch that hasn't seen the welcome journey yet gets that as its opening instead (login/IntroJourney.tsx)
+      if (!introSeen()) {
+        localStorage.setItem(INTRO_KEY, "1");
+        return "done";
+      }
+      return "show";
     } catch {
       return "done";
     }
