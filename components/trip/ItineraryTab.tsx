@@ -5,7 +5,7 @@ import { sortStops, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { dayRoute, fmtDrive, fmtKm, tripRoute } from "@/lib/geo";
 import { buildMarkers } from "@/lib/mapMarkers";
-import { creditLine, photoKey, type PlacePhoto } from "@/lib/placePhoto";
+import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
 import { dayLine } from "@/lib/roads";
 import { dayColor } from "@/lib/theme";
 import { useTripUI } from "@/lib/ui-state";
@@ -14,7 +14,8 @@ import { dayStay, dayTitle, languageLabel, stopPlace, usePlanEnglish } from "@/l
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { ImportFlow } from "./ImportFlow";
-import { Overlay, Sheet, useEscape } from "../ui/Sheet";
+import { PhotoCreditsSheet } from "./PhotoCredits";
+import { Overlay, useEscape } from "../ui/Sheet";
 import { DayBadge, FilterPill, HeaderButton, SectionLabel, Segmented, TabBody, TripHeader } from "./parts";
 import { RouteMap, type MapDay } from "./RouteMap";
 import { ScheduleView } from "./ScheduleView";
@@ -210,26 +211,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
           </button>
         )}
       </div>
-      {credits && (
-        <Sheet open onClose={() => setCredits(false)} title="Photo credits">
-          <p className="t-caption font-medium text-muted mb-3">These photos come from Wikipedia and Wikimedia Commons. Tap one to see the original, its author and its licence.</p>
-          <ul className="space-y-2">
-            {shownPhotos.map((p) => (
-              <li key={p.source}>
-                <a href={p.source} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 p-2.5 rounded-2xl border border-line bg-card hover:border-orbit-500 transition">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={p.thumb} alt="" referrerPolicy="no-referrer" className="w-12 h-12 rounded-xl object-cover bg-well shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block t-label font-bold text-ink truncate">{p.title}</span>
-                    <span className="block t-caption font-medium text-muted line-clamp-2">{creditLine(p)}</span>
-                  </span>
-                  <Icon name="external" className="w-4 h-4 text-muted shrink-0" strokeWidth={1.9} />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </Sheet>
-      )}
+      {credits && <PhotoCreditsSheet photos={shownPhotos} onClose={() => setCredits(false)} />}
 
       <div className="grid grid-cols-4 bg-card rounded-2xl border border-line shadow-xs py-3">
         {stats.map((s, i) => (

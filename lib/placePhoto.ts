@@ -24,17 +24,63 @@ export interface PlacePhoto {
   license: string;
   /** The file's page on Wikimedia Commons: author, licence and the full image */
   source: string;
+  /** Where the article says the place is */
+  at?: LatLng;
+}
+
+/** A place worth seeing near a destination, for the "pick your places" list */
+export interface Sight {
+  title: string;
+  /** One line about it ("Hindu temple in Varanasi, India"); "" when Wikipedia has none */
+  about: string;
+  at: LatLng;
+  photo: PlacePhoto;
 }
 
 /** How far an article's coordinates may be from the stop's pin */
 export const NEAR_KM = 30;
 
 interface WikiPage {
+  pageid?: number;
   title?: string;
   index?: number;
   thumbnail?: { source?: string };
   pageimage?: string;
   coordinates?: { lat?: number; lon?: number }[];
+  description?: string;
+  /** Daily views for the last few days; a day can be null */
+  pageviews?: Record<string, number | null>;
+}
+
+interface FileInfo {
+  title?: string;
+  imageinfo?: { descriptionurl?: string; extmetadata?: { Artist?: { value?: unknown }; LicenseShortName?: { value?: unknown } } }[];
+}
+
+const commonsPage = (file: string) => `https://commons.wikimedia.org/wiki/${encodeURIComponent(file.replace(/ /g, "_"))}`;
+const fileKey = (title: string) => title.replace(/_/g, " ").toLowerCase();
+
+/** Author, licence and source page for each file, in one request. A file the reply leaves out gets its Commons page as the source. */
+async function fileCredits(files: string[], signal?: AbortSignal): Promise<Map<string, Pick<PlacePhoto, "author" | "license" | "source">>> {
+  const out = new Map<string, Pick<PlacePhoto, "author" | "license" | "source">>();
+  for (const f of files) out.set(fileKey(f), { author: "", license: "", source: commonsPage(f) });
+  if (!files.length) return out;
+  try {
+    const info = (await getJson(params({ action: "query", titles: files.join("|"), prop: "imageinfo", iiprop: "extmetadata|url", iiextmetadatafilter: "Artist|LicenseShortName" }), signal)) as { query?: { pages?: FileInfo[] } };
+    for (const pg of info.query?.pages ?? []) {
+      const ii = pg.imageinfo?.[0];
+      if (!pg.title || !ii) continue;
+      const cur = out.get(fileKey(pg.title));
+      if (!cur) continue;
+      cur.author = plainText(ii.extmetadata?.Artist?.value);
+      cur.license = plainText(ii.extmetadata?.LicenseShortName?.value, 30);
+      if (ii.descriptionurl?.startsWith("https://")) cur.source = ii.descriptionurl;
+    }
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    // The photos are still shown; each source link leads to the author and licence.
+  }
+  return out;
 }
 
 const params = (o: Record<string, string>) => new URLSearchParams({ format: "json", formatversion: "2", origin: "*", ...o }).toString();
@@ -109,29 +155,85 @@ export async function fetchPlacePhoto(name: string, near?: LatLng | null, signal
     const page = pickPage(found.query?.pages ?? [], near);
     if (!page) continue;
     const file = `File:${page.pageimage}`;
-    let author = "";
-    let license = "";
-    let source = `https://commons.wikimedia.org/wiki/${encodeURIComponent(file.replace(/ /g, "_"))}`;
-    try {
-      const info = (await getJson(params({ action: "query", titles: file, prop: "imageinfo", iiprop: "extmetadata|url", iiextmetadatafilter: "Artist|LicenseShortName" }), signal)) as {
-        query?: { pages?: { imageinfo?: { descriptionurl?: string; extmetadata?: { Artist?: { value?: unknown }; LicenseShortName?: { value?: unknown } } }[] }[] };
-      };
-      const ii = info.query?.pages?.[0]?.imageinfo?.[0];
-      author = plainText(ii?.extmetadata?.Artist?.value);
-      license = plainText(ii?.extmetadata?.LicenseShortName?.value, 30);
-      if (ii?.descriptionurl?.startsWith("https://")) source = ii.descriptionurl;
-    } catch (e) {
-      if ((e as Error).name === "AbortError") throw e;
-      // The photo is still shown; its source link leads to the author and licence.
-    }
-    return { title: page.title!, thumb: page.thumbnail!.source!, author, license, source };
+    const credit = (await fileCredits([file], signal)).get(fileKey(file))!;
+    const c = page.coordinates![0];
+    return { title: page.title!, thumb: page.thumbnail!.source!, ...credit, at: { lat: c.lat!, lng: c.lon! } };
   }
   return null;
 }
 
+// ---------- places to see near a destination ----------
+
+/** Wikipedia's nearby search reaches 10 km at most */
+const SIGHT_RADIUS_M = 10_000;
+export const MAX_SIGHTS = 24;
+
+/** Articles about where people live, study, work or change trains: real places, but not what a visitor ticks. */
+const NOT_A_SIGHT =
+  /\b(?:district|division|subdivision|tehsil|taluka?|constituency|municipal|corporation|ward|suburb|neighbou?rhood|locality|human settlement|census town|village|town in|city in|capital of|railway|metro|station|airport|bus stand|school|college|university|institute|hospital|company|bank|newspaper|election|stadium|power station|expressway|highway)\b/i;
+
+/**
+ * The places a visitor would pick, best known first: nearby articles that have a
+ * free photo and coordinates, minus the destination itself and everyday places.
+ * "Best known" is how often the article was read in the last few days; when
+ * Wikipedia sends no counts, the nearest come first.
+ */
+export function rankSights(pages: WikiPage[], destination: string): WikiPage[] {
+  const views = (p: WikiPage) => Object.values(p.pageviews ?? {}).reduce<number>((n, v) => n + (v ?? 0), 0);
+  const dest = destination.trim().toLowerCase();
+  return pages
+    .filter((p) => {
+      const c = p.coordinates?.[0];
+      if (!p.title || !p.thumbnail?.source || !p.pageimage || typeof c?.lat !== "number" || typeof c?.lon !== "number") return false;
+      if (p.title.toLowerCase() === dest || /^(?:list|timeline|history|geography|economy|demographics|culture|transport) of\b/i.test(p.title)) return false;
+      return !NOT_A_SIGHT.test(`${p.title} ${p.description ?? ""}`);
+    })
+    .sort((a, b) => views(b) - views(a) || (a.index ?? 99) - (b.index ?? 99))
+    .slice(0, MAX_SIGHTS);
+}
+
+/** Places to see within 10 km of a destination, each with a photo and its credit. */
+export async function fetchSights(center: LatLng, destination: string, signal?: AbortSignal): Promise<Sight[]> {
+  const base = {
+    action: "query",
+    generator: "geosearch",
+    ggscoord: `${center.lat}|${center.lng}`,
+    ggsradius: String(SIGHT_RADIUS_M),
+    ggslimit: "50",
+    ggsnamespace: "0",
+    prop: "pageimages|coordinates|description|pageviews",
+    piprop: "thumbnail|name",
+    pithumbsize: "320",
+    pilicense: "free",
+    pilimit: "50",
+    colimit: "50",
+    coprimary: "primary",
+    pvipdays: "7",
+  };
+  // One answer can arrive in parts (photos first, read counts later): follow "continue" a few times and merge by page
+  const byId = new Map<number, WikiPage>();
+  let more: Record<string, string> = {};
+  for (let round = 0; round < 4; round++) {
+    const res = (await getJson(params({ ...base, ...more }), signal)) as { continue?: Record<string, string>; query?: { pages?: WikiPage[] } };
+    for (const pg of res.query?.pages ?? []) {
+      if (typeof pg.pageid !== "number") continue;
+      const cur = byId.get(pg.pageid);
+      byId.set(pg.pageid, cur ? { ...cur, ...pg, pageviews: { ...cur.pageviews, ...pg.pageviews } } : pg);
+    }
+    if (!res.continue) break;
+    more = res.continue;
+  }
+  const best = rankSights([...byId.values()], destination);
+  const credits = await fileCredits(best.map((p) => `File:${p.pageimage}`), signal);
+  return best.map((p) => {
+    const at = { lat: p.coordinates![0].lat!, lng: p.coordinates![0].lon! };
+    return { title: p.title!, about: plainText(p.description, 90), at, photo: { title: p.title!, thumb: p.thumbnail!.source!, ...credits.get(fileKey(`File:${p.pageimage}`))!, at } };
+  });
+}
+
 // ---------- cache (on this phone) ----------
 
-const STORE = "orbit.placePhotos.v1";
+const STORE = "orbit.placePhotos.v2";
 const HIT_MS = 30 * 86_400_000;
 const MISS_MS = 7 * 86_400_000;
 const MAX_ENTRIES = 300;
