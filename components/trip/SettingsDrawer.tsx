@@ -304,6 +304,11 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             </button>
           </>
         )}
+        {trip.badge?.kind === "photo" && trip.badge.credit && (
+          <a href={trip.badge.credit.url} target="_blank" rel="noopener noreferrer" className="block t-caption font-medium text-muted text-center underline-offset-2 hover:underline">
+            Cover photo. {trip.badge.credit.text}
+          </a>
+        )}
       </div>
 
       {memberMenu && (

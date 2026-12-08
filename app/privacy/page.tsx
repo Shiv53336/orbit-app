@@ -60,6 +60,10 @@ export default function PrivacyPage() {
               <li>Google Firebase (sign-in, database, file storage and server functions).</li>
               <li>Google Gemini API, which reads files you send to AI import.</li>
               <li>OpenFreeMap for map tiles, Photon (komoot) for place search, and the OSRM route service for driving routes between your stops.</li>
+              <li>
+                Wikipedia and Wikimedia Commons (Wikimedia Foundation) for photos of places. To find one, Orbit sends the name of a place in your plan, or the name you
+                type for a new trip, from your phone. Nothing else about you or your trip is sent.
+              </li>
             </ul>
           </li>
           <li>
