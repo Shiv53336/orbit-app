@@ -57,19 +57,31 @@ export function arrangePlaces<T extends PickedPlace>(places: T[], dayCount: numb
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** The first time slot later than every stop already on a day, so added places follow what is there. */
+function slotAfter(stops: Stop[]): number {
+  const latest = stops.reduce((m, s) => (s.time && s.time > m ? s.time : m), "");
+  if (!latest) return 0;
+  for (let i = 0; i < 9; i++) if (slotTime(i) > latest) return i;
+  return 9;
+}
+
 /**
  * The trip's days with the picked places added as stops. A place already on its day is left alone.
+ * On a day that already has stops, the new ones get times after the last of them.
  * `range` keeps them within one place's days of a trip with several places (Day 3–4 of 5).
  */
 export function addPlaces(days: Day[], places: PickedPlace[], mode: ArrangeMode, range?: { from: number; to: number }): { days: Day[]; added: number } {
   const next: Day[] = days.map((d) => ({ ...d, stops: [...d.stops] }));
   const from = Math.max(1, Math.min(next.length, range?.from ?? 1));
   const to = Math.max(from, Math.min(next.length, range?.to ?? next.length));
+  const start = next.map((d) => slotAfter(d.stops));
+  const count = next.map(() => 0);
   let added = 0;
-  for (const { place, day, time } of arrangePlaces(places, to - from + 1, mode)) {
-    const target = next[from + day - 2];
+  for (const { place, day } of arrangePlaces(places, to - from + 1, mode)) {
+    const i = from + day - 2;
+    const target = next[i];
     if (!target || target.stops.some((s) => same(s.place, place.title))) continue;
-    const stop: Stop = { id: newId(), time, place: place.title, note: "", coords: place.at };
+    const stop: Stop = { id: newId(), time: slotTime(start[i] + count[i]++), place: place.title, note: "", coords: place.at };
     target.stops.push(stop);
     added++;
   }

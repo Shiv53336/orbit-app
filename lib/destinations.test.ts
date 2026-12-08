@@ -40,4 +40,18 @@ describe("trips with several places", () => {
     const mine = addPlaces(empty, [{ title: "P1", at: at(13.6, 79.4) }], "day1", { from: 3, to: 3 });
     expect(mine.days[2].stops.map((s) => s.place)).toEqual(["P1"]);
   });
+
+  it("gives places added to a day that has stops times after the ones already there", () => {
+    const at = (lat: number, lng: number) => ({ lat, lng });
+    const stop = (time: string, place: string) => ({ id: place, time, place, note: "" });
+    const days = [{ title: "", stops: [stop("09:00", "Breakfast"), stop("12:15", "Temple")] }, { title: "", stops: [] }, { title: "", stops: [stop("21:30", "Dinner")] }];
+    const more = [{ title: "P1", at: at(13.6, 79.4) }, { title: "P2", at: at(13.7, 79.4) }];
+    // Day 1's last stop is at 12:15, so the new ones take the next free slots
+    expect(addPlaces(days, more, "day1").days[0].stops.map((s) => `${s.time} ${s.place}`)).toEqual(["09:00 Breakfast", "12:15 Temple", "13:30 P1", "15:30 P2"]);
+    // An empty day still starts at 9:00, and a place already on the day leaves no gap
+    expect(addPlaces(days, more, "day1", { from: 2, to: 2 }).days[1].stops.map((s) => s.time)).toEqual(["09:00", "11:00"]);
+    expect(addPlaces(days, [{ title: "Temple", at: at(13.6, 79.4) }, ...more], "day1").days[0].stops.map((s) => s.time)).toEqual(["09:00", "12:15", "13:30", "15:30"]);
+    // Late in the evening there is no later slot than 22:00
+    expect(addPlaces(days, more, "day1", { from: 3, to: 3 }).days[2].stops.map((s) => s.time)).toEqual(["21:30", "22:00", "22:00"]);
+  });
 });
