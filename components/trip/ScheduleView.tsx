@@ -42,16 +42,16 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
   const [viewDoc, setViewDoc] = useState<TripDoc | null>(null);
   const [editDoc, setEditDoc] = useState<TripDoc | null>(null);
   const list = useRef<HTMLDivElement>(null);
-  // An empty plan for a trip named after a place can start from a list of places to see there
+  // Places to see, picked from a list: around the town the trip is named after, and any other town found by name
   const online = useOnline();
   const empty = trip.days.every((d) => !d.stops.length);
-  const place = useTripPlace(trip.name, online && empty);
   const [picking, setPicking] = useState(false);
+  const place = useTripPlace(trip.name, online && (empty || picking));
   useEffect(() => {
-    if (!ui.pickPlaces || !place) return;
+    if (!ui.pickPlaces) return;
     setUI({ pickPlaces: false });
-    if (empty) setPicking(true);
-  }, [ui.pickPlaces, place, empty, setUI]);
+    setPicking(true);
+  }, [ui.pickPlaces, setUI]);
 
   const phase = tripPhase(trip, now);
   const today = phase.phase === "live" ? phase.day : null;
@@ -114,7 +114,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
           onImport={onImport}
           onAdd={() => setStopEdit({ stop: null, day: 1 })}
         />
-        {picking && place && <PlacePicker trip={trip} place={place} onClose={() => setPicking(false)} />}
+        {picking && <PlacePicker trip={trip} place={place} onClose={() => setPicking(false)} />}
         {stopEdit && <StopSheet key={`new-${stopEdit.day}`} stop={null} day={stopEdit.day} onClose={() => setStopEdit(null)} />}
       </>
     );
@@ -143,6 +143,14 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
               </FilterPill>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            className="min-h-9 px-3 rounded-full border border-dashed border-orbit-400 text-orbit-700 hover:bg-orbit-50 t-label font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition"
+          >
+            <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.6} />
+            Places
+          </button>
         </div>
       </div>
 
@@ -352,6 +360,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
         })}
       </div>
 
+      {picking && <PlacePicker trip={trip} place={place} onClose={() => setPicking(false)} />}
       {stopEdit && <StopSheet key={stopEdit.stop ? stopEdit.stop.id : `new-${stopEdit.day}`} stop={stopEdit.stop} day={stopEdit.day} onClose={() => setStopEdit(null)} />}
       {dayEdit !== null && <DaySheet day={dayEdit} onClose={() => setDayEdit(null)} />}
       {cutoffDay !== null && (
@@ -380,21 +389,19 @@ function PlanEmpty({ dates, placeName, onPick, onImport, onAdd }: { dates: strin
       <span className="mt-2 inline-flex px-3 py-1 rounded-full bg-gold-50 text-gold-800 t-caption font-bold">{dates}</span>
       <h2 className="mt-3 text-xl leading-tight font-extrabold tracking-tight text-ink">Map out your journey</h2>
       <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">
-        {placeName ? `Pick places to see in ${placeName}, import your travel agent's PDF or WhatsApp plan, or add your first stop yourself.` : "Import your travel agent's PDF or WhatsApp plan, or add your first stop yourself."}
+        {placeName ? `Pick places to see in ${placeName} and the other towns on your route` : "Pick places to see from a list"}, import your travel agent&apos;s PDF or WhatsApp plan, or add your first stop yourself.
       </p>
       <div className="mt-5 flex flex-col gap-2.5">
-        {placeName && (
-          <button type="button" onClick={onPick} className="min-h-12 px-4 rounded-full bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] text-white t-body font-extrabold shadow-sm shadow-orbit-600/20 transition inline-flex items-center justify-center gap-2">
-            <Icon name="pin" className="w-4 h-4" />
-            Pick places in {placeName}
-          </button>
-        )}
+        <button type="button" onClick={onPick} className="min-h-12 px-4 rounded-full bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] text-white t-body font-extrabold shadow-sm shadow-orbit-600/20 transition inline-flex items-center justify-center gap-2">
+          <Icon name="pin" className="w-4 h-4" />
+          {placeName ? `Pick places in ${placeName}` : "Pick places to see"}
+        </button>
         <button
           type="button"
           onClick={onImport}
           className={cn(
             "min-h-12 px-4 rounded-full active:scale-[0.98] t-body transition inline-flex items-center justify-center gap-2",
-            placeName ? "bg-warmbg border border-line hover:border-orbit-400 text-ink font-bold" : "bg-orbit-600 hover:bg-orbit-700 text-white font-extrabold shadow-sm shadow-orbit-600/20",
+            "bg-warmbg border border-line hover:border-orbit-400 text-ink font-bold",
           )}
         >
           <Icon name="file" className="w-4 h-4" />

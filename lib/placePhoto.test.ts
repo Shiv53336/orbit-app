@@ -272,4 +272,42 @@ describe("turning picked places into a plan", () => {
     expect(again.added).toBe(0);
     expect(again.days[0].stops).toHaveLength(3);
   });
+
+  it("keeps each town on its own days when places come from several towns", () => {
+    const town = (group: string, lat: number, n: number) => Array.from({ length: n }, (_, i) => ({ title: `${group} ${i + 1}`, at: at(lat + i * 0.01, 79), group }));
+    const picked = [...town("Tirupati", 13.6, 5), ...town("Srisailam", 16.07, 2), ...town("Mahanandi", 15.47, 1)];
+    // 5 days: Tirupati has the most to see, so it takes the spare days
+    expect(arrangePlaces(picked, 5, "spread").map((x) => `${x.day} ${x.place.group}`)).toEqual([
+      "1 Tirupati", "1 Tirupati", "2 Tirupati", "2 Tirupati", "3 Tirupati", "4 Srisailam", "4 Srisailam", "5 Mahanandi",
+    ]);
+    // A town never gets more days than it has places; the trip's last days stay free
+    expect(arrangePlaces(picked.slice(5), 6, "spread").map((x) => x.day)).toEqual([1, 2, 3]);
+    // Fewer days than towns: the towns share days, still in the order they were picked
+    expect(arrangePlaces(picked, 2, "spread").map((x) => `${x.day} ${x.place.group}`)).toEqual([
+      "1 Tirupati", "1 Tirupati", "1 Tirupati", "1 Tirupati", "2 Tirupati", "2 Srisailam", "2 Srisailam", "2 Mahanandi",
+    ]);
+    // The order the towns were picked in is the order of the trip, whichever was ticked more
+    const mixed = [picked[5], picked[0], picked[6], picked[1]];
+    expect(arrangePlaces(mixed, 2, "spread").map((x) => `${x.day} ${x.place.group}`)).toEqual(["1 Srisailam", "1 Srisailam", "2 Tirupati", "2 Tirupati"]);
+  });
+
+  it("adds to a plan that already has stops without moving them", () => {
+    const first = addPlaces(empty(4), places.slice(0, 3), "day1");
+    expect(first.days.map((d) => d.stops.length)).toEqual([3, 0, 0, 0]);
+    // More places later: they go on the days with nothing planned, each town on its own
+    const more = [
+      { title: "Srisailam Dam", at: at(16.0869, 78.8972), group: "Srisailam" },
+      { title: "Mallikarjuna Temple", at: at(16.0741, 78.8681), group: "Srisailam" },
+      { title: "Mahanandi Temple", at: at(15.4709, 78.6282), group: "Mahanandi" },
+    ];
+    const second = addPlaces(first.days, more, "spread");
+    expect(second.added).toBe(3);
+    expect(second.days.map((d) => d.stops.map((s) => s.place))).toEqual([first.days[0].stops.map((s) => s.place), ["Srisailam Dam"], ["Mallikarjuna Temple"], ["Mahanandi Temple"]]);
+    // Put on a day that has stops, they come after the ones already there
+    const third = addPlaces(first.days, more.slice(0, 2), "day1");
+    expect(third.days[0].stops.map((s) => s.time)).toEqual(["09:00", "11:00", "13:30", "15:30", "17:30"]);
+    // No free day left: the whole trip is used, and nothing lands on a time already taken
+    const full = addPlaces(second.days.slice(0, 3), [{ title: "Akkamahadevi Caves", at: at(16.12, 78.83), group: "Srisailam" }], "spread");
+    expect(full.days[0].stops.map((s) => `${s.time} ${s.place}`).at(-1)).toBe("15:30 Akkamahadevi Caves");
+  });
 });

@@ -140,6 +140,17 @@ export function TripHeader({ title, action, children }: { title: string; action?
           <MenuCard>
             {isOwner && <MenuRow icon="calendar" label="Edit dates" sub={fmtTripRange(trip)} onClick={() => run(() => setDates(true))} />}
             <MenuRow
+              icon="pin"
+              label="Pick places to see"
+              sub="From a list, in any town on your route"
+              onClick={() =>
+                run(() => {
+                  setUI({ pickPlaces: true });
+                  navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
+                })
+              }
+            />
+            <MenuRow
               icon="file"
               label="Import a plan"
               sub="PDF, screenshot or WhatsApp text"
