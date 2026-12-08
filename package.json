@@ -34,7 +34,7 @@
     "fflate": "^0.8.3",
     "firebase": "^12.19.0",
     "idb-keyval": "^6.2.1",
-    "maplibre-gl": "^6.20.0",
+    "maplibre-gl": "^6.21.0",
     "mediabunny": "^1.66.5",
     "next": "^16.5.0",
     "pdfjs-dist": "^6.5.438",
