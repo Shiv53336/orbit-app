@@ -8,7 +8,7 @@ const config: CapacitorConfig = {
   appId: "com.minionlabs.orbit",
   appName: "Orbit",
   webDir: "out",
-  backgroundColor: "#F7F4EE",
+  backgroundColor: "#f7f5f0",
   android: {
     // WebView debugging only in debug builds (chrome://inspect)
     webContentsDebuggingEnabled: false,

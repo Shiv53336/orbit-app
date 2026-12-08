@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Icon } from "./Icon";
+import { IconButton } from "./Button";
 import { cn } from "./cn";
 
 export const OVERLAY_ROOT_ID = "orbit-overlay-root";
@@ -38,19 +38,167 @@ export function useEscape(open: boolean, onClose: () => void) {
 }
 
 export function CloseButton({ onClick, dark = false }: { onClick: () => void; dark?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="Close"
-      className={cn(
-        "w-11 h-11 -my-1.5 -mr-1.5 rounded-full flex items-center justify-center shrink-0 transition",
-        dark ? "bg-white/15 hover:bg-white/25 text-white" : "bg-well hover:bg-line text-ink",
-      )}
-    >
-      <Icon name="x" className="w-5 h-5" strokeWidth={2.2} />
-    </button>
+  return <IconButton icon="x" label="Close" tone={dark ? "onDark" : "well"} onClick={onClick} className="-my-1.5 -mr-1.5" />;
+}
+
+/* ---------- Dialog behaviour shared by Sheet and CenterModal ---------- */
+
+/** Open dialogs' backdrops, oldest first. Only the top one is interactive. */
+const dialogStack: HTMLElement[] = [];
+/** Elements this module made inert, so it only ever clears its own */
+const madeInert = new Set<Element>();
+
+function syncInert() {
+  for (const el of madeInert) el.removeAttribute("inert");
+  madeInert.clear();
+  const top = dialogStack[dialogStack.length - 1];
+  if (!top) return;
+  const mark = (el: Element) => {
+    if (el.hasAttribute("inert")) return;
+    el.setAttribute("inert", "");
+    madeInert.add(el);
+  };
+  // The screen behind the overlays (rendered before the overlay root)
+  const root = document.getElementById(OVERLAY_ROOT_ID);
+  for (let el = root?.previousElementSibling; el; el = el.previousElementSibling) mark(el);
+  // Older overlays under the top one (a form under its confirm dialog)
+  const host = top.parentElement;
+  if (host) for (const el of Array.from(host.children)) if (el !== top) mark(el);
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
+function focusables(panel: HTMLElement): HTMLElement[] {
+  return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.closest("[inert]") && el.getClientRects().length > 0);
+}
+
+let autoIds = 0;
+
+/**
+ * The last two elements that took focus. A field with autoFocus inside a new sheet takes
+ * focus before the sheet's effect runs, so the opener is the one focused before it.
+ */
+let lastFocus: Element | null = null;
+let prevFocus: Element | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "focusin",
+    (e) => {
+      prevFocus = lastFocus;
+      lastFocus = e.target as Element;
+    },
+    true,
   );
+}
+
+/**
+ * Accessible dialog: named by its title (or its first heading), focus moves in on open,
+ * Tab stays inside, the rest of the app is inert, and focus goes back to the control that
+ * opened it on close. Escape (and Android Back, which sends Escape) still closes it.
+ */
+function useDialog(open: boolean, backdrop: RefObject<HTMLDivElement | null>, panel: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const wrap = backdrop.current;
+    const box = panel.current;
+    if (!open || !wrap || !box) return;
+    const active = document.activeElement;
+    const opener = active && box.contains(active) ? prevFocus : active;
+    const returnTo = opener instanceof HTMLElement && opener !== document.body && !box.contains(opener) ? opener : null;
+    dialogStack.push(wrap);
+    syncInert();
+
+    // A name for screen readers: the title, else the first heading inside
+    if (!box.hasAttribute("aria-labelledby") && !box.hasAttribute("aria-label")) {
+      const h = box.querySelector<HTMLElement>("h1, h2, h3, h4");
+      if (h) {
+        if (!h.id) h.id = `dialog-title-${++autoIds}`;
+        box.setAttribute("aria-labelledby", h.id);
+      }
+    }
+    // Focus in, unless a field inside already took it (autoFocus): the title, so it's read out first
+    if (!box.contains(document.activeElement)) {
+      const titleId = box.getAttribute("aria-labelledby");
+      const title = titleId ? document.getElementById(titleId) : null;
+      const target = title && box.contains(title) ? title : box;
+      if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+      target.focus({ preventScroll: true });
+    }
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || dialogStack[dialogStack.length - 1] !== wrap) return;
+      const items = focusables(box);
+      const active = document.activeElement;
+      if (!items.length) {
+        e.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = !!active && box.contains(active);
+      const onItem = items.includes(active as HTMLElement);
+      if (e.shiftKey) {
+        // From the first control, or from the title (not in the Tab order), go round to the last
+        if (!inside || active === first || !onItem) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (!inside || active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      const i = dialogStack.indexOf(wrap);
+      if (i >= 0) dialogStack.splice(i, 1);
+      syncInert();
+      // Back to whatever opened it, unless focus has already gone somewhere on purpose (the next sheet)
+      requestAnimationFrame(() => {
+        const now = document.activeElement;
+        const lost = !now || now === document.body || !now.isConnected;
+        if (lost && returnTo?.isConnected && !returnTo.closest("[inert]")) returnTo.focus({ preventScroll: true });
+      });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+}
+
+/** Drag the handle or title down to close: more than 80 px, or a quick flick. */
+function useDragToClose(panel: RefObject<HTMLDivElement | null>, onClose: () => void) {
+  const drag = useRef<{ id: number; y: number; t: number; dy: number } | null>(null);
+  const set = (dy: number, animate: boolean) => {
+    const box = panel.current;
+    if (!box) return;
+    box.style.transition = animate ? "translate 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
+    box.style.translate = dy ? `0 ${dy}px` : "";
+  };
+  return {
+    onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest("button, a, input, select, textarea, [role=switch]")) return;
+      drag.current = { id: e.pointerId, y: e.clientY, t: e.timeStamp, dy: 0 };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d || d.id !== e.pointerId) return;
+      d.dy = Math.max(0, e.clientY - d.y);
+      set(d.dy, false);
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d || d.id !== e.pointerId) return;
+      drag.current = null;
+      const speed = d.dy / Math.max(1, e.timeStamp - d.t);
+      if (d.dy > 80 || (d.dy > 24 && speed > 0.6)) onClose();
+      else set(0, true);
+    },
+    onPointerCancel: () => {
+      drag.current = null;
+      set(0, true);
+    },
+  };
 }
 
 interface SheetProps {
@@ -63,23 +211,33 @@ interface SheetProps {
   headerExtra?: ReactNode;
   /** Pinned at the bottom above the safe area (the sheet's main button) */
   footer?: ReactNode;
+  /** Spoken name when the sheet has no title or heading of its own */
+  label?: string;
 }
 
-export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer }: SheetProps) {
+export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label }: SheetProps) {
   useEscape(open, onClose);
+  const titleId = useId();
+  const backdrop = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useDialog(open, backdrop, panel);
+  const dragProps = useDragToClose(panel, onClose);
   if (!open) return null;
 
   if (variant === "drawer") {
     return (
       <Overlay>
         <div
+          ref={backdrop}
           className="absolute inset-0 bg-stone-950/60 flex justify-end animate-fade-up [animation-duration:0.15s]"
           onClick={(e) => e.target === e.currentTarget && onClose()}
         >
           <div
+            ref={panel}
             role="dialog"
             aria-modal="true"
-            className="w-[86%] max-w-[340px] h-full bg-warmbg text-ink shadow-2xl p-5 safe-top flex flex-col overflow-y-auto animate-drawer"
+            aria-label={label}
+            className="w-[86%] max-w-[340px] h-full bg-warmbg text-ink shadow-2xl p-5 safe-top flex flex-col overflow-y-auto animate-drawer outline-none"
           >
             {children}
           </div>
@@ -90,16 +248,22 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
 
   return (
     <Overlay>
-      <div
-        className="absolute inset-0 bg-stone-950/60 flex items-end"
-        onClick={(e) => e.target === e.currentTarget && onClose()}
-      >
-        <div role="dialog" aria-modal="true" className="w-full bg-card text-ink border-t border-line rounded-t-[28px] shadow-2xl animate-sheet max-h-[92%] flex flex-col">
-          <div className={cn("shrink-0 px-5 pt-3", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")}>
-            <div className={cn("mx-auto h-1 w-10 rounded-full bg-line", title != null && "mb-3")} aria-hidden />
+      <div ref={backdrop} className="absolute inset-0 bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && onClose()}>
+        <div
+          ref={panel}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={title != null ? titleId : undefined}
+          aria-label={title == null ? label : undefined}
+          className="w-full bg-card text-ink border-t border-line rounded-t-[28px] shadow-2xl animate-sheet max-h-[92%] flex flex-col outline-none"
+        >
+          <div className={cn("shrink-0 px-5 pt-3 touch-none", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")} {...dragProps}>
+            <div className={cn("mx-auto h-1 w-10 rounded-full bg-control/60", title != null && "mb-3")} aria-hidden />
             {title != null && (
               <div className="flex items-center justify-between gap-3">
-                <h3 className="text-lg leading-snug font-extrabold tracking-tight text-ink min-w-0">{title}</h3>
+                <h2 id={titleId} tabIndex={-1} className="t-headline leading-snug font-extrabold tracking-tight text-ink min-w-0 outline-none">
+                  {title}
+                </h2>
                 <CloseButton onClick={onClose} />
               </div>
             )}
@@ -113,16 +277,16 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
   );
 }
 
-export function CenterModal({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+export function CenterModal({ open, onClose, children, label }: { open: boolean; onClose: () => void; children: ReactNode; label?: string }) {
   useEscape(open, onClose);
+  const backdrop = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useDialog(open, backdrop, panel);
   if (!open) return null;
   return (
     <Overlay>
-      <div
-        className="absolute inset-0 bg-stone-950/70 flex items-center justify-center p-4"
-        onClick={(e) => e.target === e.currentTarget && onClose()}
-      >
-        <div role="dialog" aria-modal="true" className="w-full max-w-[350px] bg-card text-ink border border-line rounded-3xl overflow-hidden shadow-2xl animate-fade-up">
+      <div ref={backdrop} className="absolute inset-0 bg-stone-950/70 flex items-center justify-center p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
+        <div ref={panel} role="dialog" aria-modal="true" aria-label={label} className="w-full max-w-[350px] bg-card text-ink border border-line rounded-3xl overflow-hidden shadow-2xl animate-fade-up outline-none">
           {children}
         </div>
       </div>

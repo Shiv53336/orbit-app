@@ -16,9 +16,10 @@ import type { AppUser, Expense, Photo, Trip, TripBadge, TripDoc } from "@/lib/ty
 import { Avatar } from "../ui/Avatar";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { Icon } from "../ui/Icon";
+import { buttonCls } from "../ui/Button";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
-import { toast } from "../ui/Toast";
+import { toast, toastError } from "../ui/Toast";
 import { HomeArt } from "../ui/EmptyArt";
 import { BadgeTile, TripBadgeTile } from "../ui/TripBadge";
 import { TripCover } from "../ui/TripCover";
@@ -55,10 +56,10 @@ function Faces({ trip, dark }: { trip: Trip; dark?: boolean }) {
   return (
     <div className="flex -space-x-2 shrink-0" aria-label={`${trip.members.length} ${trip.members.length === 1 ? "member" : "members"}`}>
       {shown.map((m) => (
-        <Avatar key={m.id} member={m} ring className={cn("w-7 h-7 text-xs", dark && "ring-hero")} />
+        <Avatar key={m.id} member={m} ring className={cn("w-7 h-7 t-caption", dark && "ring-hero")} />
       ))}
       {more > 0 && (
-        <span className={cn("w-7 h-7 rounded-full t-caption font-extrabold flex items-center justify-center ring-2", dark ? "bg-white/20 text-white ring-hero" : "bg-well text-ink ring-card")}>+{more}</span>
+        <span className={cn("w-7 h-7 rounded-full t-caption font-bold flex items-center justify-center ring-2", dark ? "bg-white/20 text-white ring-hero" : "bg-well text-ink ring-card")}>+{more}</span>
       )}
     </div>
   );
@@ -80,7 +81,7 @@ function DatesPill({ trip, onEdit, dark }: { trip: Trip; onEdit?: () => void; da
     </>
   );
   return onEdit ? (
-    <button type="button" onClick={onEdit} aria-label={`${text}. Change dates`} className={cn(cls, "relative z-10", dark ? "hover:bg-white/20" : "hover:text-orbit-600", "transition")}>
+    <button type="button" onClick={onEdit} aria-label={`${text}. Change dates`} className={cn(cls, "relative z-10 before:absolute before:-inset-y-2 before:inset-x-0 before:content-['']", dark ? "hover:bg-white/20" : "hover:text-orbit-600", "transition")}>
       {inner}
     </button>
   ) : (
@@ -177,7 +178,7 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
             type="button"
             onClick={onMenu}
             aria-label={`Options for ${trip.name}`}
-            className="absolute right-3 top-2 w-10 h-10 rounded-full bg-obsidian/55 hover:bg-obsidian/75 backdrop-blur-md text-white flex items-center justify-center transition"
+            className="absolute right-2.5 top-1.5 w-11 h-11 rounded-full bg-obsidian/55 hover:bg-obsidian/75 backdrop-blur-md text-white flex items-center justify-center transition"
           >
             <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
           </button>
@@ -185,8 +186,17 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
         <div className="px-5 pt-3 pb-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-[22px] leading-tight font-extrabold tracking-tight">{trip.name}</h2>
+              <h2 className="t-headline leading-tight font-extrabold tracking-tight">{trip.name}</h2>
               <DatesPill trip={trip} dark onEdit={trip.ownerId === user.id ? onDates : undefined} />
+              {(trip.destinations?.length ?? 0) > 1 && (
+                <p className="mt-1.5 t-label font-semibold text-white/85 flex items-center gap-1.5 min-w-0">
+                  <Icon name="pin" className="w-3.5 h-3.5 text-gold-400 shrink-0" strokeWidth={2.2} />
+                  <span className="truncate">
+                    <span className="sr-only">{trip.destinations!.length} places: </span>
+                    {trip.destinations!.map((d) => d.name).join(" → ")}
+                  </span>
+                </p>
+              )}
             </div>
             <span className="pt-1">
               <Faces trip={trip} dark />
@@ -199,7 +209,7 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
                 <>
                   <div>
                     <span className="inline-flex items-center h-[22px] px-2 rounded-md bg-gold-400 text-ongold t-eyebrow">Next · {fmtCountdown(nowMin, minutesOf(next.time))}</span>
-                    <p className="t-title font-extrabold mt-2">
+                    <p className="t-title font-bold mt-2">
                       {fmtTime(next.time)} · {stopPlace(next, en)}
                     </p>
                   </div>
@@ -207,7 +217,7 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
                     href={mapsPlaceUrl(next)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full min-h-12 rounded-xl bg-gold-400 text-ongold t-body font-extrabold flex items-center justify-center gap-2"
+                    className="w-full min-h-12 rounded-xl bg-gold-400 text-ongold t-body font-bold flex items-center justify-center gap-2"
                   >
                     <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.4} />
                     Navigate
@@ -231,7 +241,7 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
             </div>
           )}
 
-          <button type="button" onClick={() => open(trip)} className="w-full min-h-12 rounded-2xl bg-white hover:bg-white/90 active:scale-[0.99] text-hero t-body font-extrabold transition">
+          <button type="button" onClick={() => open(trip)} className="w-full min-h-12 rounded-2xl bg-white hover:bg-white/90 active:scale-[0.99] text-hero t-body font-bold transition">
             {live ? "Open today's plan" : "See full plan"}
           </button>
         </div>
@@ -263,11 +273,11 @@ function TripRow({ trip, now, user, onEditBadge, onDates }: { trip: Trip; now: D
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <button type="button" onClick={() => open(trip)} aria-label={`Open ${trip.name}`} className="min-w-0 text-left t-body font-extrabold text-ink truncate after:absolute after:inset-0 after:rounded-[20px] after:content-['']">
+            <button type="button" onClick={() => open(trip)} aria-label={`Open ${trip.name}`} className="min-w-0 text-left t-body font-bold text-ink truncate after:absolute after:inset-0 after:rounded-[20px] after:content-['']">
               {trip.name}
             </button>
             {phase.phase === "upcoming" ? (
-              <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-extrabold shrink-0 whitespace-nowrap">
+              <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-bold shrink-0 whitespace-nowrap">
                 {phase.inDays === 1 ? "Tomorrow" : `${phase.inDays} days`} ›
               </span>
             ) : phase.phase === "done" ? (
@@ -292,11 +302,11 @@ function BadgeEditor({ trip, user, onClose }: { trip: Trip; user: AppUser; onClo
   return <OrbitEditorSheet user={user} trip={trip} photos={photos.filter((p) => p.day !== null)} onClose={onClose} />;
 }
 
-const GOA_BADGE: TripBadge = { kind: "icon", icon: "waves", color: "sky" };
+const WEEKEND_BADGE: TripBadge = { kind: "icon", icon: "compass", color: "indigo" };
 
-/** The empty Home suggests a Goa long weekend. It only fills in the New trip form: no plan, nothing saved until Create trip. */
-function goaDraft(now: Date): TripDraft {
-  return { name: "Goa", ...nextLongWeekend(now), icon: "waves", color: "sky", hint: "Suggested dates: tap to change them. No plan is added, so the trip starts empty." };
+/** The empty Home suggests the next long weekend. It only fills in the New trip form's dates: nothing is saved until Create trip. */
+function weekendDraft(now: Date): TripDraft {
+  return { name: "", ...nextLongWeekend(now), icon: "compass", color: "indigo", hint: "Suggested dates: tap to change them. Name the place you're going and Orbit finds its photo and things to see." };
 }
 
 /** Home with no trips: what Orbit is for, and one suggested trip to start from. */
@@ -308,20 +318,20 @@ function EmptyHome({ onUseSuggestion }: { onUseSuggestion: () => void }) {
         <span className="w-1.5 h-1.5 rounded-full bg-gold-400" aria-hidden />
         Your travel orbit is clear
       </span>
-      <h2 className="mt-3 text-xl leading-tight font-extrabold tracking-tight text-ink">Plan your first trip</h2>
+      <h2 className="mt-3 t-headline leading-tight font-extrabold tracking-tight text-ink">Plan your first trip</h2>
       <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Keep your plan, bookings, offline tickets and group expenses in one calm place.</p>
       <div className="mt-5 p-3 rounded-[20px] bg-warmbg border border-line flex items-center gap-3 text-left">
-        <BadgeTile badge={GOA_BADGE} />
+        <BadgeTile badge={WEEKEND_BADGE} />
         <span className="flex-1 min-w-0">
           <span className="block t-eyebrow text-muted">Suggestion</span>
-          <span className="block t-body font-extrabold text-ink">Goa · Fri to Mon</span>
-          <span className="block t-caption font-medium text-muted">Beaches, forts and seafood</span>
+          <span className="block t-body font-bold text-ink">Next long weekend</span>
+          <span className="block t-caption font-medium text-muted">Friday to Monday · pick the place</span>
         </span>
         <button
           type="button"
           onClick={onUseSuggestion}
-          aria-label="Use the Goa suggestion: opens the New trip form filled in"
-          className="min-h-11 px-4 rounded-full bg-orbit-600 hover:bg-orbit-700 active:scale-95 text-white t-label font-extrabold shrink-0 transition"
+          aria-label="Use the long weekend suggestion: opens the New trip form with the dates filled in"
+          className={buttonCls({ variant: "primary", size: "md", className: "shrink-0 rounded-full" })}
         >
           Use
         </button>
@@ -358,7 +368,7 @@ export function HubScreen({ user }: { user: AppUser }) {
       setMigratedOnce(true);
       toast(count ? `Moved ${count} trip${count === 1 ? "" : "s"} to the cloud` : "All trips are already in the cloud");
     } catch (err) {
-      toast(`Cloud move failed: ${(err as Error).message}`);
+      toastError(`Cloud move failed: ${(err as Error).message}`);
     } finally {
       setMigrateProgress(null);
     }
@@ -387,13 +397,13 @@ export function HubScreen({ user }: { user: AppUser }) {
       <header className="px-6 pt-4 pb-2 safe-top flex items-center gap-3 shrink-0">
         <div className="flex-1 min-w-0">
           <p className="t-label font-semibold text-muted">
-            {now.toLocaleDateString("en-IN", {
+            {now.toLocaleDateString(undefined, {
               weekday: "long",
               day: "numeric",
               month: "short",
             })}
           </p>
-          <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-ink truncate">Hi {firstName}</h1>
+          <h1 className="t-hero leading-tight font-extrabold tracking-tight text-ink truncate">Hi {firstName}</h1>
         </div>
         <button
           type="button"
@@ -413,7 +423,7 @@ export function HubScreen({ user }: { user: AppUser }) {
           onClick={() => setProfileOpen(true)}
           aria-label={`Your profile (${user.name})${user.upiId ? ", UPI added" : ""}`}
           title={user.name}
-          className="w-12 h-12 rounded-full bg-orbit-600 text-white t-body font-extrabold flex items-center justify-center shrink-0"
+          className="w-12 h-12 rounded-full bg-orbit-600 text-white t-body font-bold flex items-center justify-center shrink-0"
         >
           {initials}
         </button>
@@ -429,7 +439,7 @@ export function HubScreen({ user }: { user: AppUser }) {
                 {localPending.length === 1 ? "" : "s"} found on this phone. Upload them once so they sync across your devices.
               </p>
             </div>
-            <button type="button" onClick={moveToCloud} disabled={!!migrateProgress} className="w-full min-h-12 px-4 rounded-xl bg-orbit-600 disabled:opacity-60 text-white t-body font-bold">
+            <button type="button" onClick={moveToCloud} disabled={!!migrateProgress} className={buttonCls({ variant: "primary", size: "lg", full: true })}>
               {migrateProgress ?? `Move ${localPending.length} trip${localPending.length === 1 ? "" : "s"} to the cloud`}
             </button>
           </div>
@@ -446,7 +456,7 @@ export function HubScreen({ user }: { user: AppUser }) {
                 className="w-full text-left bg-gold-50 rounded-2xl p-4 border border-gold-200 flex items-center justify-between gap-2"
               >
                 <span className="min-w-0">
-                  <span className="block t-body font-extrabold text-ink truncate">{t.name}</span>
+                  <span className="block t-body font-bold text-ink truncate">{t.name}</span>
                   <span className="block t-label font-medium text-muted">
                     {fmtTripRange(t)} · Admin: {t.members.find((m) => m.role === "owner")?.name ?? "—"}
                   </span>
@@ -467,7 +477,7 @@ export function HubScreen({ user }: { user: AppUser }) {
             ))}
           </div>
         ) : empty ? (
-          <EmptyHome onUseSuggestion={() => setCreating({ draft: goaDraft(now) })} />
+          <EmptyHome onUseSuggestion={() => setCreating({ draft: weekendDraft(now) })} />
         ) : (
           <>
             {live.map((t) => (
@@ -477,7 +487,7 @@ export function HubScreen({ user }: { user: AppUser }) {
             {later.length > 0 && (
               <section className="space-y-2.5" aria-label={live.length ? "Coming up" : "Later"}>
                 <div className="flex items-baseline justify-between px-0.5">
-                  <h3 className="t-title font-extrabold text-ink">{live.length ? "Coming up" : "Later"}</h3>
+                  <h3 className="t-title font-bold text-ink">{live.length ? "Coming up" : "Later"}</h3>
                   <span className="t-label font-medium text-muted">{later.length} upcoming</span>
                 </div>
                 {later.map((t) => (
@@ -487,7 +497,7 @@ export function HubScreen({ user }: { user: AppUser }) {
             )}
             {past.length > 0 && (
               <section className="space-y-2.5" aria-label="Memories">
-                <h3 className="t-title font-extrabold text-ink px-0.5">Memories</h3>
+                <h3 className="t-title font-bold text-ink px-0.5">Memories</h3>
                 {past.map((t) => (
                   <TripRow key={t.id} trip={t} now={now} user={user} onEditBadge={setBadgeFor} onDates={setDatesFor} />
                 ))}
@@ -498,11 +508,11 @@ export function HubScreen({ user }: { user: AppUser }) {
       </div>
 
       <div className="shrink-0 px-6 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex gap-2">
-        <button type="button" onClick={() => setCreating({})} className="flex-1 min-h-14 rounded-2xl bg-orbit-600 text-white t-body font-extrabold flex items-center justify-center gap-2">
+        <button type="button" onClick={() => setCreating({})} className="flex-1 min-h-14 rounded-2xl bg-orbit-600 text-white t-body font-bold flex items-center justify-center gap-2">
           <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
           New trip
         </button>
-        <button type="button" onClick={() => setJoining(true)} className="flex-1 min-h-14 rounded-2xl bg-card border border-line hover:border-orbit-400 text-ink t-body font-extrabold shadow-xs transition">
+        <button type="button" onClick={() => setJoining(true)} className="flex-1 min-h-14 rounded-2xl bg-card border border-line hover:border-orbit-400 text-ink t-body font-bold shadow-xs transition">
           Join with code
         </button>
       </div>

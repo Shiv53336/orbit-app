@@ -31,16 +31,34 @@
   /* Text on gold: stays dark navy in dark mode too */
   --color-ongold: #14213d;
 
-  --color-violetacc-500: #3f5a8a;
-  --color-violetacc-600: #1f3a68;
-  --color-violetacc-700: #14213d;
+  /* Navy buttons on hover: darker in light mode, a step deeper (not lighter) in dark mode */
+  --color-primary-hover: #14213d;
+  /* Paper: tickets and passes in the document viewer stay black on white in both themes,
+     like the printed thing, so gate scanners and staff can read them */
+  --color-paper: #ffffff;
+  --color-paper-well: #efece5;
+  --color-paper-ink: #111827;
+  --color-paper-muted: #565d6b;
+  --color-paper-line: #c9c4b8;
+  --color-paper-success: #1d6b4a;
+  /* Live: the trip happening now. Gold everywhere (dots, chips, the Now card). */
+  --color-live: #e9c46a;
+  /* Orbit's navy in both themes: the splash and the logo mark */
+  --color-navy: #14213d;
 
-  /* Was terracotta: warnings now sit on soft gold with dark-gold text; the strong fill is navy */
-  --color-terracotta-50: #fbf3dc;
-  --color-terracotta-100: #f6e7bf;
-  --color-terracotta-200: #f0dfae;
-  --color-terracotta-600: #1f3a68;
-  --color-terracotta-700: #5c4300;
+  /* Status colours: one job each. Green is for "done / saved / ready" text and icons;
+     red for errors and deleting. Neither is a brand colour or a large fill. */
+  --color-success: #1d6b4a;
+  --color-success-tint: #ecfdf5;
+  --color-success-line: #a7f3d0;
+  --color-danger: #be123c;
+  --color-danger-tint: #fff1f2;
+  --color-danger-line: #fecdd3;
+  /* Delete buttons: white text on it in both themes */
+  --color-danger-solid: #e11d48;
+  /* On surfaces that are dark in both themes (photo and document viewers) */
+  --color-success-bright: #6fd3a5;
+  --color-danger-bright: #fda4af;
 
   /* Surfaces and text (see the design rules board: one job per colour) */
   --color-warmbg: #f7f5f0;
@@ -49,6 +67,10 @@
   --color-line: #e6e2d8;
   --color-ink: #111827;
   --color-muted: #565d6b;
+  /* Edges of fields and controls: 3:1 against cards and the page (WCAG 1.4.11). Dividers keep --color-line. */
+  --color-control: #8f8a7e;
+  /* Placeholder text: 4.5:1 on the page and on wells, so hints don't look like filled-in values */
+  --color-placeholder: #646b78;
   /* Live and summary cards: dark on every trip theme so white text always reads */
   --color-hero: #14213d;
   --color-hero-muted: #aab4c8;
@@ -122,6 +144,8 @@
   --color-line: #26324d;
   --color-ink: #eef2f8;
   --color-muted: #9aa6bd;
+  --color-control: #5b6b8c;
+  --color-placeholder: #8b97ad;
   --color-hero: #1b2b4b;
   --color-orbit-50: rgba(106, 135, 189, 0.16);
   --color-orbit-100: rgba(106, 135, 189, 0.24);
@@ -130,13 +154,17 @@
   --color-orbit-600: #4a74c0;
   --color-orbit-700: #c3d1ea;
   --color-orbit-800: #dbe4f3;
-  --color-terracotta-50: rgba(233, 196, 106, 0.14);
-  --color-terracotta-100: rgba(233, 196, 106, 0.22);
-  --color-terracotta-200: rgba(233, 196, 106, 0.32);
-  --color-terracotta-700: #e9c46a;
   --color-gold-50: rgba(233, 196, 106, 0.14);
+  --color-gold-100: rgba(233, 196, 106, 0.22);
   --color-gold-200: rgba(233, 196, 106, 0.32);
   --color-gold-800: #e9c46a;
+  --color-primary-hover: #3f64a8;
+  --color-success: #6fd3a5;
+  --color-success-tint: rgba(111, 211, 165, 0.14);
+  --color-success-line: rgba(111, 211, 165, 0.32);
+  --color-danger: #fb7185;
+  --color-danger-tint: rgba(251, 113, 133, 0.14);
+  --color-danger-line: rgba(251, 113, 133, 0.32);
   --color-art-halo: #262b33;
   --color-art-line: #8fa9d6;
   --color-art-fill: #1a2540;
@@ -162,6 +190,20 @@
 }
 
 /* Unified type scale. Nothing smaller than 11px (t-eyebrow) and no hand-set sizes. */
+@utility t-hero {
+  font-size: 1.75rem;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+@utility t-headline {
+  font-size: 1.25rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
 @utility t-display {
   font-size: 1.5rem;
   line-height: 1.25;
@@ -178,8 +220,8 @@
 }
 
 @utility t-body {
-  font-size: 0.875rem;
-  line-height: 1.43;
+  font-size: 0.9375rem;
+  line-height: 1.45;
   font-weight: 500;
 }
 
@@ -193,7 +235,7 @@
 @utility t-caption {
   font-size: 0.75rem;
   line-height: 1.33;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 

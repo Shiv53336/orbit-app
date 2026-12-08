@@ -7,10 +7,9 @@ import { formatBytes } from "@/lib/money";
 import { dayOfStop, deleteDoc } from "@/lib/ops";
 import { repo } from "@/lib/repo";
 import type { DocFile, DocVisibility, TripDoc, VaultCategory } from "@/lib/types";
-import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
-import { toast } from "../ui/Toast";
+import { toast, toastError } from "../ui/Toast";
 import { Segmented } from "../ui/Segmented";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn } from "../ui/form";
@@ -105,7 +104,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       onSaved?.(saved);
       onClose();
     } catch (err) {
-      toast(`Couldn't save: ${(err as Error).message}`);
+      toastError(`Couldn't save: ${(err as Error).message}`);
     } finally {
       setBusy(false);
     }
@@ -113,10 +112,8 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
 
   async function remove() {
     if (!doc) return;
-    const ok = await confirmAction({ title: "Delete document?", message: `“${doc.title}” and its file will be removed from this trip.`, confirmLabel: "Delete", danger: true });
-    if (!ok) return;
-    await deleteDoc(trip, doc, bookings);
-    toast("Document removed from Vault");
+    const undo = await deleteDoc(trip, doc, bookings);
+    toast(`Removed “${doc.title}”`, { label: "Undo", run: () => void undo() });
     onClose();
   }
 
@@ -131,7 +128,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       title={
         <span>
           <span className="block">{doc ? "Edit document" : "Add a document"}</span>
-          <span className="block text-xs font-medium text-muted tracking-normal mt-0.5">Opens without signal · links to your plan</span>
+          <span className="block t-caption font-medium text-muted tracking-normal mt-0.5">Opens without signal · links to your plan</span>
         </span>
       }
       footer={
@@ -142,12 +139,12 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
     >
       <form id="doc-form" onSubmit={save} className="space-y-3.5">
         {shownFile ? (
-          <div className="rounded-2xl px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 animate-fade-up [animation-duration:0.15s]">
+          <div className="rounded-2xl px-3.5 py-2.5 bg-success-tint border border-success-line flex items-center justify-between gap-2 animate-fade-up [animation-duration:0.15s]">
             <span className="flex items-center gap-2.5 min-w-0">
-              <span className={cn("w-8 h-8 rounded-xl text-white text-xs font-extrabold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-rose-500")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
+              <span className={cn("w-8 h-8 rounded-xl text-white t-caption font-bold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-danger-solid")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
               <span className="min-w-0">
-                <span className="block text-xs font-extrabold text-ink truncate">{shownFile.name}</span>
-                <span className="block text-xs font-semibold text-emerald-700">
+                <span className="block t-caption font-bold text-ink truncate">{shownFile.name}</span>
+                <span className="block t-caption font-semibold text-success">
                   {formatBytes(shownFile.bytes)} · {newFile ? "Saved offline" : "Saved on this device"}
                 </span>
               </span>
@@ -158,13 +155,13 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
                 setNewFile(null);
                 setDropFile(true);
               }}
-              className="text-xs font-bold text-muted hover:text-rose-600 px-1.5 py-1 shrink-0"
+              className="t-caption font-bold text-muted hover:text-danger px-1.5 py-1 shrink-0"
             >
               Remove
             </button>
           </div>
         ) : (
-          <label className="w-full py-3 px-4 rounded-2xl border-2 border-dashed border-orbit-300 bg-orbit-50/50 hover:bg-orbit-50 text-orbit-600 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition">
+          <label className="w-full py-3 px-4 rounded-2xl border-2 border-dashed border-orbit-300 bg-orbit-50/50 hover:bg-orbit-50 text-orbit-600 t-caption font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
             <input
               type="file"
               accept="application/pdf,image/*"
@@ -223,8 +220,8 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         {mine && (
           <div className="bg-well rounded-2xl p-3 border border-line space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-ink">Visibility</span>
-              <span className="text-xs font-medium text-muted">{visibility === "private" ? "Only visible on your account" : "Visible to everyone on the trip"}</span>
+              <span className="t-caption font-bold text-ink">Visibility</span>
+              <span className="t-caption font-medium text-muted">{visibility === "private" ? "Only visible on your account" : "Visible to everyone on the trip"}</span>
             </div>
             <Segmented
               options={[
@@ -246,7 +243,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         )}
 
         {doc && (
-          <button type="button" onClick={remove} className="w-full py-2 text-xs font-bold text-rose-600">
+          <button type="button" onClick={remove} className="w-full py-2 t-caption font-bold text-danger">
             Delete document
           </button>
         )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLedger, expenseShares, formatINR, formatMoney, parseRupees, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
+import { computeLedger, currencyForLocale, expenseShares, formatINR, formatMoney, parseRupees, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
 import type { Expense, Member, Payment } from "./types";
 
 const members: Member[] = ["shiv", "aarav", "rohan", "priya"].map((id, i) => ({
@@ -142,5 +142,20 @@ describe("currencies", () => {
     expect(tripCurrencies([])).toEqual(["INR"]);
     expect(tripCurrencies([{ currency: "USD" }, {}, { currency: "USD" }])).toEqual(["USD", "INR"]);
     expect(tripCurrencies([{ currency: "THB" }, {}])).toEqual(["INR", "THB"]);
+  });
+});
+
+describe("first expense currency", () => {
+  it("follows the phone's region", () => {
+    expect(currencyForLocale("en-IN")).toBe("INR");
+    expect(currencyForLocale("en-US")).toBe("USD");
+    expect(currencyForLocale("en-GB")).toBe("GBP");
+    expect(currencyForLocale("fr-FR")).toBe("EUR");
+    expect(currencyForLocale("ja")).toBe("JPY"); // language only: the likely region
+  });
+  it("keeps INR where Orbit has no currency for the region", () => {
+    expect(currencyForLocale("pt-BR")).toBe("INR");
+    expect(currencyForLocale(undefined)).toBe("INR");
+    expect(currencyForLocale("not a locale")).toBe("INR");
   });
 });

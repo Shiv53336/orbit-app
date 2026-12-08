@@ -64,11 +64,11 @@ export function DeleteOnWeb() {
           type="button"
           disabled={busy}
           onClick={() => run(() => auth().signIn())}
-          className="w-full py-3 rounded-2xl bg-card border border-line hover:bg-well t-body font-semibold disabled:opacity-50"
+          className="w-full py-3 rounded-2xl bg-card border border-line hover:bg-well t-body font-semibold disabled:opacity-45"
         >
           {busy ? "Opening Google…" : "Sign in with Google"}
         </button>
-        {error && <p className="t-caption font-semibold text-rose-600">{error}</p>}
+        {error && <p className="t-caption font-semibold text-danger">{error}</p>}
       </div>
     );
   }
@@ -96,11 +96,11 @@ export function DeleteOnWeb() {
           className={inputCls}
         />
       </div>
-      {error && <p className="t-caption font-semibold text-rose-600">{error}</p>}
+      {error && <p className="t-caption font-semibold text-danger">{error}</p>}
       <button
         type="submit"
         disabled={busy || typed.trim().toUpperCase() !== DELETE_CONFIRMATION}
-        className="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold text-sm"
+        className="w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 disabled:opacity-45 text-white font-semibold t-body"
       >
         {busy ? "Deleting…" : "Delete my account"}
       </button>

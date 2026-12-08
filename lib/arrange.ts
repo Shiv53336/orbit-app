@@ -57,12 +57,17 @@ export function arrangePlaces<T extends PickedPlace>(places: T[], dayCount: numb
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** The trip's days with the picked places added as stops. A place already on its day is left alone. */
-export function addPlaces(days: Day[], places: PickedPlace[], mode: ArrangeMode): { days: Day[]; added: number } {
+/**
+ * The trip's days with the picked places added as stops. A place already on its day is left alone.
+ * `range` keeps them within one place's days of a trip with several places (Day 3–4 of 5).
+ */
+export function addPlaces(days: Day[], places: PickedPlace[], mode: ArrangeMode, range?: { from: number; to: number }): { days: Day[]; added: number } {
   const next: Day[] = days.map((d) => ({ ...d, stops: [...d.stops] }));
+  const from = Math.max(1, Math.min(next.length, range?.from ?? 1));
+  const to = Math.max(from, Math.min(next.length, range?.to ?? next.length));
   let added = 0;
-  for (const { place, day, time } of arrangePlaces(places, next.length, mode)) {
-    const target = next[day - 1];
+  for (const { place, day, time } of arrangePlaces(places, to - from + 1, mode)) {
+    const target = next[from + day - 2];
     if (!target || target.stops.some((s) => same(s.place, place.title))) continue;
     const stop: Stop = { id: newId(), time, place: place.title, note: "", coords: place.at };
     target.stops.push(stop);

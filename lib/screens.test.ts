@@ -152,3 +152,38 @@ describe("v1 → v2 migration", () => {
     expect(migrateDB(v2)).toBe(v2);
   });
 });
+
+describe("running late: shift the day", () => {
+  const day = [
+    stop("depart", "07:00", { done: true }),
+    stop("lunch", "11:00"),
+    stop("temple", "13:30", { closesAt: "18:00" }),
+    stop("falls", "16:30", { closesAt: "17:30" }),
+    stop("hotel", "19:00"),
+  ];
+
+  it("moves every remaining stop by the delay", async () => {
+    const { shiftPlan } = await import("./cutoff");
+    const p = shiftPlan(day, 40, [], 3);
+    expect(p.kept.map((k) => k.eta)).toEqual([11 * 60 + 40, 14 * 60 + 10, 17 * 60 + 10, 19 * 60 + 40]);
+    expect(p.outcome.level).toBe("amber"); // the falls with 20 minutes to spare
+  });
+
+  it("wins back time with fixes before a stop", async () => {
+    const { shiftPlan } = await import("./cutoff");
+    const p = shiftPlan(day, 90, [{ kind: "skip", stopId: "lunch", minutes: 150 }], 3);
+    expect(p.skipped.map((s) => s.id)).toEqual(["lunch"]);
+    expect(p.kept[0]).toMatchObject({ stop: { id: "temple" }, eta: 13 * 60 + 30 });
+    const moved = shiftPlan(day, 90, [{ kind: "move", stopId: "falls", toDay: 3, minutes: 150 }], 3);
+    expect(moved.moved).toEqual([{ stop: expect.objectContaining({ id: "falls" }), toDay: 3 }]);
+    expect(moved.outcome.level).toBe("green");
+  });
+
+  it("suggests moving a stop that would be missed, and freeing time before it", async () => {
+    const { ruleSuggestions } = await import("./cutoff");
+    const s = ruleSuggestions(day, 90, 3);
+    expect(s[0]).toMatchObject({ kind: "move", stopId: "falls", toDay: 3 });
+    expect(s.some((x) => x.kind === "skip" && x.stopId === "lunch")).toBe(true);
+    expect(ruleSuggestions(day, 10, 3)).toEqual([]);
+  });
+});

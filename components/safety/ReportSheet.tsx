@@ -8,6 +8,7 @@ import type { UserId } from "@/lib/types";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn } from "../ui/form";
 import { Sheet } from "../ui/Sheet";
+import { Checkbox } from "../ui/Toggle";
 import { toast } from "../ui/Toast";
 
 export interface ReportTarget {
@@ -87,7 +88,7 @@ export function ReportSheet({ target, onClose, onSent }: { target: ReportTarget;
       </div>
       {canBlock && (
         <label className="flex items-center gap-3 min-h-11">
-          <input type="checkbox" checked={alsoBlock} onChange={(e) => setAlsoBlock(e.target.checked)} className="w-5 h-5 accent-orbit-600 shrink-0" />
+          <Checkbox checked={alsoBlock} onChange={setAlsoBlock} />
           <span className="t-label font-semibold text-ink">Also hide {target.targetName ?? "this person"}&apos;s photos and files from me</span>
         </label>
       )}

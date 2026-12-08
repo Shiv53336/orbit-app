@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { HttpsError, onCall, type FunctionsErrorCode } from "firebase-functions/https";
 import { defineSecret } from "firebase-functions/params";
 import { istDay, rateLimited, runImport, takeSlot, type ImportErrorCode, type UsageDoc } from "../../lib/import/server";
+import { adviceRateLimited, runLateAdvice } from "../../lib/late/advice";
 import { db as firestore } from "./db";
 
 export { deleteAccount } from "./account";
@@ -53,5 +54,21 @@ export const importItinerary = onCall(
     const result = await runImport(req.data, { GEMINI_API_KEY: GEMINI_API_KEY.value(), GEMINI_MODEL: process.env.GEMINI_MODEL });
     if (!result.ok) throw new HttpsError(STATUS[result.code], result.error, { code: result.code });
     return { draft: result.draft, model: result.model };
+  },
+);
+
+/**
+ * Running late: suggests up to three fixes (skip, move to another day, shorten) for today's
+ * remaining stops. The app shows them; nothing changes until someone taps Apply.
+ */
+export const lateAdvice = onCall(
+  { region: "asia-south1", secrets: [GEMINI_API_KEY], timeoutSeconds: 40, memory: "256MiB", maxInstances: 3 },
+  async (req) => {
+    const uid = req.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Sign in to get AI suggestions");
+    if (adviceRateLimited(uid)) throw new HttpsError("resource-exhausted", "Too many requests — try again in a few minutes");
+    const result = await runLateAdvice(req.data, { GEMINI_API_KEY: GEMINI_API_KEY.value(), GEMINI_MODEL: process.env.GEMINI_MODEL });
+    if (!result.ok) throw new HttpsError(result.status === "bad_input" ? "invalid-argument" : result.status === "not_configured" ? "failed-precondition" : "unavailable", result.error);
+    return { suggestions: result.suggestions };
   },
 );

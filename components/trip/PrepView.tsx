@@ -2,11 +2,13 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { newId } from "@/lib/ids";
+import { removeWithUndo } from "@/lib/ops";
 import { repo } from "@/lib/repo";
 import { BOOKING_TAGS, type Booking, type BookingTag, type ChecklistItem, type TripDoc, type VaultCategory } from "@/lib/types";
-import { confirmAction } from "../ui/Confirm";
 import { TodoArt } from "../ui/EmptyArt";
 import { Icon } from "../ui/Icon";
+import { buttonCls } from "../ui/Button";
+import { Checkbox } from "../ui/Toggle";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -19,17 +21,17 @@ import { SectionLabel, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
 
 const TAG_STYLE: Record<BookingTag, string> = {
-  Urgent: "bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300",
-  "Book Early": "bg-terracotta-50 text-terracotta-700",
+  Urgent: "bg-danger-tint text-danger",
+  "Book Early": "bg-gold-50 text-gold-800",
   Optional: "bg-well text-muted",
 };
 
-const SUGGESTED_GROUPS = ["Documents", "Temple Dress Code", "Car & Road Prep"];
+const SUGGESTED_GROUPS = ["Documents", "Dress code", "Car & road prep"];
 
 /** One tap to start the usual bookings; each opens the booking form filled in. */
 const BOOKING_STARTERS: { label: string; title: string; category: VaultCategory }[] = [
   { label: "Stay", title: "Hotel stay", category: "Hotels & Stays" },
-  { label: "Darshan slot", title: "Darshan slot", category: "Tickets & Darshan" },
+  { label: "Timed entry", title: "Timed entry tickets", category: "Tickets & Darshan" },
   { label: "Train / Flight", title: "Train / flight tickets", category: "Tickets & Darshan" },
   { label: "Ferry / Cab", title: "Ferry / cab", category: "Car & Road" },
 ];
@@ -101,14 +103,14 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
         autoFocus={total === 0}
         aria-label="New checklist name"
         placeholder={groups.length ? "New checklist (e.g., Medicines)" : total ? "Start a checklist (e.g., Documents)" : "Name your list (e.g., Snacks)"}
-        className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-card border border-dashed border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-500"
+        className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-card border border-dashed border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500"
       />
       <datalist id="prep-groups">
         {SUGGESTED_GROUPS.filter((g) => !groups.some(([x]) => x === g)).map((g) => (
           <option key={g} value={g} />
         ))}
       </datalist>
-      <button type="submit" disabled={!newGroup.trim()} className="min-h-11 px-3.5 rounded-xl bg-orbit-600 disabled:opacity-40 text-white t-label">
+      <button type="submit" disabled={!newGroup.trim()} className={buttonCls({ variant: "primary", size: "md" })}>
         Add list
       </button>
     </form>
@@ -128,7 +130,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
         // Nothing yet: what this tab is for, with the starters inside the card
         <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-5 text-center">
           <TodoArt />
-          <h2 className="mt-3 text-xl leading-tight font-extrabold tracking-tight text-ink">Bookings and packing, ready</h2>
+          <h2 className="mt-3 t-headline leading-tight font-extrabold tracking-tight text-ink">Bookings and packing, ready</h2>
           <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Track stays, tickets and shared checklists for the whole group.</p>
           <p className="t-eyebrow text-muted mt-4 mb-2">Bookings</p>
           <div className="flex flex-wrap justify-center gap-2">{bookingStarters}</div>
@@ -147,7 +149,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
         <div className="bg-card rounded-2xl p-4 border border-line shadow-xs">
           <div className="flex items-center justify-between gap-2 mb-2">
             <h2 className="t-title text-ink">Trip readiness</h2>
-            <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-extrabold">{pct}% ready</span>
+            <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-bold">{pct}% ready</span>
           </div>
           <div className="w-full h-2 bg-well rounded-full overflow-hidden" aria-hidden>
             <div className="h-full bg-orbit-600 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
@@ -179,20 +181,20 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
                 return (
                   <div key={b.id} className="px-4 py-3 flex items-start gap-3">
                     <div className="flex-1 min-w-0">
-                      <button type="button" onClick={() => setBookingEdit(b)} className={cn("block w-full text-left t-body font-bold line-clamp-2 hover:text-orbit-700", b.booked ? "text-muted" : "text-ink")}>
-                        {b.title}
+                      <button type="button" onClick={() => setBookingEdit(b)} className={cn("block w-full min-h-11 -my-2.5 py-2.5 text-left t-body font-bold hover:text-orbit-700", b.booked ? "text-muted" : "text-ink")}>
+                        <span className="line-clamp-2">{b.title}</span>
                       </button>
                       <div className="flex items-center gap-1.5 mt-1 min-w-0">
-                        <span className={cn("text-[10px] leading-none font-extrabold uppercase tracking-wide px-1.5 py-1 rounded-md whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
+                        <span className={cn("t-eyebrow leading-none font-bold uppercase tracking-wide px-1.5 py-1 rounded-md whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
                         <span className="t-caption font-medium text-muted truncate">{at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}</span>
                       </div>
                       {doc ? (
-                        <button type="button" onClick={() => setViewDoc(doc)} className="min-h-9 -mb-1.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
+                        <button type="button" onClick={() => setViewDoc(doc)} className="min-h-11 -mb-2.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
                           <Icon name="ticket" className="w-3.5 h-3.5 shrink-0" />
                           Ticket in the Vault
                         </button>
                       ) : (
-                        <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="min-h-9 -mb-1.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
+                        <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="min-h-11 -mb-2.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
                           <Icon name="paperclip" className="w-3.5 h-3.5 shrink-0" />
                           Attach a ticket
                         </button>
@@ -205,8 +207,8 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
                       aria-pressed={b.booked}
                       aria-label={b.booked ? `${b.title}: booked. Tap to mark not booked` : `${b.title}: to book. Tap to mark booked`}
                       className={cn(
-                        "shrink-0 min-h-9 px-3 rounded-full t-caption font-extrabold inline-flex items-center gap-1 transition",
-                        b.booked ? "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-gold-50 text-gold-800",
+                        "shrink-0 min-h-11 px-3.5 rounded-full t-caption font-bold inline-flex items-center gap-1 transition",
+                        b.booked ? "bg-success-tint text-success" : "bg-gold-50 text-gold-800",
                       )}
                     >
                       {b.booked && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />}
@@ -264,13 +266,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
       <div className="divide-y divide-line">
         {items.map((item) => (
           <div key={item.id} className="flex items-center gap-2.5 py-2">
-            <input
-              type="checkbox"
-              checked={item.done}
-              onChange={() => repo().update(trip.id, "checklist", item.id, { done: !item.done })}
-              aria-label={item.text}
-              className="w-5 h-5 accent-orbit-600 rounded shrink-0"
-            />
+            <Checkbox checked={item.done} onChange={(on) => repo().update(trip.id, "checklist", item.id, { done: on })} label={item.text} />
             {editing === item.id ? (
               <input
                 autoFocus
@@ -278,7 +274,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={() => commit(item.id)}
                 onKeyDown={(e) => e.key === "Enter" && commit(item.id)}
-                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-well border border-line text-base md:text-xs text-ink"
+                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-well border border-control text-base text-ink"
               />
             ) : (
               <button
@@ -287,7 +283,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                   setEditing(item.id);
                   setDraft(item.text);
                 }}
-                className={cn("flex-1 min-w-0 min-h-9 text-left t-label font-medium", item.done ? "line-through text-muted" : "text-ink")}
+                className={cn("flex-1 min-w-0 min-h-11 text-left t-label font-medium", item.done ? "line-through text-muted" : "text-ink")}
               >
                 {item.text}
               </button>
@@ -299,7 +295,7 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                 toast("Removed", { label: "Undo", run: () => repo().add(trip.id, "checklist", item) });
               }}
               aria-label={`Remove ${item.text}`}
-              className="w-10 h-10 -my-1 -mr-2 rounded-full text-muted hover:text-rose-500 shrink-0 flex items-center justify-center"
+              className="w-11 h-11 -my-1.5 -mr-2.5 rounded-full text-muted hover:text-danger shrink-0 flex items-center justify-center"
             >
               <Icon name="x" className="w-4 h-4" />
             </button>
@@ -314,9 +310,9 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
         }}
         className="flex gap-2 pt-1"
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-well border border-line text-base md:text-xs text-ink placeholder:text-muted/60 focus:outline-none focus:border-orbit-500" />
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={120} placeholder="+ Add item" className="flex-1 min-w-0 min-h-11 px-3 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500" />
         {text.trim() && (
-          <button type="submit" className="px-2.5 rounded-lg bg-orbit-600 text-white t-caption">
+          <button type="submit" className={buttonCls({ variant: "primary", size: "md" })}>
             Add
           </button>
         )}
@@ -345,9 +341,8 @@ function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; dr
 
   async function remove() {
     if (!booking) return;
-    const ok = await confirmAction({ title: "Remove this booking?", message: `“${booking.title}” leaves the Prep list. Any ticket in the Vault stays.`, confirmLabel: "Remove", danger: true });
-    if (!ok) return;
-    await repo().remove(trip.id, "bookings", booking.id);
+    const undo = await removeWithUndo(trip.id, "bookings", booking);
+    toast(`Removed “${booking.title}” · its Vault ticket stays`, { label: "Undo", run: () => void undo() });
     onClose();
   }
 
@@ -367,7 +362,7 @@ function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; dr
           <label className={labelCls} htmlFor="bk-title">
             What needs booking
           </label>
-          <input id="bk-title" required autoFocus={!booking} maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Srirangam Stay (Day 3)" className={inputCls} />
+          <input id="bk-title" required autoFocus={!booking} maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Hotel stay (Day 3)" className={inputCls} />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div>
@@ -394,7 +389,7 @@ function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; dr
           <StopPickerField id="bk-stop" value={stopId} onChange={setStopId} generalLabel="Whole trip" title="Booking for which stop?" />
         </div>
         {booking && (
-          <button type="button" onClick={remove} className="w-full py-2 text-xs font-bold text-rose-600">
+          <button type="button" onClick={remove} className="w-full py-2 t-caption font-bold text-danger">
             Remove booking
           </button>
         )}

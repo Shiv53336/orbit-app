@@ -1,15 +1,14 @@
 "use client";
 
+import { buttonCls } from "../ui/Button";
 import { useEffect, useState } from "react";
 import { normalizeCode } from "@/lib/ids";
 import { APP_ID, PLAY_STORE_URL } from "@/lib/legal";
 import { codeFromLink } from "@/lib/router";
 import { OrbitLogo } from "../ui/Icon";
 
-const primary =
-  "flex items-center justify-center w-full min-h-12 py-3.5 px-4 rounded-2xl bg-orbit-600 hover:bg-orbit-700 active:scale-[0.98] text-white text-sm font-extrabold shadow-lg shadow-orbit-600/25 transition no-underline";
-const secondary =
-  "flex items-center justify-center w-full min-h-12 py-3 px-4 rounded-2xl bg-card hover:bg-well border border-line text-ink text-sm font-bold transition no-underline";
+const primary = buttonCls({ variant: "primary", size: "lg", full: true, className: "no-underline" });
+const secondary = buttonCls({ variant: "secondary", size: "lg", full: true, className: "no-underline" });
 
 /** The code from /join/ORB-X (Hosting), /join?code=ORB-X or /join#ORB-X. */
 function readCode(): string | null {
@@ -44,7 +43,7 @@ export function JoinLanding() {
       <div className="max-w-md mx-auto px-5 pt-12 pb-10 flex flex-col">
         <OrbitLogo />
         <p className="mt-7 t-label font-bold text-muted">Trip invite</p>
-        <h1 className="mt-1 text-[28px] leading-tight font-extrabold tracking-tight">You&apos;re invited to a trip on Orbit</h1>
+        <h1 className="mt-1 t-hero leading-tight font-extrabold tracking-tight">You&apos;re invited to a trip on Orbit</h1>
         <p className="mt-3 t-body text-ink/80 leading-relaxed">
           Orbit keeps a trip&apos;s plan, photos, expenses and tickets in one private circle, shared only with the people on the trip.
         </p>
@@ -63,7 +62,7 @@ export function JoinLanding() {
           <>
             <div className="mt-8 rounded-3xl bg-card border border-line p-5">
               <p className="t-caption font-semibold text-muted">Invite code</p>
-              <p className="mt-1 text-2xl font-extrabold tracking-wider">{code}</p>
+              <p className="mt-1 t-display font-extrabold tracking-wider">{code}</p>
             </div>
 
             <div className="mt-6 space-y-2.5">

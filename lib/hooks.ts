@@ -84,6 +84,20 @@ export function forgetBlobUrl(key: string) {
   p?.then((u) => u && URL.revokeObjectURL(u));
 }
 
+/** Like useBlobUrl, and also says when the file couldn't be loaded (so a placeholder can stop pulsing). */
+export function useBlobUrlState(key: string | null | undefined): { url: string | null; missing: boolean } {
+  const [state, setState] = useState<{ url: string | null; missing: boolean }>({ url: null, missing: false });
+  useEffect(() => {
+    let alive = true;
+    setState({ url: null, missing: false });
+    if (key) loadUrl(key).then((u) => alive && setState({ url: u, missing: !u }));
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+  return state;
+}
+
 export function useBlobUrl(key: string | null | undefined): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {

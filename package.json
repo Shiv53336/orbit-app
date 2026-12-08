@@ -20,7 +20,8 @@
     "build:functions": "esbuild functions/src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=functions/lib/index.js --external:firebase-functions --external:firebase-admin --log-level=warning",
     "deploy:functions": "npm ci --prefix functions && npm run build:functions && npx -y firebase-tools@15 deploy --only functions --project orbit-7ae96",
     "deploy:web": "npm run build:static && npx -y firebase-tools@15 deploy --only hosting --project orbit-7ae96",
-    "deploy:firebase": "npm ci --prefix functions && npm run build:functions && npx -y firebase-tools@15 deploy --only functions,firestore:rules,storage --project orbit-7ae96"
+    "deploy:firebase": "npm ci --prefix functions && npm run build:functions && npx -y firebase-tools@15 deploy --only functions,firestore:rules,storage --project orbit-7ae96",
+    "check:styles": "node scripts/check-styles.mjs"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.7.0",
@@ -34,7 +35,7 @@
     "fflate": "^0.8.3",
     "firebase": "^12.19.0",
     "idb-keyval": "^6.2.1",
-    "maplibre-gl": "^6.20.0",
+    "maplibre-gl": "^6.21.0",
     "mediabunny": "^1.66.5",
     "next": "^16.5.0",
     "pdfjs-dist": "^6.5.438",
