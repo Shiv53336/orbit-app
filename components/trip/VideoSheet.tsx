@@ -126,7 +126,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
       title={
         <span>
           <span className="block">Trip video</span>
-          <span className="block t-caption font-medium text-muted mt-0.5">Vertical video for WhatsApp Status and Reels</span>
+          <span className="block t-label text-muted mt-0.5">Vertical video for WhatsApp Status and Reels</span>
         </span>
       }
       footer={
@@ -181,7 +181,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
               <label className="flex items-center justify-between gap-3 cursor-pointer">
                 <span>
                   <span className="block t-label text-ink">Include photos</span>
-                  <span className="block t-caption font-medium text-muted">{photoCount ? `Up to 3 per stop, favourites first · ${photoCount} in ${scope === "trip" ? "the trip" : `Day ${scope}`}` : "No photos in this part of the trip yet"}</span>
+                  <span className="block t-label text-muted">{photoCount ? `Up to 3 per stop, favourites first · ${photoCount} in ${scope === "trip" ? "the trip" : `Day ${scope}`}` : "No photos in this part of the trip yet"}</span>
                 </span>
                 <Checkbox checked={withPhotos} disabled={!photoCount} onChange={setWithPhotos} label="Include photos" />
               </label>
@@ -196,10 +196,10 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                 <canvas ref={preview} width={Math.round(540 * PREVIEW_SCALE * dpr)} height={Math.round(960 * PREVIEW_SCALE * dpr)} className="w-full h-full" aria-label="Video preview" />
               )}
             </div>
-            <div className="min-w-0 flex-1 space-y-2 t-caption">
+            <div className="min-w-0 flex-1 space-y-2 t-label">
               {phase.kind === "rendering" ? (
                 <div className="space-y-2" role="status">
-                  <p className="t-label font-bold text-ink">Making your video…</p>
+                  <p className="t-label font-semibold text-ink">Making your video…</p>
                   <div className="h-2 rounded-full bg-well overflow-hidden">
                     <div className="h-full bg-orbit-600 rounded-full transition-[width]" style={{ width: `${Math.round((phase.done / Math.max(1, phase.total)) * 100)}%` }} />
                   </div>
@@ -208,7 +208,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                 </div>
               ) : phase.kind === "done" ? (
                 <div className="space-y-1.5">
-                  <p className="t-label font-bold text-success inline-flex items-center gap-1">
+                  <p className="t-label font-semibold text-success inline-flex items-center gap-1">
                     <Icon name="check" className="w-4 h-4" strokeWidth={2.6} />
                     Video ready
                   </p>
@@ -216,13 +216,13 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                     {fmtDur(story.duration)} · {formatBytes(phase.blob.size)} · MP4
                   </p>
                   <p className="text-muted font-medium">1080×1920 — fits WhatsApp Status, Reels and Shorts.</p>
-                  <button type="button" onClick={() => setPhase({ kind: "setup" })} className="min-h-10 t-label font-bold text-orbit-700 hover:underline">
+                  <button type="button" onClick={() => setPhase({ kind: "setup" })} className="min-h-10 t-label font-semibold text-orbit-700 hover:underline">
                     Make another
                   </button>
                 </div>
               ) : (
                 <>
-                  <p className="t-label font-bold text-ink">{fmtDur(story.duration)} video</p>
+                  <p className="t-label font-semibold text-ink">{fmtDur(story.duration)} video</p>
                   <ul className="space-y-1.5 text-muted font-semibold">
                     <li className="flex items-center gap-1.5">
                       <Icon name="pin" className="w-4 h-4" strokeWidth={1.9} />

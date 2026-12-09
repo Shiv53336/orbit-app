@@ -64,7 +64,7 @@ export function ReportSheet({ target, onClose, onSent }: { target: ReportTarget;
         </button>
       }
     >
-      <p className="t-label font-medium text-muted">{target.kind === "ai-import" ? "Tell us what the AI got wrong. It helps us fix it." : "Only Orbit's team sees this report. The other person isn't told who sent it."}</p>
+      <p className="t-label text-muted">{target.kind === "ai-import" ? "Tell us what the AI got wrong. It helps us fix it." : "Only Orbit's team sees this report. The other person isn't told who sent it."}</p>
       <div role="radiogroup" aria-label="Reason" className="space-y-2">
         {reasons.map((r) => (
           <button

@@ -43,7 +43,7 @@ export function ticketTitles(title: string, count: number): string[] {
   const t = title.trim();
   if (count <= 1) return [t];
   return Array.from({ length: count }, (_, i) => {
-    const tail = ` (${i + 1} of ${count})`;
+    const tail = ` ${i + 1}/${count}`;
     return t.slice(0, 80 - tail.length) + tail;
   });
 }

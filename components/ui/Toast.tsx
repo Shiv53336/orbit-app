@@ -70,7 +70,7 @@ export function ToastHost() {
                 t.action?.run();
                 dismiss();
               }}
-              className="min-h-11 px-3.5 rounded-full bg-white/15 hover:bg-white/25 dark:bg-orbit-50 text-orbit-200 dark:text-orbit-700 font-bold shrink-0"
+              className="min-h-11 px-3.5 rounded-full bg-white/15 hover:bg-white/25 dark:bg-orbit-50 text-orbit-200 dark:text-orbit-700 font-semibold shrink-0"
             >
               {t.action.label}
             </button>

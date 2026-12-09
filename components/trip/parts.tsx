@@ -71,7 +71,7 @@ function DateChip({ onEdit }: { onEdit?: () => void }) {
       {onEdit && <Icon name="chevronDown" className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2.4} />}
     </>
   );
-  const cls = "max-w-full inline-flex items-center gap-1.5 t-caption font-semibold text-muted min-w-0";
+  const cls = "max-w-full inline-flex items-center gap-1.5 t-label font-semibold text-muted min-w-0";
   return onEdit ? (
     <button type="button" onClick={onEdit} aria-label={`${spoken}. Change dates`} className={cn(cls, "relative min-h-7 -my-1 hover:text-orbit-600 transition before:absolute before:-inset-y-2 before:inset-x-0 before:content-['']")}>
       {inner}
@@ -114,7 +114,7 @@ export function TripHeader({ title, action, children }: { title: string; action?
       <div className="flex items-center gap-2">
         <BackPill />
         <div className="flex-1 min-w-0 flex flex-col items-start">
-          <h1 className="max-w-full t-title font-bold text-ink leading-tight min-w-0">
+          <h1 className="max-w-full t-title text-ink min-w-0">
             <button type="button" onClick={() => setInfo(true)} aria-label={`Trip info for ${trip.name}`} className="max-w-full min-h-11 -my-1.5 flex items-center text-left hover:text-orbit-700 transition">
               <span className="truncate">{trip.name}</span>
             </button>
@@ -191,7 +191,7 @@ export function HeaderButton({ onClick, children, label, plain = false }: { onCl
       onClick={onClick}
       aria-label={label}
       className={cn(
-        "min-h-11 px-3.5 rounded-full active:scale-95 t-label font-bold transition flex items-center gap-1.5",
+        "min-h-11 px-3.5 rounded-full active:scale-95 t-label font-semibold transition flex items-center gap-1.5",
         plain ? "bg-card border border-line text-ink hover:border-orbit-400" : "bg-orbit-600 hover:bg-primary-hover text-white shadow-sm shadow-orbit-600/20",
       )}
     >
@@ -228,7 +228,7 @@ export function IconButton({ onClick, label, children, badge }: { onClick: () =>
 export function SectionLabel({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="flex items-center justify-between px-1 gap-2">
-      <h2 className="t-eyebrow text-muted">{children}</h2>
+      <h2 className="t-label font-semibold text-muted">{children}</h2>
       {right}
     </div>
   );
@@ -238,7 +238,7 @@ export function EmptyCard({ title, hint, children }: { title: string; hint?: str
   return (
     <div className="bg-card rounded-2xl p-7 border border-line text-center space-y-1.5">
       <p className="t-title text-ink">{title}</p>
-      {hint && <p className="t-label font-medium text-muted leading-relaxed">{hint}</p>}
+      {hint && <p className="t-label text-muted">{hint}</p>}
       {children}
     </div>
   );
@@ -246,7 +246,7 @@ export function EmptyCard({ title, hint, children }: { title: string; hint?: str
 
 export function DayBadge({ day, children }: { day: number; children?: ReactNode }) {
   return (
-    <span className="shrink-0 px-2.5 py-0.5 rounded-lg t-caption text-white" style={{ background: dayColor(day) }}>
+    <span className="shrink-0 px-2.5 py-0.5 rounded-lg t-label text-white" style={{ background: dayColor(day) }}>
       {children ?? `Day ${day}`}
     </span>
   );
@@ -266,7 +266,7 @@ export function Chips({ chips, className }: { chips: StopChip[]; className?: str
       {chips.map((c, i) => {
         const { icon, label } = chipParts(c.text);
         return (
-          <span key={i} className={cn("min-h-6 px-2 py-0.5 rounded-lg t-caption font-semibold inline-flex items-center gap-1", CHIP_CLASS[c.tone] ?? CHIP_CLASS[chipToneFor(c.text)])}>
+          <span key={i} className={cn("min-h-6 px-2 py-0.5 rounded-lg t-label font-semibold inline-flex items-center gap-1", CHIP_CLASS[c.tone] ?? CHIP_CLASS[chipToneFor(c.text)])}>
             {icon && <Icon name={icon} className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />}
             {label}
           </span>

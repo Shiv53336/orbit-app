@@ -164,7 +164,7 @@ export function PhotosTab() {
                 type="button"
                 onClick={() => (selectMode ? endSelect() : setSelectMode(true))}
                 aria-pressed={selectMode}
-                className={cn("shrink-0 min-h-10 px-4 rounded-full t-label font-bold border transition", selectMode ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-orbit-700 border-line")}
+                className={cn("shrink-0 min-h-10 px-4 rounded-full t-label font-semibold border transition", selectMode ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-orbit-700 border-line")}
               >
                 {selectMode ? "Done" : "Select"}
               </button>
@@ -203,10 +203,10 @@ export function PhotosTab() {
                   <span className="w-6 h-6 rounded-lg bg-orbit-600/20 text-gold-800 flex items-center justify-center t-label shrink-0">!</span>
                   <div className="min-w-0">
                     <p className="t-label text-ink truncate">Needs tagging ({untagged.length})</p>
-                    <p className="t-caption font-medium text-muted">No date in the photo, or taken outside the trip dates. {untagged.length > 1 ? "Tag them all to one day, or tap a photo to tag it on its own." : "Pick a day for it."}</p>
+                    <p className="t-label text-muted">No date in the photo, or taken outside the trip dates. {untagged.length > 1 ? "Tag them all to one day, or tap a photo to tag it on its own." : "Pick a day for it."}</p>
                   </div>
                 </div>
-                <button type="button" onClick={() => setTagging(untagged.map((p) => p.id))} className="shrink-0 min-h-11 px-3 rounded-xl bg-orbit-600 hover:bg-gold-800 text-white t-caption font-bold shadow-xs transition">
+                <button type="button" onClick={() => setTagging(untagged.map((p) => p.id))} className="shrink-0 min-h-11 px-3 rounded-xl bg-orbit-600 hover:bg-gold-800 text-white t-label font-semibold shadow-xs transition">
                   {untagged.length > 1 ? `Tag all ${untagged.length}` : "Tag now"}
                 </button>
               </div>
@@ -221,7 +221,7 @@ export function PhotosTab() {
                     <span className="w-8 h-8 rounded-lg overflow-hidden">
                       <PhotoThumb photo={p} />
                     </span>
-                    <span className="t-caption text-ink max-w-[92px] truncate">{p.caption || p.fileName.replace(/\.\w+$/, "")}</span>
+                    <span className="t-label text-ink max-w-[92px] truncate">{p.caption || p.fileName.replace(/\.\w+$/, "")}</span>
                   </button>
                 ))}
               </div>
@@ -231,8 +231,8 @@ export function PhotosTab() {
           {photos.length === 0 ? (
             <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-6 text-center">
               <PhotosArt />
-              <h2 className="mt-3.5 t-headline leading-tight font-extrabold tracking-tight text-ink">Shared trip album</h2>
-              <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Everyone&apos;s photos in one place. Orbit sorts them by day from the date in each photo, and the group&apos;s favourites rise to the top.</p>
+              <h2 className="mt-3.5 t-headline text-ink">Shared trip album</h2>
+              <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px]">Everyone&apos;s photos in one place. Orbit sorts them by day from the date in each photo, and the group&apos;s favourites rise to the top.</p>
               <button type="button" onClick={() => setUploadOpen(true)} className={buttonCls({ variant: "primary", size: "lg", className: "mt-5 px-6" })}>
                 <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
                 Add photos
@@ -250,12 +250,12 @@ export function PhotosTab() {
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <div className="min-w-0">
                       <h2 className="t-label text-ink truncate">{g.title}</h2>
-                      <p className="t-caption font-medium text-muted">
+                      <p className="t-label text-muted">
                         {g.items.length} {g.items.length === 1 ? "photo" : "photos"}
                       </p>
                     </div>
                     {g.downloadName && (
-                      <button type="button" onClick={() => download(g.items, g.downloadName!)} className="shrink-0 px-2.5 py-1 rounded-xl bg-well hover:bg-orbit-50 text-muted hover:text-orbit-700 t-caption transition">
+                      <button type="button" onClick={() => download(g.items, g.downloadName!)} className="shrink-0 px-2.5 py-1 rounded-xl bg-well hover:bg-orbit-50 text-muted hover:text-orbit-700 t-label transition">
                         Download day
                       </button>
                     )}
@@ -276,9 +276,9 @@ export function PhotosTab() {
                           className={cn("relative aspect-square rounded-2xl overflow-hidden bg-well border transition", sel ? "border-orbit-600 ring-2 ring-orbit-500/40 scale-[0.96]" : "border-line")}
                         >
                           <PhotoThumb photo={p} />
-                          {up && <Avatar member={up} ring className="absolute bottom-1.5 left-1.5 w-6 h-6 t-caption shadow-xs" />}
+                          {up && <Avatar member={up} ring className="absolute bottom-1.5 left-1.5 w-6 h-6 t-label shadow-xs" />}
                           {likes > 0 && !selectMode && (
-                            <span className="absolute bottom-1.5 right-1.5 h-6 px-2 rounded-full bg-black/55 text-white t-caption font-bold flex items-center gap-1">
+                            <span className="absolute bottom-1.5 right-1.5 h-6 px-2 rounded-full bg-black/55 text-white t-label font-semibold flex items-center gap-1">
                               <Icon name="heart" className={cn("w-3 h-3 fill-current", fav ? "text-danger-bright" : "text-white")} />
                               {likes}
                             </span>
@@ -289,7 +289,7 @@ export function PhotosTab() {
                             </span>
                           )}
                           {selectMode && (
-                            <span className={cn("absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center t-caption font-bold shadow-sm", sel ? "bg-orbit-600 text-white" : "bg-black/45 text-white border border-white/80")}>
+                            <span className={cn("absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center t-label font-semibold shadow-sm", sel ? "bg-orbit-600 text-white" : "bg-black/45 text-white border border-white/80")}>
                               {sel ? <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} /> : ""}
                             </span>
                           )}
@@ -306,9 +306,9 @@ export function PhotosTab() {
 
       {selectMode && (
         <div className="absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-3 z-30 bg-hero text-white rounded-2xl px-3 py-2.5 shadow-2xl shadow-orbit-900/40 flex items-center justify-between gap-1.5 animate-fade-up">
-          <span className="t-caption font-bold text-gold-400 pl-1 shrink-0">{selected.length} selected</span>
+          <span className="t-label font-semibold text-gold-400 pl-1 shrink-0">{selected.length} selected</span>
           <div className="flex items-center gap-1">
-            <button type="button" disabled={!selected.length} onClick={() => setTagging(selected)} className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-caption font-bold transition">
+            <button type="button" disabled={!selected.length} onClick={() => setTagging(selected)} className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-label font-semibold transition">
               Tag
             </button>
             <button
@@ -318,7 +318,7 @@ export function PhotosTab() {
                 await download(photos.filter((p) => selected.includes(p.id)), `${trip.name}-photos`);
                 endSelect();
               }}
-              className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-caption font-bold transition"
+              className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-label font-semibold transition"
             >
               Download
             </button>
@@ -329,11 +329,11 @@ export function PhotosTab() {
                 await share(photos.filter((p) => selected.includes(p.id)));
                 endSelect();
               }}
-              className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-caption font-bold transition"
+              className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-label font-semibold transition"
             >
               Share
             </button>
-            <button type="button" onClick={endSelect} className="min-h-9 px-3 rounded-full bg-gold-400 text-ongold t-caption font-bold transition">
+            <button type="button" onClick={endSelect} className="min-h-9 px-3 rounded-full bg-gold-400 text-ongold t-label font-semibold transition">
               Cancel
             </button>
           </div>
@@ -371,7 +371,7 @@ function CloudNote() {
   const online = useOnline();
   if (!pending) return null;
   const files = `${pending} file${pending === 1 ? "" : "s"}`;
-  return <p className="t-caption font-medium text-muted px-1">{online ? `☁️ Sharing ${files} with the group…` : `☁️ ${files} will reach the group when you're back online`}</p>;
+  return <p className="t-label text-muted px-1">{online ? `☁️ Sharing ${files} with the group…` : `☁️ ${files} will reach the group when you're back online`}</p>;
 }
 
 function QueueBanner() {
@@ -400,12 +400,12 @@ function QueueBanner() {
           <p className={cn("t-label truncate", done ? "text-ink" : "text-ink")}>
             {done ? `Done · ${q.done - q.failed} of ${q.total} added` : q.paused ? `Paused (${q.done} of ${q.total})` : `Compressing & saving ${Math.min(q.done + 1, q.total)} of ${q.total}`}
           </p>
-          <p className={cn("t-caption font-medium truncate", done ? "text-success" : "text-orbit-700")}>
+          <p className={cn("t-label truncate", done ? "text-success" : "text-orbit-700")}>
             {q.done > 0 ? `${formatBytes(q.originalBytes)} → ${formatBytes(q.storedBytes)} (${saved}% saved)` : "Sorting into days and stops…"}
           </p>
         </div>
         {!done && (
-          <button type="button" onClick={() => setQueuePaused(!q.paused)} className="shrink-0 px-2.5 py-1 rounded-xl bg-card border border-orbit-200 text-orbit-700 t-caption shadow-xs transition">
+          <button type="button" onClick={() => setQueuePaused(!q.paused)} className="shrink-0 px-2.5 py-1 rounded-xl bg-card border border-orbit-200 text-orbit-700 t-label shadow-xs transition">
             {q.paused ? "Resume" : "Pause"}
           </button>
         )}
@@ -453,7 +453,7 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
       title={
         <span>
           <span className="block">Add trip photos</span>
-          <span className="block t-caption font-semibold text-muted">Sorted into days and stops by when and where each was taken</span>
+          <span className="block t-label font-semibold text-muted">Sorted into days and stops by when and where each was taken</span>
         </span>
       }
     >
@@ -476,13 +476,13 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
           Choose from your gallery
         </label>
         {SHOW_DEMO_TOOLS && (
-          <button type="button" onClick={demo} disabled={demoBusy} className="w-full py-3 px-4 rounded-2xl bg-card hover:bg-well disabled:opacity-45 border border-line text-ink t-caption font-bold transition flex items-center justify-between">
+          <button type="button" onClick={demo} disabled={demoBusy} className="w-full py-3 px-4 rounded-2xl bg-card hover:bg-well disabled:opacity-45 border border-line text-ink t-label font-semibold transition flex items-center justify-between">
             <span>{demoBusy ? "Drawing demo photos…" : "Add 6 demo photos"}</span>
-            <span className="t-caption font-bold text-gold-800">4 sorted · 2 to tag</span>
+            <span className="t-label font-semibold text-gold-800">4 sorted · 2 to tag</span>
           </button>
         )}
       </div>
-      <p className="t-caption text-muted leading-relaxed">Everyone on the trip sees these photos. They upload in the background, so you can keep using the app.</p>
+      <p className="t-label text-muted">Everyone on the trip sees these photos. They upload in the background, so you can keep using the app.</p>
     </Sheet>
   );
 }
@@ -506,7 +506,7 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
       title={
         <span>
           <span className="block">{ids.length > 1 ? `Tag ${ids.length} photos together` : "Assign a day & stop"}</span>
-          <span className="block t-caption font-semibold text-muted">Tap a stop to sort {ids.length > 1 ? "them" : "it"} immediately</span>
+          <span className="block t-label font-semibold text-muted">Tap a stop to sort {ids.length > 1 ? "them" : "it"} immediately</span>
         </span>
       }
     >
@@ -516,8 +516,8 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
             <PhotoThumb photo={single} />
           </span>
           <div className="min-w-0">
-            <p className="t-caption font-bold text-ink truncate">{single.caption || single.fileName}</p>
-            <p className="t-caption font-semibold text-gold-800">
+            <p className="t-label font-semibold text-ink truncate">{single.caption || single.fileName}</p>
+            <p className="t-label font-semibold text-gold-800">
               {uploader?.name ?? "Former member"} · {single.takenAt ? fmtDateTime(single.takenAt) : "No date in photo"}
             </p>
           </div>
@@ -528,7 +528,7 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
           const n = i + 1;
           return (
             <div key={n} className="space-y-1.5">
-              <p className="t-eyebrow text-muted">
+              <p className="t-label font-semibold text-muted">
                 Day {n} · {fmtMonthDay(dayDate(trip, n))}
               </p>
               {sortStops(d.stops).map((s) => (
@@ -538,16 +538,16 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
                   onClick={() => assign(n, s.id, `Day ${n} · ${s.place}`)}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-well hover:bg-orbit-50 border border-line hover:border-orbit-400 text-left flex items-center justify-between gap-2 transition"
                 >
-                  <span className="t-caption font-bold text-ink truncate">
+                  <span className="t-label font-semibold text-ink truncate">
                     {s.place} <span className="font-semibold text-muted">· {fmtTime(s.time)}</span>
                   </span>
-                  <span className="t-caption font-bold text-orbit-600 shrink-0 inline-flex items-center gap-0.5">
+                  <span className="t-label font-semibold text-orbit-600 shrink-0 inline-flex items-center gap-0.5">
                     Assign
                     <Icon name="chevronRight" className="w-3.5 h-3.5" />
                   </span>
                 </button>
               ))}
-              <button type="button" onClick={() => assign(n, null, `Day ${n}`)} className="w-full px-3.5 py-2 rounded-xl border border-dashed border-line text-left t-caption font-bold text-muted hover:border-orbit-400 hover:text-orbit-600">
+              <button type="button" onClick={() => assign(n, null, `Day ${n}`)} className="w-full px-3.5 py-2 rounded-xl border border-dashed border-line text-left t-label font-semibold text-muted hover:border-orbit-400 hover:text-orbit-600">
                 Day {n} — no specific stop
               </button>
             </div>
@@ -555,7 +555,7 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
         })}
       </div>
       {single?.day !== null && single && (
-        <button type="button" onClick={() => assign(null, null, "Needs tagging")} className="w-full py-2 t-caption font-bold text-muted">
+        <button type="button" onClick={() => assign(null, null, "Needs tagging")} className="w-full py-2 t-label font-semibold text-muted">
           Move back to Needs tagging
         </button>
       )}
@@ -637,7 +637,7 @@ function Lightbox({
           <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition">
             <Icon name="x" className="w-5 h-5" />
           </button>
-          <span className={cn("px-3 py-1 rounded-full text-white t-caption font-bold truncate max-w-[230px]", photo.day ? "bg-orbit-600" : "bg-orbit-600")}>{pill}</span>
+          <span className={cn("px-3 py-1 rounded-full text-white t-label font-semibold truncate max-w-[230px]", photo.day ? "bg-orbit-600" : "bg-orbit-600")}>{pill}</span>
           <button type="button" onClick={remove} aria-label="Delete photo" className="w-11 h-11 rounded-full bg-white/10 hover:bg-danger-solid flex items-center justify-center transition">
             <Icon name="trash" className="w-[18px] h-[18px]" />
           </button>
@@ -669,7 +669,7 @@ function Lightbox({
                 onKeyDown={(e) => e.key === "Enter" && saveCaption()}
                 maxLength={80}
                 placeholder="Add a caption"
-                className="w-full px-3 py-1.5 rounded-xl bg-white/15 border border-white/20 text-base font-bold text-white placeholder:text-white/50"
+                className="w-full px-3 py-1.5 rounded-xl bg-white/15 border border-white/20 text-base font-semibold text-white placeholder:text-white/50"
               />
             ) : (
               <button
@@ -678,23 +678,23 @@ function Lightbox({
                   setCaption(photo.caption ?? "");
                   setEditCaption(true);
                 }}
-                className="text-left t-body font-bold text-white flex items-center gap-1.5"
+                className="text-left t-body font-semibold text-white flex items-center gap-1.5"
               >
                 {photo.caption || <span className="text-white/60">Add a caption</span>}
                 <Icon name="pencil" className="w-3 h-3 text-white/50" />
               </button>
             )}
-            {likesOf(photo) > 0 && <p className="t-caption font-bold text-white mt-1">{likedLine(photo, trip.members, user.id)}</p>}
-            <p className="t-caption text-white/80 mt-0.5">
+            {likesOf(photo) > 0 && <p className="t-label font-semibold text-white mt-1">{likedLine(photo, trip.members, user.id)}</p>}
+            <p className="t-label text-white/80 mt-0.5">
               Uploaded by {uploader?.name ?? "Former member"} · {photo.takenAt ? fmtDateTime(photo.takenAt) : "No date in photo"}
             </p>
             {uploader?.userId !== user.id && (
-              <button type="button" onClick={() => setReporting(true)} className="min-h-9 mt-0.5 t-caption font-bold text-white/80 underline underline-offset-2 inline-flex items-center gap-1.5">
+              <button type="button" onClick={() => setReporting(true)} className="min-h-9 mt-0.5 t-label font-semibold text-white/80 underline underline-offset-2 inline-flex items-center gap-1.5">
                 <Icon name="flag" className="w-3.5 h-3.5" />
                 Report this photo
               </button>
             )}
-            <p className="t-caption font-bold text-success-bright mt-1">
+            <p className="t-label font-semibold text-success-bright mt-1">
               {photo.compressed ? `Smaller upload: ${formatBytes(photo.storedBytes)} instead of ${formatBytes(photo.originalBytes)}` : `Original quality: ${formatBytes(photo.storedBytes)}`}
             </p>
           </div>
@@ -704,18 +704,18 @@ function Lightbox({
               onClick={() => void toggleFavorite(photo, user.id)}
               aria-pressed={fav}
               aria-label={fav ? "Unlike" : "Like"}
-              className={cn("min-h-11 rounded-xl t-caption font-bold transition inline-flex items-center justify-center gap-1", fav ? "bg-danger-bright/30 text-white" : "bg-white/15 hover:bg-white/25")}
+              className={cn("min-h-11 rounded-xl t-label font-semibold transition inline-flex items-center justify-center gap-1", fav ? "bg-danger-bright/30 text-white" : "bg-white/15 hover:bg-white/25")}
             >
               <Icon name="heart" className={cn("w-4 h-4", fav && "fill-current")} />
               {likesOf(photo) || "Like"}
             </button>
-            <button type="button" onClick={() => onRetag(photo.id)} className="min-h-11 rounded-xl bg-white/15 hover:bg-white/25 t-caption font-bold transition">
+            <button type="button" onClick={() => onRetag(photo.id)} className="min-h-11 rounded-xl bg-white/15 hover:bg-white/25 t-label font-semibold transition">
               Re-tag
             </button>
-            <button type="button" onClick={() => onDownload(photo)} className="min-h-11 rounded-xl bg-white/15 hover:bg-white/25 t-caption font-bold transition">
+            <button type="button" onClick={() => onDownload(photo)} className="min-h-11 rounded-xl bg-white/15 hover:bg-white/25 t-label font-semibold transition">
               Download
             </button>
-            <button type="button" onClick={() => onShare(photo)} className="py-2 rounded-xl bg-orbit-600 hover:bg-orbit-500 t-caption font-bold transition">
+            <button type="button" onClick={() => onShare(photo)} className="py-2 rounded-xl bg-orbit-600 hover:bg-orbit-500 t-label font-semibold transition">
               Share
             </button>
           </div>
@@ -758,8 +758,8 @@ function Uploaders() {
         className={cn("shrink-0 min-h-10 pl-1 pr-3 rounded-full border inline-flex items-center gap-1.5 t-label transition", on ? "bg-orbit-600 border-orbit-600 text-white" : "bg-card border-line text-ink")}
       >
         {face}
-        <span className="font-bold max-w-24 truncate">{label}</span>
-        <span className={cn("t-caption font-semibold", on ? "text-white/75" : "text-muted")}>{count}</span>
+        <span className="font-semibold max-w-24 truncate">{label}</span>
+        <span className={cn("t-label font-semibold", on ? "text-white/75" : "text-muted")}>{count}</span>
       </button>
     );
   };
@@ -773,7 +773,7 @@ function Uploaders() {
           <Icon name="users" className="w-4 h-4" />
         </span>,
       )}
-      {people.map((m) => chip(m.id, m.id === me.id ? "You" : m.name.split(" ")[0], tagged.filter((p) => p.uploaderMemberId === m.id).length, <Avatar member={m} className="w-8 h-8 t-caption" />))}
+      {people.map((m) => chip(m.id, m.id === me.id ? "You" : m.name.split(" ")[0], tagged.filter((p) => p.uploaderMemberId === m.id).length, <Avatar member={m} className="w-8 h-8 t-label" />))}
     </div>
   );
 }

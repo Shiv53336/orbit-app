@@ -32,7 +32,7 @@ function Unavailable() {
         <Icon name="lock" className="w-5 h-5" />
       </div>
       <h2 className="t-title text-ink">This trip isn&apos;t available</h2>
-      <p className="t-label font-medium text-muted leading-relaxed max-w-[260px]">It was deleted, or you&apos;re not a member. Trips are private — join with the invite code to see one.</p>
+      <p className="t-label text-muted max-w-[260px]">It was deleted, or you&apos;re not a member. Trips are private — join with the invite code to see one.</p>
       <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} className="mt-2 px-4 py-2.5 rounded-2xl bg-orbit-600 text-white t-label">
         Back to Home
       </button>
@@ -62,7 +62,7 @@ function TripLoading() {
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="h-[88px] rounded-2xl bg-card border border-line animate-pulse" />
         ))}
-        <p className="text-center t-caption font-medium text-muted pt-1">Loading your trip…</p>
+        <p className="text-center t-label text-muted pt-1">Loading your trip…</p>
       </div>
     </div>
   );
@@ -146,12 +146,12 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                   <span className={cn("relative w-14 h-8 rounded-full flex items-center justify-center transition", active && "bg-orbit-50")}>
                     <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.9} />
                     {badgeCount > 0 && (
-                      <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-caption font-bold flex items-center justify-center" aria-hidden>
+                      <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-label font-semibold flex items-center justify-center" aria-hidden>
                         {badgeCount}
                       </span>
                     )}
                   </span>
-                  <span className={cn("t-caption tracking-normal", active ? "font-extrabold" : "font-medium")}>{t.label}</span>
+                  <span className={cn("t-label", active ? "font-semibold" : "font-medium")}>{t.label}</span>
                   {badgeCount > 0 && (
                     <>
                       <span className="sr-only">, {dotText}</span>

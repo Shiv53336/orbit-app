@@ -60,7 +60,7 @@ describe("tickets of a booking", () => {
 
   it("names several files saved together, and leaves one file's name alone", () => {
     expect(ticketTitles(" Train tickets ", 1)).toEqual(["Train tickets"]);
-    expect(ticketTitles("Train tickets", 3)).toEqual(["Train tickets (1 of 3)", "Train tickets (2 of 3)", "Train tickets (3 of 3)"]);
-    expect(ticketTitles("x".repeat(80), 2).every((t) => t.length === 80 && t.endsWith("of 2)"))).toBe(true);
+    expect(ticketTitles("Train tickets", 3)).toEqual(["Train tickets 1/3", "Train tickets 2/3", "Train tickets 3/3"]);
+    expect(ticketTitles("x".repeat(80), 2).every((t) => t.length === 80 && t.endsWith("/2"))).toBe(true);
   });
 });

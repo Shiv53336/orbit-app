@@ -36,7 +36,7 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
           aria-checked={o.key === value}
           tabIndex={o.key === value ? 0 : -1}
           onClick={() => onChange(o.key)}
-          className={cn("min-h-11 py-1.5 rounded-xl transition truncate px-1", o.key === value ? "bg-card text-ink shadow-xs font-bold" : "text-muted font-semibold")}
+          className={cn("min-h-11 py-1.5 rounded-xl transition truncate px-1", o.key === value ? "bg-card text-ink shadow-xs font-semibold" : "text-muted font-semibold")}
         >
           {o.label}
         </button>

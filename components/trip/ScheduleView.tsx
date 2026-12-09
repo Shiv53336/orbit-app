@@ -267,7 +267,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
               key={d.id}
               type="button"
               onClick={() => jumpTo(range.from)}
-              className="shrink-0 min-h-9 px-3 rounded-full bg-card border border-line hover:border-orbit-400 t-caption font-bold text-ink inline-flex items-center gap-1.5 transition"
+              className="shrink-0 min-h-9 px-3 rounded-full bg-card border border-line hover:border-orbit-400 t-label font-semibold text-ink inline-flex items-center gap-1.5 transition"
             >
               <Icon name="pin" className="w-3.5 h-3.5 text-orbit-600 shrink-0" strokeWidth={2.2} />
               {d.name}
@@ -431,20 +431,20 @@ const DayCard = memo(
                 {isToday ? ", today" : ""}
                 {title && !DEFAULT_TITLE.test(title) ? `: ${title}` : ""}
               </span>
-              <span aria-hidden className={cn("px-2 py-0.5 rounded-md t-caption font-bold tracking-wide", stops.length ? "bg-orbit-600 text-white" : "bg-gold-50 text-gold-800")}>DAY {dayNum}</span>
-              <span aria-hidden className="t-label font-bold text-ink">{date}</span>
-              {isToday && <span aria-hidden className="px-2 py-0.5 rounded-md bg-gold-400 text-ongold t-caption font-bold">Today</span>}
+              <span aria-hidden className={cn("px-2 py-0.5 rounded-md t-label font-semibold", stops.length ? "bg-orbit-600 text-white" : "bg-gold-50 text-gold-800")}>Day {dayNum}</span>
+              <span aria-hidden className="t-label font-semibold text-ink">{date}</span>
+              {isToday && <span aria-hidden className="px-2 py-0.5 rounded-md bg-gold-400 text-ongold t-label font-semibold">Today</span>}
             </h2>
             {stay && (
-              <p className="mt-1 t-caption font-bold text-orbit-700 flex items-center gap-1 min-w-0">
+              <p className="mt-1 t-label font-semibold text-orbit-700 flex items-center gap-1 min-w-0">
                 <Icon name="pin" className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
                 <span className="truncate">{stay.d.name}</span>
               </p>
             )}
-            {title && !DEFAULT_TITLE.test(title) && <p aria-hidden className="t-title font-bold text-ink mt-1.5">{title}</p>}
-            <p className="t-caption font-medium text-muted mt-0.5">{summary}</p>
+            {title && !DEFAULT_TITLE.test(title) && <p aria-hidden className="t-title text-ink mt-1.5">{title}</p>}
+            <p className="t-label text-muted mt-0.5">{summary}</p>
             {shiftNote && (
-              <p className="t-caption font-bold text-gold-800 mt-1 flex items-center gap-1">
+              <p className="t-label font-semibold text-gold-800 mt-1 flex items-center gap-1">
                 <Icon name="timer" className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
                 {shiftNote}
               </p>
@@ -465,7 +465,7 @@ const DayCard = memo(
             type="button"
             onClick={() => acts.addStop(dayNum)}
             aria-label={`Add a stop to Day ${dayNum}`}
-            className="min-h-11 px-3.5 rounded-full bg-orbit-50 hover:bg-orbit-600 text-orbit-700 hover:text-white t-label font-bold inline-flex items-center gap-1 shrink-0 transition"
+            className="min-h-11 px-3.5 rounded-full bg-orbit-50 hover:bg-orbit-600 text-orbit-700 hover:text-white t-label font-semibold inline-flex items-center gap-1 shrink-0 transition"
           >
             <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
             Add
@@ -486,11 +486,11 @@ const DayCard = memo(
                 <span className="min-w-0 flex items-start gap-1.5">
                   <Icon name="timer" className="w-4 h-4 shrink-0 mt-0.5 text-gold-800" strokeWidth={2} />
                   <span className="min-w-0">
-                    <span className="block t-label font-bold text-gold-800 whitespace-nowrap">Running late?</span>
-                    {exit && <span className="block t-caption font-semibold text-gold-800/85">Leave by {fmtMinutes(exit.minutes)}</span>}
+                    <span className="block t-label font-semibold text-gold-800 whitespace-nowrap">Running late?</span>
+                    {exit && <span className="block t-label font-semibold text-gold-800/85">Leave by {fmtMinutes(exit.minutes)}</span>}
                   </span>
                 </span>
-                <span className="t-caption font-bold text-orbit-700 whitespace-nowrap shrink-0">Shift the day ›</span>
+                <span className="t-label font-semibold text-orbit-700 whitespace-nowrap shrink-0">Shift the day ›</span>
               </button>
             ) : (
               exit && (
@@ -499,11 +499,11 @@ const DayCard = memo(
                   onClick={() => acts.cutoff(dayNum)}
                   className="w-full min-h-11 mb-3 py-2 px-3 rounded-xl bg-gold-50 border border-gold-200 flex items-center justify-between gap-2 text-left"
                 >
-                  <span className="t-label font-bold text-gold-800 flex items-center gap-1.5">
+                  <span className="t-label font-semibold text-gold-800 flex items-center gap-1.5">
                     <Icon name="timer" className="w-4 h-4 shrink-0" strokeWidth={2} />
                     Latest safe exit {fmtMinutes(exit.minutes)}
                   </span>
-                  <span className="t-caption font-bold text-orbit-700">Running late?</span>
+                  <span className="t-label font-semibold text-orbit-700">Running late?</span>
                 </button>
               )
             )}
@@ -521,11 +521,11 @@ const DayCard = memo(
               const chips = (
                 <>
                   <Chips chips={shownChips} className="mt-2" />
-                  {allChips.length > shownChips.length && <span className="block mt-1 t-caption font-semibold text-muted">+{allChips.length - shownChips.length} more in the stop</span>}
+                  {allChips.length > shownChips.length && <span className="block mt-1 t-label font-semibold text-muted">+{allChips.length - shownChips.length} more in the stop</span>}
                   {linked.length > 0 && (
                     <div className="flex flex-wrap gap-2 mt-2">
                       {linked.map((d) => (
-                        <button key={d.id} type="button" onClick={() => acts.viewDoc(d)} className="min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-caption font-bold max-w-full inline-flex items-center gap-1">
+                        <button key={d.id} type="button" onClick={() => acts.viewDoc(d)} className="min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-semibold max-w-full inline-flex items-center gap-1">
                           <Icon name={VAULT_STYLE[d.category]?.icon ?? "ticket"} className="w-3.5 h-3.5 shrink-0" />
                           <span className="truncate min-w-0">{d.title}</span>
                         </button>
@@ -537,7 +537,7 @@ const DayCard = memo(
               return (
                 <div key={stop.id}>
                   <div className="flex items-stretch">
-                    <span className={cn("w-[60px] shrink-0 pt-1 pr-1 t-caption font-bold leading-tight", isHero ? "text-ink" : "text-orbit-600")}>{fmtTime(stop.time)}</span>
+                    <span className={cn("w-[64px] shrink-0 pt-[3px] t-label font-semibold whitespace-nowrap", isHero ? "text-ink" : "text-orbit-600")}>{fmtTime(stop.time)}</span>
                     <span className="w-6 shrink-0 flex flex-col items-center">
                       <button
                         type="button"
@@ -561,20 +561,20 @@ const DayCard = memo(
                       {isHero ? (
                         <div className="-mt-1 rounded-xl bg-gold-50 border border-gold-200 p-4 space-y-3">
                           <div>
-                            <span className="inline-flex items-center h-[22px] px-2 rounded-md bg-gold-400 text-ongold t-eyebrow">
+                            <span className="inline-flex items-center h-[22px] px-2 rounded-md bg-gold-400 text-ongold t-label font-semibold">
                               {isLive ? "Happening now" : `Next · ${fmtCountdown(live?.nowMin ?? 0, minutesOf(stop.time))}`}
                             </span>
                             <button type="button" onClick={() => acts.tapStop(stop, dayNum)} {...acts.longPress(stop, dayNum)} className="block w-full min-h-11 text-left mt-2 select-none">
-                              <span className="block t-title font-bold text-ink">{place}</span>
+                              <span className="block t-title text-ink">{place}</span>
                               {(stop.note || stop.closesAt) && (
-                                <span className="block t-label font-medium text-muted mt-0.5">
+                                <span className="block t-label text-muted mt-0.5">
                                   {[stopNote(stop, en), stop.closesAt ? `Closes ${fmtTime(stop.closesAt)}` : ""].filter(Boolean).join(" · ")}
                                 </span>
                               )}
                             </button>
                             {chips}
                           </div>
-                          <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className="w-full min-h-12 rounded-xl bg-gold-400 text-ongold t-body font-bold flex items-center justify-center gap-2">
+                          <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className="w-full min-h-12 rounded-xl bg-gold-400 text-ongold t-body font-semibold flex items-center justify-center gap-2">
                             <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.4} />
                             Navigate
                           </a>
@@ -583,8 +583,8 @@ const DayCard = memo(
                         <div className="flex items-start gap-2">
                           <div className="flex-1 min-w-0">
                             <button type="button" onClick={() => acts.tapStop(stop, dayNum)} {...acts.longPress(stop, dayNum)} className="flex w-full min-h-11 flex-col items-stretch justify-start text-left pt-0.5 select-none">
-                              <span className={cn("block t-body font-bold", stop.done ? "text-muted" : "text-ink")}>{place}</span>
-                              {stop.note && <span className="block t-label font-medium text-muted mt-0.5">{stopNote(stop, en)}</span>}
+                              <span className={cn("block t-body font-semibold", stop.done ? "text-muted" : "text-ink")}>{place}</span>
+                              {stop.note && <span className="block t-label text-muted mt-0.5">{stopNote(stop, en)}</span>}
                             </button>
                             {chips}
                           </div>
@@ -602,13 +602,13 @@ const DayCard = memo(
                   </div>
                   {next && (
                     <div className={cn("flex items-stretch", leg && leg.km < 1 && "h-3")}>
-                      <span className="w-[60px] shrink-0" />
+                      <span className="w-[64px] shrink-0" />
                       <span className="w-6 shrink-0 flex justify-center">
                         <span className="w-0.5 bg-line" />
                       </span>
                       {/* Next stop at the same place (temple parking → darshan): no "0 km · 1m" row */}
                       {!(leg && leg.km < 1) && (
-                        <a href={mapsDirectionsUrl(stop, next)} target="_blank" rel="noopener noreferrer" className="pl-4 t-caption font-medium text-muted min-h-11 inline-flex items-center gap-1">
+                        <a href={mapsDirectionsUrl(stop, next)} target="_blank" rel="noopener noreferrer" className="pl-4 t-label text-muted min-h-11 inline-flex items-center gap-1">
                           {leg ? `${leg.estimated ? "≈ " : ""}${fmtKm(leg.km)} · ${fmtDrive(leg.minutes)}` : "Directions"}
                         </a>
                       )}
@@ -623,7 +623,7 @@ const DayCard = memo(
                 type="button"
                 onClick={() => acts.toggle(dayNum)}
                 aria-expanded={open}
-                className="mt-2 w-full min-h-11 rounded-xl bg-warmbg border border-line t-label font-bold text-orbit-700 flex items-center justify-center gap-1.5"
+                className="mt-2 w-full min-h-11 rounded-xl bg-warmbg border border-line t-label font-semibold text-orbit-700 flex items-center justify-center gap-1.5"
               >
                 {hidden > 0 ? `Show ${hidden} more ${hidden === 1 ? "stop" : "stops"}` : "Show less"}
                 <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform", !hidden && "rotate-180")} strokeWidth={2.4} />
@@ -631,14 +631,14 @@ const DayCard = memo(
             )}
 
             <div className="mt-3 pt-3 border-t border-line flex items-center gap-2">
-              <button type="button" onClick={() => acts.editDay(dayNum)} className="flex-1 min-w-0 min-h-11 text-left t-label font-medium text-muted flex items-center gap-2">
+              <button type="button" onClick={() => acts.editDay(dayNum)} className="flex-1 min-w-0 min-h-11 text-left t-label text-muted flex items-center gap-2">
                 <Icon name="bed" className="w-4 h-4 shrink-0" strokeWidth={1.9} />
                 <span className="truncate">
-                  Night stay: <span className="font-bold text-ink">{dayStay(data, en) || "Not set"}</span>
+                  Night stay: <span className="font-semibold text-ink">{dayStay(data, en) || "Not set"}</span>
                 </span>
               </button>
-              {route.known && <span className="t-caption font-medium text-muted shrink-0">{route.estimated ? "≈ " : ""}{fmtKm(route.km)}</span>}
-              <button type="button" onClick={() => acts.map(dayNum)} className="min-h-11 px-4 rounded-full border border-line bg-card text-ink t-label font-bold flex items-center gap-2 shrink-0">
+              {route.known && <span className="t-label text-muted shrink-0">{route.estimated ? "≈ " : ""}{fmtKm(route.km)}</span>}
+              <button type="button" onClick={() => acts.map(dayNum)} className="min-h-11 px-4 rounded-full border border-line bg-card text-ink t-label font-semibold flex items-center gap-2 shrink-0">
                 <Icon name="map" className="w-4 h-4" strokeWidth={2} />
                 Map
               </button>
@@ -678,7 +678,7 @@ function PickNear({ name, at, online, onPick }: { name: string; at: LatLng | nul
       <button
         type="button"
         onClick={() => onPick(where)}
-        className="w-full min-h-11 rounded-xl border border-dashed border-orbit-300 bg-orbit-50/60 hover:bg-orbit-50 t-label font-bold text-orbit-700 flex items-center justify-center gap-1.5 transition"
+        className="w-full min-h-11 rounded-xl border border-dashed border-orbit-300 bg-orbit-50/60 hover:bg-orbit-50 t-label font-semibold text-orbit-700 flex items-center justify-center gap-1.5 transition"
       >
         <Icon name="sparkles" className="w-4 h-4 shrink-0" strokeWidth={2.2} />
         Pick places near {name}
@@ -691,9 +691,9 @@ function PlanEmpty({ dates, placeName, onPick, onImport, onAdd }: { dates: strin
   return (
     <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-5 text-center">
       <PlanArt />
-      <span className="mt-2 inline-flex px-3 py-1 rounded-full bg-gold-50 text-gold-800 t-caption font-bold">{dates}</span>
-      <h2 className="mt-3 t-headline leading-tight font-extrabold tracking-tight text-ink">Map out your journey</h2>
-      <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">
+      <span className="mt-2 inline-flex px-3 py-1 rounded-full bg-gold-50 text-gold-800 t-label font-semibold">{dates}</span>
+      <h2 className="mt-3 t-headline text-ink">Map out your journey</h2>
+      <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px]">
         {placeName ? `Pick places to see in ${placeName}, import your travel agent's PDF or WhatsApp plan, or add your first stop yourself.` : "Import your travel agent's PDF or WhatsApp plan, or add your first stop yourself."}
       </p>
       <div className="mt-5 flex flex-col gap-2.5">
@@ -708,13 +708,13 @@ function PlanEmpty({ dates, placeName, onPick, onImport, onAdd }: { dates: strin
           onClick={onImport}
           className={cn(
             "min-h-12 px-4 rounded-full active:scale-[0.98] t-body transition inline-flex items-center justify-center gap-2",
-            placeName ? "bg-warmbg border border-line hover:border-orbit-400 text-ink font-bold" : "bg-orbit-600 hover:bg-primary-hover text-white font-extrabold shadow-sm shadow-orbit-600/20",
+            placeName ? "bg-warmbg border border-line hover:border-orbit-400 text-ink font-semibold" : "bg-orbit-600 hover:bg-primary-hover text-white font-semibold shadow-sm shadow-orbit-600/20",
           )}
         >
           <Icon name="file" className="w-4 h-4" />
           Import a PDF or WhatsApp plan
         </button>
-        <button type="button" onClick={onAdd} className="min-h-12 px-4 rounded-full bg-warmbg border border-line hover:border-orbit-400 text-ink t-body font-bold transition inline-flex items-center justify-center gap-1.5">
+        <button type="button" onClick={onAdd} className="min-h-12 px-4 rounded-full bg-warmbg border border-line hover:border-orbit-400 text-ink t-body font-semibold transition inline-flex items-center justify-center gap-1.5">
           <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
           Add a Day 1 stop
         </button>
@@ -831,7 +831,7 @@ function CutoffSheet({ day, stops, liveLate, isToday, onClose }: { day: number; 
       onClose={onClose}
       title={
         <span>
-          <span className="block t-eyebrow text-gold-800">{isToday ? "Today" : "Preview"} · Day {day}</span>
+          <span className="block t-label font-semibold text-gold-800">{isToday ? "Today" : "Preview"} · Day {day}</span>
           <span className="block">Running late?</span>
         </span>
       }
@@ -841,12 +841,12 @@ function CutoffSheet({ day, stops, liveLate, isToday, onClose }: { day: number; 
             <button type="button" onClick={() => void shiftDay()} disabled={busy || plan.kept.length + plan.skipped.length + plan.moved.length === 0} className={primaryBtn}>
               {busy ? "Saving…" : `Shift the rest of today by ${fmtDuration(delay)}`}
             </button>
-            <p className="t-caption font-medium text-muted text-center">Everyone in the trip sees the new times. You can undo.</p>
+            <p className="t-label text-muted text-center">Everyone in the trip sees the new times. You can undo.</p>
           </div>
         ) : undefined
       }
     >
-      <p className="t-label font-medium text-muted -mt-2">
+      <p className="t-label text-muted -mt-2">
         {isToday ? "How late is the group? Orbit checks every closing time before anything moves." : "A preview: on the day itself you can shift the plan in one tap."}
       </p>
       <div className={cn("grid gap-2", options.length === 4 ? "grid-cols-4" : "grid-cols-3")}>
@@ -856,27 +856,27 @@ function CutoffSheet({ day, stops, liveLate, isToday, onClose }: { day: number; 
             type="button"
             onClick={() => setDelay(o.key)}
             aria-pressed={delay === o.key}
-            className={cn("min-h-11 rounded-xl t-caption font-bold border transition", delay === o.key ? "bg-ink text-warmbg border-ink shadow-xs" : "bg-well text-ink border-line")}
+            className={cn("min-h-11 rounded-xl t-label font-semibold border transition", delay === o.key ? "bg-ink text-warmbg border-ink shadow-xs" : "bg-well text-ink border-line")}
           >
             {o.label}
           </button>
         ))}
       </div>
       <div className={cn("rounded-2xl p-4 border space-y-2", LEVEL_STYLE[out.level])}>
-        <h4 className="t-body font-bold">{out.title}</h4>
-        <p className="t-label font-medium leading-relaxed opacity-90">{out.detail}</p>
+        <h4 className="t-body font-semibold">{out.title}</h4>
+        <p className="t-label opacity-90">{out.detail}</p>
         {(out.checks.length > 0 || out.last) && (
           <ul className="pt-2 border-t border-current/15 space-y-1">
             {out.checks.map((c) => (
-              <li key={c.stop.id} className="flex items-center justify-between gap-2 t-caption">
+              <li key={c.stop.id} className="flex items-center justify-between gap-2 t-label">
                 <span className="font-semibold truncate">{stopPlace(c.stop, en)}</span>
-                <span className="font-bold shrink-0 tabular-nums">
+                <span className="font-semibold shrink-0 tabular-nums">
                   ~{fmtMinutes(c.eta)} / closes {fmtMinutes(c.closes)} · {c.buffer < 0 ? "missed" : c.buffer < 30 ? "tight" : "OK"}
                 </span>
               </li>
             ))}
             {out.last && (
-              <li className="t-caption font-bold flex items-center gap-1.5">
+              <li className="t-label font-semibold flex items-center gap-1.5">
                 <Icon name="bed" className="w-4 h-4" strokeWidth={1.9} />
                 {stay ? `Reach ${stay}` : `Last stop`} ~{fmtMinutes(minutesOf(out.last.stop.time))}
               </li>
@@ -886,7 +886,7 @@ function CutoffSheet({ day, stops, liveLate, isToday, onClose }: { day: number; 
       </div>
       {(suggestions.length > 0 || asking) && (
         <div className="space-y-2">
-          <p className="t-eyebrow text-muted flex items-center gap-1.5">
+          <p className="t-label font-semibold text-muted flex items-center gap-1.5">
             <Icon name="sparkles" className="w-3.5 h-3.5 text-orbit-600" strokeWidth={2} />
             {fromAi ? "Suggested by Orbit AI" : asking ? "Asking Orbit AI…" : "Suggested by Orbit"}
           </p>
@@ -896,14 +896,14 @@ function CutoffSheet({ day, stops, liveLate, isToday, onClose }: { day: number; 
               <div key={x.id} className="rounded-2xl border border-line p-3 flex items-center gap-3">
                 <div className="flex-1 min-w-0">
                   <p className="t-label text-ink">{x.title}</p>
-                  {x.why && <p className="t-caption font-medium text-muted mt-0.5 leading-snug">{x.why}</p>}
+                  {x.why && <p className="t-label text-muted mt-0.5">{x.why}</p>}
                 </div>
                 {isToday && (
                   <button
                     type="button"
                     onClick={() => toggle(x.id)}
                     aria-pressed={on}
-                    className={cn("min-h-10 min-w-[72px] px-3 rounded-xl t-label font-bold shrink-0", on ? "bg-card border border-control text-ink" : "bg-orbit-600 text-white")}
+                    className={cn("min-h-10 min-w-[72px] px-3 rounded-xl t-label font-semibold shrink-0", on ? "bg-card border border-control text-ink" : "bg-orbit-600 text-white")}
                   >
                     {on ? "Undo" : "Apply"}
                   </button>
@@ -913,7 +913,7 @@ function CutoffSheet({ day, stops, liveLate, isToday, onClose }: { day: number; 
           })}
         </div>
       )}
-      {stops.every((st) => !st.closesAt) && <p className="t-caption font-medium text-muted">Tip: add a “Closes at” time to stops with a closing time, timed entry or last boat to get real cutoff warnings.</p>}
+      {stops.every((st) => !st.closesAt) && <p className="t-label text-muted">Tip: add a “Closes at” time to stops with a closing time, timed entry or last boat to get real cutoff warnings.</p>}
     </Sheet>
   );
 }
@@ -955,7 +955,7 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
     switchTab(trip.id, "expenses");
   }
 
-  const row = "w-full min-h-14 px-3.5 flex items-center gap-3 text-left hover:bg-well transition t-body font-bold text-ink";
+  const row = "w-full min-h-14 px-3.5 flex items-center gap-3 text-left hover:bg-well transition t-body font-semibold text-ink";
   return (
     <Sheet
       open
@@ -977,20 +977,20 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
                 <DayBadgeLabel day={i + 1} />
                 <span className="min-w-0">
                   <span className="block t-label text-ink">{fmtWeekdayMonthDay(dayDate(trip, i + 1))}</span>
-                  {dayTitle(d, en) && !DEFAULT_TITLE.test(dayTitle(d, en)) && <span className="block t-caption font-medium text-muted truncate">{dayTitle(d, en)}</span>}
+                  {dayTitle(d, en) && !DEFAULT_TITLE.test(dayTitle(d, en)) && <span className="block t-label text-muted truncate">{dayTitle(d, en)}</span>}
                 </span>
               </button>
             ),
           )}
-          <p className="t-caption font-medium text-muted">It keeps its time and its tickets.</p>
+          <p className="t-label text-muted">It keeps its time and its tickets.</p>
         </div>
       ) : (
         <div className="space-y-3 pb-1">
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => void later(15)} className="min-h-12 rounded-2xl border border-control bg-card t-body font-bold text-ink">
+            <button type="button" onClick={() => void later(15)} className="min-h-12 rounded-2xl border border-control bg-card t-body font-semibold text-ink">
               +15 min
             </button>
-            <button type="button" onClick={() => void later(30)} className="min-h-12 rounded-2xl border border-control bg-card t-body font-bold text-ink">
+            <button type="button" onClick={() => void later(30)} className="min-h-12 rounded-2xl border border-control bg-card t-body font-semibold text-ink">
               +30 min
             </button>
           </div>
@@ -1018,10 +1018,10 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
               <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
             </button>
           </div>
-          <button type="button" onClick={() => void remove()} className="w-full min-h-12 rounded-2xl bg-danger-tint border border-danger-line text-danger t-body font-bold">
+          <button type="button" onClick={() => void remove()} className="w-full min-h-12 rounded-2xl bg-danger-tint border border-danger-line text-danger t-body font-semibold">
             Delete stop
           </button>
-          <p className="t-caption font-medium text-muted text-center">Tip: long-press a stop to open this.</p>
+          <p className="t-label text-muted text-center">Tip: long-press a stop to open this.</p>
         </div>
       )}
     </Sheet>
@@ -1029,7 +1029,7 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
 }
 
 function DayBadgeLabel({ day }: { day: number }) {
-  return <span className="shrink-0 px-2 py-0.5 rounded-md bg-orbit-600 text-white t-caption font-bold tracking-wide">DAY {day}</span>;
+  return <span className="shrink-0 px-2 py-0.5 rounded-md bg-orbit-600 text-white t-label font-semibold">DAY {day}</span>;
 }
 
 // ---------------- stop editor ----------------
@@ -1188,8 +1188,8 @@ function StopSheet({
         >
           <Icon name="sparkles" className="w-4 h-4 text-orbit-700 shrink-0" strokeWidth={2.2} />
           <span className="min-w-0 flex-1">
-            <span className="block t-label font-bold text-orbit-700">{nearby ? `Pick places near ${nearby.title}` : "Pick places nearby"}</span>
-            <span className="block t-caption text-muted">{online ? "Well-known places with photos, added to this day" : "Needs a connection. You can still add a stop below."}</span>
+            <span className="block t-label font-semibold text-orbit-700">{nearby ? `Pick places near ${nearby.title}` : "Pick places nearby"}</span>
+            <span className="block t-label text-muted">{online ? "Well-known places with photos, added to this day" : "Needs a connection. You can still add a stop below."}</span>
           </span>
         </button>
       )}
@@ -1208,7 +1208,7 @@ function StopSheet({
                     aria-checked={toDay === n}
                     data-on={toDay === n || undefined}
                     onClick={() => setToDay(n)}
-                    className={cn("shrink-0 min-h-11 px-3.5 rounded-full border t-label font-bold whitespace-nowrap", toDay === n ? "bg-orbit-600 border-orbit-600 text-white" : "bg-card border-line text-ink")}
+                    className={cn("shrink-0 min-h-11 px-3.5 rounded-full border t-label font-semibold whitespace-nowrap", toDay === n ? "bg-orbit-600 border-orbit-600 text-white" : "bg-card border-line text-ink")}
                   >
                     Day {n} · {fmtMonthDay(dayDate(trip, n))}
                   </button>
@@ -1250,15 +1250,15 @@ function StopSheet({
                     <Icon name="pin" className="w-4 h-4" strokeWidth={2} />
                   </span>
                   <span className="min-w-0">
-                    <span className="block t-body font-bold text-ink truncate">{h.label}</span>
-                    <span className="block t-caption font-medium text-muted truncate">{h.detail}</span>
+                    <span className="block t-body font-semibold text-ink truncate">{h.label}</span>
+                    <span className="block t-label text-muted truncate">{h.detail}</span>
                   </span>
                 </button>
               ))}
             </div>
           )}
           {coords && pickedName === place && (
-            <p className="mt-1.5 t-caption font-bold text-orbit-700 flex items-center gap-1.5">
+            <p className="mt-1.5 t-label font-semibold text-orbit-700 flex items-center gap-1.5">
               <Icon name="pin" className="w-3.5 h-3.5" strokeWidth={2.2} />
               Pinned on the map
             </p>
@@ -1270,15 +1270,15 @@ function StopSheet({
               Time
             </label>
             <div className="flex items-stretch gap-1.5">
-              <button type="button" onClick={() => setTime(nudgeTime(time, -15))} aria-label="15 minutes earlier" className="w-11 shrink-0 rounded-xl border border-control bg-card t-caption font-bold text-ink">
+              <button type="button" onClick={() => setTime(nudgeTime(time, -15))} aria-label="15 minutes earlier" className="w-11 shrink-0 rounded-xl border border-control bg-card t-label font-semibold text-ink">
                 −15
               </button>
               <input id="stop-time" type="time" required value={time} onChange={(e) => setTime(e.target.value)} className={cn(inputCls, timeCls, "min-w-0 text-center")} />
-              <button type="button" onClick={() => setTime(nudgeTime(time, 15))} aria-label="15 minutes later" className="w-11 shrink-0 rounded-xl border border-control bg-card t-caption font-bold text-ink">
+              <button type="button" onClick={() => setTime(nudgeTime(time, 15))} aria-label="15 minutes later" className="w-11 shrink-0 rounded-xl border border-control bg-card t-label font-semibold text-ink">
                 +15
               </button>
             </div>
-            {!stop && typedTime === null && <p className="t-caption font-medium text-muted mt-1">{suggested.why}</p>}
+            {!stop && typedTime === null && <p className="t-label text-muted mt-1">{suggested.why}</p>}
           </div>
           <div className="min-w-0">
             <label className={labelCls} htmlFor="stop-closes">
@@ -1290,21 +1290,21 @@ function StopSheet({
 
         <div className="rounded-2xl border border-line p-2.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="t-caption font-semibold text-muted inline-flex items-center gap-1.5">
+            <span className="t-label font-semibold text-muted inline-flex items-center gap-1.5">
               <Icon name="pin" className="w-4 h-4" strokeWidth={1.9} />
               Map location
             </span>
             {coords ? (
               <span className="flex items-center gap-2 min-w-0">
-                <a href={mapsPlaceUrl({ place, coords })} target="_blank" rel="noopener noreferrer" className="t-caption font-bold text-orbit-600 truncate">
+                <a href={mapsPlaceUrl({ place, coords })} target="_blank" rel="noopener noreferrer" className="t-label font-semibold text-orbit-600 truncate">
                   {coords.lat.toFixed(4)}, {coords.lng.toFixed(4)}
                 </a>
-                <button type="button" onClick={() => setCoords(null)} className="t-caption font-bold text-danger shrink-0">
+                <button type="button" onClick={() => setCoords(null)} className="t-label font-semibold text-danger shrink-0">
                   Clear
                 </button>
               </span>
             ) : (
-              <span className="t-caption text-muted">Not on the map yet</span>
+              <span className="t-label text-muted">Not on the map yet</span>
             )}
           </div>
           <div className="flex gap-2">
@@ -1325,7 +1325,7 @@ function StopSheet({
               {searching ? "…" : "Find"}
             </button>
           </div>
-          {searchErr && <p className="t-caption font-semibold text-gold-800">{searchErr}</p>}
+          {searchErr && <p className="t-label font-semibold text-gold-800">{searchErr}</p>}
           {hits && hits.length > 0 && (
             <div className="space-y-1 max-h-40 overflow-y-auto">
               {hits.map((h, i) => (
@@ -1340,15 +1340,15 @@ function StopSheet({
                   }}
                   className="w-full text-left px-2.5 py-1.5 rounded-lg bg-well hover:bg-orbit-50 border border-line"
                 >
-                  <span className="block t-caption font-bold text-ink truncate">{h.label}</span>
-                  <span className="block t-caption text-muted truncate">{h.detail}</span>
+                  <span className="block t-label font-semibold text-ink truncate">{h.label}</span>
+                  <span className="block t-label text-muted truncate">{h.detail}</span>
                 </button>
               ))}
             </div>
           )}
         </div>
 
-        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="w-full min-h-11 flex items-center justify-between gap-2 t-label font-bold text-orbit-700">
+        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="w-full min-h-11 flex items-center justify-between gap-2 t-label font-semibold text-orbit-700">
           <span>{more ? "Fewer details" : "More details: note, tickets, drive time"}</span>
           <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform", more && "rotate-180")} strokeWidth={2.4} />
         </button>
@@ -1384,12 +1384,12 @@ function StopSheet({
         <div className="space-y-1.5">
           <span className={labelCls}>Tickets for this stop</span>
           {linked.map((d) => (
-            <div key={d.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-orbit-50 t-caption">
-              <span className="font-bold text-orbit-800 truncate">
+            <div key={d.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-orbit-50 t-label">
+              <span className="font-semibold text-orbit-800 truncate">
                 <Icon name="ticket" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
                 {d.title}
               </span>
-              <button type="button" onClick={() => linkDoc(trip, d, null)} className="t-caption font-bold text-muted hover:text-danger shrink-0">
+              <button type="button" onClick={() => linkDoc(trip, d, null)} className="t-label font-semibold text-muted hover:text-danger shrink-0">
                 Unlink
               </button>
             </div>
@@ -1404,7 +1404,7 @@ function StopSheet({
               ))}
             </select>
           ) : (
-            !linked.length && <p className="t-caption text-muted">Add tickets in the Vault, then link them here.</p>
+            !linked.length && <p className="t-label text-muted">Add tickets in the Vault, then link them here.</p>
           )}
         </div>
 
@@ -1415,7 +1415,7 @@ function StopSheet({
           {stop ? "Save stop" : "Add to the day"}
         </button>
         {stop && (
-          <button type="button" onClick={remove} className="w-full py-2 t-caption font-bold text-danger">
+          <button type="button" onClick={remove} className="w-full py-2 t-label font-semibold text-danger">
             Remove stop
           </button>
         )}

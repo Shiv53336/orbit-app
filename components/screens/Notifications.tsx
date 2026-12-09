@@ -53,7 +53,7 @@ export function NotificationsSheet({ items, seenAt, onClose }: { items: Activity
             <Icon name="bell" className="w-6 h-6" />
           </span>
           <p className="t-title text-ink">All caught up</p>
-          <p className="t-label font-medium text-muted">New expenses, files, photos and join requests from your group show up here.</p>
+          <p className="t-label text-muted">New expenses, files, photos and join requests from your group show up here.</p>
         </div>
       ) : (
         <div className="-mx-1 pb-1">
@@ -66,8 +66,8 @@ export function NotificationsSheet({ items, seenAt, onClose }: { items: Activity
                   <Icon name={it.icon} className="w-5 h-5" strokeWidth={1.9} />
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block t-body font-bold text-ink">{it.title}</span>
-                  <span className="block t-caption font-medium text-muted truncate">
+                  <span className="block t-body font-semibold text-ink">{it.title}</span>
+                  <span className="block t-label text-muted truncate">
                     {it.sub} · {fmtDateTime(it.at)}
                   </span>
                 </span>
@@ -89,8 +89,8 @@ export function NotificationsSheet({ items, seenAt, onClose }: { items: Activity
                   <Icon name={it.icon} className="w-5 h-5" strokeWidth={1.9} />
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block t-body font-bold text-ink">{it.title}</span>
-                  <span className="block t-caption font-medium text-muted truncate">
+                  <span className="block t-body font-semibold text-ink">{it.title}</span>
+                  <span className="block t-label text-muted truncate">
                     {it.sub} · {fmtDateTime(it.at)}
                   </span>
                 </span>

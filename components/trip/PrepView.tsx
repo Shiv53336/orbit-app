@@ -88,7 +88,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
     toast(`Started a ${st.group} list`);
   }
 
-  const chipCls = "min-h-11 px-3.5 rounded-full border border-line t-label font-bold text-orbit-700 active:scale-95 transition";
+  const chipCls = "min-h-11 px-3.5 rounded-full border border-line t-label font-semibold text-orbit-700 active:scale-95 transition";
   const bookingStarters = BOOKING_STARTERS.map((st) => (
     <button key={st.label} type="button" onClick={() => setBookingEdit({ title: st.title, category: st.category })} className={cn(chipCls, total ? "bg-card shadow-xs" : "bg-warmbg")}>
       + {st.label}
@@ -142,11 +142,11 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
         // Nothing yet: what this tab is for, with the starters inside the card
         <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-5 text-center">
           <TodoArt />
-          <h2 className="mt-3 t-headline leading-tight font-extrabold tracking-tight text-ink">Bookings and packing, ready</h2>
-          <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Track stays, tickets and shared checklists for the whole group.</p>
-          <p className="t-eyebrow text-muted mt-4 mb-2">Bookings</p>
+          <h2 className="mt-3 t-headline text-ink">Bookings and packing, ready</h2>
+          <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px]">Track stays, tickets and shared checklists for the whole group.</p>
+          <p className="t-label font-semibold text-muted mt-4 mb-2">Bookings</p>
           <div className="flex flex-wrap justify-center gap-2">{bookingStarters}</div>
-          <p className="t-eyebrow text-muted mt-4 mb-2">Checklists</p>
+          <p className="t-label font-semibold text-muted mt-4 mb-2">Checklists</p>
           <div className="flex flex-wrap justify-center gap-2">
             {checklistStarters}
             {!ownList && (
@@ -161,12 +161,12 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
         <div className="bg-card rounded-2xl p-4 border border-line shadow-xs">
           <div className="flex items-center justify-between gap-2 mb-2">
             <h2 className="t-title text-ink">Trip readiness</h2>
-            <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-bold">{pct}% ready</span>
+            <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-label font-semibold">{pct}% ready</span>
           </div>
           <div className="w-full h-2 bg-well rounded-full overflow-hidden" aria-hidden>
             <div className="h-full bg-orbit-600 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
           </div>
-          <p className="t-label font-medium text-muted mt-2">
+          <p className="t-label text-muted mt-2">
             {[bookings.length ? `${bDone} of ${bookings.length} booked${bPart ? `, ${bPart} in progress` : ""}` : "", checklist.length ? `${cDone} of ${checklist.length} ticked off` : ""].filter(Boolean).join(" · ")}
           </p>
         </div>
@@ -176,12 +176,12 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
         <div className="space-y-2.5">
           <SectionLabel
             right={
-              <button type="button" onClick={() => setBookingEdit({})} className="min-h-11 px-2 -my-2 -mr-2 t-label font-bold text-orbit-700">
+              <button type="button" onClick={() => setBookingEdit({})} className="min-h-11 px-2 -my-2 -mr-2 t-label font-semibold text-orbit-700">
                 + Add booking
               </button>
             }
           >
-            Advance Bookings
+            Advance bookings
           </SectionLabel>
           {sortedBookings.length === 0 ? (
             <div className="flex flex-wrap gap-2">{bookingStarters}</div>
@@ -191,17 +191,17 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
                 const tickets = ticketsOf(b, docs);
                 const at = b.stopId ? stops.get(b.stopId) : undefined;
                 const st = bookingStatus(b);
-                const linkCls = "min-h-11 -mb-2.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5";
+                const linkCls = "min-h-11 -mb-2.5 t-label font-semibold text-orbit-700 inline-flex items-center gap-1.5";
                 const attachMore = () => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id });
                 return (
                   <div key={b.id} className="px-4 py-3 flex items-start gap-3">
                     <div className="flex-1 min-w-0">
-                      <button type="button" onClick={() => setBookingEdit(b)} className={cn("block w-full min-h-11 -my-2.5 py-2.5 text-left t-body font-bold hover:text-orbit-700", st === "booked" ? "text-muted" : "text-ink")}>
+                      <button type="button" onClick={() => setBookingEdit(b)} className={cn("block w-full min-h-11 -my-2.5 py-2.5 text-left t-body font-semibold hover:text-orbit-700", st === "booked" ? "text-muted" : "text-ink")}>
                         <span className="line-clamp-2">{b.title}</span>
                       </button>
                       <div className="flex items-center gap-1.5 mt-1 min-w-0">
-                        <span className={cn("t-eyebrow leading-none font-bold uppercase tracking-wide px-1.5 py-1 rounded-md whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
-                        <span className="t-caption font-medium text-muted truncate">{at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}</span>
+                        <span className={cn("t-label font-semibold leading-none px-1.5 py-1 rounded-md whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag === "Book Early" ? "Book early" : b.tag}</span>
+                        <span className="t-label text-muted truncate">{at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}</span>
                       </div>
                       {tickets.length ? (
                         <div className="flex flex-wrap items-center gap-x-4">
@@ -226,7 +226,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
                       type="button"
                       onClick={() => repo().update(trip.id, "bookings", b.id, statusPatch(nextStatus(st)))}
                       aria-label={`${b.title}: ${STATUS_LABEL[st]}. Tap to mark ${STATUS_LABEL[nextStatus(st)]}`}
-                      className={cn("shrink-0 min-h-11 px-3.5 rounded-full t-caption font-bold inline-flex items-center gap-1 whitespace-nowrap transition", STATUS_STYLE[st])}
+                      className={cn("shrink-0 min-h-11 px-3.5 rounded-full t-label font-semibold inline-flex items-center gap-1 whitespace-nowrap transition", STATUS_STYLE[st])}
                     >
                       {st === "booked" && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />}
                       {STATUS_LABEL[st]}
@@ -314,10 +314,10 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
                     setEditing(item.id);
                     setDraft(item.text);
                   }}
-                  className={cn("flex w-full min-w-0 min-h-11 flex-col justify-center text-left t-label font-medium", item.done ? "text-muted" : "text-ink")}
+                  className={cn("flex w-full min-w-0 min-h-11 flex-col justify-center text-left t-label", item.done ? "text-muted" : "text-ink")}
                 >
                   <span className={cn(item.done && "line-through")}>{item.text}</span>
-                  {link && <span className="t-caption font-medium text-muted truncate max-w-full">{link}</span>}
+                  {link && <span className="t-label text-muted truncate max-w-full">{link}</span>}
                 </button>
               )}
             </div>
@@ -396,13 +396,13 @@ function TicketsSheet({ booking, docs, onView, onClose }: { booking: Booking | u
           >
             <Icon name="ticket" className="w-4 h-4 shrink-0 text-orbit-700" />
             <span className="min-w-0 flex-1">
-              <span className="block t-body font-bold text-ink truncate">{d.title}</span>
-              {d.file && <span className="block t-caption font-medium text-muted truncate">{d.file.name}</span>}
+              <span className="block t-body font-semibold text-ink truncate">{d.title}</span>
+              {d.file && <span className="block t-label text-muted truncate">{d.file.name}</span>}
             </span>
             <Icon name="chevronRight" className="w-4 h-4 shrink-0 text-muted" />
           </button>
         ))}
-        {!tickets.length && <p className="py-3 t-label font-medium text-muted">No tickets attached now.</p>}
+        {!tickets.length && <p className="py-3 t-label text-muted">No tickets attached now.</p>}
       </div>
     </Sheet>
   );
@@ -459,7 +459,7 @@ function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; dr
             </label>
             <select id="bk-tag" value={tag} onChange={(e) => setTag(e.target.value as BookingTag)} className={selectCls}>
               {BOOKING_TAGS.map((t) => (
-                <option key={t}>{t}</option>
+                <option key={t} value={t}>{t === "Book Early" ? "Book early" : t}</option>
               ))}
             </select>
           </div>
@@ -481,7 +481,7 @@ function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; dr
           <Segmented label="Where this booking stands" options={BOOKING_STATUSES.map((k) => ({ key: k, label: STATUS_LABEL[k] }))} value={status} onChange={setStatus} />
         </div>
         {booking && (
-          <button type="button" onClick={remove} className="w-full py-2 t-caption font-bold text-danger">
+          <button type="button" onClick={remove} className="w-full py-2 t-label font-semibold text-danger">
             Remove booking
           </button>
         )}

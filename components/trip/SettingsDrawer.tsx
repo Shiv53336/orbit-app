@@ -28,7 +28,7 @@ import { copyInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
 
 const card = "bg-warmbg rounded-2xl p-4 border border-line";
-const cardTitle = "t-eyebrow text-muted";
+const cardTitle = "t-label font-semibold text-muted";
 
 export function SettingsDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
@@ -144,7 +144,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             </div>
           ) : (
             approvalOnly && (
-              <p className="t-caption text-gold-800 flex items-center gap-1.5">
+              <p className="t-label text-gold-800 flex items-center gap-1.5">
                 <Icon name="lock" className="w-3.5 h-3.5 shrink-0" />
                 New members need {trip.members.find((m) => m.role === "owner")?.name ?? "the admin"}&apos;s approval.
               </p>
@@ -159,7 +159,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               <div key={r.userId} className="space-y-1.5">
                 <div className="min-w-0">
                   <p className="t-label text-ink truncate">{r.name}</p>
-                  <p className="t-caption font-medium text-muted truncate">{r.email ?? "Profile on this device"}</p>
+                  <p className="t-label text-muted truncate">{r.email ?? "Profile on this device"}</p>
                 </div>
                 <JoinRequestActions trip={trip} userId={r.userId} name={r.name} />
               </div>
@@ -175,12 +175,12 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             {trip.members.map((m) => (
               <div key={m.id} className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Avatar member={m} className="w-7 h-7 t-caption" />
+                  <Avatar member={m} className="w-7 h-7 t-label" />
                   <span className="t-label text-ink truncate">{m.name}</span>
-                  {m.upiId && <span className="t-caption px-1.5 py-0.5 rounded bg-orbit-50 text-orbit-700 shrink-0" title={m.upiId}>UPI</span>}
+                  {m.upiId && <span className="t-label px-1.5 py-0.5 rounded bg-orbit-50 text-orbit-700 shrink-0" title={m.upiId}>UPI</span>}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className={cn("t-caption font-medium", m.userId ? "text-muted" : "text-gold-800")}>{m.userId && blocked.includes(m.userId) ? "Hidden by you" : memberBadge(m)}</span>
+                  <span className={cn("t-label", m.userId ? "text-muted" : "text-gold-800")}>{m.userId && blocked.includes(m.userId) ? "Hidden by you" : memberBadge(m)}</span>
                   {m.userId && m.userId !== data.user.id && (
                     <button type="button" onClick={() => setMemberMenu(m)} aria-label={`Options for ${m.name}`} className="w-11 h-11 -my-2 -mr-2.5 rounded-full text-muted hover:text-ink flex items-center justify-center">
                       <Icon name="more" className="w-4 h-4" strokeWidth={2.6} />
@@ -195,7 +195,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               </div>
             ))}
           </div>
-          <p className="t-caption font-medium text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
+          <p className="t-label text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
           <form onSubmit={addMember} className="flex gap-2">
             <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
             <button type="submit" disabled={!newName.trim()} className={buttonCls({ variant: "primary", size: "md" })}>
@@ -214,7 +214,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                 </Button>
               )}
             </div>
-            {editing ? <DetailsForm onDone={() => setEditing(false)} /> : <p className="t-label font-medium text-muted">{trip.name} · {fmtTripRange(trip)}</p>}
+            {editing ? <DetailsForm onDone={() => setEditing(false)} /> : <p className="t-label text-muted">{trip.name} · {fmtTripRange(trip)}</p>}
           </div>
         )}
 
@@ -266,14 +266,14 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                 const owner = trip.members.find((m) => m.role === "owner");
                 setReport({ kind: "trip", tripId: trip.id, targetId: "", targetUserId: owner?.userId ?? null, targetName: owner?.name, summary: trip.name, title: "Report this trip" });
               }}
-              className="w-full min-h-11 t-label font-bold text-muted underline underline-offset-2"
+              className="w-full min-h-11 t-label font-semibold text-muted underline underline-offset-2"
             >
               Report this trip
             </button>
           </>
         )}
         {trip.badge?.kind === "photo" && trip.badge.credit && (
-          <a href={trip.badge.credit.url} target="_blank" rel="noopener noreferrer" className="block t-caption font-medium text-muted text-center underline-offset-2 hover:underline">
+          <a href={trip.badge.credit.url} target="_blank" rel="noopener noreferrer" className="block t-label text-muted text-center underline-offset-2 hover:underline">
             Cover photo. {trip.badge.credit.text}
           </a>
         )}
@@ -358,12 +358,12 @@ function DetailsForm({ onDone }: { onDone: () => void }) {
             <Icon name="calendar" className="w-4 h-4 text-orbit-600 shrink-0" strokeWidth={2} />
             <span className="truncate">{fmtDateRange(startDate, endDate, true)}</span>
           </span>
-          <span className="px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 t-caption font-bold shrink-0">
+          <span className="px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 t-label font-semibold shrink-0">
             {n} {n === 1 ? "day" : "days"}
           </span>
         </button>
       </div>
-      <p className="t-caption font-medium text-muted">Change the cover in Trip info: tap the trip&apos;s name at the top.</p>
+      <p className="t-label text-muted">Change the cover in Trip info: tap the trip&apos;s name at the top.</p>
       <div className="grid grid-cols-2 gap-2 pt-1">
         <Button variant="secondary" onClick={onDone}>
           Cancel

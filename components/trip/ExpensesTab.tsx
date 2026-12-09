@@ -110,16 +110,16 @@ export function ExpensesTab() {
           {solo ? (
             <section className="rounded-3xl bg-hero text-white p-4 shadow-md space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="t-eyebrow text-hero-muted">Total trip spend</p>
-                <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 t-caption text-gold-400">Solo</span>
+                <p className="t-label font-semibold text-hero-muted">Total trip spend</p>
+                <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 t-label text-gold-400">Solo</span>
               </div>
               <div>
-                <p className="t-display text-white tabular-nums">{fm(ledger.totalPaise)}</p>
+                <p className="t-headline text-white tabular-nums">{fm(ledger.totalPaise)}</p>
                 <p className="t-label font-semibold text-hero-muted mt-0.5">
                   {expenses.length} {expenses.length === 1 ? "expense" : "expenses"} · just you on this trip
                 </p>
               </div>
-              <button type="button" onClick={() => void shareInvite(trip)} className="w-full min-h-12 rounded-xl bg-gold-400 text-ongold t-label font-bold active:scale-[0.98] transition">
+              <button type="button" onClick={() => void shareInvite(trip)} className="w-full min-h-12 rounded-xl bg-gold-400 text-ongold t-label font-semibold active:scale-[0.98] transition">
                 Invite your group to split costs
               </button>
             </section>
@@ -128,11 +128,11 @@ export function ExpensesTab() {
             <div className="space-y-3.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="t-eyebrow text-hero-muted">Your balance</p>
-                  <p className="t-display mt-0.5 text-white">{hero.text}</p>
+                  <p className="t-label font-semibold text-hero-muted">Your balance</p>
+                  <p className="t-headline mt-0.5 text-white">{hero.text}</p>
                   {who && <p className="t-label font-semibold text-hero-muted mt-1">{who}</p>}
                 </div>
-                <span className={cn("px-2.5 py-1 rounded-full t-caption border shrink-0", hero.pillCls)}>{hero.pill}</span>
+                <span className={cn("px-2.5 py-1 rounded-full t-label border shrink-0", hero.pillCls)}>{hero.pill}</span>
               </div>
               {currencies.length > 1 && (
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="group" aria-label="Balance currency">
@@ -142,21 +142,21 @@ export function ExpensesTab() {
                       type="button"
                       aria-pressed={c === cur}
                       onClick={() => setUI({ expCurrency: c })}
-                      className={cn("relative shrink-0 min-h-8 px-3 rounded-full t-caption border transition before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']", c === cur ? "bg-white text-hero border-white" : "bg-white/10 text-white/90 border-white/20")}
+                      className={cn("relative shrink-0 min-h-8 px-3 rounded-full t-label border transition before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']", c === cur ? "bg-white text-hero border-white" : "bg-white/10 text-white/90 border-white/20")}
                     >
                       {CURRENCY_META[c].symbol.trim()} {c}
                     </button>
                   ))}
-                  <span className="t-caption font-medium text-hero-muted pl-1 shrink-0">Kept separate — no conversion</span>
+                  <span className="t-label text-hero-muted pl-1 shrink-0">Kept separate — no conversion</span>
                 </div>
               )}
               <div className="grid grid-cols-2 gap-2.5 bg-white/5 rounded-2xl p-3 border border-white/10">
                 <div>
-                  <p className="t-caption font-medium text-hero-muted">Total trip spend</p>
+                  <p className="t-label text-hero-muted">Total trip spend</p>
                   <p className="t-title tabular-nums mt-0.5">{fm(ledger.totalPaise)}</p>
                 </div>
                 <div className="border-l border-white/15 pl-3">
-                  <p className="t-caption font-medium text-hero-muted">Your share</p>
+                  <p className="t-label text-hero-muted">Your share</p>
                   <p className="t-title tabular-nums mt-0.5">{fm(ledger.shares[me.id] ?? 0)}</p>
                 </div>
               </div>
@@ -164,11 +164,11 @@ export function ExpensesTab() {
                 <button
                   type="button"
                   onClick={() => setView("balances")}
-                  className={cn("min-h-12 px-3 rounded-xl active:scale-[0.98] t-label font-bold shadow-xs transition", myNet <= -50 ? "bg-gold-400 text-ongold" : "bg-white text-hero")}
+                  className={cn("min-h-12 px-3 rounded-xl active:scale-[0.98] t-label font-semibold shadow-xs transition", myNet <= -50 ? "bg-gold-400 text-ongold" : "bg-white text-hero")}
                 >
                   Settle up
                 </button>
-                <button type="button" onClick={() => setSummary(true)} className="min-h-12 px-3 rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.98] text-white t-label font-bold border border-white/20 transition inline-flex items-center justify-center gap-1.5">
+                <button type="button" onClick={() => setSummary(true)} className="min-h-12 px-3 rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.98] text-white t-label font-semibold border border-white/20 transition inline-flex items-center justify-center gap-1.5">
                   <Icon name="chat" className="w-4 h-4" strokeWidth={1.9} />
                   Share summary
                 </button>
@@ -220,15 +220,15 @@ function ExpensesEmpty({ solo, onAdd, onInvite }: { solo: boolean; onAdd: () => 
   return (
     <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-6 text-center">
       <ExpensesArt />
-      <h2 className="mt-3.5 t-headline leading-tight font-extrabold tracking-tight text-ink">No expenses yet</h2>
-      <p className="t-body font-medium text-muted mt-1.5 mx-auto max-w-[290px] leading-relaxed">Log the taxi, the hotel or a coffee stop. Orbit splits it with your group and shows who owes whom.</p>
+      <h2 className="mt-3.5 t-headline text-ink">No expenses yet</h2>
+      <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px]">Log the taxi, the hotel or a coffee stop. Orbit splits it with your group and shows who owes whom.</p>
       <button type="button" onClick={onAdd} className={buttonCls({ variant: "primary", size: "lg", className: "mt-5 px-6" })}>
         <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
         Log first expense
       </button>
       {/* Alone on the trip, there's no one to split with yet */}
       {solo && (
-        <button type="button" onClick={onInvite} className="mt-2 mx-auto min-h-11 px-4 t-label font-bold text-orbit-700 flex items-center justify-center">
+        <button type="button" onClick={onInvite} className="mt-2 mx-auto min-h-11 px-4 t-label font-semibold text-orbit-700 flex items-center justify-center">
           Invite your group to split costs
         </button>
       )}
@@ -272,7 +272,7 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
         <div className="space-y-4">
           {groups.map((g) => (
             <div key={g.day ?? 0} className="space-y-2">
-              <h3 className="t-caption font-bold text-muted px-1 truncate">{dayHeader(trip, g.day)}</h3>
+              <h3 className="t-label font-semibold text-muted px-1 truncate">{dayHeader(trip, g.day)}</h3>
               {g.items.map((e) => {
                 const cat = CATEGORY_STYLE[e.category] ?? CATEGORY_STYLE.Misc;
                 const at = e.stopId ? stops.get(e.stopId) : undefined;
@@ -289,13 +289,13 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
                     <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center text-base shrink-0", cat.soft)}><Icon name={cat.icon} className="w-5 h-5" strokeWidth={1.9} /></span>
                     <span className="flex-1 min-w-0">
                       <span className="flex items-start justify-between gap-2">
-                        <span className="t-body font-semibold text-ink leading-snug truncate">{e.title}</span>
+                        <span className="t-body font-semibold text-ink truncate">{e.title}</span>
                         <span className="shrink-0 text-right">
-                          <span className="block t-body font-extrabold tabular-nums text-ink">{formatMoney(e.amountPaise, currencyOf(e))}</span>
-                          <span className={cn("block t-caption tabular-nums", e.paidBy === me.id ? "font-bold text-orbit-600" : "font-medium text-muted")}>{yours}</span>
+                          <span className="block t-body font-semibold tabular-nums text-ink">{formatMoney(e.amountPaise, currencyOf(e))}</span>
+                          <span className={cn("block t-label tabular-nums", e.paidBy === me.id ? "font-semibold text-orbit-600" : "font-medium text-muted")}>{yours}</span>
                         </span>
                       </span>
-                      <span className="flex flex-wrap items-center gap-1.5 mt-1 t-caption font-medium">
+                      <span className="flex flex-wrap items-center gap-1.5 mt-1 t-label">
                         <span className="text-muted">
                           Paid by <strong className="text-ink font-semibold">{memberName(trip, e.paidBy)}</strong>
                         </span>
@@ -305,13 +305,13 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
                       {(at || e.receipt) && (
                         <span className="flex flex-wrap items-center gap-1.5 mt-2">
                           {at && (
-                            <span className="px-2 py-0.5 rounded-md bg-well text-muted t-caption font-medium truncate max-w-[220px]">
+                            <span className="px-2 py-0.5 rounded-md bg-well text-muted t-label truncate max-w-[220px]">
                               <Icon name="pin" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
                               Day {at.day} · {at.stop.place}
                             </span>
                           )}
                           {e.receipt && (
-                            <span className="px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-700 t-caption">
+                            <span className="px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-700 t-label">
                               <Icon name="paperclip" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
                               Receipt
                             </span>
@@ -344,7 +344,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
   return (
     <>
       <div className="space-y-2.5">
-        <SectionLabel right={ledger.transfers.length > 0 ? <span className="t-caption text-muted">{ledger.transfers.length === 1 ? "1 payment settles it" : `${ledger.transfers.length} payments settle it`}</span> : undefined}>
+        <SectionLabel right={ledger.transfers.length > 0 ? <span className="t-label text-muted">{ledger.transfers.length === 1 ? "1 payment settles it" : `${ledger.transfers.length} payments settle it`}</span> : undefined}>
           Who pays whom
         </SectionLabel>
         {ledger.transfers.length === 0 ? (
@@ -353,7 +353,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
               <Icon name="check" className="w-5 h-5" strokeWidth={2.8} />
               Everyone is settled up
             </p>
-            <p className="t-label font-medium text-muted">Nothing left to pay in {trip.name}.</p>
+            <p className="t-label text-muted">Nothing left to pay in {trip.name}.</p>
           </div>
         ) : (
           <div className="bg-card rounded-2xl border border-line divide-y divide-line px-4">
@@ -366,14 +366,14 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                 return (
                   <div key={`${t.from}-${t.to}`} className="py-3.5 space-y-3">
                     <div className="flex items-center gap-2">
-                      <span className={cn("flex-1 min-w-0 flex items-center gap-1.5 t-body text-ink", mine ? "font-extrabold" : "font-semibold")}>
+                      <span className={cn("flex-1 min-w-0 flex items-center gap-1.5 t-body text-ink", mine ? "font-semibold" : "font-semibold")}>
                         <span className="truncate">{fromMe ? "You" : memberName(trip, t.from).split(" ")[0]}</span>
                         <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.6} />
                         <span className="truncate">{toMe ? "you" : memberName(trip, t.to).split(" ")[0]}</span>
                       </span>
-                      <span className="t-body font-extrabold tabular-nums text-ink shrink-0">{fm(t.amountPaise)}</span>
+                      <span className="t-body font-semibold tabular-nums text-ink shrink-0">{fm(t.amountPaise)}</span>
                       {!mine && (
-                        <button type="button" onClick={() => markPaid(t)} className="min-h-11 pl-2 t-label font-bold text-orbit-600 shrink-0">
+                        <button type="button" onClick={() => markPaid(t)} className="min-h-11 pl-2 t-label font-semibold text-orbit-600 shrink-0">
                           Mark paid
                         </button>
                       )}
@@ -381,16 +381,16 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                     {mine && (
                       <div className="grid grid-cols-2 gap-2">
                         {upi && fromMe && (
-                          <button type="button" onClick={() => onUpi({ transfer: t, mode: "pay" })} className="min-h-12 rounded-xl bg-orbit-600 text-white t-label font-bold">
+                          <button type="button" onClick={() => onUpi({ transfer: t, mode: "pay" })} className="min-h-12 rounded-xl bg-orbit-600 text-white t-label font-semibold">
                             Pay with UPI
                           </button>
                         )}
                         {upi && toMe && (
-                          <button type="button" onClick={() => onUpi({ transfer: t, mode: "collect" })} className="min-h-12 rounded-xl bg-card border-[1.5px] border-orbit-600 text-orbit-600 t-label font-bold">
+                          <button type="button" onClick={() => onUpi({ transfer: t, mode: "collect" })} className="min-h-12 rounded-xl bg-card border-[1.5px] border-orbit-600 text-orbit-600 t-label font-semibold">
                             Show my UPI QR
                           </button>
                         )}
-                        <button type="button" onClick={() => markPaid(t)} className={cn("min-h-12 rounded-xl bg-card border border-line text-ink t-label font-bold", !upi && "col-span-2")}>
+                        <button type="button" onClick={() => markPaid(t)} className={cn("min-h-12 rounded-xl bg-card border border-line text-ink t-label font-semibold", !upi && "col-span-2")}>
                           {toMe ? "Mark received" : "Mark paid"}
                         </button>
                       </div>
@@ -411,18 +411,18 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
           return (
             <div key={m.id} className="bg-card rounded-2xl p-3 border border-line flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <Avatar member={m} className="w-9 h-9 t-caption" />
+                <Avatar member={m} className="w-9 h-9 t-label" />
                 <div className="min-w-0">
-                  <p className="t-caption font-bold text-ink truncate">
+                  <p className="t-label font-semibold text-ink truncate">
                     {m.name}
                     {m.id === me.id ? " (You)" : ""}
                   </p>
-                  <p className="t-caption font-semibold text-muted tabular-nums">
+                  <p className="t-label font-semibold text-muted tabular-nums">
                     Paid {fm(paid)} · Share {fm(share)}
                   </p>
                 </div>
               </div>
-              <span className={cn("t-label font-extrabold tabular-nums shrink-0", net >= 50 ? "text-orbit-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
+              <span className={cn("t-label font-semibold tabular-nums shrink-0", net >= 50 ? "text-orbit-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
                 {net >= 50 ? `+${fm(net)}` : net <= -50 ? fm(net) : "Settled"}
               </span>
             </div>
@@ -437,13 +437,13 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
             .filter((p) => currencyOf(p) === cur)
             .sort((a, b) => b.createdAt - a.createdAt)
             .map((p) => (
-              <div key={p.id} className="bg-card rounded-2xl px-3 py-2.5 border border-line flex items-center justify-between gap-2 t-caption">
+              <div key={p.id} className="bg-card rounded-2xl px-3 py-2.5 border border-line flex items-center justify-between gap-2 t-label">
                 <span className="min-w-0 truncate">
                   <strong className="text-ink">{memberName(trip, p.from)}</strong> paid <strong className="text-ink">{memberName(trip, p.to)}</strong>
-                  <span className="block t-caption text-muted">{fmtDateTime(p.createdAt)}</span>
+                  <span className="block t-label text-muted">{fmtDateTime(p.createdAt)}</span>
                 </span>
                 <span className="flex items-center gap-2 shrink-0">
-                  <span className="font-extrabold tabular-nums text-ink">{fm(p.amountPaise)}</span>
+                  <span className="font-semibold tabular-nums text-ink">{fm(p.amountPaise)}</span>
                   <IconButton
                     icon="x"
                     tone="plain"
@@ -485,18 +485,18 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
           { lbl: "Per person", val: formatINR(Math.round(total / Math.max(1, trip.members.length) / 100) * 100) },
         ].map((s) => (
           <div key={s.lbl} className="bg-card rounded-2xl p-2.5 border border-line text-center">
-            <p className="t-eyebrow text-muted">{s.lbl}</p>
-            <p className={cn("t-caption font-bold tabular-nums mt-0.5 truncate", s.accent ? "text-orbit-600" : "text-ink")}>{s.val}</p>
+            <p className="t-label font-semibold text-muted">{s.lbl}</p>
+            <p className={cn("t-label font-semibold tabular-nums mt-0.5 truncate", s.accent ? "text-orbit-600" : "text-ink")}>{s.val}</p>
           </div>
         ))}
       </div>
       <div className="bg-card rounded-2xl p-4 border border-line shadow-xs space-y-3">
-        <h2 className="t-caption font-bold text-ink">Spend by category</h2>
+        <h2 className="t-label font-semibold text-ink">Spend by category</h2>
         {cats.map(({ c, amt }) => {
           const pct = total ? Math.round((amt / total) * 100) : 0;
           return (
             <div key={c} className="space-y-1">
-              <div className="flex items-center justify-between t-caption font-bold">
+              <div className="flex items-center justify-between t-label font-semibold">
                 <span className="text-ink">
                   <Icon name={CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
                   {expenseCategoryLabel(c)}
@@ -516,23 +516,23 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
 
       <div className="bg-card rounded-2xl p-4 border border-line shadow-xs space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="t-caption font-bold text-ink">Spend by day</h2>
-          <span className="t-caption font-semibold text-muted">
+          <h2 className="t-label font-semibold text-ink">Spend by day</h2>
+          <span className="t-label font-semibold text-muted">
             {cur} ({CURRENCY_META[cur].symbol.trim()})
           </span>
         </div>
         {days.length ? (
           days.map(([d, amt]) => (
-            <div key={d} className="flex items-center gap-2.5 t-caption">
-              <span className="w-11 font-bold text-muted shrink-0">Day {d}</span>
+            <div key={d} className="flex items-center gap-2.5 t-label">
+              <span className="w-11 font-semibold text-muted shrink-0">Day {d}</span>
               <div className="flex-1 h-3 bg-well rounded-full overflow-hidden">
                 <div className="h-full bg-orbit-600 rounded-full transition-all duration-300" style={{ width: `${Math.max(6, Math.round((amt / maxDay) * 100))}%` }} />
               </div>
-              <span className="w-16 text-right font-extrabold tabular-nums text-ink shrink-0">{formatINR(amt)}</span>
+              <span className="w-16 text-right font-semibold tabular-nums text-ink shrink-0">{formatINR(amt)}</span>
             </div>
           ))
         ) : (
-          <p className="t-caption text-muted text-center py-3">No daily spend logged yet.</p>
+          <p className="t-label text-muted text-center py-3">No daily spend logged yet.</p>
         )}
       </div>
     </>
@@ -676,7 +676,7 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
       title={
         <span>
           <span className="block">{expense ? "Edit expense" : "Add expense"}</span>
-          <span className="block t-caption font-medium text-muted tracking-normal mt-0.5">Everyone on the trip sees it right away</span>
+          <span className="block t-label text-muted mt-0.5">Everyone on the trip sees it right away</span>
         </span>
       }
       footer={
@@ -696,7 +696,7 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                 aria-label="Currency"
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="shrink-0 bg-well border-r border-control pl-2 pr-1 text-base font-extrabold text-ink focus:outline-none"
+                className="shrink-0 bg-well border-r border-control pl-2 pr-1 text-base font-semibold text-ink focus:outline-none"
               >
                 {CURRENCIES.map((c) => (
                   <option key={c} value={c}>
@@ -712,7 +712,7 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
-                className="min-w-0 flex-1 px-2.5 py-2.5 bg-transparent text-base font-extrabold tabular-nums text-ink placeholder:text-placeholder focus:outline-none"
+                className="min-w-0 flex-1 px-2.5 py-2.5 bg-transparent text-base font-semibold tabular-nums text-ink placeholder:text-placeholder focus:outline-none"
               />
             </div>
           </div>
@@ -720,7 +720,7 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
             <label className={labelCls} htmlFor="ex-title">
               Description (optional)
             </label>
-            <input id="ex-title" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`e.g., Lunch. Blank = ${category}`} className={inputCls} />
+            <input id="ex-title" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Lunch" className={inputCls} />
           </div>
         </div>
 
@@ -778,9 +778,9 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                 <label key={m.id} className="flex items-center justify-between min-h-11 cursor-pointer">
                   <span className="flex items-center gap-3 pl-2.5">
                     <Checkbox checked={among.includes(m.id)} onChange={() => toggle(m.id)} label={`Split with ${m.name}`} />
-                    <span className="t-label font-bold text-ink">{m.name}</span>
+                    <span className="t-label font-semibold text-ink">{m.name}</span>
                   </span>
-                  <span className="t-caption font-bold tabular-nums text-orbit-600">{fm(equalShares[m.id] ?? 0)}</span>
+                  <span className="t-label font-semibold tabular-nums text-orbit-600">{fm(equalShares[m.id] ?? 0)}</span>
                 </label>
               ))}
             </div>
@@ -789,18 +789,18 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
             <div className="space-y-1.5">
               {trip.members.map((m) => (
                 <div key={m.id} className="flex items-center justify-between gap-2">
-                  <span className="t-caption font-bold text-ink">{m.name}</span>
+                  <span className="t-label font-semibold text-ink">{m.name}</span>
                   <input
                     inputMode="decimal"
                     aria-label={`${m.name}'s share`}
                     value={exact[m.id] ?? ""}
                     onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))}
                     placeholder="0"
-                    className="w-24 min-h-11 px-2.5 rounded-xl bg-card border border-control text-right text-base font-extrabold tabular-nums"
+                    className="w-24 min-h-11 px-2.5 rounded-xl bg-card border border-control text-right text-base font-semibold tabular-nums"
                   />
                 </div>
               ))}
-              <p className={cn("t-caption font-bold text-right tabular-nums", remaining === 0 && paise > 0 ? "text-success" : "text-gold-800")}>
+              <p className={cn("t-label font-semibold text-right tabular-nums", remaining === 0 && paise > 0 ? "text-success" : "text-gold-800")}>
                 {remaining === 0 && paise > 0 ? "Adds up" : `Remaining: ${fm(remaining)}`}
               </p>
             </div>
@@ -811,9 +811,9 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                 const n = units[m.id] ?? 0;
                 return (
                   <div key={m.id} className="flex items-center justify-between gap-2">
-                    <span className={cn("t-caption font-bold truncate", n ? "text-ink" : "text-muted")}>{m.name}</span>
+                    <span className={cn("t-label font-semibold truncate", n ? "text-ink" : "text-muted")}>{m.name}</span>
                     <span className="flex items-center gap-2 shrink-0">
-                      <span className="w-16 text-right t-caption font-bold tabular-nums text-orbit-600">{n ? fm(unitShares[m.id] ?? 0) : "—"}</span>
+                      <span className="w-16 text-right t-label font-semibold tabular-nums text-orbit-600">{n ? fm(unitShares[m.id] ?? 0) : "—"}</span>
                       <Stepper value={n} onChange={(v) => bump(m.id, v - n)} min={0} max={9} decLabel={`One share less for ${m.name}`} incLabel={`One share more for ${m.name}`}>
                         <span className="sr-only">{m.name}: </span>
                         {n}
@@ -823,7 +823,7 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                   </div>
                 );
               })}
-              <p className="t-caption text-muted leading-snug pt-0.5">
+              <p className="t-label text-muted pt-0.5">
                 Give a couple or a family 2+ shares.{" "}
                 {totalUnits ? (
                   <strong className="text-ink tabular-nums">
@@ -849,8 +849,8 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
               </span>
             )}
             <span className="min-w-0">
-              <span className="block t-caption font-bold text-ink">{receipt || existingReceipt ? "Receipt attached" : "Attach a receipt photo"}</span>
-              <span className="block t-caption text-muted truncate">
+              <span className="block t-label font-semibold text-ink">{receipt || existingReceipt ? "Receipt attached" : "Attach a receipt photo"}</span>
+              <span className="block t-label text-muted truncate">
                 {receipt ? `Compressed to ${formatBytes(receipt.bytes)}` : existingReceipt ? formatBytes(existingReceipt.bytes) : "Auto-compressed on this device"}
               </span>
             </span>
@@ -863,12 +863,12 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                   setReceipt(null);
                   setDropReceipt(true);
                 }}
-                className="t-caption font-bold text-danger"
+                className="t-label font-semibold text-danger"
               >
                 Remove
               </button>
             )}
-            <label className="px-2.5 py-1.5 rounded-lg bg-orbit-600 text-white t-caption font-bold">
+            <label className="px-2.5 py-1.5 rounded-lg bg-orbit-600 text-white t-label font-semibold">
               {receipt || existingReceipt ? "Replace" : "Add"}
               <input
                 type="file"
@@ -918,39 +918,39 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
   }
 
   return (
-    <Sheet open onClose={onClose} title={<span className="inline-block px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-700 t-caption font-bold"><Icon name={CATEGORY_STYLE[e.category]?.icon ?? "bag"} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+    <Sheet open onClose={onClose} title={<span className="inline-block px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-700 t-label font-semibold"><Icon name={CATEGORY_STYLE[e.category]?.icon ?? "bag"} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
 {expenseCategoryLabel(e.category)}</span>}>
       <div className="-mt-2">
-        <h3 className="text-base font-extrabold text-ink">{e.title}</h3>
-        <p className="t-caption text-muted mt-0.5">{at ? `Day ${at.day} · ${at.stop.place}` : e.day ? dayHeader(trip, e.day) : "No specific day"}</p>
+        <h3 className="t-title text-ink">{e.title}</h3>
+        <p className="t-label text-muted mt-0.5">{at ? `Day ${at.day} · ${at.stop.place}` : e.day ? dayHeader(trip, e.day) : "No specific day"}</p>
       </div>
       <div className="bg-well rounded-2xl p-3.5 border border-line flex items-center justify-between">
         <div>
-          <p className="t-eyebrow text-muted">Total paid</p>
-          <p className="t-headline font-extrabold tabular-nums text-ink">{formatINR(e.amountPaise)}</p>
+          <p className="t-label font-semibold text-muted">Total paid</p>
+          <p className="t-headline tabular-nums text-ink">{formatINR(e.amountPaise)}</p>
         </div>
         <div className="text-right">
-          <p className="t-eyebrow text-muted">Paid by</p>
-          <p className="t-caption font-bold text-orbit-600 mt-0.5">{memberName(trip, e.paidBy)}</p>
+          <p className="t-label font-semibold text-muted">Paid by</p>
+          <p className="t-label font-semibold text-orbit-600 mt-0.5">{memberName(trip, e.paidBy)}</p>
         </div>
       </div>
       <div className="space-y-2">
-        <p className="t-eyebrow text-muted">Per-Member Breakdown · {splitLabel(e, trip.members).text}</p>
+        <p className="t-label font-semibold text-muted">Per-member breakdown · {splitLabel(e, trip.members).text}</p>
         <div className="bg-well rounded-2xl p-3 border border-line divide-y divide-line/60">
           {Object.entries(shares).map(([id, amt]) => (
-            <div key={id} className="py-1.5 flex items-center justify-between t-caption">
-              <span className="font-bold text-ink">
+            <div key={id} className="py-1.5 flex items-center justify-between t-label">
+              <span className="font-semibold text-ink">
                 {memberName(trip, id)}
                 {e.splitMode === "shares" && e.shareUnits?.[id] ? <span className="text-muted font-semibold"> × {e.shareUnits[id]}</span> : null}
               </span>
-              <span className="font-extrabold tabular-nums text-ink">{formatINR(amt)}</span>
+              <span className="font-semibold tabular-nums text-ink">{formatINR(amt)}</span>
             </div>
           ))}
         </div>
       </div>
       {e.receipt && (
         <div className="space-y-2">
-          <p className="t-eyebrow text-muted">Attached Receipt · {formatBytes(e.receipt.bytes)} on this device</p>
+          <p className="t-label font-semibold text-muted">Attached receipt · {formatBytes(e.receipt.bytes)} on this device</p>
           <div className="rounded-2xl overflow-hidden border border-line bg-card flex justify-center p-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {receiptUrl ? <img src={receiptUrl} alt="Receipt" className="max-h-72 w-auto rounded-xl" /> : <div className="h-40 w-full bg-well animate-pulse rounded-xl" />}
@@ -958,10 +958,10 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => onEdit(e)} className="py-3 rounded-2xl bg-well hover:bg-line text-ink t-caption font-bold transition">
+        <button type="button" onClick={() => onEdit(e)} className="py-3 rounded-2xl bg-well hover:bg-line text-ink t-label font-semibold transition">
           Edit
         </button>
-        <button type="button" onClick={remove} className="py-3 rounded-2xl bg-danger-tint hover:bg-danger-line/50 text-danger border border-danger-line t-caption font-bold transition">
+        <button type="button" onClick={remove} className="py-3 rounded-2xl bg-danger-tint hover:bg-danger-line/50 text-danger border border-danger-line t-label font-semibold transition">
           Delete Expense
         </button>
       </div>
@@ -1025,7 +1025,7 @@ function AddUpiId({ onSaved }: { onSaved: (vpa: string) => void }) {
           {busy ? "Saving…" : "Save"}
         </button>
       </div>
-      <p className={cn("t-caption font-medium", error ? "text-danger" : "text-muted")}>{error ?? "Saved to your profile; you can change it there later."}</p>
+      <p className={cn("t-label", error ? "text-danger" : "text-muted")}>{error ?? "Saved to your profile; you can change it there later."}</p>
     </form>
   );
 }
@@ -1052,15 +1052,15 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
       onClose={onClose}
       title={
         <span>
-          <span className="block t-eyebrow text-muted">Settle up with UPI</span>
+          <span className="block t-label font-semibold text-muted">Settle up with UPI</span>
           <span className="block">{mode === "collect" ? `${payer} pays you` : `Pay ${payee?.name ?? "member"}`}</span>
         </span>
       }
     >
-      <p className="t-caption text-muted -mt-2">{mode === "collect" ? `Let ${payer} scan this with any UPI app — amount is filled in.` : "Opens your UPI app with the amount filled in. You confirm the payment there."}</p>
+      <p className="t-label text-muted -mt-2">{mode === "collect" ? `Let ${payer} scan this with any UPI app — amount is filled in.` : "Opens your UPI app with the amount filled in. You confirm the payment there."}</p>
       <div className="text-center py-2 bg-well rounded-2xl border border-line">
-        <p className="t-eyebrow text-muted">Settlement amount</p>
-        <p className="t-display font-extrabold tabular-nums text-orbit-600 mt-0.5">{formatINR(t.amountPaise)}</p>
+        <p className="t-label font-semibold text-muted">Settlement amount</p>
+        <p className="t-headline tabular-nums text-orbit-600 mt-0.5">{formatINR(t.amountPaise)}</p>
       </div>
       {url && vpa ? (
         <>
@@ -1069,16 +1069,16 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
               <div className="p-3 bg-card rounded-2xl border border-line shadow-xs">
                 <QrCode text={url} />
               </div>
-              {mode === "pay" && <p className="t-caption text-muted">Scan with the UPI app on your phone</p>}
+              {mode === "pay" && <p className="t-label text-muted">Scan with the UPI app on your phone</p>}
             </div>
           )}
           <div className="flex items-center justify-center gap-2">
             <span className="flex items-center gap-2 bg-well px-3 py-1.5 rounded-xl border border-line">
-              <span className="t-caption font-bold text-ink">{vpa}</span>
+              <span className="t-label font-semibold text-ink">{vpa}</span>
               <button
                 type="button"
                 onClick={async () => toast((await copyText(vpa)) ? `Copied UPI ID: ${vpa}` : vpa)}
-                className="t-caption font-bold text-orbit-600 hover:underline"
+                className="t-label font-semibold text-orbit-600 hover:underline"
               >
                 Copy
               </button>
@@ -1094,7 +1094,7 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
       ) : mode === "collect" ? (
         <AddUpiId onSaved={setJustAdded} />
       ) : (
-        <p className="t-caption text-gold-800 bg-gold-50 border border-gold-200 rounded-xl p-3 leading-relaxed">
+        <p className="t-label text-gold-800 bg-gold-50 border border-gold-200 rounded-xl p-3">
           {`${payee?.name ?? "They"} hasn't added a UPI ID yet. Pay them any way you like, then mark it settled.`}
         </p>
       )}
@@ -1143,11 +1143,11 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
       title={
         <span>
           <span className="block">WhatsApp Group Summary</span>
-          <span className="block t-caption font-semibold text-muted">Clean breakdown ready to paste</span>
+          <span className="block t-label font-semibold text-muted">Clean breakdown ready to paste</span>
         </span>
       }
     >
-      <pre className="whitespace-pre-wrap font-sans t-caption leading-relaxed bg-success-tint/70 text-ink p-3.5 rounded-2xl border border-success-line/70 max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
+      <pre className="whitespace-pre-wrap font-sans t-label bg-success-tint/70 text-ink p-3.5 rounded-2xl border border-success-line/70 max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={copy} className="min-h-12 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-semibold transition flex items-center justify-center gap-2">
           <Icon name="chat" className="w-[18px] h-[18px] text-orbit-600" strokeWidth={1.9} />
@@ -1171,14 +1171,14 @@ function WhoPaid({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
   return (
     <div className="bg-card rounded-2xl p-4 border border-line shadow-xs space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="t-label font-bold text-ink">Who paid</h2>
-        <span className="t-caption font-medium text-muted">Line = their share</span>
+        <h2 className="t-label font-semibold text-ink">Who paid</h2>
+        <span className="t-label text-muted">Line = their share</span>
       </div>
       {rows.map(({ m, paid, share }) => (
         <div key={m.id} className="space-y-1">
           <div className="flex items-center justify-between t-label">
-            <span className="font-bold text-ink truncate">{m.id === me.id ? "You" : m.name}</span>
-            <span className="tabular-nums font-extrabold text-ink">{formatMoney(paid, cur)}</span>
+            <span className="font-semibold text-ink truncate">{m.id === me.id ? "You" : m.name}</span>
+            <span className="tabular-nums font-semibold text-ink">{formatMoney(paid, cur)}</span>
           </div>
           <div className="relative w-full h-2 bg-well rounded-full">
             <div className="h-full rounded-full bg-orbit-600" style={{ width: `${Math.max(paid ? 2 : 0, (paid / max) * 100)}%` }} />

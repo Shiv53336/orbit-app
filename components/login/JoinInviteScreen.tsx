@@ -48,12 +48,12 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
             <OrbitLogo size="sm" />
             <div>
               <h1 className="text-base font-extrabold text-ink leading-tight">You&apos;re invited</h1>
-              <p className="t-caption font-semibold text-muted">Signed in as {user.name}</p>
+              <p className="t-label font-semibold text-muted">Signed in as {user.name}</p>
             </div>
           </div>
           <InviteCard invite={invite} />
           {trip && isApprovalOnly(trip) && (
-            <p className="t-caption text-muted leading-relaxed px-1">
+            <p className="t-label text-muted px-1">
               The admin approves each new member. You&apos;ll see this trip on Home once they do.
             </p>
           )}

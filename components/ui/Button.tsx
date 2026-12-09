@@ -30,7 +30,7 @@ export const DISABLED = "disabled:opacity-45 disabled:pointer-events-none";
 
 /** The class string, for links and labels that should look like a button. */
 export function buttonCls({ variant = "primary", size = "md", full = false, className }: { variant?: ButtonVariant; size?: ButtonSize; full?: boolean; className?: string } = {}): string {
-  return cn("inline-flex items-center justify-center gap-2 font-bold text-center transition active:scale-[0.98] select-none", DISABLED, VARIANT[variant], SIZE[size], full && "w-full", className);
+  return cn("inline-flex items-center justify-center gap-2 font-semibold text-center transition active:scale-[0.98] select-none", DISABLED, VARIANT[variant], SIZE[size], full && "w-full", className);
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

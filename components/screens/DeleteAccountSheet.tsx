@@ -33,14 +33,14 @@ export function DeleteAccountSheet({ user, onClose }: { user: AppUser; onClose: 
   return (
     <Sheet open onClose={busy ? () => undefined : onClose} title="Delete account">
       <form onSubmit={submit} className="space-y-4">
-        <p className="t-label font-medium text-muted -mt-2">{user.email ?? "Profile on this device"}</p>
+        <p className="t-label text-muted -mt-2">{user.email ?? "Profile on this device"}</p>
 
         <div className="rounded-2xl border border-danger-line bg-danger-tint p-4 space-y-2">
           <p className="t-body font-semibold text-danger inline-flex items-center gap-2">
             <Icon name="trash" className="w-4 h-4" strokeWidth={2} />
             This can&apos;t be undone
           </p>
-          <ul className="t-caption text-ink/80 space-y-1.5 list-disc pl-4">
+          <ul className="t-label text-ink/80 space-y-1.5 list-disc pl-4">
             {cloud ? (
               <>
                 <li>Trips where you&apos;re the only member are deleted with their photos, expenses and files.</li>
@@ -74,13 +74,13 @@ export function DeleteAccountSheet({ user, onClose }: { user: AppUser; onClose: 
           />
         </div>
 
-        {error && <p className="t-caption font-semibold text-danger">{error}</p>}
+        {error && <p className="t-label font-semibold text-danger">{error}</p>}
 
         <button
           type="submit"
           disabled={!ready}
           className={cn(
-            "w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 active:scale-[0.99] disabled:opacity-45 disabled:pointer-events-none text-white font-semibold t-body transition",
+            "w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 active:scale-[0.99] disabled:opacity-45 disabled:pointer-events-none text-white t-body font-semibold transition",
           )}
         >
           {busy ? "Deleting…" : "Delete my account"}

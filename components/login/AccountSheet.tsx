@@ -56,8 +56,8 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
         <div className="flex items-center gap-2.5">
           <OrbitLogo size="sm" />
           <div>
-            <h3 className="t-body font-bold text-ink">Choose an account</h3>
-            <p className="t-caption text-muted">
+            <h3 className="t-body font-semibold text-ink">Choose an account</h3>
+            <p className="t-label text-muted">
               to continue to <strong>Orbit</strong>
             </p>
           </div>
@@ -68,7 +68,7 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
       {busy ? (
         <div className="py-6 flex flex-col items-center justify-center space-y-3">
           <div className="w-8 h-8 rounded-full border-[3px] border-orbit-200 border-t-orbit-600 animate-spin" />
-          <p className="t-caption font-bold text-ink">Signing in…</p>
+          <p className="t-label font-semibold text-ink">Signing in…</p>
         </div>
       ) : (
         <div className="divide-y divide-line border border-line rounded-2xl overflow-hidden">
@@ -79,17 +79,17 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
               onClick={() => signIn(u.email ?? u.name)}
               className="w-full p-3.5 bg-card hover:bg-well flex items-center gap-3 text-left transition"
             >
-              <span className={cn("w-10 h-10 rounded-full text-white t-body font-bold flex items-center justify-center shrink-0", AVATAR_BG[i % AVATAR_BG.length])}>{initialOf(u.name)}</span>
+              <span className={cn("w-10 h-10 rounded-full text-white t-body font-semibold flex items-center justify-center shrink-0", AVATAR_BG[i % AVATAR_BG.length])}>{initialOf(u.name)}</span>
               <span className="min-w-0 flex-1">
-                <span className="block t-caption font-bold text-ink truncate">{u.name}</span>
-                <span className="block t-caption text-muted truncate">{u.email ?? "Profile on this device"}</span>
+                <span className="block t-label font-semibold text-ink truncate">{u.name}</span>
+                <span className="block t-label text-muted truncate">{u.email ?? "Profile on this device"}</span>
               </span>
             </button>
           ))}
 
           {showForm ? (
             <form onSubmit={submit} className="p-3.5 bg-card space-y-2.5">
-              <label htmlFor="acct-id" className="block t-caption font-bold text-ink">
+              <label htmlFor="acct-id" className="block t-label font-semibold text-ink">
                 Email or name
               </label>
               <input
@@ -116,15 +116,15 @@ export function AccountSheet({ open, onClose, onSignedIn }: { open: boolean; onC
                 <Icon name="users" className="w-5 h-5" strokeWidth={2} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block t-caption font-bold text-ink">Use another account</span>
-                <span className="block t-caption text-muted">Sign in with a different email</span>
+                <span className="block t-label font-semibold text-ink">Use another account</span>
+                <span className="block t-label text-muted">Sign in with a different email</span>
               </span>
             </button>
           )}
         </div>
       )}
 
-      <p className="t-caption text-muted text-center leading-relaxed">
+      <p className="t-label text-muted text-center">
         Orbit only uses your name and email for trip invites and expense splits.
         {auth().provider === "device" && (
           <>

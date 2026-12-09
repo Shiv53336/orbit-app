@@ -160,7 +160,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       title={
         <span>
           <span className="block">{doc ? "Edit document" : "Add a document"}</span>
-          <span className="block t-caption font-medium text-muted tracking-normal mt-0.5">Opens without signal · links to your plan</span>
+          <span className="block t-label text-muted mt-0.5">Opens without signal · links to your plan</span>
         </span>
       }
       footer={
@@ -177,10 +177,10 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
               return (
                 <div key={`${f.name}-${f.at}`} className="rounded-2xl px-3.5 py-2.5 bg-success-tint border border-success-line flex items-center justify-between gap-2 animate-fade-up [animation-duration:0.15s]">
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <span className={cn("w-8 h-8 rounded-xl text-white t-caption font-bold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-danger-solid")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
+                    <span className={cn("w-8 h-8 rounded-xl text-white t-label font-semibold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-danger-solid")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
                     <span className="min-w-0">
-                      <span className="block t-caption font-bold text-ink truncate">{f.name}</span>
-                      <span className="block t-caption font-semibold text-success">
+                      <span className="block t-label font-semibold text-ink truncate">{f.name}</span>
+                      <span className="block t-label font-semibold text-success">
                         {formatBytes(f.bytes)} · {f.fresh ? "Saved offline" : "Saved on this device"}
                       </span>
                     </span>
@@ -192,18 +192,18 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
                       else setDropFile(true);
                     }}
                     aria-label={`Remove ${f.name}`}
-                    className="min-h-11 -my-2 t-caption font-bold text-muted hover:text-danger px-1.5 shrink-0"
+                    className="min-h-11 -my-2 t-label font-semibold text-muted hover:text-danger px-1.5 shrink-0"
                   >
                     Remove
                   </button>
                 </div>
               );
             })}
-            {newFiles.length > 1 && <p className="t-caption font-medium text-muted px-1">Each file is saved as its own document, named “{title.trim() || "…"} (1 of {newFiles.length})” and so on.</p>}
+            {newFiles.length > 1 && <p className="t-label text-muted px-1">Each file is saved as its own document, named “{title.trim() || "…"} 1/{newFiles.length}” and so on.</p>}
           </div>
         )}
         {(shown.length === 0 || (!doc && newFiles.length > 0 && newFiles.length < 10)) && (
-          <label className={cn("w-full px-4 rounded-2xl border-2 border-dashed border-orbit-300 bg-orbit-50/50 hover:bg-orbit-50 text-orbit-600 t-caption font-bold flex items-center justify-center gap-1.5 cursor-pointer transition", shown.length ? "min-h-11" : "py-3")}>
+          <label className={cn("w-full px-4 rounded-2xl border-2 border-dashed border-orbit-300 bg-orbit-50/50 hover:bg-orbit-50 text-orbit-600 t-label font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition", shown.length ? "min-h-11" : "py-3")}>
             <input type="file" accept="application/pdf,image/*" multiple={!doc} className="sr-only" onChange={(e) => { pickFiles(e.target.files); e.target.value = ""; }} />
             <Icon name="plus" className="w-4 h-4" strokeWidth={2.5} />
             <span>{shown.length ? "Add another file" : doc ? "Upload PDF or Image from Device" : "Upload PDFs or Images from Device"}</span>
@@ -213,8 +213,8 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         {forBooking && (
           <div className="bg-well rounded-2xl p-3 border border-line space-y-2">
             <div>
-              <span className="block t-caption font-bold text-ink">Is “{forBooking.title}” fully booked now?</span>
-              <span className="block t-caption font-medium text-muted">Pick In progress if more tickets are still to come.</span>
+              <span className="block t-label font-semibold text-ink">Is “{forBooking.title}” fully booked now?</span>
+              <span className="block t-label text-muted">Pick In progress if more tickets are still to come.</span>
             </div>
             <Segmented options={BOOKING_STATUSES.map((k) => ({ key: k, label: STATUS_LABEL[k] }))} value={mark} onChange={setMark} />
           </div>
@@ -256,8 +256,8 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         {mine && (
           <div className="bg-well rounded-2xl p-3 border border-line space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="t-caption font-bold text-ink">Visibility</span>
-              <span className="t-caption font-medium text-muted">{visibility === "private" ? "Only visible on your account" : "Visible to everyone on the trip"}</span>
+              <span className="t-label font-semibold text-ink">Visibility</span>
+              <span className="t-label text-muted">{visibility === "private" ? "Only visible on your account" : "Visible to everyone on the trip"}</span>
             </div>
             <Segmented
               options={[
@@ -279,7 +279,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         )}
 
         {doc && (
-          <button type="button" onClick={remove} className="w-full py-2 t-caption font-bold text-danger">
+          <button type="button" onClick={remove} className="w-full py-2 t-label font-semibold text-danger">
             Delete document
           </button>
         )}

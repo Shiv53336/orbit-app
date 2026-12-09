@@ -42,16 +42,16 @@ export function JoinLanding() {
     <main className="min-h-dvh bg-warmbg text-ink">
       <div className="max-w-md mx-auto px-5 pt-12 pb-10 flex flex-col">
         <OrbitLogo />
-        <p className="mt-7 t-label font-bold text-muted">Trip invite</p>
+        <p className="mt-7 t-label font-semibold text-muted">Trip invite</p>
         <h1 className="mt-1 t-hero leading-tight font-extrabold tracking-tight">You&apos;re invited to a trip on Orbit</h1>
-        <p className="mt-3 t-body text-ink/80 leading-relaxed">
+        <p className="mt-3 t-body text-ink/80">
           Orbit keeps a trip&apos;s plan, photos, expenses and tickets in one private circle, shared only with the people on the trip.
         </p>
 
         {state && !code && (
           <div className="mt-8 rounded-3xl bg-card border border-line p-5 space-y-3">
             <p className="t-body font-semibold">This invite link is incomplete.</p>
-            <p className="t-caption text-muted leading-relaxed">Ask the person who invited you to share it again, or open Orbit and enter their invite code under Join.</p>
+            <p className="t-label text-muted">Ask the person who invited you to share it again, or open Orbit and enter their invite code under Join.</p>
             <a href={PLAY_STORE_URL} className={secondary}>
               Get Orbit on Google Play
             </a>
@@ -61,7 +61,7 @@ export function JoinLanding() {
         {code && state && (
           <>
             <div className="mt-8 rounded-3xl bg-card border border-line p-5">
-              <p className="t-caption font-semibold text-muted">Invite code</p>
+              <p className="t-label font-semibold text-muted">Invite code</p>
               <p className="mt-1 t-display font-extrabold tracking-wider">{code}</p>
             </div>
 
@@ -82,7 +82,7 @@ export function JoinLanding() {
               )}
             </div>
 
-            <p className="mt-5 t-caption text-muted leading-relaxed">
+            <p className="mt-5 t-label text-muted">
               {state.android
                 ? "No Orbit yet? “Open in Orbit” takes you to Google Play. After installing, tap the invite link again, or enter the code under Join."
                 : "On an iPhone or computer, join on the web with your Google account. On Android, open this link on your phone to use the app."}

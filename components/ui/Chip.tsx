@@ -38,7 +38,7 @@ const STATUS: Record<StatusTone, string> = {
 
 export function StatusChip({ tone = "neutral", icon, dot, children, className }: { tone?: StatusTone; icon?: IconName; dot?: boolean; children: ReactNode; className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-1 min-h-6 px-2 py-0.5 rounded-full border t-caption font-bold whitespace-nowrap", STATUS[tone], className)}>
+    <span className={cn("inline-flex items-center gap-1 min-h-6 px-2 py-0.5 rounded-full border t-label font-semibold whitespace-nowrap", STATUS[tone], className)}>
       {dot && <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", tone === "live" ? "bg-live" : tone === "success" ? "bg-success" : tone === "danger" ? "bg-danger" : "bg-current")} aria-hidden />}
       {icon && <Icon name={icon} className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />}
       {children}

@@ -58,7 +58,7 @@ export function RouteMap({ days, focus, onFocus, expanded }: { days: MapDay[]; f
     return (
       <div className={cn("w-full flex flex-col items-center justify-center text-center p-5 bg-well transition-all duration-300", expanded ? "h-[520px]" : "h-[300px]")}>
         <p className="t-label text-ink">No stops on the map yet</p>
-        <p className="t-caption font-medium text-muted mt-1 max-w-[240px]">Add a location to a stop (Schedule → edit stop → Find on map) and the route draws itself.</p>
+        <p className="t-label text-muted mt-1 max-w-[240px]">Add a location to a stop (Schedule → edit stop → Find on map) and the route draws itself.</p>
       </div>
     );
   }
@@ -68,11 +68,11 @@ export function RouteMap({ days, focus, onFocus, expanded }: { days: MapDay[]; f
       {mode !== "sketch" && <LiveMap days={days} pins={pins} dots={dots} focus={focus} onFocus={onFocus} expanded={expanded} onFail={() => setMode("sketch")} onReady={() => setMode("live")} />}
       {mode === "sketch" && <SketchMap days={days} pins={pins} dots={dots} focus={focus} onFocus={onFocus} />}
       {mode === "sketch" && (
-        <span className="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-lg bg-card/90 border border-line t-caption font-medium text-muted">
+        <span className="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-lg bg-card/90 border border-line t-label text-muted">
           {online ? "Route sketch · map tiles unavailable" : "Offline route · from saved stops"}
         </span>
       )}
-      {mode === "loading" && <div className="absolute inset-0 flex items-center justify-center t-caption font-medium text-muted pointer-events-none">Loading map…</div>}
+      {mode === "loading" && <div className="absolute inset-0 flex items-center justify-center t-label text-muted pointer-events-none">Loading map…</div>}
     </div>
   );
 }

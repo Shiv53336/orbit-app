@@ -93,8 +93,8 @@ export function ItineraryTab() {
                 <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
               </button>
               <div className="min-w-0">
-                <h1 className="t-title font-bold text-ink">Map</h1>
-                <p className="t-caption font-medium text-muted truncate">{trip.name}</p>
+                <h1 className="t-title text-ink">Map</h1>
+                <p className="t-label text-muted truncate">{trip.name}</p>
               </div>
             </header>
             <main className="flex-1 overflow-y-auto overscroll-contain no-scrollbar p-3.5 space-y-3.5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
@@ -176,7 +176,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
           <RouteMap days={mapDays} focus={focus} onFocus={(d) => setUI({ mapDay: d })} expanded={expanded} />
           <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-2">
             {focus !== null && (
-              <button type="button" onClick={() => setUI({ mapDay: null })} className="min-h-11 px-3.5 rounded-full bg-card/95 text-ink t-label font-bold shadow-md border border-line">
+              <button type="button" onClick={() => setUI({ mapDay: null })} className="min-h-11 px-3.5 rounded-full bg-card/95 text-ink t-label font-semibold shadow-md border border-line">
                 Show all days
               </button>
             )}
@@ -206,10 +206,10 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
           })}
         </div>
         {shownPhotos.length > 0 && (
-          <button type="button" onClick={() => setCredits(true)} className="w-full min-h-11 px-3.5 border-t border-line flex items-center gap-2 text-left t-caption font-medium text-muted hover:bg-well/50 transition">
+          <button type="button" onClick={() => setCredits(true)} className="w-full min-h-11 px-3.5 border-t border-line flex items-center gap-2 text-left t-label text-muted hover:bg-well/50 transition">
             <Icon name="camera" className="w-4 h-4 shrink-0" strokeWidth={1.9} />
             <span className="flex-1 min-w-0 truncate">Place photos from Wikimedia Commons</span>
-            <span className="font-bold text-orbit-700 shrink-0">Credits</span>
+            <span className="font-semibold text-orbit-700 shrink-0">Credits</span>
           </button>
         )}
       </div>
@@ -218,14 +218,14 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
       <div className="grid grid-cols-4 bg-card rounded-2xl border border-line shadow-xs py-3">
         {stats.map((s, i) => (
           <div key={s.lbl} className={cn("text-center", i > 0 && "border-l border-line")}>
-            <p className="t-title font-extrabold tabular-nums text-ink">{s.val}</p>
-            <p className="t-caption font-medium text-muted">{s.lbl}</p>
+            <p className="t-title tabular-nums text-ink">{s.val}</p>
+            <p className="t-label text-muted">{s.lbl}</p>
           </div>
         ))}
       </div>
 
       {roadsBusy && (
-        <p className="t-caption font-medium text-muted text-center -mt-1.5 flex items-center justify-center gap-1.5">
+        <p className="t-label text-muted text-center -mt-1.5 flex items-center justify-center gap-1.5">
           <Icon name="car" className="w-4 h-4" strokeWidth={1.9} />
           Getting road routes…
         </p>
@@ -241,8 +241,8 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
             <Icon name="video" className="w-5 h-5" strokeWidth={1.9} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block t-label font-bold text-ink">Make a trip video</span>
-            <span className="block t-caption font-medium text-muted">Your route, the drive and photos at each stop — for WhatsApp Status and Reels</span>
+            <span className="block t-label font-semibold text-ink">Make a trip video</span>
+            <span className="block t-label text-muted">Your route, the drive and photos at each stop — for WhatsApp Status and Reels</span>
           </span>
           <Icon name="chevronRight" className="w-5 h-5 text-muted shrink-0" />
         </button>
@@ -264,7 +264,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
                   <DayBadge day={n}>{n === today ? `Day ${n} · Today` : undefined}</DayBadge>
                   <p className="t-label text-ink line-clamp-2">{dayTitle(d, en)}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 t-caption font-medium text-muted">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 t-label text-muted">
                   {r.known ? (
                     <span className="inline-flex items-center gap-1.5">
                       <Icon name="car" className="w-4 h-4" strokeWidth={1.9} />

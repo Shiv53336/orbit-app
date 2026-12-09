@@ -292,7 +292,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
       title={
         <span className="flex items-center gap-2">
           {step === "reading" ? "Reading your plan" : "Import a plan"}
-          <span className={cn("px-2 py-0.5 rounded-full border t-caption font-bold tracking-normal", ai ? "bg-orbit-50 border-orbit-200/80 text-orbit-700" : "bg-well border-line text-muted")}>{ai ? "AI" : "Offline reader"}</span>
+          <span className={cn("px-2 py-0.5 rounded-full border t-label font-semibold", ai ? "bg-orbit-50 border-orbit-200/80 text-orbit-700" : "bg-well border-line text-muted")}>{ai ? "AI" : "Offline reader"}</span>
         </span>
       }
     >
@@ -305,11 +305,11 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               <Icon name="sparkles" className="w-6 h-6 text-orbit-600" strokeWidth={1.9} />
             </div>
             <div>
-              <p className="t-body font-bold text-ink">Reading your plan…</p>
-              <p className="t-caption font-semibold text-orbit-600 mt-0.5 truncate max-w-[280px]">{source?.kind === "text" ? "Pasted plan" : (source?.name ?? fromDoc?.title)}</p>
+              <p className="t-body font-semibold text-ink">Reading your plan…</p>
+              <p className="t-label font-semibold text-orbit-600 mt-0.5 truncate max-w-[280px]">{source?.kind === "text" ? "Pasted plan" : (source?.name ?? fromDoc?.title)}</p>
             </div>
           </div>
-          <p className="text-center t-caption font-semibold text-muted min-h-4" aria-live="polite">
+          <p className="text-center t-label font-semibold text-muted min-h-4" aria-live="polite">
             {[detail, elapsed >= 5 ? `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}` : ""].filter(Boolean).join(" · ")}
           </p>
           <ol className="bg-well rounded-2xl border border-line p-3.5 space-y-3" aria-label="Progress">
@@ -317,8 +317,8 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               const done = progress > i;
               const active = progress === i;
               return (
-                <li key={label} className={cn("flex items-center gap-3 t-caption transition", done ? "font-bold text-ink" : active ? "font-semibold text-ink" : "font-semibold text-muted")}>
-                  <span className={cn("w-5 h-5 rounded-full flex items-center justify-center t-caption shrink-0", done ? "bg-orbit-600 text-white font-bold" : active ? "border-2 border-orbit-500 border-t-transparent animate-spin" : "border-2 border-line")}>
+                <li key={label} className={cn("flex items-center gap-3 t-label transition", done ? "font-semibold text-ink" : active ? "font-semibold text-ink" : "font-semibold text-muted")}>
+                  <span className={cn("w-5 h-5 rounded-full flex items-center justify-center t-label shrink-0", done ? "bg-orbit-600 text-white font-semibold" : active ? "border-2 border-orbit-500 border-t-transparent animate-spin" : "border-2 border-line")}>
                     {done ? <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} /> : active ? "" : i + 1}
                   </span>
                   <span>
@@ -329,7 +329,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               );
             })}
           </ol>
-          <button type="button" onClick={cancelReading} className="w-full py-2 t-caption font-bold text-muted hover:text-ink">
+          <button type="button" onClick={cancelReading} className="w-full py-2 t-label font-semibold text-muted hover:text-ink">
             Cancel
           </button>
         </div>
@@ -338,10 +338,10 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
           {!online ? (
             <div className="rounded-2xl bg-gold-50 border border-gold-200 p-3 flex items-start gap-2.5">
               <Icon name="wifiOff" className="w-4 h-4 shrink-0 mt-px text-gold-800" strokeWidth={2} />
-              <p className="t-caption font-semibold text-gold-800 leading-snug">You&apos;re offline. Day-wise plans with times still work; scanned PDFs and free-form brochures need internet for AI reading.</p>
+              <p className="t-label font-semibold text-gold-800">You&apos;re offline. Day-wise plans with times still work; scanned PDFs and free-form brochures need internet for AI reading.</p>
             </div>
           ) : !ai ? (
-            <p className="t-caption font-semibold text-muted bg-well border border-line rounded-xl px-3 py-2">AI reading isn&apos;t connected on this build — the offline reader handles day-wise plans with times.</p>
+            <p className="t-label font-semibold text-muted bg-well border border-line rounded-xl px-3 py-2">AI reading isn&apos;t connected on this build — the offline reader handles day-wise plans with times.</p>
           ) : null}
 
           <Segmented
@@ -367,8 +367,8 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
                 <span className="w-11 h-11 rounded-2xl bg-orbit-600 text-white flex items-center justify-center shadow-sm group-active:scale-95 transition">
                   <Icon name="upload" className="w-5 h-5" />
                 </span>
-                <span className="block t-body font-bold text-ink">{ai ? "Choose a PDF, photo or screenshot" : "Choose an itinerary PDF"}</span>
-                <span className="block t-caption font-medium text-muted">{ai ? "A travel agent's plan, a booking, or a WhatsApp screenshot" : "Agent brochures, MakeMyTrip PDFs"}</span>
+                <span className="block t-body font-semibold text-ink">{ai ? "Choose a PDF, photo or screenshot" : "Choose an itinerary PDF"}</span>
+                <span className="block t-label text-muted">{ai ? "A travel agent's plan, a booking, or a WhatsApp screenshot" : "Agent brochures, MakeMyTrip PDFs"}</span>
               </button>
             </>
           ) : (
@@ -382,10 +382,10 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
                 className="w-full p-3 rounded-2xl bg-well border border-control text-base font-medium text-ink leading-relaxed focus:outline-none focus:border-orbit-500 resize-none"
               />
               <div className="flex items-center justify-between gap-2">
-                <button type="button" onClick={() => setText(SAMPLE)} className="t-caption font-bold text-orbit-600 hover:underline">
+                <button type="button" onClick={() => setText(SAMPLE)} className="t-label font-semibold text-orbit-600 hover:underline">
                   Use a sample plan
                 </button>
-                <span className="t-caption font-semibold text-muted tabular-nums">{text.length ? `${text.length.toLocaleString("en-IN")} chars` : ""}</span>
+                <span className="t-label font-semibold text-muted tabular-nums">{text.length ? `${text.length.toLocaleString("en-IN")} chars` : ""}</span>
               </div>
               <button type="button" disabled={!text.trim()} onClick={() => void start({ kind: "text", text })} className={primaryBtn}>
                 Find the stops
@@ -395,7 +395,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
 
           {error && (
             <div role="alert" className="rounded-2xl bg-danger-tint border border-danger-line p-3 space-y-2.5">
-              <p className="t-caption font-semibold text-danger leading-snug">{error.message}</p>
+              <p className="t-label font-semibold text-danger">{error.message}</p>
               {error.saveable && error.saveable.kind === "pdf" && (
                 <button
                   type="button"
@@ -412,7 +412,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
             </div>
           )}
 
-          <p className="t-caption font-medium text-muted text-center leading-relaxed px-2">Days, timings, transport &amp; map pins are filled in for you — you check every stop before anything is added.</p>
+          <p className="t-label text-muted text-center px-2">Days, timings, transport &amp; map pins are filled in for you — you check every stop before anything is added.</p>
         </div>
       )}
     </Sheet>
@@ -463,26 +463,26 @@ function ReviewScreen({
       <div className="absolute inset-0 z-[65] bg-well flex flex-col animate-fade-up [animation-duration:0.18s]" role="dialog" aria-modal="true" aria-label="Review the imported plan">
         <header className="bg-card border-b border-line px-4 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-3 shrink-0 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <button type="button" onClick={onBack} className="t-caption font-bold text-muted hover:text-ink flex items-center gap-1">
+            <button type="button" onClick={onBack} className="t-label font-semibold text-muted hover:text-ink flex items-center gap-1">
               <Icon name="chevronLeft" className="w-3.5 h-3.5" /> Back
             </button>
-            <h2 className="t-body font-bold text-ink">Review the plan</h2>
-            <span className={cn("px-2 py-0.5 rounded-full t-caption font-bold", reader === "ai" ? "bg-orbit-50 text-orbit-700" : "bg-well text-muted")}>{reader === "ai" ? "AI" : "Offline"}</span>
+            <h2 className="t-body font-semibold text-ink">Review the plan</h2>
+            <span className={cn("px-2 py-0.5 rounded-full t-label font-semibold", reader === "ai" ? "bg-orbit-50 text-orbit-700" : "bg-well text-muted")}>{reader === "ai" ? "AI" : "Offline"}</span>
           </div>
           {reader === "ai" && (
-            <p className="t-caption font-medium text-muted">
+            <p className="t-label text-muted">
               AI read this plan and can get details wrong. Check each stop.{" "}
-              <button type="button" onClick={() => setReporting(true)} className="font-bold text-orbit-700 underline underline-offset-2">
+              <button type="button" onClick={() => setReporting(true)} className="font-semibold text-orbit-700 underline underline-offset-2">
                 Report a problem
               </button>
             </p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <p className="t-caption font-bold text-ink tabular-nums">
+            <p className="t-label font-semibold text-ink tabular-nums">
               {draft.days.length} day{draft.days.length === 1 ? "" : "s"} · {stats.stops} stop{stats.stops === 1 ? "" : "s"} · {stats.legs} transport leg{stats.legs === 1 ? "" : "s"}
             </p>
             {stats.estimated > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 border border-gold-200 t-caption font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 border border-gold-200 t-label font-semibold">
                 {stats.estimated} timing{stats.estimated === 1 ? "" : "s"} estimated — tap to edit
               </span>
             )}
@@ -490,8 +490,8 @@ function ReviewScreen({
         </header>
 
         <div className="flex-1 overflow-y-auto no-scrollbar px-3.5 py-3 space-y-4">
-          <div className="rounded-2xl bg-card border border-line p-3 space-y-2 t-caption">
-            <p className="font-bold text-ink">
+          <div className="rounded-2xl bg-card border border-line p-3 space-y-2 t-label">
+            <p className="font-semibold text-ink">
               Into <span className="text-orbit-700">{trip.name}</span> · {lo === hi ? `Day ${lo}` : `Days ${lo}–${hi}`}
               {plan.by === "dates" ? " by date" : ""}
             </p>
@@ -524,11 +524,11 @@ function ReviewScreen({
             return (
               <section key={dayIdx} className="space-y-2" aria-label={`Day ${plan.targets[dayIdx]}`}>
                 <div className="sticky top-0 z-10 py-1 bg-warmbg flex items-center gap-2 min-w-0">
-                  <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-orbit-50 border border-orbit-100 text-orbit-700 t-eyebrow">{targetLabel(trip, plan, plan.targets[dayIdx])}</span>
-                  {d.title && <span className="t-caption font-bold text-muted truncate">{d.title}</span>}
+                  <span className="shrink-0 px-2.5 py-0.5 rounded-full bg-orbit-50 border border-orbit-100 text-orbit-700 t-label font-semibold">{targetLabel(trip, plan, plan.targets[dayIdx])}</span>
+                  {d.title && <span className="t-label font-semibold text-muted truncate">{d.title}</span>}
                 </div>
                 {d.stay && (
-                  <p className="t-caption font-semibold text-success px-1 inline-flex items-center gap-1.5">
+                  <p className="t-label font-semibold text-success px-1 inline-flex items-center gap-1.5">
                     <Icon name="bed" className="w-3.5 h-3.5" />
                     Stay: {d.stay}
                   </p>
@@ -545,8 +545,8 @@ function ReviewScreen({
           {saveVault !== null && (
             <label className="flex items-center justify-between gap-2 cursor-pointer">
               <span className="min-w-0">
-                <span className="block t-caption font-bold text-ink truncate">Save the original PDF to the Vault</span>
-                <span className="block t-caption font-medium text-muted">Shared with everyone on the trip · saved offline</span>
+                <span className="block t-label font-semibold text-ink truncate">Save the original PDF to the Vault</span>
+                <span className="block t-label text-muted">Shared with everyone on the trip · saved offline</span>
               </span>
               <Checkbox checked={saveVault} onChange={setSaveVault} label="Save original PDF to Document Vault" />
             </label>
@@ -585,9 +585,9 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
                   aria-label={`Time for ${s.place}`}
                   onChange={(e) => e.target.value && update({ time: e.target.value, estimated: false })}
                   onKeyDown={(e) => e.key === "Enter" && onEdit(false)}
-                  className="px-2 py-0.5 rounded-lg bg-orbit-50 border border-orbit-400 text-base font-extrabold text-orbit-800 focus:outline-none"
+                  className="px-2 py-0.5 rounded-lg bg-orbit-50 border border-orbit-400 text-base font-semibold text-orbit-800 focus:outline-none"
                 />
-                <button type="button" onClick={() => onEdit(false)} className="px-2 py-0.5 rounded-lg bg-orbit-600 text-white t-caption font-bold">
+                <button type="button" onClick={() => onEdit(false)} className="px-2 py-0.5 rounded-lg bg-orbit-600 text-white t-label font-semibold">
                   OK
                 </button>
               </span>
@@ -596,12 +596,12 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
                 type="button"
                 onClick={() => onEdit(true)}
                 aria-label={`${fmtTime(s.time)}${s.estimated ? ", estimated" : ""} — change time`}
-                className={cn("px-2 py-0.5 rounded-lg t-caption font-bold tabular-nums transition", s.estimated ? "bg-gold-50 text-gold-800 border border-gold-200" : "bg-well text-ink hover:bg-orbit-50 hover:text-orbit-700")}
+                className={cn("px-2 py-0.5 rounded-lg t-label font-semibold tabular-nums transition", s.estimated ? "bg-gold-50 text-gold-800 border border-gold-200" : "bg-well text-ink hover:bg-orbit-50 hover:text-orbit-700")}
               >
                 {fmtTime(s.time)}
               </button>
             )}
-            <span className={cn("t-caption font-bold shrink-0", s.estimated ? "text-gold-800" : s.pin === "found" ? "text-success" : "text-muted")}>
+            <span className={cn("t-label font-semibold shrink-0", s.estimated ? "text-gold-800" : s.pin === "found" ? "text-success" : "text-muted")}>
               {s.estimated ? "Est. time" : s.pin === "found" ? "Pin matched" : s.pin === "looking" ? "Finding pin…" : s.pin === "offline" ? "Pin when online" : "No pin"}
             </span>
           </div>
@@ -610,7 +610,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
             onChange={(e) => update({ place: e.target.value, placeEn: undefined, noteEn: undefined })}
             maxLength={80}
             aria-label="Stop name"
-            className="w-full text-base font-extrabold text-ink bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none pb-0.5"
+            className="w-full text-base font-semibold text-ink bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none pb-0.5"
           />
           <input
             value={s.note}
@@ -625,13 +625,13 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
               type="button"
               onClick={cycle}
               aria-label={`Transport: ${mode.label} — tap to change`}
-              className={cn("min-h-10 px-3 rounded-xl border t-caption font-bold flex items-center gap-1.5 transition active:scale-95", isLeg ? "bg-orbit-50 text-orbit-700 border-orbit-200" : "bg-well text-muted border-line")}
+              className={cn("min-h-10 px-3 rounded-xl border t-label font-semibold flex items-center gap-1.5 transition active:scale-95", isLeg ? "bg-orbit-50 text-orbit-700 border-orbit-200" : "bg-well text-muted border-line")}
             >
               <span aria-hidden>{mode.icon}</span>
               {mode.label}
               <Icon name="rotate" className="w-3.5 h-3.5 opacity-60" />
             </button>
-            {s.estimated && s.pin === "found" && <span className="t-caption font-bold text-success">Pin matched</span>}
+            {s.estimated && s.pin === "found" && <span className="t-label font-semibold text-success">Pin matched</span>}
           </div>
         </div>
       </div>

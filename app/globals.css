@@ -189,19 +189,16 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Unified type scale. Nothing smaller than 11px (t-eyebrow) and no hand-set sizes. */
+/* Type scale. In the app there are five text styles on three sizes, with the weight built in:
+   t-headline (screen title, 20), t-title (section or card title, 16), t-body (15),
+   t-body + font-semibold (row title, 15) and t-label (meta, 13; + font-semibold to stress).
+   No other sizes, weights, line heights or letter spacing are set by hand.
+   t-hero and t-display are for the welcome and invite screens only. */
 @utility t-hero {
   font-size: 1.75rem;
   line-height: 1.15;
   font-weight: 800;
   letter-spacing: -0.02em;
-}
-
-@utility t-headline {
-  font-size: 1.25rem;
-  line-height: 1.25;
-  font-weight: 800;
-  letter-spacing: -0.015em;
 }
 
 @utility t-display {
@@ -212,40 +209,31 @@
   font-variant-numeric: tabular-nums;
 }
 
+@utility t-headline {
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
 @utility t-title {
   font-size: 1rem;
-  line-height: 1.375;
+  line-height: 1.375rem;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 @utility t-body {
   font-size: 0.9375rem;
-  line-height: 1.45;
+  line-height: 1.375rem;
   font-weight: 500;
 }
 
 @utility t-label {
   font-size: 0.8125rem;
-  line-height: 1.38;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-@utility t-caption {
-  font-size: 0.75rem;
-  line-height: 1.33;
+  line-height: 1.125rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-}
-
-/* Section labels: the one uppercase style */
-@utility t-eyebrow {
-  font-size: 0.6875rem;
-  line-height: 1.27;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 /* A small piece of an empty-state illustration drifts up and down. Off when motion is reduced. */

@@ -20,7 +20,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         id="app-shell"
         className="relative w-full h-[100dvh] md:w-[412px] md:h-[852px] md:max-h-[92vh] bg-warmbg md:rounded-[44px] md:border-[10px] md:border-stone-900 md:shadow-2xl md:shadow-stone-950/60 overflow-hidden flex flex-col"
       >
-        <div className="hidden md:flex items-center justify-between px-6 pt-2.5 pb-1 bg-warmbg t-caption font-semibold text-muted select-none z-30 shrink-0">
+        <div className="hidden md:flex items-center justify-between px-6 pt-2.5 pb-1 bg-warmbg t-label font-semibold text-muted select-none z-30 shrink-0">
           {mounted ? <Clock /> : <span>9:41</span>}
           <div className="w-24 h-5 bg-obsidian rounded-full" />
           <div className="flex items-center gap-1.5">

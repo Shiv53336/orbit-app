@@ -41,7 +41,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
   return (
     <Sheet open onClose={onClose} title="Your profile">
       <form onSubmit={save} className="space-y-4">
-        <p className="t-label font-medium text-muted -mt-2">{user.email ?? "Profile on this device"}</p>
+        <p className="t-label text-muted -mt-2">{user.email ?? "Profile on this device"}</p>
 
         <div>
           <span className={labelCls}>Appearance</span>
@@ -62,7 +62,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
                   onClick={() => setPrefs({ theme: opt.key })}
                   className={cn(
                     "min-h-10 px-3 rounded-xl t-body transition inline-flex items-center justify-center gap-2",
-                    active ? "bg-card text-ink shadow-xs font-bold" : "text-muted font-semibold hover:text-ink",
+                    active ? "bg-card text-ink shadow-xs font-semibold" : "text-muted font-semibold hover:text-ink",
                   )}
                 >
                   <Icon name={opt.icon} className="w-4 h-4" strokeWidth={2} />
@@ -94,7 +94,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
             inputMode="email"
             className={cn(inputCls, upiError && "border-danger")}
           />
-          <p className={cn("t-caption font-medium mt-1", upiError ? "text-danger font-semibold" : "text-muted")}>
+          <p className={cn("t-label mt-1", upiError ? "text-danger font-semibold" : "text-muted")}>
             {upiError ?? "Friends can pay you back in one tap from Who pays whom in Expenses."}
           </p>
         </div>
@@ -114,7 +114,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
         <Icon name="logout" className="w-[18px] h-[18px]" strokeWidth={2} />
         Sign out
       </button>
-      <div className="flex items-center justify-center gap-2 t-caption font-semibold text-muted">
+      <div className="flex items-center justify-center gap-2 t-label font-semibold text-muted">
         <a href={TERMS_URL} target={isNative() ? undefined : "_blank"} rel="noopener" className="min-h-11 px-1.5 inline-flex items-center hover:text-ink underline-offset-2 hover:underline">
           Terms
         </a>
