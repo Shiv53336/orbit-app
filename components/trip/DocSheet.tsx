@@ -2,11 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import { forgetBlobUrl } from "@/lib/hooks";
+import { STATUS_LABEL, bookingStatus, statusPatch, ticketTitles } from "@/lib/bookings";
 import { newId } from "@/lib/ids";
 import { formatBytes } from "@/lib/money";
 import { dayOfStop, deleteDoc } from "@/lib/ops";
 import { repo } from "@/lib/repo";
-import type { DocFile, DocVisibility, TripDoc, VaultCategory } from "@/lib/types";
+import { BOOKING_STATUSES, type BookingStatus, type DocFile, type DocVisibility, type TripDoc, type VaultCategory } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
@@ -43,10 +44,15 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
   const [stopId, setStopId] = useState(doc?.stopId ?? preset?.stopId ?? "");
   const [visibility, setVisibility] = useState<DocVisibility>(doc?.visibility ?? (preset?.category === "Personal IDs" ? "private" : "shared"));
   const [details, setDetails] = useState(doc?.details ?? "");
-  const [newFile, setNewFile] = useState<File | null>(null);
+  // A new document can take several files at once (four train tickets): each becomes its own Vault document
+  const [newFiles, setNewFiles] = useState<File[]>([]);
+  const newFile = newFiles[0] ?? null;
   const [dropFile, setDropFile] = useState(false);
   const [busy, setBusy] = useState(false);
   const currentFile = dropFile ? null : doc?.file ?? null;
+  // Attaching a ticket never decides by itself that the booking is done: the person says where it stands
+  const forBooking = preset?.bookingId ? bookings.find((b) => b.id === preset.bookingId) : undefined;
+  const [mark, setMark] = useState<BookingStatus>(() => (forBooking && bookingStatus(forBooking) !== "open" ? bookingStatus(forBooking) : "booked"));
   const mine = !doc || doc.createdBy === user.id;
 
   async function discardBlob(f: DocFile | null | undefined) {
@@ -67,40 +73,51 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
     e.preventDefault();
     setBusy(true);
     try {
-      const id = doc?.id ?? newId();
-      let file: DocFile | null = currentFile;
-      if (dropFile || newFile) await discardBlob(doc?.file);
-      if (newFile) {
-        const blobKey = `doc-${trip.id}-${id}-${Date.now().toString(36)}`;
-        // Tickets keep their original bytes: gate scanners need the QR sharp.
-        await repo().putBlob(blobKey, newFile, { private: visibility === "private" });
-        file = { blobKey, name: newFile.name, mime: newFile.type || "application/octet-stream", bytes: newFile.size };
-      }
-      const data = {
-        title: title.trim(),
+      const base = {
         category,
         code: code.trim().toUpperCase(),
         stopId: stopId || null,
         day: stopId ? dayOfStop(trip, stopId) : doc?.stopId ? null : doc?.day ?? null,
         details: details.trim(),
-        file,
         visibility,
       };
+      async function upload(id: string, f: File): Promise<DocFile> {
+        const blobKey = `doc-${trip.id}-${id}-${Date.now().toString(36)}`;
+        // Tickets keep their original bytes: gate scanners need the QR sharp.
+        await repo().putBlob(blobKey, f, { private: visibility === "private" });
+        return { blobKey, name: f.name, mime: f.type || "application/octet-stream", bytes: f.size };
+      }
       let saved: TripDoc;
+      let count = 1;
       if (doc) {
+        let file: DocFile | null = currentFile;
+        if (dropFile || newFile) await discardBlob(doc.file);
+        if (newFile) file = await upload(doc.id, newFile);
+        const data = { ...base, title: title.trim(), file };
         await repo().update(trip.id, "docs", doc.id, data);
         saved = { ...doc, ...data };
       } else {
-        saved = { ...data, id, tripId: trip.id, createdAt: Date.now(), createdBy: user.id };
-        await repo().add(trip.id, "docs", saved);
+        // One Vault document per file, so each ticket opens on its own and more can be added later
+        count = Math.max(1, newFiles.length);
+        const titles = ticketTitles(title, count);
+        const added: TripDoc[] = [];
+        for (let i = 0; i < count; i++) {
+          const id = newId();
+          const file = newFiles[i] ? await upload(id, newFiles[i]) : null;
+          const one: TripDoc = { ...base, title: titles[i], file, ...(preset?.bookingId ? { bookingId: preset.bookingId } : {}), id, tripId: trip.id, createdAt: Date.now() + i, createdBy: user.id };
+          await repo().add(trip.id, "docs", one);
+          added.push(one);
+        }
+        saved = added[0];
       }
-      if (preset?.bookingId) await repo().update(trip.id, "bookings", preset.bookingId, { docId: id, booked: true });
+      const id = saved.id;
+      if (preset?.bookingId) await repo().update(trip.id, "bookings", preset.bookingId, { ...(forBooking?.docId ? {} : { docId: id }), ...statusPatch(mark) });
       else if (!doc && stopId) {
-        // A doc for a stop that had an open booking ticks that booking off too.
+        // A doc for a stop that has a booking still waiting for its ticket is linked to it. Its status stays as the person left it.
         const open = bookings.find((b) => b.stopId === stopId && !b.docId && b.category === category);
-        if (open) await repo().update(trip.id, "bookings", open.id, { docId: id, booked: true });
+        if (open) await repo().update(trip.id, "bookings", open.id, { docId: id });
       }
-      toast(doc ? "Document updated" : `Added “${saved.title}” · saved for offline`);
+      toast(doc ? "Document updated" : count > 1 ? `Added ${count} documents · saved for offline` : `Added “${saved.title}” · saved for offline`);
       onSaved?.(saved);
       onClose();
     } catch (err) {
@@ -117,9 +134,24 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
     onClose();
   }
 
-  const shownFile = newFile ? { name: newFile.name, bytes: newFile.size } : currentFile;
+  // What is shown as attached: files just picked, or the one already saved on this document
+  const shown: { name: string; bytes: number; mime: string; fresh: boolean; at: number }[] = newFiles.length
+    ? newFiles.map((f, at) => ({ name: f.name, bytes: f.size, mime: f.type || "application/octet-stream", fresh: true, at }))
+    : currentFile
+      ? [{ name: currentFile.name, bytes: currentFile.bytes, mime: currentFile.mime, fresh: false, at: 0 }]
+      : [];
 
-  const kind = shownFile ? fileKind({ mime: newFile ? newFile.type || "application/octet-stream" : currentFile?.mime ?? "" }) : null;
+  function pickFiles(list: FileList | null) {
+    const picked = Array.from(list ?? []);
+    if (!picked.length) return;
+    const ok = picked.filter((f) => f.size <= MAX_FILE_BYTES);
+    if (ok.length < picked.length) toast(picked.length === 1 ? `That file is ${formatBytes(picked[0].size)} — keep vault files under 25 MB` : `${picked.length - ok.length} of those files are over 25 MB and were left out`);
+    if (!ok.length) return;
+    // An existing document holds one file; a new one can take several
+    setNewFiles((cur) => (doc ? [ok[0]] : [...cur, ...ok].slice(0, 10)));
+    setDropFile(false);
+    if (!title.trim()) setTitle(ok[0].name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "));
+  }
 
   return (
     <Sheet
@@ -138,50 +170,54 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       }
     >
       <form id="doc-form" onSubmit={save} className="space-y-3.5">
-        {shownFile ? (
-          <div className="rounded-2xl px-3.5 py-2.5 bg-success-tint border border-success-line flex items-center justify-between gap-2 animate-fade-up [animation-duration:0.15s]">
-            <span className="flex items-center gap-2.5 min-w-0">
-              <span className={cn("w-8 h-8 rounded-xl text-white t-caption font-bold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-danger-solid")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
-              <span className="min-w-0">
-                <span className="block t-caption font-bold text-ink truncate">{shownFile.name}</span>
-                <span className="block t-caption font-semibold text-success">
-                  {formatBytes(shownFile.bytes)} · {newFile ? "Saved offline" : "Saved on this device"}
-                </span>
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setNewFile(null);
-                setDropFile(true);
-              }}
-              className="t-caption font-bold text-muted hover:text-danger px-1.5 py-1 shrink-0"
-            >
-              Remove
-            </button>
+        {shown.length > 0 && (
+          <div className="space-y-2">
+            {shown.map((f) => {
+              const kind = fileKind({ mime: f.mime });
+              return (
+                <div key={`${f.name}-${f.at}`} className="rounded-2xl px-3.5 py-2.5 bg-success-tint border border-success-line flex items-center justify-between gap-2 animate-fade-up [animation-duration:0.15s]">
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span className={cn("w-8 h-8 rounded-xl text-white t-caption font-bold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-danger-solid")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
+                    <span className="min-w-0">
+                      <span className="block t-caption font-bold text-ink truncate">{f.name}</span>
+                      <span className="block t-caption font-semibold text-success">
+                        {formatBytes(f.bytes)} · {f.fresh ? "Saved offline" : "Saved on this device"}
+                      </span>
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (f.fresh) setNewFiles((cur) => cur.filter((_, i) => i !== f.at));
+                      else setDropFile(true);
+                    }}
+                    aria-label={`Remove ${f.name}`}
+                    className="min-h-11 -my-2 t-caption font-bold text-muted hover:text-danger px-1.5 shrink-0"
+                  >
+                    Remove
+                  </button>
+                </div>
+              );
+            })}
+            {newFiles.length > 1 && <p className="t-caption font-medium text-muted px-1">Each file is saved as its own document, named “{title.trim() || "…"} (1 of {newFiles.length})” and so on.</p>}
           </div>
-        ) : (
-          <label className="w-full py-3 px-4 rounded-2xl border-2 border-dashed border-orbit-300 bg-orbit-50/50 hover:bg-orbit-50 text-orbit-600 t-caption font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
-            <input
-              type="file"
-              accept="application/pdf,image/*"
-              className="sr-only"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (!f) return;
-                if (f.size > MAX_FILE_BYTES) {
-                  toast(`That file is ${formatBytes(f.size)} — keep vault files under 25 MB`);
-                  return;
-                }
-                setNewFile(f);
-                setDropFile(false);
-                if (!title.trim()) setTitle(f.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "));
-              }}
-            />
+        )}
+        {(shown.length === 0 || (!doc && newFiles.length > 0 && newFiles.length < 10)) && (
+          <label className={cn("w-full px-4 rounded-2xl border-2 border-dashed border-orbit-300 bg-orbit-50/50 hover:bg-orbit-50 text-orbit-600 t-caption font-bold flex items-center justify-center gap-1.5 cursor-pointer transition", shown.length ? "min-h-11" : "py-3")}>
+            <input type="file" accept="application/pdf,image/*" multiple={!doc} className="sr-only" onChange={(e) => { pickFiles(e.target.files); e.target.value = ""; }} />
             <Icon name="plus" className="w-4 h-4" strokeWidth={2.5} />
-            <span>Upload PDF or Image from Device</span>
+            <span>{shown.length ? "Add another file" : doc ? "Upload PDF or Image from Device" : "Upload PDFs or Images from Device"}</span>
           </label>
+        )}
+
+        {forBooking && (
+          <div className="bg-well rounded-2xl p-3 border border-line space-y-2">
+            <div>
+              <span className="block t-caption font-bold text-ink">Is “{forBooking.title}” fully booked now?</span>
+              <span className="block t-caption font-medium text-muted">Pick In progress if more tickets are still to come.</span>
+            </div>
+            <Segmented options={BOOKING_STATUSES.map((k) => ({ key: k, label: STATUS_LABEL[k] }))} value={mark} onChange={setMark} />
+          </div>
         )}
 
         <div>

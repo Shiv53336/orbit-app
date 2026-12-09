@@ -601,7 +601,7 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
   const unitRows = trip.members.map((m) => [m.id, units[m.id] ?? 0] as [string, number]).filter(([, n]) => n > 0);
   const totalUnits = unitRows.reduce((s, [, n]) => s + n, 0);
   const unitShares = paise && totalUnits ? splitByUnits(paise, unitRows) : {};
-  const valid = paise > 0 && !!title.trim() && (mode === "equal" ? among.length > 0 : mode === "exact" ? remaining === 0 && exactSum > 0 : totalUnits > 0);
+  const valid = paise > 0 && (mode === "equal" ? among.length > 0 : mode === "exact" ? remaining === 0 && exactSum > 0 : totalUnits > 0);
 
   function toggle(id: string) {
     setAmong((a) => (a.includes(id) ? (a.length > 1 ? a.filter((x) => x !== id) : a) : [...a, id]));
@@ -642,7 +642,8 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
       }
       const { stopId, day } = parsePick(trip, where);
       const data = {
-        title: title.trim(),
+        // The description is optional: an expense with none is named after its category
+        title: title.trim() || category,
         amountPaise: paise,
         currency,
         category,
@@ -717,9 +718,9 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
           </div>
           <div className="min-w-0">
             <label className={labelCls} htmlFor="ex-title">
-              Description
+              Description (optional)
             </label>
-            <input id="ex-title" required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Lunch" className={inputCls} />
+            <input id="ex-title" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`e.g., Lunch. Blank = ${category}`} className={inputCls} />
           </div>
         </div>
 

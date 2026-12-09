@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { ticketsOf } from "@/lib/bookings";
 import { dayDate, fmtMonthDay, fmtTime } from "@/lib/dates";
 import { formatBytes } from "@/lib/money";
 import { isNative } from "@/lib/native";
@@ -128,7 +129,7 @@ export function VaultTab() {
   const cachedCount = docs.filter(isCached).length;
   const totalBytes = docs.reduce((s, d) => s + (d.file?.bytes ?? 0), 0);
   const allCached = cachedCount === docs.length;
-  const needsLink = bookings.filter((b) => !b.docId);
+  const needsLink = bookings.filter((b) => !b.docId && !ticketsOf(b, docs).length);
   const spotlightDoc = useMemo(() => {
     const linked = docs
       .map((d) => ({ doc: d, at: d.stopId ? stops.get(d.stopId) : undefined }))

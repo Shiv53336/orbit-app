@@ -203,11 +203,11 @@ export function PhotosTab() {
                   <span className="w-6 h-6 rounded-lg bg-orbit-600/20 text-gold-800 flex items-center justify-center t-label shrink-0">!</span>
                   <div className="min-w-0">
                     <p className="t-label text-ink truncate">Needs tagging ({untagged.length})</p>
-                    <p className="t-caption font-medium text-muted">No date in the photo, or taken outside the trip dates. Pick a day for each.</p>
+                    <p className="t-caption font-medium text-muted">No date in the photo, or taken outside the trip dates. {untagged.length > 1 ? "Tag them all to one day, or tap a photo to tag it on its own." : "Pick a day for it."}</p>
                   </div>
                 </div>
-                <button type="button" onClick={() => setTagging([untagged[0].id])} className="shrink-0 px-2.5 py-1.5 rounded-xl bg-orbit-600 hover:bg-gold-800 text-white t-caption shadow-xs transition">
-                  Tag now
+                <button type="button" onClick={() => setTagging(untagged.map((p) => p.id))} className="shrink-0 min-h-11 px-3 rounded-xl bg-orbit-600 hover:bg-gold-800 text-white t-caption font-bold shadow-xs transition">
+                  {untagged.length > 1 ? `Tag all ${untagged.length}` : "Tag now"}
                 </button>
               </div>
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5">
@@ -505,7 +505,7 @@ function TagSheet({ ids, onClose, onDone }: { ids: string[]; onClose: () => void
       onClose={onClose}
       title={
         <span>
-          <span className="block">{ids.length > 1 ? `Tag ${ids.length} selected photos` : "Assign a day & stop"}</span>
+          <span className="block">{ids.length > 1 ? `Tag ${ids.length} photos together` : "Assign a day & stop"}</span>
           <span className="block t-caption font-semibold text-muted">Tap a stop to sort {ids.length > 1 ? "them" : "it"} immediately</span>
         </span>
       }

@@ -582,7 +582,7 @@ const DayCard = memo(
                       ) : (
                         <div className="flex items-start gap-2">
                           <div className="flex-1 min-w-0">
-                            <button type="button" onClick={() => acts.tapStop(stop, dayNum)} {...acts.longPress(stop, dayNum)} className="block w-full min-h-11 text-left pt-0.5 select-none">
+                            <button type="button" onClick={() => acts.tapStop(stop, dayNum)} {...acts.longPress(stop, dayNum)} className="flex w-full min-h-11 flex-col items-stretch justify-start text-left pt-0.5 select-none">
                               <span className={cn("block t-body font-bold", stop.done ? "text-muted" : "text-ink")}>{place}</span>
                               {stop.note && <span className="block t-label font-medium text-muted mt-0.5">{stopNote(stop, en)}</span>}
                             </button>

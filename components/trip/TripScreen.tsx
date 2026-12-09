@@ -1,5 +1,6 @@
 "use client";
 
+import { bookingStatus, ticketsOf } from "@/lib/bookings";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useState, useEffect } from "react";
 import { useCollection, useTrip } from "@/lib/hooks";
@@ -114,8 +115,8 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   // Isolation boundary: only members ever render a trip.
   if (!trip || !me || !data || !trip.memberUserIds.includes(user.id)) return <Unavailable />;
   const untagged = photos.filter((p) => p.day === null).length;
-  const needsLink = bookings.filter((b) => !b.docId).length;
-  const toBook = bookings.filter((b) => !b.booked && b.tag !== "Optional").length;
+  const needsLink = bookings.filter((b) => !b.docId && !ticketsOf(b, docs).length).length;
+  const toBook = bookings.filter((b) => bookingStatus(b) !== "booked" && b.tag !== "Optional").length;
 
   return (
     <TripProvider value={data}>

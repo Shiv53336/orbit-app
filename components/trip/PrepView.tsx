@@ -1,21 +1,23 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
+import { STATUS_LABEL, bookingStatus, nextStatus, sortBookings, statusPatch, ticketsOf } from "@/lib/bookings";
 import { newId } from "@/lib/ids";
 import { removeWithUndo } from "@/lib/ops";
 import { repo } from "@/lib/repo";
-import { BOOKING_TAGS, type Booking, type BookingTag, type ChecklistItem, type TripDoc, type VaultCategory } from "@/lib/types";
+import { BOOKING_STATUSES, BOOKING_TAGS, type Booking, type BookingStatus, type BookingTag, type ChecklistItem, type TripDoc, type VaultCategory } from "@/lib/types";
 import { TodoArt } from "../ui/EmptyArt";
 import { Icon } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
 import { Checkbox } from "../ui/Toggle";
+import { Segmented } from "../ui/Segmented";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
 import { VaultCategoryField } from "./CategoryPicker";
 import { DocSheet, type DocPreset } from "./DocSheet";
-import { StopPickerField } from "./StopPicker";
+import { StopPickerField, StopPickerSheet, dayPick, parsePick } from "./StopPicker";
 import { DocViewer } from "./DocViewer";
 import { SectionLabel, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
@@ -24,6 +26,12 @@ const TAG_STYLE: Record<BookingTag, string> = {
   Urgent: "bg-danger-tint text-danger",
   "Book Early": "bg-gold-50 text-gold-800",
   Optional: "bg-well text-muted",
+};
+
+const STATUS_STYLE: Record<BookingStatus, string> = {
+  open: "bg-gold-50 text-gold-800",
+  progress: "bg-orbit-50 text-orbit-700",
+  booked: "bg-success-tint text-success",
 };
 
 const SUGGESTED_GROUPS = ["Documents", "Dress code", "Car & road prep"];
@@ -49,18 +57,22 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
   const [bookingEdit, setBookingEdit] = useState<Booking | BookingDraft | null>(null);
   const [attach, setAttach] = useState<DocPreset | null>(null);
   const [viewDoc, setViewDoc] = useState<TripDoc | null>(null);
+  /** A booking with several tickets: the list of them, to open one */
+  const [ticketsFor, setTicketsFor] = useState<string | null>(null);
   const [newGroup, setNewGroup] = useState("");
   /** On the empty card, "+ Your own list" opens the list-name field right there */
   const [ownList, setOwnList] = useState(false);
 
-  const sortedBookings = useMemo(() => [...bookings].sort((a, b) => Number(a.booked) - Number(b.booked) || a.createdAt - b.createdAt), [bookings]);
+  // In the order of the trip, so a booking takes its place by day as soon as it is added
+  const sortedBookings = useMemo(() => sortBookings(bookings, stops), [bookings, stops]);
   const groups = useMemo(() => {
     const g = new Map<string, typeof checklist>();
     for (const item of [...checklist].sort((a, b) => a.createdAt - b.createdAt)) g.set(item.group, [...(g.get(item.group) ?? []), item]);
     return [...g.entries()];
   }, [checklist]);
 
-  const bDone = bookings.filter((b) => b.booked).length;
+  const bDone = bookings.filter((b) => bookingStatus(b) === "booked").length;
+  const bPart = bookings.filter((b) => bookingStatus(b) === "progress").length;
   const cDone = checklist.filter((c) => c.done).length;
   const total = bookings.length + checklist.length;
   const pct = total ? Math.round(((bDone + cDone) / total) * 100) : 0;
@@ -155,7 +167,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
             <div className="h-full bg-orbit-600 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
           </div>
           <p className="t-label font-medium text-muted mt-2">
-            {[bookings.length ? `${bDone} of ${bookings.length} booked` : "", checklist.length ? `${cDone} of ${checklist.length} ticked off` : ""].filter(Boolean).join(" · ")}
+            {[bookings.length ? `${bDone} of ${bookings.length} booked${bPart ? `, ${bPart} in progress` : ""}` : "", checklist.length ? `${cDone} of ${checklist.length} ticked off` : ""].filter(Boolean).join(" · ")}
           </p>
         </div>
       )}
@@ -176,43 +188,48 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
           ) : (
             <div className="bg-card rounded-2xl border border-line shadow-xs divide-y divide-line overflow-hidden">
               {sortedBookings.map((b) => {
-                const doc = b.docId ? docs.find((d) => d.id === b.docId) : undefined;
+                const tickets = ticketsOf(b, docs);
                 const at = b.stopId ? stops.get(b.stopId) : undefined;
+                const st = bookingStatus(b);
+                const linkCls = "min-h-11 -mb-2.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5";
+                const attachMore = () => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id });
                 return (
                   <div key={b.id} className="px-4 py-3 flex items-start gap-3">
                     <div className="flex-1 min-w-0">
-                      <button type="button" onClick={() => setBookingEdit(b)} className={cn("block w-full min-h-11 -my-2.5 py-2.5 text-left t-body font-bold hover:text-orbit-700", b.booked ? "text-muted" : "text-ink")}>
+                      <button type="button" onClick={() => setBookingEdit(b)} className={cn("block w-full min-h-11 -my-2.5 py-2.5 text-left t-body font-bold hover:text-orbit-700", st === "booked" ? "text-muted" : "text-ink")}>
                         <span className="line-clamp-2">{b.title}</span>
                       </button>
                       <div className="flex items-center gap-1.5 mt-1 min-w-0">
                         <span className={cn("t-eyebrow leading-none font-bold uppercase tracking-wide px-1.5 py-1 rounded-md whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag}</span>
                         <span className="t-caption font-medium text-muted truncate">{at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}</span>
                       </div>
-                      {doc ? (
-                        <button type="button" onClick={() => setViewDoc(doc)} className="min-h-11 -mb-2.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
-                          <Icon name="ticket" className="w-3.5 h-3.5 shrink-0" />
-                          Ticket in the Vault
-                        </button>
+                      {tickets.length ? (
+                        <div className="flex flex-wrap items-center gap-x-4">
+                          <button type="button" onClick={() => (tickets.length === 1 ? setViewDoc(tickets[0]) : setTicketsFor(b.id))} className={linkCls}>
+                            <Icon name="ticket" className="w-3.5 h-3.5 shrink-0" />
+                            {tickets.length === 1 ? "Ticket in the Vault" : `${tickets.length} tickets in the Vault`}
+                          </button>
+                          <button type="button" onClick={attachMore} className={linkCls}>
+                            <Icon name="plus" className="w-3.5 h-3.5 shrink-0" strokeWidth={2.6} />
+                            Add another
+                          </button>
+                        </div>
                       ) : (
-                        <button type="button" onClick={() => setAttach({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} className="min-h-11 -mb-2.5 t-caption font-bold text-orbit-700 inline-flex items-center gap-1.5">
+                        <button type="button" onClick={attachMore} className={linkCls}>
                           <Icon name="paperclip" className="w-3.5 h-3.5 shrink-0" />
-                          Attach a ticket
+                          Attach tickets
                         </button>
                       )}
                     </div>
-                    {/* The pill says where it stands; tapping it flips it */}
+                    {/* The pill says where it stands; a tap moves it one step: To book, In progress, Booked */}
                     <button
                       type="button"
-                      onClick={() => repo().update(trip.id, "bookings", b.id, { booked: !b.booked })}
-                      aria-pressed={b.booked}
-                      aria-label={b.booked ? `${b.title}: booked. Tap to mark not booked` : `${b.title}: to book. Tap to mark booked`}
-                      className={cn(
-                        "shrink-0 min-h-11 px-3.5 rounded-full t-caption font-bold inline-flex items-center gap-1 transition",
-                        b.booked ? "bg-success-tint text-success" : "bg-gold-50 text-gold-800",
-                      )}
+                      onClick={() => repo().update(trip.id, "bookings", b.id, statusPatch(nextStatus(st)))}
+                      aria-label={`${b.title}: ${STATUS_LABEL[st]}. Tap to mark ${STATUS_LABEL[nextStatus(st)]}`}
+                      className={cn("shrink-0 min-h-11 px-3.5 rounded-full t-caption font-bold inline-flex items-center gap-1 whitespace-nowrap transition", STATUS_STYLE[st])}
                     >
-                      {b.booked && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />}
-                      {b.booked ? "Booked" : "To book"}
+                      {st === "booked" && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />}
+                      {STATUS_LABEL[st]}
                     </button>
                   </div>
                 );
@@ -243,6 +260,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
         />
       )}
       {attach && <DocSheet doc={null} preset={attach} onClose={() => setAttach(null)} />}
+      {ticketsFor && <TicketsSheet booking={bookings.find((b) => b.id === ticketsFor)} docs={docs} onView={setViewDoc} onClose={() => setTicketsFor(null)} />}
       {viewDoc && <DocViewer doc={viewDoc} onClose={() => setViewDoc(null)} />}
     </>
   );
@@ -250,9 +268,19 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
 
 function ChecklistCard({ group, items, onAdd }: { group: string; items: ChecklistItem[]; onAdd: (text: string) => Promise<void> }) {
   const { trip } = useTripData();
+  const stops = useStopIndex();
   const [text, setText] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  /** The item whose day or stop is being picked */
+  const [linking, setLinking] = useState<ChecklistItem | null>(null);
+
+  /** "Day 3 · Tirumala darshan" for an item tied to a stop, "Day 3" for a whole day, nothing when it isn't linked */
+  function linkOf(item: ChecklistItem): string {
+    const at = item.stopId ? stops.get(item.stopId) : undefined;
+    if (at) return `Day ${at.day} · ${at.stop.place}`;
+    return item.day && item.day <= trip.days.length ? `Day ${item.day}` : "";
+  }
 
   async function commit(id: string) {
     const t = draft.trim();
@@ -264,30 +292,43 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
     <div className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-1.5">
       <h4 className="t-label text-ink">{group}</h4>
       <div className="divide-y divide-line">
-        {items.map((item) => (
+        {items.map((item) => {
+          const link = linkOf(item);
+          return (
           <div key={item.id} className="flex items-center gap-2.5 py-2">
             <Checkbox checked={item.done} onChange={(on) => repo().update(trip.id, "checklist", item.id, { done: on })} label={item.text} />
-            {editing === item.id ? (
-              <input
-                autoFocus
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onBlur={() => commit(item.id)}
-                onKeyDown={(e) => e.key === "Enter" && commit(item.id)}
-                className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-well border border-control text-base text-ink"
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditing(item.id);
-                  setDraft(item.text);
-                }}
-                className={cn("flex-1 min-w-0 min-h-11 text-left t-label font-medium", item.done ? "line-through text-muted" : "text-ink")}
-              >
-                {item.text}
-              </button>
-            )}
+            <div className="flex-1 min-w-0">
+              {editing === item.id ? (
+                <input
+                  autoFocus
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onBlur={() => commit(item.id)}
+                  onKeyDown={(e) => e.key === "Enter" && commit(item.id)}
+                  className="w-full min-w-0 px-2 py-1 rounded-lg bg-well border border-control text-base text-ink"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(item.id);
+                    setDraft(item.text);
+                  }}
+                  className={cn("flex w-full min-w-0 min-h-11 flex-col justify-center text-left t-label font-medium", item.done ? "text-muted" : "text-ink")}
+                >
+                  <span className={cn(item.done && "line-through")}>{item.text}</span>
+                  {link && <span className="t-caption font-medium text-muted truncate max-w-full">{link}</span>}
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setLinking(item)}
+              aria-label={link ? `${item.text}: for ${link}. Change` : `Link ${item.text} to a day or stop`}
+              className={cn("w-11 h-11 -my-1.5 -mx-1.5 rounded-full shrink-0 flex items-center justify-center", link ? "text-orbit-700" : "text-muted hover:text-orbit-700")}
+            >
+              <Icon name="calendar" className="w-4 h-4" />
+            </button>
             <button
               type="button"
               onClick={async () => {
@@ -300,7 +341,8 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
               <Icon name="x" className="w-4 h-4" />
             </button>
           </div>
-        ))}
+          );
+        })}
       </div>
       <form
         onSubmit={async (e) => {
@@ -317,7 +359,52 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
           </button>
         )}
       </form>
+      {linking && (
+        <StopPickerSheet
+          trip={trip}
+          value={linking.stopId && stops.has(linking.stopId) ? linking.stopId : linking.day ? dayPick(linking.day) : ""}
+          onPick={(v) => {
+            const { stopId, day } = parsePick(trip, v);
+            void repo().update(trip.id, "checklist", linking.id, { stopId, day });
+            toast(day ? `“${linking.text}” is now for ${stopId ? `Day ${day} · ${stops.get(stopId)?.stop.place ?? ""}` : `Day ${day}`}` : `“${linking.text}” is no longer linked`);
+          }}
+          onClose={() => setLinking(null)}
+          generalLabel="Not linked (whole trip)"
+          allowDays
+          title="What is this item for?"
+        />
+      )}
     </div>
+  );
+}
+
+/** A booking's tickets, when it has more than one: tap one to open it. */
+function TicketsSheet({ booking, docs, onView, onClose }: { booking: Booking | undefined; docs: TripDoc[]; onView: (d: TripDoc) => void; onClose: () => void }) {
+  const tickets = booking ? ticketsOf(booking, docs) : [];
+  return (
+    <Sheet open onClose={onClose} title={booking ? `Tickets for ${booking.title}` : "Tickets"}>
+      <div className="divide-y divide-line">
+        {tickets.map((d) => (
+          <button
+            key={d.id}
+            type="button"
+            onClick={() => {
+              onView(d);
+              onClose();
+            }}
+            className="w-full min-h-14 py-2.5 flex items-center gap-3 text-left"
+          >
+            <Icon name="ticket" className="w-4 h-4 shrink-0 text-orbit-700" />
+            <span className="min-w-0 flex-1">
+              <span className="block t-body font-bold text-ink truncate">{d.title}</span>
+              {d.file && <span className="block t-caption font-medium text-muted truncate">{d.file.name}</span>}
+            </span>
+            <Icon name="chevronRight" className="w-4 h-4 shrink-0 text-muted" />
+          </button>
+        ))}
+        {!tickets.length && <p className="py-3 t-label font-medium text-muted">No tickets attached now.</p>}
+      </div>
+    </Sheet>
   );
 }
 
@@ -329,12 +416,13 @@ function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; dr
   const [tag, setTag] = useState<BookingTag>(booking?.tag ?? "Book Early");
   const [category, setCategory] = useState<VaultCategory>(booking?.category ?? draft?.category ?? "Hotels & Stays");
   const [stopId, setStopId] = useState(booking?.stopId ?? "");
+  const [status, setStatus] = useState<BookingStatus>(booking ? bookingStatus(booking) : "open");
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    const data = { title: title.trim(), tag, category, stopId: stopId || null };
+    const data = { title: title.trim(), tag, category, stopId: stopId || null, ...statusPatch(status) };
     if (booking) await repo().update(trip.id, "bookings", booking.id, data);
-    else await repo().add(trip.id, "bookings", { ...data, id: newId(), tripId: trip.id, booked: false, docId: null, createdAt: Date.now(), createdBy: user.id });
+    else await repo().add(trip.id, "bookings", { ...data, id: newId(), tripId: trip.id, docId: null, createdAt: Date.now(), createdBy: user.id });
     toast(booking ? "Booking updated" : `Added “${data.title}” to bookings`);
     onClose();
   }
@@ -387,6 +475,10 @@ function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; dr
             For which stop
           </label>
           <StopPickerField id="bk-stop" value={stopId} onChange={setStopId} generalLabel="Whole trip" title="Booking for which stop?" />
+        </div>
+        <div>
+          <span className={labelCls}>Where it stands</span>
+          <Segmented label="Where this booking stands" options={BOOKING_STATUSES.map((k) => ({ key: k, label: STATUS_LABEL[k] }))} value={status} onChange={setStatus} />
         </div>
         {booking && (
           <button type="button" onClick={remove} className="w-full py-2 t-caption font-bold text-danger">

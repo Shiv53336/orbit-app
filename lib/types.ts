@@ -292,6 +292,8 @@ export interface TripDoc {
   details: string;
   file: DocFile | null;
   visibility: DocVisibility;
+  /** The To-do booking this is a ticket for. A booking can have several tickets. */
+  bookingId?: string | null;
   createdAt: number;
   createdBy: UserId;
 }
@@ -300,6 +302,10 @@ export const BOOKING_TAGS = ["Urgent", "Book Early", "Optional"] as const;
 export type BookingTag = (typeof BOOKING_TAGS)[number];
 
 /** Prep → Advance Bookings. A booking without a doc shows in the Vault's "Needs Ticket Linked". */
+/** Where a booking stands: nothing done, some of it done (one ticket of four), or all done. */
+export const BOOKING_STATUSES = ["open", "progress", "booked"] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
 export interface Booking {
   id: string;
   tripId: string;
@@ -307,7 +313,11 @@ export interface Booking {
   tag: BookingTag;
   category: VaultCategory;
   stopId: string | null;
+  /** True only when `status` is "booked"; kept so older app versions still read it */
   booked: boolean;
+  /** Missing on bookings made before "In progress" existed: read it through bookingStatus() */
+  status?: BookingStatus;
+  /** The first ticket attached. Every ticket also points back through TripDoc.bookingId. */
   docId: string | null;
   createdAt: number;
   createdBy: UserId;
@@ -320,6 +330,10 @@ export interface ChecklistItem {
   group: string;
   text: string;
   done: boolean;
+  /** The stop this item is for ("Dhoti and kurta" for the darshan), when linked */
+  stopId?: string | null;
+  /** The day it is for: the linked stop's day, or a whole day picked on its own */
+  day?: number | null;
   createdAt: number;
   createdBy: UserId;
 }
