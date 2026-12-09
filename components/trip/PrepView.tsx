@@ -22,15 +22,14 @@ import { DocViewer } from "./DocViewer";
 import { SectionLabel, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
 
-/** Only Urgent gets a colour. The other tags read as plain text, so the status pill is the one coloured thing in a row. */
-const TAG_STYLE: Record<BookingTag, string> = {
-  Urgent: "font-semibold text-danger",
-  "Book Early": "text-muted",
-  Optional: "text-muted",
-};
+/**
+ * Colour in a booking row has one job: the status pill. Gold means still to do, blue in progress, green done.
+ * Tags are not chips: urgent bookings move to their own red card, Optional is plain text, and the default
+ * "Book Early" is not shown at all.
+ */
 
 const STATUS_STYLE: Record<BookingStatus, string> = {
-  open: "bg-card border border-control text-ink",
+  open: "bg-gold-50 text-gold-800",
   progress: "bg-orbit-50 text-orbit-700",
   booked: "bg-success-tint text-success",
 };
@@ -66,6 +65,9 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
 
   // In the order of the trip, so a booking takes its place by day as soon as it is added
   const sortedBookings = useMemo(() => sortBookings(bookings, stops), [bookings, stops]);
+  // Urgent bookings that are not booked yet sit in their own red card above the rest
+  const urgentBookings = sortedBookings.filter((b) => b.tag === "Urgent" && bookingStatus(b) !== "booked");
+  const otherBookings = sortedBookings.filter((b) => !urgentBookings.includes(b));
   const groups = useMemo(() => {
     const g = new Map<string, typeof checklist>();
     for (const item of [...checklist].sort((a, b) => a.createdAt - b.createdAt)) g.set(item.group, [...(g.get(item.group) ?? []), item]);
@@ -187,8 +189,15 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
           {sortedBookings.length === 0 ? (
             <div className="flex flex-wrap gap-2">{bookingStarters}</div>
           ) : (
-            <div className="bg-card rounded-2xl border border-line shadow-xs divide-y divide-line overflow-hidden">
-              {sortedBookings.map((b) => {
+            [urgentBookings, otherBookings].map((list, gi) => list.length > 0 && (
+            <div key={gi} className={cn("bg-card rounded-2xl border border-line shadow-xs divide-y divide-line overflow-hidden", gi === 0 && "border-l-[5px] border-l-danger-solid")}>
+              {gi === 0 && (
+                <div className="px-4 min-h-11 flex items-center justify-between gap-2">
+                  <span className="t-title text-ink">Urgent</span>
+                  <span className="t-label font-semibold text-danger">{list.length} to book</span>
+                </div>
+              )}
+              {list.map((b) => {
                 const tickets = ticketsOf(b, docs);
                 const at = b.stopId ? stops.get(b.stopId) : undefined;
                 const st = bookingStatus(b);
@@ -201,8 +210,10 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
                         <span className="line-clamp-2">{b.title}</span>
                       </button>
                       <div className="flex items-center gap-1.5 mt-1 min-w-0">
-                        <span className={cn("t-label whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag === "Book Early" ? "Book early" : b.tag}</span>
-                        <span className="t-label text-muted truncate">· {at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}</span>
+                        <span className="t-label text-muted truncate">
+                          {b.tag === "Optional" ? "Optional · " : ""}
+                          {at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}
+                        </span>
                       </div>
                       {tickets.length ? (
                         <div className="flex flex-wrap items-center gap-x-4">
@@ -236,6 +247,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
                 );
               })}
             </div>
+            ))
           )}
         </div>
 
