@@ -22,14 +22,15 @@ import { DocViewer } from "./DocViewer";
 import { SectionLabel, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
 
+/** Only Urgent gets a colour. The other tags read as plain text, so the status pill is the one coloured thing in a row. */
 const TAG_STYLE: Record<BookingTag, string> = {
-  Urgent: "bg-danger-tint text-danger",
-  "Book Early": "bg-gold-50 text-gold-800",
-  Optional: "bg-well text-muted",
+  Urgent: "font-semibold text-danger",
+  "Book Early": "text-muted",
+  Optional: "text-muted",
 };
 
 const STATUS_STYLE: Record<BookingStatus, string> = {
-  open: "bg-gold-50 text-gold-800",
+  open: "bg-card border border-control text-ink",
   progress: "bg-orbit-50 text-orbit-700",
   booked: "bg-success-tint text-success",
 };
@@ -161,7 +162,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
         <div className="bg-card rounded-2xl p-4 border border-line shadow-xs">
           <div className="flex items-center justify-between gap-2 mb-2">
             <h2 className="t-title text-ink">Trip readiness</h2>
-            <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-label font-semibold">{pct}% ready</span>
+            <span className={cn("px-2.5 py-0.5 rounded-full t-label font-semibold", pct >= 100 ? "bg-success-tint text-success" : "bg-well text-ink")}>{pct}% ready</span>
           </div>
           <div className="w-full h-2 bg-well rounded-full overflow-hidden" aria-hidden>
             <div className="h-full bg-orbit-600 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
@@ -200,8 +201,8 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
                         <span className="line-clamp-2">{b.title}</span>
                       </button>
                       <div className="flex items-center gap-1.5 mt-1 min-w-0">
-                        <span className={cn("t-label font-semibold leading-none px-1.5 py-1 rounded-md whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag === "Book Early" ? "Book early" : b.tag}</span>
-                        <span className="t-label text-muted truncate">{at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}</span>
+                        <span className={cn("t-label whitespace-nowrap shrink-0", TAG_STYLE[b.tag])}>{b.tag === "Book Early" ? "Book early" : b.tag}</span>
+                        <span className="t-label text-muted truncate">· {at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}</span>
                       </div>
                       {tickets.length ? (
                         <div className="flex flex-wrap items-center gap-x-4">
