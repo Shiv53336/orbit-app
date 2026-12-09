@@ -1,5 +1,6 @@
 "use client";
 
+import { setAgencyIntent } from "@/lib/agency";
 import { useState, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { fmtTripRange, sortTripsByPhase, tripPhase } from "@/lib/dates";
@@ -157,6 +158,35 @@ function LoginStep({ invite, inviteCode, openCode = false }: { invite: InviteSta
             >
               <Icon name="ticket" className="w-[18px] h-[18px]" strokeWidth={2.2} />I have an invite code
             </button>
+          )}
+
+          {invite.status === "none" && (
+            <>
+              <div className="flex items-center gap-3 pt-2 t-label text-muted" aria-hidden>
+                <span className="flex-1 h-px bg-line" />
+                For business
+                <span className="flex-1 h-px bg-line" />
+              </div>
+              <button
+                type="button"
+                disabled={blocked || busy}
+                onClick={() => {
+                  // Remembered through sign-in: setup opens once the account is ready
+                  setAgencyIntent(true);
+                  void continueWithGoogle();
+                }}
+                className="w-full min-h-[72px] pl-4 pr-3 py-3 rounded-2xl bg-card border border-line flex items-center gap-3 text-left disabled:opacity-45"
+              >
+                <span aria-hidden className="w-11 h-11 rounded-xl bg-gold-50 text-gold-800 flex items-center justify-center shrink-0">
+                  <Icon name="bag" className="w-[22px] h-[22px]" strokeWidth={1.9} />
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block t-body font-semibold text-ink">Are you a travel agency?</span>
+                  <span className="block t-label text-muted">Run your client trips on Orbit</span>
+                </span>
+                <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
+              </button>
+            </>
           )}
 
           <p className="t-label text-center text-muted px-4 pt-1">Your trips stay private to the people you invite. No ads, no public feed.</p>

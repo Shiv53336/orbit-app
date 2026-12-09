@@ -1,5 +1,7 @@
 "use client";
 
+import { isAgencyOwner, setHomeMode, useAgencyState } from "@/lib/agency";
+import { AgencyLogo } from "../agency/AgencyLogo";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ActivityItem } from "@/lib/activity";
 import { fmtCountdown, fmtDateRange, fmtTime, fmtTripRange, minutesOf, nextLongWeekend, sortStops, sortTripsByPhase, tripEndISO, tripPhase } from "@/lib/dates";
@@ -341,7 +343,10 @@ function EmptyHome({ onUseSuggestion }: { onUseSuggestion: () => void }) {
 }
 
 export function HubScreen({ user }: { user: AppUser }) {
-  const trips = useMyTrips(user.id);
+  const mine = useMyTrips(user.id);
+  const { agency } = useAgencyState(user.id);
+  // Trips this person runs as an agency live on the agency's own Home
+  const trips = useMemo(() => (mine ? mine.filter((t) => !isAgencyOwner(t, user.id)) : mine), [mine, user.id]);
   const now = useNow(60_000);
   /** The New trip form: blank, or filled in from a suggestion */
   const [creating, setCreating] = useState<{ draft?: TripDraft } | null>(null);
@@ -430,6 +435,16 @@ export function HubScreen({ user }: { user: AppUser }) {
       </header>
 
       <div className="flex-1 overflow-y-auto no-scrollbar px-6 pt-3 pb-6 space-y-6">
+        {agency && (
+          <button type="button" onClick={() => setHomeMode(user.id, "agency")} className="w-full min-h-16 px-3.5 py-2.5 rounded-2xl bg-card border border-line flex items-center gap-3 text-left">
+            <AgencyLogo name={agency.name} logo={agency.logo} className="w-10 h-10 t-label font-semibold" />
+            <span className="flex-1 min-w-0">
+              <span className="block t-body font-semibold text-ink truncate">{agency.name}</span>
+              <span className="block t-label text-muted">Open your agency&apos;s trips</span>
+            </span>
+            <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
+          </button>
+        )}
         {localPending.length > 0 && (
           <div className="bg-card rounded-2xl p-4 border border-orbit-200 space-y-3">
             <div>

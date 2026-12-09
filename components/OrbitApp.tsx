@@ -7,6 +7,11 @@ import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, navigate, useRoute } from "@/lib/router";
 import { applyThemeMode, getPrefs } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
+import { restoreAgency, useAgencyState } from "@/lib/agency";
+import { repo } from "@/lib/repo";
+import type { AppUser } from "@/lib/types";
+import { AgencyHome } from "./agency/AgencyHome";
+import { AgencySetup } from "./agency/AgencySetup";
 import { AppShell } from "./AppShell";
 import { JoinInviteScreen } from "./login/JoinInviteScreen";
 import { introSeen } from "./login/IntroJourney";
@@ -104,6 +109,18 @@ function Router() {
   }
   if (route.name === "join") return <JoinInviteScreen key={route.code} code={route.code} user={user} />;
   if (route.name === "trip") return <TripScreen key={route.tripId} tripId={route.tripId} tab={route.tab} user={user} />;
+  return <Home user={user} />;
+}
+
+/** Home is the person's own trips, or their agency's trips when they run one and have switched to it. */
+function Home({ user }: { user: AppUser }) {
+  const { agency, mode, setup } = useAgencyState(user.id);
+  useEffect(() => {
+    // A new phone: bring the agency back from the account
+    if (repo().kind === "firebase") void restoreAgency(user.id);
+  }, [user.id]);
+  if (setup) return <AgencySetup user={user} agency={agency} />;
+  if (agency && mode === "agency") return <AgencyHome user={user} agency={agency} />;
   return <HubScreen user={user} />;
 }
 

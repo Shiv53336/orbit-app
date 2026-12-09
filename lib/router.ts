@@ -17,7 +17,7 @@ import type { TabKey } from "./types";
  */
 export type Route = { name: "hub" } | { name: "trip"; tripId: string; tab: TabKey } | { name: "join"; code: string };
 
-const TABS: TabKey[] = ["itinerary", "todo", "photos", "expenses", "vault"];
+const TABS: TabKey[] = ["manage", "itinerary", "todo", "photos", "expenses", "vault"];
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");

@@ -14,6 +14,7 @@ import { dayStay, dayTitle, languageLabel, stopPlace, usePlanEnglish } from "@/l
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { ImportFlow } from "./ImportFlow";
+import { AgencyBanner } from "../agency/AgencyBanner";
 import { InviteGroupCard } from "./InviteGroupCard";
 import { PhotoCreditsSheet } from "./PhotoCredits";
 import { Overlay, useEscape } from "../ui/Sheet";
@@ -76,6 +77,7 @@ export function ItineraryTab() {
       </TripHeader>
       <TabBody>
         <div className="p-3.5 space-y-3.5">
+          <AgencyBanner />
           <InviteGroupCard />
           <ScheduleView onMap={openMap} onImport={() => setImporting({})} />
         </div>

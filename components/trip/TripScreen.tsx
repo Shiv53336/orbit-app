@@ -1,5 +1,6 @@
 "use client";
 
+import { canSeeDoc, isAgencyOwner } from "@/lib/agency";
 import { bookingStatus, ticketsOf } from "@/lib/bookings";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useState, useEffect } from "react";
@@ -8,6 +9,7 @@ import { navigate, switchTab } from "@/lib/router";
 import type { AppUser, TabKey } from "@/lib/types";
 import { Icon, type IconName } from "../ui/Icon";
 import { cn } from "../ui/cn";
+import { ManageTab } from "../agency/ManageTab";
 import { ExpensesTab } from "./ExpensesTab";
 import { ItineraryTab } from "./ItineraryTab";
 import { PhotosTab } from "./PhotosTab";
@@ -16,6 +18,9 @@ import { TodoTab } from "./TodoTab";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
 import { VaultTab } from "./VaultTab";
+
+/** The agency's own first tab on a trip it runs for clients */
+const MANAGE: { key: TabKey; label: string; icon: IconName } = { key: "manage", label: "Manage", icon: "users" };
 
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
   { key: "itinerary", label: "Plan", icon: "calendar" },
@@ -85,10 +90,14 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   }, [user.id]);
   const hiddenMembers = useMemo(() => blockedMemberIds(trip?.members ?? [], blocked), [trip?.members, blocked]);
   const photos = useMemo(() => (hiddenMembers.size ? allPhotos.filter((p) => !hiddenMembers.has(p.uploaderMemberId)) : allPhotos), [allPhotos, hiddenMembers]);
-  // Private docs belong to whoever added them — filtered here, before any screen sees them.
-  const docs = useMemo(() => allDocs.filter((d) => (d.visibility !== "private" || d.createdBy === user.id) && !blocked.includes(d.createdBy)), [allDocs, user.id, blocked]);
-
   const me = trip?.members.find((m) => m.userId === user.id);
+  const runsIt = !!trip && isAgencyOwner(trip, user.id);
+  // Private docs belong to whoever added them, and an agency ticket for one traveller is for them alone: filtered here, before any screen sees them.
+  const docs = useMemo(
+    () => allDocs.filter((d) => (d.visibility !== "private" || d.createdBy === user.id) && !blocked.includes(d.createdBy) && canSeeDoc(d, me?.id ?? "", user.id, runsIt)),
+    [allDocs, user.id, blocked, me?.id, runsIt],
+  );
+
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   // One value object per change, so screens that read the trip don't re-render for nothing
   const data = useMemo<TripData | null>(() => {
@@ -117,22 +126,26 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const untagged = photos.filter((p) => p.day === null).length;
   const needsLink = bookings.filter((b) => !b.docId && !ticketsOf(b, docs).length).length;
   const toBook = bookings.filter((b) => bookingStatus(b) !== "booked" && b.tag !== "Optional").length;
+  // The agency gets Manage and leaves the group's own cost-splitting to the group
+  const tabs = runsIt ? [MANAGE, ...TABS.filter((t) => t.key !== "expenses")] : TABS;
+  const shown: TabKey = tabs.some((t) => t.key === tab) ? tab : "itinerary";
 
   return (
     <TripProvider value={data}>
       <div className="flex-1 flex flex-col overflow-hidden relative min-h-0 bg-warmbg">
-        <div key={tab} className="flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]">
-          {tab === "itinerary" && <ItineraryTab />}
-          {tab === "photos" && <PhotosTab />}
-          {tab === "todo" && <TodoTab />}
-          {tab === "expenses" && <ExpensesTab />}
-          {tab === "vault" && <VaultTab />}
+        <div key={shown} className="flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]">
+          {shown === "manage" && <ManageTab />}
+          {shown === "itinerary" && <ItineraryTab />}
+          {shown === "photos" && <PhotosTab />}
+          {shown === "todo" && <TodoTab />}
+          {shown === "expenses" && <ExpensesTab />}
+          {shown === "vault" && <VaultTab />}
         </div>
 
         <nav className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[env(safe-area-inset-bottom)]">
           <div className="flex items-stretch px-1">
-            {TABS.map((t) => {
-              const active = t.key === tab;
+            {tabs.map((t) => {
+              const active = t.key === shown;
               const badgeCount = t.key === "photos" ? untagged : t.key === "todo" ? toBook : t.key === "vault" ? needsLink : 0;
               const dotText = t.key === "photos" ? `${untagged} need a day` : t.key === "todo" ? `${toBook} booking${toBook === 1 ? "" : "s"} to make` : `${needsLink} need a ticket`;
               return (

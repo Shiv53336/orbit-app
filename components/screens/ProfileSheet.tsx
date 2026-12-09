@@ -1,5 +1,6 @@
 "use client";
 
+import { openAgencySetup, setHomeMode, useAgencyState } from "@/lib/agency";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
@@ -20,6 +21,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
   const [name, setName] = useState(user.name);
   const [upi, setUpi] = useState(user.upiId ?? "");
   const [deleting, setDeleting] = useState(false);
+  const agencyState = useAgencyState(user.id);
   const theme = useSyncExternalStore(
     subscribePrefs,
     () => getPrefs().theme,
@@ -102,6 +104,24 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
           Save
         </button>
       </form>
+      <button
+        type="button"
+        onClick={() => {
+          onClose();
+          if (agencyState.agency) setHomeMode(user.id, "agency");
+          else openAgencySetup(user.id, true);
+        }}
+        className="w-full min-h-16 px-3.5 py-2.5 rounded-2xl bg-card border border-line flex items-center gap-3 text-left"
+      >
+        <span aria-hidden className="w-11 h-11 rounded-xl bg-gold-50 text-gold-800 flex items-center justify-center shrink-0">
+          <Icon name="bag" className="w-5 h-5" strokeWidth={1.9} />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block t-body font-semibold text-ink truncate">{agencyState.agency ? agencyState.agency.name : "Are you a travel agency?"}</span>
+          <span className="block t-label text-muted">{agencyState.agency ? "Open your agency's trips" : "Run your client trips on Orbit"}</span>
+        </span>
+        <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
+      </button>
       <button
         type="button"
         onClick={async () => {

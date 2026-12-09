@@ -26,6 +26,9 @@ export interface DocPreset {
   stopId?: string | null;
   /** Prep booking this doc is the ticket for */
   bookingId?: string;
+  /** An agency ticket for one traveller: their member id, and their name for the sheet's heading */
+  forMemberId?: string;
+  forName?: string;
 }
 
 export function fileKind(f: Pick<DocFile, "mime"> | null | undefined, category?: VaultCategory): "PDF" | "IMG" | "ID" | "REF" {
@@ -104,7 +107,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         for (let i = 0; i < count; i++) {
           const id = newId();
           const file = newFiles[i] ? await upload(id, newFiles[i]) : null;
-          const one: TripDoc = { ...base, title: titles[i], file, ...(preset?.bookingId ? { bookingId: preset.bookingId } : {}), id, tripId: trip.id, createdAt: Date.now() + i, createdBy: user.id };
+          const one: TripDoc = { ...base, title: titles[i], file, ...(preset?.bookingId ? { bookingId: preset.bookingId } : {}), ...(preset?.forMemberId ? { forMemberId: preset.forMemberId } : {}), id, tripId: trip.id, createdAt: Date.now() + i, createdBy: user.id };
           await repo().add(trip.id, "docs", one);
           added.push(one);
         }
@@ -159,8 +162,8 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       onClose={onClose}
       title={
         <span>
-          <span className="block">{doc ? "Edit document" : "Add a document"}</span>
-          <span className="block t-label text-muted mt-0.5">Opens without signal · links to your plan</span>
+          <span className="block">{doc ? "Edit document" : preset?.forName ? `Tickets for ${preset.forName}` : "Add a document"}</span>
+          <span className="block t-label text-muted mt-0.5">{preset?.forName ? "Only they and you see these in the app" : "Opens without signal · links to your plan"}</span>
         </span>
       }
       footer={

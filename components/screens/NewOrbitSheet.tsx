@@ -15,7 +15,7 @@ import { fitDays, toDestinations, type PlaceStay } from "@/lib/destinations";
 import { repo } from "@/lib/repo";
 import { codeFromInput, navigate } from "@/lib/router";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
-import { BADGE_COLORS, BADGE_ICONS, type AppUser, type BadgeColor, type BadgeIcon, type Photo, type Trip, type TripBadge, type TripTheme } from "@/lib/types";
+import { BADGE_COLORS, BADGE_ICONS, type AppUser, type BadgeColor, type BadgeIcon, type Photo, type Trip, type TripAgency, type TripBadge, type TripTheme } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
 import { PlacesEditor, staysFit } from "../trip/PlacesEditor";
@@ -73,7 +73,25 @@ export type TripDraft = { name: string; start: string; end: string; icon: BadgeI
  * Screen 2 "New trip" / "Edit Badge": name + dates, and a badge that's
  * either a vector icon on a colour or a 256×256 photo compressed on the device.
  */
-export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { user: AppUser; trip?: Trip; photos?: Photo[]; draft?: TripDraft; onClose: () => void }) {
+export function OrbitEditorSheet({
+  user,
+  trip,
+  photos = [],
+  draft,
+  agency,
+  thenImport = false,
+  onClose,
+}: {
+  user: AppUser;
+  trip?: Trip;
+  photos?: Photo[];
+  draft?: TripDraft;
+  /** An agency creating a trip for its clients */
+  agency?: TripAgency;
+  /** Open "Import a plan" as soon as the new trip opens */
+  thenImport?: boolean;
+  onClose: () => void;
+}) {
   const editing = !!trip;
   const current = trip ? trip.badge ?? defaultBadge(trip.theme) : null;
   const currentPhoto = current?.kind === "photo" ? current : null;
@@ -255,13 +273,14 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
         photoBadge = { kind: "photo", blobKey, bytes: late.blob.size, credit: { text: creditLine(late.photo), url: late.photo.source } };
       } else if (tab === "photo") photoBadge = await storeCover();
       const created = await repo().createTrip(
-        { name: name.trim(), startDate: start, dayCount: days, travelerNames: [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color }, destinations },
+        { name: name.trim(), startDate: start, dayCount: days, travelerNames: [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color }, destinations, ...(agency ? { agency } : {}) },
         user,
       );
       toast(`Created “${created.name}”`);
       // Named after a place: its empty plan opens with places to pick there
       // (A trip to several places offers places on each one's first day instead)
-      if (!destinations && cachedPhoto(photoKey(created.name))?.at) patchTripUI(created.id, { pickPlaces: true });
+      if (thenImport) patchTripUI(created.id, { importOpen: true });
+      else if (!destinations && cachedPhoto(photoKey(created.name))?.at) patchTripUI(created.id, { pickPlaces: true });
       onClose();
       navigate({ name: "trip", tripId: created.id, tab: "itinerary" });
     } catch (err) {

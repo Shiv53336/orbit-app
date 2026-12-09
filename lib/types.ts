@@ -151,6 +151,30 @@ export interface Destination {
   toDay: number;
 }
 
+/** The travel agency running a trip for its clients. Copied onto the trip so every traveller sees it. */
+export interface TripAgency {
+  /** The agency's account: this person gets the Manage tab */
+  ownerId: UserId;
+  name: string;
+  city?: string;
+  /** Travellers can call this from the trip */
+  phone?: string;
+  /** A small square logo as a data URL (about 5 KB); initials show without one */
+  logo?: string | null;
+}
+
+export const UPDATE_KINDS = ["time", "meeting", "late", "note"] as const;
+export type UpdateKind = (typeof UPDATE_KINDS)[number];
+
+/** A message from the agency to the group. The newest one shows at the top of the Plan. */
+export interface TripUpdate {
+  id: string;
+  kind: UpdateKind;
+  text: string;
+  by: UserId;
+  at: number;
+}
+
 export interface Trip {
   id: string;
   name: string;
@@ -180,6 +204,10 @@ export interface Trip {
   lastShift?: { by: UserId; day: number; minutes: number; stops: number; at: number } | null;
   /** Set when the trip goes to more than one place; missing on single-place trips */
   destinations?: Destination[];
+  /** Set on a trip an agency runs for its clients */
+  agency?: TripAgency | null;
+  /** Agency updates, newest first; only the latest few are kept */
+  updates?: TripUpdate[];
   createdAt: number;
   updatedAt: number;
 }
@@ -294,6 +322,8 @@ export interface TripDoc {
   visibility: DocVisibility;
   /** The To-do booking this is a ticket for. A booking can have several tickets. */
   bookingId?: string | null;
+  /** An agency ticket meant for one traveller: only they and the agency see it in the app */
+  forMemberId?: string | null;
   createdAt: number;
   createdBy: UserId;
 }
@@ -349,4 +379,4 @@ export interface CollectionMap {
 export type CollectionName = keyof CollectionMap;
 export const COLLECTIONS: CollectionName[] = ["photos", "expenses", "payments", "docs", "bookings", "checklist"];
 
-export type TabKey = "itinerary" | "todo" | "photos" | "expenses" | "vault";
+export type TabKey = "manage" | "itinerary" | "todo" | "photos" | "expenses" | "vault";
