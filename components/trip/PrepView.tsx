@@ -23,16 +23,13 @@ import { SectionLabel, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
 
 /**
- * Colour in a booking row has one job: the status pill. Gold means still to do, blue in progress, green done.
- * Tags are not chips: urgent bookings move to their own red card, Optional is plain text, and the default
- * "Book Early" is not shown at all.
+ * Bookings are grouped into cards by state, and colour has one job: the card's edge and count.
+ * Red is urgent, gold still to book, blue in progress, green booked.
+ * Tags are not chips: Optional is plain text, and the default "Book Early" is not shown at all.
  */
 
-const STATUS_STYLE: Record<BookingStatus, string> = {
-  open: "bg-gold-50 text-gold-800",
-  progress: "bg-orbit-50 text-orbit-700",
-  booked: "bg-success-tint text-success",
-};
+/** The pill is the control that moves a booking on; its card's edge and header carry the colour. */
+const STATUS_PILL = "bg-card border border-control text-ink";
 
 const SUGGESTED_GROUPS = ["Documents", "Dress code", "Car & road prep"];
 
@@ -65,9 +62,15 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
 
   // In the order of the trip, so a booking takes its place by day as soon as it is added
   const sortedBookings = useMemo(() => sortBookings(bookings, stops), [bookings, stops]);
-  // Urgent bookings that are not booked yet sit in their own red card above the rest
-  const urgentBookings = sortedBookings.filter((b) => b.tag === "Urgent" && bookingStatus(b) !== "booked");
-  const otherBookings = sortedBookings.filter((b) => !urgentBookings.includes(b));
+  // One card per state, each with the same header and coloured edge; inside a card the order is by trip day.
+  // Urgent bookings that are not booked yet come first, in red.
+  const isUrgent = (b: Booking) => b.tag === "Urgent" && bookingStatus(b) !== "booked";
+  const bookingGroups = [
+    { key: "urgent", title: "Urgent", edge: "border-l-danger-solid", tone: "text-danger", list: sortedBookings.filter(isUrgent), count: (n: number) => `${n} to book` },
+    { key: "open", title: "To book", edge: "border-l-gold-400", tone: "text-gold-800", list: sortedBookings.filter((b) => !isUrgent(b) && bookingStatus(b) === "open"), count: (n: number) => `${n} left` },
+    { key: "progress", title: "In progress", edge: "border-l-orbit-400", tone: "text-orbit-500", list: sortedBookings.filter((b) => !isUrgent(b) && bookingStatus(b) === "progress"), count: (n: number) => `${n} started` },
+    { key: "booked", title: "Booked", edge: "border-l-success", tone: "text-success", list: sortedBookings.filter((b) => bookingStatus(b) === "booked"), count: (n: number) => `${n} done` },
+  ].filter((g) => g.list.length > 0);
   const groups = useMemo(() => {
     const g = new Map<string, typeof checklist>();
     for (const item of [...checklist].sort((a, b) => a.createdAt - b.createdAt)) g.set(item.group, [...(g.get(item.group) ?? []), item]);
@@ -189,15 +192,13 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
           {sortedBookings.length === 0 ? (
             <div className="flex flex-wrap gap-2">{bookingStarters}</div>
           ) : (
-            [urgentBookings, otherBookings].map((list, gi) => list.length > 0 && (
-            <div key={gi} className={cn("bg-card rounded-2xl border border-line shadow-xs divide-y divide-line overflow-hidden", gi === 0 && "border-l-[5px] border-l-danger-solid")}>
-              {gi === 0 && (
-                <div className="px-4 min-h-11 flex items-center justify-between gap-2">
-                  <span className="t-title text-ink">Urgent</span>
-                  <span className="t-label font-semibold text-danger">{list.length} to book</span>
-                </div>
-              )}
-              {list.map((b) => {
+            bookingGroups.map((g) => (
+            <div key={g.key} className={cn("bg-card rounded-2xl border border-line border-l-[5px] shadow-xs divide-y divide-line overflow-hidden", g.edge)}>
+              <div className="px-4 min-h-11 flex items-center justify-between gap-2">
+                <h3 className="t-title text-ink">{g.title}</h3>
+                <span className={cn("t-label font-semibold", g.tone)}>{g.count(g.list.length)}</span>
+              </div>
+              {g.list.map((b) => {
                 const tickets = ticketsOf(b, docs);
                 const at = b.stopId ? stops.get(b.stopId) : undefined;
                 const st = bookingStatus(b);
@@ -238,7 +239,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
                       type="button"
                       onClick={() => repo().update(trip.id, "bookings", b.id, statusPatch(nextStatus(st)))}
                       aria-label={`${b.title}: ${STATUS_LABEL[st]}. Tap to mark ${STATUS_LABEL[nextStatus(st)]}`}
-                      className={cn("shrink-0 min-h-11 px-3.5 rounded-full t-label font-semibold inline-flex items-center gap-1 whitespace-nowrap transition", STATUS_STYLE[st])}
+                      className={cn("shrink-0 min-h-11 px-3.5 rounded-full t-label font-semibold inline-flex items-center gap-1 whitespace-nowrap transition", STATUS_PILL)}
                     >
                       {st === "booked" && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />}
                       {STATUS_LABEL[st]}
@@ -301,9 +302,17 @@ function ChecklistCard({ group, items, onAdd }: { group: string; items: Checklis
     if (t) await repo().update(trip.id, "checklist", id, { text: t.slice(0, 120) });
   }
 
+  const doneCount = items.filter((i) => i.done).length;
+  const allDone = items.length > 0 && doneCount === items.length;
+
   return (
-    <div className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-1.5">
-      <h4 className="t-label text-ink">{group}</h4>
+    <div className={cn("bg-card rounded-2xl p-3.5 border border-line border-l-[5px] shadow-xs space-y-1.5", allDone ? "border-l-success" : "border-l-gold-400")}>
+      <div className="min-h-8 flex items-center justify-between gap-2">
+        <h3 className="t-title text-ink">{group}</h3>
+        <span className={cn("t-label font-semibold", allDone ? "text-success" : "text-gold-800")}>
+          {doneCount} of {items.length}
+        </span>
+      </div>
       <div className="divide-y divide-line">
         {items.map((item) => {
           const link = linkOf(item);
