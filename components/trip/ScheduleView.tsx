@@ -292,6 +292,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
               sig={daySigs[dayNum - 1]}
               date={fmtWeekdayMonthDay(dayDate(trip, dayNum))}
               isToday={isToday}
+              status={phase.phase === "done" || (today !== null && dayNum < today) ? "done" : isToday ? "live" : "upcoming"}
               open={forced || expanded.includes(dayNum)}
               forced={forced}
               en={en}
@@ -379,6 +380,15 @@ interface DayActions {
   map: (day: number) => void;
 }
 
+type DayStatus = "done" | "live" | "upcoming";
+
+/** One colour per state, on the card's curved left edge, the day chip and the status words. Done days are grey: red is kept for urgent things. */
+const DAY_LOOK: Record<DayStatus, { edge: string; chip: string; text: string }> = {
+  upcoming: { edge: "border-l-gold-400", chip: "bg-orbit-600 text-white", text: "text-gold-800" },
+  live: { edge: "border-l-success", chip: "bg-success text-white", text: "text-success" },
+  done: { edge: "border-l-control", chip: "bg-well text-muted", text: "text-muted" },
+};
+
 interface DayCardProps {
   dayNum: number;
   day: Day;
@@ -386,6 +396,8 @@ interface DayCardProps {
   sig: string;
   date: string;
   isToday: boolean;
+  /** Where the day stands: it colours the card's edge and chip and words its status line */
+  status: DayStatus;
   open: boolean;
   forced: boolean;
   en: boolean;
@@ -400,7 +412,8 @@ interface DayCardProps {
 }
 
 const DayCard = memo(
-  function DayCard({ dayNum, day, date, isToday, open, forced, en, online, stay, live, shiftNote, docsByStop, acts }: DayCardProps) {
+  function DayCard({ dayNum, day, date, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, acts }: DayCardProps) {
+    const look = DAY_LOOK[status];
     const data = day;
     const stops = sortStops(data.stops);
     const route = dayRoute(stops);
@@ -412,28 +425,30 @@ const DayCard = memo(
     const hidden = stops.length - visible.length;
     const title = dayTitle(data, en);
     const offerPick = !!stay && online && dayNum === stay.range.from && !stops.length;
-    const summary = !stops.length
-      ? "Nothing planned yet"
-      : doneCount === stops.length
-        ? `All ${stops.length} done`
-        : isToday
-          ? `${doneCount} of ${stops.length} done${hero ? ` · next ${fmtTime(hero.time)}` : ""}`
-          : exit
-            ? `Leave by ${fmtMinutes(exit.minutes)} · ${stops.length} stops`
-            : `Starts ${fmtTime(stops[0].time)} · ${stops.length} stop${stops.length === 1 ? "" : "s"}`;
+    // The status line: what state the day is in (coloured), then the detail in grey
+    const count = `${stops.length} stop${stops.length === 1 ? "" : "s"}`;
+    const state = status === "live" ? "Live now" : status === "done" ? "Day done" : stops.length ? `Starts ${fmtTime(stops[0].time)}` : "Nothing planned yet";
+    const detail = !stops.length
+      ? status === "upcoming"
+        ? ""
+        : "Nothing planned"
+      : status === "live"
+        ? doneCount === stops.length
+          ? `All ${stops.length} done`
+          : `${doneCount} of ${stops.length} done${hero ? ` · next ${fmtTime(hero.time)}` : ""}`
+        : count;
     return (
-      <section data-day={dayNum} aria-labelledby={`day-h-${dayNum}`} className={cn("bg-card rounded-2xl scroll-mt-16", isToday ? "border-[1.5px] border-orbit-700" : "border border-line")}>
+      <section data-day={dayNum} aria-labelledby={`day-h-${dayNum}`} className={cn("bg-card rounded-2xl scroll-mt-16 border border-line border-l-[5px]", look.edge)}>
         <div className="p-4 pb-3 flex items-start gap-3">
           <div className="flex-1 min-w-0">
             <h2 id={`day-h-${dayNum}`} className="flex items-center gap-2 flex-wrap">
               <span className="sr-only">
                 Day {dayNum}, {date}
-                {isToday ? ", today" : ""}
+                {isToday ? ", today" : status === "done" ? ", done" : ""}
                 {title && !DEFAULT_TITLE.test(title) ? `: ${title}` : ""}
               </span>
-              <span aria-hidden className={cn("px-2 py-0.5 rounded-md t-label font-semibold", stops.length ? "bg-orbit-600 text-white" : "bg-gold-50 text-gold-800")}>Day {dayNum}</span>
-              <span aria-hidden className="t-label font-semibold text-ink">{date}</span>
-              {isToday && <span aria-hidden className="px-2 py-0.5 rounded-md bg-gold-400 text-ongold t-label font-semibold">Today</span>}
+              <span aria-hidden className={cn("px-2 py-0.5 rounded-md t-label font-semibold", look.chip)}>Day {dayNum}</span>
+              <span aria-hidden className="t-label font-semibold text-muted">{date}</span>
             </h2>
             {stay && (
               <p className="mt-1 t-label font-semibold text-orbit-700 flex items-center gap-1 min-w-0">
@@ -441,8 +456,18 @@ const DayCard = memo(
                 <span className="truncate">{stay.d.name}</span>
               </p>
             )}
-            {title && !DEFAULT_TITLE.test(title) && <p aria-hidden className="t-title text-ink mt-1.5">{title}</p>}
-            <p className="t-label text-muted mt-0.5">{summary}</p>
+            {title && !DEFAULT_TITLE.test(title) && <p aria-hidden className={cn("t-title mt-1.5", status === "done" ? "text-muted" : "text-ink")}>{title}</p>}
+            <p className="t-label text-muted mt-1 flex items-center gap-1.5 min-w-0">
+              {status === "live" && (
+                <span aria-hidden className="relative w-2.5 h-2.5 mx-0.5 shrink-0">
+                  <span className="live-ring absolute inset-0 rounded-full bg-success" />
+                  <span className="live-dot absolute inset-0 rounded-full bg-success" />
+                </span>
+              )}
+              <span className={cn("font-semibold whitespace-nowrap", look.text)}>{state}</span>
+              {status === "done" && <Icon name="check" className="w-3.5 h-3.5 shrink-0 text-muted" strokeWidth={3} />}
+              {detail && <span className="truncate">· {detail}</span>}
+            </p>
             {shiftNote && (
               <p className="t-label font-semibold text-gold-800 mt-1 flex items-center gap-1">
                 <Icon name="timer" className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
@@ -456,20 +481,22 @@ const DayCard = memo(
               onClick={() => acts.reorder(dayNum)}
               aria-label={`Reorder Day ${dayNum}`}
               title="Reorder"
-              className="w-11 h-11 rounded-full bg-card border border-line hover:border-orbit-400 text-orbit-700 flex items-center justify-center shrink-0 transition"
+              className="w-11 h-11 -mr-2 -mt-1 rounded-full text-muted hover:text-orbit-700 flex items-center justify-center shrink-0 transition"
             >
               <Icon name="reorder" className="w-[18px] h-[18px]" strokeWidth={2.2} />
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => acts.addStop(dayNum)}
-            aria-label={`Add a stop to Day ${dayNum}`}
-            className="min-h-11 px-3.5 rounded-full bg-orbit-50 hover:bg-orbit-600 text-orbit-700 hover:text-white t-label font-semibold inline-flex items-center gap-1 shrink-0 transition"
-          >
-            <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
-            Add
-          </button>
+          {!stops.length && (
+            <button
+              type="button"
+              onClick={() => acts.addStop(dayNum)}
+              aria-label={`Add a stop to Day ${dayNum}`}
+              className="min-h-9 px-3.5 rounded-full border border-orbit-200 bg-card text-orbit-700 t-label font-semibold inline-flex items-center gap-1 shrink-0 transition"
+            >
+              <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+              Add stop
+            </button>
+          )}
         </div>
 
         {offerPick && stay && <PickNear name={stay.d.name} at={stay.d.coords ?? null} online={online} onPick={(at) => acts.pick({ title: stay.d.name, at, range: stay.range })} />}
@@ -618,19 +645,27 @@ const DayCard = memo(
               );
             })}
 
-            {(hidden > 0 || (!forced && open && stops.length > PREVIEW_STOPS + 1)) && (
+            <div className="mt-2 pt-1 border-t border-line flex items-center justify-between gap-2 min-h-[52px]">
+              {hidden > 0 || (!forced && open && stops.length > PREVIEW_STOPS + 1) ? (
+                <button type="button" onClick={() => acts.toggle(dayNum)} aria-expanded={open} className="min-h-11 t-label font-semibold text-orbit-700 flex items-center gap-1">
+                  {hidden > 0 ? `Show ${hidden} more ${hidden === 1 ? "stop" : "stops"}` : "Show less"}
+                  <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform", !hidden && "rotate-180")} strokeWidth={2.4} />
+                </button>
+              ) : (
+                <span />
+              )}
               <button
                 type="button"
-                onClick={() => acts.toggle(dayNum)}
-                aria-expanded={open}
-                className="mt-2 w-full min-h-11 rounded-xl bg-warmbg border border-line t-label font-semibold text-orbit-700 flex items-center justify-center gap-1.5"
+                onClick={() => acts.addStop(dayNum)}
+                aria-label={`Add a stop to Day ${dayNum}`}
+                className="min-h-9 px-3.5 rounded-full border border-orbit-200 bg-card text-orbit-700 t-label font-semibold inline-flex items-center gap-1 shrink-0"
               >
-                {hidden > 0 ? `Show ${hidden} more ${hidden === 1 ? "stop" : "stops"}` : "Show less"}
-                <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform", !hidden && "rotate-180")} strokeWidth={2.4} />
+                <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+                Add stop
               </button>
-            )}
+            </div>
 
-            <div className="mt-3 pt-3 border-t border-line flex items-center gap-2">
+            <div className="pt-1 border-t border-line flex items-center gap-2">
               <button type="button" onClick={() => acts.editDay(dayNum)} className="flex-1 min-w-0 min-h-11 text-left t-label text-muted flex items-center gap-2">
                 <Icon name="bed" className="w-4 h-4 shrink-0" strokeWidth={1.9} />
                 <span className="truncate">
@@ -652,6 +687,7 @@ const DayCard = memo(
     a.sig === b.sig &&
     a.date === b.date &&
     a.isToday === b.isToday &&
+    a.status === b.status &&
     a.open === b.open &&
     a.forced === b.forced &&
     a.en === b.en &&
