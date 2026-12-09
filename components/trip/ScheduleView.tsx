@@ -1,5 +1,6 @@
 "use client";
 
+import { notifyTrip } from "@/lib/push";
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { latestSafeExit, liveDelay, ruleSuggestions, shiftPlan, type LateFix, type LateSuggestion, type Level } from "@/lib/cutoff";
 import { aiLateAdvice } from "@/lib/late/ai";
@@ -840,6 +841,7 @@ function CutoffSheet({ day, stops, liveLate, isToday, onClose }: { day: number; 
       if (!fresh) return;
       const shift = { by: user.id, day, minutes: delay, stops: plan.kept.length + moved.length + skipped.length, at: Date.now() };
       await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, after), lastShift: shift });
+      notifyTrip(trip.id, "shift");
       for (const m of moved) await moveStopToDay(trip.id, m.stop.id, m.toDay, docs);
       for (const sk of skipped) {
         const now = await currentTrip(trip.id);

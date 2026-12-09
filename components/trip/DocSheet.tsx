@@ -1,5 +1,6 @@
 "use client";
 
+import { notifyTrip } from "@/lib/push";
 import { useState, type FormEvent } from "react";
 import { forgetBlobUrl } from "@/lib/hooks";
 import { STATUS_LABEL, bookingStatus, statusPatch, ticketTitles } from "@/lib/bookings";
@@ -112,6 +113,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
           added.push(one);
         }
         saved = added[0];
+        if (visibility !== "private") notifyTrip(trip.id, "doc", { id: saved.id, count });
       }
       const id = saved.id;
       if (preset?.bookingId) await repo().update(trip.id, "bookings", preset.bookingId, { ...(forBooking?.docId ? {} : { docId: id }), ...statusPatch(mark) });

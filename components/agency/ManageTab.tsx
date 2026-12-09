@@ -5,6 +5,7 @@ import { UPDATE_LABEL, joinedCount, needsAttention, parseNames, ticketsFor, trav
 import { shareOrCopy } from "@/lib/clipboard";
 import { newId } from "@/lib/ids";
 import { nextColor } from "@/lib/members";
+import { notifyTrip } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
 import { UPDATE_KINDS, type Member, type UpdateKind } from "@/lib/types";
@@ -314,6 +315,7 @@ function UpdateSheet({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       await repo().updateTrip(trip.id, { updates: withUpdate(trip.updates, kind, text, user.id, Date.now()) });
+      notifyTrip(trip.id, "update");
       if (share) {
         const r = await shareOrCopy({ title: `${trip.name}: ${UPDATE_LABEL[kind].toLowerCase()}`, text: updateMessage(trip, kind, text) });
         if (r === "copied") toast("Update sent. Message copied: paste it in your group");

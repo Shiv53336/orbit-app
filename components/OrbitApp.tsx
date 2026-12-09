@@ -8,6 +8,7 @@ import { codeFromLink, navigate, useRoute } from "@/lib/router";
 import { applyThemeMode, getPrefs } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
 import { restoreAgency, useAgencyState } from "@/lib/agency";
+import { startPush } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import type { AppUser } from "@/lib/types";
 import { AgencyHome } from "./agency/AgencyHome";
@@ -118,6 +119,7 @@ function Home({ user }: { user: AppUser }) {
   useEffect(() => {
     // A new phone: bring the agency back from the account
     if (repo().kind === "firebase") void restoreAgency(user.id);
+    void startPush(user.id, (title, body) => toast(body ? `${title}: ${body}` : title));
   }, [user.id]);
   if (setup) return <AgencySetup user={user} agency={agency} />;
   if (agency && mode === "agency") return <AgencyHome user={user} agency={agency} />;

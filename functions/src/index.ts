@@ -7,6 +7,7 @@ import { db as firestore } from "./db";
 
 export { deleteAccount } from "./account";
 export { invite } from "./invites";
+export { notify } from "./notify";
 
 /**
  * Orbit's server side, on Cloud Functions for Firebase (project orbit-7ae96).

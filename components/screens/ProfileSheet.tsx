@@ -1,5 +1,6 @@
 "use client";
 
+import { stopPush } from "@/lib/push";
 import { openAgencySetup, setHomeMode, useAgencyState } from "@/lib/agency";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
@@ -126,6 +127,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
         type="button"
         onClick={async () => {
           onClose();
+          await stopPush(user.id);
           await auth().signOut();
           toast("Signed out");
         }}

@@ -1,5 +1,6 @@
 "use client";
 
+import { notifyTrip } from "@/lib/push";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { copyText, shareOrCopy } from "@/lib/clipboard";
@@ -657,7 +658,10 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
         receipt: file,
       };
       if (expense) await repo().update(trip.id, "expenses", expense.id, data);
-      else await repo().add(trip.id, "expenses", { ...data, id, tripId: trip.id, createdAt: Date.now(), createdBy: user.id });
+      else {
+        await repo().add(trip.id, "expenses", { ...data, id, tripId: trip.id, createdAt: Date.now(), createdBy: user.id });
+        notifyTrip(trip.id, "expense", { id });
+      }
       toast(expense ? "Expense updated" : `Added ${data.title} (${fm(paise)})`);
       onClose();
     } catch (err) {
