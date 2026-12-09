@@ -1,0 +1,71 @@
+name: Promote on Google Play
+
+# Moves the newest build from one Play track to the next, for everyone on that track:
+# for example closed testing (alpha) → production. No new build, no Firebase deploy.
+# Needs PLAY_SERVICE_ACCOUNT_JSON, and for production the service account needs
+# "Release to production" in Play Console → Users and permissions.
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "Take the build from"
+        type: choice
+        options: [alpha, internal, beta]
+        default: alpha
+      to:
+        description: "Release it to"
+        type: choice
+        options: [production, beta, alpha]
+        default: production
+      confirm:
+        description: 'Type "promote" to confirm'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote ${{ inputs.from }} to ${{ inputs.to }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check the form
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: |
+          if [ "$CONFIRM" != "promote" ]; then echo "::error::Type promote in the confirm box to run this."; exit 1; fi
+          if [ "$FROM" = "$TO" ]; then echo "::error::From and to are the same track."; exit 1; fi
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+
+      - name: Install fastlane
+        run: gem install fastlane --no-document
+
+      - name: Promote
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then echo "::error::The PLAY_SERVICE_ACCOUNT_JSON secret is missing."; exit 1; fi
+          KEY="$RUNNER_TEMP/play-key.json"
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$KEY"
+          fastlane supply \
+            --package_name com.minionlabs.orbit \
+            --json_key "$KEY" \
+            --track "$FROM" \
+            --track_promote_to "$TO" \
+            --skip_upload_apk true --skip_upload_aab true \
+            --skip_upload_metadata true --skip_upload_changelogs true \
+            --skip_upload_images true --skip_upload_screenshots true
+          echo "Promoted the newest $FROM build to $TO. Google reviews it before it reaches people." >> "$GITHUB_STEP_SUMMARY"

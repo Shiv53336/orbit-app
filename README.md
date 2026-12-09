@@ -54,7 +54,7 @@ Native differences from the web build: Save photo and vault files open Android's
 
 ### Publishing to Google Play from CI
 
-Every release (publish one on GitHub, or push a `v*` tag) builds the Play bundle and, once the secret below is set, uploads it to the **internal testing** track. Testers get the update from Play; no manual AAB upload. To send a build to closed testing instead, run the Release workflow by hand with track `alpha` (or your closed track's name), or promote the internal release in Play Console.
+Every release builds the Play bundle and, once the secret below is set, uploads it to the **closed testing** track (`alpha`), with the "What's new" text from `distribution/whatsnew/whatsnew-en-US`. Testers get the update from Play after Google's review; no manual AAB upload and no promoting by hand. To send releases somewhere else, pick a track in the form or set the repo variable `PLAY_TRACK` (`internal`, `alpha`, `beta`, `production`). To send a build to closed testing instead, run the Release workflow by hand with track `alpha` (or your closed track's name), or promote the internal release in Play Console.
 
 One-time setup (keeps the Firebase project untouched):
 
@@ -84,13 +84,35 @@ Regenerate every icon after a brand change: edit `public/icons/icon.svg`, then `
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
 | `ci.yml` | every PR, every push to `main`, manual | **Web:** `npm ci` → typecheck → unit tests → Next.js build → static export → single-file preview. **Android:** Gradle wrapper check → `build:android` → signed `assembleRelease`. Uploads the static build, preview page and APK as run artifacts (14 days). |
-| `release.yml` | pushing a `v*` tag, or manual with a tag | Same checks, then publishes a GitHub Release with **`orbit-<tag>.apk`** (install on Android), `orbit-<tag>-static.zip` (deploy anywhere) and `orbit-<tag>-preview.html`. Tags with a suffix (`v0.2.0-beta.1`) are marked pre-release. |
+| `release.yml` | **Run workflow** (one button), publishing a release, or pushing a `v*` tag | Same checks, then publishes a GitHub Release with **`orbit-<tag>.apk`** (install on Android), `orbit-<tag>-static.zip` (deploy anywhere) and `orbit-<tag>-preview.html`. Tags with a suffix (`v0.2.0-beta.1`) are marked pre-release. |
+| `promote.yml` | manual | Moves the newest build from one Google Play track to another, e.g. closed testing → production. |
 | `dependabot.yml` | weekly (npm), monthly (actions) | Grouped minor/patch dependency PRs, which CI then verifies. |
 
-Cut a release (either way):
+### Releasing
 
-- On GitHub: **Releases → Draft a new release** → type a new tag such as `v0.1.0` → pick the branch → **Publish release**. About 5 minutes later the APK and web builds appear on that release.
-- From a terminal: `git tag v0.1.0 && git push origin v0.1.0`
+One button does a whole release: **Actions → Release → Run workflow**. Leave the version empty to take the next patch number (`v0.9.1` → `v0.9.2`), or type one. In order, the run:
+
+1. checks types and tests, and builds the web export, the APK and the Play bundle
+2. deploys Firebase: functions, Firestore rules and Storage rules
+3. publishes the GitHub Release, which creates the version tag, with the builds attached
+4. uploads the bundle to Google Play closed testing with the "What's new" text
+
+A step that fails stops everything after it, so Play never gets an app whose backend did not deploy. The run's summary page says what happened. Publishing a release on GitHub, or `git tag v0.9.2 && git push origin v0.9.2`, starts the same run.
+
+Before a release, edit `distribution/whatsnew/whatsnew-en-US` (500 characters at most; add `whatsnew-hi-IN` and so on for other languages, named after the languages of the store listing).
+
+Still by hand: Google's review takes as long as it takes, and going to production is its own button, **Actions → Promote on Google Play** (`promote.yml`), which moves the newest closed-testing build to production after you type `promote`.
+
+One-time setup for the Firebase step (nothing in the Firebase project's config changes, and the Gemini key stays in Secret Manager):
+
+1. **Google Cloud console**, project `orbit-7ae96` → IAM & Admin → **Service accounts** → Create service account (e.g. `github-deploy`).
+2. Give it these roles: **Firebase Admin**, **Cloud Functions Admin**, **Cloud Run Admin**, **Service Account User**, **Secret Manager Viewer**, **Service Usage Consumer**. If a deploy stops on a missing permission, the error names it: add the role that has it.
+3. Keys → Add key → **JSON**. Save it as a repo secret, then delete the file:
+   ```bash
+   gh secret set FIREBASE_SERVICE_ACCOUNT_JSON -R ngandewa01/Orbit < key.json
+   ```
+
+Without that secret the release still runs and warns that Firebase was not deployed. If the first automatic deploy asks for a cleanup policy for function images, run `npx firebase-tools functions:artifacts:setpolicy --project orbit-7ae96` once from a laptop.
 
 Hosting is not wired in yet: when Vercel is connected through its GitHub integration, it deploys `main` and gives every PR a preview URL with no workflow changes.
 
