@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildMarkers, pickPhotoMarkers, type MapDay } from "./mapMarkers";
 import { addPlaces, arrangePlaces, nearestOrder, slotTime } from "./arrange";
-import { MAX_SIGHTS, cachedPhoto, creditLine, fetchPlacePhoto, fetchSights, forgetPlacePhotos, photoKey, photoQueries, pickPage, placePhoto, plainText, rankSights, rememberPhoto, type PlacePhoto } from "./placePhoto";
+import { MAX_SIGHTS, cachedPhoto, creditLine, fetchPlacePhoto, fetchSights, forgetPlacePhotos, photoKey, photoQueries, pickPage, placePhoto, plainText, rankSights, rememberPhoto, showsThePlace, type PlacePhoto } from "./placePhoto";
 
 const VARANASI = { lat: 25.3176, lng: 82.9739 };
 const page = (title: string, lat: number | null, lon: number | null, index = 1, image = true) => ({
@@ -211,24 +211,46 @@ describe("places to see near a destination", () => {
     expect(got[0].title).toBe("Temple 40");
   });
 
-  it("asks for places within 10 km, follows the rest of the answer and credits every photo in one request", async () => {
-    const f = vi
-      .fn()
-      // First part: photos and coordinates. Read counts follow in a second part.
-      .mockResolvedValueOnce(reply({ continue: { pvipcontinue: "x", continue: "||" }, query: { pages: [sight(2, "Assi Ghat", "Ghat in Varanasi", null, 2), sight(3, "Kashi Vishwanath Temple", "Hindu temple in Varanasi", null, 3)] } }))
-      .mockResolvedValueOnce(reply({ query: { pages: [{ pageid: 2, pageviews: { d: 300 } }, { pageid: 3, pageviews: { d: 5000 } }] } }))
-      .mockResolvedValueOnce(reply({ query: { pages: [{ title: "File:Assi Ghat.jpg", imageinfo: [{ descriptionurl: "https://commons.wikimedia.org/wiki/File:Assi_Ghat.jpg", extmetadata: { Artist: { value: "<b>Ravi</b>" }, LicenseShortName: { value: "CC BY 2.0" } } }] }] } }));
+  it("merges the nearest places with the well-known ones further out, and credits every photo in one request", async () => {
+    const calls: Record<string, string>[] = [];
+    const f = vi.fn(async (url: string) => {
+      const q = Object.fromEntries(new URL(url).searchParams);
+      calls.push(q);
+      if (q.titles) return reply({ query: { pages: [{ title: "File:Assi Ghat.jpg", imageinfo: [{ descriptionurl: "https://commons.wikimedia.org/wiki/File:Assi_Ghat.jpg", extmetadata: { Artist: { value: "<b>Ravi</b>" }, LicenseShortName: { value: "CC BY 2.0" } } }] }] } });
+      if (q.generator === "search") return reply({ query: { pages: [{ ...sight(7, "Ramnagar Fort", "Fort in Varanasi", null, 1), pageviews: { d: 900 } }, { ...sight(3, "Kashi Vishwanath Temple", "Hindu temple in Varanasi", null, 2), pageviews: { d: 5000 } }] } });
+      // Nearest: photos and coordinates first, read counts in a second part
+      if (q.pvipcontinue) return reply({ query: { pages: [{ pageid: 2, pageviews: { d: 300 } }, { pageid: 3, pageviews: { d: 5000 } }] } });
+      return reply({ continue: { pvipcontinue: "x", continue: "||" }, query: { pages: [sight(2, "Assi Ghat", "Ghat in Varanasi", null, 2), sight(3, "Kashi Vishwanath Temple", "Hindu temple in Varanasi", null, 3)] } });
+    });
     vi.stubGlobal("fetch", f);
     const got = await fetchSights(VARANASI, "Varanasi");
-    expect(got.map((s) => s.title)).toEqual(["Kashi Vishwanath Temple", "Assi Ghat"]);
-    expect(got[1]).toMatchObject({ about: "Ghat in Varanasi", at: { lat: 25.302, lng: 83 }, photo: { author: "Ravi", license: "CC BY 2.0", source: "https://commons.wikimedia.org/wiki/File:Assi_Ghat.jpg" } });
+    expect(got.map((s) => s.title)).toEqual(["Kashi Vishwanath Temple", "Ramnagar Fort", "Assi Ghat"]);
+    expect(got[2]).toMatchObject({ about: "Ghat in Varanasi", at: { lat: 25.302, lng: 83 }, photo: { author: "Ravi", license: "CC BY 2.0", source: "https://commons.wikimedia.org/wiki/File:Assi_Ghat.jpg" } });
     // No credit came back for this one: its Commons page is the source
     expect(got[0].photo).toMatchObject({ author: "", source: "https://commons.wikimedia.org/wiki/File%3AKashi_Vishwanath_Temple.jpg" });
-    const first = Object.fromEntries(new URL(f.mock.calls[0][0] as string).searchParams);
-    expect(first).toMatchObject({ generator: "geosearch", ggscoord: "25.3176|82.9739", ggsradius: "10000", pilicense: "free" });
-    expect(new URL(f.mock.calls[1][0] as string).searchParams.get("pvipcontinue")).toBe("x");
-    expect(new URL(f.mock.calls[2][0] as string).searchParams.get("titles")).toBe("File:Kashi Vishwanath Temple.jpg|File:Assi Ghat.jpg");
-    expect(f).toHaveBeenCalledTimes(3);
+    expect(calls.find((q) => q.generator === "geosearch")).toMatchObject({ ggscoord: "25.3176|82.9739", ggsradius: "10000", pilicense: "free" });
+    expect(calls.find((q) => q.generator === "search")).toMatchObject({ gsrsearch: "nearcoord:20km,25.3176,82.9739", gsrsort: "incoming_links_desc", pilicense: "free" });
+    expect(calls.filter((q) => q.titles).map((q) => q.titles)).toEqual(["File:Kashi Vishwanath Temple.jpg|File:Ramnagar Fort.jpg|File:Assi Ghat.jpg"]);
+  });
+
+  it("still lists what is close by when the wider search fails", async () => {
+    const f = vi.fn(async (url: string) => {
+      const q = Object.fromEntries(new URL(url).searchParams);
+      if (q.titles) return reply({ query: { pages: [] } });
+      if (q.generator === "search") return reply({ error: { code: "internal" } }, 500);
+      return reply({ query: { pages: [sight(2, "Assi Ghat", "Ghat in Varanasi", 300, 2)] } });
+    });
+    vi.stubGlobal("fetch", f);
+    expect((await fetchSights(VARANASI, "Varanasi")).map((s) => s.title)).toEqual(["Assi Ghat"]);
+  });
+
+  it("leaves out places whose only picture is a map, a logo or a collage", () => {
+    const pic = (id: number, title: string, file: string) => ({ ...sight(id, title, "Landmark", 100 - id, id), pageimage: file });
+    const pages = [pic(1, "Charminar", "Charminar Hyderabad 1.jpg"), pic(2, "Old City", "Hyderabad montage 2.png"), pic(3, "Musi River", "India Telangana location map.svg"), pic(4, "Some Club", "Club logo.png"), pic(5, "Golconda", "Golconda Fort 005.jpg")];
+    expect(rankSights(pages, "Hyderabad").map((p) => p.title)).toEqual(["Charminar", "Golconda"]);
+    expect(showsThePlace("Flag of Telangana.png")).toBe(false);
+    expect(showsThePlace("Map of Hyderabad.jpg")).toBe(false);
+    expect(showsThePlace("Hussain Sagar lake.jpg")).toBe(true);
   });
 });
 

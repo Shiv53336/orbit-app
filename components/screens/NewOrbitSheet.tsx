@@ -114,7 +114,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
     const timer = setTimeout(
       async () => {
         try {
-          const photo = await fetchPlacePhoto(q, null, ctrl.signal, 640);
+          const photo = await fetchPlacePhoto(q, null, ctrl.signal, 1080);
           if (ctrl.signal.aborted) return;
           // Remembered for the trip itself: "Pick places" on its empty plan uses the same answer
           rememberPhoto(photoKey(q), photo);
