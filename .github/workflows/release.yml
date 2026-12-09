@@ -1,16 +1,21 @@
 name: Release
 
-# CD: every release gets the Android APK + web builds attached, plus the Play
-# bundle (AAB) once the upload key is in the repo secrets:
-#   ORBIT_UPLOAD_KEYSTORE_BASE64  base64 of the upload .jks
-#   ORBIT_UPLOAD_KEYSTORE_PASSWORD, ORBIT_UPLOAD_KEY_ALIAS, ORBIT_UPLOAD_KEY_PASSWORD
-# Start one either way:
-#   - GitHub → Releases → "Draft a new release" → new tag (e.g. v0.1.0) → Publish
-#   - or push a tag: git tag v0.1.0 && git push origin v0.1.0
-# Google Play: with PLAY_SERVICE_ACCOUNT_JSON in the secrets (a service account
-# invited in Play Console → Users and permissions), the AAB goes straight to the
-# internal testing track. See "Publishing to Google Play from CI" in the README.
-# Hosting (Vercel) plugs in later; Vercel's Git integration deploys on push by itself.
+# One button for a whole release: Actions → Release → "Run workflow" (leave the
+# version empty to take the next patch number). In order, it:
+#   1. checks the code (types and tests) and builds the web export, the APK and the Play bundle
+#   2. deploys Firebase: functions, Firestore rules and Storage rules (needs FIREBASE_SERVICE_ACCOUNT_JSON)
+#   3. publishes the GitHub Release (this creates the version tag) with the builds attached
+#   4. uploads the bundle to Google Play, closed testing by default (needs PLAY_SERVICE_ACCOUNT_JSON),
+#      with the "What's new" text from distribution/whatsnew/
+# A step that fails stops everything after it, so Play never gets an app whose backend did not deploy.
+# Publishing a release on GitHub or pushing a v* tag starts the same run.
+#
+# Repo secrets (never in git):
+#   ORBIT_UPLOAD_KEYSTORE_BASE64, ORBIT_UPLOAD_KEYSTORE_PASSWORD, ORBIT_UPLOAD_KEY_ALIAS, ORBIT_UPLOAD_KEY_PASSWORD
+#   PLAY_SERVICE_ACCOUNT_JSON      a service account invited in Play Console → Users and permissions
+#   FIREBASE_SERVICE_ACCOUNT_JSON  a service account in the Firebase project that may deploy
+# Optional repo variable: PLAY_TRACK (internal, alpha = closed testing, beta, production).
+# See "Releasing" in the README. Going to production is its own workflow: promote.yml.
 on:
   push:
     tags: ["v*"]
@@ -19,12 +24,25 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Version tag to release, e.g. v0.1.0"
-        required: true
-      track:
-        description: "Google Play track for the AAB (internal, alpha = closed testing, or a custom track name)"
+        description: "Version, e.g. v0.9.2. Empty = the next one after the latest release"
         required: false
-        default: internal
+      bump:
+        description: "With an empty version: which number goes up"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      track:
+        description: "Google Play track (internal, alpha = closed testing, beta, production)"
+        required: false
+        default: alpha
+      firebase:
+        description: "Deploy Firebase functions and rules"
+        type: boolean
+        default: true
+      hosting:
+        description: "Also deploy the web app to Firebase Hosting"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -41,15 +59,39 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: 1
       TZ: Asia/Kolkata
-      TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
       HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+      HAS_FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON != '' }}
+      PLAY_TRACK: ${{ inputs.track || vars.PLAY_TRACK || 'alpha' }}
+      FIREBASE_PROJECT: orbit-7ae96
     steps:
-      - name: Validate tag
+      # TAG comes from the release or the pushed tag, or from the form. With the form
+      # left empty it is the latest vX.Y.Z release plus one.
+      - name: Pick the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIVEN: ${{ github.event.release.tag_name || inputs.tag || (github.event_name == 'push' && github.ref_name) || '' }}
+          BUMP: ${{ inputs.bump || 'patch' }}
         run: |
+          TAG="$(echo "$GIVEN" | tr -d '[:space:]')"
+          if [ -z "$TAG" ]; then
+            LAST=$(gh api "repos/$GITHUB_REPOSITORY/tags" --paginate --jq '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+            if [ -z "$LAST" ]; then
+              TAG="v0.1.0"
+            else
+              IFS=. read -r MAJOR MINOR PATCH <<< "${LAST#v}"
+              case "$BUMP" in
+                major) TAG="v$((MAJOR + 1)).0.0" ;;
+                minor) TAG="v${MAJOR}.$((MINOR + 1)).0" ;;
+                *) TAG="v${MAJOR}.${MINOR}.$((PATCH + 1))" ;;
+              esac
+            fi
+            echo "::notice title=Version::No version given: releasing $TAG (after ${LAST:-nothing})."
+          fi
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Tag '$TAG' must look like v0.1.0 or v0.1.0-beta.1"
+            echo "::error::Version '$TAG' must look like v0.1.0 or v0.1.0-beta.1"
             exit 1
           fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
 
       # Publishing a release on GitHub also pushes its tag, so two runs start for
       # one version. The second one stops here instead of building (and sending
@@ -149,6 +191,36 @@ jobs:
             echo "::error title=Gradle build failed::${msg}"
           fi
 
+      # Backend first: an app release whose functions or rules did not deploy stops here,
+      # before the tag, the GitHub Release and Google Play. The key lives only in a temp file.
+      - name: Deploy Firebase (functions and rules)
+        id: firebase
+        if: steps.earlier.outputs.built != 'true' && env.HAS_FIREBASE == 'true' && (github.event_name != 'workflow_dispatch' || inputs.firebase)
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-key.json"
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          npm run deploy:firebase -- --non-interactive
+
+      - name: Deploy the web app to Firebase Hosting
+        id: hosting
+        if: steps.earlier.outputs.built != 'true' && env.HAS_FIREBASE == 'true' && github.event_name == 'workflow_dispatch' && inputs.hosting
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-key.json"
+          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          # The Android build reuses out/: put the web export from the earlier step back
+          rm -rf out && cp -r web-out out
+          npx -y firebase-tools@15 deploy --only hosting --project "$FIREBASE_PROJECT" --non-interactive
+
+      - name: No Firebase deploy
+        if: steps.earlier.outputs.built != 'true' && env.HAS_FIREBASE != 'true' && (github.event_name != 'workflow_dispatch' || inputs.firebase)
+        run: echo "::warning title=Firebase not deployed::Add the FIREBASE_SERVICE_ACCOUNT_JSON secret to deploy functions and rules with each release. Until then run npm run deploy:firebase by hand."
+
       - name: Publish GitHub Release
         if: steps.earlier.outputs.built != 'true'
         env:
@@ -168,7 +240,7 @@ jobs:
               --generate-notes $PRE
           fi
 
-      # Internal testing by default. Play only accepts draft releases while it
+      # Closed testing by default. Play only accepts draft releases while it
       # still treats the app as a draft (before its first review); the second
       # step then leaves a draft to roll out in Play Console.
       - name: Upload to Google Play
@@ -181,8 +253,9 @@ jobs:
           packageName: com.minionlabs.orbit
           releaseFiles: ${{ env.AAB }}
           releaseName: ${{ env.TAG }}
-          tracks: ${{ inputs.track || 'internal' }}
+          tracks: ${{ env.PLAY_TRACK }}
           status: completed
+          whatsNewDirectory: distribution/whatsnew
 
       - name: Upload to Google Play as a draft
         if: steps.earlier.outputs.built != 'true' && steps.play.outcome == 'failure'
@@ -192,13 +265,37 @@ jobs:
           packageName: com.minionlabs.orbit
           releaseFiles: ${{ env.AAB }}
           releaseName: ${{ env.TAG }}
-          tracks: ${{ inputs.track || 'internal' }}
+          tracks: ${{ env.PLAY_TRACK }}
           status: draft
+          whatsNewDirectory: distribution/whatsnew
 
       - name: Play draft notice
         if: steps.earlier.outputs.built != 'true' && steps.play.outcome == 'failure' && success()
-        run: echo "::warning title=Draft on Google Play::$TAG is in Play Console → Test and release → ${{ inputs.track || 'internal' }} as a draft. Open it and roll it out."
+        run: echo "::warning title=Draft on Google Play::$TAG is in Play Console → Test and release → ${{ env.PLAY_TRACK }} as a draft. Open it and roll it out."
 
       - name: No Play upload
         if: steps.earlier.outputs.built != 'true' && env.AAB != '' && env.HAS_PLAY != 'true'
         run: echo "::notice title=Not sent to Google Play::Add the PLAY_SERVICE_ACCOUNT_JSON secret to upload the AAB automatically."
+
+      - name: Summary
+        if: always() && steps.earlier.outputs.built != 'true'
+        env:
+          FIREBASE_RESULT: ${{ steps.firebase.outcome }}
+          HOSTING_RESULT: ${{ steps.hosting.outcome }}
+          PLAY_RESULT: ${{ steps.play.outcome }}
+          JOB_RESULT: ${{ job.status }}
+        run: |
+          say() { case "$1" in success) echo "done" ;; failure) echo "FAILED" ;; *) echo "not run" ;; esac; }
+          PLAY="$(say "$PLAY_RESULT")"
+          if [ "$PLAY_RESULT" = failure ] && [ "$JOB_RESULT" = success ]; then PLAY="left as a draft: roll it out in Play Console"; fi
+          {
+            echo "## Orbit ${TAG:-release}: $JOB_RESULT"
+            echo ""
+            echo "| Step | Result |"
+            echo "| --- | --- |"
+            echo "| Firebase functions and rules | $(say "$FIREBASE_RESULT") |"
+            echo "| Firebase Hosting | $(say "$HOSTING_RESULT") |"
+            echo "| Google Play, track $PLAY_TRACK | $PLAY |"
+            echo ""
+            echo "Google reviews the build before testers see it. Going to production: Actions → Promote on Google Play."
+          } >> "$GITHUB_STEP_SUMMARY"
