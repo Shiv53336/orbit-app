@@ -5,7 +5,7 @@ import { latestSafeExit, liveDelay, ruleSuggestions, shiftPlan, type LateFix, ty
 import { aiLateAdvice } from "@/lib/late/ai";
 import { withTimes } from "@/lib/reorder";
 import { dayDate, fmtCountdown, fmtDateRange, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayDay, fmtWeekdayMonthDay, minutesOf, sortStops, stopStatuses, tripEndISO, tripPhase } from "@/lib/dates";
-import { dayRoute, fmtDrive, fmtKm, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, parseLatLng, searchPlaces, type PlaceHit } from "@/lib/geo";
+import { dayRoute, fmtKm, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, parseLatLng, searchPlaces, type PlaceHit } from "@/lib/geo";
 import { hhmm, nudgeTime, suggestTime } from "@/lib/stopTime";
 import { useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -636,7 +636,7 @@ const DayCard = memo(
                       {/* Next stop at the same place (temple parking → darshan): no "0 km · 1m" row */}
                       {!(leg && leg.km < 1) && (
                         <a href={mapsDirectionsUrl(stop, next)} target="_blank" rel="noopener noreferrer" className="pl-4 t-label text-muted min-h-11 inline-flex items-center gap-1">
-                          {leg ? `${leg.estimated ? "≈ " : ""}${fmtKm(leg.km)} · ${fmtDrive(leg.minutes)}` : "Directions"}
+                          {leg ? `${leg.estimated ? "≈ " : ""}${fmtKm(leg.km)}` : "Directions"}
                         </a>
                       )}
                     </div>

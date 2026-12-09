@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sortStops, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
-import { dayRoute, fmtDrive, fmtKm, tripRoute } from "@/lib/geo";
+import { dayRoute, fmtKm, tripRoute } from "@/lib/geo";
 import { buildMarkers } from "@/lib/mapMarkers";
 import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
 import { dayLine } from "@/lib/roads";
@@ -269,7 +269,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
                     <span className="inline-flex items-center gap-1.5">
                       <Icon name="car" className="w-4 h-4" strokeWidth={1.9} />
                       {r.estimated ? "≈" : ""}
-                      {fmtKm(r.km)} · {fmtDrive(r.minutes)}
+                      {fmtKm(r.km)}
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1.5">
