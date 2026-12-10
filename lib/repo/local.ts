@@ -169,6 +169,10 @@ export class LocalRepository implements Repository {
     this.patchTrip(tripId, (t) => ({ ...t, ...patch }));
   }
 
+  async setTripEntry(tripId: string, field: "feedback", key: string, value: unknown): Promise<void> {
+    this.patchTrip(tripId, (t) => ({ ...t, [field]: { ...(t[field] ?? {}), [key]: value } }) as Trip);
+  }
+
   async deleteTrip(tripId: string): Promise<void> {
     const items = this.db.items[tripId] ?? {};
     const keys: string[] = [];

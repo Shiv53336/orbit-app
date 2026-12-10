@@ -10,7 +10,7 @@ import { bookingStatus } from "./bookings";
 import { tripPhase } from "./dates";
 import { newId } from "./ids";
 import { readJSON, writeJSON } from "./storage";
-import type { Booking, Member, Trip, TripAgency, TripDoc, TripUpdate, UpdateKind, UserId } from "./types";
+import type { Booking, Member, Room, Stay, Stop, Trip, TripAgency, TripDoc, TripUpdate, UpdateKind, UserId } from "./types";
 
 export interface Agency {
   name: string;
@@ -304,3 +304,155 @@ export function copyPlan(days: Trip["days"]): { days: Trip["days"]; ids: Map<str
   for (const d of copy) for (const s of d.stops) if (s.legOverride?.toStopId) s.legOverride = { ...s.legOverride, toStopId: ids.get(s.legOverride.toStopId) ?? s.legOverride.toStopId };
   return { days: copy, ids };
 }
+
+// ---------------------------------------------------------------------------
+// Running the trip: who may manage, roll call, rooming, payments, feedback
+// ---------------------------------------------------------------------------
+
+/** The agency and its tour leaders get the Manage tab. */
+export function canManage(trip: Pick<Trip, "agency">, uid: UserId): boolean {
+  return !!trip.agency && (trip.agency.ownerId === uid || !!trip.agency.leaders?.includes(uid));
+}
+
+/** Travellers for head counts and rooms: everyone but the agency owner. A tour leader travels too, so they count. */
+/** The paying clients: travellers without the tour leaders, who are the agency's own people. Used for the count, payments and feedback. */
+export function guests(trip: Pick<Trip, "members" | "agency" | "ownerId">): Member[] {
+  const staff = trip.agency?.leaders ?? [];
+  return travellers(trip).filter((m) => !m.userId || !staff.includes(m.userId));
+}
+
+export function rollCallState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "rollCall">): { here: Member[]; missing: Member[]; total: number } {
+  const all = guests(trip);
+  const ticked = new Set(trip.rollCall?.here ?? []);
+  return { here: all.filter((m) => ticked.has(m.id)), missing: all.filter((m) => !ticked.has(m.id)), total: all.length };
+}
+
+export interface RoomOf {
+  stay: Stay;
+  room: Room;
+  /** The others in the same room */
+  mates: Member[];
+}
+
+/** Where a traveller sleeps at each stay, in the order the stays were entered. */
+export function roomsOf(trip: Pick<Trip, "members" | "stays">, memberId: string): RoomOf[] {
+  const out: RoomOf[] = [];
+  for (const stay of trip.stays ?? []) {
+    const room = stay.rooms.find((r) => r.members.includes(memberId));
+    if (room) out.push({ stay, room, mates: room.members.filter((id) => id !== memberId).flatMap((id) => trip.members.find((m) => m.id === id) ?? []) });
+  }
+  return out;
+}
+
+/** Travellers with no room at a stay, and how many have one. */
+export function stayState(trip: Pick<Trip, "members" | "agency" | "ownerId">, stay: Stay): { unplaced: Member[]; placed: number; total: number } {
+  const all = travellers(trip);
+  const inRoom = new Set(stay.rooms.flatMap((r) => r.members));
+  const unplaced = all.filter((m) => !inRoom.has(m.id));
+  return { unplaced, placed: all.length - unplaced.length, total: all.length };
+}
+
+/** Moves a traveller into a room (or out of every room with roomId null); nobody is in two rooms at one stay. */
+export function placeInRoom(stays: Stay[], stayId: string, memberId: string, roomId: string | null): Stay[] {
+  return stays.map((s) => (s.id !== stayId ? s : { ...s, rooms: s.rooms.map((r) => ({ ...r, members: r.id === roomId ? [...r.members.filter((id) => id !== memberId), memberId] : r.members.filter((id) => id !== memberId) })) }));
+}
+
+/** The rooming list as plain text, for the hotel: "201 (Twin): Asha Kulkarni, Ravi Deshmukh". */
+export function roomingText(trip: Pick<Trip, "name" | "members" | "agency" | "ownerId">, stay: Stay): string {
+  const name = (id: string) => trip.members.find((m) => m.id === id)?.name ?? "";
+  const lines = stay.rooms.filter((r) => r.members.length).map((r) => `${r.no}${r.kind ? ` (${r.kind})` : ""}: ${r.members.map(name).filter(Boolean).join(", ")}`);
+  const { unplaced, total } = stayState(trip, stay);
+  const head = `${trip.name}: rooming list${stay.hotel ? ` for ${stay.hotel}` : ""}${stay.when ? `, ${stay.when}` : ""}`;
+  return [head, `${total} guests, ${lines.length} rooms`, "", ...lines, ...(unplaced.length ? ["", `No room yet: ${unplaced.map((m) => m.name).join(", ")}`] : []), ...(trip.agency?.name ? ["", trip.agency.name + (trip.agency.phone ? `, ${trip.agency.phone}` : "")] : [])].join("\n");
+}
+
+export interface PayRow {
+  member: Member;
+  paid: number;
+  owes: number;
+}
+
+export interface PayState {
+  received: number;
+  due: number;
+  overdue: PayRow[];
+  pending: PayRow[];
+  full: PayRow[];
+}
+
+/** Who has paid what. Overdue = still owes after the due date. `today` is YYYY-MM-DD. */
+export function payState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "pay">, today: string): PayState {
+  const out: PayState = { received: 0, due: 0, overdue: [], pending: [], full: [] };
+  const pay = trip.pay;
+  if (!pay) return out;
+  const late = !!pay.due && today > pay.due;
+  for (const member of guests(trip)) {
+    const paid = Math.max(0, pay.paid[member.id] ?? 0);
+    const owes = Math.max(0, pay.price - paid);
+    out.received += paid;
+    out.due += owes;
+    (owes === 0 ? out.full : late ? out.overdue : out.pending).push({ member, paid, owes });
+  }
+  return out;
+}
+
+/** The WhatsApp reminder for one traveller. `fmt` formats an amount in the trip's currency. */
+export function payReminder(trip: Pick<Trip, "name" | "agency" | "pay">, row: PayRow, fmt: (minor: number) => string, dueLabel: string | null): string {
+  const first = row.member.name.split(/\s+/)[0];
+  const sign = trip.agency?.name ? `\n\n${trip.agency.name}${trip.agency.phone ? `, ${trip.agency.phone}` : ""}` : "";
+  return `Hi ${first}, a reminder for ${trip.name}: ${fmt(row.owes)} is still to be paid${row.paid ? ` (${fmt(row.paid)} received so far)` : ""}${dueLabel ? `, due ${dueLabel}` : ""}. Thank you!${sign}`;
+}
+
+export const FEEDBACK_QUESTIONS = [
+  { key: "overall", label: "Overall" },
+  { key: "stay", label: "Stay" },
+  { key: "food", label: "Food" },
+  { key: "leader", label: "Tour leader" },
+] as const;
+export type FeedbackKey = (typeof FEEDBACK_QUESTIONS)[number]["key"];
+
+export interface FeedbackSummary {
+  answered: number;
+  total: number;
+  /** One decimal, 0 when nobody rated that question */
+  avg: Record<FeedbackKey, number>;
+  comments: { member: Member | null; text: string; stars: number; at: number }[];
+}
+
+export function feedbackSummary(trip: Pick<Trip, "members" | "agency" | "ownerId" | "feedback">): FeedbackSummary {
+  const all = guests(trip);
+  // Answers count only from the clients: a traveller who was later made a tour leader drops out
+  const asked = new Set(all.map((m) => m.id));
+  const entries = Object.entries(trip.feedback ?? {}).filter(([id, f]) => asked.has(id) && f && f.overall > 0);
+  const avg = {} as Record<FeedbackKey, number>;
+  for (const q of FEEDBACK_QUESTIONS) {
+    const rated = entries.map(([, f]) => f[q.key]).filter((n) => n > 0);
+    avg[q.key] = rated.length ? Math.round((rated.reduce((a, b) => a + b, 0) / rated.length) * 10) / 10 : 0;
+  }
+  const comments = entries
+    .filter(([, f]) => f.text.trim())
+    .map(([id, f]) => ({ member: trip.members.find((m) => m.id === id) ?? null, text: f.text.trim(), stars: f.overall, at: f.at }))
+    .sort((a, b) => b.at - a.at);
+  return { answered: entries.length, total: all.filter((m) => m.userId).length, avg, comments };
+}
+
+/** Travellers are asked on the last day of the trip and for two weeks after it. */
+export function feedbackOpen(trip: Pick<Trip, "startDate" | "days" | "agency">, now: Date): boolean {
+  if (!trip.agency) return false;
+  const p = tripPhase(trip, now);
+  return (p.phase === "live" && p.day === trip.days.length) || (p.phase === "done" && p.daysAgo <= 14);
+}
+
+/** What is happening now on a trip day and what comes next, from the day's stop times. `hhmm` is the time now. */
+export function nowAndNext(stops: Pick<Stop, "time" | "place">[], hhmm: string): { now: Pick<Stop, "time" | "place"> | null; next: Pick<Stop, "time" | "place"> | null } {
+  const sorted = [...stops].filter((s) => s.time).sort((a, b) => a.time.localeCompare(b.time));
+  let now: Pick<Stop, "time" | "place"> | null = null;
+  let next: Pick<Stop, "time" | "place"> | null = null;
+  for (const s of sorted) {
+    if (s.time <= hhmm) now = s;
+    else if (!next) next = s;
+  }
+  return { now, next };
+}
+
+export const INFO_STARTERS = ["Meeting point", "What to carry", "Dress code", "Included"] as const;

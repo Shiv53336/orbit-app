@@ -17,7 +17,7 @@ export interface NewTripInput {
   agency?: TripAgency;
 }
 
-export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates">>;
+export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates" | "rollCall" | "stays" | "contacts" | "info" | "pay">>;
 
 /**
  * Everything the UI needs from storage. v0 ships LocalRepository
@@ -42,6 +42,11 @@ export interface Repository {
    * null to match a slot by name or join as a new member.
    * Throws for approval-only trips — use requestToJoin.
    */
+  /**
+   * Sets one entry of a map on the trip (feedback[memberId]) without touching the others,
+   * so two travellers answering at the same moment can't overwrite each other.
+   */
+  setTripEntry(tripId: string, field: "feedback", key: string, value: unknown): Promise<void>;
   joinTrip(tripId: string, user: AppUser, claimMemberId: string | null): Promise<void>;
   leaveTrip(tripId: string, user: AppUser): Promise<void>;
   /** Admin only: takes away someone's access. Their name stays on old expenses and photos. */

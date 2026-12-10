@@ -1,10 +1,13 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { UPDATE_LABEL, joinedCount, needsAttention, parseNames, ticketsFor, travellers, updateMessage, withUpdate, type Attention } from "@/lib/agency";
+import { UPDATE_LABEL, feedbackSummary, joinedCount, needsAttention, nowAndNext, parseNames, payState, rollCallState, stayState, ticketsFor, travellers, updateMessage, withUpdate, type Attention } from "@/lib/agency";
 import { shareOrCopy } from "@/lib/clipboard";
+import { fmtTime, toISODate, tripPhase } from "@/lib/dates";
+import { useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { nextColor } from "@/lib/members";
+import { formatMoney } from "@/lib/money";
 import { notifyTrip } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
@@ -19,6 +22,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
+import { FeedbackSheet, InfoSheet, PackSheet, PaymentsSheet, RollCallSheet, RoomingSheet } from "./TripTools";
 
 const ROW = "w-full min-h-14 pl-4 pr-3 py-2 flex items-center gap-3 text-left";
 
@@ -49,8 +53,23 @@ export function ManageTab() {
   const [updating, setUpdating] = useState(false);
   const [tickets, setTickets] = useState(false);
   const [upload, setUpload] = useState<DocPreset | null>(null);
+  const [tool, setTool] = useState<null | "roll" | "rooms" | "pack" | "info" | "pay" | "feedback">(null);
+  const now = useNow(60_000);
 
   const { joined, total } = joinedCount(trip);
+  const phase = tripPhase(trip, now);
+  const today = phase.phase === "live" ? trip.days[phase.day - 1] : null;
+  const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const going = today ? nowAndNext(today.stops, hhmm) : null;
+  const roll = rollCallState(trip);
+  const rollFresh = !!trip.rollCall && now.getTime() - trip.rollCall.at < 2 * 60 * 60_000;
+  const stays = trip.stays ?? [];
+  const unplaced = stays.reduce((n, s) => n + stayState(trip, s).unplaced.length, 0);
+  const pay = useMemo(() => payState(trip, toISODate(now)), [trip, now]);
+  const fb = useMemo(() => feedbackSummary(trip), [trip]);
+  const info = (trip.info ?? []).length;
+  const leaders = trip.agency?.leaders?.length ?? 0;
+  const contacts = (trip.contacts ?? []).length;
   const attention = useMemo(() => needsAttention(trip, bookings, docs), [trip, bookings, docs]);
   const pct = total ? Math.round((joined / total) * 100) : 0;
 
@@ -65,6 +84,53 @@ export function ManageTab() {
       <TripHeader title="Manage" />
       <TabBody>
         <div className="p-3.5 space-y-3">
+          {today && phase.phase === "live" && (
+            <section aria-labelledby="mg-today" className="bg-card rounded-2xl border border-line border-l-[5px] border-l-success shadow-xs overflow-hidden divide-y divide-line">
+              <div className="pl-4 pr-4 py-3 space-y-0.5">
+                <p className="t-label font-semibold text-success">
+                  Today · Day {phase.day} of {trip.days.length}
+                </p>
+                <h2 id="mg-today" className="t-title text-ink truncate">
+                  {today.title || `Day ${phase.day}`}
+                </h2>
+              </div>
+              {going?.now && (
+                <div className="min-h-12 px-4 py-2 flex items-center gap-3">
+                  <span className="w-16 shrink-0 t-label font-semibold text-success">Now</span>
+                  <span className="flex-1 min-w-0 t-body font-semibold text-ink truncate">{going.now.place}</span>
+                  <span className="t-label text-muted shrink-0">{fmtTime(going.now.time)}</span>
+                </div>
+              )}
+              {going?.next && (
+                <div className="min-h-12 px-4 py-2 flex items-center gap-3">
+                  <span className="w-16 shrink-0 t-label font-semibold text-muted">Next</span>
+                  <span className="flex-1 min-w-0 t-body text-ink truncate">{going.next.place}</span>
+                  <span className="t-label text-muted shrink-0">{fmtTime(going.next.time)}</span>
+                </div>
+              )}
+              {today.stay && (
+                <div className="min-h-12 px-4 py-2 flex items-center gap-3">
+                  <span className="w-16 shrink-0 t-label font-semibold text-muted">Tonight</span>
+                  <span className="flex-1 min-w-0 t-body text-ink truncate">{today.stay}</span>
+                </div>
+              )}
+            </section>
+          )}
+
+          <section aria-labelledby="mg-roll" className="bg-card rounded-2xl border border-line shadow-xs p-4 flex items-center gap-3">
+            <div className="flex-1 min-w-0">
+              <h2 id="mg-roll" className="t-title text-ink">
+                Roll call
+              </h2>
+              <p className={cn("t-label truncate", rollFresh && roll.missing.length ? "text-gold-800 font-semibold" : "text-muted")}>
+                {rollFresh ? `${trip.rollCall!.label}: ${roll.here.length} of ${roll.total} here${roll.missing.length ? `, ${roll.missing.length} missing` : ""}` : "Count the group before the bus moves"}
+              </p>
+            </div>
+            <button type="button" onClick={() => setTool("roll")} className={buttonCls({ variant: rollFresh ? "secondary" : "primary", size: "md", className: "shrink-0" })}>
+              {rollFresh ? "Open" : "Start"}
+            </button>
+          </section>
+
           <section aria-labelledby="mg-people" className="bg-card rounded-2xl border border-line shadow-xs p-4 space-y-3">
             <div className="flex items-baseline justify-between gap-2">
               <h2 id="mg-people" className="t-title text-ink">
@@ -119,10 +185,35 @@ export function ManageTab() {
             <ActionRow icon="send" title="Send update to everyone" text="A change of time, a meeting point, a reminder" onClick={() => setUpdating(true)} />
             <ActionRow icon="ticket" title="Share tickets" text="For everyone, or for one traveller" onClick={() => setTickets(true)} />
             <ActionRow icon="pencil" title="Edit plan" text="Everyone sees the change at once" onClick={() => switchTab(trip.id, "itinerary")} />
+            <ActionRow icon="info" title="Good to know" text={info ? `${info} section${info === 1 ? "" : "s"} on every traveller's Plan` : "Meeting point, what to carry, dress code"} onClick={() => setTool("info")} />
+          </div>
+
+          <SectionLabel>Running the trip</SectionLabel>
+          <div className="bg-card rounded-2xl border border-line shadow-xs overflow-hidden divide-y divide-line">
+            <ActionRow icon="bed" title="Rooming" text={stays.length ? (unplaced ? `${unplaced} without a room` : "Everyone has a room") : "Who shares with whom, ready for the hotel"} onClick={() => setTool("rooms")} />
+            <ActionRow
+              icon="users"
+              title="Leader's pack"
+              text={leaders || contacts ? [leaders ? `${leaders} tour leader${leaders === 1 ? "" : "s"}` : "", contacts ? `${contacts} contact${contacts === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") : "Tour leader, driver, hotel desk, emergency numbers"}
+              onClick={() => setTool("pack")}
+            />
+            <ActionRow
+              icon="card"
+              title="Payments"
+              text={trip.pay ? (pay.due ? `${formatMoney(pay.due, trip.pay.currency)} still due${pay.overdue.length ? ` · ${pay.overdue.length} overdue` : ""}` : "Everyone has paid in full") : "Who has paid, who still owes"}
+              onClick={() => setTool("pay")}
+            />
+            <ActionRow icon="star" title="Feedback" text={fb.answered ? `${fb.avg.overall.toFixed(1)} stars · ${fb.answered} of ${fb.total} answered` : "Travellers rate the trip on the last day"} onClick={() => setTool("feedback")} />
           </div>
         </div>
       </TabBody>
 
+      {tool === "roll" && <RollCallSheet place={going?.now?.place} onClose={() => setTool(null)} />}
+      {tool === "rooms" && <RoomingSheet onClose={() => setTool(null)} />}
+      {tool === "pack" && <PackSheet onClose={() => setTool(null)} />}
+      {tool === "info" && <InfoSheet edit onClose={() => setTool(null)} />}
+      {tool === "pay" && <PaymentsSheet onClose={() => setTool(null)} />}
+      {tool === "feedback" && <FeedbackSheet onClose={() => setTool(null)} />}
       {people && <TravellersSheet onClose={() => setPeople(false)} />}
       {updating && <UpdateSheet onClose={() => setUpdating(false)} />}
       {tickets && (

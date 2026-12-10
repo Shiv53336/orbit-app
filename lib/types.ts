@@ -161,6 +161,73 @@ export interface TripAgency {
   phone?: string;
   /** A small square logo as a data URL (about 5 KB); initials show without one */
   logo?: string | null;
+  /** Tour leaders: travellers on this trip who also get the Manage tab */
+  leaders?: UserId[];
+}
+
+/** The latest head count. `here` holds member ids, so it works for travellers who never joined the app. */
+export interface RollCall {
+  label: string;
+  here: string[];
+  at: number;
+  by: UserId;
+}
+
+export interface Room {
+  id: string;
+  /** Room number or name, as the hotel gives it */
+  no: string;
+  /** "Twin", "Triple", "Double": free text */
+  kind: string;
+  /** Member ids */
+  members: string[];
+}
+
+/** One hotel stay with its rooming list */
+export interface Stay {
+  id: string;
+  hotel: string;
+  /** "2 nights", "Dec 18 – 20": free text */
+  when: string;
+  rooms: Room[];
+}
+
+/** Someone the leader may need to call: hotel desk, driver, guide. `urgent` ones sit in the emergency card. */
+export interface TripContact {
+  id: string;
+  name: string;
+  /** What they are, and a booking or vehicle number */
+  note: string;
+  phone: string;
+  urgent?: boolean;
+}
+
+/** One "Good to know" section the agency writes for its travellers */
+export interface InfoSection {
+  id: string;
+  title: string;
+  text: string;
+}
+
+/** What each traveller pays and has paid. A record only: no money moves through Orbit. */
+export interface TripPay {
+  /** Price per person, in hundredths of `currency` */
+  price: number;
+  currency: CurrencyCode;
+  /** YYYY-MM-DD: after this an unpaid traveller shows as overdue */
+  due?: string | null;
+  /** Member id → amount received so far */
+  paid: Record<string, number>;
+}
+
+export interface TripFeedback {
+  /** 1 to 5 each; 0 = not answered */
+  overall: number;
+  stay: number;
+  food: number;
+  leader: number;
+  text: string;
+  at: number;
 }
 
 export const UPDATE_KINDS = ["time", "meeting", "late", "note"] as const;
@@ -208,6 +275,13 @@ export interface Trip {
   agency?: TripAgency | null;
   /** Agency updates, newest first; only the latest few are kept */
   updates?: TripUpdate[];
+  rollCall?: RollCall | null;
+  stays?: Stay[];
+  contacts?: TripContact[];
+  info?: InfoSection[];
+  pay?: TripPay | null;
+  /** Member id → that traveller's answers after the trip */
+  feedback?: Record<string, TripFeedback>;
   createdAt: number;
   updatedAt: number;
 }

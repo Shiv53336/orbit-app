@@ -204,6 +204,10 @@ export class FirebaseRepository implements Repository {
     await updateDoc(doc(this.db(), "trips", tripId), clean({ ...patch, updatedAt: Date.now() }));
   }
 
+  async setTripEntry(tripId: string, field: "feedback", key: string, value: unknown): Promise<void> {
+    await updateDoc(doc(this.db(), "trips", tripId), { [`${field}.${key}`]: value, updatedAt: Date.now() });
+  }
+
   async deleteTrip(tripId: string): Promise<void> {
     const db = this.db();
     const blobKeys: string[] = [];

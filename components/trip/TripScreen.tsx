@@ -1,6 +1,6 @@
 "use client";
 
-import { canSeeDoc, isAgencyOwner } from "@/lib/agency";
+import { canManage, canSeeDoc } from "@/lib/agency";
 import { bookingStatus, ticketsOf } from "@/lib/bookings";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useState, useEffect } from "react";
@@ -91,7 +91,8 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const hiddenMembers = useMemo(() => blockedMemberIds(trip?.members ?? [], blocked), [trip?.members, blocked]);
   const photos = useMemo(() => (hiddenMembers.size ? allPhotos.filter((p) => !hiddenMembers.has(p.uploaderMemberId)) : allPhotos), [allPhotos, hiddenMembers]);
   const me = trip?.members.find((m) => m.userId === user.id);
-  const runsIt = !!trip && isAgencyOwner(trip, user.id);
+  // The agency owner and the tour leaders it names for this trip
+  const runsIt = !!trip && canManage(trip, user.id);
   // Private docs belong to whoever added them, and an agency ticket for one traveller is for them alone: filtered here, before any screen sees them.
   const docs = useMemo(
     () => allDocs.filter((d) => (d.visibility !== "private" || d.createdBy === user.id) && !blocked.includes(d.createdBy) && canSeeDoc(d, me?.id ?? "", user.id, runsIt)),
@@ -126,7 +127,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const untagged = photos.filter((p) => p.day === null).length;
   const needsLink = bookings.filter((b) => !b.docId && !ticketsOf(b, docs).length).length;
   const toBook = bookings.filter((b) => bookingStatus(b) !== "booked" && b.tag !== "Optional").length;
-  // The agency gets Manage and leaves the group's own cost-splitting to the group
+  // The agency and its tour leaders get Manage and leave the group's own cost-splitting to the group
   const tabs = runsIt ? [MANAGE, ...TABS.filter((t) => t.key !== "expenses")] : TABS;
   const shown: TabKey = tabs.some((t) => t.key === tab) ? tab : "itinerary";
 
