@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { track } from "@/lib/analytics";
+import { claimTrip, PaymentRequired, useEntitlement } from "@/lib/billing";
+import type { TripPlan } from "@/lib/plans";
 import { MAX_TRIP_DAYS, addDays, fmtDateRange, fmtTripRange, spanDays, toISODate } from "@/lib/dates";
 import { forgetBlobUrl, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -27,6 +30,7 @@ import { BADGE_ICON_META, BadgeGlyph, BadgeTile } from "../ui/TripBadge";
 import { Segmented } from "../ui/Segmented";
 import { cn } from "../ui/cn";
 import { inputCls, labelCls, primaryBtn } from "../ui/form";
+import { PaywallSheet } from "./PaywallSheet";
 
 /** `cover.source` when the cover is the photo Orbit found for the trip's name */
 const PLACE_COVER = "place";
@@ -85,6 +89,12 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
   const [color, setColor] = useState<BadgeColor>(current?.kind === "icon" ? current.color : draft?.color ?? "indigo");
   const [cover, setCover] = useState<{ blob: Blob; url: string; source: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Paid plans: shown when the free first trip is used and there's no Trip Pass or Pro
+  const [paywall, setPaywall] = useState(false);
+  const entitlement = useEntitlement(editing ? null : user.id);
+  const formRef = useRef<HTMLFormElement>(null);
+  /** The id the server reserved, kept so a retry after an error doesn't use up another free trip or pass */
+  const reservedId = useRef<string | null>(null);
   // A new trip named after a place gets that place's photo as its cover, until the person picks something themselves
   const online = useOnline();
   const [place, setPlace] = useState<PlacePhoto | null>(null);
@@ -245,6 +255,18 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
         return;
       }
       const destinations = multi && stays.length > 1 ? toDestinations(stays) : undefined;
+      // The first trip is free, then a Trip Pass or Orbit Pro (lib/plans.ts). The server reserves the id with its plan.
+      const tripId = (reservedId.current ??= newId());
+      let plan: TripPlan | null;
+      try {
+        plan = await claimTrip(tripId);
+      } catch (err) {
+        if (err instanceof PaymentRequired) {
+          setPaywall(true);
+          return;
+        }
+        throw err;
+      }
       // Tapped Create while the photo for this name was still on its way: give it a moment
       if (!chose && pending.current) await Promise.race([pending.current, new Promise((r) => setTimeout(r, 3000))]);
       const late = !chose && !(tab === "photo" && cover) ? auto.current : null;
@@ -255,9 +277,11 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
         photoBadge = { kind: "photo", blobKey, bytes: late.blob.size, credit: { text: creditLine(late.photo), url: late.photo.source } };
       } else if (tab === "photo") photoBadge = await storeCover();
       const created = await repo().createTrip(
-        { name: name.trim(), startDate: start, dayCount: days, travelerNames: [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color }, destinations },
+        { id: tripId, ...(plan ? { plan } : {}), name: name.trim(), startDate: start, dayCount: days, travelerNames: [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color }, destinations },
         user,
       );
+      reservedId.current = null;
+      track("trip_created", { plan: plan ?? "none", places: destinations?.length ?? 1, days });
       toast(`Created “${created.name}”`);
       // Named after a place: its empty plan opens with places to pick there
       // (A trip to several places offers places on each one's first day instead)
@@ -276,6 +300,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
   const coverBytes = cover ? cover.blob.size : keepPhoto ? currentPhoto?.bytes ?? 0 : 0;
 
   return (
+    <>
     <Sheet
       open
       onClose={onClose}
@@ -286,7 +311,7 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
         </button>
       }
     >
-      <form id="orbit-form" onSubmit={submit} className="space-y-4">
+      <form id="orbit-form" ref={formRef} onSubmit={submit} className="space-y-4">
         <div className="flex items-center gap-3">
           <BadgeTile badge={previewBadge} previewUrl={tab === "photo" ? cover?.url : null} />
           {trip ? (
@@ -506,6 +531,20 @@ export function OrbitEditorSheet({ user, trip, photos = [], draft, onClose }: { 
         )}
       </form>
     </Sheet>
+    {paywall && (
+      <PaywallSheet
+        user={user}
+        reason="new-trip"
+        entitlement={entitlement}
+        onClose={() => setPaywall(false)}
+        onDone={() => {
+          setPaywall(false);
+          // Bought a pass or Pro: create the trip the person was making
+          formRef.current?.requestSubmit();
+        }}
+      />
+    )}
+    </>
   );
 }
 
@@ -580,6 +619,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
         return;
       }
       await repo().joinTrip(found.id, user, claim === "new" ? null : claim);
+      track("trip_joined", { via: "code" });
       toast(`Joined ${found.name}`);
       openTrip(found);
     } catch (err) {

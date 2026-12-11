@@ -1,0 +1,88 @@
+"use client";
+
+import { doc, onSnapshot } from "firebase/firestore";
+import { useEffect, useState } from "react";
+import { auth } from "./auth";
+import { callFunction } from "./cloud";
+import { firebaseDb } from "./firebase";
+import type { Entitlement, TripPlan } from "./plans";
+
+/**
+ * The app's side of paid plans (lib/plans.ts). The billing Cloud Function decides; this asks.
+ * Until that function is deployed, everything stays free and unlocked, so a test build works
+ * before the Play products and the server are set up.
+ */
+
+/** The server said billing isn't deployed: stop asking for this session. */
+let serverOff = false;
+
+export function paidPlansEnabled(): boolean {
+  if (serverOff) return false;
+  if (process.env.NEXT_PUBLIC_REPO_PROVIDER === "local" || process.env.NEXT_PUBLIC_PAID_PLANS === "0") return false;
+  return auth().provider === "google";
+}
+
+function statusOf(e: unknown): string {
+  return String((e as { code?: string })?.code ?? "").replace(/^functions\//, "");
+}
+
+function reasonOf(e: unknown): string | undefined {
+  return (e as { details?: { reason?: string } })?.details?.reason;
+}
+
+export class PaymentRequired extends Error {
+  constructor(message = "Your free trip is used. Get a Trip Pass or Orbit Pro to create another.") {
+    super(message);
+  }
+}
+
+async function billingCall<T>(data: object): Promise<T | "off"> {
+  try {
+    return await callFunction<T>("billing", data);
+  } catch (e) {
+    const status = statusOf(e);
+    if (status === "not-found" || status === "unimplemented") {
+      serverOff = true;
+      return "off";
+    }
+    if (reasonOf(e) === "payment-required") throw new PaymentRequired((e as Error).message);
+    throw e;
+  }
+}
+
+/**
+ * Reserves a new trip's id and returns its plan: "free" for the first trip, then "pass" or "pro".
+ * null: paid plans are off, create the trip without a plan. Throws PaymentRequired for the paywall.
+ */
+export async function claimTrip(tripId: string): Promise<TripPlan | null> {
+  if (!paidPlansEnabled()) return null;
+  if (typeof navigator !== "undefined" && !navigator.onLine) throw new Error("Connect to the internet to create a trip");
+  const res = await billingCall<{ plan: TripPlan }>({ op: "claimTrip", tripId });
+  return res === "off" ? null : res.plan;
+}
+
+/** Gives a free trip the Pro features with Pro or a Trip Pass. Throws PaymentRequired. */
+export async function unlockTrip(tripId: string): Promise<TripPlan | null> {
+  const res = await billingCall<{ plan: TripPlan }>({ op: "unlockTrip", tripId });
+  return res === "off" ? null : res.plan;
+}
+
+/** Tells the server about a Google Play purchase; it checks it with Google and updates the entitlement. */
+export async function verifyPurchase(productId: string, purchaseToken: string): Promise<Entitlement | null> {
+  const res = await billingCall<{ entitlement: Entitlement }>({ op: "verify", productId, purchaseToken });
+  return res === "off" ? null : res.entitlement;
+}
+
+/** The signed-in person's entitlement (free trip used, passes left, Pro), live. null while unknown or off. */
+export function useEntitlement(uid: string | null | undefined): Entitlement | null {
+  const [ent, setEnt] = useState<Entitlement | null>(null);
+  useEffect(() => {
+    if (!uid || !paidPlansEnabled()) return;
+    return onSnapshot(
+      doc(firebaseDb(), "entitlements", uid),
+      (snap) => setEnt((snap.data() as Entitlement | undefined) ?? {}),
+      () => setEnt(null),
+    );
+  }, [uid]);
+  return ent;
+}

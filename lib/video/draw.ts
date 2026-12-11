@@ -68,11 +68,14 @@ export class VideoRenderer {
   private geo: DayGeo[];
   private tripBox: [number, number, number, number] | null;
   private ends: Cam[] = [];
+  /** Free trips: "Made with Orbit" in the corner and on the end card. Pro trips: neither (lib/plans.ts). */
+  private mark: boolean;
 
-  constructor(story: Story, images: Map<string, Img>, font = '"Plus Jakarta Sans Variable", system-ui, sans-serif') {
+  constructor(story: Story, images: Map<string, Img>, font = '"Plus Jakarta Sans Variable", system-ui, sans-serif', opts: { mark?: boolean } = {}) {
     this.story = story;
     this.images = images;
     this.font = font;
+    this.mark = opts.mark ?? true;
     const all = story.days.flatMap((d) => d.line);
     const lat0 = all.length ? all.reduce((a, c) => a + c.lat, 0) / all.length : 20;
     const kx = 111.32 * Math.cos((lat0 * Math.PI) / 180);
@@ -183,12 +186,34 @@ export class VideoRenderer {
       this.drawEnd(ctx, u, easeOut(prog(u, 0, 0.55)));
       return;
     }
+    this.drawScene(ctx, seg, k, u);
+    if (this.mark) this.drawCornerMark(ctx);
+  }
+
+  private drawScene(ctx: Ctx, seg: Story["segments"][number], k: number, u: number) {
+    const segs = this.story.segments;
     const mapK = seg.kind === "title" ? Math.min(1, segs.length - 1) : k;
     const mapU = seg.kind === "title" ? 0 : u;
     if (seg.kind !== "title" || u > seg.t1 - seg.t0 - 0.6) this.drawMapFrame(ctx, mapK, mapU);
     if (seg.kind === "title") this.drawTitle(ctx, u, 1 - prog(u, seg.t1 - seg.t0 - 0.5, seg.t1 - seg.t0));
     if (seg.kind === "day") this.drawDayCard(ctx, seg, u);
     if (seg.kind === "photos") this.drawPhotos(ctx, seg, u);
+  }
+
+  private drawCornerMark(ctx: Ctx) {
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.font = `800 12px ${this.font}`;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "rgba(15, 23, 42, 0.45)";
+    const text = "Made with Orbit";
+    const w = ctx.measureText(text).width + 18;
+    roundRect(ctx, VW - 16 - w, VH - 44, w, 24, 12);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(text, VW - 25, VH - 27);
+    ctx.restore();
   }
 
   private drawMapFrame(ctx: Ctx, k: number, u: number) {
@@ -805,7 +830,7 @@ export class VideoRenderer {
     ctx.fillStyle = "#C7D2FE";
     ctx.font = `700 13px ${this.font}`;
     ctx.textAlign = "right";
-    ctx.fillText("Made with Orbit", VW - 36, 835);
+    if (this.mark) ctx.fillText("Made with Orbit", VW - 36, 835);
     ctx.globalAlpha = 1;
   }
 }

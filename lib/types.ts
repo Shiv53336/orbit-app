@@ -1,3 +1,4 @@
+import type { TripPlan } from "./plans";
 /**
  * Orbit domain model.
  *
@@ -171,6 +172,11 @@ export interface Trip {
   joinPolicy?: JoinPolicy;
   /** Pending requests for approval-only trips */
   joinRequests?: JoinRequest[];
+  /**
+   * Paid plan (lib/plans.ts), set by the server: "free" (the creator's free trip), "pass" or "pro".
+   * Missing on trips from before paid plans, which keep every feature.
+   */
+  plan?: TripPlan;
   /**
    * Language an imported plan is written in ("Marathi") when it isn't English.
    * Its days and stops then carry English copies, and Plan can switch between them.

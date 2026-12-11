@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "@/lib/analytics";
 import { useState, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { fmtTripRange, sortTripsByPhase, tripPhase } from "@/lib/dates";
@@ -34,6 +35,7 @@ export async function actOnInvite(trip: Trip, user: AppUser): Promise<Outcome> {
     return { kind: "requested", tripId: trip.id };
   }
   await repo().joinTrip(trip.id, user, null);
+  track("trip_joined", { via: "link" });
   return { kind: "welcome", tripId: trip.id, joined: true };
 }
 

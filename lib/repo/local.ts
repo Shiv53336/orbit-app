@@ -144,7 +144,7 @@ export class LocalRepository implements Repository {
     }
     const now = Date.now();
     const trip: Trip = {
-      id: newId(),
+      id: input.id ?? newId(),
       name: input.name,
       code: this.uniqueCode(input.name),
       startDate: input.startDate,

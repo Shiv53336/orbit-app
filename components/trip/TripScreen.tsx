@@ -12,6 +12,7 @@ import { ItineraryTab } from "./ItineraryTab";
 import { PhotosTab } from "./PhotosTab";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { TodoTab } from "./TodoTab";
+import { PaywallHost } from "./PaywallHost";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
 import { VaultTab } from "./VaultTab";
@@ -163,6 +164,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
         </nav>
 
         <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        <PaywallHost user={user} />
       </div>
     </TripProvider>
   );

@@ -61,28 +61,39 @@ export async function canMakeVideo(): Promise<boolean> {
 export async function encodeVideo(
   story: Story,
   images: Map<string, Img>,
-  opts: { onProgress?: (done: number, total: number, frame: CanvasImageSource) => void; signal?: AbortSignal; font?: string } = {},
+  opts: {
+    onProgress?: (done: number, total: number, frame: CanvasImageSource) => void;
+    signal?: AbortSignal;
+    font?: string;
+    /** 1080p (Pro features) or 720p (free trips). Default 1080p. */
+    hd?: boolean;
+    /** "Made with Orbit" on the video (free trips). Default true. */
+    mark?: boolean;
+  } = {},
 ): Promise<Blob> {
   if (typeof VideoEncoder === "undefined") throw new VideoUnsupportedError("This phone can't make videos (no video encoder in its browser)");
   const mb = await import("mediabunny");
-  const codec = await mb.getFirstEncodableVideoCodec(["avc", "vp9", "av1"], { width: OUT_W, height: OUT_H });
+  const hd = opts.hd ?? true;
+  const W = hd ? OUT_W : Math.round((VW * 4) / 3);
+  const H = hd ? OUT_H : Math.round((VH * 4) / 3);
+  const codec = await mb.getFirstEncodableVideoCodec(["avc", "vp9", "av1"], { width: W, height: H });
   if (!codec) throw new VideoUnsupportedError("This phone can't encode HD video");
-  const canvas: OffscreenCanvas | HTMLCanvasElement = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(OUT_W, OUT_H) : Object.assign(document.createElement("canvas"), { width: OUT_W, height: OUT_H });
+  const canvas: OffscreenCanvas | HTMLCanvasElement = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(W, H) : Object.assign(document.createElement("canvas"), { width: W, height: H });
   const ctx = canvas.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!ctx) throw new VideoUnsupportedError("Couldn't draw the video");
   const font = opts.font ?? appFont();
   await fontsReady(font);
-  const renderer = new VideoRenderer(story, images, font);
+  const renderer = new VideoRenderer(story, images, font, { mark: opts.mark ?? true });
 
   const output = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: "in-memory" }), target: new mb.BufferTarget() });
-  const source = new mb.CanvasSource(canvas, { codec, bitrate: 7_000_000, keyFrameInterval: 2 });
+  const source = new mb.CanvasSource(canvas, { codec, bitrate: hd ? 7_000_000 : 4_000_000, keyFrameInterval: 2 });
   output.addVideoTrack(source, { frameRate: FPS });
   await output.start();
   const total = Math.ceil(story.duration * FPS);
   try {
     for (let i = 0; i < total; i++) {
       if (opts.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
-      renderer.draw(ctx, i / FPS, OUT_W / VW);
+      renderer.draw(ctx, i / FPS, W / VW);
       await source.add(i / FPS, 1 / FPS);
       if (i % 5 === 0) {
         opts.onProgress?.(i, total, canvas);

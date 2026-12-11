@@ -3,6 +3,8 @@
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { latestSafeExit, liveDelay, ruleSuggestions, shiftPlan, type LateFix, type LateSuggestion, type Level } from "@/lib/cutoff";
 import { aiLateAdvice } from "@/lib/late/ai";
+import { openUnlock } from "@/lib/paywall";
+import { tripHasPro } from "@/lib/plans";
 import { withTimes } from "@/lib/reorder";
 import { dayDate, fmtCountdown, fmtDateRange, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayDay, fmtWeekdayMonthDay, minutesOf, sortStops, stopStatuses, tripEndISO, tripPhase } from "@/lib/dates";
 import { dayRoute, fmtDrive, fmtKm, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, parseLatLng, searchPlaces, type PlaceHit } from "@/lib/geo";
@@ -756,13 +758,16 @@ function CutoffSheet({ day, stops, liveLate, isToday, onClose }: { day: number; 
   const [ai, setAi] = useState<{ delay: number; list: LateSuggestion[] } | null>(null);
   const [asking, setAsking] = useState(false);
   const needsHelp = rules.length > 0;
+  // AI suggestions are a Pro feature; a free trip shows Orbit's own (lib/plans.ts)
+  const aiAllowed = tripHasPro(trip);
   useEffect(() => {
-    if (!isToday || !needsHelp) return;
+    if (!isToday || !needsHelp || !aiAllowed) return;
     let alive = true;
     setAsking(true);
     const t = setTimeout(() => {
       const next = nextDay ? sortStops(trip.days[nextDay - 1]?.stops ?? [])[0] : undefined;
       void aiLateAdvice({
+        tripId: trip.id,
         day,
         delay,
         stops: stops.map((s) => ({ id: s.id, time: s.time, place: stopPlace(s, true), closesAt: s.closesAt ?? null, done: !!s.done })),
@@ -890,6 +895,11 @@ function CutoffSheet({ day, stops, liveLate, isToday, onClose }: { day: number; 
             <Icon name="sparkles" className="w-3.5 h-3.5 text-orbit-600" strokeWidth={2} />
             {fromAi ? "Suggested by Orbit AI" : asking ? "Asking Orbit AI…" : "Suggested by Orbit"}
           </p>
+          {!aiAllowed && isToday && (
+            <button type="button" onClick={() => openUnlock(trip.id, "late_ai")} className="t-caption font-semibold text-orbit-700 text-left">
+              Smarter AI suggestions come with a Trip Pass or Orbit Pro
+            </button>
+          )}
           {suggestions.map((x) => {
             const on = applied.includes(x.id);
             return (

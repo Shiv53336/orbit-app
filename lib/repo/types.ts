@@ -1,3 +1,4 @@
+import type { TripPlan } from "../plans";
 import type { AppUser, CollectionMap, CollectionName, Day, Destination, Trip, TripBadge, TripTheme, UserId } from "../types";
 
 export type Unsubscribe = () => void;
@@ -13,6 +14,10 @@ export interface NewTripInput {
   days?: Day[];
   /** A trip to several places, with the days spent in each */
   destinations?: Destination[];
+  /** The id the billing function reserved (claimTrip); a new one when missing */
+  id?: string;
+  /** The plan the billing function gave this trip; missing when paid plans are off */
+  plan?: TripPlan;
 }
 
 export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations" | "lastShift">>;

@@ -3,9 +3,12 @@ import { HttpsError, onCall, type FunctionsErrorCode } from "firebase-functions/
 import { defineSecret } from "firebase-functions/params";
 import { istDay, rateLimited, runImport, takeSlot, type ImportErrorCode, type UsageDoc } from "../../lib/import/server";
 import { adviceRateLimited, runLateAdvice } from "../../lib/late/advice";
+import { BillingError, billingOps } from "./billingOps";
 import { db as firestore } from "./db";
+import { playApi } from "./play";
 
 export { deleteAccount } from "./account";
+export { billing, playNotifications } from "./billing";
 export { invite } from "./invites";
 
 /**
@@ -42,6 +45,16 @@ async function takeDailySlot(uid: string): Promise<boolean> {
   });
 }
 
+/** Runs a paid-plan check; a trip the caller isn't in reads as a refusal. */
+async function proCheck(check: () => Promise<boolean>): Promise<boolean> {
+  try {
+    return await check();
+  } catch (e) {
+    if (e instanceof BillingError) throw new HttpsError(e.code, e.message);
+    throw e;
+  }
+}
+
 /** Reads an itinerary (text, or JPEG pages) with Gemini and returns a draft plan. */
 export const importItinerary = onCall(
   { region: "asia-south1", secrets: [GEMINI_API_KEY], timeoutSeconds: 150, memory: "512MiB", maxInstances: 3 },
@@ -50,6 +63,11 @@ export const importItinerary = onCall(
     if (!uid) throw new HttpsError("unauthenticated", "Sign in to use AI reading");
     if (rateLimited(uid)) throw new HttpsError("resource-exhausted", "Too many imports — try again in a few minutes", { code: "busy" });
     if (!(await takeDailySlot(uid))) throw new HttpsError("resource-exhausted", `You've used today's ${DAILY_LIMIT} AI imports — the offline reader still works`, { code: "busy" });
+    // Free trips get a couple of AI imports; after that it's a Pro feature. (Apps from before paid plans send no tripId.)
+    const tripId = typeof req.data?.tripId === "string" ? req.data.tripId : "";
+    if (tripId && !(await proCheck(() => billingOps(firestore(), playApi).takeAiImport(uid, tripId)))) {
+      throw new HttpsError("permission-denied", "This trip has used its free AI imports. Unlock it with a Trip Pass or Orbit Pro — the offline reader still works", { code: "pro_required" });
+    }
 
     const result = await runImport(req.data, { GEMINI_API_KEY: GEMINI_API_KEY.value(), GEMINI_MODEL: process.env.GEMINI_MODEL });
     if (!result.ok) throw new HttpsError(STATUS[result.code], result.error, { code: result.code });
@@ -67,6 +85,10 @@ export const lateAdvice = onCall(
     const uid = req.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Sign in to get AI suggestions");
     if (adviceRateLimited(uid)) throw new HttpsError("resource-exhausted", "Too many requests — try again in a few minutes");
+    const tripId = typeof req.data?.tripId === "string" ? req.data.tripId : "";
+    if (tripId && !(await proCheck(() => billingOps(firestore(), playApi).tripIsPro(uid, tripId)))) {
+      throw new HttpsError("permission-denied", "AI suggestions are part of Orbit Pro", { code: "pro_required" });
+    }
     const result = await runLateAdvice(req.data, { GEMINI_API_KEY: GEMINI_API_KEY.value(), GEMINI_MODEL: process.env.GEMINI_MODEL });
     if (!result.ok) throw new HttpsError(result.status === "bad_input" ? "invalid-argument" : result.status === "not_configured" ? "failed-precondition" : "unavailable", result.error);
     return { suggestions: result.suggestions };

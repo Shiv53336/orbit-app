@@ -42,7 +42,7 @@ function abortable<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
   });
 }
 
-export async function aiExtract(input: { text?: string; images?: string[] }, ctx: { startDate?: string; tripName?: string }, signal?: AbortSignal): Promise<ImportDraft> {
+export async function aiExtract(input: { text?: string; images?: string[] }, ctx: { startDate?: string; tripName?: string; tripId?: string }, signal?: AbortSignal): Promise<ImportDraft> {
   if (!aiConfigured()) throw new AiError("AI reading isn't set up", "off");
   const fbAuth = firebaseAuth();
   await abortable(fbAuth.authStateReady(), signal);

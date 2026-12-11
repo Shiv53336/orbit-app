@@ -8,6 +8,13 @@ service cloud.firestore {
     function tripDoc(tripId) { return get(/databases/$(database)/documents/trips/$(tripId)); }
     function isMember(tripId) { return signedIn() && request.auth.uid in tripDoc(tripId).data.memberUserIds; }
     function isOwner(tripId) { return signedIn() && tripDoc(tripId).data.ownerId == request.auth.uid; }
+    function slotDoc(tripId) { return /databases/$(database)/documents/tripSlots/$(tripId); }
+    function hasSlot(tripId, plan) {
+      return plan in ['free', 'pass', 'pro']
+        && exists(slotDoc(tripId))
+        && get(slotDoc(tripId)).data.uid == request.auth.uid
+        && get(slotDoc(tripId)).data.plan == plan;
+    }
 
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
@@ -28,15 +35,19 @@ service cloud.firestore {
       // array-contains query on memberUserIds satisfies this for "My Orbits"
       allow read: if signedIn() && request.auth.uid in resource.data.memberUserIds;
 
+      // Paid plans (lib/plans.ts): a new trip needs the id the billing function reserved for this
+      // person, with the plan it gave (free first trip, Trip Pass or Pro).
       allow create: if signedIn()
         && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.memberUserIds == [request.auth.uid];
+        && request.resource.data.memberUserIds == [request.auth.uid]
+        && hasSlot(tripId, request.resource.data.get('plan', null));
 
       // Members edit itinerary/members; nobody but the server (invite function) adds other uids,
-      // and ownership/code never change from the client.
+      // and ownership/code/plan never change from the client.
       allow update: if isMember(tripId)
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.code == resource.data.code
+        && request.resource.data.get('plan', null) == resource.data.get('plan', null)
         && request.resource.data.memberUserIds.toSet().difference(resource.data.memberUserIds.toSet()).size() == 0;
 
       allow delete: if isOwner(tripId);
@@ -51,6 +62,24 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /importUsage/{uid} {
+      allow read, write: if false;
+    }
+
+    // Paid plans: written only by the billing function. People can read their own entitlement.
+    match /entitlements/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /tripSlots/{tripId} {
+      allow read, write: if false;
+    }
+    match /purchases/{id} {
+      allow read, write: if false;
+    }
+    match /subscriptions/{id} {
+      allow read, write: if false;
+    }
+    match /tripUsage/{tripId} {
       allow read, write: if false;
     }
 
