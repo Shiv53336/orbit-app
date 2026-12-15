@@ -694,3 +694,142 @@
     transition: none;
   }
 }
+
+/* ── Motion (D3 Motion Pro style, MIT: github.com/uxbyrishi/d3motion-pro-skill) ──
+   One spring curve for things that move into place (a sliding pill, a card that opens),
+   a soft one for fades. Everything here stops when the phone asks for reduced motion. */
+:root {
+  --ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --ease-snappy: cubic-bezier(0.2, 0.9, 0.25, 1.15);
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --shadow-lift: 0 1px 2px rgba(17, 24, 39, 0.05), 0 8px 24px -6px rgba(20, 33, 61, 0.12);
+  --shadow-deep: 0 2px 4px rgba(17, 24, 39, 0.06), 0 22px 44px -12px rgba(20, 33, 61, 0.32);
+}
+
+/* A press: shrinks a touch and springs back */
+@utility press {
+  transition: transform 0.18s var(--ease-spring);
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+@utility shadow-lift {
+  box-shadow: var(--shadow-lift);
+}
+@utility shadow-deep {
+  box-shadow: var(--shadow-deep);
+}
+
+/* The pill that slides under the chosen tab or option */
+.slide-pill {
+  transition:
+    transform 0.42s var(--ease-spring),
+    width 0.42s var(--ease-spring);
+}
+
+/* A card that opens in place: the grid row grows from 0fr to 1fr */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.38s var(--ease-soft);
+}
+.fold[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.fold > * {
+  overflow: hidden;
+  min-height: 0;
+}
+.fold-in > * {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity 0.25s ease,
+    transform 0.35s var(--ease-spring);
+}
+.fold[data-open="true"] .fold-in > * {
+  opacity: 1;
+  transform: none;
+}
+
+/* Rows that arrive one after another (set --i on each) */
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.stagger > * {
+  animation: rise-in 0.46s var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+/* The cover photo drifts slowly (Ken Burns) */
+@keyframes ken-burns {
+  from { transform: scale(1.02); }
+  to { transform: scale(1.12) translate(-2%, -1%); }
+}
+.ken-burns {
+  animation: ken-burns 18s ease-in-out infinite alternate;
+  transform-origin: 60% 55%;
+}
+
+/* A line that draws itself (set pathLength="1" on the path) */
+@keyframes draw-line {
+  to { stroke-dashoffset: 0; }
+}
+.draw-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-line 2.4s var(--ease-soft) forwards;
+}
+
+/* Reading a plan: a light band sweeps across the lines */
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, var(--color-well) 25%, var(--color-card) 50%, var(--color-well) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+/* A status chip whose dot breathes (live days) */
+@keyframes chip-pulse {
+  70% { box-shadow: 0 0 0 6px rgba(29, 107, 74, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(29, 107, 74, 0); }
+}
+.chip-pulse {
+  box-shadow: 0 0 0 0 currentColor;
+  animation: chip-pulse 1.8s infinite;
+}
+
+/* The ticket's tear-off stub */
+@keyframes tear-off {
+  0% { transform: none; }
+  30% { transform: rotate(-3deg) translateY(2px); }
+  100% { transform: translateY(140%) rotate(-14deg); opacity: 0; }
+}
+.tear-off {
+  animation: tear-off 0.9s var(--ease-soft) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-pill,
+  .fold,
+  .fold-in > *,
+  .press {
+    transition: none !important;
+  }
+  .stagger > *,
+  .ken-burns,
+  .shimmer,
+  .chip-pulse,
+  .tear-off {
+    animation: none !important;
+  }
+  .draw-line {
+    animation: none !important;
+    stroke-dashoffset: 0;
+  }
+}

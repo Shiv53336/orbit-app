@@ -10,6 +10,7 @@ import { cn } from "./cn";
  */
 export function Segmented<T extends string>({ options, value, onChange, className, label }: { options: { key: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; className?: string; label?: string }) {
   const box = useRef<HTMLDivElement>(null);
+  const at = options.findIndex((o) => o.key === value);
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
     const i = options.findIndex((o) => o.key === value);
     const by = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
@@ -25,9 +26,17 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
       role="radiogroup"
       aria-label={label}
       onKeyDown={onKey}
-      className={cn("grid bg-well p-1 rounded-2xl border border-line", options.length > 2 ? "t-label" : "t-body", className)}
+      className={cn("relative grid bg-well p-1 rounded-2xl border border-line", options.length > 2 ? "t-label" : "t-body", className)}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
+      {/* The raised card slides from one option to the next */}
+      {at >= 0 && (
+        <span
+          aria-hidden
+          className="slide-pill absolute top-1 bottom-1 left-1 rounded-xl bg-card shadow-xs"
+          style={{ width: `calc((100% - 0.5rem) / ${options.length})`, transform: `translateX(${at * 100}%)` }}
+        />
+      )}
       {options.map((o) => (
         <button
           key={o.key}
@@ -36,7 +45,7 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
           aria-checked={o.key === value}
           tabIndex={o.key === value ? 0 : -1}
           onClick={() => onChange(o.key)}
-          className={cn("min-h-11 py-1.5 rounded-xl transition truncate px-1", o.key === value ? "bg-card text-ink shadow-xs font-semibold" : "text-muted font-semibold")}
+          className={cn("relative z-[1] min-h-11 py-1.5 rounded-xl transition-colors duration-200 truncate px-1 font-semibold", o.key === value ? "text-ink" : "text-muted")}
         >
           {o.label}
         </button>
