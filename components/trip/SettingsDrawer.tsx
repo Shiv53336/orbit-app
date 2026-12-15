@@ -15,7 +15,8 @@ import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
 import { Button } from "../ui/Button";
-import { InviteRow } from "../ui/MenuRow";
+import { InviteRow, MenuRow } from "../ui/MenuRow";
+import { openUnlock } from "@/lib/paywall";
 import { JoinRequestActions } from "../screens/JoinRequestActions";
 import { SwitchRow } from "../ui/Toggle";
 import { blockUser, unblockUser, useBlocked } from "@/lib/safety";
@@ -124,6 +125,14 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
   return (
     <div className="flex-1 flex flex-col justify-between gap-4">
       <div className="space-y-4">
+        {trip.plan === "free" && (
+          <div className={cn(card, "space-y-2")}>
+            <p className={cardTitle}>Plan</p>
+            <div className="-mx-1 bg-card rounded-2xl border border-line overflow-hidden">
+              <MenuRow icon="sparkles" tone="gold" label="Free trip" sub="Unlock AI import, Running late help and HD video for everyone" onClick={() => openUnlock(trip.id, "menu")} />
+            </div>
+          </div>
+        )}
         <div className={cn(card, "space-y-2")}>
           <p className={cardTitle}>Invite</p>
           <div className="-mx-1 bg-card rounded-2xl border border-line overflow-hidden">

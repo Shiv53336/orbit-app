@@ -5,7 +5,9 @@ import { fmtMonthDay, fmtTime, parseISODate } from "@/lib/dates";
 import { nearestKnownCoords } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
-import { aiConfigured, aiExtract } from "@/lib/import/ai";
+import { track } from "@/lib/analytics";
+import { aiConfigured, aiExtract, type AiError } from "@/lib/import/ai";
+import { openUnlock } from "@/lib/paywall";
 import { applyImport, planEndDate, planImport, targetLabel } from "@/lib/import/apply";
 import { draftStats, MODE_META, TRANSPORT_MODES, type DraftStop, type ImportDraft } from "@/lib/import/draft";
 import { parseItineraryText } from "@/lib/import/parse";
@@ -140,13 +142,19 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
       let result: ImportDraft | null = null;
       let by: Reader = "offline";
       let aiProblem = "";
+      let proBlocked = false;
       if (useAi && (pdfText || images.length)) {
         try {
-          result = await aiExtract(images.length ? { images, text: pdfText || undefined } : { text: pdfText }, { startDate: trip.startDate, tripName: trip.name }, ctrl.signal);
+          result = await aiExtract(images.length ? { images, text: pdfText || undefined } : { text: pdfText }, { startDate: trip.startDate, tripName: trip.name, tripId: trip.id }, ctrl.signal);
           by = "ai";
+          track("ai_import_used", { plan: trip.plan ?? "none" });
         } catch (e) {
           if (ctrl.signal.aborted) return;
           aiProblem = (e as Error).message;
+          if ((e as AiError).code === "pro") {
+            proBlocked = true;
+            track("pro_feature_blocked", { feature: "ai_import" });
+          }
         }
       }
       const hasStops = (d: ImportDraft | null) => !!d?.days.some((x) => x.stops.length);
@@ -166,9 +174,10 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
         else message = aiProblem || `Couldn't find days and times in ${what}. Try pasting the plan as text, one stop per line like “07:15 AM - Flight to Varanasi”.`;
         setError({ message, saveable: src.kind === "pdf" && !src.doc ? src : undefined });
         setStep("pick");
+        if (proBlocked) openUnlock(trip.id, "ai_import");
         return;
       }
-      if (aiProblem && by === "offline") toast(`${aiProblem} · used the offline reader`);
+      if (aiProblem && by === "offline") toast(`${aiProblem} · used the offline reader`, proBlocked ? { label: "Unlock", run: () => openUnlock(trip.id, "ai_import") } : undefined);
       setProgress(2);
 
       const review: ReviewStop[] = result.days.flatMap((d, dayIdx) => d.stops.map((s) => ({ ...s, key: newId(), dayIdx, included: true, coords: null, pin: (navigator.onLine ? "looking" : "offline") as PinState })));

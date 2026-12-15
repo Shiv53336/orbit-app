@@ -177,7 +177,7 @@ export class FirebaseRepository implements Repository {
     }
     const now = Date.now();
     const trip: Trip = {
-      id: newId(),
+      id: input.id ?? newId(),
       name: input.name,
       code: makeInviteCode(input.name),
       startDate: input.startDate,
@@ -191,6 +191,7 @@ export class FirebaseRepository implements Repository {
       joinRequests: [],
       ...(input.destinations && input.destinations.length > 1 ? { destinations: input.destinations } : {}),
       ...(input.agency ? { agency: input.agency } : {}),
+      ...(input.plan ? { plan: input.plan } : {}),
       createdAt: now,
       updatedAt: now,
     };

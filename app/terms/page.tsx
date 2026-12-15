@@ -69,6 +69,22 @@ export default function TermsPage() {
         </p>
       </Section>
 
+      <Section title="Free and paid plans">
+        <ul className="list-disc pl-5 space-y-1.5">
+          <li>The first trip you create is free, and joining someone else&apos;s trip is always free.</li>
+          <li>
+            A Trip Pass gives one more trip the paid features for everyone in it, for as long as the trip exists. Orbit Pro, monthly or yearly, lets
+            you create any number of trips with the paid features while your subscription is active. Trips you created with Pro keep their features.
+          </li>
+          <li>
+            Purchases are made through Google Play and follow Google Play&apos;s terms, including its refund policy. Subscriptions renew
+            automatically until you cancel them in Google Play. A free trial, where offered, turns into a paid subscription unless you cancel before
+            it ends.
+          </li>
+          <li>Prices are shown in the app before you buy and can change for future purchases.</li>
+        </ul>
+      </Section>
+
       <Section title="Maps, timings and money">
         <ul className="list-disc pl-5 space-y-1.5">
           <li>Routes, distances, drive times and closing times in Orbit are estimates. Check them with the place itself before you travel.</li>

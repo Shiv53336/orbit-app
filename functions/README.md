@@ -7,6 +7,8 @@ and `npm run build:functions` at the repo root bundles everything into `lib/inde
 | Function | What it does |
 |---|---|
 | `importItinerary` | Callable. Reads an itinerary (text or JPEG pages) with Gemini and returns a draft plan. Needs a signed-in user; 12 calls per 10 minutes and 25 per day per user. |
+| `billing` | Callable. Paid plans (`lib/plans.ts`): `claimTrip` reserves a new trip's id with its plan (free first trip, Trip Pass or Pro), `unlockTrip` gives a free trip the Pro features, `verify` checks a Google Play purchase with the Play Developer API and adds a Trip Pass or turns on Pro. Logic in `billingOps.ts`, tested against fakes. Setup: `store/BILLING.md`. |
+| `playNotifications` | Pub/Sub (topic `play-billing`). Google Play's real-time notifications: renewals, cancellations and refunds keep Pro and passes up to date. |
 | `invite` | Callable. Joining across phones: register a trip's invite code (unique, in `inviteCodes/{code}`), look up a code (preview only: no stops, UPI IDs or user ids), join an open trip, request / approve / decline / withdraw for approval-only trips (`users/{uid}/joinRequests/{tripId}` holds the requester's view). Logic in `inviteOps.ts`, tested against an in-memory Firestore. |
 
 ## One-time setup

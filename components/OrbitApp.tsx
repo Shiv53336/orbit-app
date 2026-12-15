@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { installErrorReporting } from "@/lib/analytics";
+import { paidPlansEnabled } from "@/lib/billing";
 import { useAuthUser, useMounted } from "@/lib/hooks";
 import { installBackButton, installLinkHandler } from "@/lib/native";
+import { initPurchases } from "@/lib/purchases";
 import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, navigate, useRoute } from "@/lib/router";
 import { applyThemeMode, getPrefs } from "@/lib/storage";
@@ -103,6 +106,11 @@ function Router() {
   const user = useAuthUser();
   const route = useRoute();
   const outcome = useOutcome();
+  const signedIn = user?.id ?? null;
+  // Google Play hands over any purchase that wasn't counted yet (app closed mid-purchase) once billing starts
+  useEffect(() => {
+    if (signedIn && paidPlansEnabled()) void initPurchases();
+  }, [signedIn]);
 
   // Login, first-time profile and the welcome / access-requested screens
   if (!user || !user.profileCompletedAt || outcome) {
@@ -160,6 +168,7 @@ export function OrbitApp() {
   useServiceWorker();
   useAndroidBackButton();
   useInviteLinks();
+  useEffect(() => installErrorReporting(), []);
   useEffect(() => {
     applyThemeMode(getPrefs().theme);
   }, []);
