@@ -1,7 +1,7 @@
 "use client";
 
 import { notifyTrip } from "@/lib/push";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { copyText, shareOrCopy } from "@/lib/clipboard";
 import { dayDate, fmtDateTime, fmtMonthDay, tripPhase } from "@/lib/dates";
@@ -42,9 +42,12 @@ import { Checkbox } from "../ui/Toggle";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
+import { inputCls, labelCls, primaryBtn } from "../ui/form";
 import { ExpensesArt } from "../ui/EmptyArt";
-import { AddButton, EmptyCard, FilterPill, SectionLabel, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
+import { EmptyCard, FilterPill, SectionLabel, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
+import { RollingNumber } from "../ui/SlidingTabs";
+import { BalanceHero } from "./expenses/BalanceHero";
+import { CurrencyWallet, type WalletCard } from "./expenses/CurrencyWallet";
 import { dayPick, parsePick, StopPickerField, type StopPick } from "./StopPicker";
 import { memberName, useTripData } from "./TripContext";
 import { shareInvite } from "./actions";
@@ -84,12 +87,15 @@ export function ExpensesTab() {
   // Who you pay, or who pays you: the same transfers the Balances view settles with
   const mine = ledger.transfers.filter((t) => t.from === me.id || t.to === me.id);
   const who = mine.map((t) => (t.from === me.id ? `${fm(t.amountPaise)} to ${memberName(trip, t.to).split(" ")[0]}` : `${fm(t.amountPaise)} from ${memberName(trip, t.from).split(" ")[0]}`)).join(" · ");
-  const hero =
-    myNet >= 50
-      ? { text: `You get back ${fm(myNet)}`, pill: "To receive", pillCls: "bg-white/10 text-white border-white/20" }
-      : myNet <= -50
-        ? { text: `You owe ${fm(-myNet)}`, pill: "To pay", pillCls: "bg-gold-400 text-ongold border-gold-400" }
-        : { text: "You're all settled", pill: "Settled", pillCls: "bg-white/10 text-white border-white/20" };
+  // One wallet card per currency, each with its own total and your own balance in it
+  const cards = useMemo<WalletCard[]>(
+    () =>
+      currencies.map((c) => {
+        const l = computeLedger(trip.members, expenses, payments, c);
+        return { currency: c, totalMinor: l.totalPaise, count: expenses.filter((e) => currencyOf(e) === c).length, myNet: l.balances[me.id] ?? 0 };
+      }),
+    [currencies, trip.members, expenses, payments, me.id],
+  );
 
   function setView(v: ExpenseView) {
     setUI({ expView: v });
@@ -97,91 +103,72 @@ export function ExpensesTab() {
 
   return (
     <>
-      <TripHeader
-        title="Expenses"
-        action={<AddButton onClick={() => setEdit("new")} label="Add expense" />}
-      />
+      <TripHeader title="Expenses" />
       <TabBody bodyRef={body}>
+        <div className="px-3.5 pt-2 pb-1 flex items-end justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="t-label font-semibold uppercase tracking-[0.08em] text-muted truncate">{trip.name}</p>
+            <h2 className="t-hero text-ink mt-0.5">Expenses</h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEdit("new")}
+            className="press shrink-0 min-h-11 pl-3 pr-4 rounded-full bg-navy dark:bg-orbit-600 text-white t-body font-semibold inline-flex items-center gap-1.5 shadow-[0_8px_18px_-8px_rgba(20,33,61,0.6)]"
+          >
+            <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+            Add expense
+          </button>
+        </div>
         {expenses.length === 0 && payments.length === 0 ? (
           <div className="p-3.5">
             <ExpensesEmpty solo={solo} onAdd={() => setEdit("new")} onInvite={() => void shareInvite(trip)} />
           </div>
         ) : (
         <div className="px-3.5 pt-3 space-y-3.5">
+          <div className="px-0.5">
+            <CurrencyWallet cards={cards} value={cur} onChange={(c) => setUI({ expCurrency: c })} />
+          </div>
           {solo ? (
-            <section className="rounded-3xl bg-hero text-white p-4 shadow-md space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="t-label font-semibold text-hero-muted">Total trip spend</p>
-                <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 t-label text-gold-400">Solo</span>
+            <section className="relative overflow-hidden rounded-[28px] bg-hero text-white p-4.5 shadow-deep space-y-3">
+              <span aria-hidden className="absolute -right-16 -top-20 w-56 h-56 rounded-full border-2 border-gold-400/20" />
+              <div className="relative flex items-center justify-between gap-2">
+                <p className="t-label font-semibold uppercase tracking-[0.08em] text-hero-muted">Total trip spend</p>
+                <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 t-label font-semibold text-gold-400">Solo</span>
               </div>
-              <div>
-                <p className="t-headline text-white tabular-nums">{fm(ledger.totalPaise)}</p>
+              <div className="relative">
+                <p className="t-display text-white">
+                  <RollingNumber key={cur} value={ledger.totalPaise} format={(n) => fm(Math.round(n))} />
+                </p>
                 <p className="t-label font-semibold text-hero-muted mt-0.5">
-                  {expenses.length} {expenses.length === 1 ? "expense" : "expenses"} · just you on this trip
+                  {cards.find((c) => c.currency === cur)?.count ?? 0} {cards.find((c) => c.currency === cur)?.count === 1 ? "expense" : "expenses"} · just you on this trip
                 </p>
               </div>
-              <button type="button" onClick={() => void shareInvite(trip)} className="w-full min-h-12 rounded-xl bg-gold-400 text-ongold t-label font-semibold active:scale-[0.98] transition">
-                Invite your group to split costs
-              </button>
-            </section>
-          ) : (
-          <section className="rounded-3xl bg-hero text-white p-4 shadow-md">
-            <div className="space-y-3.5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="t-label font-semibold text-hero-muted">Your balance</p>
-                  <p className="t-headline mt-0.5 text-white">{hero.text}</p>
-                  {who && <p className="t-label font-semibold text-hero-muted mt-1">{who}</p>}
-                </div>
-                <span className={cn("px-2.5 py-1 rounded-full t-label border shrink-0", hero.pillCls)}>{hero.pill}</span>
-              </div>
-              {currencies.length > 1 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="group" aria-label="Balance currency">
-                  {currencies.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      aria-pressed={c === cur}
-                      onClick={() => setUI({ expCurrency: c })}
-                      className={cn("relative shrink-0 min-h-8 px-3 rounded-full t-label border transition before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']", c === cur ? "bg-white text-hero border-white" : "bg-white/10 text-white/90 border-white/20")}
-                    >
-                      {CURRENCY_META[c].symbol.trim()} {c}
-                    </button>
-                  ))}
-                  <span className="t-label text-hero-muted pl-1 shrink-0">Kept separate — no conversion</span>
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-2.5 bg-white/5 rounded-2xl p-3 border border-white/10">
-                <div>
-                  <p className="t-label text-hero-muted">Total trip spend</p>
-                  <p className="t-title tabular-nums mt-0.5">{fm(ledger.totalPaise)}</p>
-                </div>
-                <div className="border-l border-white/15 pl-3">
-                  <p className="t-label text-hero-muted">Your share</p>
-                  <p className="t-title tabular-nums mt-0.5">{fm(ledger.shares[me.id] ?? 0)}</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setView("balances")}
-                  className={cn("min-h-12 px-3 rounded-xl active:scale-[0.98] t-label font-semibold shadow-xs transition", myNet <= -50 ? "bg-gold-400 text-ongold" : "bg-white text-hero")}
-                >
-                  Settle up
+              <div className="relative grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => void shareInvite(trip)} className="press min-h-12 px-3 rounded-[14px] bg-gold-400 text-ongold t-label font-semibold">
+                  Invite your group
                 </button>
-                <button type="button" onClick={() => setSummary(true)} className="min-h-12 px-3 rounded-xl bg-white/10 hover:bg-white/15 active:scale-[0.98] text-white t-label font-semibold border border-white/20 transition inline-flex items-center justify-center gap-1.5">
+                <button type="button" onClick={() => setSummary(true)} className="press min-h-12 px-3 rounded-[14px] bg-white/10 hover:bg-white/15 text-white t-label font-semibold border border-white/20 inline-flex items-center justify-center gap-1.5">
                   <Icon name="chat" className="w-4 h-4" strokeWidth={1.9} />
                   Share summary
                 </button>
               </div>
-            </div>
-          </section>
+            </section>
+          ) : (
+            <BalanceHero
+              cur={cur}
+              myNet={myNet}
+              who={who}
+              totalMinor={ledger.totalPaise}
+              shareMinor={ledger.shares[me.id] ?? 0}
+              onSettle={() => setView("balances")}
+              onSummary={() => setSummary(true)}
+            />
           )}
 
-          <Segmented options={VIEWS} value={ui.expView} onChange={setView} />
+          <Segmented options={VIEWS} value={ui.expView} onChange={setView} label="Expenses view" className="mt-1" />
 
-          <div key={ui.expView} className="space-y-3.5 animate-fade-up [animation-duration:0.18s]">
-            {ui.expView === "expenses" && <ExpenseFeed onOpen={setDetail} />}
+          <div key={ui.expView} className="space-y-3.5 animate-fade-up [animation-duration:0.18s] pb-4">
+            {ui.expView === "expenses" && <ExpenseFeed cur={cur} many={currencies.length > 1} onOpen={setDetail} />}
             {ui.expView === "balances" && <Balances ledger={ledger} cur={cur} onUpi={setUpi} />}
             {ui.expView === "breakdown" && <Breakdown ledger={ledger} cur={cur} />}
           </div>
@@ -242,16 +229,20 @@ function dayHeader(trip: { startDate: string; days: { title: string }[] }, day: 
   return `Day ${day} · ${fmtMonthDay(dayDate(trip, day))} — ${trip.days[day - 1]?.title ?? ""}`;
 }
 
-function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
+function ExpenseFeed({ cur, many, onOpen }: { cur: CurrencyCode; many: boolean; onOpen: (e: Expense) => void }) {
   const { trip, me, expenses } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const stops = useStopIndex();
-  const filtered = expenses.filter((e) => ui.expCategory === "All" || e.category === ui.expCategory);
+  // With more than one currency, the list follows the card in front of the wallet
+  const filtered = expenses.filter((e) => (!many || currencyOf(e) === cur) && (ui.expCategory === "All" || e.category === ui.expCategory));
   const groups = useMemo(() => {
     const m = new Map<number, Expense[]>();
     for (const e of filtered) m.set(e.day ?? 0, [...(m.get(e.day ?? 0) ?? []), e]);
     return [...m.entries()].sort((a, b) => (a[0] || 999) - (b[0] || 999)).map(([d, items]) => ({ day: d || null, items: items.sort((a, b) => b.createdAt - a.createdAt) }));
   }, [filtered]);
+  // Rows rise in one after another; only the first ten wait their turn
+  let n = 0;
+  const nextI = () => Math.min(10, n++);
 
   return (
     <>
@@ -268,12 +259,17 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
         ))}
       </div>
       {groups.length === 0 ? (
-        <EmptyCard title={ui.expCategory === "All" ? "No expenses yet" : `No expenses in ${expenseCategoryLabel(ui.expCategory)}`} hint="Tap + Add to log a trip expense — it splits instantly." />
+        <EmptyCard
+          title={ui.expCategory === "All" ? (many ? `No expenses in ${cur} yet` : "No expenses yet") : `No expenses in ${expenseCategoryLabel(ui.expCategory)}`}
+          hint="Tap Add expense to log a trip expense. It splits instantly."
+        />
       ) : (
-        <div className="space-y-4">
+        <div key={`${cur}-${ui.expCategory}`} className="space-y-4">
           {groups.map((g) => (
-            <div key={g.day ?? 0} className="space-y-2">
-              <h3 className="t-label font-semibold text-muted px-1 truncate">{dayHeader(trip, g.day)}</h3>
+            <div key={g.day ?? 0} className="space-y-2 stagger">
+              <h3 className="t-label font-semibold text-muted px-1 truncate" style={{ "--i": nextI() } as CSSProperties}>
+                {dayHeader(trip, g.day)}
+              </h3>
               {g.items.map((e) => {
                 const cat = CATEGORY_STYLE[e.category] ?? CATEGORY_STYLE.Misc;
                 const at = e.stopId ? stops.get(e.stopId) : undefined;
@@ -285,9 +281,12 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
                     key={e.id}
                     type="button"
                     onClick={() => onOpen(e)}
-                    className="w-full text-left bg-card rounded-2xl p-3.5 border border-line shadow-xs hover:border-orbit-500 transition flex items-start gap-3"
+                    style={{ "--i": nextI() } as CSSProperties}
+                    className="press w-full text-left bg-card rounded-[18px] p-3.5 border border-line shadow-xs hover:border-orbit-400 transition-colors flex items-start gap-3"
                   >
-                    <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center text-base shrink-0", cat.soft)}><Icon name={cat.icon} className="w-5 h-5" strokeWidth={1.9} /></span>
+                    <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0", cat.soft)}>
+                      <Icon name={cat.icon} className="w-5 h-5" strokeWidth={1.9} />
+                    </span>
                     <span className="flex-1 min-w-0">
                       <span className="flex items-start justify-between gap-2">
                         <span className="t-body font-semibold text-ink truncate">{e.title}</span>
@@ -296,23 +295,23 @@ function ExpenseFeed({ onOpen }: { onOpen: (e: Expense) => void }) {
                           <span className={cn("block t-label tabular-nums", e.paidBy === me.id ? "font-semibold text-orbit-600" : "font-medium text-muted")}>{yours}</span>
                         </span>
                       </span>
-                      <span className="flex flex-wrap items-center gap-1.5 mt-1 t-label">
+                      <span className="flex flex-wrap items-center gap-1.5 mt-0.5 t-label">
                         <span className="text-muted">
                           Paid by <strong className="text-ink font-semibold">{memberName(trip, e.paidBy)}</strong>
                         </span>
-                        <span className="text-line">•</span>
+                        <span className="text-muted" aria-hidden>·</span>
                         <span className="text-orbit-700 font-semibold">{splitLabel(e, trip.members).text}</span>
                       </span>
                       {(at || e.receipt) && (
                         <span className="flex flex-wrap items-center gap-1.5 mt-2">
                           {at && (
-                            <span className="px-2 py-0.5 rounded-md bg-well text-muted t-label truncate max-w-[220px]">
+                            <span className="px-2 py-0.5 rounded-lg bg-well text-muted t-label font-semibold truncate max-w-[220px]">
                               <Icon name="pin" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
                               Day {at.day} · {at.stop.place}
                             </span>
                           )}
                           {e.receipt && (
-                            <span className="px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-700 t-label">
+                            <span className="px-2 py-0.5 rounded-lg bg-orbit-50 text-orbit-700 t-label font-semibold">
                               <Icon name="paperclip" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
                               Receipt
                             </span>
@@ -562,6 +561,7 @@ const SPLIT_MODES: SplitMode[] = ["equal", "exact", "shares"];
 
 function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | null; atStop?: string | null; onClose: () => void }) {
   const { trip, me, user, expenses } = useTripData();
+  const [, setUI] = useTripUI(trip.id);
   const phase = tripPhase(trip, new Date());
   const [amount, setAmount] = useState(expense ? paiseToInput(expense.amountPaise) : "");
   const [currency, setCurrency] = useState<CurrencyCode>(() => (expense ? currencyOf(expense) : lastUsedCurrency(expenses)));
@@ -663,6 +663,8 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
         notifyTrip(trip.id, "expense", { id });
       }
       toast(expense ? "Expense updated" : `Added ${data.title} (${fm(paise)})`);
+      // Bring the saved expense's currency card to the front, so the new row is in the list
+      setUI({ expCurrency: currency });
       onClose();
     } catch (err) {
       toastError(`Couldn't save: ${(err as Error).message}`);
@@ -685,61 +687,66 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
       }
       footer={
         <button type="submit" form="expense-form" disabled={busy || !valid} className={primaryBtn}>
-          {busy ? "Saving…" : expense ? "Save changes" : "Save expense"}
+          {busy ? "Saving…" : expense ? "Save changes" : paise ? `Save expense · ${fm(paise)}` : "Save expense"}
         </button>
       }
     >
-      <form id="expense-form" onSubmit={save} className="space-y-3.5">
-        <div className="grid grid-cols-[0.95fr_1.05fr] gap-2">
-          <div className="min-w-0">
-            <label className={labelCls} htmlFor="ex-amount">
-              Amount
-            </label>
-            <div className="flex rounded-xl bg-well border border-control focus-within:border-orbit-600 focus-within:ring-2 focus-within:ring-orbit-500/20 overflow-hidden transition">
-              <select
-                aria-label="Currency"
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="shrink-0 bg-well border-r border-control pl-2 pr-1 text-base font-semibold text-ink focus:outline-none"
-              >
-                {CURRENCIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-              <input
-                id="ex-amount"
-                required
-                autoFocus={!expense}
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0.00"
-                className="min-w-0 flex-1 px-2.5 py-2.5 bg-transparent text-base font-semibold tabular-nums text-ink placeholder:text-placeholder focus:outline-none"
-              />
-            </div>
-          </div>
-          <div className="min-w-0">
-            <label className={labelCls} htmlFor="ex-title">
-              Description (optional)
-            </label>
-            <input id="ex-title" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Lunch" className={inputCls} />
-          </div>
+      <form id="expense-form" onSubmit={save} className="space-y-4">
+        <div className="flex items-center gap-2 bg-card rounded-[18px] pl-4 pr-2 py-1.5 shadow-lift border-[1.5px] border-line focus-within:border-orbit-600 transition-colors">
+          <span className="t-hero text-muted shrink-0" aria-hidden>
+            {sym}
+          </span>
+          <label htmlFor="ex-amount" className="sr-only">
+            Amount
+          </label>
+          <input
+            id="ex-amount"
+            required
+            autoFocus={!expense}
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="0"
+            className="min-w-0 flex-1 min-h-14 bg-transparent t-hero tabular-nums text-ink placeholder:text-placeholder focus:outline-none"
+          />
+          <select
+            aria-label="Currency"
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+            className="shrink-0 min-h-11 px-2.5 rounded-xl bg-well border border-line t-label font-semibold text-ink focus:outline-none focus:border-orbit-600"
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div>
-          <span className={labelCls}>Category</span>
-          <div className="flex flex-wrap gap-1.5">
+          <label className={labelCls} htmlFor="ex-title">
+            What for (optional)
+          </label>
+          <input id="ex-title" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Taxi, dinner, museum tickets" className={inputCls} />
+        </div>
+
+        <div>
+          <span className={labelCls} id="ex-cat-label">
+            Category
+          </span>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="ex-cat-label">
             {EXPENSE_CATEGORIES.map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setCategory(c)}
                 aria-pressed={category === c}
-                className={cn("min-h-11 px-3 rounded-xl t-label border transition", category === c ? "bg-ink text-warmbg border-ink shadow-xs" : "bg-well text-muted border-line")}
+                className={cn(
+                  "press min-h-11 px-3 rounded-[13px] t-label font-semibold border inline-flex items-center gap-1.5 transition-colors",
+                  category === c ? "bg-navy dark:bg-orbit-600 text-white border-navy dark:border-orbit-600 shadow-xs" : "bg-well text-muted border-line",
+                )}
               >
-                <Icon name={CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                <Icon name={CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5" />
                 {expenseCategoryLabel(c)}
               </button>
             ))}
@@ -747,17 +754,27 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
         </div>
 
         <div>
-          <label className={labelCls} htmlFor="ex-payer">
+          <span className={labelCls} id="ex-payer-label">
             Paid by
-          </label>
-          <select id="ex-payer" value={paidBy} onChange={(e) => setPaidBy(e.target.value)} className={selectCls}>
-            {trip.members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-                {m.id === me.id ? " (you)" : ""}
-              </option>
-            ))}
-          </select>
+          </span>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 py-1" role="radiogroup" aria-labelledby="ex-payer-label">
+            {trip.members.map((m) => {
+              const on = paidBy === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setPaidBy(m.id)}
+                  className={cn("press shrink-0 min-w-16 px-1 py-1.5 rounded-2xl flex flex-col items-center gap-1.5 t-label font-semibold transition-colors", on ? "text-ink" : "text-muted")}
+                >
+                  <Avatar member={m} className={cn("w-11 h-11 t-body transition-shadow", on && "ring-[2.5px] ring-orbit-600 ring-offset-2 ring-offset-card")} />
+                  <span className="max-w-20 truncate">{m.id === me.id ? "You" : m.name.split(" ")[0]}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div>
           <label className={labelCls} htmlFor="ex-where">
@@ -766,90 +783,97 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
           <StopPickerField id="ex-where" value={where} onChange={setWhere} allowDays generalLabel="No specific day" title="Which day & stop?" />
         </div>
 
-        <div className="bg-well rounded-2xl p-3 border border-line space-y-2.5">
+        <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="t-label text-ink">Split</span>
-            <Segmented
-              className="w-60"
-              options={SPLIT_MODES.map((m) => ({ key: m, label: m === "equal" ? "Equal" : m === "exact" ? `Exact (${sym})` : "Shares" }))}
-              value={mode}
-              onChange={setMode}
-            />
+            <span className="t-label text-muted">Split</span>
+            {mode === "shares" && totalUnits > 0 && (
+              <span className="t-label font-semibold text-muted tabular-nums">
+                {totalUnits} share{totalUnits === 1 ? "" : "s"} in all
+              </span>
+            )}
           </div>
-          {mode === "equal" && (
-            <div className="space-y-1.5">
-              {trip.members.map((m) => (
-                <label key={m.id} className="flex items-center justify-between min-h-11 cursor-pointer">
-                  <span className="flex items-center gap-3 pl-2.5">
-                    <Checkbox checked={among.includes(m.id)} onChange={() => toggle(m.id)} label={`Split with ${m.name}`} />
-                    <span className="t-label font-semibold text-ink">{m.name}</span>
-                  </span>
-                  <span className="t-label font-semibold tabular-nums text-orbit-600">{fm(equalShares[m.id] ?? 0)}</span>
-                </label>
-              ))}
-            </div>
-          )}
-          {mode === "exact" && (
-            <div className="space-y-1.5">
-              {trip.members.map((m) => (
-                <div key={m.id} className="flex items-center justify-between gap-2">
-                  <span className="t-label font-semibold text-ink">{m.name}</span>
-                  <input
-                    inputMode="decimal"
-                    aria-label={`${m.name}'s share`}
-                    value={exact[m.id] ?? ""}
-                    onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))}
-                    placeholder="0"
-                    className="w-24 min-h-11 px-2.5 rounded-xl bg-card border border-control text-right text-base font-semibold tabular-nums"
-                  />
-                </div>
-              ))}
-              <p className={cn("t-label font-semibold text-right tabular-nums", remaining === 0 && paise > 0 ? "text-success" : "text-gold-800")}>
-                {remaining === 0 && paise > 0 ? "Adds up" : `Remaining: ${fm(remaining)}`}
-              </p>
-            </div>
-          )}
-          {mode === "shares" && (
-            <div className="space-y-1.5">
-              {trip.members.map((m) => {
+          <Segmented
+            label="How to split"
+            options={SPLIT_MODES.map((m) => ({ key: m, label: m === "equal" ? "Equal" : m === "exact" ? `Exact (${sym})` : "Shares" }))}
+            value={mode}
+            onChange={setMode}
+          />
+          <div className="bg-card rounded-[18px] border border-line shadow-xs divide-y divide-line">
+            {mode === "equal" &&
+              trip.members.map((m) => {
+                const on = among.includes(m.id);
+                return (
+                  <label key={m.id} className="flex items-center gap-3 min-h-14 px-3 py-2 cursor-pointer">
+                    <Checkbox checked={on} onChange={() => toggle(m.id)} label={`Split with ${m.name}`} />
+                    <Avatar member={m} className="w-8 h-8 t-label" />
+                    <span className="flex-1 min-w-0">
+                      <span className={cn("block t-body font-semibold truncate", on ? "text-ink" : "text-muted")}>{m.name}</span>
+                      {!on && <span className="block t-label font-semibold text-muted">Not in this one</span>}
+                    </span>
+                    <span className="t-label font-semibold tabular-nums text-orbit-700 shrink-0">{on ? fm(equalShares[m.id] ?? 0) : "—"}</span>
+                  </label>
+                );
+              })}
+            {mode === "exact" && (
+              <>
+                {trip.members.map((m) => (
+                  <div key={m.id} className="flex items-center gap-3 min-h-14 px-3 py-2">
+                    <Avatar member={m} className="w-8 h-8 t-label" />
+                    <span className="flex-1 min-w-0 t-body font-semibold text-ink truncate">{m.name}</span>
+                    <input
+                      inputMode="decimal"
+                      aria-label={`${m.name}'s share`}
+                      value={exact[m.id] ?? ""}
+                      onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))}
+                      placeholder="0"
+                      className="w-24 min-h-11 px-2.5 rounded-xl bg-well border border-control text-right text-base font-semibold tabular-nums text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600"
+                    />
+                  </div>
+                ))}
+                <p className={cn("px-3 py-2.5 t-label font-semibold text-right tabular-nums", remaining === 0 && paise > 0 ? "text-success" : "text-gold-800")}>
+                  {remaining === 0 && paise > 0 ? "Adds up" : `Remaining: ${fm(remaining)}`}
+                </p>
+              </>
+            )}
+            {mode === "shares" &&
+              trip.members.map((m) => {
                 const n = units[m.id] ?? 0;
                 return (
-                  <div key={m.id} className="flex items-center justify-between gap-2">
-                    <span className={cn("t-label font-semibold truncate", n ? "text-ink" : "text-muted")}>{m.name}</span>
-                    <span className="flex items-center gap-2 shrink-0">
-                      <span className="w-16 text-right t-label font-semibold tabular-nums text-orbit-600">{n ? fm(unitShares[m.id] ?? 0) : "—"}</span>
-                      <Stepper value={n} onChange={(v) => bump(m.id, v - n)} min={0} max={9} decLabel={`One share less for ${m.name}`} incLabel={`One share more for ${m.name}`}>
-                        <span className="sr-only">{m.name}: </span>
-                        {n}
-                        <span className="sr-only"> share{n === 1 ? "" : "s"}</span>
-                      </Stepper>
+                  <div key={m.id} className="flex items-center gap-3 min-h-14 px-3 py-1.5">
+                    <Avatar member={m} className={cn("w-8 h-8 t-label transition-opacity", !n && "opacity-60")} />
+                    <span className="flex-1 min-w-0">
+                      <span className={cn("block t-body font-semibold truncate", n ? "text-ink" : "text-muted")}>{m.name}</span>
+                      <span className={cn("block t-label font-semibold tabular-nums", n ? "text-orbit-700" : "text-muted")}>{n ? (paise ? fm(unitShares[m.id] ?? 0) : "—") : "Not in this one"}</span>
                     </span>
+                    <Stepper value={n} onChange={(v) => bump(m.id, v - n)} min={0} max={9} decLabel={`One share less for ${m.name}`} incLabel={`One share more for ${m.name}`} className="shrink-0">
+                      <span className="sr-only">{m.name}: </span>
+                      {n}
+                      <span className="sr-only"> share{n === 1 ? "" : "s"}</span>
+                    </Stepper>
                   </div>
                 );
               })}
-              <p className="t-label text-muted pt-0.5">
-                Give a couple or a family 2+ shares.{" "}
-                {totalUnits ? (
-                  <strong className="text-ink tabular-nums">
-                    {totalUnits} share{totalUnits === 1 ? "" : "s"}
-                    {paise ? ` · ≈${fm(Math.round(paise / totalUnits))} each` : ""}
-                  </strong>
-                ) : (
-                  <strong className="text-gold-800">Add at least one share.</strong>
-                )}
-              </p>
-            </div>
+          </div>
+          {mode === "shares" && (
+            <p className="t-label text-muted px-1">
+              Give a couple or a family 2+ shares, or someone a bigger room.{" "}
+              {totalUnits ? (
+                <strong className="text-ink tabular-nums">{paise ? `≈${fm(Math.round(paise / totalUnits))} a share` : ""}</strong>
+              ) : (
+                <strong className="text-gold-800">Add at least one share.</strong>
+              )}
+            </p>
           )}
         </div>
 
-        <div className="p-3 rounded-2xl bg-well border border-line flex items-center justify-between gap-2.5">
+        <div className="p-3 rounded-[18px] bg-card border border-line shadow-xs flex items-center justify-between gap-2.5">
           <span className="flex items-center gap-2.5 min-w-0">
             {receiptUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={receiptUrl} alt="Receipt" className="w-8 h-8 rounded-xl object-cover shrink-0" />
+              <img src={receiptUrl} alt="Receipt" className="w-10 h-10 rounded-xl object-cover shrink-0" />
             ) : (
-              <span className="w-8 h-8 rounded-xl bg-orbit-50 text-orbit-600 flex items-center justify-center shrink-0">
-                <Icon name="paperclip" className="w-4 h-4" />
+              <span className="w-10 h-10 rounded-xl bg-orbit-50 text-orbit-700 flex items-center justify-center shrink-0">
+                <Icon name="paperclip" className="w-5 h-5" />
               </span>
             )}
             <span className="min-w-0">
@@ -867,12 +891,12 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
                   setReceipt(null);
                   setDropReceipt(true);
                 }}
-                className="t-label font-semibold text-danger"
+                className="min-h-11 px-1 t-label font-semibold text-danger"
               >
                 Remove
               </button>
             )}
-            <label className="px-2.5 py-1.5 rounded-lg bg-orbit-600 text-white t-label font-semibold">
+            <label className="press min-h-11 px-3.5 rounded-xl bg-navy dark:bg-orbit-600 text-white t-label font-semibold inline-flex items-center cursor-pointer focus-within:ring-2 focus-within:ring-orbit-400">
               {receipt || existingReceipt ? "Replace" : "Add"}
               <input
                 type="file"
@@ -928,14 +952,14 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
         <h3 className="t-title text-ink">{e.title}</h3>
         <p className="t-label text-muted mt-0.5">{at ? `Day ${at.day} · ${at.stop.place}` : e.day ? dayHeader(trip, e.day) : "No specific day"}</p>
       </div>
-      <div className="bg-well rounded-2xl p-3.5 border border-line flex items-center justify-between">
-        <div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="bg-well rounded-2xl p-3 border border-line min-w-0">
           <p className="t-label font-semibold text-muted">Total paid</p>
-          <p className="t-headline tabular-nums text-ink">{formatINR(e.amountPaise)}</p>
+          <p className="t-headline tabular-nums text-ink mt-0.5 truncate">{formatINR(e.amountPaise)}</p>
         </div>
-        <div className="text-right">
+        <div className="bg-well rounded-2xl p-3 border border-line min-w-0">
           <p className="t-label font-semibold text-muted">Paid by</p>
-          <p className="t-label font-semibold text-orbit-600 mt-0.5">{memberName(trip, e.paidBy)}</p>
+          <p className="t-headline text-orbit-700 mt-0.5 truncate">{memberName(trip, e.paidBy)}</p>
         </div>
       </div>
       <div className="space-y-2">

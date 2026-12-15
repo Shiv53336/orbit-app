@@ -177,16 +177,24 @@ function LoginStep({ invite, inviteCode, openCode = false }: { invite: InviteSta
                   setAgencyIntent(true);
                   void continueWithGoogle();
                 }}
-                className="w-full min-h-[72px] pl-4 pr-3 py-3 rounded-2xl bg-card border border-line flex items-center gap-3 text-left disabled:opacity-45"
+                style={{ background: "linear-gradient(150deg, color-mix(in srgb, var(--color-orbit-500) 55%, var(--color-navy)), var(--color-navy) 75%)" }}
+                className="press relative overflow-hidden w-full min-h-[68px] pl-3.5 pr-3 py-3 rounded-[18px] border border-gold-400/45 shadow-lift flex items-center gap-3 text-left text-white disabled:opacity-45"
               >
-                <span aria-hidden className="w-11 h-11 rounded-xl bg-gold-50 text-gold-800 flex items-center justify-center shrink-0">
-                  <Icon name="bag" className="w-[22px] h-[22px]" strokeWidth={1.9} />
+                {/* A soft light passes over the row now and then; still with reduced motion */}
+                <span
+                  aria-hidden
+                  className="absolute inset-0 pointer-events-none bg-[linear-gradient(100deg,transparent_35%,rgba(255,255,255,0.14)_50%,transparent_65%)] bg-[length:200%_100%] bg-[position:200%_0] motion-safe:animate-[shimmer_4.5s_var(--ease-soft)_0.6s_infinite]"
+                />
+                <span aria-hidden className="relative w-[42px] h-[42px] rounded-[13px] bg-gold-400 text-ongold flex items-center justify-center shrink-0">
+                  <svg viewBox="0 0 24 24" className="w-[22px] h-[22px]" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M2.5 21h19M8 8h3M8 12h3M8 16h3M18 13v.01M18 17v.01" />
+                  </svg>
                 </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block t-body font-semibold text-ink">Are you a travel agency?</span>
-                  <span className="block t-label text-muted">Run your client trips on Orbit</span>
+                <span className="relative flex-1 min-w-0">
+                  <span className="block t-body font-bold text-white">Are you a travel agency?</span>
+                  <span className="block t-label font-semibold text-hero-muted">Run your client trips on Orbit</span>
                 </span>
-                <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
+                <Icon name="chevronRight" className="relative w-4 h-4 text-gold-400 shrink-0" strokeWidth={2.4} />
               </button>
             </>
           )}

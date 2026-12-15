@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
 import { fmtMonthDay, fmtTime, parseISODate } from "@/lib/dates";
 import { nearestKnownCoords } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
@@ -8,6 +8,7 @@ import { newId } from "@/lib/ids";
 import { track } from "@/lib/analytics";
 import { aiConfigured, aiExtract, type AiError } from "@/lib/import/ai";
 import { openUnlock } from "@/lib/paywall";
+import { FREE_AI_IMPORTS_PER_TRIP, tripHasPro } from "@/lib/plans";
 import { applyImport, planEndDate, planImport, targetLabel } from "@/lib/import/apply";
 import { draftStats, MODE_META, TRANSPORT_MODES, type DraftStop, type ImportDraft } from "@/lib/import/draft";
 import { parseItineraryText } from "@/lib/import/parse";
@@ -26,7 +27,6 @@ import { Overlay, Sheet, useEscape } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { primaryBtn } from "../ui/form";
-import { Segmented } from "./parts";
 import { ReportSheet } from "../safety/ReportSheet";
 import { useTripData } from "./TripContext";
 
@@ -69,6 +69,8 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
   const ai = aiConfigured() && online;
   const [step, setStep] = useState<"pick" | "reading" | "review">(fromDoc ? "reading" : "pick");
   const [tab, setTab] = useState<"pdf" | "text">("pdf");
+  /** The server said this free trip's AI imports are used up */
+  const [locked, setLocked] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<{ message: string; saveable?: Source } | null>(null);
   const [progress, setProgress] = useState(0);
@@ -174,7 +176,10 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
         else message = aiProblem || `Couldn't find days and times in ${what}. Try pasting the plan as text, one stop per line like “07:15 AM - Flight to Varanasi”.`;
         setError({ message, saveable: src.kind === "pdf" && !src.doc ? src : undefined });
         setStep("pick");
-        if (proBlocked) openUnlock(trip.id, "ai_import");
+        if (proBlocked) {
+          setLocked(true);
+          openUnlock(trip.id, "ai_import");
+        }
         return;
       }
       if (aiProblem && by === "offline") toast(`${aiProblem} · used the offline reader`, proBlocked ? { label: "Unlock", run: () => openUnlock(trip.id, "ai_import") } : undefined);
@@ -294,41 +299,62 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
     );
   }
 
+  const freeTrip = !tripHasPro(trip);
+  const sourceName = source?.kind === "text" ? "Pasted plan" : (source?.name ?? fromDoc?.title ?? "");
+  const sourceTag = source?.kind === "text" ? "TXT" : source?.kind === "image" ? "IMG" : "PDF";
+  const pickFile = (accept: string) => {
+    const el = fileInput.current;
+    if (!el) return;
+    el.accept = accept;
+    el.click();
+  };
+
   return (
     <Sheet
       open
       onClose={step === "reading" ? cancelReading : onClose}
       title={
         <span className="flex items-center gap-2">
-          {step === "reading" ? "Reading your plan" : "Import a plan"}
+          {step === "reading" ? "Reading your plan" : tab === "text" ? "Paste your plan" : "Import a plan"}
           <span className={cn("px-2 py-0.5 rounded-full border t-label font-semibold", ai ? "bg-orbit-50 border-orbit-200/80 text-orbit-700" : "bg-well border-line text-muted")}>{ai ? "AI" : "Offline reader"}</span>
         </span>
       }
     >
       {step === "reading" ? (
-        <div className="pb-4 space-y-5 animate-fade-up [animation-duration:0.2s]">
-          <div className="flex flex-col items-center text-center space-y-2.5 pt-1">
-            <div className="relative w-14 h-14 flex items-center justify-center" aria-hidden>
-              <div className="absolute inset-0 rounded-2xl border-2 border-orbit-100" />
-              <div className="absolute inset-0 rounded-2xl border-2 border-transparent border-t-orbit-600 animate-spin [animation-duration:2.4s]" />
-              <Icon name="sparkles" className="w-6 h-6 text-orbit-600" strokeWidth={1.9} />
+        <div className="pb-4 space-y-4 animate-fade-up [animation-duration:0.2s]">
+          <div className="relative overflow-hidden rounded-3xl bg-card border border-line shadow-lift p-4">
+            <div className="flex items-center gap-3.5">
+              <DocArt tag={sourceTag} />
+              <div className="min-w-0">
+                <p className="t-body font-semibold text-ink truncate">{sourceName}</p>
+                <p className="t-label text-muted">{ai ? "Reading with Orbit AI" : "Reading with the offline reader"}</p>
+              </div>
             </div>
-            <div>
-              <p className="t-body font-semibold text-ink">Reading your plan…</p>
-              <p className="t-label font-semibold text-orbit-600 mt-0.5 truncate max-w-[280px]">{source?.kind === "text" ? "Pasted plan" : (source?.name ?? fromDoc?.title)}</p>
+            <div className="mt-4 space-y-2.5" aria-hidden>
+              {[70, 100, 85, 55, 100, 65].map((w, i) => (
+                <div key={i} className="shimmer h-2.5 rounded-full" style={{ width: `${w}%`, animationDelay: `${i * 90}ms` }} />
+              ))}
             </div>
           </div>
           <p className="text-center t-label font-semibold text-muted min-h-4" aria-live="polite">
             {[detail, elapsed >= 5 ? `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}` : ""].filter(Boolean).join(" · ")}
           </p>
-          <ol className="bg-well rounded-2xl border border-line p-3.5 space-y-3" aria-label="Progress">
+          <ol className="rounded-3xl bg-well p-4 space-y-3" aria-label="Progress">
             {STEPS.map((label, i) => {
               const done = progress > i;
               const active = progress === i;
               return (
-                <li key={label} className={cn("flex items-center gap-3 t-label transition", done ? "font-semibold text-ink" : active ? "font-semibold text-ink" : "font-semibold text-muted")}>
-                  <span className={cn("w-5 h-5 rounded-full flex items-center justify-center t-label shrink-0", done ? "bg-orbit-600 text-white font-semibold" : active ? "border-2 border-orbit-500 border-t-transparent animate-spin" : "border-2 border-line")}>
-                    {done ? <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} /> : active ? "" : i + 1}
+                <li key={label} className={cn("flex items-center gap-3 t-label font-semibold transition-colors", done || active ? "text-ink" : "text-muted")}>
+                  <span className={cn("w-6 h-6 rounded-full flex items-center justify-center t-label shrink-0", done ? "bg-orbit-600 text-white" : active ? "border-2 border-orbit-500 border-t-transparent animate-spin" : "border-2 border-line")}>
+                    {done ? (
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden>
+                        <path pathLength={1} d="m5 12 5 5 9-10" stroke="currentColor" strokeWidth={3.4} strokeLinecap="round" strokeLinejoin="round" className="draw-line" style={{ animationDuration: "0.4s" }} />
+                      </svg>
+                    ) : active ? (
+                      ""
+                    ) : (
+                      i + 1
+                    )}
                   </span>
                   <span>
                     {i === 1 && ai ? "Reading days, stops & timings with AI" : label}
@@ -338,7 +364,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               );
             })}
           </ol>
-          <button type="button" onClick={cancelReading} className="w-full py-2 t-label font-semibold text-muted hover:text-ink">
+          <button type="button" onClick={cancelReading} className="w-full min-h-11 t-label font-semibold text-muted hover:text-ink">
             Cancel
           </button>
         </div>
@@ -353,56 +379,102 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
             <p className="t-label font-semibold text-muted bg-well border border-line rounded-xl px-3 py-2">AI reading isn&apos;t connected on this build — the offline reader handles day-wise plans with times.</p>
           ) : null}
 
-          <Segmented
-            value={tab}
-            onChange={(t) => {
-              setTab(t);
-              setError(null);
-            }}
-            options={[
-              { key: "pdf", label: "Upload a file" },
-              { key: "text", label: "Paste text" },
-            ]}
-          />
+          {locked && (
+            <div className="rounded-3xl bg-card border border-line shadow-lift p-5 text-center animate-pop">
+              <span className="mx-auto mb-2.5 w-14 h-14 rounded-[18px] bg-gold-50 text-gold-800 flex items-center justify-center" aria-hidden>
+                <Icon name="lock" className="w-6 h-6" strokeWidth={2.2} />
+              </span>
+              <h3 className="t-title text-ink">You&apos;ve used the free AI imports</h3>
+              <p className="mt-1 t-label text-muted">
+                Each free trip gets {FREE_AI_IMPORTS_PER_TRIP} AI imports. Orbit Pro or a Trip Pass removes the limit. Day-wise plans with times still work with the offline reader.
+              </p>
+              <button type="button" onClick={() => openUnlock(trip.id, "ai_import")} className="mt-3.5 w-full min-h-[52px] rounded-2xl bg-gold-400 hover:bg-gold-500 text-ongold t-body font-bold press">
+                See Orbit Pro
+              </button>
+            </div>
+          )}
+
+          <input ref={fileInput} type="file" accept="application/pdf,.pdf,image/*,text/plain,.txt" className="hidden" onChange={onFile} aria-label="Itinerary file" />
 
           {tab === "pdf" ? (
-            <>
-              <input ref={fileInput} type="file" accept="application/pdf,.pdf,image/*,text/plain,.txt" className="hidden" onChange={onFile} aria-label="Itinerary file" />
+            <div className="space-y-3">
+              <p className="t-body text-muted">{ai ? "Orbit's AI reads a booking PDF, a screenshot or a plan you paste, and builds the days for you." : "The offline reader finds days and times in a PDF or a plan you paste."}</p>
               <button
                 type="button"
-                onClick={() => fileInput.current?.click()}
-                className="w-full rounded-2xl border-2 border-dashed border-line hover:border-orbit-400 bg-well hover:bg-orbit-50/30 p-5 flex flex-col items-center text-center gap-2 transition group"
+                onClick={() => pickFile(ai ? "application/pdf,.pdf,text/plain,.txt" : "application/pdf,.pdf,image/*,text/plain,.txt")}
+                className="group w-full rounded-3xl border-2 border-dashed border-line hover:border-orbit-400 bg-card px-4 pt-5 pb-4 flex flex-col items-center text-center transition-colors press"
               >
-                <span className="w-11 h-11 rounded-2xl bg-orbit-600 text-white flex items-center justify-center shadow-sm group-active:scale-95 transition">
-                  <Icon name="upload" className="w-5 h-5" />
-                </span>
-                <span className="block t-body font-semibold text-ink">{ai ? "Choose a PDF, photo or screenshot" : "Choose an itinerary PDF"}</span>
-                <span className="block t-label text-muted">{ai ? "A travel agent's plan, a booking, or a WhatsApp screenshot" : "Agent brochures, MakeMyTrip PDFs"}</span>
+                <DocStack />
+                <span className="block t-title text-ink">{ai ? "Choose a PDF" : "Choose an itinerary PDF"}</span>
+                <span className="block t-label text-muted">{ai ? "A travel agent's plan, a hotel, flight or tour booking" : "Agent brochures, MakeMyTrip PDFs"}</span>
               </button>
-            </>
+              <div className="grid grid-cols-2 gap-3">
+                <button type="button" onClick={() => pickFile("image/*")} className="min-h-[96px] rounded-3xl bg-card border border-line shadow-lift p-3.5 flex flex-col items-start gap-2 text-left press">
+                  <span className="w-10 h-10 rounded-xl bg-orbit-50 text-orbit-700 flex items-center justify-center" aria-hidden>
+                    <Icon name="image" className="w-5 h-5" strokeWidth={2} />
+                  </span>
+                  <span>
+                    <span className="block t-body font-semibold text-ink">Screenshot</span>
+                    <span className="block t-label text-muted">{ai ? "WhatsApp or a booking" : online ? "Needs AI reading" : "Needs internet"}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab("text");
+                    setError(null);
+                  }}
+                  className="min-h-[96px] rounded-3xl bg-card border border-line shadow-lift p-3.5 flex flex-col items-start gap-2 text-left press"
+                >
+                  <span className="w-10 h-10 rounded-xl bg-orbit-50 text-orbit-700 flex items-center justify-center" aria-hidden>
+                    <Icon name="copy" className="w-5 h-5" strokeWidth={2} />
+                  </span>
+                  <span>
+                    <span className="block t-body font-semibold text-ink">Paste text</span>
+                    <span className="block t-label text-muted">From notes, mail or a chat</span>
+                  </span>
+                </button>
+              </div>
+              {freeTrip && ai && !locked && (
+                <p className="flex items-center justify-center gap-2 t-label font-semibold text-muted">
+                  <span className="w-2 h-2 rounded-full bg-gold-400" aria-hidden />
+                  Free trips get {FREE_AI_IMPORTS_PER_TRIP} AI imports
+                </p>
+              )}
+            </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setTab("pdf");
+                  setError(null);
+                }}
+                className="min-h-11 -ml-1 px-1 t-label font-semibold text-muted hover:text-ink inline-flex items-center gap-1"
+              >
+                <Icon name="chevronLeft" className="w-3.5 h-3.5" /> Other ways to import
+              </button>
               <textarea
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={8}
                 aria-label="Itinerary text"
                 placeholder={"Paste a WhatsApp plan, e.g.\nDay 1 (Dec 18):\n07:15 AM - Flight Pune to Varanasi\n05:45 PM - Ganga Aarti"}
-                className="w-full p-3 rounded-2xl bg-well border border-control text-base font-medium text-ink leading-relaxed focus:outline-none focus:border-orbit-500 resize-none"
+                className="w-full p-3.5 rounded-3xl bg-well border border-control text-base font-medium text-ink leading-relaxed focus:outline-none focus:border-orbit-500 resize-none"
               />
               <div className="flex items-center justify-between gap-2">
-                <button type="button" onClick={() => setText(SAMPLE)} className="t-label font-semibold text-orbit-600 hover:underline">
+                <button type="button" onClick={() => setText(SAMPLE)} className="min-h-11 t-label font-semibold text-orbit-600 hover:underline">
                   Use a sample plan
                 </button>
                 <span className="t-label font-semibold text-muted tabular-nums">{text.length ? `${text.length.toLocaleString("en-IN")} chars` : ""}</span>
               </div>
               <button type="button" disabled={!text.trim()} onClick={() => void start({ kind: "text", text })} className={primaryBtn}>
-                Find the stops
+                Read my plan
               </button>
             </div>
           )}
 
-          {error && (
+          {error && !locked && (
             <div role="alert" className="rounded-2xl bg-danger-tint border border-danger-line p-3 space-y-2.5">
               <p className="t-label font-semibold text-danger">{error.message}</p>
               {error.saveable && error.saveable.kind === "pdf" && (
@@ -420,11 +492,59 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               )}
             </div>
           )}
+          {error && locked && error.saveable && error.saveable.kind === "pdf" && (
+            <button
+              type="button"
+              onClick={async () => {
+                await saveToVault(error.saveable as Extract<Source, { kind: "pdf" }>, "Saved to import later — open it here and tap Import to Plan");
+                toast("PDF saved to the Vault");
+                onClose();
+              }}
+              className={buttonCls({ variant: "secondary", size: "md", full: true })}
+            >
+              Save PDF to Vault for later
+            </button>
+          )}
 
           <p className="t-label text-muted text-center px-2">Days, timings, transport &amp; map pins are filled in for you — you check every stop before anything is added.</p>
         </div>
       )}
     </Sheet>
+  );
+}
+
+/** Three pages fanned out, the front one a PDF: the picker's big tile */
+function DocStack() {
+  const page = (cls: string, tag?: boolean) => (
+    <span className={cn("absolute left-1/2 top-1.5 -ml-[34px] w-[68px] h-[86px] rounded-[10px] bg-card border border-line shadow-lift px-2 py-2.5 flex flex-col gap-[5px] transition-transform duration-500 [transition-timing-function:var(--ease-spring)]", cls)}>
+      <i className="block h-1 w-3/5 rounded-full bg-orbit-200" />
+      <i className="block h-1 rounded-full bg-line" />
+      <i className="block h-1 rounded-full bg-line" />
+      <i className="block h-1 w-4/5 rounded-full bg-line" />
+      {tag && <span className="absolute bottom-2 left-2 px-1 rounded bg-danger-solid text-white t-label font-bold">PDF</span>}
+    </span>
+  );
+  return (
+    <span className="relative block h-24 w-[150px] mb-2" aria-hidden>
+      {page("-rotate-[8deg] -translate-x-[30px] group-hover:-rotate-[14deg] group-hover:-translate-x-[44px]")}
+      {page("rotate-[8deg] translate-x-[30px] group-hover:rotate-[14deg] group-hover:translate-x-[44px]")}
+      {page("group-hover:-translate-y-2", true)}
+    </span>
+  );
+}
+
+/** A tilted page with a type tag, for the reading card */
+function DocArt({ tag }: { tag: string }) {
+  return (
+    <span className="relative w-14 h-16 shrink-0" aria-hidden>
+      <span className="absolute inset-0 rounded-[10px] bg-well border border-line -rotate-[10deg]" />
+      <span className="absolute inset-0 rounded-[10px] bg-card border border-line shadow-lift rotate-[6deg] px-2 py-2 flex flex-col gap-1">
+        <i className="block h-1 w-3/5 rounded-full bg-orbit-200" />
+        <i className="block h-1 rounded-full bg-line" />
+        <i className="block h-1 w-4/5 rounded-full bg-line" />
+        <span className="mt-auto self-start px-1 rounded bg-danger-tint text-danger t-label font-bold">{tag}</span>
+      </span>
+    </span>
   );
 }
 
@@ -475,7 +595,7 @@ function ReviewScreen({
             <button type="button" onClick={onBack} className="t-label font-semibold text-muted hover:text-ink flex items-center gap-1">
               <Icon name="chevronLeft" className="w-3.5 h-3.5" /> Back
             </button>
-            <h2 className="t-body font-semibold text-ink">Review the plan</h2>
+            <h2 className="t-title text-ink">Check what I found</h2>
             <span className={cn("px-2 py-0.5 rounded-full t-label font-semibold", reader === "ai" ? "bg-orbit-50 text-orbit-700" : "bg-well text-muted")}>{reader === "ai" ? "AI" : "Offline"}</span>
           </div>
           {reader === "ai" && (
@@ -528,8 +648,10 @@ function ReviewScreen({
             )}
           </div>
 
+          {/* Rows arrive one after another, in order across the days */}
           {draft.days.map((d, dayIdx) => {
             const dayStops = stops.filter((s) => s.dayIdx === dayIdx);
+            const before = stops.filter((s) => s.dayIdx < dayIdx).length;
             return (
               <section key={dayIdx} className="space-y-2" aria-label={`Day ${plan.targets[dayIdx]}`}>
                 <div className="sticky top-0 z-10 py-1 bg-warmbg flex items-center gap-2 min-w-0">
@@ -542,9 +664,13 @@ function ReviewScreen({
                     Stay: {d.stay}
                   </p>
                 )}
-                {dayStops.map((s) => (
-                  <ReviewCard key={s.key} s={s} editing={editing === s.key} onEdit={(on) => setEditing(on ? s.key : null)} update={(p) => update(s.key, p)} />
-                ))}
+                <div className="stagger space-y-2">
+                  {dayStops.map((s, i) => (
+                    <div key={s.key} style={{ "--i": Math.min(before + i, 14) } as CSSProperties}>
+                      <ReviewCard s={s} editing={editing === s.key} onEdit={(on) => setEditing(on ? s.key : null)} update={(p) => update(s.key, p)} />
+                    </div>
+                  ))}
+                </div>
               </section>
             );
           })}
@@ -580,7 +706,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
   const isLeg = s.mode !== "stop";
   const cycle = () => update({ mode: TRANSPORT_MODES[(TRANSPORT_MODES.indexOf(s.mode) + 1) % TRANSPORT_MODES.length] });
   return (
-    <article className={cn("bg-card rounded-2xl border p-3 shadow-xs transition", s.included ? "border-line" : "border-line/50 opacity-50")}>
+    <article className={cn("bg-card rounded-3xl border p-3.5 transition-opacity duration-300", s.included ? "border-line shadow-lift" : "border-line/50 opacity-50")}>
       <div className="flex items-start gap-2.5">
         <Checkbox checked={s.included} onChange={(on) => update({ included: on })} label={`Include ${s.place}`} />
         <div className="min-w-0 flex-1 space-y-1.5">
@@ -619,7 +745,7 @@ function ReviewCard({ s, editing, onEdit, update }: { s: ReviewStop; editing: bo
             onChange={(e) => update({ place: e.target.value, placeEn: undefined, noteEn: undefined })}
             maxLength={80}
             aria-label="Stop name"
-            className="w-full text-base font-semibold text-ink bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none pb-0.5"
+            className={cn("w-full text-base font-semibold text-ink bg-transparent border-b border-transparent focus:border-orbit-300 focus:outline-none pb-0.5", !s.included && "line-through decoration-muted decoration-2")}
           />
           <input
             value={s.note}

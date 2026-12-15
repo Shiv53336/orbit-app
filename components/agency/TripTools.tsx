@@ -11,7 +11,7 @@
  * database rules yet.
  */
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { FEEDBACK_QUESTIONS, INFO_STARTERS, feedbackSummary, guests, payReminder, payState, placeInRoom, rollCallState, roomingText, roomsOf, stayState, travellers, type FeedbackKey, type PayRow } from "@/lib/agency";
+import { FEEDBACK_QUESTIONS, INFO_STARTERS, feedbackSummary, fmtAgo, guests, payReminder, payState, placeInRoom, rollCallState, roomingText, roomsOf, stayState, travellers, type FeedbackKey, type PayRow } from "@/lib/agency";
 import { shareOrCopy } from "@/lib/clipboard";
 import { fmtMonthDay, parseISODate, toISODate } from "@/lib/dates";
 import { newId } from "@/lib/ids";
@@ -26,19 +26,16 @@ import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
+import { RollingNumber } from "../ui/SlidingTabs";
 import { AgencyLogo } from "./AgencyLogo";
+import { Chip, GOLD_BAR, NAVY_FILL, Progress, RecordNote, Slab, Stars, firstName, initials } from "./kit";
 
-const SMALL = "min-h-9 px-3.5 rounded-full border border-orbit-200 bg-card text-orbit-700 t-label font-semibold inline-flex items-center justify-center gap-1.5 shrink-0";
+const SMALL = "press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0";
 const LINK = "min-h-11 t-label font-semibold text-orbit-700";
-
-function initials(name: string): string {
-  const w = name.trim().split(/\s+/).filter(Boolean);
-  return ((w[0]?.[0] ?? "?") + (w[1]?.[0] ?? "")).toUpperCase();
-}
 
 function Avatar({ name, tone = "plain" }: { name: string; tone?: "plain" | "gold" | "red" }) {
   return (
-    <span aria-hidden className={cn("w-10 h-10 rounded-full flex items-center justify-center t-label font-semibold shrink-0", tone === "gold" ? "bg-gold-50 text-gold-800" : tone === "red" ? "bg-danger-tint text-danger" : "bg-orbit-50 text-orbit-700")}>
+    <span aria-hidden className={cn("w-10 h-10 rounded-full flex items-center justify-center t-label font-semibold shrink-0", tone === "gold" ? "bg-gold-50 text-gold-800" : tone === "red" ? "bg-danger-tint text-danger" : "bg-orbit-100 text-orbit-700")}>
       {initials(name)}
     </span>
   );
@@ -51,7 +48,7 @@ const TONE: Record<Edge, string> = { gold: "text-gold-800", green: "text-success
 /** A card with a title, a count on the right and a coloured edge: the same shape as on To-do and the Plan. */
 function Group({ edge = "none", title, count, action, children }: { edge?: Edge; title: string; count?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className={cn("bg-card rounded-2xl border border-line shadow-xs overflow-hidden divide-y divide-line", EDGE[edge])}>
+    <section className={cn("bg-card rounded-[20px] border border-line shadow-xs overflow-hidden divide-y divide-line", EDGE[edge])}>
       <div className="pl-4 pr-3 min-h-11 flex items-center justify-between gap-2">
         <h3 className="t-title text-ink">{title}</h3>
         {action ?? (count ? <span className={cn("t-label font-semibold pr-1", TONE[edge])}>{count}</span> : null)}
@@ -109,12 +106,15 @@ function CallLink({ phone, who }: { phone: string; who: string }) {
 /** How long a roll call stays "the current one": after that, opening the sheet starts a fresh count. */
 const ROLL_CALL_KEEP_MS = 2 * 60 * 60_000;
 
+const int = (n: number) => String(Math.round(n));
+
 export function RollCallSheet({ place, onClose }: { place?: string; onClose: () => void }) {
   const { trip, user } = useTripData();
   const fresh = !trip.rollCall || Date.now() - trip.rollCall.at > ROLL_CALL_KEEP_MS;
   const [label, setLabel] = useState(fresh ? (place ?? "") : (trip.rollCall?.label ?? ""));
   const [started, setStarted] = useState(!fresh);
   const state = rollCallState(started ? trip : { ...trip, rollCall: null });
+  const everyone = guests(trip);
   const room = (m: Member) => {
     const r = roomsOf(trip, m.id);
     return r.length === 1 ? `Room ${r[0].room.no}` : undefined;
@@ -128,7 +128,8 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
       .catch((e: Error) => toastError(e.message || "Couldn't save the roll call"));
   }
   const ticked = state.here.map((m) => m.id);
-  const toggle = (m: Member, on: boolean) => save(on ? [...ticked, m.id] : ticked.filter((id) => id !== m.id));
+  const isHere = new Set(ticked);
+  const toggle = (m: Member) => save(isHere.has(m.id) ? ticked.filter((id) => id !== m.id) : [...ticked, m.id]);
 
   return (
     <Sheet
@@ -137,12 +138,12 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
       title="Roll call"
       footer={
         <div className="space-y-2">
-          <div className="flex gap-2">
-            <Button size="lg" className="flex-1" onClick={onClose}>
-              Finish
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" size="lg" disabled={!state.missing.length} onClick={() => save(everyone.map((m) => m.id))}>
+              Everyone is here
             </Button>
-            <Button variant="secondary" size="lg" disabled={!state.missing.length} onClick={() => save(guests(trip).map((m) => m.id))}>
-              Mark all here
+            <Button size="lg" onClick={onClose}>
+              Done
             </Button>
           </div>
           <p className="t-label text-muted text-center">Names come from your list, app or no app.</p>
@@ -150,51 +151,40 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
       }
     >
       <div className="space-y-3">
+        <p className="t-label font-semibold text-muted">Count the group before the bus moves. Tap each person who is here.</p>
         <TextField id="rc-label" label="Where" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} onBlur={() => started && save(ticked)} placeholder="e.g., Hotel lobby" />
-        <div className="bg-card rounded-2xl border border-line shadow-xs p-4 space-y-2.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="t-headline text-ink tabular-nums">
-              {state.here.length} of {state.total} here
-            </span>
-            <span className={cn("t-label font-semibold", state.missing.length ? "text-gold-800" : "text-success")}>{state.missing.length ? `${state.missing.length} missing` : "Everyone is here"}</span>
-          </div>
-          <Bar value={state.here.length} total={state.total} color="bg-success" label={`${state.here.length} of ${state.total} travellers are here`} />
+        <div className="text-center space-y-2 py-1">
+          <p className="flex items-baseline justify-center gap-1.5" aria-live="polite">
+            <RollingNumber value={state.here.length} format={int} className="t-hero text-ink" />
+            <span className="t-body font-bold text-muted">of {state.total} here</span>
+          </p>
+          <Progress value={state.here.length} total={state.total} fill={{ background: "var(--color-success)" }} label={`${state.here.length} of ${state.total} travellers are here`} />
+          <p className={cn("t-label font-bold", state.missing.length ? "text-gold-800" : "text-success")}>{state.total === 0 ? "" : state.missing.length ? `${state.missing.length} missing` : "Everyone is here"}</p>
         </div>
         {state.total === 0 && <p className="t-label text-muted">Add travellers to the trip first: the roll call uses that list.</p>}
-        {state.missing.length > 0 && (
-          <Group edge="gold" title="Missing" count={`${state.missing.length} left`}>
-            {state.missing.map((m) => (
-              <Row
+        <div className="grid grid-cols-2 gap-1.5">
+          {everyone.map((m) => {
+            const on = isHere.has(m.id);
+            const r = room(m);
+            return (
+              <button
                 key={m.id}
-                left={<Avatar name={m.name} tone="gold" />}
-                title={m.name}
-                meta={room(m)}
-                right={
-                  <button type="button" onClick={() => toggle(m, true)} aria-label={`${m.name} is here`} className={buttonCls({ variant: "primary", size: "sm", className: "shrink-0" })}>
-                    Here
-                  </button>
-                }
-              />
-            ))}
-          </Group>
-        )}
-        {state.here.length > 0 && (
-          <Group edge="green" title="Here" count={`${state.here.length} in`}>
-            {state.here.map((m) => (
-              <Row
-                key={m.id}
-                left={<Avatar name={m.name} />}
-                title={m.name}
-                meta={room(m)}
-                right={
-                  <button type="button" onClick={() => toggle(m, false)} aria-label={`${m.name} is here. Tap to undo`} className="w-11 h-11 -mr-1 rounded-full bg-success-tint text-success flex items-center justify-center shrink-0">
-                    <Icon name="check" className="w-4 h-4" strokeWidth={3} />
-                  </button>
-                }
-              />
-            ))}
-          </Group>
-        )}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggle(m)}
+                className={cn("press min-h-12 px-3 py-1.5 rounded-[13px] border-[1.5px] flex items-center gap-2 text-left transition-colors duration-200", on ? "bg-success-tint border-success-line text-success" : "bg-card border-line text-ink")}
+              >
+                <span aria-hidden className={cn("w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors duration-200", on ? "bg-success border-success text-card" : "border-control")}>
+                  {on && <Icon name="check" className="w-3 h-3" strokeWidth={3.6} />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block t-label font-bold truncate">{m.name}</span>
+                  {r && <span className="block t-label text-muted truncate">{r}</span>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </Sheet>
   );
@@ -659,8 +649,121 @@ export function InfoSheet({ edit, onClose }: { edit: boolean; onClose: () => voi
 }
 
 // ---------------------------------------------------------------------------
-// Payment tracking
+// Payment tracking (a record only: Orbit never collects or holds money)
 // ---------------------------------------------------------------------------
+
+/** The message the agency copies into its own chat. One traveller, or everyone who still owes. */
+function RemindSheet({ rows, fmt, dueLabel, onClose }: { rows: PayRow[]; fmt: (n: number) => string; dueLabel: string | null; onClose: () => void }) {
+  const { trip } = useTripData();
+  const one = rows.length === 1 ? rows[0] : null;
+  const sign = trip.agency?.name ? `\n\n${trip.agency.name}${trip.agency.phone ? `, ${trip.agency.phone}` : ""}` : "";
+  const text = one
+    ? payReminder(trip, one, fmt, dueLabel)
+    : `Hi all, a reminder for ${trip.name}: the trip payment is ${dueLabel ? `due in full by ${dueLabel}` : "still open for some of you"}.\n\n${rows.map((r) => `• ${r.member.name}: ${fmt(r.owes)}`).join("\n")}\n\nThank you!${sign}`;
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Payment reminder"
+      footer={
+        <Button
+          size="lg"
+          full
+          onClick={async () => {
+            const r = await shareOrCopy({ title: `${trip.name}: payment reminder`, text });
+            if (r === "copied") toast("Reminder copied: paste it in your chat");
+            onClose();
+          }}
+        >
+          <Icon name="share" className="w-4 h-4" strokeWidth={2.2} />
+          Share reminder
+        </Button>
+      }
+    >
+      <div className="space-y-3">
+        <p className="t-label font-semibold text-muted">{one ? `For ${one.member.name} · ${fmt(one.owes)} still due` : `For the ${rows.length} travellers who still owe`}</p>
+        <p className="bg-card rounded-2xl border border-line p-3.5 t-body text-ink whitespace-pre-wrap break-words">{text}</p>
+        <p className="t-label text-muted">You send it in your own chat, the way you always do.</p>
+      </div>
+    </Sheet>
+  );
+}
+
+/** What came in from one traveller. Saved on the trip as a record; no money moves. */
+function RecordSheet({ who: initial, owing, all, onClose }: { who: string; owing: PayRow[]; all: Member[]; onClose: () => void }) {
+  const { trip } = useTripData();
+  const pay = trip.pay!;
+  const fmt = (n: number) => formatMoney(n, pay.currency);
+  const choices = owing.length ? owing.map((r) => r.member) : all;
+  const [who, setWho] = useState(choices.some((m) => m.id === initial) ? initial : (choices[0]?.id ?? ""));
+  const [amount, setAmount] = useState("");
+  const m = all.find((x) => x.id === who);
+  const owes = Math.max(0, pay.price - (pay.paid[who] ?? 0));
+  const got = parseRupees(amount) ?? 0;
+  const quick = [...new Set([owes, Math.round(owes / 2)])].filter((v) => v > 0);
+
+  function record(e: FormEvent) {
+    e.preventDefault();
+    if (!m || !got) return;
+    void repo()
+      .updateTrip(trip.id, { pay: { ...pay, paid: { ...pay.paid, [who]: (pay.paid[who] ?? 0) + got } } })
+      .catch((err: Error) => toastError(err.message || "Couldn't save"));
+    toast(`Recorded ${fmt(got)} from ${m.name}`);
+    onClose();
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Record a payment"
+      footer={
+        <Button type="submit" form="pay-record" size="lg" full disabled={!got || !m}>
+          {got && m ? `Save · ${fmt(got)} from ${firstName(m.name)}` : "Enter the amount"}
+        </Button>
+      }
+    >
+      <form id="pay-record" onSubmit={record} className="space-y-3">
+        <p className="t-label font-semibold text-muted">Received from</p>
+        <div className="flex flex-wrap gap-1.5 -mt-1" role="radiogroup" aria-label="Received from">
+          {choices.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              role="radio"
+              aria-checked={c.id === who}
+              onClick={() => setWho(c.id)}
+              className={cn("press min-h-11 px-3 rounded-[13px] border t-label font-bold transition-colors duration-200", c.id === who ? "bg-orbit-600 border-orbit-600 text-white" : "bg-well border-line text-ink")}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+        <label htmlFor="pay-amt" className="block t-label font-semibold text-muted">
+          Amount received
+        </label>
+        <div className="-mt-1 flex items-center gap-2 bg-card rounded-[18px] border-[1.5px] border-line focus-within:border-orbit-600 shadow-xs pl-4 pr-2 transition-colors">
+          <span aria-hidden className="t-display text-muted">
+            {CURRENCY_META[pay.currency].symbol}
+          </span>
+          <input id="pay-amt" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" autoFocus className="flex-1 min-w-0 min-h-14 bg-transparent outline-none t-display text-ink placeholder:text-placeholder" />
+        </div>
+        {quick.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {quick.map((v, i) => (
+              <button key={v} type="button" onClick={() => setAmount(paiseToInput(v))} className="press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold">
+                {i === 0 ? `Full balance ${fmt(v)}` : fmt(v)}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="t-label text-muted">{m ? (got ? (got >= owes ? `${firstName(m.name)} will show as paid in full.` : `${fmt(owes - got)} will still be due after this.`) : owes ? `${m.name} still owes ${fmt(owes)}.` : `${m.name} has paid in full.`) : ""}</p>
+        <RecordNote />
+      </form>
+    </Sheet>
+  );
+}
 
 export function PaymentsSheet({ onClose }: { onClose: () => void }) {
   const { trip } = useTripData();
@@ -670,12 +773,14 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
   const [currency, setCurrency] = useState<CurrencyCode>(pay?.currency ?? currencyForLocale(typeof navigator === "undefined" ? undefined : navigator.language));
   const [due, setDue] = useState(pay?.due ?? "");
   const [recording, setRecording] = useState<string | null>(null);
-  const [amount, setAmount] = useState("");
+  const [reminding, setReminding] = useState<PayRow[] | null>(null);
   const [showFull, setShowFull] = useState(false);
   const state = useMemo(() => payState(trip, toISODate(new Date())), [trip]);
   const all = guests(trip);
   const fmt = (n: number) => formatMoney(n, pay?.currency ?? currency);
   const dueLabel = pay?.due ? fmtMonthDay(parseISODate(pay.due)) : null;
+  const owing = [...state.overdue, ...state.pending];
+  const total = state.received + state.due;
 
   const save = (next: NonNullable<typeof trip.pay>) =>
     repo()
@@ -690,49 +795,25 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
     setSetup(false);
   }
 
-  function record(e: FormEvent) {
-    e.preventDefault();
-    const got = parseRupees(amount);
-    if (!pay || !recording || !got) return;
-    const m = all.find((x) => x.id === recording);
-    void save({ ...pay, paid: { ...pay.paid, [recording]: (pay.paid[recording] ?? 0) + got } });
-    toast(`Recorded ${fmt(got)}${m ? ` from ${m.name}` : ""}`);
-    setRecording(null);
-    setAmount("");
-  }
-
-  const row = (r: PayRow, tone: "gold" | "red") => (
-    <Row
-      key={r.member.id}
-      left={<Avatar name={r.member.name} tone={tone} />}
-      title={r.member.name}
-      meta={r.paid ? `${fmt(r.paid)} of ${fmt(pay!.price)}` : "Nothing paid yet"}
-      right={
-        <span className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={async () => {
-              const res = await shareOrCopy({ title: `${trip.name}: payment reminder`, text: payReminder(trip, r, fmt, dueLabel) });
-              if (res === "copied") toast("Reminder copied: paste it in your chat");
-            }}
-            className={SMALL}
-          >
-            Remind
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setRecording(r.member.id);
-              setAmount(paiseToInput(r.owes));
-            }}
-            aria-label={`Record a payment from ${r.member.name}`}
-            className="w-11 h-11 -mr-2 rounded-full text-orbit-700 flex items-center justify-center"
-          >
-            <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.4} />
-          </button>
+  const row = (r: PayRow, late: boolean, i: number) => (
+    <div key={r.member.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3">
+      <Avatar name={r.member.name} tone={late ? "red" : "gold"} />
+      <span className="flex-1 min-w-0">
+        <span className="flex items-center gap-1.5 min-w-0">
+          <span className="t-body font-semibold text-ink truncate">{r.member.name}</span>
+          {late && <Chip tone="bad">Overdue</Chip>}
         </span>
-      }
-    />
+        <span className="block t-label text-muted truncate tabular-nums">{r.paid ? `Received ${fmt(r.paid)} · ${fmt(r.owes)} due` : `Nothing paid yet · ${fmt(r.owes)} due`}</span>
+      </span>
+      <span className="flex items-center gap-1.5 shrink-0">
+        <button type="button" onClick={() => setReminding([r])} aria-label={`Remind ${r.member.name}`} className="press min-h-11 px-2.5 rounded-xl bg-well text-ink t-label font-extrabold">
+          Remind
+        </button>
+        <button type="button" onClick={() => setRecording(r.member.id)} aria-label={`Record a payment from ${r.member.name}`} className="press min-h-11 px-2.5 rounded-xl bg-orbit-600 text-white t-label font-extrabold">
+          Record
+        </button>
+      </span>
+    </div>
   );
 
   if (setup) {
@@ -764,98 +845,101 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
             </div>
           </div>
           <TextField id="pay-due" label="Pay in full by (optional)" type="date" value={due} onChange={(e) => setDue(e.target.value)} helper="After this date, anyone who still owes shows as overdue." />
-          <p className="t-label text-muted">A record only. Orbit never collects or holds money.</p>
+          <RecordNote>A record only. Orbit never collects or holds money. Travellers pay you the way they always do.</RecordNote>
         </form>
       </Sheet>
     );
   }
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Payments"
-      footer={
-        <div className="space-y-2">
-          <Button size="lg" full disabled={!all.length} onClick={() => setRecording(state.overdue[0]?.member.id ?? state.pending[0]?.member.id ?? all[0]?.id ?? null)}>
+    <>
+      <Sheet
+        open
+        onClose={onClose}
+        title="Payments"
+        footer={
+          <Button size="lg" full disabled={!all.length} onClick={() => setRecording(owing[0]?.member.id ?? all[0]?.id ?? null)}>
+            <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
             Record a payment
           </Button>
-          <p className="t-label text-muted text-center">A record only. Orbit never collects or holds money.</p>
-        </div>
-      }
-    >
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="t-label text-muted">
-            {fmt(pay!.price)} per person{dueLabel ? ` · by ${dueLabel}` : ""}
-          </p>
-          <button type="button" onClick={() => setSetup(true)} className={LINK}>
-            Change
-          </button>
-        </div>
-        <div className="flex gap-2">
-          {(
-            [
-              [fmt(state.received), "Received", "text-success"],
-              [fmt(state.due), "Still due", "text-ink"],
-              [`${state.full.length} of ${all.length}`, "Paid in full", "text-ink"],
-            ] as const
-          ).map(([v, l, t]) => (
-            <div key={l} className="flex-1 min-w-0 bg-card rounded-xl border border-line p-3">
-              <p className={cn("t-title tabular-nums truncate", t)}>{v}</p>
-              <p className="t-label text-muted truncate">{l}</p>
-            </div>
-          ))}
-        </div>
-
-        {recording && (
-          <form onSubmit={record} className="bg-card rounded-2xl border border-orbit-400 p-4 space-y-3">
-            <Select id="pay-who" label="Received from" value={recording} onChange={(e) => setRecording(e.target.value)}>
-              {all.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </Select>
-            <TextField id="pay-amt" label={`Amount (${CURRENCY_META[pay!.currency].symbol})`} required inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
-            <div className="flex gap-2">
-              <Button type="submit" size="md" className="flex-1" disabled={!parseRupees(amount)}>
-                Save
-              </Button>
-              <Button variant="secondary" size="md" onClick={() => setRecording(null)}>
-                Cancel
-              </Button>
-            </div>
-          </form>
-        )}
-
-        {all.length === 0 && <p className="t-label text-muted">Add travellers to the trip first.</p>}
-        {state.overdue.length > 0 && (
-          <Group edge="red" title="Overdue" count={`${state.overdue.length} traveller${state.overdue.length === 1 ? "" : "s"}`}>
-            {state.overdue.map((r) => row(r, "red"))}
-          </Group>
-        )}
-        {state.pending.length > 0 && (
-          <Group edge="gold" title="Still to pay" count={`${state.pending.length} traveller${state.pending.length === 1 ? "" : "s"}`}>
-            {state.pending.map((r) => row(r, "gold"))}
-          </Group>
-        )}
-        {state.full.length > 0 && (
-          <Group
-            edge="green"
-            title="Paid in full"
-            action={
-              <button type="button" onClick={() => setShowFull((v) => !v)} aria-expanded={showFull} className="min-h-11 pr-1 t-label font-semibold text-success inline-flex items-center gap-1">
-                {state.full.length} traveller{state.full.length === 1 ? "" : "s"}
-                <Icon name="chevronDown" className={cn("w-4 h-4 text-muted transition-transform", showFull && "rotate-180")} strokeWidth={2.2} />
+        }
+      >
+        <div className="space-y-3">
+          <section aria-label="Received so far" style={NAVY_FILL} className="relative overflow-hidden rounded-[22px] p-[18px] text-white shadow-deep">
+            <div className="flex items-start justify-between gap-2">
+              <p className="t-label font-bold text-hero-muted">Received so far</p>
+              <button type="button" onClick={() => setSetup(true)} className="-mt-2.5 -mr-2 min-h-11 px-2 t-label font-bold text-gold-400">
+                Change
               </button>
-            }
-          >
-            {showFull && state.full.map((r) => <Row key={r.member.id} left={<Avatar name={r.member.name} />} title={r.member.name} meta={fmt(r.paid)} tone="text-success" />)}
-          </Group>
-        )}
-      </div>
-    </Sheet>
+            </div>
+            <RollingNumber value={state.received} format={fmt} className="block t-hero text-white" />
+            <p className="t-label font-semibold text-hero-muted tabular-nums">
+              of {fmt(total)} · {fmt(pay!.price)} per person{dueLabel ? ` · pay in full by ${dueLabel}` : ""}
+            </p>
+            <Progress value={state.received} total={total} fill={GOLD_BAR} track="bg-white/15" height="h-3" className="my-3.5" label={`${fmt(state.received)} of ${fmt(total)} received`} />
+            <div className="flex flex-wrap gap-1.5">
+              <span className="px-2.5 py-1 rounded-full bg-white/10 t-label font-bold">{state.full.length} paid in full</span>
+              {state.overdue.length > 0 && <span className="px-2.5 py-1 rounded-full bg-danger-solid/30 t-label font-bold">{state.overdue.length} overdue</span>}
+              {state.pending.length > 0 && <span className="px-2.5 py-1 rounded-full bg-white/10 t-label font-bold">{state.pending.length} still to pay</span>}
+            </div>
+          </section>
+
+          <RecordNote>A record only. Orbit never collects or holds money. Travellers pay you the way they always do.</RecordNote>
+
+          {owing.length > 0 && (
+            <button type="button" onClick={() => setReminding(owing)} className="press w-full min-h-12 rounded-[14px] bg-gold-400 text-ongold t-body font-extrabold flex items-center justify-center gap-2">
+              <Icon name="bell" className="w-[18px] h-[18px]" strokeWidth={2.2} />
+              Remind everyone who owes
+            </button>
+          )}
+
+          {all.length === 0 && <p className="t-label text-muted">Add travellers to the trip first.</p>}
+          {state.overdue.length > 0 && (
+            <section className="space-y-2">
+              <Slab title="Overdue" tone="text-danger" note={state.overdue.length} />
+              <div className="bg-card rounded-[20px] border border-line shadow-xs overflow-hidden divide-y divide-line stagger">{state.overdue.map((r, i) => row(r, true, i))}</div>
+            </section>
+          )}
+          {state.pending.length > 0 && (
+            <section className="space-y-2">
+              <Slab title="Still to pay" tone="text-gold-800" note={state.pending.length} />
+              <div className="bg-card rounded-[20px] border border-line shadow-xs overflow-hidden divide-y divide-line stagger">{state.pending.map((r, i) => row(r, false, i))}</div>
+            </section>
+          )}
+          {state.full.length > 0 && (
+            <section className="space-y-2">
+              <button type="button" onClick={() => setShowFull((v) => !v)} aria-expanded={showFull} className="w-full min-h-11 px-1 flex items-center justify-between gap-2">
+                <span className="t-label font-extrabold text-success">Paid in full</span>
+                <span className="inline-flex items-center gap-1 t-label text-muted">
+                  {state.full.length}
+                  <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform duration-300", showFull && "rotate-180")} strokeWidth={2.2} />
+                </span>
+              </button>
+              <div className="fold" data-open={showFull}>
+                <div>
+                  <div className="fold-in bg-card rounded-[20px] border border-line shadow-xs overflow-hidden divide-y divide-line">
+                    {state.full.map((r) => (
+                      <div key={r.member.id} className="min-h-14 pl-3.5 pr-4 py-2 flex items-center gap-3">
+                        <Avatar name={r.member.name} />
+                        <span className="flex-1 min-w-0">
+                          <span className="block t-body font-semibold text-ink truncate">{r.member.name}</span>
+                          <span className="block t-label text-muted tabular-nums">Received {fmt(r.paid)}</span>
+                        </span>
+                        <Chip tone="ok" icon="check">
+                          Paid
+                        </Chip>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
+      </Sheet>
+      {recording && <RecordSheet who={recording} owing={owing} all={all} onClose={() => setRecording(null)} />}
+      {reminding && <RemindSheet rows={reminding} fmt={fmt} dueLabel={dueLabel} onClose={() => setReminding(null)} />}
+    </>
   );
 }
 
@@ -863,22 +947,16 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
 // Feedback
 // ---------------------------------------------------------------------------
 
-function Stars({ value, size = "w-[18px] h-[18px]" }: { value: number; size?: string }) {
-  return (
-    <span role="img" aria-label={`${value} out of 5 stars`} className="inline-flex gap-0.5">
-      {[1, 2, 3, 4, 5].map((n) => (
-        <svg key={n} aria-hidden viewBox="0 0 24 24" className={cn(size, n <= Math.round(value) ? "fill-gold-400" : "fill-line")}>
-          <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9z" />
-        </svg>
-      ))}
-    </span>
-  );
-}
-
-export function FeedbackSheet({ onClose }: { onClose: () => void }) {
+export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy?: () => void }) {
   const { trip } = useTripData();
   const s = useMemo(() => feedbackSummary(trip), [trip]);
   const waiting = Math.max(0, s.total - s.answered);
+  const now = Date.now();
+
+  const ask = async () => {
+    const r = await shareOrCopy({ title: `${trip.name}: how was the trip?`, text: `How was ${trip.name}? Open the trip in the Orbit app and tap “Rate the trip”. It takes a minute and helps us plan the next one.${trip.agency?.name ? `\n\n${trip.agency.name}` : ""}` });
+    if (r === "copied") toast("Message copied: paste it in your group");
+  };
 
   return (
     <Sheet
@@ -886,58 +964,67 @@ export function FeedbackSheet({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       title="Feedback"
       footer={
-        waiting > 0 ? (
-          <Button
-            variant="secondary"
-            size="lg"
-            full
-            onClick={async () => {
-              const r = await shareOrCopy({ title: `${trip.name}: how was the trip?`, text: `How was ${trip.name}? Open the trip in the Orbit app and tap “Rate the trip”. It takes a minute and helps us plan the next one.${trip.agency?.name ? `\n\n${trip.agency.name}` : ""}` });
-              if (r === "copied") toast("Message copied: paste it in your group");
-            }}
-          >
-            Remind the {waiting} who haven&apos;t answered
-          </Button>
+        waiting > 0 || onCopy ? (
+          <div className={cn("grid gap-2", waiting > 0 && onCopy ? "grid-cols-2" : "grid-cols-1")}>
+            {waiting > 0 && (
+              <Button variant="secondary" size="lg" onClick={() => void ask()}>
+                {onCopy ? "Ask the rest" : `Ask the ${waiting} who haven't answered`}
+              </Button>
+            )}
+            {onCopy && (
+              <Button variant="accent" size="lg" onClick={onCopy}>
+                <Icon name="copy" className="w-4 h-4" strokeWidth={2.2} />
+                Copy as template
+              </Button>
+            )}
+          </div>
         ) : undefined
       }
     >
       <div className="space-y-3">
         {s.answered === 0 ? (
-          <div className="bg-card rounded-2xl border border-line p-5 text-center space-y-1">
+          <div className="bg-card rounded-[20px] border border-line p-5 text-center space-y-1">
             <p className="t-title text-ink">No answers yet</p>
             <p className="t-label text-muted">Travellers are asked on the last day of the trip, and can answer for two weeks after.</p>
           </div>
         ) : (
           <>
-            <div className="bg-card rounded-2xl border border-line shadow-xs p-4 space-y-3">
-              <div className="flex items-center gap-3">
-                <span className="t-headline text-ink tabular-nums">{s.avg.overall.toFixed(1)}</span>
-                <Stars value={s.avg.overall} />
-                <span className="flex-1 text-right t-label text-muted">
-                  {s.answered} of {s.total} answered
+            <div className="bg-card rounded-[20px] border border-line shadow-xs p-4 flex items-center gap-4">
+              <span className="t-hero text-ink tabular-nums">{s.avg.overall.toFixed(1)}</span>
+              <span className="min-w-0 space-y-1">
+                <Stars value={s.avg.overall} size="w-5 h-5" />
+                <span className="block t-label text-muted">
+                  {s.answered} of {s.total} traveller{s.total === 1 ? "" : "s"} rated the trip
                 </span>
-              </div>
+              </span>
+            </div>
+            <div className="bg-card rounded-[20px] border border-line shadow-xs px-4 py-3.5 space-y-3">
               {FEEDBACK_QUESTIONS.map((q) => (
-                <div key={q.key} className="flex items-center gap-3">
-                  <span className="w-24 shrink-0 t-label text-muted">{q.label}</span>
-                  <div className="flex-1">
-                    <Bar value={s.avg[q.key]} total={5} color="bg-gold-400" label={`${q.label}: ${s.avg[q.key] || "no ratings"} out of 5`} />
+                <div key={q.key} className="space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="t-label font-bold text-ink">{q.label}</span>
+                    <span className="t-label text-muted tabular-nums">{s.avg[q.key] ? s.avg[q.key].toFixed(1) : "–"}</span>
                   </div>
-                  <span className="w-7 text-right t-label font-semibold text-ink tabular-nums">{s.avg[q.key] ? s.avg[q.key].toFixed(1) : "–"}</span>
+                  <Progress value={s.avg[q.key]} total={5} fill={GOLD_BAR} label={`${q.label}: ${s.avg[q.key] || "no ratings"} out of 5`} />
                 </div>
               ))}
             </div>
             {s.comments.length > 0 && (
-              <Group title="In their words" count={`${s.comments.length} comment${s.comments.length === 1 ? "" : "s"}`}>
-                {s.comments.map((c, i) => (
-                  <div key={i} className="px-4 py-3 space-y-1">
-                    <p className="t-body text-ink whitespace-pre-line break-words">{c.text}</p>
-                    <p className="t-label text-muted">
-                      {c.member?.name ?? "A traveller"} · {c.stars} star{c.stars === 1 ? "" : "s"}
-                    </p>
-                  </div>
-                ))}
-              </Group>
+              <section className="space-y-2">
+                <Slab title="In their words" note="Newest first" />
+                <div className="stagger space-y-2">
+                  {s.comments.map((c, i) => (
+                    <div key={i} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="bg-card rounded-[18px] border border-line p-3.5 space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="t-label font-extrabold text-ink truncate">{c.member?.name ?? "A traveller"}</span>
+                        <Stars value={c.stars} size="w-3.5 h-3.5" />
+                        <span className="ml-auto t-label text-muted shrink-0">{fmtAgo(c.at, now)}</span>
+                      </div>
+                      <p className="t-body font-semibold text-ink whitespace-pre-line break-words">{c.text}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
             )}
           </>
         )}
@@ -953,6 +1040,7 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
   const [stars, setStars] = useState<Record<FeedbackKey, number>>({ overall: mine?.overall ?? 0, stay: mine?.stay ?? 0, food: mine?.food ?? 0, leader: mine?.leader ?? 0 });
   const [text, setText] = useState(mine?.text ?? "");
   const [busy, setBusy] = useState(false);
+  const agency = trip.agency?.name ?? "the agency";
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -977,27 +1065,30 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
       title="Rate the trip"
       footer={
         <Button type="submit" form="fb-form" size="lg" full disabled={!stars.overall} loading={busy}>
-          Send to {trip.agency?.name ?? "the agency"}
+          {stars.overall ? `Send to ${agency}` : "Pick a rating"}
         </Button>
       }
     >
-      <form id="fb-form" onSubmit={submit} className="space-y-4">
-        {FEEDBACK_QUESTIONS.map((q) => (
-          <div key={q.key} role="radiogroup" aria-label={q.label} className="flex items-center justify-between gap-3">
-            <span className="t-body font-semibold text-ink">{q.label}</span>
-            <span className="flex">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={stars[q.key] === n} aria-label={`${n} star${n === 1 ? "" : "s"}`} onClick={() => setStars((s) => ({ ...s, [q.key]: n }))} className="w-11 h-11 flex items-center justify-center">
-                  <svg aria-hidden viewBox="0 0 24 24" className={cn("w-7 h-7", n <= stars[q.key] ? "fill-gold-400" : "fill-line")}>
-                    <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9z" />
-                  </svg>
-                </button>
-              ))}
-            </span>
-          </div>
-        ))}
+      <form id="fb-form" onSubmit={submit} className="space-y-3">
+        <p className="t-label font-semibold text-muted">Four quick ratings for {agency}. You can change your answers.</p>
+        <div className="bg-card rounded-[20px] border border-line shadow-xs px-4 divide-y divide-line">
+          {FEEDBACK_QUESTIONS.map((q) => (
+            <div key={q.key} role="radiogroup" aria-label={q.label} className="min-h-14 py-1.5 flex items-center justify-between gap-3">
+              <span className="t-body font-bold text-ink">{q.label}</span>
+              <span className="flex -mr-1.5">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button key={n} type="button" role="radio" aria-checked={stars[q.key] === n} aria-label={`${n} star${n === 1 ? "" : "s"}`} onClick={() => setStars((s) => ({ ...s, [q.key]: n }))} className="press w-10 h-11 flex items-center justify-center">
+                    <svg aria-hidden viewBox="0 0 24 24" className={cn("w-7 h-7 transition-colors duration-200", n <= stars[q.key] ? "fill-gold-400" : "fill-line")}>
+                      <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9z" />
+                    </svg>
+                  </button>
+                ))}
+              </span>
+            </div>
+          ))}
+        </div>
         <TextArea id="fb-text" label="Anything to add? (optional)" rows={3} maxLength={600} value={text} onChange={(e) => setText(e.target.value)} placeholder="What went well, what could be better" />
-        <p className="t-label text-muted">Only {trip.agency?.name ?? "the agency"} sees your answers in the app.</p>
+        <p className="t-label text-muted">Only {agency} sees your answers in the app.</p>
       </form>
     </Sheet>
   );

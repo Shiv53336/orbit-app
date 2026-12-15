@@ -9,7 +9,11 @@ import { Button } from "../ui/Button";
 import { TextField } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { toast, toastError } from "../ui/Toast";
+import { TripCover } from "../ui/TripCover";
 import { AgencyLogo } from "./AgencyLogo";
+
+/** A stand-in trip for the preview's cover strip */
+const PREVIEW_TRIP = { name: "Your next client trip", days: [], badge: undefined };
 
 const LOGO_PX = 128;
 
@@ -56,32 +60,36 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
   return (
     <section className="flex-1 flex flex-col overflow-hidden bg-warmbg">
       <header className="px-4 pt-2 pb-2 safe-top flex items-center gap-3 shrink-0">
-        <button type="button" onClick={() => openAgencySetup(user.id, false)} aria-label="Back" className="w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0">
+        <button type="button" onClick={() => openAgencySetup(user.id, false)} aria-label="Back" className="press w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0">
           <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
         </button>
-        <h1 className="flex-1 min-w-0 t-headline text-ink truncate">{agency ? "Agency details" : "Set up your agency"}</h1>
+        <h1 className="flex-1 min-w-0 t-title text-ink truncate">{agency ? "Agency details" : "Your agency"}</h1>
       </header>
 
       <form id="agency-form" onSubmit={submit} className="flex-1 overflow-y-auto no-scrollbar px-4 pt-1 pb-4 space-y-4">
-        <p className="t-body text-muted">Takes a minute. Your clients see this name and logo on every trip you run.</p>
+        <h2 className="t-headline text-ink">{agency ? "Your agency" : "Set up your agency"}</h2>
+        <p className="t-body font-semibold text-muted -mt-2">Takes a minute. Your clients see this name and logo on every trip you run.</p>
 
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => file.current?.click()}
-            aria-label={logo ? "Change your logo" : "Add your logo"}
-            className="w-[72px] h-[72px] rounded-2xl border-[1.5px] border-dashed border-orbit-400 bg-card text-orbit-600 flex items-center justify-center shrink-0 overflow-hidden"
-          >
-            {logo ? <AgencyLogo name={name} logo={logo} className="w-full h-full rounded-none" /> : <Icon name="camera" className="w-6 h-6" strokeWidth={1.9} />}
+        <div className="flex items-center gap-3.5 pt-1">
+          <button type="button" onClick={() => file.current?.click()} aria-label={logo ? "Change your logo" : "Add your logo"} className="press relative shrink-0 rounded-[22px] shadow-lift">
+            <AgencyLogo name={name} logo={logo} className="w-[72px] h-[72px] rounded-[22px] t-headline" />
+            <span aria-hidden className="absolute -right-1 -bottom-1 w-7 h-7 rounded-full bg-card border border-line text-orbit-700 flex items-center justify-center">
+              <Icon name="camera" className="w-3.5 h-3.5" strokeWidth={2.2} />
+            </span>
           </button>
           <div className="min-w-0">
-            <p className="t-body font-semibold text-ink">{logo ? "Your logo" : "Add your logo"}</p>
+            <p className="t-body font-bold text-ink">Your logo</p>
             <p className="t-label text-muted">Optional. Your initials show until you add one.</p>
-            {logo && (
-              <button type="button" onClick={() => setLogo(null)} className="min-h-9 t-label font-semibold text-orbit-700">
-                Remove
+            <div className="flex gap-2 mt-1.5">
+              <button type="button" onClick={() => file.current?.click()} className="press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold">
+                {logo ? "Change logo" : "Add your logo"}
               </button>
-            )}
+              {logo && (
+                <button type="button" onClick={() => setLogo(null)} className="min-h-11 px-2 t-label font-semibold text-muted">
+                  Remove
+                </button>
+              )}
+            </div>
           </div>
           <input ref={file} type="file" accept="image/*" className="hidden" onChange={(e) => void pickLogo(e.target.files?.[0])} />
         </div>
@@ -101,13 +109,16 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
           helper="Clients can call this number from their trip."
         />
 
-        <div className="space-y-2">
+        <div className="space-y-2 pt-2">
           <p className="t-label font-semibold text-muted">How clients will see it</p>
-          <div className="bg-card rounded-2xl border border-line p-3 flex items-center gap-3">
-            <AgencyLogo name={name} logo={logo} />
-            <div className="min-w-0">
-              <p className="t-label text-muted">Trip by</p>
-              <p className="t-body font-semibold text-ink truncate">{name.trim() || "Your agency"}</p>
+          <div className="bg-card rounded-[22px] border border-line shadow-lift overflow-hidden">
+            <TripCover trip={PREVIEW_TRIP} className="h-[86px]" />
+            <div className="px-3.5 py-3 flex items-center gap-2.5">
+              <AgencyLogo name={name} logo={logo} className="w-9 h-9 rounded-[11px] t-label" />
+              <div className="min-w-0">
+                <p className="t-label font-bold text-muted">Trip by</p>
+                <p className="t-body font-bold text-ink truncate">{name.trim() || "Your agency"}</p>
+              </div>
             </div>
           </div>
         </div>
