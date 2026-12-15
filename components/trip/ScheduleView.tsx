@@ -524,7 +524,7 @@ const DayCard = memo(
           </span>
         </div>
 
-        <div id={`day-b-${dayNum}`} className="fold" data-open={open}>
+        <div id={`day-b-${dayNum}`} className="fold" data-open={open} inert={!open}>
           <div className="fold-in">
           <div>
         {offerPick && stay && <PickNear name={stay.d.name} at={stay.d.coords ?? null} online={online} onPick={(at) => acts.pick({ title: stay.d.name, at, range: stay.range })} />}
