@@ -8,28 +8,33 @@ import { buildMarkers } from "@/lib/mapMarkers";
 import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
 import { dayLine } from "@/lib/roads";
 import { dayColor } from "@/lib/theme";
-import { useTripUI } from "@/lib/ui-state";
+import { useTripUI, type PlanView, type TripUI } from "@/lib/ui-state";
 import { usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
-import { dayStay, dayTitle, languageLabel, stopPlace, usePlanEnglish } from "@/lib/planText";
+import { dayStay, dayTitle, languageLabel, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
+import { switchTab } from "@/lib/router";
+import { SlidingTabs, RollingNumber, type SlidingTab } from "../ui/SlidingTabs";
+import { PhotoThumb } from "./PhotosTab";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { ImportFlow } from "./ImportFlow";
 import { AgencyBanner } from "../agency/AgencyBanner";
 import { InviteGroupCard } from "./InviteGroupCard";
 import { PhotoCreditsSheet } from "./PhotoCredits";
-import { Overlay, useEscape } from "../ui/Sheet";
-import { DayBadge, FilterPill, HeaderButton, SectionLabel, Segmented, TabBody, TripHeader } from "./parts";
+import { DayBadge, FilterPill, SectionLabel, Segmented, TabBody, TripHeader } from "./parts";
 import { RouteMap, type MapDay } from "./RouteMap";
 import { ScheduleView } from "./ScheduleView";
 import { VideoSheet } from "./VideoSheet";
 import { useTripData } from "./TripContext";
 
 export function ItineraryTab() {
-  const { trip, docs } = useTripData();
+  const { trip, docs, photos } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [en, setEn] = usePlanEnglish(trip);
   const [importing, setImporting] = useState<{ docId?: string } | null>(null);
-  const [mapOpen, setMapOpen] = useState(false);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const now = useNow(60_000);
+  const phase = tripPhase(trip, now);
+  const today = phase.phase === "live" ? phase.day : null;
 
   // Vault → "Import to Plan" lands here with the doc to read
   useEffect(() => {
@@ -41,77 +46,320 @@ export function ItineraryTab() {
   useEffect(() => {
     if (!ui.importOpen) return;
     setImporting({});
-    setUI({ importOpen: false });
+    setUI({ importOpen: false, planView: "plan" });
   }, [ui.importOpen, setUI]);
   const fromDoc = importing?.docId ? docs.find((d) => d.id === importing.docId) : undefined;
-  useEscape(mapOpen, () => setMapOpen(false));
 
-  /** The map opens on one day (a day card's Map button) or the whole trip (header). */
-  function openMap(day: number | null) {
-    setUI({ mapDay: day });
-    setMapOpen(true);
+  /** Switch the sliding tabs and bring them to the top, so the switch visibly lands */
+  function show(view: PlanView, patch: Partial<TripUI> = {}) {
+    setUI({ ...patch, planView: view });
+    requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
   }
+  /** A day card's Map button, or the whole trip */
+  function openMap(day: number | null) {
+    show("map", { mapDay: day });
+  }
+
+  const notesCount = trip.days.reduce((n, d) => n + d.stops.filter((s) => s.note?.trim()).length, 0);
+  const view = ui.planView;
+  const tabs: SlidingTab<PlanView>[] = [
+    { key: "plan", label: "Plan", icon: "calendar" },
+    { key: "map", label: "Map", icon: "map" },
+    { key: "photos", label: "Photos", icon: "image", badge: photos.length || undefined },
+    { key: "notes", label: "Notes", icon: "file", badge: notesCount || undefined },
+  ];
 
   return (
     <>
-      <TripHeader
-        title="Plan"
-        action={
-          <HeaderButton plain onClick={() => openMap(null)} label="Show the whole trip on a map">
-            <Icon name="map" className="w-4 h-4 text-orbit-600" />
-            <span>Map</span>
-          </HeaderButton>
-        }
-      >
-        {/* A plan imported in another language keeps an English copy; each person picks which to read */}
-        {trip.planLanguage && (
-          <Segmented
-            options={[
-              { key: "original", label: languageLabel(trip.planLanguage) },
-              { key: "en", label: "English" },
-            ]}
-            value={en ? "en" : "original"}
-            onChange={(v) => setEn(v === "en")}
-          />
-        )}
-      </TripHeader>
       <TabBody>
-        <div className="p-3.5 space-y-3.5">
-          <AgencyBanner />
-          <InviteGroupCard />
-          <ScheduleView onMap={openMap} onImport={() => setImporting({})} />
+        <TripHeader title="Plan" variant="hero" />
+        <div className="relative -mt-6 rounded-t-[28px] bg-warmbg min-h-[60vh]">
+          <div ref={tabsRef} className="sticky top-0 z-20 rounded-t-[28px] bg-warmbg px-3.5 pt-3 pb-2 scroll-mt-0">
+            <SlidingTabs tabs={tabs} value={view} onChange={(v) => setUI({ planView: v })} label="Trip page" tone="card" idPrefix="tp" />
+          </div>
+
+          <div key={view} id={`tp-panel-${view}`} role="tabpanel" aria-labelledby={`tp-tab-${view}`} className="px-3.5 pt-1.5 pb-4 space-y-3.5 animate-fade-up [animation-duration:0.22s]">
+            {view === "plan" && (
+              <>
+                {/* A plan imported in another language keeps an English copy; each person picks which to read */}
+                {trip.planLanguage && (
+                  <Segmented
+                    options={[
+                      { key: "original", label: languageLabel(trip.planLanguage) },
+                      { key: "en", label: "English" },
+                    ]}
+                    value={en ? "en" : "original"}
+                    onChange={(v) => setEn(v === "en")}
+                  />
+                )}
+                <ImportBanner onImport={() => setImporting({})} />
+                <AgencyBanner />
+                <InviteGroupCard />
+                <ScheduleView onMap={openMap} onImport={() => setImporting({})} />
+              </>
+            )}
+            {view === "map" && (
+              <>
+                <RouteReplay focus={ui.mapDay ?? today} />
+                <RouteView onSchedule={(day) => show("plan", { day })} />
+              </>
+            )}
+            {view === "photos" && <PhotosByStop />}
+            {view === "notes" && <NotesPanel />}
+          </div>
         </div>
       </TabBody>
-      {mapOpen && (
-        <Overlay>
-          <div className="absolute inset-0 bg-warmbg flex flex-col animate-fade-up [animation-duration:0.18s]">
-            <header className="px-4 pt-2.5 pb-3 safe-top border-b border-line flex items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => setMapOpen(false)}
-                aria-label="Back to the plan"
-                className="w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0"
-              >
-                <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
-              </button>
-              <div className="min-w-0">
-                <h1 className="t-title text-ink">Map</h1>
-                <p className="t-label text-muted truncate">{trip.name}</p>
-              </div>
-            </header>
-            <main className="flex-1 overflow-y-auto overscroll-contain no-scrollbar p-3.5 space-y-3.5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-              <RouteView
-                onSchedule={(day) => {
-                  setUI({ day });
-                  setMapOpen(false);
-                }}
-              />
-            </main>
-          </div>
-        </Overlay>
+
+      {view === "plan" && trip.days.length > 0 && (
+        // The dock: the two things people do most on the plan, always one tap away
+        <div className="absolute inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 px-4 flex justify-center gap-2 pointer-events-none">
+          <button
+            type="button"
+            onClick={() => setUI({ addStopDay: today ?? (typeof ui.day === "number" ? ui.day : 1) })}
+            className="pointer-events-auto press min-h-12 px-5 rounded-full bg-orbit-600 text-white t-body font-semibold shadow-deep inline-flex items-center gap-2"
+          >
+            <Icon name="plus" className="w-5 h-5" strokeWidth={2.6} />
+            Add a stop
+          </button>
+          <button
+            type="button"
+            onClick={() => setImporting({})}
+            className="pointer-events-auto press min-h-12 px-4 rounded-full bg-card border border-line text-ink t-body font-semibold shadow-lift inline-flex items-center gap-2"
+          >
+            <Icon name="file" className="w-[18px] h-[18px] text-orbit-600" strokeWidth={2.2} />
+            Import
+          </button>
+        </div>
       )}
       {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} onClose={() => setImporting(null)} />}
     </>
+  );
+}
+
+/** Navy card at the top of the plan: bring a plan in from a PDF, a screenshot or a pasted message */
+function ImportBanner({ onImport }: { onImport: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onImport}
+      className="press w-full text-left rounded-[22px] p-4 bg-gradient-to-br from-orbit-600 to-orbit-800 text-white shadow-lift flex items-center gap-3 overflow-hidden relative"
+    >
+      <span className="w-11 h-11 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
+        <Icon name="file" className="w-5 h-5 text-gold-400" strokeWidth={2} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block t-body font-semibold">Import a plan</span>
+        <span className="block t-label text-white/75">PDF, screenshot or WhatsApp text. Orbit reads the stops for you.</span>
+      </span>
+      <Icon name="chevronRight" className="w-5 h-5 text-white/70 shrink-0" />
+    </button>
+  );
+}
+
+/**
+ * The route drawing itself: the day's stops projected onto a small canvas, the line drawn from the
+ * first stop to the last, pins arriving one after another and a dot travelling the route.
+ */
+function RouteReplay({ focus }: { focus: number | null }) {
+  const { trip } = useTripData();
+  const [en] = usePlanEnglish(trip);
+  const [run, setRun] = useState(0);
+  const reduced = useReducedMotion();
+  const days = useMemo(() => trip.days.map((d) => sortStops(d.stops)), [trip.days]);
+  const shownDays = focus !== null && days[focus - 1] ? [focus] : days.map((_, i) => i + 1);
+  const all = shownDays.flatMap((n) => days[n - 1].filter((s) => s.coords).map((s) => ({ n, s })));
+  if (all.length < 2) return null;
+
+  const W = 320;
+  const H = 180;
+  const pad = 22;
+  const lats = all.map((p) => p.s.coords!.lat);
+  const lngs = all.map((p) => p.s.coords!.lng);
+  const [minLat, maxLat, minLng, maxLng] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
+  const span = Math.max(maxLat - minLat, (maxLng - minLng) * 0.9, 0.01);
+  const sx = (W - pad * 2) / span;
+  const sy = (H - pad * 2) / span;
+  const k = Math.min(sx, sy);
+  const ox = (W - (maxLng - minLng) * k) / 2;
+  const oy = (H - (maxLat - minLat) * k) / 2;
+  const pt = (c: { lat: number; lng: number }) => [ox + (c.lng - minLng) * k, oy + (maxLat - c.lat) * k] as const;
+  const paths = shownDays
+    .map((n) => {
+      const pts = days[n - 1].filter((s) => s.coords).map((s) => pt(s.coords!));
+      return { n, d: pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" "), count: pts.length };
+    })
+    .filter((p) => p.count > 1);
+  const km = focus !== null ? dayRoute(days[focus - 1] ?? []) : null;
+  const total = km ?? tripRoute(trip, sortStops);
+  const first = all[0];
+  const last = all[all.length - 1];
+
+  return (
+    <div className="bg-card rounded-[22px] border border-line shadow-lift overflow-hidden">
+      <div className="px-4 pt-3.5 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="t-label font-semibold text-muted">{focus !== null ? `Day ${focus} route` : "The whole trip"}</p>
+          <p className="t-body font-semibold text-ink truncate">
+            {shortName(stopPlace(first.s, en))} to {shortName(stopPlace(last.s, en))}
+          </p>
+        </div>
+        {total.known && (
+          <p className="t-headline text-orbit-600 tabular-nums shrink-0">
+            <RollingNumber value={Math.round(total.km)} format={(v) => `${total.estimated ? "≈" : ""}${Math.round(v).toLocaleString()}`} />
+            <span className="t-label font-semibold text-muted"> km</span>
+          </p>
+        )}
+      </div>
+      <svg key={run} viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block" role="img" aria-label={`Route with ${all.length} stops`}>
+        {paths.map((p) => (
+          <path key={`bg${p.n}`} d={p.d} fill="none" stroke="var(--color-line)" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+        ))}
+        {paths.map((p) => (
+          <path key={p.n} id={`rr-${run}-${p.n}`} d={p.d} pathLength={1} fill="none" stroke={dayColor(p.n)} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" className={reduced ? "" : "draw-line"} />
+        ))}
+        <g className={reduced ? "" : "stagger"}>
+          {all.map(({ s, n }, i) => {
+            const [x, y] = pt(s.coords!);
+            return (
+              <g key={s.id} style={{ ["--i" as string]: i + 3, transformOrigin: `${x}px ${y}px` }}>
+                <circle cx={x} cy={y} r={6} fill="var(--color-card)" stroke={dayColor(n)} strokeWidth={3} />
+              </g>
+            );
+          })}
+        </g>
+        {!reduced &&
+          paths.map((p) => (
+            <circle key={`dot${p.n}`} r={5} fill="var(--color-gold-400)" stroke="var(--color-card)" strokeWidth={2}>
+              <animateMotion dur="2.4s" fill="freeze" path={p.d} />
+            </circle>
+          ))}
+      </svg>
+      <div className="px-3 pb-3 flex items-center justify-between gap-2">
+        <p className="t-label text-muted pl-1">{all.length} stops</p>
+        <button type="button" onClick={() => setRun((r) => r + 1)} className="press min-h-10 px-3.5 rounded-full bg-orbit-50 text-orbit-700 t-label font-semibold inline-flex items-center gap-1.5">
+          <Icon name="navigate" className="w-4 h-4" strokeWidth={2.2} />
+          Play the route again
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!mq) return;
+    setReduced(mq.matches);
+    const on = () => setReduced(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  return reduced;
+}
+
+/** Photos under the cover, picked by stop: the chips come from the stops that have photos */
+function PhotosByStop() {
+  const { trip, photos } = useTripData();
+  const [en] = usePlanEnglish(trip);
+  const [ui, setUI] = useTripUI(trip.id);
+  const stops = useMemo(() => trip.days.flatMap((d, i) => sortStops(d.stops).map((s) => ({ s, day: i + 1 }))), [trip.days]);
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of photos) if (p.stopId) m.set(p.stopId, (m.get(p.stopId) ?? 0) + 1);
+    return m;
+  }, [photos]);
+  const withPhotos = stops.filter(({ s }) => counts.has(s.id));
+  const pick = ui.planPhotoStop && counts.has(ui.planPhotoStop) ? ui.planPhotoStop : null;
+  const shown = (pick ? photos.filter((p) => p.stopId === pick) : photos).slice().sort((a, b) => (b.takenAt ?? b.uploadedAt) - (a.takenAt ?? a.uploadedAt));
+
+  if (!photos.length)
+    return (
+      <div className="bg-card rounded-[22px] border border-line p-6 text-center space-y-2">
+        <Icon name="image" className="w-8 h-8 mx-auto text-orbit-400" strokeWidth={1.6} />
+        <p className="t-body font-semibold text-ink">No photos yet</p>
+        <p className="t-label text-muted">Photos the group adds are sorted by stop here.</p>
+        <button type="button" onClick={() => switchTab(trip.id, "photos")} className="press mt-1 min-h-11 px-4 rounded-full bg-orbit-600 text-white t-label font-semibold">
+          Add photos
+        </button>
+      </div>
+    );
+
+  return (
+    <>
+      <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-3.5 px-3.5" role="group" aria-label="Photos by stop">
+        <FilterPill active={pick === null} onClick={() => setUI({ planPhotoStop: null })}>
+          All · {photos.length}
+        </FilterPill>
+        {withPhotos.map(({ s, day }) => (
+          <FilterPill key={s.id} active={pick === s.id} onClick={() => setUI({ planPhotoStop: pick === s.id ? null : s.id })}>
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: dayColor(day) }} aria-hidden />
+            {shortName(stopPlace(s, en))} · {counts.get(s.id)}
+          </FilterPill>
+        ))}
+      </div>
+      <div key={pick ?? "all"} className="grid grid-cols-3 gap-1.5 stagger">
+        {shown.slice(0, 60).map((p, i) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => {
+              if (p.day) setUI({ photoDay: p.day });
+              switchTab(trip.id, "photos");
+            }}
+            aria-label={p.caption || "Open in Photos"}
+            className="press aspect-square rounded-xl overflow-hidden bg-well"
+            style={{ ["--i" as string]: Math.min(i, 12) }}
+          >
+            <PhotoThumb photo={p} />
+          </button>
+        ))}
+      </div>
+      {shown.length > 60 && (
+        <button type="button" onClick={() => switchTab(trip.id, "photos")} className="w-full min-h-11 t-label font-semibold text-orbit-700">
+          See all {shown.length} in Photos
+        </button>
+      )}
+      {photos.length > 0 && !withPhotos.length && <p className="t-label text-muted text-center">These photos aren&apos;t matched to a stop yet. Orbit matches them by where and when they were taken.</p>}
+    </>
+  );
+}
+
+/** Notes under the cover: every stop's note, day by day */
+function NotesPanel() {
+  const { trip } = useTripData();
+  const [en] = usePlanEnglish(trip);
+  const days = trip.days
+    .map((d, i) => ({ n: i + 1, d, notes: sortStops(d.stops).filter((s) => s.note?.trim()) }))
+    .filter((x) => x.notes.length);
+  if (!days.length)
+    return (
+      <div className="bg-card rounded-[22px] border border-line p-6 text-center space-y-2">
+        <Icon name="file" className="w-8 h-8 mx-auto text-orbit-400" strokeWidth={1.6} />
+        <p className="t-body font-semibold text-ink">No notes yet</p>
+        <p className="t-label text-muted">Notes you add to a stop, like what to carry or a dress code, show up here.</p>
+      </div>
+    );
+  return (
+    <div className="space-y-3 stagger">
+      {days.map(({ n, d, notes }, i) => (
+        <section key={n} className="bg-card rounded-[22px] border border-line shadow-lift p-4 space-y-2.5" style={{ ["--i" as string]: i }}>
+          <div className="flex items-center gap-2">
+            <DayBadge day={n} />
+            <p className="t-label text-muted truncate">{dayTitle(d, en)}</p>
+          </div>
+          {notes.map((s) => (
+            <div key={s.id} className="flex gap-2.5">
+              <span className="w-1 rounded-full shrink-0" style={{ background: dayColor(n) }} aria-hidden />
+              <div className="min-w-0">
+                <p className="t-label font-semibold text-ink">{stopPlace(s, en)}</p>
+                <p className="t-body text-ink/85 whitespace-pre-line">{stopNote(s, en)}</p>
+              </div>
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -155,8 +403,8 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
     ? [
         { val: String(trip.days.length), lbl: "days" },
         { val: `${total.estimated ? "≈" : ""}${total.km.toLocaleString()}`, lbl: "km" },
-        { val: `${Math.round(total.minutes / 60)}h`, lbl: "driving" },
         { val: String(total.stops), lbl: "stops" },
+        { val: String(photos.length), lbl: "photos" },
       ]
     : [
         { val: String(trip.days.length), lbl: "days" },

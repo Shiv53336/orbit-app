@@ -145,7 +145,16 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
         </div>
 
         <nav className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[env(safe-area-inset-bottom)]">
-          <div className="flex items-stretch px-1">
+          <div className="relative flex items-stretch px-1">
+            {/* One pill that slides to the open tab */}
+            <span
+              aria-hidden
+              className="absolute top-0 bottom-0 left-1 flex flex-col items-center justify-center gap-1 pointer-events-none transition-transform duration-500 [transition-timing-function:var(--ease-spring)] motion-reduce:transition-none"
+              style={{ width: `calc((100% - 0.5rem) / ${tabs.length})`, transform: `translateX(${Math.max(0, tabs.findIndex((t) => t.key === shown)) * 100}%)` }}
+            >
+              <span className="w-14 h-8 rounded-full bg-orbit-50" />
+              <span className="t-label invisible">.</span>
+            </span>
             {tabs.map((t) => {
               const active = t.key === shown;
               const badgeCount = t.key === "photos" ? untagged : t.key === "todo" ? toBook : t.key === "vault" ? needsLink : 0;
@@ -156,9 +165,9 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                   type="button"
                   onClick={() => switchTab(trip.id, t.key)}
                   aria-current={active ? "page" : undefined}
-                  className={cn("flex-1 min-w-0 min-h-16 flex flex-col items-center justify-center gap-1 transition", active ? "text-orbit-700" : "text-muted hover:text-ink")}
+                  className={cn("relative flex-1 min-w-0 min-h-16 flex flex-col items-center justify-center gap-1 transition", active ? "text-orbit-700" : "text-muted hover:text-ink")}
                 >
-                  <span className={cn("relative w-14 h-8 rounded-full flex items-center justify-center transition", active && "bg-orbit-50")}>
+                  <span className="relative w-14 h-8 rounded-full flex items-center justify-center">
                     <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.9} />
                     {badgeCount > 0 && (
                       <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-label font-semibold flex items-center justify-center" aria-hidden>

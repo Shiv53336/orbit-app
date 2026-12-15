@@ -9,7 +9,9 @@ import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
 import type { Stop, StopChip, Trip } from "@/lib/types";
 import { saveScroll, savedScroll, useTripUI } from "@/lib/ui-state";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
+import { Avatar } from "../ui/Avatar";
 import { FilterChip } from "../ui/Chip";
+import { TripCover } from "../ui/TripCover";
 import { Icon } from "../ui/Icon";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
@@ -85,8 +87,9 @@ function DateChip({ onEdit }: { onEdit?: () => void }) {
  * The same slim header on every tab: back, the trip's name with its dates, the tab's one action,
  * and ⋯ for everything else about the trip (dates, import, video, invite, settings).
  */
-export function TripHeader({ title, action, children }: { title: string; action?: ReactNode; children?: ReactNode }) {
+export function TripHeader({ title, action, children, variant = "bar" }: { title: string; action?: ReactNode; children?: ReactNode; variant?: "bar" | "hero" }) {
   const { trip, isOwner, openSettings, pendingRequests, photos, expenses, docs } = useTripData();
+  const now = useNow(60_000);
   const [ui, setUI] = useTripUI(trip.id);
   const [menu, setMenu] = useState(false);
   const [dates, setDates] = useState(false);
@@ -109,8 +112,64 @@ export function TripHeader({ title, action, children }: { title: string; action?
     return true;
   }
 
+  const hero = variant === "hero";
+  const phase = tripPhase(trip, now);
+  const phaseText =
+    phase.phase === "live" ? `On the trip · Day ${phase.day} of ${trip.days.length}` : phase.phase === "upcoming" ? (phase.inDays === 1 ? "Starts tomorrow" : `Starts in ${phase.inDays} days`) : "Trip done";
+  const faces = trip.members.slice(0, 4);
+  const glass = "w-11 h-11 rounded-full bg-orbit-900/35 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shrink-0 press";
+
   return (
-    <header className="relative z-20 px-4 pt-2 pb-2.5 safe-top bg-warmbg shrink-0 space-y-2.5">
+    <header className={cn("relative z-20 shrink-0", hero ? "" : "px-4 pt-2 pb-2.5 safe-top bg-warmbg space-y-2.5")}>
+      {hero ? (
+        // The photo header: the trip's cover, slowly drifting, with the name and who's going on top
+        <div className="relative h-[236px] overflow-hidden bg-orbit-700">
+          <TripCover trip={trip} className="absolute inset-0 ken-burns" />
+          <div className="absolute inset-0 bg-gradient-to-b from-orbit-900/55 via-orbit-900/5 to-orbit-900/85" aria-hidden />
+          <div className="absolute inset-x-0 top-0 px-4 pt-2 safe-top flex items-center gap-2">
+            <button type="button" onClick={() => navigate({ name: "hub" })} aria-label="Back to Home" className={glass}>
+              <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
+            </button>
+            <span className="flex-1" />
+            {action}
+            <button type="button" onClick={() => setMenu(true)} aria-label={pendingRequests > 0 ? `Trip menu — ${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}` : "Trip menu"} className={cn(glass, "relative")}>
+              <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
+              {pendingRequests > 0 && <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-orbit-700" aria-hidden />}
+            </button>
+          </div>
+          <div className="absolute inset-x-0 bottom-0 px-4 pb-9 space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-orbit-900/45 backdrop-blur-md border border-white/20 text-white t-label font-semibold">
+              <span className={cn("w-1.5 h-1.5 rounded-full", phase.phase === "live" ? "bg-success chip-pulse" : phase.phase === "upcoming" ? "bg-gold-400" : "bg-white/70")} aria-hidden />
+              {phaseText}
+            </span>
+            <h1 className="t-headline text-white min-w-0">
+              <button type="button" onClick={() => setInfo(true)} aria-label={`Trip info for ${trip.name}`} className="max-w-full text-left">
+                <span className="line-clamp-2">{trip.name}</span>
+              </button>
+              <span className="sr-only">{title}</span>
+            </h1>
+            <div className="flex items-center gap-2.5 min-w-0">
+              {isOwner ? (
+                <button type="button" onClick={() => setDates(true)} aria-label={`${fmtTripRange(trip)}. Change dates`} className="min-h-8 t-label font-semibold text-white/90 inline-flex items-center gap-1">
+                  <Icon name="calendar" className="w-3.5 h-3.5" strokeWidth={2.2} />
+                  {fmtTripRange(trip)}
+                </button>
+              ) : (
+                <span className="t-label font-semibold text-white/90 inline-flex items-center gap-1">
+                  <Icon name="calendar" className="w-3.5 h-3.5" strokeWidth={2.2} />
+                  {fmtTripRange(trip)}
+                </span>
+              )}
+              <span className="flex items-center -space-x-2 ml-auto shrink-0" aria-label={`${members} ${members === 1 ? "member" : "members"}`}>
+                {faces.map((m) => (
+                  <Avatar key={m.id} member={m} ring className="w-7 h-7 t-label" />
+                ))}
+                {members > faces.length && <span className="w-7 h-7 rounded-full bg-orbit-900/60 ring-2 ring-white text-white t-label font-semibold flex items-center justify-center">+{members - faces.length}</span>}
+              </span>
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="flex items-center gap-2">
         <BackPill />
         <div className="flex-1 min-w-0 flex flex-col items-start">
@@ -127,6 +186,7 @@ export function TripHeader({ title, action, children }: { title: string; action?
           <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
         </IconButton>
       </div>
+      )}
       {children}
 
       <Sheet

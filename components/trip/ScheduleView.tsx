@@ -251,26 +251,51 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
 
   return (
     <>
-      <div className="sticky top-0 z-10 -mx-3.5 -mt-3.5 pt-3 pb-2 bg-warmbg">
-        <div ref={pills} className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3.5 py-0.5" role="group" aria-label="Days">
-          <FilterPill active={only === null} onClick={() => pickDay(null)}>
+      {/* The week strip: one tile per day, today in gold with a Now line across it */}
+      <div className="-mx-3.5 pb-3">
+        <div ref={pills} className="flex items-stretch gap-1.5 overflow-x-auto no-scrollbar px-3.5 py-0.5" role="group" aria-label="Days">
+          <button
+            type="button"
+            onClick={() => pickDay(null)}
+            aria-pressed={only === null}
+            className={cn("press shrink-0 w-12 min-h-16 rounded-2xl border t-label font-semibold flex items-center justify-center transition", only === null ? "bg-orbit-600 border-orbit-600 text-white" : "bg-card border-line text-ink")}
+          >
             All
-          </FilterPill>
+          </button>
           {trip.days.map((d, i) => {
             const n = i + 1;
+            const date = dayDate(trip, n);
+            const done = phase.phase === "done" || (today !== null && n < today);
+            const isNow = n === today;
+            const picked = only === n;
             return (
-              <FilterPill key={n} active={only === n} onClick={() => pickDay(n)}>
-                <span>
-                  <span className="sr-only">Day {n}, </span>
-                  {n === today ? "Today" : fmtWeekdayDay(dayDate(trip, n))}
-                </span>
-                {d.stops.length > 0 && (
-                  <>
-                    <span className="w-1.5 h-1.5 rounded-full bg-gold-400 shrink-0" aria-hidden />
-                    <span className="sr-only">, planned</span>
-                  </>
+              <button
+                key={n}
+                type="button"
+                onClick={() => pickDay(picked ? null : n)}
+                aria-pressed={picked}
+                className={cn(
+                  "press relative shrink-0 w-12 min-h-16 rounded-2xl border flex flex-col items-center justify-center overflow-hidden transition",
+                  picked ? "bg-orbit-600 border-orbit-600 text-white" : isNow ? "bg-gold-50 border-gold-400 text-ink" : "bg-card border-line text-ink",
+                  done && !picked && "opacity-70",
                 )}
-              </FilterPill>
+              >
+                <span className="sr-only">Day {n}, </span>
+                <span className={cn("t-label font-semibold uppercase", picked ? "text-white/80" : isNow ? "text-gold-800" : "text-muted")} aria-hidden>
+                  {isNow ? "Now" : date.toLocaleDateString("en", { weekday: "short" })}
+                </span>
+                <span className="t-title tabular-nums leading-none mt-0.5" aria-hidden>{date.getDate()}</span>
+                <span className="sr-only">{fmtWeekdayDay(date)}{isNow ? ", today" : done ? ", done" : ""}</span>
+                {done ? (
+                  <Icon name="check" className={cn("w-3 h-3 mt-0.5", picked ? "text-white" : "text-muted")} strokeWidth={3} />
+                ) : (
+                  <span className={cn("w-1.5 h-1.5 rounded-full mt-1", d.stops.length ? (picked ? "bg-gold-400" : "bg-gold-400") : "bg-transparent")} aria-hidden />
+                )}
+                {isNow && (
+                  // How far through today we are
+                  <span className="absolute left-0 bottom-0 h-1 bg-gold-400 rounded-r-full" style={{ width: `${Math.round((nowMin / 1440) * 100)}%` }} aria-hidden />
+                )}
+              </button>
             );
           })}
         </div>
