@@ -152,6 +152,13 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
   const nextIdx = today ? liveStops.findIndex((s, i) => !s.done && liveStatuses[i] === "upcoming") : -1;
   const heroId = (nowIdx >= 0 && !liveStops[nowIdx].done ? liveStops[nowIdx] : nextIdx >= 0 ? liveStops[nextIdx] : undefined)?.id;
 
+  // The dock's "Add a stop" (trip page) opens the stop sheet here
+  useEffect(() => {
+    if (ui.addStopDay === null) return;
+    setStopEdit({ stop: null, day: Math.min(total, Math.max(1, ui.addStopDay)) });
+    setUI({ addStopDay: null });
+  }, [ui.addStopDay, total, setUI]);
+
   // Keep the picked pill in view; during the trip, open on today's card
   useEffect(() => {
     pills.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "center", block: "nearest" });
@@ -168,11 +175,17 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
     list.current?.closest("main")?.scrollTo({ top: 0 });
   }
 
+  /** A tap on a day's header opens or folds it in place (today and a picked day start open) */
   function toggle(dayNum: number) {
-    const open = expanded.includes(dayNum);
-    setExpanded(open ? expanded.filter((d) => d !== dayNum) : [...expanded, dayNum]);
+    const toggled = expanded.includes(dayNum);
+    setExpanded(toggled ? expanded.filter((d) => d !== dayNum) : [...expanded, dayNum]);
     // Folding a long day back up: keep its card on screen instead of leaving you further down the list
-    if (open) setTimeout(() => list.current?.querySelector(`[data-day="${dayNum}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 0);
+    setTimeout(() => list.current?.querySelector(`[data-day="${dayNum}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 400);
+  }
+  /** The date tile on a day card: "Thu" over "18" */
+  function tileOf(n: number): { wd: string; dn: string } {
+    const d = dayDate(trip, n);
+    return { wd: d.toLocaleDateString("en-US", { weekday: "short" }), dn: String(d.getDate()) };
   }
 
   const cutoffStops = cutoffDay ? sortStops(trip.days[cutoffDay - 1]?.stops ?? []) : [];
@@ -296,7 +309,8 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
               date={fmtWeekdayMonthDay(dayDate(trip, dayNum))}
               isToday={isToday}
               status={phase.phase === "done" || (today !== null && dayNum < today) ? "done" : isToday ? "live" : "upcoming"}
-              open={forced || expanded.includes(dayNum)}
+              open={forced !== expanded.includes(dayNum)}
+              tile={tileOf(dayNum)}
               forced={forced}
               en={en}
               online={online}
@@ -385,11 +399,11 @@ interface DayActions {
 
 type DayStatus = "done" | "live" | "upcoming";
 
-/** One colour per state, on the card's curved left edge, the day chip and the status words. Done days are grey: red is kept for urgent things. */
-const DAY_LOOK: Record<DayStatus, { edge: string; chip: string; text: string }> = {
-  upcoming: { edge: "border-l-gold-400", chip: "bg-orbit-600 text-white", text: "text-gold-800" },
-  live: { edge: "border-l-success", chip: "bg-success text-white", text: "text-success" },
-  done: { edge: "border-l-control", chip: "bg-well text-muted", text: "text-muted" },
+/** One colour per state (as asked): the live day green, done days red, upcoming days a warm yellow. It colours the card's edge, the date tile and the status chip. */
+const DAY_LOOK: Record<DayStatus, { edge: string; tile: string; chip: string; text: string }> = {
+  upcoming: { edge: "bg-gold-400", tile: "bg-gold-50 text-gold-800", chip: "bg-gold-50 text-gold-800", text: "text-gold-800" },
+  live: { edge: "bg-success", tile: "bg-success text-white", chip: "bg-success-tint text-success", text: "text-success" },
+  done: { edge: "bg-danger", tile: "bg-danger-tint text-danger", chip: "bg-danger-tint text-danger", text: "text-danger" },
 };
 
 interface DayCardProps {
@@ -398,6 +412,8 @@ interface DayCardProps {
   /** The day's content as text: cards compare this rather than the object, which every sync replaces */
   sig: string;
   date: string;
+  /** The date tile: weekday and day of the month */
+  tile: { wd: string; dn: string };
   isToday: boolean;
   /** Where the day stands: it colours the card's edge and chip and words its status line */
   status: DayStatus;
@@ -415,7 +431,7 @@ interface DayCardProps {
 }
 
 const DayCard = memo(
-  function DayCard({ dayNum, day, date, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, acts }: DayCardProps) {
+  function DayCard({ dayNum, day, date, tile, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, acts }: DayCardProps) {
     const look = DAY_LOOK[status];
     const data = day;
     const stops = sortStops(data.stops);
@@ -423,9 +439,8 @@ const DayCard = memo(
     const exit = latestSafeExit(stops);
     const doneCount = stops.filter((s) => s.done).length;
     const hero = isToday ? stops.find((s) => s.id === live?.heroId) : undefined;
-    // One hidden stop isn't worth a button: a day folds only when two or more would be hidden
-    const visible = open || stops.length <= PREVIEW_STOPS + 1 ? stops : stops.slice(0, PREVIEW_STOPS);
-    const hidden = stops.length - visible.length;
+    // A folded day shows only its header; opening it shows every stop
+    const visible = stops;
     const title = dayTitle(data, en);
     const offerPick = !!stay && online && dayNum === stay.range.from && !stops.length;
     // The status line: what state the day is in (coloured), then the detail in grey
@@ -441,17 +456,26 @@ const DayCard = memo(
           : `${doneCount} of ${stops.length} done${hero ? ` · next ${fmtTime(hero.time)}` : ""}`
         : count;
     return (
-      <section data-day={dayNum} aria-labelledby={`day-h-${dayNum}`} className={cn("bg-card rounded-2xl scroll-mt-16 border border-line border-l-[5px]", look.edge)}>
-        <div className="p-4 pb-3 flex items-start gap-3">
-          <div className="flex-1 min-w-0">
+      <section data-day={dayNum} aria-labelledby={`day-h-${dayNum}`} className="relative bg-card rounded-[22px] scroll-mt-16 border border-line shadow-lift overflow-hidden">
+        <span aria-hidden className={cn("absolute left-0 top-3.5 bottom-3.5 w-1 rounded-r", look.edge)} />
+        <div className="pl-4 pr-2 py-3 flex items-start gap-3">
+          <span aria-hidden className={cn("w-12 h-14 rounded-2xl flex flex-col items-center justify-center shrink-0 tabular-nums", look.tile)}>
+            <span className="t-label font-semibold uppercase leading-none opacity-85">{tile.wd}</span>
+            <span className="t-headline leading-none mt-1">{tile.dn}</span>
+          </span>
+          <button type="button" onClick={() => acts.toggle(dayNum)} aria-expanded={open} aria-controls={`day-b-${dayNum}`} className="flex-1 min-w-0 min-h-14 text-left">
             <h2 id={`day-h-${dayNum}`} className="flex items-center gap-2 flex-wrap">
               <span className="sr-only">
                 Day {dayNum}, {date}
                 {isToday ? ", today" : status === "done" ? ", done" : ""}
                 {title && !DEFAULT_TITLE.test(title) ? `: ${title}` : ""}
               </span>
-              <span aria-hidden className={cn("px-2 py-0.5 rounded-md t-label font-semibold", look.chip)}>Day {dayNum}</span>
-              <span aria-hidden className="t-label font-semibold text-muted">{date}</span>
+              <span aria-hidden className={cn("inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full t-label font-semibold", look.chip)}>
+                {status === "live" && <span className="chip-pulse w-1.5 h-1.5 rounded-full bg-current" />}
+                {status === "done" && <Icon name="check" className="w-3 h-3" strokeWidth={3} />}
+                {state}
+              </span>
+              <span aria-hidden className="t-label font-semibold text-muted">Day {dayNum}</span>
             </h2>
             {stay && (
               <p className="mt-1 t-label font-semibold text-orbit-700 flex items-center gap-1 min-w-0">
@@ -459,17 +483,9 @@ const DayCard = memo(
                 <span className="truncate">{stay.d.name}</span>
               </p>
             )}
-            {title && !DEFAULT_TITLE.test(title) && <p aria-hidden className={cn("t-title mt-1.5", status === "done" ? "text-muted" : "text-ink")}>{title}</p>}
-            <p className="t-label text-muted mt-1 flex items-center gap-1.5 min-w-0">
-              {status === "live" && (
-                <span aria-hidden className="relative w-2.5 h-2.5 mx-0.5 shrink-0">
-                  <span className="live-ring absolute inset-0 rounded-full bg-success" />
-                  <span className="live-dot absolute inset-0 rounded-full bg-success" />
-                </span>
-              )}
-              <span className={cn("font-semibold whitespace-nowrap", look.text)}>{state}</span>
-              {status === "done" && <Icon name="check" className="w-3.5 h-3.5 shrink-0 text-muted" strokeWidth={3} />}
-              {detail && <span className="truncate">· {detail}</span>}
+            <p aria-hidden className={cn("t-title mt-1", status === "done" ? "text-muted" : "text-ink")}>{title && !DEFAULT_TITLE.test(title) ? title : date}</p>
+            <p className="t-label text-muted mt-0.5 truncate">
+              {[detail, route.known ? `${route.estimated ? "≈ " : ""}${fmtKm(route.km)}` : ""].filter(Boolean).join(" · ") || (status === "upcoming" ? "Tap to add stops" : "")}
             </p>
             {shiftNote && (
               <p className="t-label font-semibold text-gold-800 mt-1 flex items-center gap-1">
@@ -477,31 +493,15 @@ const DayCard = memo(
                 {shiftNote}
               </p>
             )}
-          </div>
-          {stops.length > 1 && (
-            <button
-              type="button"
-              onClick={() => acts.reorder(dayNum)}
-              aria-label={`Reorder Day ${dayNum}`}
-              title="Reorder"
-              className="w-11 h-11 -mr-2 -mt-1 rounded-full text-muted hover:text-orbit-700 flex items-center justify-center shrink-0 transition"
-            >
-              <Icon name="reorder" className="w-[18px] h-[18px]" strokeWidth={2.2} />
-            </button>
-          )}
-          {!stops.length && (
-            <button
-              type="button"
-              onClick={() => acts.addStop(dayNum)}
-              aria-label={`Add a stop to Day ${dayNum}`}
-              className="min-h-9 px-3.5 rounded-full border border-orbit-200 bg-card text-orbit-700 t-label font-semibold inline-flex items-center gap-1 shrink-0 transition"
-            >
-              <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
-              Add stop
-            </button>
-          )}
+          </button>
+          <span aria-hidden className={cn("w-9 h-11 flex items-center justify-center text-muted shrink-0 transition-transform duration-300 [transition-timing-function:var(--ease-spring)]", open && "rotate-180")}>
+            <Icon name="chevronDown" className="w-5 h-5" strokeWidth={2.4} />
+          </span>
         </div>
 
+        <div id={`day-b-${dayNum}`} className="fold" data-open={open}>
+          <div className="fold-in">
+          <div>
         {offerPick && stay && <PickNear name={stay.d.name} at={stay.d.coords ?? null} online={online} onPick={(at) => acts.pick({ title: stay.d.name, at, range: stay.range })} />}
 
         {stops.length > 0 && (
@@ -630,6 +630,14 @@ const DayCard = memo(
                       )}
                     </div>
                   </div>
+                  {isToday && live && next && minutesOf(stop.time) <= live.nowMin && live.nowMin < minutesOf(next.time) && (
+                    <div className="flex items-center gap-2 my-1" aria-label={`Now, ${fmtMinutes(live.nowMin)}`}>
+                      <span className="w-[64px] shrink-0 t-label font-semibold text-gold-800 tabular-nums">{fmtMinutes(live.nowMin)}</span>
+                      <span className="w-2.5 h-2.5 rounded-full bg-gold-400 chip-pulse shrink-0" />
+                      <span className="flex-1 h-0.5 rounded-full bg-gold-400" />
+                      <span className="t-label font-semibold text-gold-800">Now</span>
+                    </div>
+                  )}
                   {next && (
                     <div className={cn("flex items-stretch", leg && leg.km < 1 && "h-3")}>
                       <span className="w-[64px] shrink-0" />
@@ -638,9 +646,12 @@ const DayCard = memo(
                       </span>
                       {/* Next stop at the same place (temple parking → darshan): no "0 km · 1m" row */}
                       {!(leg && leg.km < 1) && (
-                        <a href={mapsDirectionsUrl(stop, next)} target="_blank" rel="noopener noreferrer" className="pl-4 t-label text-muted min-h-11 inline-flex items-center gap-1">
-                          {leg ? `${leg.estimated ? "≈ " : ""}${fmtKm(leg.km)}` : "Directions"}
-                        </a>
+                        <span className="pl-4 min-h-11 flex flex-col justify-center gap-1">
+                          <a href={mapsDirectionsUrl(stop, next)} target="_blank" rel="noopener noreferrer" className="self-start min-h-7 px-2 rounded-md bg-orbit-50 text-orbit-600 t-label font-semibold inline-flex items-center gap-1">
+                            <Icon name="navigate" className="w-3 h-3" strokeWidth={2.4} />
+                            {leg ? `${leg.estimated ? "≈ " : ""}${fmtKm(leg.km)}` : "Directions"}
+                          </a>
+                        </span>
                       )}
                     </div>
                   )}
@@ -649,10 +660,10 @@ const DayCard = memo(
             })}
 
             <div className="mt-2 pt-1 border-t border-line flex items-center justify-between gap-2 min-h-[52px]">
-              {hidden > 0 || (!forced && open && stops.length > PREVIEW_STOPS + 1) ? (
-                <button type="button" onClick={() => acts.toggle(dayNum)} aria-expanded={open} className="min-h-11 t-label font-semibold text-orbit-700 flex items-center gap-1">
-                  {hidden > 0 ? `Show ${hidden} more ${hidden === 1 ? "stop" : "stops"}` : "Show less"}
-                  <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform", !hidden && "rotate-180")} strokeWidth={2.4} />
+              {stops.length > 1 ? (
+                <button type="button" onClick={() => acts.reorder(dayNum)} className="min-h-11 t-label font-semibold text-orbit-700 flex items-center gap-1.5">
+                  <Icon name="reorder" className="w-4 h-4" strokeWidth={2.2} />
+                  Reorder
                 </button>
               ) : (
                 <span />
@@ -661,7 +672,7 @@ const DayCard = memo(
                 type="button"
                 onClick={() => acts.addStop(dayNum)}
                 aria-label={`Add a stop to Day ${dayNum}`}
-                className="min-h-9 px-3.5 rounded-full border border-orbit-200 bg-card text-orbit-700 t-label font-semibold inline-flex items-center gap-1 shrink-0"
+                className="press min-h-10 px-3.5 rounded-xl bg-orbit-50 text-orbit-700 t-label font-semibold inline-flex items-center gap-1 shrink-0"
               >
                 <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
                 Add stop
@@ -683,12 +694,32 @@ const DayCard = memo(
             </div>
           </div>
         )}
+
+        {stops.length === 0 && (
+          <div className="px-4 pb-4 flex items-center justify-between gap-2">
+            <span className="t-label text-muted">No stops yet</span>
+            <button
+              type="button"
+              onClick={() => acts.addStop(dayNum)}
+              aria-label={`Add a stop to Day ${dayNum}`}
+              className="press min-h-10 px-3.5 rounded-xl bg-orbit-50 text-orbit-700 t-label font-semibold inline-flex items-center gap-1 shrink-0"
+            >
+              <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+              Add stop
+            </button>
+          </div>
+        )}
+          </div>
+          </div>
+        </div>
       </section>
     );
   },
   (a, b) =>
     a.sig === b.sig &&
     a.date === b.date &&
+    a.tile.wd === b.tile.wd &&
+    a.tile.dn === b.tile.dn &&
     a.isToday === b.isToday &&
     a.status === b.status &&
     a.open === b.open &&
