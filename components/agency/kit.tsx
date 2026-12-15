@@ -4,9 +4,100 @@
  * Small pieces the agency screens share: section labels, status chips, the tinted
  * "needs attention" card, the icon tile and the record-only note.
  */
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from "react";
 import { Icon, type IconName } from "../ui/Icon";
+import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { cn } from "../ui/cn";
+
+/** Orbit's deep navy for the strong buttons (Add, Record, Call); a lighter navy in dark mode so it still reads. */
+export const NAVY_BTN = "bg-navy text-white dark:bg-orbit-600";
+/** The small uppercase label over a group or a field */
+export const EYEBROW = "t-label font-extrabold uppercase tracking-[0.06em] text-muted";
+/** One choice in a row of chips (kind of update, who paid): navy when picked */
+export function CHOICE(on: boolean): string {
+  return cn("press min-h-11 px-3 rounded-[13px] border t-label font-bold inline-flex items-center gap-1.5 transition-colors duration-200 motion-reduce:transition-none", on ? "bg-navy border-navy text-white dark:bg-orbit-600 dark:border-orbit-600" : "bg-well border-line text-muted");
+}
+/** The white card every list sits in */
+export const CARD = "bg-card rounded-[20px] border border-line shadow-xs";
+
+/**
+ * A full screen that slides in over the trip (Travellers, Payments, Feedback): a round back
+ * button and the title on top, the content scrolling under it. Behaves like a dialog: the
+ * screen behind is inert, focus moves to the title and back to the opener, and Escape
+ * (Android Back) closes it. Sheets opened from it stack on top as usual.
+ */
+export function AgencyPage({ title, onClose, action, footer, children, backLabel = "Back" }: { title: string; onClose: () => void; action?: ReactNode; footer?: ReactNode; children: ReactNode; backLabel?: string }) {
+  useEscape(true, onClose);
+  const titleId = useId();
+  const head = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const root = document.getElementById(OVERLAY_ROOT_ID);
+    const marked: Element[] = [];
+    for (let el = root?.previousElementSibling; el; el = el.previousElementSibling) {
+      if (el.hasAttribute("inert")) continue;
+      el.setAttribute("inert", "");
+      marked.push(el);
+    }
+    head.current?.focus({ preventScroll: true });
+    return () => {
+      for (const el of marked) el.removeAttribute("inert");
+      requestAnimationFrame(() => {
+        const now = document.activeElement;
+        if ((!now || now === document.body || !now.isConnected) && opener?.isConnected && !opener.closest("[inert]")) opener.focus({ preventScroll: true });
+      });
+    };
+  }, []);
+  return (
+    <Overlay>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="absolute inset-0 bg-warmbg text-ink flex flex-col animate-drawer motion-reduce:animate-none">
+        <header className="shrink-0 flex items-center gap-2.5 px-4 pt-[max(1rem,calc(var(--safe-t)+0.5rem))] pb-1.5">
+          <button type="button" onClick={onClose} aria-label={backLabel} className="press w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0">
+            <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
+          </button>
+          <h1 ref={head} id={titleId} tabIndex={-1} className="flex-1 min-w-0 t-title font-extrabold text-ink truncate outline-none">
+            {title}
+          </h1>
+          {action}
+        </header>
+        <div className="flex-1 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-1.5 pb-[max(2.5rem,var(--safe-b))]">{children}</div>
+        {footer && <div className="shrink-0 px-4 pt-3 pb-[max(1.25rem,var(--safe-b))] bg-warmbg">{footer}</div>}
+      </div>
+    </Overlay>
+  );
+}
+
+/** The navy pill in a page's top bar ("+ Add") */
+export function TopAction({ icon = "plus", label, aria, onClick }: { icon?: IconName; label: string; aria?: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={aria} className={cn("press min-h-11 pl-3 pr-4 rounded-full t-body font-extrabold inline-flex items-center gap-1.5 shrink-0 shadow-lift", NAVY_BTN)}>
+      <Icon name={icon} className="w-[18px] h-[18px]" strokeWidth={2.6} />
+      {label}
+    </button>
+  );
+}
+
+/** A labelled input in the agency forms: uppercase label, white field, the hint under it. */
+export function AgencyInput({ id, label, helper, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; helper?: string }) {
+  return (
+    <div className={className}>
+      <label htmlFor={id} className={cn(EYEBROW, "block mx-0.5 mb-2")}>
+        {label}
+      </label>
+      <input
+        id={id}
+        aria-describedby={helper ? `${id}-hint` : undefined}
+        className="w-full min-h-[50px] px-3.5 rounded-[14px] bg-card border-[1.5px] border-line focus:border-orbit-600 outline-none t-body font-semibold text-ink placeholder:text-placeholder transition-colors duration-200"
+        {...rest}
+      />
+      {helper && (
+        <p id={`${id}-hint`} className="t-label font-semibold text-muted mt-1.5 mx-0.5">
+          {helper}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Navy, from deep to a touch lighter: the agency's header, the payments summary. */
 export const NAVY_FILL = { background: "linear-gradient(150deg, color-mix(in srgb, var(--color-orbit-500) 55%, var(--color-navy)), var(--color-navy) 75%)" } as const;

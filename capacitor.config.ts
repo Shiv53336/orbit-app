@@ -15,8 +15,10 @@ const config: CapacitorConfig = {
   },
   plugins: {
     SystemBars: {
-      // Edge-to-edge with the app's own env(safe-area-inset-*) padding (viewport-fit=cover)
-      insetsHandling: "native",
+      // Edge-to-edge with the app's own safe-area padding (viewport-fit=cover).
+      // "css" also sets --safe-area-inset-* on <html>, because Android WebView
+      // before v140 reports env(safe-area-inset-*) as 0 (see the --safe-* vars in globals.css).
+      insetsHandling: "css",
       initialViewportFitValueHint: "cover",
       // Dark icons on Orbit's light background
       style: "LIGHT",

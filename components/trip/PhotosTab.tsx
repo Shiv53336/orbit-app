@@ -6,13 +6,14 @@ import { useBlobUrl, useOnline, usePendingUploads } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { saveFiles, shareFiles, type NamedBlob } from "@/lib/native";
 import { deletePhoto, dismissQueue, enqueueUploads, photoName, setQueuePaused, tagPhotos, toggleFavorite, useUploadQueue } from "@/lib/photos";
+import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
 import { demoPhotoBatch } from "@/lib/seed";
 import { getPrefs, setPrefs } from "@/lib/storage";
 import type { Member, Photo } from "@/lib/types";
 import { useTripUI, type PhotoView } from "@/lib/ui-state";
 import { Avatar } from "../ui/Avatar";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
 import { SwitchRow } from "../ui/Toggle";
 import { Overlay, Sheet } from "../ui/Sheet";
@@ -22,6 +23,10 @@ import { PhotosArt } from "../ui/EmptyArt";
 import { AddButton, EmptyCard, FilterPill, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
 import { ReportSheet } from "../safety/ReportSheet";
 import { useTripData } from "./TripContext";
+import { LikeBadge, PhotoMasonry, PhotoThumb, PlaceTiles, shortPlace, type PlaceTile } from "./photos/PlaceTiles";
+
+// Other screens import the thumbnail from here
+export { PhotoThumb };
 
 // "Add 6 demo photos" is for local testing only: set NEXT_PUBLIC_DEMO_TOOLS=1 to show it.
 const SHOW_DEMO_TOOLS = process.env.NEXT_PUBLIC_DEMO_TOOLS === "1";
@@ -36,11 +41,7 @@ const likesOf = (p: Photo) => p.favBy?.length ?? 0;
 
 const byCapture = (a: Photo, b: Photo) => (a.takenAt ?? a.uploadedAt) - (b.takenAt ?? b.uploadedAt);
 
-export function PhotoThumb({ photo }: { photo: Photo }) {
-  const url = useBlobUrl(photo.thumbKey);
-  // eslint-disable-next-line @next/next/no-img-element
-  return url ? <img src={url} alt={photo.caption || ""} draggable={false} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-well animate-pulse" />;
-}
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 async function blobsOf(photos: Photo[]): Promise<NamedBlob[]> {
   const out: NamedBlob[] = [];
@@ -58,48 +59,131 @@ interface Group {
   downloadName?: string;
 }
 
+/** A small round icon button for the title row; 40px to look at, 44px to tap. */
+function RoundButton({ icon, label, onClick, pressed, dot }: { icon: IconName | ReactNode; label: string; onClick: () => void; pressed?: boolean; dot?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      className={cn(
+        "press relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors before:absolute before:-inset-0.5 before:content-['']",
+        pressed ? "bg-hero dark:bg-orbit-600 text-white" : "bg-card text-ink shadow-xs border border-line",
+      )}
+    >
+      {typeof icon === "string" ? <Icon name={icon as IconName} className="w-[18px] h-[18px]" strokeWidth={2.2} /> : icon}
+      {dot && <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-warmbg" aria-hidden />}
+    </button>
+  );
+}
+
+/** Two sliders: "sort and filter" */
+function SlidersIcon() {
+  return (
+    <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
+      <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="8" cy="17" r="2" />
+    </svg>
+  );
+}
+
+/** "Sort & filter" lines that are on, each with its own × to turn it off. */
+function ActiveChip({ children, onClear, label }: { children: ReactNode; onClear: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClear}
+      aria-label={label}
+      className="relative shrink-0 min-h-8 pl-3 pr-2 rounded-full bg-orbit-50 dark:bg-surface text-orbit-700 dark:text-ink t-caption font-semibold inline-flex items-center gap-1 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']"
+    >
+      {children}
+      <Icon name="x" className="w-3.5 h-3.5" strokeWidth={2.6} />
+    </button>
+  );
+}
+
 export function PhotosTab() {
-  const { trip, me, user, photos } = useTripData();
+  const { trip, user, photos } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
+  const [en] = usePlanEnglish(trip);
   const stops = useStopIndex();
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [tagging, setTagging] = useState<string[] | null>(null);
   const [lightbox, setLightbox] = useState<{ id: string; list: string[] } | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [place, setPlace] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const untagged = useMemo(() => photos.filter((p) => p.day === null).sort(byCapture), [photos]);
 
-  const groups: Group[] = useMemo(() => {
+  /** The stop a photo is shown under: only when the stop is on the photo's own day */
+  const stopOf = useMemo(
+    () => (p: Photo) => {
+      const at = p.stopId ? stops.get(p.stopId) : undefined;
+      return at && at.day === p.day ? at.stop : undefined;
+    },
+    [stops],
+  );
+  const placeName = (p: Photo) => {
+    const s = stopOf(p);
+    return s ? stopPlace(s, en) : "";
+  };
+
+  const q = query.trim().toLowerCase();
+  // Tagged photos after the sheet's filters and the search, before the place tiles
+  const base = useMemo(() => {
     let list = photos.filter((p) => p.day !== null);
     if (ui.photoDay !== "all") list = list.filter((p) => p.day === ui.photoDay);
     if (ui.photoBy) list = list.filter((p) => p.uploaderMemberId === ui.photoBy);
-    list.sort(byCapture);
+    if (q) {
+      list = list.filter((p) => {
+        const s = stopOf(p);
+        const up = trip.members.find((m) => m.id === p.uploaderMemberId)?.name ?? "";
+        return [p.caption ?? "", s?.place ?? "", s?.placeEn ?? "", up, `day ${p.day}`].some((t) => t.toLowerCase().includes(q));
+      });
+    }
+    return list.sort(byCapture);
+  }, [photos, ui.photoDay, ui.photoBy, q, stopOf, trip.members]);
+
+  const tiles: PlaceTile[] = useMemo(() => {
+    const map = new Map<string, PlaceTile & { order: number }>();
+    for (const p of base) {
+      const s = stopOf(p);
+      if (!s) continue;
+      const t = map.get(s.id);
+      if (t) t.count++;
+      else map.set(s.id, { key: s.id, label: shortPlace(stopPlace(s, en)), count: 1, photo: p, order: p.day! * 10_000 + minutesOf(s.time) });
+    }
+    return [...map.values()].sort((a, b) => a.order - b.order);
+  }, [base, stopOf, en]);
+  const allStops = useMemo(() => new Set(photos.filter((p) => stopOf(p)).map((p) => p.stopId)).size, [photos, stopOf]);
+  const pick = place && tiles.some((t) => t.key === place) ? place : null;
+
+  const groups: Group[] = useMemo(() => {
+    const list = pick ? base.filter((p) => p.stopId === pick && stopOf(p)) : base;
     if (ui.photoView === "liked") {
       const ranked = [...list].sort((a, b) => likesOf(b) - likesOf(a) || byCapture(a, b));
       return ranked.length ? [{ key: "liked", title: "Most liked first", items: ranked }] : [];
     }
-    const map = new Map<string, Group & { order: number }>();
+    // One wall a day; the place tiles above pick a stop
+    const map = new Map<number, Group>();
     for (const p of list) {
-      const at = p.stopId ? stops.get(p.stopId) : undefined;
-      const sameDay = at && at.day === p.day;
-      const key = `${p.day}|${sameDay ? p.stopId : ""}`;
-      if (!map.has(key)) {
-        const place = sameDay ? at.stop.place : "Other moments";
-        map.set(key, {
-          key,
-          title: `Day ${p.day} · ${place}`,
-          items: [],
-          downloadName: `Day-${p.day}-${place}`.replace(/[^\w-]+/g, "-"),
-          order: p.day! * 10_000 + (sameDay ? minutesOf(at.stop.time) : 9_999),
-        });
-      }
-      map.get(key)!.items.push(p);
+      const d = p.day!;
+      if (!map.has(d)) map.set(d, { key: `day-${d}`, title: `Day ${d} · ${fmtWeekdayDay(dayDate(trip, d))}`, items: [], downloadName: `${trip.name}-Day-${d}`.replace(/[^\w-]+/g, "-") });
+      map.get(d)!.items.push(p);
     }
-    return [...map.values()].sort((a, b) => a.order - b.order);
-  }, [photos, ui.photoDay, ui.photoView, ui.photoBy, stops]);
+    return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([, g]) => g);
+  }, [base, pick, ui.photoView, stopOf, trip]);
 
   const visibleIds = groups.flatMap((g) => g.items.map((p) => p.id));
+  const shownCount = visibleIds.length;
 
   const lastTap = useRef<{ id: string; at: number; timer: ReturnType<typeof setTimeout> | null }>({ id: "", at: 0, timer: null });
   const [burst, setBurst] = useState<string | null>(null);
@@ -131,7 +215,7 @@ export function PhotosTab() {
 
   async function download(list: Photo[], name: string) {
     if (!list.length) return;
-    toast(`Preparing ${list.length} photo${list.length === 1 ? "" : "s"}…`);
+    toast(`Preparing ${plural(list.length, "photo")}…`);
     const r = await saveFiles(await blobsOf(list), name, `${trip.name} photos`);
     if (r === "downloaded") toast(list.length > 1 ? `Downloaded ${list.length} photos (.zip)` : "Photo downloaded");
     if (r === "failed") toastError("Couldn't save the photos");
@@ -144,84 +228,138 @@ export function PhotosTab() {
     if (r === "downloaded") toast("Sharing isn't available here — downloaded instead");
   }
 
-  const dayPills: { val: number | "all"; label: string; day?: number; has?: boolean }[] = [
-    { val: "all", label: "All" },
-    ...trip.days.map((_, i) => ({ val: i + 1, label: fmtWeekdayDay(dayDate(trip, i + 1)), day: i + 1, has: photos.some((p) => p.day === i + 1) })),
-  ];
+  function toggleSearch() {
+    if (searchOpen) {
+      setSearchOpen(false);
+      setQuery("");
+    } else {
+      setSearchOpen(true);
+      requestAnimationFrame(() => searchRef.current?.focus());
+    }
+  }
+
+  const byMember = ui.photoBy ? trip.members.find((m) => m.id === ui.photoBy) : undefined;
+  const filtered = ui.photoView === "liked" || ui.photoDay !== "all" || !!ui.photoBy;
+  const countLine = q
+    ? `${plural(shownCount, "match", "matches")} for “${query.trim()}”`
+    : `${plural(photos.length, "photo")}${allStops ? ` from ${plural(allStops, "stop")}` : ""}`;
+
+  const tileLabel = (p: Photo) => {
+    const likes = likesOf(p);
+    const where = placeName(p);
+    return `${p.caption || (where ? `Photo at ${where}` : p.fileName)}${likes ? `, ${plural(likes, "like")}` : ""}${p.favBy?.includes(user.id) ? ", you liked it" : ""}`;
+  };
+  const tileOverlay = (p: Photo) => {
+    const sel = selected.includes(p.id);
+    return (
+      <>
+        {!selectMode && <LikeBadge count={likesOf(p)} mine={p.favBy?.includes(user.id)} className="absolute top-2 right-2" />}
+        {burst === p.id && (
+          <span className="absolute inset-0 flex items-center justify-center text-white animate-pop motion-reduce:animate-none pointer-events-none drop-shadow-lg">
+            <Icon name="heart" className="w-12 h-12 fill-current" />
+          </span>
+        )}
+        {selectMode && (
+          <span className={cn("absolute top-2 left-2 w-6 h-6 rounded-full flex items-center justify-center shadow-sm", sel ? "bg-orbit-600 text-white" : "bg-black/25 border-2 border-white")}>
+            {sel && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} />}
+          </span>
+        )}
+      </>
+    );
+  };
 
   return (
     <>
-      <TripHeader
-        title="Photos"
-        action={<AddButton onClick={() => setUploadOpen(true)} label="Add photos" />}
-      >
-        {photos.length > 0 && (
-          <>
-            <Uploaders />
-            <div className="flex items-center justify-between gap-2">
-              <Segmented options={VIEWS} value={ui.photoView} onChange={(v) => setUI({ photoView: v })} className="w-[230px] max-w-[65%]" />
-              <button
-                type="button"
-                onClick={() => (selectMode ? endSelect() : setSelectMode(true))}
-                aria-pressed={selectMode}
-                className={cn("shrink-0 min-h-10 px-4 rounded-full t-label font-semibold border transition", selectMode ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-orbit-700 border-line")}
-              >
-                {selectMode ? "Done" : "Select"}
-              </button>
-            </div>
-            {ui.photoView === "day-stop" && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-4 px-4" role="group" aria-label="Days">
-                {dayPills.map((p) => (
-                  <FilterPill key={String(p.val)} active={ui.photoDay === p.val} onClick={() => setUI({ photoDay: p.val })}>
-                    <span>
-                      {p.day && <span className="sr-only">Day {p.day}, </span>}
-                      {p.label}
-                    </span>
-                    {p.has && (
-                      <>
-                        <span className="w-1.5 h-1.5 rounded-full bg-gold-400 shrink-0" aria-hidden />
-                        <span className="sr-only">, has photos</span>
-                      </>
-                    )}
-                  </FilterPill>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </TripHeader>
+      <TripHeader title="Photos" action={<AddButton onClick={() => setUploadOpen(true)} label="Add photos" />} />
 
       <TabBody>
-        <div className="px-3.5 pt-3 space-y-3.5">
+        <div className="px-4 pt-2 space-y-4">
+          {photos.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 pt-0.5">
+                  <h2 className="t-display text-ink">Trip photos</h2>
+                  <p className="t-caption text-muted mt-0.5 truncate" aria-live="polite">
+                    {countLine}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <RoundButton icon="search" label={searchOpen ? "Close search" : "Search photos"} onClick={toggleSearch} pressed={searchOpen} />
+                  <RoundButton icon={<SlidersIcon />} label="Sort and filter" onClick={() => setFiltersOpen(true)} dot={filtered} />
+                  <RoundButton icon="check" label={selectMode ? "Stop selecting" : "Select photos"} onClick={() => (selectMode ? endSelect() : setSelectMode(true))} pressed={selectMode} />
+                </div>
+              </div>
+
+              {searchOpen && (
+                <div className="relative animate-fade-up motion-reduce:animate-none">
+                  <Icon name="search" className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-placeholder" />
+                  <input
+                    ref={searchRef}
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => e.key === "Escape" && toggleSearch()}
+                    placeholder="Search places, captions, people"
+                    aria-label="Search photos"
+                    className="w-full h-11 pl-10 pr-16 rounded-full bg-card border border-line text-base text-ink placeholder:text-placeholder outline-none focus:border-orbit-500 [&::-webkit-search-cancel-button]:hidden"
+                  />
+                  {query && (
+                    <button type="button" onClick={() => setQuery("")} className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 px-3 t-caption font-semibold text-muted">
+                      Clear
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {filtered && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {ui.photoView === "liked" && (
+                    <ActiveChip onClear={() => setUI({ photoView: "day-stop" })} label="Most liked first. Sort by day instead">
+                      Most liked
+                    </ActiveChip>
+                  )}
+                  {ui.photoDay !== "all" && (
+                    <ActiveChip onClear={() => setUI({ photoDay: "all" })} label={`Day ${ui.photoDay} only. Show all days`}>
+                      Day {ui.photoDay} · {fmtWeekdayDay(dayDate(trip, ui.photoDay))}
+                    </ActiveChip>
+                  )}
+                  {ui.photoBy && (
+                    <ActiveChip onClear={() => setUI({ photoBy: null })} label={`Only ${byMember?.name ?? "one person"}'s photos. Show everyone's`}>
+                      {byMember?.userId === user.id ? "Yours" : `${byMember?.name.split(" ")[0] ?? "One person"}'s`}
+                    </ActiveChip>
+                  )}
+                </div>
+              )}
+
+              {tiles.length > 0 && <PlaceTiles tiles={tiles} total={base.length} value={pick} onChange={setPlace} />}
+            </div>
+          )}
+
           <QueueBanner />
           <CloudNote />
 
-          {untagged.length > 0 && (
-            <div className="rounded-2xl p-3 bg-gold-50 border border-gold-200 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-6 h-6 rounded-lg bg-orbit-600/20 text-gold-800 flex items-center justify-center t-label shrink-0">!</span>
-                  <div className="min-w-0">
-                    <p className="t-label text-ink truncate">Needs tagging ({untagged.length})</p>
-                    <p className="t-label text-muted">No date in the photo, or taken outside the trip dates. {untagged.length > 1 ? "Tag them all to one day, or tap a photo to tag it on its own." : "Pick a day for it."}</p>
-                  </div>
+          {untagged.length > 0 && !q && (
+            <div className="rounded-2xl p-3 bg-card border border-line shadow-xs space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="t-label font-semibold text-ink flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-gold-400 shrink-0" aria-hidden />{plural(untagged.length, "photo")} need{untagged.length === 1 ? "s" : ""} a day</p>
+                  <p className="t-caption text-muted">No date in the photo, or taken outside the trip dates.</p>
                 </div>
-                <button type="button" onClick={() => setTagging(untagged.map((p) => p.id))} className="shrink-0 min-h-11 px-3 rounded-xl bg-orbit-600 hover:bg-gold-800 text-white t-label font-semibold shadow-xs transition">
+                <button type="button" onClick={() => setTagging(untagged.map((p) => p.id))} className="press shrink-0 min-h-11 px-4 rounded-full bg-orbit-600 hover:bg-primary-hover text-white t-label font-semibold transition-colors">
                   {untagged.length > 1 ? `Tag all ${untagged.length}` : "Tag now"}
                 </button>
               </div>
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
                 {untagged.map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => (selectMode ? tap(p, []) : setTagging([p.id]))}
-                    className={cn("shrink-0 flex items-center gap-1.5 bg-card pr-2.5 pl-1 py-1 rounded-xl border transition", selected.includes(p.id) ? "border-orbit-600 ring-2 ring-orbit-500/30" : "border-gold-200 hover:border-orbit-600")}
+                    aria-pressed={selectMode ? selected.includes(p.id) : undefined}
+                    aria-label={`${p.caption || p.fileName}. Pick a day`}
+                    className={cn("press relative shrink-0 w-12 h-12 rounded-xl overflow-hidden outline-2 outline-offset-2", selected.includes(p.id) ? "outline outline-orbit-600" : "outline-transparent")}
                   >
-                    <span className="w-8 h-8 rounded-lg overflow-hidden">
-                      <PhotoThumb photo={p} />
-                    </span>
-                    <span className="t-label text-ink max-w-[92px] truncate">{p.caption || p.fileName.replace(/\.\w+$/, "")}</span>
+                    <PhotoThumb photo={p} />
                   </button>
                 ))}
               </div>
@@ -240,64 +378,33 @@ export function PhotosTab() {
             </div>
           ) : groups.length === 0 ? (
             <EmptyCard
-              title="No photos here yet"
-              hint={ui.photoBy ? "Nothing from this person yet. Tap Everyone to see all photos." : "Switch the day filter or tap Add photos."}
+              title={q ? "No photos match" : "No photos here yet"}
+              hint={q ? "Try a place name, a caption or someone's name." : ui.photoBy ? "Nothing from this person yet. Clear the filter to see everyone's photos." : "Clear a filter or tap Add photos."}
             />
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-5">
               {groups.map((g) => (
-                <div key={g.key} className="bg-card rounded-3xl p-3.5 border border-line shadow-xs space-y-3">
-                  <div className="flex items-center justify-between gap-2 px-0.5">
-                    <div className="min-w-0">
-                      <h2 className="t-label text-ink truncate">{g.title}</h2>
-                      <p className="t-label text-muted">
-                        {g.items.length} {g.items.length === 1 ? "photo" : "photos"}
-                      </p>
-                    </div>
-                    {g.downloadName && (
-                      <button type="button" onClick={() => download(g.items, g.downloadName!)} className="shrink-0 px-2.5 py-1 rounded-xl bg-well hover:bg-orbit-50 text-muted hover:text-orbit-700 t-label transition">
-                        Download day
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {g.items.map((p) => {
-                      const up = trip.members.find((m) => m.id === p.uploaderMemberId);
-                      const sel = selected.includes(p.id);
-                      const fav = p.favBy?.includes(user.id);
-                      const likes = likesOf(p);
-                      return (
+                <section key={g.key} aria-label={g.title} className="space-y-2">
+                  {(groups.length > 1 || ui.photoView === "day-stop") && (
+                    <div className="flex items-center justify-between gap-2 pl-0.5">
+                      <h3 className="min-w-0 t-label font-semibold text-ink truncate">
+                        {g.title} <span className="font-medium text-muted">· {g.items.length}</span>
+                      </h3>
+                      {g.downloadName && (
                         <button
-                          key={p.id}
                           type="button"
-                          onClick={() => tap(p, visibleIds)}
-                          aria-pressed={selectMode ? sel : undefined}
-                          aria-label={`${p.caption || p.fileName}${likes ? `, ${likes} like${likes === 1 ? "" : "s"}` : ""}${fav ? ", you liked it" : ""}`}
-                          className={cn("relative aspect-square rounded-2xl overflow-hidden bg-well border transition", sel ? "border-orbit-600 ring-2 ring-orbit-500/40 scale-[0.96]" : "border-line")}
+                          onClick={() => download(g.items, g.downloadName!)}
+                          aria-label={`Download ${g.title}, ${plural(g.items.length, "photo")}`}
+                          title="Download"
+                          className="shrink-0 w-11 h-11 -my-2.5 -mr-2 rounded-full text-muted hover:text-orbit-700 flex items-center justify-center transition-colors"
                         >
-                          <PhotoThumb photo={p} />
-                          {up && <Avatar member={up} ring className="absolute bottom-1.5 left-1.5 w-6 h-6 t-label shadow-xs" />}
-                          {likes > 0 && !selectMode && (
-                            <span className="absolute bottom-1.5 right-1.5 h-6 px-2 rounded-full bg-black/55 text-white t-label font-semibold flex items-center gap-1">
-                              <Icon name="heart" className={cn("w-3 h-3 fill-current", fav ? "text-danger-bright" : "text-white")} />
-                              {likes}
-                            </span>
-                          )}
-                          {burst === p.id && (
-                            <span className="absolute inset-0 flex items-center justify-center text-white animate-pop pointer-events-none drop-shadow-lg">
-                              <Icon name="heart" className="w-12 h-12 fill-current" />
-                            </span>
-                          )}
-                          {selectMode && (
-                            <span className={cn("absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center t-label font-semibold shadow-sm", sel ? "bg-orbit-600 text-white" : "bg-black/45 text-white border border-white/80")}>
-                              {sel ? <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} /> : ""}
-                            </span>
-                          )}
+                          <Icon name="download" className="w-[18px] h-[18px]" />
                         </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                      )}
+                    </div>
+                  )}
+                  <PhotoMasonry photos={g.items} onTap={(p) => tap(p, visibleIds)} label={tileLabel} overlay={tileOverlay} selected={(p) => (selectMode ? selected.includes(p.id) : undefined)} />
+                </section>
               ))}
             </div>
           )}
@@ -305,7 +412,7 @@ export function PhotosTab() {
       </TabBody>
 
       {selectMode && (
-        <div className="absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom))] inset-x-3 z-30 bg-hero text-white rounded-2xl px-3 py-2.5 shadow-2xl shadow-orbit-900/40 flex items-center justify-between gap-1.5 animate-fade-up">
+        <div className="absolute bottom-[calc(4.75rem+var(--safe-b))] inset-x-3 z-30 bg-hero text-white rounded-2xl px-3 py-2.5 shadow-2xl shadow-orbit-900/40 flex items-center justify-between gap-1.5 animate-fade-up motion-reduce:animate-none">
           <span className="t-label font-semibold text-gold-400 pl-1 shrink-0">{selected.length} selected</span>
           <div className="flex items-center gap-1">
             <button type="button" disabled={!selected.length} onClick={() => setTagging(selected)} className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-label font-semibold transition">
@@ -340,6 +447,7 @@ export function PhotosTab() {
         </div>
       )}
 
+      {filtersOpen && <FilterSheet onClose={() => setFiltersOpen(false)} />}
       {uploadOpen && <UploadSheet onClose={() => setUploadOpen(false)} />}
       {tagging && (
         <TagSheet
@@ -362,6 +470,49 @@ export function PhotosTab() {
         />
       )}
     </>
+  );
+}
+
+/** Sort and filter: by day or most liked, one day, and whose photos. */
+function FilterSheet({ onClose }: { onClose: () => void }) {
+  const { trip, photos } = useTripData();
+  const [ui, setUI] = useTripUI(trip.id);
+  const dayPills: { val: number | "all"; label: string; day?: number; has?: boolean }[] = [
+    { val: "all", label: "All days" },
+    ...trip.days.map((_, i) => ({ val: i + 1, label: fmtWeekdayDay(dayDate(trip, i + 1)), day: i + 1, has: photos.some((p) => p.day === i + 1) })),
+  ];
+  return (
+    <Sheet open onClose={onClose} title="Sort and filter">
+      <div className="space-y-4 pb-1">
+        <div className="space-y-2">
+          <p className="t-label font-semibold text-muted">Order</p>
+          <Segmented options={VIEWS} value={ui.photoView} onChange={(v) => setUI({ photoView: v })} />
+        </div>
+        <div className="space-y-2">
+          <p className="t-label font-semibold text-muted">Day</p>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Days">
+            {dayPills.map((p) => (
+              <FilterPill key={String(p.val)} active={ui.photoDay === p.val} onClick={() => setUI({ photoDay: p.val })}>
+                <span>
+                  {p.day && <span className="sr-only">Day {p.day}, </span>}
+                  {p.label}
+                </span>
+                {p.has && (
+                  <>
+                    <span className="w-1.5 h-1.5 rounded-full bg-gold-400 shrink-0" aria-hidden />
+                    <span className="sr-only">, has photos</span>
+                  </>
+                )}
+              </FilterPill>
+            ))}
+          </div>
+        </div>
+        <Uploaders />
+        <button type="button" onClick={onClose} className={buttonCls({ variant: "primary", size: "lg", full: true })}>
+          Show photos
+        </button>
+      </div>
+    </Sheet>
   );
 }
 
@@ -632,34 +783,34 @@ function Lightbox({
 
   return (
     <Overlay>
-      <div role="dialog" aria-modal="true" className="absolute inset-0 bg-obsidian/[0.97] flex flex-col justify-between p-4 safe-top text-white animate-fade-up [animation-duration:0.15s]">
-        <div className="flex items-center justify-between gap-2 pt-2">
-          <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition">
+      <div role="dialog" aria-modal="true" aria-label={photo.caption || "Photo"} className="absolute inset-0 bg-obsidian flex flex-col px-4 pt-[calc(var(--safe-t)+0.75rem)] pb-[calc(var(--safe-b)+1rem)] text-white animate-fade-up motion-reduce:animate-none [animation-duration:0.15s]">
+        <div className="flex items-center justify-between gap-2">
+          <button type="button" onClick={onClose} aria-label="Close" className="press w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors shrink-0">
             <Icon name="x" className="w-5 h-5" />
           </button>
-          <span className={cn("px-3 py-1 rounded-full text-white t-label font-semibold truncate max-w-[230px]", photo.day ? "bg-orbit-600" : "bg-orbit-600")}>{pill}</span>
-          <button type="button" onClick={remove} aria-label="Delete photo" className="w-11 h-11 rounded-full bg-white/10 hover:bg-danger-solid flex items-center justify-center transition">
+          <span className="min-w-0 px-3 py-1.5 rounded-full bg-white/10 text-white/90 t-caption font-semibold truncate">{pill}</span>
+          <button type="button" onClick={remove} aria-label="Delete photo" className="press w-11 h-11 rounded-full bg-white/10 hover:bg-danger-solid flex items-center justify-center transition-colors shrink-0">
             <Icon name="trash" className="w-[18px] h-[18px]" />
           </button>
         </div>
 
-        <div className="relative flex-1 min-h-0 flex items-center justify-center my-3">
+        <div className="relative flex-1 min-h-0 flex items-center justify-center my-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {src ? <img src={src} alt={photo.caption || photo.fileName} className="max-h-full max-w-full rounded-2xl object-contain shadow-2xl border border-white/10" /> : <div className="w-64 h-64 rounded-3xl bg-white/10 animate-pulse" />}
+          {src ? <img src={src} alt={photo.caption || photo.fileName} className="max-h-full max-w-full rounded-2xl object-contain" /> : <div className="w-64 h-64 rounded-2xl bg-white/10 animate-pulse motion-reduce:animate-none" />}
           {prev && (
-            <button type="button" onClick={() => onNavigate(prev)} aria-label="Previous photo" className="absolute left-0 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center">
+            <button type="button" onClick={() => onNavigate(prev)} aria-label="Previous photo" className="absolute -left-1 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/35 backdrop-blur-sm hover:bg-black/55 flex items-center justify-center">
               <Icon name="chevronLeft" />
             </button>
           )}
           {next && (
-            <button type="button" onClick={() => onNavigate(next)} aria-label="Next photo" className="absolute right-0 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/40 hover:bg-black/60 flex items-center justify-center">
+            <button type="button" onClick={() => onNavigate(next)} aria-label="Next photo" className="absolute -right-1 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/35 backdrop-blur-sm hover:bg-black/55 flex items-center justify-center">
               <Icon name="chevronRight" />
             </button>
           )}
         </div>
 
-        <div className="bg-hero/90 rounded-3xl p-4 border border-white/15 space-y-3 mb-[env(safe-area-inset-bottom)]">
-          <div>
+        <div className="space-y-4">
+          <div className="px-1">
             {editCaption ? (
               <input
                 autoFocus
@@ -669,7 +820,8 @@ function Lightbox({
                 onKeyDown={(e) => e.key === "Enter" && saveCaption()}
                 maxLength={80}
                 placeholder="Add a caption"
-                className="w-full px-3 py-1.5 rounded-xl bg-white/15 border border-white/20 text-base font-semibold text-white placeholder:text-white/50"
+                aria-label="Caption"
+                className="w-full px-3 py-1.5 rounded-xl bg-white/10 border border-white/20 text-base font-semibold text-white placeholder:text-white/50"
               />
             ) : (
               <button
@@ -678,46 +830,31 @@ function Lightbox({
                   setCaption(photo.caption ?? "");
                   setEditCaption(true);
                 }}
-                className="text-left t-body font-semibold text-white flex items-center gap-1.5"
+                className="min-h-9 text-left t-title text-white flex items-center gap-1.5"
               >
                 {photo.caption || <span className="text-white/60">Add a caption</span>}
-                <Icon name="pencil" className="w-3 h-3 text-white/50" />
+                <Icon name="pencil" className="w-3.5 h-3.5 text-white/45" />
               </button>
             )}
-            {likesOf(photo) > 0 && <p className="t-label font-semibold text-white mt-1">{likedLine(photo, trip.members, user.id)}</p>}
-            <p className="t-label text-white/80 mt-0.5">
-              Uploaded by {uploader?.name ?? "Former member"} · {photo.takenAt ? fmtDateTime(photo.takenAt) : "No date in photo"}
+            <p className="t-caption text-white/65">
+              {uploader?.name ?? "Former member"} · {photo.takenAt ? fmtDateTime(photo.takenAt) : "No date in photo"}
+              {likesOf(photo) > 0 && <> · {likedLine(photo, trip.members, user.id)}</>}
+            </p>
+            <p className="t-caption text-success-bright mt-0.5">
+              {photo.compressed ? `Smaller upload: ${formatBytes(photo.storedBytes)} instead of ${formatBytes(photo.originalBytes)}` : `Original quality: ${formatBytes(photo.storedBytes)}`}
             </p>
             {uploader?.userId !== user.id && (
-              <button type="button" onClick={() => setReporting(true)} className="min-h-9 mt-0.5 t-label font-semibold text-white/80 underline underline-offset-2 inline-flex items-center gap-1.5">
+              <button type="button" onClick={() => setReporting(true)} className="min-h-9 t-caption font-semibold text-white/65 underline underline-offset-2 inline-flex items-center gap-1.5">
                 <Icon name="flag" className="w-3.5 h-3.5" />
                 Report this photo
               </button>
             )}
-            <p className="t-label font-semibold text-success-bright mt-1">
-              {photo.compressed ? `Smaller upload: ${formatBytes(photo.storedBytes)} instead of ${formatBytes(photo.originalBytes)}` : `Original quality: ${formatBytes(photo.storedBytes)}`}
-            </p>
           </div>
-          <div className="grid grid-cols-4 gap-2 pt-2 border-t border-white/10">
-            <button
-              type="button"
-              onClick={() => void toggleFavorite(photo, user.id)}
-              aria-pressed={fav}
-              aria-label={fav ? "Unlike" : "Like"}
-              className={cn("min-h-11 rounded-xl t-label font-semibold transition inline-flex items-center justify-center gap-1", fav ? "bg-danger-bright/30 text-white" : "bg-white/15 hover:bg-white/25")}
-            >
-              <Icon name="heart" className={cn("w-4 h-4", fav && "fill-current")} />
-              {likesOf(photo) || "Like"}
-            </button>
-            <button type="button" onClick={() => onRetag(photo.id)} className="min-h-11 rounded-xl bg-white/15 hover:bg-white/25 t-label font-semibold transition">
-              Re-tag
-            </button>
-            <button type="button" onClick={() => onDownload(photo)} className="min-h-11 rounded-xl bg-white/15 hover:bg-white/25 t-label font-semibold transition">
-              Download
-            </button>
-            <button type="button" onClick={() => onShare(photo)} className="py-2 rounded-xl bg-orbit-600 hover:bg-orbit-500 t-label font-semibold transition">
-              Share
-            </button>
+          <div className="grid grid-cols-4 gap-2">
+            <ViewerAction icon="heart" label={likesOf(photo) ? String(likesOf(photo)) : "Like"} ariaLabel={`${fav ? "Unlike" : "Like"}${likesOf(photo) ? `, ${plural(likesOf(photo), "like")}` : ""}`} pressed={fav} onClick={() => void toggleFavorite(photo, user.id)} filled={fav} />
+            <ViewerAction icon="tag" label="Re-tag" onClick={() => onRetag(photo.id)} />
+            <ViewerAction icon="download" label="Download" onClick={() => onDownload(photo)} />
+            <ViewerAction icon="share" label="Share" onClick={() => onShare(photo)} primary />
           </div>
         </div>
       </div>
@@ -729,6 +866,18 @@ function Lightbox({
         />
       )}
     </Overlay>
+  );
+}
+
+/** One of the viewer's four actions: a round button with its name under it. */
+function ViewerAction({ icon, label, ariaLabel, onClick, pressed, filled, primary }: { icon: IconName; label: string; ariaLabel?: string; onClick: () => void; pressed?: boolean; filled?: boolean; primary?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={ariaLabel} className="press min-h-11 flex flex-col items-center gap-1.5">
+      <span className={cn("w-12 h-12 rounded-full flex items-center justify-center transition-colors", primary ? "bg-gold-400 text-ongold" : filled ? "bg-white/15 text-danger-bright" : "bg-white/10 hover:bg-white/20")}>
+        <Icon name={icon} className={cn("w-5 h-5", filled && "fill-current")} />
+      </span>
+      <span className="t-caption font-semibold text-white/85">{label}</span>
+    </button>
   );
 }
 
@@ -764,7 +913,9 @@ function Uploaders() {
     );
   };
   return (
-    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 py-0.5" role="group" aria-label="Whose photos">
+    <div className="space-y-2">
+    <p className="t-label font-semibold text-muted">Whose photos</p>
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Whose photos">
       {chip(
         null,
         "Everyone",
@@ -774,6 +925,7 @@ function Uploaders() {
         </span>,
       )}
       {people.map((m) => chip(m.id, m.id === me.id ? "You" : m.name.split(" ")[0], tagged.filter((p) => p.uploaderMemberId === m.id).length, <Avatar member={m} className="w-8 h-8 t-label" />))}
+    </div>
     </div>
   );
 }

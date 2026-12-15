@@ -31,8 +31,9 @@ export function SlidingTabs<T extends string>({
   onChange: (v: T) => void;
   label: string;
   className?: string;
-  /** navy: white text on a navy pill (trip page). card: a raised white pill (inside a card). */
-  tone?: "navy" | "card";
+  /** navy: white text on a navy pill (trip page). card: a raised white pill (inside a card).
+   *  chips: each tab its own small white chip, the open one solid navy (the trip page under the photo). */
+  tone?: "navy" | "card" | "chips";
   /** When set, each tab gets id `${idPrefix}-tab-${key}` and points at `${idPrefix}-panel-${key}` */
   idPrefix?: string;
 }) {
@@ -62,20 +63,34 @@ export function SlidingTabs<T extends string>({
     box.current?.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
   }
 
-  const navy = tone === "navy";
+  const navy = tone !== "card";
+  const chips = tone === "chips";
+  const cols = { gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` };
   return (
     <div
       ref={box}
       role="tablist"
       aria-label={label}
       onKeyDown={onKey}
-      className={cn("relative grid gap-1 p-1.5 rounded-[20px]", navy ? "bg-well" : "bg-well border border-line", className)}
-      style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+      className={cn("relative grid", chips ? "gap-2" : "gap-1 p-1.5 rounded-[20px]", tone === "navy" && "bg-well", tone === "card" && "bg-well border border-line", className)}
+      style={cols}
     >
+      {chips && (
+        // The white chips sit under the sliding navy pill, so the pill visibly travels over them
+        <span aria-hidden className="absolute inset-0 grid gap-2 pointer-events-none" style={cols}>
+          {tabs.map((t) => (
+            <span key={t.key} className="rounded-2xl bg-card border border-line/70 shadow-[0_1px_3px_rgba(20,33,61,0.06)]" />
+          ))}
+        </span>
+      )}
       {pill && (
         <span
           aria-hidden
-          className={cn("slide-pill absolute top-1.5 bottom-1.5 left-0 rounded-[15px]", navy ? "bg-orbit-700 dark:bg-orbit-600 shadow-[0_8px_18px_-6px_rgba(20,33,61,0.55)]" : "bg-card shadow-xs")}
+          className={cn(
+            "slide-pill absolute left-0",
+            chips ? "top-0 bottom-0 rounded-2xl bg-orbit-700 dark:bg-orbit-600 shadow-[0_6px_14px_-6px_rgba(20,33,61,0.55)]" : "top-1.5 bottom-1.5 rounded-[15px]",
+            !chips && (navy ? "bg-orbit-700 dark:bg-orbit-600 shadow-[0_8px_18px_-6px_rgba(20,33,61,0.55)]" : "bg-card shadow-xs"),
+          )}
           style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
         />
       )}
@@ -92,12 +107,13 @@ export function SlidingTabs<T extends string>({
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(t.key)}
             className={cn(
-              "relative z-[1] rounded-[15px] flex flex-col items-center justify-center gap-0.5 t-label font-semibold transition-colors duration-200",
-              t.icon ? "min-h-14" : "min-h-11",
-              on ? (navy ? "text-white" : "text-ink") : "text-muted hover:text-ink",
+              "relative z-[1] flex flex-col items-center justify-center transition-colors duration-200",
+              chips ? "rounded-2xl gap-1 t-caption font-semibold min-h-[58px]" : "rounded-[15px] gap-0.5 t-label font-semibold",
+              !chips && (t.icon ? "min-h-14" : "min-h-11"),
+              on ? (navy ? "text-white" : "text-ink") : chips ? "text-ink/80 hover:text-ink" : "text-muted hover:text-ink",
             )}
           >
-            {t.icon && <Icon name={t.icon} className="w-5 h-5" strokeWidth={on ? 2.2 : 1.9} />}
+            {t.icon && <Icon name={t.icon} className={chips ? "w-[18px] h-[18px]" : "w-5 h-5"} strokeWidth={on ? 2.2 : 1.9} />}
             <span className="truncate max-w-full px-1">{t.label}</span>
             {!!t.badge && (
               <span className="absolute top-1 right-2 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-label font-semibold flex items-center justify-center" aria-label={`${t.badge} need you`}>

@@ -44,8 +44,6 @@ export interface TripUI {
   planPhotoStop: string | null;
   /** The dock's "Add a stop": the plan opens the stop sheet for this day, then clears it */
   addStopDay: number | null;
-  /** Plan has scrolled to today's card once this session (it doesn't jump there again on every visit) */
-  landedToday: boolean;
 }
 
 const DEFAULT_UI: TripUI = {
@@ -63,7 +61,6 @@ const DEFAULT_UI: TripUI = {
   importDocId: null,
   vaultCategory: "All",
   addExpenseAt: null,
-  landedToday: false,
   planView: "plan",
   planPhotoStop: null,
   addStopDay: null,

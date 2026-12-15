@@ -3,7 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { UPDATE_LABEL, agencyTrips, feedbackSummary, joinedCount, needsAttention, nowAndNext, parseNames, payState, rollCallState, stayState, ticketsFor, travellers, tripAgency, updateMessage, useAgencyState, withUpdate, type Attention } from "@/lib/agency";
 import { shareOrCopy } from "@/lib/clipboard";
-import { fmtMonthDay, fmtTime, parseISODate, toISODate, tripPhase } from "@/lib/dates";
+import { fmtDuration, fmtMonthDay, fmtTime, minutesOf, parseISODate, toISODate, tripPhase } from "@/lib/dates";
 import { useMyTrips, useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { nextColor } from "@/lib/members";
@@ -17,27 +17,24 @@ import { useTripData } from "../trip/TripContext";
 import { shareInvite } from "../trip/actions";
 import { Segmented, TabBody, TripHeader } from "../trip/parts";
 import { Button } from "../ui/Button";
-import { FilterChip } from "../ui/Chip";
 import { TextArea } from "../ui/Field";
 import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { CopyTripSheet } from "./CopyTripSheet";
-import { AttentionCard, Chip, IconTile, LinkRow, Progress, Slab, firstName, initials } from "./kit";
+import { AgencyPage, AttentionCard, CARD, CHOICE, Chip, EYEBROW, LinkRow, Progress, Slab, TopAction, firstName, initials } from "./kit";
 import { FeedbackSheet, InfoSheet, PackSheet, PaymentsSheet, RollCallSheet, RoomingSheet } from "./TripTools";
 
-const CARD = "bg-card rounded-[20px] border border-line shadow-xs";
 
-/** One of the four big buttons for the whole group */
-function QuickAction({ icon, label, sub, gold, onClick }: { icon: IconName; label: string; sub?: string; gold?: boolean; onClick: () => void }) {
+/** One of the four big buttons for the whole group: the icon on top, a short name under it */
+function QuickAction({ icon, label, gold, onClick }: { icon: IconName; label: string; gold?: boolean; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={cn("press min-h-[84px] p-3 rounded-[18px] border flex items-center gap-3 text-left", gold ? "bg-gold-50 border-gold-200" : "bg-card border-line shadow-xs")}>
-      <IconTile icon={icon} tone={gold ? "gold" : "navy"} />
-      <span className="flex-1 min-w-0">
-        <span className={cn("block t-body font-bold", gold ? "text-gold-800" : "text-ink")}>{label}</span>
-        {sub && <span className="block t-label text-muted truncate">{sub}</span>}
+    <button type="button" onClick={onClick} className="press min-h-[84px] px-1 py-3 rounded-[18px] bg-card border border-line flex flex-col items-center gap-1.5 text-center">
+      <span aria-hidden className={cn("w-10 h-10 rounded-[13px] flex items-center justify-center shrink-0", gold ? "bg-gold-50 text-gold-800" : "bg-orbit-50 text-orbit-600 dark:text-orbit-700")}>
+        <Icon name={icon} className="w-5 h-5" strokeWidth={1.9} />
       </span>
+      <span className="t-label font-extrabold text-ink leading-tight">{label}</span>
     </button>
   );
 }
@@ -111,15 +108,25 @@ export function ManageTab() {
   }
   const ATT_ICON: Record<Attention["key"], IconName> = { urgent: "alert", book: "calendar", join: "users", tickets: "ticket" };
   const items = attention.length + (pay.overdue.length ? 1 : 0);
+  /** "10:30 · 1h 30m" for what is on now (until the next stop), "1:00 PM · in 2h 20m" for what comes next */
+  const stopNote = (label: "Now" | "Next", time: string) => {
+    const nowMin = minutesOf(hhmm);
+    if (label === "Now") {
+      const until = going?.next?.time ? minutesOf(going.next.time) - minutesOf(time) : 0;
+      return until > 0 ? `${fmtTime(time)} · ${fmtDuration(until)}` : fmtTime(time);
+    }
+    const inMin = minutesOf(time) - nowMin;
+    return inMin > 0 ? `${fmtTime(time)} · in ${fmtDuration(inMin)}` : fmtTime(time);
+  };
 
   return (
     <>
-      <TripHeader title="Manage" />
       <TabBody>
-        <div className="p-3.5 space-y-3">
+        <TripHeader title="Manage" variant="hero" />
+        <div className="relative z-30 -mt-6 rounded-t-[28px] bg-warmbg px-4 pt-4 space-y-3">
           <section aria-labelledby="mg-joined" className={cn(CARD, "p-4 space-y-2.5")}>
             <div className="flex items-baseline justify-between gap-2">
-              <h2 id="mg-joined" className="t-title text-ink tabular-nums">
+              <h2 id="mg-joined" className="t-title font-extrabold text-ink tabular-nums">
                 {total === 0 ? "No travellers yet" : `${joined} of ${total} joined`}
               </h2>
               {total > 0 && <span className="t-label font-bold text-muted tabular-nums">{pct}%</span>}
@@ -134,7 +141,7 @@ export function ManageTab() {
 
           {today && phase.phase === "live" && (
             <section aria-label="Running the trip" className="space-y-2">
-              <Slab title="Running the trip" note={`Day ${phase.day} of ${trip.days.length} · now ${fmtTime(hhmm)}`} />
+              <Slab title="Running the trip" note={`Now ${fmtTime(hhmm)}`} />
               {going?.now || going?.next ? (
                 <div className="grid grid-cols-2 gap-2">
                   {(
@@ -143,13 +150,13 @@ export function ManageTab() {
                       ["Next", going.next],
                     ] as const
                   ).map(([label, stop]) => (
-                    <div key={label} className={cn(CARD, "p-3 min-w-0")}>
-                      <p className="flex items-center gap-1.5 t-label font-extrabold text-muted">
-                        {label === "Now" && <span aria-hidden className="w-2 h-2 rounded-full bg-success text-success chip-pulse" />}
+                    <div key={label} className="bg-card rounded-[18px] border border-line p-3 min-w-0">
+                      <p className={cn(EYEBROW, "flex items-center gap-1.5")}>
+                        {label === "Now" && <span aria-hidden className="w-[7px] h-[7px] rounded-full bg-success text-success chip-pulse" />}
                         {label}
                       </p>
                       <p className="t-body font-bold text-ink mt-1 line-clamp-2">{stop?.place ?? (label === "Now" ? "Not started yet" : "Nothing after this")}</p>
-                      {stop?.time && <p className="t-label font-semibold text-muted">{fmtTime(stop.time)}</p>}
+                      {stop?.time && <p className="t-label font-bold text-muted tabular-nums">{stopNote(label, stop.time)}</p>}
                     </div>
                   ))}
                 </div>
@@ -190,7 +197,7 @@ export function ManageTab() {
                   <div style={{ "--i": 0 } as React.CSSProperties}>
                     <AttentionCard
                       tone="red"
-                      icon="wallet"
+                      icon="alert"
                       title={`${pay.overdue.length} traveller${pay.overdue.length === 1 ? " is" : "s are"} overdue on payment`}
                       text={`${dueLabel ? `Due ${dueLabel} · ` : ""}${fmt(overdueSum)} still to come in`}
                       onClick={() => setTool("pay")}
@@ -213,15 +220,11 @@ export function ManageTab() {
 
           <section aria-label="For the whole group" className="space-y-2">
             <Slab title="For the whole group" />
-            <div className="grid grid-cols-2 gap-2">
-              <QuickAction icon="send" label="Send update" sub="Top of every Plan" onClick={() => setUpdating(true)} />
-              <QuickAction icon="ticket" label="Share tickets" sub="Everyone or one" onClick={() => setTickets(true)} />
-              <QuickAction icon="flag" label="Roll call" sub={rollFresh ? `${roll.here.length} of ${roll.total} here` : "Count the group"} onClick={() => setTool("roll")} />
-              {owner ? (
-                <QuickAction icon="copy" label="Copy as template" sub="Same plan, new dates" gold onClick={() => setCopying(true)} />
-              ) : (
-                <QuickAction icon="pencil" label="Edit plan" sub="Everyone sees it" onClick={() => switchTab(trip.id, "itinerary")} />
-              )}
+            <div className="grid grid-cols-4 gap-2">
+              <QuickAction icon="send" label="Send update" onClick={() => setUpdating(true)} />
+              <QuickAction icon="ticket" label="Share tickets" onClick={() => setTickets(true)} />
+              <QuickAction icon="flag" label="Roll call" onClick={() => setTool("roll")} />
+              {owner ? <QuickAction icon="copy" label="Copy as template" gold onClick={() => setCopying(true)} /> : <QuickAction icon="pencil" label="Edit plan" onClick={() => switchTab(trip.id, "itinerary")} />}
             </div>
           </section>
 
@@ -234,7 +237,7 @@ export function ManageTab() {
               onClick={() => setTool("pay")}
             />
             <LinkRow icon="star" title="Feedback" text={fb.answered ? `${fb.avg.overall.toFixed(1)} stars · ${fb.answered} of ${fb.total} answered` : "Travellers rate the trip on the last day"} onClick={() => setTool("feedback")} />
-            <LinkRow icon="device" title="See it as a traveller" text="The Plan, as your clients see it" onClick={() => switchTab(trip.id, "itinerary")} />
+            <LinkRow icon="device" title="See it as a traveller" text="What your clients see on this trip" onClick={() => switchTab(trip.id, "itinerary")} />
           </div>
 
           <section aria-label="Trip details" className="space-y-2">
@@ -273,7 +276,7 @@ export function ManageTab() {
         />
       )}
       {copying && <CopyAsTemplate onClose={() => setCopying(false)} />}
-      {people && <TravellersSheet onClose={() => setPeople(false)} />}
+      {people && <TravellersPage onClose={() => setPeople(false)} />}
       {updating && <UpdateSheet onClose={() => setUpdating(false)} />}
       {tickets && (
         <TicketsSheet
@@ -351,7 +354,7 @@ function AddPeopleSheet({ onClose }: { onClose: () => void }) {
 }
 
 /** Everyone on the agency's list: who is in the app, who still needs the invite, who still owes, and what tickets each has. */
-function TravellersSheet({ onClose }: { onClose: () => void }) {
+function TravellersPage({ onClose }: { onClose: () => void }) {
   const { trip, docs } = useTripData();
   const [show, setShow] = useState<Show>("all");
   const [adding, setAdding] = useState(false);
@@ -374,18 +377,13 @@ function TravellersSheet({ onClose }: { onClose: () => void }) {
     toast(`Removed ${m.name}`);
   }
 
-  const payChip = (m: Member) => {
+  /** Where their money stands, in a word on the right: green, red when overdue, gold while due */
+  const payNote = (m: Member) => {
     if (!pay) return null;
     const o = owing.get(m.id);
-    if (o) return <Chip tone={o.late ? "bad" : "warn"}>{o.late ? "Overdue" : `${fmt(o.owes)} due`}</Chip>;
-    if (paid.has(m.id)) return <Chip tone="ok">Paid in full</Chip>;
+    if (o) return <span className={cn("t-label font-extrabold tabular-nums", o.late ? "text-danger" : "text-gold-800")}>{o.late ? "Overdue" : `${fmt(o.owes)} due`}</span>;
+    if (paid.has(m.id)) return <span className="t-label font-extrabold text-success">Paid in full</span>;
     return null;
-  };
-
-  const ticketChip = (m: Member) => {
-    const t = ticketsFor(m.id, docs);
-    const n = t.own + t.shared;
-    return n ? <Chip tone="navy" icon="ticket">{n}</Chip> : <Chip tone="warn">No tickets</Chip>;
   };
 
   const filters: { key: Show; label: string; n: number }[] = [
@@ -397,63 +395,61 @@ function TravellersSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <Sheet
-        open
-        onClose={onClose}
-        title="Travellers"
-        footer={
-          <div className="flex gap-2">
-            <Button size="lg" className="flex-1" onClick={() => void shareInvite(trip)}>
-              <Icon name="share" className="w-4 h-4" strokeWidth={2.2} />
-              Share the invite
-            </Button>
-            <Button variant="secondary" size="lg" onClick={() => setAdding(true)}>
-              <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
-              Add
-            </Button>
+      <AgencyPage title="Travellers" backLabel="Back to Manage" onClose={onClose} action={<TopAction label="Add" aria="Add travellers" onClick={() => setAdding(true)} />}>
+        <p className="t-label font-semibold text-muted mt-0.5 mb-2.5 truncate">
+          {trip.name} · {all.length === 0 ? "no travellers yet" : `${all.length} on the list, ${inn.length} joined`}
+        </p>
+        <div role="group" aria-label="Which travellers" className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 py-0.5 mb-3">
+          {filters.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              aria-pressed={show === f.key}
+              aria-label={`${f.label}, ${f.n}`}
+              onClick={() => setShow(f.key)}
+              className={cn("press shrink-0 min-h-11 px-[13px] rounded-full border t-label font-bold transition-colors duration-200 motion-reduce:transition-none", show === f.key ? "bg-navy border-navy text-white dark:bg-orbit-600 dark:border-orbit-600" : "bg-card border-line text-muted")}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {all.length === 0 ? (
+          <div className={cn(CARD, "p-4 text-center space-y-1")}>
+            <p className="t-title text-ink">No travellers yet</p>
+            <p className="t-label text-muted">Add their names from your list, or share the invite and they appear here as they join.</p>
           </div>
-        }
-      >
-        <div className="space-y-3">
-          <p className="t-label font-semibold text-muted">
-            {trip.name} · {all.length === 0 ? "no travellers yet" : `${all.length} on the list, ${inn.length} joined`}
-          </p>
-          <div role="group" aria-label="Which travellers" className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 py-0.5">
-            {filters.map((f) => (
-              <FilterChip key={f.key} active={show === f.key} onClick={() => setShow(f.key)} className="font-bold">
-                {f.label}
-                <span className={cn("tabular-nums", show === f.key ? "opacity-80" : "text-muted")}>{f.n}</span>
-              </FilterChip>
-            ))}
+        ) : list.length === 0 ? (
+          <div className={cn(CARD, "px-4 py-3")}>
+            <p className="t-body font-semibold text-ink">{show === "owes" ? "Nobody owes anything" : show === "out" ? "Everyone has joined" : "Nobody here yet"}</p>
           </div>
-          {all.length === 0 ? (
-            <div className={cn(CARD, "p-4 text-center space-y-1")}>
-              <p className="t-title text-ink">No travellers yet</p>
-              <p className="t-label text-muted">Add their names from your list, or share the invite and they appear here as they join.</p>
-            </div>
-          ) : list.length === 0 ? (
-            <div className={cn(CARD, "px-4 py-3")}>
-              <p className="t-body font-semibold text-ink">{show === "owes" ? "Nobody owes anything" : show === "out" ? "Everyone has joined" : "Nobody here yet"}</p>
-            </div>
-          ) : (
-            <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")} key={show}>
-              {list.map((m, i) => (
-                <div key={m.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3">
-                  <span aria-hidden className={cn("w-10 h-10 rounded-full flex items-center justify-center t-label font-extrabold shrink-0", m.userId ? "bg-orbit-100 text-orbit-700" : "bg-well text-muted")}>
+        ) : (
+          <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")} key={show}>
+            {list.map((m, i) => {
+              const t = ticketsFor(m.id, docs);
+              const tix = t.own + t.shared;
+              return (
+                <div key={m.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="min-h-16 pl-3.5 pr-3 py-2.5 flex items-center gap-3">
+                  <span aria-hidden className={cn("w-[34px] h-[34px] rounded-full flex items-center justify-center t-label font-extrabold shrink-0", m.userId ? "bg-orbit-100 text-orbit-600 dark:text-orbit-700" : "bg-well text-muted")}>
                     {initials(m.name)}
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="flex items-center gap-1.5 min-w-0">
                       <span className="t-body font-semibold text-ink truncate">{m.name}</span>
-                      {m.userId && staff.includes(m.userId) && <span className="shrink-0 px-1.5 rounded-md bg-gold-50 text-gold-800 t-label font-bold">Tour leader</span>}
+                      {m.userId && staff.includes(m.userId) && <span className="shrink-0 px-[7px] rounded-full bg-gold-400 text-ongold t-label font-extrabold">Tour leader</span>}
                     </span>
-                    <span className="flex flex-wrap gap-1.5 mt-1">
+                    <span className="flex flex-wrap items-center gap-1.5 mt-0.5">
                       {m.userId ? <Chip tone="ok">Joined</Chip> : <Chip tone="warn">Not joined yet</Chip>}
-                      {payChip(m)}
-                      {m.userId && ticketChip(m)}
+                      {m.userId && tix > 0 && (
+                        <Chip tone="navy" icon="ticket">
+                          {tix}
+                        </Chip>
+                      )}
+                      {!m.userId && payNote(m)}
                     </span>
                   </span>
-                  {!m.userId && (
+                  {m.userId ? (
+                    <span className="shrink-0 text-right">{payNote(m)}</span>
+                  ) : (
                     <span className="flex items-center gap-1 shrink-0">
                       <button type="button" onClick={() => void shareInvite(trip)} aria-label={`Send ${m.name} the invite`} className="press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold">
                         Remind
@@ -464,11 +460,15 @@ function TravellersSheet({ onClose }: { onClose: () => void }) {
                     </span>
                   )}
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </Sheet>
+              );
+            })}
+          </div>
+        )}
+        <button type="button" onClick={() => void shareInvite(trip)} className="press mt-3 w-full min-h-11 rounded-[14px] bg-orbit-50 text-orbit-700 t-body font-extrabold flex items-center justify-center gap-1.5">
+          <Icon name="share" className="w-4 h-4" strokeWidth={2.4} />
+          Share the invite on WhatsApp
+        </button>
+      </AgencyPage>
       {adding && <AddPeopleSheet onClose={() => setAdding(false)} />}
     </>
   );
@@ -533,7 +533,7 @@ function UpdateSheet({ onClose }: { onClose: () => void }) {
         }}
         className="space-y-3"
       >
-        <p className="t-label font-semibold text-muted">Kind of update</p>
+        <p className={EYEBROW}>Kind of update</p>
         <div className="flex flex-wrap gap-1.5 -mt-1" role="radiogroup" aria-label="Kind of update">
           {UPDATE_KINDS.map((k) => (
             <button
@@ -542,7 +542,7 @@ function UpdateSheet({ onClose }: { onClose: () => void }) {
               role="radio"
               aria-checked={k === kind}
               onClick={() => setKind(k)}
-              className={cn("press min-h-11 px-3 rounded-[13px] border t-label font-bold transition-colors duration-200", k === kind ? "bg-orbit-600 border-orbit-600 text-white" : "bg-well border-line text-muted")}
+              className={CHOICE(k === kind)}
             >
               {UPDATE_LABEL[k]}
             </button>
@@ -581,6 +581,7 @@ function TicketsSheet({ onClose, onPick }: { onClose: () => void; onPick: (prese
     >
       <div className="space-y-3">
         <p className="t-label font-semibold text-muted">{who === "all" ? "A group ticket lands in every traveller's Vault. You can pick several files and link them to a stop." : "Only this traveller and you see it in the app. It waits for them if they haven't joined yet."}</p>
+        <p className={EYEBROW}>Who is it for</p>
         <Segmented
           label="Who is it for"
           value={who}
@@ -600,7 +601,7 @@ function TicketsSheet({ onClose, onPick }: { onClose: () => void; onPick: (prese
                   role="radio"
                   aria-checked={m.id === memberId}
                   onClick={() => setMemberId(m.id)}
-                  className={cn("press min-h-11 px-3 rounded-[13px] border t-label font-bold transition-colors duration-200", m.id === memberId ? "bg-orbit-600 border-orbit-600 text-white" : "bg-well border-line text-ink")}
+                  className={CHOICE(m.id === memberId)}
                 >
                   {m.name}
                   {!m.userId && <span className={cn("font-semibold", m.id === memberId ? "opacity-80" : "text-muted")}> · not joined</span>}

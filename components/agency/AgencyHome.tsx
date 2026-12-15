@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { agencyTotals, agencyTrips, feedbackSummary, joinedCount, needsAttention, openAgencySetup, payState, setHomeMode, tripAgency, type Agency } from "@/lib/agency";
-import { fmtTripRange, sortTripsByPhase, toISODate, tripPhase } from "@/lib/dates";
-import { useCollection, useMyTrips, useNow } from "@/lib/hooks";
+import { agencyTotals, agencyTrips, feedbackSummary, joinedCount, openAgencySetup, payState, setHomeMode, tripAgency, type Agency } from "@/lib/agency";
+import { parseISODate, sortTripsByPhase, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
+import { useMyTrips, useNow } from "@/lib/hooks";
 import { navigate } from "@/lib/router";
 import type { AppUser, Trip } from "@/lib/types";
 import { OrbitEditorSheet } from "../screens/NewOrbitSheet";
@@ -13,74 +13,72 @@ import { MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
 import { RollingNumber } from "../ui/SlidingTabs";
 import { TripCover } from "../ui/TripCover";
-import { cn } from "../ui/cn";
 import { AgencyLogo } from "./AgencyLogo";
 import { CopyTripSheet } from "./CopyTripSheet";
-import { Chip, IconTile, NAVY_FILL, Slab } from "./kit";
+import { Chip, EYEBROW, IconTile, NAVY_FILL, Slab } from "./kit";
 
 type Phase = "live" | "upcoming" | "done";
 
 const int = (n: number) => String(Math.round(n));
 
-function Kpi({ value, label, live }: { value: number; label: string; live?: boolean }) {
+function Kpi({ value, label }: { value: number; label: string }) {
   return (
     <div className="min-w-0 rounded-2xl bg-white/[0.07] border border-white/10 px-3 py-2.5">
-      <RollingNumber value={value} format={int} className={cn("block t-headline font-extrabold", live && value ? "text-success-bright" : "text-white")} />
+      <RollingNumber value={value} format={int} className="block t-headline font-extrabold text-white" />
       <span className="block t-label font-bold text-hero-muted truncate">{label}</span>
     </div>
   );
 }
 
-/** A client trip: cover, dates, and chips for its state (live green, coming up gold, done red), who joined, money and what needs doing. */
+/** "Dec 14 – 17" or "14–17 Dec", as the phone's language writes a short range */
+function shortRange(trip: Trip): string {
+  const start = parseISODate(trip.startDate);
+  const end = parseISODate(tripEndISO(trip));
+  const f = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
+  if (trip.days.length <= 1) return f.format(start);
+  return typeof f.formatRange === "function" ? f.formatRange(start, end) : `${f.format(start)} – ${f.format(end)}`;
+}
+
+/** A client trip: cover, where it stands, and two chips: who joined and who paid (the rating once it's over). */
 function TripCard({ trip, now, index, onCopy }: { trip: Trip; now: Date; index: number; onCopy?: () => void }) {
-  const bookings = useCollection(trip.id, "bookings");
-  const docs = useCollection(trip.id, "docs");
   const p = tripPhase(trip, now);
   const { joined, total } = joinedCount(trip);
-  const first = p.phase === "done" ? undefined : needsAttention(trip, bookings, docs)[0];
   const pay = trip.pay ? payState(trip, toISODate(now)) : null;
   const fb = p.phase === "done" ? feedbackSummary(trip) : null;
-  const when = p.phase === "live" ? `Day ${p.day} of ${trip.days.length} · ${fmtTripRange(trip)}` : p.phase === "upcoming" ? `${fmtTripRange(trip)} · ${p.inDays === 1 ? "starts tomorrow" : `starts in ${p.inDays} days`}` : `${fmtTripRange(trip)} · finished`;
-  const status =
-    p.phase === "live" ? (
-      <Chip tone="live" dot>
-        Live
-      </Chip>
-    ) : p.phase === "upcoming" ? (
-      <Chip tone="up" dot>
-        Coming up
-      </Chip>
-    ) : (
-      <Chip tone="done" dot>
-        Done
-      </Chip>
-    );
+  const when =
+    p.phase === "live"
+      ? `Day ${p.day} of ${trip.days.length} · ${shortRange(trip)}`
+      : p.phase === "upcoming"
+        ? `${shortRange(trip)} · ${p.inDays === 1 ? "starts tomorrow" : `first day in ${p.inDays} days`}`
+        : `Finished ${parseISODate(tripEndISO(trip)).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
   const paidCount = pay ? pay.full.length : 0;
   const payers = pay ? pay.full.length + pay.pending.length + pay.overdue.length : 0;
+  const somePaid = pay ? pay.full.length + pay.pending.filter((r) => r.paid > 0).length + pay.overdue.filter((r) => r.paid > 0).length > 0 : false;
 
   return (
-    <div className="flex items-stretch bg-card rounded-[20px] border border-line shadow-xs overflow-hidden" style={{ "--i": index } as React.CSSProperties}>
-      <button type="button" onClick={() => navigate({ name: "trip", tripId: trip.id, tab: "manage" })} className="press flex-1 min-w-0 p-2.5 pr-3 flex items-center gap-3 text-left">
+    <div className="flex items-center bg-card rounded-[20px] border border-line shadow-xs overflow-hidden" style={{ "--i": index } as React.CSSProperties}>
+      <button type="button" onClick={() => navigate({ name: "trip", tripId: trip.id, tab: "manage" })} className="press flex-1 min-w-0 py-2.5 pl-2.5 pr-3 flex items-center gap-3 text-left">
         <TripCover trip={trip} className="w-[62px] h-[62px] rounded-[15px] shrink-0" />
         <span className="flex-1 min-w-0">
           <span className="block t-body font-bold text-ink truncate">{trip.name}</span>
-          <span className="block t-label text-muted truncate">{when}</span>
+          <span className="block t-label font-semibold text-muted truncate">{when}</span>
           <span className="flex flex-wrap gap-1.5 mt-1.5">
-            {status}
-            {total === 0 ? <Chip tone="warn">No travellers yet</Chip> : <Chip tone={joined === total ? "ok" : "navy"}>{joined === total ? `${total} traveller${total === 1 ? "" : "s"}` : `${joined} of ${total} joined`}</Chip>}
-            {fb && fb.answered > 0 && (
+            {fb && fb.answered > 0 ? (
               <Chip tone="gold" icon="star">
                 {fb.avg.overall.toFixed(1)} from {fb.answered}
               </Chip>
+            ) : total === 0 ? (
+              <Chip tone="warn">No travellers yet</Chip>
+            ) : (
+              p.phase !== "done" && <Chip tone="navy">{`${joined} of ${total} joined`}</Chip>
             )}
-            {pay && payers > 0 && (p.phase !== "done" || paidCount < payers) && <Chip tone={pay.overdue.length ? "bad" : paidCount === payers ? "ok" : "warn"}>{paidCount === payers ? "Paid in full" : `${paidCount} of ${payers} paid`}</Chip>}
-            {first && <Chip tone={first.tone === "red" ? "bad" : "warn"}>{first.title}</Chip>}
+            {pay && payers > 0 && (paidCount === payers ? <Chip tone="ok">Paid in full</Chip> : somePaid ? <Chip tone={pay.overdue.length ? "bad" : "ok"}>{`${paidCount} of ${payers} paid`}</Chip> : <Chip tone="warn">Nothing paid yet</Chip>)}
           </span>
         </span>
-        {!onCopy && <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />}
+        {!onCopy && <Icon name="chevronRight" className="w-4 h-4 text-ink shrink-0" strokeWidth={2.4} />}
       </button>
       {onCopy && (
-        <button type="button" onClick={onCopy} aria-label={`Copy ${trip.name} as a new trip`} className="press shrink-0 self-center mr-2.5 min-h-11 px-3 rounded-xl bg-gold-50 text-gold-800 t-label font-extrabold inline-flex items-center gap-1.5">
+        <button type="button" onClick={onCopy} aria-label={`Copy ${trip.name} as a new trip`} className="press shrink-0 mr-3 min-h-11 px-3.5 rounded-[14px] bg-gold-50 text-gold-800 t-body font-extrabold inline-flex items-center gap-1.5">
           <Icon name="copy" className="w-4 h-4" strokeWidth={2.2} />
           Copy
         </button>
@@ -96,7 +94,7 @@ function Choice({ icon, title, text, tag, onClick }: { icon: IconName; title: st
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5 t-body font-bold text-ink">
           {title}
-          {tag && <span className="px-2 py-0.5 rounded-full bg-gold-400 text-ongold t-label font-extrabold">{tag}</span>}
+          {tag && <span className="px-[7px] rounded-full bg-gold-400 text-ongold t-label font-extrabold">{tag}</span>}
         </span>
         <span className="block t-label text-muted">{text}</span>
       </span>
@@ -136,29 +134,29 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
 
   return (
     <section className="flex-1 flex flex-col overflow-hidden bg-warmbg">
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <header style={NAVY_FILL} className="relative overflow-hidden text-white px-[18px] pt-3 pb-11 safe-top rounded-b-[30px]">
+      <div className="flex-1 overflow-y-auto no-scrollbar pb-[max(1rem,var(--safe-b))]">
+        <header style={NAVY_FILL} className="relative overflow-hidden text-white px-[18px] pt-[max(0.625rem,var(--safe-t))] pb-[26px] rounded-b-[30px]">
           <span aria-hidden className="absolute -right-[70px] -top-[90px] w-60 h-60 rounded-full border-2 border-gold-400/20" />
-          <div className="relative flex items-center gap-3 pt-2">
+          <div className="relative flex items-center gap-3 pt-2.5">
             <AgencyLogo name={agency.name} logo={agency.logo} className="w-12 h-12 rounded-[15px] t-title" />
             <div className="flex-1 min-w-0">
               <h1 className="t-headline font-extrabold text-white truncate">{agency.name}</h1>
-              <p className="t-label font-semibold text-hero-muted truncate">{agency.city ? `${agency.city} · Agency` : "Agency"}</p>
+              <p className="t-body font-semibold text-hero-muted truncate">{agency.city ? `${agency.city} · Agency` : "Agency"}</p>
             </div>
             <button type="button" onClick={() => setMenu(true)} aria-label="Agency settings" className="press w-11 h-11 rounded-full bg-white/10 text-white flex items-center justify-center shrink-0">
               <Icon name="settings" className="w-5 h-5" strokeWidth={2} />
             </button>
           </div>
           <div className="relative grid grid-cols-3 gap-2 mt-4">
-            <Kpi value={totals.live} label="Live now" live />
+            <Kpi value={totals.live} label="Live now" />
             <Kpi value={totals.upcoming} label="Coming up" />
             <Kpi value={totals.travellers} label="Travellers" />
           </div>
         </header>
 
         <div className="relative z-[1] -mt-6 px-4">
-          <Button variant="accent" size="lg" full onClick={() => setAdding(true)} className="shadow-deep">
-            <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
+          <Button variant="accent" size="lg" full onClick={() => setAdding(true)} className="min-h-14 rounded-[18px] t-title font-extrabold shadow-deep">
+            <Icon name="plus" className="w-5 h-5" strokeWidth={2.6} />
             New client trip
           </Button>
         </div>
@@ -197,7 +195,7 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
       {adding && (
         <Sheet open onClose={() => setAdding(false)} title="New client trip">
           <div className="space-y-2.5">
-            <p className="t-label font-semibold text-muted">Start from what you already have</p>
+            <p className={EYEBROW}>Start from what you already have</p>
             <Choice
               icon="sparkles"
               tag="Fastest"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { fmtDateRange, fmtMonthDay, fmtTime, fmtTripRange, parseISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { setTripDates } from "@/lib/ops";
@@ -21,6 +21,20 @@ import { copyInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
 import { TripInfoSheet } from "./TripInfoSheet";
 import { VideoSheet } from "./VideoSheet";
+
+/** The quiet white card of the trip page: rounded, a faint shadow, a border only in dark mode */
+export const SOFT_CARD = "bg-card rounded-[20px] shadow-[0_1px_2px_rgba(20,33,61,0.04),0_4px_14px_-6px_rgba(20,33,61,0.10)] dark:border dark:border-line";
+
+/** A panel's heading row on the trip page: a small title and its count or action on the right */
+export function PanelHead({ title, meta, children, className }: { title: ReactNode; meta?: ReactNode; children?: ReactNode; className?: string }) {
+  return (
+    <div className={cn("min-h-8 flex items-center justify-between gap-2.5", className)}>
+      <h2 className="t-body font-bold text-ink shrink-0">{title}</h2>
+      {meta && <span className="min-w-0 t-caption font-medium text-muted tabular-nums text-right truncate">{meta}</span>}
+      {children}
+    </div>
+  );
+}
 
 export function BackPill() {
   return (
@@ -117,54 +131,103 @@ export function TripHeader({ title, action, children, variant = "bar" }: { title
   const phaseText =
     phase.phase === "live" ? `On the trip · Day ${phase.day} of ${trip.days.length}` : phase.phase === "upcoming" ? (phase.inDays === 1 ? "Starts tomorrow" : `Starts in ${phase.inDays} days`) : "Trip done";
   const faces = trip.members.slice(0, 4);
-  const glass = "w-11 h-11 rounded-full bg-orbit-900/35 backdrop-blur-md border border-white/25 text-white flex items-center justify-center shrink-0 press";
+  // Once the photo header has scrolled away, a slim navy bar keeps back, the name and the day in reach
+  const heroRef = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!hero || !el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting), { root: el.closest("main"), rootMargin: "-64px 0px 0px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hero]);
+  // A 44 px tap area around a smaller round glass button, like the photo header's own buttons should look
+  const glass =
+    "relative w-11 h-11 rounded-full text-white flex items-center justify-center shrink-0 press before:absolute before:inset-[3px] before:rounded-full before:bg-white/20 before:backdrop-blur-md before:border before:border-white/25 before:content-[''] [&>svg]:relative";
 
   return (
-    <header className={cn("relative z-20 shrink-0", hero ? "" : "px-4 pt-2 pb-2.5 safe-top bg-warmbg space-y-2.5")}>
+    <>
+    {hero && (
+      <div className="sticky top-0 z-30 h-0 overflow-visible">
+        <div
+          className={cn(
+            "absolute inset-x-0 top-0 safe-top bg-hero/90 backdrop-blur-xl text-white transition duration-300 motion-reduce:transition-none",
+            compact ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-2 pointer-events-none",
+          )}
+          aria-hidden={!compact}
+          inert={!compact}
+        >
+          <div className="h-[60px] px-3 flex items-center gap-2.5">
+            <button type="button" onClick={() => navigate({ name: "hub" })} aria-label="Back to Home" className="w-11 h-11 rounded-full bg-white/15 border border-white/20 flex items-center justify-center shrink-0 press">
+              <Icon name="chevronLeft" className="w-[18px] h-[18px]" strokeWidth={2.4} />
+            </button>
+            <p className="flex-1 min-w-0 t-title truncate">{trip.name}</p>
+            {phase.phase === "live" && (
+              <span className="shrink-0 inline-flex items-center gap-1.5 min-h-7 px-2.5 rounded-full bg-success-tint dark:bg-surface text-success t-label font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden />
+                Day {phase.day}
+              </span>
+            )}
+            <button type="button" onClick={() => setMenu(true)} aria-label="Trip menu" className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 text-white/90">
+              <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    <header className={cn("relative z-20 shrink-0", hero ? "" : "px-4 pt-[calc(var(--safe-t)+0.5rem)] pb-2.5 bg-warmbg space-y-2.5")}>
       {hero ? (
         // The photo header: the trip's cover, slowly drifting, with the name and who's going on top
-        <div className="relative h-[236px] overflow-hidden bg-orbit-700">
-          <TripCover trip={trip} className="absolute inset-0 ken-burns" />
-          <div className="absolute inset-0 bg-gradient-to-b from-orbit-900/55 via-orbit-900/5 to-orbit-900/85" aria-hidden />
-          <div className="absolute inset-x-0 top-0 px-4 pt-2 safe-top flex items-center gap-2">
+        <div ref={heroRef} className="relative h-[292px] overflow-hidden bg-hero">
+          <TripCover trip={trip} className="absolute inset-x-0 -top-5 bottom-0 ken-burns" />
+          <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-orbit-900/40 to-transparent" aria-hidden />
+          <div className="absolute inset-x-0 bottom-0 h-[64%] bg-gradient-to-t from-orbit-900/80 via-orbit-900/35 to-transparent" aria-hidden />
+          <div className="absolute inset-x-0 top-0 px-3 pt-[calc(var(--safe-t)+0.625rem)] flex items-center gap-1">
             <button type="button" onClick={() => navigate({ name: "hub" })} aria-label="Back to Home" className={glass}>
               <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
             </button>
             <span className="flex-1" />
             {action}
+            <button type="button" onClick={() => void shareInvite(trip)} aria-label={`Share ${trip.name}`} className={glass}>
+              <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2.2} />
+            </button>
             <button type="button" onClick={() => setMenu(true)} aria-label={pendingRequests > 0 ? `Trip menu — ${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}` : "Trip menu"} className={cn(glass, "relative")}>
               <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
-              {pendingRequests > 0 && <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-orbit-700" aria-hidden />}
+              {pendingRequests > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-orbit-700" aria-hidden />}
             </button>
           </div>
-          <div className="absolute inset-x-0 bottom-0 px-4 pb-9 space-y-1.5">
-            <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-orbit-900/45 backdrop-blur-md border border-white/20 text-white t-label font-semibold">
-              <span className={cn("w-1.5 h-1.5 rounded-full", phase.phase === "live" ? "bg-success chip-pulse" : phase.phase === "upcoming" ? "bg-gold-400" : "bg-white/70")} aria-hidden />
+          <div className="absolute inset-x-5 bottom-12">
+            <span className="inline-flex items-center gap-1.5 min-h-6 px-2.5 rounded-full bg-card/90 dark:bg-surface/90 backdrop-blur-md text-ink t-caption font-semibold">
+              <span className={cn("w-1.5 h-1.5 rounded-full", phase.phase === "live" ? "bg-success chip-pulse" : phase.phase === "upcoming" ? "bg-gold-500" : "bg-muted")} aria-hidden />
               {phaseText}
             </span>
-            <h1 className="t-headline text-white min-w-0">
+            <h1 className="t-hero text-white min-w-0 mt-2 mb-1.5 [text-shadow:0_2px_20px_rgba(0,0,0,0.25)]">
               <button type="button" onClick={() => setInfo(true)} aria-label={`Trip info for ${trip.name}`} className="max-w-full text-left">
                 <span className="line-clamp-2">{trip.name}</span>
               </button>
               <span className="sr-only">{title}</span>
             </h1>
-            <div className="flex items-center gap-2.5 min-w-0">
+            {/* One line: the dates, then who's going */}
+            <div className="flex items-center gap-2.5 min-w-0 t-caption font-medium text-white/90">
               {isOwner ? (
-                <button type="button" onClick={() => setDates(true)} aria-label={`${fmtTripRange(trip)}. Change dates`} className="min-h-8 t-label font-semibold text-white/90 inline-flex items-center gap-1">
-                  <Icon name="calendar" className="w-3.5 h-3.5" strokeWidth={2.2} />
-                  {fmtTripRange(trip)}
+                <button type="button" onClick={() => setDates(true)} aria-label={`${fmtTripRange(trip)}. Change dates`} className="min-h-11 -my-3 min-w-0 inline-flex items-center gap-1.5">
+                  <Icon name="calendar" className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                  <span className="truncate">{heroRange(trip)}</span>
                 </button>
               ) : (
-                <span className="t-label font-semibold text-white/90 inline-flex items-center gap-1">
-                  <Icon name="calendar" className="w-3.5 h-3.5" strokeWidth={2.2} />
-                  {fmtTripRange(trip)}
+                <span className="min-w-0 inline-flex items-center gap-1.5" aria-label={fmtTripRange(trip)}>
+                  <Icon name="calendar" className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                  <span className="truncate">{heroRange(trip)}</span>
                 </span>
               )}
-              <span className="flex items-center -space-x-2 ml-auto shrink-0" aria-label={`${members} ${members === 1 ? "member" : "members"}`}>
-                {faces.map((m) => (
-                  <Avatar key={m.id} member={m} ring className="w-7 h-7 t-label" />
-                ))}
-                {members > faces.length && <span className="w-7 h-7 rounded-full bg-orbit-900/60 ring-2 ring-white text-white t-label font-semibold flex items-center justify-center">+{members - faces.length}</span>}
+              <span aria-hidden className="w-px h-3 bg-white/35 shrink-0" />
+              <span className="flex items-center gap-1.5 shrink-0" aria-label={`${members} ${members === 1 ? "member" : "members"}`}>
+                <span className="flex items-center -space-x-1.5">
+                  {faces.map((m) => (
+                    <Avatar key={m.id} member={m} ring className="w-6 h-6 t-caption" />
+                  ))}
+                </span>
+                <span aria-hidden>{members > faces.length ? `+${members - faces.length}` : members === 1 ? "1 traveller" : `${members} travellers`}</span>
               </span>
             </div>
           </div>
@@ -229,7 +292,19 @@ export function TripHeader({ title, action, children, variant = "bar" }: { title
       {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
       {info && <TripInfoSheet onClose={() => setInfo(false)} />}
     </header>
+    </>
   );
+}
+
+/** "Sat 13 – Mon 21 Dec" for the photo header, like a ticket */
+function heroRange(trip: Pick<Trip, "startDate" | "days">): string {
+  const a = parseISODate(trip.startDate);
+  const b = parseISODate(tripEndISO(trip));
+  const wd = (d: Date) => d.toLocaleDateString("en-GB", { weekday: "short" });
+  const mon = (d: Date) => d.toLocaleDateString("en-GB", { month: "short" });
+  if (trip.days.length <= 1) return `${wd(a)} ${a.getDate()} ${mon(a)}`;
+  const sameMonth = a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
+  return `${wd(a)} ${a.getDate()}${sameMonth ? "" : ` ${mon(a)}`} – ${wd(b)} ${b.getDate()} ${mon(b)}`;
 }
 
 // The one two/three-way toggle, also used inside sheets (see components/ui/Segmented).
@@ -312,6 +387,11 @@ export function DayBadge({ day, children }: { day: number; children?: ReactNode 
   );
 }
 
+/** "1 pin to check": legs whose km can't be right for the times (lib/geo legLooksWrong), left out of a km total */
+export function pinsToCheck(n: number): string {
+  return `${n} pin${n === 1 ? "" : "s"} to check`;
+}
+
 /** A stop's rule chips: the group's own tags, plus the closing time when one is set. */
 export function stopChips(stop: Stop): StopChip[] {
   const chips = [...(stop.chips ?? [])];
@@ -371,7 +451,7 @@ export function TabBody({ children, className, bodyRef }: { children: ReactNode;
     <main
       ref={setRef}
       onScroll={(e) => saveScroll(trip.id, tab, e.currentTarget.scrollTop)}
-      className={cn("flex-1 overflow-y-auto overscroll-contain no-scrollbar pb-[calc(6rem+env(safe-area-inset-bottom))]", className)}
+      className={cn("flex-1 overflow-y-auto overscroll-contain no-scrollbar pb-[calc(6rem+var(--safe-b))]", className)}
     >
       {children}
     </main>

@@ -36,18 +36,17 @@ import { isValidUpi, normalizeUpi, upiPayUrl } from "@/lib/upi";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
-import { IconButton } from "../ui/Button";
-import { Stepper } from "../ui/Stepper";
-import { Checkbox } from "../ui/Toggle";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { inputCls, labelCls, primaryBtn } from "../ui/form";
+import { inputCls } from "../ui/form";
 import { ExpensesArt } from "../ui/EmptyArt";
-import { EmptyCard, FilterPill, SectionLabel, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
+import { TabBody, TripHeader, useStopIndex } from "./parts";
 import { RollingNumber } from "../ui/SlidingTabs";
-import { BalanceHero } from "./expenses/BalanceHero";
-import { CurrencyWallet, type WalletCard } from "./expenses/CurrencyWallet";
+import { BalanceHero, HERO_MUTED, HeroCard, heroBtn } from "./expenses/BalanceHero";
+import { CurrencyWallet, sentenceCase, type WalletCard } from "./expenses/CurrencyWallet";
+import { ViewSwitch } from "./expenses/ViewSwitch";
+import { CAT_TINT, fieldLabel, listCard, slab } from "./expenses/look";
 import { dayPick, parsePick, StopPickerField, type StopPick } from "./StopPicker";
 import { memberName, useTripData } from "./TripContext";
 import { shareInvite } from "./actions";
@@ -97,6 +96,10 @@ export function ExpensesTab() {
     [currencies, trip.members, expenses, payments, me.id],
   );
 
+  const curCount = cards.find((c) => c.currency === cur)?.count ?? 0;
+  const people = trip.members.length;
+  const eyebrow = `${solo ? "Just you" : `${people} people`} · ${currencies.length > 1 ? `${currencies.length} currencies` : cur}`;
+
   function setView(v: ExpenseView) {
     setUI({ expView: v });
   }
@@ -105,74 +108,80 @@ export function ExpensesTab() {
     <>
       <TripHeader title="Expenses" />
       <TabBody bodyRef={body}>
-        <div className="px-3.5 pt-2 pb-1 flex items-end justify-between gap-2.5">
+        {/* The mockup's top: an eyebrow, the big title and the navy "Add expense" pill. The trip's
+            name is already in the bar above, so the eyebrow says who it's split between. */}
+        <div className="px-4.5 pt-3 flex items-end justify-between gap-2.5">
           <div className="min-w-0">
-            <p className="t-label font-semibold uppercase tracking-[0.08em] text-muted truncate">{trip.name}</p>
+            <p className="t-label font-extrabold uppercase tracking-[0.08em] text-muted truncate">{eyebrow}</p>
             <h2 className="t-hero text-ink mt-0.5">Expenses</h2>
           </div>
           <button
             type="button"
             onClick={() => setEdit("new")}
-            className="press shrink-0 min-h-11 pl-3 pr-4 rounded-full bg-navy dark:bg-orbit-600 text-white t-body font-semibold inline-flex items-center gap-1.5 shadow-[0_8px_18px_-8px_rgba(20,33,61,0.6)]"
+            className="press shrink-0 min-h-11 pl-3 pr-4 rounded-full bg-navy dark:bg-orbit-600 text-white t-body font-extrabold inline-flex items-center gap-1.5"
+            style={{ boxShadow: "0 8px 18px -8px rgba(20, 33, 61, 0.6)" }}
           >
-            <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
+            <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
             Add expense
           </button>
         </div>
         {expenses.length === 0 && payments.length === 0 ? (
-          <div className="p-3.5">
+          <div className="p-4">
             <ExpensesEmpty solo={solo} onAdd={() => setEdit("new")} onInvite={() => void shareInvite(trip)} />
           </div>
         ) : (
-        <div className="px-3.5 pt-3 space-y-3.5">
-          <div className="px-0.5">
-            <CurrencyWallet cards={cards} value={cur} onChange={(c) => setUI({ expCurrency: c })} />
-          </div>
-          {solo ? (
-            <section className="relative overflow-hidden rounded-[28px] bg-hero text-white p-4.5 shadow-deep space-y-3">
-              <span aria-hidden className="absolute -right-16 -top-20 w-56 h-56 rounded-full border-2 border-gold-400/20" />
-              <div className="relative flex items-center justify-between gap-2">
-                <p className="t-label font-semibold uppercase tracking-[0.08em] text-hero-muted">Total trip spend</p>
-                <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 t-label font-semibold text-gold-400">Solo</span>
-              </div>
-              <div className="relative">
-                <p className="t-display text-white">
-                  <RollingNumber key={cur} value={ledger.totalPaise} format={(n) => fm(Math.round(n))} />
-                </p>
-                <p className="t-label font-semibold text-hero-muted mt-0.5">
-                  {cards.find((c) => c.currency === cur)?.count ?? 0} {cards.find((c) => c.currency === cur)?.count === 1 ? "expense" : "expenses"} · just you on this trip
-                </p>
-              </div>
-              <div className="relative grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => void shareInvite(trip)} className="press min-h-12 px-3 rounded-[14px] bg-gold-400 text-ongold t-label font-semibold">
-                  Invite your group
-                </button>
-                <button type="button" onClick={() => setSummary(true)} className="press min-h-12 px-3 rounded-[14px] bg-white/10 hover:bg-white/15 text-white t-label font-semibold border border-white/20 inline-flex items-center justify-center gap-1.5">
-                  <Icon name="chat" className="w-4 h-4" strokeWidth={1.9} />
-                  Share summary
-                </button>
-              </div>
-            </section>
-          ) : (
-            <BalanceHero
-              cur={cur}
-              myNet={myNet}
-              who={who}
-              totalMinor={ledger.totalPaise}
-              shareMinor={ledger.shares[me.id] ?? 0}
-              onSettle={() => setView("balances")}
-              onSummary={() => setSummary(true)}
-            />
-          )}
+          <>
+            <div className="px-4.5 mt-4">
+              <CurrencyWallet cards={cards} value={cur} onChange={(c) => setUI({ expCurrency: c })} />
+            </div>
+            <div className="px-4 pt-3 pb-6">
+              {solo ? (
+                <HeroCard label="Total trip spend">
+                  <div className="relative z-[1] flex items-start justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <p className="t-label font-extrabold uppercase tracking-[0.08em]" style={HERO_MUTED}>
+                        Total trip spend
+                      </p>
+                      <p className="t-hero text-white mt-1">
+                        <RollingNumber key={cur} value={ledger.totalPaise} format={(n) => fm(Math.round(n))} />
+                      </p>
+                      <p className="t-label font-semibold mt-1" style={HERO_MUTED}>
+                        {curCount} {curCount === 1 ? "expense" : "expenses"} · just you on this trip
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 t-label font-extrabold text-gold-400 shrink-0">Solo</span>
+                  </div>
+                  <div className="relative z-[1] grid grid-cols-2 gap-2 mt-3.5">
+                    <button type="button" onClick={() => void shareInvite(trip)} className={heroBtn("main")}>
+                      Invite your group
+                    </button>
+                    <button type="button" onClick={() => setSummary(true)} className={heroBtn("glass")}>
+                      <Icon name="chat" className="w-[18px] h-[18px]" strokeWidth={2} />
+                      Share summary
+                    </button>
+                  </div>
+                </HeroCard>
+              ) : (
+                <BalanceHero
+                  cur={cur}
+                  myNet={myNet}
+                  who={who}
+                  totalMinor={ledger.totalPaise}
+                  shareMinor={ledger.shares[me.id] ?? 0}
+                  onSettle={() => setView("balances")}
+                  onSummary={() => setSummary(true)}
+                />
+              )}
 
-          <Segmented options={VIEWS} value={ui.expView} onChange={setView} label="Expenses view" className="mt-1" />
+              <ViewSwitch options={VIEWS} value={ui.expView} onChange={setView} label="Expenses view" className="mt-4 mb-3" />
 
-          <div key={ui.expView} className="space-y-3.5 animate-fade-up [animation-duration:0.18s] pb-4">
-            {ui.expView === "expenses" && <ExpenseFeed cur={cur} many={currencies.length > 1} onOpen={setDetail} />}
-            {ui.expView === "balances" && <Balances ledger={ledger} cur={cur} onUpi={setUpi} />}
-            {ui.expView === "breakdown" && <Breakdown ledger={ledger} cur={cur} />}
-          </div>
-        </div>
+              <div key={ui.expView} className="animate-fade-up [animation-duration:0.18s]">
+                {ui.expView === "expenses" && <ExpenseFeed cur={cur} many={currencies.length > 1} onOpen={setDetail} />}
+                {ui.expView === "balances" && <Balances ledger={ledger} cur={cur} onUpi={setUpi} />}
+                {ui.expView === "breakdown" && <Breakdown ledger={ledger} cur={cur} />}
+              </div>
+            </div>
+          </>
         )}
       </TabBody>
 
@@ -181,6 +190,7 @@ export function ExpensesTab() {
           key={edit === "new" ? `new-${presetStop ?? ""}` : edit.id}
           expense={edit === "new" ? null : edit}
           atStop={edit === "new" ? presetStop : null}
+          startCurrency={expenses.length || payments.length ? cur : null}
           onClose={() => {
             setEdit(null);
             setPresetStop(null);
@@ -246,73 +256,82 @@ function ExpenseFeed({ cur, many, onOpen }: { cur: CurrencyCode; many: boolean; 
 
   return (
     <>
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -mx-3.5 px-3.5">
-        {(["All", ...EXPENSE_CATEGORIES] as const).map((c) => (
-          <FilterPill key={c} active={ui.expCategory === c} onClick={() => setUI({ expCategory: c })}>
-            {c === "All" ? "All" : (
-              <>
-                <Icon name={CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                {expenseCategoryLabel(c)}
-              </>
-            )}
-          </FilterPill>
-        ))}
+      {/* Category filter (.fpills): white pills, the chosen one navy */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 py-0.5 mb-3" role="group" aria-label="Show a category">
+        {(["All", ...EXPENSE_CATEGORIES] as const).map((c) => {
+          const on = ui.expCategory === c;
+          return (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setUI({ expCategory: c })}
+              className={cn(
+                "relative shrink-0 min-h-[38px] px-3.5 rounded-full border t-label font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors duration-200",
+                // 44 px to tap, 38 px to see
+                "before:absolute before:-inset-y-[3px] before:inset-x-0 before:content-['']",
+                on ? "bg-navy dark:bg-orbit-600 border-navy dark:border-orbit-600 text-white" : "bg-card border-line text-muted",
+              )}
+            >
+              {c !== "All" && <Icon name={CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />}
+              {c === "All" ? "All" : expenseCategoryLabel(c)}
+            </button>
+          );
+        })}
       </div>
       {groups.length === 0 ? (
-        <EmptyCard
-          title={ui.expCategory === "All" ? (many ? `No expenses in ${cur} yet` : "No expenses yet") : `No expenses in ${expenseCategoryLabel(ui.expCategory)}`}
-          hint="Tap Add expense to log a trip expense. It splits instantly."
-        />
+        <div className="bg-card rounded-[20px] border border-line p-[18px] text-center t-body font-extrabold text-muted">
+          {ui.expCategory === "All" ? (many ? `No expenses in ${cur} yet` : "No expenses yet") : `No expenses in ${expenseCategoryLabel(ui.expCategory)} yet`}
+          <span className="block t-label font-semibold mt-0.5">Tap Add expense to log one. It splits right away.</span>
+        </div>
       ) : (
-        <div key={`${cur}-${ui.expCategory}`} className="space-y-4">
-          {groups.map((g) => (
-            <div key={g.day ?? 0} className="space-y-2 stagger">
-              <h3 className="t-label font-semibold text-muted px-1 truncate" style={{ "--i": nextI() } as CSSProperties}>
+        <div key={`${cur}-${ui.expCategory}`}>
+          {groups.map((g, gi) => (
+            <div key={g.day ?? 0} className="stagger">
+              <h3 className={cn("t-label font-extrabold text-muted mx-1 mb-2 truncate", gi ? "mt-3.5" : "")} style={{ "--i": nextI() } as CSSProperties}>
                 {dayHeader(trip, g.day)}
               </h3>
               {g.items.map((e) => {
-                const cat = CATEGORY_STYLE[e.category] ?? CATEGORY_STYLE.Misc;
                 const at = e.stopId ? stops.get(e.stopId) : undefined;
+                const c = currencyOf(e);
                 // Your own part at a glance: what you lent if you paid, or your share if someone else did
                 const mine = expenseShares(e, trip.members)[me.id] ?? 0;
-                const yours = e.paidBy === me.id ? (e.amountPaise - mine > 0 ? `you lent ${formatMoney(e.amountPaise - mine, currencyOf(e))}` : "you paid") : mine ? `your share ${formatMoney(mine, currencyOf(e))}` : "not in this one";
+                const yours = e.paidBy === me.id ? (e.amountPaise - mine > 0 ? `you lent ${formatMoney(e.amountPaise - mine, c)}` : "you paid") : mine ? `your share ${formatMoney(mine, c)}` : "not in this one";
                 return (
                   <button
                     key={e.id}
                     type="button"
                     onClick={() => onOpen(e)}
                     style={{ "--i": nextI() } as CSSProperties}
-                    className="press w-full text-left bg-card rounded-[18px] p-3.5 border border-line shadow-xs hover:border-orbit-400 transition-colors flex items-start gap-3"
+                    className="press w-full text-left bg-card rounded-[18px] p-[13px] mb-2 border border-line shadow-xs hover:border-orbit-400 transition-colors flex items-start gap-3"
                   >
-                    <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0", cat.soft)}>
-                      <Icon name={cat.icon} className="w-5 h-5" strokeWidth={1.9} />
+                    <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0", CAT_TINT[e.category] ?? CAT_TINT.Misc)}>
+                      <Icon name={(CATEGORY_STYLE[e.category] ?? CATEGORY_STYLE.Misc).icon} className="w-5 h-5" strokeWidth={2} />
                     </span>
                     <span className="flex-1 min-w-0">
                       <span className="flex items-start justify-between gap-2">
-                        <span className="t-body font-semibold text-ink truncate">{e.title}</span>
+                        <span className="t-body font-bold text-ink min-w-0 line-clamp-2">{e.title}</span>
                         <span className="shrink-0 text-right">
-                          <span className="block t-body font-semibold tabular-nums text-ink">{formatMoney(e.amountPaise, currencyOf(e))}</span>
-                          <span className={cn("block t-label tabular-nums", e.paidBy === me.id ? "font-semibold text-orbit-600" : "font-medium text-muted")}>{yours}</span>
+                          <span className="block t-body font-extrabold tabular-nums text-ink">{formatMoney(e.amountPaise, c)}</span>
+                          <span className={cn("block t-label tabular-nums", e.paidBy === me.id ? "font-extrabold text-orbit-600" : "font-semibold text-muted")}>{yours}</span>
                         </span>
                       </span>
-                      <span className="flex flex-wrap items-center gap-1.5 mt-0.5 t-label">
-                        <span className="text-muted">
-                          Paid by <strong className="text-ink font-semibold">{memberName(trip, e.paidBy)}</strong>
-                        </span>
-                        <span className="text-muted" aria-hidden>·</span>
-                        <span className="text-orbit-700 font-semibold">{splitLabel(e, trip.members).text}</span>
+                      <span className="block mt-0.5 t-label font-semibold text-muted">
+                        Paid by <strong className="text-ink font-bold">{e.paidBy === me.id ? "You" : memberName(trip, e.paidBy)}</strong> · <span className="text-orbit-600 font-extrabold">{splitLabel(e, trip.members).text}</span>
                       </span>
                       {(at || e.receipt) && (
                         <span className="flex flex-wrap items-center gap-1.5 mt-2">
                           {at && (
-                            <span className="px-2 py-0.5 rounded-lg bg-well text-muted t-label font-semibold truncate max-w-[220px]">
-                              <Icon name="pin" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                              Day {at.day} · {at.stop.place}
+                            <span className="px-2 py-0.5 rounded-lg bg-well text-muted t-label font-bold truncate max-w-[220px] inline-flex items-center gap-1">
+                              <Icon name="pin" className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">
+                                Day {at.day} · {at.stop.place}
+                              </span>
                             </span>
                           )}
                           {e.receipt && (
-                            <span className="px-2 py-0.5 rounded-lg bg-orbit-50 text-orbit-700 t-label font-semibold">
-                              <Icon name="paperclip" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
+                            <span className="px-2 py-0.5 rounded-lg bg-orbit-50 text-orbit-600 t-label font-bold inline-flex items-center gap-1">
+                              <Icon name="paperclip" className="w-3.5 h-3.5 shrink-0" />
                               Receipt
                             </span>
                           )}
@@ -341,88 +360,85 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
     toast(`Settled ${fm(t.amountPaise)} (${memberName(trip, t.from)} → ${memberName(trip, t.to)})`);
   }
 
+  const sorted = [...ledger.transfers].sort((x, y) => Number(y.from === me.id || y.to === me.id) - Number(x.from === me.id || x.to === me.id));
+  const mine = payments.filter((p) => currencyOf(p) === cur).sort((a, b) => b.createdAt - a.createdAt);
+
   return (
     <>
-      <div className="space-y-2.5">
-        <SectionLabel right={ledger.transfers.length > 0 ? <span className="t-label text-muted">{ledger.transfers.length === 1 ? "1 payment settles it" : `${ledger.transfers.length} payments settle it`}</span> : undefined}>
-          Who pays whom
-        </SectionLabel>
-        {ledger.transfers.length === 0 ? (
-          <div className="bg-orbit-50 border border-orbit-100 rounded-2xl p-5 text-center space-y-1">
-            <p className="t-title text-orbit-700 flex items-center justify-center gap-2">
-              <Icon name="check" className="w-5 h-5" strokeWidth={2.8} />
-              Everyone is settled up
-            </p>
-            <p className="t-label text-muted">Nothing left to pay in {trip.name}.</p>
-          </div>
-        ) : (
-          <div className="bg-card rounded-2xl border border-line divide-y divide-line px-4">
-            {[...ledger.transfers]
-              .sort((x, y) => Number(y.from === me.id || y.to === me.id) - Number(x.from === me.id || x.to === me.id))
-              .map((t) => {
-                const toMe = t.to === me.id;
-                const fromMe = t.from === me.id;
-                const mine = toMe || fromMe;
-                return (
-                  <div key={`${t.from}-${t.to}`} className="py-3.5 space-y-3">
-                    <div className="flex items-center gap-2">
-                      <span className={cn("flex-1 min-w-0 flex items-center gap-1.5 t-body text-ink", mine ? "font-semibold" : "font-semibold")}>
-                        <span className="truncate">{fromMe ? "You" : memberName(trip, t.from).split(" ")[0]}</span>
-                        <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.6} />
-                        <span className="truncate">{toMe ? "you" : memberName(trip, t.to).split(" ")[0]}</span>
-                      </span>
-                      <span className="t-body font-semibold tabular-nums text-ink shrink-0">{fm(t.amountPaise)}</span>
-                      {!mine && (
-                        <button type="button" onClick={() => markPaid(t)} className="min-h-11 pl-2 t-label font-semibold text-orbit-600 shrink-0">
-                          Mark paid
-                        </button>
-                      )}
-                    </div>
-                    {mine && (
-                      <div className="grid grid-cols-2 gap-2">
-                        {upi && fromMe && (
-                          <button type="button" onClick={() => onUpi({ transfer: t, mode: "pay" })} className="min-h-12 rounded-xl bg-orbit-600 text-white t-label font-semibold">
-                            Pay with UPI
-                          </button>
-                        )}
-                        {upi && toMe && (
-                          <button type="button" onClick={() => onUpi({ transfer: t, mode: "collect" })} className="min-h-12 rounded-xl bg-card border-[1.5px] border-orbit-600 text-orbit-600 t-label font-semibold">
-                            Show my UPI QR
-                          </button>
-                        )}
-                        <button type="button" onClick={() => markPaid(t)} className={cn("min-h-12 rounded-xl bg-card border border-line text-ink t-label font-semibold", !upi && "col-span-2")}>
-                          {toMe ? "Mark received" : "Mark paid"}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-          </div>
-        )}
+      <div className={slab}>
+        <h3 className="t-label font-extrabold text-ink">Who pays whom</h3>
+        {ledger.transfers.length > 0 && <span className="t-label font-semibold text-muted">{ledger.transfers.length === 1 ? "1 payment settles it" : `${ledger.transfers.length} payments settle it`}</span>}
       </div>
+      {ledger.transfers.length === 0 ? (
+        <div className="bg-success-tint border border-success-line rounded-[20px] p-[18px] text-center">
+          <p className="t-body font-extrabold text-success flex items-center justify-center gap-2">
+            <Icon name="check" className="w-[18px] h-[18px]" strokeWidth={2.8} />
+            Everyone is settled up
+          </p>
+          <p className="t-label font-semibold text-muted mt-0.5">Nothing left to pay in {sentenceCase(CURRENCY_META[cur].name)}.</p>
+        </div>
+      ) : (
+        <div className={listCard}>
+          {sorted.map((t, k) => {
+            const toMe = t.to === me.id;
+            const fromMe = t.from === me.id;
+            const own = toMe || fromMe;
+            return (
+              <div key={`${t.from}-${t.to}`} className={cn("px-4 py-3.5", k > 0 && "border-t border-line")}>
+                <div className="flex items-center gap-2">
+                  <span className={cn("flex-1 min-w-0 flex items-center gap-1.5 t-body text-ink", own ? "font-extrabold" : "font-semibold")}>
+                    <span className="truncate">{fromMe ? "You" : memberName(trip, t.from).split(" ")[0]}</span>
+                    <Icon name="chevronRight" className="w-[15px] h-[15px] shrink-0" strokeWidth={2.6} />
+                    <span className="truncate">{toMe ? "you" : memberName(trip, t.to).split(" ")[0]}</span>
+                  </span>
+                  <span className="t-body font-extrabold tabular-nums text-ink shrink-0">{fm(t.amountPaise)}</span>
+                  {!own && (
+                    <button type="button" onClick={() => markPaid(t)} className="min-h-11 pl-2 t-label font-extrabold text-orbit-600 shrink-0">
+                      Mark paid
+                    </button>
+                  )}
+                </div>
+                {own && (
+                  <div className="grid grid-cols-2 gap-2 mt-2.5">
+                    {upi && fromMe && (
+                      <button type="button" onClick={() => onUpi({ transfer: t, mode: "pay" })} className="press min-h-[46px] rounded-[13px] bg-navy dark:bg-orbit-600 text-white t-label font-extrabold">
+                        Pay with UPI
+                      </button>
+                    )}
+                    {upi && toMe && (
+                      <button type="button" onClick={() => onUpi({ transfer: t, mode: "collect" })} className="press min-h-[46px] rounded-[13px] bg-card border-[1.5px] border-orbit-600 text-orbit-600 t-label font-extrabold">
+                        Show my UPI QR
+                      </button>
+                    )}
+                    <button type="button" onClick={() => markPaid(t)} className={cn("press min-h-[46px] rounded-[13px] bg-card border border-line text-ink t-label font-extrabold", !upi && "col-span-2")}>
+                      {toMe ? "Mark received" : "Mark paid"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
-      <div className="space-y-2">
-        <SectionLabel>Member balances</SectionLabel>
-        {trip.members.map((m) => {
+      <div className={cn(slab, "mt-4")}>
+        <h3 className="t-label font-extrabold text-ink">Member balances</h3>
+      </div>
+      <div className={listCard}>
+        {trip.members.map((m, k) => {
           const net = ledger.balances[m.id] ?? 0;
           const paid = ledger.paid[m.id] ?? 0;
           const share = ledger.shares[m.id] ?? 0;
           return (
-            <div key={m.id} className="bg-card rounded-2xl p-3 border border-line flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Avatar member={m} className="w-9 h-9 t-label" />
-                <div className="min-w-0">
-                  <p className="t-label font-semibold text-ink truncate">
-                    {m.name}
-                    {m.id === me.id ? " (You)" : ""}
-                  </p>
-                  <p className="t-label font-semibold text-muted tabular-nums">
-                    Paid {fm(paid)} · Share {fm(share)}
-                  </p>
-                </div>
+            <div key={m.id} className={cn("flex items-center gap-2.5 px-4 py-[11px]", k > 0 && "border-t border-line")}>
+              <Avatar member={m} className="w-[34px] h-[34px] t-label font-extrabold" />
+              <div className="flex-1 min-w-0">
+                <p className="t-body font-bold text-ink truncate">{m.id === me.id ? "You" : m.name}</p>
+                <p className="t-label font-semibold text-muted tabular-nums truncate">
+                  Paid {fm(paid)} · share {fm(share)}
+                </p>
               </div>
-              <span className={cn("t-label font-semibold tabular-nums shrink-0", net >= 50 ? "text-orbit-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
+              <span className={cn("t-body font-extrabold tabular-nums shrink-0", net >= 50 ? "text-orbit-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
                 {net >= 50 ? `+${fm(net)}` : net <= -50 ? fm(net) : "Settled"}
               </span>
             </div>
@@ -430,35 +446,33 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
         })}
       </div>
 
-      {payments.some((p) => currencyOf(p) === cur) && (
-        <div className="space-y-2">
-          <SectionLabel>Recorded payments</SectionLabel>
-          {payments
-            .filter((p) => currencyOf(p) === cur)
-            .sort((a, b) => b.createdAt - a.createdAt)
-            .map((p) => (
-              <div key={p.id} className="bg-card rounded-2xl px-3 py-2.5 border border-line flex items-center justify-between gap-2 t-label">
-                <span className="min-w-0 truncate">
-                  <strong className="text-ink">{memberName(trip, p.from)}</strong> paid <strong className="text-ink">{memberName(trip, p.to)}</strong>
-                  <span className="block t-label text-muted">{fmtDateTime(p.createdAt)}</span>
+      {mine.length > 0 && (
+        <>
+          <div className={cn(slab, "mt-4")}>
+            <h3 className="t-label font-extrabold text-ink">Recorded payments</h3>
+          </div>
+          <div className={listCard}>
+            {mine.map((p, k) => (
+              <div key={p.id} className={cn("flex items-center gap-2 pl-4 pr-2 py-2", k > 0 && "border-t border-line")}>
+                <span className="flex-1 min-w-0 t-label font-semibold text-ink">
+                  {p.from === me.id ? "You" : memberName(trip, p.from)} paid {p.to === me.id ? "you" : memberName(trip, p.to)} <b className="font-extrabold tabular-nums">{fm(p.amountPaise)}</b>
+                  <span className="block text-muted">{fmtDateTime(p.createdAt)}</span>
                 </span>
-                <span className="flex items-center gap-2 shrink-0">
-                  <span className="font-semibold tabular-nums text-ink">{fm(p.amountPaise)}</span>
-                  <IconButton
-                    icon="x"
-                    tone="plain"
-                    label={`Remove this payment of ${fm(p.amountPaise)}`}
-                    className="-my-2 -mr-2"
-                    iconClassName="w-4 h-4"
-                    onClick={async () => {
-                      const undo = await removeWithUndo(trip.id, "payments", p);
-                      toast("Payment removed · balances updated", { label: "Undo", run: () => void undo() });
-                    }}
-                  />
-                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove this payment of ${fm(p.amountPaise)}`}
+                  className="w-11 h-11 rounded-xl flex items-center justify-center text-muted hover:bg-well shrink-0"
+                  onClick={async () => {
+                    const undo = await removeWithUndo(trip.id, "payments", p);
+                    toast("Payment removed · balances updated", { label: "Undo", run: () => void undo() });
+                  }}
+                >
+                  <Icon name="trash" className="w-[17px] h-[17px]" />
+                </button>
               </div>
             ))}
-        </div>
+          </div>
+        </>
       )}
     </>
   );
@@ -467,9 +481,11 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
 function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
   const { trip, expenses: all } = useTripData();
   const expenses = all.filter((e) => currencyOf(e) === cur);
-  const formatINR = (minor: number) => formatMoney(minor, cur);
+  const fm = (minor: number) => formatMoney(minor, cur);
   const total = ledger.totalPaise;
-  const cats = EXPENSE_CATEGORIES.map((c) => ({ c, amt: expenses.filter((e) => e.category === c).reduce((s, e) => s + e.amountPaise, 0) })).sort((a, b) => b.amt - a.amt);
+  const cats = EXPENSE_CATEGORIES.map((c) => ({ c, amt: expenses.filter((e) => e.category === c).reduce((s, e) => s + e.amountPaise, 0) }))
+    .filter((x) => x.amt > 0)
+    .sort((a, b) => b.amt - a.amt);
   const byDay = new Map<number, number>();
   for (const e of expenses) if (e.day) byDay.set(e.day, (byDay.get(e.day) ?? 0) + e.amountPaise);
   const days = [...byDay.entries()].sort((a, b) => a[0] - b[0]);
@@ -480,62 +496,65 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
     <>
       <div className="grid grid-cols-3 gap-2">
         {[
-          { lbl: "Per day", val: formatINR(Math.round(total / activeDays / 100) * 100) },
-          { lbl: "Top spend", val: cats[0]?.amt ? expenseCategoryLabel(cats[0].c).split(" ")[0] : "—", accent: true },
-          { lbl: "Per person", val: formatINR(Math.round(total / Math.max(1, trip.members.length) / 100) * 100) },
+          { lbl: "Per day", val: fm(Math.round(total / activeDays / 100) * 100) },
+          { lbl: "Top spend", val: cats[0] ? expenseCategoryLabel(cats[0].c).split(" ")[0] : "—", accent: true },
+          { lbl: "Per person", val: fm(Math.round(total / Math.max(1, trip.members.length) / 100) * 100) },
         ].map((s) => (
-          <div key={s.lbl} className="bg-card rounded-2xl p-2.5 border border-line text-center">
-            <p className="t-label font-semibold text-muted">{s.lbl}</p>
-            <p className={cn("t-label font-semibold tabular-nums mt-0.5 truncate", s.accent ? "text-orbit-600" : "text-ink")}>{s.val}</p>
+          <div key={s.lbl} className="bg-card rounded-2xl px-2.5 py-[11px] border border-line min-w-0">
+            <p className="t-label font-extrabold uppercase tracking-[0.02em] text-muted truncate">{s.lbl}</p>
+            <p className={cn("t-title font-extrabold tabular-nums mt-0.5 truncate", s.accent ? "text-gold-800" : "text-ink")}>{s.val}</p>
           </div>
         ))}
       </div>
-      <div className="bg-card rounded-2xl p-4 border border-line shadow-xs space-y-3">
-        <h2 className="t-label font-semibold text-ink">Spend by category</h2>
-        {cats.map(({ c, amt }) => {
-          const pct = total ? Math.round((amt / total) * 100) : 0;
-          return (
-            <div key={c} className="space-y-1">
-              <div className="flex items-center justify-between t-label font-semibold">
-                <span className="text-ink">
-                  <Icon name={CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                  {expenseCategoryLabel(c)}
-                </span>
-                <span className="tabular-nums text-ink">
-                  {formatINR(amt)} <span className="text-muted font-semibold">({pct}%)</span>
-                </span>
-              </div>
-              <div className="w-full h-2 bg-well rounded-full overflow-hidden">
-                <div className="h-full rounded-full bg-orbit-600 transition-all duration-300" style={{ width: `${Math.max(2, pct)}%` }} />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <WhoPaid ledger={ledger} cur={cur} />
 
-      <div className="bg-card rounded-2xl p-4 border border-line shadow-xs space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="t-label font-semibold text-ink">Spend by day</h2>
-          <span className="t-label font-semibold text-muted">
-            {cur} ({CURRENCY_META[cur].symbol.trim()})
-          </span>
-        </div>
+      <div className={cn(slab, "mt-4")}>
+        <h3 className="t-label font-extrabold text-ink">Spend by category</h3>
+      </div>
+      <div className={cn(listCard, "px-4 py-3.5 space-y-[11px]")}>
+        {cats.map(({ c, amt }) => (
+          <Bar key={c} label={expenseCategoryLabel(c)} value={`${fm(amt)} · ${total ? Math.round((amt / total) * 100) : 0}%`} pct={total ? (amt / total) * 100 : 0} />
+        ))}
+      </div>
+
+      <div className={cn(slab, "mt-4")}>
+        <h3 className="t-label font-extrabold text-ink">Spend by day</h3>
+      </div>
+      <div className={cn(listCard, "px-4 py-3.5 space-y-[11px]")}>
         {days.length ? (
-          days.map(([d, amt]) => (
-            <div key={d} className="flex items-center gap-2.5 t-label">
-              <span className="w-11 font-semibold text-muted shrink-0">Day {d}</span>
-              <div className="flex-1 h-3 bg-well rounded-full overflow-hidden">
-                <div className="h-full bg-orbit-600 rounded-full transition-all duration-300" style={{ width: `${Math.max(6, Math.round((amt / maxDay) * 100))}%` }} />
-              </div>
-              <span className="w-16 text-right font-semibold tabular-nums text-ink shrink-0">{formatINR(amt)}</span>
-            </div>
-          ))
+          days.map(([d, amt]) => <Bar key={d} label={`Day ${d}`} value={fm(amt)} pct={(amt / maxDay) * 100} gold />)
         ) : (
-          <p className="t-label text-muted text-center py-3">No daily spend logged yet.</p>
+          <p className="t-label font-semibold text-muted text-center py-2">No daily spend logged yet.</p>
         )}
       </div>
+
+      <WhoPaid ledger={ledger} cur={cur} />
     </>
+  );
+}
+
+/** One labelled bar (.brow): the label and figure over a warm track; a fill that grows in; an optional share line */
+function Bar({ label, value, pct, gold = false, line }: { label: string; value: string; pct: number; gold?: boolean; line?: number }) {
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setW(pct));
+    return () => cancelAnimationFrame(id);
+  }, [pct]);
+  return (
+    <div>
+      <div className="flex justify-between gap-2 t-label font-bold text-ink mb-[5px]">
+        <span className="truncate">{label}</span>
+        <span className="font-semibold text-muted tabular-nums shrink-0">{value}</span>
+      </div>
+      <div className="relative h-[9px] rounded-md bg-well">
+        <div className="absolute inset-0 rounded-md overflow-hidden">
+          <div
+            className={cn("h-full rounded-md motion-safe:transition-[width] motion-safe:duration-700", gold ? "bg-gold-500" : "bg-orbit-600")}
+            style={{ width: `${Math.max(pct > 0 ? 2 : 0, w)}%`, transitionTimingFunction: "var(--ease-spring)" }}
+          />
+        </div>
+        {line !== undefined && <span aria-hidden className="absolute -top-0.5 -bottom-0.5 w-0.5 rounded-sm bg-ink" style={{ left: `calc(${line}% - 1px)` }} />}
+      </div>
+    </div>
   );
 }
 
@@ -557,14 +576,19 @@ function lastUsedCategory(expenses: Expense[], userId: string): ExpenseCategory 
   return mine && (EXPENSE_CATEGORIES as readonly string[]).includes(mine.category) ? mine.category : "Food";
 }
 
-const SPLIT_MODES: SplitMode[] = ["equal", "exact", "shares"];
-
-function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | null; atStop?: string | null; onClose: () => void }) {
-  const { trip, me, user, expenses } = useTripData();
+/**
+ * Add or edit an expense, as in the mockup: the amount with the trip's currencies beside it, what
+ * for, category, who paid, which day, and a split by shares (a tick to put someone in, − and + for
+ * more shares). Everyone on one share is an even split. Expenses saved earlier with exact amounts
+ * keep their exact split until it's changed to shares.
+ */
+function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }: { expense: Expense | null; atStop?: string | null; startCurrency?: CurrencyCode | null; onClose: () => void }) {
+  const { trip, me, user, expenses, payments } = useTripData();
   const [, setUI] = useTripUI(trip.id);
   const phase = tripPhase(trip, new Date());
   const [amount, setAmount] = useState(expense ? paiseToInput(expense.amountPaise) : "");
-  const [currency, setCurrency] = useState<CurrencyCode>(() => (expense ? currencyOf(expense) : lastUsedCurrency(expenses)));
+  // A new expense starts in the currency of the card in front of the wallet (the phone's region for a trip's first)
+  const [currency, setCurrency] = useState<CurrencyCode>(() => (expense ? currencyOf(expense) : (startCurrency ?? lastUsedCurrency(expenses))));
   const [title, setTitle] = useState(expense?.title ?? "");
   const [category, setCategory] = useState<ExpenseCategory>(() => expense?.category ?? lastUsedCategory(expenses, user.id));
   const [paidBy, setPaidBy] = useState(expense?.paidBy ?? me.id);
@@ -574,42 +598,61 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
     if (expense) return expense.day ? dayPick(expense.day) : "";
     return dayPick(phase.phase === "live" ? phase.day : 1);
   });
-  const [mode, setMode] = useState<SplitMode>(expense?.splitMode ?? "equal");
-  const [among, setAmong] = useState<string[]>(() => {
-    const valid = (expense?.splitAmong ?? []).filter((id) => trip.members.some((m) => m.id === id));
-    return valid.length ? valid : trip.members.map((m) => m.id);
-  });
+  // Exact amounts only for an expense saved that way before; everything new is split by shares
+  const [mode, setMode] = useState<"shares" | "exact">(expense?.splitMode === "exact" ? "exact" : "shares");
   const [exact, setExact] = useState<Record<string, string>>(() =>
     Object.fromEntries(trip.members.map((m) => [m.id, expense?.exactShares?.[m.id] ? paiseToInput(expense.exactShares[m.id]) : ""])),
   );
-  const [units, setUnits] = useState<Record<string, number>>(() =>
-    Object.fromEntries(trip.members.map((m) => [m.id, expense?.splitMode === "shares" ? Math.max(0, Math.floor(expense.shareUnits?.[m.id] ?? 0)) : 1])),
-  );
+  const [units, setUnits] = useState<Record<string, number>>(() => {
+    const among = (expense?.splitAmong ?? []).filter((id) => trip.members.some((m) => m.id === id));
+    return Object.fromEntries(
+      trip.members.map((m) => {
+        if (!expense) return [m.id, 1];
+        if (expense.splitMode === "shares") return [m.id, Math.max(0, Math.floor(expense.shareUnits?.[m.id] ?? 0))];
+        // Equal (or exact, if switched to shares): one share each for the people in it
+        return [m.id, !among.length || among.includes(m.id) ? 1 : 0];
+      }),
+    );
+  });
   const [receipt, setReceipt] = useState<{ blob: Blob; bytes: number } | null>(null);
   const [dropReceipt, setDropReceipt] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [bumped, setBumped] = useState<{ id: string; n: number } | null>(null);
+  // A new expense starts in the amount. Focused without scrolling: while the sheet slides up the
+  // field is still below the screen, and a plain focus would scroll the whole app up to reach it.
+  const amountRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (expense) return;
+    const t = setTimeout(() => amountRef.current?.focus({ preventScroll: true }), 30);
+    return () => clearTimeout(t);
+  }, [expense]);
   const existingReceipt = dropReceipt ? null : expense?.receipt ?? null;
   const receiptPreview = useObjectUrl(receipt?.blob ?? null);
   const existingUrl = useBlobUrl(existingReceipt?.blobKey);
 
+  // The currencies beside the amount: this trip's, then the one picked, three at most; the rest in "More"
+  const quick = useMemo(() => {
+    const base = expenses.length || payments.length ? tripCurrencies(expenses, payments) : [lastUsedCurrency(expenses)];
+    const out = base.slice(0, 3);
+    if (!out.includes(currency)) out.splice(Math.min(out.length, 2), 1, currency);
+    return out;
+  }, [expenses, payments, currency]);
+
   const fm = (minor: number) => formatMoney(minor, currency);
   const sym = CURRENCY_META[currency].symbol.trim();
   const paise = parseRupees(amount) ?? 0;
-  const equalShares = paise && among.length ? expenseShares({ amountPaise: paise, splitAmong: among, paidBy } as Expense, trip.members) : {};
   const exactPaise = Object.fromEntries(Object.entries(exact).map(([id, v]) => [id, v.trim() ? parseRupees(v) ?? 0 : 0]));
   const exactSum = Object.values(exactPaise).reduce((s, v) => s + v, 0);
   const remaining = paise - exactSum;
   const unitRows = trip.members.map((m) => [m.id, units[m.id] ?? 0] as [string, number]).filter(([, n]) => n > 0);
   const totalUnits = unitRows.reduce((s, [, n]) => s + n, 0);
   const unitShares = paise && totalUnits ? splitByUnits(paise, unitRows) : {};
-  const valid = paise > 0 && (mode === "equal" ? among.length > 0 : mode === "exact" ? remaining === 0 && exactSum > 0 : totalUnits > 0);
+  const valid = paise > 0 && (mode === "exact" ? remaining === 0 && exactSum > 0 : totalUnits > 0);
 
-  function toggle(id: string) {
-    setAmong((a) => (a.includes(id) ? (a.length > 1 ? a.filter((x) => x !== id) : a) : [...a, id]));
-  }
-
-  function bump(id: string, by: number) {
-    setUnits((u) => ({ ...u, [id]: Math.min(9, Math.max(0, (u[id] ?? 0) + by)) }));
+  function setUnit(id: string, n: number) {
+    const v = Math.min(9, Math.max(0, n));
+    setUnits((u) => ({ ...u, [id]: v }));
+    setBumped((b) => ({ id, n: (b?.n ?? 0) + 1 }));
   }
 
   async function pickReceipt(file: File | undefined) {
@@ -627,7 +670,7 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!valid) {
-      if (mode === "exact" && remaining !== 0) toast(`Exact shares must total ${fm(paise)}`);
+      if (mode === "exact" && remaining !== 0) toast(`Exact amounts must add up to ${fm(paise)}`);
       if (mode === "shares" && !totalUnits) toast("Give at least one person a share");
       return;
     }
@@ -642,17 +685,20 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
         file = { blobKey, name: `receipt-${title.trim().replace(/\W+/g, "-").slice(0, 30) || id}.jpg`, mime: receipt.blob.type || "image/jpeg", bytes: receipt.bytes };
       }
       const { stopId, day } = parsePick(trip, where);
+      // One share each is an even split: saved as one, so it reads "Split 4 ways" everywhere
+      const even = unitRows.every(([, n]) => n === 1);
+      const splitMode: SplitMode = mode === "exact" ? "exact" : even ? "equal" : "shares";
       const data = {
         // The description is optional: an expense with none is named after its category
-        title: title.trim() || category,
+        title: title.trim() || expenseCategoryLabel(category),
         amountPaise: paise,
         currency,
         category,
         paidBy,
-        splitMode: mode,
-        splitAmong: mode === "equal" ? among : mode === "exact" ? Object.keys(exactPaise).filter((k) => exactPaise[k] > 0) : unitRows.map(([id]) => id),
-        exactShares: mode === "exact" ? Object.fromEntries(Object.entries(exactPaise).filter(([, v]) => v > 0)) : null,
-        shareUnits: mode === "shares" ? Object.fromEntries(unitRows) : null,
+        splitMode,
+        splitAmong: splitMode === "exact" ? Object.keys(exactPaise).filter((k) => exactPaise[k] > 0) : unitRows.map(([id]) => id),
+        exactShares: splitMode === "exact" ? Object.fromEntries(Object.entries(exactPaise).filter(([, v]) => v > 0)) : null,
+        shareUnits: splitMode === "shares" ? Object.fromEntries(unitRows) : null,
         day,
         stopId,
         receipt: file,
@@ -674,242 +720,312 @@ function ExpenseSheet({ expense, atStop = null, onClose }: { expense: Expense | 
   }
 
   const receiptUrl = receipt ? receiptPreview : existingUrl;
+  const pickedDay = parsePick(trip, where).day;
+  const cta = busy
+    ? "Saving…"
+    : !paise
+      ? "Enter an amount"
+      : mode === "shares" && !totalUnits
+        ? "Give at least one person a share"
+        : mode === "exact" && remaining !== 0
+          ? `Amounts must add up to ${fm(paise)}`
+          : expense
+            ? "Save changes"
+            : `Save expense · ${fm(paise)}`;
+  const chip = (on: boolean) =>
+    cn(
+      "press shrink-0 min-h-11 px-3 rounded-[13px] border t-label font-bold inline-flex items-center gap-1.5 transition-colors duration-200",
+      on ? "bg-navy dark:bg-orbit-600 border-navy dark:border-orbit-600 text-white" : "bg-well border-line text-muted",
+    );
 
   return (
     <Sheet
       open
       onClose={onClose}
-      title={
-        <span>
-          <span className="block">{expense ? "Edit expense" : "Add expense"}</span>
-          <span className="block t-label text-muted mt-0.5">Everyone on the trip sees it right away</span>
-        </span>
-      }
+      title={expense ? "Edit expense" : "Add expense"}
       footer={
-        <button type="submit" form="expense-form" disabled={busy || !valid} className={primaryBtn}>
-          {busy ? "Saving…" : expense ? "Save changes" : paise ? `Save expense · ${fm(paise)}` : "Save expense"}
+        <button
+          type="submit"
+          form="expense-form"
+          disabled={busy || !valid}
+          className="press w-full min-h-14 rounded-[18px] bg-navy dark:bg-orbit-600 text-white t-title font-extrabold flex items-center justify-center px-4 disabled:bg-control/45 disabled:text-white disabled:shadow-none truncate"
+          style={valid ? { boxShadow: "0 10px 24px -8px rgba(20, 33, 61, 0.5)" } : undefined}
+        >
+          {cta}
         </button>
       }
     >
-      <form id="expense-form" onSubmit={save} className="space-y-4">
-        <div className="flex items-center gap-2 bg-card rounded-[18px] pl-4 pr-2 py-1.5 shadow-lift border-[1.5px] border-line focus-within:border-orbit-600 transition-colors">
+      <form id="expense-form" onSubmit={save} className="-mt-1">
+        <p className="t-label font-semibold text-muted mb-3">Everyone on the trip sees it right away.</p>
+
+        {/* Amount, with the trip's currencies beside it (.amtin) */}
+        <div className="flex items-center gap-2 bg-card rounded-[18px] pl-4 pr-2 py-1.5 shadow-lift border-[1.5px] border-line focus-within:border-navy dark:focus-within:border-orbit-600 transition-colors">
           <span className="t-hero text-muted shrink-0" aria-hidden>
             {sym}
           </span>
           <label htmlFor="ex-amount" className="sr-only">
-            Amount
+            Amount in {CURRENCY_META[currency].name}
           </label>
           <input
             id="ex-amount"
+            ref={amountRef}
             required
-            autoFocus={!expense}
             inputMode="decimal"
+            autoComplete="off"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="0"
             className="min-w-0 flex-1 min-h-14 bg-transparent t-hero tabular-nums text-ink placeholder:text-placeholder focus:outline-none"
           />
-          <select
-            aria-label="Currency"
-            value={currency}
-            onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-            className="shrink-0 min-h-11 px-2.5 rounded-xl bg-well border border-line t-label font-semibold text-ink focus:outline-none focus:border-orbit-600"
-          >
-            {CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className={labelCls} htmlFor="ex-title">
-            What for (optional)
-          </label>
-          <input id="ex-title" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Taxi, dinner, museum tickets" className={inputCls} />
-        </div>
-
-        <div>
-          <span className={labelCls} id="ex-cat-label">
-            Category
-          </span>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="ex-cat-label">
-            {EXPENSE_CATEGORIES.map((c) => (
+          <div role="radiogroup" aria-label="Currency" className="shrink-0 flex gap-1 bg-well rounded-xl p-[3px]">
+            {quick.map((c) => (
               <button
                 key={c}
                 type="button"
-                onClick={() => setCategory(c)}
-                aria-pressed={category === c}
-                className={cn(
-                  "press min-h-11 px-3 rounded-[13px] t-label font-semibold border inline-flex items-center gap-1.5 transition-colors",
-                  category === c ? "bg-navy dark:bg-orbit-600 text-white border-navy dark:border-orbit-600 shadow-xs" : "bg-well text-muted border-line",
-                )}
+                role="radio"
+                aria-checked={currency === c}
+                onClick={() => setCurrency(c)}
+                className={cn("min-h-10 min-w-11 px-2 rounded-[9px] t-label font-extrabold transition-colors", currency === c ? "bg-card text-ink shadow-xs" : "text-muted")}
               >
-                <Icon name={CATEGORY_STYLE[c].icon} className="w-3.5 h-3.5" />
-                {expenseCategoryLabel(c)}
+                {c}
               </button>
             ))}
-          </div>
-        </div>
-
-        <div>
-          <span className={labelCls} id="ex-payer-label">
-            Paid by
-          </span>
-          <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 py-1" role="radiogroup" aria-labelledby="ex-payer-label">
-            {trip.members.map((m) => {
-              const on = paidBy === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => setPaidBy(m.id)}
-                  className={cn("press shrink-0 min-w-16 px-1 py-1.5 rounded-2xl flex flex-col items-center gap-1.5 t-label font-semibold transition-colors", on ? "text-ink" : "text-muted")}
-                >
-                  <Avatar member={m} className={cn("w-11 h-11 t-body transition-shadow", on && "ring-[2.5px] ring-orbit-600 ring-offset-2 ring-offset-card")} />
-                  <span className="max-w-20 truncate">{m.id === me.id ? "You" : m.name.split(" ")[0]}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <div>
-          <label className={labelCls} htmlFor="ex-where">
-            Day & stop
-          </label>
-          <StopPickerField id="ex-where" value={where} onChange={setWhere} allowDays generalLabel="No specific day" title="Which day & stop?" />
-        </div>
-
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="t-label text-muted">Split</span>
-            {mode === "shares" && totalUnits > 0 && (
-              <span className="t-label font-semibold text-muted tabular-nums">
-                {totalUnits} share{totalUnits === 1 ? "" : "s"} in all
-              </span>
-            )}
-          </div>
-          <Segmented
-            label="How to split"
-            options={SPLIT_MODES.map((m) => ({ key: m, label: m === "equal" ? "Equal" : m === "exact" ? `Exact (${sym})` : "Shares" }))}
-            value={mode}
-            onChange={setMode}
-          />
-          <div className="bg-card rounded-[18px] border border-line shadow-xs divide-y divide-line">
-            {mode === "equal" &&
-              trip.members.map((m) => {
-                const on = among.includes(m.id);
-                return (
-                  <label key={m.id} className="flex items-center gap-3 min-h-14 px-3 py-2 cursor-pointer">
-                    <Checkbox checked={on} onChange={() => toggle(m.id)} label={`Split with ${m.name}`} />
-                    <Avatar member={m} className="w-8 h-8 t-label" />
-                    <span className="flex-1 min-w-0">
-                      <span className={cn("block t-body font-semibold truncate", on ? "text-ink" : "text-muted")}>{m.name}</span>
-                      {!on && <span className="block t-label font-semibold text-muted">Not in this one</span>}
-                    </span>
-                    <span className="t-label font-semibold tabular-nums text-orbit-700 shrink-0">{on ? fm(equalShares[m.id] ?? 0) : "—"}</span>
-                  </label>
-                );
-              })}
-            {mode === "exact" && (
-              <>
-                {trip.members.map((m) => (
-                  <div key={m.id} className="flex items-center gap-3 min-h-14 px-3 py-2">
-                    <Avatar member={m} className="w-8 h-8 t-label" />
-                    <span className="flex-1 min-w-0 t-body font-semibold text-ink truncate">{m.name}</span>
-                    <input
-                      inputMode="decimal"
-                      aria-label={`${m.name}'s share`}
-                      value={exact[m.id] ?? ""}
-                      onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))}
-                      placeholder="0"
-                      className="w-24 min-h-11 px-2.5 rounded-xl bg-well border border-control text-right text-base font-semibold tabular-nums text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600"
-                    />
-                  </div>
+            <span className="relative min-h-10 min-w-10 rounded-[9px] text-muted flex items-center justify-center focus-within:ring-2 focus-within:ring-gold-400">
+              <Icon name="chevronDown" className="w-4 h-4" strokeWidth={2.4} />
+              <select
+                aria-label="Another currency"
+                value={quick.includes(currency) ? "" : currency}
+                onChange={(e) => e.target.value && setCurrency(e.target.value as CurrencyCode)}
+                className="absolute inset-0 opacity-0 cursor-pointer"
+              >
+                <option value="">More currencies</option>
+                {CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c} · {CURRENCY_META[c].name}
+                  </option>
                 ))}
-                <p className={cn("px-3 py-2.5 t-label font-semibold text-right tabular-nums", remaining === 0 && paise > 0 ? "text-success" : "text-gold-800")}>
-                  {remaining === 0 && paise > 0 ? "Adds up" : `Remaining: ${fm(remaining)}`}
-                </p>
-              </>
-            )}
-            {mode === "shares" &&
-              trip.members.map((m) => {
+              </select>
+            </span>
+          </div>
+        </div>
+
+        <label className={fieldLabel} htmlFor="ex-title">
+          What for
+        </label>
+        <input
+          id="ex-title"
+          maxLength={80}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Taxi, dinner, museum tickets"
+          autoComplete="off"
+          className="w-full min-h-[50px] px-3.5 rounded-[14px] bg-card border-[1.5px] border-line t-body font-semibold text-ink placeholder:text-placeholder outline-none focus:border-navy dark:focus:border-orbit-600 transition-colors"
+        />
+
+        <span className={fieldLabel} id="ex-cat-label">
+          Category
+        </span>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="ex-cat-label">
+          {EXPENSE_CATEGORIES.map((c) => (
+            <button key={c} type="button" role="radio" aria-checked={category === c} onClick={() => setCategory(c)} className={chip(category === c)}>
+              <Icon name={CATEGORY_STYLE[c].icon} className="w-[15px] h-[15px]" strokeWidth={2.2} />
+              {expenseCategoryLabel(c)}
+            </button>
+          ))}
+        </div>
+
+        <span className={fieldLabel} id="ex-payer-label">
+          Paid by
+        </span>
+        <div className="flex gap-2.5 overflow-x-auto no-scrollbar -mx-1 px-1 py-1" role="radiogroup" aria-labelledby="ex-payer-label">
+          {trip.members.map((m) => {
+            const on = paidBy === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setPaidBy(m.id)}
+                className={cn("press shrink-0 min-w-[60px] px-1 py-1.5 rounded-[14px] flex flex-col items-center gap-[5px] t-label font-bold transition-colors", on ? "text-ink" : "text-muted")}
+              >
+                <Avatar member={m} className={cn("w-11 h-11 t-body font-extrabold transition-shadow", on && "ring-2 ring-navy dark:ring-orbit-600 ring-offset-[3px] ring-offset-card")} />
+                <span className="max-w-20 truncate">{m.id === me.id ? "You" : m.name.split(" ")[0]}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <span className={fieldLabel} id="ex-day-label">
+          Which day
+        </span>
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-5 px-5 py-0.5" role="radiogroup" aria-labelledby="ex-day-label">
+          {[0, ...trip.days.map((_, i) => i + 1)].map((d) => (
+            <button key={d} type="button" role="radio" aria-checked={(pickedDay ?? 0) === d} onClick={() => setWhere(d ? dayPick(d) : "")} className={chip((pickedDay ?? 0) === d)}>
+              {d ? `Day ${d}` : "No day"}
+            </button>
+          ))}
+        </div>
+        <div className="mt-2">
+          {/* The chips set the day; this links a stop on it. It shows the stop, or the offer when none is linked. */}
+          <StopPickerField
+            id="ex-where"
+            value={parsePick(trip, where).stopId ?? ""}
+            onChange={(v) => setWhere(v || (pickedDay ? dayPick(pickedDay) : ""))}
+            allowDays
+            generalLabel="Add the stop (optional)"
+            title="Which day & stop?"
+          />
+        </div>
+
+        {mode === "shares" ? (
+          <>
+            <div className={cn(fieldLabel, "flex justify-between gap-2")}>
+              <span>Split by shares</span>
+              {totalUnits > 0 && (
+                <span className="tabular-nums">
+                  {totalUnits} share{totalUnits === 1 ? "" : "s"} in all
+                </span>
+              )}
+            </div>
+            <div className={listCard}>
+              {trip.members.map((m, k) => {
                 const n = units[m.id] ?? 0;
+                const on = n > 0;
+                const name = m.id === me.id ? "You" : m.name;
                 return (
-                  <div key={m.id} className="flex items-center gap-3 min-h-14 px-3 py-1.5">
-                    <Avatar member={m} className={cn("w-8 h-8 t-label transition-opacity", !n && "opacity-60")} />
-                    <span className="flex-1 min-w-0">
-                      <span className={cn("block t-body font-semibold truncate", n ? "text-ink" : "text-muted")}>{m.name}</span>
-                      <span className={cn("block t-label font-semibold tabular-nums", n ? "text-orbit-700" : "text-muted")}>{n ? (paise ? fm(unitShares[m.id] ?? 0) : "—") : "Not in this one"}</span>
+                  <div key={m.id} className={cn("flex items-center gap-2.5 min-h-[58px] pl-2.5 pr-3 py-2", k > 0 && "border-t border-line")}>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={on}
+                      aria-label={`Split with ${m.name}`}
+                      onClick={() => setUnit(m.id, on ? 0 : 1)}
+                      className="w-11 h-11 flex items-center justify-center shrink-0"
+                    >
+                      <span
+                        className={cn(
+                          "w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-colors duration-200",
+                          on ? "bg-navy dark:bg-orbit-600 border-navy dark:border-orbit-600 text-white" : "border-control/60",
+                        )}
+                      >
+                        <Icon name="check" className={cn("w-3.5 h-3.5 transition-opacity", on ? "opacity-100" : "opacity-0")} strokeWidth={3.4} />
+                      </span>
+                    </button>
+                    <Avatar member={m} className="w-8 h-8 t-label font-extrabold" />
+                    <span className={cn("flex-1 min-w-0 t-body font-bold truncate", on ? "text-ink" : "text-muted")}>
+                      {name}
+                      <span className="block t-label font-bold text-muted tabular-nums">{on ? (paise ? fm(unitShares[m.id] ?? 0) : "—") : "Not in this one"}</span>
                     </span>
-                    <Stepper value={n} onChange={(v) => bump(m.id, v - n)} min={0} max={9} decLabel={`One share less for ${m.name}`} incLabel={`One share more for ${m.name}`} className="shrink-0">
-                      <span className="sr-only">{m.name}: </span>
-                      {n}
-                      <span className="sr-only"> share{n === 1 ? "" : "s"}</span>
-                    </Stepper>
+                    <span className="flex items-center bg-well rounded-xl shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setUnit(m.id, n - 1)}
+                        disabled={n <= 0}
+                        aria-label={`One share less for ${m.name}`}
+                        className="w-11 h-11 flex items-center justify-center text-ink disabled:text-control/50"
+                      >
+                        <Icon name="minus" className="w-4 h-4" strokeWidth={2.8} />
+                      </button>
+                      <b
+                        key={bumped?.id === m.id ? bumped.n : 0}
+                        className={cn("min-w-[22px] text-center t-body font-extrabold text-ink tabular-nums", bumped?.id === m.id && "motion-safe:animate-[share-pop_0.35s_var(--ease-spring)]")}
+                        aria-live="polite"
+                      >
+                        <span className="sr-only">{m.name}: </span>
+                        {n}
+                        <span className="sr-only"> share{n === 1 ? "" : "s"}</span>
+                      </b>
+                      <button
+                        type="button"
+                        onClick={() => setUnit(m.id, n + 1)}
+                        disabled={n >= 9}
+                        aria-label={`One share more for ${m.name}`}
+                        className="w-11 h-11 flex items-center justify-center text-ink disabled:text-control/50"
+                      >
+                        <Icon name="plus" className="w-4 h-4" strokeWidth={2.8} />
+                      </button>
+                    </span>
                   </div>
                 );
               })}
-          </div>
-          {mode === "shares" && (
-            <p className="t-label text-muted px-1">
-              Give a couple or a family 2+ shares, or someone a bigger room.{" "}
-              {totalUnits ? (
-                <strong className="text-ink tabular-nums">{paise ? `≈${fm(Math.round(paise / totalUnits))} a share` : ""}</strong>
-              ) : (
-                <strong className="text-gold-800">Add at least one share.</strong>
-              )}
+            </div>
+            <p className="t-label font-semibold text-muted mt-1.5 mx-0.5">
+              Give someone 2 shares to have them pay double, like for a bigger room.
+              {totalUnits > 1 && paise > 0 && <strong className="text-ink tabular-nums"> ≈{fm(Math.round(paise / totalUnits))} a share.</strong>}
             </p>
-          )}
-        </div>
+          </>
+        ) : (
+          <>
+            <div className={cn(fieldLabel, "flex justify-between gap-2")}>
+              <span>Split by exact amounts</span>
+              <button type="button" onClick={() => setMode("shares")} className="-my-3 min-h-11 normal-case tracking-normal text-orbit-600">
+                Split by shares
+              </button>
+            </div>
+            <div className={listCard}>
+              {trip.members.map((m, k) => (
+                <div key={m.id} className={cn("flex items-center gap-3 min-h-14 px-3 py-2", k > 0 && "border-t border-line")}>
+                  <Avatar member={m} className="w-8 h-8 t-label font-extrabold" />
+                  <span className="flex-1 min-w-0 t-body font-bold text-ink truncate">{m.id === me.id ? "You" : m.name}</span>
+                  <input
+                    inputMode="decimal"
+                    aria-label={`${m.name}'s amount`}
+                    value={exact[m.id] ?? ""}
+                    onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))}
+                    placeholder="0"
+                    className="w-24 min-h-11 px-2.5 rounded-xl bg-well border border-control text-right t-body font-semibold tabular-nums text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600"
+                  />
+                </div>
+              ))}
+              <p className={cn("px-3 py-2.5 border-t border-line t-label font-bold text-right tabular-nums", remaining === 0 && paise > 0 ? "text-success" : "text-gold-800")}>
+                {remaining === 0 && paise > 0 ? "Adds up" : `Left to split: ${fm(remaining)}`}
+              </p>
+            </div>
+          </>
+        )}
 
-        <div className="p-3 rounded-[18px] bg-card border border-line shadow-xs flex items-center justify-between gap-2.5">
-          <span className="flex items-center gap-2.5 min-w-0">
-            {receiptUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={receiptUrl} alt="Receipt" className="w-10 h-10 rounded-xl object-cover shrink-0" />
-            ) : (
-              <span className="w-10 h-10 rounded-xl bg-orbit-50 text-orbit-700 flex items-center justify-center shrink-0">
-                <Icon name="paperclip" className="w-5 h-5" />
-              </span>
-            )}
-            <span className="min-w-0">
-              <span className="block t-label font-semibold text-ink">{receipt || existingReceipt ? "Receipt attached" : "Attach a receipt photo"}</span>
-              <span className="block t-label text-muted truncate">
-                {receipt ? `Compressed to ${formatBytes(receipt.bytes)}` : existingReceipt ? formatBytes(existingReceipt.bytes) : "Auto-compressed on this device"}
-              </span>
+        <span className={fieldLabel}>Receipt</span>
+        <div className={cn("flex items-center gap-3 pl-3 pr-2.5 py-2.5 rounded-2xl border-[1.5px]", receipt || existingReceipt ? "bg-success-tint border-success-line" : "bg-card border-dashed border-line")}>
+          {receiptUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={receiptUrl} alt="Receipt" className="w-10 h-10 rounded-xl object-cover shrink-0" />
+          ) : (
+            <span className="w-10 h-10 rounded-xl bg-orbit-50 text-orbit-600 flex items-center justify-center shrink-0">
+              <Icon name="paperclip" className="w-5 h-5" />
+            </span>
+          )}
+          <span className="flex-1 min-w-0">
+            <span className="block t-label font-extrabold text-ink">{receipt || existingReceipt ? "Receipt attached" : "Attach a receipt photo"}</span>
+            <span className="block t-label font-semibold text-muted truncate">
+              {receipt ? `Compressed to ${formatBytes(receipt.bytes)}` : existingReceipt ? formatBytes(existingReceipt.bytes) : "Auto-compressed on this device"}
             </span>
           </span>
-          <span className="flex items-center gap-2 shrink-0">
-            {(receipt || existingReceipt) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setReceipt(null);
-                  setDropReceipt(true);
-                }}
-                className="min-h-11 px-1 t-label font-semibold text-danger"
-              >
-                Remove
-              </button>
-            )}
-            <label className="press min-h-11 px-3.5 rounded-xl bg-navy dark:bg-orbit-600 text-white t-label font-semibold inline-flex items-center cursor-pointer focus-within:ring-2 focus-within:ring-orbit-400">
-              {receipt || existingReceipt ? "Replace" : "Add"}
-              <input
-                type="file"
-                accept="image/*"
-                className="sr-only"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = "";
-                  void pickReceipt(f);
-                }}
-              />
-            </label>
-          </span>
+          {(receipt || existingReceipt) && (
+            <button
+              type="button"
+              onClick={() => {
+                setReceipt(null);
+                setDropReceipt(true);
+              }}
+              className="min-h-11 px-1.5 t-label font-extrabold text-danger shrink-0"
+            >
+              Remove
+            </button>
+          )}
+          <label className="press shrink-0 min-h-10 px-3.5 rounded-[11px] bg-orbit-600 text-white t-label font-extrabold inline-flex items-center cursor-pointer focus-within:ring-2 focus-within:ring-gold-400">
+            {receipt || existingReceipt ? "Replace" : "Add"}
+            <input
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                void pickReceipt(f);
+              }}
+            />
+          </label>
         </div>
       </form>
     </Sheet>
@@ -931,68 +1047,83 @@ function useObjectUrl(blob: Blob | null) {
 }
 
 function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose: () => void; onEdit: (e: Expense) => void }) {
-  const { trip, expenses } = useTripData();
+  const { trip, me, expenses } = useTripData();
   const stops = useStopIndex();
   const e = expenses.find((x) => x.id === expense.id) ?? expense;
-  const formatINR = (minor: number) => formatMoney(minor, currencyOf(e));
+  const fm = (minor: number) => formatMoney(minor, currencyOf(e));
   const shares = expenseShares(e, trip.members);
   const receiptUrl = useBlobUrl(e.receipt?.blobKey);
   const at = e.stopId ? stops.get(e.stopId) : undefined;
+  const eyebrow = "t-label font-extrabold uppercase tracking-[0.08em] text-muted";
 
   async function remove() {
     const undo = await deleteExpense(trip, e);
-    toast(`Deleted “${e.title}” (${formatINR(e.amountPaise)})`, { label: "Undo", run: () => void undo() });
+    toast(`Deleted “${e.title}” (${fm(e.amountPaise)})`, { label: "Undo", run: () => void undo() });
     onClose();
   }
 
   return (
-    <Sheet open onClose={onClose} title={<span className="inline-block px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-700 t-label font-semibold"><Icon name={CATEGORY_STYLE[e.category]?.icon ?? "bag"} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-{expenseCategoryLabel(e.category)}</span>}>
-      <div className="-mt-2">
-        <h3 className="t-title text-ink">{e.title}</h3>
-        <p className="t-label text-muted mt-0.5">{at ? `Day ${at.day} · ${at.stop.place}` : e.day ? dayHeader(trip, e.day) : "No specific day"}</p>
-      </div>
+    <Sheet
+      open
+      onClose={onClose}
+      title={e.title}
+      footer={
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={remove} className="press min-h-14 rounded-[18px] bg-card border border-line text-danger t-title font-extrabold">
+            Delete
+          </button>
+          <button type="button" onClick={() => onEdit(e)} className="press min-h-14 rounded-[18px] bg-navy dark:bg-orbit-600 text-white t-title font-extrabold" style={{ boxShadow: "0 10px 24px -8px rgba(20, 33, 61, 0.5)" }}>
+            Edit
+          </button>
+        </div>
+      }
+    >
+      <p className="t-label font-semibold text-muted -mt-1 flex items-center gap-1.5 flex-wrap">
+        <span>{at ? `Day ${at.day} · ${at.stop.place}` : e.day ? dayHeader(trip, e.day) : "No specific day"}</span>
+        <span aria-hidden>·</span>
+        <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-lg t-label font-bold", CAT_TINT[e.category] ?? CAT_TINT.Misc)}>
+          <Icon name={CATEGORY_STYLE[e.category]?.icon ?? "bag"} className="w-3.5 h-3.5" />
+          {expenseCategoryLabel(e.category)}
+        </span>
+      </p>
       <div className="grid grid-cols-2 gap-2">
-        <div className="bg-well rounded-2xl p-3 border border-line min-w-0">
-          <p className="t-label font-semibold text-muted">Total paid</p>
-          <p className="t-headline tabular-nums text-ink mt-0.5 truncate">{formatINR(e.amountPaise)}</p>
+        <div className="bg-card rounded-2xl p-3 border border-line min-w-0">
+          <p className={eyebrow}>Total paid</p>
+          <p className="t-headline tabular-nums text-ink mt-0.5 truncate">{fm(e.amountPaise)}</p>
         </div>
-        <div className="bg-well rounded-2xl p-3 border border-line min-w-0">
-          <p className="t-label font-semibold text-muted">Paid by</p>
-          <p className="t-headline text-orbit-700 mt-0.5 truncate">{memberName(trip, e.paidBy)}</p>
+        <div className="bg-card rounded-2xl p-3 border border-line min-w-0">
+          <p className={eyebrow}>Paid by</p>
+          <p className="t-headline text-ink mt-0.5 truncate">{e.paidBy === me.id ? "You" : memberName(trip, e.paidBy)}</p>
         </div>
       </div>
-      <div className="space-y-2">
-        <p className="t-label font-semibold text-muted">Per-member breakdown · {splitLabel(e, trip.members).text}</p>
-        <div className="bg-well rounded-2xl p-3 border border-line divide-y divide-line/60">
-          {Object.entries(shares).map(([id, amt]) => (
-            <div key={id} className="py-1.5 flex items-center justify-between t-label">
-              <span className="font-semibold text-ink">
-                {memberName(trip, id)}
-                {e.splitMode === "shares" && e.shareUnits?.[id] ? <span className="text-muted font-semibold"> × {e.shareUnits[id]}</span> : null}
-              </span>
-              <span className="font-semibold tabular-nums text-ink">{formatINR(amt)}</span>
-            </div>
-          ))}
+      <div>
+        <p className={cn(eyebrow, "mx-0.5 mb-2")}>Each person · {splitLabel(e, trip.members).text}</p>
+        <div className={listCard}>
+          {Object.entries(shares).map(([id, amt], k) => {
+            const m = trip.members.find((x) => x.id === id);
+            const n = e.splitMode === "shares" ? e.shareUnits?.[id] : undefined;
+            return (
+              <div key={id} className={cn("flex items-center gap-2.5 px-4 py-[11px]", k > 0 && "border-t border-line")}>
+                {m && <Avatar member={m} className="w-[34px] h-[34px] t-label font-extrabold" />}
+                <span className="flex-1 min-w-0">
+                  <span className="block t-body font-bold text-ink truncate">{id === me.id ? "You" : memberName(trip, id)}</span>
+                  {n ? <span className="block t-label font-semibold text-muted">{n} share{n === 1 ? "" : "s"}</span> : null}
+                </span>
+                <span className="t-body font-extrabold tabular-nums text-ink shrink-0">{fm(amt)}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
       {e.receipt && (
-        <div className="space-y-2">
-          <p className="t-label font-semibold text-muted">Attached receipt · {formatBytes(e.receipt.bytes)} on this device</p>
+        <div>
+          <p className={cn(eyebrow, "mx-0.5 mb-2")}>Attached receipt · {formatBytes(e.receipt.bytes)} on this device</p>
           <div className="rounded-2xl overflow-hidden border border-line bg-card flex justify-center p-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {receiptUrl ? <img src={receiptUrl} alt="Receipt" className="max-h-72 w-auto rounded-xl" /> : <div className="h-40 w-full bg-well animate-pulse rounded-xl" />}
           </div>
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => onEdit(e)} className="py-3 rounded-2xl bg-well hover:bg-line text-ink t-label font-semibold transition">
-          Edit
-        </button>
-        <button type="button" onClick={remove} className="py-3 rounded-2xl bg-danger-tint hover:bg-danger-line/50 text-danger border border-danger-line t-label font-semibold transition">
-          Delete Expense
-        </button>
-      </div>
     </Sheet>
   );
 }
@@ -1170,16 +1301,16 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
       onClose={onClose}
       title={
         <span>
-          <span className="block">WhatsApp Group Summary</span>
-          <span className="block t-label font-semibold text-muted">Clean breakdown ready to paste</span>
+          <span className="block">WhatsApp group summary</span>
+          <span className="block t-label font-semibold text-muted mt-0.5">Clean breakdown, ready to paste in your group.</span>
         </span>
       }
     >
-      <pre className="whitespace-pre-wrap font-sans t-label bg-success-tint/70 text-ink p-3.5 rounded-2xl border border-success-line/70 max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
+      <pre className="whitespace-pre-wrap font-mono t-label font-semibold bg-card text-ink p-3.5 rounded-2xl border border-line max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={copy} className="min-h-12 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-semibold transition flex items-center justify-center gap-2">
+        <button type="button" onClick={copy} className="press min-h-12 px-2 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-bold whitespace-nowrap transition flex items-center justify-center gap-2">
           <Icon name="chat" className="w-[18px] h-[18px] text-orbit-600" strokeWidth={1.9} />
-          Copy for WhatsApp
+          Copy summary
         </button>
         <button type="button" onClick={share} className={buttonCls({ variant: "primary", size: "lg" })}>
           <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2} />
@@ -1190,30 +1321,23 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
   );
 }
 
-/** Who paid how much, against an even share: the quick answer to "who's been carrying the trip?" */
+/** Who paid how much, against their share: the quick answer to "who's been carrying the trip?" */
 function WhoPaid({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
   const { trip, me } = useTripData();
-  const rows = trip.members.map((m) => ({ m, paid: ledger.paid[m.id] ?? 0, share: ledger.shares[m.id] ?? 0 })).sort((a, b) => b.paid - a.paid);
+  const rows = trip.members.map((m) => ({ m, paid: ledger.paid[m.id] ?? 0, share: ledger.shares[m.id] ?? 0 }));
   const max = Math.max(1, ...rows.map((r) => Math.max(r.paid, r.share)));
   if (!ledger.totalPaise) return null;
   return (
-    <div className="bg-card rounded-2xl p-4 border border-line shadow-xs space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="t-label font-semibold text-ink">Who paid</h2>
-        <span className="t-label text-muted">Line = their share</span>
+    <>
+      <div className={cn(slab, "mt-4")}>
+        <h3 className="t-label font-extrabold text-ink">Who paid</h3>
+        <span className="t-label font-semibold text-muted">Line = their share</span>
       </div>
-      {rows.map(({ m, paid, share }) => (
-        <div key={m.id} className="space-y-1">
-          <div className="flex items-center justify-between t-label">
-            <span className="font-semibold text-ink truncate">{m.id === me.id ? "You" : m.name}</span>
-            <span className="tabular-nums font-semibold text-ink">{formatMoney(paid, cur)}</span>
-          </div>
-          <div className="relative w-full h-2 bg-well rounded-full">
-            <div className="h-full rounded-full bg-orbit-600" style={{ width: `${Math.max(paid ? 2 : 0, (paid / max) * 100)}%` }} />
-            <span className="absolute -top-1 w-0.5 h-4 rounded-full bg-gold-500" style={{ left: `calc(${(share / max) * 100}% - 1px)` }} aria-hidden />
-          </div>
-        </div>
-      ))}
-    </div>
+      <div className={cn(listCard, "px-4 py-3.5 space-y-[11px]")}>
+        {rows.map(({ m, paid, share }) => (
+          <Bar key={m.id} label={m.id === me.id ? "You" : m.name} value={`paid ${formatMoney(paid, cur)}`} pct={(paid / max) * 100} line={(share / max) * 100} />
+        ))}
+      </div>
+    </>
   );
 }

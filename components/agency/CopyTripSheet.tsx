@@ -2,18 +2,18 @@
 
 import { useState, type FormEvent } from "react";
 import { copyPlan } from "@/lib/agency";
-import { fmtTripRange, toISODate } from "@/lib/dates";
+import { fmtDateRange, toISODate, tripEndISO } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { repo } from "@/lib/repo";
 import { navigate } from "@/lib/router";
 import type { AppUser, CollectionMap, CollectionName, Trip, TripAgency } from "@/lib/types";
 import { Button } from "../ui/Button";
-import { TextField } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { TripCover } from "../ui/TripCover";
 import { cn } from "../ui/cn";
+import { AgencyInput, EYEBROW } from "./kit";
 
 /** Reads a trip's list once (the lists are live subscriptions everywhere else). */
 function readOnce<K extends CollectionName>(tripId: string, name: K): Promise<CollectionMap[K][]> {
@@ -92,7 +92,7 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
     >
       <form id="copy-trip" onSubmit={submit} className="space-y-4">
         <div className="space-y-2" role="radiogroup" aria-label="Trip to copy">
-          <p className="t-label font-semibold text-muted">Trip to copy</p>
+          <p className={EYEBROW}>Trip to copy</p>
           {trips.map((t) => {
             const on = t.id === from;
             return (
@@ -102,13 +102,13 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
                 role="radio"
                 aria-checked={on}
                 onClick={() => pick(t)}
-                className={cn("press w-full min-h-16 p-2.5 pr-3.5 rounded-2xl border-[1.5px] text-left flex items-center gap-3 transition-colors", on ? "border-orbit-600 bg-orbit-50" : "border-line bg-card")}
+                className={cn("press w-full min-h-16 p-2.5 pr-3.5 rounded-2xl border-[1.5px] text-left flex items-center gap-3 transition-colors", on ? "border-navy bg-orbit-50 dark:border-orbit-600" : "border-line bg-card")}
               >
                 <TripCover trip={t} className="w-12 h-12 rounded-xl shrink-0" />
                 <span className="flex-1 min-w-0">
                   <span className="block t-body font-semibold text-ink truncate">{t.name}</span>
                   <span className="block t-label text-muted truncate">
-                    {fmtTripRange(t)} · {t.days.length} day{t.days.length === 1 ? "" : "s"}, {stops(t)} stop{stops(t) === 1 ? "" : "s"}
+                    {fmtDateRange(t.startDate, tripEndISO(t))} · {t.days.length} day{t.days.length === 1 ? "" : "s"}, {stops(t)} stop{stops(t) === 1 ? "" : "s"}
                   </span>
                 </span>
                 {on && <Icon name="check" className="w-4 h-4 text-orbit-700 shrink-0" strokeWidth={2.6} />}
@@ -116,8 +116,8 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
             );
           })}
         </div>
-        <TextField id="copy-name" label="Name of the new trip" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-        <TextField id="copy-start" label="First day" type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
+        <AgencyInput id="copy-name" label="Name of the new trip" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+        <AgencyInput id="copy-start" label="First day" type="date" required value={start} onChange={(e) => setStart(e.target.value)} />
         <p className="flex items-start gap-2.5 px-3.5 py-3 rounded-2xl bg-orbit-50 border border-orbit-100 t-label font-semibold text-orbit-700">
           <Icon name="info" className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2.2} />
           <span>Copies the plan, the bookings to make and the checklists. Travellers, tickets and photos start empty.</span>

@@ -399,7 +399,7 @@ export function HubScreen({ user }: { user: AppUser }) {
 
   return (
     <section className="flex-1 flex flex-col overflow-hidden bg-warmbg">
-      <header className="px-6 pt-4 pb-2 safe-top flex items-center gap-3 shrink-0">
+      <header className="px-6 pt-[calc(var(--safe-t)+1rem)] pb-2 flex items-center gap-3 shrink-0">
         <div className="flex-1 min-w-0">
           <p className="t-label font-semibold text-muted">
             {now.toLocaleDateString(undefined, {
@@ -522,7 +522,7 @@ export function HubScreen({ user }: { user: AppUser }) {
         )}
       </div>
 
-      <div className="shrink-0 px-6 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex gap-2">
+      <div className="shrink-0 px-6 pt-2 pb-[max(1.5rem,var(--safe-b))] flex gap-2">
         <button type="button" onClick={() => setCreating({})} className="flex-1 min-h-14 rounded-2xl bg-orbit-600 text-white t-body font-semibold flex items-center justify-center gap-2">
           <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
           New trip

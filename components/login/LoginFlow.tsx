@@ -164,11 +164,7 @@ function LoginStep({ invite, inviteCode, openCode = false }: { invite: InviteSta
 
           {invite.status === "none" && (
             <>
-              <div className="flex items-center gap-3 pt-2 t-label text-muted" aria-hidden>
-                <span className="flex-1 h-px bg-line" />
-                For business
-                <span className="flex-1 h-px bg-line" />
-              </div>
+              <div className="h-2" aria-hidden />
               <button
                 type="button"
                 disabled={blocked || busy}
@@ -194,7 +190,7 @@ function LoginStep({ invite, inviteCode, openCode = false }: { invite: InviteSta
                   <span className="block t-body font-bold text-white">Are you a travel agency?</span>
                   <span className="block t-label font-semibold text-hero-muted">Run your client trips on Orbit</span>
                 </span>
-                <Icon name="chevronRight" className="relative w-4 h-4 text-gold-400 shrink-0" strokeWidth={2.4} />
+                <Icon name="chevronRight" className="relative w-[18px] h-[18px] text-white shrink-0" strokeWidth={2.4} />
               </button>
             </>
           )}

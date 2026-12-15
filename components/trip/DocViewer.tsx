@@ -132,7 +132,7 @@ export function DocViewer({
 
   return (
     <Overlay>
-      <div role="dialog" aria-modal="true" aria-label={d.title} className={cn("absolute inset-0 flex flex-col justify-between p-4 safe-top animate-fade-up [animation-duration:0.15s] transition-colors", boost ? "bg-white" : "bg-obsidian/[0.97]")}>
+      <div role="dialog" aria-modal="true" aria-label={d.title} className={cn("absolute inset-0 flex flex-col justify-between p-4 pt-[calc(var(--safe-t)+1rem)] animate-fade-up [animation-duration:0.15s] transition-colors", boost ? "bg-white" : "bg-obsidian/[0.97]")}>
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between gap-2">
             <button type="button" onClick={onClose} aria-label="Close" className={cn("w-11 h-11 rounded-full flex items-center justify-center transition shrink-0", boost ? "bg-paper-well text-paper-ink" : "bg-white/15 hover:bg-white/25 text-white")}>
@@ -213,7 +213,7 @@ export function DocViewer({
           )}
         </div>
 
-        <div className={cn("rounded-2xl p-2.5 space-y-2 mb-[env(safe-area-inset-bottom)]", boost ? "bg-hero" : "bg-hero/90 border border-white/15")}>
+        <div className={cn("rounded-2xl p-2.5 space-y-2 mb-[var(--safe-b)]", boost ? "bg-hero" : "bg-hero/90 border border-white/15")}>
           {isImage && (d.code || linked) && (
             <p className="t-label font-semibold text-white/90 text-center truncate px-1">
               {d.code && <span className="tracking-wider">{d.code}</span>}

@@ -181,12 +181,20 @@
   }
 }
 
+/* Safe-area insets: env() where the WebView reports it, else the values Capacitor's
+   SystemBars plugin injects (insetsHandling "css"). Use var(--safe-t) / var(--safe-b)
+   in calc() when an element needs its own padding on top of the inset. */
+:root {
+  --safe-t: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --safe-b: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+
 @utility safe-top {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--safe-t);
 }
 
 @utility safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--safe-b);
 }
 
 /* Type scale. In the app there are five text styles on three sizes, with the weight built in:
@@ -232,6 +240,14 @@
 @utility t-label {
   font-size: 0.8125rem;
   line-height: 1.125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small print: time pills, km chips, chip text (12). */
+@utility t-caption {
+  font-size: 0.75rem;
+  line-height: 1rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -645,7 +661,7 @@
   bottom: 0;
   max-height: 64%;
   overflow-y: auto;
-  padding: 22px 20px max(20px, env(safe-area-inset-bottom));
+  padding: 22px 20px max(20px, var(--safe-b));
   border-radius: 28px 28px 0 0;
   background: rgba(22, 35, 63, 0.97);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
@@ -831,5 +847,112 @@
   .draw-line {
     animation: none !important;
     stroke-dashoffset: 0;
+  }
+}
+
+/* ===== Expenses tab (money): the wallet's card faces and the balance card, fixed colours in both themes ===== */
+:root {
+  --color-money-navy: #14213d;
+  --color-money-navy-hi: #1f3a68;
+  --color-money-slate: #3f5a8a;
+  --color-money-gold: #d9ad48;
+  --color-money-gold-hi: #f0d68a;
+  --color-money-hero-muted: #b9c4da;
+}
+
+/* ===== Paywall, receipt and plan import (PaywallSheet, PassReceipt, ImportFlow) ===== */
+/* The paywall's navy top and the receipt's navy page stay navy in dark mode too */
+.pw-top {
+  background: linear-gradient(165deg, #1f3a68, #14213d 55%, #0b1220);
+}
+.pw-sub {
+  color: #c3d1ea;
+}
+.pw-knob {
+  box-shadow: 0 2px 8px rgba(20, 33, 61, 0.16);
+}
+.pw-gold-shadow {
+  box-shadow: 0 10px 24px -8px rgba(217, 173, 72, 0.6);
+}
+.pw-cta-fade {
+  background: linear-gradient(transparent, var(--color-warmbg) 35%);
+}
+@keyframes pw-float {
+  to { transform: translateY(10px) rotate(-6deg); }
+}
+.pw-float {
+  animation: pw-float 6s ease-in-out infinite alternate;
+}
+.rcp-bg {
+  background: radial-gradient(120% 70% at 50% 0%, #1f3a68, #14213d 50%, #0b1220);
+}
+.rcp-rings {
+  box-shadow: 0 0 0 10px rgba(233, 196, 106, 0.15), 0 0 0 22px rgba(233, 196, 106, 0.07);
+}
+.rcp-ticket {
+  filter: drop-shadow(0 22px 34px rgba(0, 0, 0, 0.4));
+}
+.rcp-bite {
+  background: #0e1729;
+}
+.imp-navy-shadow {
+  box-shadow: 0 10px 24px -8px rgba(20, 33, 61, 0.5);
+}
+/* Reading a plan: lines shimmer and a gold band sweeps down the page */
+.imp-skel {
+  position: relative;
+  overflow: hidden;
+}
+.imp-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.85) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: imp-shim 1.3s infinite;
+}
+@keyframes imp-shim {
+  to { transform: translateX(100%); }
+}
+.imp-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 46px;
+  top: 56px;
+  background: linear-gradient(180deg, rgba(233, 196, 106, 0), rgba(233, 196, 106, 0.28), rgba(233, 196, 106, 0));
+  animation: imp-scan 1.6s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes imp-scan {
+  to { transform: translateY(120px); }
+}
+.imp-drop:hover .imp-d1,
+.imp-drop:focus-visible .imp-d1 { rotate: -14deg; translate: -44px -4px; }
+.imp-drop:hover .imp-d3,
+.imp-drop:focus-visible .imp-d3 { rotate: 14deg; translate: 44px -4px; }
+.imp-drop:hover .imp-d2,
+.imp-drop:focus-visible .imp-d2 { translate: 0 -8px; }
+@media (prefers-reduced-motion: reduce) {
+  .pw-float,
+  .imp-skel::after,
+  .imp-scan {
+    animation: none !important;
+  }
+  .imp-scan {
+    display: none;
+  }
+}
+/* A share count pops when it changes (motion-safe only, see the Add expense sheet) */
+@keyframes share-pop {
+  from { transform: scale(1.5); }
+  to { transform: scale(1); }
+}
+
+/* ---- Trip plan polish (plan3): bottom sheets sit on the warm background, so what used to be a warm inset
+   on a white sheet (fields, menu cards) turns white on it. Low specificity, so hover/aria variants still win. ---- */
+@layer utilities {
+  :where(.sheet-panel) .bg-warmbg {
+    background-color: var(--color-card);
   }
 }

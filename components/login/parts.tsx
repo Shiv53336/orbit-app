@@ -10,7 +10,7 @@ import { TripBadgeTile } from "../ui/TripBadge";
 import { cn } from "../ui/cn";
 
 export const card = "bg-card rounded-3xl border border-line shadow-sm";
-export const page = "flex-1 flex flex-col overflow-y-auto no-scrollbar bg-warmbg px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]";
+export const page = "flex-1 flex flex-col overflow-y-auto no-scrollbar bg-warmbg px-5 pt-[max(1rem,var(--safe-t))] pb-[max(2rem,var(--safe-b))]";
 export const primaryCta = buttonCls({ variant: "primary", size: "lg", full: true });
 export const secondaryCta = buttonCls({ variant: "secondary", size: "md", full: true });
 

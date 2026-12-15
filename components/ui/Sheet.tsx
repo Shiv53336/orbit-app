@@ -237,7 +237,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
             role="dialog"
             aria-modal="true"
             aria-label={label}
-            className="w-[86%] max-w-[340px] h-full bg-warmbg text-ink shadow-2xl p-5 safe-top flex flex-col overflow-y-auto animate-drawer outline-none"
+            className="w-[86%] max-w-[340px] h-full bg-warmbg text-ink shadow-2xl p-5 pt-[calc(var(--safe-t)+1.25rem)] flex flex-col overflow-y-auto animate-drawer outline-none"
           >
             {children}
           </div>
@@ -255,13 +255,13 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
           aria-modal="true"
           aria-labelledby={title != null ? titleId : undefined}
           aria-label={title == null ? label : undefined}
-          className="w-full bg-card text-ink border-t border-line rounded-t-[28px] shadow-2xl animate-sheet max-h-[92%] flex flex-col outline-none"
+          className="sheet-panel w-full bg-warmbg text-ink border-t border-line rounded-t-[28px] shadow-2xl animate-sheet max-h-[92%] flex flex-col outline-none"
         >
           <div className={cn("shrink-0 px-5 pt-3 touch-none", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")} {...dragProps}>
-            <div className={cn("mx-auto h-1 w-10 rounded-full bg-control/60", title != null && "mb-3")} aria-hidden />
+            <div className={cn("mx-auto h-1 w-9 rounded-full bg-control/70", title != null && "mb-2.5")} aria-hidden />
             {title != null && (
               <div className="flex items-center justify-between gap-3">
-                <h2 id={titleId} tabIndex={-1} className="t-headline text-ink min-w-0 outline-none">
+                <h2 id={titleId} tabIndex={-1} className="t-title text-ink min-w-0 outline-none">
                   {title}
                 </h2>
                 <CloseButton onClick={onClose} />
@@ -269,8 +269,8 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
             )}
             {headerExtra}
           </div>
-          <div className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 space-y-4", footer ? "pb-4" : "pb-[max(1.25rem,env(safe-area-inset-bottom))]")}>{children}</div>
-          {footer && <div className="shrink-0 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-line bg-card rounded-b-none">{footer}</div>}
+          <div className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 space-y-4", footer ? "pb-4" : "pb-[max(1.25rem,var(--safe-b))]")}>{children}</div>
+          {footer && <div className="shrink-0 px-5 pt-3 pb-[max(1.25rem,var(--safe-b))] border-t border-line/70 bg-warmbg rounded-b-none">{footer}</div>}
         </div>
       </div>
     </Overlay>

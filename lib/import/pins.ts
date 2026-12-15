@@ -4,8 +4,11 @@ import type { LatLng } from "../types";
 /**
  * Finds map pins for imported stops (Photon, free, online only). Each search is
  * biased toward the last pin found, so "Assi Ghat" lands in Varanasi, and a hit
- * more than 1,500 km from the route is treated as a wrong match.
+ * more than 600 km from the route is treated as a wrong match. Among good hits
+ * the one nearest the route wins.
  */
+
+const MAX_HOP_KM = 600;
 
 export interface PinQuery {
   key: string;
@@ -32,7 +35,11 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
       if (!text || signal?.aborted) continue;
       try {
         const hits = await searchPlaces(text, near, signal);
-        const hit = hits.find((h) => !near || haversineKm(near, h.coords) < 1500);
+        // Of the plausible hits, the one nearest the route so far: "Mannanur" next to
+        // Hyderabad is the Telangana checkpost, not the village in Kerala.
+        const from = near;
+        const ok = from ? hits.filter((h) => haversineKm(from, h.coords) < MAX_HOP_KM) : hits;
+        const hit = from ? ok.sort((x, y) => haversineKm(from, x.coords) - haversineKm(from, y.coords))[0] : ok[0];
         if (hit) {
           near = hit.coords;
           onPin(q.key, hit.coords);

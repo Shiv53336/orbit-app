@@ -249,7 +249,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <div className="space-y-2 pb-[env(safe-area-inset-bottom)]">
+      <div className="space-y-2 pb-[var(--safe-b)]">
         <button
           type="button"
           onClick={() => {

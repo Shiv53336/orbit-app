@@ -9,7 +9,7 @@ import { buttonCls } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { AgencyLogo } from "./AgencyLogo";
-import { IconTile, Slab } from "./kit";
+import { EYEBROW, IconTile, NAVY_BTN, Slab } from "./kit";
 import { FeedbackForm } from "./TripTools";
 
 const UPDATE_ICON: Record<UpdateKind, IconName> = { time: "clock", meeting: "pin", late: "timer", note: "bell" };
@@ -72,20 +72,20 @@ export function AgencyBanner() {
               <Icon name={UPDATE_ICON[update.kind]} className="w-4 h-4" strokeWidth={2.2} />
             </span>
             <p className="flex-1 min-w-0 t-label font-extrabold text-gold-800 truncate">{UPDATE_LABEL[update.kind]}</p>
-            <span className="t-label font-semibold text-gold-800 shrink-0">{fmtAgo(update.at, now.getTime())}</span>
+            <span className="t-label font-bold text-gold-800 shrink-0">{fmtAgo(update.at, now.getTime())}</span>
           </div>
-          <p className="t-body font-semibold text-ink whitespace-pre-line break-words">{update.text}</p>
+          <p className="t-body font-bold text-ink whitespace-pre-line break-words">{update.text}</p>
         </section>
       )}
 
       <section aria-label={`Trip by ${agency.name}`} className="bg-card rounded-[20px] border border-line shadow-xs py-3 pl-3.5 pr-3 flex items-center gap-3">
         <AgencyLogo name={agency.name} logo={agency.logo} className="w-11 h-11 rounded-[14px] t-label" />
         <div className="flex-1 min-w-0">
-          <p className="t-label font-bold text-muted">{mine ? "Your clients see" : "Trip by"}</p>
+          <p className={EYEBROW}>{mine ? "Your clients see" : "Trip by"}</p>
           <p className="t-body font-bold text-ink truncate">{agency.name}</p>
         </div>
         {!mine && tel && (
-          <a href={`tel:${tel}`} aria-label={`Call ${agency.name}`} className="press min-h-11 px-3.5 rounded-xl bg-orbit-600 text-white t-label font-extrabold inline-flex items-center gap-1.5 shrink-0">
+          <a href={`tel:${tel}`} aria-label={`Call ${agency.name}`} className={cn("press min-h-11 px-3.5 rounded-xl t-label font-extrabold inline-flex items-center gap-1.5 shrink-0", NAVY_BTN)}>
             <Icon name="phone" className="w-4 h-4" strokeWidth={2.2} />
             Call
           </a>

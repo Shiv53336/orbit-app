@@ -24,6 +24,33 @@ export interface LegInfo extends Leg {
   estimated: boolean;
   /** Measured along the real road (router) */
   road?: boolean;
+  /**
+   * The distance can't be right for the time between the two stops (a pin is
+   * probably on the wrong place). The UI asks to check the pin instead of
+   * showing the number, and the day's total leaves it out.
+   */
+  suspect?: boolean;
+}
+
+/** Fastest believable average by road, stop time included. */
+export const MAX_ROAD_KMH = 140;
+/** With no times to go by, a longer hop within one day is taken as a wrong pin. */
+export const MAX_UNTIMED_KM = 700;
+
+const hm = (t: string): number | null => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t ?? "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+const FLIES = /\b(fl(y|ight|ights)|airport|airline|train|rail|railway|express)\b/i;
+const flies = (s: Stop) => FLIES.test(`${s.place} ${s.note} ${(s.chips ?? []).map((c) => c.text).join(" ")}`);
+
+/** True when km between a and b can't be covered in the time between them by road. */
+export function legLooksWrong(a: Stop, b: Stop, km: number): boolean {
+  if (km <= 0 || flies(a) || flies(b)) return false;
+  const from = hm(a.time);
+  const to = hm(b.time);
+  if (from !== null && to !== null && to > from) return km / ((to - from) / 60) > MAX_ROAD_KMH;
+  return km > MAX_UNTIMED_KM;
 }
 
 /** Drive from stop a to the next stop b. */
@@ -32,10 +59,14 @@ export function legBetween(a: Stop, b: Stop): LegInfo | null {
   if (typed && (!typed.toStopId || typed.toStopId === b.id)) return { km: typed.km, minutes: typed.minutes, estimated: false };
   if (!a.coords || !b.coords) return null;
   const road = roadFor(a, b);
-  if (road) return { km: road.km, minutes: road.minutes, estimated: false, road: true };
+  if (road) return withCheck(a, b, { km: road.km, minutes: road.minutes, estimated: false, road: true });
   const km = Math.round(haversineKm(a.coords, b.coords) * ROAD_FACTOR);
   if (km < 1) return { km: 0, minutes: 5, estimated: true };
-  return { km, minutes: Math.max(5, Math.round((km / AVG_KMH) * 60 / 5) * 5), estimated: true };
+  return withCheck(a, b, { km, minutes: Math.max(5, Math.round((km / AVG_KMH) * 60 / 5) * 5), estimated: true });
+}
+
+function withCheck(a: Stop, b: Stop, leg: LegInfo): LegInfo {
+  return legLooksWrong(a, b, leg.km) ? { ...leg, suspect: true } : leg;
 }
 
 export interface DayRoute {
@@ -45,6 +76,8 @@ export interface DayRoute {
   minutes: number;
   estimated: boolean;
   known: boolean;
+  /** Legs left out of km because a pin looks wrong */
+  suspect: number;
 }
 
 export function dayRoute(stops: Stop[]): DayRoute {
@@ -53,17 +86,19 @@ export function dayRoute(stops: Stop[]): DayRoute {
   let minutes = 0;
   let estimated = false;
   let known = false;
+  let suspect = 0;
   for (let i = 0; i < stops.length - 1; i++) {
     const leg = legBetween(stops[i], stops[i + 1]);
     legs.push(leg);
-    if (leg) {
+    if (leg?.suspect) suspect++;
+    else if (leg) {
       km += leg.km;
       minutes += leg.minutes;
       estimated ||= leg.estimated;
       known = true;
     }
   }
-  return { legs, km: Math.round(km), minutes, estimated, known };
+  return { legs, km: Math.round(km), minutes, estimated, known, suspect };
 }
 
 export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[]): { km: number; minutes: number; stops: number; estimated: boolean; known: boolean } {
