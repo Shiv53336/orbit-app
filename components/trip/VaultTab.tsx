@@ -356,6 +356,8 @@ export function VaultTab() {
                         </p>
                       </div>
                     </div>
+                    {/* A saved file is the normal case and says nothing; only a reference to copy or a missing file adds this row */}
+                    {(d.code || !isCached(d)) && (
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1 min-w-0">
                         {d.code && (
@@ -390,15 +392,9 @@ export function VaultTab() {
                           </button>
                         )}
                       </div>
-                      {isCached(d) ? (
-                        <span className="shrink-0 t-label font-semibold text-success inline-flex items-center gap-1">
-                          <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />
-                          Offline ready
-                        </span>
-                      ) : (
-                        <span className="shrink-0 t-label font-semibold text-gold-800">File missing</span>
-                      )}
+                      {!isCached(d) && <span className="shrink-0 t-label font-semibold text-gold-800">File missing</span>}
                     </div>
+                    )}
                   </div>
                 );
               })}
