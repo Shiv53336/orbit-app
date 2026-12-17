@@ -67,8 +67,8 @@ export function NotificationsSheet({ items, seenAt, onClose }: { items: Activity
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="block t-body font-semibold text-ink">{it.title}</span>
-                  <span className="block t-label text-muted truncate">
-                    {it.sub} · {fmtDateTime(it.at)}
+                  <span className="block t-label text-muted break-words">
+                    {it.sub} · <span className="whitespace-nowrap">{fmtDateTime(it.at)}</span>
                   </span>
                 </span>
                 {it.at > seenAt && <span className="w-2.5 h-2.5 rounded-full bg-gold-400 shrink-0" aria-label="New" />}
@@ -90,8 +90,8 @@ export function NotificationsSheet({ items, seenAt, onClose }: { items: Activity
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="block t-body font-semibold text-ink">{it.title}</span>
-                  <span className="block t-label text-muted truncate">
-                    {it.sub} · {fmtDateTime(it.at)}
+                  <span className="block t-label text-muted break-words">
+                    {it.sub} · <span className="whitespace-nowrap">{fmtDateTime(it.at)}</span>
                   </span>
                 </span>
                 {it.at > seenAt && <span className="w-2.5 h-2.5 rounded-full bg-gold-400 shrink-0" aria-label="New" />}

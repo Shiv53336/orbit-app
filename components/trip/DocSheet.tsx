@@ -161,6 +161,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
   return (
     <Sheet
       open
+      guard
       onClose={onClose}
       title={
         <span>

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { IconButton } from "./Button";
+import { IconButton, buttonCls } from "./Button";
 import { cn } from "./cn";
 
 export const OVERLAY_ROOT_ID = "orbit-overlay-root";
@@ -213,10 +213,14 @@ interface SheetProps {
   footer?: ReactNode;
   /** Spoken name when the sheet has no title or heading of its own */
   label?: string;
+  /** A form: once something has been typed, closing asks before throwing it away */
+  guard?: boolean;
 }
 
-export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label }: SheetProps) {
+export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label, guard }: SheetProps) {
   const titleId = useId();
+  const typed = useRef(false);
+  const [asking, setAsking] = useState(false);
   const backdrop = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const leaving = useRef(false);
@@ -251,9 +255,15 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
       );
     }, 200);
   }, [variant]);
-  useEscape(open, close);
+  /** The X, a tap outside, a drag down, Escape and Android's back button all come through here. */
+  const askClose = useCallback(() => {
+    if (asking) setAsking(false); // a second "close" answers the question with "keep editing"
+    else if (guard && typed.current) setAsking(true);
+    else close();
+  }, [asking, guard, close]);
+  useEscape(open, askClose);
   useDialog(open, backdrop, panel);
-  const dragProps = useDragToClose(panel, close);
+  const dragProps = useDragToClose(panel, askClose);
   if (!open) return null;
 
   if (variant === "drawer") {
@@ -280,14 +290,15 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
 
   return (
     <Overlay>
-      <div ref={backdrop} className="absolute inset-0 bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div ref={backdrop} className="absolute inset-0 bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && askClose()}>
         <div
           ref={panel}
           role="dialog"
           aria-modal="true"
           aria-labelledby={title != null ? titleId : undefined}
           aria-label={title == null ? label : undefined}
-          className="sheet-panel w-full bg-warmbg text-ink border-t border-line rounded-t-[28px] shadow-2xl animate-sheet max-h-[92%] flex flex-col outline-none"
+          onInputCapture={guard ? () => (typed.current = true) : undefined}
+          className="sheet-panel relative w-full bg-warmbg text-ink border-t border-line rounded-t-[28px] shadow-2xl animate-sheet max-h-[92%] flex flex-col outline-none"
         >
           <div className={cn("shrink-0 px-5 pt-3 touch-none", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")} {...dragProps}>
             <div className={cn("mx-auto h-1 w-9 rounded-full bg-control/70", title != null && "mb-2.5")} aria-hidden />
@@ -296,13 +307,41 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
                 <h2 id={titleId} tabIndex={-1} className="t-title text-ink min-w-0 outline-none">
                   {title}
                 </h2>
-                <CloseButton onClick={close} />
+                <CloseButton onClick={askClose} />
               </div>
             )}
             {headerExtra}
           </div>
           <div className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 space-y-4", footer ? "pb-4" : "pb-[max(1.25rem,var(--safe-b))]")}>{children}</div>
           {footer && <div className="shrink-0 px-5 pt-3 pb-[max(1.25rem,var(--safe-b))] border-t border-line/70 bg-warmbg rounded-b-none">{footer}</div>}
+          {asking && (
+            <div role="alertdialog" aria-labelledby={`${titleId}-ask`} className="absolute inset-0 z-10 flex items-end rounded-t-[28px] bg-stone-950/40 animate-fade-up [animation-duration:0.15s]">
+              <div className="w-full bg-card border-t border-line rounded-t-[28px] px-5 pt-5 pb-[max(1.25rem,var(--safe-b))] space-y-3">
+                <div>
+                  <p id={`${titleId}-ask`} className="t-title text-ink">
+                    Discard what you typed?
+                  </p>
+                  <p className="t-label text-muted mt-0.5">It hasn&apos;t been saved yet.</p>
+                </div>
+                <div className="flex gap-2.5">
+                  <button type="button" autoFocus onClick={() => setAsking(false)} className={buttonCls({ variant: "secondary", size: "lg", className: "flex-1" })}>
+                    Keep editing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      typed.current = false;
+                      setAsking(false);
+                      close();
+                    }}
+                    className={buttonCls({ variant: "danger", size: "lg", className: "flex-1" })}
+                  >
+                    Discard
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </Overlay>

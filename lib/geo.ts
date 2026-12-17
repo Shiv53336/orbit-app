@@ -118,8 +118,10 @@ export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[])
   return { km: Math.round(km), minutes, stops, estimated, known };
 }
 
-export function fmtKm(km: number): string {
-  return `${km.toLocaleString()} km`;
+/** "345 km", "≈ 345 km" for a straight-line guess, and "under 1 km" for stops that are next to each other (never "0 km"). */
+export function fmtKm(km: number, estimated = false): string {
+  if (km < 1) return "under 1 km";
+  return `${estimated ? "≈ " : ""}${km.toLocaleString()} km`;
 }
 
 export function fmtDrive(minutes: number): string {

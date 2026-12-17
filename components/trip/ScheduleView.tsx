@@ -547,7 +547,7 @@ const DayCard = memo(
     const named = title && !DEFAULT_TITLE.test(title) ? title : "";
     const offerPick = !!stay && online && dayNum === stay.range.from && !stops.length;
     // A leg whose km can't be right (a pin in the wrong place) is left out of the total and counted as a pin to check
-    const kmText = route.known ? `${route.estimated ? "≈ " : ""}${fmtKm(route.km)}` : "";
+    const kmText = route.known ? fmtKm(route.km, route.estimated) : "";
     const sub = stops.length ? [progress ?? `${stops.length} stop${stops.length === 1 ? "" : "s"}`, kmText].filter(Boolean).join(" · ") : "Nothing planned yet";
     // Without a route name of its own, the day is called by its places
     const places = stops.map((x) => stopPlace(x, en).split(/\s[—–-]\s|,|\(/)[0].trim()).filter(Boolean);
@@ -757,7 +757,7 @@ const DayCard = memo(
                                       type="button"
                                       onClick={() => acts.checkPin(pinOf, dayNum)}
                                       aria-label={`Check the map pin of ${stopPlace(pinOf, en)}: the distance doesn't fit the times`}
-                                      className="relative shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gold-50 text-gold-800 t-caption font-bold before:absolute before:-inset-y-2.5 before:-inset-x-1 before:content-['']"
+                                      className="relative shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gold-50 text-gold-800 t-caption font-bold before:absolute before:-inset-y-3 before:-inset-x-1 before:content-['']"
                                     >
                                       <Icon name="pin" className="w-3 h-3" strokeWidth={2.4} />
                                       Check pin
@@ -769,10 +769,10 @@ const DayCard = memo(
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     aria-label={`Directions to ${stopPlace(next, en)}${mode ? `, by ${mode.word.toLowerCase()}` : ""}${leg ? `, ${fmtKm(leg.km)}` : ""}`}
-                                    className="relative max-w-full inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-600 dark:text-orbit-300 t-caption font-bold before:absolute before:-inset-y-2.5 before:-inset-x-1 before:content-['']"
+                                    className="relative max-w-full inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-600 dark:text-orbit-300 t-caption font-bold before:absolute before:-inset-y-3 before:-inset-x-1 before:content-['']"
                                   >
                                     {mode && <Icon name={mode.road ? "car" : "navigate"} className="w-3 h-3 shrink-0" strokeWidth={2.2} />}
-                                    <span className="truncate">{[mode?.word, leg ? `${leg.estimated ? "≈ " : ""}${fmtKm(leg.km)}` : mode ? "" : "Directions"].filter(Boolean).join(" · ")}</span>
+                                    <span className="truncate">{[mode?.word, leg ? fmtKm(leg.km, leg.estimated) : mode ? "" : "Directions"].filter(Boolean).join(" · ")}</span>
                                   </a>
                                 )}
                               </div>
@@ -1414,6 +1414,7 @@ function StopSheet({
   return (
     <Sheet
       open
+      guard
       onClose={onClose}
       title={stop ? "Edit stop" : "Add a stop"}
       footer={

@@ -110,7 +110,7 @@ export function ExpensesTab() {
       <TabBody bodyRef={body}>
         {/* The mockup's top: an eyebrow, the big title and the navy "Add expense" pill. The trip's
             name is already in the bar above, so the eyebrow says who it's split between. */}
-        <div className="px-4.5 pt-3 flex items-end justify-between gap-2.5">
+        <div className="px-4.5 pt-3 flex flex-wrap items-end justify-between gap-x-2.5 gap-y-2">
           <div className="min-w-0">
             <p className="t-label font-extrabold uppercase tracking-[0.08em] text-muted truncate">{eyebrow}</p>
             <h2 className="t-hero text-ink mt-0.5">Expenses</h2>
@@ -511,7 +511,7 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
           { lbl: "Per person", val: fm(Math.round(total / Math.max(1, trip.members.length) / 100) * 100) },
         ].map((s) => (
           <div key={s.lbl} className="bg-card rounded-2xl px-2.5 py-[11px] border border-line min-w-0">
-            <p className="t-label font-extrabold uppercase tracking-[0.02em] text-muted truncate">{s.lbl}</p>
+            <p className="t-label font-bold text-muted leading-tight">{s.lbl}</p>
             <p className={cn("t-title font-extrabold tabular-nums mt-0.5 truncate", s.accent ? "text-gold-800" : "text-ink")}>{s.val}</p>
           </div>
         ))}
@@ -660,9 +660,14 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
     return out;
   }, [expenses, payments, currency]);
 
+  const [bigOk, setBigOk] = useState<number | null>(null);
   const fm = (minor: number) => formatMoney(minor, currency);
   const sym = CURRENCY_META[currency].symbol.trim();
   const paise = parseRupees(amount) ?? 0;
+  // A slip of the finger (an extra zero or two) is caught before it lands in everyone's balance:
+  // 1,00,000 or more, and over 20 times the biggest expense in this currency so far.
+  const biggest = Math.max(0, ...expenses.filter((x) => x.id !== expense?.id && currencyOf(x) === currency).map((x) => x.amountPaise));
+  const unusual = paise >= 100_000_00 && paise > biggest * 20;
   const exactPaise = Object.fromEntries(Object.entries(exact).map(([id, v]) => [id, v.trim() ? parseRupees(v) ?? 0 : 0]));
   const exactSum = Object.values(exactPaise).reduce((s, v) => s + v, 0);
   const remaining = paise - exactSum;
@@ -694,6 +699,11 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
     if (!valid) {
       if (mode === "exact" && remaining !== 0) toast(`Exact amounts must add up to ${fm(paise)}`);
       if (mode === "shares" && !totalUnits) toast("Give at least one person a share");
+      return;
+    }
+    if (unusual && bigOk !== paise) {
+      setBigOk(paise);
+      toast(`${fm(paise)} is far more than anything on this trip. Tap Save again if it's right.`);
       return;
     }
     setBusy(true);
@@ -746,14 +756,18 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
   const cta = busy
     ? "Saving…"
     : !paise
-      ? "Enter an amount"
+      ? amount.trim()
+        ? "Enter an amount above 0"
+        : "Enter an amount"
       : mode === "shares" && !totalUnits
         ? "Give at least one person a share"
         : mode === "exact" && remaining !== 0
           ? `Amounts must add up to ${fm(paise)}`
-          : expense
-            ? "Save changes"
-            : `Save expense · ${fm(paise)}`;
+          : unusual && bigOk === paise
+            ? `Tap again to save ${fm(paise)}`
+            : expense
+              ? "Save changes"
+              : `Save expense · ${fm(paise)}`;
   const chip = (on: boolean) =>
     cn(
       "press shrink-0 min-h-11 px-3 rounded-[13px] border t-label font-bold inline-flex items-center gap-1.5 transition-colors duration-200",
@@ -763,6 +777,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
   return (
     <Sheet
       open
+      guard
       onClose={onClose}
       title={expense ? "Edit expense" : "Add expense"}
       footer={
@@ -795,7 +810,10 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
             inputMode="decimal"
             autoComplete="off"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => {
+              setAmount(tidyAmount(e.target.value));
+              setBigOk(null);
+            }}
             placeholder="0"
             className="min-w-0 flex-1 min-h-14 bg-transparent t-hero tabular-nums text-ink placeholder:text-placeholder focus:outline-none"
           />
@@ -994,7 +1012,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
                     inputMode="decimal"
                     aria-label={`${m.name}'s amount`}
                     value={exact[m.id] ?? ""}
-                    onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))}
+                    onChange={(e) => setExact((x) => ({ ...x, [m.id]: tidyAmount(e.target.value) }))}
                     placeholder="0"
                     className="w-24 min-h-11 px-2.5 rounded-xl bg-well border border-control text-right t-body font-semibold tabular-nums text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600"
                   />
@@ -1345,6 +1363,13 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
 }
 
 /** Who paid how much, against their share: the quick answer to "who's been carrying the trip?" */
+/** What can be typed into an amount: digits, thousands commas and one decimal point with two places. */
+function tidyAmount(v: string): string {
+  const s = v.replace(/[^\d.,]/g, "");
+  const dot = s.indexOf(".");
+  return dot < 0 ? s : s.slice(0, dot + 1) + s.slice(dot + 1).replace(/[.,]/g, "").slice(0, 2);
+}
+
 function WhoPaid({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
   const { trip, me, expenses: all } = useTripData();
   const [openId, setOpenId] = useState<string | null>(null);

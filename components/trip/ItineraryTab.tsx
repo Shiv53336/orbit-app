@@ -129,8 +129,9 @@ export function ItineraryTab() {
         </div>
       </TabBody>
 
-      {trip.days.length > 0 && (
+      {trip.days.length > 0 && !(view === "plan" && trip.days.every((d) => d.stops.length === 0)) && (
         // The dock: one full-width "Add a stop" above the bottom nav. It slides away while the list scrolls down.
+        // An empty plan has its own "Import" and "Add a Day 1 stop" buttons, which the dock would cover.
         <div
           data-dock
           onFocus={() => setDockShown(true)}
@@ -173,7 +174,7 @@ function RouteReplay({ focus }: { focus: number | null }) {
   const heading = focus !== null ? `${dayDate(trip, focus).toLocaleDateString("en-US", { weekday: "long" })}'s route` : "The whole trip";
   // Legs whose km can't be right are left out of the total and counted as pins to check
   const suspect = km ? km.suspect : days.reduce((c, d) => c + dayRoute(d).suspect, 0);
-  const meta = [`${stopCount} stop${stopCount === 1 ? "" : "s"}`, total.known ? `${total.estimated ? "≈ " : ""}${fmtKm(total.km)}` : ""].filter(Boolean).join(" · ");
+  const meta = [`${stopCount} stop${stopCount === 1 ? "" : "s"}`, total.known ? fmtKm(total.km, total.estimated) : ""].filter(Boolean).join(" · ");
   const head = (
     <PanelHead
       title={heading}
@@ -221,7 +222,7 @@ function RouteReplay({ focus }: { focus: number | null }) {
           if (!s.coords || !nx.coords || !leg || leg.km < 1 || leg.suspect) return [];
           const [x1, y1] = pt(s.coords);
           const [x2, y2] = pt(nx.coords);
-          return [{ key: s.id, x: (x1 + x2) / 2, y: (y1 + y2) / 2, text: `${leg.estimated ? "≈" : ""}${fmtKm(leg.km)}` }];
+          return [{ key: s.id, x: (x1 + x2) / 2, y: (y1 + y2) / 2, text: fmtKm(leg.km, leg.estimated) }];
         });
       })()
     : [];
@@ -320,7 +321,7 @@ function RouteReplay({ focus }: { focus: number | null }) {
           {nextStop ? (
             <>
               <span className="text-ink truncate">Next: {shortName(stopPlace(nextStop, en))}</span>
-              {nextLeg && !nextLeg.suspect && <span className="text-muted shrink-0 tabular-nums">{nextLeg.estimated ? "≈ " : ""}{fmtKm(nextLeg.km)} away</span>}
+              {nextLeg && !nextLeg.suspect && <span className="text-muted shrink-0 tabular-nums">{fmtKm(nextLeg.km, nextLeg.estimated)} away</span>}
             </>
           ) : (
             <span className="text-ink truncate">
@@ -529,7 +530,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
         {sortedDays.map((d, i) => {
           const n = i + 1;
           const r = dayRoute(d.stops);
-          const bits = [r.known ? `${r.estimated ? "≈ " : ""}${fmtKm(r.km)}` : `${d.stops.length} stop${d.stops.length === 1 ? "" : "s"}`, d.stay ? dayStay(d, en) : ""].filter(Boolean).join(" · ");
+          const bits = [r.known ? fmtKm(r.km, r.estimated) : `${d.stops.length} stop${d.stops.length === 1 ? "" : "s"}`, d.stay ? dayStay(d, en) : ""].filter(Boolean).join(" · ");
           return (
             <div key={n} className={cn("flex items-stretch transition", SOFT_CARD, focus === n && "ring-2 ring-orbit-500")}>
               <button type="button" onClick={() => focusDay(n)} aria-label={`Show Day ${n} on the map`} className="flex-1 min-w-0 min-h-14 text-left pl-3.5 pr-2 py-2.5 flex items-center gap-3 rounded-l-[20px] hover:bg-well/50 transition">

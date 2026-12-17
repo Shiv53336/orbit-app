@@ -53,7 +53,7 @@ const open = (t: Trip) => navigate({ name: "trip", tripId: t.id, tab: "itinerary
 
 /** Up to three faces and "+N" for the rest. */
 function Faces({ trip, dark }: { trip: Trip; dark?: boolean }) {
-  const shown = trip.members.slice(0, 3);
+  const shown = trip.members.length <= 4 ? trip.members : trip.members.slice(0, 3);
   const more = trip.members.length - shown.length;
   return (
     <div className="flex -space-x-2 shrink-0" aria-label={`${trip.members.length} ${trip.members.length === 1 ? "member" : "members"}`}>
@@ -61,7 +61,7 @@ function Faces({ trip, dark }: { trip: Trip; dark?: boolean }) {
         <Avatar key={m.id} member={m} ring className={cn("w-7 h-7 t-label", dark && "ring-hero")} />
       ))}
       {more > 0 && (
-        <span className={cn("w-7 h-7 rounded-full t-label font-semibold flex items-center justify-center ring-2", dark ? "bg-white/20 text-white ring-hero" : "bg-well text-ink ring-card")}>+{more}</span>
+        <span className={cn("w-7 h-7 rounded-full t-label font-semibold flex items-center justify-center ring-2", dark ? "bg-orbit-600 text-white ring-hero" : "bg-well text-ink ring-card")}>+{more}</span>
       )}
     </div>
   );

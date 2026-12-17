@@ -302,7 +302,7 @@ export function VaultTab() {
                 onClick={() => setUI({ vaultScope: SCOPE_NEXT[ui.vaultScope] })}
                 aria-label={`${SCOPE_SPOKEN[ui.vaultScope]} (${counts[ui.vaultScope]}). Tap to show ${SCOPE_SPOKEN[SCOPE_NEXT[ui.vaultScope]].toLowerCase()}`}
                 className={cn(
-                  "shrink-0 min-h-9 px-3 rounded-full border t-label font-semibold inline-flex items-center gap-1 transition",
+                  "relative shrink-0 min-h-9 px-3 rounded-full border t-label font-semibold inline-flex items-center gap-1 transition before:absolute before:-inset-y-1 before:inset-x-0 before:content-['']",
                   ui.vaultScope === "private" ? "bg-gold-50 border-gold-400 text-gold-800" : ui.vaultScope === "shared" ? "bg-orbit-50 border-orbit-200 text-orbit-700" : "bg-card border-line text-muted",
                 )}
               >
@@ -368,7 +368,7 @@ export function VaultTab() {
                               copyWithToast(d.code);
                             }}
                             aria-label={`Copy ${masked ? "reference" : d.code}`}
-                            className="min-h-9 px-3 rounded-full bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-label font-semibold tabular-nums inline-flex items-center gap-1.5 min-w-0 transition"
+                            className="relative before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] min-h-9 px-3 rounded-full bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-label font-semibold tabular-nums inline-flex items-center gap-1.5 min-w-0 transition"
                           >
                             <span className="truncate">{masked ? maskRef(d.code) : d.code}</span>
                             <Icon name="copy" className="w-3 h-3 shrink-0" strokeWidth={2.3} />
@@ -386,7 +386,7 @@ export function VaultTab() {
                                 return n;
                               });
                             }}
-                            className="min-h-9 px-2.5 rounded-full bg-orbit-50 text-orbit-700 t-label font-semibold"
+                            className="relative before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] min-h-9 px-2.5 rounded-full bg-orbit-50 text-orbit-700 t-label font-semibold"
                           >
                             {masked ? "Reveal" : "Mask"}
                           </button>

@@ -331,7 +331,7 @@ export function PhotosTab() {
                 </div>
               )}
 
-              {tiles.length > 0 && <PlaceTiles tiles={tiles} total={base.length} value={pick} onChange={setPlace} />}
+              {tiles.length > 0 && <PlaceTiles tiles={tiles} total={base.length + (!q && ui.photoDay === "all" && !ui.photoBy ? untagged.length : 0)} value={pick} onChange={setPlace} />}
             </div>
           )}
 
