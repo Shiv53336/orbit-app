@@ -11,9 +11,7 @@ import { dayColor } from "@/lib/theme";
 import { useTripUI, type PlanView, type TripUI } from "@/lib/ui-state";
 import { usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
 import { dayStay, dayTitle, languageLabel, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
-import { switchTab } from "@/lib/router";
 import { SlidingTabs, type SlidingTab } from "../ui/SlidingTabs";
-import { PhotoMasonry, PlaceTiles } from "./photos/PlaceTiles";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { ImportFlow } from "./ImportFlow";
@@ -25,7 +23,6 @@ import { RouteMap, type MapDay } from "./RouteMap";
 import { ScheduleView } from "./ScheduleView";
 import { VideoSheet } from "./VideoSheet";
 import { useTripData } from "./TripContext";
-import type { Photo } from "@/lib/types";
 
 export function ItineraryTab() {
   const { trip, docs } = useTripData();
@@ -84,11 +81,11 @@ export function ItineraryTab() {
     setUI({ planView: "plan", addStopDay: today ?? (typeof ui.day === "number" ? ui.day : 1) });
   }
 
-  const view = ui.planView;
+  // Photos has one home, the Photos tab in the bottom bar. A phone that last had the old "Photos" view open lands on the plan.
+  const view = ui.planView === "photos" ? "plan" : ui.planView;
   const tabs: SlidingTab<PlanView>[] = [
     { key: "plan", label: "Plan", icon: "calendar" },
     { key: "map", label: "Map", icon: "pin" },
-    { key: "photos", label: "Photos", icon: "image" },
     { key: "notes", label: "Notes", icon: "file" },
   ];
 
@@ -127,7 +124,6 @@ export function ItineraryTab() {
                 <RouteView onSchedule={(day) => show("plan", { day })} />
               </>
             )}
-            {view === "photos" && <PhotosByStop />}
             {view === "notes" && <NotesPanel />}
           </div>
         </div>
@@ -348,80 +344,6 @@ function useReducedMotion(): boolean {
     return () => mq.removeEventListener?.("change", on);
   }, []);
   return reduced;
-}
-
-/** Photos under the cover, picked by stop: a card for each stop that has photos, then the photos in a two-column wall */
-function PhotosByStop() {
-  const { trip, photos } = useTripData();
-  const [en] = usePlanEnglish(trip);
-  const [ui, setUI] = useTripUI(trip.id);
-  const stops = useMemo(() => trip.days.flatMap((d, i) => sortStops(d.stops).map((s) => ({ s, day: i + 1 }))), [trip.days]);
-  const byStop = useMemo(() => {
-    const m = new Map<string, Photo[]>();
-    for (const p of photos) if (p.stopId) m.set(p.stopId, [...(m.get(p.stopId) ?? []), p]);
-    return m;
-  }, [photos]);
-  const names = useMemo(() => new Map(stops.map(({ s }) => [s.id, shortName(stopPlace(s, en))])), [stops, en]);
-  const withPhotos = stops.filter(({ s }) => byStop.has(s.id));
-  const pick = ui.planPhotoStop && byStop.has(ui.planPhotoStop) ? ui.planPhotoStop : null;
-  const shown = (pick ? byStop.get(pick)! : photos).slice().sort((a, b) => (b.takenAt ?? b.uploadedAt) - (a.takenAt ?? a.uploadedAt));
-  const head = (
-    <div>
-      <h2 className="t-body font-bold text-ink">Trip photos</h2>
-      <p className="t-caption text-muted tabular-nums">
-        {photos.length
-          ? `${photos.length} photo${photos.length === 1 ? "" : "s"}${withPhotos.length ? ` from ${withPhotos.length} place${withPhotos.length === 1 ? "" : "s"}` : ""}`
-          : "Sorted by stop as the group adds them"}
-      </p>
-    </div>
-  );
-
-  if (!photos.length)
-    return (
-      <>
-        {head}
-        <div className={cn("p-6 text-center space-y-1.5", SOFT_CARD)}>
-          <Icon name="image" className="w-7 h-7 mx-auto text-orbit-400" strokeWidth={1.6} />
-          <p className="t-label font-semibold text-ink">No photos yet</p>
-          <p className="t-caption text-muted">Photos the group adds are sorted by stop here.</p>
-          <button type="button" onClick={() => switchTab(trip.id, "photos")} className="press mt-1 min-h-11 px-4 rounded-full bg-orbit-700 dark:bg-orbit-600 text-white t-label font-semibold">
-            Add photos
-          </button>
-        </div>
-      </>
-    );
-
-  return (
-    <>
-      {head}
-      {/* The same place tiles and photo wall as the Photos tab (components/trip/photos/PlaceTiles) */}
-      <PlaceTiles
-        tiles={withPhotos.map(({ s }) => ({ key: s.id, label: names.get(s.id) ?? "", count: byStop.get(s.id)!.length, photo: byStop.get(s.id)![0] }))}
-        total={photos.length}
-        value={pick}
-        onChange={(k) => setUI({ planPhotoStop: k })}
-        className="-mt-1"
-      />
-      <PhotoMasonry
-        key={pick ?? "all"}
-        photos={shown.slice(0, 60)}
-        onTap={(p) => {
-          if (p.day) setUI({ photoDay: p.day });
-          switchTab(trip.id, "photos");
-        }}
-        label={(p) => {
-          const where = p.stopId ? names.get(p.stopId) : null;
-          return p.caption || (where ? `Photo at ${where}, open in Photos` : "Open in Photos");
-        }}
-      />
-      {shown.length > 60 && (
-        <button type="button" onClick={() => switchTab(trip.id, "photos")} className="w-full min-h-11 t-label font-semibold text-orbit-700">
-          See all {shown.length} in Photos
-        </button>
-      )}
-      {photos.length > 0 && !withPhotos.length && <p className="t-caption text-muted text-center">These photos aren&apos;t matched to a stop yet. Orbit matches them by where and when they were taken.</p>}
-    </>
-  );
 }
 
 /** Notes under the cover: every stop's note as a card, day by day */
