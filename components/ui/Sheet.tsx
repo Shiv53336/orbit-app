@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { IconButton } from "./Button";
 import { cn } from "./cn";
@@ -216,12 +216,44 @@ interface SheetProps {
 }
 
 export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label }: SheetProps) {
-  useEscape(open, onClose);
   const titleId = useId();
   const backdrop = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const leaving = useRef(false);
+  const latestClose = useRef(onClose);
+  useEffect(() => {
+    latestClose.current = onClose;
+  });
+  /** Closing slides the sheet back out and fades the backdrop, then tells the owner. */
+  const close = useCallback(() => {
+    if (leaving.current) return;
+    const box = panel.current;
+    const bg = backdrop.current;
+    if (!box || !bg || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      latestClose.current();
+      return;
+    }
+    leaving.current = true;
+    box.style.transition = "translate 0.2s cubic-bezier(0.4, 0, 1, 1)";
+    box.style.translate = variant === "drawer" ? "100% 0" : "0 100%";
+    bg.style.transition = "background-color 0.2s ease-out";
+    bg.style.backgroundColor = "transparent";
+    window.setTimeout(() => {
+      leaving.current = false;
+      latestClose.current();
+      // The owner may keep the sheet open (unsaved changes): bring it back
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!box.isConnected) return;
+          box.style.translate = "";
+          bg.style.backgroundColor = "";
+        }),
+      );
+    }, 200);
+  }, [variant]);
+  useEscape(open, close);
   useDialog(open, backdrop, panel);
-  const dragProps = useDragToClose(panel, onClose);
+  const dragProps = useDragToClose(panel, close);
   if (!open) return null;
 
   if (variant === "drawer") {
@@ -230,7 +262,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
         <div
           ref={backdrop}
           className="absolute inset-0 bg-stone-950/60 flex justify-end animate-fade-up [animation-duration:0.15s]"
-          onClick={(e) => e.target === e.currentTarget && onClose()}
+          onClick={(e) => e.target === e.currentTarget && close()}
         >
           <div
             ref={panel}
@@ -248,7 +280,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
 
   return (
     <Overlay>
-      <div ref={backdrop} className="absolute inset-0 bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={backdrop} className="absolute inset-0 bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && close()}>
         <div
           ref={panel}
           role="dialog"
@@ -264,7 +296,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
                 <h2 id={titleId} tabIndex={-1} className="t-title text-ink min-w-0 outline-none">
                   {title}
                 </h2>
-                <CloseButton onClick={onClose} />
+                <CloseButton onClick={close} />
               </div>
             )}
             {headerExtra}

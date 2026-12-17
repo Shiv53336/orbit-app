@@ -178,7 +178,7 @@ export function TripHeader({ title, action, children, variant = "bar" }: { title
     <header className={cn("relative z-20 shrink-0", hero ? "" : "px-4 pt-[calc(var(--safe-t)+0.5rem)] pb-2.5 bg-warmbg space-y-2.5")}>
       {hero ? (
         // The photo header: the trip's cover, slowly drifting, with the name and who's going on top
-        <div ref={heroRef} className="relative h-[292px] overflow-hidden bg-hero">
+        <div ref={heroRef} className="relative h-[292px] overflow-hidden bg-hero" style={{ viewTransitionName: `cover-${trip.id}` }}>
           <TripCover trip={trip} className="absolute inset-x-0 -top-5 bottom-0 ken-burns" />
           <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-orbit-900/40 to-transparent" aria-hidden />
           <div className="absolute inset-x-0 bottom-0 h-[64%] bg-gradient-to-t from-orbit-900/80 via-orbit-900/35 to-transparent" aria-hidden />

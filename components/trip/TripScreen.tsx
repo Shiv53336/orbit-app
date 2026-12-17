@@ -134,7 +134,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
 
   return (
     <TripProvider value={data}>
-      <div className="flex-1 flex flex-col overflow-hidden relative min-h-0 bg-warmbg">
+      <div data-screen-ready className="flex-1 flex flex-col overflow-hidden relative min-h-0 bg-warmbg">
         <div key={shown} className="flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]">
           {shown === "manage" && <ManageTab />}
           {shown === "itinerary" && <ItineraryTab />}

@@ -956,3 +956,18 @@
     background-color: var(--color-card);
   }
 }
+
+/* Moving between Home and a trip (lib/router.ts): the old screen eases away as the new one slides in.
+   The trip cover has its own view-transition-name, so it grows from the Home card into the trip header. */
+@keyframes nav-in-right { from { transform: translateX(26%); opacity: 0; } }
+@keyframes nav-out-left { to { transform: translateX(-12%); opacity: 0; } }
+@keyframes nav-in-left { from { transform: translateX(-12%); opacity: 0; } }
+@keyframes nav-out-right { to { transform: translateX(26%); opacity: 0; } }
+html[data-nav="forward"]::view-transition-old(root) { animation: nav-out-left 0.3s var(--ease-soft) both; }
+html[data-nav="forward"]::view-transition-new(root) { animation: nav-in-right 0.34s var(--ease-soft) both; }
+html[data-nav="back"]::view-transition-old(root) { animation: nav-out-right 0.28s var(--ease-soft) both; z-index: 1; }
+html[data-nav="back"]::view-transition-new(root) { animation: nav-in-left 0.3s var(--ease-soft) both; }
+::view-transition-group(*) { animation-duration: 0.36s; animation-timing-function: var(--ease-soft); }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

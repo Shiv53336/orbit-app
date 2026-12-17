@@ -170,7 +170,7 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
     <div className="space-y-3">
       {trip.ownerId === user.id && <PendingBanner trip={trip} />}
       <section className="rounded-3xl bg-hero text-white overflow-hidden shadow-lg shadow-orbit-700/20" aria-label={trip.name}>
-        <div className="relative h-28">
+        <div className="relative h-28" style={{ viewTransitionName: `cover-${trip.id}` }}>
           <TripCover trip={trip} className="absolute inset-0" />
           <span className="absolute left-3.5 top-3 h-7 px-3 rounded-full bg-obsidian/75 backdrop-blur-md t-label font-semibold text-gold-400 flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-gold-400" aria-hidden />
@@ -398,7 +398,7 @@ export function HubScreen({ user }: { user: AppUser }) {
   const unread = activity.filter((a) => a.at > seenAt).length;
 
   return (
-    <section className="flex-1 flex flex-col overflow-hidden bg-warmbg">
+    <section data-screen-ready className="flex-1 flex flex-col overflow-hidden bg-warmbg">
       <header className="px-6 pt-[calc(var(--safe-t)+1rem)] pb-2 flex items-center gap-3 shrink-0">
         <div className="flex-1 min-w-0">
           <p className="t-label font-semibold text-muted">

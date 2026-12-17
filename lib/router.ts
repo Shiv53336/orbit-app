@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { normalizeCode } from "./ids";
 import { SITE_URL } from "./legal";
 import type { TabKey } from "./types";
@@ -95,15 +96,72 @@ export function codeFromLink(url: string): string | null {
   return m ? normalizeCode(m[1]) : null;
 }
 
+const subs = new Set<() => void>();
+let wired = false;
+/** The hash the screens are showing: it moves on only when they are told, so a screen change can be animated as one step */
+let shownHash = "";
+
+function emit() {
+  shownHash = window.location.hash;
+  subs.forEach((cb) => cb());
+}
+
+/** Waits (at most 300 ms) for the new screen to have its content, so the move animates the real screen and not a loading state. */
+function screenReady(): Promise<void> {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    const check = () => {
+      if (document.querySelector("[data-screen-ready]") || performance.now() - t0 > 300) resolve();
+      else setTimeout(check, 16);
+    };
+    check();
+  });
+}
+
+/**
+ * Going into a trip slides it in from the right and going back slides Home in from the left,
+ * with the trip's cover growing from its card into the header (View Transitions).
+ * Tab changes, old browsers and "reduce motion" switch at once, as before.
+ */
+function onHashChange() {
+  const from = parseHash(shownHash);
+  const to = parseHash(window.location.hash);
+  const kind = from.name === to.name ? null : to.name === "hub" ? "back" : from.name === "hub" ? "forward" : null;
+  const doc = document as Document & { startViewTransition?: (cb: () => void | Promise<void>) => { finished: Promise<void> } };
+  if (!kind || !doc.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    emit();
+    return;
+  }
+  const root = document.documentElement;
+  root.dataset.nav = kind;
+  try {
+    const t = doc.startViewTransition(async () => {
+      flushSync(emit);
+      await screenReady();
+    });
+    t.finished.catch(() => {}).finally(() => delete root.dataset.nav);
+  } catch {
+    delete root.dataset.nav;
+    emit();
+  }
+}
+
 function subscribe(cb: () => void) {
-  window.addEventListener("hashchange", cb);
-  return () => window.removeEventListener("hashchange", cb);
+  if (!wired) {
+    wired = true;
+    shownHash = window.location.hash;
+    window.addEventListener("hashchange", onHashChange);
+  }
+  subs.add(cb);
+  return () => {
+    subs.delete(cb);
+  };
 }
 
 export function useRoute(): Route {
   const hash = useSyncExternalStore(
     subscribe,
-    () => window.location.hash,
+    () => (wired ? shownHash : window.location.hash),
     () => "",
   );
   return parseHash(hash);
