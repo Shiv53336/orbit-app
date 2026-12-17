@@ -18,7 +18,8 @@ import { repo } from "@/lib/repo";
 import { chipParts, chipToneFor, VAULT_STYLE } from "@/lib/theme";
 import type { Day, Destination, LatLng, Stop, StopChip, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
-import { useTripPlace } from "@/lib/usePlacePhotos";
+import { dayPhotoPlaces, useDayPhotos, useTripPlace } from "@/lib/usePlacePhotos";
+import { PhotoCreditsSheet } from "./PhotoCredits";
 import { destinationRange } from "@/lib/destinations";
 import { PlanArt } from "../ui/EmptyArt";
 import { TripCover } from "../ui/TripCover";
@@ -96,6 +97,10 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
   const empty = trip.days.every((d) => !d.stops.length);
   // The place the trip is named after: the empty plan's list, and "Pick places nearby" when a day has no pins yet
   const place = useTripPlace(trip.name, online);
+  // A photo of each day's own place for its card (the group's own photo from that day still comes first)
+  const dayPlaces = useMemo(() => trip.days.map((d) => dayPhotoPlaces(sortStops(d.stops).map((s) => ({ place: stopPlace(s, true), coords: s.coords })))), [trip.days]);
+  const dayPhotos = useDayPhotos(dayPlaces, online);
+  const [credits, setCredits] = useState(false);
   const [picking, setPicking] = useState(false);
   useEffect(() => {
     if (!ui.pickPlaces || !place) return;
@@ -190,6 +195,12 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
     }
     return out;
   }, [trip.days, photos]);
+
+  /** The place photos actually on the cards, for the credits sheet */
+  const shownDayPhotos = useMemo(() => {
+    const seen = new Set<string>();
+    return dayPhotos.filter((p, i): p is NonNullable<typeof p> => !!p && !thumbs[i] && !seen.has(p.source) && !!seen.add(p.source));
+  }, [dayPhotos, thumbs]);
 
   const cutoffStops = cutoffDay ? sortStops(trip.days[cutoffDay - 1]?.stops ?? []) : [];
 
@@ -328,12 +339,19 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
               shiftNote={isToday ? shiftNote(dayNum) : null}
               docsByStop={docsByStop}
               thumbKey={thumbs[dayNum - 1]}
+              placeThumb={thumbs[dayNum - 1] ? null : (dayPhotos[dayNum - 1]?.thumb ?? null)}
               acts={acts}
               progress={isToday && liveStops.length ? `${liveStops.filter((x) => x.done).length} of ${liveStops.length} stops done` : null}
             />
           );
         })}
       </div>
+      {shownDayPhotos.length > 0 && (
+        <button type="button" onClick={() => setCredits(true)} className="mt-1 min-h-11 px-1 t-label font-semibold text-muted underline underline-offset-2">
+          Photo credits
+        </button>
+      )}
+      {credits && <PhotoCreditsSheet photos={shownDayPhotos} onClose={() => setCredits(false)} />}
 
       {stopEdit && (
         <StopSheet
@@ -449,6 +467,8 @@ interface DayCardProps {
   docsByStop: Map<string, TripDoc[]>;
   /** A photo from that day for the card's picture, or null for a drawn scene */
   thumbKey: string | null;
+  /** With no photo of the group's own: a photo of the day's place (a web address), or null */
+  placeThumb: string | null;
   acts: DayActions;
 }
 
@@ -493,14 +513,20 @@ function transportOf(chips: StopChip[]): { chip: StopChip; word: string; road: b
   return null;
 }
 
-/** The picture on a day card: the group's photo from that day, otherwise a scene drawn from the day's places */
-function DayThumb({ thumbKey, title }: { thumbKey: string | null; title: string }) {
+/** The picture on a day card: the group's photo from that day, else a photo of the day's place, else a scene drawn from its places */
+function DayThumb({ thumbKey, placeThumb, title }: { thumbKey: string | null; placeThumb: string | null; title: string }) {
   const url = useBlobUrl(thumbKey);
+  // A place photo that fails to load (offline, removed) gives way to the drawn scene
+  const [broken, setBroken] = useState<string | null>(null);
+  const web = placeThumb && broken !== placeThumb ? placeThumb : null;
   return (
     <span aria-hidden className="relative block w-16 h-12 rounded-xl overflow-hidden bg-well shrink-0">
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt="" className="absolute inset-0 w-full h-full object-cover" />
+      ) : web ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={web} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(web)} className="absolute inset-0 w-full h-full object-cover" />
       ) : (
         <TripCover trip={{ name: title, days: [] }} className="absolute inset-0" />
       )}
@@ -509,7 +535,7 @@ function DayThumb({ thumbKey, title }: { thumbKey: string | null; title: string 
 }
 
 const DayCard = memo(
-  function DayCard({ dayNum, day, date, tile, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, thumbKey, acts, progress }: DayCardProps) {
+  function DayCard({ dayNum, day, date, tile, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, thumbKey, placeThumb, acts, progress }: DayCardProps) {
     const look = DAY_LOOK[status];
     const data = day;
     const stops = sortStops(data.stops);
@@ -590,7 +616,7 @@ const DayCard = memo(
                 </span>
               )}
             </span>
-            <DayThumb thumbKey={thumbKey} title={`${data.title} ${data.stops.map((s) => s.place).join(" ")}`} />
+            <DayThumb thumbKey={thumbKey} placeThumb={placeThumb} title={`${data.title} ${data.stops.map((s) => s.place).join(" ")}`} />
           </button>
 
           <div id={`day-b-${dayNum}`} className="fold" data-open={open} inert={!open}>
@@ -828,6 +854,7 @@ const DayCard = memo(
     a.shiftNote === b.shiftNote &&
     a.docsByStop === b.docsByStop &&
     a.thumbKey === b.thumbKey &&
+    a.placeThumb === b.placeThumb &&
     a.acts === b.acts &&
     a.live?.heroId === b.live?.heroId &&
     a.live?.nowStopId === b.live?.nowStopId &&
