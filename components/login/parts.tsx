@@ -68,12 +68,12 @@ export function InviteCard({ invite }: { invite: InviteState }) {
       <div className="flex items-center gap-3">
         <TripBadge trip={trip} />
         <div className="flex-1 min-w-0">
-          <h2 className="t-body font-semibold text-ink truncate">{trip.name}</h2>
+          <h2 className="t-body font-semibold text-ink line-clamp-2 break-words">{trip.name}</h2>
           <p className="t-label font-semibold text-muted mt-0.5">{fmtTripRange(trip)}</p>
           <div className="flex items-center gap-2 mt-1.5">
-            <div className="flex -space-x-1.5">
+            <div className="flex -space-x-1">
               {trip.members.slice(0, 4).map((m) => (
-                <Avatar key={m.id} member={m} ring className="w-5 h-5 t-label" />
+                <Avatar key={m.id} member={m} ring className="w-6 h-6 t-caption ring-card" />
               ))}
             </div>
             <span className="t-label font-semibold text-muted">

@@ -118,7 +118,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
           <Icon name="bag" className="w-5 h-5" strokeWidth={1.9} />
         </span>
         <span className="flex-1 min-w-0">
-          <span className="block t-body font-semibold text-ink truncate">{agencyState.agency ? agencyState.agency.name : "Are you a travel agency?"}</span>
+          <span className="block t-body font-semibold text-ink break-words">{agencyState.agency ? agencyState.agency.name : "Are you a travel agency?"}</span>
           <span className="block t-label text-muted">{agencyState.agency ? "Open your agency's trips" : "Run your client trips on Orbit"}</span>
         </span>
         <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />

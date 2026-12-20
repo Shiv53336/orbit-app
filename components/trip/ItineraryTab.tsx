@@ -13,7 +13,7 @@ import { usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
 import { dayStay, dayTitle, languageLabel, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { switchTab } from "@/lib/router";
 import { SlidingTabs, type SlidingTab } from "../ui/SlidingTabs";
-import { PhotoMasonry, PlaceTiles } from "./photos/PlaceTiles";
+import { shortPlace } from "./placeName";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { ImportFlow } from "./ImportFlow";
@@ -25,7 +25,6 @@ import { RouteMap, type MapDay } from "./RouteMap";
 import { ScheduleView } from "./ScheduleView";
 import { VideoSheet } from "./VideoSheet";
 import { useTripData } from "./TripContext";
-import type { Photo } from "@/lib/types";
 
 export function ItineraryTab() {
   const { trip, docs } = useTripData();
@@ -84,21 +83,25 @@ export function ItineraryTab() {
     setUI({ planView: "plan", addStopDay: today ?? (typeof ui.day === "number" ? ui.day : 1) });
   }
 
-  const view = ui.planView;
+  // Photos live only in the bottom bar's Photos section; a stale "photos" view falls back to the days
+  const view: PlanView = ui.planView === "map" || ui.planView === "notes" ? ui.planView : "plan";
   const tabs: SlidingTab<PlanView>[] = [
-    { key: "plan", label: "Plan", icon: "calendar" },
+    { key: "plan", label: "Days", icon: "calendar" },
     { key: "map", label: "Map", icon: "pin" },
-    { key: "photos", label: "Photos", icon: "image" },
     { key: "notes", label: "Notes", icon: "file" },
   ];
+  // "Add a stop" belongs to the days list only, and only once there is a list: an empty plan has its own buttons
+  const hasStops = trip.days.some((d) => d.stops.length > 0);
+  const showDock = view === "plan" && hasStops;
 
   return (
     <>
-      <TabBody bodyRef={body}>
+      <TabBody bodyRef={body} className="trip-fold-scroller">
         <TripHeader title="Plan" variant="hero" />
-        {/* pb: with the scroll area's own padding, the last card clears the dock and the bottom nav */}
-        <div className="relative z-20 -mt-8 rounded-t-[32px] bg-warmbg min-h-[60vh] px-4 pt-4 pb-16">
-          <div ref={tabsRef} className="scroll-mt-16">
+        {/* pb: with the scroll area's own padding, the last card clears the dock (when it shows) and the bottom nav */}
+        <div className={cn("relative z-20 -mt-8 rounded-t-[32px] bg-warmbg min-h-[60vh] px-4 pt-4", showDock ? "pb-16" : "pb-2")}>
+          {/* The chip tabs stay pinned under the folded header bar (its height includes the status bar) */}
+          <div ref={tabsRef} className="sticky z-20 -mx-4 px-4 py-2 -my-2 bg-warmbg top-[calc(var(--safe-t)+60px)] scroll-mt-[calc(var(--safe-t)+60px)]">
             <SlidingTabs tabs={tabs} value={view} onChange={(v) => setUI({ planView: v })} label="Trip page" tone="chips" idPrefix="tp" />
           </div>
 
@@ -127,13 +130,12 @@ export function ItineraryTab() {
                 <RouteView onSchedule={(day) => show("plan", { day })} />
               </>
             )}
-            {view === "photos" && <PhotosByStop />}
             {view === "notes" && <NotesPanel />}
           </div>
         </div>
       </TabBody>
 
-      {trip.days.length > 0 && (
+      {showDock && (
         // The dock: one full-width "Add a stop" above the bottom nav. It slides away while the list scrolls down.
         <div
           data-dock
@@ -159,15 +161,28 @@ export function ItineraryTab() {
 }
 
 /**
- * The route drawing itself: the day's stops on a small drawn town (streets, a river), the dashed line drawn
- * from the first stop to the last, pins arriving one after another and the km between them.
+ * Route playback: the day's stops on a small drawn town (streets, a river). Play draws the line from the
+ * first stop to the last while a gold dot travels it and the view follows the dot; each stop drops its pin
+ * as the dot reaches it, then the view pulls back to the whole day. It plays once by itself the first time
+ * the Map opens; the Play button runs it again. Reduced motion: the whole route at once, no playback.
  */
+const autoPlayed = new Set<string>();
+const SPRING = "cubic-bezier(.3,1.4,.5,1)";
+
 function RouteReplay({ focus }: { focus: number | null }) {
   const { trip } = useTripData();
   const [en] = usePlanEnglish(trip);
-  const [run, setRun] = useState(0);
   const reduced = useReducedMotion();
   const now = useNow(60_000);
+  const [playing, setPlaying] = useState(false);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const lineRefs = useRef<(SVGPathElement | null)[]>([]);
+  const pinRefs = useRef<(SVGGElement | null)[]>([]);
+  const dotRef = useRef<SVGCircleElement>(null);
+  const extrasRef = useRef<SVGGElement>(null);
+  const nowName = useRef<HTMLSpanElement>(null);
+  const nowKm = useRef<HTMLSpanElement>(null);
+  const raf = useRef(0);
   const days = useMemo(() => trip.days.map((d) => sortStops(d.stops)), [trip.days]);
   const shownDays = focus !== null && days[focus - 1] ? [focus] : days.map((_, i) => i + 1);
   const all = shownDays.flatMap((n) => days[n - 1].filter((s) => s.coords).map((s) => ({ n, s })));
@@ -194,28 +209,56 @@ function RouteReplay({ focus }: { focus: number | null }) {
       }
     />
   );
-  if (all.length < 2) return head;
 
   const W = 340;
   const H = 260;
   const pad = 46;
+  const one = shownDays.length === 1;
+  const canPlay = all.length >= 2;
   const lats = all.map((p) => p.s.coords!.lat);
   const lngs = all.map((p) => p.s.coords!.lng);
-  const [minLat, maxLat, minLng, maxLng] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
+  const [minLat, maxLat, minLng, maxLng] = canPlay ? [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)] : [0, 0, 0, 0];
   const span = Math.max(maxLat - minLat, (maxLng - minLng) * 0.9, 0.01);
   const k = Math.min((W - pad * 2) / span, (H - pad * 2) / span);
   const ox = (W - (maxLng - minLng) * k) / 2;
   const oy = (H - (maxLat - minLat) * k) / 2;
   const pt = (c: { lat: number; lng: number }) => [ox + (c.lng - minLng) * k, oy + (maxLat - c.lat) * k] as const;
-  const one = shownDays.length === 1;
-  const paths = shownDays
-    .map((n) => {
-      const pts = days[n - 1].filter((s) => s.coords).map((s) => pt(s.coords!));
-      return { n, d: pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" "), count: pts.length };
-    })
-    .filter((p) => p.count > 1);
+
+  // The playback path: the shown days one after another, with where along it each stop sits and its km so far
+  const track = useMemo(() => {
+    const lines: { n: number; pts: (readonly [number, number])[]; len: number; from: number }[] = [];
+    const stopsAt: { id: string; at: number; km: number; name: string }[] = [];
+    const kmAt: { at: number; km: number }[] = [];
+    let dist = 0;
+    let kmSoFar = 0;
+    for (const n of shownDays) {
+      const ds = days[n - 1];
+      const r = dayRoute(ds);
+      const pts: (readonly [number, number])[] = [];
+      const from = dist;
+      let prev: readonly [number, number] | null = null;
+      ds.forEach((s, i) => {
+        if (i > 0) {
+          const leg = r.legs[i - 1];
+          if (leg && !leg.suspect) kmSoFar += leg.km;
+        }
+        if (!s.coords) return;
+        const p = pt(s.coords);
+        if (prev) dist += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+        prev = p;
+        pts.push(p);
+        stopsAt.push({ id: s.id, at: dist, km: kmSoFar, name: shortPlace(stopPlace(s, en)) });
+        kmAt.push({ at: dist, km: kmSoFar });
+      });
+      lines.push({ n, pts, len: dist - from, from });
+    }
+    return { lines, stopsAt, kmAt, length: dist };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days, shownDays.join(","), en, k, ox, oy, minLat, minLng]);
+
+  const pathOf = (pts: (readonly [number, number])[]) => pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
   // km between neighbouring stops, at the middle of each leg (one day only, so the map stays readable)
-  const legLabels = one
+  const legLabels = one && canPlay
     ? (() => {
         const ds = days[shownDays[0] - 1];
         const r = dayRoute(ds);
@@ -229,6 +272,143 @@ function RouteReplay({ focus }: { focus: number | null }) {
         });
       })()
     : [];
+
+  /** Puts everything in its final place: the whole route drawn, every pin, the full view */
+  function settle() {
+    cancelAnimationFrame(raf.current);
+    svgRef.current?.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    lineRefs.current.forEach((el) => el && ((el.style.strokeDasharray = ""), (el.style.strokeDashoffset = "")));
+    pinRefs.current.forEach((g) => g && (g.style.opacity = ""));
+    if (extrasRef.current) extrasRef.current.style.opacity = "";
+    const end = track.lines.at(-1)?.pts.at(-1);
+    if (dotRef.current && end) {
+      dotRef.current.setAttribute("cx", String(end[0]));
+      dotRef.current.setAttribute("cy", String(end[1]));
+    }
+  }
+
+  function pointAt(d: number): [number, number] {
+    for (const l of track.lines) {
+      if (d > l.from + l.len + 0.001 || l.pts.length < 2) continue;
+      let left = Math.max(0, d - l.from);
+      for (let i = 1; i < l.pts.length; i++) {
+        const [ax, ay] = l.pts[i - 1];
+        const [bx, by] = l.pts[i];
+        const seg = Math.hypot(bx - ax, by - ay);
+        if (left <= seg || i === l.pts.length - 1) {
+          const f = seg ? Math.min(1, left / seg) : 1;
+          return [ax + (bx - ax) * f, ay + (by - ay) * f];
+        }
+        left -= seg;
+      }
+    }
+    const end = track.lines.at(-1)?.pts.at(-1) ?? [W / 2, H / 2];
+    return [end[0], end[1]];
+  }
+
+  function play() {
+    if (reduced || !canPlay) return settle();
+    cancelAnimationFrame(raf.current);
+    setPlaying(true);
+    const svg = svgRef.current;
+    const { lines, stopsAt, kmAt, length } = track;
+    lines.forEach((l, i) => {
+      const el = lineRefs.current[i];
+      if (!el) return;
+      el.style.strokeDasharray = `${l.len + 1} ${l.len + 1}`;
+      el.style.strokeDashoffset = String(l.len + 1);
+    });
+    pinRefs.current.forEach((g) => g && (g.style.opacity = "0"));
+    if (extrasRef.current) extrasRef.current.style.opacity = "0";
+    const pop = (i: number) => {
+      const g = pinRefs.current[i];
+      if (!g) return;
+      g.style.opacity = "1";
+      g.animate?.([{ transform: "scale(0)" }, { transform: "scale(1)" }], { duration: 520, easing: SPRING });
+      shownName = stopsAt[i].name;
+    };
+    let shownName = stopsAt[0].name;
+    const zoom = 1.9;
+    const vw = W / zoom;
+    const vh = H / zoom;
+    const start = pointAt(0);
+    const cam = { x: start[0], y: start[1] };
+    const view = (x: number, y: number, w: number, h: number) => svg?.setAttribute("viewBox", `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
+    const clampX = (x: number) => Math.min(W - vw / 2, Math.max(vw / 2, x));
+    const clampY = (y: number) => Math.min(H - vh / 2, Math.max(vh / 2, y));
+    view(clampX(cam.x) - vw / 2, clampY(cam.y) - vh / 2, vw, vh);
+    let next = 0;
+    pop(next++);
+    const dur = Math.min(7000, Math.max(3200, 1800 + 900 * stopsAt.length));
+    const t0 = performance.now();
+    const frame = (t: number) => {
+      const kk = Math.min(1, (t - t0) / dur);
+      const e = kk < 0.5 ? 2 * kk * kk : 1 - Math.pow(-2 * kk + 2, 2) / 2;
+      const d = e * length;
+      lines.forEach((l, i) => {
+        const el = lineRefs.current[i];
+        if (el) el.style.strokeDashoffset = String(l.len + 1 - Math.min(l.len + 1, Math.max(0, d - l.from)));
+      });
+      const [px, py] = pointAt(d);
+      dotRef.current?.setAttribute("cx", px.toFixed(1));
+      dotRef.current?.setAttribute("cy", py.toFixed(1));
+      cam.x += (px - cam.x) * 0.08;
+      cam.y += (py - cam.y) * 0.08;
+      view(clampX(cam.x) - vw / 2, clampY(cam.y) - vh / 2, vw, vh);
+      while (next < stopsAt.length && stopsAt[next].at <= d + 0.5) pop(next++);
+      // km so far, between the stops' real road km
+      let kmNow = kmAt.at(-1)?.km ?? 0;
+      for (let i = 1; i < kmAt.length; i++) {
+        if (d <= kmAt[i].at) {
+          const a = kmAt[i - 1];
+          const b = kmAt[i];
+          kmNow = a.km + (b.km - a.km) * (b.at > a.at ? (d - a.at) / (b.at - a.at) : 1);
+          break;
+        }
+      }
+      if (nowKm.current) nowKm.current.textContent = fmtKm(Math.round(kmNow));
+      if (nowName.current) nowName.current.textContent = shownName;
+      if (kk < 1) raf.current = requestAnimationFrame(frame);
+      else pullBack(clampX(cam.x) - vw / 2, clampY(cam.y) - vh / 2, vw, vh);
+    };
+    raf.current = requestAnimationFrame(frame);
+    // The view eases back out to the whole route, then the km labels come back
+    const pullBack = (x: number, y: number, w: number, h: number) => {
+      const t1 = performance.now();
+      const step = (t: number) => {
+        const q = Math.min(1, (t - t1) / 1000);
+        const e = 1 - Math.pow(1 - q, 3);
+        view(x * (1 - e), y * (1 - e), w + (W - w) * e, h + (H - h) * e);
+        if (q < 1) raf.current = requestAnimationFrame(step);
+        else {
+          settle();
+          extrasRef.current?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+          setPlaying(false);
+        }
+      };
+      raf.current = requestAnimationFrame(step);
+    };
+  }
+
+  // The first time this trip's Map opens, it plays by itself
+  const playKey = `${trip.id}:${focus ?? "all"}`;
+  useEffect(() => {
+    if (reduced || !canPlay || autoPlayed.has(playKey)) return;
+    autoPlayed.add(playKey);
+    const t = setTimeout(play, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playKey, reduced, canPlay]);
+  // A new day picked mid-play: everything goes back to its place
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  useEffect(() => {
+    settle();
+    setPlaying(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+
+  if (!canPlay) return head;
+
   // The footer: during the trip, the next stop today; otherwise where the route starts and ends
   const today = tripPhase(trip, now);
   const todayStops = today.phase === "live" && one && shownDays[0] === today.day ? days[today.day - 1] : [];
@@ -238,97 +418,135 @@ function RouteReplay({ focus }: { focus: number | null }) {
   const nextLeg = nextIdx > 0 ? dayRoute(todayStops).legs[nextIdx - 1] : null;
   const first = all[0];
   const last = all[all.length - 1];
+  const end = track.lines.at(-1)?.pts.at(-1) ?? [0, 0];
+  // Name pills (one day): under the pin, or above, right or left of it where that would cover another pill or pin.
+  // A long name goes on two lines inside its pill, never cut with "…"
+  const pins = all.map(({ s }) => pt(s.coords!));
+  const boxes: { x: number; y: number; w: number; h: number }[] = [];
+  const hits = (b: { x: number; y: number; w: number; h: number }, own: number) =>
+    boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y) ||
+    pins.some(([px, py], j) => j !== own && px + 11 > b.x && px - 11 < b.x + b.w && py + 11 > b.y && py - 11 < b.y + b.h);
+  const labels = all.map(({ s }, i) => {
+    const [x, y] = pins[i];
+    const lines = labelLines(shortPlace(stopPlace(s, en)), 16);
+    const w = Math.max(...lines.map((l) => l.length)) * 6.6 + 18;
+    const h = 8 + lines.length * 14;
+    const fit = (bx: number, by: number) => ({ x: Math.max(4, Math.min(W - w - 4, bx)), y: Math.max(4, Math.min(H - h - 4, by)), w, h });
+    const tries = [fit(x - w / 2, y + 14), fit(x - w / 2, y - 14 - h), fit(x + 14, y - h / 2), fit(x - 14 - w, y - h / 2)];
+    const box = tries.find((b) => !hits(b, i)) ?? tries[0];
+    if (one) boxes.push(box);
+    return { lines, w, h, lx: box.x, ly: box.y };
+  });
+  // A leg's km label only where it covers no name pill and no pin
+  const legShown = legLabels.filter((l) => !hits({ x: l.x - l.text.length * 3.4 - 8, y: l.y - 11, w: l.text.length * 6.8 + 16, h: 22 }, -1));
 
   return (
     <>
       {head}
       <div className={cn("overflow-hidden", SOFT_CARD)}>
         <div className="relative">
-          <svg key={run} viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block text-hero dark:text-orbit-300" role="img" aria-label={`${heading}: ${all.length} stops joined by a dashed line`}>
-            <rect width={W} height={H} fill="var(--color-well)" />
+          <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block text-hero dark:text-orbit-300" role="img" aria-label={`${heading}: ${all.length} stops joined by a line`}>
+            <rect x={-W} y={-H} width={W * 3} height={H * 3} fill="var(--color-well)" />
             <g stroke="var(--color-card)" strokeWidth={7} opacity={0.9}>
               {[30, 80, 130, 180, 230].map((y) => (
-                <line key={`h${y}`} x1={0} y1={y} x2={W} y2={y} />
+                <line key={`h${y}`} x1={-W} y1={y} x2={W * 2} y2={y} />
               ))}
               {[40, 100, 160, 220, 280].map((x) => (
-                <line key={`v${x}`} x1={x} y1={0} x2={x} y2={H} />
+                <line key={`v${x}`} x1={x} y1={-H} x2={x} y2={H * 2} />
               ))}
             </g>
             <rect x={250} y={40} width={44} height={70} rx={6} fill="var(--color-success-line)" opacity={0.45} />
             <rect x={110} y={150} width={56} height={46} rx={8} fill="var(--color-success-line)" opacity={0.45} />
             <path d="M18 0 C 28 70, 10 140, 34 260" stroke="var(--color-orbit-100)" strokeWidth={12} fill="none" strokeLinecap="round" />
-            {paths.map((p) => (
-              <path
-                key={p.n}
-                d={p.d}
-                pathLength={1}
-                fill="none"
-                stroke={one ? "currentColor" : dayColor(p.n)}
-                strokeWidth={4}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={reduced ? "" : "draw-line"}
-              />
-            ))}
-            {one &&
-              paths.map((p) => (
-                <path key={`dash${p.n}`} d={p.d} fill="none" stroke="var(--color-well)" strokeWidth={2} strokeDasharray="5 7" strokeLinecap="round" opacity={0.9} />
+            {track.lines.map((l, i) =>
+              l.pts.length > 1 ? (
+                <path
+                  key={l.n}
+                  ref={(el) => {
+                    lineRefs.current[i] = el;
+                  }}
+                  d={pathOf(l.pts)}
+                  fill="none"
+                  stroke={one ? "currentColor" : dayColor(l.n)}
+                  strokeWidth={4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              ) : null,
+            )}
+            <g ref={extrasRef}>
+              {one &&
+                track.lines.map((l) =>
+                  l.pts.length > 1 ? <path key={`dash${l.n}`} d={pathOf(l.pts)} fill="none" stroke="var(--color-well)" strokeWidth={2} strokeDasharray="5 7" strokeLinecap="round" opacity={0.9} /> : null,
+                )}
+              {legShown.map((l) => (
+                <g key={l.key}>
+                  <rect x={l.x - l.text.length * 3.4 - 8} y={l.y - 11} width={l.text.length * 6.8 + 16} height={22} rx={11} fill="var(--color-card)" stroke="var(--color-orbit-100)" />
+                  <text x={l.x} y={l.y + 4} textAnchor="middle" fontSize={11} fontWeight={800} fill="currentColor">
+                    {l.text}
+                  </text>
+                </g>
               ))}
-            {legLabels.map((l) => (
-              <g key={l.key}>
-                <rect x={l.x - l.text.length * 3.4 - 8} y={l.y - 11} width={l.text.length * 6.8 + 16} height={22} rx={11} fill="var(--color-card)" stroke="var(--color-orbit-100)" />
-                <text x={l.x} y={l.y + 4} textAnchor="middle" fontSize={11} fontWeight={800} fill="currentColor">
-                  {l.text}
-                </text>
-              </g>
-            ))}
-            <g className={reduced ? "" : "stagger"}>
-              {all.map(({ s, n }, i) => {
-                const [x, y] = pt(s.coords!);
-                const label = shortName(stopPlace(s, en));
-                const w = Math.min(label.length, 18) * 6.6 + 18;
-                const lx = Math.max(4, Math.min(W - w - 4, x - w / 2));
-                return (
-                  <g key={s.id} style={{ ["--i" as string]: i + 3, transformOrigin: `${x}px ${y}px` }}>
-                    <circle cx={x} cy={y} r={11} fill="var(--color-card)" />
-                    <circle cx={x} cy={y} r={7} fill={one ? "currentColor" : dayColor(n)} />
-                    {one && (
-                      <>
-                        <rect x={lx} y={y + 14} width={w} height={22} rx={11} fill="currentColor" />
-                        <text x={lx + w / 2} y={y + 29} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--color-card)">
-                          {label.length > 18 ? label.slice(0, 17) + "…" : label}
-                        </text>
-                      </>
-                    )}
-                  </g>
-                );
-              })}
             </g>
-            {!reduced &&
-              paths.map((p) => (
-                <circle key={`dot${p.n}`} r={5} fill="var(--color-gold-400)" stroke="var(--color-card)" strokeWidth={2}>
-                  <animateMotion dur="2.4s" fill="freeze" path={p.d} />
-                </circle>
-              ))}
+            {all.map(({ s, n }, i) => {
+              const [x, y] = pt(s.coords!);
+              const lab = labels[i];
+              const { lines, w, h, lx, ly } = lab;
+              return (
+                <g
+                  key={s.id}
+                  ref={(el) => {
+                    pinRefs.current[i] = el;
+                  }}
+                  style={{ transformOrigin: `${x}px ${y}px` }}
+                >
+                  <circle cx={x} cy={y} r={11} fill="var(--color-card)" />
+                  <circle cx={x} cy={y} r={7} fill={one ? "currentColor" : dayColor(n)} />
+                  {one && (
+                    <>
+                      <rect x={lx} y={ly} width={w} height={h} rx={11} fill="currentColor" />
+                      <text x={lx + w / 2} y={ly + 15} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--color-card)">
+                        {lines.map((l, k) => (
+                          <tspan key={k} x={lx + w / 2} dy={k ? 14 : 0}>
+                            {l}
+                          </tspan>
+                        ))}
+                      </text>
+                    </>
+                  )}
+                </g>
+              );
+            })}
+            <circle ref={dotRef} cx={end[0]} cy={end[1]} r={5} fill="var(--color-gold-400)" stroke="var(--color-card)" strokeWidth={2} />
           </svg>
-          <button
-            type="button"
-            onClick={() => setRun((r) => r + 1)}
-            aria-label="Play the route again"
-            className="press absolute top-1.5 right-1.5 w-11 h-11 rounded-full text-orbit-700 flex items-center justify-center before:absolute before:inset-1 before:rounded-full before:bg-card/95 before:shadow-lift before:content-[''] [&>svg]:relative"
-          >
-            <Icon name="rotate" className="w-4 h-4" strokeWidth={2.2} />
-          </button>
+          {!reduced && (
+            <button
+              type="button"
+              onClick={play}
+              aria-label={playing ? "Playing the route" : `Play ${focus !== null ? "the day's" : "the trip's"} route`}
+              className="press absolute top-2 right-2 min-h-11 pl-3 pr-3.5 rounded-full bg-card/95 text-orbit-700 dark:text-orbit-300 shadow-lift t-caption font-bold inline-flex items-center gap-1.5"
+            >
+              <svg viewBox="0 0 12 12" className="w-3 h-3" aria-hidden="true">
+                <path d="M3 1.8v8.4a.6.6 0 0 0 .9.5l6.8-4.2a.6.6 0 0 0 0-1L3.9 1.3a.6.6 0 0 0-.9.5z" fill="currentColor" />
+              </svg>
+              {playing ? "Playing" : "Play"}
+            </button>
+          )}
         </div>
-        <div className="px-3.5 py-2.5 flex items-center justify-between gap-3 t-caption font-semibold">
-          {nextStop ? (
+        <div className="px-3.5 py-2.5 min-h-11 flex items-center justify-between gap-3 t-caption font-semibold" aria-live="off">
+          {playing ? (
             <>
-              <span className="text-ink truncate">Next: {shortName(stopPlace(nextStop, en))}</span>
+              <span key="play-name" ref={nowName} className="min-w-0 text-ink" />
+              <span key="play-km" ref={nowKm} className="text-muted shrink-0 tabular-nums" />
+            </>
+          ) : nextStop ? (
+            <>
+              <span key="next" className="min-w-0 text-ink text-pretty">Next: {shortPlace(stopPlace(nextStop, en))}</span>
               {nextLeg && !nextLeg.suspect && <span className="text-muted shrink-0 tabular-nums">{nextLeg.estimated ? "≈ " : ""}{fmtKm(nextLeg.km)} away</span>}
             </>
           ) : (
-            <span className="text-ink truncate">
-              {shortName(stopPlace(first.s, en))} to {shortName(stopPlace(last.s, en))}
+            <span key="ends" className="min-w-0 text-ink text-pretty">
+              {shortPlace(stopPlace(first.s, en))} to {shortPlace(stopPlace(last.s, en))}
             </span>
           )}
         </div>
@@ -348,80 +566,6 @@ function useReducedMotion(): boolean {
     return () => mq.removeEventListener?.("change", on);
   }, []);
   return reduced;
-}
-
-/** Photos under the cover, picked by stop: a card for each stop that has photos, then the photos in a two-column wall */
-function PhotosByStop() {
-  const { trip, photos } = useTripData();
-  const [en] = usePlanEnglish(trip);
-  const [ui, setUI] = useTripUI(trip.id);
-  const stops = useMemo(() => trip.days.flatMap((d, i) => sortStops(d.stops).map((s) => ({ s, day: i + 1 }))), [trip.days]);
-  const byStop = useMemo(() => {
-    const m = new Map<string, Photo[]>();
-    for (const p of photos) if (p.stopId) m.set(p.stopId, [...(m.get(p.stopId) ?? []), p]);
-    return m;
-  }, [photos]);
-  const names = useMemo(() => new Map(stops.map(({ s }) => [s.id, shortName(stopPlace(s, en))])), [stops, en]);
-  const withPhotos = stops.filter(({ s }) => byStop.has(s.id));
-  const pick = ui.planPhotoStop && byStop.has(ui.planPhotoStop) ? ui.planPhotoStop : null;
-  const shown = (pick ? byStop.get(pick)! : photos).slice().sort((a, b) => (b.takenAt ?? b.uploadedAt) - (a.takenAt ?? a.uploadedAt));
-  const head = (
-    <div>
-      <h2 className="t-body font-bold text-ink">Trip photos</h2>
-      <p className="t-caption text-muted tabular-nums">
-        {photos.length
-          ? `${photos.length} photo${photos.length === 1 ? "" : "s"}${withPhotos.length ? ` from ${withPhotos.length} place${withPhotos.length === 1 ? "" : "s"}` : ""}`
-          : "Sorted by stop as the group adds them"}
-      </p>
-    </div>
-  );
-
-  if (!photos.length)
-    return (
-      <>
-        {head}
-        <div className={cn("p-6 text-center space-y-1.5", SOFT_CARD)}>
-          <Icon name="image" className="w-7 h-7 mx-auto text-orbit-400" strokeWidth={1.6} />
-          <p className="t-label font-semibold text-ink">No photos yet</p>
-          <p className="t-caption text-muted">Photos the group adds are sorted by stop here.</p>
-          <button type="button" onClick={() => switchTab(trip.id, "photos")} className="press mt-1 min-h-11 px-4 rounded-full bg-orbit-700 dark:bg-orbit-600 text-white t-label font-semibold">
-            Add photos
-          </button>
-        </div>
-      </>
-    );
-
-  return (
-    <>
-      {head}
-      {/* The same place tiles and photo wall as the Photos tab (components/trip/photos/PlaceTiles) */}
-      <PlaceTiles
-        tiles={withPhotos.map(({ s }) => ({ key: s.id, label: names.get(s.id) ?? "", count: byStop.get(s.id)!.length, photo: byStop.get(s.id)![0] }))}
-        total={photos.length}
-        value={pick}
-        onChange={(k) => setUI({ planPhotoStop: k })}
-        className="-mt-1"
-      />
-      <PhotoMasonry
-        key={pick ?? "all"}
-        photos={shown.slice(0, 60)}
-        onTap={(p) => {
-          if (p.day) setUI({ photoDay: p.day });
-          switchTab(trip.id, "photos");
-        }}
-        label={(p) => {
-          const where = p.stopId ? names.get(p.stopId) : null;
-          return p.caption || (where ? `Photo at ${where}, open in Photos` : "Open in Photos");
-        }}
-      />
-      {shown.length > 60 && (
-        <button type="button" onClick={() => switchTab(trip.id, "photos")} className="w-full min-h-11 t-label font-semibold text-orbit-700">
-          See all {shown.length} in Photos
-        </button>
-      )}
-      {photos.length > 0 && !withPhotos.length && <p className="t-caption text-muted text-center">These photos aren&apos;t matched to a stop yet. Orbit matches them by where and when they were taken.</p>}
-    </>
-  );
 }
 
 /** Notes under the cover: every stop's note as a card, day by day */
@@ -489,7 +633,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
       sortedDays.map((d, i) => ({
         day: i + 1,
         color: dayColor(i + 1),
-        points: d.stops.filter((s) => s.coords).map((s) => ({ name: shortName(stopPlace(s, en)), coords: s.coords!, photo: placePhotos[photoKey(stopPlace(s, true), s.coords!)] })),
+        points: d.stops.filter((s) => s.coords).map((s) => ({ name: shortPlace(stopPlace(s, en)), coords: s.coords!, photo: placePhotos[photoKey(stopPlace(s, true), s.coords!)] })),
         line: dayLine(d.stops),
       })),
     [sortedDays, en, placePhotos],
@@ -569,12 +713,20 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
       {credits && <PhotoCreditsSheet photos={shownPhotos} onClose={() => setCredits(false)} />}
 
       <div className={cn("grid grid-cols-4 py-2.5", SOFT_CARD)}>
-        {stats.map((s, i) => (
-          <div key={s.lbl} className={cn("text-center", i > 0 && "border-l border-line/70")}>
-            <p className="t-body font-bold tabular-nums text-ink">{s.val}</p>
-            <p className="t-caption text-muted">{s.lbl}</p>
-          </div>
-        ))}
+        {stats.map((s, i) =>
+          // The photo count opens the trip's Photos section, where photos live
+          s.lbl === "photos" && photos.length > 0 ? (
+            <button key={s.lbl} type="button" onClick={() => switchTab(trip.id, "photos")} aria-label={`${s.val} photos, open Photos`} className={cn("text-center min-h-11", i > 0 && "border-l border-line/70")}>
+              <span className="block t-body font-bold tabular-nums text-orbit-700 dark:text-orbit-300">{s.val}</span>
+              <span className="block t-caption text-muted">{s.lbl}</span>
+            </button>
+          ) : (
+            <div key={s.lbl} className={cn("text-center", i > 0 && "border-l border-line/70")}>
+              <p className="t-body font-bold tabular-nums text-ink">{s.val}</p>
+              <p className="t-caption text-muted">{s.lbl}</p>
+            </div>
+          ),
+        )}
       </div>
 
       {roadsBusy && (
@@ -613,12 +765,12 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
               <button type="button" onClick={() => focusDay(n)} aria-label={`Show Day ${n} on the map`} className="flex-1 min-w-0 min-h-14 text-left pl-3.5 pr-2 py-2.5 flex items-center gap-3 rounded-l-[20px] hover:bg-well/50 transition">
                 <span aria-hidden className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: dayColor(n) }} />
                 <span className="min-w-0 flex-1">
-                  <span className="block t-label font-semibold text-ink truncate">
+                  <span className="block t-label font-semibold text-ink text-pretty [overflow-wrap:anywhere]">
                     Day {n}
                     {n === today ? " · Today" : ""}
                     <span className="font-medium text-muted"> · {dayTitle(d, en)}</span>
                   </span>
-                  <span className="block t-caption text-muted truncate">
+                  <span className="block t-caption text-muted">
                     {bits}
                     {r.suspect > 0 && <span className="font-semibold text-gold-800"> · {pinsToCheck(r.suspect)}</span>}
                   </span>
@@ -640,9 +792,15 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
   );
 }
 
-/** "Srisailam — Mallikarjuna Jyotirlinga" -> "Srisailam" for map labels */
-function shortName(place: string): string {
-  const p = place.replace(/^(departure|depart|arrival|arrive|reach|check-?in)\b[:\s—–-]*/i, "").replace(/^(at|in)\s+/i, "");
-  const head = p.split(/\s[—–-]\s|,|\(/)[0].trim();
-  return (head.length > 22 ? head.slice(0, 21) + "…" : head) || place;
+/** A map label in lines of about `max` characters, split between words */
+function labelLines(text: string, max: number): string[] {
+  if (text.length <= max) return [text];
+  const words = text.split(/\s+/);
+  const lines: string[] = [];
+  for (const w of words) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && (last + " " + w).length <= max) lines[lines.length - 1] = `${last} ${w}`;
+    else lines.push(w);
+  }
+  return lines.length > 2 ? [lines[0], lines.slice(1).join(" ")] : lines;
 }

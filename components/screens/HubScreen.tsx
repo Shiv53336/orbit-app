@@ -56,12 +56,18 @@ function Faces({ trip, dark }: { trip: Trip; dark?: boolean }) {
   const shown = trip.members.slice(0, 3);
   const more = trip.members.length - shown.length;
   return (
-    <div className="flex -space-x-2 shrink-0" aria-label={`${trip.members.length} ${trip.members.length === 1 ? "member" : "members"}`}>
+    <div className="flex -space-x-1.5 shrink-0" aria-label={`${trip.members.length} ${trip.members.length === 1 ? "member" : "members"}`}>
       {shown.map((m) => (
-        <Avatar key={m.id} member={m} ring className={cn("w-7 h-7 t-label", dark && "ring-hero")} />
+        <Avatar key={m.id} member={m} ring className={cn("w-7 h-7 t-label", dark ? "ring-hero" : "ring-card")} />
       ))}
       {more > 0 && (
-        <span className={cn("w-7 h-7 rounded-full t-label font-semibold flex items-center justify-center ring-2", dark ? "bg-white/20 text-white ring-hero" : "bg-well text-ink ring-card")}>+{more}</span>
+        <span
+          // Solid, so the face under it doesn't show through the "+"
+          style={dark ? { background: "color-mix(in srgb, white 22%, var(--color-hero))" } : undefined}
+          className={cn("w-7 h-7 rounded-full t-caption font-semibold flex items-center justify-center ring-2", dark ? "text-white ring-hero" : "bg-well text-ink ring-card")}
+        >
+          +{more}
+        </span>
       )}
     </div>
   );
@@ -170,7 +176,7 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
     <div className="space-y-3">
       {trip.ownerId === user.id && <PendingBanner trip={trip} />}
       <section className="rounded-3xl bg-hero text-white overflow-hidden shadow-lg shadow-orbit-700/20" aria-label={trip.name}>
-        <div className="relative h-28">
+        <div className="relative h-28" data-trip-photo={trip.id}>
           <TripCover trip={trip} className="absolute inset-0" />
           <span className="absolute left-3.5 top-3 h-7 px-3 rounded-full bg-obsidian/75 backdrop-blur-md t-label font-semibold text-gold-400 flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-gold-400" aria-hidden />
@@ -260,7 +266,7 @@ function TripRow({ trip, now, user, onEditBadge, onDates }: { trip: Trip; now: D
   return (
     <div className="space-y-2">
       <div className="relative bg-card rounded-[20px] border border-line p-3.5 flex items-center gap-3.5 hover:bg-well/40 transition">
-        <div className="relative shrink-0 z-10">
+        <div className="relative shrink-0 z-10" data-trip-photo={trip.id}>
           <TripBadgeTile trip={trip} className="w-16 h-16 rounded-2xl" />
           {owner && (
             <button
@@ -274,8 +280,8 @@ function TripRow({ trip, now, user, onEditBadge, onDates }: { trip: Trip; now: D
           )}
         </div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <button type="button" onClick={() => open(trip)} aria-label={`Open ${trip.name}`} className="min-w-0 text-left t-body font-semibold text-ink truncate after:absolute after:inset-0 after:rounded-[20px] after:content-['']">
+          <div className="flex items-start justify-between gap-2">
+            <button type="button" onClick={() => open(trip)} aria-label={`Open ${trip.name}`} className="min-w-0 text-left t-body font-semibold text-ink line-clamp-2 break-words after:absolute after:inset-0 after:rounded-[20px] after:content-['']">
               {trip.name}
             </button>
             {phase.phase === "upcoming" ? (
@@ -288,8 +294,14 @@ function TripRow({ trip, now, user, onEditBadge, onDates }: { trip: Trip; now: D
           </div>
           <DatesPill trip={trip} onEdit={owner && phase.phase === "upcoming" ? () => onDates(trip) : undefined} />
           {phase.phase !== "done" && (
-            <div className="mt-2 h-1.5 rounded-full bg-well overflow-hidden" role="img" aria-label={`${planned(trip)} of ${trip.days.length} days planned`}>
-              <div className="h-full rounded-full bg-orbit-600" style={{ width: `${pct}%` }} />
+            // With its words beside it: a bare full bar read as something broken
+            <div className="mt-2 flex items-center gap-2.5" role="img" aria-label={`${planned(trip)} of ${trip.days.length} days planned`}>
+              <div className="flex-1 h-1.5 rounded-full bg-well overflow-hidden">
+                <div className="h-full rounded-full bg-orbit-600" style={{ width: `${pct}%` }} />
+              </div>
+              <span aria-hidden className="t-caption font-medium text-muted tabular-nums shrink-0">
+                {planned(trip)}/{trip.days.length} planned
+              </span>
             </div>
           )}
         </div>
@@ -322,9 +334,10 @@ function EmptyHome({ onUseSuggestion }: { onUseSuggestion: () => void }) {
       </span>
       <h2 className="mt-3 t-headline text-ink">Plan your first trip</h2>
       <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px]">Keep your plan, bookings, offline tickets and group expenses in one calm place.</p>
-      <div className="mt-5 p-3 rounded-[20px] bg-warmbg border border-line flex items-center gap-3 text-left">
+      {/* With large text or a narrow phone the button moves under the words instead of squeezing them into a column */}
+      <div className="mt-5 p-3 rounded-[20px] bg-warmbg border border-line flex flex-wrap items-center gap-3 text-left">
         <BadgeTile badge={WEEKEND_BADGE} />
-        <span className="flex-1 min-w-0">
+        <span className="flex-1 min-w-[7rem]">
           <span className="block t-label font-semibold text-muted">Suggestion</span>
           <span className="block t-body font-semibold text-ink">Next long weekend</span>
           <span className="block t-label text-muted">Friday to Monday · pick the place</span>
@@ -333,7 +346,7 @@ function EmptyHome({ onUseSuggestion }: { onUseSuggestion: () => void }) {
           type="button"
           onClick={onUseSuggestion}
           aria-label="Use the long weekend suggestion: opens the New trip form with the dates filled in"
-          className={buttonCls({ variant: "primary", size: "md", className: "shrink-0 rounded-full" })}
+          className={buttonCls({ variant: "primary", size: "md", className: "shrink-0 ml-auto rounded-full" })}
         >
           Use
         </button>
@@ -408,7 +421,7 @@ export function HubScreen({ user }: { user: AppUser }) {
               month: "short",
             })}
           </p>
-          <h1 className="t-headline text-ink truncate">Hi {firstName}</h1>
+          <h1 className="t-headline text-ink truncate">{/^hi$/i.test(firstName) ? `Hello ${firstName}` : `Hi ${firstName}`}</h1>
         </div>
         <button
           type="button"

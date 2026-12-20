@@ -32,7 +32,7 @@ function LayersIcon({ className }: { className?: string }) {
 export interface PlaceTile {
   /** The stop id (or any key) the tile filters by */
   key: string;
-  /** Short place name, one line */
+  /** Short place name (shortPlace); it wraps to two lines and is never cut with "…" */
   label: string;
   count: number;
   /** The photo shown on the tile */
@@ -59,14 +59,14 @@ export function PlaceTiles({
   className?: string;
 }) {
   return (
-    <div className={cn("flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 py-1.5", className)} role="group" aria-label={label}>
+    <div className={cn("flex items-stretch gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 py-1.5", className)} role="group" aria-label={label}>
       <button
         type="button"
         onClick={() => onChange(null)}
         aria-pressed={value === null}
         aria-label={`All places, ${total} photo${total === 1 ? "" : "s"}`}
         className={cn(
-          "press shrink-0 w-20 h-[84px] rounded-2xl bg-hero dark:bg-orbit-600 text-white flex flex-col items-center justify-center gap-0.5 outline-2 outline-offset-2",
+          "press shrink-0 w-20 min-h-[84px] rounded-2xl bg-hero dark:bg-orbit-600 text-white flex flex-col items-center justify-center gap-0.5 outline-2 outline-offset-2",
           value === null ? "outline outline-gold-400" : "outline-transparent",
         )}
       >
@@ -84,13 +84,16 @@ export function PlaceTiles({
             aria-pressed={on}
             aria-label={`${t.label}, ${t.count} photo${t.count === 1 ? "" : "s"}`}
             className={cn(
-              "press shrink-0 w-20 h-[84px] rounded-2xl bg-card overflow-hidden text-center shadow-xs outline-2 outline-offset-2",
+              "press shrink-0 w-[96px] min-h-[84px] rounded-2xl bg-card overflow-hidden text-center shadow-xs outline-2 outline-offset-2 flex flex-col",
               on ? "outline outline-orbit-700 dark:outline-gold-400" : "outline-transparent",
             )}
           >
-            <span className="block h-11 overflow-hidden bg-well">{t.photo && <PhotoThumb photo={t.photo} />}</span>
-            <span className="block t-caption font-semibold text-ink truncate px-1.5 mt-1">{t.label}</span>
-            <span className="block t-caption text-muted">{t.count}</span>
+            <span className="block shrink-0 h-11 overflow-hidden bg-well">{t.photo && <PhotoThumb photo={t.photo} />}</span>
+            {/* Two lines when the name needs them, never cut: the row's tiles all grow to the tallest */}
+            <span className="flex-1 flex flex-col justify-center px-1.5 pt-1 pb-1.5">
+              <span className="block t-caption font-semibold text-ink leading-tight text-balance [overflow-wrap:anywhere]">{t.label}</span>
+              <span className="block t-caption text-muted tabular-nums">{t.count}</span>
+            </span>
           </button>
         );
       })}
@@ -161,6 +164,7 @@ export function PhotoMasonry({
                 key={p.id}
                 type="button"
                 onClick={() => onTap(p)}
+                data-photo-id={p.id}
                 aria-pressed={sel}
                 aria-label={label(p)}
                 className={cn(
@@ -180,9 +184,5 @@ export function PhotoMasonry({
   );
 }
 
-/** "Srisailam — Mallikarjuna darshan" -> "Srisailam": the place on a tile, in a few words. */
-export function shortPlace(place: string): string {
-  const p = place.replace(/^(departure|depart|arrival|arrive|reach|check-?in)\b[:\s—–-]*/i, "").replace(/^(at|in)\s+/i, "");
-  const head = p.split(/\s[—–-]\s|,|\(/)[0].trim();
-  return (head.length > 22 ? head.slice(0, 21) + "…" : head) || place;
-}
+/** The place on a tile in a few words (see ../placeName) */
+export { shortPlace } from "../placeName";

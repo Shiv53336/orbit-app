@@ -43,6 +43,7 @@ import { inputCls } from "../ui/form";
 import { ExpensesArt } from "../ui/EmptyArt";
 import { TabBody, TripHeader, useStopIndex } from "./parts";
 import { RollingNumber } from "../ui/SlidingTabs";
+import { useFlip } from "../ui/motion";
 import { BalanceHero, HERO_MUTED, HeroCard, heroBtn } from "./expenses/BalanceHero";
 import { CurrencyWallet, sentenceCase, type WalletCard } from "./expenses/CurrencyWallet";
 import { ViewSwitch } from "./expenses/ViewSwitch";
@@ -110,9 +111,11 @@ export function ExpensesTab() {
       <TabBody bodyRef={body}>
         {/* The mockup's top: an eyebrow, the big title and the navy "Add expense" pill. The trip's
             name is already in the bar above, so the eyebrow says who it's split between. */}
-        <div className="px-4.5 pt-3 flex items-end justify-between gap-2.5">
-          <div className="min-w-0">
-            <p className="t-label font-extrabold uppercase tracking-[0.08em] text-muted truncate">{eyebrow}</p>
+        {/* Large text: the pill moves under the title rather than over it */}
+        <div className="px-4.5 pt-3 flex flex-wrap items-end justify-between gap-x-2.5 gap-y-2">
+          {/* The eyebrow wraps inside its column (w-0 min-w-full), so only the title's own width decides whether the pill fits beside it */}
+          <div className="flex-1 min-w-fit">
+            <p className="w-0 min-w-full t-label font-extrabold uppercase tracking-[0.08em] text-muted">{eyebrow}</p>
             <h2 className="t-hero text-ink mt-0.5">Expenses</h2>
           </div>
           <button
@@ -250,6 +253,9 @@ function ExpenseFeed({ cur, many, onOpen }: { cur: CurrencyCode; many: boolean; 
     for (const e of filtered) m.set(e.day ?? 0, [...(m.get(e.day ?? 0) ?? []), e]);
     return [...m.entries()].sort((a, b) => (a[0] || 999) - (b[0] || 999)).map(([d, items]) => ({ day: d || null, items: items.sort((a, b) => b.createdAt - a.createdAt) }));
   }, [filtered]);
+  // A new expense drops in and the rows under it make room on a spring (FLIP); a filter or another currency doesn't animate
+  const list = useRef<HTMLDivElement>(null);
+  useFlip(list, [filtered.map((e) => e.id).join()], `${cur}-${ui.expCategory}`);
   // Rows rise in one after another; only the first ten wait their turn
   let n = 0;
   const nextI = () => Math.min(10, n++);
@@ -285,10 +291,10 @@ function ExpenseFeed({ cur, many, onOpen }: { cur: CurrencyCode; many: boolean; 
           <span className="block t-label font-semibold mt-0.5">Tap Add expense to log one. It splits right away.</span>
         </div>
       ) : (
-        <div key={`${cur}-${ui.expCategory}`}>
+        <div key={`${cur}-${ui.expCategory}`} ref={list}>
           {groups.map((g, gi) => (
             <div key={g.day ?? 0} className="stagger">
-              <h3 className={cn("t-label font-extrabold text-muted mx-1 mb-2 truncate", gi ? "mt-3.5" : "")} style={{ "--i": nextI() } as CSSProperties}>
+              <h3 data-flip={`day-${g.day ?? 0}`} className={cn("t-label font-extrabold text-muted mx-1 mb-2", gi ? "mt-3.5" : "")} style={{ "--i": nextI() } as CSSProperties}>
                 {dayHeader(trip, g.day)}
               </h3>
               {g.items.map((e) => {
@@ -300,6 +306,7 @@ function ExpenseFeed({ cur, many, onOpen }: { cur: CurrencyCode; many: boolean; 
                 return (
                   <button
                     key={e.id}
+                    data-flip={e.id}
                     type="button"
                     onClick={() => onOpen(e)}
                     style={{ "--i": nextI() } as CSSProperties}
@@ -322,9 +329,9 @@ function ExpenseFeed({ cur, many, onOpen }: { cur: CurrencyCode; many: boolean; 
                       {(at || e.receipt) && (
                         <span className="flex flex-wrap items-center gap-1.5 mt-2">
                           {at && (
-                            <span className="px-2 py-0.5 rounded-lg bg-well text-muted t-label font-bold truncate max-w-[220px] inline-flex items-center gap-1">
-                              <Icon name="pin" className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">
+                            <span className="px-2 py-0.5 rounded-lg bg-well text-muted t-label font-bold max-w-full inline-flex items-start gap-1">
+                              <Icon name="pin" className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span className="min-w-0 break-words">
                                 Day {at.day} · {at.stop.place}
                               </span>
                             </span>
@@ -362,9 +369,12 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
 
   const sorted = [...ledger.transfers].sort((x, y) => Number(y.from === me.id || y.to === me.id) - Number(x.from === me.id || x.to === me.id));
   const mine = payments.filter((p) => currencyOf(p) === cur).sort((a, b) => b.createdAt - a.createdAt);
+  // Settling up: the paid row leaves, everything under it slides up on a spring and the figures roll
+  const box = useRef<HTMLDivElement>(null);
+  useFlip(box, [sorted.map((t) => `${t.from}-${t.to}`).join(), mine.length], cur);
 
   return (
-    <>
+    <div ref={box}>
       <div className={slab}>
         <h3 className="t-label font-extrabold text-ink">Who pays whom</h3>
         {ledger.transfers.length > 0 && <span className="t-label font-semibold text-muted">{ledger.transfers.length === 1 ? "1 payment settles it" : `${ledger.transfers.length} payments settle it`}</span>}
@@ -384,7 +394,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
             const fromMe = t.from === me.id;
             const own = toMe || fromMe;
             return (
-              <div key={`${t.from}-${t.to}`} className={cn("px-4 py-3.5", k > 0 && "border-t border-line")}>
+              <div key={`${t.from}-${t.to}`} data-flip={`t-${t.from}-${t.to}`} className={cn("px-4 py-3.5", k > 0 && "border-t border-line")}>
                 <div className="flex items-center gap-2">
                   <span className={cn("flex-1 min-w-0 flex items-center gap-1.5 t-body text-ink", own ? "font-extrabold" : "font-semibold")}>
                     <span className="truncate">{fromMe ? "You" : memberName(trip, t.from).split(" ")[0]}</span>
@@ -421,10 +431,10 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
         </div>
       )}
 
-      <div className={cn(slab, "mt-4")}>
+      <div data-flip="mb-h" className={cn(slab, "mt-4")}>
         <h3 className="t-label font-extrabold text-ink">Member balances</h3>
       </div>
-      <div className={listCard}>
+      <div data-flip="mb" className={listCard}>
         {trip.members.map((m, k) => {
           const net = ledger.balances[m.id] ?? 0;
           const paid = ledger.paid[m.id] ?? 0;
@@ -439,7 +449,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                 </p>
               </div>
               <span className={cn("t-body font-extrabold tabular-nums shrink-0", net >= 50 ? "text-orbit-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
-                {net >= 50 ? `+${fm(net)}` : net <= -50 ? fm(net) : "Settled"}
+                {Math.abs(net) >= 50 ? <RollingNumber value={net} format={(n) => (n > 0 ? `+${fm(n)}` : fm(n))} /> : "Settled"}
               </span>
             </div>
           );
@@ -448,10 +458,10 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
 
       {mine.length > 0 && (
         <>
-          <div className={cn(slab, "mt-4")}>
+          <div data-flip="rp-h" className={cn(slab, "mt-4")}>
             <h3 className="t-label font-extrabold text-ink">Recorded payments</h3>
           </div>
-          <div className={listCard}>
+          <div data-flip="rp" className={listCard}>
             {mine.map((p, k) => (
               <div key={p.id} className={cn("flex items-center gap-2 pl-4 pr-2 py-2", k > 0 && "border-t border-line")}>
                 <span className="flex-1 min-w-0 t-label font-semibold text-ink">
@@ -474,7 +484,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }
 

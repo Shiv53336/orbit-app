@@ -16,6 +16,7 @@ import { PhotosTab } from "./PhotosTab";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { TodoTab } from "./TodoTab";
 import { PaywallHost } from "./PaywallHost";
+import { resetTripStatusIcons } from "./parts";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
 import { VaultTab } from "./VaultTab";
@@ -101,6 +102,8 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   );
 
   const openSettings = useCallback(() => setSettingsOpen(true), []);
+  // The trip's headers set the status-bar icons; leaving the trip puts the app's own back
+  useEffect(() => resetTripStatusIcons, []);
   // One value object per change, so screens that read the trip don't re-render for nothing
   const data = useMemo<TripData | null>(() => {
     if (!trip || !me) return null;

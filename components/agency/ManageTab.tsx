@@ -23,18 +23,18 @@ import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { CopyTripSheet } from "./CopyTripSheet";
-import { AgencyPage, AttentionCard, CARD, CHOICE, Chip, EYEBROW, LinkRow, Progress, Slab, TopAction, firstName, initials } from "./kit";
+import { AgencyPage, AttentionCard, DOCK_BTN, CARD, CHOICE, EYEBROW, LinkRow, Progress, Slab, TopAction, firstName, initials } from "./kit";
 import { FeedbackSheet, InfoSheet, PackSheet, PaymentsSheet, RollCallSheet, RoomingSheet } from "./TripTools";
 
 
 /** One of the four big buttons for the whole group: the icon on top, a short name under it */
 function QuickAction({ icon, label, gold, onClick }: { icon: IconName; label: string; gold?: boolean; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="press min-h-[84px] px-1 py-3 rounded-[18px] bg-card border border-line flex flex-col items-center gap-1.5 text-center">
-      <span aria-hidden className={cn("w-10 h-10 rounded-[13px] flex items-center justify-center shrink-0", gold ? "bg-gold-50 text-gold-800" : "bg-orbit-50 text-orbit-600 dark:text-orbit-700")}>
+    <button type="button" onClick={onClick} className="press group min-h-[84px] px-0.5 py-1 flex flex-col items-center gap-[7px] text-center">
+      <span aria-hidden className={cn("w-[52px] h-[52px] rounded-full flex items-center justify-center shrink-0 shadow-lift dark:border dark:border-line", gold ? "bg-gold-50 text-gold-800" : "bg-card text-ink")}>
         <Icon name={icon} className="w-5 h-5" strokeWidth={1.9} />
       </span>
-      <span className="t-label font-extrabold text-ink leading-tight">{label}</span>
+      <span className="t-caption font-semibold text-ink leading-tight">{label}</span>
     </button>
   );
 }
@@ -126,15 +126,15 @@ export function ManageTab() {
         <div className="relative z-30 -mt-6 rounded-t-[28px] bg-warmbg px-4 pt-4 space-y-3">
           <section aria-labelledby="mg-joined" className={cn(CARD, "p-4 space-y-2.5")}>
             <div className="flex items-baseline justify-between gap-2">
-              <h2 id="mg-joined" className="t-title font-extrabold text-ink tabular-nums">
+              <h2 id="mg-joined" className="t-title font-bold text-ink tabular-nums">
                 {total === 0 ? "No travellers yet" : `${joined} of ${total} joined`}
               </h2>
               {total > 0 && <span className="t-label font-bold text-muted tabular-nums">{pct}%</span>}
             </div>
-            <Progress value={joined} total={total} label={`${joined} of ${total} travellers have joined`} />
-            <p className="t-label text-muted">{notYet.length ? `Still to join: ${nameList(notYet)}` : total ? "Everyone on your list is in the app" : "Add names from your list, or share the invite and they appear as they join."}</p>
-            <button type="button" onClick={() => void shareInvite(trip)} className="press w-full min-h-11 rounded-[13px] bg-orbit-50 text-orbit-700 t-body font-extrabold flex items-center justify-center gap-1.5">
-              <Icon name="share" className="w-4 h-4" strokeWidth={2.4} />
+            <p className="t-caption font-medium text-muted -mt-1.5">{notYet.length ? `Still to join: ${nameList(notYet)}` : total ? "Everyone on your list is in the app" : "Add names from your list, or share the invite and they appear as they join."}</p>
+            <Progress value={joined} total={total} height="h-1.5" label={`${joined} of ${total} travellers have joined`} />
+            <button type="button" onClick={() => void shareInvite(trip)} className="press -mb-2 -ml-1 min-h-11 px-1 t-label font-bold text-orbit-600 dark:text-orbit-300 inline-flex items-center gap-1.5">
+              <Icon name="share" className="w-4 h-4" strokeWidth={2.2} />
               Share the invite
             </button>
           </section>
@@ -143,20 +143,20 @@ export function ManageTab() {
             <section aria-label="Running the trip" className="space-y-2">
               <Slab title="Running the trip" note={`Now ${fmtTime(hhmm)}`} />
               {going?.now || going?.next ? (
-                <div className="grid grid-cols-2 gap-2">
+                <div className={cn(CARD, "grid grid-cols-2 divide-x divide-line overflow-hidden")}>
                   {(
                     [
                       ["Now", going.now],
                       ["Next", going.next],
                     ] as const
                   ).map(([label, stop]) => (
-                    <div key={label} className="bg-card rounded-[18px] border border-line p-3 min-w-0">
-                      <p className={cn(EYEBROW, "flex items-center gap-1.5")}>
+                    <div key={label} className="p-3.5 min-w-0">
+                      <p className="t-caption font-bold uppercase tracking-[0.06em] text-muted flex items-center gap-1.5">
                         {label === "Now" && <span aria-hidden className="w-[7px] h-[7px] rounded-full bg-success text-success chip-pulse" />}
                         {label}
                       </p>
-                      <p className="t-body font-bold text-ink mt-1 line-clamp-2">{stop?.place ?? (label === "Now" ? "Not started yet" : "Nothing after this")}</p>
-                      {stop?.time && <p className="t-label font-bold text-muted tabular-nums">{stopNote(label, stop.time)}</p>}
+                      <p className="t-body font-semibold text-ink mt-1.5 line-clamp-2 break-words">{stop?.place ?? (label === "Now" ? "Not started yet" : "Nothing after this")}</p>
+                      {stop?.time && <p className="t-caption font-medium text-muted tabular-nums mt-0.5">{stopNote(label, stop.time)}</p>}
                     </div>
                   ))}
                 </div>
@@ -192,7 +192,7 @@ export function ManageTab() {
           <section aria-label="Needs attention" className="space-y-2">
             <Slab title="Needs attention" note={items ? `${items} item${items === 1 ? "" : "s"}` : undefined} />
             {items > 0 ? (
-              <div className="stagger space-y-2">
+              <div className={cn(CARD, "stagger overflow-hidden divide-y divide-line")}>
                 {pay.overdue.length > 0 && (
                   <div style={{ "--i": 0 } as React.CSSProperties}>
                     <AttentionCard
@@ -220,7 +220,7 @@ export function ManageTab() {
 
           <section aria-label="For the whole group" className="space-y-2">
             <Slab title="For the whole group" />
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 gap-1">
               <QuickAction icon="send" label="Send update" onClick={() => setUpdating(true)} />
               <QuickAction icon="ticket" label="Share tickets" onClick={() => setTickets(true)} />
               <QuickAction icon="flag" label="Roll call" onClick={() => setTool("roll")} />
@@ -381,8 +381,8 @@ function TravellersPage({ onClose }: { onClose: () => void }) {
   const payNote = (m: Member) => {
     if (!pay) return null;
     const o = owing.get(m.id);
-    if (o) return <span className={cn("t-label font-extrabold tabular-nums", o.late ? "text-danger" : "text-gold-800")}>{o.late ? "Overdue" : `${fmt(o.owes)} due`}</span>;
-    if (paid.has(m.id)) return <span className="t-label font-extrabold text-success">Paid in full</span>;
+    if (o) return <span className={cn("t-caption font-bold tabular-nums", o.late ? "text-danger" : "text-gold-800")}>{o.late ? "Overdue" : `${fmt(o.owes)} due`}</span>;
+    if (paid.has(m.id)) return <span className="t-caption font-bold text-success">Paid</span>;
     return null;
   };
 
@@ -395,7 +395,18 @@ function TravellersPage({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <AgencyPage title="Travellers" backLabel="Back to Manage" onClose={onClose} action={<TopAction label="Add" aria="Add travellers" onClick={() => setAdding(true)} />}>
+      <AgencyPage
+        title="Travellers"
+        backLabel="Back to Manage"
+        onClose={onClose}
+        action={<TopAction label="Add" aria="Add travellers" onClick={() => setAdding(true)} />}
+        dock={
+          <button type="button" onClick={() => void shareInvite(trip)} className={DOCK_BTN}>
+            <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2.2} />
+            Share the invite on WhatsApp
+          </button>
+        }
+      >
         <p className="t-label font-semibold text-muted mt-0.5 mb-2.5 truncate">
           {trip.name} · {all.length === 0 ? "no travellers yet" : `${all.length} on the list, ${inn.length} joined`}
         </p>
@@ -428,21 +439,25 @@ function TravellersPage({ onClose }: { onClose: () => void }) {
               const t = ticketsFor(m.id, docs);
               const tix = t.own + t.shared;
               return (
-                <div key={m.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="min-h-16 pl-3.5 pr-3 py-2.5 flex items-center gap-3">
-                  <span aria-hidden className={cn("w-[34px] h-[34px] rounded-full flex items-center justify-center t-label font-extrabold shrink-0", m.userId ? "bg-orbit-100 text-orbit-600 dark:text-orbit-700" : "bg-well text-muted")}>
+                <div key={m.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3">
+                  <span aria-hidden className={cn("w-9 h-9 rounded-full flex items-center justify-center t-caption font-bold shrink-0", m.userId ? "bg-orbit-100 text-orbit-600 dark:text-orbit-700" : "bg-well text-muted")}>
                     {initials(m.name)}
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <span className="t-body font-semibold text-ink truncate">{m.name}</span>
-                      {m.userId && staff.includes(m.userId) && <span className="shrink-0 px-[7px] rounded-full bg-gold-400 text-ongold t-label font-extrabold">Tour leader</span>}
+                    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                      <span className="t-body font-semibold text-ink break-words min-w-0">{m.name}</span>
+                      {m.userId && staff.includes(m.userId) && <span className="shrink-0 px-[7px] rounded-full bg-gold-50 text-gold-800 t-caption font-bold">Tour leader</span>}
                     </span>
-                    <span className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                      {m.userId ? <Chip tone="ok">Joined</Chip> : <Chip tone="warn">Not joined yet</Chip>}
+                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5">
+                      <span className="inline-flex items-center gap-1.5 t-caption font-medium text-muted">
+                        <span aria-hidden className={cn("w-1.5 h-1.5 rounded-full shrink-0", m.userId ? "bg-success" : "bg-gold-500")} />
+                        {m.userId ? "Joined" : "Not joined yet"}
+                      </span>
                       {m.userId && tix > 0 && (
-                        <Chip tone="navy" icon="ticket">
+                        <span className="inline-flex items-center gap-1 t-caption font-medium text-muted" aria-label={`${tix} ticket${tix === 1 ? "" : "s"}`}>
+                          <Icon name="ticket" className="w-3.5 h-3.5" strokeWidth={2} />
                           {tix}
-                        </Chip>
+                        </span>
                       )}
                       {!m.userId && payNote(m)}
                     </span>
@@ -464,10 +479,6 @@ function TravellersPage({ onClose }: { onClose: () => void }) {
             })}
           </div>
         )}
-        <button type="button" onClick={() => void shareInvite(trip)} className="press mt-3 w-full min-h-11 rounded-[14px] bg-orbit-50 text-orbit-700 t-body font-extrabold flex items-center justify-center gap-1.5">
-          <Icon name="share" className="w-4 h-4" strokeWidth={2.4} />
-          Share the invite on WhatsApp
-        </button>
       </AgencyPage>
       {adding && <AddPeopleSheet onClose={() => setAdding(false)} />}
     </>

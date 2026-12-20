@@ -235,7 +235,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
           <MenuRow
             icon="settings"
             label="More settings"
-            sub="Members, photos and files, leave or delete"
+            sub="Members, files, leave or delete"
             onClick={() => {
               onClose();
               openSettings();

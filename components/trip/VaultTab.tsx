@@ -23,6 +23,7 @@ import { VaultArt } from "../ui/EmptyArt";
 import { AddButton, Chips, EmptyCard, FilterPill, stopChips, TabBody, TripHeader, useStopIndex } from "./parts";
 import { VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";
 import { useTripData } from "./TripContext";
+import { shortPlace } from "./placeName";
 
 const KIND_STYLE = {
   PDF: "bg-well text-ink border-transparent",
@@ -167,7 +168,7 @@ export function VaultTab() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search title, PNR or stop"
+            placeholder="Search tickets"
             aria-label="Search title, PNR or stop"
             className="w-full min-h-11 pl-10 pr-11 py-2 rounded-2xl bg-card border border-control text-base font-medium text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500"
           />
@@ -222,8 +223,8 @@ export function VaultTab() {
               </div>
               <div className="min-w-0">
                 <h3 className="t-title text-white line-clamp-2">{spotlightDoc.doc.title}</h3>
-                <p className="t-label text-hero-muted truncate mt-0.5">
-                  {spotlightDoc.at!.stop.place}
+                <p className="t-label text-hero-muted line-clamp-2 mt-0.5">
+                  {shortPlace(spotlightDoc.at!.stop.place)}
                   {spotlightDoc.doc.code ? ` · Ref ${spotlightDoc.doc.code}` : ""}
                 </p>
               </div>
@@ -271,8 +272,8 @@ export function VaultTab() {
                     return (
                       <div key={b.id} className="bg-card rounded-xl p-2.5 border border-gold-200 flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="t-label font-semibold text-ink truncate">{b.title}</p>
-                          <p className="t-label font-semibold text-gold-800 truncate">
+                          <p className="t-label font-semibold text-ink line-clamp-2">{b.title}</p>
+                          <p className="t-label font-semibold text-gold-800">
                             {at ? `Day ${at.day} · ${fmtMonthDay(dayDate(trip, at.day))}` : "Whole trip"} · {vaultCategoryLabel(b.category)}
                           </p>
                         </div>
@@ -339,7 +340,7 @@ export function VaultTab() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="t-body font-semibold text-ink line-clamp-2">{d.title}</h3>
+                          <h3 className="t-body font-semibold text-ink [overflow-wrap:anywhere]">{d.title}</h3>
                           {priv ? (
                             <span className="shrink-0 px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 t-label font-semibold inline-flex items-center gap-1">
                               <Icon name="lock" className="w-3 h-3" />
@@ -349,9 +350,9 @@ export function VaultTab() {
                             <span className="shrink-0 px-2 py-0.5 rounded-full bg-well text-muted t-label font-semibold">Shared</span>
                           )}
                         </div>
-                        <p className="t-label text-muted mt-0.5 truncate">
+                        <p className="t-label text-muted mt-0.5 line-clamp-2">
                           {vaultCategoryLabel(d.category)}
-                          {at ? ` · Day ${at.day} · ${at.stop.place}` : ""}
+                          {at ? ` · Day ${at.day} · ${shortPlace(at.stop.place)}` : ""}
                           {d.file ? ` · ${formatBytes(d.file.bytes)}` : ""}
                         </p>
                       </div>
@@ -480,7 +481,7 @@ function LinkedStopSheet({ doc, onClose, onOpenDoc }: { doc: TripDoc; onClose: (
             {attached.map((d) => (
               <button key={d.id} type="button" onClick={() => onOpenDoc(d)} className="w-full p-2.5 rounded-xl bg-well border border-line flex items-center justify-between gap-2 hover:border-orbit-400 transition text-left">
                 <span className="min-w-0">
-                  <span className="block t-label font-semibold text-ink truncate">{d.title}</span>
+                  <span className="block t-label font-semibold text-ink [overflow-wrap:anywhere]">{d.title}</span>
                   <span className="block t-label text-muted">
                     {fileKind(d.file, d.category)} · {d.code || "No ref"}
                   </span>

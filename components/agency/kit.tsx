@@ -26,7 +26,7 @@ export const CARD = "bg-card rounded-[20px] border border-line shadow-xs";
  * screen behind is inert, focus moves to the title and back to the opener, and Escape
  * (Android Back) closes it. Sheets opened from it stack on top as usual.
  */
-export function AgencyPage({ title, onClose, action, footer, children, backLabel = "Back" }: { title: string; onClose: () => void; action?: ReactNode; footer?: ReactNode; children: ReactNode; backLabel?: string }) {
+export function AgencyPage({ title, onClose, action, footer, dock, children, backLabel = "Back" }: { title: string; onClose: () => void; action?: ReactNode; footer?: ReactNode; /** The page's one main action, floating at the bottom over a fade (the mockup's dock). Use DOCK_BTN. */ dock?: ReactNode; children: ReactNode; backLabel?: string }) {
   useEscape(true, onClose);
   const titleId = useId();
   const head = useRef<HTMLHeadingElement>(null);
@@ -60,10 +60,24 @@ export function AgencyPage({ title, onClose, action, footer, children, backLabel
           </h1>
           {action}
         </header>
-        <div className="flex-1 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-1.5 pb-[max(2.5rem,var(--safe-b))]">{children}</div>
+        <div className={cn("flex-1 overflow-y-auto overscroll-contain no-scrollbar px-4 pt-1.5", dock ? "pb-[calc(max(0.875rem,var(--safe-b))+6.5rem)]" : "pb-[max(2.5rem,var(--safe-b))]")}>{children}</div>
         {footer && <div className="shrink-0 px-4 pt-3 pb-[max(1.25rem,var(--safe-b))] bg-warmbg">{footer}</div>}
+        {dock && <Dock>{dock}</Dock>}
       </div>
     </Overlay>
+  );
+}
+
+/** The dark pill docked at the bottom of a page ("New client trip", "Remind everyone who owes") */
+export const DOCK_BTN = cn("press pointer-events-auto flex-1 min-w-0 min-h-[54px] px-5 rounded-full t-body font-bold inline-flex items-center justify-center gap-2 shadow-deep", NAVY_BTN);
+
+/** Floats the page's main action at the bottom; the list fades out under it so nothing is cut by a hard edge. */
+export function Dock({ children }: { children: ReactNode }) {
+  return (
+    <div className="absolute inset-x-0 bottom-0 z-10 pointer-events-none">
+      <div aria-hidden className="h-16" style={{ background: "linear-gradient(to bottom, transparent, var(--color-warmbg))" }} />
+      <div className="flex gap-2 px-4 pb-[max(0.875rem,var(--safe-b))] bg-warmbg">{children}</div>
+    </div>
   );
 }
 
@@ -81,17 +95,17 @@ export function TopAction({ icon = "plus", label, aria, onClick }: { icon?: Icon
 export function AgencyInput({ id, label, helper, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; helper?: string }) {
   return (
     <div className={className}>
-      <label htmlFor={id} className={cn(EYEBROW, "block mx-0.5 mb-2")}>
+      <label htmlFor={id} className="block mx-0.5 mb-1.5 t-label font-medium text-muted">
         {label}
       </label>
       <input
         id={id}
         aria-describedby={helper ? `${id}-hint` : undefined}
-        className="w-full min-h-[50px] px-3.5 rounded-[14px] bg-card border-[1.5px] border-line focus:border-orbit-600 outline-none t-body font-semibold text-ink placeholder:text-placeholder transition-colors duration-200"
+        className="w-full min-h-[50px] px-3.5 rounded-[14px] bg-card border-[1.5px] border-line focus:border-orbit-600 outline-none t-body font-medium text-ink placeholder:text-placeholder transition-colors duration-200"
         {...rest}
       />
       {helper && (
-        <p id={`${id}-hint`} className="t-label font-semibold text-muted mt-1.5 mx-0.5">
+        <p id={`${id}-hint`} className="t-caption font-medium text-muted mt-1.5 mx-0.5">
           {helper}
         </p>
       )}
@@ -115,9 +129,9 @@ export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 /** A short heading above a group of cards, with an optional note on the right. */
 export function Slab({ title, note, tone }: { title: string; note?: ReactNode; tone?: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-2 px-1 pt-2">
-      <h2 className={cn("t-label font-extrabold", tone ?? "text-ink")}>{title}</h2>
-      {note != null && <span className="t-label text-muted truncate">{note}</span>}
+    <div className="flex items-baseline justify-between gap-2 px-0.5 pt-3">
+      <h2 className={cn("t-title font-bold", tone ?? "text-ink")}>{title}</h2>
+      {note != null && <span className="t-caption font-medium text-muted text-right">{note}</span>}
     </div>
   );
 }
@@ -164,27 +178,25 @@ export function LinkRow({ icon, title, text, tag, onClick }: { icon: IconName; t
           {title}
           {tag}
         </span>
-        <span className="block t-label text-muted truncate">{text}</span>
+        <span className="block t-caption font-medium text-muted line-clamp-2">{text}</span>
       </span>
       <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
     </button>
   );
 }
 
-/** A tinted card for something that needs doing: red when money is owed, gold otherwise. */
+/** A row for something that needs doing, in the "Needs attention" card: a red tile when money is owed, gold otherwise. */
 export function AttentionCard({ tone, icon, title, text, onClick }: { tone: "red" | "gold"; icon: IconName; title: string; text: string; onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn("press w-full min-h-[60px] pl-3.5 pr-3 py-3 rounded-2xl border flex items-center gap-3 text-left", tone === "red" ? "bg-danger-tint border-danger-line text-danger" : "bg-gold-50 border-gold-200 text-gold-800")}
-    >
-      <Icon name={icon} className="w-5 h-5 shrink-0" strokeWidth={2.1} />
-      <span className="flex-1 min-w-0">
-        <span className="block t-body font-bold text-ink">{title}</span>
-        <span className="block t-label text-muted truncate">{text}</span>
+    <button type="button" onClick={onClick} className="press w-full min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3 text-left">
+      <span aria-hidden className={cn("w-[38px] h-[38px] rounded-xl flex items-center justify-center shrink-0", tone === "red" ? "bg-danger-tint text-danger" : "bg-gold-50 text-gold-800")}>
+        <Icon name={icon} className="w-[18px] h-[18px]" strokeWidth={2.1} />
       </span>
-      <Icon name="chevronRight" className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+      <span className="flex-1 min-w-0">
+        <span className="block t-body font-semibold text-ink">{title}</span>
+        <span className="block t-caption font-medium text-muted line-clamp-2">{text}</span>
+      </span>
+      <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
     </button>
   );
 }

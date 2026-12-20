@@ -16,7 +16,7 @@ import { Overlay } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { copyWithToast } from "./actions";
-import { useStopIndex } from "./parts";
+import { useOverlayStatusIcons, useStopIndex } from "./parts";
 import { ReportSheet } from "../safety/ReportSheet";
 import { useTripData } from "./TripContext";
 
@@ -69,6 +69,8 @@ export function DocViewer({
   const linked = d.stopId ? stops.get(d.stopId) : undefined;
   const fileUrl = useBlobUrl(d.file?.blobKey);
   const [boost, setBoost] = useState(false);
+  // White icons over the dark viewer, dark ones while the screen is turned white for a scanner
+  useOverlayStatusIcons(boost ? "dark" : "light");
   const [warn, setWarn] = useState(false);
   const [reporting, setReporting] = useState(false);
   const isImage = d.file?.mime.startsWith("image/");

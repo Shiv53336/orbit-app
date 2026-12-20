@@ -215,7 +215,8 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
 
   const trip = invite.status === "found" ? invite.trip : null;
   const joining = trip && !trip.memberUserIds.includes(user.id);
-  const cta = joining ? (isApprovalOnly(trip) ? `Request access to ${trip.name}` : `Join ${trip.name}`) : "Continue to Orbit";
+  // The trip's name is on the invite card above the form
+  const cta = joining ? (isApprovalOnly(trip) ? "Request to join" : "Join trip") : "Continue to Orbit";
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -327,7 +328,7 @@ function WelcomeStep({ user, outcome }: { user: AppUser; outcome: Extract<Outcom
               <TripBadge trip={trip} />
               <div className="flex-1 min-w-0">
                 <span className="inline-block t-label font-semibold px-2 py-0.5 rounded-md bg-success-tint text-success">{pill}</span>
-                <h3 className="t-body font-semibold text-ink truncate mt-1">{trip.name}</h3>
+                <h3 className="t-body font-semibold text-ink line-clamp-2 break-words mt-1">{trip.name}</h3>
                 <p className="t-label font-semibold text-muted">{fmtTripRange(trip)} · Saved offline</p>
               </div>
             </div>
@@ -344,8 +345,9 @@ function WelcomeStep({ user, outcome }: { user: AppUser; outcome: Extract<Outcom
         <div className="space-y-2.5">
           {outcome.joined && trip ? (
             <>
-              <button type="button" onClick={() => finishOnboarding({ name: "trip", tripId: trip.id, tab: "itinerary" })} className={primaryCta}>
-                Open {trip.name}
+              <button type="button" onClick={() => finishOnboarding({ name: "trip", tripId: trip.id, tab: "itinerary" })} aria-label={`Open ${trip.name}`} className={primaryCta}>
+                {/* The trip's name is on the card above: a long one made this a two-line button */}
+                Open the trip
               </button>
               <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={secondaryCta}>
                 Go to Home
@@ -455,7 +457,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
             <div className="flex items-center gap-3">
               <TripBadge trip={trip} />
               <div className="min-w-0">
-                <h3 className="t-body font-semibold text-ink truncate">{trip.name}</h3>
+                <h3 className="t-body font-semibold text-ink line-clamp-2 break-words">{trip.name}</h3>
                 <p className="t-label font-semibold text-muted">
                   {fmtTripRange(trip)} · Admin: {admin}
                 </p>
@@ -475,8 +477,8 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
 
         <div className="space-y-2.5">
           {approved && (
-            <button type="button" onClick={() => finishOnboarding({ name: "trip", tripId: trip.id, tab: "itinerary" })} className={primaryCta}>
-              Open {trip.name}
+            <button type="button" onClick={() => finishOnboarding({ name: "trip", tripId: trip.id, tab: "itinerary" })} aria-label={`Open ${trip.name}`} className={primaryCta}>
+              Open the trip
             </button>
           )}
           <button type="button" onClick={() => finishOnboarding({ name: "hub" })} className={approved ? secondaryCta : declined ? primaryCta : secondaryCta}>
@@ -580,7 +582,7 @@ function CodeSheet({ onClose }: { onClose: () => void }) {
           autoComplete="off"
           maxLength={20}
           aria-label="Invite code"
-          className="w-full min-h-12 px-4 rounded-xl border-[1.5px] border-control bg-card t-headline tracking-[0.2em] text-ink outline-none focus:border-orbit-600"
+          className="w-full min-h-12 px-4 rounded-xl border-[1.5px] border-control bg-card t-headline tracking-[0.2em] placeholder:tracking-normal placeholder:font-semibold placeholder:text-placeholder text-ink outline-none focus:border-orbit-600"
         />
         <button type="submit" disabled={clean.length < 3} className={buttonCls({ variant: "primary", size: "lg", full: true })}>
           Continue

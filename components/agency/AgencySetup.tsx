@@ -10,7 +10,7 @@ import { Icon } from "../ui/Icon";
 import { toast, toastError } from "../ui/Toast";
 import { TripCover } from "../ui/TripCover";
 import { AgencyLogo } from "./AgencyLogo";
-import { AgencyInput, EYEBROW } from "./kit";
+import { AgencyInput } from "./kit";
 
 /** A stand-in trip for the preview's cover strip */
 const PREVIEW_TRIP = { name: "Kashi yatra", days: [], badge: undefined };
@@ -110,7 +110,7 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
         />
 
         <div className="space-y-2 pt-1">
-          <p className={EYEBROW}>How clients will see it</p>
+          <p className="t-label font-medium text-muted mx-0.5">How clients will see it</p>
           <div className="bg-card rounded-[22px] border border-line shadow-lift overflow-hidden">
             <TripCover trip={PREVIEW_TRIP} className="h-[86px]" />
             <div className="px-3.5 py-3 flex items-center gap-2.5">

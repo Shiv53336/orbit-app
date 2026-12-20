@@ -313,6 +313,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
     <Sheet
       open
       onClose={step === "reading" ? cancelReading : onClose}
+      snapPoints={["half", "full"]}
       title={
         <span className="flex items-center gap-2">
           {step === "reading" ? "Reading your plan" : tab === "text" ? "Paste your plan" : "Import a plan"}

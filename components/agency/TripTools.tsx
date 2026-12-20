@@ -28,14 +28,24 @@ import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { RollingNumber } from "../ui/SlidingTabs";
 import { AgencyLogo } from "./AgencyLogo";
-import { AgencyPage, CARD, CHOICE, EYEBROW, GOLD_BAR, NAVY_BTN, NAVY_FILL, Progress, RecordNote, Slab, Stars, firstName, initials } from "./kit";
+import { AgencyPage, CARD, CHOICE, DOCK_BTN, EYEBROW, GOLD_BAR, NAVY_BTN, Progress, RecordNote, Slab, Stars, firstName, initials } from "./kit";
 
 const SMALL = "press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0";
 const LINK = "min-h-11 t-label font-semibold text-orbit-700";
 
+/** A coloured dot and a few words (the Payments legend) */
+function Legend({ dot, children }: { dot: string; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 t-caption font-semibold text-muted">
+      <span aria-hidden className={cn("w-2 h-2 rounded-full shrink-0", dot)} />
+      {children}
+    </span>
+  );
+}
+
 function Avatar({ name, tone = "plain" }: { name: string; tone?: "plain" | "gold" | "red" }) {
   return (
-    <span aria-hidden className={cn("w-[34px] h-[34px] rounded-full flex items-center justify-center t-label font-extrabold shrink-0", tone === "gold" ? "bg-gold-50 text-gold-800" : tone === "red" ? "bg-danger-tint text-danger" : "bg-orbit-100 text-orbit-600 dark:text-orbit-700")}>
+    <span aria-hidden className={cn("w-9 h-9 rounded-full flex items-center justify-center t-caption font-bold shrink-0", tone === "gold" ? "bg-gold-50 text-gold-800" : tone === "red" ? "bg-danger-tint text-danger" : "bg-orbit-100 text-orbit-600 dark:text-orbit-700")}>
       {initials(name)}
     </span>
   );
@@ -136,6 +146,8 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
       open
       onClose={onClose}
       title="Roll call"
+      snapPoints={["half", "full"]}
+      initialSnap="full"
       footer={
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-2">
@@ -798,17 +810,17 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
   }
 
   const row = (r: PayRow, i: number) => (
-    <div key={r.member.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="min-h-20 pl-3.5 pr-3 py-3 flex items-center gap-3">
+    <div key={r.member.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="min-h-[62px] pl-3.5 pr-2.5 py-2.5 flex items-center gap-3">
       <Avatar name={r.member.name} />
       <span className="flex-1 min-w-0">
-        <span className="block t-body font-semibold text-ink truncate">{r.member.name}</span>
-        <span className="block t-label font-semibold text-muted tabular-nums">{r.paid ? `Received ${fmt(r.paid)} · ${fmt(r.owes)} still due` : `Nothing paid yet · ${fmt(r.owes)} due`}</span>
+        <span className="block t-body font-semibold text-ink break-words">{r.member.name}</span>
+        <span className="block t-caption font-medium text-muted tabular-nums">{r.paid ? `Paid ${fmt(r.paid)} · ${fmt(r.owes)} due` : `${fmt(r.owes)} due`}</span>
       </span>
-      <span className="flex items-center gap-1.5 shrink-0">
-        <button type="button" onClick={() => setReminding([r])} aria-label={`Remind ${r.member.name}`} className="press min-h-11 px-3 rounded-xl bg-well text-ink t-label font-extrabold">
+      <span className="flex items-center gap-0.5 shrink-0">
+        <button type="button" onClick={() => setReminding([r])} aria-label={`Remind ${r.member.name}`} className="press min-h-11 px-2.5 rounded-full text-orbit-600 dark:text-orbit-300 t-caption font-bold">
           Remind
         </button>
-        <button type="button" onClick={() => setRecording(r.member.id)} aria-label={`Record a payment from ${r.member.name}`} className={cn("press min-h-11 px-3 rounded-xl t-label font-extrabold", NAVY_BTN)}>
+        <button type="button" onClick={() => setRecording(r.member.id)} aria-label={`Record a payment from ${r.member.name}`} className={cn("press min-h-11 px-3.5 rounded-full t-caption font-bold", NAVY_BTN)}>
           Record
         </button>
       </span>
@@ -852,54 +864,62 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <AgencyPage title="Payments" backLabel="Back to Manage" onClose={onClose}>
-        <div className="space-y-3 pt-1.5">
-          <section aria-label="Received so far" style={NAVY_FILL} className="relative overflow-hidden rounded-[24px] p-[18px] text-white shadow-deep">
-            <div className="flex items-start justify-between gap-2">
-              <p className="t-label font-extrabold uppercase tracking-[0.08em] text-hero-muted">Received so far</p>
-              <button type="button" onClick={() => setSetup(true)} aria-label="Change the price or the due date" className="-mt-3 -mr-2 min-h-11 px-2 t-label font-bold text-gold-400">
-                Change
-              </button>
-            </div>
-            <RollingNumber value={state.received} format={fmt} className="block t-hero text-white -mt-1" />
-            <p className="t-label font-semibold text-hero-muted tabular-nums mt-0.5">
-              of {fmt(total)} · {fmt(pay!.price)} per person{dueLabel ? ` · pay in full by ${dueLabel}` : ""}
-            </p>
-            <Progress value={state.received} total={total} fill={GOLD_BAR} track="bg-white/15" height="h-3" className="mt-3.5 mb-2.5" label={`${fmt(state.received)} of ${fmt(total)} received`} />
-            <div className="flex flex-wrap gap-1.5">
-              <span className="px-[9px] py-1 rounded-full bg-white/10 t-label font-extrabold">{state.full.length} paid in full</span>
-              {state.overdue.length > 0 && <span className="px-[9px] py-1 rounded-full bg-danger-solid/30 t-label font-extrabold">{state.overdue.length} overdue</span>}
-              {state.pending.length > 0 && <span className="px-[9px] py-1 rounded-full bg-white/10 t-label font-extrabold">{state.pending.length} still to pay</span>}
-              {pastDue && dueLabel && <span className="px-[9px] py-1 rounded-full bg-white/10 t-label font-extrabold">Due date was {dueLabel}</span>}
-            </div>
-          </section>
-
-          <RecordNote>A record only. Orbit never collects or holds money. Travellers pay you the way they always do.</RecordNote>
-
-          {owing.length > 0 && (
-            <button type="button" onClick={() => setReminding(owing)} className="press w-full min-h-12 rounded-[14px] bg-gold-400 text-ongold t-body font-extrabold flex items-center justify-center gap-2">
+      <AgencyPage
+        title="Payments"
+        backLabel="Back to Manage"
+        onClose={onClose}
+        dock={
+          owing.length > 0 && (
+            <button type="button" onClick={() => setReminding(owing)} className={DOCK_BTN}>
               <Icon name="bell" className="w-[18px] h-[18px]" strokeWidth={2.2} />
               Remind everyone who owes
             </button>
-          )}
+          )
+        }
+      >
+        <div className="space-y-3 pt-1.5">
+          <section aria-label="Received so far" className={cn(CARD, "px-4 pt-4 pb-4")}>
+            <div className="flex items-start justify-between gap-2">
+              <p className="t-caption font-medium text-muted">Received so far</p>
+              <button type="button" onClick={() => setSetup(true)} aria-label="Change the price or the due date" className="-mt-3 -mr-2 min-h-11 px-2 t-label font-bold text-orbit-600 dark:text-orbit-300">
+                Change
+              </button>
+            </div>
+            <RollingNumber value={state.received} format={fmt} className="block t-hero font-bold text-ink -mt-2.5" />
+            <p className="t-caption font-medium text-muted tabular-nums mt-0.5">
+              of {fmt(total)} · {fmt(pay!.price)} per person
+            </p>
+            <Progress value={state.received} total={total} fill={GOLD_BAR} height="h-1.5" className="mt-3.5" label={`${fmt(state.received)} of ${fmt(total)} received`} />
+            <div className="flex flex-wrap gap-x-3.5 gap-y-1 mt-3">
+              <Legend dot="bg-gold-500">{`${state.full.length} paid in full`}</Legend>
+              {state.overdue.length > 0 && <Legend dot="bg-danger">{`${state.overdue.length} overdue`}</Legend>}
+              {state.pending.length > 0 && <Legend dot="bg-orbit-400">{`${state.pending.length} still to pay`}</Legend>}
+              {dueLabel && <Legend dot="bg-control/50">{pastDue ? `Was due ${dueLabel}` : `Due ${dueLabel}`}</Legend>}
+            </div>
+          </section>
+
+          <p className="flex items-start gap-2 mx-1 t-caption font-medium text-muted">
+            <Icon name="info" className="w-4 h-4 shrink-0 mt-px" strokeWidth={2} />
+            <span>A record only. Orbit never collects or holds money. Travellers pay you the way they always do.</span>
+          </p>
 
           {all.length === 0 && <p className="t-label text-muted">Add travellers to the trip first.</p>}
           {state.overdue.length > 0 && (
             <section className="space-y-2">
-              <Slab title="Overdue" tone="text-danger" note={state.overdue.length} />
+              <Slab title="Overdue" note={state.overdue.length} />
               <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")}>{state.overdue.map((r, i) => row(r, i))}</div>
             </section>
           )}
           {state.pending.length > 0 && (
             <section className="space-y-2">
-              <Slab title="Still to pay" tone="text-gold-800" note={state.pending.length} />
+              <Slab title="Still to pay" note={state.pending.length} />
               <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")}>{state.pending.map((r, i) => row(r, i))}</div>
             </section>
           )}
           {state.full.length > 0 && (
             <section className="space-y-1">
               <button type="button" onClick={() => setShowFull((v) => !v)} aria-expanded={showFull} className="w-full min-h-11 px-1 flex items-center justify-between gap-2">
-                <span className="t-label font-extrabold text-success">Paid in full</span>
+                <span className="t-title font-bold text-ink">Paid in full</span>
                 <span className="inline-flex items-center gap-1 t-label font-semibold text-muted">
                   {state.full.length}
                   <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform duration-300 motion-reduce:transition-none", showFull && "rotate-180")} strokeWidth={2.2} />
@@ -909,11 +929,11 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
                 <div>
                   <div className={cn("fold-in overflow-hidden divide-y divide-line", CARD)}>
                     {state.full.map((r) => (
-                      <div key={r.member.id} className="min-h-16 pl-3.5 pr-4 py-2 flex items-center gap-3">
+                      <div key={r.member.id} className="min-h-[62px] pl-3.5 pr-4 py-2 flex items-center gap-3">
                         <Avatar name={r.member.name} />
                         <span className="flex-1 min-w-0">
-                          <span className="block t-body font-semibold text-ink truncate">{r.member.name}</span>
-                          <span className="block t-label font-semibold text-muted tabular-nums">Received {fmt(r.paid)}</span>
+                          <span className="block t-body font-semibold text-ink break-words">{r.member.name}</span>
+                          <span className="block t-caption font-medium text-muted tabular-nums">Paid {fmt(r.paid)}</span>
                         </span>
                         <span className="text-success shrink-0">
                           <Icon name="check" className="w-5 h-5" strokeWidth={2.6} />
@@ -969,7 +989,32 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
   };
 
   return (
-    <AgencyPage title="Feedback" backLabel="Back to Manage" onClose={onClose}>
+    <AgencyPage
+      title="Feedback"
+      backLabel="Back to Manage"
+      onClose={onClose}
+      dock={
+        (waiting > 0 || onCopy) && (
+          <>
+            {waiting > 0 && (
+              <button
+                type="button"
+                onClick={() => void ask()}
+                className={cn("press pointer-events-auto min-h-[54px] px-5 rounded-full bg-card text-ink t-body font-bold whitespace-nowrap shadow-deep dark:border dark:border-line", onCopy ? "shrink-0" : "flex-1")}
+              >
+                {onCopy ? "Ask the rest" : `Ask the ${waiting} who haven't answered`}
+              </button>
+            )}
+            {onCopy && (
+              <button type="button" onClick={onCopy} className={DOCK_BTN}>
+                <Icon name="copy" className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+                Copy as template
+              </button>
+            )}
+          </>
+        )
+      }
+    >
       <p className="t-label font-semibold text-muted mt-0.5 mb-2.5 truncate">{sub}</p>
       <div className="space-y-2.5">
         {s.answered === 0 ? (
@@ -1012,28 +1057,13 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
                         <Stars value={c.stars} size="w-3.5 h-3.5" dim="fill-gold-200" />
                         <span className="ml-auto t-label font-semibold text-muted shrink-0">{daysAgo(c.at, now)}</span>
                       </div>
-                      <p className="t-body font-semibold text-ink whitespace-pre-line break-words">{c.text}</p>
+                      <p className="t-body text-ink whitespace-pre-line break-words">{c.text}</p>
                     </div>
                   ))}
                 </div>
               </section>
             )}
           </>
-        )}
-        {(waiting > 0 || onCopy) && (
-          <div className={cn("grid gap-2 pt-1", waiting > 0 && onCopy ? "grid-cols-2" : "grid-cols-1")}>
-            {waiting > 0 && (
-              <button type="button" onClick={() => void ask()} className="press min-h-14 px-3 rounded-[18px] bg-card border border-line text-ink t-body font-extrabold whitespace-nowrap">
-                {onCopy ? "Ask the rest" : `Ask the ${waiting} who haven't answered`}
-              </button>
-            )}
-            {onCopy && (
-              <button type="button" onClick={onCopy} className="press min-h-14 px-3 rounded-[18px] bg-gold-400 text-ongold t-body font-extrabold whitespace-nowrap inline-flex items-center justify-center gap-2 shadow-lift">
-                <Icon name="copy" className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
-                Copy as template
-              </button>
-            )}
-          </div>
         )}
       </div>
     </AgencyPage>

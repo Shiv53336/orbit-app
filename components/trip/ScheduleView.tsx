@@ -13,11 +13,11 @@ import { hhmm, nudgeTime, suggestTime } from "@/lib/stopTime";
 import { useBlobUrl, useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { currentTrip, deleteStop, linkDoc, linksOf, moveStopToDay, patchStop, patchStopNow, restoreStop, saveStop } from "@/lib/ops";
-import { switchTab } from "@/lib/router";
+import { switchTab, takeTripOpening } from "@/lib/router";
 import { repo } from "@/lib/repo";
 import { chipParts, chipToneFor, VAULT_STYLE } from "@/lib/theme";
 import type { Day, Destination, LatLng, Stop, StopChip, TripDoc } from "@/lib/types";
-import { useTripUI } from "@/lib/ui-state";
+import { saveScroll, useTripUI } from "@/lib/ui-state";
 import { useTripPlace } from "@/lib/usePlacePhotos";
 import { destinationRange } from "@/lib/destinations";
 import { PlanArt } from "../ui/EmptyArt";
@@ -35,6 +35,8 @@ import { ReorderSheet } from "./ReorderSheet";
 import { dayStay, dayTitle, editedDay, keptEnglish, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { Chips, PanelHead, pinsToCheck, SOFT_CARD, stopChips } from "./parts";
 import { useTripData } from "./TripContext";
+import { SwipeDone } from "./SwipeDone";
+import { RollingNumber } from "../ui/SlidingTabs";
 
 /** The title a new day gets ("Day 4 Highlights"): the DAY 4 chip already says it. */
 const DEFAULT_TITLE = /^Day \d+ Highlights$/;
@@ -134,6 +136,8 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
   const shown = only !== null ? [only] : trip.days.map((_, i) => i + 1);
   /** Which day cards are open: today's to start with, then whatever the person opens or folds ("Open all" opens every day) */
   const [openList, setOpenList] = useState<number[] | null>(null);
+  // Opened from its card on Home: the day cards rise in one after another (lib/router viewMorph)
+  const [rise] = useState(takeTripOpening);
 
   const docsByStop = useMemo(() => {
     const m = new Map<string, TripDoc[]>();
@@ -302,7 +306,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
       )}
 
       {/* The days on a thin timeline: a date bubble for each, then its card */}
-      <div ref={list} className="relative space-y-2.5">
+      <div ref={list} className={cn("relative space-y-2.5", rise && "trip-rise")}>
         {shown.length > 1 && <span aria-hidden className="absolute left-[19px] top-6 bottom-6 w-px bg-line" />}
         {shown.map((dayNum) => {
           const isToday = dayNum === today;
@@ -329,7 +333,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
               docsByStop={docsByStop}
               thumbKey={thumbs[dayNum - 1]}
               acts={acts}
-              progress={isToday && liveStops.length ? `${liveStops.filter((x) => x.done).length} of ${liveStops.length} stops done` : null}
+              progress={isToday && liveStops.length ? `${liveStops.filter((x) => x.done).length} of ${liveStops.length} done` : null}
             />
           );
         })}
@@ -455,7 +459,7 @@ interface DayCardProps {
 /** A stop's rule chips in one quiet line: warnings keep their colour, the rest are grey. The stop itself lists them in full. */
 function QuietChips({ chips }: { chips: StopChip[] }) {
   return (
-    <span className="w-full t-caption font-semibold text-muted line-clamp-2">
+    <span className="w-full t-caption font-semibold text-muted">
       {chips.map((c, i) => {
         const tone = c.tone ?? chipToneFor(c.text);
         const { icon, label } = chipParts(c.text);
@@ -516,6 +520,9 @@ const DayCard = memo(
     const route = dayRoute(stops);
     const exit = latestSafeExit(stops);
     const doneCount = stops.filter((s) => s.done).length;
+    const firstOpenId = stops.find((s) => !s.done)?.id;
+    // The live day counts down: the km of the legs still to drive (to a stop that isn't done yet)
+    const kmLeft = isToday ? route.legs.reduce((t, l, i) => t + (l && !l.suspect && !stops[i + 1]?.done ? l.km : 0), 0) : 0;
     const hero = isToday ? stops.find((s) => s.id === live?.heroId) : undefined;
     const title = dayTitle(data, en);
     const named = title && !DEFAULT_TITLE.test(title) ? title : "";
@@ -551,7 +558,7 @@ const DayCard = memo(
             className="w-full min-h-[68px] text-left pl-3.5 pr-2 py-2 grid grid-cols-[minmax(0,1fr)_64px] gap-3 items-center rounded-[20px]"
           >
             <span className="min-w-0">
-              <h2 id={`day-h-${dayNum}`} className={cn("t-body font-semibold truncate", status === "done" ? "text-ink/80" : "text-ink")}>
+              <h2 id={`day-h-${dayNum}`} className={cn("t-body font-semibold text-pretty [overflow-wrap:anywhere]", status === "done" ? "text-ink/80" : "text-ink")}>
                 <span className="sr-only">
                   Day {dayNum}, {date}
                   {isToday ? ", today" : status === "done" ? ", done" : ""}
@@ -559,7 +566,7 @@ const DayCard = memo(
                 </span>
                 {heading}
               </h2>
-              <span className="mt-0.5 flex items-center gap-1.5 min-w-0 t-caption text-muted">
+              <span className="mt-0.5 flex items-start gap-1.5 min-w-0 t-caption text-muted">
                 {status === "live" && (
                   <span aria-hidden className={cn("shrink-0 inline-flex items-center gap-1 font-semibold", look.text)}>
                     <span className="w-1.5 h-1.5 rounded-full bg-current chip-pulse" />
@@ -567,8 +574,14 @@ const DayCard = memo(
                   </span>
                 )}
                 {status === "done" && <Icon name="check" className={cn("w-3 h-3 shrink-0", look.text)} strokeWidth={3} />}
-                <span className="truncate">
-                  {sub}
+                <span className="min-w-0">
+                  {isToday && progress && route.known ? (
+                    <>
+                      {progress} · <RollingNumber value={Math.round(kmLeft)} format={(n) => `${route.estimated ? "≈ " : ""}${fmtKm(Math.round(n))}`} /> left
+                    </>
+                  ) : (
+                    sub
+                  )}
                   {route.suspect > 0 && (
                     <>
                       {" · "}
@@ -580,13 +593,13 @@ const DayCard = memo(
               {stay && (
                 <span className="mt-0.5 t-caption font-semibold text-orbit-600 flex items-center gap-1 min-w-0">
                   <Icon name="pin" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
-                  <span className="truncate">{stay.d.name}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{stay.d.name}</span>
                 </span>
               )}
               {shiftNote && (
                 <span className="t-caption font-semibold text-gold-800 mt-0.5 flex items-center gap-1 min-w-0">
                   <Icon name="timer" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
-                  <span className="truncate">{shiftNote}</span>
+                  <span className="min-w-0">{shiftNote}</span>
                 </span>
               )}
             </span>
@@ -628,22 +641,25 @@ const DayCard = memo(
                                   key={d.id}
                                   type="button"
                                   onClick={() => acts.viewDoc(d)}
-                                  className="relative min-h-6 px-2 py-0.5 rounded-lg bg-orbit-50 text-orbit-600 t-caption font-semibold max-w-full inline-flex items-center gap-1 before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-['']"
+                                  className="relative min-h-6 px-2 py-0.5 rounded-lg bg-orbit-50 text-orbit-600 t-caption font-semibold max-w-full inline-flex items-center gap-1 text-left before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-['']"
                                 >
                                   <Icon name={VAULT_STYLE[d.category]?.icon ?? "ticket"} className="w-3 h-3 shrink-0" />
-                                  <span className="truncate min-w-0 max-w-[150px]">{d.title}</span>
+                                  {/* The ticket's whole name: it wraps rather than ending in "…" */}
+                                  <span className="min-w-0 [overflow-wrap:anywhere]">{d.title}</span>
                                 </button>
                               ))}
                             </div>
                           ) : null;
                         const name = (
                           <button type="button" onClick={() => acts.tapStop(stop, dayNum)} {...acts.longPress(stop, dayNum)} className="relative block w-full text-left select-none before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']">
-                            <span className={cn("t-label font-semibold line-clamp-2 text-pretty [overflow-wrap:anywhere]", stop.done ? "text-ink/65" : "text-ink")}>{place}</span>
-                            {note && <span className="block t-caption text-muted truncate">{note}</span>}
+                            <span className={cn("t-label font-semibold text-pretty [overflow-wrap:anywhere]", stop.done ? "text-ink/65" : "text-ink")}>{place}</span>
+                            {note && <span className="block t-caption text-muted line-clamp-2">{note}</span>}
                           </button>
                         );
                         return (
                           <li key={stop.id} className="relative">
+                            {/* On the live day a stop can be swiped right to mark it done (the dot does the same) */}
+                            <SwipeDone enabled={isToday && !stop.done} hint={isToday && stop.id === firstOpenId} onDone={() => acts.toggleDone(stop)}>
                             <div className="grid grid-cols-[44px_20px_minmax(0,1fr)_28px] items-start py-1">
                               <span
                                 className={cn(
@@ -709,6 +725,7 @@ const DayCard = memo(
                                 <Icon name="more" className="w-4 h-4" strokeWidth={2.6} />
                               </button>
                             </div>
+                            </SwipeDone>
                             {isToday && live && next && minutesOf(stop.time) <= live.nowMin && live.nowMin < minutesOf(next.time) && (
                               <div className="relative z-[1] flex items-center gap-1.5 -ml-1.5 my-0.5" role="note" aria-label={`Now, ${fmtMinutes(live.nowMin)}`}>
                                 <span className="shrink-0 px-2 py-0.5 rounded-full bg-success text-white dark:text-orbit-900 t-caption font-bold tabular-nums shadow-[0_4px_10px_rgba(29,107,74,0.35)]">Now · {fmtMinutes(live.nowMin)}</span>
@@ -761,10 +778,10 @@ const DayCard = memo(
                     // When the group runs late: one quiet line that opens "Shift the day"
                     <button type="button" onClick={() => acts.cutoff(dayNum)} className="mt-1 w-full min-h-11 flex items-center justify-between gap-2 text-left">
                       <span className="min-w-0 t-caption font-semibold text-gold-800 flex items-start gap-1.5">
-                        <Icon name="timer" className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+                        <Icon name="timer" className="w-3.5 h-3.5 shrink-0 mt-px" strokeWidth={2} />
                         {lateRow === "today" ? (
-                          <span>
-                            Running late?{exit && <span className="whitespace-nowrap"> Leave by {fmtMinutes(exit.minutes)}</span>}
+                          <span className="min-w-0 text-pretty">
+                            Running late?{exit && <> Leave by <span className="whitespace-nowrap">{fmtMinutes(exit.minutes)}</span></>}
                           </span>
                         ) : (
                           <span>
@@ -1154,6 +1171,16 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
     switchTab(trip.id, "expenses");
   }
 
+  // Photos taken here open in the Photos section, on this stop's place tile
+  const here = photos.filter((p) => p.stopId === stop.id && p.day === day).length;
+  function seePhotos() {
+    onClose();
+    setUI({ photoStop: stop.id, photoDay: "all", photoBy: null, photoView: "day-stop" });
+    // From the top, so the picked place tile is in view
+    saveScroll(trip.id, "photos", 0);
+    switchTab(trip.id, "photos");
+  }
+
   const row = "w-full min-h-14 px-3.5 flex items-center gap-3 text-left hover:bg-well transition t-body font-semibold text-ink";
   return (
     <Sheet
@@ -1206,6 +1233,14 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
               <span className="flex-1">Add expense here</span>
               <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
             </button>
+            {here > 0 && (
+              <button type="button" onClick={seePhotos} className={row}>
+                <Icon name="image" className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={1.9} />
+                <span className="flex-1">Photos here</span>
+                <span className="t-label font-semibold text-muted tabular-nums">{here}</span>
+                <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
+              </button>
+            )}
             <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" onClick={onClose} className={row}>
               <Icon name="navigate" className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={1.9} />
               <span className="flex-1">Navigate</span>
@@ -1388,6 +1423,7 @@ function StopSheet({
     <Sheet
       open
       onClose={onClose}
+      snapPoints={["peek", "half", "full"]}
       title={stop ? "Edit stop" : "Add a stop"}
       footer={
         <div className="flex gap-2.5">

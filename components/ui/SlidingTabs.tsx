@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "./cn";
+import { reducedMotion, springEasing } from "./motion";
 import { Icon, type IconName } from "./Icon";
 
 export interface SlidingTab<T extends string> {
@@ -127,32 +128,43 @@ export function SlidingTabs<T extends string>({
   );
 }
 
-/** A count that rolls to its new value (prices, totals). Tabular figures so nothing jumps. */
+/**
+ * A figure that rolls to its new value like an odometer: each digit is a strip of 0 to 9 that
+ * slides on a spring (prices, totals, balances). Digits line up from the right, so ₹9,990 to
+ * ₹10,240 rolls the columns that changed. Read out once as the final text; with reduced motion it
+ * simply changes. `format` gets the target value only.
+ */
 export function RollingNumber({ value, format, className }: { value: number; format: (n: number) => string; className?: string }): ReactNode {
-  const [shown, setShown] = useState(value);
-  const from = useRef(value);
-  useLayoutEffect(() => {
-    const start = from.current;
-    if (start === value) return;
-    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) {
-      from.current = value;
-      setShown(value);
-      return;
-    }
-    const t0 = performance.now();
-    let raf = 0;
-    const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 520);
-      const e = 1 - Math.pow(1 - k, 3);
-      const v = start + (value - start) * e;
-      setShown(v);
-      from.current = v;
-      if (k < 1) raf = requestAnimationFrame(step);
-      else from.current = value;
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [value]);
-  return <span className={cn("tabular-nums", className)}>{format(shown)}</span>;
+  const text = format(value);
+  const chars = Array.from(text);
+  const [ease] = useState(() => (typeof window === "undefined" ? null : reducedMotion() ? null : springEasing(300, 26)));
+  // Columns are keyed from the right, so a new leading digit doesn't make every column jump
+  return (
+    <span className={cn("tabular-nums whitespace-nowrap", className)}>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className="inline-block">
+        {chars.map((c, i) => {
+          const key = chars.length - i;
+          const d = c >= "0" && c <= "9" ? c.charCodeAt(0) - 48 : -1;
+          if (d < 0) return <span key={`c${key}${c}`}>{c}</span>;
+          return (
+            <span key={`d${key}`} className="inline-block overflow-hidden align-top h-[1lh]">
+              <span
+                className="flex flex-col"
+                style={{ transform: `translateY(${-d * 10}%)`, transition: ease ? `transform ${ease.duration}ms ${ease.easing}` : undefined }}
+              >
+                {DIGITS.map((n) => (
+                  <span key={n} className="block h-[1lh]">
+                    {n}
+                  </span>
+                ))}
+              </span>
+            </span>
+          );
+        })}
+      </span>
+    </span>
+  );
 }
+
+const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];

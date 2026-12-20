@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useInviteTrip } from "@/lib/hooks";
 import { setOutcome } from "@/lib/onboarding";
 import { navigate } from "@/lib/router";
@@ -14,12 +14,14 @@ import { InviteCard, isApprovalOnly, page, primaryCta, secondaryCta } from "./pa
 export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }) {
   const invite = useInviteTrip(code);
   const [busy, setBusy] = useState(false);
+  /** Set once Join is pressed here: the trip then lists this person, which isn't "already in" */
+  const acted = useRef(false);
   const trip = invite.status === "found" ? invite.trip : null;
   const member = !!trip?.memberUserIds.includes(user.id);
   const pending = !!trip && !member && (trip.joinRequests ?? []).some((r) => r.userId === user.id);
 
   useEffect(() => {
-    if (!trip) return;
+    if (!trip || acted.current) return;
     if (member) {
       navigate({ name: "trip", tripId: trip.id, tab: "itinerary" }, { replace: true });
       toast(`You're already in ${trip.name}`);
@@ -30,10 +32,12 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
 
   async function go() {
     if (!trip) return;
+    acted.current = true;
     setBusy(true);
     try {
       setOutcome(await actOnInvite(trip, user));
     } catch (err) {
+      acted.current = false;
       toastError((err as Error).message);
     } finally {
       setBusy(false);
@@ -47,7 +51,7 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
           <div className="flex items-center gap-2.5 pt-2">
             <OrbitLogo size="sm" />
             <div>
-              <h1 className="text-base font-extrabold text-ink leading-tight">You&apos;re invited</h1>
+              <h1 className="t-title text-ink">You&apos;re invited</h1>
               <p className="t-label font-semibold text-muted">Signed in as {user.name}</p>
             </div>
           </div>
@@ -61,7 +65,8 @@ export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }
         <div className="space-y-2.5">
           {trip && !member && (
             <button type="button" disabled={busy} onClick={go} className={primaryCta}>
-              {isApprovalOnly(trip) ? `Request access to ${trip.name}` : `Join ${trip.name}`}
+              {/* The trip's name is on the card above; a long one made this a two-line button */}
+              {isApprovalOnly(trip) ? "Request to join" : "Join trip"}
             </button>
           )}
           <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} className={trip ? secondaryCta : primaryCta}>

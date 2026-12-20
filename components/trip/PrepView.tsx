@@ -21,6 +21,7 @@ import { StopPickerField, StopPickerSheet, dayPick, parsePick } from "./StopPick
 import { DocViewer } from "./DocViewer";
 import { SectionLabel, useStopIndex } from "./parts";
 import { useTripData } from "./TripContext";
+import { shortPlace } from "./placeName";
 
 /**
  * Bookings are grouped into cards by state, and colour has one job: the card's edge and count.
@@ -211,9 +212,9 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
                         <span className="line-clamp-2">{b.title}</span>
                       </button>
                       <div className="flex items-center gap-1.5 mt-1 min-w-0">
-                        <span className="t-label text-muted truncate">
+                        <span className="t-label text-muted">
                           {b.tag === "Optional" ? "Optional · " : ""}
-                          {at ? `Day ${at.day} · ${at.stop.place}` : "Whole trip"}
+                          {at ? `Day ${at.day} · ${shortPlace(at.stop.place)}` : "Whole trip"}
                         </span>
                       </div>
                       {tickets.length ? (

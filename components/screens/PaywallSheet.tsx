@@ -279,7 +279,8 @@ export function PaywallSheet({
         <div className="pw-top relative overflow-hidden px-5 pt-[calc(var(--safe-t)+18px)] pb-[70px] text-white">
           <OrbitArt />
           <IconButton icon="x" label="Close" tone="onDark" onClick={close} disabled={locked} className="relative border border-white/20 backdrop-blur-md" />
-          <h2 className="relative mt-4 t-hero text-white max-w-[15ch] outline-none" style={{ fontSize: 30, lineHeight: 1.08, letterSpacing: "-0.03em" }}>
+          {/* Narrow enough to wrap before the globe instead of running under it */}
+          <h2 className="relative mt-4 t-hero text-white max-w-[12ch] text-balance outline-none" style={{ fontSize: 30, lineHeight: 1.08, letterSpacing: "-0.03em" }}>
             {copy.title}
           </h2>
           <p className="relative mt-2 t-body pw-sub max-w-[32ch]" style={{ fontSize: 14, lineHeight: 1.5 }}>

@@ -956,3 +956,90 @@
     background-color: var(--color-card);
   }
 }
+
+/* ---- Trip header fold (qa-trip, components/trip): as the Plan page scrolls, the cover photo moves at half speed,
+   the big title fades and shrinks, and the navy bar with the small title fades in. Driven by the page's own
+   scroll timeline; parts.tsx has a JS fallback where scroll timelines aren't supported. Off under reduced motion. ---- */
+.trip-fold-scroller {
+  scroll-timeline: --trip-fold block;
+}
+@keyframes trip-fold-photo {
+  to { transform: translateY(116px); }
+}
+@keyframes trip-fold-title {
+  to { opacity: 0; transform: translateY(-24px) scale(0.86); }
+}
+@keyframes trip-fold-bar {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes trip-fold-bar-title {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .trip-fold-scroller .fold-photo {
+      animation: trip-fold-photo linear both;
+      animation-timeline: --trip-fold;
+      animation-range: 0 232px;
+    }
+    .trip-fold-scroller .fold-title {
+      transform-origin: left bottom;
+      animation: trip-fold-title linear both;
+      animation-timeline: --trip-fold;
+      animation-range: 0 170px;
+    }
+    .trip-fold-scroller .fold-bar {
+      translate: none;
+      transition: none;
+      animation: trip-fold-bar linear both;
+      animation-timeline: --trip-fold;
+      animation-range: calc(150px - var(--safe-t)) calc(190px - var(--safe-t));
+    }
+    .trip-fold-scroller .fold-bar-title {
+      animation: trip-fold-bar-title linear both;
+      animation-timeline: --trip-fold;
+      animation-range: calc(165px - var(--safe-t)) calc(200px - var(--safe-t));
+    }
+  }
+}
+
+/* ---- Trip opens from its card (qa-trip, lib/router viewMorph): the card's photo morphs into the trip's photo
+   header with a soft spring, and the day cards rise in one after another. Photo wall -> viewer uses the same
+   morph ("trip-viewer"). The View Transitions API isn't used at all under reduced motion. ---- */
+::view-transition-group(trip-photo),
+::view-transition-group(trip-viewer) {
+  animation-duration: 0.52s;
+  animation-timing-function: cubic-bezier(0.3, 1.12, 0.45, 1);
+}
+::view-transition-image-pair(trip-photo),
+::view-transition-image-pair(trip-viewer) {
+  overflow: hidden;
+  border-radius: 16px;
+}
+::view-transition-old(trip-photo),
+::view-transition-new(trip-photo),
+::view-transition-old(trip-viewer),
+::view-transition-new(trip-viewer) {
+  height: 100%;
+  object-fit: cover;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.28s;
+}
+.trip-rise > section {
+  animation: rise-in 0.55s var(--ease-spring) both;
+  animation-delay: 140ms;
+}
+.trip-rise > section:nth-of-type(2) { animation-delay: 200ms; }
+.trip-rise > section:nth-of-type(3) { animation-delay: 260ms; }
+.trip-rise > section:nth-of-type(4) { animation-delay: 320ms; }
+.trip-rise > section:nth-of-type(5) { animation-delay: 380ms; }
+.trip-rise > section:nth-of-type(n + 6) { animation-delay: 440ms; }
+@media (prefers-reduced-motion: reduce) {
+  .trip-rise > section {
+    animation: none;
+  }
+}

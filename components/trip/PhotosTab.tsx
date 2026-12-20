@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { viewMorph } from "@/lib/router";
 import { dayDate, fmtDateTime, fmtMonthDay, fmtTime, fmtWeekdayDay, minutesOf, sortStops } from "@/lib/dates";
 import { useBlobUrl, useOnline, usePendingUploads } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
@@ -20,7 +22,7 @@ import { Overlay, Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { PhotosArt } from "../ui/EmptyArt";
-import { AddButton, EmptyCard, FilterPill, Segmented, TabBody, TripHeader, useStopIndex } from "./parts";
+import { AddButton, EmptyCard, FilterPill, Segmented, TabBody, TripHeader, useOverlayStatusIcons, useStopIndex } from "./parts";
 import { ReportSheet } from "../safety/ReportSheet";
 import { useTripData } from "./TripContext";
 import { LikeBadge, PhotoMasonry, PhotoThumb, PlaceTiles, shortPlace, type PlaceTile } from "./photos/PlaceTiles";
@@ -118,7 +120,9 @@ export function PhotosTab() {
   const [lightbox, setLightbox] = useState<{ id: string; list: string[] } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [place, setPlace] = useState<string | null>(null);
+  // The place tile that's picked lives in the trip's view state, so another screen can open Photos on one stop
+  const place = ui.photoStop;
+  const setPlace = (k: string | null) => setUI({ photoStop: k });
   const searchRef = useRef<HTMLInputElement>(null);
 
   const untagged = useMemo(() => photos.filter((p) => p.day === null).sort(byCapture), [photos]);
@@ -205,7 +209,30 @@ export function PhotosTab() {
       return;
     }
     if (t.timer) clearTimeout(t.timer);
-    lastTap.current = { id: p.id, at: now, timer: setTimeout(() => setLightbox({ id: p.id, list }), 280) };
+    lastTap.current = { id: p.id, at: now, timer: setTimeout(() => openViewer(p.id, list), 280) };
+  }
+
+  /** The tapped photo grows from its place in the wall into the viewer (lib/router viewMorph); a plain open where that can't run */
+  function openViewer(id: string, list: string[]) {
+    const t0 = performance.now();
+    const ok = viewMorph({
+      from: document.querySelector(`[data-photo-id="${id}"]`),
+      name: "trip-viewer",
+      update: () => flushSync(() => setLightbox({ id, list })),
+      // The full photo if it loads quickly, else its placeholder
+      to: () => document.querySelector(`[data-viewer-photo="${id}"] img`) ?? (performance.now() - t0 > 250 ? document.querySelector(`[data-viewer-photo="${id}"] > *`) : null),
+      wait: 400,
+    });
+    if (!ok) setLightbox({ id, list });
+  }
+  /** Closing: the photo shrinks back into its tile when that tile is on screen */
+  function closeViewer() {
+    const id = lightbox?.id;
+    const tile = id ? document.querySelector(`[data-photo-id="${id}"]`) : null;
+    const r = tile?.getBoundingClientRect();
+    const onScreen = !!r && r.bottom > 0 && r.top < window.innerHeight;
+    const from = id ? (document.querySelector(`[data-viewer-photo="${id}"] img`) ?? document.querySelector(`[data-viewer-photo="${id}"] > *`)) : null;
+    if (!onScreen || !viewMorph({ from, name: "trip-viewer", update: () => flushSync(() => setLightbox(null)), to: () => tile, wait: 0 })) setLightbox(null);
   }
 
   function endSelect() {
@@ -270,16 +297,18 @@ export function PhotosTab() {
 
   return (
     <>
-      <TripHeader title="Photos" action={<AddButton onClick={() => setUploadOpen(true)} label="Add photos" />} />
+      {/* An empty album has its own big "Add photos" button, so the header's is left off there */}
+      <TripHeader title="Photos" action={photos.length > 0 ? <AddButton onClick={() => setUploadOpen(true)} label="Add photos" /> : undefined} />
 
-      <TabBody>
+      {/* In select mode the action bar sits over the bottom of the list: room for it too */}
+      <TabBody bottom={selectMode ? "13rem" : "6rem"}>
         <div className="px-4 pt-2 space-y-4">
           {photos.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 pt-0.5">
-                  <h2 className="t-display text-ink">Trip photos</h2>
-                  <p className="t-caption text-muted mt-0.5 truncate" aria-live="polite">
+                  <h2 className="t-headline text-ink">Trip photos</h2>
+                  <p className="t-caption text-muted mt-0.5" aria-live="polite">
                     {countLine}
                   </p>
                 </div>
@@ -338,7 +367,7 @@ export function PhotosTab() {
           <QueueBanner />
           <CloudNote />
 
-          {untagged.length > 0 && !q && (
+          {untagged.length > 0 && !q && !pick && (
             <div className="rounded-2xl p-3 bg-card border border-line shadow-xs space-y-2.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -412,10 +441,10 @@ export function PhotosTab() {
       </TabBody>
 
       {selectMode && (
-        <div className="absolute bottom-[calc(4.75rem+var(--safe-b))] inset-x-3 z-30 bg-hero text-white rounded-2xl px-3 py-2.5 shadow-2xl shadow-orbit-900/40 flex items-center justify-between gap-1.5 animate-fade-up motion-reduce:animate-none">
+        <div className="absolute bottom-[calc(4.75rem+var(--safe-b))] inset-x-3 z-30 bg-hero text-white rounded-2xl px-3 py-2.5 shadow-2xl shadow-orbit-900/40 flex flex-wrap items-center justify-between gap-x-1.5 gap-y-2 animate-fade-up motion-reduce:animate-none">
           <span className="t-label font-semibold text-gold-400 pl-1 shrink-0">{selected.length} selected</span>
-          <div className="flex items-center gap-1">
-            <button type="button" disabled={!selected.length} onClick={() => setTagging(selected)} className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-label font-semibold transition">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+            <button type="button" disabled={!selected.length} onClick={() => setTagging(selected)} className="min-h-11 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-label font-semibold transition">
               Tag
             </button>
             <button
@@ -425,7 +454,7 @@ export function PhotosTab() {
                 await download(photos.filter((p) => selected.includes(p.id)), `${trip.name}-photos`);
                 endSelect();
               }}
-              className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-label font-semibold transition"
+              className="min-h-11 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-label font-semibold transition"
             >
               Download
             </button>
@@ -436,11 +465,11 @@ export function PhotosTab() {
                 await share(photos.filter((p) => selected.includes(p.id)));
                 endSelect();
               }}
-              className="min-h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-label font-semibold transition"
+              className="min-h-11 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-label font-semibold transition"
             >
               Share
             </button>
-            <button type="button" onClick={endSelect} className="min-h-9 px-3 rounded-full bg-gold-400 text-ongold t-label font-semibold transition">
+            <button type="button" onClick={endSelect} className="min-h-11 px-3 rounded-full bg-gold-400 text-ongold t-label font-semibold transition">
               Cancel
             </button>
           </div>
@@ -463,7 +492,7 @@ export function PhotosTab() {
           photoId={lightbox.id}
           list={lightbox.list}
           onNavigate={(id) => setLightbox({ ...lightbox, id })}
-          onClose={() => setLightbox(null)}
+          onClose={closeViewer}
           onRetag={(id) => setTagging([id])}
           onShare={(p) => share([p])}
           onDownload={(p) => download([p], photoName(p))}
@@ -739,6 +768,7 @@ function Lightbox({
   const [editCaption, setEditCaption] = useState(false);
   const [caption, setCaption] = useState("");
   const [reporting, setReporting] = useState(false);
+  useOverlayStatusIcons("light");
   const idx = list.indexOf(photoId);
   const prev = idx > 0 ? list[idx - 1] : null;
   const next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
@@ -761,7 +791,7 @@ function Lightbox({
 
   const uploader = trip.members.find((m) => m.id === photo.uploaderMemberId);
   const at = photo.stopId ? stops.get(photo.stopId) : undefined;
-  const pill = photo.day ? `Day ${photo.day} · ${at && at.day === photo.day ? at.stop.place : trip.days[photo.day - 1]?.title ?? ""}` : "Needs tagging";
+  const pill = photo.day ? `Day ${photo.day} · ${at && at.day === photo.day ? shortPlace(at.stop.place) : trip.days[photo.day - 1]?.title ?? ""}` : "Needs tagging";
   const fav = !!photo.favBy?.includes(user.id);
   const saved = photo.originalBytes > 0 ? Math.round((1 - photo.storedBytes / photo.originalBytes) * 100) : 0;
   const src = full ?? thumb;
@@ -788,7 +818,7 @@ function Lightbox({
           <button type="button" onClick={onClose} aria-label="Close" className="press w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors shrink-0">
             <Icon name="x" className="w-5 h-5" />
           </button>
-          <span className="min-w-0 px-3 py-1.5 rounded-full bg-white/10 text-white/90 t-caption font-semibold truncate">{pill}</span>
+          <span className="min-w-0 px-3 py-1.5 rounded-2xl bg-white/10 text-white/90 t-caption font-semibold text-center text-balance">{pill}</span>
           <button type="button" onClick={remove} aria-label="Delete photo" className="press w-11 h-11 rounded-full bg-white/10 hover:bg-danger-solid flex items-center justify-center transition-colors shrink-0">
             <Icon name="trash" className="w-[18px] h-[18px]" />
           </button>
@@ -796,7 +826,9 @@ function Lightbox({
 
         <div className="relative flex-1 min-h-0 flex items-center justify-center my-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {src ? <img src={src} alt={photo.caption || photo.fileName} className="max-h-full max-w-full rounded-2xl object-contain" /> : <div className="w-64 h-64 rounded-2xl bg-white/10 animate-pulse motion-reduce:animate-none" />}
+          <div data-viewer-photo={photo.id} className="contents">
+            {src ? <img src={src} alt={photo.caption || photo.fileName} className="max-h-full max-w-full rounded-2xl object-contain" /> : <div className="w-64 h-64 rounded-2xl bg-white/10 animate-pulse motion-reduce:animate-none" />}
+          </div>
           {prev && (
             <button type="button" onClick={() => onNavigate(prev)} aria-label="Previous photo" className="absolute -left-1 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-black/35 backdrop-blur-sm hover:bg-black/55 flex items-center justify-center">
               <Icon name="chevronLeft" />

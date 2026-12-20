@@ -46,7 +46,7 @@ export function ActivityFeeds({ trips, userId, onChange }: { trips: Trip[]; user
 
 export function NotificationsSheet({ items, seenAt, onClose }: { items: ActivityItem[]; seenAt: number; onClose: () => void }) {
   return (
-    <Sheet open onClose={onClose} title="Notifications">
+    <Sheet open onClose={onClose} title="Notifications" snapPoints={["half", "full"]} initialSnap="half">
       {items.length === 0 ? (
         <div className="text-center py-8 space-y-2">
           <span className="w-14 h-14 mx-auto rounded-2xl bg-orbit-50 text-orbit-600 flex items-center justify-center">
@@ -67,7 +67,7 @@ export function NotificationsSheet({ items, seenAt, onClose }: { items: Activity
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="block t-body font-semibold text-ink">{it.title}</span>
-                  <span className="block t-label text-muted truncate">
+                  <span className="block t-label text-muted">
                     {it.sub} · {fmtDateTime(it.at)}
                   </span>
                 </span>
@@ -90,7 +90,7 @@ export function NotificationsSheet({ items, seenAt, onClose }: { items: Activity
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="block t-body font-semibold text-ink">{it.title}</span>
-                  <span className="block t-label text-muted truncate">
+                  <span className="block t-label text-muted">
                     {it.sub} · {fmtDateTime(it.at)}
                   </span>
                 </span>
