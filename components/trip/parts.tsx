@@ -15,6 +15,7 @@ import { TripCover } from "../ui/TripCover";
 import { Icon } from "../ui/Icon";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
+import { travellers } from "@/lib/agency";
 import { cn } from "../ui/cn";
 import { copyInvite } from "./actions";
 import { InviteScreen } from "./InviteScreen";

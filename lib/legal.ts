@@ -23,4 +23,4 @@ export const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${A
 export const DELETE_ACCOUNT_URL = `${SITE_URL}/delete-account`;
 
 /** Shown as "Last updated" on the privacy policy. */
-export const POLICY_DATE = "11 December 2026";
+export const POLICY_DATE = "25 December 2026";

@@ -26,7 +26,7 @@ service cloud.firestore {
         && get(slotDoc(tripId)).data.get('proUntil', null) == trip.get('proUntil', null)
         && get(slotDoc(tripId)).data.get('terms', null) == trip.get('terms', null)
         && get(slotDoc(tripId)).data.get('big', null) == trip.get('big', null)
-        && !('keepUntil' in trip)
+        && !('keepUntil' in trip) && !('photosGone' in trip)
         // A client trip has its own price, so it can't be made on an ordinary slot
         && (trip.get('terms', null) == null || get(slotDoc(tripId)).data.get('agency', false) == (trip.get('agency', null) != null));
     }
@@ -53,7 +53,7 @@ service cloud.firestore {
     // App versions from before paid plans create trips without a plan. They may until this date, so
     // testers and early users aren't locked out between the server update and their app update.
     function oldApp(trip) {
-      return !trip.keys().hasAny(['plan', 'proUntil', 'terms', 'big', 'keepUntil']) && oldAppsAllowed();
+      return !trip.keys().hasAny(['plan', 'proUntil', 'terms', 'big', 'keepUntil', 'photosGone']) && oldAppsAllowed();
     }
 
     match /users/{uid} {
@@ -94,7 +94,7 @@ service cloud.firestore {
       function joined() { return request.resource.data.memberUserIds.toSet().difference(resource.data.memberUserIds.toSet()); }
       function left() { return resource.data.memberUserIds.toSet().difference(request.resource.data.memberUserIds.toSet()); }
       allow update: if signedIn() && request.auth.uid in resource.data.memberUserIds
-        && !changed().hasAny(['ownerId', 'code', 'plan', 'proUntil', 'proBy', 'terms', 'big', 'keepUntil'])
+        && !changed().hasAny(['ownerId', 'code', 'plan', 'proUntil', 'proBy', 'terms', 'big', 'keepUntil', 'photosGone'])
         && (resource.data.get('terms', null) == null || resource.data.get('agency', null) != null || !('agency' in changed()))
         && joined().size() == 0
         && (resource.data.ownerId == request.auth.uid || left().hasOnly([request.auth.uid]))

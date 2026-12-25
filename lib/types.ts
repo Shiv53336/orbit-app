@@ -285,6 +285,8 @@ export interface Trip {
   big?: boolean;
   /** Its photos stay online until then (ms), set by the server with the first photo. See photosKeptUntil() */
   keepUntil?: number;
+  /** When the online photos were removed (functions/src/expiryOps.ts). What a phone had saved stays there. */
+  photosGone?: number;
   /**
    * Language an imported plan is written in ("Marathi") when it isn't English.
    * Its days and stops then carry English copies, and Plan can switch between them.

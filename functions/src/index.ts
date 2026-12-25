@@ -9,6 +9,7 @@ import { playApi } from "./play";
 
 export { deleteAccount } from "./account";
 export { billing, playNotifications } from "./billing";
+export { photoExpiry } from "./expiry";
 export { invite } from "./invites";
 export { notify } from "./notify";
 export { countPhotos, tripDeleted } from "./photos";

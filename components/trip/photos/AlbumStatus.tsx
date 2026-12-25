@@ -33,7 +33,8 @@ export function AlbumStatus() {
   const pro = trip.plan === "pro" && tripHasPro(trip);
   const free = !tripHasPro(trip);
   const left = until ? Math.ceil((until - Date.now()) / DAY) : null;
-  const soon = left !== null && left <= 30;
+  const gone = !!trip.photosGone;
+  const soon = !gone && left !== null && left <= 30;
   const pct = Math.min(100, Math.round((photos.length / limits.photos) * 100));
   return (
     <div className="rounded-2xl bg-card border border-line px-3.5 py-3 space-y-2">
@@ -41,10 +42,10 @@ export function AlbumStatus() {
         <div className="min-w-0">
           <p className="t-label font-semibold text-ink">{albumLine(trip, photos.length)}</p>
           <p className={cn("t-caption", soon ? "font-semibold text-danger" : "text-muted")}>
-            {pro ? "Kept online while Pro runs, and 90 days after" : !until ? "Kept online after the trip ends" : left! <= 0 ? "Online copies are being removed. Download what you want to keep." : soon ? `Online for ${left} more day${left === 1 ? "" : "s"}. Download what you want to keep.` : `Kept online until ${dayLabel(until)}`}
+            {gone ? `Online copies were removed on ${dayLabel(trip.photosGone!)}. Photos saved on this phone are still here.` : pro ? "Kept online while Pro runs, and 90 days after" : !until ? "Kept online after the trip ends" : left! <= 0 ? "Online copies can be removed any day now. Download what you want to keep." : soon ? `Online for ${left} more day${left === 1 ? "" : "s"}. Download what you want to keep.` : `Kept online until ${dayLabel(until)}`}
           </p>
         </div>
-        {free && (
+        {free && !gone && (
           <button type="button" onClick={() => openUnlock(trip.id, "photos")} className="press shrink-0 min-h-11 px-4 rounded-full bg-gold-50 text-gold-800 t-label font-semibold">
             Get more
           </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "./analytics";
 import { useSyncExternalStore } from "react";
 import { dayForTimestamp, minutesOf, sortStops } from "./dates";
 import { haversineKm } from "./geo";
@@ -103,6 +104,8 @@ export function noteTrip(trip: Trip, shared: number) {
   seen.set(trip.id, { trip, shared });
   if (!waitingPhotos().some((p) => p.tripId === trip.id)) return;
   const stop = photoStop(trip, shared);
+  // Once, when the group reaches its limit, not on every redraw
+  if (stop && waitingPhotos().some((p) => p.tripId === trip.id && p.waiting === "signal")) track("photo_limit_reached", { reason: stop });
   if (!stop) void shareWaiting(trip.id);
   else for (const p of waitingPhotos()) if (p.tripId === trip.id) keepWaiting(p, stop);
 }
@@ -113,18 +116,24 @@ let sharing: Promise<void> = Promise.resolve();
 export function shareWaiting(tripId?: string, ids?: string[]): Promise<void> {
   sharing = sharing.then(async () => {
     const uid = auth().current()?.id;
+    let added = 0;
     for (const p of [...waitingPhotos()]) {
       if ((tripId && p.tripId !== tripId) || (ids && !ids.includes(p.id)) || (p.by && p.by !== uid)) continue;
       const at = seen.get(p.tripId);
       const stop = at && photoStop(at.trip, at.shared);
       if (stop) {
+        if (p.waiting === "signal") track("photo_limit_reached", { reason: stop });
         keepWaiting(p, stop);
         continue;
       }
       const { waiting: _w, by: _b, ...photo } = p;
       const answer = await repo().sharePhoto(photo);
-      if (answer === "later") return retrySoon();
+      if (answer === "later") {
+        retrySoon();
+        break;
+      }
       if (answer === "full") {
+        if (p.waiting === "signal") track("photo_limit_reached", { reason: "photos" });
         keepWaiting(p, "photos");
         continue;
       }
@@ -133,7 +142,9 @@ export function shareWaiting(tripId?: string, ids?: string[]): Promise<void> {
       repo().sendBlob(p.blobKey);
       if (p.originalKey) repo().sendBlob(p.originalKey, { big: true });
       doneWaiting([p.id]);
+      added++;
     }
+    if (added) track("photos_added", { count: added });
   }).catch(() => undefined);
   return sharing;
 }

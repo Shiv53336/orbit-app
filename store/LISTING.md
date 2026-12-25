@@ -29,7 +29,7 @@ PLAN TOGETHER
 • Import a plan: upload a travel agent's PDF, a screenshot or paste a WhatsApp plan, and AI turns it into days and stops you can check and edit
 
 PHOTOS, SORTED FOR YOU
-• Everyone adds their photos to one trip album
+• Everyone adds their photos to one trip album, in original quality
 • Photos are sorted by day and stop automatically, using the time and place saved in each photo
 • Like favourites, filter by who added them, download or share in a batch
 • Make a trip video: the route drawn on the map with your best photos at each stop, made on your phone
@@ -45,10 +45,15 @@ TICKETS AND DOCUMENTS, OFFLINE
 • Share files with the group or keep them private to you
 • Find a ticket fast by title, PNR or stop
 
+FREE TO START
+• Any number of trips, with 30 shared photos each
+• Trip Pass, bought once, covers the whole group: 200 photos and all the paid features
+• Orbit Pro for people who travel often
+
 PRIVATE BY DESIGN
 • Join a trip only with its invite code or link
 • Turn on admin approval to decide who gets in
 • No ads, and your data is never sold
 
-Sign in with Google, create a trip, share the invite code on WhatsApp, and your group is in.
+Sign in with Google, create a trip, show the QR code or share the link on WhatsApp, and your group is in.
 ```
