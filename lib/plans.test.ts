@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountTag, decideClaim, decideUnlock, isProActive, proUntilFrom, tripHasPro } from "./plans";
+import { accountTag, decideClaim, decideNewTrip, decideUnlock, isProActive, keepUntilFrom, photosKeptUntil, photoStop, proUntilFrom, tripHasPro, tripLimits } from "./plans";
 
 const NOW = 1_800_000_000_000;
 
@@ -50,5 +50,44 @@ describe("helpers", () => {
     expect(a).toMatch(/^[0-9a-f]{32}$/);
     expect(await accountTag("user-1")).toBe(a);
     expect(await accountTag("user-2")).not.toBe(a);
+  });
+});
+
+describe("the current terms", () => {
+  const trip = (over: object = {}) => ({ terms: 2, plan: "free" as const, memberUserIds: ["a"], ...over });
+  it("makes any number of trips free, Pro ones for Pro", () => {
+    expect(decideNewTrip({ freeTripUsed: true }, false, NOW)).toMatchObject({ ok: true, plan: "free", big: false });
+    expect(decideNewTrip({ proUntil: NOW + 1 }, false, NOW)).toMatchObject({ plan: "pro" });
+  });
+  it("gives an agency one client trip, then asks for a Big Group Pass each time, also with Pro", () => {
+    const first = decideNewTrip({ proUntil: NOW + 1 }, true, NOW);
+    expect(first).toMatchObject({ ok: true, plan: "pass", big: true, next: { agencyTripUsed: true } });
+    expect(decideNewTrip({ agencyTripUsed: true, proUntil: NOW + 1, passCredits: 3 }, true, NOW)).toMatchObject({ ok: false });
+    expect(decideNewTrip({ agencyTripUsed: true, bigCredits: 1 }, true, NOW)).toMatchObject({ ok: true, big: true, next: { bigCredits: 0 } });
+  });
+  it("sets the limits by plan, and none on earlier trips", () => {
+    expect(tripLimits(trip(), NOW)).toEqual({ photos: 30, people: 15 });
+    expect(tripLimits(trip({ plan: "pass" }), NOW)).toEqual({ photos: 200, people: 15 });
+    expect(tripLimits(trip({ plan: "pass", big: true }), NOW)).toEqual({ photos: 200, people: 50 });
+    expect(tripLimits(trip({ plan: "pro", proUntil: NOW + 1 }), NOW)).toEqual({ photos: 1500, people: 15 });
+    expect(tripLimits(trip({ plan: "pro", proUntil: NOW - 1 }), NOW)).toEqual({ photos: 30, people: 15 });
+    expect(tripLimits({ plan: "free" }, NOW)).toBeNull();
+  });
+  it("says why a photo can't be shared", () => {
+    expect(photoStop(trip(), 29, NOW)).toBeNull();
+    expect(photoStop(trip(), 30, NOW)).toBe("photos");
+    expect(photoStop(trip({ memberUserIds: Array(16).fill("x") }), 0, NOW)).toBe("people");
+    expect(photoStop(trip({ memberUserIds: Array(16).fill("x"), big: true }), 0, NOW)).toBeNull();
+  });
+  it("keeps photos 90 days, 6 months, or while Pro runs and 90 days more", () => {
+    const day = 86_400_000;
+    const end = NOW + 10 * day;
+    expect(keepUntilFrom("free", end, NOW)).toBe(end + 90 * day);
+    expect(keepUntilFrom("pass", end, NOW)).toBe(end + 183 * day);
+    // A trip dated far ahead, or already over, counts from a year on, or from now
+    expect(keepUntilFrom("free", NOW + 3000 * day, NOW)).toBe(NOW + 455 * day);
+    expect(keepUntilFrom("free", NOW - 30 * day, NOW)).toBe(NOW + 90 * day);
+    expect(photosKeptUntil(trip({ plan: "pro", keepUntil: NOW, proUntil: NOW + day }))).toBe(NOW + 91 * day);
+    expect(photosKeptUntil({ plan: "free", keepUntil: NOW })).toBeNull();
   });
 });

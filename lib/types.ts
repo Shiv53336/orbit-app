@@ -270,6 +270,12 @@ export interface Trip {
   plan?: TripPlan;
   /** A trip made with Pro has its paid features until then (the creator's Pro, kept up to date by the server) */
   proUntil?: number;
+  /** The terms it was made under (lib/plans.ts). Missing: made before photo and people limits, which it doesn't have. Set by the server. */
+  terms?: number;
+  /** Unlocked with a Big Group Pass: up to 50 people. Set by the server. */
+  big?: boolean;
+  /** Its photos stay online until then (ms), set by the server with the first photo. See photosKeptUntil() */
+  keepUntil?: number;
   /**
    * Language an imported plan is written in ("Marathi") when it isn't English.
    * Its days and stops then carry English copies, and Plan can switch between them.
@@ -316,8 +322,17 @@ export interface Photo {
   width: number;
   height: number;
   compressed: boolean;
+  /** The copy everyone browses. Photos from before originals were kept have only this one. */
   blobKey: string;
   thumbKey: string;
+  /** The untouched original, fetched only when someone downloads it. It can reach the cloud later than the rest (Wi-Fi). */
+  originalKey?: string;
+  /** Over the size limit for originals: only the browsing copy is shared */
+  originalTooBig?: boolean;
+  /** 2: sent by an app that knows photo limits */
+  v?: number;
+  /** Not shared yet, only on this phone: no signal, or the trip has no room for more. Never stored on the server. */
+  waiting?: "signal" | "photos" | "people";
 }
 
 export const EXPENSE_CATEGORIES = ["Fuel & FASTag", "Stay", "Food", "Tickets", "Car/Parking", "Misc"] as const;

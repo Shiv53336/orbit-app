@@ -8,9 +8,9 @@ import { PACKAGE_NAME, PlayError, playApi } from "./play";
 /**
  * billing: paid plans (lib/plans.ts). One callable, `op` picks the action:
  *
- *   claimTrip  {tripId}                       before creating a trip: free first trip, Trip Pass or Pro
+ *   claimTrip  {tripId, terms, agency?}       before creating a trip: free or Pro; a client trip is free once, then a Big Group Pass
  *   returnFreeTrip {tripId}                   delete a free trip made today, not shared: the free trip comes back
- *   unlockTrip {tripId}                       member: give a free trip the Pro features
+ *   unlockTrip {tripId, big?}                 member: unlock a trip with Pro or a Trip Pass, or with a Big Group Pass
  *   verify     {productId, purchaseToken}     after a Google Play purchase: add a pass or turn on Pro
  */
 
@@ -30,11 +30,11 @@ export const billing = onCall({ region: "asia-south1", memory: "256MiB", timeout
   try {
     switch (data.op) {
       case "claimTrip":
-        return await ops.claimTrip(uid, str(data.tripId, "trip"));
+        return await ops.claimTrip(uid, str(data.tripId, "trip"), { terms: Number(data.terms) || 0, agency: data.agency === true });
       case "returnFreeTrip":
         return await ops.returnFreeTrip(uid, str(data.tripId, "trip"));
       case "unlockTrip":
-        return await ops.unlockTrip(uid, str(data.tripId, "trip"));
+        return await ops.unlockTrip(uid, str(data.tripId, "trip"), data.big === true);
       case "verify":
         return await ops.verifyPurchase(uid, str(data.productId, "product"), str(data.purchaseToken, "purchase"));
       default:

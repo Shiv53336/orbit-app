@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
-import { accountTag, decideClaim, decideUnlock, FREE_AI_IMPORTS_PER_TRIP, FREE_TRIP_RETURN_MS, PRODUCTS, proUntilFrom, tripHasPro, type Entitlement, type TripPlan } from "../../lib/plans";
+import { accountTag, decideBig, decideClaim, decideNewTrip, decideUnlock, keepUntilFrom, OLD_APPS_UNTIL, TERMS, FREE_AI_IMPORTS_PER_TRIP, FREE_TRIP_RETURN_MS, PRODUCTS, proUntilFrom, tripHasPro, type Entitlement, type TripPlan } from "../../lib/plans";
 import type { PlayApi } from "./play";
 
 /**
@@ -39,13 +39,28 @@ interface TripLike {
   proUntil?: number;
   /** Who unlocked it with their Pro, when that wasn't the creator */
   proBy?: string;
+  terms?: number;
+  big?: boolean;
+  keepUntil?: number;
+  startDate?: string;
+  days?: unknown[];
 }
 
 /** What a trip gets: its plan and, for a Pro trip, how long the creator's Pro runs. */
 export interface TripGrant {
   plan: TripPlan;
   proUntil?: number;
+  terms?: number;
+  big?: boolean;
 }
+
+/** The end of a trip's last day (UTC), or now when its dates don't read. */
+export function tripEndMs(trip: { startDate?: string; days?: unknown[] }, now: number): number {
+  const start = Date.parse(`${trip.startDate}T00:00:00Z`);
+  return Number.isFinite(start) ? start + Math.max(1, trip.days?.length ?? 1) * 86_400_000 : now;
+}
+
+const isBigProduct = (id: string | undefined) => id === PRODUCTS.bigGroup;
 
 export function billingOps(db: Firestore, play: PlayApi, now: () => number = Date.now) {
   const entRef = (uid: string) => db.collection("entitlements").doc(uid);
@@ -82,20 +97,31 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
 
   return {
     /**
-     * Before a new trip is saved: reserves its id with the plan it gets (Pro, the free first
-     * trip, or a Trip Pass). Calling again for the same trip returns the same plan.
+     * Before a new trip is saved: reserves its id with the plan it gets. Calling again for the same
+     * trip returns the same plan. An app that doesn't send `terms` is an older version: it gets the
+     * old deal (one free trip, then a pass) until OLD_APPS_UNTIL.
      */
-    async claimTrip(uid: string, tripId: string): Promise<TripGrant> {
+    async claimTrip(uid: string, tripId: string, opts: { terms?: number; agency?: boolean } = {}): Promise<TripGrant> {
+      const current = (opts.terms ?? 0) >= TERMS;
+      if (!current && now() >= OLD_APPS_UNTIL) throw new BillingError("failed-precondition", "Update Orbit to create a trip");
       return db.runTransaction(async (tx) => {
         const slot = await tx.get(slotRef(tripId));
         if (slot.exists) {
           const s = slot.data() as { uid: string } & TripGrant;
           if (s.uid !== uid) throw new BillingError("permission-denied", "That trip id is taken");
-          return s.proUntil ? { plan: s.plan, proUntil: s.proUntil } : { plan: s.plan };
+          return { plan: s.plan, ...(s.proUntil ? { proUntil: s.proUntil } : {}), ...(s.terms ? { terms: s.terms } : {}), ...(s.big ? { big: true } : {}) };
         }
         const trip = await tx.get(tripRef(tripId));
         if (trip.exists) throw new BillingError("failed-precondition", "That trip already exists");
         const ent = await tx.get(entRef(uid));
+        if (current) {
+          const d = decideNewTrip(ent.data() as Entitlement | undefined, !!opts.agency, now());
+          if (!d.ok) throw new BillingError("failed-precondition", "Your free client trip is used. Each new one needs a Big Group Pass.", "payment-required");
+          const given: TripGrant = { ...grant(d.plan, d.next), terms: TERMS, ...(d.big ? { big: true } : {}) };
+          tx.set(slotRef(tripId), { uid, ...given, agency: !!opts.agency, at: now() });
+          tx.set(entRef(uid), { ...d.next, updatedAt: now() }, { merge: true });
+          return given;
+        }
         const decision = decideClaim(ent.data() as Entitlement | undefined, now());
         if (!decision.ok) throw new BillingError("failed-precondition", "Your free trip is used. Get a Trip Pass or Orbit Pro to create another.", "payment-required");
         const given = grant(decision.plan, decision.next);
@@ -115,7 +141,7 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
         const snap = await tx.get(tripRef(tripId));
         const s = slot.data() as { uid: string; plan: TripPlan; at: number } | undefined;
         const trip = snap.data() as TripLike | undefined;
-        const ok = s?.uid === uid && s.plan === "free" && now() - s.at < FREE_TRIP_RETURN_MS && (!trip || (trip.ownerId === uid && trip.memberUserIds?.length === 1));
+        const ok = s?.uid === uid && s.plan === "free" && !(s as TripGrant).terms && now() - s.at < FREE_TRIP_RETURN_MS && (!trip || (trip.ownerId === uid && trip.memberUserIds?.length === 1));
         if (!ok) throw new BillingError("failed-precondition", "This trip can't be swapped for a new free one");
         tx.delete(slotRef(tripId));
         if (snap.exists) tx.delete(tripRef(tripId));
@@ -124,20 +150,33 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
       });
     },
 
-    /** Gives a free trip the Pro features, with Pro or one Trip Pass. Any member can do it. */
-    async unlockTrip(uid: string, tripId: string): Promise<TripGrant> {
+    /** Unlocks a trip with Pro or one Trip Pass, or with a Big Group Pass (`big`). Any member can do it. */
+    async unlockTrip(uid: string, tripId: string, big = false): Promise<TripGrant> {
       return db.runTransaction(async (tx) => {
         const snap = await tx.get(tripRef(tripId));
         const trip = snap.data() as TripLike | undefined;
         if (!snap.exists || !trip) throw new BillingError("not-found", "That trip doesn't exist anymore");
         if (!trip.memberUserIds?.includes(uid)) throw new BillingError("permission-denied", "You're not in this trip");
-        if (tripHasPro(trip, now())) return { plan: trip.plan ?? "pro" };
+        // Trips from before limits have nothing a Big Group Pass could add
+        const useBig = big && (trip.terms ?? 0) >= TERMS;
+        if (useBig ? trip.big : tripHasPro(trip, now())) return { plan: trip.plan ?? "pro" };
         const ent = await tx.get(entRef(uid));
+        // Unlocking starts the longer time its photos are kept, from the trip's end as it is now
+        const keep = trip.keepUntil ? { keepUntil: Math.max(trip.keepUntil, keepUntilFrom("pass", tripEndMs(trip, now()), now())) } : {};
+        if (useBig) {
+          const d = decideBig(ent.data() as Entitlement | undefined);
+          if (!d.ok) throw new BillingError("failed-precondition", "Get a Big Group Pass for this trip.", "payment-required");
+          // A running Pro trip stays one, with room for more people
+          const stays = trip.plan === "pro" && tripHasPro(trip, now());
+          tx.update(tripRef(tripId), { big: true, ...(stays ? {} : { plan: "pass", proUntil: null, proBy: null }), ...keep });
+          tx.set(entRef(uid), { ...d.next, updatedAt: now() }, { merge: true });
+          return { plan: stays ? "pro" : "pass", big: true };
+        }
         const decision = decideUnlock(ent.data() as Entitlement | undefined, now());
         if (!decision.ok) throw new BillingError("failed-precondition", "Get a Trip Pass or Orbit Pro to unlock this trip.", "payment-required");
         // Unlocked with someone's Pro: it follows their Pro from now on, also when they aren't the creator
         const given = grant(decision.plan, decision.next);
-        tx.update(tripRef(tripId), { plan: given.plan, proUntil: given.proUntil ?? null, proBy: given.plan === "pro" ? uid : null });
+        tx.update(tripRef(tripId), { plan: given.plan, proUntil: given.proUntil ?? null, proBy: given.plan === "pro" ? uid : null, ...keep });
         tx.set(entRef(uid), { ...decision.next, updatedAt: now() }, { merge: true });
         return given;
       });
@@ -146,7 +185,7 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
     /** Checks a Google Play purchase with Google, then adds a Trip Pass or turns on Pro. */
     async verifyPurchase(uid: string, productId: string, token: string): Promise<{ entitlement: Entitlement }> {
       const hash = tokenHash(token);
-      if (productId === PRODUCTS.tripPass) {
+      if (productId === PRODUCTS.tripPass || isBigProduct(productId)) {
         const p = await play.getProduct(productId, token);
         if (p.purchaseState === 2) throw new BillingError("failed-precondition", "The payment is still pending with Google Play", "pending");
         if (p.purchaseState !== 0) throw new BillingError("failed-precondition", "Google Play says this purchase was cancelled");
@@ -159,7 +198,8 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
             if ((rec.data() as { uid: string }).uid !== uid) throw new BillingError("permission-denied", "This purchase belongs to another Orbit account");
             return ent;
           }
-          const next = { ...ent, passCredits: Math.max(0, ent.passCredits ?? 0) + qty, updatedAt: now() };
+          const field = isBigProduct(productId) ? "bigCredits" : "passCredits";
+          const next = { ...ent, [field]: Math.max(0, ent[field] ?? 0) + qty, updatedAt: now() };
           tx.set(db.collection("purchases").doc(hash), { uid, productId, orderId: p.orderId ?? null, quantity: qty, at: now() });
           tx.set(entRef(uid), next, { merge: true });
           return next;
@@ -230,11 +270,12 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
         const recRef = db.collection("purchases").doc(tokenHash(voided));
         await db.runTransaction(async (tx) => {
           const rec = await tx.get(recRef);
-          const data = rec.data() as { uid: string; quantity?: number; voided?: boolean } | undefined;
+          const data = rec.data() as { uid: string; productId?: string; quantity?: number; voided?: boolean } | undefined;
           if (!data || data.voided) return;
           const ent = ((await tx.get(entRef(data.uid))).data() ?? {}) as Entitlement;
           // Take back the passes if they're still unused; a trip already made keeps its plan.
-          tx.set(entRef(data.uid), { passCredits: Math.max(0, (ent.passCredits ?? 0) - (data.quantity ?? 1)), updatedAt: now() }, { merge: true });
+          const field = isBigProduct(data.productId) ? "bigCredits" : "passCredits";
+          tx.set(entRef(data.uid), { [field]: Math.max(0, (ent[field] ?? 0) - (data.quantity ?? 1)), updatedAt: now() }, { merge: true });
           tx.update(recRef, { voided: true });
         });
       }
