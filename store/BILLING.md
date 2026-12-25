@@ -38,8 +38,9 @@ Until the `billing` function is deployed, the app keeps everything free, so test
 2. Deploy the functions: `npm run deploy:functions`. This creates `billing`, `playNotifications` and the `play-billing` topic.
 3. Let Google Play publish to the topic: Pub/Sub → Topics → `play-billing` → Permissions → add
    `google-play-developer-notifications@system.gserviceaccount.com` as **Pub/Sub Publisher**.
-4. **Firestore rules last**: `npm run deploy:firebase` (or `--only firestore:rules`). After this, creating a trip needs the
-   new app: older app versions can't create trips any more (they still open and edit them). So deploy the rules once testers have the new build.
+4. **Firestore rules last**: `npm run deploy:firebase` (or `--only firestore:rules`). Older app versions can still create
+   trips until 15 Feb 2027 (`oldApp` in `firebase/firestore.rules`); after that date creating a trip needs this version or newer.
+   They can always open and edit trips.
 
 ## 3. Test
 
