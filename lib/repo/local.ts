@@ -10,6 +10,7 @@ import {
   type JoinRequest,
   type Member,
   type Trip,
+  type TripFeedback,
   type UserId,
 } from "../types";
 import { BlobStore } from "./blobs";
@@ -175,8 +176,8 @@ export class LocalRepository implements Repository {
     return code;
   }
 
-  async setTripEntry(tripId: string, field: "feedback", key: string, value: unknown): Promise<void> {
-    this.patchTrip(tripId, (t) => ({ ...t, [field]: { ...(t[field] ?? {}), [key]: value } }) as Trip);
+  async saveFeedback(tripId: string, _userId: UserId, memberId: string, value: TripFeedback): Promise<void> {
+    this.patchTrip(tripId, (t) => ({ ...t, feedback: { ...(t.feedback ?? {}), [memberId]: value } }));
   }
 
   async deleteTrip(tripId: string): Promise<void> {

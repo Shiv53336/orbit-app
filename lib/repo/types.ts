@@ -1,5 +1,5 @@
 import type { TripPlan } from "../plans";
-import type { AppUser, CollectionMap, CollectionName, Day, Destination, Trip, TripAgency, TripBadge, TripTheme, UserId } from "../types";
+import type { AppUser, CollectionMap, CollectionName, Day, Destination, Trip, TripAgency, TripBadge, TripFeedback, TripTheme, UserId } from "../types";
 
 export type Unsubscribe = () => void;
 
@@ -53,12 +53,9 @@ export interface Repository {
    * null to match a slot by name or join as a new member.
    * Throws for approval-only trips — use requestToJoin.
    */
-  /**
-   * Sets one entry of a map on the trip (feedback[memberId]) without touching the others,
-   * so two travellers answering at the same moment can't overwrite each other.
-   */
-  setTripEntry(tripId: string, field: "feedback", key: string, value: unknown): Promise<void>;
   joinTrip(tripId: string, user: AppUser, claimMemberId: string | null): Promise<void>;
+  /** A traveller's answers after an agency trip: only they and the people who run it can read them. */
+  saveFeedback(tripId: string, userId: UserId, memberId: string, value: TripFeedback): Promise<void>;
   leaveTrip(tripId: string, user: AppUser): Promise<void>;
   /** Admin only: a new invite code; links with the old one stop working. Returns the new code. */
   resetInviteCode(tripId: string): Promise<string>;

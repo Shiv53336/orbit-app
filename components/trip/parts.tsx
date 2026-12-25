@@ -138,7 +138,7 @@ function DateChip({ onOpen }: { onOpen: () => void }) {
  * `short`: on a live trip the cover steps back, so today's plan is on the first screen.
  */
 export function TripHeader({ title, action, children, variant = "bar", short = false }: { title: string; action?: ReactNode; children?: ReactNode; variant?: "bar" | "hero"; short?: boolean }) {
-  const { trip, isOwner, openSettings, pendingRequests } = useTripData();
+  const { trip, isOwner, canEdit, openSettings, pendingRequests } = useTripData();
   const now = useNow(60_000);
   const [ui, setUI] = useTripUI(trip.id);
   const [menu, setMenu] = useState(false);
@@ -334,17 +334,19 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
         <div className="space-y-3 pb-1">
           <MenuCard>
             <MenuRow icon="pin" label="Trip info" sub={isOwner ? "Name, cover, dates, people" : "Dates, places, people"} onClick={() => run(() => setInfo(true))} />
-            <MenuRow
-              icon="file"
-              label="Import a plan"
-              sub="PDF, photo or WhatsApp text"
-              onClick={() =>
-                run(() => {
-                  setUI({ importOpen: true });
-                  switchTab(trip.id, "itinerary");
-                })
-              }
-            />
+            {canEdit && (
+              <MenuRow
+                icon="file"
+                label="Import a plan"
+                sub="PDF, photo or WhatsApp text"
+                onClick={() =>
+                  run(() => {
+                    setUI({ importOpen: true });
+                    switchTab(trip.id, "itinerary");
+                  })
+                }
+              />
+            )}
             <MenuRow icon="video" label="Make a trip video" tag="Reel" tone="gold" sub="Route and photos, short video" onClick={() => run(() => setVideo(true))} />
             <InviteRow code={trip.code} onShare={() => run(() => void shareInvite(trip))} onCopy={() => void copyInvite(trip)} />
           </MenuCard>

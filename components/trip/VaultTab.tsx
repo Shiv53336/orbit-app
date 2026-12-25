@@ -112,7 +112,7 @@ function VaultEmpty({ onStart }: { onStart: (p: DocPreset) => void }) {
 }
 
 export function VaultTab() {
-  const { trip, docs, bookings } = useTripData();
+  const { trip, docs, bookings, canEdit } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const stops = useStopIndex();
   const [query, setQuery] = useState("");
@@ -415,11 +415,15 @@ export function VaultTab() {
             setView(null);
             setEdit(d);
           }}
-          onImport={(d) => {
-            setView(null);
-            setUI({ importDocId: d.id });
-            switchTab(trip.id, "itinerary");
-          }}
+          onImport={
+            canEdit
+              ? (d) => {
+                  setView(null);
+                  setUI({ importDocId: d.id });
+                  switchTab(trip.id, "itinerary");
+                }
+              : undefined
+          }
         />
       )}
       {stopSheet && (

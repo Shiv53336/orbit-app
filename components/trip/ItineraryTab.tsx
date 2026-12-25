@@ -30,7 +30,7 @@ import { VideoSheet } from "./VideoSheet";
 import { useTripData } from "./TripContext";
 
 export function ItineraryTab() {
-  const { trip, docs } = useTripData();
+  const { trip, docs, canEdit } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [en, setEn] = usePlanEnglish(trip);
   const [importing, setImporting] = useState<{ docId?: string; shared?: SharedIn } | null>(null);
@@ -90,7 +90,7 @@ export function ItineraryTab() {
   ];
   // An empty plan has its own buttons, and a finished trip is something to look back on: no "Add" there
   const hasStops = trip.days.some((d) => d.stops.length > 0);
-  const add = hasStops && phase.phase !== "done" ? <AddButton onClick={addStop} label="Add a stop" tone="photo" /> : undefined;
+  const add = canEdit && hasStops && phase.phase !== "done" ? <AddButton onClick={addStop} label="Add a stop" tone="photo" /> : undefined;
 
   return (
     <>
@@ -135,7 +135,7 @@ export function ItineraryTab() {
         </div>
       </TabBody>
 
-      {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} shared={importing.shared} onClose={closeImport} />}
+      {importing && canEdit && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} shared={importing.shared} onClose={closeImport} />}
     </>
   );
 }

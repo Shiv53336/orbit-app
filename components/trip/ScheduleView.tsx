@@ -28,6 +28,7 @@ import { buttonCls } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
+import { canManage } from "@/lib/agency";
 import { shortPlace } from "./placeName";
 import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
 import { DocSheet } from "./DocSheet";
@@ -44,7 +45,7 @@ import { RollingNumber } from "../ui/SlidingTabs";
 const DEFAULT_TITLE = /^Day \d+ Highlights$/;
 
 export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void; onImport: () => void }) {
-  const { trip, user, docs, photos } = useTripData();
+  const { trip, user, docs, photos, canEdit } = useTripData();
   const [en] = usePlanEnglish(trip);
   const now = useNow();
   const [ui, setUI] = useTripUI(trip.id);
@@ -93,7 +94,8 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
       press.current = null;
       return;
     }
-    setStopEdit({ stop, day: dayNum });
+    if (canEdit) setStopEdit({ stop, day: dayNum });
+    else setActionsFor({ stop, day: dayNum });
   }
   // An empty plan for a trip named after a place can start from a list of places to see there
   const online = useOnline();
@@ -266,6 +268,14 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
   );
 
   // No stops anywhere yet: one card that says how to fill the plan, instead of a column of empty days
+  if (empty && !canEdit) {
+    return (
+      <div className="bg-card rounded-3xl border border-line shadow-xs px-5 py-6 text-center">
+        <h2 className="t-headline text-ink">The plan is on its way</h2>
+        <p className="t-body text-muted mt-1.5">{trip.agency?.name ?? "Your agency"} is still putting it together. It shows here as soon as it&apos;s ready.</p>
+      </div>
+    );
+  }
   if (empty && !stays.length) {
     return (
       <>
@@ -287,13 +297,13 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
       {empty && <ImportBanner onImport={onImport} />}
       <PanelHead title={only !== null ? `Day ${only}` : "Trip plan"} className="-mb-1.5">
         <span className="flex items-center gap-0.5 -mr-1.5 shrink-0">
-          {!empty && (
+          {!empty && canEdit && (
             <button type="button" onClick={onImport} className="min-h-11 px-1.5 t-caption font-semibold text-orbit-600 dark:text-orbit-300 inline-flex items-center gap-1">
               <Icon name="download" className="w-3.5 h-3.5" strokeWidth={2.2} />
               Import
             </button>
           )}
-          {!empty && total > 1 && <span aria-hidden className="w-px h-3 bg-line" />}
+          {!empty && canEdit && total > 1 && <span aria-hidden className="w-px h-3 bg-line" />}
           {only !== null ? (
             <button type="button" onClick={() => pickDay(null)} className="min-h-11 px-1.5 t-caption font-semibold text-orbit-600 dark:text-orbit-300">
               Show all days
@@ -374,6 +384,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
               thumbKey={thumbs[dayNum - 1]}
               placeThumb={thumbs[dayNum - 1] ? null : (dayPhotos[dayNum - 1]?.thumb ?? null)}
               acts={acts}
+              canEdit={canEdit}
               progress={isToday && liveStops.length ? `${liveStops.filter((x) => x.done).length} of ${liveStops.length} done` : null}
             />
           );
@@ -507,6 +518,8 @@ interface DayCardProps {
   /** With no photo of the group's own: a photo of the day's place (a web address), or null */
   placeThumb: string | null;
   acts: DayActions;
+  /** False for a traveller on an agency trip: the day is there to read */
+  canEdit: boolean;
 }
 
 /** A stop's rule chips in one quiet line: warnings keep their colour, the rest are grey. The stop itself lists them in full. */
@@ -600,7 +613,7 @@ function lateBy(stops: Stop[], nowMin: number, en: boolean): number {
 }
 
 const DayCard = memo(
-  function DayCard({ dayNum, day, date, tile, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, thumbKey, placeThumb, acts, progress }: DayCardProps) {
+  function DayCard({ dayNum, day, date, tile, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, thumbKey, placeThumb, acts, canEdit, progress }: DayCardProps) {
     const look = DAY_LOOK[status];
     // A folded day draws only its header; its stops are made the first time it opens (a long trip stays quick)
     const [seen, setSeen] = useState(open);
@@ -700,7 +713,7 @@ const DayCard = memo(
           <div id={`day-b-${dayNum}`} className="fold" data-open={open} inert={!open}>
             <div className="fold-in">
               {seen && <div>
-                {offerPick && stay && <PickNear name={stay.d.name} at={stay.d.coords ?? null} online={online} onPick={(at) => acts.pick({ title: stay.d.name, at, range: stay.range })} />}
+                {canEdit && offerPick && stay && <PickNear name={stay.d.name} at={stay.d.coords ?? null} online={online} onPick={(at) => acts.pick({ title: stay.d.name, at, range: stay.range })} />}
 
                 <div className="px-3 pb-3">
                   <div aria-hidden className="mx-0.5 mb-2 border-t border-line/70" />
@@ -713,7 +726,7 @@ const DayCard = memo(
                         const linked = docsByStop.get(stop.id) ?? [];
                         const isHero = hero?.id === stop.id;
                         const isLive = isHero && live?.nowStopId === stop.id;
-                        const over = isLive && !!live && probablyOver(stop, live.nowMin);
+                        const over = canEdit && isLive && !!live && probablyOver(stop, live.nowMin);
                         const place = stopPlace(stop, en);
                         const showLeg = !!next && !(leg && leg.km < 1 && !leg.suspect);
                         // "Car" on a stop says how the group gets to the next one: it goes on the line between them
@@ -751,7 +764,7 @@ const DayCard = memo(
                         return (
                           <li key={stop.id} className="relative">
                             {/* On the live day a stop can be swiped right to mark it done (the dot does the same) */}
-                            <SwipeDone enabled={isToday && !stop.done} hint={isToday && stop.id === firstOpenId} onDone={() => acts.toggleDone(stop)}>
+                            <SwipeDone enabled={canEdit && isToday && !stop.done} hint={isToday && stop.id === firstOpenId} onDone={() => acts.toggleDone(stop)}>
                             {isHero ? (
                               // Today's stop that's on now (or next) takes the card's whole width: its time and state on
                               // top, then the name, what to know, and the two things to do there
@@ -774,15 +787,17 @@ const DayCard = memo(
                                 {name}
                                 {extras}
                                 <div className="mt-2.5 flex flex-wrap gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => acts.toggleDone(stop)}
-                                    aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`}
-                                    className={cn("press flex-1 min-h-11 px-3 rounded-xl t-label font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap", over ? "bg-orbit-600 text-white" : "bg-well text-ink")}
-                                  >
-                                    <Icon name="check" className="w-4 h-4" strokeWidth={2.6} />
-                                    {over ? "Yes, done" : "Mark done"}
-                                  </button>
+                                  {canEdit && (
+                                    <button
+                                      type="button"
+                                      onClick={() => acts.toggleDone(stop)}
+                                      aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`}
+                                      className={cn("press flex-1 min-h-11 px-3 rounded-xl t-label font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap", over ? "bg-orbit-600 text-white" : "bg-well text-ink")}
+                                    >
+                                      <Icon name="check" className="w-4 h-4" strokeWidth={2.6} />
+                                      {over ? "Yes, done" : "Mark done"}
+                                    </button>
+                                  )}
                                   <a
                                     href={mapsPlaceUrl(stop)}
                                     target="_blank"
@@ -810,6 +825,7 @@ const DayCard = memo(
                                 onClick={() => acts.toggleDone(stop)}
                                 aria-label={stop.done ? `Mark ${place} not done` : `Mark ${place} done`}
                                 aria-pressed={!!stop.done}
+                                disabled={!canEdit}
                                 className="relative z-[1] w-11 h-11 -mx-3 -mt-2.5 flex items-center justify-center"
                               >
                                 {stop.done ? (
@@ -845,7 +861,7 @@ const DayCard = memo(
                               // The way to the next stop, on one small line: how ("Car") and how far, tapping opens directions.
                               // A km that can't be right for the times asks to check the next stop's pin instead.
                               <div className="pl-[72px] py-0.5 flex items-center gap-1.5 min-w-0">
-                                {leg?.suspect ? (
+                                {leg?.suspect && canEdit ? (
                                   <>
                                     {mode && (
                                       <span className="t-caption font-semibold text-muted inline-flex items-center gap-1 min-w-0">
@@ -868,11 +884,11 @@ const DayCard = memo(
                                     href={mapsDirectionsUrl(stop, next)}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    aria-label={`Directions to ${stopPlace(next, en)}${mode ? `, by ${mode.word.toLowerCase()}` : ""}${leg ? `, ${fmtKm(leg.km)}` : ""}`}
+                                    aria-label={`Directions to ${stopPlace(next, en)}${mode ? `, by ${mode.word.toLowerCase()}` : ""}${leg && !leg.suspect ? `, ${fmtKm(leg.km)}` : ""}`}
                                     className="relative max-w-full inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-600 dark:text-orbit-300 t-caption font-bold before:absolute before:-inset-y-3 before:-inset-x-1 before:content-['']"
                                   >
                                     {mode && <Icon name={mode.road ? "car" : "navigate"} className="w-3 h-3 shrink-0" strokeWidth={2.2} />}
-                                    <span className="truncate">{[mode?.word, leg ? fmtKm(leg.km, leg.estimated) : mode ? "" : "Directions"].filter(Boolean).join(" · ")}</span>
+                                    <span className="truncate">{[mode?.word, leg && !leg.suspect ? fmtKm(leg.km, leg.estimated) : mode ? "" : "Directions"].filter(Boolean).join(" · ")}</span>
                                   </a>
                                 )}
                               </div>
@@ -883,7 +899,7 @@ const DayCard = memo(
                     </ol>
                   )}
 
-                  {lateRow && stops.length > 0 && (
+                  {canEdit && lateRow && stops.length > 0 && (
                     // When the group runs late: one quiet line that opens "Shift the day"
                     <button type="button" onClick={() => acts.cutoff(dayNum)} className="mt-1 w-full min-h-11 flex items-center justify-between gap-2 text-left">
                       <span className={cn("min-w-0 t-caption font-semibold flex items-start gap-1.5", line?.tone === "late" ? "text-danger" : "text-gold-800")}>
@@ -901,7 +917,7 @@ const DayCard = memo(
                     </button>
                   )}
 
-                  <button
+                  {canEdit && <button
                     type="button"
                     onClick={() => acts.addStop(dayNum)}
                     aria-label={`Add a stop to Day ${dayNum}`}
@@ -909,17 +925,17 @@ const DayCard = memo(
                   >
                     <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.8} />
                     Add a stop
-                  </button>
+                  </button>}
 
                   {stops.length > 0 && (
                     <div className="mt-1 flex items-center gap-1">
-                      <button type="button" onClick={() => acts.editDay(dayNum)} className="flex-1 min-w-0 min-h-11 text-left t-caption text-muted flex items-center gap-1.5">
+                      <button type="button" onClick={() => acts.editDay(dayNum)} disabled={!canEdit} className="flex-1 min-w-0 min-h-11 text-left t-caption text-muted flex items-center gap-1.5">
                         <Icon name="bed" className="w-3.5 h-3.5 shrink-0" strokeWidth={1.9} />
                         <span className="truncate">
                           Night stay · <span className="font-semibold text-ink">{dayStay(data, en) || "Not set"}</span>
                         </span>
                       </button>
-                      {stops.length > 1 && (
+                      {canEdit && stops.length > 1 && (
                         <button type="button" onClick={() => acts.reorder(dayNum)} aria-label={`Reorder Day ${dayNum}`} title="Reorder" className="w-11 h-11 rounded-full text-muted hover:text-ink hover:bg-well flex items-center justify-center shrink-0 transition">
                           <Icon name="reorder" className="w-[18px] h-[18px]" strokeWidth={2.2} />
                         </button>
@@ -955,6 +971,7 @@ const DayCard = memo(
     a.thumbKey === b.thumbKey &&
     a.placeThumb === b.placeThumb &&
     a.acts === b.acts &&
+    a.canEdit === b.canEdit &&
     a.live?.heroId === b.live?.heroId &&
     a.live?.nowStopId === b.live?.nowStopId &&
     a.live?.nowMin === b.live?.nowMin,
@@ -1247,7 +1264,7 @@ function CutoffSheet({ day, stops, liveLate, isToday, onClose }: { day: number; 
 
 /** ⋯ or long-press on a stop: the everyday changes without opening the full editor. Every change can be undone. */
 function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; onClose: () => void; onEdit: () => void }) {
-  const { trip, docs, photos, expenses, bookings } = useTripData();
+  const { trip, user, docs, photos, expenses, bookings, canEdit } = useTripData();
   const [en] = usePlanEnglish(trip);
   const [, setUI] = useTripUI(trip.id);
   const [moving, setMoving] = useState(false);
@@ -1321,27 +1338,30 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
         </div>
       ) : (
         <div className="space-y-3 pb-1">
-          <div className="grid grid-cols-2 gap-2">
+          {canEdit && <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => void later(15)} className="min-h-12 rounded-2xl border border-control bg-card t-body font-semibold text-ink">
               +15 min
             </button>
             <button type="button" onClick={() => void later(30)} className="min-h-12 rounded-2xl border border-control bg-card t-body font-semibold text-ink">
               +30 min
             </button>
-          </div>
+          </div>}
+          {!canEdit && stop.note && <p className="t-body text-ink whitespace-pre-line px-1">{stopNote(stop, en)}</p>}
+          {!canEdit && stopChips(stop).length > 0 && <Chips chips={stopChips(stop)} />}
           <div className="bg-warmbg rounded-2xl border border-line divide-y divide-line overflow-hidden">
-            {trip.days.length > 1 && (
+            {canEdit && trip.days.length > 1 && (
               <button type="button" onClick={() => setMoving(true)} className={row}>
                 <Icon name="calendar" className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={1.9} />
                 <span className="flex-1">Move to another day</span>
                 <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
               </button>
             )}
-            <button type="button" onClick={addExpense} className={row}>
+            {/* The agency and its leaders have no Expenses tab */}
+            {!canManage(trip, user.id) && <button type="button" onClick={addExpense} className={row}>
               <Icon name="card" className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={1.9} />
               <span className="flex-1">Add expense here</span>
               <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
-            </button>
+            </button>}
             {here > 0 && (
               <button type="button" onClick={seePhotos} className={row}>
                 <Icon name="image" className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={1.9} />
@@ -1355,15 +1375,15 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
               <span className="flex-1">Navigate</span>
               <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
             </a>
-            <button type="button" onClick={onEdit} className={row}>
+            {canEdit && <button type="button" onClick={onEdit} className={row}>
               <Icon name="pencil" className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={1.9} />
               <span className="flex-1">Edit all details</span>
               <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
-            </button>
+            </button>}
           </div>
-          <button type="button" onClick={() => void remove()} className="w-full min-h-12 rounded-2xl bg-danger-tint border border-danger-line text-danger t-body font-semibold">
+          {canEdit && <button type="button" onClick={() => void remove()} className="w-full min-h-12 rounded-2xl bg-danger-tint border border-danger-line text-danger t-body font-semibold">
             Delete stop
-          </button>
+          </button>}
           <p className="t-label text-muted text-center">Tip: long-press a stop to open this.</p>
         </div>
       )}

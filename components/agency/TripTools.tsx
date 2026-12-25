@@ -6,9 +6,8 @@
  * Manage tab; the traveller's side of them (their room, the notes, the rating form)
  * lives in AgencyBanner.
  *
- * All of it is stored on the trip itself. Payment records and other travellers'
- * feedback are kept out of travellers' screens, but they are not locked away by
- * database rules yet.
+ * Payments and other travellers' feedback are kept apart from the trip itself, where
+ * the database rules let only the agency and its tour leaders read them (lib/agencyPrivate.ts).
  */
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { FEEDBACK_QUESTIONS, INFO_STARTERS, feedbackSummary, guests, payReminder, payState, placeInRoom, rollCallState, roomingText, roomsOf, stayState, travellers, type FeedbackKey, type PayRow } from "@/lib/agency";
@@ -1072,7 +1071,7 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
 
 /** The traveller's side: four ratings and a line or two. */
 export function FeedbackForm({ onClose }: { onClose: () => void }) {
-  const { trip, me } = useTripData();
+  const { trip, me, user } = useTripData();
   const mine = trip.feedback?.[me.id];
   const [stars, setStars] = useState<Record<FeedbackKey, number>>({ overall: mine?.overall ?? 0, stay: mine?.stay ?? 0, food: mine?.food ?? 0, leader: mine?.leader ?? 0 });
   const [text, setText] = useState(mine?.text ?? "");
@@ -1085,7 +1084,7 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       const entry: TripFeedback = { ...stars, text: text.trim().slice(0, 600), at: Date.now() };
-      await repo().setTripEntry(trip.id, "feedback", me.id, entry);
+      await repo().saveFeedback(trip.id, user.id, me.id, entry);
       toast("Thank you for the feedback");
       onClose();
     } catch (err) {
@@ -1125,7 +1124,7 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <TextArea id="fb-text" label="Anything to add? (optional)" rows={3} maxLength={600} value={text} onChange={(e) => setText(e.target.value)} placeholder="What went well, what could be better" />
-        <p className="t-label text-muted">Only {agency} sees your answers in the app.</p>
+        <p className="t-label text-muted">Only {agency} and its tour leaders can see your answers.</p>
       </form>
     </Sheet>
   );

@@ -314,6 +314,11 @@ export function canManage(trip: Pick<Trip, "agency">, uid: UserId): boolean {
   return !!trip.agency && (trip.agency.ownerId === uid || !!trip.agency.leaders?.includes(uid));
 }
 
+/** Friends plan together; on an agency trip only the agency and its tour leaders change the plan (the security rules say the same). */
+export function canEditPlan(trip: Pick<Trip, "agency" | "ownerId">, uid: UserId): boolean {
+  return !trip.agency || trip.ownerId === uid || canManage(trip, uid);
+}
+
 /** Travellers for head counts and rooms: everyone but the agency owner. A tour leader travels too, so they count. */
 /** The paying clients: travellers without the tour leaders, who are the agency's own people. Used for the count, payments and feedback. */
 export function guests(trip: Pick<Trip, "members" | "agency" | "ownerId">): Member[] {

@@ -1,6 +1,6 @@
 "use client";
 
-import { canManage, canSeeDoc } from "@/lib/agency";
+import { canEditPlan, canManage, canSeeDoc } from "@/lib/agency";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useState, useEffect } from "react";
 import { tripPhase } from "@/lib/dates";
@@ -93,7 +93,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const allDocs = useCollection(tripId, "docs");
   const bookings = useCollection(tripId, "bookings");
   const checklist = useCollection(tripId, "checklist");
-  const roadsBusy = useRoadRoutes(trip);
+  const roadsBusy = useRoadRoutes(trip && canEditPlan(trip, user.id) ? trip : null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // People this person has blocked: their photos and shared files never reach a screen.
   const blocked = useBlocked(user.id);
@@ -123,6 +123,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
       user,
       me,
       isOwner,
+      canEdit: canEditPlan(trip, user.id),
       photos,
       expenses,
       payments,

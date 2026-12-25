@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where, type Firestore } from "firebase/firestore";
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where, type Firestore } from "firebase/firestore";
 import { getBytes, ref, uploadBytes, type FirebaseStorage } from "firebase/storage";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 
@@ -92,8 +92,39 @@ describe("an agency trip", () => {
     await assertSucceeds(updateDoc(A("ravi"), { pay: { price: 100, currency: "INR", paid: { m2: 100 } } }));
     await assertSucceeds(updateDoc(A("owner"), { "agency.leaders": [] }));
   });
-  it("a traveller can still tick stops and leave feedback", async () => {
-    await assertSucceeds(updateDoc(A("asha"), { days: [], "feedback.m2": { overall: 5 } }));
+  it("only the people who run it change the plan; a traveller can still fix their name and leave", async () => {
+    const days = [{ title: "One", stops: [] }];
+    await assertFails(updateDoc(A("asha"), { days, updatedAt: 2 }));
+    await assertFails(updateDoc(A("asha"), { name: "Mine" }));
+    await assertFails(updateDoc(A("asha"), { startDate: "2027-01-01" }));
+    await assertSucceeds(updateDoc(A("ravi"), { days, updatedAt: 2 }));
+    await assertSucceeds(updateDoc(A("owner"), { days: [], updatedAt: 3 }));
+    await assertSucceeds(updateDoc(A("asha"), { members: [{ id: "m1", userId: "owner" }, { id: "m2", userId: "asha", name: "Asha" }], updatedAt: 4 }));
+    await assertSucceeds(updateDoc(A("asha"), { memberUserIds: ["owner", "ravi"], updatedAt: 5 }));
+  });
+  it("travellers never read what others have paid", async () => {
+    const pay = (uid: string) => doc(db(uid), "trips/a/private/pay");
+    await assertSucceeds(setDoc(pay("owner"), { price: 100, currency: "INR", paid: { m2: 50 } }));
+    await assertSucceeds(getDoc(pay("ravi")));
+    await assertFails(getDoc(pay("asha")));
+    await assertFails(getDocs(collection(db("asha"), "trips/a/private")));
+    await assertFails(setDoc(pay("asha"), { price: 1 }));
+    await assertFails(getDoc(pay("stranger")));
+  });
+  it("a traveller's answers are read by them and the people who run the trip, and changed only by them", async () => {
+    const f = (uid: string, whose = "asha") => doc(db(uid), `trips/a/feedback/${whose}`);
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore() as unknown as Firestore, "trips/a"), { memberUserIds: ["owner", "asha", "ravi", "meera"] }));
+    await assertSucceeds(setDoc(f("asha"), { overall: 2 }));
+    await assertSucceeds(getDoc(f("asha")));
+    await assertSucceeds(getDocs(collection(db("ravi"), "trips/a/feedback")));
+    await assertFails(getDoc(f("meera")));
+    await assertFails(getDocs(collection(db("meera"), "trips/a/feedback")));
+    await assertFails(setDoc(f("meera"), { overall: 5 }));
+    await assertFails(setDoc(f("owner"), { overall: 5 }));
+    await assertSucceeds(deleteDoc(f("owner")));
+  });
+  it("the people who run it move old records off the trip", async () => {
+    await assertSucceeds(updateDoc(A("owner"), { pay: deleteField(), feedback: deleteField() }));
   });
   it("a ticket for one traveller is read by them and the people who run the trip", async () => {
     await assertSucceeds(getDoc(doc(db("asha"), "trips/a/tickets/d1")));
