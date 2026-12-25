@@ -57,6 +57,7 @@ export function AgencyBanner() {
   if (!agency) return null;
   const mine = canManage(trip, user.id);
   const update = latestUpdate(trip);
+  const sender = update ? trip.members.find((m) => m.userId === update.by)?.name.split(/\s+/)[0] : undefined;
   const tel = agency.phone?.replace(/[^\d+]/g, "");
   const rooms = mine ? [] : roomsOf(trip, me.id);
   const notes = (trip.info ?? []).filter((s) => s.title.trim() && s.text.trim());
@@ -72,9 +73,9 @@ export function AgencyBanner() {
               <Icon name={UPDATE_ICON[update.kind]} className="w-4 h-4" strokeWidth={2.2} />
             </span>
             <p className="flex-1 min-w-0 t-label font-extrabold text-gold-800 truncate">{UPDATE_LABEL[update.kind]}</p>
-            <span className="t-label font-bold text-gold-800 shrink-0">{fmtAgo(update.at, now.getTime())}</span>
+            <span className="t-label font-bold text-gold-800 shrink-0">{[sender, fmtAgo(update.at, now.getTime())].filter(Boolean).join(", ")}</span>
           </div>
-          <p className="t-body font-bold text-ink whitespace-pre-line break-words">{update.text}</p>
+          <p className="t-title font-bold text-ink whitespace-pre-line break-words">{update.text}</p>
         </section>
       )}
 

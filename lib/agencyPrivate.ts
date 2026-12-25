@@ -1,18 +1,20 @@
 import { canManage } from "./agency";
 import { same } from "./merge";
-import type { Trip, TripFeedback, TripPay, UserId } from "./types";
+import type { TravellerRecord, Trip, TripFeedback, TripPay, UserId } from "./types";
 
 /**
  * What only the people who run an agency trip may see: who has paid, and what each traveller answered.
  *
  *   trips/{tripId}/private/pay        TripPay, for the agency and its tour leaders
+ *   trips/{tripId}/private/people     { people: member id → TravellerRecord }, for the same people
  *   trips/{tripId}/feedback/{uid}     one traveller's answers: theirs, and the people who run the trip
  *
- * Both used to sit on the trip record, which every traveller's phone downloads. Screens still read
+ * Payments and answers used to sit on the trip record, which every traveller's phone downloads. Screens still read
  * `trip.pay` and `trip.feedback`: the repository puts back the parts this person may see.
  */
 export interface AgencyPrivate {
   pay: TripPay | null;
+  people?: Record<string, TravellerRecord>;
   /** By document id: a user id, or "m-<member id>" for old answers from someone who has left */
   feedback: Record<string, TripFeedback>;
 }
@@ -22,7 +24,7 @@ const LEFT = "m-";
 /** The trip as this person should see it. Anything still on the trip record (older apps) is filtered the same way. */
 export function withPrivate(trip: Trip, priv: AgencyPrivate | null, uid: UserId): Trip {
   if (!trip.agency) return trip;
-  const { pay: oldPay, feedback: oldFeedback, ...rest } = trip;
+  const { pay: oldPay, feedback: oldFeedback, people: oldPeople, ...rest } = trip;
   const runs = canManage(trip, uid) || trip.ownerId === uid;
   const meId = trip.members.find((m) => m.userId === uid)?.id;
   const feedback: Record<string, TripFeedback> = {};
@@ -32,7 +34,8 @@ export function withPrivate(trip: Trip, priv: AgencyPrivate | null, uid: UserId)
     if (member && (runs || member === meId)) feedback[member] = f;
   }
   const pay = runs ? joinPay(oldPay, priv?.pay) : null;
-  return { ...rest, ...(pay ? { pay } : {}), ...(Object.keys(feedback).length ? { feedback } : {}) };
+  const people = runs ? (priv?.people ?? oldPeople) : undefined;
+  return { ...rest, ...(pay ? { pay } : {}), ...(people ? { people } : {}), ...(Object.keys(feedback).length ? { feedback } : {}) };
 }
 
 /** The private record wins; amounts only the old record has are kept. */
@@ -56,6 +59,11 @@ export function moveOut(trip: Trip, priv: AgencyPrivate): MoveOut | null {
     if (!priv.feedback[id]) feedback[id] = f;
   }
   return { pay: trip.pay ? joinPay(trip.pay, priv.pay) : null, feedback };
+}
+
+/** The traveller records this person changed: two leaders filling in different people don't undo each other. */
+export function peopleChange(before: Trip["people"], after: NonNullable<Trip["people"]>): NonNullable<Trip["people"]> {
+  return Object.fromEntries(Object.entries(after).filter(([id, r]) => !same(before?.[id], r)));
 }
 
 /** Only what this person changed, to be merged into the record: two leaders recording payments don't undo each other. */

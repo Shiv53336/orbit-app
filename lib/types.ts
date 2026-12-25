@@ -221,6 +221,15 @@ export interface TripPay {
   paid: Record<string, number>;
 }
 
+/** What the agency keeps about one traveller (lib/people.ts). The photo ID itself is never stored, only that it came. */
+export interface TravellerRecord {
+  phone: string;
+  food: string;
+  /** Name and number to call */
+  emergency: string;
+  idReceived: boolean;
+}
+
 export interface TripFeedback {
   /** 1 to 5 each; 0 = not answered */
   overall: number;
@@ -294,6 +303,8 @@ export interface Trip {
   contacts?: TripContact[];
   info?: InfoSection[];
   pay?: TripPay | null;
+  /** Member id → the agency's own record; travellers never receive it */
+  people?: Record<string, TravellerRecord>;
   /** Member id → that traveller's answers after the trip */
   feedback?: Record<string, TripFeedback>;
   createdAt: number;

@@ -187,30 +187,6 @@ export function agencyTotals(trips: Pick<Trip, "startDate" | "days" | "members" 
   return out;
 }
 
-/**
- * Names pasted from a sheet or a message, one traveller per line (commas and
- * semicolons split too). List numbers and phone numbers are dropped; names already
- * on the trip are skipped, whatever their capitals.
- */
-export function parseNames(text: string, existing: string[] = []): string[] {
-  const seen = new Set(existing.map((n) => n.trim().toLowerCase()));
-  const out: string[] = [];
-  for (const raw of text.split(/[\n,;]+/)) {
-    const name = raw
-      .replace(/^\s*\d+\s*[.)-]\s*/, "")
-      .replace(/[+\d][\d\s-]{6,}/g, "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 40);
-    if (name.length < 2 || !/\p{L}/u.test(name)) continue;
-    const key = name.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(name);
-  }
-  return out;
-}
-
 /** Tickets a traveller can see: the ones shared with everyone plus the ones meant for them. */
 export function ticketsFor(memberId: string, docs: Pick<TripDoc, "forMemberId" | "visibility" | "file">[]): { own: number; shared: number } {
   let own = 0;
@@ -402,10 +378,10 @@ export function payState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "pa
 }
 
 /** The WhatsApp reminder for one traveller. `fmt` formats an amount in the trip's currency. */
-export function payReminder(trip: Pick<Trip, "name" | "agency" | "pay">, row: PayRow, fmt: (minor: number) => string, dueLabel: string | null): string {
+export function payReminder(trip: Pick<Trip, "name" | "agency" | "pay">, row: PayRow, fmt: (minor: number) => string, dueLabel: string | null, upi?: string | null): string {
   const first = row.member.name.split(/\s+/)[0];
   const sign = trip.agency?.name ? `\n\n${trip.agency.name}${trip.agency.phone ? `, ${trip.agency.phone}` : ""}` : "";
-  return `Hi ${first}, a reminder for ${trip.name}: ${fmt(row.owes)} is still to be paid${row.paid ? ` (${fmt(row.paid)} received so far)` : ""}${dueLabel ? `, due ${dueLabel}` : ""}. Thank you!${sign}`;
+  return `Hi ${first}, a reminder for ${trip.name}: ${fmt(row.owes)} is still to be paid${row.paid ? ` (${fmt(row.paid)} received so far)` : ""}${dueLabel ? `, due ${dueLabel}` : ""}. Thank you!${upi ? `\n\nPay by UPI: ${upi}` : ""}${sign}`;
 }
 
 export const FEEDBACK_QUESTIONS = [

@@ -94,7 +94,7 @@ export function ItineraryTab() {
 
   return (
     <>
-      <TabBody className={cn("trip-fold-scroller", today !== null && "trip-fold-live")}>
+      <TabBody className={cn("trip-fold-scroller", today !== null && "trip-fold-live", today !== null && trip.name.length <= 22 && "trip-fold-low")}>
         <TripHeader title="Plan" variant="hero" action={add} short={today !== null} />
         <div className="relative z-20 -mt-8 rounded-t-[32px] bg-warmbg min-h-[60vh] px-4 pt-4 pb-2">
           {/* The chip tabs stay pinned under the folded header bar (its height includes the status bar) */}

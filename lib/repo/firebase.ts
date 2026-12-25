@@ -19,7 +19,7 @@ import {
   type Query,
 } from "firebase/firestore";
 import { canManage } from "../agency";
-import { moveOut, payChange, withPrivate, type AgencyPrivate } from "../agencyPrivate";
+import { moveOut, payChange, peopleChange, withPrivate, type AgencyPrivate } from "../agencyPrivate";
 import { callFunction } from "../cloud";
 import { firebaseAuth, firebaseDb } from "../firebase";
 import { makeInviteCode, newId } from "../ids";
@@ -197,7 +197,7 @@ export class FirebaseRepository implements Repository {
       const db = this.db();
       const made = { data: { pay: null, feedback: {} } as AgencyPrivate, users: new Set<() => void>(), stop: (() => {}) as Unsubscribe };
       const fresh = { pay: false, feedback: false };
-      const got = (part: keyof AgencyPrivate, fromCache: boolean) => {
+      const got = (part: "pay" | "feedback", fromCache: boolean) => {
         if (!fromCache) fresh[part] = true;
         made.users.forEach((u) => u());
         if (fresh.pay && fresh.feedback) void this.moveApart(trip.id, uid, made.data);
@@ -212,6 +212,18 @@ export class FirebaseRepository implements Repository {
                 (s) => {
                   made.data = { ...made.data, pay: (s.data() as TripPay | undefined) ?? null };
                   got("pay", s.metadata.fromCache);
+                },
+                onError,
+              ),
+            () => {},
+          ),
+          this.watch(
+            (onError) =>
+              onSnapshot(
+                doc(db, "trips", trip.id, "private", "people"),
+                (s) => {
+                  made.data = { ...made.data, people: (s.data() as Pick<AgencyPrivate, "people"> | undefined)?.people ?? {} };
+                  made.users.forEach((u) => u());
                 },
                 onError,
               ),
@@ -479,7 +491,9 @@ export class FirebaseRepository implements Repository {
   async updateTrip(tripId: string, patch: TripPatch, base?: Trip): Promise<void> {
     const from = base ?? (await this.latest(tripId));
     if (!from) throw new Error("This trip isn't on this phone yet. Connect to the internet and try again.");
-    const { pay, ...rest } = patch;
+    const { pay, people, ...rest } = patch;
+    // Never on the trip itself, which every traveller's phone downloads
+    if (people && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "people"), { people: clean(peopleChange(from.people, people)) }, { merge: true }));
     if (pay && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "pay"), clean(payChange(from.pay, pay)), { merge: true }));
     else if (pay !== undefined) (rest as TripPatch).pay = pay;
     if (Object.keys(rest).length) await saved(this.writes.write(tripId, from, rest));

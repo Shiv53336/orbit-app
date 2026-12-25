@@ -148,7 +148,7 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
   const [inviting, setInviting] = useState(false);
   const inviteCardGone = useSyncExternalStore(subscribePrefs, () => !!getPrefs().inviteCardDismissed?.[trip.id], () => false);
   const [info, setInfo] = useState(false);
-  const members = trip.members.length;
+  const members = travellers(trip).length;
 
   function run(fn: () => void) {
     setMenu(false);
@@ -247,7 +247,7 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
     <header className={cn("relative z-20 shrink-0", hero ? "" : "px-4 pt-[calc(var(--safe-t)+0.5rem)] pb-2.5 bg-warmbg space-y-2.5")}>
       {hero ? (
         // The photo header: the trip's cover, slowly drifting, with the name and who's going on top
-        <div ref={heroRef} data-trip-hero={trip.id} className={cn("relative overflow-hidden bg-hero", short ? "h-[212px]" : "h-[292px]")}>
+        <div ref={heroRef} data-trip-hero={trip.id} className={cn("relative overflow-hidden bg-hero", !short ? "h-[292px]" : trip.name.length > 22 ? "h-[212px]" : "h-[calc(var(--safe-t)+176px)]")}>
           {/* The photo moves at half the page's speed as it scrolls (parallax) */}
           <div ref={photoRef} className="fold-photo absolute inset-0">
             <TripCover trip={trip} className="absolute inset-x-0 -top-5 bottom-0 ken-burns" />

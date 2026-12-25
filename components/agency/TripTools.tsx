@@ -15,6 +15,7 @@ import { shareOrCopy } from "@/lib/clipboard";
 import { fmtMonthDay, parseISODate, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { CURRENCY_META, currencyForLocale, formatMoney, paiseToInput, parseRupees } from "@/lib/money";
+import { ROLL_FRESH_MS } from "@/lib/people";
 import { repo } from "@/lib/repo";
 import { CURRENCIES, type CurrencyCode, type InfoSection, type Member, type Stay, type TripContact, type TripFeedback } from "@/lib/types";
 import { useTripData } from "../trip/TripContext";
@@ -113,7 +114,7 @@ function CallLink({ phone, who }: { phone: string; who: string }) {
 // ---------------------------------------------------------------------------
 
 /** How long a roll call stays "the current one": after that, opening the sheet starts a fresh count. */
-const ROLL_CALL_KEEP_MS = 2 * 60 * 60_000;
+const ROLL_CALL_KEEP_MS = ROLL_FRESH_MS;
 
 const int = (n: number) => String(Math.round(n));
 
@@ -664,12 +665,14 @@ export function InfoSheet({ edit, onClose }: { edit: boolean; onClose: () => voi
 // ---------------------------------------------------------------------------
 
 /** The message the agency copies into its own chat. One traveller, or everyone who still owes. */
-function RemindSheet({ rows, fmt, dueLabel, onClose }: { rows: PayRow[]; fmt: (n: number) => string; dueLabel: string | null; onClose: () => void }) {
+export function RemindSheet({ rows, fmt, dueLabel, onClose }: { rows: PayRow[]; fmt: (n: number) => string; dueLabel: string | null; onClose: () => void }) {
   const { trip } = useTripData();
   const one = rows.length === 1 ? rows[0] : null;
-  const sign = trip.agency?.name ? `\n\n${trip.agency.name}${trip.agency.phone ? `, ${trip.agency.phone}` : ""}` : "";
+  // The agency's own UPI ID, when its profile has one: the client can copy it straight into any UPI app
+  const upi = trip.pay?.currency === "INR" ? trip.members.find((m) => m.userId === trip.agency?.ownerId)?.upiId : null;
+  const sign = (upi ? `\n\nPay by UPI: ${upi}` : "") + signOff(trip);
   const text = one
-    ? payReminder(trip, one, fmt, dueLabel)
+    ? payReminder(trip, one, fmt, dueLabel, upi)
     : `Hi all, a reminder for ${trip.name}: the trip payment is ${dueLabel ? `due in full by ${dueLabel}` : "still open for some of you"}.\n\n${rows.map((r) => `• ${r.member.name}: ${fmt(r.owes)}`).join("\n")}\n\nThank you!${sign}`;
 
   return (
@@ -701,8 +704,12 @@ function RemindSheet({ rows, fmt, dueLabel, onClose }: { rows: PayRow[]; fmt: (n
   );
 }
 
+function signOff(trip: { agency?: { name: string; phone?: string } | null }): string {
+  return trip.agency?.name ? `\n\n${trip.agency.name}${trip.agency.phone ? `, ${trip.agency.phone}` : ""}` : "";
+}
+
 /** What came in from one traveller. Saved on the trip as a record; no money moves. */
-function RecordSheet({ who: initial, owing, all, onClose }: { who: string; owing: PayRow[]; all: Member[]; onClose: () => void }) {
+export function RecordSheet({ who: initial, owing, all, onClose }: { who: string; owing: PayRow[]; all: Member[]; onClose: () => void }) {
   const { trip } = useTripData();
   const pay = trip.pay!;
   const fmt = (n: number) => formatMoney(n, pay.currency);

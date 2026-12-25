@@ -7,8 +7,9 @@ import { aiLateAdvice } from "@/lib/late/ai";
 import { openUnlock } from "@/lib/paywall";
 import { tripHasPro } from "@/lib/plans";
 import { withTimes } from "@/lib/reorder";
-import { dayDate, fmtCountdown, fmtDateRange, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, minutesOf, sortStops, stopStatuses, tripEndISO, tripPhase } from "@/lib/dates";
+import { dayDate, fmtCountdown, fmtDateRange, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, minutesOf, sortStops, tripEndISO, tripPhase } from "@/lib/dates";
 import { cachedPlaces, dayRoute, fmtKm, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, parseLatLng, searchPlaces, type PlaceHit } from "@/lib/geo";
+import { liveStop } from "@/lib/liveStop";
 import { hhmm, nudgeTime, suggestTime } from "@/lib/stopTime";
 import { useBlobUrl, useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -159,12 +160,9 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
 
   const nowMin = now.getHours() * 60 + now.getMinutes();
 
-  // The next stop today gets the gold card with Navigate and Running late
+  // During the trip, the stop that's on now (or next) comes before the list of days
   const liveStops = useMemo(() => (today ? sortStops(trip.days[today - 1]?.stops ?? []) : []), [trip.days, today]);
-  const liveStatuses = useMemo(() => (today ? stopStatuses(trip, today, { ...trip.days[today - 1], stops: liveStops }, now) : []), [trip, today, liveStops, now]);
-  const nowIdx = today ? liveStatuses.indexOf("now") : -1;
-  const nextIdx = today ? liveStops.findIndex((s, i) => !s.done && liveStatuses[i] === "upcoming") : -1;
-  const heroId = (nowIdx >= 0 && !liveStops[nowIdx].done ? liveStops[nowIdx] : nextIdx >= 0 ? liveStops[nextIdx] : undefined)?.id;
+  const current = useMemo(() => liveStop(trip, now), [trip, now]);
 
   // The dock's "Add a stop" (trip page) opens the stop sheet here
   useEffect(() => {
@@ -295,6 +293,9 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
   return (
     <>
       {empty && <ImportBanner onImport={onImport} />}
+      {today !== null && current?.stop && (only === null || only === today) && (
+        <NowCard key={current.stop.id} stop={current.stop} here={current.here} nowMin={current.nowMin} day={today} en={en} docs={docsByStop.get(current.stop.id) ?? NO_DOCS} acts={acts} canEdit={canEdit} />
+      )}
       <PanelHead title={only !== null ? `Day ${only}` : "Trip plan"} className="-mb-1.5">
         <span className="flex items-center gap-0.5 -mr-1.5 shrink-0">
           {!empty && canEdit && (
@@ -378,7 +379,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
               online={online}
               stay={st}
               stayKey={st ? `${st.d.id}:${st.d.name}:${st.range.from}-${st.range.to}:${st.d.coords?.lat ?? ""}` : ""}
-              live={isToday ? { heroId, nowStopId: nowIdx >= 0 ? liveStops[nowIdx]?.id : undefined, nowMin } : null}
+              live={isToday ? { nowMin } : null}
               shiftNote={isToday ? shiftNote(dayNum) : null}
               docsByStop={docsByStop}
               thumbKey={thumbs[dayNum - 1]}
@@ -475,6 +476,85 @@ interface DayActions {
   map: (day: number) => void;
 }
 
+const NO_DOCS: TripDoc[] = [];
+
+/**
+ * Live trip: where the group is now, or what's next, above everything else in the plan.
+ * One detail that can't wait stays in view (the ticket to show, a closing time, a rule); the rest is behind a tap.
+ */
+function NowCard({ stop, here, nowMin, day, en, docs, acts, canEdit }: { stop: Stop; here: boolean; nowMin: number; day: number; en: boolean; docs: TripDoc[]; acts: DayActions; canEdit: boolean }) {
+  const [more, setMore] = useState(false);
+  const over = canEdit && here && probablyOver(stop, nowMin);
+  const place = stopPlace(stop, en);
+  const note = stopNote(stop, en);
+  const chips = stopChips(stop);
+  const rank = (c: StopChip) => ({ rose: 0, amber: 1 })[(c.tone ?? chipToneFor(c.text)) as string] ?? 2;
+  const urgent = [...chips].sort((a, b) => rank(a) - rank(b)).find((c) => rank(c) < 2);
+  const ticket = docs.find((d) => d.code) ?? docs[0];
+  const restDocs = docs.filter((d) => d !== ticket);
+  // The ticket wins the one line; the urgent rule takes it when there's no ticket
+  const restChips = chips.filter((c) => ticket || c !== urgent);
+  const rest = restDocs.length + restChips.length + (note ? 1 : 0);
+  const good = here && !over;
+  return (
+    <section aria-label={here ? "Here now" : "Next stop"} className={cn("bg-card rounded-card p-4 ring-[1.5px]", good ? "ring-success" : "ring-gold-400")}>
+      <div className="flex items-center gap-2">
+        <span className={cn("inline-flex items-center gap-1 min-h-6 px-2 rounded-full t-caption font-semibold", good ? "bg-success-tint text-success" : "bg-gold-50 text-gold-800")}>
+          <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden />
+          {over ? "Done with this stop?" : here ? "Here now" : `Next, ${fmtCountdown(nowMin, minutesOf(stop.time))}`}
+        </span>
+        <span className="t-label font-semibold text-muted tabular-nums whitespace-nowrap">{fmtTime(stop.time)}</span>
+        <button type="button" onClick={() => acts.stopActions(stop, day)} aria-label={`Actions for ${place}`} className="ml-auto w-11 h-11 -my-2.5 -mr-2.5 rounded-full text-muted hover:text-ink flex items-center justify-center">
+          <Icon name="more" className="w-4 h-4" strokeWidth={2.6} />
+        </button>
+      </div>
+      <h2 className="mt-1.5 t-headline text-ink text-pretty [overflow-wrap:anywhere]">
+        <button type="button" onClick={() => acts.tapStop(stop, day)} className="text-left">
+          {place}
+        </button>
+      </h2>
+      {ticket ? (
+        <button type="button" onClick={() => acts.viewDoc(ticket)} className="min-h-11 w-full text-left t-label font-semibold text-gold-800 flex items-center gap-2">
+          <Icon name={VAULT_STYLE[ticket.category]?.icon ?? "ticket"} className="w-4 h-4 shrink-0" strokeWidth={2} />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{ticket.code ? `Show booking ${ticket.code}` : `Show ${ticket.title}`}</span>
+        </button>
+      ) : (
+        urgent && <Chips chips={[urgent]} className="mt-2" />
+      )}
+      {rest > 0 && (
+        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="min-h-11 t-label font-semibold text-muted inline-flex items-center gap-1">
+          {more ? "Hide details" : `${rest} more detail${rest === 1 ? "" : "s"}`}
+          <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform", more && "rotate-180")} strokeWidth={2.4} />
+        </button>
+      )}
+      {more && (
+        <div className="pb-1 space-y-2">
+          {note && <p className="t-label text-muted whitespace-pre-line">{note}</p>}
+          <Chips chips={restChips} />
+          {restDocs.map((d) => (
+            <button key={d.id} type="button" onClick={() => acts.viewDoc(d)} className="min-h-11 w-full text-left t-label font-semibold text-orbit-600 flex items-center gap-2">
+              <Icon name={VAULT_STYLE[d.category]?.icon ?? "ticket"} className="w-4 h-4 shrink-0" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">{d.title}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {canEdit && (
+          <button type="button" onClick={() => acts.toggleDone(stop)} aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`} className={cn("press flex-1 min-h-12 px-3 rounded-xl t-body font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap", over ? "bg-orbit-600 text-white" : "bg-well text-ink")}>
+            <Icon name="check" className="w-4 h-4" strokeWidth={2.6} />
+            {over ? "Yes, done" : "Mark done"}
+          </button>
+        )}
+        <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={cn("press flex-1 min-h-12 px-3 rounded-xl t-body font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap", over ? "bg-well text-ink" : "bg-orbit-600 text-white")}>
+          <Icon name="navigate" className="w-4 h-4" strokeWidth={2.4} />
+          Navigate
+        </a>
+      </div>
+    </section>
+  );
+}
+
 type DayStatus = "done" | "live" | "upcoming";
 
 /**
@@ -510,7 +590,7 @@ interface DayCardProps {
   stay?: { d: Destination; range: { from: number; to: number } };
   stayKey: string;
   /** Today only: the stop happening now or next, and the clock */
-  live: { heroId?: string; nowStopId?: string; nowMin: number } | null;
+  live: { nowMin: number } | null;
   shiftNote: string | null;
   docsByStop: Map<string, TripDoc[]>;
   /** A photo from that day for the card's picture, or null for a drawn scene */
@@ -626,7 +706,6 @@ const DayCard = memo(
     const firstOpenId = stops.find((s) => !s.done)?.id;
     // The live day counts down: the km of the legs still to drive (to a stop that isn't done yet)
     const kmLeft = isToday ? route.legs.reduce((t, l, i) => t + (l && !l.suspect && !stops[i + 1]?.done ? l.km : 0), 0) : 0;
-    const hero = isToday ? stops.find((s) => s.id === live?.heroId) : undefined;
     const title = dayTitle(data, en);
     const named = title && !DEFAULT_TITLE.test(title) ? title : "";
     const offerPick = !!stay && online && dayNum === stay.range.from && !stops.length;
@@ -724,9 +803,6 @@ const DayCard = memo(
                         const leg = route.legs[idx];
                         const next = stops[idx + 1];
                         const linked = docsByStop.get(stop.id) ?? [];
-                        const isHero = hero?.id === stop.id;
-                        const isLive = isHero && live?.nowStopId === stop.id;
-                        const over = canEdit && isLive && !!live && probablyOver(stop, live.nowMin);
                         const place = stopPlace(stop, en);
                         const showLeg = !!next && !(leg && leg.km < 1 && !leg.suspect);
                         // "Car" on a stop says how the group gets to the next one: it goes on the line between them
@@ -765,51 +841,6 @@ const DayCard = memo(
                           <li key={stop.id} className="relative">
                             {/* On the live day a stop can be swiped right to mark it done (the dot does the same) */}
                             <SwipeDone enabled={canEdit && isToday && !stop.done} hint={isToday && stop.id === firstOpenId} onDone={() => acts.toggleDone(stop)}>
-                            {isHero ? (
-                              // Today's stop that's on now (or next) takes the card's whole width: its time and state on
-                              // top, then the name, what to know, and the two things to do there
-                              <div className={cn("relative z-[1] bg-card rounded-2xl p-3 my-1 ring-[1.5px]", isLive && !over ? "ring-success shadow-[0_10px_22px_-12px_rgba(29,107,74,0.45)]" : "ring-gold-400")}>
-                                <div className="flex items-center gap-2 mb-1.5">
-                                  <span className={cn("inline-flex items-center gap-1 min-h-6 px-2 rounded-full t-caption font-semibold", isLive && !over ? "bg-success-tint text-success" : "bg-gold-50 text-gold-800")}>
-                                    <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden />
-                                    {over ? "Done with this stop?" : isLive ? "Here now" : `Next · ${fmtCountdown(live?.nowMin ?? 0, minutesOf(stop.time))}`}
-                                  </span>
-                                  <span className="t-caption font-semibold text-muted tabular-nums whitespace-nowrap">{fmtTime(stop.time)}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => acts.stopActions(stop, dayNum)}
-                                    aria-label={`Actions for ${place}`}
-                                    className="relative ml-auto w-7 h-7 -mr-1 rounded-full text-muted/70 hover:text-ink hover:bg-well flex items-center justify-center transition before:absolute before:-inset-2 before:content-['']"
-                                  >
-                                    <Icon name="more" className="w-4 h-4" strokeWidth={2.6} />
-                                  </button>
-                                </div>
-                                {name}
-                                {extras}
-                                <div className="mt-2.5 flex flex-wrap gap-2">
-                                  {canEdit && (
-                                    <button
-                                      type="button"
-                                      onClick={() => acts.toggleDone(stop)}
-                                      aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`}
-                                      className={cn("press flex-1 min-h-11 px-3 rounded-xl t-label font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap", over ? "bg-orbit-600 text-white" : "bg-well text-ink")}
-                                    >
-                                      <Icon name="check" className="w-4 h-4" strokeWidth={2.6} />
-                                      {over ? "Yes, done" : "Mark done"}
-                                    </button>
-                                  )}
-                                  <a
-                                    href={mapsPlaceUrl(stop)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className={cn("press flex-1 min-h-11 px-3 rounded-xl t-label font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap", over ? "bg-well text-ink" : "bg-orbit-600 text-white")}
-                                  >
-                                    <Icon name="navigate" className="w-4 h-4" strokeWidth={2.4} />
-                                    Navigate
-                                  </a>
-                                </div>
-                              </div>
-                            ) : (
                             <div className="grid grid-cols-[44px_20px_minmax(0,1fr)_28px] items-start py-1">
                               <span
                                 className={cn(
@@ -849,7 +880,6 @@ const DayCard = memo(
                                 <Icon name="more" className="w-4 h-4" strokeWidth={2.6} />
                               </button>
                             </div>
-                            )}
                             </SwipeDone>
                             {isToday && live && next && minutesOf(stop.time) <= live.nowMin && live.nowMin < minutesOf(next.time) && (
                               <div className="relative z-[1] flex items-center gap-1.5 -ml-1.5 my-0.5" role="note" aria-label={`Now, ${fmtMinutes(live.nowMin)}`}>
@@ -972,8 +1002,6 @@ const DayCard = memo(
     a.placeThumb === b.placeThumb &&
     a.acts === b.acts &&
     a.canEdit === b.canEdit &&
-    a.live?.heroId === b.live?.heroId &&
-    a.live?.nowStopId === b.live?.nowStopId &&
     a.live?.nowMin === b.live?.nowMin,
 );
 

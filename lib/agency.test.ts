@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, parseNames, ticketsFor, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
+import { agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, ticketsFor, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
 import type { Member, Trip } from "./types";
 
 const m = (id: string, name: string, userId: string | null, role: Member["role"] = "member"): Member => ({ id, name, color: "indigo", userId, role });
@@ -39,20 +39,6 @@ describe("an agency's trips", () => {
     const now = new Date("2026-12-18T10:00:00");
     const totals = agencyTotals([trip(), trip({ startDate: "2026-12-25" }), trip({ startDate: "2026-11-01" })], now);
     expect(totals).toEqual({ live: 1, upcoming: 1, travellers: 6 });
-  });
-});
-
-describe("pasting a name list", () => {
-  it("takes one traveller per line and drops numbering and phone numbers", () => {
-    expect(parseNames("1. Sunita Kale\n2) Vikram Nair, +91 98220 11111\n\n  meera  joshi  ")).toEqual(["Sunita Kale", "Vikram Nair", "meera joshi"]);
-  });
-
-  it("skips names already on the trip and repeats in the paste", () => {
-    expect(parseNames("Asha\nasha\nRavi; Ravi", ["ASHA"])).toEqual(["Ravi"]);
-  });
-
-  it("ignores lines with no letters", () => {
-    expect(parseNames("9822011111\n--\nA")).toEqual([]);
   });
 });
 

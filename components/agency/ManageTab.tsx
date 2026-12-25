@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
-import { UPDATE_LABEL, agencyTrips, feedbackSummary, joinedCount, needsAttention, nowAndNext, parseNames, payState, rollCallState, stayState, ticketsFor, travellers, tripAgency, updateMessage, useAgencyState, withUpdate, type Attention } from "@/lib/agency";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { UPDATE_LABEL, agencyTrips, feedbackSummary, joinedCount, needsAttention, nowAndNext, payState, stayState, ticketsFor, travellers, tripAgency, updateMessage, useAgencyState, withUpdate, type Attention } from "@/lib/agency";
 import { shareOrCopy } from "@/lib/clipboard";
 import { fmtDuration, fmtMonthDay, fmtTime, minutesOf, parseISODate, toISODate, tripPhase } from "@/lib/dates";
 import { useMyTrips, useNow } from "@/lib/hooks";
@@ -11,6 +11,8 @@ import { formatMoney } from "@/lib/money";
 import { notifyTrip } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
+import { EMPTY_RECORD, idsMissing, parsePeople, recordOf } from "@/lib/people";
+import { useTripUI } from "@/lib/ui-state";
 import { UPDATE_KINDS, type AppUser, type Member, type Trip, type UpdateKind } from "@/lib/types";
 import { DocSheet, type DocPreset } from "../trip/DocSheet";
 import { useTripData } from "../trip/TripContext";
@@ -24,6 +26,8 @@ import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { CopyTripSheet } from "./CopyTripSheet";
 import { AgencyPage, AttentionCard, DOCK_BTN, CARD, CHOICE, EYEBROW, LinkRow, Progress, Slab, TopAction, firstName, initials } from "./kit";
+import { TravellerPage } from "./TravellerPage";
+import { RollCard } from "./RollCard";
 import { FeedbackSheet, InfoSheet, PackSheet, PaymentsSheet, RollCallSheet, RoomingSheet } from "./TripTools";
 
 
@@ -70,13 +74,21 @@ function CopyAsTemplate({ onClose }: { onClose: () => void }) {
 /** The agency's own tab on a client trip: who has joined, what still needs doing, and what to send the group. */
 export function ManageTab() {
   const { trip, bookings, docs, user } = useTripData();
-  const [people, setPeople] = useState(false);
-  const [updating, setUpdating] = useState(false);
+  const [people, setPeople] = useState<Show | null>(null);
+  const [updating, setUpdating] = useState<UpdateKind | null>(null);
   const [tickets, setTickets] = useState(false);
   const [copying, setCopying] = useState(false);
   const [upload, setUpload] = useState<DocPreset | null>(null);
   const [tool, setTool] = useState<null | "roll" | "rooms" | "pack" | "info" | "pay" | "feedback">(null);
   const now = useNow(60_000);
+  const [ui, setUI] = useTripUI(trip.id);
+  // Agency home's "Do today" says which tool to open
+  useEffect(() => {
+    if (!ui.manageOpen) return;
+    if (ui.manageOpen === "roll" || ui.manageOpen === "pay") setTool(ui.manageOpen);
+    else setPeople(ui.manageOpen === "ids" ? "ids" : "out");
+    setUI({ manageOpen: null });
+  }, [ui.manageOpen, setUI]);
 
   const owner = trip.agency?.ownerId === user.id;
   const { joined, total } = joinedCount(trip);
@@ -84,8 +96,6 @@ export function ManageTab() {
   const today = phase.phase === "live" ? trip.days[phase.day - 1] : null;
   const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   const going = today ? nowAndNext(today.stops, hhmm) : null;
-  const roll = rollCallState(trip);
-  const rollFresh = !!trip.rollCall && now.getTime() - trip.rollCall.at < 2 * 60 * 60_000;
   const stays = trip.stays ?? [];
   const unplaced = stays.reduce((n, s) => n + stayState(trip, s).unplaced.length, 0);
   const pay = useMemo(() => payState(trip, toISODate(now)), [trip, now]);
@@ -102,7 +112,7 @@ export function ManageTab() {
   const payers = pay.full.length + pay.pending.length + pay.overdue.length;
 
   function open(a: Attention) {
-    if (a.key === "join") setPeople(true);
+    if (a.key === "join") setPeople("out");
     else if (a.key === "tickets") setTickets(true);
     else switchTab(trip.id, "todo");
   }
@@ -124,7 +134,17 @@ export function ManageTab() {
       <TabBody>
         <TripHeader title="Manage" variant="hero" />
         <div className="relative z-30 -mt-6 rounded-t-3xl bg-warmbg px-4 pt-4 space-y-3">
-          <section aria-labelledby="mg-joined" className={cn(CARD, "p-4 space-y-2.5")}>
+          {today && <RollCard now={now} place={going?.now?.place} onOpen={() => setTool("roll")} />}
+          {today && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <RunButton icon="bell" label="Send update" onClick={() => setUpdating("time")} />
+              <RunButton icon="timer" label="Running late" onClick={() => setUpdating("late")} />
+              <RunButton icon="bed" label="Rooming list" onClick={() => setTool("rooms")} />
+              <RunButton icon="phone" label="Emergency" danger onClick={() => setTool("pack")} />
+            </div>
+          )}
+
+          {!today && <section aria-labelledby="mg-joined" className={cn(CARD, "p-4 space-y-2.5")}>
             <div className="flex items-baseline justify-between gap-2">
               <h2 id="mg-joined" className="t-title font-bold text-ink tabular-nums">
                 {total === 0 ? "No travellers yet" : `${joined} of ${total} joined`}
@@ -137,7 +157,7 @@ export function ManageTab() {
               <Icon name="share" className="w-4 h-4" strokeWidth={2.2} />
               Share the invite
             </button>
-          </section>
+          </section>}
 
           {today && phase.phase === "live" && (
             <section aria-label="Running the trip" className="space-y-2">
@@ -166,7 +186,7 @@ export function ManageTab() {
                   <p className="t-label text-muted">No times on today&apos;s stops yet</p>
                 </div>
               )}
-              {(today.stay || rollFresh) && (
+              {today.stay && (
                 <div className={cn(CARD, "overflow-hidden divide-y divide-line")}>
                   {today.stay && (
                     <div className="min-h-12 px-4 py-2 flex items-center gap-3">
@@ -174,15 +194,6 @@ export function ManageTab() {
                       <span className="t-label font-semibold text-muted shrink-0">Tonight</span>
                       <span className="flex-1 min-w-0 t-body text-ink truncate">{today.stay}</span>
                     </div>
-                  )}
-                  {rollFresh && (
-                    <button type="button" onClick={() => setTool("roll")} className="press w-full min-h-12 px-4 py-2 flex items-center gap-3 text-left">
-                      <Icon name="flag" className={cn("w-4 h-4 shrink-0", roll.missing.length ? "text-gold-800" : "text-success")} strokeWidth={2} />
-                      <span className={cn("flex-1 min-w-0 t-label font-semibold truncate", roll.missing.length ? "text-gold-800" : "text-success")}>
-                        {trip.rollCall!.label}: {roll.here.length} of {roll.total} here{roll.missing.length ? `, ${roll.missing.length} missing` : ""}
-                      </span>
-                      <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
-                    </button>
                   )}
                 </div>
               )}
@@ -221,7 +232,7 @@ export function ManageTab() {
           <section aria-label="For the whole group" className="space-y-2">
             <Slab title="For the whole group" />
             <div className="grid grid-cols-4 gap-1">
-              <QuickAction icon="send" label="Send update" onClick={() => setUpdating(true)} />
+              <QuickAction icon="send" label="Send update" onClick={() => setUpdating("time")} />
               <QuickAction icon="ticket" label="Share tickets" onClick={() => setTickets(true)} />
               <QuickAction icon="flag" label="Roll call" onClick={() => setTool("roll")} />
               {owner ? <QuickAction icon="copy" label="Copy as template" gold onClick={() => setCopying(true)} /> : <QuickAction icon="pencil" label="Edit plan" onClick={() => switchTab(trip.id, "itinerary")} />}
@@ -229,7 +240,7 @@ export function ManageTab() {
           </section>
 
           <div className={cn(CARD, "overflow-hidden divide-y divide-line")}>
-            <LinkRow icon="users" title="Travellers" text={total ? `${total} on the list · ${joined} joined` : "Add names or share the invite"} onClick={() => setPeople(true)} />
+            <LinkRow icon="users" title="Travellers" text={total ? `${total} on the list · ${joined} joined` : "Add names or share the invite"} onClick={() => setPeople("all")} />
             <LinkRow
               icon="wallet"
               title="Payments"
@@ -276,8 +287,8 @@ export function ManageTab() {
         />
       )}
       {copying && <CopyAsTemplate onClose={() => setCopying(false)} />}
-      {people && <TravellersPage onClose={() => setPeople(false)} />}
-      {updating && <UpdateSheet onClose={() => setUpdating(false)} />}
+      {people && <TravellersPage start={people} onClose={() => setPeople(null)} />}
+      {updating && <UpdateSheet start={updating} onClose={() => setUpdating(null)} />}
       {tickets && (
         <TicketsSheet
           onClose={() => setTickets(false)}
@@ -292,7 +303,17 @@ export function ManageTab() {
   );
 }
 
-type Show = "all" | "in" | "out" | "owes";
+/** The four things a tour leader reaches for during the day */
+function RunButton({ icon, label, danger, onClick }: { icon: IconName; label: string; danger?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={cn("press min-h-12 px-3 rounded-2xl border border-control/60 bg-card t-body font-semibold inline-flex items-center justify-center gap-2", danger ? "text-danger" : "text-ink")}>
+      <Icon name={icon} className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
+      {label}
+    </button>
+  );
+}
+
+type Show = "all" | "in" | "out" | "owes" | "ids";
 
 /** Names pasted from the agency's list: they are on the trip at once and join with the invite. */
 function AddPeopleSheet({ onClose }: { onClose: () => void }) {
@@ -301,7 +322,7 @@ function AddPeopleSheet({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const fresh = useMemo(
     () =>
-      parseNames(
+      parsePeople(
         text,
         trip.members.map((m) => m.name),
       ),
@@ -314,8 +335,13 @@ function AddPeopleSheet({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       const members: Member[] = [...trip.members];
-      for (const name of fresh) members.push({ id: newId(), name, color: nextColor(members), userId: null, role: "member" });
-      await repo().updateTrip(trip.id, { members }, trip);
+      const people = { ...trip.people };
+      for (const p of fresh) {
+        const id = newId();
+        members.push({ id, name: p.name, color: nextColor(members), userId: null, role: "member" });
+        if (p.phone) people[id] = { ...EMPTY_RECORD, phone: p.phone };
+      }
+      await repo().updateTrip(trip.id, { members, ...(fresh.some((p) => p.phone) ? { people } : {}) }, trip);
       toast(`Added ${fresh.length} traveller${fresh.length === 1 ? "" : "s"}`);
       onClose();
     } catch (err) {
@@ -340,12 +366,12 @@ function AddPeopleSheet({ onClose }: { onClose: () => void }) {
         <p className="t-label font-semibold text-muted">They are on your list straight away. Each one joins the app with the invite and takes their name.</p>
         <TextArea
           id="names"
-          label="Names, one on each line"
+          label="Names and mobile numbers, one person on each line"
           rows={7}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={"Paste from your list or sheet:\nSunita Kale\nVikram Nair"}
-          helper={fresh.length ? `${fresh.length} new name${fresh.length === 1 ? "" : "s"} found. Numbers and repeats are left out.` : "Numbering and phone numbers are left out."}
+          placeholder={"Paste from your list or sheet:\nSunita Kale, 98220 11111\nVikram Nair"}
+          helper={fresh.length ? `${fresh.length} new name${fresh.length === 1 ? "" : "s"} found, ${fresh.filter((p) => p.phone).length} with a mobile number.` : "Only your agency and the tour leader see the numbers."}
           autoFocus
         />
       </form>
@@ -354,9 +380,10 @@ function AddPeopleSheet({ onClose }: { onClose: () => void }) {
 }
 
 /** Everyone on the agency's list: who is in the app, who still needs the invite, who still owes, and what tickets each has. */
-function TravellersPage({ onClose }: { onClose: () => void }) {
+function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }) {
   const { trip, docs } = useTripData();
-  const [show, setShow] = useState<Show>("all");
+  const [show, setShow] = useState<Show>(start);
+  const [viewing, setViewing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const now = useNow(60_000);
   const all = travellers(trip);
@@ -370,12 +397,8 @@ function TravellersPage({ onClose }: { onClose: () => void }) {
   const paid = new Set(pay?.full.map((r) => r.member.id) ?? []);
   const staff = trip.agency?.leaders ?? [];
 
-  const list = show === "in" ? inn : show === "out" ? out : show === "owes" ? all.filter((m) => owing.has(m.id)) : all;
-
-  async function remove(m: Member) {
-    await repo().updateTrip(trip.id, { members: trip.members.filter((x) => x.id !== m.id) }, trip);
-    toast(`Removed ${m.name}`);
-  }
+  const noId = new Set(idsMissing(trip).map((m) => m.id));
+  const list = show === "ids" ? all.filter((m) => noId.has(m.id)) : show === "in" ? inn : show === "out" ? out : show === "owes" ? all.filter((m) => owing.has(m.id)) : all;
 
   /** Where their money stands, in a word on the right: green, red when overdue, gold while due */
   const payNote = (m: Member) => {
@@ -391,6 +414,7 @@ function TravellersPage({ onClose }: { onClose: () => void }) {
     { key: "in", label: "Joined", n: inn.length },
     { key: "out", label: "Not joined", n: out.length },
     ...(pay ? [{ key: "owes" as const, label: "Still owes", n: owing.size }] : []),
+    { key: "ids", label: "ID missing", n: noId.size },
   ];
 
   return (
@@ -431,7 +455,7 @@ function TravellersPage({ onClose }: { onClose: () => void }) {
           </div>
         ) : list.length === 0 ? (
           <div className={cn(CARD, "px-4 py-3")}>
-            <p className="t-body font-semibold text-ink">{show === "owes" ? "Nobody owes anything" : show === "out" ? "Everyone has joined" : "Nobody here yet"}</p>
+            <p className="t-body font-semibold text-ink">{show === "owes" ? "Nobody owes anything" : show === "out" ? "Everyone has joined" : show === "ids" ? "Every ID has come in" : "Nobody here yet"}</p>
           </div>
         ) : (
           <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")} key={show}>
@@ -439,13 +463,16 @@ function TravellersPage({ onClose }: { onClose: () => void }) {
               const t = ticketsFor(m.id, docs);
               const tix = t.own + t.shared;
               return (
-                <div key={m.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3">
+                <div key={m.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="relative min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3">
                   <span aria-hidden className={cn("w-9 h-9 rounded-full flex items-center justify-center t-caption font-bold shrink-0", m.userId ? "bg-orbit-100 text-orbit-600 dark:text-orbit-700" : "bg-well text-muted")}>
                     {initials(m.name)}
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
-                      <span className="t-body font-semibold text-ink break-words min-w-0">{m.name}</span>
+                      {/* The whole row opens their record; Remind sits on top of it */}
+                      <button type="button" onClick={() => setViewing(m.id)} className="text-left t-body font-semibold text-ink break-words min-w-0 after:absolute after:inset-0 after:content-['']">
+                        {m.name}
+                      </button>
                       {m.userId && staff.includes(m.userId) && <span className="shrink-0 px-[7px] rounded-full bg-gold-50 text-gold-800 t-caption font-bold">Tour leader</span>}
                     </span>
                     <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5">
@@ -459,18 +486,21 @@ function TravellersPage({ onClose }: { onClose: () => void }) {
                           {tix}
                         </span>
                       )}
+                      {recordOf(trip, m.id).phone && (
+                        <span className="inline-flex items-center gap-1 t-caption font-medium text-muted tabular-nums">
+                          <Icon name="phone" className="w-3 h-3" strokeWidth={2} />
+                          {recordOf(trip, m.id).phone}
+                        </span>
+                      )}
                       {!m.userId && payNote(m)}
                     </span>
                   </span>
                   {m.userId ? (
                     <span className="shrink-0 text-right">{payNote(m)}</span>
                   ) : (
-                    <span className="flex items-center gap-1 shrink-0">
+                    <span className="relative z-[1] flex items-center gap-1 shrink-0">
                       <button type="button" onClick={() => void shareInvite(trip)} aria-label={`Send ${m.name} the invite`} className="press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold">
                         Remind
-                      </button>
-                      <button type="button" onClick={() => void remove(m)} aria-label={`Remove ${m.name} from the list`} className="w-11 h-11 -mr-2 rounded-full text-muted flex items-center justify-center">
-                        <Icon name="x" className="w-4 h-4" strokeWidth={2.4} />
                       </button>
                     </span>
                   )}
@@ -480,6 +510,7 @@ function TravellersPage({ onClose }: { onClose: () => void }) {
           </div>
         )}
       </AgencyPage>
+      {viewing && <TravellerPage memberId={viewing} onClose={() => setViewing(null)} />}
       {adding && <AddPeopleSheet onClose={() => setAdding(false)} />}
     </>
   );
@@ -493,9 +524,9 @@ const UPDATE_EXAMPLE: Record<UpdateKind, string> = {
 };
 
 /** A message from the agency that sits at the top of every traveller's Plan. */
-function UpdateSheet({ onClose }: { onClose: () => void }) {
+function UpdateSheet({ start, onClose }: { start: UpdateKind; onClose: () => void }) {
   const { trip, user } = useTripData();
-  const [kind, setKind] = useState<UpdateKind>("time");
+  const [kind, setKind] = useState<UpdateKind>(start);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const { joined, total } = joinedCount(trip);

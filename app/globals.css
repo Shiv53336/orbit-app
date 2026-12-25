@@ -176,6 +176,11 @@
   --color-art-grey: #5b6780;
 }
 
+/* Dark mode: the mid blue is a button colour. As text on a card it is only 3.7:1, so links take the light blue (8:1) */
+.dark :is(.text-orbit-600, .text-orbit-500, .hover\:text-orbit-600:hover) {
+  color: var(--color-orbit-300);
+}
+
 @utility no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -970,6 +975,10 @@
 /* A live trip's cover is 80 px shorter, so the bar takes over that much sooner */
 .trip-fold-live {
   --fold-cut: 80px;
+}
+/* A short name fits on one line, so the live cover is lower still */
+.trip-fold-low {
+  --fold-cut: calc(116px - var(--safe-t));
 }
 @keyframes trip-fold-photo {
   to { transform: translateY(116px); }

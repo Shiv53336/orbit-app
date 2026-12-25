@@ -342,13 +342,11 @@ export function VaultTab() {
                               {d.title}
                             </button>
                           </h3>
-                          {priv ? (
+                          {priv && (
                             <span className="shrink-0 px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 t-label font-semibold inline-flex items-center gap-1">
                               <Icon name="lock" className="w-3 h-3" />
                               Private
                             </span>
-                          ) : (
-                            <span className="shrink-0 px-2 py-0.5 rounded-full bg-well text-muted t-label font-semibold">Shared</span>
                           )}
                         </div>
                         <p className="t-label text-muted mt-0.5 line-clamp-2">
