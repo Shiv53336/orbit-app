@@ -47,13 +47,8 @@ export function InviteCard({ invite }: { invite: InviteState }) {
   if (invite.status === "missing") {
     return (
       <div className={cn(card, "p-3.5 space-y-2 animate-fade-up")}>
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-tint text-success border border-success-line/80 t-label font-semibold">
-          <span className="w-1.5 h-1.5 rounded-full bg-success" />
-          Invite {invite.code}
-        </span>
-        <p className="t-label text-muted">
-          We couldn&apos;t find a trip for this code. Check it with the person who invited you, or ask them to share the invite again.
-        </p>
+        <p className="t-body font-semibold text-ink">No trip for code {invite.code}</p>
+        <p className="t-label text-muted">Check it with the person who invited you, or ask them to share the invite again. The link may have been reset.</p>
       </div>
     );
   }

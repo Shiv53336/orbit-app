@@ -58,13 +58,13 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
     const after = Object.fromEntries(intoSlots(order, slots).map((s) => [s.id, s.time]));
     try {
       const fresh = await currentTrip(trip.id);
-      if (fresh) await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, after) });
+      if (fresh) await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, after) }, fresh);
       onClose();
       toast(`New order saved for Day ${day}`, {
         label: "Undo",
         run: async () => {
           const now = await currentTrip(trip.id);
-          if (now) await repo().updateTrip(trip.id, { days: withTimes(now.days, day, before) });
+          if (now) await repo().updateTrip(trip.id, { days: withTimes(now.days, day, before) }, now);
         },
       });
     } finally {
@@ -79,7 +79,7 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
     try {
       if (changed) {
         const fresh = await currentTrip(trip.id);
-        if (fresh) await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, Object.fromEntries(intoSlots(order, slots).map((s) => [s.id, s.time]))) });
+        if (fresh) await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, Object.fromEntries(intoSlots(order, slots).map((s) => [s.id, s.time]))) }, fresh);
       }
       for (const id of ids) await moveStopToDay(trip.id, id, to, docs);
       onClose();

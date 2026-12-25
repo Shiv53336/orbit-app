@@ -487,7 +487,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
           aria-labelledby={title != null ? titleId : undefined}
           aria-label={title == null ? label : undefined}
           onFocus={snap.on ? snap.onFocusIn : undefined}
-          className={cn("sheet-panel w-full bg-warmbg text-ink border-t border-line rounded-t-[28px] shadow-2xl animate-sheet flex flex-col outline-none", snap.on ? "max-h-[98%] will-change-[height]" : "max-h-[92%]")}
+          className={cn("sheet-panel w-full bg-warmbg text-ink border-t border-line rounded-t-3xl shadow-2xl animate-sheet flex flex-col outline-none", snap.on ? "max-h-[98%] will-change-[height]" : "max-h-[92%]")}
         >
           <div className={cn("shrink-0 px-5 pt-3 touch-none", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")} {...dragProps}>
             {snap.handle ? <div className={cn(title != null && "mb-1.5")}>{snap.handle}</div> : <div className={cn("mx-auto h-1 w-9 rounded-full bg-control/70", title != null && "mb-2.5")} aria-hidden />}

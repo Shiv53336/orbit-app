@@ -66,9 +66,9 @@ export function AgencyBanner() {
   return (
     <>
       {update && (
-        <section aria-label="Latest update" style={UPDATE_FILL} className="rounded-[20px] border border-gold-200 p-3.5 space-y-2">
+        <section aria-label="Latest update" style={UPDATE_FILL} className="rounded-card border border-gold-200 p-3.5 space-y-2">
           <div className="flex items-center gap-2">
-            <span aria-hidden className="w-7 h-7 rounded-[9px] bg-gold-400 text-ongold flex items-center justify-center shrink-0">
+            <span aria-hidden className="w-7 h-7 rounded-lg bg-gold-400 text-ongold flex items-center justify-center shrink-0">
               <Icon name={UPDATE_ICON[update.kind]} className="w-4 h-4" strokeWidth={2.2} />
             </span>
             <p className="flex-1 min-w-0 t-label font-extrabold text-gold-800 truncate">{UPDATE_LABEL[update.kind]}</p>
@@ -78,8 +78,8 @@ export function AgencyBanner() {
         </section>
       )}
 
-      <section aria-label={`Trip by ${agency.name}`} className="bg-card rounded-[20px] border border-line shadow-xs py-3 pl-3.5 pr-3 flex items-center gap-3">
-        <AgencyLogo name={agency.name} logo={agency.logo} className="w-11 h-11 rounded-[14px] t-label" />
+      <section aria-label={`Trip by ${agency.name}`} className="bg-card rounded-card border border-line shadow-xs py-3 pl-3.5 pr-3 flex items-center gap-3">
+        <AgencyLogo name={agency.name} logo={agency.logo} className="w-11 h-11 rounded-2xl t-label" />
         <div className="flex-1 min-w-0">
           <p className={EYEBROW}>{mine ? "Your clients see" : "Trip by"}</p>
           <p className="t-body font-bold text-ink truncate">{agency.name}</p>
@@ -93,7 +93,7 @@ export function AgencyBanner() {
       </section>
 
       {rooms.length > 0 && (
-        <section aria-label="Your room" className="bg-card rounded-[20px] border border-line shadow-xs overflow-hidden divide-y divide-line">
+        <section aria-label="Your room" className="bg-card rounded-card border border-line shadow-xs overflow-hidden divide-y divide-line">
           {rooms.map(({ stay, room, mates }) => (
             <div key={stay.id} className="min-h-14 px-3.5 py-2 flex items-center gap-3">
               <IconTile icon="bed" />
@@ -111,7 +111,7 @@ export function AgencyBanner() {
       {notes.length > 0 && (
         <section aria-label="Good to know" className="space-y-2">
           <Slab title="Good to know" note={mine ? "Every traveller sees this" : "From your agency"} />
-          <div className="bg-card rounded-[20px] border border-line shadow-xs overflow-hidden divide-y divide-line">
+          <div className="bg-card rounded-card border border-line shadow-xs overflow-hidden divide-y divide-line">
             {notes.map((s) => (
               <Know key={s.id} section={s} />
             ))}
@@ -120,8 +120,8 @@ export function AgencyBanner() {
       )}
 
       {askRating && (
-        <section aria-label="Rate the trip" className="bg-card rounded-[20px] border border-line shadow-xs p-3.5 flex items-center gap-3">
-          <AgencyLogo name={agency.name} logo={agency.logo} className="w-11 h-11 rounded-[14px] t-label" />
+        <section aria-label="Rate the trip" className="bg-card rounded-card border border-line shadow-xs p-3.5 flex items-center gap-3">
+          <AgencyLogo name={agency.name} logo={agency.logo} className="w-11 h-11 rounded-2xl t-label" />
           <div className="flex-1 min-w-0">
             <p className="t-body font-bold text-ink">{rated ? "Thank you for rating the trip" : "How was the trip?"}</p>
             <p className="t-label text-muted truncate">{rated ? "You can change your answers" : `Four quick ratings for ${agency.name}`}</p>

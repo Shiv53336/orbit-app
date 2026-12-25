@@ -105,7 +105,7 @@ export function CurrencyWallet({ cards, value, onChange }: { cards: WalletCard[]
               <span aria-hidden className={cn("absolute -right-10 -top-15 w-[170px] h-[170px] rounded-full border-2", face.ring)} />
               <span className="relative flex items-center justify-between gap-2">
                 <span className="t-body font-bold truncate">{sentenceCase(meta.name)}</span>
-                <span className={cn("px-2 py-0.5 rounded-lg t-label font-extrabold shrink-0", face.chip)}>{card.currency}</span>
+                <span className={cn("px-2 py-0.5 rounded-lg t-label font-semibold shrink-0", face.chip)}>{card.currency}</span>
               </span>
               <span className="relative block">
                 <span className="block t-hero tabular-nums">{formatMoney(card.totalMinor, card.currency)}</span>

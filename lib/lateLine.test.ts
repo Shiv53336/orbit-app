@@ -1,5 +1,33 @@
-import { expect, it } from "vitest";
-import { lateLine } from "./cutoff";
-const next = { id: "n", time: "20:30", place: "Srirangam", note: "" };
-it("says leave by when there is time", () => expect(lateLine(next, 405, 12 * 60)).toEqual({ tone: "ok", text: "Leave by 1:45 PM for Srirangam" }));
-it("says how late when there is not", () => expect(lateLine(next, 405, 15 * 60 + 42)).toEqual({ tone: "late", text: "Leave now: you'd reach Srirangam around 10:27 PM, 1h 57m late" }));
+import { describe, expect, it } from "vitest";
+import { lateLine, probablyOver } from "./cutoff";
+
+const next = { time: "20:30" };
+const at = (h: number, m = 0) => h * 60 + m;
+
+describe("lateLine", () => {
+  it("says when to leave while there is time", () => {
+    expect(lateLine(next, "Srirangam", 405, at(12))).toEqual({ tone: "ok", late: 0, text: "Leave by 1:45 PM for Srirangam" });
+  });
+  it("says how late you'd be when there isn't", () => {
+    expect(lateLine(next, "Srirangam", 405, at(15, 42))).toEqual({ tone: "late", late: 117, text: "Leave now: Srirangam around 10:27 PM, 1h 57m late" });
+  });
+  it("goes by the closing time when there is one", () => {
+    expect(lateLine({ time: "16:00", closesAt: "18:00" }, "the temple", 60, at(16, 30))?.text).toBe("Leave by 5:00 PM for the temple");
+    expect(lateLine({ time: "16:00", closesAt: "18:00" }, "the temple", 60, at(17, 30))?.text).toBe("Leave now: the temple around 6:30 PM, after it closes");
+  });
+  it("never gives a clock time for tomorrow, and nothing without a drive", () => {
+    expect(lateLine({ time: "22:00" }, "the hotel", 240, at(21))?.text).toBe("Leave now: the hotel after midnight, 3h late");
+    expect(lateLine(next, "Srirangam", null, at(12))).toBeNull();
+    expect(lateLine(undefined, "", 10, at(12))).toBeNull();
+  });
+});
+
+describe("probablyOver", () => {
+  it("once it has closed, or three hours on", () => {
+    expect(probablyOver({ time: "08:30", closesAt: "09:00" }, at(15))).toBe(true);
+    expect(probablyOver({ time: "08:30", closesAt: "18:00" }, at(15))).toBe(false);
+    expect(probablyOver({ time: "08:30" }, at(10))).toBe(false);
+    expect(probablyOver({ time: "08:30" }, at(12))).toBe(true);
+    expect(probablyOver({ time: "08:30", done: true }, at(15))).toBe(false);
+  });
+});

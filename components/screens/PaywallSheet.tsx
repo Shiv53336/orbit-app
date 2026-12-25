@@ -22,13 +22,14 @@ import { formatLike, readPrice, yearlySaving } from "./priceText";
  * The paywall. Two reasons to open it:
  *   - "new-trip": the free first trip is used and there's no Trip Pass left
  *   - "unlock":   someone tapped a Pro feature in a free trip (tripId)
- * Prices come from Google Play in the person's currency; the shown ones are fallbacks for India.
+ * Prices come from Google Play in the person's own currency; until they arrive, or when a product
+ * isn't on sale yet, no price is shown rather than one that might be wrong.
  * After a purchase the server counted, a ticket-style receipt shows; Done hands back (onDone).
  */
 
 const PRO_FEATURES = ["Unlimited AI import of PDFs and screenshots", "AI help when you're running late", "Trip video in full HD, without the Orbit mark"];
 
-const FALLBACK: PlanPrices = { pass: "₹99", monthly: "₹149", yearly: "₹799", yearlyTrial: true };
+const NO_PRICES: PlanPrices = { pass: null, monthly: null, yearly: null, yearlyTrial: false };
 
 type Period = "monthly" | "yearly";
 
@@ -72,6 +73,12 @@ function Tick({ className }: { className?: string }) {
       <Icon name="check" className="w-3 h-3" strokeWidth={3.4} />
     </span>
   );
+}
+
+/** Where a price goes: a soft block while Google Play answers, then words if it has none. */
+function PriceGap({ waiting, wide = false }: { waiting: boolean; wide?: boolean }) {
+  if (waiting) return <span role="status" aria-label="Loading the price" className={cn("inline-block rounded-lg bg-well animate-pulse align-middle", wide ? "w-28 h-9" : "w-14 h-6")} />;
+  return <span className="t-label font-semibold text-muted tracking-normal">{isNative() ? "No price from Google Play yet" : "Price in Google Play"}</span>;
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -130,7 +137,7 @@ function FullScreen({ label, onClose, className, children }: { label: string; on
   );
 }
 
-const goldCta = "w-full min-h-14 rounded-[18px] bg-gold-400 hover:bg-gold-500 text-ongold t-body font-extrabold press pw-gold-shadow flex items-center justify-center gap-2";
+const goldCta = "w-full min-h-14 rounded-2xl bg-gold-400 hover:bg-gold-500 text-ongold t-body font-extrabold press pw-gold-shadow flex items-center justify-center gap-2";
 
 export function PaywallSheet({
   user,
@@ -170,7 +177,9 @@ export function PaywallSheet({
   useEffect(() => {
     track("paywall_shown", { reason });
     let alive = true;
-    void loadPrices().then((p) => alive && setPrices(p));
+    void loadPrices()
+      .catch(() => null)
+      .then((p) => alive && setPrices(p ?? NO_PRICES));
     return () => {
       alive = false;
     };
@@ -182,7 +191,7 @@ export function PaywallSheet({
     return () => clearTimeout(t);
   }, [paid]);
 
-  const shown = { ...FALLBACK, ...Object.fromEntries(Object.entries(prices ?? {}).filter(([, v]) => v !== null)) } as PlanPrices;
+  const shown = prices ?? NO_PRICES;
   const monthlyP = readPrice(shown.monthly);
   const yearlyP = readPrice(shown.yearly);
   const save = yearlySaving(monthlyP, yearlyP);
@@ -262,12 +271,12 @@ export function PaywallSheet({
           ? "Pass ready"
           : "You're in"
         : pick === "pass"
-          ? `Buy Trip Pass for ${shown.pass}`
+          ? `Buy Trip Pass${shown.pass ? ` for ${shown.pass}` : ""}`
           : pick === "yearly"
             ? shown.yearlyTrial
               ? "Start 7-day free trial"
-              : `Get Pro for ${shown.yearly} a year`
-            : `Get Pro for ${shown.monthly} a month`;
+              : `Get Pro${shown.yearly ? ` for ${shown.yearly} a year` : ", billed yearly"}`
+            : `Get Pro${shown.monthly ? ` for ${shown.monthly} a month` : ", billed monthly"}`;
 
   const working = busy === "buy" || busy === "use";
   const locked = !!busy || !!paid;
@@ -295,7 +304,7 @@ export function PaywallSheet({
                 role="group"
                 aria-label="Orbit Pro"
                 onClick={(e) => !(e.target as HTMLElement).closest("button") && setPassPicked(false)}
-                className={cn("rounded-[28px] bg-card p-4 shadow-deep outline-[2.5px] outline transition-[outline-color] duration-200", passPicked ? "outline-transparent" : "outline-orbit-700")}
+                className={cn("rounded-3xl bg-card p-4 shadow-deep outline-[2.5px] outline transition-[outline-color] duration-200", passPicked ? "outline-transparent" : "outline-orbit-700")}
               >
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <h3 className="t-title text-ink" style={{ fontSize: 17, fontWeight: 800 }}>
@@ -306,10 +315,10 @@ export function PaywallSheet({
                   </span>
                 </div>
 
-                <div role="group" aria-label="Billing period" className="relative grid grid-cols-2 rounded-[14px] bg-well p-1">
+                <div role="group" aria-label="Billing period" className="relative grid grid-cols-2 rounded-2xl bg-well p-1">
                   <span
                     aria-hidden
-                    className="slide-pill absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-[10px] bg-card pw-knob"
+                    className="slide-pill absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-card pw-knob"
                     style={{ transform: period === "yearly" ? "translateX(100%)" : "none" }}
                   />
                   {(["monthly", "yearly"] as const).map((p) => (
@@ -338,12 +347,14 @@ export function PaywallSheet({
                   <p className="flex items-baseline gap-1.5 min-w-0 text-ink" aria-live="polite" style={{ fontSize: 40, lineHeight: 1.2, fontWeight: 800, letterSpacing: "-0.03em" }}>
                     {current ? (
                       <RollingNumber value={current.value} format={(n) => (Math.abs(n - current.value) < 0.005 ? currentText : formatLike(current, n))} />
-                    ) : (
+                    ) : currentText ? (
                       <span key={period} className="tabular-nums animate-fade-up">
                         {currentText}
                       </span>
+                    ) : (
+                      <PriceGap waiting={native && prices === null} wide />
                     )}
-                    <span className="t-label font-bold text-muted tracking-normal">{period === "yearly" ? "a year" : "a month"}</span>
+                    {currentText && <span className="t-label font-bold text-muted tracking-normal">{period === "yearly" ? "a year" : "a month"}</span>}
                   </p>
                   {twelve && (
                     <s className={cn("t-label text-muted tabular-nums", period !== "yearly" && "invisible")} aria-label={`${twelve} for 12 months`}>
@@ -373,11 +384,11 @@ export function PaywallSheet({
                 onClick={() => setPassPicked((v) => !v)}
                 aria-pressed={passPicked}
                 className={cn(
-                  "w-full min-h-[76px] rounded-[22px] bg-card px-4 py-3.5 flex items-center gap-3 text-left shadow-lift outline-[2.5px] outline transition-[outline-color] duration-200 press",
+                  "w-full min-h-[76px] rounded-card bg-card px-4 py-3.5 flex items-center gap-3 text-left shadow-lift outline-[2.5px] outline transition-[outline-color] duration-200 press",
                   passPicked ? "outline-orbit-700" : "outline-transparent",
                 )}
               >
-                <span className="w-12 h-12 rounded-[14px] bg-gold-50 text-gold-800 flex items-center justify-center shrink-0" aria-hidden>
+                <span className="w-12 h-12 rounded-2xl bg-gold-50 text-gold-800 flex items-center justify-center shrink-0" aria-hidden>
                   <Icon name="ticket" className="w-[26px] h-[26px]" strokeWidth={2} />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -386,7 +397,7 @@ export function PaywallSheet({
                     Trip Pass: one trip, every feature, for the whole group. Yours to keep.
                   </span>
                 </span>
-                <span className="t-headline text-ink tabular-nums shrink-0">{shown.pass}</span>
+                <span className="t-headline text-ink tabular-nums shrink-0">{shown.pass ?? <PriceGap waiting={native && prices === null} />}</span>
               </button>
 
               <p className="t-label font-semibold text-muted text-center" style={{ fontSize: 12 }}>
@@ -394,9 +405,9 @@ export function PaywallSheet({
               </p>
             </>
           ) : (
-            <div className="rounded-[28px] bg-card p-4 shadow-deep space-y-3">
+            <div className="rounded-3xl bg-card p-4 shadow-deep space-y-3">
               <div className="flex items-center gap-3">
-                <span className="w-12 h-12 rounded-[14px] bg-gold-50 text-gold-800 flex items-center justify-center shrink-0" aria-hidden>
+                <span className="w-12 h-12 rounded-2xl bg-gold-50 text-gold-800 flex items-center justify-center shrink-0" aria-hidden>
                   <Icon name={pro ? "star" : "ticket"} className="w-6 h-6" strokeWidth={2} />
                 </span>
                 <span className="min-w-0">

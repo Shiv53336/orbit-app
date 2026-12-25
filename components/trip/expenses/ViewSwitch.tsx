@@ -24,13 +24,13 @@ export function ViewSwitch<T extends string>({ options, value, onChange, label, 
       role="radiogroup"
       aria-label={label}
       onKeyDown={onKey}
-      className={cn("relative grid bg-well p-1 rounded-[14px]", className)}
+      className={cn("relative grid bg-well p-1 rounded-2xl", className)}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       {at >= 0 && (
         <span
           aria-hidden
-          className="slide-pill absolute top-1 bottom-1 left-1 rounded-[11px] bg-card"
+          className="slide-pill absolute top-1 bottom-1 left-1 rounded-xl bg-card"
           style={{ width: `calc((100% - 0.5rem) / ${options.length})`, transform: `translateX(${at * 100}%)`, boxShadow: "0 2px 8px rgba(20, 33, 61, 0.15)" }}
         />
       )}
@@ -42,7 +42,7 @@ export function ViewSwitch<T extends string>({ options, value, onChange, label, 
           aria-checked={o.key === value}
           tabIndex={o.key === value ? 0 : -1}
           onClick={() => onChange(o.key)}
-          className={cn("relative z-[1] min-h-11 px-1 rounded-[11px] t-label font-extrabold truncate transition-colors duration-200", o.key === value ? "text-ink" : "text-muted")}
+          className={cn("relative z-[1] min-h-11 px-1 rounded-xl t-label font-semibold truncate transition-colors duration-200", o.key === value ? "text-ink" : "text-muted")}
         >
           {o.label}
         </button>

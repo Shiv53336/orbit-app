@@ -13,11 +13,11 @@ export const CAT_TINT: Record<ExpenseCategory, string> = {
   Misc: "bg-danger-tint text-danger",
 };
 
-/** The sheet's small uppercase field labels (.lbl) */
-export const fieldLabel = "block t-label font-extrabold uppercase tracking-[0.06em] text-muted mt-3.5 mb-2 mx-0.5";
+/** The sheet's small field labels */
+export const fieldLabel = "block t-label font-semibold text-muted mt-3.5 mb-2 mx-0.5";
 
 /** A white card with the warm edge (.card) */
-export const listCard = "bg-card rounded-[20px] border border-line shadow-xs";
+export const listCard = "bg-card rounded-card border border-line shadow-xs";
 
 /** A section title over a card (.slab h4) */
 export const slab = "flex items-baseline justify-between gap-2 mx-1 mb-2";

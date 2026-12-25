@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { dayDate, minutesOf, sortStops, tripPhase } from "@/lib/dates";
+import { dayDate, fmtWeekdayMonthDay, minutesOf, sortStops, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { dayRoute, fmtKm, tripRoute } from "@/lib/geo";
 import { buildMarkers } from "@/lib/mapMarkers";
 import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
 import { dayLine } from "@/lib/roads";
 import { dayColor } from "@/lib/theme";
-import { useTripUI, type PlanView, type TripUI } from "@/lib/ui-state";
+import { getTripUI, useTripUI, type PlanView, type TripUI } from "@/lib/ui-state";
 import { usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
 import { dayStay, dayTitle, languageLabel, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
-import { switchTab } from "@/lib/router";
+import { repo } from "@/lib/repo";
+import { navigate, switchTab } from "@/lib/router";
 import { SlidingTabs, type SlidingTab } from "../ui/SlidingTabs";
 import { shortPlace } from "./placeName";
 import { Icon } from "../ui/Icon";
@@ -19,8 +20,9 @@ import { cn } from "../ui/cn";
 import { ImportFlow } from "./ImportFlow";
 import { AgencyBanner } from "../agency/AgencyBanner";
 import { InviteGroupCard } from "./InviteGroupCard";
+import { NotifyCard } from "./NotifyCard";
 import { PhotoCreditsSheet } from "./PhotoCredits";
-import { FilterPill, PanelHead, pinsToCheck, Segmented, SOFT_CARD, TabBody, TripHeader } from "./parts";
+import { AddButton, FilterPill, PanelHead, pinsToCheck, Segmented, SOFT_CARD, TabBody, TripHeader } from "./parts";
 import { RouteMap, type MapDay } from "./RouteMap";
 import { ScheduleView } from "./ScheduleView";
 import { VideoSheet } from "./VideoSheet";
@@ -32,26 +34,7 @@ export function ItineraryTab() {
   const [en, setEn] = usePlanEnglish(trip);
   const [importing, setImporting] = useState<{ docId?: string } | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
-  const body = useRef<HTMLElement | null>(null);
   const now = useNow(60_000);
-  // The dock slides away while the list scrolls down, so it never sits on a day card, and comes back on
-  // the way up or at the end of the page (where the page's bottom padding keeps it clear of the last card).
-  const [dockShown, setDockShown] = useState(true);
-  useEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    let last = el.scrollTop;
-    const onScroll = () => {
-      const y = el.scrollTop;
-      const atEnd = y + el.clientHeight >= el.scrollHeight - 24;
-      if (atEnd || y < 48) setDockShown(true);
-      else if (y > last + 8) setDockShown(false);
-      else if (y < last - 8) setDockShown(true);
-      if (atEnd || Math.abs(y - last) > 8) last = y;
-    };
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
-  }, []);
   const phase = tripPhase(trip, now);
   const today = phase.phase === "live" ? phase.day : null;
 
@@ -69,6 +52,19 @@ export function ItineraryTab() {
   }, [ui.importOpen, setUI]);
   const fromDoc = importing?.docId ? docs.find((d) => d.id === importing.docId) : undefined;
 
+  /** A trip made only to import into (Home → Import a plan) goes again when nothing was imported, and so does its free-trip slot */
+  function closeImport() {
+    setImporting(null);
+    if (!getTripUI(trip.id).nameFromPlan) return;
+    setUI({ nameFromPlan: false });
+    // A Trip Pass was spent on it: keep the trip, or the pass would be gone for nothing
+    if (trip.plan === "pass") return;
+    navigate({ name: "hub" }, { replace: true });
+    void repo()
+      .deleteTrip(trip.id)
+      .catch(() => undefined);
+  }
+
   /** Switch the sliding tabs and bring them into view, so the switch visibly lands */
   function show(view: PlanView, patch: Partial<TripUI> = {}) {
     setUI({ ...patch, planView: view });
@@ -78,7 +74,7 @@ export function ItineraryTab() {
   function openMap(day: number | null) {
     show("map", { mapDay: day });
   }
-  /** The dock's "Add a stop": today, the picked day, or Day 1; from another tab it opens on the plan */
+  /** The header's "Add": a stop today, the picked day, or Day 1; from another tab it opens on the plan */
   function addStop() {
     setUI({ planView: "plan", addStopDay: today ?? (typeof ui.day === "number" ? ui.day : 1) });
   }
@@ -90,16 +86,15 @@ export function ItineraryTab() {
     { key: "map", label: "Map", icon: "pin" },
     { key: "notes", label: "Notes", icon: "file" },
   ];
-  // "Add a stop" belongs to the days list only, and only once there is a list: an empty plan has its own buttons
+  // An empty plan has its own buttons, and a finished trip is something to look back on: no "Add" there
   const hasStops = trip.days.some((d) => d.stops.length > 0);
-  const showDock = view === "plan" && hasStops;
+  const add = hasStops && phase.phase !== "done" ? <AddButton onClick={addStop} label="Add a stop" tone="photo" /> : undefined;
 
   return (
     <>
-      <TabBody bodyRef={body} className="trip-fold-scroller">
-        <TripHeader title="Plan" variant="hero" />
-        {/* pb: with the scroll area's own padding, the last card clears the dock (when it shows) and the bottom nav */}
-        <div className={cn("relative z-20 -mt-8 rounded-t-[32px] bg-warmbg min-h-[60vh] px-4 pt-4", showDock ? "pb-16" : "pb-2")}>
+      <TabBody className={cn("trip-fold-scroller", today !== null && "trip-fold-live")}>
+        <TripHeader title="Plan" variant="hero" action={add} short={today !== null} />
+        <div className="relative z-20 -mt-8 rounded-t-[32px] bg-warmbg min-h-[60vh] px-4 pt-4 pb-2">
           {/* The chip tabs stay pinned under the folded header bar (its height includes the status bar) */}
           <div ref={tabsRef} className="sticky z-20 -mx-4 px-4 py-2 -my-2 bg-warmbg top-[calc(var(--safe-t)+60px)] scroll-mt-[calc(var(--safe-t)+60px)]">
             <SlidingTabs tabs={tabs} value={view} onChange={(v) => setUI({ planView: v })} label="Trip page" tone="chips" idPrefix="tp" />
@@ -120,7 +115,10 @@ export function ItineraryTab() {
                   />
                 )}
                 <AgencyBanner />
+                {/* During the trip today's plan comes first */}
+                {today === null && <NotifyCard />}
                 <ScheduleView onMap={openMap} onImport={() => setImporting({})} />
+                {today !== null && <NotifyCard />}
                 <InviteGroupCard />
               </>
             )}
@@ -135,27 +133,7 @@ export function ItineraryTab() {
         </div>
       </TabBody>
 
-      {showDock && (
-        // The dock: one full-width "Add a stop" above the bottom nav. It slides away while the list scrolls down.
-        <div
-          data-dock
-          onFocus={() => setDockShown(true)}
-          className={cn(
-            "absolute inset-x-0 bottom-[calc(4.75rem+var(--safe-b))] z-20 px-4 pointer-events-none transition-[transform,opacity] duration-300 [transition-timing-function:var(--ease-soft)] motion-reduce:transition-none",
-            dockShown ? "translate-y-0 opacity-100" : "translate-y-[calc(100%+5.5rem)] opacity-0 motion-reduce:translate-y-0 [&>*]:!pointer-events-none",
-          )}
-        >
-          <button
-            type="button"
-            onClick={addStop}
-            className="pointer-events-auto press w-full min-h-12 px-4 rounded-full bg-orbit-700 dark:bg-orbit-600 text-white t-body font-semibold shadow-[0_10px_24px_-10px_rgba(11,18,32,0.55)] inline-flex items-center justify-center gap-1.5"
-          >
-            <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
-            Add a stop
-          </button>
-        </div>
-      )}
-      {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} onClose={() => setImporting(null)} />}
+      {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} onClose={closeImport} />}
     </>
   );
 }
@@ -597,7 +575,7 @@ function NotesPanel() {
           <article key={s.id} className={cn("px-3.5 py-3", SOFT_CARD)} style={{ ["--i" as string]: i }}>
             <div className="flex items-center justify-between gap-2">
               <p className="t-caption font-medium text-muted">
-                {dayDate(trip, n).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}
+                {fmtWeekdayMonthDay(dayDate(trip, n))}
               </p>
               <span className="shrink-0 px-2 py-0.5 rounded-full bg-orbit-50 dark:bg-surface text-orbit-600 dark:text-orbit-300 t-caption font-semibold">Day {n}</span>
             </div>
@@ -762,7 +740,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
           const bits = [r.known ? `${r.estimated ? "≈ " : ""}${fmtKm(r.km)}` : `${d.stops.length} stop${d.stops.length === 1 ? "" : "s"}`, d.stay ? dayStay(d, en) : ""].filter(Boolean).join(" · ");
           return (
             <div key={n} className={cn("flex items-stretch transition", SOFT_CARD, focus === n && "ring-2 ring-orbit-500")}>
-              <button type="button" onClick={() => focusDay(n)} aria-label={`Show Day ${n} on the map`} className="flex-1 min-w-0 min-h-14 text-left pl-3.5 pr-2 py-2.5 flex items-center gap-3 rounded-l-[20px] hover:bg-well/50 transition">
+              <button type="button" onClick={() => focusDay(n)} aria-label={`Show Day ${n} on the map`} className="flex-1 min-w-0 min-h-14 text-left pl-3.5 pr-2 py-2.5 flex items-center gap-3 rounded-l-card hover:bg-well/50 transition">
                 <span aria-hidden className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: dayColor(n) }} />
                 <span className="min-w-0 flex-1">
                   <span className="block t-label font-semibold text-ink text-pretty [overflow-wrap:anywhere]">
@@ -780,7 +758,7 @@ function RouteView({ onSchedule }: { onSchedule: (day: number) => void }) {
                 type="button"
                 onClick={() => onSchedule(n)}
                 aria-label={`Open the Day ${n} schedule`}
-                className="w-11 shrink-0 flex items-center justify-center text-muted hover:text-ink border-l border-line/70 rounded-r-[20px] hover:bg-well/50 transition"
+                className="w-11 shrink-0 flex items-center justify-center text-muted hover:text-ink border-l border-line/70 rounded-r-card hover:bg-well/50 transition"
               >
                 <Icon name="chevronRight" className="w-4 h-4" />
               </button>

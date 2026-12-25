@@ -23,7 +23,8 @@ import { LoginFlow } from "./login/LoginFlow";
 import { HubScreen } from "./screens/HubScreen";
 import { TripScreen } from "./trip/TripScreen";
 import { OVERLAY_ROOT_ID } from "./ui/Sheet";
-import { toast } from "./ui/Toast";
+import { SAVE_FAILED } from "@/lib/repo/saved";
+import { toast, toastError } from "./ui/Toast";
 
 const INTRO_KEY = "orbit.v1.introSeen";
 
@@ -169,6 +170,12 @@ export function OrbitApp() {
   useAndroidBackButton();
   useInviteLinks();
   useEffect(() => installErrorReporting(), []);
+  useEffect(() => {
+    // A change that was saved on the phone, and that the server then refused
+    const failed = () => toastError("One change couldn't be saved. Open the trip and check it.");
+    window.addEventListener(SAVE_FAILED, failed);
+    return () => window.removeEventListener(SAVE_FAILED, failed);
+  }, []);
   useEffect(() => {
     applyThemeMode(getPrefs().theme);
   }, []);

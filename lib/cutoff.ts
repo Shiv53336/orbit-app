@@ -234,17 +234,35 @@ export function ruleSuggestions(stops: Stop[], delay: number, nextDayNumber: num
   return out.slice(0, 3);
 }
 
-export type LateLine = { tone: "ok" | "late"; text: string };
+export interface LateLine {
+  tone: "ok" | "late";
+  text: string;
+  /** Minutes behind, counting the drive; 0 when there is still time */
+  late: number;
+}
 
 /**
- * The one line under today's stops, from the clock and the drive rather than the plan alone.
- * `driveMin` is the drive from the stop the group is at to the next one.
+ * The one line under today's stops, from the clock and the drive rather than from the plan alone.
+ * `driveMin` is the drive from where the group is to `next`; null when it isn't known.
  */
-export function lateLine(next: Stop | undefined, driveMin: number | null, nowMin: number): LateLine | null {
+export function lateLine(next: Pick<Stop, "time" | "closesAt"> | undefined, place: string, driveMin: number | null, nowMin: number): LateLine | null {
   if (!next || driveMin === null) return null;
   const due = next.closesAt ? minutesOf(next.closesAt) : minutesOf(next.time);
   const leaveBy = due - driveMin;
-  if (leaveBy >= nowMin) return { tone: "ok", text: `Leave by ${fmtMinutes(leaveBy)} for ${next.place}` };
+  if (leaveBy >= nowMin) return { tone: "ok", late: 0, text: `Leave by ${fmtMinutes(leaveBy)} for ${place}` };
   const eta = nowMin + driveMin;
-  return { tone: "late", text: `Leave now: you'd reach ${next.place} around ${fmtMinutes(eta)}, ${fmtDuration(eta - due)} late` };
+  const late = eta - due;
+  // Past midnight the clock time alone would read as this morning
+  const when = eta >= 24 * 60 ? "after midnight" : `around ${fmtMinutes(eta)}`;
+  return { tone: "late", late, text: next.closesAt ? `Leave now: ${place} ${when}, after it closes` : `Leave now: ${place} ${when}, ${fmtDuration(late)} late` };
+}
+
+/** Longer than this after a stop's time, with nothing ticked, the group has most likely moved on. */
+const STAY_MAX = 3 * 60;
+
+/** A stop whose time has come but which is probably over: it has closed, or its time was hours ago. */
+export function probablyOver(stop: Pick<Stop, "time" | "closesAt" | "done">, nowMin: number): boolean {
+  if (stop.done) return false;
+  if (stop.closesAt) return minutesOf(stop.closesAt) <= nowMin;
+  return nowMin - minutesOf(stop.time) >= STAY_MAX;
 }

@@ -123,7 +123,7 @@ export function ManageTab() {
     <>
       <TabBody>
         <TripHeader title="Manage" variant="hero" />
-        <div className="relative z-30 -mt-6 rounded-t-[28px] bg-warmbg px-4 pt-4 space-y-3">
+        <div className="relative z-30 -mt-6 rounded-t-3xl bg-warmbg px-4 pt-4 space-y-3">
           <section aria-labelledby="mg-joined" className={cn(CARD, "p-4 space-y-2.5")}>
             <div className="flex items-baseline justify-between gap-2">
               <h2 id="mg-joined" className="t-title font-bold text-ink tabular-nums">
@@ -151,7 +151,7 @@ export function ManageTab() {
                     ] as const
                   ).map(([label, stop]) => (
                     <div key={label} className="p-3.5 min-w-0">
-                      <p className="t-caption font-bold uppercase tracking-[0.06em] text-muted flex items-center gap-1.5">
+                      <p className="t-caption font-semibold text-muted flex items-center gap-1.5">
                         {label === "Now" && <span aria-hidden className="w-[7px] h-[7px] rounded-full bg-success text-success chip-pulse" />}
                         {label}
                       </p>
@@ -315,7 +315,7 @@ function AddPeopleSheet({ onClose }: { onClose: () => void }) {
     try {
       const members: Member[] = [...trip.members];
       for (const name of fresh) members.push({ id: newId(), name, color: nextColor(members), userId: null, role: "member" });
-      await repo().updateTrip(trip.id, { members });
+      await repo().updateTrip(trip.id, { members }, trip);
       toast(`Added ${fresh.length} traveller${fresh.length === 1 ? "" : "s"}`);
       onClose();
     } catch (err) {
@@ -373,7 +373,7 @@ function TravellersPage({ onClose }: { onClose: () => void }) {
   const list = show === "in" ? inn : show === "out" ? out : show === "owes" ? all.filter((m) => owing.has(m.id)) : all;
 
   async function remove(m: Member) {
-    await repo().updateTrip(trip.id, { members: trip.members.filter((x) => x.id !== m.id) });
+    await repo().updateTrip(trip.id, { members: trip.members.filter((x) => x.id !== m.id) }, trip);
     toast(`Removed ${m.name}`);
   }
 
@@ -505,7 +505,7 @@ function UpdateSheet({ onClose }: { onClose: () => void }) {
     if (!valid) return;
     setBusy(true);
     try {
-      await repo().updateTrip(trip.id, { updates: withUpdate(trip.updates, kind, text, user.id, Date.now()) });
+      await repo().updateTrip(trip.id, { updates: withUpdate(trip.updates, kind, text, user.id, Date.now()) }, trip);
       notifyTrip(trip.id, "update");
       if (share) {
         const r = await shareOrCopy({ title: `${trip.name}: ${UPDATE_LABEL[kind].toLowerCase()}`, text: updateMessage(trip, kind, text) });

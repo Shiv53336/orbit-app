@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ticketsOf } from "@/lib/bookings";
+import { needsTicket } from "@/lib/bookings";
 import { dayDate, fmtMonthDay, fmtTime } from "@/lib/dates";
 import { formatBytes } from "@/lib/money";
 import { isNative } from "@/lib/native";
@@ -83,7 +83,7 @@ function VaultEmpty({ onStart }: { onStart: (p: DocPreset) => void }) {
     { label: "Personal ID", hint: "Private · only you see it", category: "Personal IDs", priv: true },
   ];
   return (
-    <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-5 text-center">
+    <div className="bg-card rounded-3xl border border-line shadow-xs px-5 pt-5 pb-5 text-center">
       <VaultArt />
       <span className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-50 text-gold-800 t-label font-semibold">
         <span className="w-1.5 h-1.5 rounded-full bg-gold-400" aria-hidden />
@@ -130,7 +130,7 @@ export function VaultTab() {
   const cachedCount = docs.filter(isCached).length;
   const totalBytes = docs.reduce((s, d) => s + (d.file?.bytes ?? 0), 0);
   const allCached = cachedCount === docs.length;
-  const needsLink = bookings.filter((b) => !b.docId && !ticketsOf(b, docs).length);
+  const needsLink = bookings.filter((b) => needsTicket(b, docs));
   const spotlightDoc = useMemo(() => {
     const linked = docs
       .map((d) => ({ doc: d, at: d.stopId ? stops.get(d.stopId) : undefined }))
@@ -260,7 +260,7 @@ export function VaultTab() {
                   </span>
                   <span className="min-w-0">
                     <span className="block t-label font-semibold text-gold-800 truncate">{needsLink.length} booking{needsLink.length === 1 ? " needs" : "s need"} a ticket</span>
-                    <span className="block t-label text-gold-800">From your Plan → To-do bookings</span>
+                    <span className="block t-label text-gold-800">Booked in To-do, but not saved here yet</span>
                   </span>
                 </span>
                 <Icon name="chevronDown" className={cn("w-4 h-4 text-gold-800 transition-transform", !needsOpen && "-rotate-90")} strokeWidth={2.4} />
@@ -290,7 +290,7 @@ export function VaultTab() {
 
           {docs.length > 0 && (
             <div className="flex items-center gap-2">
-              <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -ml-3.5 pl-3.5">
+              <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 -ml-3.5 pl-3.5 pr-4 [mask-image:linear-gradient(to_right,#000_calc(100%-1.25rem),transparent)]">
                 {(["All", ...VAULT_CATEGORIES] as const).map((c) => (
                   <FilterPill key={c} active={ui.vaultCategory === c} onClick={() => setUI({ vaultCategory: c })}>
                     {c === "All" ? "All" : vaultCategoryLabel(c)}
@@ -307,7 +307,7 @@ export function VaultTab() {
                   ui.vaultScope === "private" ? "bg-gold-50 border-gold-400 text-gold-800" : ui.vaultScope === "shared" ? "bg-orbit-50 border-orbit-200 text-orbit-700" : "bg-card border-line text-muted",
                 )}
               >
-                {ui.vaultScope !== "shared" && <Icon name="lock" className="w-3.5 h-3.5" strokeWidth={2.2} />}
+                {ui.vaultScope === "private" && <Icon name="lock" className="w-3.5 h-3.5" strokeWidth={2.2} />}
                 {ui.vaultScope === "all" ? "Filter" : ui.vaultScope === "shared" ? `Shared · ${counts.shared}` : `Private · ${counts.private}`}
               </button>
             </div>
@@ -327,11 +327,7 @@ export function VaultTab() {
                 return (
                   <div
                     key={d.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setView(d)}
-                    onKeyDown={(e) => e.key === "Enter" && setView(d)}
-                    className="bg-card rounded-2xl p-3.5 border border-line shadow-xs hover:border-orbit-400 active:scale-[0.99] cursor-pointer transition space-y-2.5"
+                    className="relative bg-card rounded-2xl p-3.5 border border-line shadow-xs hover:border-orbit-400 transition space-y-2.5"
                   >
                     <div className="flex items-start gap-3">
                       <div className={cn("w-10 h-10 rounded-xl border t-label font-semibold flex items-center justify-center shrink-0", KIND_STYLE[kind])}>
@@ -340,7 +336,12 @@ export function VaultTab() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="t-body font-semibold text-ink [overflow-wrap:anywhere]">{d.title}</h3>
+                          <h3 className="t-body font-semibold text-ink [overflow-wrap:anywhere]">
+                            {/* The title opens the document; its tap area covers the card, under the buttons below */}
+                            <button type="button" onClick={() => setView(d)} className="text-left after:absolute after:inset-0 after:rounded-2xl after:content-['']">
+                              {d.title}
+                            </button>
+                          </h3>
                           {priv ? (
                             <span className="shrink-0 px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 t-label font-semibold inline-flex items-center gap-1">
                               <Icon name="lock" className="w-3 h-3" />
@@ -362,12 +363,9 @@ export function VaultTab() {
                         {d.code && (
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              copyWithToast(d.code);
-                            }}
+                            onClick={() => copyWithToast(d.code)}
                             aria-label={`Copy ${masked ? "reference" : d.code}`}
-                            className="min-h-9 px-3 rounded-full bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-label font-semibold tabular-nums inline-flex items-center gap-1.5 min-w-0 transition"
+                            className="relative z-[1] min-h-9 px-3 rounded-full bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-label font-semibold tabular-nums inline-flex items-center gap-1.5 min-w-0 transition"
                           >
                             <span className="truncate">{masked ? maskRef(d.code) : d.code}</span>
                             <Icon name="copy" className="w-3 h-3 shrink-0" strokeWidth={2.3} />
@@ -376,16 +374,15 @@ export function VaultTab() {
                         {priv && d.code && (
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
+                            onClick={() =>
                               setUnmasked((s) => {
                                 const n = new Set(s);
                                 if (n.has(d.id)) n.delete(d.id);
                                 else n.add(d.id);
                                 return n;
-                              });
-                            }}
-                            className="min-h-9 px-2.5 rounded-full bg-orbit-50 text-orbit-700 t-label font-semibold"
+                              })
+                            }
+                            className="relative z-[1] min-h-9 px-2.5 rounded-full bg-orbit-50 text-orbit-700 t-label font-semibold"
                           >
                             {masked ? "Reveal" : "Mask"}
                           </button>

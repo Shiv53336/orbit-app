@@ -47,3 +47,13 @@ export function ticketTitles(title: string, count: number): string[] {
     return t.slice(0, 80 - tail.length) + tail;
   });
 }
+
+/** Booked, but its ticket isn't in the Vault yet. Something still to book can't have a ticket, so it isn't asked for one. */
+export function needsTicket(b: Booking, docs: TripDoc[]): boolean {
+  return bookingStatus(b) === "booked" && !b.docId && !ticketsOf(b, docs).length;
+}
+
+/** The bookings that still have to be made: the number on the To-do tab. Optional ones are listed there but don't nag. */
+export function leftToBook(bookings: Booking[]): Booking[] {
+  return bookings.filter((b) => bookingStatus(b) !== "booked" && b.tag !== "Optional");
+}

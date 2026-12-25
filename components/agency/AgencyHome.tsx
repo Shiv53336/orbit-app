@@ -81,7 +81,7 @@ function TripCard({ trip, now, index, onCopy }: { trip: Trip; now: Date; index: 
       : null;
 
   return (
-    <div className="relative bg-card rounded-[20px] shadow-lift dark:border dark:border-line p-3 flex items-start gap-3" style={{ "--i": index } as React.CSSProperties}>
+    <div className="relative bg-card rounded-card shadow-lift dark:border dark:border-line p-3 flex items-start gap-3" style={{ "--i": index } as React.CSSProperties}>
       <span className="flex-1 min-w-0 pl-1">
         <span className={cn("inline-flex items-center gap-1.5 t-caption font-bold", p.phase === "live" ? "text-success" : p.phase === "upcoming" ? "text-gold-800" : "text-muted")}>
           {p.phase === "live" && <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-current chip-pulse" />}
@@ -90,7 +90,7 @@ function TripCard({ trip, now, index, onCopy }: { trip: Trip; now: Date; index: 
         <button
           type="button"
           onClick={() => navigate({ name: "trip", tripId: trip.id, tab: "manage" })}
-          className="block w-full mt-0.5 text-left t-body font-bold text-ink break-words after:absolute after:inset-0 after:rounded-[20px] after:content-['']"
+          className="block w-full mt-0.5 text-left t-body font-bold text-ink break-words after:absolute after:inset-0 after:rounded-card after:content-['']"
         >
           {trip.name}
         </button>
@@ -178,7 +178,7 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
       <div className="flex-1 overflow-y-auto no-scrollbar pb-[calc(max(0.875rem,var(--safe-b))+6.5rem)]">
         <header className="px-4 pt-[max(1.125rem,calc(var(--safe-t)+0.75rem))]">
           <div className="flex items-center gap-3">
-            <AgencyLogo name={agency.name} logo={agency.logo} className="w-[46px] h-[46px] rounded-[15px] t-title" />
+            <AgencyLogo name={agency.name} logo={agency.logo} className="w-[46px] h-[46px] rounded-2xl t-title" />
             <div className="flex-1 min-w-0">
               <h1 className="t-headline font-bold text-ink break-words leading-tight">{agency.name}</h1>
               <p className="t-caption font-medium text-muted">{agency.city ? `${agency.city} · Travel agency` : "Travel agency"}</p>
@@ -187,7 +187,7 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
               <Icon name="settings" className="w-5 h-5" strokeWidth={1.9} />
             </button>
           </div>
-          <div className="mt-4 py-3.5 grid grid-cols-3 bg-card rounded-[20px] shadow-lift dark:border dark:border-line">
+          <div className="mt-4 py-3.5 grid grid-cols-3 bg-card rounded-card shadow-lift dark:border dark:border-line">
             <Kpi value={totals.live} label="Live now" live />
             <Kpi value={totals.upcoming} label="Coming up" />
             <Kpi value={totals.travellers} label="Travellers" />
@@ -198,11 +198,11 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
           {all === null ? (
             <div className="space-y-2 pt-5" aria-hidden>
               {[0, 1].map((i) => (
-                <div key={i} className="h-[100px] rounded-[20px] shimmer" />
+                <div key={i} className="h-[100px] rounded-card shimmer" />
               ))}
             </div>
           ) : trips.length === 0 ? (
-            <div className="mt-5 bg-card rounded-[20px] shadow-lift p-5 text-center space-y-1">
+            <div className="mt-5 bg-card rounded-card shadow-lift p-5 text-center space-y-1">
               <p className="t-title text-ink">No client trips yet</p>
               <p className="t-label text-muted">Start with the itinerary you already send clients. It becomes their day-by-day plan.</p>
             </div>
@@ -215,7 +215,7 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
           )}
 
           <div className="pt-3">
-            <button type="button" onClick={() => setHomeMode(user.id, "own")} className="press w-full min-h-[62px] px-3.5 py-3 rounded-[20px] border-[1.5px] border-dashed border-line flex items-center gap-3 text-left">
+            <button type="button" onClick={() => setHomeMode(user.id, "own")} className="press w-full min-h-[62px] px-3.5 py-3 rounded-card border-[1.5px] border-dashed border-line flex items-center gap-3 text-left">
               <IconTile icon="users" tone="white" />
               <span className="flex-1 min-w-0">
                 <span className="block t-body font-semibold text-ink">My own trips</span>

@@ -73,7 +73,7 @@ export function SlidingTabs<T extends string>({
       role="tablist"
       aria-label={label}
       onKeyDown={onKey}
-      className={cn("relative grid", chips ? "gap-2" : "gap-1 p-1.5 rounded-[20px]", tone === "navy" && "bg-well", tone === "card" && "bg-well border border-line", className)}
+      className={cn("relative grid", chips ? "gap-2" : "gap-1 p-1.5 rounded-card", tone === "navy" && "bg-well", tone === "card" && "bg-well border border-line", className)}
       style={cols}
     >
       {chips && (
@@ -89,7 +89,7 @@ export function SlidingTabs<T extends string>({
           aria-hidden
           className={cn(
             "slide-pill absolute left-0",
-            chips ? "top-0 bottom-0 rounded-2xl bg-orbit-700 dark:bg-orbit-600 shadow-[0_6px_14px_-6px_rgba(20,33,61,0.55)]" : "top-1.5 bottom-1.5 rounded-[15px]",
+            chips ? "top-0 bottom-0 rounded-2xl bg-orbit-700 dark:bg-orbit-600 shadow-[0_6px_14px_-6px_rgba(20,33,61,0.55)]" : "top-1.5 bottom-1.5 rounded-2xl",
             !chips && (navy ? "bg-orbit-700 dark:bg-orbit-600 shadow-[0_8px_18px_-6px_rgba(20,33,61,0.55)]" : "bg-card shadow-xs"),
           )}
           style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
@@ -109,7 +109,7 @@ export function SlidingTabs<T extends string>({
             onClick={() => onChange(t.key)}
             className={cn(
               "relative z-[1] flex flex-col items-center justify-center transition-colors duration-200",
-              chips ? "rounded-2xl gap-1 t-caption font-semibold min-h-[58px]" : "rounded-[15px] gap-0.5 t-label font-semibold",
+              chips ? "rounded-2xl gap-1 t-caption font-semibold min-h-[58px]" : "rounded-2xl gap-0.5 t-label font-semibold",
               !chips && (t.icon ? "min-h-14" : "min-h-11"),
               on ? (navy ? "text-white" : "text-ink") : chips ? "text-ink/80 hover:text-ink" : "text-muted hover:text-ink",
             )}

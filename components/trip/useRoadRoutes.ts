@@ -32,7 +32,7 @@ export function useRoadRoutes(trip: Trip | null | undefined): boolean {
       try {
         const roads = await fetchChain(next.stops, ctrl.signal);
         const t = latest.current;
-        if (!ctrl.signal.aborted && t) await repo().updateTrip(t.id, { days: applyRoads(t.days, roads) });
+        if (!ctrl.signal.aborted && t) await repo().updateTrip(t.id, { days: applyRoads(t.days, roads) }, t);
       } catch {
         if (!ctrl.signal.aborted) failed.current.set(next.key, Date.now());
       } finally {

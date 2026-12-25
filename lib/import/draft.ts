@@ -1,3 +1,4 @@
+import { fmtMonthDay, parseISODate } from "../dates";
 import type { ChipTone } from "../types";
 
 /**
@@ -159,4 +160,10 @@ function fitPlace(place: string, note: string): [string, string] {
 export function draftStats(draft: ImportDraft): { days: number; stops: number; legs: number; estimated: number } {
   const all = draft.days.flatMap((d) => d.stops);
   return { days: draft.days.length, stops: all.length, legs: all.filter((s) => s.mode !== "stop").length, estimated: all.filter((s) => s.estimated).length };
+}
+
+/** A name for a trip made from a plan: the plan's own title, else its first day's route, else when it starts ("Dec 18 trip"). */
+export function nameForPlan(draft: ImportDraft, startISO: string): string {
+  const day = draft.days.map((d) => (d.titleEn || d.title).trim()).find((t) => t && !/^day\s*\d+$/i.test(t));
+  return (draft.title.trim() || day || `${fmtMonthDay(parseISODate(startISO))} trip`).slice(0, LIMITS.title);
 }

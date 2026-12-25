@@ -1,13 +1,15 @@
 "use client";
 
 import { canManage, canSeeDoc } from "@/lib/agency";
-import { bookingStatus, ticketsOf } from "@/lib/bookings";
+import { leftToBook } from "@/lib/bookings";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useState, useEffect } from "react";
-import { useCollection, useTrip } from "@/lib/hooks";
+import { tripPhase } from "@/lib/dates";
+import { useCollection, useStuck, useTrip } from "@/lib/hooks";
 import { navigate, switchTab } from "@/lib/router";
 import type { AppUser, TabKey } from "@/lib/types";
 import { Icon, type IconName } from "../ui/Icon";
+import { Unreachable } from "../ui/Unreachable";
 import { cn } from "../ui/cn";
 import { ManageTab } from "../agency/ManageTab";
 import { ExpensesTab } from "./ExpensesTab";
@@ -48,7 +50,7 @@ function Unavailable() {
 }
 
 /** Shown while the trip loads (first open after install, or a slow network), so the screen never looks frozen. */
-function TripLoading() {
+function TripLoading({ stuck, onRetry }: { stuck: boolean; onRetry: () => void }) {
   return (
     <div className="flex-1 flex flex-col bg-warmbg" role="status" aria-label="Loading the trip">
       <div className="px-4 pt-[calc(var(--safe-t)+0.625rem)] pb-3 border-b border-line space-y-3">
@@ -66,17 +68,25 @@ function TripLoading() {
       </div>
       <div className="p-3.5 space-y-3.5">
         <div className="h-12 rounded-full bg-card border border-line animate-pulse" />
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-[88px] rounded-2xl bg-card border border-line animate-pulse" />
-        ))}
-        <p className="text-center t-label text-muted pt-1">Loading your trip…</p>
+        {stuck ? (
+          <Unreachable title="Can't reach this trip" onRetry={onRetry} />
+        ) : (
+          <>
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-[88px] rounded-2xl bg-card border border-line animate-pulse" />
+            ))}
+            <p className="text-center t-label text-muted pt-1">Loading your trip…</p>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
 export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey; user: AppUser }) {
-  const trip = useTrip(tripId);
+  const [attempt, setAttempt] = useState(0);
+  const trip = useTrip(tripId, attempt);
+  const stuck = useStuck(trip === undefined, attempt);
   const allPhotos = useCollection(tripId, "photos");
   const expenses = useCollection(tripId, "expenses");
   const payments = useCollection(tripId, "payments");
@@ -125,12 +135,12 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     };
   }, [trip, user, me, photos, expenses, payments, docs, bookings, checklist, roadsBusy, openSettings]);
 
-  if (trip === undefined) return <TripLoading />;
+  if (trip === undefined) return <TripLoading stuck={stuck} onRetry={() => setAttempt((n) => n + 1)} />;
   // Isolation boundary: only members ever render a trip.
   if (!trip || !me || !data || !trip.memberUserIds.includes(user.id)) return <Unavailable />;
   const untagged = photos.filter((p) => p.day === null).length;
-  const needsLink = bookings.filter((b) => !b.docId && !ticketsOf(b, docs).length).length;
-  const toBook = bookings.filter((b) => bookingStatus(b) !== "booked" && b.tag !== "Optional").length;
+  // Nothing is left to book once the trip is over
+  const toBook = tripPhase(trip, new Date()).phase === "done" ? 0 : leftToBook(bookings).length;
   // The agency and its tour leaders get Manage and leave the group's own cost-splitting to the group
   const tabs = runsIt ? [MANAGE, ...TABS.filter((t) => t.key !== "expenses")] : TABS;
   const shown: TabKey = tabs.some((t) => t.key === tab) ? tab : "itinerary";
@@ -160,8 +170,9 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
             </span>
             {tabs.map((t) => {
               const active = t.key === shown;
-              const badgeCount = t.key === "photos" ? untagged : t.key === "todo" ? toBook : t.key === "vault" ? needsLink : 0;
-              const dotText = t.key === "photos" ? `${untagged} need a day` : t.key === "todo" ? `${toBook} booking${toBook === 1 ? "" : "s"} to make` : `${needsLink} need a ticket`;
+              // One nudge per thing: a missing ticket is listed in the Vault, without a second number on the bar
+              const badgeCount = t.key === "photos" ? untagged : t.key === "todo" ? toBook : 0;
+              const dotText = t.key === "photos" ? `${untagged} need a day` : `${toBook} booking${toBook === 1 ? "" : "s"} to make`;
               return (
                 <button
                   key={t.key}

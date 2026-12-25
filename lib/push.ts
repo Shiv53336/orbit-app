@@ -1,5 +1,5 @@
 /**
- * Phone notifications, app side (Android): asks once for permission, registers this
+ * Phone notifications, app side (Android): asks for permission when there is a reason to, registers this
  * phone's address on the person's own account document, opens the right trip when a
  * notification is tapped, and tells the server when something worth announcing happens.
  * In a browser, or without cloud sync, every function here does nothing.
@@ -24,19 +24,48 @@ async function saveToken(uid: UserId, value: string, add: boolean) {
   }
 }
 
+let foreground: (title: string, body: string) => void = () => undefined;
+
+/** Whether this phone gets notifications: "ask" means the system question hasn't been answered yet. */
+export async function pushState(): Promise<"on" | "ask" | "off"> {
+  if (!isNative() || repo().kind !== "firebase") return "off";
+  try {
+    const { PushNotifications } = await import("@capacitor/push-notifications");
+    const { receive } = await PushNotifications.checkPermissions();
+    return receive === "granted" ? "on" : receive === "denied" ? "off" : "ask";
+  } catch {
+    return "off";
+  }
+}
+
+/** The person tapped "Turn on": only now does the system ask. True when they allowed it. */
+export async function askPush(uid: UserId): Promise<boolean> {
+  try {
+    const { PushNotifications } = await import("@capacitor/push-notifications");
+    if ((await PushNotifications.requestPermissions()).receive !== "granted") return false;
+    startedFor = null;
+    await startPush(uid, foreground);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Call once the person is signed in. The system's permission question shows the
- * first time (Android 13 and later); saying no simply means no notifications.
+ * Call once the person is signed in. Registers this phone when notifications are already allowed; it never
+ * asks by itself (askPush does, from a card that says what they are for).
  * onForeground: a notification that arrives while the app is open (Android shows nothing itself).
  */
 export async function startPush(uid: UserId, onForeground: (title: string, body: string) => void): Promise<void> {
+  foreground = onForeground;
   if (!isNative() || repo().kind !== "firebase" || startedFor === uid) return;
   startedFor = uid;
   try {
     const { PushNotifications } = await import("@capacitor/push-notifications");
-    let perm = await PushNotifications.checkPermissions();
-    if (perm.receive === "prompt" || perm.receive === "prompt-with-rationale") perm = await PushNotifications.requestPermissions();
-    if (perm.receive !== "granted") return;
+    if ((await PushNotifications.checkPermissions()).receive !== "granted") {
+      startedFor = null;
+      return;
+    }
     await PushNotifications.removeAllListeners();
     await PushNotifications.addListener("registration", (t) => {
       token = t.value;

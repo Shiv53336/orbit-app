@@ -222,7 +222,7 @@ export function PassReceipt({
         {torn ? "Put the stub back" : "Pull the stub down, or tap here to tear it off"}
       </button>
       <div className="w-full max-w-[340px]">
-        <button type="button" onClick={onDone} className="w-full min-h-14 rounded-[18px] bg-gold-400 hover:bg-gold-500 text-ongold t-body font-extrabold press pw-gold-shadow" style={{ fontSize: 16 }}>
+        <button type="button" onClick={onDone} className="w-full min-h-14 rounded-2xl bg-gold-400 hover:bg-gold-500 text-ongold t-body font-extrabold press pw-gold-shadow" style={{ fontSize: 16 }}>
           {doneLabel}
         </button>
       </div>

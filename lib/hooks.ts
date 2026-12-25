@@ -23,22 +23,41 @@ export function useAuthUser(): AppUser | null {
   return user;
 }
 
-/** null while loading */
-export function useMyTrips(userId: string): Trip[] | null {
+/** null while loading, and while there's no answer from the server and nothing on this phone. `attempt`: ask again. */
+export function useMyTrips(userId: string, attempt = 0): Trip[] | null {
   const [trips, setTrips] = useState<Trip[] | null>(null);
-  useEffect(() => repo().listenMyTrips(userId, setTrips), [userId]);
+  useEffect(() => repo().listenMyTrips(userId, setTrips), [userId, attempt]);
   return trips;
 }
 
-/** undefined while loading, null when missing */
-export function useTrip(tripId: string): Trip | null | undefined {
+/** undefined while loading, null when missing. `attempt`: ask again. */
+export function useTrip(tripId: string, attempt = 0): Trip | null | undefined {
   const [trip, setTrip] = useState<Trip | null | undefined>(undefined);
-  useEffect(() => repo().listenTrip(tripId, setTrip), [tripId]);
+  useEffect(() => repo().listenTrip(tripId, setTrip), [tripId, attempt]);
   return trip;
+}
+
+/** True once something has been loading for too long, so the screen can say so instead of pulsing for ever. */
+export function useStuck(waiting: boolean, attempt = 0, ms = 8000): boolean {
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    setStuck(false);
+    if (!waiting) return;
+    const t = setTimeout(() => setStuck(true), ms);
+    return () => clearTimeout(t);
+  }, [waiting, attempt, ms]);
+  return stuck && waiting;
 }
 
 export function useCollection<K extends CollectionName>(tripId: string, name: K): CollectionMap[K][] {
   const [items, setItems] = useState<CollectionMap[K][]>([]);
+  useEffect(() => repo().listen(tripId, name, setItems), [tripId, name]);
+  return items;
+}
+
+/** Like useCollection, but null until the first answer: for screens where "none" and "not loaded yet" say different things. */
+export function useLoadedCollection<K extends CollectionName>(tripId: string, name: K): CollectionMap[K][] | null {
+  const [items, setItems] = useState<CollectionMap[K][] | null>(null);
   useEffect(() => repo().listen(tripId, name, setItems), [tripId, name]);
   return items;
 }

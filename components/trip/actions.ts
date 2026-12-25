@@ -5,7 +5,8 @@ import { repo } from "@/lib/repo";
 import { registerInviteCode } from "@/lib/repo/firebase";
 import { inviteLink, inviteMessage } from "@/lib/router";
 import type { Trip } from "@/lib/types";
-import { toast } from "../ui/Toast";
+import { confirmAction } from "../ui/Confirm";
+import { toast, toastError } from "../ui/Toast";
 
 /**
  * The code to hand out. With cloud sync, the server checks it's registered and
@@ -37,4 +38,19 @@ export async function shareInvite(trip: Pick<Trip, "id" | "name" | "code">) {
 
 export async function copyWithToast(text: string, label = text) {
   toast((await copyText(text)) ? `Copied ${label}` : text);
+}
+
+/** The admin takes the invite link out of use (it was shared too widely, or someone was removed). */
+export async function resetInvite(trip: Pick<Trip, "id">, ask: { title?: string; message?: string } = {}) {
+  const ok = await confirmAction({
+    title: ask.title ?? "Reset the invite link?",
+    message: ask.message ?? "The old link and code stop working. People already on the trip stay.",
+    confirmLabel: "Reset link",
+  });
+  if (!ok) return;
+  try {
+    toast(`New invite code: ${await repo().resetInviteCode(trip.id)}`);
+  } catch (e) {
+    toastError(`Couldn't reset the link: ${(e as Error).message}`);
+  }
 }

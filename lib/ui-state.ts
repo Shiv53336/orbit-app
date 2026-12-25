@@ -43,8 +43,13 @@ export interface TripUI {
   planView: PlanView;
   /** Photos: only this stop's photos (the place tiles); null = every place */
   photoStop: string | null;
-  /** The dock's "Add a stop": the plan opens the stop sheet for this day, then clears it */
+  /** The header's "Add" on the Plan: the plan opens the stop sheet for this day, then clears it */
   addStopDay: number | null;
+  /** Open Trip info, or the trip video, once: from Trip settings, or from the finished trip's card on Home */
+  infoOpen: boolean;
+  videoOpen: boolean;
+  /** Made by "Import a plan" on Home: the import gives this trip its name; closing it without one removes the trip */
+  nameFromPlan: boolean;
 }
 
 const DEFAULT_UI: TripUI = {
@@ -65,6 +70,9 @@ const DEFAULT_UI: TripUI = {
   planView: "plan",
   photoStop: null,
   addStopDay: null,
+  infoOpen: false,
+  videoOpen: false,
+  nameFromPlan: false,
 };
 
 const state = new Map<string, TripUI>();

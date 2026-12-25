@@ -41,7 +41,7 @@ import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { inputCls } from "../ui/form";
 import { ExpensesArt } from "../ui/EmptyArt";
-import { TabBody, TripHeader, useStopIndex } from "./parts";
+import { AddButton, TabBody, TripHeader, useStopIndex } from "./parts";
 import { RollingNumber } from "../ui/SlidingTabs";
 import { useFlip } from "../ui/motion";
 import { BalanceHero, HERO_MUTED, HeroCard, heroBtn } from "./expenses/BalanceHero";
@@ -98,8 +98,6 @@ export function ExpensesTab() {
   );
 
   const curCount = cards.find((c) => c.currency === cur)?.count ?? 0;
-  const people = trip.members.length;
-  const eyebrow = `${solo ? "Just you" : `${people} people`} · ${currencies.length > 1 ? `${currencies.length} currencies` : cur}`;
 
   function setView(v: ExpenseView) {
     setUI({ expView: v });
@@ -107,27 +105,8 @@ export function ExpensesTab() {
 
   return (
     <>
-      <TripHeader title="Expenses" />
+      <TripHeader title="Expenses" action={expenses.length || payments.length ? <AddButton onClick={() => setEdit("new")} label="Add expense" /> : undefined} />
       <TabBody bodyRef={body}>
-        {/* The mockup's top: an eyebrow, the big title and the navy "Add expense" pill. The trip's
-            name is already in the bar above, so the eyebrow says who it's split between. */}
-        {/* Large text: the pill moves under the title rather than over it */}
-        <div className="px-4.5 pt-3 flex flex-wrap items-end justify-between gap-x-2.5 gap-y-2">
-          {/* The eyebrow wraps inside its column (w-0 min-w-full), so only the title's own width decides whether the pill fits beside it */}
-          <div className="flex-1 min-w-fit">
-            <p className="w-0 min-w-full t-label font-extrabold uppercase tracking-[0.08em] text-muted">{eyebrow}</p>
-            <h2 className="t-hero text-ink mt-0.5">Expenses</h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setEdit("new")}
-            className="press shrink-0 min-h-11 pl-3 pr-4 rounded-full bg-navy dark:bg-orbit-600 text-white t-body font-extrabold inline-flex items-center gap-1.5"
-            style={{ boxShadow: "0 8px 18px -8px rgba(20, 33, 61, 0.6)" }}
-          >
-            <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
-            Add expense
-          </button>
-        </div>
         {expenses.length === 0 && payments.length === 0 ? (
           <div className="p-4">
             <ExpensesEmpty solo={solo} onAdd={() => setEdit("new")} onInvite={() => void shareInvite(trip)} />
@@ -139,12 +118,12 @@ export function ExpensesTab() {
                 <CurrencyWallet cards={cards} value={cur} onChange={(c) => setUI({ expCurrency: c })} />
               </div>
             )}
-            <div className="px-4 pt-3 pb-6">
+            <div className="px-4 pt-2 pb-6">
               {solo ? (
                 <HeroCard label="Total trip spend">
                   <div className="relative z-[1] flex items-start justify-between gap-2.5">
                     <div className="min-w-0">
-                      <p className="t-label font-extrabold uppercase tracking-[0.08em]" style={HERO_MUTED}>
+                      <p className="t-label font-semibold" style={HERO_MUTED}>
                         Total trip spend
                       </p>
                       <p className="t-hero text-white mt-1">
@@ -154,7 +133,7 @@ export function ExpensesTab() {
                         {curCount} {curCount === 1 ? "expense" : "expenses"} · just you on this trip
                       </p>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 t-label font-extrabold text-gold-400 shrink-0">Solo</span>
+                    <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/20 t-label font-semibold text-gold-400 shrink-0">Solo</span>
                   </div>
                   <div className="relative z-[1] grid grid-cols-2 gap-2 mt-3.5">
                     <button type="button" onClick={() => void shareInvite(trip)} className={heroBtn("main")}>
@@ -221,7 +200,7 @@ export function ExpensesTab() {
 /** No expenses or payments yet: what the tab does, and the first expense one tap away. */
 function ExpensesEmpty({ solo, onAdd, onInvite }: { solo: boolean; onAdd: () => void; onInvite: () => void }) {
   return (
-    <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-6 text-center">
+    <div className="bg-card rounded-3xl border border-line shadow-xs px-5 pt-5 pb-6 text-center">
       <ExpensesArt />
       <h2 className="mt-3.5 t-headline text-ink">No expenses yet</h2>
       <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px]">Log the taxi, the hotel or a coffee stop. Orbit splits it with your group and shows who owes whom.</p>
@@ -288,15 +267,15 @@ function ExpenseFeed({ cur, many, onOpen }: { cur: CurrencyCode; many: boolean; 
         })}
       </div>
       {groups.length === 0 ? (
-        <div className="bg-card rounded-[20px] border border-line p-[18px] text-center t-body font-extrabold text-muted">
+        <div className="bg-card rounded-card border border-line p-[18px] text-center t-body font-semibold text-muted">
           {ui.expCategory === "All" ? (many ? `No expenses in ${cur} yet` : "No expenses yet") : `No expenses in ${expenseCategoryLabel(ui.expCategory)} yet`}
-          <span className="block t-label font-semibold mt-0.5">Tap Add expense to log one. It splits right away.</span>
+          <span className="block t-label font-semibold mt-0.5">Tap Add to log one. It splits right away.</span>
         </div>
       ) : (
         <div key={`${cur}-${ui.expCategory}`} ref={list}>
           {groups.map((g, gi) => (
             <div key={g.day ?? 0} className="stagger">
-              <h3 data-flip={`day-${g.day ?? 0}`} className={cn("t-label font-extrabold text-muted mx-1 mb-2", gi ? "mt-3.5" : "")} style={{ "--i": nextI() } as CSSProperties}>
+              <h3 data-flip={`day-${g.day ?? 0}`} className={cn("t-label font-semibold text-muted mx-1 mb-2", gi ? "mt-3.5" : "")} style={{ "--i": nextI() } as CSSProperties}>
                 {dayHeader(trip, g.day)}
               </h3>
               {g.items.map((e) => {
@@ -312,7 +291,7 @@ function ExpenseFeed({ cur, many, onOpen }: { cur: CurrencyCode; many: boolean; 
                     type="button"
                     onClick={() => onOpen(e)}
                     style={{ "--i": nextI() } as CSSProperties}
-                    className="press w-full text-left bg-card rounded-[18px] p-[13px] mb-2 border border-line shadow-xs hover:border-orbit-400 transition-colors flex items-start gap-3"
+                    className="long-row press w-full text-left bg-card rounded-2xl p-[13px] mb-2 border border-line shadow-xs hover:border-orbit-400 transition-colors flex items-start gap-3"
                   >
                     <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0", CAT_TINT[e.category] ?? CAT_TINT.Misc)}>
                       <Icon name={(CATEGORY_STYLE[e.category] ?? CATEGORY_STYLE.Misc).icon} className="w-5 h-5" strokeWidth={2} />
@@ -321,12 +300,12 @@ function ExpenseFeed({ cur, many, onOpen }: { cur: CurrencyCode; many: boolean; 
                       <span className="flex items-start justify-between gap-2">
                         <span className="t-body font-bold text-ink min-w-0 line-clamp-2">{e.title}</span>
                         <span className="shrink-0 text-right">
-                          <span className="block t-body font-extrabold tabular-nums text-ink">{formatMoney(e.amountPaise, c)}</span>
-                          <span className={cn("block t-label tabular-nums", e.paidBy === me.id ? "font-extrabold text-orbit-600" : "font-semibold text-muted")}>{yours}</span>
+                          <span className="block t-body font-semibold tabular-nums text-ink">{formatMoney(e.amountPaise, c)}</span>
+                          <span className={cn("block t-label tabular-nums", e.paidBy === me.id ? "font-semibold text-orbit-600" : "font-semibold text-muted")}>{yours}</span>
                         </span>
                       </span>
                       <span className="block mt-0.5 t-label font-semibold text-muted">
-                        Paid by <strong className="text-ink font-bold">{e.paidBy === me.id ? "You" : memberName(trip, e.paidBy)}</strong> · <span className="text-orbit-600 font-extrabold">{splitLabel(e, trip.members).text}</span>
+                        Paid by <strong className="text-ink font-bold">{e.paidBy === me.id ? "You" : memberName(trip, e.paidBy)}</strong> · <span className="text-orbit-600 font-semibold">{splitLabel(e, trip.members).text}</span>
                       </span>
                       {(at || e.receipt) && (
                         <span className="flex flex-wrap items-center gap-1.5 mt-2">
@@ -378,12 +357,12 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
   return (
     <div ref={box}>
       <div className={slab}>
-        <h3 className="t-label font-extrabold text-ink">Who pays whom</h3>
+        <h3 className="t-label font-semibold text-ink">Who pays whom</h3>
         {ledger.transfers.length > 0 && <span className="t-label font-semibold text-muted">{ledger.transfers.length === 1 ? "1 payment settles it" : `${ledger.transfers.length} payments settle it`}</span>}
       </div>
       {ledger.transfers.length === 0 ? (
-        <div className="bg-success-tint border border-success-line rounded-[20px] p-[18px] text-center">
-          <p className="t-body font-extrabold text-success flex items-center justify-center gap-2">
+        <div className="bg-success-tint border border-success-line rounded-card p-[18px] text-center">
+          <p className="t-body font-semibold text-success flex items-center justify-center gap-2">
             <Icon name="check" className="w-[18px] h-[18px]" strokeWidth={2.8} />
             Everyone is settled up
           </p>
@@ -398,14 +377,14 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
             return (
               <div key={`${t.from}-${t.to}`} data-flip={`t-${t.from}-${t.to}`} className={cn("px-4 py-3.5", k > 0 && "border-t border-line")}>
                 <div className="flex items-center gap-2">
-                  <span className={cn("flex-1 min-w-0 flex items-center gap-1.5 t-body text-ink", own ? "font-extrabold" : "font-semibold")}>
+                  <span className={cn("flex-1 min-w-0 flex items-center gap-1.5 t-body text-ink", own ? "font-semibold" : "font-semibold")}>
                     <span className="truncate">{fromMe ? "You" : memberName(trip, t.from).split(" ")[0]}</span>
                     <Icon name="chevronRight" className="w-[15px] h-[15px] shrink-0" strokeWidth={2.6} />
                     <span className="truncate">{toMe ? "you" : memberName(trip, t.to).split(" ")[0]}</span>
                   </span>
-                  <span className="t-body font-extrabold tabular-nums text-ink shrink-0">{fm(t.amountPaise)}</span>
+                  <span className="t-body font-semibold tabular-nums text-ink shrink-0">{fm(t.amountPaise)}</span>
                   {!own && (
-                    <button type="button" onClick={() => markPaid(t)} className="min-h-11 pl-2 t-label font-extrabold text-orbit-600 shrink-0">
+                    <button type="button" onClick={() => markPaid(t)} className="min-h-11 pl-2 t-label font-semibold text-orbit-600 shrink-0">
                       Mark paid
                     </button>
                   )}
@@ -413,16 +392,16 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                 {own && (
                   <div className="grid grid-cols-2 gap-2 mt-2.5">
                     {upi && fromMe && (
-                      <button type="button" onClick={() => onUpi({ transfer: t, mode: "pay" })} className="press min-h-[46px] rounded-[13px] bg-navy dark:bg-orbit-600 text-white t-label font-extrabold">
+                      <button type="button" onClick={() => onUpi({ transfer: t, mode: "pay" })} className="press min-h-[46px] rounded-xl bg-navy dark:bg-orbit-600 text-white t-label font-semibold">
                         Pay with UPI
                       </button>
                     )}
                     {upi && toMe && (
-                      <button type="button" onClick={() => onUpi({ transfer: t, mode: "collect" })} className="press min-h-[46px] rounded-[13px] bg-card border-[1.5px] border-orbit-600 text-orbit-600 t-label font-extrabold">
+                      <button type="button" onClick={() => onUpi({ transfer: t, mode: "collect" })} className="press min-h-[46px] rounded-xl bg-card border-[1.5px] border-orbit-600 text-orbit-600 t-label font-semibold">
                         Show my UPI QR
                       </button>
                     )}
-                    <button type="button" onClick={() => markPaid(t)} className={cn("press min-h-[46px] rounded-[13px] bg-card border border-line text-ink t-label font-extrabold", !upi && "col-span-2")}>
+                    <button type="button" onClick={() => markPaid(t)} className={cn("press min-h-[46px] rounded-xl bg-card border border-line text-ink t-label font-semibold", !upi && "col-span-2")}>
                       {toMe ? "Mark received" : "Mark paid"}
                     </button>
                   </div>
@@ -434,7 +413,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
       )}
 
       <div data-flip="mb-h" className={cn(slab, "mt-4")}>
-        <h3 className="t-label font-extrabold text-ink">Member balances</h3>
+        <h3 className="t-label font-semibold text-ink">Member balances</h3>
       </div>
       <div data-flip="mb" className={listCard}>
         {trip.members.map((m, k) => {
@@ -443,14 +422,14 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
           const share = ledger.shares[m.id] ?? 0;
           return (
             <div key={m.id} className={cn("flex items-center gap-2.5 px-4 py-[11px]", k > 0 && "border-t border-line")}>
-              <Avatar member={m} className="w-[34px] h-[34px] t-label font-extrabold" />
+              <Avatar member={m} className="w-[34px] h-[34px] t-label font-semibold" />
               <div className="flex-1 min-w-0">
                 <p className="t-body font-bold text-ink truncate">{m.id === me.id ? "You" : m.name}</p>
                 <p className="t-label font-semibold text-muted tabular-nums truncate">
                   Paid {fm(paid)} · share {fm(share)}
                 </p>
               </div>
-              <span className={cn("t-body font-extrabold tabular-nums shrink-0", net >= 50 ? "text-orbit-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
+              <span className={cn("t-body font-semibold tabular-nums shrink-0", net >= 50 ? "text-orbit-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
                 {Math.abs(net) >= 50 ? <RollingNumber value={net} format={(n) => (n > 0 ? `+${fm(n)}` : fm(n))} /> : "Settled"}
               </span>
             </div>
@@ -461,13 +440,13 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
       {mine.length > 0 && (
         <>
           <div data-flip="rp-h" className={cn(slab, "mt-4")}>
-            <h3 className="t-label font-extrabold text-ink">Recorded payments</h3>
+            <h3 className="t-label font-semibold text-ink">Recorded payments</h3>
           </div>
           <div data-flip="rp" className={listCard}>
             {mine.map((p, k) => (
               <div key={p.id} className={cn("flex items-center gap-2 pl-4 pr-2 py-2", k > 0 && "border-t border-line")}>
                 <span className="flex-1 min-w-0 t-label font-semibold text-ink">
-                  {p.from === me.id ? "You" : memberName(trip, p.from)} paid {p.to === me.id ? "you" : memberName(trip, p.to)} <b className="font-extrabold tabular-nums">{fm(p.amountPaise)}</b>
+                  {p.from === me.id ? "You" : memberName(trip, p.from)} paid {p.to === me.id ? "you" : memberName(trip, p.to)} <b className="font-semibold tabular-nums">{fm(p.amountPaise)}</b>
                   <span className="block text-muted">{fmtDateTime(p.createdAt)}</span>
                 </span>
                 <button
@@ -513,14 +492,14 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
           { lbl: "Per person", val: fm(Math.round(total / Math.max(1, trip.members.length) / 100) * 100) },
         ].map((s) => (
           <div key={s.lbl} className="bg-card rounded-2xl px-2.5 py-[11px] border border-line min-w-0">
-            <p className="t-label font-extrabold uppercase tracking-[0.02em] text-muted truncate">{s.lbl}</p>
-            <p className={cn("t-title font-extrabold tabular-nums mt-0.5 truncate", s.accent ? "text-gold-800" : "text-ink")}>{s.val}</p>
+            <p className="t-label font-semibold text-muted truncate">{s.lbl}</p>
+            <p className={cn("t-title font-semibold tabular-nums mt-0.5 truncate", s.accent ? "text-gold-800" : "text-ink")}>{s.val}</p>
           </div>
         ))}
       </div>
 
       <div className={cn(slab, "mt-4")}>
-        <h3 className="t-label font-extrabold text-ink">Spend by category</h3>
+        <h3 className="t-label font-semibold text-ink">Spend by category</h3>
       </div>
       <div className={cn(listCard, "px-4 py-3.5 space-y-[11px]")}>
         {cats.map(({ c, amt }) => (
@@ -529,7 +508,7 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
       </div>
 
       <div className={cn(slab, "mt-4")}>
-        <h3 className="t-label font-extrabold text-ink">Spend by day</h3>
+        <h3 className="t-label font-semibold text-ink">Spend by day</h3>
       </div>
       <div className={cn(listCard, "px-4 py-3.5 space-y-[11px]")}>
         {days.length ? (
@@ -564,7 +543,7 @@ function Bar({ label, value, pct, gold = false, line }: { label: string; value: 
             style={{ width: `${Math.max(pct > 0 ? 2 : 0, w)}%`, transitionTimingFunction: "var(--ease-spring)" }}
           />
         </div>
-        {line !== undefined && <span aria-hidden className="absolute -top-0.5 -bottom-0.5 w-0.5 rounded-sm bg-ink" style={{ left: `calc(${line}% - 1px)` }} />}
+        {line !== undefined && <span aria-hidden className="absolute -top-0.5 -bottom-0.5 w-0.5 rounded-md bg-ink" style={{ left: `calc(${line}% - 1px)` }} />}
       </div>
     </div>
   );
@@ -746,7 +725,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
             : `Save expense · ${fm(paise)}`;
   const chip = (on: boolean) =>
     cn(
-      "press shrink-0 min-h-11 px-3 rounded-[13px] border t-label font-bold inline-flex items-center gap-1.5 transition-colors duration-200",
+      "press shrink-0 min-h-11 px-3 rounded-xl border t-label font-bold inline-flex items-center gap-1.5 transition-colors duration-200",
       on ? "bg-navy dark:bg-orbit-600 border-navy dark:border-orbit-600 text-white" : "bg-well border-line text-muted",
     );
 
@@ -760,7 +739,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
           type="submit"
           form="expense-form"
           disabled={busy || !valid}
-          className="press w-full min-h-14 rounded-[18px] bg-navy dark:bg-orbit-600 text-white t-title font-extrabold flex items-center justify-center px-4 disabled:bg-control/45 disabled:text-white disabled:shadow-none truncate"
+          className="press w-full min-h-14 rounded-2xl bg-navy dark:bg-orbit-600 text-white t-title font-semibold flex items-center justify-center px-4 disabled:bg-control/45 disabled:text-white disabled:shadow-none truncate"
           style={valid ? { boxShadow: "0 10px 24px -8px rgba(20, 33, 61, 0.5)" } : undefined}
         >
           {cta}
@@ -771,7 +750,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
         <p className="t-label font-semibold text-muted mb-3">Everyone on the trip sees it right away.</p>
 
         {/* Amount, with the trip's currencies beside it (.amtin) */}
-        <div className="flex items-center gap-2 bg-card rounded-[18px] pl-4 pr-2 py-1.5 shadow-lift border-[1.5px] border-line focus-within:border-navy dark:focus-within:border-orbit-600 transition-colors">
+        <div className="flex items-center gap-2 bg-card rounded-2xl pl-4 pr-2 py-1.5 shadow-lift border-[1.5px] border-line focus-within:border-navy dark:focus-within:border-orbit-600 transition-colors">
           <span className="t-hero text-muted shrink-0" aria-hidden>
             {sym}
           </span>
@@ -797,12 +776,12 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
                 role="radio"
                 aria-checked={currency === c}
                 onClick={() => setCurrency(c)}
-                className={cn("min-h-10 min-w-11 px-2 rounded-[9px] t-label font-extrabold transition-colors", currency === c ? "bg-card text-ink shadow-xs" : "text-muted")}
+                className={cn("min-h-10 min-w-11 px-2 rounded-lg t-label font-semibold transition-colors", currency === c ? "bg-card text-ink shadow-xs" : "text-muted")}
               >
                 {c}
               </button>
             ))}
-            <span className="relative min-h-10 min-w-10 rounded-[9px] text-muted flex items-center justify-center focus-within:ring-2 focus-within:ring-gold-400">
+            <span className="relative min-h-10 min-w-10 rounded-lg text-muted flex items-center justify-center focus-within:ring-2 focus-within:ring-gold-400">
               <Icon name="chevronDown" className="w-4 h-4" strokeWidth={2.4} />
               <select
                 aria-label="Another currency"
@@ -831,7 +810,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Taxi, dinner, museum tickets"
           autoComplete="off"
-          className="w-full min-h-[50px] px-3.5 rounded-[14px] bg-card border-[1.5px] border-line t-body font-semibold text-ink placeholder:text-placeholder outline-none focus:border-navy dark:focus:border-orbit-600 transition-colors"
+          className="w-full min-h-[50px] px-3.5 rounded-2xl bg-card border-[1.5px] border-line t-body font-semibold text-ink placeholder:text-placeholder outline-none focus:border-navy dark:focus:border-orbit-600 transition-colors"
         />
 
         <span className={fieldLabel} id="ex-cat-label">
@@ -859,9 +838,9 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
                 role="radio"
                 aria-checked={on}
                 onClick={() => setPaidBy(m.id)}
-                className={cn("press shrink-0 min-w-[60px] px-1 py-1.5 rounded-[14px] flex flex-col items-center gap-[5px] t-label font-bold transition-colors", on ? "text-ink" : "text-muted")}
+                className={cn("press shrink-0 min-w-[60px] px-1 py-1.5 rounded-2xl flex flex-col items-center gap-[5px] t-label font-bold transition-colors", on ? "text-ink" : "text-muted")}
               >
-                <Avatar member={m} className={cn("w-11 h-11 t-body font-extrabold transition-shadow", on && "ring-2 ring-navy dark:ring-orbit-600 ring-offset-[3px] ring-offset-card")} />
+                <Avatar member={m} className={cn("w-11 h-11 t-body font-semibold transition-shadow", on && "ring-2 ring-navy dark:ring-orbit-600 ring-offset-[3px] ring-offset-card")} />
                 <span className="max-w-20 truncate">{m.id === me.id ? "You" : m.name.split(" ")[0]}</span>
               </button>
             );
@@ -924,7 +903,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
                         <Icon name="check" className={cn("w-3.5 h-3.5 transition-opacity", on ? "opacity-100" : "opacity-0")} strokeWidth={3.4} />
                       </span>
                     </button>
-                    <Avatar member={m} className="w-8 h-8 t-label font-extrabold" />
+                    <Avatar member={m} className="w-8 h-8 t-label font-semibold" />
                     <span className={cn("flex-1 min-w-0 t-body font-bold truncate", on ? "text-ink" : "text-muted")}>
                       {name}
                       <span className="block t-label font-bold text-muted tabular-nums">{on ? (paise ? fm(unitShares[m.id] ?? 0) : "—") : "Not in this one"}</span>
@@ -941,7 +920,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
                       </button>
                       <b
                         key={bumped?.id === m.id ? bumped.n : 0}
-                        className={cn("min-w-[22px] text-center t-body font-extrabold text-ink tabular-nums", bumped?.id === m.id && "motion-safe:animate-[share-pop_0.35s_var(--ease-spring)]")}
+                        className={cn("min-w-[22px] text-center t-body font-semibold text-ink tabular-nums", bumped?.id === m.id && "motion-safe:animate-[share-pop_0.35s_var(--ease-spring)]")}
                         aria-live="polite"
                       >
                         <span className="sr-only">{m.name}: </span>
@@ -978,7 +957,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
             <div className={listCard}>
               {trip.members.map((m, k) => (
                 <div key={m.id} className={cn("flex items-center gap-3 min-h-14 px-3 py-2", k > 0 && "border-t border-line")}>
-                  <Avatar member={m} className="w-8 h-8 t-label font-extrabold" />
+                  <Avatar member={m} className="w-8 h-8 t-label font-semibold" />
                   <span className="flex-1 min-w-0 t-body font-bold text-ink truncate">{m.id === me.id ? "You" : m.name}</span>
                   <input
                     inputMode="decimal"
@@ -1008,7 +987,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
             </span>
           )}
           <span className="flex-1 min-w-0">
-            <span className="block t-label font-extrabold text-ink">{receipt || existingReceipt ? "Receipt attached" : "Attach a receipt photo"}</span>
+            <span className="block t-label font-semibold text-ink">{receipt || existingReceipt ? "Receipt attached" : "Attach a receipt photo"}</span>
             <span className="block t-label font-semibold text-muted truncate">
               {receipt ? `Compressed to ${formatBytes(receipt.bytes)}` : existingReceipt ? formatBytes(existingReceipt.bytes) : "Auto-compressed on this device"}
             </span>
@@ -1020,12 +999,12 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
                 setReceipt(null);
                 setDropReceipt(true);
               }}
-              className="min-h-11 px-1.5 t-label font-extrabold text-danger shrink-0"
+              className="min-h-11 px-1.5 t-label font-semibold text-danger shrink-0"
             >
               Remove
             </button>
           )}
-          <label className="press shrink-0 min-h-10 px-3.5 rounded-[11px] bg-orbit-600 text-white t-label font-extrabold inline-flex items-center cursor-pointer focus-within:ring-2 focus-within:ring-gold-400">
+          <label className="press shrink-0 min-h-10 px-3.5 rounded-xl bg-orbit-600 text-white t-label font-semibold inline-flex items-center cursor-pointer focus-within:ring-2 focus-within:ring-gold-400">
             {receipt || existingReceipt ? "Replace" : "Add"}
             <input
               type="file"
@@ -1066,7 +1045,7 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
   const shares = expenseShares(e, trip.members);
   const receiptUrl = useBlobUrl(e.receipt?.blobKey);
   const at = e.stopId ? stops.get(e.stopId) : undefined;
-  const eyebrow = "t-label font-extrabold uppercase tracking-[0.08em] text-muted";
+  const eyebrow = "t-label font-semibold text-muted";
 
   async function remove() {
     const undo = await deleteExpense(trip, e);
@@ -1081,10 +1060,10 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
       title={e.title}
       footer={
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={remove} className="press min-h-14 rounded-[18px] bg-card border border-line text-danger t-title font-extrabold">
+          <button type="button" onClick={remove} className="press min-h-14 rounded-2xl bg-card border border-line text-danger t-title font-semibold">
             Delete
           </button>
-          <button type="button" onClick={() => onEdit(e)} className="press min-h-14 rounded-[18px] bg-navy dark:bg-orbit-600 text-white t-title font-extrabold" style={{ boxShadow: "0 10px 24px -8px rgba(20, 33, 61, 0.5)" }}>
+          <button type="button" onClick={() => onEdit(e)} className="press min-h-14 rounded-2xl bg-navy dark:bg-orbit-600 text-white t-title font-semibold" style={{ boxShadow: "0 10px 24px -8px rgba(20, 33, 61, 0.5)" }}>
             Edit
           </button>
         </div>
@@ -1116,12 +1095,12 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
             const n = e.splitMode === "shares" ? e.shareUnits?.[id] : undefined;
             return (
               <div key={id} className={cn("flex items-center gap-2.5 px-4 py-[11px]", k > 0 && "border-t border-line")}>
-                {m && <Avatar member={m} className="w-[34px] h-[34px] t-label font-extrabold" />}
+                {m && <Avatar member={m} className="w-[34px] h-[34px] t-label font-semibold" />}
                 <span className="flex-1 min-w-0">
                   <span className="block t-body font-bold text-ink truncate">{id === me.id ? "You" : memberName(trip, id)}</span>
                   {n ? <span className="block t-label font-semibold text-muted">{n} share{n === 1 ? "" : "s"}</span> : null}
                 </span>
-                <span className="t-body font-extrabold tabular-nums text-ink shrink-0">{fm(amt)}</span>
+                <span className="t-body font-semibold tabular-nums text-ink shrink-0">{fm(amt)}</span>
               </div>
             );
           })}
@@ -1342,7 +1321,7 @@ function WhoPaid({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
   return (
     <>
       <div className={cn(slab, "mt-4")}>
-        <h3 className="t-label font-extrabold text-ink">Who paid</h3>
+        <h3 className="t-label font-semibold text-ink">Who paid</h3>
         <span className="t-label font-semibold text-muted">Line = their share</span>
       </div>
       <div className={cn(listCard, "px-4 py-3.5 space-y-[11px]")}>

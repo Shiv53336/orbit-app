@@ -70,7 +70,7 @@ function Thumb({ photo, onPick, active }: { photo: Photo; onPick: (blob: Blob) =
 }
 
 /** A suggested trip that fills in the New trip form; nothing is created until the person taps Create trip. */
-export type TripDraft = { name: string; start: string; end: string; icon: BadgeIcon; color: BadgeColor; hint?: string };
+export type TripDraft = { name: string; start: string; end: string; icon: BadgeIcon; color: BadgeColor; hint?: string; /** Names to put on the new trip: the last trip's group */ travelers?: string[] };
 
 /**
  * Screen 2 "New trip" / "Edit Badge": name + dates, and a badge that's
@@ -83,6 +83,7 @@ export function OrbitEditorSheet({
   draft,
   agency,
   thenImport = false,
+  onImport,
   onClose,
 }: {
   user: AppUser;
@@ -93,6 +94,8 @@ export function OrbitEditorSheet({
   agency?: TripAgency;
   /** Open "Import a plan" as soon as the new trip opens */
   thenImport?: boolean;
+  /** "Got a plan already?" above the form: skips it, and takes the name and dates from the plan */
+  onImport?: () => void;
   onClose: () => void;
 }) {
   const editing = !!trip;
@@ -291,7 +294,7 @@ export function OrbitEditorSheet({
         photoBadge = { kind: "photo", blobKey, bytes: late.blob.size, credit: { text: creditLine(late.photo), url: late.photo.source } };
       } else if (tab === "photo") photoBadge = await storeCover();
       const created = await repo().createTrip(
-        { ...slot, name: name.trim(), startDate: start, dayCount: days, travelerNames: [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color }, destinations, ...(agency ? { agency } : {}) },
+        { ...slot, name: name.trim(), startDate: start, dayCount: days, travelerNames: draft?.travelers ?? [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color }, destinations, ...(agency ? { agency } : {}) },
         user,
       );
       tripMade(user.id);
@@ -327,6 +330,16 @@ export function OrbitEditorSheet({
       }
     >
       <form id="orbit-form" ref={formRef} onSubmit={submit} className="space-y-4">
+        {onImport && !editing && (
+          <button type="button" onClick={onImport} className="press w-full min-h-14 px-3.5 py-2.5 rounded-2xl bg-orbit-50 flex items-center gap-3 text-left">
+            <Icon name="download" className="w-5 h-5 text-orbit-700 shrink-0" strokeWidth={2} />
+            <span className="flex-1 min-w-0">
+              <span className="block t-label font-semibold text-ink">Got a plan already?</span>
+              <span className="block t-label text-muted">Import a PDF, screenshot or WhatsApp message</span>
+            </span>
+            <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
+          </button>
+        )}
         <div className="flex items-center gap-3">
           <BadgeTile badge={previewBadge} previewUrl={tab === "photo" ? cover?.url : null} />
           {trip ? (

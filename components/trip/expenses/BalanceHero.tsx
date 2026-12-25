@@ -13,7 +13,7 @@ export const HERO_MUTED = { color: "var(--color-money-hero-muted)" } as const;
 
 export function HeroCard({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section aria-label={label} className="relative overflow-hidden rounded-[28px] text-white p-4.5 shadow-deep" style={{ background: HERO_BG }}>
+    <section aria-label={label} className="relative overflow-hidden rounded-3xl text-white p-4.5 shadow-deep" style={{ background: HERO_BG }}>
       <span aria-hidden className="absolute -right-15 -top-20 w-[220px] h-[220px] rounded-full border-2 border-gold-400/22" />
       {children}
     </section>
@@ -23,13 +23,13 @@ export function HeroCard({ label, children }: { label: string; children: ReactNo
 /** Total trip spend | Your share */
 export function HeroTotals({ left, right }: { left: [string, string]; right: [string, string] }) {
   return (
-    <div className="relative z-[1] grid grid-cols-2 gap-2.5 bg-white/6 rounded-[18px] p-3 border border-white/10 mt-3.5 mb-3">
+    <div className="relative z-[1] grid grid-cols-2 gap-2.5 bg-white/6 rounded-2xl p-3 border border-white/10 mt-3.5 mb-3">
       {[left, right].map(([k, v], i) => (
         <div key={k} className={cn("min-w-0", i > 0 && "border-l border-white/15 pl-3")}>
           <p className="t-label font-semibold" style={HERO_MUTED}>
             {k}
           </p>
-          <p className="t-title font-extrabold tabular-nums mt-0.5 truncate">{v}</p>
+          <p className="t-title font-semibold tabular-nums mt-0.5 truncate">{v}</p>
         </div>
       ))}
     </div>
@@ -39,7 +39,7 @@ export function HeroTotals({ left, right }: { left: [string, string]; right: [st
 /** The two buttons along the bottom of the hero: white (gold when you owe) and glass */
 export function heroBtn(kind: "main" | "pay" | "glass") {
   return cn(
-    "press min-h-12 px-2.5 rounded-[14px] t-body font-extrabold whitespace-nowrap inline-flex items-center justify-center gap-1.5",
+    "press min-h-12 px-2.5 rounded-2xl t-body font-semibold whitespace-nowrap inline-flex items-center justify-center gap-1.5",
     kind === "main" && "bg-white text-ongold",
     kind === "pay" && "bg-gold-400 text-ongold",
     kind === "glass" && "bg-white/10 hover:bg-white/15 text-white border border-white/20",
@@ -73,7 +73,7 @@ export function BalanceHero({
     <HeroCard label="Your balance">
       <div className="relative z-[1] flex items-start justify-between gap-2.5">
         <div className="min-w-0">
-          <p className="t-label font-extrabold uppercase tracking-[0.08em]" style={HERO_MUTED}>
+          <p className="t-label font-semibold" style={HERO_MUTED}>
             Your balance
           </p>
           <p className="t-hero text-white mt-1">
@@ -93,7 +93,7 @@ export function BalanceHero({
             </p>
           )}
         </div>
-        <span className={cn("px-2.5 py-1 rounded-full t-label font-extrabold border shrink-0", state === "pay" ? "bg-gold-400 text-ongold border-gold-400" : "bg-white/10 text-white border-white/20")}>{pill}</span>
+        <span className={cn("px-2.5 py-1 rounded-full t-label font-semibold border shrink-0", state === "pay" ? "bg-gold-400 text-ongold border-gold-400" : "bg-white/10 text-white border-white/20")}>{pill}</span>
       </div>
       <HeroTotals left={["Total trip spend", fm(totalMinor)]} right={["Your share", fm(shareMinor)]} />
       <div className="relative z-[1] grid grid-cols-2 gap-2">

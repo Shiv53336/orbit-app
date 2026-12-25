@@ -66,9 +66,10 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
   // One card per state, each with the same header and coloured edge; inside a card the order is by trip day.
   // Urgent bookings that are not booked yet come first, in red.
   const isUrgent = (b: Booking) => b.tag === "Urgent" && bookingStatus(b) !== "booked";
+  const optional = bookings.filter((b) => b.tag === "Optional" && bookingStatus(b) === "open").length;
   const bookingGroups = [
     { key: "urgent", title: "Urgent", edge: "border-l-danger-solid", tone: "text-danger", list: sortedBookings.filter(isUrgent), count: (n: number) => `${n} to book` },
-    { key: "open", title: "To book", edge: "border-l-gold-400", tone: "text-gold-800", list: sortedBookings.filter((b) => !isUrgent(b) && bookingStatus(b) === "open"), count: (n: number) => `${n} left` },
+    { key: "open", title: "To book", edge: "border-l-gold-400", tone: "text-gold-800", list: sortedBookings.filter((b) => !isUrgent(b) && bookingStatus(b) === "open"), count: (n: number) => (optional ? [n - optional ? `${n - optional} left` : "", `${optional} optional`].filter(Boolean).join(" · ") : `${n} left`) },
     { key: "progress", title: "In progress", edge: "border-l-orbit-400", tone: "text-orbit-500", list: sortedBookings.filter((b) => !isUrgent(b) && bookingStatus(b) === "progress"), count: (n: number) => `${n} started` },
     { key: "booked", title: "Booked", edge: "border-l-success", tone: "text-success", list: sortedBookings.filter((b) => bookingStatus(b) === "booked"), count: (n: number) => `${n} done` },
   ].filter((g) => g.list.length > 0);
@@ -147,7 +148,7 @@ export function PrepView({ addOpen = false, onAddClose }: { addOpen?: boolean; o
     <>
       {total === 0 ? (
         // Nothing yet: what this tab is for, with the starters inside the card
-        <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-5 text-center">
+        <div className="bg-card rounded-3xl border border-line shadow-xs px-5 pt-5 pb-5 text-center">
           <TodoArt />
           <h2 className="mt-3 t-headline text-ink">Bookings and packing, ready</h2>
           <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px]">Track stays, tickets and shared checklists for the whole group.</p>

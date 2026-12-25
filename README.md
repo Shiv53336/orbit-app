@@ -35,7 +35,8 @@ This is the **v0 build** of the HTML prototype: real Next.js + TypeScript + Tail
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm test             # ledger + date/EXIF-day unit tests
+npm test             # unit tests
+npm run test:rules   # Firestore and Storage rules, on the local emulator (needs Java; CI runs it too)
 npm run build        # production build
 npm run build:static # static export to ./out (any static host / Capacitor)
 ```

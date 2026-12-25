@@ -71,8 +71,8 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
         <p className="t-body font-semibold text-muted -mt-3">Takes a minute. Your clients see this name and logo on every trip you run.</p>
 
         <div className="flex items-center gap-3.5 pt-1">
-          <button type="button" onClick={() => file.current?.click()} aria-label={logo ? "Change your logo" : "Add your logo"} className="press relative shrink-0 rounded-[22px]">
-            <AgencyLogo name={name} logo={logo} className="w-[72px] h-[72px] rounded-[22px] t-display font-extrabold" />
+          <button type="button" onClick={() => file.current?.click()} aria-label={logo ? "Change your logo" : "Add your logo"} className="press relative shrink-0 rounded-card">
+            <AgencyLogo name={name} logo={logo} className="w-[72px] h-[72px] rounded-card t-display font-extrabold" />
             <span aria-hidden className="absolute -right-1 -bottom-1 w-7 h-7 rounded-full bg-card border border-line text-orbit-700 flex items-center justify-center">
               <Icon name="camera" className="w-3.5 h-3.5" strokeWidth={2.2} />
             </span>
@@ -81,7 +81,7 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
             <p className="t-body font-bold text-ink">Your logo</p>
             <p className="t-label font-semibold text-muted">Optional. Your initials show until you add one.</p>
             <div className="flex gap-2 mt-1.5">
-              <button type="button" onClick={() => file.current?.click()} className="press min-h-11 px-3 rounded-[11px] bg-orbit-50 text-orbit-600 dark:text-orbit-700 t-label font-extrabold">
+              <button type="button" onClick={() => file.current?.click()} className="press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-600 dark:text-orbit-700 t-label font-extrabold">
                 {logo ? "Change logo" : "Add your logo"}
               </button>
               {logo && (
@@ -111,10 +111,10 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
 
         <div className="space-y-2 pt-1">
           <p className="t-label font-medium text-muted mx-0.5">How clients will see it</p>
-          <div className="bg-card rounded-[22px] border border-line shadow-lift overflow-hidden">
+          <div className="bg-card rounded-card border border-line shadow-lift overflow-hidden">
             <TripCover trip={PREVIEW_TRIP} className="h-[86px]" />
             <div className="px-3.5 py-3 flex items-center gap-2.5">
-              <AgencyLogo name={name} logo={logo} className="w-9 h-9 rounded-[11px] t-label" />
+              <AgencyLogo name={name} logo={logo} className="w-9 h-9 rounded-xl t-label" />
               <div className="min-w-0">
                 <p className="t-label font-semibold text-muted">Trip by</p>
                 <p className="t-body font-bold text-ink truncate">{name.trim() || "Your agency"}</p>
@@ -125,7 +125,7 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
       </form>
 
       <div className="shrink-0 px-4 pt-2 pb-[max(1.25rem,var(--safe-b))] bg-warmbg">
-        <Button type="submit" form="agency-form" size="lg" full disabled={!valid} loading={busy} className="min-h-14 rounded-[18px] font-extrabold shadow-lift">
+        <Button type="submit" form="agency-form" size="lg" full disabled={!valid} loading={busy} className="min-h-14 rounded-2xl font-extrabold shadow-lift">
           {agency ? "Save" : "Create agency"}
         </Button>
       </div>

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { viewMorph } from "@/lib/router";
-import { dayDate, fmtDateTime, fmtMonthDay, fmtTime, fmtWeekdayDay, minutesOf, sortStops } from "@/lib/dates";
+import { dayDate, fmtDateTime, fmtMonthDay, fmtTime, minutesOf, sortStops } from "@/lib/dates";
 import { useBlobUrl, useOnline, usePendingUploads } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { saveFiles, shareFiles, type NamedBlob } from "@/lib/native";
@@ -180,7 +180,7 @@ export function PhotosTab() {
     const map = new Map<number, Group>();
     for (const p of list) {
       const d = p.day!;
-      if (!map.has(d)) map.set(d, { key: `day-${d}`, title: `Day ${d} · ${fmtWeekdayDay(dayDate(trip, d))}`, items: [], downloadName: `${trip.name}-Day-${d}`.replace(/[^\w-]+/g, "-") });
+      if (!map.has(d)) map.set(d, { key: `day-${d}`, title: `Day ${d} · ${fmtMonthDay(dayDate(trip, d))}`, items: [], downloadName: `${trip.name}-Day-${d}`.replace(/[^\w-]+/g, "-") });
       map.get(d)!.items.push(p);
     }
     return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([, g]) => g);
@@ -349,7 +349,7 @@ export function PhotosTab() {
                   )}
                   {ui.photoDay !== "all" && (
                     <ActiveChip onClear={() => setUI({ photoDay: "all" })} label={`Day ${ui.photoDay} only. Show all days`}>
-                      Day {ui.photoDay} · {fmtWeekdayDay(dayDate(trip, ui.photoDay))}
+                      Day {ui.photoDay} · {fmtMonthDay(dayDate(trip, ui.photoDay))}
                     </ActiveChip>
                   )}
                   {ui.photoBy && (
@@ -360,7 +360,7 @@ export function PhotosTab() {
                 </div>
               )}
 
-              {tiles.length > 0 && <PlaceTiles tiles={tiles} total={base.length} value={pick} onChange={setPlace} />}
+              {tiles.length > 0 && <PlaceTiles tiles={tiles} total={base.length + (q || ui.photoDay !== "all" || ui.photoBy ? 0 : untagged.length)} value={pick} onChange={setPlace} />}
             </div>
           )}
 
@@ -396,7 +396,7 @@ export function PhotosTab() {
           )}
 
           {photos.length === 0 ? (
-            <div className="bg-card rounded-[26px] border border-line shadow-xs px-5 pt-5 pb-6 text-center">
+            <div className="bg-card rounded-3xl border border-line shadow-xs px-5 pt-5 pb-6 text-center">
               <PhotosArt />
               <h2 className="mt-3.5 t-headline text-ink">Shared trip album</h2>
               <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px]">Everyone&apos;s photos in one place. Orbit sorts them by day from the date in each photo, and the group&apos;s favourites rise to the top.</p>
@@ -508,7 +508,7 @@ function FilterSheet({ onClose }: { onClose: () => void }) {
   const [ui, setUI] = useTripUI(trip.id);
   const dayPills: { val: number | "all"; label: string; day?: number; has?: boolean }[] = [
     { val: "all", label: "All days" },
-    ...trip.days.map((_, i) => ({ val: i + 1, label: fmtWeekdayDay(dayDate(trip, i + 1)), day: i + 1, has: photos.some((p) => p.day === i + 1) })),
+    ...trip.days.map((_, i) => ({ val: i + 1, label: fmtMonthDay(dayDate(trip, i + 1)), day: i + 1, has: photos.some((p) => p.day === i + 1) })),
   ];
   return (
     <Sheet open onClose={onClose} title="Sort and filter">

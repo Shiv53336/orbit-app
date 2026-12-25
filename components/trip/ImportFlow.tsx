@@ -10,7 +10,7 @@ import { aiConfigured, aiExtract, type AiError } from "@/lib/import/ai";
 import { openUnlock } from "@/lib/paywall";
 import { FREE_AI_IMPORTS_PER_TRIP, tripHasPro } from "@/lib/plans";
 import { applyImport, planEndDate, planImport, targetLabel } from "@/lib/import/apply";
-import { draftStats, MODE_META, TRANSPORT_MODES, type DraftStop, type ImportDraft } from "@/lib/import/draft";
+import { draftStats, MODE_META, nameForPlan, TRANSPORT_MODES, type DraftStop, type ImportDraft } from "@/lib/import/draft";
 import { parseItineraryText } from "@/lib/import/parse";
 import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
 import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
@@ -19,7 +19,7 @@ import { formatBytes } from "@/lib/money";
 import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
 import type { LatLng, TripDoc } from "@/lib/types";
-import { useTripUI } from "@/lib/ui-state";
+import { getTripUI, useTripUI } from "@/lib/ui-state";
 import { Icon } from "../ui/Icon";
 import { buttonCls, IconButton } from "../ui/Button";
 import { Checkbox } from "../ui/Toggle";
@@ -276,17 +276,20 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               .filter((s) => s.included && s.place.trim())
               .map((s) => ({ day: plan.targets[s.dayIdx], time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, coords: s.coords }));
             const r = applyImport(trip, draft, plan, picked);
+            const name = getTripUI(trip.id).nameFromPlan ? nameForPlan(draft, r.startDate) : trip.name;
             await repo().updateTrip(trip.id, {
               days: r.days,
+              ...(name !== trip.name ? { name } : {}),
               ...(r.startDate !== trip.startDate ? { startDate: r.startDate } : {}),
               ...(draft.language && !trip.planLanguage ? { planLanguage: draft.language } : {}),
-            });
+            }, trip);
+            setUI({ nameFromPlan: false });
             if (saveVault && source?.kind === "pdf" && !source.doc) await saveToVault(source, `Imported ${r.added} stop${r.added === 1 ? "" : "s"} into the itinerary`);
             run.current?.abort();
             const day = r.firstDay ?? 1;
             setUI({ day });
             switchTab(trip.id, "itinerary");
-            toast(r.added ? `${r.added} stop${r.added === 1 ? "" : "s"} imported to ${trip.name}${r.skipped ? ` · ${r.skipped} already there` : ""}` : `Nothing new — ${r.skipped} stop${r.skipped === 1 ? " was" : "s were"} already on the schedule`);
+            toast(r.added ? `${r.added} stop${r.added === 1 ? "" : "s"} imported to ${name}${r.skipped ? ` · ${r.skipped} already there` : ""}` : `Nothing new — ${r.skipped} stop${r.skipped === 1 ? " was" : "s were"} already on the schedule`);
             onClose();
           } catch (e) {
             toastError(`Couldn't import: ${(e as Error).message}`);
@@ -339,7 +342,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
             </div>
             <div aria-hidden>
               {[70, 100, 85, 55, 100, 65].map((w, i) => (
-                <i key={i} className="imp-skel block h-[9px] my-[9px] rounded-[5px] bg-well" style={{ width: `${w}%` }} />
+                <i key={i} className="imp-skel block h-[9px] my-[9px] rounded-md bg-well" style={{ width: `${w}%` }} />
               ))}
             </div>
             <div className="imp-scan" aria-hidden />
@@ -387,7 +390,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
 
           {locked && (
             <div className="rounded-3xl bg-card shadow-lift border border-line/60 p-[22px] text-center animate-pop">
-              <span className="mx-auto mb-2.5 w-14 h-14 rounded-[18px] bg-gold-50 text-gold-800 flex items-center justify-center" aria-hidden>
+              <span className="mx-auto mb-2.5 w-14 h-14 rounded-2xl bg-gold-50 text-gold-800 flex items-center justify-center" aria-hidden>
                 <Icon name="lock" className="w-[26px] h-[26px]" strokeWidth={2.2} />
               </span>
               <h3 className="t-title text-ink" style={{ fontSize: 17, fontWeight: 800 }}>
@@ -396,7 +399,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
               <p className="mt-1.5 t-body text-muted" style={{ fontSize: 14 }}>
                 Each trip gets {FREE_AI_IMPORTS_PER_TRIP} free AI imports. Orbit Pro or a Trip Pass removes the limit. Day-wise plans with times still work with the offline reader.
               </p>
-              <button type="button" onClick={() => openUnlock(trip.id, "ai_import")} className="mt-3.5 w-full min-h-14 rounded-[18px] bg-gold-400 hover:bg-gold-500 text-ongold t-body font-extrabold press pw-gold-shadow" style={{ fontSize: 16 }}>
+              <button type="button" onClick={() => openUnlock(trip.id, "ai_import")} className="mt-3.5 w-full min-h-14 rounded-2xl bg-gold-400 hover:bg-gold-500 text-ongold t-body font-extrabold press pw-gold-shadow" style={{ fontSize: 16 }}>
                 See Orbit Pro
               </button>
             </div>
@@ -474,7 +477,7 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
                 rows={8}
                 aria-label="Itinerary text"
                 placeholder={"Paste a WhatsApp plan, e.g.\nDay 1 (Dec 18):\n07:15 AM - Flight Pune to Varanasi\n05:45 PM - Ganga Aarti"}
-                className="w-full min-h-[170px] p-3.5 rounded-[18px] bg-card border-[1.5px] border-line text-base font-medium text-ink leading-normal focus:outline-none focus:border-orbit-600 resize-none"
+                className="w-full min-h-[170px] p-3.5 rounded-2xl bg-card border-[1.5px] border-line text-base font-medium text-ink leading-normal focus:outline-none focus:border-orbit-600 resize-none"
               />
               <div className="flex items-center justify-between gap-2 -mt-1">
                 <button type="button" onClick={() => setText(SAMPLE)} className="min-h-11 t-label font-semibold text-orbit-600 hover:underline">
@@ -531,13 +534,13 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
 
 /** The navy button the import sheets end with */
 const navyCta =
-  "w-full min-h-14 rounded-[18px] bg-navy dark:bg-orbit-600 text-white t-body font-extrabold press imp-navy-shadow flex items-center justify-center gap-2 disabled:opacity-45 disabled:shadow-none";
+  "w-full min-h-14 rounded-2xl bg-navy dark:bg-orbit-600 text-white t-body font-extrabold press imp-navy-shadow flex items-center justify-center gap-2 disabled:opacity-45 disabled:shadow-none";
 
 /** A white row with an icon tile: another way in */
 function RowButton({ icon, title, sub, onClick }: { icon: "copy" | "file"; title: string; sub: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="w-full min-h-[60px] rounded-[18px] bg-card shadow-lift border border-line/60 px-3.5 py-3 flex items-center gap-3 text-left press">
-      <span className="w-[38px] h-[38px] rounded-[11px] bg-orbit-50 text-orbit-700 flex items-center justify-center shrink-0" aria-hidden>
+    <button type="button" onClick={onClick} className="w-full min-h-[60px] rounded-2xl bg-card shadow-lift border border-line/60 px-3.5 py-3 flex items-center gap-3 text-left press">
+      <span className="w-[38px] h-[38px] rounded-xl bg-orbit-50 text-orbit-700 flex items-center justify-center shrink-0" aria-hidden>
         <Icon name={icon} className="w-[18px] h-[18px]" strokeWidth={2.2} />
       </span>
       <span className="min-w-0">
@@ -555,7 +558,7 @@ function RowButton({ icon, title, sub, onClick }: { icon: "copy" | "file"; title
 /** Three pages fanned out, the front one a PDF: the picker's big tile. They fan wider on hover and focus. */
 function DocStack() {
   const page = (cls: string, tag?: boolean) => (
-    <span className={cn("absolute left-1/2 top-1.5 -ml-[34px] w-[68px] h-[86px] rounded-[10px] bg-paper shadow-[0_6px_16px_rgba(20,33,61,0.18)] px-2 py-2.5 flex flex-col gap-[5px] transition-transform duration-500 [transition-timing-function:var(--ease-spring)]", cls)}>
+    <span className={cn("absolute left-1/2 top-1.5 -ml-[34px] w-[68px] h-[86px] rounded-xl bg-paper shadow-[0_6px_16px_rgba(20,33,61,0.18)] px-2 py-2.5 flex flex-col gap-[5px] transition-transform duration-500 [transition-timing-function:var(--ease-spring)]", cls)}>
       <i className="block h-1 w-3/5 rounded-full bg-orbit-500" />
       <i className="block h-1 rounded-full bg-line" />
       <i className="block h-1 rounded-full bg-line" />
@@ -619,7 +622,7 @@ function ReviewScreen({
   return (
     <Overlay>
       <div className="absolute inset-0 z-[65] bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && onBack()}>
-        <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full h-[94%] bg-warmbg text-ink rounded-t-[28px] shadow-2xl flex flex-col animate-sheet">
+        <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full h-[94%] bg-warmbg text-ink rounded-t-3xl shadow-2xl flex flex-col animate-sheet">
           <div className="shrink-0 px-[18px] pt-2.5">
             <div className="mx-auto mb-2.5 h-[5px] w-10 rounded-full bg-control/50" aria-hidden />
             <div className="flex items-center justify-between gap-3">
@@ -653,9 +656,9 @@ function ReviewScreen({
               )}
             </p>
 
-            <div className="rounded-[20px] bg-card shadow-lift px-3 py-2.5 mb-2.5 space-y-2 t-label">
+            <div className="rounded-card bg-card shadow-lift px-3 py-2.5 mb-2.5 space-y-2 t-label">
               <p className="font-semibold text-ink">
-                Into <span className="text-orbit-600">{trip.name}</span> · {lo === hi ? `Day ${lo}` : `Days ${lo}–${hi}`}
+                Into <span className="text-orbit-600">{getTripUI(trip.id).nameFromPlan ? "a new trip" : trip.name}</span> · {lo === hi ? `Day ${lo}` : `Days ${lo}–${hi}`}
                 {plan.by === "dates" ? " by date" : ""}
               </p>
               {plan.canMoveStart && plan.draftStart && (
@@ -691,7 +694,7 @@ function ReviewScreen({
               const sub = [d.stay ? `Stay: ${d.stay}` : "", planned ? `Adds to ${planned} planned stop${planned === 1 ? "" : "s"}` : "This day is empty now"].filter(Boolean).join(" · ");
               let prev: ReviewStop | null = null;
               return (
-                <section key={dayIdx} className="rounded-[20px] bg-card shadow-lift px-3 py-1.5 mb-2.5" aria-label={`Day ${target}`}>
+                <section key={dayIdx} className="rounded-card bg-card shadow-lift px-3 py-1.5 mb-2.5" aria-label={`Day ${target}`}>
                   <div className="py-1.5 min-w-0">
                     <b className="block t-body font-bold text-ink truncate">
                       {targetLabel(trip, plan, target)}

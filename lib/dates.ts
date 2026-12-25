@@ -77,11 +77,6 @@ export function fmtMonthDay(d: Date): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-/** Day pills: "Mon 6". */
-export function fmtWeekdayDay(d: Date): string {
-  return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.getDate()}`;
-}
-
 export function fmtWeekdayMonthDay(d: Date): string {
   return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }
@@ -103,6 +98,14 @@ export function nextLongWeekend(today: Date): { start: string; end: string } {
 /** ISO date of the trip's last day. */
 export function tripEndISO(trip: Pick<Trip, "startDate" | "days">): string {
   return toISODate(addDays(parseISODate(trip.startDate), Math.max(1, trip.days.length) - 1));
+}
+
+/** Where a trip stands, in the same words everywhere: "Live · Day 3 of 9", "Starts in 7 days", "Trip done". */
+export function tripStatusText(trip: Pick<Trip, "startDate" | "days">, now: Date): string {
+  const p = tripPhase(trip, now);
+  if (p.phase === "live") return `Live · Day ${p.day} of ${trip.days.length}`;
+  if (p.phase === "done") return "Trip done";
+  return p.inDays === 1 ? "Starts tomorrow" : `Starts in ${p.inDays} days`;
 }
 
 /** "Dec 13 – Dec 16", or with the year "Dec 13 – Dec 16, 2026" ("Dec 30, 2026 – Jan 2, 2027" across a new year). */

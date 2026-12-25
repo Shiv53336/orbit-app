@@ -4,9 +4,10 @@ import { isAgencyOwner, setHomeMode, useAgencyState } from "@/lib/agency";
 import { AgencyLogo } from "../agency/AgencyLogo";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ActivityItem } from "@/lib/activity";
-import { addDays, toISODate, fmtCountdown, fmtDateRange, fmtTime, fmtTripRange, minutesOf, nextLongWeekend, sortStops, sortTripsByPhase, tripEndISO, tripPhase } from "@/lib/dates";
+import { addDays, toISODate, fmtCountdown, fmtDateRange, fmtTime, fmtTripRange, minutesOf, nextLongWeekend, sortStops, sortTripsByPhase, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
 import { mapsPlaceUrl } from "@/lib/geo";
-import { useCollection, useMyJoinRequests, useMyTrips, useNow } from "@/lib/hooks";
+import { PaymentRequired, useEntitlement } from "@/lib/billing";
+import { useCollection, useMyJoinRequests, useMyTrips, useNow, useStuck } from "@/lib/hooks";
 import { setOutcome } from "@/lib/onboarding";
 import { setTripDates } from "@/lib/ops";
 import { repo } from "@/lib/repo";
@@ -14,23 +15,27 @@ import { localTripsForMigration, migrateLocalTripsToCloud } from "@/lib/repo/fir
 import { navigate } from "@/lib/router";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
-import type { AppUser, Expense, Photo, Trip, TripBadge, TripDoc } from "@/lib/types";
+import type { AppUser, Expense, Photo, Trip, TripDoc } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { Icon } from "../ui/Icon";
-import { buttonCls } from "../ui/Button";
+import { Button, buttonCls } from "../ui/Button";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { HomeArt } from "../ui/EmptyArt";
-import { BadgeTile, TripBadgeTile } from "../ui/TripBadge";
+import { TripBadgeTile } from "../ui/TripBadge";
 import { TripCover } from "../ui/TripCover";
+import { Unreachable } from "../ui/Unreachable";
 import { cn } from "../ui/cn";
 import { copyInvite, shareInvite } from "../trip/actions";
 import { JoinOrbitSheet, OrbitEditorSheet, type TripDraft } from "./NewOrbitSheet";
 import { JoinRequestActions } from "./JoinRequestActions";
 import { ActivityFeeds, NotificationsSheet } from "./Notifications";
+import { PaywallSheet } from "./PaywallSheet";
 import { ProfileSheet } from "./ProfileSheet";
+import { startImportTrip } from "./startImport";
+import { WrapUpCard } from "./WrapUpCard";
 
 function PendingBanner({ trip }: { trip: Trip }) {
   const requests = trip.joinRequests ?? [];
@@ -132,7 +137,7 @@ function DatesEditor({ trip, onClose }: { trip: Trip; onClose: () => void }) {
 }
 
 /** ⋯ on the Home card: the quick things to do with a trip without opening it. */
-function CardMenu({ trip, user, onClose, onDates, onBadge }: { trip: Trip; user: AppUser; onClose: () => void; onDates: () => void; onBadge: () => void }) {
+function CardMenu({ trip, user, onClose, onBadge }: { trip: Trip; user: AppUser; onClose: () => void; onBadge: () => void }) {
   const owner = trip.ownerId === user.id;
   const run = (fn: () => void) => {
     onClose();
@@ -154,7 +159,6 @@ function CardMenu({ trip, user, onClose, onDates, onBadge }: { trip: Trip; user:
       <div className="pb-1">
         <MenuCard>
           <MenuRow icon="calendar" label="Open the plan" sub={`${planned(trip)} of ${trip.days.length} days planned`} onClick={() => run(() => open(trip))} />
-          {owner && <MenuRow icon="pencil" label="Edit dates" sub={fmtTripRange(trip)} onClick={() => run(onDates)} />}
           {owner && <MenuRow icon="image" label="Change badge" sub="Icon, colour or a cover photo" onClick={() => run(onBadge)} />}
           <InviteRow code={trip.code} onShare={() => run(() => void shareInvite(trip))} onCopy={() => void copyInvite(trip)} />
         </MenuCard>
@@ -170,7 +174,7 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
   const live = phase.phase === "live";
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const next = live ? sortStops(trip.days[phase.day - 1]?.stops ?? []).find((s) => !s.done && minutesOf(s.time) >= nowMin - 30) : undefined;
-  const chip = live ? `Live · Day ${phase.day} of ${trip.days.length}` : phase.phase === "upcoming" ? (phase.inDays === 1 ? "Next trip · tomorrow" : `Next trip · in ${phase.inDays} days`) : "Completed";
+  const chip = live ? tripStatusText(trip, now) : phase.phase === "upcoming" ? (phase.inDays === 1 ? "Next trip · tomorrow" : `Next trip · in ${phase.inDays} days`) : "Completed";
   const pct = plannedPct(trip);
   return (
     <div className="space-y-3">
@@ -179,7 +183,7 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
         <div className="relative h-28" data-trip-photo={trip.id}>
           <TripCover trip={trip} className="absolute inset-0" />
           <span className="absolute left-3.5 top-3 h-7 px-3 rounded-full bg-obsidian/75 backdrop-blur-md t-label font-semibold text-gold-400 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-gold-400" aria-hidden />
+            <span className={cn("w-1.5 h-1.5 rounded-full", live ? "bg-success-bright" : "bg-gold-400")} aria-hidden />
             {chip}
           </span>
           <button
@@ -265,7 +269,7 @@ function TripRow({ trip, now, user, onEditBadge, onDates }: { trip: Trip; now: D
   const pct = plannedPct(trip);
   return (
     <div className="space-y-2">
-      <div className="relative bg-card rounded-[20px] border border-line p-3.5 flex items-center gap-3.5 hover:bg-well/40 transition">
+      <div className="relative bg-card rounded-card border border-line p-3.5 flex items-center gap-3.5 hover:bg-well/40 transition">
         <div className="relative shrink-0 z-10" data-trip-photo={trip.id}>
           <TripBadgeTile trip={trip} className="w-16 h-16 rounded-2xl" />
           {owner && (
@@ -281,7 +285,7 @@ function TripRow({ trip, now, user, onEditBadge, onDates }: { trip: Trip; now: D
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
-            <button type="button" onClick={() => open(trip)} aria-label={`Open ${trip.name}`} className="min-w-0 text-left t-body font-semibold text-ink line-clamp-2 break-words after:absolute after:inset-0 after:rounded-[20px] after:content-['']">
+            <button type="button" onClick={() => open(trip)} aria-label={`Open ${trip.name}`} className="min-w-0 text-left t-body font-semibold text-ink line-clamp-2 break-words after:absolute after:inset-0 after:rounded-card after:content-['']">
               {trip.name}
             </button>
             {phase.phase === "upcoming" ? (
@@ -316,47 +320,35 @@ function BadgeEditor({ trip, user, onClose }: { trip: Trip; user: AppUser; onClo
   return <OrbitEditorSheet user={user} trip={trip} photos={photos.filter((p) => p.day !== null)} onClose={onClose} />;
 }
 
-const WEEKEND_BADGE: TripBadge = { kind: "icon", icon: "compass", color: "indigo" };
-
-/** The empty Home suggests the next long weekend. It only fills in the New trip form's dates: nothing is saved until Create trip. */
+/** The New trip form's dates to start from: the next long weekend. Nothing is saved until Create trip. */
 function weekendDraft(now: Date): TripDraft {
   return { name: "", ...nextLongWeekend(now), icon: "compass", color: "indigo", hint: "Suggested dates: tap to change them. Name the place you're going and Orbit finds its photo and things to see." };
 }
 
-/** Home with no trips: what Orbit is for, and one suggested trip to start from. */
-function EmptyHome({ onUseSuggestion }: { onUseSuggestion: () => void }) {
+/** Home with no trips. Most people already have a plan somewhere (a PDF, a chat): turning that into days and stops comes first. */
+function EmptyHome({ busy, onImport, onBlank }: { busy: boolean; onImport: () => void; onBlank: () => void }) {
   return (
-    <div className="bg-card rounded-[28px] border border-line shadow-xs px-5 pt-6 pb-5 text-center">
+    <div className="bg-card rounded-3xl border border-line shadow-xs px-5 pt-6 pb-5 text-center">
       <HomeArt />
-      <span className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-50 text-gold-800 t-label font-semibold">
-        <span className="w-1.5 h-1.5 rounded-full bg-gold-400" aria-hidden />
-        Your travel orbit is clear
-      </span>
-      <h2 className="mt-3 t-headline text-ink">Plan your first trip</h2>
-      <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px]">Keep your plan, bookings, offline tickets and group expenses in one calm place.</p>
-      {/* With large text or a narrow phone the button moves under the words instead of squeezing them into a column */}
-      <div className="mt-5 p-3 rounded-[20px] bg-warmbg border border-line flex flex-wrap items-center gap-3 text-left">
-        <BadgeTile badge={WEEKEND_BADGE} />
-        <span className="flex-1 min-w-[7rem]">
-          <span className="block t-label font-semibold text-muted">Suggestion</span>
-          <span className="block t-body font-semibold text-ink">Next long weekend</span>
-          <span className="block t-label text-muted">Friday to Monday · pick the place</span>
-        </span>
-        <button
-          type="button"
-          onClick={onUseSuggestion}
-          aria-label="Use the long weekend suggestion: opens the New trip form with the dates filled in"
-          className={buttonCls({ variant: "primary", size: "md", className: "shrink-0 ml-auto rounded-full" })}
-        >
-          Use
-        </button>
+      <h2 className="mt-3 t-headline text-ink">Got a plan already?</h2>
+      <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px] text-balance">Add a PDF, a screenshot or a WhatsApp message. Orbit turns it into days and stops.</p>
+      <div className="mt-5 space-y-2">
+        <Button size="lg" full loading={busy} onClick={onImport}>
+          <Icon name="download" className="w-[18px] h-[18px]" strokeWidth={2.2} />
+          Import a plan
+        </Button>
+        <Button size="lg" variant="secondary" full disabled={busy} onClick={onBlank}>
+          Start from scratch
+        </Button>
       </div>
     </div>
   );
 }
 
 export function HubScreen({ user }: { user: AppUser }) {
-  const mine = useMyTrips(user.id);
+  const [attempt, setAttempt] = useState(0);
+  const mine = useMyTrips(user.id, attempt);
+  const stuck = useStuck(mine === null, attempt);
   const { agency } = useAgencyState(user.id);
   // Trips this person runs as an agency live on the agency's own Home
   const trips = useMemo(() => (mine ? mine.filter((t) => !isAgencyOwner(t, user.id)) : mine), [mine, user.id]);
@@ -364,6 +356,10 @@ export function HubScreen({ user }: { user: AppUser }) {
   /** The New trip form: blank, or filled in from a suggestion */
   const [creating, setCreating] = useState<{ draft?: TripDraft } | null>(null);
   const [joining, setJoining] = useState(false);
+  /** Making the trip that an imported plan goes into */
+  const [importing, setImporting] = useState(false);
+  const [paywall, setPaywall] = useState(false);
+  const entitlement = useEntitlement(paywall ? user.id : null);
   const [badgeFor, setBadgeFor] = useState<Trip | null>(null);
   const [menuFor, setMenuFor] = useState<Trip | null>(null);
   const [datesFor, setDatesFor] = useState<Trip | null>(null);
@@ -392,6 +388,19 @@ export function HubScreen({ user }: { user: AppUser }) {
     }
   }
 
+  async function importPlan() {
+    setCreating(null);
+    setImporting(true);
+    try {
+      await startImportTrip(user);
+    } catch (err) {
+      if (err instanceof PaymentRequired) setPaywall(true);
+      else toastError((err as Error).message);
+    } finally {
+      setImporting(false);
+    }
+  }
+
   const initials =
     user.name
       .split(/\s+/)
@@ -412,6 +421,8 @@ export function HubScreen({ user }: { user: AppUser }) {
     const recent = past.filter((t) => tripEndISO(t) >= cutoff).slice(0, 2);
     return [...live, ...upcoming.slice(0, 2), ...recent].slice(0, 5);
   }, [live, upcoming, past, now]);
+  // The trip that has just ended: money, a video, the next one. During another trip it can wait.
+  const wrapUp = !live.length ? past.find((t) => tripEndISO(t) >= toISODate(addDays(now, -30))) : undefined;
   const unread = activity.filter((a) => a.at > seenAt).length;
 
   return (
@@ -502,19 +513,22 @@ export function HubScreen({ user }: { user: AppUser }) {
           </div>
         )}
 
-        {trips === null ? (
+        {trips === null && stuck ? (
+          <Unreachable title="Can't reach your trips" onRetry={() => setAttempt((n) => n + 1)} />
+        ) : trips === null ? (
           <div className="space-y-4">
             {[0, 1].map((i) => (
               <div key={i} className="h-32 rounded-3xl bg-card border border-line animate-pulse" />
             ))}
           </div>
         ) : empty ? (
-          <EmptyHome onUseSuggestion={() => setCreating({ draft: weekendDraft(now) })} />
+          <EmptyHome busy={importing} onImport={() => void importPlan()} onBlank={() => setCreating({ draft: weekendDraft(now) })} />
         ) : (
           <>
             {live.map((t) => (
               <HeroCard key={t.id} trip={t} now={now} user={user} onMenu={() => setMenuFor(t)} onDates={() => setDatesFor(t)} />
             ))}
+            {wrapUp && <WrapUpCard key={wrapUp.id} trip={wrapUp} user={user} onNext={(draft) => setCreating({ draft })} />}
             {hero && <HeroCard trip={hero} now={now} user={user} onMenu={() => setMenuFor(hero)} onDates={() => setDatesFor(hero)} />}
             {later.length > 0 && (
               <section className="space-y-2.5" aria-label={live.length ? "Coming up" : "Later"}>
@@ -540,22 +554,37 @@ export function HubScreen({ user }: { user: AppUser }) {
       </div>
 
       <div className="shrink-0 px-6 pt-2 pb-[max(1.5rem,var(--safe-b))] flex gap-2">
-        <button type="button" onClick={() => setCreating({})} className="flex-1 min-h-14 rounded-2xl bg-orbit-600 text-white t-body font-semibold flex items-center justify-center gap-2">
-          <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
-          New trip
-        </button>
+        {/* With no trips yet, the card above has both ways to start one */}
+        {!empty && (
+          <button type="button" onClick={() => setCreating({})} className="flex-1 min-h-14 rounded-2xl bg-orbit-600 text-white t-body font-semibold flex items-center justify-center gap-2">
+            <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
+            New trip
+          </button>
+        )}
         <button type="button" onClick={() => setJoining(true)} className="flex-1 min-h-14 rounded-2xl bg-card border border-line hover:border-orbit-400 text-ink t-body font-semibold shadow-xs transition">
           Join with code
         </button>
       </div>
 
-      {creating && <OrbitEditorSheet user={user} draft={creating.draft} onClose={() => setCreating(null)} />}
+      {creating && <OrbitEditorSheet user={user} draft={creating.draft} onImport={creating.draft ? undefined : () => void importPlan()} onClose={() => setCreating(null)} />}
+      {paywall && (
+        <PaywallSheet
+          user={user}
+          reason="new-trip"
+          entitlement={entitlement}
+          onClose={() => setPaywall(false)}
+          onDone={() => {
+            setPaywall(false);
+            void importPlan();
+          }}
+        />
+      )}
       {joining && <JoinOrbitSheet user={user} onClose={() => setJoining(false)} />}
       {badgeFor && <BadgeEditor trip={badgeFor} user={user} onClose={() => setBadgeFor(null)} />}
-      {menuFor && <CardMenu trip={menuFor} user={user} onClose={() => setMenuFor(null)} onDates={() => setDatesFor(menuFor)} onBadge={() => setBadgeFor(menuFor)} />}
+      {menuFor && <CardMenu trip={menuFor} user={user} onClose={() => setMenuFor(null)} onBadge={() => setBadgeFor(menuFor)} />}
       {datesFor && <DatesEditor trip={datesFor} onClose={() => setDatesFor(null)} />}
       {profileOpen && <ProfileSheet user={user} onClose={() => setProfileOpen(false)} />}
-      {notifOpen && <NotificationsSheet items={activity} seenAt={seenAtOpen} onClose={() => setNotifOpen(false)} />}
+      {notifOpen && <NotificationsSheet items={activity} userId={user.id} seenAt={seenAtOpen} onClose={() => setNotifOpen(false)} />}
       <ActivityFeeds trips={feedTrips} userId={user.id} onChange={setActivity} />
     </section>
   );

@@ -7,6 +7,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+  /* Corner sizes in use: md 6, lg 8, xl 12, 2xl 16, card 20, 3xl 24 and full. Nothing in between (scripts/check-styles.mjs). */
+  --radius-card: 20px;
+
   --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* Brand: royal navy (was teal). Names kept so every screen picks it up. */
@@ -962,6 +965,11 @@
    scroll timeline; parts.tsx has a JS fallback where scroll timelines aren't supported. Off under reduced motion. ---- */
 .trip-fold-scroller {
   scroll-timeline: --trip-fold block;
+  --fold-cut: 0px;
+}
+/* A live trip's cover is 80 px shorter, so the bar takes over that much sooner */
+.trip-fold-live {
+  --fold-cut: 80px;
 }
 @keyframes trip-fold-photo {
   to { transform: translateY(116px); }
@@ -995,12 +1003,12 @@
       transition: none;
       animation: trip-fold-bar linear both;
       animation-timeline: --trip-fold;
-      animation-range: calc(150px - var(--safe-t)) calc(190px - var(--safe-t));
+      animation-range: calc(150px - var(--fold-cut) - var(--safe-t)) calc(190px - var(--fold-cut) - var(--safe-t));
     }
     .trip-fold-scroller .fold-bar-title {
       animation: trip-fold-bar-title linear both;
       animation-timeline: --trip-fold;
-      animation-range: calc(165px - var(--safe-t)) calc(200px - var(--safe-t));
+      animation-range: calc(165px - var(--fold-cut) - var(--safe-t)) calc(200px - var(--fold-cut) - var(--safe-t));
     }
   }
 }
@@ -1042,4 +1050,10 @@
   .trip-rise > section {
     animation: none;
   }
+}
+
+/* Rows of a long list: the browser skips laying out and painting the ones far off screen */
+.long-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 88px;
 }

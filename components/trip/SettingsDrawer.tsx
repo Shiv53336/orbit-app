@@ -1,22 +1,22 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { MAX_TRIP_DAYS, fmtDateRange, fmtTripRange, spanDays, tripEndISO } from "@/lib/dates";
+import { fmtTripRange } from "@/lib/dates";
 import { newId } from "@/lib/ids";
-import { resizeDays, shrinkBlocker } from "@/lib/ops";
 import { repo } from "@/lib/repo";
 import { nextColor } from "@/lib/repo/local";
 import { navigate } from "@/lib/router";
 import { getPrefs, setPrefs } from "@/lib/storage";
+import { patchTripUI } from "@/lib/ui-state";
 import type { Member } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
-import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
 import { Button } from "../ui/Button";
 import { InviteRow, MenuRow } from "../ui/MenuRow";
 import { openUnlock } from "@/lib/paywall";
+import { tripHasPro } from "@/lib/plans";
 import { JoinRequestActions } from "../screens/JoinRequestActions";
 import { SwitchRow } from "../ui/Toggle";
 import { blockUser, unblockUser, useBlocked } from "@/lib/safety";
@@ -24,8 +24,8 @@ import { ReportSheet, type ReportTarget } from "../safety/ReportSheet";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { dangerBtn, inputCls, labelCls } from "../ui/form";
-import { copyInvite, shareInvite } from "./actions";
+import { dangerBtn } from "../ui/form";
+import { copyInvite, resetInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
 
 const card = "bg-warmbg rounded-2xl p-4 border border-line";
@@ -46,7 +46,6 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
   const requests = trip.joinRequests ?? [];
   const [newName, setNewName] = useState("");
   const [compression, setCompression] = useState(() => getPrefs().compression);
-  const [editing, setEditing] = useState(false);
   const [memberMenu, setMemberMenu] = useState<Member | null>(null);
   const [report, setReport] = useState<ReportTarget | null>(null);
   const blocked = useBlocked(data.user.id);
@@ -55,7 +54,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     if (!m.userId) return;
     const ok = await confirmAction({
       title: `Remove ${m.name} from this trip?`,
-      message: `They lose access right away. Their name stays on old expenses and photos.${approvalOnly ? "" : " They can join again with the invite code unless you turn on admin approval."}`,
+      message: "They lose access right away. Their name stays on old expenses and photos.",
       confirmLabel: "Remove",
       danger: true,
     });
@@ -63,6 +62,8 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     try {
       await repo().removeMember(trip.id, m.userId);
       toast(`${m.name} was removed from ${trip.name}`);
+      // They still have the old link, which would let them straight back in
+      if (!approvalOnly) await resetInvite(trip, { title: "Reset the invite link too?", message: `${m.name} can join again with the old one. People already on the trip stay.` });
     } catch (e) {
       toastError(`Couldn't remove ${m.name}: ${(e as Error).message}`);
     }
@@ -80,7 +81,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
       return;
     }
     const m: Member = { id: newId(), name, color: nextColor(trip.members), userId: null, role: "member" };
-    await repo().updateTrip(trip.id, { members: [...trip.members, m] });
+    await repo().updateTrip(trip.id, { members: [...trip.members, m] }, trip);
     setNewName("");
     toast(`Added ${name} — they can claim this slot with the invite code`);
   }
@@ -92,7 +93,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     }
     const ok = await confirmAction({ title: `Remove ${m.name}?`, message: "They'll no longer appear in splits for this trip.", confirmLabel: "Remove", danger: true });
     if (!ok) return;
-    await repo().updateTrip(trip.id, { members: trip.members.filter((x) => x.id !== m.id) });
+    await repo().updateTrip(trip.id, { members: trip.members.filter((x) => x.id !== m.id) }, trip);
   }
 
   const share = () => shareInvite(trip);
@@ -107,17 +108,25 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     if (!ok) return;
     onClose();
     navigate({ name: "hub" }, { replace: true });
-    await repo().deleteTrip(trip.id);
-    toast(`Deleted ${trip.name}`);
+    try {
+      await repo().deleteTrip(trip.id);
+      toast(`Deleted ${trip.name}`);
+    } catch (e) {
+      toastError(`Couldn't delete ${trip.name}: ${(e as Error).message}`);
+    }
   }
 
   async function leaveOrbit() {
-    const ok = await confirmAction({ title: `Leave ${trip.name}?`, message: "You'll lose access until someone shares the invite code again. Your expenses stay in the group's ledger.", confirmLabel: "Leave", danger: true });
+    const ok = await confirmAction({ title: `Leave ${trip.name}?`, message: "You'll lose access until someone shares the invite code again. Your expenses stay with the group.", confirmLabel: "Leave", danger: true });
     if (!ok) return;
     onClose();
     navigate({ name: "hub" }, { replace: true });
-    await repo().leaveTrip(trip.id, data.user);
-    toast(`Left ${trip.name}`);
+    try {
+      await repo().leaveTrip(trip.id, data.user);
+      toast(`Left ${trip.name}`);
+    } catch (e) {
+      toastError(`Couldn't leave ${trip.name}: ${(e as Error).message}`);
+    }
   }
 
   const memberBadge = (m: Member) => (m.id === me.id ? "You" : m.role === "owner" ? "Owner" : m.userId ? "Joined" : "Not joined yet");
@@ -125,11 +134,11 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
   return (
     <div className="flex-1 flex flex-col justify-between gap-4">
       <div className="space-y-4">
-        {trip.plan === "free" && (
+        {!tripHasPro(trip) && (
           <div className={cn(card, "space-y-2")}>
             <p className={cardTitle}>Plan</p>
             <div className="-mx-1 bg-card rounded-2xl border border-line overflow-hidden">
-              <MenuRow icon="sparkles" tone="gold" label="Free trip" sub="Unlock AI import, Running late help and HD video for everyone" onClick={() => openUnlock(trip.id, "menu")} />
+              <MenuRow icon="sparkles" tone="gold" label={trip.plan === "pro" ? "Pro has ended" : "Free trip"} sub="Unlock AI import, Running late help and HD video for everyone" onClick={() => openUnlock(trip.id, "menu")} />
             </div>
           </div>
         )}
@@ -138,6 +147,11 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
           <div className="-mx-1 bg-card rounded-2xl border border-line overflow-hidden">
             <InviteRow code={trip.code} onShare={() => void share()} onCopy={() => void copyInvite(trip)} />
           </div>
+          {isOwner && (
+            <Button variant="ghost" size="md" icon="link" onClick={() => void resetInvite(trip)} className="-ml-2">
+              Reset invite link
+            </Button>
+          )}
           {isOwner ? (
             <div className="pt-1">
               <SwitchRow
@@ -146,7 +160,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
                 description={approvalOnly ? "You approve each person who uses the code" : "Anyone with the code joins right away"}
                 checked={approvalOnly}
                 onChange={async (on) => {
-                  await repo().updateTrip(trip.id, { joinPolicy: on ? "approval" : "open" });
+                  await repo().updateTrip(trip.id, { joinPolicy: on ? "approval" : "open" }, trip);
                   toast(on ? "New members now need your approval" : "Invite code now joins directly");
                 }}
               />
@@ -214,16 +228,20 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
         </div>
 
         {isOwner && (
-          <div className={cn(card, "space-y-3")}>
-            <div className="flex items-center justify-between">
-              <p className={cardTitle}>Trip details</p>
-              {!editing && (
-                <Button variant="ghost" size="md" icon="pencil" onClick={() => setEditing(true)} className="-my-2.5 -mr-2">
-                  Edit
-                </Button>
-              )}
+          <div className={cn(card, "space-y-2")}>
+            <p className={cardTitle}>Trip details</p>
+            {/* One place to change these: Trip info */}
+            <div className="-mx-1 bg-card rounded-2xl border border-line overflow-hidden">
+              <MenuRow
+                icon="calendar"
+                label="Name, dates and cover"
+                sub={`${trip.name} · ${fmtTripRange(trip)}`}
+                onClick={() => {
+                  onClose();
+                  patchTripUI(trip.id, { infoOpen: true });
+                }}
+              />
             </div>
-            {editing ? <DetailsForm onDone={() => setEditing(false)} /> : <p className="t-label text-muted">{trip.name} · {fmtTripRange(trip)}</p>}
           </div>
         )}
 
@@ -322,75 +340,5 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
       )}
       {report && <ReportSheet target={report} onClose={() => setReport(null)} />}
     </div>
-  );
-}
-
-function DetailsForm({ onDone }: { onDone: () => void }) {
-  const { trip, photos, expenses, docs } = useTripData();
-  const [name, setName] = useState(trip.name);
-  const [startDate, setStartDate] = useState(trip.startDate);
-  const [endDate, setEndDate] = useState(() => tripEndISO(trip));
-  const [picking, setPicking] = useState(false);
-  const n = Math.min(MAX_TRIP_DAYS, spanDays(startDate, endDate));
-
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    const blocker = shrinkBlocker(trip, n, { photos, expenses, docs });
-    if (blocker) {
-      toast(blocker);
-      return;
-    }
-    await repo().updateTrip(trip.id, { name: name.trim() || trip.name, startDate, days: resizeDays(trip.days, n) });
-    toast("Trip details saved");
-    onDone();
-  }
-
-  return (
-    <form onSubmit={save} className="space-y-2.5">
-      <div>
-        <label className={labelCls} htmlFor="set-name">
-          Trip name
-        </label>
-        <input id="set-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
-      </div>
-      <div>
-        <span className={labelCls} id="set-dates-label">
-          Dates
-        </span>
-        <button
-          type="button"
-          onClick={() => setPicking(true)}
-          aria-labelledby="set-dates-label set-dates-value"
-          className={cn(inputCls, "min-h-11 flex items-center justify-between gap-2 text-left font-semibold")}
-        >
-          <span id="set-dates-value" className="flex items-center gap-2 min-w-0">
-            <Icon name="calendar" className="w-4 h-4 text-orbit-600 shrink-0" strokeWidth={2} />
-            <span className="truncate">{fmtDateRange(startDate, endDate, true)}</span>
-          </span>
-          <span className="px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 t-label font-semibold shrink-0">
-            {n} {n === 1 ? "day" : "days"}
-          </span>
-        </button>
-      </div>
-      <p className="t-label text-muted">Change the cover in Trip info: tap the trip&apos;s name at the top.</p>
-      <div className="grid grid-cols-2 gap-2 pt-1">
-        <Button variant="secondary" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button type="submit">Save</Button>
-      </div>
-      {picking && (
-        <DateRangeSheet
-          start={startDate}
-          end={endDate}
-          title="Trip dates"
-          onConfirm={(a, b) => {
-            setStartDate(a);
-            setEndDate(b);
-          }}
-          onClose={() => setPicking(false)}
-        />
-      )}
-    </form>
   );
 }

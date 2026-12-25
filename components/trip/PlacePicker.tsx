@@ -63,7 +63,7 @@ export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place
       // In the order they were ticked, so "do it myself" keeps the person's own order
       const places = picked.map((t) => chosen.find((s) => s.title === t)).filter((s): s is Sight => !!s);
       const r = addPlaces(trip.days, places, mode, range);
-      await repo().updateTrip(trip.id, { days: r.days });
+      await repo().updateTrip(trip.id, { days: r.days }, trip);
       toast(r.added ? `Added ${r.added} ${r.added === 1 ? "place" : "places"} to your plan.` : "Those places are already in your plan.");
       onClose();
     } catch (e) {

@@ -58,7 +58,7 @@ const TONE: Record<Edge, string> = { gold: "text-gold-800", green: "text-success
 /** A card with a title, a count on the right and a coloured edge: the same shape as on To-do and the Plan. */
 function Group({ edge = "none", title, count, action, children }: { edge?: Edge; title: string; count?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className={cn("bg-card rounded-[20px] border border-line shadow-xs overflow-hidden divide-y divide-line", EDGE[edge])}>
+    <section className={cn("bg-card rounded-card border border-line shadow-xs overflow-hidden divide-y divide-line", EDGE[edge])}>
       <div className="pl-4 pr-3 min-h-11 flex items-center justify-between gap-2">
         <h3 className="t-title text-ink">{title}</h3>
         {action ?? (count ? <span className={cn("t-label font-semibold pr-1", TONE[edge])}>{count}</span> : null)}
@@ -134,7 +134,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
   function save(here: string[]) {
     setStarted(true);
     void repo()
-      .updateTrip(trip.id, { rollCall: { label: label.trim() || "Roll call", here, at: Date.now(), by: user.id } })
+      .updateTrip(trip.id, { rollCall: { label: label.trim() || "Roll call", here, at: Date.now(), by: user.id } }, trip)
       .catch((e: Error) => toastError(e.message || "Couldn't save the roll call"));
   }
   const ticked = state.here.map((m) => m.id);
@@ -184,7 +184,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggle(m)}
-                className={cn("press min-h-12 px-3 py-1.5 rounded-[13px] border-[1.5px] flex items-center gap-2 text-left transition-colors duration-200", on ? "bg-success-tint border-success-line text-success" : "bg-card border-line text-ink")}
+                className={cn("press min-h-12 px-3 py-1.5 rounded-xl border-[1.5px] flex items-center gap-2 text-left transition-colors duration-200", on ? "bg-success-tint border-success-line text-success" : "bg-card border-line text-ink")}
               >
                 <span aria-hidden className={cn("w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors duration-200", on ? "bg-success border-success text-card" : "border-control")}>
                   {on && <Icon name="check" className="w-3 h-3" strokeWidth={3.6} />}
@@ -221,7 +221,7 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
 
   const save = (next: Stay[]) =>
     repo()
-      .updateTrip(trip.id, { stays: next })
+      .updateTrip(trip.id, { stays: next }, trip)
       .catch((e: Error) => toastError(e.message || "Couldn't save the rooming list"));
 
   function addStay(e: FormEvent) {
@@ -421,11 +421,11 @@ export function PackSheet({ onClose }: { onClose: () => void }) {
 
   const saveLeaders = (next: string[]) =>
     repo()
-      .updateTrip(trip.id, { agency: { ...agency, leaders: next } })
+      .updateTrip(trip.id, { agency: { ...agency, leaders: next } }, trip)
       .catch((e: Error) => toastError(e.message || "Couldn't save"));
   const saveContacts = (next: TripContact[]) =>
     repo()
-      .updateTrip(trip.id, { contacts: next })
+      .updateTrip(trip.id, { contacts: next }, trip)
       .catch((e: Error) => toastError(e.message || "Couldn't save"));
 
   function addContact(e: FormEvent) {
@@ -604,7 +604,7 @@ export function InfoSheet({ edit, onClose }: { edit: boolean; onClose: () => voi
   async function save() {
     setBusy(true);
     try {
-      await repo().updateTrip(trip.id, { info: sections.map((s) => ({ ...s, title: s.title.trim(), text: s.text.trim() })).filter((s) => s.title && s.text) });
+      await repo().updateTrip(trip.id, { info: sections.map((s) => ({ ...s, title: s.title.trim(), text: s.text.trim() })).filter((s) => s.title && s.text) }, trip);
       toast("Saved. Travellers see it on their Plan");
       onClose();
     } catch (e) {
@@ -719,7 +719,7 @@ function RecordSheet({ who: initial, owing, all, onClose }: { who: string; owing
     e.preventDefault();
     if (!m || !got) return;
     void repo()
-      .updateTrip(trip.id, { pay: { ...pay, paid: { ...pay.paid, [who]: (pay.paid[who] ?? 0) + got } } })
+      .updateTrip(trip.id, { pay: { ...pay, paid: { ...pay.paid, [who]: (pay.paid[who] ?? 0) + got } } }, trip)
       .catch((err: Error) => toastError(err.message || "Couldn't save"));
     toast(`Recorded ${fmt(got)} from ${m.name}`);
     onClose();
@@ -755,7 +755,7 @@ function RecordSheet({ who: initial, owing, all, onClose }: { who: string; owing
         <label htmlFor="pay-amt" className={cn(EYEBROW, "block")}>
           Amount received
         </label>
-        <div className="-mt-1 flex items-center gap-2 bg-card rounded-[18px] border-[1.5px] border-line focus-within:border-orbit-600 shadow-xs pl-4 pr-2 transition-colors">
+        <div className="-mt-1 flex items-center gap-2 bg-card rounded-2xl border-[1.5px] border-line focus-within:border-orbit-600 shadow-xs pl-4 pr-2 transition-colors">
           <span aria-hidden className="t-display text-muted">
             {CURRENCY_META[pay.currency].symbol}
           </span>
@@ -798,7 +798,7 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
 
   const save = (next: NonNullable<typeof trip.pay>) =>
     repo()
-      .updateTrip(trip.id, { pay: next })
+      .updateTrip(trip.id, { pay: next }, trip)
       .catch((e: Error) => toastError(e.message || "Couldn't save"));
 
   function saveSetup(e: FormEvent) {
@@ -1051,7 +1051,7 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
                 <Slab title="In their words" note="Newest first" />
                 <div className="stagger space-y-2">
                   {s.comments.map((c, i) => (
-                    <div key={i} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="bg-card rounded-[18px] border border-line p-3.5 space-y-1.5">
+                    <div key={i} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="bg-card rounded-2xl border border-line p-3.5 space-y-1.5">
                       <div className="flex items-center gap-2">
                         <span className="t-label font-extrabold text-ink truncate">{c.member ? shortName(c.member.name) : "A traveller"}</span>
                         <Stars value={c.stars} size="w-3.5 h-3.5" dim="fill-gold-200" />
@@ -1108,7 +1108,7 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
     >
       <form id="fb-form" onSubmit={submit} className="space-y-3">
         <p className="t-label font-semibold text-muted">Four quick ratings for {agency}. You can change your answers.</p>
-        <div className="bg-card rounded-[20px] border border-line shadow-xs px-4 divide-y divide-line">
+        <div className="bg-card rounded-card border border-line shadow-xs px-4 divide-y divide-line">
           {FEEDBACK_QUESTIONS.map((q) => (
             <div key={q.key} role="radiogroup" aria-label={q.label} className="min-h-14 py-1.5 flex items-center justify-between gap-3">
               <span className="t-body font-bold text-ink">{q.label}</span>

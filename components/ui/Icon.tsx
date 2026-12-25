@@ -100,6 +100,7 @@ const PATHS: Record<string, ReactNode> = {
     <>
       <line x1="2" y1="2" x2="22" y2="22" />
       <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+      <path d="M5 12.9a10 10 0 0 1 5.2-2.7M16.9 11.4A10 10 0 0 1 19 12.9M2 8.8a15 15 0 0 1 4.2-2.6M10.7 5.1A15.9 15.9 0 0 1 22 8.8" />
       <line x1="12" y1="20" x2="12.01" y2="20" />
     </>
   ),
@@ -450,8 +451,8 @@ export function OrbitMark({ className = "w-9 h-9", moon = true }: { className?: 
 
 /** The logo tile on the sign-in, invite and account screens: the Orbit mark on a navy tile. */
 export function OrbitLogo({ size = "lg" }: { size?: "sm" | "lg" }) {
-  const outer = size === "lg" ? "w-16 h-16 rounded-[22px]" : "w-9 h-9 rounded-[13px]";
-  const inner = size === "lg" ? "rounded-[20px]" : "rounded-[11px]";
+  const outer = size === "lg" ? "w-16 h-16 rounded-card" : "w-9 h-9 rounded-xl";
+  const inner = size === "lg" ? "rounded-card" : "rounded-xl";
   return (
     <div className={`${outer} bg-linear-to-br from-orbit-600 via-orbit-600 to-orbit-600 p-[2px] shadow-lg shadow-orbit-600/25 shrink-0`}>
       <div className={`w-full h-full ${inner} bg-linear-to-br from-orbit-600 to-hero flex items-center justify-center text-white`}>

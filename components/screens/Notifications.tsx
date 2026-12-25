@@ -6,8 +6,12 @@ import { fmtDateTime } from "@/lib/dates";
 import { useCollection } from "@/lib/hooks";
 import { navigate } from "@/lib/router";
 import type { Trip, UserId } from "@/lib/types";
+import { askPush } from "@/lib/push";
+import { useCanAskPush } from "../trip/NotifyCard";
+import { MenuCard, MenuRow } from "../ui/MenuRow";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
+import { toast } from "../ui/Toast";
 import { JoinRequestActions } from "./JoinRequestActions";
 
 /** Watches one trip and reports what others did in it. Renders nothing. */
@@ -44,9 +48,24 @@ export function ActivityFeeds({ trips, userId, onChange }: { trips: Trip[]; user
   );
 }
 
-export function NotificationsSheet({ items, seenAt, onClose }: { items: ActivityItem[]; seenAt: number; onClose: () => void }) {
+export function NotificationsSheet({ items, seenAt, userId, onClose }: { items: ActivityItem[]; seenAt: number; userId: UserId; onClose: () => void }) {
+  const [canAsk, answered] = useCanAskPush();
   return (
     <Sheet open onClose={onClose} title="Notifications" snapPoints={["half", "full"]} initialSnap="half">
+      {canAsk && (
+        <MenuCard>
+          <MenuRow
+            icon="bell"
+            label="Get these on your phone"
+            sub="Plan changes and new expenses, as they happen"
+            onClick={async () => {
+              const on = await askPush(userId);
+              answered();
+              toast(on ? "Notifications are on" : "Notifications stay off");
+            }}
+          />
+        </MenuCard>
+      )}
       {items.length === 0 ? (
         <div className="text-center py-8 space-y-2">
           <span className="w-14 h-14 mx-auto rounded-2xl bg-orbit-50 text-orbit-600 flex items-center justify-center">

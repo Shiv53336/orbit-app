@@ -11,14 +11,14 @@ import { cn } from "../ui/cn";
 
 /** Orbit's deep navy for the strong buttons (Add, Record, Call); a lighter navy in dark mode so it still reads. */
 export const NAVY_BTN = "bg-navy text-white dark:bg-orbit-600";
-/** The small uppercase label over a group or a field */
-export const EYEBROW = "t-label font-extrabold uppercase tracking-[0.06em] text-muted";
+/** The small label over a group or a field */
+export const EYEBROW = "t-label font-semibold text-muted";
 /** One choice in a row of chips (kind of update, who paid): navy when picked */
 export function CHOICE(on: boolean): string {
-  return cn("press min-h-11 px-3 rounded-[13px] border t-label font-bold inline-flex items-center gap-1.5 transition-colors duration-200 motion-reduce:transition-none", on ? "bg-navy border-navy text-white dark:bg-orbit-600 dark:border-orbit-600" : "bg-well border-line text-muted");
+  return cn("press min-h-11 px-3 rounded-xl border t-label font-bold inline-flex items-center gap-1.5 transition-colors duration-200 motion-reduce:transition-none", on ? "bg-navy border-navy text-white dark:bg-orbit-600 dark:border-orbit-600" : "bg-well border-line text-muted");
 }
 /** The white card every list sits in */
-export const CARD = "bg-card rounded-[20px] border border-line shadow-xs";
+export const CARD = "bg-card rounded-card border border-line shadow-xs";
 
 /**
  * A full screen that slides in over the trip (Travellers, Payments, Feedback): a round back
@@ -91,7 +91,7 @@ export function TopAction({ icon = "plus", label, aria, onClick }: { icon?: Icon
   );
 }
 
-/** A labelled input in the agency forms: uppercase label, white field, the hint under it. */
+/** A labelled input in the agency forms: small label, white field, the hint under it. */
 export function AgencyInput({ id, label, helper, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; helper?: string }) {
   return (
     <div className={className}>
@@ -101,7 +101,7 @@ export function AgencyInput({ id, label, helper, className, ...rest }: InputHTML
       <input
         id={id}
         aria-describedby={helper ? `${id}-hint` : undefined}
-        className="w-full min-h-[50px] px-3.5 rounded-[14px] bg-card border-[1.5px] border-line focus:border-orbit-600 outline-none t-body font-medium text-ink placeholder:text-placeholder transition-colors duration-200"
+        className="w-full min-h-[50px] px-3.5 rounded-2xl bg-card border-[1.5px] border-line focus:border-orbit-600 outline-none t-body font-medium text-ink placeholder:text-placeholder transition-colors duration-200"
         {...rest}
       />
       {helper && (

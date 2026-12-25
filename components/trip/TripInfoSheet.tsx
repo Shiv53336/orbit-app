@@ -20,7 +20,7 @@ import { Sheet } from "../ui/Sheet";
 import { SwitchRow } from "../ui/Toggle";
 import { toast } from "../ui/Toast";
 import { TripBadgeTile } from "../ui/TripBadge";
-import { copyInvite, shareInvite } from "./actions";
+import { copyInvite, resetInvite, shareInvite } from "./actions";
 import { PlacesEditor, staysFit } from "./PlacesEditor";
 import { useTripData } from "./TripContext";
 
@@ -63,7 +63,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     const next = name.trim();
     if (next && next !== trip.name) {
-      await repo().updateTrip(trip.id, { name: next });
+      await repo().updateTrip(trip.id, { name: next }, trip);
       toast(`Renamed to “${next}”`);
     }
     setRenaming(false);
@@ -87,7 +87,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
   async function savePlaces() {
     if (!stays || !placesOk) return;
     // One place, or none, is a single-place trip again; the stops stay where they are
-    await repo().updateTrip(trip.id, { destinations: stays.length > 1 ? toDestinations(stays) : [] });
+    await repo().updateTrip(trip.id, { destinations: stays.length > 1 ? toDestinations(stays) : [] }, trip);
     toast(stays.length > 1 ? `Saved ${stays.length} places` : "This trip is back to one place");
     setStays(null);
   }
@@ -223,11 +223,16 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
                 description={approvalOnly ? "You approve each person who uses the code" : "Anyone with the code joins right away"}
                 checked={approvalOnly}
                 onChange={async (on) => {
-                  await repo().updateTrip(trip.id, { joinPolicy: on ? "approval" : "open" });
+                  await repo().updateTrip(trip.id, { joinPolicy: on ? "approval" : "open" }, trip);
                   toast(on ? "New members now need your approval" : "Invite code now joins directly");
                 }}
               />
             </div>
+          )}
+          {isOwner && (
+            <Button variant="ghost" size="md" icon="link" onClick={() => void resetInvite(trip)} className="-ml-2">
+              Reset invite link
+            </Button>
           )}
         </section>
 
