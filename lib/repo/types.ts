@@ -10,7 +10,7 @@ export interface NewTripInput {
   travelerNames: string[];
   theme: TripTheme;
   badge?: TripBadge;
-  /** Optional pre-built itinerary (used by the demo seed) */
+  /** Optional pre-built itinerary */
   days?: Day[];
   /** A trip to several places, with the days spent in each */
   destinations?: Destination[];

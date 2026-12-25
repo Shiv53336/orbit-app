@@ -32,6 +32,7 @@ import { copyInvite, shareInvite } from "../trip/actions";
 import { JoinOrbitSheet, OrbitEditorSheet, type TripDraft } from "./NewOrbitSheet";
 import { JoinRequestActions } from "./JoinRequestActions";
 import { ActivityFeeds, NotificationsSheet } from "./Notifications";
+import { DemoTripsCard } from "./DemoTripsCard";
 import { PaywallSheet } from "./PaywallSheet";
 import { ProfileSheet } from "./ProfileSheet";
 import { startImportTrip } from "./startImport";
@@ -369,6 +370,7 @@ export function HubScreen({ user }: { user: AppUser }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const seenAt = useSyncExternalStore(subscribePrefs, () => getPrefs().notifSeenAt ?? 0, () => 0);
+  const keepDemos = useSyncExternalStore(subscribePrefs, () => !!getPrefs().keepDemoTrips, () => true);
   // What was new when the sheet opened stays marked while it's open
   const [seenAtOpen, setSeenAtOpen] = useState(0);
   const waiting = useMyJoinRequests(user.id);
@@ -487,6 +489,8 @@ export function HubScreen({ user }: { user: AppUser }) {
             </button>
           </div>
         )}
+
+        {!keepDemos && trips && <DemoTripsCard trips={trips} uid={user.id} />}
 
         {waiting.length > 0 && (
           <div className="space-y-2">

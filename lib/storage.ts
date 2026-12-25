@@ -48,6 +48,8 @@ export interface Prefs {
   inviteCardDismissed?: Record<string, boolean>;
   /** "Not now" on the notifications card */
   pushCardDismissed?: boolean;
+  /** "Keep" on the card that offers to remove the demo trips of older versions */
+  keepDemoTrips?: boolean;
   /** Finished trips (by id): how far this person is with the card on Home */
   wrapUp?: Record<string, "video" | "closed">;
 }

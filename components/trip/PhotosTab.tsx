@@ -10,7 +10,6 @@ import { saveFiles, shareFiles, type NamedBlob } from "@/lib/native";
 import { deletePhoto, dismissQueue, enqueueUploads, photoName, setQueuePaused, tagPhotos, toggleFavorite, useUploadQueue } from "@/lib/photos";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
-import { demoPhotoBatch } from "@/lib/seed";
 import { getPrefs, setPrefs } from "@/lib/storage";
 import type { Member, Photo } from "@/lib/types";
 import { useTripUI, type PhotoView } from "@/lib/ui-state";
@@ -29,9 +28,6 @@ import { LikeBadge, PhotoMasonry, PhotoThumb, PlaceTiles, shortPlace, type Place
 
 // Other screens import the thumbnail from here
 export { PhotoThumb };
-
-// "Add 6 demo photos" is for local testing only: set NEXT_PUBLIC_DEMO_TOOLS=1 to show it.
-const SHOW_DEMO_TOOLS = process.env.NEXT_PUBLIC_DEMO_TOOLS === "1";
 
 const VIEWS: { key: PhotoView; label: string }[] = [
   { key: "day-stop", label: "By day" },
@@ -600,7 +596,6 @@ function QueueBanner() {
 function UploadSheet({ onClose }: { onClose: () => void }) {
   const { trip, me, photos } = useTripData();
   const [compress, setCompress] = useState(() => getPrefs().compression);
-  const [demoBusy, setDemoBusy] = useState(false);
   const compressed = photos.filter((p) => p.compressed);
   const avgOrig = compressed.length ? compressed.reduce((s, p) => s + p.originalBytes, 0) / compressed.length : 0;
   const avgStored = compressed.length ? compressed.reduce((s, p) => s + p.storedBytes, 0) / compressed.length : 0;
@@ -611,19 +606,6 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
     if (!files.length) return;
     enqueueUploads(trip, me, files, compress);
     onClose();
-  }
-
-  async function demo() {
-    setDemoBusy(true);
-    try {
-      const { files, exif } = await demoPhotoBatch(trip);
-      enqueueUploads(trip, me, files, compress, exif);
-      onClose();
-    } catch (err) {
-      toastError(`Couldn't make demo photos: ${(err as Error).message}`);
-    } finally {
-      setDemoBusy(false);
-    }
   }
 
   return (
@@ -655,12 +637,6 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
           <Icon name="image" className="w-[18px] h-[18px]" />
           Choose from your gallery
         </label>
-        {SHOW_DEMO_TOOLS && (
-          <button type="button" onClick={demo} disabled={demoBusy} className="w-full py-3 px-4 rounded-2xl bg-card hover:bg-well disabled:opacity-45 border border-line text-ink t-label font-semibold transition flex items-center justify-between">
-            <span>{demoBusy ? "Drawing demo photos…" : "Add 6 demo photos"}</span>
-            <span className="t-label font-semibold text-gold-800">4 sorted · 2 to tag</span>
-          </button>
-        )}
       </div>
       <p className="t-label text-muted">Everyone on the trip sees these photos. They upload in the background, so you can keep using the app.</p>
     </Sheet>

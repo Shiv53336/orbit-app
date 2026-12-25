@@ -5,7 +5,7 @@ import { dayForTimestamp, minutesOf, sortStops } from "./dates";
 import { haversineKm } from "./geo";
 import { removeWithUndo } from "./ops";
 import { newId } from "./ids";
-import { processImage, readExif, type ExifInfo } from "./image";
+import { processImage, readExif } from "./image";
 import { repo } from "./repo";
 import type { LatLng, Member, Photo, Trip, UserId } from "./types";
 
@@ -46,8 +46,8 @@ export interface UploadSummary {
 }
 
 /** One file through the real pipeline: EXIF -> day + stop -> on-device compression -> blob store -> record. */
-export async function uploadOne(trip: Trip, uploader: Member, file: File, compress: boolean, exifOverride?: ExifInfo): Promise<Photo> {
-  const exif = exifOverride ?? (await readExif(file));
+export async function uploadOne(trip: Trip, uploader: Member, file: File, compress: boolean): Promise<Photo> {
+  const exif = await readExif(file);
   const processed = await processImage(file, compress);
   const id = newId();
   const blobKey = `photo-${trip.id}-${id}`;
@@ -102,8 +102,6 @@ interface Job {
   uploader: Member;
   file: File;
   compress: boolean;
-  /** demo photos carry their capture time/GPS here instead of in EXIF */
-  exif?: ExifInfo;
 }
 let pending: Job[] = [];
 const qListeners = new Set<() => void>();
@@ -119,7 +117,7 @@ async function pump() {
   while (pending.length && !qs.paused) {
     const job = pending.shift()!;
     try {
-      const p = await uploadOne(job.trip, job.uploader, job.file, job.compress, job.exif);
+      const p = await uploadOne(job.trip, job.uploader, job.file, job.compress);
       setQ({
         done: qs.done + 1,
         untagged: qs.untagged + (p.day === null ? 1 : 0),
@@ -139,10 +137,10 @@ async function pump() {
 }
 
 /** Files are processed one at a time to keep phone memory flat. */
-export function enqueueUploads(trip: Trip, uploader: Member, files: File[], compress: boolean, exif?: (ExifInfo | undefined)[]) {
+export function enqueueUploads(trip: Trip, uploader: Member, files: File[], compress: boolean) {
   if (!files.length) return;
   const fresh = !qs.running && !pending.length;
-  pending.push(...files.map((file, i) => ({ trip, uploader, file, compress, exif: exif?.[i] })));
+  pending.push(...files.map((file) => ({ trip, uploader, file, compress })));
   if (fresh) setQ({ ...IDLE, tripId: trip.id, total: files.length });
   else setQ({ total: qs.total + files.length });
   void pump();
