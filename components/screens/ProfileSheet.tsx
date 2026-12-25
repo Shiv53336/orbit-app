@@ -1,5 +1,7 @@
 "use client";
 
+import { stopPush } from "@/lib/push";
+import { openAgencySetup, setHomeMode, useAgencyState } from "@/lib/agency";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
@@ -20,6 +22,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
   const [name, setName] = useState(user.name);
   const [upi, setUpi] = useState(user.upiId ?? "");
   const [deleting, setDeleting] = useState(false);
+  const agencyState = useAgencyState(user.id);
   const theme = useSyncExternalStore(
     subscribePrefs,
     () => getPrefs().theme,
@@ -41,7 +44,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
   return (
     <Sheet open onClose={onClose} title="Your profile">
       <form onSubmit={save} className="space-y-4">
-        <p className="t-label font-medium text-muted -mt-2">{user.email ?? "Profile on this device"}</p>
+        <p className="t-label text-muted -mt-2">{user.email ?? "Profile on this device"}</p>
 
         <div>
           <span className={labelCls}>Appearance</span>
@@ -61,8 +64,8 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
                   aria-checked={active}
                   onClick={() => setPrefs({ theme: opt.key })}
                   className={cn(
-                    "min-h-10 px-3 rounded-xl t-body transition inline-flex items-center justify-center gap-2",
-                    active ? "bg-card text-ink shadow-xs font-bold" : "text-muted font-semibold hover:text-ink",
+                    "min-h-11 px-3 rounded-xl t-body transition inline-flex items-center justify-center gap-2",
+                    active ? "bg-card text-ink shadow-xs font-semibold" : "text-muted font-semibold hover:text-ink",
                   )}
                 >
                   <Icon name={opt.icon} className="w-4 h-4" strokeWidth={2} />
@@ -94,7 +97,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
             inputMode="email"
             className={cn(inputCls, upiError && "border-danger")}
           />
-          <p className={cn("t-caption font-medium mt-1", upiError ? "text-danger font-semibold" : "text-muted")}>
+          <p className={cn("t-label mt-1", upiError ? "text-danger font-semibold" : "text-muted")}>
             {upiError ?? "Friends can pay you back in one tap from Who pays whom in Expenses."}
           </p>
         </div>
@@ -104,8 +107,27 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
       </form>
       <button
         type="button"
+        onClick={() => {
+          onClose();
+          if (agencyState.agency) setHomeMode(user.id, "agency");
+          else openAgencySetup(user.id, true);
+        }}
+        className="w-full min-h-16 px-3.5 py-2.5 rounded-2xl bg-card border border-line flex items-center gap-3 text-left"
+      >
+        <span aria-hidden className="w-11 h-11 rounded-xl bg-gold-50 text-gold-800 flex items-center justify-center shrink-0">
+          <Icon name="bag" className="w-5 h-5" strokeWidth={1.9} />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block t-body font-semibold text-ink break-words">{agencyState.agency ? agencyState.agency.name : "Are you a travel agency?"}</span>
+          <span className="block t-label text-muted">{agencyState.agency ? "Open your agency's trips" : "Run your client trips on Orbit"}</span>
+        </span>
+        <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
+      </button>
+      <button
+        type="button"
         onClick={async () => {
           onClose();
+          await stopPush(user.id);
           await auth().signOut();
           toast("Signed out");
         }}
@@ -114,7 +136,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
         <Icon name="logout" className="w-[18px] h-[18px]" strokeWidth={2} />
         Sign out
       </button>
-      <div className="flex items-center justify-center gap-2 t-caption font-semibold text-muted">
+      <div className="flex items-center justify-center gap-2 t-label font-semibold text-muted">
         <a href={TERMS_URL} target={isNative() ? undefined : "_blank"} rel="noopener" className="min-h-11 px-1.5 inline-flex items-center hover:text-ink underline-offset-2 hover:underline">
           Terms
         </a>

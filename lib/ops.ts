@@ -50,22 +50,22 @@ export async function setTripDates(trip: Trip, start: string, end: string, refs:
   const n = Math.min(MAX_TRIP_DAYS, spanDays(start, end));
   const refused = shrinkBlocker(trip, n, refs);
   if (refused) return refused;
-  await repo().updateTrip(trip.id, { startDate: start, days: resizeDays(trip.days, n) });
+  await repo().updateTrip(trip.id, { startDate: start, days: resizeDays(trip.days, n) }, trip);
   return null;
 }
 
 export async function saveStop(trip: Trip, day: number, stop: Stop) {
-  await repo().updateTrip(trip.id, { days: withStop(trip.days, day, stop) });
+  await repo().updateTrip(trip.id, { days: withStop(trip.days, day, stop) }, trip);
 }
 
 export async function patchStop(trip: Trip, stopId: string, patch: Partial<Stop>) {
   const days = trip.days.map((d) => (d.stops.some((s) => s.id === stopId) ? { ...d, stops: d.stops.map((s) => (s.id === stopId ? { ...s, ...patch } : s)) } : d));
-  await repo().updateTrip(trip.id, { days });
+  await repo().updateTrip(trip.id, { days }, trip);
 }
 
 /** Removes a stop and unhooks everything that pointed at it (tickets, photos, expenses and bookings keep their day). */
 export async function deleteStop(trip: Trip, stopId: string, refs: { docs: TripDoc[]; photos: Photo[]; expenses: Expense[]; bookings: Booking[] }) {
-  await repo().updateTrip(trip.id, { days: trip.days.map((d) => ({ ...d, stops: d.stops.filter((s) => s.id !== stopId) })) });
+  await repo().updateTrip(trip.id, { days: trip.days.map((d) => ({ ...d, stops: d.stops.filter((s) => s.id !== stopId) })) }, trip);
   for (const d of refs.docs) if (d.stopId === stopId) await repo().update(trip.id, "docs", d.id, { stopId: null });
   for (const p of refs.photos) if (p.stopId === stopId) await repo().update(trip.id, "photos", p.id, { stopId: null });
   for (const e of refs.expenses) if (e.stopId === stopId) await repo().update(trip.id, "expenses", e.id, { stopId: null });

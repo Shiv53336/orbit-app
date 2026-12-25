@@ -12,6 +12,9 @@ import type { CurrencyCode, ExpenseCategory, VaultCategory } from "./types";
 export type PhotoView = "day-stop" | "liked";
 export type ExpenseView = "expenses" | "balances" | "breakdown";
 export type VaultScope = "all" | "shared" | "private";
+/** The Plan section's chip tabs under the cover photo: the days, the map, the notes.
+ *  Photos are not here: they live only in the trip's bottom-bar Photos section. */
+export type PlanView = "plan" | "map" | "notes";
 
 export interface TripUI {
   /** Plan: the day pill. null or "all" = every day card, number = only that day */
@@ -36,8 +39,17 @@ export interface TripUI {
   vaultCategory: "All" | VaultCategory;
   /** A stop's "Add expense here": the Expenses tab opens Add expense for this stop, then clears it */
   addExpenseAt: string | null;
-  /** Plan has scrolled to today's card once this session (it doesn't jump there again on every visit) */
-  landedToday: boolean;
+  /** Which of Days / Map / Notes the Plan section shows */
+  planView: PlanView;
+  /** Photos: only this stop's photos (the place tiles); null = every place */
+  photoStop: string | null;
+  /** The header's "Add" on the Plan: the plan opens the stop sheet for this day, then clears it */
+  addStopDay: number | null;
+  /** Open Trip info, or the trip video, once: from Trip settings, or from the finished trip's card on Home */
+  infoOpen: boolean;
+  videoOpen: boolean;
+  /** Made by "Import a plan" on Home: the import gives this trip its name; closing it without one removes the trip */
+  nameFromPlan: boolean;
 }
 
 const DEFAULT_UI: TripUI = {
@@ -55,7 +67,12 @@ const DEFAULT_UI: TripUI = {
   importDocId: null,
   vaultCategory: "All",
   addExpenseAt: null,
-  landedToday: false,
+  planView: "plan",
+  photoStop: null,
+  addStopDay: null,
+  infoOpen: false,
+  videoOpen: false,
+  nameFromPlan: false,
 };
 
 const state = new Map<string, TripUI>();

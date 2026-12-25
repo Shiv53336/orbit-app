@@ -97,6 +97,40 @@ export function inviteOps(db: Firestore) {
     });
   }
 
+  /** The owner takes the old code out of use. People already on the trip stay; old links find nothing. */
+  async function rotate(uid: string, tripId: string): Promise<{ code: string }> {
+    return db.runTransaction(async (tx) => {
+      const snap = await tx.get(trips().doc(tripId));
+      if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
+      const t = snap.data() as Trip;
+      if (t.ownerId !== uid) throw new InviteError("permission-denied", "Only the trip admin can reset the invite link");
+      const old = await tx.get(codes().doc(t.code));
+      let code: string | null = null;
+      for (let i = 0; i < 8 && !code; i++) {
+        const c = makeInviteCode(t.name);
+        if (c !== t.code && !(await tx.get(codes().doc(c))).exists) code = c;
+      }
+      if (!code) throw new InviteError("aborted", "Couldn't make a new code — try again");
+      const now = Date.now();
+      tx.create(codes().doc(code), { tripId, createdAt: now });
+      if (old.exists && (old.data() as { tripId?: string }).tripId === tripId) tx.delete(old.ref);
+      tx.update(snap.ref, { code, updatedAt: now });
+      return { code };
+    });
+  }
+
+  /**
+   * Tickets the agency added for a traveller before they joined: now their account is known, so the
+   * security rules can let them (and nobody else) read those.
+   */
+  async function handOverTickets(tripId: string, uid: string) {
+    const t = (await trips().doc(tripId).get()).data() as Trip | undefined;
+    const me = t?.members.find((m) => m.userId === uid);
+    if (!t?.agency || !me) return;
+    const found = await trips().doc(tripId).collection("tickets").where("forMemberId", "==", me.id).get();
+    await Promise.all(found.docs.map((d) => d.ref.update({ forUid: uid })));
+  }
+
   async function lookup(uid: string, code: string): Promise<{ trip: Trip | null }> {
     const tripId = await resolveCode(code);
     if (!tripId) return { trip: null };
@@ -116,6 +150,7 @@ export function inviteOps(db: Firestore) {
       const next = withoutRequest(addMember(t, me, claim), uid);
       tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], updatedAt: Date.now() });
     });
+    await handOverTickets(tripId, uid);
     return { tripId };
   }
 
@@ -150,6 +185,7 @@ export function inviteOps(db: Firestore) {
       tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], updatedAt: now });
       tx.set(requestRef(userId, tripId), { tripId, status: approve ? "approved" : "declined", trip: previewTrip(next, userId), updatedAt: now }, { merge: true });
     });
+    if (approve) await handOverTickets(tripId, userId);
     return { ok: true };
   }
 
@@ -165,5 +201,5 @@ export function inviteOps(db: Firestore) {
     return { ok: true };
   }
 
-  return { register, lookup, join, request, decide, withdraw };
+  return { register, rotate, lookup, join, request, decide, withdraw };
 }

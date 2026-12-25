@@ -23,22 +23,41 @@ export function useAuthUser(): AppUser | null {
   return user;
 }
 
-/** null while loading */
-export function useMyTrips(userId: string): Trip[] | null {
+/** null while loading, and while there's no answer from the server and nothing on this phone. `attempt`: ask again. */
+export function useMyTrips(userId: string, attempt = 0): Trip[] | null {
   const [trips, setTrips] = useState<Trip[] | null>(null);
-  useEffect(() => repo().listenMyTrips(userId, setTrips), [userId]);
+  useEffect(() => repo().listenMyTrips(userId, setTrips), [userId, attempt]);
   return trips;
 }
 
-/** undefined while loading, null when missing */
-export function useTrip(tripId: string): Trip | null | undefined {
+/** undefined while loading, null when missing. `attempt`: ask again. */
+export function useTrip(tripId: string, attempt = 0): Trip | null | undefined {
   const [trip, setTrip] = useState<Trip | null | undefined>(undefined);
-  useEffect(() => repo().listenTrip(tripId, setTrip), [tripId]);
+  useEffect(() => repo().listenTrip(tripId, setTrip), [tripId, attempt]);
   return trip;
+}
+
+/** True once something has been loading for too long, so the screen can say so instead of pulsing for ever. */
+export function useStuck(waiting: boolean, attempt = 0, ms = 8000): boolean {
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    setStuck(false);
+    if (!waiting) return;
+    const t = setTimeout(() => setStuck(true), ms);
+    return () => clearTimeout(t);
+  }, [waiting, attempt, ms]);
+  return stuck && waiting;
 }
 
 export function useCollection<K extends CollectionName>(tripId: string, name: K): CollectionMap[K][] {
   const [items, setItems] = useState<CollectionMap[K][]>([]);
+  useEffect(() => repo().listen(tripId, name, setItems), [tripId, name]);
+  return items;
+}
+
+/** Like useCollection, but null until the first answer: for screens where "none" and "not loaded yet" say different things. */
+export function useLoadedCollection<K extends CollectionName>(tripId: string, name: K): CollectionMap[K][] | null {
+  const [items, setItems] = useState<CollectionMap[K][] | null>(null);
   useEffect(() => repo().listen(tripId, name, setItems), [tripId, name]);
   return items;
 }
@@ -149,20 +168,28 @@ export type InviteState =
   | { status: "none"; code: null; trip: null }
   | { status: "loading"; code: string; trip: null }
   | { status: "missing"; code: string; trip: null }
+  /** Signed out: the server only opens a code for someone signed in */
+  | { status: "signin"; code: string; trip: null }
+  /** No signal, or the server was busy: the code may be fine */
+  | { status: "error"; code: string; trip: null }
   | { status: "found"; code: string; trip: Trip };
 
 /** Resolve an invite code to its trip and keep it live (approval status, members). */
-export function useInviteTrip(code: string | null): InviteState {
+export function useInviteTrip(code: string | null, uid: string | null): InviteState {
   const [state, setState] = useState<InviteState>(() => (code ? { status: "loading", code, trip: null } : { status: "none", code: null, trip: null }));
   useEffect(() => {
     if (!code) {
       setState({ status: "none", code: null, trip: null });
       return;
     }
+    const r = repo();
+    if (r.kind === "firebase" && !uid) {
+      setState({ status: "signin", code, trip: null });
+      return;
+    }
     let off: (() => void) | undefined;
     let alive = true;
     setState({ status: "loading", code, trip: null });
-    const r = repo();
     r.findTripByCode(normalizeCode(code))
       .then((t) => {
         if (!alive) return;
@@ -177,12 +204,12 @@ export function useInviteTrip(code: string | null): InviteState {
           else if (r.kind === "local") setState({ status: "missing", code, trip: null });
         });
       })
-      .catch(() => alive && setState({ status: "missing", code, trip: null }));
+      .catch(() => alive && setState({ status: "error", code, trip: null }));
     return () => {
       alive = false;
       off?.();
     };
-  }, [code]);
+  }, [code, uid]);
   return state;
 }
 

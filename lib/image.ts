@@ -127,8 +127,8 @@ export async function processImage(file: Blob, compress: boolean): Promise<Proce
   }
 }
 
-/** Trip badge cover: centre-cropped square, 256×256 JPEG (~15–30 KB). */
-export async function squareCover(file: Blob, size = 256): Promise<Blob> {
+/** Trip cover: centre-cropped square, 720×720 JPEG (about 100 KB). It fills the trip card on Home, so 256 px looked blurred. */
+export async function squareCover(file: Blob, size = 720): Promise<Blob> {
   const { source, width, height, release } = await decode(file);
   try {
     const side = Math.min(width, height);

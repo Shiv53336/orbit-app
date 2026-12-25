@@ -27,12 +27,12 @@ function FieldShell({ id, label, helper, error, wrapperClassName, children }: Sl
       )}
       {children}
       {error ? (
-        <p id={`${id}-msg`} className="t-caption font-semibold text-danger mt-1.5">
+        <p id={`${id}-msg`} className="t-label font-semibold text-danger mt-1.5">
           {error}
         </p>
       ) : (
         helper != null && (
-          <p id={`${id}-msg`} className="t-caption text-muted mt-1.5">
+          <p id={`${id}-msg`} className="t-label text-muted mt-1.5">
             {helper}
           </p>
         )

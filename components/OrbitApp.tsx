@@ -1,20 +1,31 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { installErrorReporting } from "@/lib/analytics";
+import { paidPlansEnabled } from "@/lib/billing";
 import { useAuthUser, useMounted } from "@/lib/hooks";
 import { installBackButton, installLinkHandler } from "@/lib/native";
+import { initPurchases } from "@/lib/purchases";
 import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, navigate, useRoute } from "@/lib/router";
 import { applyThemeMode, getPrefs } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
+import { restoreAgency, useAgencyState } from "@/lib/agency";
+import { startPush } from "@/lib/push";
+import { repo } from "@/lib/repo";
+import type { AppUser } from "@/lib/types";
+import { AgencyHome } from "./agency/AgencyHome";
+import { AgencySetup } from "./agency/AgencySetup";
 import { AppShell } from "./AppShell";
+import { ShareInSheet } from "./ShareInSheet";
 import { JoinInviteScreen } from "./login/JoinInviteScreen";
 import { introSeen } from "./login/IntroJourney";
 import { LoginFlow } from "./login/LoginFlow";
 import { HubScreen } from "./screens/HubScreen";
 import { TripScreen } from "./trip/TripScreen";
 import { OVERLAY_ROOT_ID } from "./ui/Sheet";
-import { toast } from "./ui/Toast";
+import { SAVE_FAILED } from "@/lib/repo/saved";
+import { toast, toastError } from "./ui/Toast";
 
 const INTRO_KEY = "orbit.v1.introSeen";
 
@@ -97,13 +108,41 @@ function Router() {
   const user = useAuthUser();
   const route = useRoute();
   const outcome = useOutcome();
+  const signedIn = user?.id ?? null;
+  // Google Play hands over any purchase that wasn't counted yet (app closed mid-purchase) once billing starts
+  useEffect(() => {
+    if (signedIn && paidPlansEnabled()) void initPurchases();
+  }, [signedIn]);
 
   // Login, first-time profile and the welcome / access-requested screens
   if (!user || !user.profileCompletedAt || outcome) {
     return <LoginFlow user={user} inviteCode={route.name === "join" ? route.code : null} />;
   }
-  if (route.name === "join") return <JoinInviteScreen key={route.code} code={route.code} user={user} />;
-  if (route.name === "trip") return <TripScreen key={route.tripId} tripId={route.tripId} tab={route.tab} user={user} />;
+  return (
+    <>
+      {route.name === "join" ? (
+        <JoinInviteScreen key={route.code} code={route.code} user={user} />
+      ) : route.name === "trip" ? (
+        <TripScreen key={route.tripId} tripId={route.tripId} tab={route.tab} user={user} />
+      ) : (
+        <Home user={user} />
+      )}
+      {/* A PDF, screenshot or text shared to Orbit from another app (Android) */}
+      <ShareInSheet user={user} />
+    </>
+  );
+}
+
+/** Home is the person's own trips, or their agency's trips when they run one and have switched to it. */
+function Home({ user }: { user: AppUser }) {
+  const { agency, mode, setup } = useAgencyState(user.id);
+  useEffect(() => {
+    // A new phone: bring the agency back from the account
+    if (repo().kind === "firebase") void restoreAgency(user.id);
+    void startPush(user.id, (title, body) => toast(body ? `${title}: ${body}` : title));
+  }, [user.id]);
+  if (setup) return <AgencySetup user={user} agency={agency} />;
+  if (agency && mode === "agency") return <AgencyHome user={user} agency={agency} />;
   return <HubScreen user={user} />;
 }
 
@@ -141,6 +180,13 @@ export function OrbitApp() {
   useServiceWorker();
   useAndroidBackButton();
   useInviteLinks();
+  useEffect(() => installErrorReporting(), []);
+  useEffect(() => {
+    // A change that was saved on the phone, and that the server then refused
+    const failed = () => toastError("One change couldn't be saved. Open the trip and check it.");
+    window.addEventListener(SAVE_FAILED, failed);
+    return () => window.removeEventListener(SAVE_FAILED, failed);
+  }, []);
   useEffect(() => {
     applyThemeMode(getPrefs().theme);
   }, []);

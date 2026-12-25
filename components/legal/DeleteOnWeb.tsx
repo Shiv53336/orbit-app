@@ -68,7 +68,7 @@ export function DeleteOnWeb() {
         >
           {busy ? "Opening Google…" : "Sign in with Google"}
         </button>
-        {error && <p className="t-caption font-semibold text-danger">{error}</p>}
+        {error && <p className="t-label font-semibold text-danger">{error}</p>}
       </div>
     );
   }
@@ -96,11 +96,11 @@ export function DeleteOnWeb() {
           className={inputCls}
         />
       </div>
-      {error && <p className="t-caption font-semibold text-danger">{error}</p>}
+      {error && <p className="t-label font-semibold text-danger">{error}</p>}
       <button
         type="submit"
         disabled={busy || typed.trim().toUpperCase() !== DELETE_CONFIRMATION}
-        className="w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 disabled:opacity-45 text-white font-semibold t-body"
+        className="w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 disabled:opacity-45 text-white t-body font-semibold"
       >
         {busy ? "Deleting…" : "Delete my account"}
       </button>

@@ -1,20 +1,30 @@
 "use client";
 
+import { canManage, canSeeDoc } from "@/lib/agency";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useState, useEffect } from "react";
-import { useCollection, useTrip } from "@/lib/hooks";
+import { tripPhase } from "@/lib/dates";
+import { useCollection, useStuck, useTrip } from "@/lib/hooks";
 import { navigate, switchTab } from "@/lib/router";
+import { tabBadges } from "@/lib/tabBadges";
 import type { AppUser, TabKey } from "@/lib/types";
 import { Icon, type IconName } from "../ui/Icon";
+import { Unreachable } from "../ui/Unreachable";
 import { cn } from "../ui/cn";
+import { ManageTab } from "../agency/ManageTab";
 import { ExpensesTab } from "./ExpensesTab";
 import { ItineraryTab } from "./ItineraryTab";
 import { PhotosTab } from "./PhotosTab";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { TodoTab } from "./TodoTab";
+import { PaywallHost } from "./PaywallHost";
+import { resetTripStatusIcons } from "./parts";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
 import { VaultTab } from "./VaultTab";
+
+/** The agency's own first tab on a trip it runs for clients */
+const MANAGE: { key: TabKey; label: string; icon: IconName } = { key: "manage", label: "Manage", icon: "users" };
 
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
   { key: "itinerary", label: "Plan", icon: "calendar" },
@@ -31,7 +41,7 @@ function Unavailable() {
         <Icon name="lock" className="w-5 h-5" />
       </div>
       <h2 className="t-title text-ink">This trip isn&apos;t available</h2>
-      <p className="t-label font-medium text-muted leading-relaxed max-w-[260px]">It was deleted, or you&apos;re not a member. Trips are private — join with the invite code to see one.</p>
+      <p className="t-label text-muted max-w-[260px]">It was deleted, or you&apos;re not a member. Trips are private — join with the invite code to see one.</p>
       <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} className="mt-2 px-4 py-2.5 rounded-2xl bg-orbit-600 text-white t-label">
         Back to Home
       </button>
@@ -40,10 +50,10 @@ function Unavailable() {
 }
 
 /** Shown while the trip loads (first open after install, or a slow network), so the screen never looks frozen. */
-function TripLoading() {
+function TripLoading({ stuck, onRetry }: { stuck: boolean; onRetry: () => void }) {
   return (
     <div className="flex-1 flex flex-col bg-warmbg" role="status" aria-label="Loading the trip">
-      <div className="px-4 pt-2.5 pb-3 safe-top border-b border-line space-y-3">
+      <div className="px-4 pt-[calc(var(--safe-t)+0.625rem)] pb-3 border-b border-line space-y-3">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} aria-label="Back to Home" className="w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0">
             <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
@@ -58,17 +68,25 @@ function TripLoading() {
       </div>
       <div className="p-3.5 space-y-3.5">
         <div className="h-12 rounded-full bg-card border border-line animate-pulse" />
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-[88px] rounded-2xl bg-card border border-line animate-pulse" />
-        ))}
-        <p className="text-center t-caption font-medium text-muted pt-1">Loading your trip…</p>
+        {stuck ? (
+          <Unreachable title="Can't reach this trip" onRetry={onRetry} />
+        ) : (
+          <>
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-[88px] rounded-2xl bg-card border border-line animate-pulse" />
+            ))}
+            <p className="text-center t-label text-muted pt-1">Loading your trip…</p>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
 export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey; user: AppUser }) {
-  const trip = useTrip(tripId);
+  const [attempt, setAttempt] = useState(0);
+  const trip = useTrip(tripId, attempt);
+  const stuck = useStuck(trip === undefined, attempt);
   const allPhotos = useCollection(tripId, "photos");
   const expenses = useCollection(tripId, "expenses");
   const payments = useCollection(tripId, "payments");
@@ -84,11 +102,18 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   }, [user.id]);
   const hiddenMembers = useMemo(() => blockedMemberIds(trip?.members ?? [], blocked), [trip?.members, blocked]);
   const photos = useMemo(() => (hiddenMembers.size ? allPhotos.filter((p) => !hiddenMembers.has(p.uploaderMemberId)) : allPhotos), [allPhotos, hiddenMembers]);
-  // Private docs belong to whoever added them — filtered here, before any screen sees them.
-  const docs = useMemo(() => allDocs.filter((d) => (d.visibility !== "private" || d.createdBy === user.id) && !blocked.includes(d.createdBy)), [allDocs, user.id, blocked]);
-
   const me = trip?.members.find((m) => m.userId === user.id);
+  // The agency owner and the tour leaders it names for this trip
+  const runsIt = !!trip && canManage(trip, user.id);
+  // Private docs belong to whoever added them, and an agency ticket for one traveller is for them alone: filtered here, before any screen sees them.
+  const docs = useMemo(
+    () => allDocs.filter((d) => (d.visibility !== "private" || d.createdBy === user.id) && !blocked.includes(d.createdBy) && canSeeDoc(d, me?.id ?? "", user.id, runsIt)),
+    [allDocs, user.id, blocked, me?.id, runsIt],
+  );
+
   const openSettings = useCallback(() => setSettingsOpen(true), []);
+  // The trip's headers set the status-bar icons; leaving the trip puts the app's own back
+  useEffect(() => resetTripStatusIcons, []);
   // One value object per change, so screens that read the trip don't re-render for nothing
   const data = useMemo<TripData | null>(() => {
     if (!trip || !me) return null;
@@ -110,52 +135,62 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     };
   }, [trip, user, me, photos, expenses, payments, docs, bookings, checklist, roadsBusy, openSettings]);
 
-  if (trip === undefined) return <TripLoading />;
+  if (trip === undefined) return <TripLoading stuck={stuck} onRetry={() => setAttempt((n) => n + 1)} />;
   // Isolation boundary: only members ever render a trip.
   if (!trip || !me || !data || !trip.memberUserIds.includes(user.id)) return <Unavailable />;
-  const untagged = photos.filter((p) => p.day === null).length;
-  const needsLink = bookings.filter((b) => !b.docId).length;
-  const toBook = bookings.filter((b) => !b.booked && b.tag !== "Optional").length;
+  // One "needs you" signal per tab: a number on To-do, a dot on Photos, nothing on Vault. Nothing is left to book once the trip is over.
+  const badges = tabBadges({ meMemberId: me.id, members: trip.members, photos, bookings: tripPhase(trip, new Date()).phase === "done" ? [] : bookings });
+  // The agency and its tour leaders get Manage and leave the group's own cost-splitting to the group
+  const tabs = runsIt ? [MANAGE, ...TABS.filter((t) => t.key !== "expenses")] : TABS;
+  const shown: TabKey = tabs.some((t) => t.key === tab) ? tab : "itinerary";
 
   return (
     <TripProvider value={data}>
       <div className="flex-1 flex flex-col overflow-hidden relative min-h-0 bg-warmbg">
-        <div key={tab} className="flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]">
-          {tab === "itinerary" && <ItineraryTab />}
-          {tab === "photos" && <PhotosTab />}
-          {tab === "todo" && <TodoTab />}
-          {tab === "expenses" && <ExpensesTab />}
-          {tab === "vault" && <VaultTab />}
+        <div key={shown} className="flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]">
+          {shown === "manage" && <ManageTab />}
+          {shown === "itinerary" && <ItineraryTab />}
+          {shown === "photos" && <PhotosTab />}
+          {shown === "todo" && <TodoTab />}
+          {shown === "expenses" && <ExpensesTab />}
+          {shown === "vault" && <VaultTab />}
         </div>
 
-        <nav className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[env(safe-area-inset-bottom)]">
-          <div className="flex items-stretch px-1">
-            {TABS.map((t) => {
-              const active = t.key === tab;
-              const badgeCount = t.key === "photos" ? untagged : t.key === "todo" ? toBook : t.key === "vault" ? needsLink : 0;
-              const dotText = t.key === "photos" ? `${untagged} need a day` : t.key === "todo" ? `${toBook} booking${toBook === 1 ? "" : "s"} to make` : `${needsLink} need a ticket`;
+        <nav className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[var(--safe-b)]">
+          <div className="relative flex items-stretch px-1">
+            {/* One pill that slides to the open tab */}
+            <span
+              aria-hidden
+              className="absolute top-0 bottom-0 left-1 flex flex-col items-center justify-center gap-1 pointer-events-none transition-transform duration-500 [transition-timing-function:var(--ease-spring)] motion-reduce:transition-none"
+              style={{ width: `calc((100% - 0.5rem) / ${tabs.length})`, transform: `translateX(${Math.max(0, tabs.findIndex((t) => t.key === shown)) * 100}%)` }}
+            >
+              <span className="w-14 h-8 rounded-full bg-orbit-50" />
+              <span className="t-label invisible">.</span>
+            </span>
+            {tabs.map((t) => {
+              const active = t.key === shown;
+              // One nudge per thing: a missing ticket is listed in the Vault, without a second number on the bar
+              const badge = t.key === "todo" ? badges.todo : t.key === "photos" ? badges.photos : null;
               return (
                 <button
                   key={t.key}
                   type="button"
                   onClick={() => switchTab(trip.id, t.key)}
                   aria-current={active ? "page" : undefined}
-                  className={cn("flex-1 min-w-0 min-h-16 flex flex-col items-center justify-center gap-1 transition", active ? "text-orbit-700" : "text-muted hover:text-ink")}
+                  className={cn("relative flex-1 min-w-0 min-h-16 flex flex-col items-center justify-center gap-1 transition", active ? "text-orbit-700" : "text-muted hover:text-ink")}
                 >
-                  <span className={cn("relative w-14 h-8 rounded-full flex items-center justify-center transition", active && "bg-orbit-50")}>
+                  <span className="relative w-14 h-8 rounded-full flex items-center justify-center">
                     <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.9} />
-                    {badgeCount > 0 && (
-                      <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-caption font-bold flex items-center justify-center" aria-hidden>
-                        {badgeCount}
+                    {badge?.count ? (
+                      <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-label font-semibold flex items-center justify-center" aria-hidden>
+                        {badge.count}
                       </span>
-                    )}
+                    ) : badge?.dot ? (
+                      <span className="absolute top-0 right-2.5 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
+                    ) : null}
                   </span>
-                  <span className={cn("t-caption tracking-normal", active ? "font-extrabold" : "font-medium")}>{t.label}</span>
-                  {badgeCount > 0 && (
-                    <>
-                      <span className="sr-only">, {dotText}</span>
-                    </>
-                  )}
+                  <span className={cn("t-label", active ? "font-semibold" : "font-medium")}>{t.label}</span>
+                  {badge && <span className="sr-only">, {badge.say}</span>}
                 </button>
               );
             })}
@@ -163,6 +198,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
         </nav>
 
         <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        <PaywallHost user={user} />
       </div>
     </TripProvider>
   );

@@ -39,12 +39,12 @@ export function MenuRow({
       <MenuIcon icon={icon} tone={tone} />
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-2">
-          <span className="t-body font-bold text-ink">{label}</span>
-          {tag && <span className="px-1.5 py-0.5 rounded-md bg-gold-50 text-gold-800 t-eyebrow leading-none font-bold tracking-wider uppercase">{tag}</span>}
+          <span className="t-body font-semibold text-ink">{label}</span>
+          {tag && <span className="px-1.5 py-0.5 rounded-md bg-gold-50 text-gold-800 t-label font-semibold leading-none">{tag}</span>}
         </span>
-        <span className="block t-caption font-medium text-muted truncate">{sub}</span>
+        <span className="block t-label text-muted line-clamp-2">{sub}</span>
       </span>
-      {!!badge && <span className="min-w-6 h-6 px-1.5 rounded-full bg-orbit-600 text-white t-caption flex items-center justify-center shrink-0">{badge}</span>}
+      {!!badge && <span className="min-w-6 h-6 px-1.5 rounded-full bg-orbit-600 text-white t-label flex items-center justify-center shrink-0">{badge}</span>}
       <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
     </button>
   );
@@ -57,15 +57,15 @@ export function InviteRow({ code, onShare, onCopy }: { code: string; onShare: ()
       <button type="button" onClick={onShare} className="flex-1 min-w-0 min-h-16 pl-3.5 py-3 flex items-center gap-3 text-left hover:bg-well transition">
         <MenuIcon icon="share" />
         <span className="min-w-0">
-          <span className="block t-body font-bold text-ink">Share invite</span>
-          <span className="block t-caption font-medium text-muted truncate">Invite your group</span>
+          <span className="block t-body font-semibold text-ink">Share invite</span>
+          <span className="block t-label text-muted">Invite your group</span>
         </span>
       </button>
       <button
         type="button"
         onClick={onCopy}
         aria-label={`Copy invite code ${code}`}
-        className="mr-3 ml-2 min-h-11 px-3.5 rounded-full bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-caption font-bold tracking-wide inline-flex items-center gap-1.5 shrink-0 transition"
+        className="mr-3 ml-2 min-h-11 px-3.5 rounded-full bg-gold-50 hover:bg-gold-400 text-gold-800 hover:text-ongold t-label font-semibold inline-flex items-center gap-1.5 shrink-0 transition"
       >
         {code}
         <Icon name="copy" className="w-3.5 h-3.5" strokeWidth={2.3} />

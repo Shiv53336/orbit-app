@@ -1,4 +1,5 @@
-import type { AppUser, CollectionMap, CollectionName, Day, Destination, Trip, TripBadge, TripTheme, UserId } from "../types";
+import type { TripPlan } from "../plans";
+import type { AppUser, CollectionMap, CollectionName, Day, Destination, Trip, TripAgency, TripBadge, TripTheme, UserId } from "../types";
 
 export type Unsubscribe = () => void;
 
@@ -13,9 +14,17 @@ export interface NewTripInput {
   days?: Day[];
   /** A trip to several places, with the days spent in each */
   destinations?: Destination[];
+  /** Set when an agency creates the trip for its clients */
+  agency?: TripAgency;
+  /** The id the billing function reserved (claimTrip); a new one when missing */
+  id?: string;
+  /** The plan the billing function gave this trip; missing when paid plans are off */
+  plan?: TripPlan;
+  /** Pro trips: when the creator's Pro runs out (from the billing function) */
+  proUntil?: number;
 }
 
-export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations" | "lastShift">>;
+export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates" | "rollCall" | "stays" | "contacts" | "info" | "pay">>;
 
 /**
  * Everything the UI needs from storage. v0 ships LocalRepository
@@ -31,7 +40,11 @@ export interface Repository {
   listenTrip(tripId: string, cb: (trip: Trip | null) => void): Unsubscribe;
 
   createTrip(input: NewTripInput, owner: AppUser): Promise<Trip>;
-  updateTrip(tripId: string, patch: TripPatch): Promise<void>;
+  /**
+   * Saves a change to the trip. `base` is the trip the change was made from (default: as last shown):
+   * only the difference is saved, so other people's edits made meanwhile stay.
+   */
+  updateTrip(tripId: string, patch: TripPatch, base?: Trip): Promise<void>;
   deleteTrip(tripId: string): Promise<void>;
 
   findTripByCode(code: string): Promise<Trip | null>;
@@ -40,8 +53,15 @@ export interface Repository {
    * null to match a slot by name or join as a new member.
    * Throws for approval-only trips — use requestToJoin.
    */
+  /**
+   * Sets one entry of a map on the trip (feedback[memberId]) without touching the others,
+   * so two travellers answering at the same moment can't overwrite each other.
+   */
+  setTripEntry(tripId: string, field: "feedback", key: string, value: unknown): Promise<void>;
   joinTrip(tripId: string, user: AppUser, claimMemberId: string | null): Promise<void>;
   leaveTrip(tripId: string, user: AppUser): Promise<void>;
+  /** Admin only: a new invite code; links with the old one stop working. Returns the new code. */
+  resetInviteCode(tripId: string): Promise<string>;
   /** Admin only: takes away someone's access. Their name stays on old expenses and photos. */
   removeMember(tripId: string, userId: UserId): Promise<void>;
 
@@ -62,8 +82,11 @@ export interface Repository {
   update<K extends CollectionName>(tripId: string, name: K, id: string, patch: Partial<CollectionMap[K]>): Promise<void>;
   remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void>;
 
-  /** Saves a photo / file. opts.private: a private vault file (only its owner may read it). */
-  putBlob(key: string, blob: Blob, opts?: { private?: boolean }): Promise<void>;
+  /**
+   * Saves a photo / file. opts.private: a private vault file (only its owner may read it).
+   * opts.ticket: a ticket for one traveller (only they and whoever runs the trip may read it).
+   */
+  putBlob(key: string, blob: Blob, opts?: { private?: boolean; ticket?: boolean }): Promise<void>;
   getBlob(key: string): Promise<Blob | undefined>;
   deleteBlob(key: string): Promise<void>;
   /** Files saved on this phone that haven't reached the cloud yet (always 0 without cloud sync). */

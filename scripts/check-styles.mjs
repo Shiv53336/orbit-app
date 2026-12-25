@@ -21,6 +21,7 @@ const RULES = [
   { id: "old-palette", re: /(?<![\w-])(?:[a-z-]+:)*(?:bg|text|border|ring|from|via|to|fill|stroke|accent|divide|outline|shadow)-(?:slate|teal|violetacc|terracotta)-\d+/g, use: "surface and text tokens (card, well, ink, muted, orbit-*)" },
   { id: "status-palette", re: /(?<![\w-])(?:[a-z-]+:)*(?:bg|text|border|ring|from|via|to|fill|stroke|accent|divide|outline)-(?:emerald|rose|green|red)-\d+/g, use: "success / danger tokens" },
   { id: "hex-class", re: /(?<![\w-])(?:[a-z-]+:)*[a-z-]+-\[#[0-9a-fA-F]{3,8}\]/g, use: "a colour token in app/globals.css" },
+  { id: "radius-px", re: /(?<![\w-])(?:[a-z-]+:)*rounded(?:-[trbl]{1,2})?-\[[^\]]+\]/g, use: "rounded-md, lg, xl, 2xl, card, 3xl or full" },
   { id: "disabled-look", re: /disabled:opacity-(?!45\b)\d+/g, use: "disabled:opacity-45 (or the kit's Button)" },
 ];
 

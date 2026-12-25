@@ -116,7 +116,7 @@ describe("deleteAccountData", () => {
     expect(db.store.has("trips/solo")).toBe(false);
     expect(db.store.has("trips/solo/photos/p1")).toBe(false);
     expect(db.store.has("inviteCodes/ORB-SOLO")).toBe(false);
-    expect(deletedPrefixes).toContain("trips/solo/files/");
+    expect(deletedPrefixes).toContain("trips/solo/");
     expect(deletedFiles).toEqual(["badges/badge-x1"]);
 
     const shared = db.store.get("trips/shared") as unknown as Trip;

@@ -144,7 +144,7 @@ export class LocalRepository implements Repository {
     }
     const now = Date.now();
     const trip: Trip = {
-      id: newId(),
+      id: input.id ?? newId(),
       name: input.name,
       code: this.uniqueCode(input.name),
       startDate: input.startDate,
@@ -157,6 +157,7 @@ export class LocalRepository implements Repository {
       joinPolicy: "open",
       joinRequests: [],
       ...(input.destinations && input.destinations.length > 1 ? { destinations: input.destinations } : {}),
+      ...(input.agency ? { agency: input.agency } : {}),
       createdAt: now,
       updatedAt: now,
     };
@@ -166,6 +167,16 @@ export class LocalRepository implements Repository {
 
   async updateTrip(tripId: string, patch: TripPatch): Promise<void> {
     this.patchTrip(tripId, (t) => ({ ...t, ...patch }));
+  }
+
+  async resetInviteCode(tripId: string): Promise<string> {
+    const code = this.uniqueCode(this.requireTrip(tripId).name);
+    this.patchTrip(tripId, (t) => ({ ...t, code }));
+    return code;
+  }
+
+  async setTripEntry(tripId: string, field: "feedback", key: string, value: unknown): Promise<void> {
+    this.patchTrip(tripId, (t) => ({ ...t, [field]: { ...(t[field] ?? {}), [key]: value } }) as Trip);
   }
 
   async deleteTrip(tripId: string): Promise<void> {
@@ -297,7 +308,7 @@ export class LocalRepository implements Repository {
 
   // ---------- blobs ----------
 
-  putBlob(key: string, blob: Blob, _opts?: { private?: boolean }) {
+  putBlob(key: string, blob: Blob, _opts?: { private?: boolean; ticket?: boolean }) {
     return this.blobs.put(key, blob);
   }
   getBlob(key: string) {

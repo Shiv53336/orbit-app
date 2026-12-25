@@ -12,7 +12,7 @@ export function Stepper({ value, onChange, min = 0, max = Infinity, step = 1, de
       <button type="button" className={btn} onClick={() => onChange(Math.max(min, value - step))} disabled={value <= min} aria-label={decLabel}>
         <Icon name="minus" className="w-4 h-4" strokeWidth={2.4} />
       </button>
-      <span className="min-w-12 text-center t-label font-bold text-ink tabular-nums" aria-live="polite">
+      <span className="min-w-12 text-center t-label font-semibold text-ink tabular-nums" aria-live="polite">
         {children ?? value}
       </span>
       <button type="button" className={btn} onClick={() => onChange(Math.min(max, value + step))} disabled={value >= max} aria-label={incLabel}>

@@ -7,6 +7,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+  /* Corner sizes in use: md 6, lg 8, xl 12, 2xl 16, card 20, 3xl 24 and full. Nothing in between (scripts/check-styles.mjs). */
+  --radius-card: 20px;
+
   --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* Brand: royal navy (was teal). Names kept so every screen picks it up. */
@@ -181,27 +184,32 @@
   }
 }
 
+/* Safe-area insets: env() where the WebView reports it, else the values Capacitor's
+   SystemBars plugin injects (insetsHandling "css"). Use var(--safe-t) / var(--safe-b)
+   in calc() when an element needs its own padding on top of the inset. */
+:root {
+  --safe-t: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --safe-b: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+
 @utility safe-top {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--safe-t);
 }
 
 @utility safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--safe-b);
 }
 
-/* Unified type scale. Nothing smaller than 11px (t-eyebrow) and no hand-set sizes. */
+/* Type scale. In the app there are five text styles on three sizes, with the weight built in:
+   t-headline (screen title, 20), t-title (section or card title, 16), t-body (15),
+   t-body + font-semibold (row title, 15) and t-label (meta, 13; + font-semibold to stress).
+   No other sizes, weights, line heights or letter spacing are set by hand.
+   t-hero and t-display are for the welcome and invite screens only. */
 @utility t-hero {
   font-size: 1.75rem;
   line-height: 1.15;
   font-weight: 800;
   letter-spacing: -0.02em;
-}
-
-@utility t-headline {
-  font-size: 1.25rem;
-  line-height: 1.25;
-  font-weight: 800;
-  letter-spacing: -0.015em;
 }
 
 @utility t-display {
@@ -212,40 +220,59 @@
   font-variant-numeric: tabular-nums;
 }
 
+@utility t-headline {
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
 @utility t-title {
   font-size: 1rem;
-  line-height: 1.375;
+  line-height: 1.375rem;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 @utility t-body {
   font-size: 0.9375rem;
-  line-height: 1.45;
+  line-height: 1.375rem;
   font-weight: 500;
 }
 
 @utility t-label {
   font-size: 0.8125rem;
-  line-height: 1.38;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-@utility t-caption {
-  font-size: 0.75rem;
-  line-height: 1.33;
+  line-height: 1.125rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
-/* Section labels: the one uppercase style */
-@utility t-eyebrow {
-  font-size: 0.6875rem;
-  line-height: 1.27;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+/* Small print: time pills, km chips, chip text (12). */
+@utility t-caption {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* "Live now" on a day card: a dot that breathes inside a ring that spreads. With reduced motion the dot only blinks slowly. */
+@keyframes live-ring {
+  0% { transform: scale(1); opacity: 0.65; }
+  80%, 100% { transform: scale(3.4); opacity: 0; }
+}
+@keyframes live-dot {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.3); }
+}
+@keyframes live-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+.live-ring { animation: live-ring 1.3s ease-out infinite; }
+.live-dot { animation: live-dot 1.3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .live-ring { animation: none; opacity: 0; }
+  .live-dot { animation: live-blink 1.8s ease-in-out infinite; }
 }
 
 /* A small piece of an empty-state illustration drifts up and down. Off when motion is reduced. */
@@ -637,7 +664,7 @@
   bottom: 0;
   max-height: 64%;
   overflow-y: auto;
-  padding: 22px 20px max(20px, env(safe-area-inset-bottom));
+  padding: 22px 20px max(20px, var(--safe-b));
   border-radius: 28px 28px 0 0;
   background: rgba(22, 35, 63, 0.97);
   border-top: 1px solid rgba(255, 255, 255, 0.12);
@@ -685,4 +712,348 @@
   .ij-panel.ij-show {
     transition: none;
   }
+}
+
+/* ── Motion (D3 Motion Pro style, MIT: github.com/uxbyrishi/d3motion-pro-skill) ──
+   One spring curve for things that move into place (a sliding pill, a card that opens),
+   a soft one for fades. Everything here stops when the phone asks for reduced motion. */
+:root {
+  --ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --ease-snappy: cubic-bezier(0.2, 0.9, 0.25, 1.15);
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --shadow-lift: 0 1px 2px rgba(17, 24, 39, 0.05), 0 8px 24px -6px rgba(20, 33, 61, 0.12);
+  --shadow-deep: 0 2px 4px rgba(17, 24, 39, 0.06), 0 22px 44px -12px rgba(20, 33, 61, 0.32);
+}
+
+/* A press: shrinks a touch and springs back */
+@utility press {
+  transition: transform 0.18s var(--ease-spring);
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+@utility shadow-lift {
+  box-shadow: var(--shadow-lift);
+}
+@utility shadow-deep {
+  box-shadow: var(--shadow-deep);
+}
+
+/* The pill that slides under the chosen tab or option */
+.slide-pill {
+  transition:
+    transform 0.42s var(--ease-spring),
+    width 0.42s var(--ease-spring);
+}
+
+/* A card that opens in place: the grid row grows from 0fr to 1fr */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.38s var(--ease-soft);
+}
+.fold[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.fold > * {
+  overflow: hidden;
+  min-height: 0;
+}
+.fold-in > * {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity 0.25s ease,
+    transform 0.35s var(--ease-spring);
+}
+.fold[data-open="true"] .fold-in > * {
+  opacity: 1;
+  transform: none;
+}
+
+/* Rows that arrive one after another (set --i on each) */
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.stagger > * {
+  animation: rise-in 0.46s var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+/* The cover photo drifts slowly (Ken Burns) */
+@keyframes ken-burns {
+  from { transform: scale(1.02); }
+  to { transform: scale(1.12) translate(-2%, -1%); }
+}
+.ken-burns {
+  animation: ken-burns 18s ease-in-out infinite alternate;
+  transform-origin: 60% 55%;
+}
+
+/* A line that draws itself (set pathLength="1" on the path) */
+@keyframes draw-line {
+  to { stroke-dashoffset: 0; }
+}
+.draw-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-line 2.4s var(--ease-soft) forwards;
+}
+
+/* Reading a plan: a light band sweeps across the lines */
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, var(--color-well) 25%, var(--color-card) 50%, var(--color-well) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+/* A status chip whose dot breathes (live days) */
+@keyframes chip-pulse {
+  70% { box-shadow: 0 0 0 6px rgba(29, 107, 74, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(29, 107, 74, 0); }
+}
+.chip-pulse {
+  box-shadow: 0 0 0 0 currentColor;
+  animation: chip-pulse 1.8s infinite;
+}
+
+/* The ticket's tear-off stub */
+@keyframes tear-off {
+  0% { transform: none; }
+  30% { transform: rotate(-3deg) translateY(2px); }
+  100% { transform: translateY(140%) rotate(-14deg); opacity: 0; }
+}
+.tear-off {
+  animation: tear-off 0.9s var(--ease-soft) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-pill,
+  .fold,
+  .fold-in > *,
+  .press {
+    transition: none !important;
+  }
+  .stagger > *,
+  .ken-burns,
+  .shimmer,
+  .chip-pulse,
+  .tear-off {
+    animation: none !important;
+  }
+  .draw-line {
+    animation: none !important;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ===== Expenses tab (money): the wallet's card faces and the balance card, fixed colours in both themes ===== */
+:root {
+  --color-money-navy: #14213d;
+  --color-money-navy-hi: #1f3a68;
+  --color-money-slate: #3f5a8a;
+  --color-money-gold: #d9ad48;
+  --color-money-gold-hi: #f0d68a;
+  --color-money-hero-muted: #b9c4da;
+}
+
+/* ===== Paywall, receipt and plan import (PaywallSheet, PassReceipt, ImportFlow) ===== */
+/* The paywall's navy top and the receipt's navy page stay navy in dark mode too */
+.pw-top {
+  background: linear-gradient(165deg, #1f3a68, #14213d 55%, #0b1220);
+}
+.pw-sub {
+  color: #c3d1ea;
+}
+.pw-knob {
+  box-shadow: 0 2px 8px rgba(20, 33, 61, 0.16);
+}
+.pw-gold-shadow {
+  box-shadow: 0 10px 24px -8px rgba(217, 173, 72, 0.6);
+}
+.pw-cta-fade {
+  background: linear-gradient(transparent, var(--color-warmbg) 35%);
+}
+@keyframes pw-float {
+  to { transform: translateY(10px) rotate(-6deg); }
+}
+.pw-float {
+  animation: pw-float 6s ease-in-out infinite alternate;
+}
+.rcp-bg {
+  background: radial-gradient(120% 70% at 50% 0%, #1f3a68, #14213d 50%, #0b1220);
+}
+.rcp-rings {
+  box-shadow: 0 0 0 10px rgba(233, 196, 106, 0.15), 0 0 0 22px rgba(233, 196, 106, 0.07);
+}
+.rcp-ticket {
+  filter: drop-shadow(0 22px 34px rgba(0, 0, 0, 0.4));
+}
+.rcp-bite {
+  background: #0e1729;
+}
+.imp-navy-shadow {
+  box-shadow: 0 10px 24px -8px rgba(20, 33, 61, 0.5);
+}
+/* Reading a plan: lines shimmer and a gold band sweeps down the page */
+.imp-skel {
+  position: relative;
+  overflow: hidden;
+}
+.imp-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.85) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: imp-shim 1.3s infinite;
+}
+@keyframes imp-shim {
+  to { transform: translateX(100%); }
+}
+.imp-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 46px;
+  top: 56px;
+  background: linear-gradient(180deg, rgba(233, 196, 106, 0), rgba(233, 196, 106, 0.28), rgba(233, 196, 106, 0));
+  animation: imp-scan 1.6s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes imp-scan {
+  to { transform: translateY(120px); }
+}
+.imp-drop:hover .imp-d1,
+.imp-drop:focus-visible .imp-d1 { rotate: -14deg; translate: -44px -4px; }
+.imp-drop:hover .imp-d3,
+.imp-drop:focus-visible .imp-d3 { rotate: 14deg; translate: 44px -4px; }
+.imp-drop:hover .imp-d2,
+.imp-drop:focus-visible .imp-d2 { translate: 0 -8px; }
+@media (prefers-reduced-motion: reduce) {
+  .pw-float,
+  .imp-skel::after,
+  .imp-scan {
+    animation: none !important;
+  }
+  .imp-scan {
+    display: none;
+  }
+}
+/* A share count pops when it changes (motion-safe only, see the Add expense sheet) */
+@keyframes share-pop {
+  from { transform: scale(1.5); }
+  to { transform: scale(1); }
+}
+
+/* ---- Trip plan polish (plan3): bottom sheets sit on the warm background, so what used to be a warm inset
+   on a white sheet (fields, menu cards) turns white on it. Low specificity, so hover/aria variants still win. ---- */
+@layer utilities {
+  :where(.sheet-panel) .bg-warmbg {
+    background-color: var(--color-card);
+  }
+}
+
+/* ---- Trip header fold (qa-trip, components/trip): as the Plan page scrolls, the cover photo moves at half speed,
+   the big title fades and shrinks, and the navy bar with the small title fades in. Driven by the page's own
+   scroll timeline; parts.tsx has a JS fallback where scroll timelines aren't supported. Off under reduced motion. ---- */
+.trip-fold-scroller {
+  scroll-timeline: --trip-fold block;
+  --fold-cut: 0px;
+}
+/* A live trip's cover is 80 px shorter, so the bar takes over that much sooner */
+.trip-fold-live {
+  --fold-cut: 80px;
+}
+@keyframes trip-fold-photo {
+  to { transform: translateY(116px); }
+}
+@keyframes trip-fold-title {
+  to { opacity: 0; transform: translateY(-24px) scale(0.86); }
+}
+@keyframes trip-fold-bar {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes trip-fold-bar-title {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .trip-fold-scroller .fold-photo {
+      animation: trip-fold-photo linear both;
+      animation-timeline: --trip-fold;
+      animation-range: 0 232px;
+    }
+    .trip-fold-scroller .fold-title {
+      transform-origin: left bottom;
+      animation: trip-fold-title linear both;
+      animation-timeline: --trip-fold;
+      animation-range: 0 170px;
+    }
+    .trip-fold-scroller .fold-bar {
+      translate: none;
+      transition: none;
+      animation: trip-fold-bar linear both;
+      animation-timeline: --trip-fold;
+      animation-range: calc(150px - var(--fold-cut) - var(--safe-t)) calc(190px - var(--fold-cut) - var(--safe-t));
+    }
+    .trip-fold-scroller .fold-bar-title {
+      animation: trip-fold-bar-title linear both;
+      animation-timeline: --trip-fold;
+      animation-range: calc(165px - var(--fold-cut) - var(--safe-t)) calc(200px - var(--fold-cut) - var(--safe-t));
+    }
+  }
+}
+
+/* ---- Trip opens from its card (qa-trip, lib/router viewMorph): the card's photo morphs into the trip's photo
+   header with a soft spring, and the day cards rise in one after another. Photo wall -> viewer uses the same
+   morph ("trip-viewer"). The View Transitions API isn't used at all under reduced motion. ---- */
+::view-transition-group(trip-photo),
+::view-transition-group(trip-viewer) {
+  animation-duration: 0.52s;
+  animation-timing-function: cubic-bezier(0.3, 1.12, 0.45, 1);
+}
+::view-transition-image-pair(trip-photo),
+::view-transition-image-pair(trip-viewer) {
+  overflow: hidden;
+  border-radius: 16px;
+}
+::view-transition-old(trip-photo),
+::view-transition-new(trip-photo),
+::view-transition-old(trip-viewer),
+::view-transition-new(trip-viewer) {
+  height: 100%;
+  object-fit: cover;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.28s;
+}
+.trip-rise > section {
+  animation: rise-in 0.55s var(--ease-spring) both;
+  animation-delay: 140ms;
+}
+.trip-rise > section:nth-of-type(2) { animation-delay: 200ms; }
+.trip-rise > section:nth-of-type(3) { animation-delay: 260ms; }
+.trip-rise > section:nth-of-type(4) { animation-delay: 320ms; }
+.trip-rise > section:nth-of-type(5) { animation-delay: 380ms; }
+.trip-rise > section:nth-of-type(n + 6) { animation-delay: 440ms; }
+@media (prefers-reduced-motion: reduce) {
+  .trip-rise > section {
+    animation: none;
+  }
+}
+
+/* Rows of a long list: the browser skips laying out and painting the ones far off screen */
+.long-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 88px;
 }

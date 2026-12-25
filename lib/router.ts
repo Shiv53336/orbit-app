@@ -17,7 +17,7 @@ import type { TabKey } from "./types";
  */
 export type Route = { name: "hub" } | { name: "trip"; tripId: string; tab: TabKey } | { name: "join"; code: string };
 
-const TABS: TabKey[] = ["itinerary", "todo", "photos", "expenses", "vault"];
+const TABS: TabKey[] = ["manage", "itinerary", "todo", "photos", "expenses", "vault"];
 
 export function parseHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");
@@ -43,6 +43,31 @@ export function routeHash(r: Route): string {
 export function navigate(r: Route, opts: { replace?: boolean } = {}) {
   const hash = routeHash(r);
   if (window.location.hash === hash) return;
+  // Home -> a trip's Plan (and back): the trip card's photo grows into the trip's photo header
+  const from = parseHash(window.location.hash);
+  if (from.name === "hub" && r.name === "trip" && r.tab === "itinerary") {
+    tripOpening = true;
+    const ok = viewMorph({
+      from: document.querySelector(`[data-trip-photo="${r.tripId}"]`),
+      name: "trip-photo",
+      update: () => go(hash, opts),
+      to: () => document.querySelector(`[data-trip-hero="${r.tripId}"]`),
+    });
+    if (ok) {
+      // Only for the Plan that this open shows, not one shown later
+      setTimeout(() => (tripOpening = false), 1500);
+      return;
+    }
+    tripOpening = false;
+  } else if (from.name === "trip" && from.tab === "itinerary" && r.name === "hub") {
+    const hero = document.querySelector(`[data-trip-hero="${from.tripId}"]`);
+    // Only while the photo header is on screen; scrolled away, a plain switch reads better
+    if (hero && hero.getBoundingClientRect().bottom > 80 && viewMorph({ from: hero, name: "trip-photo", update: () => go(hash, opts), to: () => document.querySelector(`[data-trip-photo="${from.tripId}"]`) })) return;
+  }
+  go(hash, opts);
+}
+
+function go(hash: string, opts: { replace?: boolean }) {
   if (opts.replace) {
     try {
       history.replaceState(history.state, "", hash);
@@ -53,6 +78,65 @@ export function navigate(r: Route, opts: { replace?: boolean } = {}) {
     }
   }
   window.location.hash = hash;
+}
+
+/** Set when a trip opens from its card on Home: the Plan's day cards then rise in one after another */
+let tripOpening = false;
+/** Read once by the Plan when it first shows: was it opened from a trip card? */
+export function takeTripOpening(): boolean {
+  const was = tripOpening;
+  tripOpening = false;
+  return was;
+}
+
+type ViewTransitionLike = { finished: Promise<void> };
+type DocWithVT = Document & { startViewTransition?: (cb: () => Promise<void> | void) => ViewTransitionLike };
+
+/** Whether shared-element transitions can run: the View Transitions API is there and motion isn't reduced */
+export function canMorph(): boolean {
+  if (typeof document === "undefined" || typeof window === "undefined") return false;
+  if (typeof (document as DocWithVT).startViewTransition !== "function") return false;
+  return !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * A shared-element transition (View Transitions API): `from` is captured under `name`, `update` changes the
+ * screen, and the element `to` returns (waited for up to `wait` ms while React renders) takes the name, so
+ * the browser morphs one into the other. Returns false, doing nothing, where it can't run (old WebViews,
+ * reduced motion, `from` missing); the caller then just updates.
+ */
+export function viewMorph({ from, name, update, to, wait = 600 }: { from: Element | null; name: string; update: () => void; to: () => Element | null; wait?: number }): boolean {
+  if (!canMorph() || !(from instanceof HTMLElement || from instanceof SVGElement)) return false;
+  const doc = document as DocWithVT;
+  let target: HTMLElement | SVGElement | null = null;
+  from.style.viewTransitionName = name;
+  document.documentElement.dataset.morph = name;
+  try {
+    const vt = doc.startViewTransition!(async () => {
+      from.style.viewTransitionName = "";
+      update();
+      const t0 = performance.now();
+      let el = to();
+      while (!el && performance.now() - t0 < wait) {
+        await new Promise((r) => setTimeout(r, 16));
+        el = to();
+      }
+      if (el instanceof HTMLElement || el instanceof SVGElement) {
+        target = el;
+        target.style.viewTransitionName = name;
+      }
+    });
+    const clear = () => {
+      if (target) target.style.viewTransitionName = "";
+      delete document.documentElement.dataset.morph;
+    };
+    vt.finished.then(clear, clear);
+    return true;
+  } catch {
+    from.style.viewTransitionName = "";
+    delete document.documentElement.dataset.morph;
+    return false;
+  }
 }
 
 /**

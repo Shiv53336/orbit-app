@@ -43,8 +43,8 @@ export function VaultCategoryField({ id, value, onChange }: { id?: string; value
                   <span className="flex items-center gap-3 min-w-0">
                     <Icon name={VAULT_STYLE[c].icon} className="w-5 h-5 shrink-0 text-muted" strokeWidth={1.9} />
                     <span className="min-w-0">
-                      <span className="block t-caption font-bold text-ink">{vaultCategoryLabel(c)}</span>
-                      <span className="block t-caption text-muted truncate">{VAULT_CATEGORY_DESC[c]}</span>
+                      <span className="block t-label font-semibold text-ink">{vaultCategoryLabel(c)}</span>
+                      <span className="block t-label text-muted truncate">{VAULT_CATEGORY_DESC[c]}</span>
                     </span>
                   </span>
                   <span className={cn("w-5 h-5 rounded-full flex items-center justify-center shrink-0", active ? "bg-orbit-600 text-white" : "border-2 border-line")} aria-hidden>

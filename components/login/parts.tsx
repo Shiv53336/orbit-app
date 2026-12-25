@@ -10,7 +10,7 @@ import { TripBadgeTile } from "../ui/TripBadge";
 import { cn } from "../ui/cn";
 
 export const card = "bg-card rounded-3xl border border-line shadow-sm";
-export const page = "flex-1 flex flex-col overflow-y-auto no-scrollbar bg-warmbg px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]";
+export const page = "flex-1 flex flex-col overflow-y-auto no-scrollbar bg-warmbg px-5 pt-[max(1rem,var(--safe-t))] pb-[max(2rem,var(--safe-b))]";
 export const primaryCta = buttonCls({ variant: "primary", size: "lg", full: true });
 export const secondaryCta = buttonCls({ variant: "secondary", size: "md", full: true });
 
@@ -35,16 +35,20 @@ export function InviteCard({ invite }: { invite: InviteState }) {
     return <div className={cn(card, "h-[108px] animate-pulse")} />;
   }
 
+  if (invite.status === "signin" || invite.status === "error") {
+    return (
+      <div className={cn(card, "p-3.5 space-y-1 animate-fade-up")}>
+        <p className="t-body font-semibold text-ink">{invite.status === "signin" ? "You're invited to a trip" : "We couldn't check this invite"}</p>
+        <p className="t-label text-muted">{invite.status === "signin" ? `Sign in to see it and join. Code ${invite.code}` : "Check your connection and open the link again."}</p>
+      </div>
+    );
+  }
+
   if (invite.status === "missing") {
     return (
       <div className={cn(card, "p-3.5 space-y-2 animate-fade-up")}>
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-tint text-success border border-success-line/80 t-caption font-bold">
-          <span className="w-1.5 h-1.5 rounded-full bg-success" />
-          Invite {invite.code}
-        </span>
-        <p className="t-caption text-muted leading-snug">
-          We couldn&apos;t find a trip for this code. Check it with the person who invited you, or ask them to share the invite again.
-        </p>
+        <p className="t-body font-semibold text-ink">No trip for code {invite.code}</p>
+        <p className="t-label text-muted">Check it with the person who invited you, or ask them to share the invite again. The link may have been reset.</p>
       </div>
     );
   }
@@ -54,12 +58,12 @@ export function InviteCard({ invite }: { invite: InviteState }) {
   return (
     <div className={cn(card, "p-3.5 space-y-3 animate-fade-up")}>
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-tint text-success border border-success-line/80 t-caption font-bold">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-success-tint text-success border border-success-line/80 t-label font-semibold">
           <span className="w-1.5 h-1.5 rounded-full bg-success" />
           Invited via link
         </span>
         {locked && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 border border-gold-200 t-caption font-bold">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 border border-gold-200 t-label font-semibold">
             <Icon name="lock" className="w-3.5 h-3.5" />
             Admin approval required
           </span>
@@ -68,15 +72,15 @@ export function InviteCard({ invite }: { invite: InviteState }) {
       <div className="flex items-center gap-3">
         <TripBadge trip={trip} />
         <div className="flex-1 min-w-0">
-          <h2 className="t-body font-bold text-ink truncate">{trip.name}</h2>
-          <p className="t-caption font-semibold text-muted mt-0.5">{fmtTripRange(trip)}</p>
+          <h2 className="t-body font-semibold text-ink line-clamp-2 break-words">{trip.name}</h2>
+          <p className="t-label font-semibold text-muted mt-0.5">{fmtTripRange(trip)}</p>
           <div className="flex items-center gap-2 mt-1.5">
-            <div className="flex -space-x-1.5">
+            <div className="flex -space-x-1">
               {trip.members.slice(0, 4).map((m) => (
-                <Avatar key={m.id} member={m} ring className="w-5 h-5 t-caption" />
+                <Avatar key={m.id} member={m} ring className="w-6 h-6 t-caption ring-card" />
               ))}
             </div>
-            <span className="t-caption font-bold text-muted">
+            <span className="t-label font-semibold text-muted">
               {trip.members.length} member{trip.members.length === 1 ? "" : "s"}
             </span>
           </div>

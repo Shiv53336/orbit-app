@@ -58,13 +58,13 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
     const after = Object.fromEntries(intoSlots(order, slots).map((s) => [s.id, s.time]));
     try {
       const fresh = await currentTrip(trip.id);
-      if (fresh) await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, after) });
+      if (fresh) await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, after) }, fresh);
       onClose();
       toast(`New order saved for Day ${day}`, {
         label: "Undo",
         run: async () => {
           const now = await currentTrip(trip.id);
-          if (now) await repo().updateTrip(trip.id, { days: withTimes(now.days, day, before) });
+          if (now) await repo().updateTrip(trip.id, { days: withTimes(now.days, day, before) }, now);
         },
       });
     } finally {
@@ -79,7 +79,7 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
     try {
       if (changed) {
         const fresh = await currentTrip(trip.id);
-        if (fresh) await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, Object.fromEntries(intoSlots(order, slots).map((s) => [s.id, s.time]))) });
+        if (fresh) await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, Object.fromEntries(intoSlots(order, slots).map((s) => [s.id, s.time]))) }, fresh);
       }
       for (const id of ids) await moveStopToDay(trip.id, id, to, docs);
       onClose();
@@ -127,7 +127,7 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
         )
       }
     >
-      <p className="t-label font-medium text-muted -mt-1">Drag a stop by its handle, or use the arrows. The day keeps its times; the stops move between them.</p>
+      <p className="t-label text-muted -mt-1">Drag a stop by its handle, or use the arrows. The day keeps its times; the stops move between them.</p>
       <div onPointerMove={onMove} onPointerUp={drop} onPointerCancel={() => setDrag(null)} className={cn("relative", drag && "touch-none select-none")} role="list" aria-label={`Stops on Day ${day}`}>
         {placed.map((s, i) => {
           const isDragged = drag ? shown[i]?.id === order[drag.from]?.id : false;
@@ -152,11 +152,11 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
                   {sel && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} />}
                 </span>
               </button>
-              <span className="w-[62px] shrink-0 t-caption font-bold text-orbit-600">{fmtTime(s.time)}</span>
+              <span className="w-[62px] shrink-0 t-label font-semibold text-orbit-600">{fmtTime(s.time)}</span>
               <span className="flex-1 min-w-0">
-                <span className="block t-body font-bold text-ink truncate">{name}</span>
+                <span className="block t-body font-semibold text-ink truncate">{name}</span>
                 {s.closesAt && (
-                  <span className={cn("block t-caption truncate", missed ? "font-extrabold text-danger" : "font-medium text-muted")}>
+                  <span className={cn("block t-label truncate", missed ? "font-semibold text-danger" : "font-medium text-muted")}>
                     Closes {fmtTime(s.closesAt)}
                     {missed ? " · would be missed" : ""}
                   </span>
@@ -190,7 +190,7 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
         })}
       </div>
       {misses.length > 0 && (
-        <p role="alert" className="rounded-xl bg-gold-50 border border-gold-200 p-3 t-label font-semibold text-gold-800 leading-snug">
+        <p role="alert" className="rounded-xl bg-gold-50 border border-gold-200 p-3 t-label font-semibold text-gold-800">
           {misses.map((m) => `${stopPlace(m, en)} would be at ${fmtTime(m.time)}, after it closes at ${fmtTime(m.closesAt!)}.`).join(" ")} Move it earlier, or to another day.
         </p>
       )}

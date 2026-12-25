@@ -20,11 +20,11 @@ import { Sheet } from "../ui/Sheet";
 import { SwitchRow } from "../ui/Toggle";
 import { toast } from "../ui/Toast";
 import { TripBadgeTile } from "../ui/TripBadge";
-import { copyInvite, shareInvite } from "./actions";
+import { copyInvite, resetInvite, shareInvite } from "./actions";
 import { PlacesEditor, staysFit } from "./PlacesEditor";
 import { useTripData } from "./TripContext";
 
-const section = "t-eyebrow text-muted mb-1.5";
+const section = "t-label font-semibold text-muted mb-1.5";
 
 /** The trip's places as editable stays, fitted to its current length */
 function staysOf(destinations: { id: string; name: string; coords?: PlaceStay["coords"]; fromDay: number; toDay: number }[], days: number): PlaceStay[] {
@@ -63,7 +63,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     const next = name.trim();
     if (next && next !== trip.name) {
-      await repo().updateTrip(trip.id, { name: next });
+      await repo().updateTrip(trip.id, { name: next }, trip);
       toast(`Renamed to “${next}”`);
     }
     setRenaming(false);
@@ -87,7 +87,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
   async function savePlaces() {
     if (!stays || !placesOk) return;
     // One place, or none, is a single-place trip again; the stops stay where they are
-    await repo().updateTrip(trip.id, { destinations: stays.length > 1 ? toDestinations(stays) : [] });
+    await repo().updateTrip(trip.id, { destinations: stays.length > 1 ? toDestinations(stays) : [] }, trip);
     toast(stays.length > 1 ? `Saved ${stays.length} places` : "This trip is back to one place");
     setStays(null);
   }
@@ -112,12 +112,12 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
               </form>
             ) : (
               <div className="flex items-start gap-1">
-                <p className="t-title font-bold text-ink min-w-0 flex-1 break-words pt-2.5">{trip.name}</p>
+                <p className="t-title text-ink min-w-0 flex-1 break-words pt-2.5">{trip.name}</p>
                 {isOwner && <IconButton icon="pencil" label="Rename the trip" tone="plain" iconClassName="w-4 h-4" onClick={() => setRenaming(true)} />}
               </div>
             )}
             {isOwner && !renaming && (
-              <button type="button" onClick={() => setCover(true)} className="min-h-11 -my-1.5 t-label font-bold text-orbit-700 inline-flex items-center gap-1.5">
+              <button type="button" onClick={() => setCover(true)} className="min-h-11 -my-1.5 t-label font-semibold text-orbit-700 inline-flex items-center gap-1.5">
                 <Icon name="image" className="w-4 h-4" strokeWidth={2.2} />
                 Change cover
               </button>
@@ -131,7 +131,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
           ) : (
             <div className="min-h-16 px-3.5 py-3 flex items-center gap-3">
               <Icon name="calendar" className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={2} />
-              <span className="t-body font-bold text-ink">{fmtTripRange(trip)}</span>
+              <span className="t-body font-semibold text-ink">{fmtTripRange(trip)}</span>
             </div>
           )}
         </MenuCard>
@@ -143,7 +143,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
           {editingPlaces ? (
             <div className="space-y-3">
               <PlacesEditor stays={stays} onChange={setStays} days={days} online={online} idPrefix="info-places" />
-              <p className="t-caption text-muted">Removing a place keeps its stops on the plan.</p>
+              <p className="t-label text-muted">Removing a place keeps its stops on the plan.</p>
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="secondary" onClick={() => setStays(null)}>
                   Cancel
@@ -158,11 +158,11 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
               <ol className="rounded-2xl border border-line bg-warmbg divide-y divide-line overflow-hidden">
                 {saved.map((d, i) => (
                   <li key={d.id} className="min-h-12 px-3.5 py-2 flex items-center gap-3">
-                    <span className="w-7 h-7 rounded-full bg-orbit-50 text-orbit-700 t-caption font-bold flex items-center justify-center shrink-0" aria-hidden>
+                    <span className="w-7 h-7 rounded-full bg-orbit-50 text-orbit-700 t-label font-semibold flex items-center justify-center shrink-0" aria-hidden>
                       {i + 1}
                     </span>
-                    <span className="t-label font-bold text-ink min-w-0 flex-1 truncate">{d.name}</span>
-                    <span className="t-caption text-muted shrink-0">{spanLabel(d.fromDay, Math.min(d.toDay, days))}</span>
+                    <span className="t-label font-semibold text-ink min-w-0 flex-1 truncate">{d.name}</span>
+                    <span className="t-label text-muted shrink-0">{spanLabel(d.fromDay, Math.min(d.toDay, days))}</span>
                   </li>
                 ))}
               </ol>
@@ -188,14 +188,14 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
           <div className="flex flex-wrap gap-2">
             {trip.members.map((m) => (
               <span key={m.id} className="inline-flex items-center gap-1.5 min-h-9 pl-1 pr-3 rounded-full bg-well t-label font-semibold text-ink">
-                <Avatar member={m} className="w-7 h-7 t-caption" />
+                <Avatar member={m} className="w-7 h-7 t-label" />
                 {m.userId === user.id ? "You" : m.name}
               </span>
             ))}
           </div>
           {isOwner && requests.length > 0 && (
             <div className="mt-3 space-y-2.5 rounded-2xl border border-gold-200 bg-gold-50 p-3">
-              <p className="t-label font-bold text-gold-800">
+              <p className="t-label font-semibold text-gold-800">
                 {requests.length} {requests.length === 1 ? "person wants" : "people want"} to join
               </p>
               {requests.map((r) => (
@@ -223,11 +223,16 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
                 description={approvalOnly ? "You approve each person who uses the code" : "Anyone with the code joins right away"}
                 checked={approvalOnly}
                 onChange={async (on) => {
-                  await repo().updateTrip(trip.id, { joinPolicy: on ? "approval" : "open" });
+                  await repo().updateTrip(trip.id, { joinPolicy: on ? "approval" : "open" }, trip);
                   toast(on ? "New members now need your approval" : "Invite code now joins directly");
                 }}
               />
             </div>
+          )}
+          {isOwner && (
+            <Button variant="ghost" size="md" icon="link" onClick={() => void resetInvite(trip)} className="-ml-2">
+              Reset invite link
+            </Button>
           )}
         </section>
 
@@ -235,7 +240,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
           <MenuRow
             icon="settings"
             label="More settings"
-            sub="Members, photos and files, leave or delete"
+            sub="Members, files, leave or delete"
             onClick={() => {
               onClose();
               openSettings();

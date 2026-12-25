@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { destinationOf, destinationRange, fitDays, spanLabel, toDestinations } from "./destinations";
+import { destinationOf, destinationRange, evenDays, fitDays, isEvenSplit, spanLabel, toDestinations } from "./destinations";
 import { addPlaces } from "./arrange";
 
 describe("trips with several places", () => {
@@ -53,5 +53,27 @@ describe("trips with several places", () => {
     expect(addPlaces(days, [{ title: "Temple", at: at(13.6, 79.4) }, ...more], "day1").days[0].stops.map((s) => s.time)).toEqual(["09:00", "12:15", "13:30", "15:30"]);
     // Late in the evening there is no later slot than 22:00
     expect(addPlaces(days, more, "day1", { from: 3, to: 3 }).days[2].stops.map((s) => s.time)).toEqual(["21:30", "22:00", "22:00"]);
+  });
+});
+
+describe("evenDays", () => {
+  it("shares the days, spare ones at the ends first", () => {
+    expect(evenDays(3, 5)).toEqual([2, 1, 2]);
+    expect(evenDays(2, 5)).toEqual([3, 2]);
+    expect(evenDays(3, 6)).toEqual([2, 2, 2]);
+    expect(evenDays(4, 11)).toEqual([3, 3, 2, 3]);
+    expect(evenDays(1, 7)).toEqual([7]);
+    expect(evenDays(0, 4)).toEqual([]);
+  });
+  it("gives each place a day when there are more places than days", () => {
+    expect(evenDays(4, 2)).toEqual([1, 1, 1, 1]);
+  });
+  it("always adds up when there are enough days", () => {
+    for (let total = 1; total <= 20; total++) for (let n = 1; n <= total; n++) expect(evenDays(n, total).reduce((a, b) => a + b, 0)).toBe(total);
+  });
+  it("tells an even split from one changed by hand", () => {
+    expect(isEvenSplit([5], 5)).toBe(true);
+    expect(isEvenSplit([2, 1, 2], 5)).toBe(true);
+    expect(isEvenSplit([1, 2, 2], 5)).toBe(false);
   });
 });

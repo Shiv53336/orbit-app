@@ -83,3 +83,69 @@ export function useTripPlace(name: string, online: boolean): (PlacePhoto & { at:
   }, [key, online]);
   return found?.at ? { ...found, at: found.at } : null;
 }
+
+/** Words that mark a stop as travel, a meal or a bed, not what the day is about */
+const NOT_A_SIGHT = /\b(hotel|resort|lodge|homestay|hostel|inn|stay|check[- ]?in|check[- ]?out|depart|departure|arrival|arrive|airport|station|flight|train|bus|cab|taxi|drive|drop|pick[- ]?up|breakfast|lunch|dinner|tea|coffee|halt|rest|shopping)\b/i;
+
+export interface DayPlace {
+  name: string;
+  coords: LatLng | null;
+}
+
+/**
+ * The places that can stand for a day, best first: its sights in the order they are visited,
+ * then (only when they have a pin, so a common word can't match some other place) the rest.
+ * At most three, so a day costs three lookups at worst.
+ */
+export function dayPhotoPlaces(stops: { place: string; coords?: LatLng | null }[]): DayPlace[] {
+  // "Kashi Vishwanath Temple - morning darshan" is looked up as "Kashi Vishwanath Temple"
+  const named = stops.map((s) => ({ name: s.place.split(/\s[—–-]\s|,|\(/)[0].trim(), coords: s.coords ?? null })).filter((p) => p.name.length >= 3);
+  const sights = named.filter((p) => !NOT_A_SIGHT.test(p.name));
+  const others = named.filter((p) => NOT_A_SIGHT.test(p.name) && p.coords);
+  const seen = new Set<string>();
+  return [...sights, ...others].filter((p) => !seen.has(p.name.toLowerCase()) && !!seen.add(p.name.toLowerCase())).slice(0, 3);
+}
+
+/** What the cache already says for one day: its photo, null when there is none, undefined when a lookup is still due. */
+function cachedDayPhoto(places: DayPlace[]): PlacePhoto | null | undefined {
+  for (const p of places) {
+    const hit = cachedPhoto(photoKey(p.name, p.coords));
+    if (hit) return hit;
+    if (hit === undefined) return undefined;
+  }
+  return null;
+}
+
+/**
+ * One photo per day for the plan's day cards, from the day's own places (see dayPhotoPlaces).
+ * Cached answers come back at once; the rest are looked up while online, one place at a
+ * time per day. A day whose places Wikipedia doesn't know has null (the card draws a scene).
+ */
+export function useDayPhotos(days: DayPlace[][], online: boolean): (PlacePhoto | null)[] {
+  const sig = days.map((d) => d.map((p) => photoKey(p.name, p.coords)).join("|")).join("\n");
+  const [found, setFound] = useState<(PlacePhoto | null)[]>(() => days.map((d) => cachedDayPhoto(d) ?? null));
+
+  useEffect(() => {
+    let alive = true;
+    setFound(days.map((d) => cachedDayPhoto(d) ?? null));
+    if (online) {
+      days.forEach(async (places, i) => {
+        if (cachedDayPhoto(places) !== undefined) return;
+        for (const p of places) {
+          const photo = await placePhoto(p.name, p.coords).catch(() => undefined);
+          if (!alive || photo === undefined) return;
+          if (photo) {
+            setFound((f) => f.map((x, k) => (k === i ? photo : x)));
+            return;
+          }
+        }
+      });
+    }
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, online]);
+
+  return found;
+}

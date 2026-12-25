@@ -35,11 +35,11 @@ export function SwitchRow({ id, title, description, checked, onChange, disabled 
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="min-w-0">
-        <span id={`${id}-title`} className="block t-label font-bold text-ink">
+        <span id={`${id}-title`} className="block t-label font-semibold text-ink">
           {title}
         </span>
         {description != null && (
-          <span id={`${id}-desc`} className="block t-caption text-muted mt-0.5 leading-snug">
+          <span id={`${id}-desc`} className="block t-label text-muted mt-0.5">
             {description}
           </span>
         )}
@@ -64,7 +64,7 @@ export function Checkbox({ checked, onChange, label, labelledBy, disabled, class
       />
       <span
         className={cn(
-          "w-6 h-6 rounded-[7px] flex items-center justify-center transition pointer-events-none peer-focus-visible:ring-2 peer-focus-visible:ring-orbit-600 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card",
+          "w-6 h-6 rounded-lg flex items-center justify-center transition pointer-events-none peer-focus-visible:ring-2 peer-focus-visible:ring-orbit-600 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-card",
           checked ? "bg-orbit-600 text-white" : "border-2 border-control bg-card",
         )}
         aria-hidden

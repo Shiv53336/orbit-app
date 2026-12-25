@@ -34,10 +34,11 @@ describe("blob paths", () => {
     expect(uploadPath("photo-t1-p1-t", "me")).toBe("trips/t1/files/photo-t1-p1-t");
     expect(uploadPath("receipt-t1-e1-x9", "me")).toBe("trips/t1/files/receipt-t1-e1-x9");
     expect(uploadPath("doc-t1-d1-x9", "me")).toBe("trips/t1/files/doc-t1-d1-x9");
-    expect(uploadPath("doc-t1-d1-x9", "me", true)).toBe("users/me/files/doc-t1-d1-x9");
+    expect(uploadPath("doc-t1-d1-x9", "me", "private")).toBe("users/me/files/doc-t1-d1-x9");
     expect(uploadPath("badge-abc", "me")).toBe("badges/badge-abc");
     expect(uploadPath("../evil", "me")).toBeNull();
-    expect(readPaths("doc-t1-d1-x9", "me")).toEqual(["trips/t1/files/doc-t1-d1-x9", "users/me/files/doc-t1-d1-x9"]);
+    expect(uploadPath("doc-t1-d1-x9", "me", "ticket")).toBe("trips/t1/tickets/d1/doc-t1-d1-x9");
+    expect(readPaths("doc-t1-d1-x9", "me")).toEqual(["trips/t1/files/doc-t1-d1-x9", "trips/t1/tickets/d1/doc-t1-d1-x9", "users/me/files/doc-t1-d1-x9"]);
     expect(readPaths("photo-t1-p1", "me")).toEqual(["trips/t1/files/photo-t1-p1"]);
     expect(retryable("storage/retry-limit-exceeded")).toBe(true);
     expect(retryable("storage/unauthorized")).toBe(false);
@@ -85,7 +86,7 @@ describe("cloud blobs", () => {
     const c = new CloudBlobs();
     await c.put("doc-t1-d1-x", new Blob(["pdf"], { type: "application/pdf" }));
     await c.flush();
-    await c.move("doc-t1-d1-x", true);
+    await c.move("doc-t1-d1-x", "trip", "private");
     expect(remote.has("users/me/files/doc-t1-d1-x")).toBe(true);
     expect(remote.has("trips/t1/files/doc-t1-d1-x")).toBe(false);
     await c.delete("doc-t1-d1-x");

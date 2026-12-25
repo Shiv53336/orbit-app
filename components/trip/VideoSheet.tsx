@@ -5,6 +5,9 @@ import { useOnline } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { saveFiles, shareFiles } from "@/lib/native";
 import { repo } from "@/lib/repo";
+import { track } from "@/lib/analytics";
+import { openUnlock } from "@/lib/paywall";
+import { tripHasPro } from "@/lib/plans";
 import { VideoRenderer } from "@/lib/video/draw";
 import { appFont, encodeVideo, fontsReady, loadImages } from "@/lib/video/encode";
 import { buildStory, videoDays } from "@/lib/video/story";
@@ -33,6 +36,8 @@ function fmtDur(s: number) {
 export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initialDay?: number | null }) {
   const { trip, photos, user } = useTripData();
   const online = useOnline();
+  // Free trips: 720p with "Made with Orbit"; a Trip Pass or Pro gives 1080p without it (lib/plans.ts)
+  const pro = tripHasPro(trip);
   const days = useMemo(() => videoDays(trip), [trip]);
   const [scope, setScope] = useState<"trip" | number>(() => (initialDay && days.includes(initialDay) ? initialDay : days.length > 1 ? "trip" : (days[0] ?? "trip")));
   const [withPhotos, setWithPhotos] = useState(true);
@@ -63,7 +68,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const font = appFont();
-    const r = new VideoRenderer(story, images, font);
+    const r = new VideoRenderer(story, images, font, { mark: !pro });
     let raf = 0;
     let start = 0;
     let alive = true;
@@ -81,7 +86,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
       alive = false;
       cancelAnimationFrame(raf);
     };
-  }, [story, images, phase.kind]);
+  }, [story, images, phase.kind, pro]);
 
   useEffect(() => () => run.current?.abort(), []);
   useEffect(() => () => (phase.kind === "done" ? URL.revokeObjectURL(phase.url) : undefined), [phase]);
@@ -94,6 +99,8 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
     setPhase({ kind: "rendering", done: 0, total });
     try {
       const blob = await encodeVideo(story, images, {
+        hd: pro,
+        mark: !pro,
         signal: ctrl.signal,
         onProgress: (done, tot, frame) => {
           setPhase({ kind: "rendering", done, total: tot });
@@ -106,6 +113,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
         },
       });
       if (ctrl.signal.aborted) return;
+      track("video_made", { hd: pro, scope: scope === "trip" ? "trip" : "day" });
       setPhase({ kind: "done", url: URL.createObjectURL(blob), blob });
     } catch (e) {
       if ((e as Error).name === "AbortError") return setPhase({ kind: "setup" });
@@ -126,7 +134,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
       title={
         <span>
           <span className="block">Trip video</span>
-          <span className="block t-caption font-medium text-muted mt-0.5">Vertical video for WhatsApp Status and Reels</span>
+          <span className="block t-label text-muted mt-0.5">Vertical video for WhatsApp Status and Reels</span>
         </span>
       }
       footer={
@@ -181,7 +189,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
               <label className="flex items-center justify-between gap-3 cursor-pointer">
                 <span>
                   <span className="block t-label text-ink">Include photos</span>
-                  <span className="block t-caption font-medium text-muted">{photoCount ? `Up to 3 per stop, favourites first · ${photoCount} in ${scope === "trip" ? "the trip" : `Day ${scope}`}` : "No photos in this part of the trip yet"}</span>
+                  <span className="block t-label text-muted">{photoCount ? `Up to 3 per stop, favourites first · ${photoCount} in ${scope === "trip" ? "the trip" : `Day ${scope}`}` : "No photos in this part of the trip yet"}</span>
                 </span>
                 <Checkbox checked={withPhotos} disabled={!photoCount} onChange={setWithPhotos} label="Include photos" />
               </label>
@@ -196,10 +204,10 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                 <canvas ref={preview} width={Math.round(540 * PREVIEW_SCALE * dpr)} height={Math.round(960 * PREVIEW_SCALE * dpr)} className="w-full h-full" aria-label="Video preview" />
               )}
             </div>
-            <div className="min-w-0 flex-1 space-y-2 t-caption">
+            <div className="min-w-0 flex-1 space-y-2 t-label">
               {phase.kind === "rendering" ? (
                 <div className="space-y-2" role="status">
-                  <p className="t-label font-bold text-ink">Making your video…</p>
+                  <p className="t-label font-semibold text-ink">Making your video…</p>
                   <div className="h-2 rounded-full bg-well overflow-hidden">
                     <div className="h-full bg-orbit-600 rounded-full transition-[width]" style={{ width: `${Math.round((phase.done / Math.max(1, phase.total)) * 100)}%` }} />
                   </div>
@@ -208,21 +216,26 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                 </div>
               ) : phase.kind === "done" ? (
                 <div className="space-y-1.5">
-                  <p className="t-label font-bold text-success inline-flex items-center gap-1">
+                  <p className="t-label font-semibold text-success inline-flex items-center gap-1">
                     <Icon name="check" className="w-4 h-4" strokeWidth={2.6} />
                     Video ready
                   </p>
                   <p className="text-muted font-semibold">
                     {fmtDur(story.duration)} · {formatBytes(phase.blob.size)} · MP4
                   </p>
-                  <p className="text-muted font-medium">1080×1920 — fits WhatsApp Status, Reels and Shorts.</p>
+                  <p className="text-muted font-medium">{pro ? "1080×1920" : "720×1280"} — fits WhatsApp Status, Reels and Shorts.</p>
+                  {!pro && (
+                    <button type="button" onClick={() => openUnlock(trip.id, "video_hd")} className="text-left t-caption font-semibold text-orbit-700">
+                      Full HD without the Orbit mark comes with a Trip Pass or Pro
+                    </button>
+                  )}
                   <button type="button" onClick={() => setPhase({ kind: "setup" })} className="min-h-10 t-label font-bold text-orbit-700 hover:underline">
                     Make another
                   </button>
                 </div>
               ) : (
                 <>
-                  <p className="t-label font-bold text-ink">{fmtDur(story.duration)} video</p>
+                  <p className="t-label font-semibold text-ink">{fmtDur(story.duration)} video</p>
                   <ul className="space-y-1.5 text-muted font-semibold">
                     <li className="flex items-center gap-1.5">
                       <Icon name="pin" className="w-4 h-4" strokeWidth={1.9} />

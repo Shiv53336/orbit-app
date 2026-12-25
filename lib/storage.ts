@@ -46,6 +46,10 @@ export interface Prefs {
   planEnglish?: Record<string, boolean>;
   /** Trips (by id) where this person closed the "Invite your group" card on the Plan */
   inviteCardDismissed?: Record<string, boolean>;
+  /** "Not now" on the notifications card */
+  pushCardDismissed?: boolean;
+  /** Finished trips (by id): how far this person is with the card on Home */
+  wrapUp?: Record<string, "video" | "closed">;
 }
 
 const PREFS_KEY = "orbit.v1.prefs";

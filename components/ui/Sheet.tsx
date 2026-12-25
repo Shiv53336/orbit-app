@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { IconButton } from "./Button";
+import { IconButton, buttonCls } from "./Button";
 import { cn } from "./cn";
+import { reducedMotion, springTo } from "./motion";
 
 export const OVERLAY_ROOT_ID = "orbit-overlay-root";
 
@@ -89,6 +90,29 @@ if (typeof document !== "undefined") {
     },
     true,
   );
+  // The keyboard opening shrinks the window: keep the field being typed in on screen,
+  // even one near the bottom of a sheet or a form (the WebView doesn't always do it)
+  const keepFieldInView = () => {
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement) || !el.matches("input, textarea, select, [contenteditable=true]")) return;
+    requestAnimationFrame(() => el.scrollIntoView({ block: "nearest" }));
+  };
+  (window.visualViewport ?? window).addEventListener("resize", keepFieldInView);
+  // A field that takes focus while its sheet is still sliding up sits below the screen for a moment, and the
+  // browser scrolls the phone frame (overflow: hidden, never meant to scroll) to show it: the whole app then
+  // stays shifted up with a gap under the sheet. Put the frame back; the sheet's own list does the scrolling.
+  document.addEventListener(
+    "scroll",
+    (e) => {
+      const t = e.target;
+      if (!(t instanceof HTMLElement) || !(t.id === "app-shell" || t.firstElementChild?.id === "app-shell" || t.id === OVERLAY_ROOT_ID)) return;
+      if (t.scrollTop || t.scrollLeft) {
+        t.scrollTop = 0;
+        t.scrollLeft = 0;
+      }
+    },
+    true,
+  );
 }
 
 /**
@@ -121,6 +145,8 @@ function useDialog(open: boolean, backdrop: RefObject<HTMLDivElement | null>, pa
       const title = titleId ? document.getElementById(titleId) : null;
       const target = title && box.contains(title) ? title : box;
       if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+      // Focus is moved here only so screen readers start at the title: no focus box drawn round a heading
+      if (target.getAttribute("tabindex") === "-1") target.style.outline = "none";
       target.focus({ preventScroll: true });
     }
 
@@ -201,6 +227,201 @@ function useDragToClose(panel: RefObject<HTMLDivElement | null>, onClose: () => 
   };
 }
 
+/* ---------- Snap points (opt in with `snapPoints`) ---------- */
+
+export type SheetSnap = "peek" | "half" | "full";
+/** Each snap point's height, as a share of the screen the sheet sits in */
+const SNAP_SHARE: Record<SheetSnap, number> = { peek: 0.32, half: 0.56, full: 0.92 };
+const SNAP_NAME: Record<SheetSnap, string> = { peek: "small", half: "half height", full: "full height" };
+
+/**
+ * A sheet that rests at a few heights. Drag the handle or the title, or flick, and it springs to
+ * the nearest one (the flick's speed carries); past the top it stretches a little, below the
+ * lowest it follows the finger and closes as before. The screen behind sinks back and darkens as
+ * the sheet rises. Tapping the handle (or its arrow keys) steps through the heights. A field
+ * that takes focus opens the sheet to full, so the keyboard never hides it.
+ */
+function useSnapSheet(
+  points: SheetSnap[] | undefined,
+  initial: SheetSnap | undefined,
+  open: boolean,
+  backdrop: RefObject<HTMLDivElement | null>,
+  panel: RefObject<HTMLDivElement | null>,
+  onClose: () => void,
+) {
+  const on = !!points?.length;
+  const order = useRef<SheetSnap[]>([]);
+  order.current = on ? [...points!].sort((a, b) => SNAP_SHARE[a] - SNAP_SHARE[b]) : [];
+  const [at, setAt] = useState<SheetSnap>(() => (on ? (initial && points!.includes(initial) ? initial : order.current[Math.min(1, order.current.length - 1)]) : "full"));
+  const st = useRef({ h: 0, stop: () => {} });
+  const behind = useRef<{ el: HTMLElement; css: string }[]>([]);
+
+  const heights = () => {
+    const H = backdrop.current?.clientHeight ?? 0;
+    return { H, list: order.current.map((p) => Math.round(H * SNAP_SHARE[p])) };
+  };
+  /** Height h (and how far below the lowest point the finger has pulled it) to the screen */
+  const apply = (h: number, below = 0) => {
+    const box = panel.current;
+    const wrap = backdrop.current;
+    if (!box || !wrap) return;
+    st.current.h = h;
+    box.style.height = `${h}px`;
+    box.style.translate = below ? `0 ${below}px` : "";
+    const { list } = heights();
+    const lo = list[0];
+    const hi = list[list.length - 1];
+    const p = Math.max(0, Math.min(1, hi > lo ? (h - lo) / (hi - lo) : 1)) * (1 - Math.min(1, below / Math.max(1, lo)));
+    wrap.style.backgroundColor = `rgb(12 10 9 / ${(0.22 + 0.4 * p).toFixed(3)})`;
+    if (reducedMotion()) return;
+    for (const { el } of behind.current) {
+      el.style.transformOrigin = "50% 0";
+      el.style.transform = p > 0.001 ? `scale(${(1 - 0.06 * p).toFixed(4)}) translateY(${(12 * p).toFixed(1)}px)` : "";
+      el.style.clipPath = p > 0.001 ? `inset(0 round ${(22 * p).toFixed(1)}px)` : "";
+    }
+  };
+  const goTo = (snap: SheetSnap, v0 = 0) => {
+    const i = order.current.indexOf(snap);
+    if (i < 0) return;
+    setAt(snap);
+    st.current.stop();
+    const box = panel.current;
+    if (box) box.style.translate = "";
+    st.current.stop = springTo(st.current.h, heights().list[i], v0, (h) => apply(h));
+  };
+
+  // Size it on open and whenever the screen changes size (rotation, the keyboard)
+  useLayoutEffect(() => {
+    if (!on || !open) return;
+    const root = document.getElementById(OVERLAY_ROOT_ID);
+    behind.current = [];
+    for (let el = root?.previousElementSibling; el; el = el.previousElementSibling) if (el instanceof HTMLElement) behind.current.push({ el, css: el.style.cssText });
+    const fit = () => {
+      st.current.stop();
+      apply(heights().list[order.current.indexOf(atRef.current)] ?? 0);
+    };
+    fit();
+    const ro = typeof ResizeObserver !== "undefined" && backdrop.current ? new ResizeObserver(fit) : null;
+    if (ro && backdrop.current) ro.observe(backdrop.current);
+    return () => {
+      ro?.disconnect();
+      st.current.stop();
+      for (const { el, css } of behind.current) el.style.cssText = css;
+      behind.current = [];
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, open]);
+  const atRef = useRef(at);
+  atRef.current = at;
+
+  const drag = useRef<{ id: number; y: number; h: number; lastY: number; lastT: number; v: number; moved: boolean; below: number } | null>(null);
+  const dragProps = {
+    onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest("button:not([data-snap-handle]), a, input, select, textarea, [role=switch]")) return;
+      st.current.stop();
+      drag.current = { id: e.pointerId, y: e.clientY, h: st.current.h, lastY: e.clientY, lastT: e.timeStamp, v: 0, moved: false, below: 0 };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d || d.id !== e.pointerId) return;
+      const up = d.y - e.clientY;
+      if (Math.abs(up) > 4) d.moved = true;
+      const { H, list } = heights();
+      const lo = list[0];
+      const hi = list[list.length - 1];
+      let h = d.h + up;
+      let below = 0;
+      if (h > hi) h = Math.min(H * 0.98, hi + (h - hi) * 0.25);
+      else if (h < lo) {
+        below = lo - h;
+        h = lo;
+      }
+      d.below = below;
+      apply(h, below);
+      const dt = e.timeStamp - d.lastT;
+      if (dt > 0) d.v = 0.8 * (((d.lastY - e.clientY) / dt) * 1000) + 0.2 * d.v;
+      d.lastY = e.clientY;
+      d.lastT = e.timeStamp;
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d || d.id !== e.pointerId) return;
+      drag.current = null;
+      if (!d.moved) return;
+      // Pulled well below the lowest point, or flicked down from it: close, as every sheet does
+      if (d.below > 80 || (d.below > 24 && d.v < -600)) {
+        onClose();
+        return;
+      }
+      const { list } = heights();
+      const proj = st.current.h - d.below + d.v * 0.18;
+      // A hard flick down closes it only from the lowest height; from higher up it steps down
+      if (d.h <= list[0] + 2 && proj < list[0] - 120 && d.v < -900) {
+        onClose();
+        return;
+      }
+      let best = 0;
+      list.forEach((hh, i) => {
+        if (Math.abs(hh - proj) < Math.abs(list[best] - proj)) best = i;
+      });
+      if (d.below) {
+        // Spring the pulled-down sheet back up into place
+        const box = panel.current;
+        const from = d.below;
+        st.current.stop = springTo(from, 0, 0, (y) => {
+          if (box) box.style.translate = y > 0.5 ? `0 ${y}px` : "";
+          apply(st.current.h, Math.max(0, y));
+        });
+        setAt(order.current[0]);
+        return;
+      }
+      goTo(order.current[best], d.v);
+    },
+    onPointerCancel: () => {
+      const d = drag.current;
+      drag.current = null;
+      if (d) goTo(atRef.current);
+    },
+  };
+
+  const step = (by: 1 | -1) => {
+    const i = order.current.indexOf(atRef.current);
+    const next = order.current[i + by];
+    if (next) goTo(next);
+  };
+  const handle = on ? (
+    <button
+      type="button"
+      data-snap-handle
+      aria-label={`Resize sheet, now ${SNAP_NAME[at]}`}
+      onClick={() => {
+        const i = order.current.indexOf(atRef.current);
+        goTo(order.current[i === order.current.length - 1 ? 0 : i + 1]);
+      }}
+      onKeyDown={(e: ReactKeyboardEvent) => {
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          step(e.key === "ArrowUp" ? 1 : -1);
+        }
+      }}
+      className="relative mx-auto -mt-1.5 -mb-1 flex h-6 w-16 items-center justify-center rounded-full before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] focus-visible:outline-2 focus-visible:outline-orbit-600"
+    >
+      <span aria-hidden className="h-1 w-9 rounded-full bg-control/70" />
+    </button>
+  ) : null;
+
+  /** A field inside took focus: open to full so the keyboard doesn't cover it */
+  const onFocusIn = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (!on) return;
+    const t = e.target as HTMLElement;
+    const full = order.current[order.current.length - 1];
+    if (t.matches("input, textarea, select, [contenteditable=true]") && atRef.current !== full) goTo(full);
+  };
+
+  return { on, dragProps, handle, onFocusIn };
+}
+
 interface SheetProps {
   open: boolean;
   onClose: () => void;
@@ -213,15 +434,75 @@ interface SheetProps {
   footer?: ReactNode;
   /** Spoken name when the sheet has no title or heading of its own */
   label?: string;
+  /**
+   * Opt in to snap points (long sheets: Add a stop, Import, lists). The sheet rests at these
+   * heights, drags and flicks between them, stretches past the top, and the screen behind sinks
+   * back as it rises. Leave it out and the sheet behaves exactly as before.
+   */
+  snapPoints?: SheetSnap[];
+  /** Where a snap sheet opens: defaults to "half" (or the lowest point given) */
+  initialSnap?: SheetSnap;
+  /** A form: once something has been typed, closing asks before throwing it away */
+  guard?: boolean;
 }
 
-export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label }: SheetProps) {
-  useEscape(open, onClose);
+export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label, snapPoints, initialSnap, guard }: SheetProps) {
   const titleId = useId();
+  const typed = useRef(false);
+  const [asking, setAsking] = useState(false);
   const backdrop = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const leaving = useRef(false);
+  const latestClose = useRef(onClose);
+  useEffect(() => {
+    latestClose.current = onClose;
+  });
+  /** Closing slides the sheet back out and fades the backdrop, then tells the owner. */
+  const close = useCallback(() => {
+    if (leaving.current) return;
+    const box = panel.current;
+    const bg = backdrop.current;
+    if (!box || !bg || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      latestClose.current();
+      return;
+    }
+    leaving.current = true;
+    box.style.transition = "translate 0.2s cubic-bezier(0.4, 0, 1, 1)";
+    box.style.translate = variant === "drawer" ? "100% 0" : "0 100%";
+    bg.style.transition = "background-color 0.2s ease-out";
+    bg.style.backgroundColor = "transparent";
+    window.setTimeout(() => {
+      leaving.current = false;
+      latestClose.current();
+      // The owner may keep the sheet open (unsaved changes): bring it back
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!box.isConnected) return;
+          box.style.translate = "";
+          bg.style.backgroundColor = "";
+        }),
+      );
+    }, 200);
+  }, [variant]);
+  /** The X, a tap outside, a drag down, Escape and Android's back button all come through here. */
+  const askClose = useCallback(() => {
+    if (asking) setAsking(false); // a second "close" answers the question with "keep editing"
+    else if (guard && typed.current) {
+      // Dragged down: the sheet comes back up to ask
+      const box = panel.current;
+      if (box) {
+        box.style.transition = "translate 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)";
+        box.style.translate = "";
+      }
+      setAsking(true);
+    }
+    else close();
+  }, [asking, guard, close]);
+  useEscape(open, askClose);
   useDialog(open, backdrop, panel);
-  const dragProps = useDragToClose(panel, onClose);
+  const closeDrag = useDragToClose(panel, askClose);
+  const snap = useSnapSheet(variant === "bottom" ? snapPoints : undefined, initialSnap, open, backdrop, panel, askClose);
+  const dragProps = snap.on ? snap.dragProps : closeDrag;
   if (!open) return null;
 
   if (variant === "drawer") {
@@ -230,14 +511,14 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
         <div
           ref={backdrop}
           className="absolute inset-0 bg-stone-950/60 flex justify-end animate-fade-up [animation-duration:0.15s]"
-          onClick={(e) => e.target === e.currentTarget && onClose()}
+          onClick={(e) => e.target === e.currentTarget && close()}
         >
           <div
             ref={panel}
             role="dialog"
             aria-modal="true"
             aria-label={label}
-            className="w-[86%] max-w-[340px] h-full bg-warmbg text-ink shadow-2xl p-5 safe-top flex flex-col overflow-y-auto animate-drawer outline-none"
+            className="w-[86%] max-w-[340px] h-full bg-warmbg text-ink shadow-2xl p-5 pt-[calc(var(--safe-t)+1.25rem)] flex flex-col overflow-y-auto animate-drawer outline-none"
           >
             {children}
           </div>
@@ -248,29 +529,59 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
 
   return (
     <Overlay>
-      <div ref={backdrop} className="absolute inset-0 bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={backdrop} className="absolute inset-0 bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && askClose()}>
         <div
           ref={panel}
           role="dialog"
           aria-modal="true"
           aria-labelledby={title != null ? titleId : undefined}
           aria-label={title == null ? label : undefined}
-          className="w-full bg-card text-ink border-t border-line rounded-t-[28px] shadow-2xl animate-sheet max-h-[92%] flex flex-col outline-none"
+          onFocus={snap.on ? snap.onFocusIn : undefined}
+          onInputCapture={guard ? () => (typed.current = true) : undefined}
+          className={cn("sheet-panel relative w-full bg-warmbg text-ink border-t border-line rounded-t-3xl shadow-2xl animate-sheet flex flex-col outline-none", snap.on ? "max-h-[98%] will-change-[height]" : "max-h-[92%]")}
         >
           <div className={cn("shrink-0 px-5 pt-3 touch-none", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")} {...dragProps}>
-            <div className={cn("mx-auto h-1 w-10 rounded-full bg-control/60", title != null && "mb-3")} aria-hidden />
+            {snap.handle ? <div className={cn(title != null && "mb-1.5")}>{snap.handle}</div> : <div className={cn("mx-auto h-1 w-9 rounded-full bg-control/70", title != null && "mb-2.5")} aria-hidden />}
             {title != null && (
               <div className="flex items-center justify-between gap-3">
-                <h2 id={titleId} tabIndex={-1} className="t-headline leading-snug font-extrabold tracking-tight text-ink min-w-0 outline-none">
+                <h2 id={titleId} tabIndex={-1} className="t-title text-ink min-w-0 outline-none">
                   {title}
                 </h2>
-                <CloseButton onClick={onClose} />
+                <CloseButton onClick={askClose} />
               </div>
             )}
             {headerExtra}
           </div>
-          <div className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 space-y-4", footer ? "pb-4" : "pb-[max(1.25rem,env(safe-area-inset-bottom))]")}>{children}</div>
-          {footer && <div className="shrink-0 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-line bg-card rounded-b-none">{footer}</div>}
+          <div className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 space-y-4", footer ? "pb-4" : "pb-[max(1.25rem,var(--safe-b))]")}>{children}</div>
+          {footer && <div className="shrink-0 px-5 pt-3 pb-[max(1.25rem,var(--safe-b))] border-t border-line/70 bg-warmbg rounded-b-none">{footer}</div>}
+          {asking && (
+            <div role="alertdialog" aria-labelledby={`${titleId}-ask`} className="absolute inset-0 z-10 flex items-end rounded-t-3xl bg-stone-950/40 animate-fade-up [animation-duration:0.15s]">
+              <div className="w-full bg-card border-t border-line rounded-t-3xl px-5 pt-5 pb-[max(1.25rem,var(--safe-b))] space-y-3">
+                <div>
+                  <p id={`${titleId}-ask`} className="t-title text-ink">
+                    Discard what you typed?
+                  </p>
+                  <p className="t-label text-muted mt-0.5">It hasn&apos;t been saved yet.</p>
+                </div>
+                <div className="flex gap-2.5">
+                  <button type="button" autoFocus onClick={() => setAsking(false)} className={buttonCls({ variant: "secondary", size: "lg", className: "flex-1" })}>
+                    Keep editing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      typed.current = false;
+                      setAsking(false);
+                      close();
+                    }}
+                    className={buttonCls({ variant: "danger", size: "lg", className: "flex-1" })}
+                  >
+                    Discard
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </Overlay>

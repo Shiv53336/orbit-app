@@ -9,7 +9,7 @@ export default function PrivacyPage() {
     <LegalPage title="Privacy policy" updated={POLICY_DATE}>
       <p>
         Orbit is a trip-planning app made by {PUBLISHER} (&quot;we&quot;). This policy explains what Orbit collects, why, who can see it, and how
-        to delete it. Orbit has no ads and no analytics trackers, and we don&apos;t sell your data.
+        to delete it. Orbit has no ads, and we don&apos;t sell your data.
       </p>
 
       <Section title="What Orbit collects">
@@ -37,6 +37,15 @@ export default function PrivacyPage() {
             <b>Reports and hidden members</b>: if you report a photo, file, member, trip or AI result, we keep your report (what you reported, the
             reason and any note). If you hide a member&apos;s photos and files, we keep that choice with your profile.
           </li>
+          <li>
+            <b>Purchases</b>: if you buy a Trip Pass or Orbit Pro, Google Play handles the payment. We receive a purchase token, the product and
+            its status (active, renewed, cancelled or refunded) to unlock your trips. We never see your card or bank details.
+          </li>
+          <li>
+            <b>App usage and crash reports (Android app)</b>: which features are used (for example that a trip was created, a video made or the
+            upgrade screen shown), your device model, Android version and app version, and crash details. These are collected by Google Firebase
+            Analytics and Crashlytics with an app instance ID, not your name, email or trip contents. Orbit doesn&apos;t collect the advertising ID.
+          </li>
         </ul>
         <p>Orbit does not use your phone&apos;s location, contacts, microphone or camera roll beyond the photos and files you pick.</p>
       </Section>
@@ -44,7 +53,8 @@ export default function PrivacyPage() {
       <Section title="How it is used">
         <p>
           Only to run Orbit: to sign you in, sync your trips between your devices and your trip members, show maps and routes, split expenses, and
-          read itineraries you import. Orbit also keeps a copy on your phone so trips work offline.
+          read itineraries you import, and to unlock what you paid for. Usage and crash reports help us fix problems and see which features
+          people use. Orbit also keeps a copy on your phone so trips work offline.
         </p>
       </Section>
 
@@ -57,7 +67,8 @@ export default function PrivacyPage() {
           <li>
             <b>Service providers</b> that run parts of Orbit for us:
             <ul className="list-[circle] pl-5 mt-1 space-y-1">
-              <li>Google Firebase (sign-in, database, file storage and server functions).</li>
+              <li>Google Firebase (sign-in, database, file storage, server functions, Analytics and Crashlytics).</li>
+              <li>Google Play, which handles payments for the Trip Pass and Orbit Pro.</li>
               <li>Google Gemini API, which reads files you send to AI import.</li>
               <li>OpenFreeMap for map tiles, Photon (komoot) for place search, and the OSRM route service for driving routes between your stops.</li>
               <li>

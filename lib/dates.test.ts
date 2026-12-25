@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayForTimestamp, fmtDateRange, fmtWeekdayDay, fmtTime, fmtTripRange, nextLongWeekend, sortStops, spanDays, stopStatuses, tripEndISO, tripPhase } from "./dates";
+import { dayForTimestamp, fmtDateRange, fmtTime, fmtTripRange, nextLongWeekend, sortStops, spanDays, stopStatuses, tripEndISO, tripPhase, tripStatusText } from "./dates";
 import type { Day } from "./types";
 
 const trip = { startDate: "2026-11-27", days: Array.from({ length: 10 }, () => ({ title: "", stops: [] })) as Day[] };
@@ -89,9 +89,12 @@ describe("nextLongWeekend", () => {
   });
 });
 
-describe("day pills", () => {
-  it("read as weekday and date", () => {
-    expect(fmtWeekdayDay(new Date(2026, 11, 7))).toBe("Mon 7");
-    expect(fmtWeekdayDay(new Date(2026, 11, 13))).toBe("Sun 13");
+describe("tripStatusText", () => {
+  it("says where a trip stands in the same words everywhere", () => {
+    const trip = { startDate: "2026-12-23", days: Array.from({ length: 9 }, () => ({ title: "", stops: [] })) };
+    expect(tripStatusText(trip, at("2026-12-25T10:00"))).toBe("Live · Day 3 of 9");
+    expect(tripStatusText(trip, at("2026-12-22T10:00"))).toBe("Starts tomorrow");
+    expect(tripStatusText(trip, at("2026-12-16T10:00"))).toBe("Starts in 7 days");
+    expect(tripStatusText(trip, at("2027-01-02T10:00"))).toBe("Trip done");
   });
 });

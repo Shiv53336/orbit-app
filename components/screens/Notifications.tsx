@@ -6,8 +6,12 @@ import { fmtDateTime } from "@/lib/dates";
 import { useCollection } from "@/lib/hooks";
 import { navigate } from "@/lib/router";
 import type { Trip, UserId } from "@/lib/types";
+import { askPush } from "@/lib/push";
+import { useCanAskPush } from "../trip/NotifyCard";
+import { MenuCard, MenuRow } from "../ui/MenuRow";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
+import { toast } from "../ui/Toast";
 import { JoinRequestActions } from "./JoinRequestActions";
 
 /** Watches one trip and reports what others did in it. Renders nothing. */
@@ -44,16 +48,31 @@ export function ActivityFeeds({ trips, userId, onChange }: { trips: Trip[]; user
   );
 }
 
-export function NotificationsSheet({ items, seenAt, onClose }: { items: ActivityItem[]; seenAt: number; onClose: () => void }) {
+export function NotificationsSheet({ items, seenAt, userId, onClose }: { items: ActivityItem[]; seenAt: number; userId: UserId; onClose: () => void }) {
+  const [canAsk, answered] = useCanAskPush();
   return (
-    <Sheet open onClose={onClose} title="Notifications">
+    <Sheet open onClose={onClose} title="Notifications" snapPoints={["half", "full"]} initialSnap="half">
+      {canAsk && (
+        <MenuCard>
+          <MenuRow
+            icon="bell"
+            label="Get these on your phone"
+            sub="Plan changes and new expenses, as they happen"
+            onClick={async () => {
+              const on = await askPush(userId);
+              answered();
+              toast(on ? "Notifications are on" : "Notifications stay off");
+            }}
+          />
+        </MenuCard>
+      )}
       {items.length === 0 ? (
         <div className="text-center py-8 space-y-2">
           <span className="w-14 h-14 mx-auto rounded-2xl bg-orbit-50 text-orbit-600 flex items-center justify-center">
             <Icon name="bell" className="w-6 h-6" />
           </span>
           <p className="t-title text-ink">All caught up</p>
-          <p className="t-label font-medium text-muted">New expenses, files, photos and join requests from your group show up here.</p>
+          <p className="t-label text-muted">New expenses, files, photos and join requests from your group show up here.</p>
         </div>
       ) : (
         <div className="-mx-1 pb-1">
@@ -66,9 +85,9 @@ export function NotificationsSheet({ items, seenAt, onClose }: { items: Activity
                   <Icon name={it.icon} className="w-5 h-5" strokeWidth={1.9} />
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block t-body font-bold text-ink">{it.title}</span>
-                  <span className="block t-caption font-medium text-muted truncate">
-                    {it.sub} · {fmtDateTime(it.at)}
+                  <span className="block t-body font-semibold text-ink">{it.title}</span>
+                  <span className="block t-label text-muted break-words">
+                    {it.sub} · <span className="whitespace-nowrap">{fmtDateTime(it.at)}</span>
                   </span>
                 </span>
                 {it.at > seenAt && <span className="w-2.5 h-2.5 rounded-full bg-gold-400 shrink-0" aria-label="New" />}
@@ -89,9 +108,9 @@ export function NotificationsSheet({ items, seenAt, onClose }: { items: Activity
                   <Icon name={it.icon} className="w-5 h-5" strokeWidth={1.9} />
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="block t-body font-bold text-ink">{it.title}</span>
-                  <span className="block t-caption font-medium text-muted truncate">
-                    {it.sub} · {fmtDateTime(it.at)}
+                  <span className="block t-body font-semibold text-ink">{it.title}</span>
+                  <span className="block t-label text-muted break-words">
+                    {it.sub} · <span className="whitespace-nowrap">{fmtDateTime(it.at)}</span>
                   </span>
                 </span>
                 {it.at > seenAt && <span className="w-2.5 h-2.5 rounded-full bg-gold-400 shrink-0" aria-label="New" />}

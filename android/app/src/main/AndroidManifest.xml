@@ -31,6 +31,16 @@
                 <data android:scheme="https" android:host="orbit-7ae96.web.app" android:pathPrefix="/join/" />
             </intent-filter>
 
+            <!-- Share to Orbit: a ticket PDF, a screenshot or a plan's text from WhatsApp, Mail or Files
+                 opens Orbit, which asks which trip it's for and then reads it (MainActivity). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
             <!-- "Open in Orbit" on the /join page (an intent:// link to this package). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -50,6 +60,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- Firebase Analytics: no advertising ID and no ad personalisation (Orbit has no ads) -->
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
     </application>
 
     <!-- Permissions -->

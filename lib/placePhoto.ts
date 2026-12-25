@@ -166,7 +166,13 @@ export async function fetchPlacePhoto(name: string, near?: LatLng | null, signal
 
 /** Wikipedia's nearby search reaches 10 km at most */
 const SIGHT_RADIUS_M = 10_000;
+/** The well-known places of a big city spread wider than that: the search for those reaches this far */
+const KNOWN_RADIUS_KM = 20;
 export const MAX_SIGHTS = 24;
+
+/** Lead pictures that do not show the place: maps, logos, flags, seals and collages of small photos. */
+const NOT_A_PHOTO = /(?:montage|collage|locat(?:or|ion)[ _-]?map|[ _-]map[ _.-]|^map[ _-]|logo|flag[ _-]of|seal[ _-]of|emblem|coat[ _-]of[ _-]arms|\.svg$)/i;
+export const showsThePlace = (file: string | undefined): boolean => !!file && !NOT_A_PHOTO.test(file);
 
 /** Articles about where people live, study, work or change trains: real places, but not what a visitor ticks. */
 const NOT_A_SIGHT =
@@ -184,7 +190,7 @@ export function rankSights(pages: WikiPage[], destination: string): WikiPage[] {
   return pages
     .filter((p) => {
       const c = p.coordinates?.[0];
-      if (!p.title || !p.thumbnail?.source || !p.pageimage || typeof c?.lat !== "number" || typeof c?.lon !== "number") return false;
+      if (!p.title || !p.thumbnail?.source || !showsThePlace(p.pageimage) || typeof c?.lat !== "number" || typeof c?.lon !== "number") return false;
       if (p.title.toLowerCase() === dest || /^(?:list|timeline|history|geography|economy|demographics|culture|transport) of\b/i.test(p.title)) return false;
       return !NOT_A_SIGHT.test(`${p.title} ${p.description ?? ""}`);
     })
@@ -192,15 +198,17 @@ export function rankSights(pages: WikiPage[], destination: string): WikiPage[] {
     .slice(0, MAX_SIGHTS);
 }
 
-/** Places to see within 10 km of a destination, each with a photo and its credit. */
+/**
+ * Places to see around a destination, each with a photo and its credit.
+ *
+ * Two lists are merged. "Nearest" is the 50 articles closest to the centre, which is enough for a
+ * small town. In a big city those 50 are whatever stands next to the centre point, so "known" adds
+ * the most linked-to articles within 20 km (the fort across town, the lake, the museum).
+ * rankSights then keeps real sights and puts the most read first.
+ */
 export async function fetchSights(center: LatLng, destination: string, signal?: AbortSignal): Promise<Sight[]> {
-  const base = {
+  const props = {
     action: "query",
-    generator: "geosearch",
-    ggscoord: `${center.lat}|${center.lng}`,
-    ggsradius: String(SIGHT_RADIUS_M),
-    ggslimit: "50",
-    ggsnamespace: "0",
     prop: "pageimages|coordinates|description|pageviews",
     piprop: "thumbnail|name",
     pithumbsize: "320",
@@ -210,19 +218,30 @@ export async function fetchSights(center: LatLng, destination: string, signal?: 
     coprimary: "primary",
     pvipdays: "7",
   };
-  // One answer can arrive in parts (photos first, read counts later): follow "continue" a few times and merge by page
+  const nearest = { ...props, generator: "geosearch", ggscoord: `${center.lat}|${center.lng}`, ggsradius: String(SIGHT_RADIUS_M), ggslimit: "50", ggsnamespace: "0" };
+  const known = { ...props, generator: "search", gsrsearch: `nearcoord:${KNOWN_RADIUS_KM}km,${center.lat},${center.lng}`, gsrsort: "incoming_links_desc", gsrlimit: "50", gsrnamespace: "0" };
   const byId = new Map<number, WikiPage>();
-  let more: Record<string, string> = {};
-  for (let round = 0; round < 4; round++) {
-    const res = (await getJson(params({ ...base, ...more }), signal)) as { continue?: Record<string, string>; query?: { pages?: WikiPage[] } };
-    for (const pg of res.query?.pages ?? []) {
-      if (typeof pg.pageid !== "number") continue;
-      const cur = byId.get(pg.pageid);
-      byId.set(pg.pageid, cur ? { ...cur, ...pg, pageviews: { ...cur.pageviews, ...pg.pageviews } } : pg);
+  // One answer can arrive in parts (photos first, read counts later, then the next 50): follow "continue" a few times and merge by page
+  async function collect(base: Record<string, string>, rounds: number) {
+    let more: Record<string, string> = {};
+    for (let round = 0; round < rounds; round++) {
+      const res = (await getJson(params({ ...base, ...more }), signal)) as { continue?: Record<string, string>; query?: { pages?: WikiPage[] } };
+      for (const pg of res.query?.pages ?? []) {
+        if (typeof pg.pageid !== "number") continue;
+        const cur = byId.get(pg.pageid);
+        byId.set(pg.pageid, cur ? { ...cur, ...pg, pageviews: { ...cur.pageviews, ...pg.pageviews } } : pg);
+      }
+      if (!res.continue) break;
+      more = res.continue;
     }
-    if (!res.continue) break;
-    more = res.continue;
   }
+  await Promise.all([
+    collect(nearest, 4),
+    // The wider list only adds to the nearest one: if it fails, the picker still shows what is close by
+    collect(known, 6).catch((e) => {
+      if (signal?.aborted) throw e;
+    }),
+  ]);
   const best = rankSights([...byId.values()], destination);
   const credits = await fileCredits(best.map((p) => `File:${p.pageimage}`), signal);
   return best.map((p) => {

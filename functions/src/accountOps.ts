@@ -47,7 +47,7 @@ export async function deleteAccountData(uid: string, deps: AccountDeps): Promise
     const code = db.collection("inviteCodes").doc(t.code);
     const reg = await code.get();
     if (reg.exists && (reg.data() as { tripId?: string }).tripId === ref.id) await code.delete();
-    await deps.deleteFiles(`trips/${ref.id}/files/`);
+    await deps.deleteFiles(`trips/${ref.id}/`);
     if (t.badge?.kind === "photo") await deps.deleteFile(`badges/${t.badge.blobKey}`);
     summary.tripsDeleted++;
   }

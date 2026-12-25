@@ -183,3 +183,14 @@ export async function installBackButton(overlayRootId: string): Promise<() => vo
   });
   return () => handle.remove();
 }
+
+/**
+ * Status-bar icon colour in the app. "light" = white icons, for a screen whose top is a
+ * dark photo or navy band; "dark" = dark icons on Orbit's light background. No-op in a browser.
+ */
+export function setStatusIcons(icons: "light" | "dark"): void {
+  if (!isNative()) return;
+  import("@capacitor/core")
+    .then(({ SystemBars, SystemBarsStyle }) => SystemBars.setStyle({ style: icons === "light" ? SystemBarsStyle.Dark : SystemBarsStyle.Light }))
+    .catch(() => {});
+}

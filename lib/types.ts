@@ -1,3 +1,4 @@
+import type { TripPlan } from "./plans";
 /**
  * Orbit domain model.
  *
@@ -151,6 +152,97 @@ export interface Destination {
   toDay: number;
 }
 
+/** The travel agency running a trip for its clients. Copied onto the trip so every traveller sees it. */
+export interface TripAgency {
+  /** The agency's account: this person gets the Manage tab */
+  ownerId: UserId;
+  name: string;
+  city?: string;
+  /** Travellers can call this from the trip */
+  phone?: string;
+  /** A small square logo as a data URL (about 5 KB); initials show without one */
+  logo?: string | null;
+  /** Tour leaders: travellers on this trip who also get the Manage tab */
+  leaders?: UserId[];
+}
+
+/** The latest head count. `here` holds member ids, so it works for travellers who never joined the app. */
+export interface RollCall {
+  label: string;
+  here: string[];
+  at: number;
+  by: UserId;
+}
+
+export interface Room {
+  id: string;
+  /** Room number or name, as the hotel gives it */
+  no: string;
+  /** "Twin", "Triple", "Double": free text */
+  kind: string;
+  /** Member ids */
+  members: string[];
+}
+
+/** One hotel stay with its rooming list */
+export interface Stay {
+  id: string;
+  hotel: string;
+  /** "2 nights", "Dec 18 – 20": free text */
+  when: string;
+  rooms: Room[];
+}
+
+/** Someone the leader may need to call: hotel desk, driver, guide. `urgent` ones sit in the emergency card. */
+export interface TripContact {
+  id: string;
+  name: string;
+  /** What they are, and a booking or vehicle number */
+  note: string;
+  phone: string;
+  urgent?: boolean;
+}
+
+/** One "Good to know" section the agency writes for its travellers */
+export interface InfoSection {
+  id: string;
+  title: string;
+  text: string;
+}
+
+/** What each traveller pays and has paid. A record only: no money moves through Orbit. */
+export interface TripPay {
+  /** Price per person, in hundredths of `currency` */
+  price: number;
+  currency: CurrencyCode;
+  /** YYYY-MM-DD: after this an unpaid traveller shows as overdue */
+  due?: string | null;
+  /** Member id → amount received so far */
+  paid: Record<string, number>;
+}
+
+export interface TripFeedback {
+  /** 1 to 5 each; 0 = not answered */
+  overall: number;
+  stay: number;
+  food: number;
+  leader: number;
+  text: string;
+  at: number;
+}
+
+export const UPDATE_KINDS = ["time", "meeting", "late", "note"] as const;
+export type UpdateKind = (typeof UPDATE_KINDS)[number];
+
+/** A message from the agency to the group. The newest one shows at the top of the Plan. */
+export interface TripUpdate {
+  id: string;
+  kind: UpdateKind;
+  text: string;
+  by: UserId;
+  at: number;
+}
+
 export interface Trip {
   id: string;
   name: string;
@@ -172,6 +264,13 @@ export interface Trip {
   /** Pending requests for approval-only trips */
   joinRequests?: JoinRequest[];
   /**
+   * Paid plan (lib/plans.ts), set by the server: "free" (the creator's free trip), "pass" or "pro".
+   * Missing on trips from before paid plans, which keep every feature.
+   */
+  plan?: TripPlan;
+  /** A trip made with Pro has its paid features until then (the creator's Pro, kept up to date by the server) */
+  proUntil?: number;
+  /**
    * Language an imported plan is written in ("Marathi") when it isn't English.
    * Its days and stops then carry English copies, and Plan can switch between them.
    */
@@ -180,6 +279,17 @@ export interface Trip {
   lastShift?: { by: UserId; day: number; minutes: number; stops: number; at: number } | null;
   /** Set when the trip goes to more than one place; missing on single-place trips */
   destinations?: Destination[];
+  /** Set on a trip an agency runs for its clients */
+  agency?: TripAgency | null;
+  /** Agency updates, newest first; only the latest few are kept */
+  updates?: TripUpdate[];
+  rollCall?: RollCall | null;
+  stays?: Stay[];
+  contacts?: TripContact[];
+  info?: InfoSection[];
+  pay?: TripPay | null;
+  /** Member id → that traveller's answers after the trip */
+  feedback?: Record<string, TripFeedback>;
   createdAt: number;
   updatedAt: number;
 }
@@ -292,6 +402,12 @@ export interface TripDoc {
   details: string;
   file: DocFile | null;
   visibility: DocVisibility;
+  /** The To-do booking this is a ticket for. A booking can have several tickets. */
+  bookingId?: string | null;
+  /** An agency ticket meant for one traveller: only they and the agency see it in the app */
+  forMemberId?: string | null;
+  /** That traveller's account, once they have joined: the security rules let only them (and the agency) read it */
+  forUid?: UserId | null;
   createdAt: number;
   createdBy: UserId;
 }
@@ -300,6 +416,10 @@ export const BOOKING_TAGS = ["Urgent", "Book Early", "Optional"] as const;
 export type BookingTag = (typeof BOOKING_TAGS)[number];
 
 /** Prep → Advance Bookings. A booking without a doc shows in the Vault's "Needs Ticket Linked". */
+/** Where a booking stands: nothing done, some of it done (one ticket of four), or all done. */
+export const BOOKING_STATUSES = ["open", "progress", "booked"] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
 export interface Booking {
   id: string;
   tripId: string;
@@ -307,7 +427,11 @@ export interface Booking {
   tag: BookingTag;
   category: VaultCategory;
   stopId: string | null;
+  /** True only when `status` is "booked"; kept so older app versions still read it */
   booked: boolean;
+  /** Missing on bookings made before "In progress" existed: read it through bookingStatus() */
+  status?: BookingStatus;
+  /** The first ticket attached. Every ticket also points back through TripDoc.bookingId. */
   docId: string | null;
   createdAt: number;
   createdBy: UserId;
@@ -320,6 +444,10 @@ export interface ChecklistItem {
   group: string;
   text: string;
   done: boolean;
+  /** The stop this item is for ("Dhoti and kurta" for the darshan), when linked */
+  stopId?: string | null;
+  /** The day it is for: the linked stop's day, or a whole day picked on its own */
+  day?: number | null;
   createdAt: number;
   createdBy: UserId;
 }
@@ -335,4 +463,4 @@ export interface CollectionMap {
 export type CollectionName = keyof CollectionMap;
 export const COLLECTIONS: CollectionName[] = ["photos", "expenses", "payments", "docs", "bookings", "checklist"];
 
-export type TabKey = "itinerary" | "todo" | "photos" | "expenses" | "vault";
+export type TabKey = "manage" | "itinerary" | "todo" | "photos" | "expenses" | "vault";

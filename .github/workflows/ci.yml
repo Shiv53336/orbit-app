@@ -71,6 +71,30 @@ jobs:
           path: .preview/index.html
           retention-days: 3
 
+  rules:
+    name: Security rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # The Firestore and Storage emulators run on Java
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install
+        run: npm ci
+
+      - name: Who may read and change what (Firebase emulators)
+        run: npm run test:rules
+
   android:
     name: Android APK
     runs-on: ubuntu-latest

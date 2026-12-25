@@ -17,6 +17,20 @@ service firebase.storage {
       allow write: if isMember(tripId) && sizeOk(30);
     }
 
+    // Tickets for one traveller: them, and the people who run the trip (same rule as the ticket's record).
+    match /trips/{tripId}/tickets/{docId}/{key} {
+      function trip() { return firestore.get(/databases/(default)/documents/trips/$(tripId)).data; }
+      function ticket() { return firestore.get(/databases/(default)/documents/trips/$(tripId)/tickets/$(docId)).data; }
+      function runs() {
+        return trip().ownerId == request.auth.uid
+          || (trip().get('agency', null) != null
+            && (trip().agency.ownerId == request.auth.uid
+              || (trip().agency.get('leaders', null) != null && request.auth.uid in trip().agency.leaders)));
+      }
+      allow read: if signedIn() && request.auth.uid in trip().memberUserIds && (runs() || ticket().get('forUid', null) == request.auth.uid);
+      allow write: if signedIn() && request.auth.uid in trip().memberUserIds && runs() && sizeOk(30);
+    }
+
     // Private vault files: only their owner.
     match /users/{uid}/files/{key} {
       allow read, write: if signedIn() && request.auth.uid == uid && sizeOk(30);

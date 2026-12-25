@@ -111,7 +111,7 @@ export function DateRangeSheet({
           <button type="button" onClick={() => step(-1)} aria-label="Previous month" className="w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center">
             <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
           </button>
-          <span className="t-body font-bold text-ink" aria-live="polite">
+          <span className="t-body font-semibold text-ink" aria-live="polite">
             {monthName}
           </span>
           <button type="button" onClick={() => step(1)} aria-label="Next month" className="w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center">
@@ -119,7 +119,7 @@ export function DateRangeSheet({
           </button>
         </div>
 
-        <div className="grid grid-cols-7 text-center t-caption font-bold text-muted mb-1" aria-hidden>
+        <div className="grid grid-cols-7 text-center t-label font-semibold text-muted mb-1" aria-hidden>
           {WEEKDAYS.map((w, i) => (
             <span key={i}>{w}</span>
           ))}
@@ -155,9 +155,9 @@ export function DateRangeSheet({
                   className={cn(
                     "relative w-10 h-10 rounded-full t-label flex items-center justify-center transition",
                     isStart || isEnd
-                      ? "bg-orbit-600 text-white font-extrabold shadow-sm"
+                      ? "bg-orbit-600 text-white font-semibold shadow-sm"
                       : inside
-                        ? "text-ink font-bold"
+                        ? "text-ink font-semibold"
                         : tooFar
                           ? "text-muted/35"
                           : "text-ink font-semibold hover:bg-well",
@@ -171,7 +171,7 @@ export function DateRangeSheet({
           })}
         </div>
       </div>
-      <p className="t-caption font-medium text-muted text-center">
+      <p className="t-label text-muted text-center">
         {to ? "Tap any day to pick new dates." : `Trips can be up to ${MAX_TRIP_DAYS} days.`}
       </p>
     </Sheet>
