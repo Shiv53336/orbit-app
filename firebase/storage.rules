@@ -14,7 +14,16 @@ service firebase.storage {
     // Photos, thumbnails, shared vault files, receipts: the trip's members.
     match /trips/{tripId}/files/{key} {
       allow read: if isMember(tripId);
-      allow write: if isMember(tripId) && sizeOk(30);
+      allow write: if isMember(tripId) && sizeOk(30) && photoOk(tripId, key);
+    }
+
+    // photo-<trip>-<id>, with -t (thumbnail) or -o (original) after it: up to 15 MB, and only for a photo the
+    // trip has a record of, which is where the limit on photos is checked. Older app versions send the file first.
+    function photoOk(tripId, key) {
+      return request.resource == null
+        || !key.matches('photo-.*')
+        || (sizeOk(15) && (request.time < timestamp.date(2027, 2, 15)
+          || firestore.exists(/databases/(default)/documents/trips/$(tripId)/photos/$(key.split('-')[2]))));
     }
 
     // Tickets for one traveller: them, and the people who run the trip (same rule as the ticket's record).

@@ -1,20 +1,21 @@
 "use client";
 
-import { isAgencyOwner, setHomeMode, useAgencyState } from "@/lib/agency";
+import { canEditPlan, isAgencyOwner, setHomeMode, useAgencyState } from "@/lib/agency";
 import { AgencyLogo } from "../agency/AgencyLogo";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ActivityItem } from "@/lib/activity";
-import { addDays, toISODate, fmtCountdown, fmtDateRange, fmtTime, fmtTripRange, minutesOf, nextLongWeekend, sortStops, sortTripsByPhase, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
+import { addDays, toISODate, fmtCountdown, fmtDateRange, fmtTime, fmtTripRange, minutesOf, nextLongWeekend, sortTripsByPhase, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
 import { mapsPlaceUrl } from "@/lib/geo";
 import { PaymentRequired, useEntitlement } from "@/lib/billing";
 import { useCollection, useMyJoinRequests, useMyTrips, useNow, useStuck } from "@/lib/hooks";
 import { setOutcome } from "@/lib/onboarding";
-import { setTripDates } from "@/lib/ops";
+import { patchStop, patchStopNow, setTripDates } from "@/lib/ops";
+import { liveStop } from "@/lib/liveStop";
 import { repo } from "@/lib/repo";
 import { localTripsForMigration, migrateLocalTripsToCloud } from "@/lib/repo/firebase";
 import { navigate } from "@/lib/router";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
-import { stopPlace, usePlanEnglish } from "@/lib/planText";
+import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import type { AppUser, Expense, Photo, Trip, TripDoc } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
@@ -32,6 +33,7 @@ import { copyInvite, shareInvite } from "../trip/actions";
 import { JoinOrbitSheet, OrbitEditorSheet, type TripDraft } from "./NewOrbitSheet";
 import { JoinRequestActions } from "./JoinRequestActions";
 import { ActivityFeeds, NotificationsSheet } from "./Notifications";
+import { DemoTripsCard } from "./DemoTripsCard";
 import { PaywallSheet } from "./PaywallSheet";
 import { ProfileSheet } from "./ProfileSheet";
 import { startImportTrip } from "./startImport";
@@ -172,8 +174,8 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
   const [en] = usePlanEnglish(trip);
   const phase = tripPhase(trip, now);
   const live = phase.phase === "live";
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  const next = live ? sortStops(trip.days[phase.day - 1]?.stops ?? []).find((s) => !s.done && minutesOf(s.time) >= nowMin - 30) : undefined;
+  const at = live ? liveStop(trip, now) : null;
+  const canTick = canEditPlan(trip, user.id);
   const chip = live ? tripStatusText(trip, now) : phase.phase === "upcoming" ? (phase.inDays === 1 ? "Next trip · tomorrow" : `Next trip · in ${phase.inDays} days`) : "Completed";
   const pct = plannedPct(trip);
   return (
@@ -217,26 +219,45 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
 
           {live ? (
             <div className="rounded-2xl bg-white/[0.08] p-4 space-y-4">
-              {next ? (
+              {at?.stop ? (
                 <>
                   <div>
-                    <span className="inline-flex items-center h-[22px] px-2 rounded-md bg-gold-400 text-ongold t-label font-semibold">Next · {fmtCountdown(nowMin, minutesOf(next.time))}</span>
-                    <p className="t-title mt-2">
-                      {fmtTime(next.time)} · {stopPlace(next, en)}
+                    <p className="flex flex-wrap items-center gap-2 t-label font-semibold text-white/80">
+                      <span className="inline-flex items-center min-h-[22px] px-2 rounded-md bg-gold-400 text-ongold">{at.here ? "Here now" : `Next, ${fmtCountdown(at.nowMin, minutesOf(at.stop.time))}`}</span>
+                      {at.here ? `Since ${fmtTime(at.stop.time)}` : fmtTime(at.stop.time)}
                     </p>
+                    <p className="t-title mt-2 [overflow-wrap:anywhere]">{stopPlace(at.stop, en)}</p>
+                    {stopNote(at.stop, en) && <p className="t-label text-white/80 mt-0.5 line-clamp-2">{stopNote(at.stop, en)}</p>}
                   </div>
-                  <a
-                    href={mapsPlaceUrl(next)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full min-h-12 rounded-xl bg-gold-400 text-ongold t-body font-semibold flex items-center justify-center gap-2"
-                  >
-                    <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.4} />
-                    Navigate
-                  </a>
+                  <div className="flex flex-wrap gap-2">
+                    {canTick && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const s = at.stop!;
+                          void patchStop(trip, s.id, { done: true });
+                          toast(`${stopPlace(s, en)} marked done`, { label: "Undo", run: () => void patchStopNow(trip.id, s.id, { done: false }) });
+                        }}
+                        aria-label={`Mark done: ${stopPlace(at.stop, en)}`}
+                        className="press flex-1 min-h-12 px-3 rounded-xl bg-white text-hero t-body font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                      >
+                        <Icon name="check" className="w-[18px] h-[18px]" strokeWidth={2.6} />
+                        Mark done
+                      </button>
+                    )}
+                    <a
+                      href={mapsPlaceUrl(at.stop)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="press flex-1 min-h-12 px-3 rounded-xl bg-gold-400 text-ongold t-body font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                    >
+                      <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.4} />
+                      Navigate
+                    </a>
+                  </div>
                 </>
               ) : (
-                <p className="t-body font-semibold">Today&apos;s plan is done. Rest well.</p>
+                <p className="t-body font-semibold">{at?.count ? "Today's plan is done. Rest well." : "Nothing planned today."}</p>
               )}
             </div>
           ) : (
@@ -253,7 +274,16 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
             </div>
           )}
 
-          <button type="button" onClick={() => open(trip)} className="w-full min-h-12 rounded-2xl bg-white hover:bg-white/90 active:scale-[0.99] text-hero t-body font-semibold transition">
+          {at?.tomorrow && (
+            <p className="flex items-start gap-2 t-label font-semibold text-white/80">
+              <Icon name="clock" className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2} />
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                Tomorrow, {fmtTime(at.tomorrow.time)}: {stopPlace(at.tomorrow, en)}
+              </span>
+            </p>
+          )}
+
+          <button type="button" onClick={() => open(trip)} className={cn("w-full min-h-12 rounded-2xl active:scale-[0.99] t-body font-semibold transition", live ? "bg-white/12 hover:bg-white/20 text-white" : "bg-white hover:bg-white/90 text-hero")}>
             {live ? "Open today's plan" : "See full plan"}
           </button>
         </div>
@@ -369,6 +399,7 @@ export function HubScreen({ user }: { user: AppUser }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const seenAt = useSyncExternalStore(subscribePrefs, () => getPrefs().notifSeenAt ?? 0, () => 0);
+  const keepDemos = useSyncExternalStore(subscribePrefs, () => !!getPrefs().keepDemoTrips, () => true);
   // What was new when the sheet opened stays marked while it's open
   const [seenAtOpen, setSeenAtOpen] = useState(0);
   const waiting = useMyJoinRequests(user.id);
@@ -487,6 +518,8 @@ export function HubScreen({ user }: { user: AppUser }) {
             </button>
           </div>
         )}
+
+        {!keepDemos && trips && <DemoTripsCard trips={trips} uid={user.id} />}
 
         {waiting.length > 0 && (
           <div className="space-y-2">

@@ -221,6 +221,15 @@ export interface TripPay {
   paid: Record<string, number>;
 }
 
+/** What the agency keeps about one traveller (lib/people.ts). The photo ID itself is never stored, only that it came. */
+export interface TravellerRecord {
+  phone: string;
+  food: string;
+  /** Name and number to call */
+  emergency: string;
+  idReceived: boolean;
+}
+
 export interface TripFeedback {
   /** 1 to 5 each; 0 = not answered */
   overall: number;
@@ -270,6 +279,14 @@ export interface Trip {
   plan?: TripPlan;
   /** A trip made with Pro has its paid features until then (the creator's Pro, kept up to date by the server) */
   proUntil?: number;
+  /** The terms it was made under (lib/plans.ts). Missing: made before photo and people limits, which it doesn't have. Set by the server. */
+  terms?: number;
+  /** Unlocked with a Big Group Pass: up to 50 people. Set by the server. */
+  big?: boolean;
+  /** Its photos stay online until then (ms), set by the server with the first photo. See photosKeptUntil() */
+  keepUntil?: number;
+  /** When the online photos were removed (functions/src/expiryOps.ts). What a phone had saved stays there. */
+  photosGone?: number;
   /**
    * Language an imported plan is written in ("Marathi") when it isn't English.
    * Its days and stops then carry English copies, and Plan can switch between them.
@@ -288,6 +305,8 @@ export interface Trip {
   contacts?: TripContact[];
   info?: InfoSection[];
   pay?: TripPay | null;
+  /** Member id → the agency's own record; travellers never receive it */
+  people?: Record<string, TravellerRecord>;
   /** Member id → that traveller's answers after the trip */
   feedback?: Record<string, TripFeedback>;
   createdAt: number;
@@ -316,8 +335,19 @@ export interface Photo {
   width: number;
   height: number;
   compressed: boolean;
+  /** The copy everyone browses. Photos from before originals were kept have only this one. */
   blobKey: string;
   thumbKey: string;
+  /** The untouched original, fetched only when someone downloads it. It can reach the cloud later than the rest (Wi-Fi). */
+  originalKey?: string;
+  /** Over the size limit for originals: only the browsing copy is shared */
+  originalTooBig?: boolean;
+  /** 2: sent by an app that knows photo limits */
+  v?: number;
+  /** Not shared yet, only on this phone: no signal, or the trip has no room for more. Never stored on the server. */
+  waiting?: "signal" | "photos" | "people";
+  /** With `waiting`: whose it is, on a shared phone */
+  by?: UserId;
 }
 
 export const EXPENSE_CATEGORIES = ["Fuel & FASTag", "Stay", "Food", "Tickets", "Car/Parking", "Misc"] as const;

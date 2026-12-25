@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { auth } from "./auth";
 import { normalizeCode } from "./ids";
+import type { InvitePeek } from "./invites";
+import { peekInvite } from "./peek";
 import { repo } from "./repo";
-import type { AppUser, CollectionMap, CollectionName, Trip } from "./types";
+import type { PendingFiles } from "./repo/types";
+import type { AppUser, CollectionMap, CollectionName, Photo, Trip } from "./types";
+import { subscribeWaiting, waitingPhotos } from "./waitingPhotos";
 
 const noopSubscribe = () => () => {};
 
@@ -168,8 +172,8 @@ export type InviteState =
   | { status: "none"; code: null; trip: null }
   | { status: "loading"; code: string; trip: null }
   | { status: "missing"; code: string; trip: null }
-  /** Signed out: the server only opens a code for someone signed in */
-  | { status: "signin"; code: string; trip: null }
+  /** Signed out: only a preview, and none until it arrives */
+  | { status: "signin"; code: string; trip: null; peek?: InvitePeek }
   /** No signal, or the server was busy: the code may be fine */
   | { status: "error"; code: string; trip: null }
   | { status: "found"; code: string; trip: Trip };
@@ -185,7 +189,14 @@ export function useInviteTrip(code: string | null, uid: string | null): InviteSt
     const r = repo();
     if (r.kind === "firebase" && !uid) {
       setState({ status: "signin", code, trip: null });
-      return;
+      let on = true;
+      peekInvite(code).then(
+        (peek) => on && setState(peek ? { status: "signin", code, trip: null, peek } : { status: "missing", code, trip: null }),
+        () => undefined,
+      );
+      return () => {
+        on = false;
+      };
     }
     let off: (() => void) | undefined;
     let alive = true;
@@ -220,9 +231,17 @@ export function useMyJoinRequests(userId: string): Trip[] {
   return trips;
 }
 
+const NONE: Photo[] = [];
+
+/** This person's photos of the trip that are only on this phone so far. */
+export function useWaitingPhotos(tripId: string): Photo[] {
+  const all = useSyncExternalStore(subscribeWaiting, waitingPhotos, () => NONE);
+  return useMemo(() => all.filter((p) => p.tripId === tripId), [all, tripId]);
+}
+
 /** Photos and files saved on this phone that are still uploading to the group. */
-export function usePendingUploads(): number {
-  const [pending, setPending] = useState(0);
+export function usePendingUploads(): PendingFiles {
+  const [pending, setPending] = useState<PendingFiles>({ count: 0, held: 0 });
   useEffect(() => repo().onPendingUploads(setPending), []);
   return pending;
 }

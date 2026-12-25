@@ -3,6 +3,7 @@
 import { fmtTripRange } from "@/lib/dates";
 import type { InviteState } from "@/lib/hooks";
 import type { Trip } from "@/lib/types";
+import { InvitePreview } from "../join/InvitePreview";
 import { Avatar } from "../ui/Avatar";
 import { buttonCls } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -34,6 +35,8 @@ export function InviteCard({ invite }: { invite: InviteState }) {
   if (invite.status === "loading") {
     return <div className={cn(card, "h-[108px] animate-pulse")} />;
   }
+
+  if (invite.status === "signin" && invite.peek) return <InvitePreview peek={invite.peek} />;
 
   if (invite.status === "signin" || invite.status === "error") {
     return (

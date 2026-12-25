@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
  * trip video). PaywallHost in TripScreen shows it.
  */
 
-export type ProFeature = "ai_import" | "late_ai" | "video_hd" | "menu";
+export type ProFeature = "ai_import" | "late_ai" | "video_hd" | "photos" | "people" | "menu";
 
 let current: { tripId: string; feature: ProFeature } | null = null;
 const subs = new Set<() => void>();

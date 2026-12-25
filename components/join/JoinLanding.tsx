@@ -3,9 +3,12 @@
 import { buttonCls } from "../ui/Button";
 import { useEffect, useState } from "react";
 import { normalizeCode } from "@/lib/ids";
+import type { InvitePeek } from "@/lib/invites";
+import { peekInvite } from "@/lib/peek";
 import { APP_ID, PLAY_STORE_URL } from "@/lib/legal";
 import { codeFromLink } from "@/lib/router";
 import { OrbitLogo } from "../ui/Icon";
+import { InvitePreview } from "./InvitePreview";
 
 const primary = buttonCls({ variant: "primary", size: "lg", full: true, className: "no-underline" });
 const secondary = buttonCls({ variant: "secondary", size: "lg", full: true, className: "no-underline" });
@@ -22,16 +25,21 @@ function readCode(): string | null {
 /**
  * Where an invite link lands when the Android app doesn't open it directly
  * (not installed, link not verified yet, iPhone or computer). Android hands
- * over to the app or Google Play; iPhones and computers can join on the web
- * (the same app, served at the site's root).
+ * over to the app or Google Play; everyone can join on the web instead
+ * (the same app, served at the site's root). The trip shows before any sign-in.
  * "Open in Orbit" is an intent:// link to the app; Chrome sends people to the
  * Play Store instead when Orbit isn't installed.
  */
 export function JoinLanding() {
   const [state, setState] = useState<{ code: string | null; android: boolean } | null>(null);
 
+  /** undefined: still looking, or couldn't be reached. null: no such trip */
+  const [peek, setPeek] = useState<InvitePeek | null | undefined>(undefined);
+
   useEffect(() => {
-    setState({ code: readCode(), android: /Android/i.test(navigator.userAgent) });
+    const found = readCode();
+    setState({ code: found, android: /Android/i.test(navigator.userAgent) });
+    if (found) peekInvite(found).then(setPeek, () => undefined);
   }, []);
 
   const code = state?.code ?? null;
@@ -42,11 +50,24 @@ export function JoinLanding() {
     <main className="min-h-dvh bg-warmbg text-ink">
       <div className="max-w-md mx-auto px-5 pt-12 pb-10 flex flex-col">
         <OrbitLogo />
-        <p className="mt-7 t-label font-semibold text-muted">Trip invite</p>
-        <h1 className="mt-1 t-hero leading-tight font-extrabold tracking-tight">You&apos;re invited to a trip on Orbit</h1>
-        <p className="mt-3 t-body text-ink/80">
-          Orbit keeps a trip&apos;s plan, photos, expenses and tickets in one private circle, shared only with the people on the trip.
-        </p>
+        {peek ? (
+          <div className="mt-7">
+            <InvitePreview peek={peek} />
+          </div>
+        ) : peek === null ? (
+          <>
+            <h1 className="mt-7 t-hero leading-tight font-extrabold tracking-tight">We can&apos;t find this trip</h1>
+            <p className="mt-3 t-body text-ink/80">The link may have been reset or the trip deleted. Ask the person who invited you to share it again.</p>
+          </>
+        ) : (
+          <>
+            <p className="mt-7 t-label font-semibold text-muted">Trip invite</p>
+            <h1 className="mt-1 t-hero leading-tight font-extrabold tracking-tight">You&apos;re invited to a trip on Orbit</h1>
+            <p className="mt-3 t-body text-ink/80">
+              Orbit keeps a trip&apos;s plan, photos, expenses and tickets in one private circle, shared only with the people on the trip.
+            </p>
+          </>
+        )}
 
         {state && !code && (
           <div className="mt-8 rounded-3xl bg-card border border-line p-5 space-y-3">
@@ -58,18 +79,18 @@ export function JoinLanding() {
           </div>
         )}
 
-        {code && state && (
+        {code && state && peek !== null && (
           <>
-            <div className="mt-8 rounded-3xl bg-card border border-line p-5">
-              <p className="t-label font-semibold text-muted">Invite code</p>
-              <p className="mt-1 t-display font-extrabold tracking-wider">{code}</p>
-            </div>
-
             <div className="mt-6 space-y-2.5">
               {state.android ? (
-                <a href={openInApp} className={primary}>
-                  Open in Orbit
-                </a>
+                <>
+                  <a href={openInApp} className={primary}>
+                    Open in the Orbit app
+                  </a>
+                  <a href={webJoin} className={secondary}>
+                    Join in this browser
+                  </a>
+                </>
               ) : (
                 <>
                   <a href={webJoin} className={primary}>
@@ -84,8 +105,11 @@ export function JoinLanding() {
 
             <p className="mt-5 t-label text-muted">
               {state.android
-                ? "No Orbit yet? “Open in Orbit” takes you to Google Play. After installing, tap the invite link again, or enter the code under Join."
-                : "On an iPhone or computer, join on the web with your Google account. On Android, open this link on your phone to use the app."}
+                ? "No app yet? The first button takes you to Google Play; tap the invite link again after installing. In the browser you only need a Google account."
+                : "Joining is free. You only need a Google account."}
+            </p>
+            <p className="mt-2 t-label text-muted">
+              Invite code: <span className="font-semibold text-ink">{code}</span>
             </p>
           </>
         )}

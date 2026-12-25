@@ -6,7 +6,6 @@ import { newId } from "@/lib/ids";
 import { repo } from "@/lib/repo";
 import { nextColor } from "@/lib/repo/local";
 import { navigate } from "@/lib/router";
-import { getPrefs, setPrefs } from "@/lib/storage";
 import { patchTripUI } from "@/lib/ui-state";
 import type { Member } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
@@ -17,6 +16,7 @@ import { Button } from "../ui/Button";
 import { InviteRow, MenuRow } from "../ui/MenuRow";
 import { openUnlock } from "@/lib/paywall";
 import { tripHasPro } from "@/lib/plans";
+import { albumLine } from "./photos/AlbumStatus";
 import { JoinRequestActions } from "../screens/JoinRequestActions";
 import { SwitchRow } from "../ui/Toggle";
 import { blockUser, unblockUser, useBlocked } from "@/lib/safety";
@@ -45,7 +45,6 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
   const approvalOnly = (trip.joinPolicy ?? "open") === "approval";
   const requests = trip.joinRequests ?? [];
   const [newName, setNewName] = useState("");
-  const [compression, setCompression] = useState(() => getPrefs().compression);
   const [memberMenu, setMemberMenu] = useState<Member | null>(null);
   const [report, setReport] = useState<ReportTarget | null>(null);
   const blocked = useBlocked(data.user.id);
@@ -138,7 +137,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
           <div className={cn(card, "space-y-2")}>
             <p className={cardTitle}>Plan</p>
             <div className="-mx-1 bg-card rounded-2xl border border-line overflow-hidden">
-              <MenuRow icon="sparkles" tone="gold" label={trip.plan === "pro" ? "Pro has ended" : "Free trip"} sub="Unlock AI import, Running late help and HD video for everyone" onClick={() => openUnlock(trip.id, "menu")} />
+              <MenuRow icon="sparkles" tone="gold" label={trip.plan === "pro" ? "Pro has ended" : "Free trip"} sub="Unlock it for the whole group: more photos, AI import, HD video" onClick={() => openUnlock(trip.id, "menu")} />
             </div>
           </div>
         )}
@@ -247,17 +246,10 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
 
         <div className={cn(card, "space-y-3.5")}>
           <p className={cardTitle}>Photos &amp; files</p>
-          <SwitchRow
-            id="set-compression"
-            title="Smaller photo uploads"
-            description="Uses less data and space. Turn off to keep original quality."
-            checked={compression}
-            onChange={(on) => {
-              setCompression(on);
-              setPrefs({ compression: on });
-              toast(on ? "Photos will upload smaller" : "Photos will upload in original quality");
-            }}
-          />
+          <div className="flex items-center justify-between gap-3 t-label">
+            <span className="font-medium text-muted">Shared photos</span>
+            <span className="text-orbit-700 text-right">{albumLine(trip, photos.length)}</span>
+          </div>
           <div className="flex items-center justify-between gap-3 pt-2 border-t border-line t-label">
             <span className="font-medium text-muted">Vault files</span>
             <span className="text-orbit-700 text-right">

@@ -125,8 +125,6 @@ Hosting is not wired in yet: when Vercel is connected through its GitHub integra
 
 (Or `npx vercel` from this folder.)
 
-The "Add 6 demo photos" button in the Photos tab is hidden by default. Set `NEXT_PUBLIC_DEMO_TOOLS=1` to show it while testing.
-
 ## AI itinerary import (Gemini)
 
 The app never holds the Gemini key. Import calls the `importItinerary` Cloud Function (`functions/`, region `asia-south1`), which checks the user's Google sign-in, calls Gemini and returns the plan. Not signed in, offline, or the function not deployed: import uses the offline reader.
@@ -207,7 +205,7 @@ lib/
   image.ts photos.ts EXIF time + GPS, compression, stop matching, upload queue
   qr.ts              UPI QR codes
   ops.ts             multi-record writes (delete a stop, link a ticket…)
-  seed.ts            demo trips (South India Circuit, Varanasi Getaway)
+  demoTrips.ts       finds the made-up trips that versions up to 0.9.0 could add, so Home can offer to remove them (+ tests)
   placePhoto.ts      photos of places from Wikipedia: search, credit, cache (+ tests); mapMarkers.ts builds the map's pins
   roads.ts           road routes (OSRM): fetch per day, split per leg, polyline, staleness (+ tests)
   video/             trip video: storyboard (story.ts, + tests), frame painter (draw.ts), MP4 encoder (encode.ts)

@@ -9,11 +9,14 @@ import {
   type Day,
   type JoinRequest,
   type Member,
+  type Photo,
   type Trip,
+  type TripFeedback,
   type UserId,
 } from "../types";
+import { filesOf, forgetTripWaiting } from "../waitingPhotos";
 import { BlobStore } from "./blobs";
-import type { NewTripInput, Repository, TripPatch, Unsubscribe } from "./types";
+import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
 
 const DB_KEY = "orbit.v1.db";
 
@@ -175,14 +178,14 @@ export class LocalRepository implements Repository {
     return code;
   }
 
-  async setTripEntry(tripId: string, field: "feedback", key: string, value: unknown): Promise<void> {
-    this.patchTrip(tripId, (t) => ({ ...t, [field]: { ...(t[field] ?? {}), [key]: value } }) as Trip);
+  async saveFeedback(tripId: string, _userId: UserId, memberId: string, value: TripFeedback): Promise<void> {
+    this.patchTrip(tripId, (t) => ({ ...t, feedback: { ...(t.feedback ?? {}), [memberId]: value } }));
   }
 
   async deleteTrip(tripId: string): Promise<void> {
     const items = this.db.items[tripId] ?? {};
-    const keys: string[] = [];
-    for (const p of Object.values(items.photos ?? {})) keys.push(p.blobKey, p.thumbKey);
+    const keys: string[] = forgetTripWaiting(tripId);
+    for (const p of Object.values(items.photos ?? {})) keys.push(...filesOf(p));
     for (const d of Object.values(items.docs ?? {})) if (d.file) keys.push(d.file.blobKey);
     for (const e of Object.values(items.expenses ?? {})) if (e.receipt) keys.push(e.receipt.blobKey);
     const badge = this.db.trips[tripId]?.badge;
@@ -308,7 +311,7 @@ export class LocalRepository implements Repository {
 
   // ---------- blobs ----------
 
-  putBlob(key: string, blob: Blob, _opts?: { private?: boolean; ticket?: boolean }) {
+  putBlob(key: string, blob: Blob, _opts?: { private?: boolean; ticket?: boolean; phoneOnly?: boolean }) {
     return this.blobs.put(key, blob);
   }
   getBlob(key: string) {
@@ -318,8 +321,16 @@ export class LocalRepository implements Repository {
     return this.blobs.delete(key);
   }
 
-  onPendingUploads(cb: (pending: number) => void): Unsubscribe {
-    cb(0);
+  sendBlob() {}
+  sendHeld() {}
+  async sharePhoto(photo: Photo): Promise<ShareAnswer> {
+    await this.add(photo.tripId, "photos", photo);
+    return "ok";
+  }
+  async countDownload() {}
+
+  onPendingUploads(cb: (pending: PendingFiles) => void): Unsubscribe {
+    cb({ count: 0, held: 0 });
     return () => {};
   }
 }

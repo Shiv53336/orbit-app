@@ -9,6 +9,7 @@ import { codeArg, InviteError, inviteOps, str } from "./inviteOps";
  *
  *   register {tripId}                        member: make sure the trip's code is registered and unique
  *   lookup   {code}                          anyone signed in: preview of the trip behind a code
+ *   peek     {code}                          anyone, signed out too: name, dates, places and first names
  *   join     {tripId, code, claimMemberId?}  open trips
  *   request  {tripId, code}                  approval-only trips
  *   approve / decline {tripId, userId}       owner
@@ -18,9 +19,20 @@ import { codeArg, InviteError, inviteOps, str } from "./inviteOps";
 
 const lookups = makeLimiter(20, 10 * 60_000);
 const writes = makeLimiter(30, 10 * 60_000);
+/** By address, for people who haven't signed in. A whole hostel can share one, so it's not much lower. */
+const peeks = makeLimiter(15, 10 * 60_000);
 
 export const invite = onCall({ region: "asia-south1", memory: "256MiB", timeoutSeconds: 30, maxInstances: 5 }, async (req) => {
   const uid = req.auth?.uid;
+  if ((req.data as { op?: string } | undefined)?.op === "peek") {
+    if (peeks.hit(uid ?? req.rawRequest.ip ?? "?")) throw new HttpsError("resource-exhausted", "Too many codes tried — wait a few minutes");
+    try {
+      return await inviteOps(db()).peek(codeArg((req.data as { code?: unknown }).code));
+    } catch (e) {
+      if (e instanceof InviteError) throw new HttpsError(e.code, e.message);
+      throw e;
+    }
+  }
   if (!uid) throw new HttpsError("unauthenticated", "Sign in to join a trip");
   const token = (req.auth?.token ?? {}) as Record<string, unknown>;
   const data = (req.data ?? {}) as Record<string, unknown>;

@@ -52,13 +52,14 @@ interface Cdv {
 
 export interface PlanPrices {
   pass: string | null;
+  big: string | null;
   monthly: string | null;
   yearly: string | null;
   /** The yearly plan starts with a free trial */
   yearlyTrial: boolean;
 }
 
-export type PurchaseKind = "pass" | "monthly" | "yearly";
+export type PurchaseKind = "pass" | "big" | "monthly" | "yearly";
 
 type Waiter = { resolve: (e: Entitlement | null) => void; reject: (e: Error) => void };
 const waiting = new Map<string, Waiter>();
@@ -106,6 +107,7 @@ export function initPurchases(): Promise<Cdv | null> {
     store.obfuscator = "disabled";
     store.register([
       { id: PRODUCTS.tripPass, type: ProductType.CONSUMABLE, platform: Platform.GOOGLE_PLAY },
+      { id: PRODUCTS.bigGroup, type: ProductType.CONSUMABLE, platform: Platform.GOOGLE_PLAY },
       { id: PRODUCTS.pro, type: ProductType.PAID_SUBSCRIPTION, platform: Platform.GOOGLE_PLAY },
     ]);
     store.when().approved((tx) => void onApproved(tx));
@@ -130,10 +132,12 @@ export async function loadPrices(): Promise<PlanPrices | null> {
   const cdv = await initPurchases();
   if (!cdv) return null;
   const pass = cdv.store.get(PRODUCTS.tripPass, cdv.Platform.GOOGLE_PLAY);
+  const big = cdv.store.get(PRODUCTS.bigGroup, cdv.Platform.GOOGLE_PLAY);
   const pro = cdv.store.get(PRODUCTS.pro, cdv.Platform.GOOGLE_PLAY);
   const yearly = subOffer(pro, "yearly");
   return {
     pass: firstPaid(pass?.getOffer())?.price ?? null,
+    big: firstPaid(big?.getOffer())?.price ?? null,
     monthly: firstPaid(subOffer(pro, "monthly"))?.price ?? null,
     yearly: firstPaid(yearly)?.price ?? null,
     yearlyTrial: !!yearly?.pricingPhases.some((p) => p.paymentMode === "FreeTrial"),
@@ -144,14 +148,14 @@ export class PurchaseCancelled extends Error {}
 
 /**
  * Opens Google Play's purchase screen. Resolves once the server has checked the purchase and
- * updated the entitlement (a Trip Pass added, or Pro on).
+ * updated the entitlement (a pass added, or Pro on).
  */
 export async function buy(kind: PurchaseKind, uid: string): Promise<Entitlement | null> {
   const cdv = await initPurchases();
   if (!cdv) throw new Error("Purchases work in the Orbit app from Google Play");
-  const productId = kind === "pass" ? PRODUCTS.tripPass : PRODUCTS.pro;
+  const productId = kind === "pass" ? PRODUCTS.tripPass : kind === "big" ? PRODUCTS.bigGroup : PRODUCTS.pro;
   const product = cdv.store.get(productId, cdv.Platform.GOOGLE_PLAY);
-  const offer = kind === "pass" ? product?.getOffer() : subOffer(product, kind);
+  const offer = kind === "pass" || kind === "big" ? product?.getOffer() : subOffer(product, kind);
   if (!offer) throw new Error("This isn't on sale yet. Try again later.");
   track("purchase_started", { product: productId, plan: kind });
   const done = new Promise<Entitlement | null>((resolve, reject) => waiting.set(productId, { resolve, reject }));

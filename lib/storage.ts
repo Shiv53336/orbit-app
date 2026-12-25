@@ -38,7 +38,6 @@ export function removeKey(key: string): void {
 export type ThemeMode = "light" | "dark";
 
 export interface Prefs {
-  compression: boolean;
   theme: ThemeMode;
   /** When the Notifications sheet was last opened; newer activity shows the bell's dot */
   notifSeenAt?: number;
@@ -48,6 +47,8 @@ export interface Prefs {
   inviteCardDismissed?: Record<string, boolean>;
   /** "Not now" on the notifications card */
   pushCardDismissed?: boolean;
+  /** "Keep" on the card that offers to remove the demo trips of older versions */
+  keepDemoTrips?: boolean;
   /** Finished trips (by id): how far this person is with the card on Home */
   wrapUp?: Record<string, "video" | "closed">;
 }
@@ -56,7 +57,7 @@ const PREFS_KEY = "orbit.v1.prefs";
 const prefListeners = new Set<() => void>();
 
 export function getPrefs(): Prefs {
-  return { compression: true, theme: "light", ...readJSON<Partial<Prefs>>(PREFS_KEY, {}) };
+  return { theme: "light", ...readJSON<Partial<Prefs>>(PREFS_KEY, {}) };
 }
 
 export function applyThemeMode(mode: ThemeMode): void {

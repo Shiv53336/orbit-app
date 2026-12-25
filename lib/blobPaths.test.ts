@@ -11,6 +11,7 @@ vi.mock("firebase/storage", () => ({
     if (code) throw Object.assign(new Error(code), { code });
     remote.set(r.path, blob);
   }),
+  uploadBytesResumable: vi.fn(async (r: { path: string }, blob: Blob) => void remote.set(r.path, blob)),
   getBlob: vi.fn(async (r: { path: string }) => {
     const b = remote.get(r.path);
     if (!b) throw Object.assign(new Error("nf"), { code: "storage/object-not-found" });
@@ -24,6 +25,9 @@ vi.mock("./firebase", () => ({
   firebaseStorage: () => ({}),
   firebaseAuth: () => ({ currentUser: { uid: "me" }, authStateReady: async () => undefined, onAuthStateChanged: () => () => undefined }),
 }));
+
+const net = vi.hoisted(() => ({ free: true }));
+vi.mock("./net", () => ({ freeData: () => net.free, onConnectionChange: () => undefined }));
 
 const { CloudBlobs } = await import("./repo/cloudBlobs");
 
@@ -54,7 +58,7 @@ describe("cloud blobs", () => {
   it("saves locally, uploads in the background, and reads back on another phone", async () => {
     const a = new CloudBlobs();
     const seen: number[] = [];
-    a.onPending((n) => seen.push(n));
+    a.onPending((n) => seen.push(n.count));
     await a.put("photo-t1-p1", new Blob(["jpeg"], { type: "image/jpeg" }));
     await a.flush();
     expect(remote.has("trips/t1/files/photo-t1-p1")).toBe(true);
@@ -70,7 +74,7 @@ describe("cloud blobs", () => {
     fail.set("trips/t2/files/photo-t2-p1", "storage/retry-limit-exceeded");
     fail.set("trips/t3/files/photo-t3-p1", "storage/unauthorized");
     let pending = 0;
-    c.onPending((n) => (pending = n));
+    c.onPending((n) => (pending = n.count));
     await c.put("photo-t2-p1", new Blob(["a"]));
     await c.put("photo-t3-p1", new Blob(["b"]));
     await c.flush();
@@ -80,6 +84,28 @@ describe("cloud blobs", () => {
     expect(pending).toBe(0);
     expect(remote.has("trips/t2/files/photo-t2-p1")).toBe(true);
     expect(remote.has("trips/t3/files/photo-t3-p1")).toBe(false);
+  });
+
+  it("holds a photo's original on mobile data, sends it on request, and then drops it from the phone", async () => {
+    net.free = false;
+    const c = new CloudBlobs();
+    let last = { count: 0, held: 0 };
+    c.onPending((n) => (last = n));
+    await c.local.put("photo-t1-p1-o", new Blob([new Uint8Array(2 * 1024 * 1024)]));
+    c.enqueue("photo-t1-p1-o", "trip", true);
+    await c.put("photo-t1-p1", new Blob(["light"]));
+    await c.flush();
+    expect([...remote.keys()]).toEqual(["trips/t1/files/photo-t1-p1"]);
+    expect(last).toEqual({ count: 1, held: 1 });
+    c.sendHeld();
+    await c.flush();
+    expect(remote.has("trips/t1/files/photo-t1-p1-o")).toBe(true);
+    expect(last).toEqual({ count: 0, held: 0 });
+    expect(await c.local.get("photo-t1-p1-o")).toBeUndefined();
+    // A download brings it back without keeping it
+    expect((await c.get("photo-t1-p1-o", true))?.size).toBe(2 * 1024 * 1024);
+    expect(await c.local.get("photo-t1-p1-o")).toBeUndefined();
+    net.free = true;
   });
 
   it("moves a vault file between shared and private, and deletes everywhere", async () => {

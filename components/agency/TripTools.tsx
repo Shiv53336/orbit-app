@@ -6,9 +6,8 @@
  * Manage tab; the traveller's side of them (their room, the notes, the rating form)
  * lives in AgencyBanner.
  *
- * All of it is stored on the trip itself. Payment records and other travellers'
- * feedback are kept out of travellers' screens, but they are not locked away by
- * database rules yet.
+ * Payments and other travellers' feedback are kept apart from the trip itself, where
+ * the database rules let only the agency and its tour leaders read them (lib/agencyPrivate.ts).
  */
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { FEEDBACK_QUESTIONS, INFO_STARTERS, feedbackSummary, guests, payReminder, payState, placeInRoom, rollCallState, roomingText, roomsOf, stayState, travellers, type FeedbackKey, type PayRow } from "@/lib/agency";
@@ -16,6 +15,7 @@ import { shareOrCopy } from "@/lib/clipboard";
 import { fmtMonthDay, parseISODate, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { CURRENCY_META, currencyForLocale, formatMoney, paiseToInput, parseRupees } from "@/lib/money";
+import { ROLL_FRESH_MS } from "@/lib/people";
 import { repo } from "@/lib/repo";
 import { CURRENCIES, type CurrencyCode, type InfoSection, type Member, type Stay, type TripContact, type TripFeedback } from "@/lib/types";
 import { useTripData } from "../trip/TripContext";
@@ -114,7 +114,7 @@ function CallLink({ phone, who }: { phone: string; who: string }) {
 // ---------------------------------------------------------------------------
 
 /** How long a roll call stays "the current one": after that, opening the sheet starts a fresh count. */
-const ROLL_CALL_KEEP_MS = 2 * 60 * 60_000;
+const ROLL_CALL_KEEP_MS = ROLL_FRESH_MS;
 
 const int = (n: number) => String(Math.round(n));
 
@@ -665,12 +665,14 @@ export function InfoSheet({ edit, onClose }: { edit: boolean; onClose: () => voi
 // ---------------------------------------------------------------------------
 
 /** The message the agency copies into its own chat. One traveller, or everyone who still owes. */
-function RemindSheet({ rows, fmt, dueLabel, onClose }: { rows: PayRow[]; fmt: (n: number) => string; dueLabel: string | null; onClose: () => void }) {
+export function RemindSheet({ rows, fmt, dueLabel, onClose }: { rows: PayRow[]; fmt: (n: number) => string; dueLabel: string | null; onClose: () => void }) {
   const { trip } = useTripData();
   const one = rows.length === 1 ? rows[0] : null;
-  const sign = trip.agency?.name ? `\n\n${trip.agency.name}${trip.agency.phone ? `, ${trip.agency.phone}` : ""}` : "";
+  // The agency's own UPI ID, when its profile has one: the client can copy it straight into any UPI app
+  const upi = trip.pay?.currency === "INR" ? trip.members.find((m) => m.userId === trip.agency?.ownerId)?.upiId : null;
+  const sign = (upi ? `\n\nPay by UPI: ${upi}` : "") + signOff(trip);
   const text = one
-    ? payReminder(trip, one, fmt, dueLabel)
+    ? payReminder(trip, one, fmt, dueLabel, upi)
     : `Hi all, a reminder for ${trip.name}: the trip payment is ${dueLabel ? `due in full by ${dueLabel}` : "still open for some of you"}.\n\n${rows.map((r) => `• ${r.member.name}: ${fmt(r.owes)}`).join("\n")}\n\nThank you!${sign}`;
 
   return (
@@ -702,8 +704,12 @@ function RemindSheet({ rows, fmt, dueLabel, onClose }: { rows: PayRow[]; fmt: (n
   );
 }
 
+function signOff(trip: { agency?: { name: string; phone?: string } | null }): string {
+  return trip.agency?.name ? `\n\n${trip.agency.name}${trip.agency.phone ? `, ${trip.agency.phone}` : ""}` : "";
+}
+
 /** What came in from one traveller. Saved on the trip as a record; no money moves. */
-function RecordSheet({ who: initial, owing, all, onClose }: { who: string; owing: PayRow[]; all: Member[]; onClose: () => void }) {
+export function RecordSheet({ who: initial, owing, all, onClose }: { who: string; owing: PayRow[]; all: Member[]; onClose: () => void }) {
   const { trip } = useTripData();
   const pay = trip.pay!;
   const fmt = (n: number) => formatMoney(n, pay.currency);
@@ -1072,7 +1078,7 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
 
 /** The traveller's side: four ratings and a line or two. */
 export function FeedbackForm({ onClose }: { onClose: () => void }) {
-  const { trip, me } = useTripData();
+  const { trip, me, user } = useTripData();
   const mine = trip.feedback?.[me.id];
   const [stars, setStars] = useState<Record<FeedbackKey, number>>({ overall: mine?.overall ?? 0, stay: mine?.stay ?? 0, food: mine?.food ?? 0, leader: mine?.leader ?? 0 });
   const [text, setText] = useState(mine?.text ?? "");
@@ -1085,7 +1091,7 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       const entry: TripFeedback = { ...stars, text: text.trim().slice(0, 600), at: Date.now() };
-      await repo().setTripEntry(trip.id, "feedback", me.id, entry);
+      await repo().saveFeedback(trip.id, user.id, me.id, entry);
       toast("Thank you for the feedback");
       onClose();
     } catch (err) {
@@ -1125,7 +1131,7 @@ export function FeedbackForm({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <TextArea id="fb-text" label="Anything to add? (optional)" rows={3} maxLength={600} value={text} onChange={(e) => setText(e.target.value)} placeholder="What went well, what could be better" />
-        <p className="t-label text-muted">Only {agency} sees your answers in the app.</p>
+        <p className="t-label text-muted">Only {agency} and its tour leaders can see your answers.</p>
       </form>
     </Sheet>
   );

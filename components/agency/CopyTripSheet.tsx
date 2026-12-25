@@ -45,7 +45,7 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
   const [name, setName] = useState(src?.name ?? "");
   const [start, setStart] = useState(toISODate(new Date()));
   const [busy, setBusy] = useState(false);
-  // A copied trip is a new trip: it needs the free trip, a pass or Pro like any other
+  // A copied trip is a new trip: after the agency's free one, it needs a Big Group Pass
   const [paywall, setPaywall] = useState(false);
   const entitlement = useEntitlement(user.id);
   const form = useRef<HTMLFormElement>(null);
@@ -61,12 +61,12 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
     setBusy(true);
     try {
       const { days, ids } = copyPlan(src.days);
-      const slot = await reserveTrip(user.id);
+      const slot = await reserveTrip(user.id, true);
       const created = await repo().createTrip(
         { ...slot, name: name.trim(), startDate: start, dayCount: days.length, travelerNames: [], theme: src.theme, badge: src.badge?.kind === "icon" ? src.badge : undefined, days, destinations: src.destinations, agency: stamp },
         user,
       );
-      tripMade(user.id);
+      tripMade(user.id, true);
       if (src.planLanguage) await repo().updateTrip(created.id, { planLanguage: src.planLanguage }, created);
       const [bookings, checklist] = await Promise.all([readOnce(src.id, "bookings"), readOnce(src.id, "checklist")]);
       const now = Date.now();
@@ -138,6 +138,7 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
       <PaywallSheet
         user={user}
         reason="new-trip"
+        big
         entitlement={entitlement}
         onClose={() => setPaywall(false)}
         onDone={() => {

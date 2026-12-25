@@ -26,11 +26,16 @@ import { shortPlace } from "./placeName";
 /**
  * Bookings are grouped into cards by state, and colour has one job: the card's edge and count.
  * Red is urgent, gold still to book, blue in progress, green booked.
+ * The pill repeats that colour, so "To book" and "Booked" can't be mixed up. What's finished folds away.
  * Tags are not chips: Optional is plain text, and the default "Book Early" is not shown at all.
  */
 
 /** The pill is the control that moves a booking on; its card's edge and header carry the colour. */
-const STATUS_PILL = "bg-card border border-control text-ink";
+const STATUS_PILL: Record<BookingStatus, string> = {
+  open: "bg-gold-50 border border-gold-400 text-gold-800",
+  progress: "bg-orbit-50 border border-orbit-400 text-orbit-700",
+  booked: "bg-success-tint border border-transparent text-success",
+};
 
 const SUGGESTED_GROUPS = ["Documents", "Dress code", "Car & road prep"];
 
@@ -57,6 +62,7 @@ export function PrepView({ addOpen = false, onAddClose, newListAsk = 0 }: { addO
   const [viewDoc, setViewDoc] = useState<TripDoc | null>(null);
   /** A booking with several tickets: the list of them, to open one */
   const [ticketsFor, setTicketsFor] = useState<string | null>(null);
+  const [showBooked, setShowBooked] = useState(false);
   const [newGroup, setNewGroup] = useState("");
   /** Lists named but still empty: they exist here until their first item is typed */
   const [pendingGroups, setPendingGroups] = useState<string[]>([]);
@@ -211,11 +217,21 @@ export function PrepView({ addOpen = false, onAddClose, newListAsk = 0 }: { addO
           ) : (
             bookingGroups.map((g) => (
             <div key={g.key} className={cn("bg-card rounded-2xl border border-line border-l-[5px] shadow-xs divide-y divide-line overflow-hidden", g.edge)}>
-              <div className="px-4 min-h-11 flex items-center justify-between gap-2">
-                <h3 className="t-title text-ink">{g.title}</h3>
-                <span className={cn("t-label font-semibold", g.tone)}>{g.count(g.list.length)}</span>
-              </div>
-              {g.list.map((b) => {
+              {g.key === "booked" ? (
+                <h3>
+                  <button type="button" onClick={() => setShowBooked((o) => !o)} aria-expanded={showBooked} className="w-full px-4 min-h-12 flex items-center gap-2 text-left">
+                    <span className="flex-1 t-title text-ink">{g.title}</span>
+                    <span className={cn("t-label font-semibold", g.tone)}>{g.count(g.list.length)}</span>
+                    <Icon name="chevronDown" className={cn("w-4 h-4 text-muted transition-transform", showBooked && "rotate-180")} strokeWidth={2.4} />
+                  </button>
+                </h3>
+              ) : (
+                <div className="px-4 min-h-11 flex items-center justify-between gap-2">
+                  <h3 className="t-title text-ink">{g.title}</h3>
+                  <span className={cn("t-label font-semibold", g.tone)}>{g.count(g.list.length)}</span>
+                </div>
+              )}
+              {(g.key !== "booked" || showBooked) && g.list.map((b) => {
                 const tickets = ticketsOf(b, docs);
                 const at = b.stopId ? stops.get(b.stopId) : undefined;
                 const st = bookingStatus(b);
@@ -256,7 +272,7 @@ export function PrepView({ addOpen = false, onAddClose, newListAsk = 0 }: { addO
                       type="button"
                       onClick={() => repo().update(trip.id, "bookings", b.id, statusPatch(nextStatus(st)))}
                       aria-label={`${b.title}: ${STATUS_LABEL[st]}. Tap to mark ${STATUS_LABEL[nextStatus(st)]}`}
-                      className={cn("shrink-0 min-h-11 px-3.5 rounded-full t-label font-semibold inline-flex items-center gap-1 whitespace-nowrap transition", STATUS_PILL)}
+                      className={cn("shrink-0 min-h-11 px-3.5 rounded-full t-label font-semibold inline-flex items-center gap-1 whitespace-nowrap transition", STATUS_PILL[st])}
                     >
                       {st === "booked" && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />}
                       {STATUS_LABEL[st]}
@@ -324,6 +340,19 @@ function ChecklistCard({ group, items, onAdd, autoFocus = false, onDiscard }: { 
 
   const doneCount = items.filter((i) => i.done).length;
   const allDone = items.length > 0 && doneCount === items.length;
+  // A list that was finished when the screen opened is folded; ticking the last item doesn't pull it away
+  const [open, setOpen] = useState(!allDone);
+
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)} aria-expanded={false} className="w-full min-h-12 px-3.5 bg-card rounded-2xl border border-line border-l-[5px] border-l-success shadow-xs flex items-center gap-2 text-left">
+        <span className="flex-1 min-w-0 t-title text-ink">{group}</span>
+        <span className="t-label font-semibold text-success">
+          {doneCount} of {items.length}
+        </span>
+        <Icon name="chevronDown" className="w-4 h-4 text-muted" strokeWidth={2.4} />
+      </button>
+    );
 
   return (
     <div className={cn("bg-card rounded-2xl p-3.5 border border-line border-l-[5px] shadow-xs space-y-1.5", allDone ? "border-l-success" : "border-l-gold-400")}>

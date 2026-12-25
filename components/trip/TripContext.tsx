@@ -9,6 +9,8 @@ export interface TripData {
   /** The signed-in user's member record in THIS trip */
   me: Member;
   isOwner: boolean;
+  /** May change the plan: everyone on a friends' trip, only the agency and its tour leaders on an agency trip */
+  canEdit: boolean;
   photos: Photo[];
   expenses: Expense[];
   payments: Payment[];

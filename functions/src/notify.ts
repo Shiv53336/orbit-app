@@ -1,10 +1,9 @@
-import { FieldValue } from "firebase-admin/firestore";
-import { getMessaging } from "firebase-admin/messaging";
 import { HttpsError, onCall } from "firebase-functions/https";
 import { makeLimiter } from "../../lib/invites";
 import { buildPush, NOTIFY_KINDS, type NotifyKind } from "../../lib/notify";
 import type { Trip } from "../../lib/types";
 import { db } from "./db";
+import { pushTo } from "./push";
 
 /**
  * notify: tells the other people on a trip that something happened, as a phone notification.
@@ -20,8 +19,6 @@ import { db } from "./db";
 
 const sends = makeLimiter(40, 10 * 60_000);
 const COLLECTION: Partial<Record<NotifyKind, string>> = { expense: "expenses", doc: "docs" };
-/** Addresses the messaging service says no longer exist: the app was removed or the token replaced */
-const GONE = new Set(["messaging/registration-token-not-registered", "messaging/invalid-registration-token", "messaging/invalid-argument"]);
 
 export const notify = onCall({ region: "asia-south1", memory: "256MiB", timeoutSeconds: 30, maxInstances: 5 }, async (req) => {
   const uid = req.auth?.uid;
@@ -51,22 +48,5 @@ export const notify = onCall({ region: "asia-south1", memory: "256MiB", timeoutS
   const msg = buildPush(kind, trip, uid, Date.now(), item, count);
   if (!msg) return { sent: 0 };
 
-  // Each person's phones
-  const users = await store.getAll(...msg.to.map((u) => store.collection("users").doc(u)));
-  const owners = new Map<string, string>();
-  for (const u of users) for (const t of ((u.data()?.pushTokens as string[] | undefined) ?? []).slice(-5)) if (typeof t === "string" && t) owners.set(t, u.id);
-  const tokens = [...owners.keys()];
-  if (!tokens.length) return { sent: 0 };
-
-  const res = await getMessaging().sendEachForMulticast({
-    tokens,
-    notification: { title: msg.title, body: msg.body },
-    data: { tripId, tab: msg.tab },
-    android: { priority: "high", notification: { tag: `${tripId}-${kind}` } },
-  });
-  // Forget addresses that no longer exist, so the list doesn't grow for ever
-  await Promise.all(
-    res.responses.map((r, i) => (!r.success && r.error && GONE.has(r.error.code) ? store.collection("users").doc(owners.get(tokens[i])!).update({ pushTokens: FieldValue.arrayRemove(tokens[i]) }).catch(() => undefined) : undefined)),
-  );
-  return { sent: res.successCount };
+  return { sent: await pushTo(msg.to, { title: msg.title, body: msg.body, data: { tripId, tab: msg.tab }, tag: `${tripId}-${kind}` }) };
 });

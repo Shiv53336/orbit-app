@@ -1,9 +1,14 @@
 /**
  * Orbit's paid plans, shared by the app and the billing Cloud Function.
  *
- *   - The first trip each person creates is free. Joining someone else's trip is always free.
- *   - Trip Pass (one-time, about ₹99): one more trip, with the Pro features for everyone in it.
- *   - Orbit Pro (monthly or yearly): any number of trips, all with the Pro features.
+ *   - Creating and joining trips is free, any number of them. A free trip shares up to 30 photos.
+ *   - Trip Pass (one-time, about ₹99, for the whole group): the Pro features and 200 photos on one trip.
+ *   - Big Group Pass (one-time, about ₹499): the same, for up to 50 people. Agency trips need it; an
+ *     agency's first client trip is free.
+ *   - Orbit Pro (monthly or yearly): every trip the person makes has the Pro features, 1,500 photos in all.
+ *
+ * These are the terms of trips with `terms: 2`. Trips made before keep what they were promised: no limits on
+ * photos or people, and their photos stay.
  *
  * A trip's `plan` is set by the server, when it's created or unlocked. A Trip Pass keeps its trip
  * unlocked for good. A Pro trip has the Pro features while its creator has Pro (`proUntil`, which the
@@ -17,11 +22,26 @@ export type TripPlan = "free" | "pass" | "pro";
 export const PRODUCTS = {
   /** One-time, consumable: one Trip Pass */
   tripPass: "trip_pass",
+  /** One-time, consumable: one Big Group Pass */
+  bigGroup: "big_group_pass",
   /** Subscription with two base plans */
   pro: "orbit_pro",
 } as const;
 
 export const PRO_BASE_PLANS = { monthly: "monthly", yearly: "yearly" } as const;
+
+/** The terms new trips are made under (Trip.terms) */
+export const TERMS = 2;
+
+/** App versions from before these terms may make trips the old way until then (firestore.rules has the same date). */
+export const OLD_APPS_UNTIL = Date.UTC(2027, 1, 15);
+
+export const PHOTO_LIMIT = { free: 30, pass: 200, pro: 1500 } as const;
+export const PEOPLE_LIMIT = { normal: 15, big: 50 } as const;
+
+const DAY = 86_400_000;
+/** How long a trip's photos stay online after it ends */
+export const KEEP_DAYS = { free: 90, pass: 183, proAfter: 90 } as const;
 
 /** AI imports a free trip gets before the Pro features are needed. */
 export const FREE_AI_IMPORTS_PER_TRIP = 2;
@@ -35,6 +55,12 @@ export interface Entitlement {
   freeTripUsed?: boolean;
   /** Trip Passes bought and not used yet */
   passCredits?: number;
+  /** Big Group Passes bought and not used yet */
+  bigCredits?: number;
+  /** The agency's free first client trip has been used */
+  agencyTripUsed?: boolean;
+  /** Photos on all this person's Pro trips together, counted by the server */
+  proPhotos?: number;
   /** Orbit Pro is active until this time (ms); 0 or missing = no Pro */
   proUntil?: number;
   proPlan?: "monthly" | "yearly" | null;
@@ -52,10 +78,68 @@ export function tripHasPro(trip: { plan?: TripPlan | null; proUntil?: number | n
   return trip.plan === "pass";
 }
 
+export interface PlanTrip {
+  plan?: TripPlan | null;
+  proUntil?: number | null;
+  terms?: number | null;
+  /** Unlocked with a Big Group Pass */
+  big?: boolean | null;
+  keepUntil?: number | null;
+}
+
+/** How many photos and people this trip may share between. null: no limits (made before these terms). */
+export function tripLimits(trip: PlanTrip, now = Date.now()): { photos: number; people: number } | null {
+  if ((trip.terms ?? 0) < TERMS) return null;
+  const pro = trip.plan === "pro" && tripHasPro(trip, now);
+  return { photos: pro ? PHOTO_LIMIT.pro : trip.plan === "pass" || trip.big ? PHOTO_LIMIT.pass : PHOTO_LIMIT.free, people: trip.big ? PEOPLE_LIMIT.big : PEOPLE_LIMIT.normal };
+}
+
+/** Why one more photo can't be shared, or null when it can. */
+export function photoStop(trip: PlanTrip & { memberUserIds: string[] }, shared: number, now = Date.now()): "people" | "photos" | null {
+  const limits = tripLimits(trip, now);
+  if (!limits) return null;
+  if (trip.memberUserIds.length > limits.people) return "people";
+  return shared >= limits.photos ? "photos" : null;
+}
+
+/** The date photos are kept until, from the trip's end. Set once, with the first photo or when the trip is unlocked, so moving the dates later doesn't move it. */
+export function keepUntilFrom(plan: TripPlan | null | undefined, endMs: number, now = Date.now()): number {
+  // An end date years away doesn't keep photos for years
+  const end = Math.min(Math.max(endMs, now), now + 365 * DAY);
+  return end + (plan === "free" ? KEEP_DAYS.free : KEEP_DAYS.pass) * DAY;
+}
+
+/** When the online photos go, or null for never (or not decided yet: no photos shared). Pro keeps them 90 days past its end. */
+export function photosKeptUntil(trip: PlanTrip): number | null {
+  if ((trip.terms ?? 0) < TERMS || !trip.keepUntil) return null;
+  return trip.plan === "pro" && trip.proUntil ? Math.max(trip.keepUntil, trip.proUntil + KEEP_DAYS.proAfter * DAY) : trip.keepUntil;
+}
+
 export type ClaimDecision = { ok: true; plan: TripPlan; next: Entitlement } | { ok: false; reason: "payment-required" };
 
+export type TermsDecision = { ok: true; plan: TripPlan; big: boolean; next: Entitlement } | { ok: false; reason: "payment-required" };
+
+/** Creating a trip under the current terms: always possible, except a client trip after the agency's free one, which needs a Big Group Pass. */
+export function decideNewTrip(ent: Entitlement | null | undefined, agency: boolean, now = Date.now()): TermsDecision {
+  const cur: Entitlement = { ...(ent ?? {}) };
+  if (!agency) return { ok: true, plan: isProActive(cur, now) ? "pro" : "free", big: false, next: cur };
+  if (!cur.agencyTripUsed) return { ok: true, plan: "pass", big: true, next: { ...cur, agencyTripUsed: true } };
+  return useBig(cur);
+}
+
+function useBig(cur: Entitlement): TermsDecision {
+  const credits = Math.max(0, Math.floor(cur.bigCredits ?? 0));
+  if (credits > 0) return { ok: true, plan: "pass", big: true, next: { ...cur, bigCredits: credits - 1 } };
+  return { ok: false, reason: "payment-required" };
+}
+
+/** A Big Group Pass on a trip that exists. */
+export function decideBig(ent: Entitlement | null | undefined): TermsDecision {
+  return useBig({ ...(ent ?? {}) });
+}
+
 /**
- * What creating one more trip uses up: Pro first (uses nothing), then the free
+ * App versions from before `terms: 2`. What creating one more trip uses up: Pro first (uses nothing), then the free
  * first trip, then a Trip Pass. Nothing left: the paywall.
  */
 export function decideClaim(ent: Entitlement | null | undefined, now = Date.now()): ClaimDecision {

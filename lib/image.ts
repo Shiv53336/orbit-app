@@ -105,16 +105,14 @@ export interface ProcessedImage {
 }
 
 /**
- * On-device compression: longest side 2048px, JPEG ~0.82 (≈300–600 KB for a phone photo).
- * Keeps the original when compression is off or wouldn't save anything.
+ * The copy everyone browses: longest side 2048px, JPEG ~0.82 (≈300–600 KB for a phone photo).
+ * It's the file itself when a copy wouldn't be smaller. The original is kept apart (lib/photos.ts).
  */
-export async function processImage(file: Blob, compress: boolean): Promise<ProcessedImage> {
+export async function processImage(file: Blob): Promise<ProcessedImage> {
   const { source, width, height, release } = await decode(file);
   try {
     const [tw, th] = fit(width, height, THUMB_DIMENSION);
     const thumb = await render(source, tw, th, THUMB_QUALITY);
-
-    if (!compress) return { main: file, thumb, width, height, compressed: false };
 
     const [mw, mh] = fit(width, height, MAX_DIMENSION);
     const main = await render(source, mw, mh, JPEG_QUALITY);

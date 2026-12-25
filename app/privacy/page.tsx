@@ -27,7 +27,12 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>Photo details</b>: the time a photo was taken and, if your camera saved it, its location. Orbit uses these to put photos on the right
-            day and stop.
+            day and stop. Photos are shared as you took them, so anyone on the trip who downloads an original also gets these details and any others
+            your camera saved in the file.
+          </li>
+          <li>
+            <b>Trips run by a travel agency</b>: the agency can add its clients&apos; names, mobile numbers, food needs, an emergency contact, what
+            has been paid and whether a photo ID was received (not the ID itself).
           </li>
           <li>
             <b>Files you import with AI</b>: when you use AI import, the PDF, image or text you choose is sent for reading. We count how many imports
@@ -38,7 +43,7 @@ export default function PrivacyPage() {
             reason and any note). If you hide a member&apos;s photos and files, we keep that choice with your profile.
           </li>
           <li>
-            <b>Purchases</b>: if you buy a Trip Pass or Orbit Pro, Google Play handles the payment. We receive a purchase token, the product and
+            <b>Purchases</b>: if you buy a Trip Pass, a Big Group Pass or Orbit Pro, Google Play handles the payment. We receive a purchase token, the product and
             its status (active, renewed, cancelled or refunded) to unlock your trips. We never see your card or bank details.
           </li>
           <li>
@@ -65,10 +70,18 @@ export default function PrivacyPage() {
             are visible only to you.
           </li>
           <li>
+            <b>People with an invite link or code.</b> Before joining, they see the trip&apos;s name, dates, the names of its places and the first
+            names of who is going. Not the plan&apos;s times, expenses, tickets or photos.
+          </li>
+          <li>
+            <b>On an agency trip</b>, the client details and payments above are visible to the agency and its tour leaders, not to other travellers.
+            Your rating is visible to you and to them.
+          </li>
+          <li>
             <b>Service providers</b> that run parts of Orbit for us:
             <ul className="list-[circle] pl-5 mt-1 space-y-1">
               <li>Google Firebase (sign-in, database, file storage, server functions, Analytics and Crashlytics).</li>
-              <li>Google Play, which handles payments for the Trip Pass and Orbit Pro.</li>
+              <li>Google Play, which handles payments for the passes and Orbit Pro.</li>
               <li>Google Gemini API, which reads files you send to AI import.</li>
               <li>OpenFreeMap for map tiles, Photon (komoot) for place search, and the OSRM route service for driving routes between your stops.</li>
               <li>
@@ -85,7 +98,8 @@ export default function PrivacyPage() {
 
       <Section title="How long we keep it">
         <p>
-          Your data stays until you delete it. Deleting a trip removes it for everyone in it. Deleting your account removes your profile, private
+          Your data stays until you delete it, except shared photos: their online copies are removed 90 days after a free trip ends, 6 months after
+          a trip with a pass ends, or 90 days after Orbit Pro stops. The album shows the date and we remind you first. Deleting a trip removes it for everyone in it. Deleting your account removes your profile, private
           files and the trips only you are in. In trips shared with others, what you added stays for them under your name, without your UPI ID.
           Deleted data leaves our live systems right away and may stay in Google&apos;s backups for a short time.
         </p>

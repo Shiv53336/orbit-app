@@ -1,11 +1,12 @@
 "use client";
 
-import { canManage, canSeeDoc } from "@/lib/agency";
+import { canEditPlan, canManage, canSeeDoc } from "@/lib/agency";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useState, useEffect } from "react";
 import { tripPhase } from "@/lib/dates";
 import { useCollection, useStuck, useTrip } from "@/lib/hooks";
 import { navigate, switchTab } from "@/lib/router";
+import { noteTrip } from "@/lib/photos";
 import { tabBadges } from "@/lib/tabBadges";
 import type { AppUser, TabKey } from "@/lib/types";
 import { Icon, type IconName } from "../ui/Icon";
@@ -93,7 +94,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const allDocs = useCollection(tripId, "docs");
   const bookings = useCollection(tripId, "bookings");
   const checklist = useCollection(tripId, "checklist");
-  const roadsBusy = useRoadRoutes(trip);
+  const roadsBusy = useRoadRoutes(trip && canEditPlan(trip, user.id) ? trip : null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // People this person has blocked: their photos and shared files never reach a screen.
   const blocked = useBlocked(user.id);
@@ -102,6 +103,10 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   }, [user.id]);
   const hiddenMembers = useMemo(() => blockedMemberIds(trip?.members ?? [], blocked), [trip?.members, blocked]);
   const photos = useMemo(() => (hiddenMembers.size ? allPhotos.filter((p) => !hiddenMembers.has(p.uploaderMemberId)) : allPhotos), [allPhotos, hiddenMembers]);
+  // Photos waiting on this phone go up once there's room (a pass, or someone deleted some)
+  useEffect(() => {
+    if (trip) noteTrip(trip, allPhotos.length);
+  }, [trip, allPhotos.length]);
   const me = trip?.members.find((m) => m.userId === user.id);
   // The agency owner and the tour leaders it names for this trip
   const runsIt = !!trip && canManage(trip, user.id);
@@ -123,6 +128,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
       user,
       me,
       isOwner,
+      canEdit: canEditPlan(trip, user.id),
       photos,
       expenses,
       payments,

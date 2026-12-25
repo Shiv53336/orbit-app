@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where, type Firestore } from "firebase/firestore";
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where, type Firestore } from "firebase/firestore";
 import { getBytes, ref, uploadBytes, type FirebaseStorage } from "firebase/storage";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 
@@ -92,8 +92,39 @@ describe("an agency trip", () => {
     await assertSucceeds(updateDoc(A("ravi"), { pay: { price: 100, currency: "INR", paid: { m2: 100 } } }));
     await assertSucceeds(updateDoc(A("owner"), { "agency.leaders": [] }));
   });
-  it("a traveller can still tick stops and leave feedback", async () => {
-    await assertSucceeds(updateDoc(A("asha"), { days: [], "feedback.m2": { overall: 5 } }));
+  it("only the people who run it change the plan; a traveller can still fix their name and leave", async () => {
+    const days = [{ title: "One", stops: [] }];
+    await assertFails(updateDoc(A("asha"), { days, updatedAt: 2 }));
+    await assertFails(updateDoc(A("asha"), { name: "Mine" }));
+    await assertFails(updateDoc(A("asha"), { startDate: "2027-01-01" }));
+    await assertSucceeds(updateDoc(A("ravi"), { days, updatedAt: 2 }));
+    await assertSucceeds(updateDoc(A("owner"), { days: [], updatedAt: 3 }));
+    await assertSucceeds(updateDoc(A("asha"), { members: [{ id: "m1", userId: "owner" }, { id: "m2", userId: "asha", name: "Asha" }], updatedAt: 4 }));
+    await assertSucceeds(updateDoc(A("asha"), { memberUserIds: ["owner", "ravi"], updatedAt: 5 }));
+  });
+  it("travellers never read what others have paid", async () => {
+    const pay = (uid: string) => doc(db(uid), "trips/a/private/pay");
+    await assertSucceeds(setDoc(pay("owner"), { price: 100, currency: "INR", paid: { m2: 50 } }));
+    await assertSucceeds(getDoc(pay("ravi")));
+    await assertFails(getDoc(pay("asha")));
+    await assertFails(getDocs(collection(db("asha"), "trips/a/private")));
+    await assertFails(setDoc(pay("asha"), { price: 1 }));
+    await assertFails(getDoc(pay("stranger")));
+  });
+  it("a traveller's answers are read by them and the people who run the trip, and changed only by them", async () => {
+    const f = (uid: string, whose = "asha") => doc(db(uid), `trips/a/feedback/${whose}`);
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore() as unknown as Firestore, "trips/a"), { memberUserIds: ["owner", "asha", "ravi", "meera"] }));
+    await assertSucceeds(setDoc(f("asha"), { overall: 2 }));
+    await assertSucceeds(getDoc(f("asha")));
+    await assertSucceeds(getDocs(collection(db("ravi"), "trips/a/feedback")));
+    await assertFails(getDoc(f("meera")));
+    await assertFails(getDocs(collection(db("meera"), "trips/a/feedback")));
+    await assertFails(setDoc(f("meera"), { overall: 5 }));
+    await assertFails(setDoc(f("owner"), { overall: 5 }));
+    await assertSucceeds(deleteDoc(f("owner")));
+  });
+  it("the people who run it move old records off the trip", async () => {
+    await assertSucceeds(updateDoc(A("owner"), { pay: deleteField(), feedback: deleteField() }));
   });
   it("a ticket for one traveller is read by them and the people who run the trip", async () => {
     await assertSucceeds(getDoc(doc(db("asha"), "trips/a/tickets/d1")));
@@ -138,9 +169,101 @@ describe("creating a trip", () => {
     await assertFails(setDoc(N(), fresh({ plan: "pro", proUntil: 999 })));
     await assertSucceeds(setDoc(N(), fresh({ plan: "pro", proUntil: 100 })));
   });
+  it("a client trip can't be made on an ordinary slot, nor the other way round", async () => {
+    const agency = { ownerId: "asha", name: "Sahyadri" };
+    await slot({ uid: "asha", plan: "free", terms: 2, agency: false });
+    await assertFails(setDoc(N(), fresh())); // the terms have to come along
+    await assertFails(setDoc(N(), fresh({ terms: 2, agency })));
+    await assertFails(setDoc(N(), fresh({ terms: 2, big: true })));
+    await assertSucceeds(setDoc(N(), fresh({ terms: 2 })));
+    await env.withSecurityRulesDisabled((c) => deleteDoc(doc(c.firestore() as unknown as Firestore, "trips/n")));
+    await slot({ uid: "asha", plan: "pass", big: true, terms: 2, agency: true });
+    await assertSucceeds(setDoc(N(), fresh({ plan: "pass", big: true, terms: 2, agency })));
+  });
   it("an app from before paid plans can still create one for now", async () => {
     const { plan: _plan, ...old } = fresh();
     await assertSucceeds(setDoc(N(), old));
+  });
+});
+
+describe("photo limits", () => {
+  const admin = (fn: (f: Firestore) => Promise<unknown>) => env.withSecurityRulesDisabled(async (c) => void (await fn(c.firestore() as unknown as Firestore)));
+  const set = (over: object, count: number) =>
+    admin(async (f) => {
+      await setDoc(doc(f, "trips/t"), trip({ terms: 2, ...over }));
+      await setDoc(doc(f, "trips/t/meta/photos"), { count });
+    });
+  const add = (id = "p1", over: object = { v: 2 }) => setDoc(doc(db("asha"), `trips/t/photos/${id}`), { id, ...over });
+  it("a free trip takes 30, an unlocked one 200, Pro 1,500", async () => {
+    for (const [over, limit] of [[{}, 30], [{ plan: "pass" }, 200], [{ plan: "pro", proUntil: 9e15 }, 1500], [{ plan: "pro", proUntil: 5 }, 30]] as const) {
+      await set(over, limit - 1);
+      await assertSucceeds(add(`ok${limit}`));
+      await set(over, limit);
+      await assertFails(add(`no${limit}`));
+    }
+  });
+  it("Pro counts all of the person's trips together", async () => {
+    await set({ plan: "pro", proUntil: 9e15 }, 10);
+    await admin((f) => setDoc(doc(f, "entitlements/owner"), { proPhotos: 1500 }));
+    await assertFails(add());
+  });
+  it("more than 15 people need a Big Group Pass to share more", async () => {
+    const memberUserIds = ["owner", "asha", ...Array.from({ length: 14 }, (_, i) => `p${i}`)];
+    await set({ memberUserIds, plan: "pass" }, 0);
+    await assertFails(add());
+    await set({ memberUserIds, plan: "pass", big: true }, 0);
+    await assertSucceeds(add());
+  });
+  it("earlier trips have no limit, and older apps still send for now", async () => {
+    await admin((f) => setDoc(doc(f, "trips/t/meta/photos"), { count: 900 }));
+    await assertSucceeds(add());
+    await set({}, 30);
+    await assertSucceeds(add("old", {}));
+  });
+  it("likes and captions work on a full trip; the count and the terms are the server's", async () => {
+    await set({}, 30);
+    await admin((f) => setDoc(doc(f, "trips/t/photos/p"), { id: "p" }));
+    await assertSucceeds(updateDoc(doc(db("ravi"), "trips/t/photos/p"), { favBy: ["ravi"] }));
+    await assertFails(setDoc(doc(db("asha"), "trips/t/meta/photos"), { count: 0 }));
+    for (const patch of [{ terms: 1 }, { big: true }, { keepUntil: 9e15 }, { agency: { ownerId: "owner", name: "X" } }]) await assertFails(updateDoc(T("owner"), patch));
+  });
+  it("downloads only count up", async () => {
+    const d = doc(db("asha"), "trips/t/meta/downloads");
+    await assertSucceeds(setDoc(d, { count: 2, bytes: 100 }));
+    await assertSucceeds(setDoc(d, { count: 3, bytes: 150 }));
+    await assertFails(setDoc(d, { count: 1, bytes: 0 }));
+  });
+  it("a photo file is at most 15 MB", async () => {
+    await assertFails(uploadBytes(ref(files("asha"), "trips/t/files/photo-t-p1-o"), new Uint8Array(15 * 1024 * 1024)));
+    await assertSucceeds(uploadBytes(ref(files("asha"), "trips/t/files/photo-t-p1-o"), new Uint8Array([1])));
+  });
+});
+
+describe("after the date older apps stop working", () => {
+  let late: RulesTestEnvironment;
+  beforeAll(async () => {
+    const past = (f: string) => readFileSync(f, "utf8").replaceAll("timestamp.date(2027, 2, 15)", "timestamp.date(2020, 1, 1)");
+    late = await initializeTestEnvironment({ projectId: "demo-orbit", firestore: { rules: past("firebase/firestore.rules") }, storage: { rules: past("firebase/storage.rules") } });
+  });
+  afterAll(async () => {
+    await late?.cleanup();
+    // The emulator keeps the last rules it was given
+    env = await initializeTestEnvironment({ projectId: "demo-orbit", firestore: { rules: readFileSync("firebase/firestore.rules", "utf8") }, storage: { rules: readFileSync("firebase/storage.rules", "utf8") } });
+  });
+  it("limits hold for every photo, and a file needs its photo's record", async () => {
+    const f = late.authenticatedContext("asha").firestore() as unknown as Firestore;
+    const s = late.authenticatedContext("asha").storage() as unknown as FirebaseStorage;
+    await late.withSecurityRulesDisabled(async (c) => {
+      const a = c.firestore() as unknown as Firestore;
+      await setDoc(doc(a, "trips/t"), trip({ terms: 2 }));
+      await setDoc(doc(a, "trips/t/meta/photos"), { count: 30 });
+      await setDoc(doc(a, "trips/t/photos/p1"), { id: "p1" });
+    });
+    await assertFails(setDoc(doc(f, "trips/t/photos/p2"), { id: "p2" }));
+    await assertFails(uploadBytes(ref(s, "trips/t/files/photo-t-p2"), new Uint8Array([1])));
+    await assertSucceeds(uploadBytes(ref(s, "trips/t/files/photo-t-p1-t"), new Uint8Array([1])));
+    await assertSucceeds(uploadBytes(ref(s, "trips/t/files/doc-t-x-1"), new Uint8Array([1])));
+    await assertFails(updateDoc(doc(f, "trips/a"), { pay: { price: 1 } }));
   });
 });
 

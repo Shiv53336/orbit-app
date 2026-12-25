@@ -1,7 +1,9 @@
 "use client";
 
+import { track } from "@/lib/analytics";
+import { guessCategory } from "@/lib/expenseGuess";
 import { notifyTrip } from "@/lib/push";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { auth } from "@/lib/auth";
 import { copyText, shareOrCopy } from "@/lib/clipboard";
 import { dayDate, fmtDateTime, fmtMonthDay, tripPhase } from "@/lib/dates";
@@ -34,7 +36,7 @@ import { CURRENCIES, EXPENSE_CATEGORIES, type CurrencyCode, type DocFile, type E
 import { useTripUI, type ExpenseView } from "@/lib/ui-state";
 import { isValidUpi, normalizeUpi, upiPayUrl } from "@/lib/upi";
 import { Avatar } from "../ui/Avatar";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
@@ -603,6 +605,11 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
   const [currency, setCurrency] = useState<CurrencyCode>(() => (expense ? currencyOf(expense) : (startCurrency ?? lastUsedCurrency(expenses))));
   const [title, setTitle] = useState(expense?.title ?? "");
   const [category, setCategory] = useState<ExpenseCategory>(() => expense?.category ?? lastUsedCategory(expenses, user.id));
+  /** The category follows the name ("Petrol" is Fuel) until someone picks one */
+  const [pickedCat, setPickedCat] = useState(!!expense);
+  // A new expense shows the amount and the name; one being edited opens everything
+  const [who, setWho] = useState(!!expense);
+  const [more, setMore] = useState(!!expense);
   const [paidBy, setPaidBy] = useState(expense?.paidBy ?? me.id);
   const [where, setWhere] = useState<StopPick>(() => {
     if (expense?.stopId && dayOfStop(trip, expense.stopId)) return expense.stopId;
@@ -729,6 +736,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
       else {
         await repo().add(trip.id, "expenses", { ...data, id, tripId: trip.id, createdAt: Date.now(), createdBy: user.id });
         notifyTrip(trip.id, "expense", { id });
+        track("expense_added");
       }
       toast(expense ? "Expense updated" : `Added ${data.title} (${fm(paise)})`);
       // Bring the saved expense's currency card to the front, so the new row is in the list
@@ -743,6 +751,11 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
 
   const receiptUrl = receipt ? receiptPreview : existingUrl;
   const pickedDay = parsePick(trip, where).day;
+  const even = mode === "shares" && new Set(unitRows.map(([, n]) => n)).size <= 1;
+  const payer = trip.members.find((m) => m.id === paidBy);
+  const whoTitle = `Paid by ${paidBy === me.id ? "you" : (payer?.name.split(" ")[0] ?? "someone")}, split ${mode === "exact" ? "by amount" : even ? "equally" : "by shares"}`;
+  const inIt = mode === "exact" ? Object.values(exactPaise).filter((v) => v > 0).length : unitRows.length;
+  const whoSub = `${inIt} ${inIt === 1 ? "person" : "people"}${even && paise && unitRows.length ? `, ${fm(Math.round(paise / unitRows.length))} each` : ""}`;
   const cta = busy
     ? "Saving…"
     : !paise
@@ -846,24 +859,19 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
           id="ex-title"
           maxLength={80}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            const g = pickedCat ? null : guessCategory(e.target.value);
+            if (g) setCategory(g);
+          }}
           placeholder="Taxi, dinner, museum tickets"
           autoComplete="off"
           className="w-full min-h-[50px] px-3.5 rounded-2xl bg-card border-[1.5px] border-line t-body font-semibold text-ink placeholder:text-placeholder outline-none focus:border-navy dark:focus:border-orbit-600 transition-colors"
         />
 
-        <span className={fieldLabel} id="ex-cat-label">
-          Category
-        </span>
-        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="ex-cat-label">
-          {EXPENSE_CATEGORIES.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={category === c} onClick={() => setCategory(c)} className={chip(category === c)}>
-              <Icon name={CATEGORY_STYLE[c].icon} className="w-[15px] h-[15px]" strokeWidth={2.2} />
-              {expenseCategoryLabel(c)}
-            </button>
-          ))}
-        </div>
-
+        {/* Two fields are enough: who paid, the split and the rest are filled in, and one tap away */}
+        <div className="mt-4 space-y-2.5">
+          <FoldRow icon="users" title={whoTitle} sub={whoSub} open={who} onToggle={() => setWho((o) => !o)}>
         <span className={fieldLabel} id="ex-payer-label">
           Paid by
         </span>
@@ -884,28 +892,6 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
               </button>
             );
           })}
-        </div>
-
-        <span className={fieldLabel} id="ex-day-label">
-          Which day
-        </span>
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-5 px-5 py-0.5" role="radiogroup" aria-labelledby="ex-day-label">
-          {[0, ...trip.days.map((_, i) => i + 1)].map((d) => (
-            <button key={d} type="button" role="radio" aria-checked={(pickedDay ?? 0) === d} onClick={() => setWhere(d ? dayPick(d) : "")} className={chip((pickedDay ?? 0) === d)}>
-              {d ? `Day ${d}` : "No day"}
-            </button>
-          ))}
-        </div>
-        <div className="mt-2">
-          {/* The chips set the day; this links a stop on it. It shows the stop, or the offer when none is linked. */}
-          <StopPickerField
-            id="ex-where"
-            value={parsePick(trip, where).stopId ?? ""}
-            onChange={(v) => setWhere(v || (pickedDay ? dayPick(pickedDay) : ""))}
-            allowDays
-            generalLabel="Add the stop (optional)"
-            title="Which day & stop?"
-          />
         </div>
 
         {mode === "shares" ? (
@@ -1015,6 +1001,45 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
           </>
         )}
 
+          </FoldRow>
+          <FoldRow icon="tag" title="More" sub={[expenseCategoryLabel(category), pickedDay ? `Day ${pickedDay}` : "No day", receipt || existingReceipt ? "receipt attached" : "no receipt"].join(", ")} open={more} onToggle={() => setMore((o) => !o)}>
+        <span className={fieldLabel} id="ex-cat-label">
+          Category
+        </span>
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="ex-cat-label">
+          {EXPENSE_CATEGORIES.map((c) => (
+            <button key={c} type="button" role="radio" aria-checked={category === c} onClick={() => {
+                setPickedCat(true);
+                setCategory(c);
+              }} className={chip(category === c)}>
+              <Icon name={CATEGORY_STYLE[c].icon} className="w-[15px] h-[15px]" strokeWidth={2.2} />
+              {expenseCategoryLabel(c)}
+            </button>
+          ))}
+        </div>
+
+        <span className={fieldLabel} id="ex-day-label">
+          Which day
+        </span>
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-3.5 px-3.5 py-0.5" role="radiogroup" aria-labelledby="ex-day-label">
+          {[0, ...trip.days.map((_, i) => i + 1)].map((d) => (
+            <button key={d} type="button" role="radio" aria-checked={(pickedDay ?? 0) === d} onClick={() => setWhere(d ? dayPick(d) : "")} className={chip((pickedDay ?? 0) === d)}>
+              {d ? `Day ${d}` : "No day"}
+            </button>
+          ))}
+        </div>
+        <div className="mt-2">
+          {/* The chips set the day; this links a stop on it. It shows the stop, or the offer when none is linked. */}
+          <StopPickerField
+            id="ex-where"
+            value={parsePick(trip, where).stopId ?? ""}
+            onChange={(v) => setWhere(v || (pickedDay ? dayPick(pickedDay) : ""))}
+            allowDays
+            generalLabel="Add the stop (optional)"
+            title="Which day & stop?"
+          />
+        </div>
+
         <span className={fieldLabel}>Receipt</span>
         <div className={cn("flex items-center gap-3 pl-3 pr-2.5 py-2.5 rounded-2xl border-[1.5px]", receipt || existingReceipt ? "bg-success-tint border-success-line" : "bg-card border-dashed border-line")}>
           {receiptUrl ? (
@@ -1057,8 +1082,27 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
             />
           </label>
         </div>
+          </FoldRow>
+        </div>
       </form>
     </Sheet>
+  );
+}
+
+/** A line that says what's set, and opens to change it. */
+function FoldRow({ icon, title, sub, open, onToggle, children }: { icon: IconName; title: string; sub: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-line bg-card">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="w-full min-h-16 px-3.5 py-2.5 flex items-center gap-3 text-left">
+        <Icon name={icon} className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={2} />
+        <span className="flex-1 min-w-0">
+          <span className="block t-body font-semibold text-ink">{title}</span>
+          <span className="block t-label text-muted">{sub}</span>
+        </span>
+        <Icon name="chevronDown" className={cn("w-4 h-4 text-muted shrink-0 transition-transform", open && "rotate-180")} strokeWidth={2.4} />
+      </button>
+      {open && <div className="px-3.5 pb-3.5 -mt-3">{children}</div>}
+    </div>
   );
 }
 

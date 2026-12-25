@@ -2,6 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { agencyTotals, agencyTrips, feedbackSummary, joinedCount, openAgencySetup, payState, setHomeMode, tripAgency, type Agency } from "@/lib/agency";
+import { formatMoney } from "@/lib/money";
+import { doToday, type DoToday } from "@/lib/people";
+import { patchTripUI } from "@/lib/ui-state";
 import { parseISODate, sortTripsByPhase, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { useMyTrips, useNow } from "@/lib/hooks";
 import { navigate } from "@/lib/router";
@@ -10,27 +13,69 @@ import { OrbitEditorSheet } from "../screens/NewOrbitSheet";
 import { Icon, type IconName } from "../ui/Icon";
 import { MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
-import { RollingNumber } from "../ui/SlidingTabs";
 import { TripCover } from "../ui/TripCover";
 import { AgencyLogo } from "./AgencyLogo";
 import { CopyTripSheet } from "./CopyTripSheet";
-import { DOCK_BTN, Dock, EYEBROW, IconTile } from "./kit";
+import { DOCK_BTN, Dock, EYEBROW, GOLD_BAR, IconTile, Progress } from "./kit";
 import { cn } from "../ui/cn";
 
 type Phase = "live" | "upcoming" | "done";
 
-const int = (n: number) => String(Math.round(n));
+const TODO_ICON: Record<DoToday["kind"], IconName> = { roll: "flag", pay: "card", ids: "idCard", join: "users" };
 
-/** One figure in the white summary card under the agency's name */
-function Kpi({ value, label, live }: { value: number; label: string; live?: boolean }) {
+/** The first thing an agency sees: what needs doing today, across every trip. Each row opens the right tool on its trip. */
+function DoTodayCard({ list }: { list: DoToday[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? list : list.slice(0, 4);
+  const go = (d: DoToday) => {
+    patchTripUI(d.trip.id, { manageOpen: d.kind === "roll" ? "roll" : d.kind === "pay" ? "pay" : d.kind === "ids" ? "ids" : "people" });
+    navigate({ name: "trip", tripId: d.trip.id, tab: "manage" });
+  };
   return (
-    <div className="min-w-0 px-3.5 [&+&]:border-l [&+&]:border-line">
-      <RollingNumber value={value} format={int} className="block t-headline font-bold text-ink leading-tight" />
-      <span className="flex items-center gap-1.5 t-caption font-medium text-muted mt-0.5 min-w-0">
-        {live && <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-success shrink-0" />}
-        <span className="break-words min-w-0">{label}</span>
-      </span>
-    </div>
+    <section aria-label="Do today" className="mt-4 bg-card rounded-card shadow-lift dark:border dark:border-line px-4 pt-3.5 pb-1">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="t-title font-bold text-ink">Do today</h2>
+        <span className="t-label font-medium text-muted">{list.length ? `${list.length} thing${list.length === 1 ? "" : "s"}` : ""}</span>
+      </div>
+      {list.length === 0 ? (
+        <p className="py-3 flex items-center gap-2 t-body font-semibold text-success">
+          <Icon name="check" className="w-4 h-4 shrink-0" strokeWidth={2.8} />
+          Nothing needs you right now
+        </p>
+      ) : (
+        <div className="divide-y divide-line">
+          {shown.map((d) => (
+            <div key={d.key} className="py-3 flex items-center gap-3">
+              <span aria-hidden className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0", d.urgent ? "bg-danger-tint text-danger" : "bg-gold-50 text-gold-800")}>
+                <Icon name={TODO_ICON[d.kind]} className="w-5 h-5" strokeWidth={2} />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block t-body font-semibold text-ink">{d.title}</span>
+                <span className="block t-label text-muted [overflow-wrap:anywhere]">{d.text}</span>
+              </span>
+              <button type="button" onClick={() => go(d)} aria-label={`${d.action}: ${d.title}, ${d.text}`} className="press shrink-0 min-h-11 px-3.5 rounded-xl border border-control bg-card text-ink t-label font-semibold">
+                {d.action}
+              </button>
+            </div>
+          ))}
+          {list.length > 4 && (
+            <button type="button" onClick={() => setAll((v) => !v)} className="w-full min-h-11 t-label font-semibold text-orbit-600">
+              {all ? "Show fewer" : `Show ${list.length - 4} more`}
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** How many have joined or paid, in words and as a bar */
+function Gauge({ text, value, total, gold }: { text: string; value: number; total: number; gold?: boolean }) {
+  return (
+    <span className="flex-1 min-w-0">
+      <span className="block t-caption font-semibold text-muted tabular-nums">{text}</span>
+      <Progress value={value} total={total} height="h-1.5" className="mt-1.5" fill={gold ? GOLD_BAR : undefined} label={text} />
+    </span>
   );
 }
 
@@ -68,6 +113,7 @@ function TripCard({ trip, now, index, onCopy }: { trip: Trip; now: Date; index: 
           ? "Tomorrow"
           : `In ${p.inDays} days`
         : `Finished ${parseISODate(tripEndISO(trip)).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  const leader = trip.members.find((m) => m.userId && trip.agency?.leaders?.includes(m.userId))?.name;
   const paidCount = pay ? pay.full.length : 0;
   const payers = pay ? pay.full.length + pay.pending.length + pay.overdue.length : 0;
   const somePaid = pay ? pay.full.length + pay.pending.filter((r) => r.paid > 0).length + pay.overdue.filter((r) => r.paid > 0).length > 0 : false;
@@ -98,16 +144,22 @@ function TripCard({ trip, now, index, onCopy }: { trip: Trip; now: Date; index: 
           {shortRange(trip)}
           {total ? ` · ${total} traveller${total === 1 ? "" : "s"}` : ""}
         </span>
+        {p.phase !== "done" && <span className="block t-caption font-medium text-muted">{leader ? `Leader: ${leader}` : "No leader yet"}</span>}
         <span className="flex flex-wrap gap-x-3 gap-y-1 mt-2">
           {fb && fb.answered > 0 ? (
             <Meta icon="star">{`${fb.avg.overall.toFixed(1)} from ${fb.answered} rating${fb.answered === 1 ? "" : "s"}`}</Meta>
           ) : total === 0 ? (
             <Meta dot="bg-gold-500">No travellers yet</Meta>
           ) : (
-            p.phase !== "done" && <Meta dot="bg-orbit-500">{`${joined}/${total} joined`}</Meta>
+            p.phase === "done" && paid && <Meta dot={paid.dot}>{paid.text}</Meta>
           )}
-          {paid && <Meta dot={paid.dot}>{paid.text}</Meta>}
         </span>
+        {p.phase !== "done" && total > 0 && (
+          <span className="flex gap-4 mt-1">
+            <Gauge text={`${joined} of ${total} joined`} value={joined} total={total} />
+            {pay && payers > 0 && <Gauge text={`${Math.round((pay.received / Math.max(1, pay.received + pay.due)) * 100)}% paid`} value={pay.received} total={pay.received + pay.due} gold />}
+          </span>
+        )}
         {onCopy && (
           <button
             type="button"
@@ -151,6 +203,7 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
 
   const trips = useMemo(() => sortTripsByPhase(agencyTrips(all ?? [], user.id), now), [all, user.id, now]);
   const totals = useMemo(() => agencyTotals(trips, now), [trips, now]);
+  const todo = useMemo(() => doToday(trips, now, (n, t) => formatMoney(n, t.pay?.currency ?? "INR")), [trips, now]);
   const by = (phase: Phase) => trips.filter((t) => tripPhase(t, now).phase === phase);
   const live = by("live");
   const upcoming = by("upcoming");
@@ -181,17 +234,13 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
             <AgencyLogo name={agency.name} logo={agency.logo} className="w-[46px] h-[46px] rounded-2xl t-title" />
             <div className="flex-1 min-w-0">
               <h1 className="t-headline font-bold text-ink break-words leading-tight">{agency.name}</h1>
-              <p className="t-caption font-medium text-muted">{agency.city ? `${agency.city} · Travel agency` : "Travel agency"}</p>
+              <p className="t-caption font-medium text-muted">{totals.live + totals.upcoming ? `${totals.live + totals.upcoming} trip${totals.live + totals.upcoming === 1 ? "" : "s"}, ${totals.travellers} traveller${totals.travellers === 1 ? "" : "s"}` : agency.city || "Travel agency"}</p>
             </div>
             <button type="button" onClick={() => setMenu(true)} aria-label="Agency settings" className="press w-11 h-11 rounded-full bg-card text-ink shadow-lift dark:border dark:border-line flex items-center justify-center shrink-0">
               <Icon name="settings" className="w-5 h-5" strokeWidth={1.9} />
             </button>
           </div>
-          <div className="mt-4 py-3.5 grid grid-cols-3 bg-card rounded-card shadow-lift dark:border dark:border-line">
-            <Kpi value={totals.live} label="Live now" live />
-            <Kpi value={totals.upcoming} label="Coming up" />
-            <Kpi value={totals.travellers} label="Travellers" />
-          </div>
+          {live.length + upcoming.length > 0 && <DoTodayCard list={todo} />}
         </header>
 
         <div className="px-4 pt-1 space-y-1">

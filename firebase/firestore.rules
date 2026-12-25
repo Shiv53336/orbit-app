@@ -15,18 +15,45 @@ service cloud.firestore {
           && (trip.agency.ownerId == request.auth.uid
             || (trip.agency.get('leaders', null) != null && request.auth.uid in trip.agency.leaders))));
     }
+    // Until the old-app date: agency payments and answers may still be written on the trip record itself
+    function oldAppsAllowed() { return request.time < timestamp.date(2027, 2, 15); }
     function slotDoc(tripId) { return /databases/$(database)/documents/tripSlots/$(tripId); }
     function hasSlot(tripId, trip) {
       return trip.get('plan', null) in ['free', 'pass', 'pro']
         && exists(slotDoc(tripId))
         && get(slotDoc(tripId)).data.uid == request.auth.uid
         && get(slotDoc(tripId)).data.plan == trip.plan
-        && get(slotDoc(tripId)).data.get('proUntil', null) == trip.get('proUntil', null);
+        && get(slotDoc(tripId)).data.get('proUntil', null) == trip.get('proUntil', null)
+        && get(slotDoc(tripId)).data.get('terms', null) == trip.get('terms', null)
+        && get(slotDoc(tripId)).data.get('big', null) == trip.get('big', null)
+        && !('keepUntil' in trip) && !('photosGone' in trip)
+        // A client trip has its own price, so it can't be made on an ordinary slot
+        && (trip.get('terms', null) == null || get(slotDoc(tripId)).data.get('agency', false) == (trip.get('agency', null) != null));
+    }
+    // Photo and people limits (lib/plans.ts tripLimits), for trips made under the current terms. The count
+    // is kept by the server (functions/src/photos.ts), so it can run a few photos behind.
+    function photoLimit(trip) {
+      return trip.get('plan', 'free') == 'pro' && (trip.get('proUntil', null) == null || trip.proUntil > request.time.toMillis()) ? 1500
+        : (trip.get('plan', 'free') == 'pass' || trip.get('big', false) == true ? 200 : 30);
+    }
+    function photosOn(tripId) {
+      let at = /databases/$(database)/documents/trips/$(tripId)/meta/photos;
+      return exists(at) ? get(at).data.count : 0;
+    }
+    function proRoom(trip) {
+      let at = /databases/$(database)/documents/entitlements/$(trip.get('proBy', null) != null ? trip.proBy : trip.ownerId);
+      return !exists(at) || get(at).data.get('proPhotos', 0) < 1500;
+    }
+    function roomForPhoto(tripId, trip) {
+      return trip.get('terms', 0) < 2
+        || (trip.memberUserIds.size() <= (trip.get('big', false) == true ? 50 : 15)
+          && photosOn(tripId) < photoLimit(trip)
+          && (photoLimit(trip) < 1500 || proRoom(trip)));
     }
     // App versions from before paid plans create trips without a plan. They may until this date, so
     // testers and early users aren't locked out between the server update and their app update.
     function oldApp(trip) {
-      return !('plan' in trip) && !('proUntil' in trip) && request.time < timestamp.date(2027, 2, 15);
+      return !trip.keys().hasAny(['plan', 'proUntil', 'terms', 'big', 'keepUntil', 'photosGone']) && oldAppsAllowed();
     }
 
     match /users/{uid} {
@@ -61,15 +88,22 @@ service cloud.firestore {
       //    someone else's away; anyone can leave
       //  - who may join is the owner's choice; the agency's details, payments and messages belong to
       //    the people who run the trip
+      //  - an agency's plan is changed only by the people who run it: its travellers can change their own
+      //    name on it and leave
       function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
       function joined() { return request.resource.data.memberUserIds.toSet().difference(resource.data.memberUserIds.toSet()); }
       function left() { return resource.data.memberUserIds.toSet().difference(request.resource.data.memberUserIds.toSet()); }
       allow update: if signedIn() && request.auth.uid in resource.data.memberUserIds
-        && !changed().hasAny(['ownerId', 'code', 'plan', 'proUntil', 'proBy'])
+        && !changed().hasAny(['ownerId', 'code', 'plan', 'proUntil', 'proBy', 'terms', 'big', 'keepUntil', 'photosGone'])
+        && (resource.data.get('terms', null) == null || resource.data.get('agency', null) != null || !('agency' in changed()))
         && joined().size() == 0
         && (resource.data.ownerId == request.auth.uid || left().hasOnly([request.auth.uid]))
         && (!changed().hasAny(['joinPolicy', 'joinRequests']) || resource.data.ownerId == request.auth.uid)
-        && (!changed().hasAny(['agency', 'pay', 'updates', 'stays', 'contacts', 'info', 'rollCall']) || runs(resource.data));
+        && (!changed().hasAny(['agency', 'pay', 'updates', 'stays', 'contacts', 'info', 'rollCall']) || runs(resource.data))
+        && (resource.data.get('agency', null) == null || runs(resource.data)
+          || changed().hasOnly(['members', 'memberUserIds', 'updatedAt'])
+          || (oldAppsAllowed() && changed().hasOnly(['feedback', 'updatedAt'])))
+        && (oldAppsAllowed() || (!('pay' in changed()) || !('pay' in request.resource.data)));
 
       allow delete: if isOwner(tripId);
 
@@ -80,8 +114,38 @@ service cloud.firestore {
         allow write: if isMember(tripId) && runs(tripDoc(tripId).data);
       }
 
+      // Who has paid the agency: only the people who run the trip.
+      match /private/{docId} {
+        allow read, write: if isMember(tripId) && runs(tripDoc(tripId).data);
+      }
+
+      // A traveller's answers after an agency trip: theirs and the people who run it. The agency can
+      // bring over answers from the old place and delete them, but not change what someone said.
+      match /feedback/{uid} {
+        allow read: if isMember(tripId) && (request.auth.uid == uid || runs(tripDoc(tripId).data));
+        allow create, delete: if isMember(tripId) && (request.auth.uid == uid || runs(tripDoc(tripId).data));
+        allow update: if isMember(tripId) && request.auth.uid == uid;
+      }
+
+      // Photos: a trip takes only as many as its plan has room for. Older app versions don't know about
+      // limits; what they send (no `v`) goes through until the old-app date.
+      match /photos/{photoId} {
+        allow read, update, delete: if isMember(tripId);
+        allow create: if isMember(tripId)
+          && (roomForPhoto(tripId, tripDoc(tripId).data) || (oldAppsAllowed() && !('v' in request.resource.data)));
+      }
+
+      // The server's photo count, and how much has been downloaded (it only grows)
+      match /meta/{docId} {
+        allow read: if isMember(tripId);
+        allow create, update: if docId == 'downloads' && isMember(tripId)
+          && request.resource.data.keys().hasOnly(['count', 'bytes'])
+          && request.resource.data.count > (resource == null ? 0 : resource.data.count)
+          && request.resource.data.bytes >= (resource == null ? 0 : resource.data.bytes);
+      }
+
       match /{collection}/{itemId} {
-        allow read, write: if collection in ['photos', 'expenses', 'payments', 'docs', 'bookings', 'checklist', 'polls', 'pollNotes', 'ideas'] && isMember(tripId);
+        allow read, write: if collection in ['expenses', 'payments', 'docs', 'bookings', 'checklist', 'polls', 'pollNotes', 'ideas'] && isMember(tripId);
       }
     }
 

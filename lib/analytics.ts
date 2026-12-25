@@ -18,6 +18,12 @@ export type OrbitEvent =
   | "purchase_done"
   | "purchase_failed"
   | "trip_unlocked"
+  | "invite_sent"
+  | "invite_opened"
+  | "expense_added"
+  | "photos_added"
+  | "photos_downloaded"
+  | "photo_limit_reached"
   | "pro_feature_blocked";
 
 type Params = Record<string, string | number | boolean>;

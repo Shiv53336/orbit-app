@@ -6,13 +6,15 @@ import { auth } from "./auth";
 import { callFunction } from "./cloud";
 import { firebaseDb } from "./firebase";
 import { newId } from "./ids";
-import type { Entitlement, TripPlan } from "./plans";
+import { TERMS, type Entitlement, type TripPlan } from "./plans";
 import { readJSON, removeKey, writeJSON } from "./storage";
 
 /** A new trip's plan and, with Pro, how long the creator's Pro runs. */
 export interface TripGrant {
   plan: TripPlan;
   proUntil?: number;
+  terms?: number;
+  big?: boolean;
 }
 
 /**
@@ -39,7 +41,7 @@ function reasonOf(e: unknown): string | undefined {
 }
 
 export class PaymentRequired extends Error {
-  constructor(message = "Your free trip is used. Get a Trip Pass or Orbit Pro to create another.") {
+  constructor(message = "This needs a pass.") {
     super(message);
   }
 }
@@ -59,36 +61,38 @@ async function billingCall<T>(data: object): Promise<T | "off"> {
 }
 
 /**
- * Reserves a new trip's id and returns its plan: "free" for the first trip, then "pass" or "pro".
- * null: paid plans are off, create the trip without a plan. Throws PaymentRequired for the paywall.
+ * Reserves a new trip's id and returns its plan: "free", or "pro" with Orbit Pro. A client trip is free once,
+ * then uses a Big Group Pass. null: paid plans are off, create the trip without a plan. Throws PaymentRequired
+ * for the paywall.
  */
-export async function claimTrip(tripId: string): Promise<TripGrant | null> {
+export async function claimTrip(tripId: string, agency = false): Promise<TripGrant | null> {
   if (!paidPlansEnabled()) return null;
   if (typeof navigator !== "undefined" && !navigator.onLine) throw new Error("Connect to the internet to create a trip");
-  const res = await billingCall<TripGrant>({ op: "claimTrip", tripId });
+  const res = await billingCall<TripGrant>({ op: "claimTrip", tripId, terms: TERMS, agency });
   return res === "off" ? null : res;
 }
 
-const reservedKey = (uid: string) => `orbit.v1.reservedTrip.${uid}`;
+/** A client trip and an ordinary one have different prices, so each keeps its own id. */
+const reservedKey = (uid: string, agency: boolean) => `orbit.v1.reservedTrip.${uid}${agency ? ".agency" : ""}`;
 
 /**
  * The id and plan for a trip about to be created. The id stays on the phone until `tripMade`, so closing
  * the form or the app after an error doesn't use up the free trip or a pass for nothing.
  */
-export async function reserveTrip(uid: string): Promise<{ id: string } & Partial<TripGrant>> {
-  const id = readJSON<string | null>(reservedKey(uid), null) ?? newId();
-  writeJSON(reservedKey(uid), id);
-  return { id, ...((await claimTrip(id)) ?? {}) };
+export async function reserveTrip(uid: string, agency = false): Promise<{ id: string } & Partial<TripGrant>> {
+  const id = readJSON<string | null>(reservedKey(uid, agency), null) ?? newId();
+  writeJSON(reservedKey(uid, agency), id);
+  return { id, ...((await claimTrip(id, agency)) ?? {}) };
 }
 
 /** The reserved trip exists now: the next one gets an id of its own. */
-export function tripMade(uid: string): void {
-  removeKey(reservedKey(uid));
+export function tripMade(uid: string, agency = false): void {
+  removeKey(reservedKey(uid, agency));
 }
 
-/** Gives a free trip the Pro features with Pro or a Trip Pass. Throws PaymentRequired. */
-export async function unlockTrip(tripId: string): Promise<TripPlan | null> {
-  const res = await billingCall<{ plan: TripPlan }>({ op: "unlockTrip", tripId });
+/** Unlocks a trip with Pro or a Trip Pass, or with a Big Group Pass. Throws PaymentRequired. */
+export async function unlockTrip(tripId: string, big = false): Promise<TripPlan | null> {
+  const res = await billingCall<{ plan: TripPlan }>({ op: "unlockTrip", tripId, big });
   return res === "off" ? null : res.plan;
 }
 

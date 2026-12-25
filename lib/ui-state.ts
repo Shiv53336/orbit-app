@@ -19,6 +19,8 @@ export type PlanView = "plan" | "map" | "notes";
 export interface TripUI {
   /** Plan: the day pill. null or "all" = every day card, number = only that day */
   day: number | "all" | null;
+  /** Agency home's "Do today": the Manage tab opens this tool once, then clears it */
+  manageOpen: "roll" | "pay" | "people" | "ids" | null;
   /** The trip menu's "Import a plan": the Plan tab opens the import, then clears this */
   importOpen: boolean;
   /** A new trip named after a place: the Plan tab opens "Pick your places" once, then clears this */
@@ -54,6 +56,7 @@ export interface TripUI {
 
 const DEFAULT_UI: TripUI = {
   day: null,
+  manageOpen: null,
   importOpen: false,
   pickPlaces: false,
   mapDay: null,

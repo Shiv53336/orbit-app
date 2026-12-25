@@ -1,13 +1,18 @@
 "use client";
 
+import { track } from "./analytics";
 import { useSyncExternalStore } from "react";
 import { dayForTimestamp, minutesOf, sortStops } from "./dates";
 import { haversineKm } from "./geo";
+import { auth } from "./auth";
+import { forgetBlobUrl } from "./hooks";
 import { removeWithUndo } from "./ops";
+import { photoStop } from "./plans";
 import { newId } from "./ids";
-import { processImage, readExif, type ExifInfo } from "./image";
+import { processImage, readExif } from "./image";
 import { repo } from "./repo";
 import type { LatLng, Member, Photo, Trip, UserId } from "./types";
+import { doneWaiting, filesOf, keepWaiting, waitingPhotos } from "./waitingPhotos";
 
 /** GPS within this distance of a stop counts as "taken there". */
 const NEAR_KM = 30;
@@ -41,19 +46,25 @@ export interface UploadSummary {
   added: number;
   failed: number;
   untagged: number;
-  originalBytes: number;
-  storedBytes: number;
+  /** Added, but only on this phone: the trip has no room for more */
+  noRoom: number;
 }
 
-/** One file through the real pipeline: EXIF -> day + stop -> on-device compression -> blob store -> record. */
-export async function uploadOne(trip: Trip, uploader: Member, file: File, compress: boolean, exifOverride?: ExifInfo): Promise<Photo> {
-  const exif = exifOverride ?? (await readExif(file));
-  const processed = await processImage(file, compress);
+/** Bigger originals aren't shared (firebase/storage.rules has the same limit); the browsing copy still is. */
+export const MAX_ORIGINAL_BYTES = 15 * 1024 * 1024;
+
+/** One file: EXIF -> day + stop -> browsing copy + original on this phone -> its record, once the server takes it -> files. */
+export async function uploadOne(trip: Trip, uploader: Member, file: File): Promise<Photo> {
+  const exif = await readExif(file);
+  const processed = await processImage(file);
   const id = newId();
   const blobKey = `photo-${trip.id}-${id}`;
   const thumbKey = `${blobKey}-t`;
-  await repo().putBlob(blobKey, processed.main);
-  await repo().putBlob(thumbKey, processed.thumb);
+  const originalTooBig = processed.compressed && file.size >= MAX_ORIGINAL_BYTES;
+  const originalKey = processed.compressed && !originalTooBig ? `${blobKey}-o` : undefined;
+  await repo().putBlob(blobKey, processed.main, { phoneOnly: true });
+  await repo().putBlob(thumbKey, processed.thumb, { phoneOnly: true });
+  if (originalKey) await repo().putBlob(originalKey, file, { phoneOnly: true });
   const day = exif.takenAt === null ? null : dayForTimestamp(trip, exif.takenAt);
   const photo: Photo = {
     id,
@@ -72,10 +83,88 @@ export async function uploadOne(trip: Trip, uploader: Member, file: File, compre
     compressed: processed.compressed,
     blobKey,
     thumbKey,
+    ...(originalKey ? { originalKey } : {}),
+    ...(originalTooBig ? { originalTooBig } : {}),
     favBy: [],
+    v: 2,
   };
-  await repo().add(trip.id, "photos", photo);
+  // On the list first: closing the app now loses nothing
+  keepWaiting({ ...photo, by: auth().current()?.id }, "signal");
+  await shareWaiting(trip.id, [photo.id]);
   return photo;
+}
+
+// ---------- sharing what waits on this phone ----------
+
+/** Each open trip as last seen, with how many photos it shares: stops at the limit before the server has to. */
+const seen = new Map<string, { trip: Trip; shared: number }>();
+
+/** The trip as it is now. Photos waiting on this phone go up when there's room for them. */
+export function noteTrip(trip: Trip, shared: number) {
+  seen.set(trip.id, { trip, shared });
+  if (!waitingPhotos().some((p) => p.tripId === trip.id)) return;
+  const stop = photoStop(trip, shared);
+  // Once, when the group reaches its limit, not on every redraw
+  if (stop && waitingPhotos().some((p) => p.tripId === trip.id && p.waiting === "signal")) track("photo_limit_reached", { reason: stop });
+  if (!stop) void shareWaiting(trip.id);
+  else for (const p of waitingPhotos()) if (p.tripId === trip.id) keepWaiting(p, stop);
+}
+
+let sharing: Promise<void> = Promise.resolve();
+
+/** Shares this phone's waiting photos, one at a time. Those with no room stay on the list. */
+export function shareWaiting(tripId?: string, ids?: string[]): Promise<void> {
+  sharing = sharing.then(async () => {
+    const uid = auth().current()?.id;
+    let added = 0;
+    for (const p of [...waitingPhotos()]) {
+      if ((tripId && p.tripId !== tripId) || (ids && !ids.includes(p.id)) || (p.by && p.by !== uid)) continue;
+      const at = seen.get(p.tripId);
+      const stop = at && photoStop(at.trip, at.shared);
+      if (stop) {
+        if (p.waiting === "signal") track("photo_limit_reached", { reason: stop });
+        keepWaiting(p, stop);
+        continue;
+      }
+      const { waiting: _w, by: _b, ...photo } = p;
+      const answer = await repo().sharePhoto(photo);
+      if (answer === "later") {
+        retrySoon();
+        break;
+      }
+      if (answer === "full") {
+        if (p.waiting === "signal") track("photo_limit_reached", { reason: "photos" });
+        keepWaiting(p, "photos");
+        continue;
+      }
+      if (at) at.shared++;
+      repo().sendBlob(p.thumbKey);
+      repo().sendBlob(p.blobKey);
+      if (p.originalKey) repo().sendBlob(p.originalKey, { big: true });
+      doneWaiting([p.id]);
+      added++;
+    }
+    if (added) track("photos_added", { count: added });
+  }).catch(() => undefined);
+  return sharing;
+}
+
+let retry: ReturnType<typeof setTimeout> | null = null;
+function retrySoon() {
+  retry ??= setTimeout(() => {
+    retry = null;
+    void shareWaiting();
+  }, 60_000);
+}
+if (typeof window !== "undefined") window.addEventListener("online", () => void shareWaiting());
+
+/** Takes a photo that was never shared off this phone's list. The gallery keeps its own. */
+export async function dropWaiting(photos: Photo[]) {
+  doneWaiting(photos.map((p) => p.id));
+  for (const key of photos.flatMap(filesOf)) {
+    await repo().deleteBlob(key);
+    forgetBlobUrl(key);
+  }
 }
 
 // ---------- upload queue (pause / resume, survives tab switches) ----------
@@ -86,24 +175,20 @@ export interface QueueState {
   done: number;
   failed: number;
   untagged: number;
-  originalBytes: number;
-  storedBytes: number;
+  noRoom: number;
   paused: boolean;
   running: boolean;
   /** set when a batch finishes; cleared by the next batch */
   finished: UploadSummary | null;
 }
 
-const IDLE: QueueState = { tripId: null, total: 0, done: 0, failed: 0, untagged: 0, originalBytes: 0, storedBytes: 0, paused: false, running: false, finished: null };
+const IDLE: QueueState = { tripId: null, total: 0, done: 0, failed: 0, untagged: 0, noRoom: 0, paused: false, running: false, finished: null };
 
 let qs: QueueState = IDLE;
 interface Job {
   trip: Trip;
   uploader: Member;
   file: File;
-  compress: boolean;
-  /** demo photos carry their capture time/GPS here instead of in EXIF */
-  exif?: ExifInfo;
 }
 let pending: Job[] = [];
 const qListeners = new Set<() => void>();
@@ -119,12 +204,11 @@ async function pump() {
   while (pending.length && !qs.paused) {
     const job = pending.shift()!;
     try {
-      const p = await uploadOne(job.trip, job.uploader, job.file, job.compress, job.exif);
+      const p = await uploadOne(job.trip, job.uploader, job.file);
       setQ({
         done: qs.done + 1,
         untagged: qs.untagged + (p.day === null ? 1 : 0),
-        originalBytes: qs.originalBytes + p.originalBytes,
-        storedBytes: qs.storedBytes + p.storedBytes,
+        noRoom: qs.noRoom + (waitingPhotos().some((w) => w.id === p.id && w.waiting !== "signal") ? 1 : 0),
       });
     } catch {
       setQ({ done: qs.done + 1, failed: qs.failed + 1 });
@@ -133,16 +217,16 @@ async function pump() {
   setQ({ running: false });
   if (!pending.length && qs.total > 0) {
     setQ({
-      finished: { added: qs.done - qs.failed, failed: qs.failed, untagged: qs.untagged, originalBytes: qs.originalBytes, storedBytes: qs.storedBytes },
+      finished: { added: qs.done - qs.failed, failed: qs.failed, untagged: qs.untagged, noRoom: qs.noRoom },
     });
   }
 }
 
 /** Files are processed one at a time to keep phone memory flat. */
-export function enqueueUploads(trip: Trip, uploader: Member, files: File[], compress: boolean, exif?: (ExifInfo | undefined)[]) {
+export function enqueueUploads(trip: Trip, uploader: Member, files: File[]) {
   if (!files.length) return;
   const fresh = !qs.running && !pending.length;
-  pending.push(...files.map((file, i) => ({ trip, uploader, file, compress, exif: exif?.[i] })));
+  pending.push(...files.map((file) => ({ trip, uploader, file })));
   if (fresh) setQ({ ...IDLE, tripId: trip.id, total: files.length });
   else setQ({ total: qs.total + files.length });
   void pump();
@@ -185,9 +269,10 @@ export async function tagPhotos(tripId: string, ids: string[], day: number | nul
 
 /** Removes a photo now; its files go once the Undo window has passed. Returns `undo`. */
 export function deletePhoto(photo: Photo) {
-  return removeWithUndo(photo.tripId, "photos", photo, { blobs: [photo.blobKey, photo.thumbKey] });
+  return removeWithUndo(photo.tripId, "photos", photo, { blobs: filesOf(photo) });
 }
 
-export function photoName(p: Photo): string {
-  return p.compressed ? p.fileName.replace(/\.\w+$/, "") + ".jpg" : p.fileName;
+/** The file's name when it's saved: the original's own, or .jpg for the browsing copy. */
+export function photoName(p: Photo, original = false): string {
+  return p.compressed && !original ? p.fileName.replace(/\.\w+$/, "") + ".jpg" : p.fileName;
 }

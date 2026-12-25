@@ -71,15 +71,16 @@ export function PassReceipt({
   const [dragging, setDragging] = useState(false);
   const [torn, setTorn] = useState(false);
   const drag = useRef<{ id: number; y0: number } | null>(null);
-  const isPass = kind === "pass";
+  const isBig = kind === "big";
+  const isPass = kind === "pass" || isBig;
   const trial = kind === "yearly" && prices.yearlyTrial;
 
-  const title = isPass ? "Trip Pass" : kind === "yearly" ? "Orbit Pro, yearly" : "Orbit Pro, monthly";
+  const title = isPass ? (isBig ? "Big Group Pass" : "Trip Pass") : kind === "yearly" ? "Orbit Pro, yearly" : "Orbit Pro, monthly";
   const forTrip = isPass && reason === "unlock" && tripName ? tripName : null;
-  const sub = isPass ? (forTrip ? "Every feature, for everyone in it" : "For your next trip") : "Unlimited trips";
+  const sub = isPass ? (forTrip ? "Every feature, for everyone in it" : "For your next trip") : "All your trips";
   const yearly = readPrice(prices.yearly);
-  const paid = isPass ? prices.pass : kind === "monthly" ? prices.monthly : trial ? (yearly ? `${formatLike(yearly, 0, 0)} today` : "Free for 7 days") : prices.yearly;
-  const headline = isPass ? "Your Trip Pass is ready" : trial ? "Your free week has started" : "Welcome to Orbit Pro";
+  const paid = isPass ? (isBig ? prices.big : prices.pass) : kind === "monthly" ? prices.monthly : trial ? (yearly ? `${formatLike(yearly, 0, 0)} today` : "Free for 7 days") : prices.yearly;
+  const headline = isPass ? (reason === "unlock" ? "Unlocked for everyone" : "Your pass is ready") : trial ? "Your free week has started" : "Welcome to Orbit Pro";
   const line = isPass
     ? reason === "new-trip"
       ? "Your next trip has every feature, for everyone in it."
@@ -89,7 +90,7 @@ export function PassReceipt({
       : "Every new trip now has every feature.";
   const when = new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   const forWhat = isPass ? (forTrip ?? "Your next trip") : "Every new trip";
-  const code = isPass ? PRODUCTS.tripPass : `${PRODUCTS.pro} · ${PRO_BASE_PLANS[kind]}`;
+  const code = kind === "pass" ? PRODUCTS.tripPass : kind === "big" ? PRODUCTS.bigGroup : `${PRODUCTS.pro} · ${PRO_BASE_PLANS[kind]}`;
   const doneLabel = reason === "new-trip" ? "Create my trip" : "Back to the trip";
 
   // The ticket rises in just after the tick (straight in when motion is reduced)

@@ -20,22 +20,27 @@ import { formatLike, readPrice, yearlySaving } from "./priceText";
 
 /**
  * The paywall. Two reasons to open it:
- *   - "new-trip": the free first trip is used and there's no Trip Pass left
- *   - "unlock":   someone tapped a Pro feature in a free trip (tripId)
+ *   - "new-trip": an agency's free client trip is used (`big`)
+ *   - "unlock":   someone tapped a paid feature, or the trip is out of room for photos or people (tripId)
+ * `big`: only a Big Group Pass helps.
  * Prices come from Google Play in the person's own currency; until they arrive, or when a product
  * isn't on sale yet, no price is shown rather than one that might be wrong.
  * After a purchase the server counted, a ticket-style receipt shows; Done hands back (onDone).
  */
 
-const PRO_FEATURES = ["Unlimited AI import of PDFs and screenshots", "AI help when you're running late", "Trip video in full HD, without the Orbit mark"];
+const PASS_FEATURES = ["200 photos in original quality", "Photos kept online for 6 months after the trip", "Unlimited AI import of PDFs and screenshots", "AI help when you're running late", "Trip video in full HD, without the Orbit mark"];
+const BIG_FEATURES = ["Up to 50 people sharing photos", ...PASS_FEATURES];
 
-const NO_PRICES: PlanPrices = { pass: null, monthly: null, yearly: null, yearlyTrial: false };
+const NO_PRICES: PlanPrices = { pass: null, big: null, monthly: null, yearly: null, yearlyTrial: false };
 
 type Period = "monthly" | "yearly";
 
-const FREE_PLAN_LINE = "This trip is on the free plan. A Trip Pass or Orbit Pro gives it every feature, for everyone in it.";
+const FREE_PLAN_LINE = "One person pays once, and everyone on the trip gets it.";
 
-function copyFor(reason: "new-trip" | "unlock", feature?: ProFeature): { title: string; line: string } {
+function copyFor(reason: "new-trip" | "unlock", feature?: ProFeature, big = false): { title: string; line: string } {
+  if (big && reason === "new-trip") return { title: "Your next client trip", line: "Your first client trip was free. Each new one needs a Big Group Pass." };
+  if (feature === "people") return { title: "A bigger group", line: "More than 15 people can join and plan for free. To share more photos, the trip needs a Big Group Pass." };
+  if (feature === "photos") return { title: "Room for more photos", line: FREE_PLAN_LINE };
   if (reason === "new-trip") return { title: "Your free trip is used", line: "Every new trip after your first needs a Trip Pass or Orbit Pro. Trips you join stay free." };
   if (feature === "ai_import")
     return { title: "Your free imports are used", line: `Each free trip gets ${FREE_AI_IMPORTS_PER_TRIP} AI imports. A Trip Pass or Orbit Pro removes the limit, for everyone in the trip.` };
@@ -145,6 +150,7 @@ export function PaywallSheet({
   tripId,
   tripName,
   feature,
+  big = feature === "people",
   entitlement,
   onClose,
   onDone,
@@ -156,23 +162,26 @@ export function PaywallSheet({
   tripName?: string;
   /** Which Pro feature opened it (unlock), for the headline */
   feature?: ProFeature;
+  /** Only a Big Group Pass helps: more than 15 people, or a client trip */
+  big?: boolean;
   entitlement: Entitlement | null;
   onClose: () => void;
-  /** After a purchase the server counted (and, for "unlock", the trip unlocked) */
-  onDone: () => void;
+  /** After a purchase the server counted (and, for "unlock", the trip unlocked). `bought`: the pass and its price as Google Play showed it */
+  onDone: (bought?: { kind: PurchaseKind; price: string | null }) => void;
 }) {
   const [prices, setPrices] = useState<PlanPrices | null>(null);
   const [period, setPeriod] = useState<Period>("yearly");
-  const [passPicked, setPassPicked] = useState(false);
-  const pick: PurchaseKind = passPicked ? "pass" : period;
+  const [passPicked, setPassPicked] = useState(true);
+  const pick: PurchaseKind = big ? "big" : passPicked ? "pass" : period;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** A purchase went through: the button ticks, then the receipt shows */
   const [paid, setPaid] = useState<{ kind: PurchaseKind; at: number } | null>(null);
   const [showReceipt, setShowReceipt] = useState(false);
   const native = isNative();
-  const credits = Math.max(0, entitlement?.passCredits ?? 0);
-  const pro = isProActive(entitlement);
+  const credits = Math.max(0, (big ? entitlement?.bigCredits : entitlement?.passCredits) ?? 0);
+  const passName = big ? "Big Group Pass" : "Trip Pass";
+  const pro = !big && isProActive(entitlement);
 
   useEffect(() => {
     track("paywall_shown", { reason });
@@ -192,6 +201,7 @@ export function PaywallSheet({
   }, [paid]);
 
   const shown = prices ?? NO_PRICES;
+  const passPrice = big ? shown.big : shown.pass;
   const monthlyP = readPrice(shown.monthly);
   const yearlyP = readPrice(shown.yearly);
   const save = yearlySaving(monthlyP, yearlyP);
@@ -202,9 +212,9 @@ export function PaywallSheet({
   /** Unlocks the trip when the paywall was opened from one */
   async function applyToTrip() {
     if (reason === "unlock" && tripId) {
-      await unlockTrip(tripId);
-      track("trip_unlocked", { via: pro ? "pro" : "pass" });
-      toast("This trip has every feature now");
+      await unlockTrip(tripId, big);
+      track("trip_unlocked", { via: pro || pick === "monthly" || pick === "yearly" ? "pro" : big ? "big" : "pass", feature: feature ?? "menu" });
+      toast("Unlocked for the whole group");
     }
   }
 
@@ -214,7 +224,7 @@ export function PaywallSheet({
     setError(null);
     try {
       await buy(kind, user.id);
-      toast(kind === "pass" ? "Trip Pass added" : "Welcome to Orbit Pro");
+      toast(kind === "pass" || kind === "big" ? `${passName} added` : "Welcome to Orbit Pro");
       await applyToTrip();
       setPaid({ kind, at: Date.now() });
     } catch (e) {
@@ -248,12 +258,14 @@ export function PaywallSheet({
   }
 
   const canUseExisting = reason === "unlock" && (pro || credits > 0);
-  const copy = copyFor(reason, feature);
+  const copy = copyFor(reason, feature, big);
+
+  const finish = () => onDone(paid ? { kind: paid.kind, price: passPrice } : undefined);
 
   if (paid && showReceipt) {
     return (
-      <FullScreen label="Payment successful" onClose={onDone} className="rcp-bg">
-        <PassReceipt kind={paid.kind} prices={shown} tripName={tripName} reason={reason} at={paid.at} onDone={onDone} />
+      <FullScreen label="Payment successful" onClose={finish} className="rcp-bg">
+        <PassReceipt kind={paid.kind} prices={shown} tripName={tripName} reason={reason} at={paid.at} onDone={finish} />
       </FullScreen>
     );
   }
@@ -263,15 +275,17 @@ export function PaywallSheet({
       ? "Unlocking…"
       : pro
         ? "Unlock with Pro"
-        : `Use a Trip Pass (${credits} left)`
+        : `Use a ${passName} (${credits} left)`
     : busy === "buy"
       ? "Waiting for Google Play…"
       : paid
-        ? paid.kind === "pass"
+        ? paid.kind === "pass" || paid.kind === "big"
           ? "Pass ready"
           : "You're in"
-        : pick === "pass"
-          ? `Buy Trip Pass${shown.pass ? ` for ${shown.pass}` : ""}`
+        : pick === "pass" || pick === "big"
+          ? passPrice
+            ? `Unlock for ${passPrice}`
+            : `Get the ${passName}`
           : pick === "yearly"
             ? shown.yearlyTrial
               ? "Start 7-day free trial"
@@ -300,6 +314,35 @@ export function PaywallSheet({
         <div className="relative -mt-12 px-4 pb-[18px] flex flex-col gap-3">
           {!canUseExisting ? (
             <>
+              <button
+                type="button"
+                onClick={() => setPassPicked(true)}
+                aria-pressed={passPicked}
+                className={cn("w-full rounded-3xl bg-card p-4 text-left shadow-deep outline-[2.5px] outline transition-[outline-color] duration-200", passPicked ? "outline-orbit-700" : "outline-transparent")}
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <b className="t-title text-ink" style={{ fontSize: 17, fontWeight: 800 }}>
+                    {big ? "Big Group Pass" : "Trip Pass"}
+                  </b>
+                  <span className="px-[9px] py-1 rounded-full bg-gold-50 text-gold-800 t-label font-extrabold" style={{ fontSize: 11, lineHeight: "14px" }}>
+                    One payment, no renewal
+                  </span>
+                </span>
+                <span className="mt-2 flex items-baseline gap-2 text-ink" style={{ fontSize: 40, lineHeight: 1.2, fontWeight: 800, letterSpacing: "-0.03em" }}>
+                  <span className="tabular-nums">{passPrice ?? <PriceGap waiting={native && prices === null} wide />}</span>
+                  {passPrice && <span className="t-label font-bold text-muted tracking-normal">once, for the whole group</span>}
+                </span>
+                <span className="mt-3 flex flex-col gap-[9px]">
+                  {(big ? BIG_FEATURES : PASS_FEATURES).map((f) => (
+                    <span key={f} className="flex items-start gap-2.5 t-body font-semibold text-ink" style={{ fontSize: 14, lineHeight: "21px" }}>
+                      <Tick className="mt-px" />
+                      {f}
+                    </span>
+                  ))}
+                </span>
+              </button>
+
+              {!big && (
               <div
                 role="group"
                 aria-label="Orbit Pro"
@@ -311,7 +354,7 @@ export function PaywallSheet({
                     Orbit Pro
                   </h3>
                   <span className="px-[9px] py-1 rounded-full bg-gold-50 text-gold-800 t-label font-extrabold" style={{ fontSize: 11, lineHeight: "14px" }}>
-                    Unlimited trips
+                    All your trips
                   </span>
                 </div>
 
@@ -344,7 +387,7 @@ export function PaywallSheet({
                 </div>
 
                 <div className="mt-4 flex items-center justify-between gap-3">
-                  <p className="flex items-baseline gap-1.5 min-w-0 text-ink" aria-live="polite" style={{ fontSize: 40, lineHeight: 1.2, fontWeight: 800, letterSpacing: "-0.03em" }}>
+                  <p className="flex items-baseline gap-1.5 min-w-0 text-ink" aria-live="polite" style={{ fontSize: 28, lineHeight: 1.2, fontWeight: 800, letterSpacing: "-0.03em" }}>
                     {current ? (
                       <RollingNumber value={current.value} format={(n) => (Math.abs(n - current.value) < 0.005 ? currentText : formatLike(current, n))} />
                     ) : currentText ? (
@@ -366,42 +409,14 @@ export function PaywallSheet({
                   {period === "yearly" ? (shown.yearlyTrial ? "7 days free, then billed yearly" : "Billed yearly. Cancel any time in Google Play.") : "Cancel any time in Google Play."}
                 </p>
 
-                <ul className="mt-3.5 flex flex-col gap-[9px]">
-                  {[...PRO_FEATURES, "Every new trip, for everyone in it"].map((f) => (
-                    <li key={f} className="flex items-start gap-2.5 t-body font-semibold text-ink" style={{ fontSize: 14, lineHeight: "21px" }}>
-                      <Tick className="mt-px" />
-                      {f}
-                    </li>
-                  ))}
-                </ul>
                 <p className="mt-3 t-label text-muted" style={{ fontSize: 12 }}>
-                  Planning, invites, expenses, photos and the vault stay free on every trip.
+                  For people who plan often: every trip you make is unlocked, with 1,500 photos in all. Photos stay online while you subscribe, and 90 days after.
                 </p>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setPassPicked((v) => !v)}
-                aria-pressed={passPicked}
-                className={cn(
-                  "w-full min-h-[76px] rounded-card bg-card px-4 py-3.5 flex items-center gap-3 text-left shadow-lift outline-[2.5px] outline transition-[outline-color] duration-200 press",
-                  passPicked ? "outline-orbit-700" : "outline-transparent",
-                )}
-              >
-                <span className="w-12 h-12 rounded-2xl bg-gold-50 text-gold-800 flex items-center justify-center shrink-0" aria-hidden>
-                  <Icon name="ticket" className="w-[26px] h-[26px]" strokeWidth={2} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <b className="block t-body font-bold text-ink">Just this trip</b>
-                  <span className="block t-label text-muted" style={{ fontSize: 12 }}>
-                    Trip Pass: one trip, every feature, for the whole group. Yours to keep.
-                  </span>
-                </span>
-                <span className="t-headline text-ink tabular-nums shrink-0">{shown.pass ?? <PriceGap waiting={native && prices === null} />}</span>
-              </button>
+              )}
 
               <p className="t-label font-semibold text-muted text-center" style={{ fontSize: 12 }}>
-                {native ? "Google Play shows each country's own price." : "Purchases work in the Orbit app from Google Play."}
+                {native ? "Trips, planning, expenses, 30 photos and the vault stay free." : "Purchases work in the Orbit app from Google Play."}
               </p>
             </>
           ) : (
@@ -411,12 +426,12 @@ export function PaywallSheet({
                   <Icon name={pro ? "star" : "ticket"} className="w-6 h-6" strokeWidth={2} />
                 </span>
                 <span className="min-w-0">
-                  <b className="block t-body font-bold text-ink">{pro ? "You have Orbit Pro" : `You have ${credits} Trip Pass${credits === 1 ? "" : "es"}`}</b>
+                  <b className="block t-body font-bold text-ink">{pro ? "You have Orbit Pro" : `You have ${credits} ${passName}${credits === 1 ? "" : "es"}`}</b>
                   <span className="block t-label text-muted">{pro ? "Unlock this trip with it, at no extra cost." : "Use one on this trip. It gets every feature, for everyone in it."}</span>
                 </span>
               </div>
               <ul className="flex flex-col gap-[9px]">
-                {PRO_FEATURES.map((f) => (
+                {(big ? BIG_FEATURES : PASS_FEATURES).map((f) => (
                   <li key={f} className="flex items-start gap-2.5 t-body font-semibold text-ink" style={{ fontSize: 14, lineHeight: "21px" }}>
                     <Tick className="mt-px" />
                     {f}
@@ -424,7 +439,7 @@ export function PaywallSheet({
                 ))}
               </ul>
               <p className="t-label text-muted" style={{ fontSize: 12 }}>
-                Planning, invites, expenses, photos and the vault stay free on every trip.
+                Trips, invites, planning, expenses, 30 photos and the vault stay free.
               </p>
             </div>
           )}

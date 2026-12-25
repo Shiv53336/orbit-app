@@ -248,3 +248,39 @@ describe("Pro trips follow their creator's Pro", () => {
     expect(db.store.get("trips/f")).toMatchObject({ proUntil: NOW + 372 * 864e5 });
   });
 });
+
+describe("the current terms", () => {
+  const now2 = { terms: 2 };
+  it("makes trips free without using anything up", async () => {
+    expect(await ops.claimTrip("u1", "a", now2)).toEqual({ plan: "free", terms: 2 });
+    expect(await ops.claimTrip("u1", "b", now2)).toEqual({ plan: "free", terms: 2 });
+    expect(await ops.claimTrip("u1", "b", now2)).toEqual({ plan: "free", terms: 2 });
+    expect(ent("u1")?.freeTripUsed).toBeUndefined();
+  });
+  it("one client trip is free, the next needs a Big Group Pass", async () => {
+    expect(await ops.claimTrip("ag", "a", { terms: 2, agency: true })).toEqual({ plan: "pass", terms: 2, big: true });
+    await expect(ops.claimTrip("ag", "b", { terms: 2, agency: true })).rejects.toMatchObject({ reason: "payment-required" });
+    play.products.set("big", { purchaseState: 0 });
+    await ops.verifyPurchase("ag", PRODUCTS.bigGroup, "big");
+    expect(ent("ag")).toMatchObject({ bigCredits: 1 });
+    expect(await ops.claimTrip("ag", "b", { terms: 2, agency: true })).toMatchObject({ big: true });
+    expect(ent("ag")).toMatchObject({ bigCredits: 0 });
+  });
+  it("a Big Group Pass raises an unlocked trip too, and a refund takes back only that", async () => {
+    db.store.set("trips/t", { ownerId: "u1", memberUserIds: ["u1"], plan: "pass", terms: 2 });
+    db.store.set("entitlements/u1", { passCredits: 1 });
+    await expect(ops.unlockTrip("u1", "t", true)).rejects.toMatchObject({ reason: "payment-required" });
+    play.products.set("big", { purchaseState: 0 });
+    await ops.verifyPurchase("u1", PRODUCTS.bigGroup, "big");
+    expect(await ops.unlockTrip("u1", "t", true)).toEqual({ plan: "pass", big: true });
+    expect(db.store.get("trips/t")).toMatchObject({ plan: "pass", big: true });
+    db.store.set("entitlements/u1", { passCredits: 1, bigCredits: 1 });
+    await ops.handleNotification({ voidedPurchaseNotification: { purchaseToken: "big" } });
+    expect(ent("u1")).toMatchObject({ passCredits: 1, bigCredits: 0 });
+  });
+  it("older apps are asked to update after the cut-off", async () => {
+    const later = billingOps(db as unknown as Firestore, play, () => Date.UTC(2027, 1, 16));
+    await expect(later.claimTrip("u1", "z")).rejects.toMatchObject({ message: "Update Orbit to create a trip" });
+    expect(await later.claimTrip("u1", "z", now2)).toEqual({ plan: "free", terms: 2 });
+  });
+});

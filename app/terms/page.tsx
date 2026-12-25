@@ -71,11 +71,20 @@ export default function TermsPage() {
 
       <Section title="Free and paid plans">
         <ul className="list-disc pl-5 space-y-1.5">
-          <li>The first trip you create is free, and joining someone else&apos;s trip is always free.</li>
+          <li>Creating and joining trips is free. A free trip can share up to 30 photos online, in a group of up to 15 people.</li>
           <li>
-            A Trip Pass gives one more trip the paid features for everyone in it, for as long as the trip exists. Orbit Pro, monthly or yearly, lets
-            you create any number of trips with the paid features while your subscription is active. Trips you created with Pro keep their features.
+            A Trip Pass is bought once for one trip and covers everyone on it: the paid features and up to 200 photos. A Big Group Pass does the same
+            for a group of up to 50 people. Orbit Pro, monthly or yearly, gives the trips you create the paid features while your subscription is
+            active, with up to 1,500 photos online across them.
           </li>
+          <li>
+            In a bigger group than the plan covers, people can still join and use the trip. New photos wait on the phone that took them until the trip
+            is upgraded.
+          </li>
+          <li>
+            Travel agencies: the first client trip is free. Each client trip after that needs a Big Group Pass.
+          </li>
+          <li>Trips created before these terms keep what they were promised, without these limits.</li>
           <li>
             Purchases are made through Google Play and follow Google Play&apos;s terms, including its refund policy. Subscriptions renew
             automatically until you cancel them in Google Play. A free trial, where offered, turns into a paid subscription unless you cancel before
@@ -83,6 +92,22 @@ export default function TermsPage() {
           </li>
           <li>Prices are shown in the app before you buy and can change for future purchases.</li>
         </ul>
+      </Section>
+
+      <Section title="How long photos stay online">
+        <p>
+          Shared photos stay online for 90 days after a free trip ends, and for 6 months after a trip with a Trip Pass or Big Group Pass ends. With
+          Orbit Pro they stay while you subscribe and for 90 days after. The date is set when the first photo is shared, so changing the trip&apos;s
+          dates later doesn&apos;t move it. The album shows the date, and we send reminders before it. After it, the online copies are removed for
+          good. Photos already saved on a phone are not touched. Download the ones you want to keep.
+        </p>
+      </Section>
+
+      <Section title="Travel agencies">
+        <p>
+          If you run trips for clients, you are responsible for the details you add about them and for having their permission. Record only that a
+          photo ID was received. Don&apos;t type ID numbers into Orbit. Payments in the Manage tab are a record only: Orbit doesn&apos;t collect or hold them.
+        </p>
       </Section>
 
       <Section title="Maps, timings and money">

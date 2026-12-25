@@ -112,7 +112,7 @@ function VaultEmpty({ onStart }: { onStart: (p: DocPreset) => void }) {
 }
 
 export function VaultTab() {
-  const { trip, docs, bookings } = useTripData();
+  const { trip, docs, bookings, canEdit } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const stops = useStopIndex();
   const [query, setQuery] = useState("");
@@ -342,13 +342,11 @@ export function VaultTab() {
                               {d.title}
                             </button>
                           </h3>
-                          {priv ? (
+                          {priv && (
                             <span className="shrink-0 px-2 py-0.5 rounded-full bg-gold-50 text-gold-800 t-label font-semibold inline-flex items-center gap-1">
                               <Icon name="lock" className="w-3 h-3" />
                               Private
                             </span>
-                          ) : (
-                            <span className="shrink-0 px-2 py-0.5 rounded-full bg-well text-muted t-label font-semibold">Shared</span>
                           )}
                         </div>
                         <p className="t-label text-muted mt-0.5 line-clamp-2">
@@ -415,11 +413,15 @@ export function VaultTab() {
             setView(null);
             setEdit(d);
           }}
-          onImport={(d) => {
-            setView(null);
-            setUI({ importDocId: d.id });
-            switchTab(trip.id, "itinerary");
-          }}
+          onImport={
+            canEdit
+              ? (d) => {
+                  setView(null);
+                  setUI({ importDocId: d.id });
+                  switchTab(trip.id, "itinerary");
+                }
+              : undefined
+          }
         />
       )}
       {stopSheet && (

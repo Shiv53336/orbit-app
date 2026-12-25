@@ -1,9 +1,11 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDocFromCache,
   getDocs,
+  increment,
   onSnapshot,
   query,
   runTransaction,
@@ -17,6 +19,7 @@ import {
   type Query,
 } from "firebase/firestore";
 import { canManage } from "../agency";
+import { moveOut, payChange, peopleChange, withPrivate, type AgencyPrivate } from "../agencyPrivate";
 import { callFunction } from "../cloud";
 import { firebaseAuth, firebaseDb } from "../firebase";
 import { makeInviteCode, newId } from "../ids";
@@ -27,14 +30,18 @@ import { same } from "../merge";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
 import { FREE_TRIP_RETURN_MS } from "../plans";
 import { readJSON, writeJSON } from "../storage";
+import { filesOf, forgetTripWaiting, waitingPhotos } from "../waitingPhotos";
 import {
   type AppUser,
   type CollectionMap,
   type CollectionName,
   type Day,
   type Member,
+  type Photo,
   type Trip,
   type TripDoc,
+  type TripFeedback,
+  type TripPay,
   type UserId,
 } from "../types";
 
@@ -44,7 +51,7 @@ const LEGACY_COLLECTIONS = ["polls", "pollNotes", "ideas"] as const;
 import { CloudBlobs } from "./cloudBlobs";
 import { SAVE_FAILED, saved } from "./saved";
 import { TripWrites } from "./tripWrites";
-import type { NewTripInput, Repository, TripPatch, Unsubscribe } from "./types";
+import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
 
 const LOCAL_DB_KEY = "orbit.v1.db";
 const MIGRATED_KEY = "orbit.v1.cloudMigrated";
@@ -165,11 +172,128 @@ export class FirebaseRepository implements Repository {
     });
   }
 
+  /** An agency trip's private records, followed while a screen shows the trip (lib/agencyPrivate.ts) */
+  private apart = new Map<string, { data: AgencyPrivate; users: Set<() => void>; stop: Unsubscribe }>();
+  private moving = new Set<string>();
+
+  /** The trip with this person's unsent changes, and the private parts they may see. */
+  private present(trip: Trip): Trip {
+    const uid = personUid();
+    const t = this.writes.overlay(trip);
+    return uid ? withPrivate(t, this.apart.get(this.apartKey(trip, uid))?.data ?? null, uid) : t;
+  }
+
+  private apartKey(trip: Trip, uid: string): string {
+    return `${trip.id}|${uid}|${canManage(trip, uid) || trip.ownerId === uid ? "runs" : "travels"}`;
+  }
+
+  /** Follows an agency trip's private records until the returned function is called. */
+  private followApart(trip: Trip, changed: () => void): Unsubscribe {
+    const uid = currentUid();
+    if (!uid || !trip.agency) return () => {};
+    const key = this.apartKey(trip, uid);
+    let entry = this.apart.get(key);
+    if (!entry) {
+      const db = this.db();
+      const made = { data: { pay: null, feedback: {} } as AgencyPrivate, users: new Set<() => void>(), stop: (() => {}) as Unsubscribe };
+      const fresh = { pay: false, feedback: false };
+      const got = (part: "pay" | "feedback", fromCache: boolean) => {
+        if (!fromCache) fresh[part] = true;
+        made.users.forEach((u) => u());
+        if (fresh.pay && fresh.feedback) void this.moveApart(trip.id, uid, made.data);
+      };
+      if (key.endsWith("runs")) {
+        const stops = [
+          this.watch(
+            (onError) =>
+              onSnapshot(
+                doc(db, "trips", trip.id, "private", "pay"),
+                { includeMetadataChanges: true },
+                (s) => {
+                  made.data = { ...made.data, pay: (s.data() as TripPay | undefined) ?? null };
+                  got("pay", s.metadata.fromCache);
+                },
+                onError,
+              ),
+            () => {},
+          ),
+          this.watch(
+            (onError) =>
+              onSnapshot(
+                doc(db, "trips", trip.id, "private", "people"),
+                (s) => {
+                  made.data = { ...made.data, people: (s.data() as Pick<AgencyPrivate, "people"> | undefined)?.people ?? {} };
+                  made.users.forEach((u) => u());
+                },
+                onError,
+              ),
+            () => {},
+          ),
+          this.watch(
+            (onError) =>
+              onSnapshot(
+                collection(db, "trips", trip.id, "feedback"),
+                { includeMetadataChanges: true },
+                (s) => {
+                  made.data = { ...made.data, feedback: Object.fromEntries(s.docs.map((d) => [d.id, d.data() as TripFeedback])) };
+                  got("feedback", s.metadata.fromCache);
+                },
+                onError,
+              ),
+            () => {},
+          ),
+        ];
+        made.stop = () => stops.forEach((s) => s());
+      } else {
+        made.stop = this.watch(
+          (onError) =>
+            onSnapshot(
+              doc(db, "trips", trip.id, "feedback", uid),
+              (s) => {
+                made.data = { pay: null, feedback: s.exists() ? { [uid]: s.data() as TripFeedback } : {} };
+                made.users.forEach((u) => u());
+              },
+              onError,
+            ),
+          () => {},
+        );
+      }
+      this.apart.set(key, made);
+      entry = made;
+    }
+    const held = entry;
+    held.users.add(changed);
+    return () => {
+      held.users.delete(changed);
+      if (held.users.size) return;
+      held.stop();
+      if (this.apart.get(key) === held) this.apart.delete(key);
+    };
+  }
+
+  /** Payments and answers that an older app left on the trip record: into the private place, then off the trip. */
+  private async moveApart(tripId: string, uid: string, priv: AgencyPrivate): Promise<void> {
+    const trip = this.raw.get(tripId);
+    const out = trip && (canManage(trip, uid) || trip.ownerId === uid) ? moveOut(trip, priv) : null;
+    if (!out || this.moving.has(tripId)) return;
+    this.moving.add(tripId);
+    const at = doc(this.db(), "trips", tripId);
+    const batch = writeBatch(this.db());
+    if (out.pay) batch.set(doc(at, "private", "pay"), clean(out.pay), { merge: true });
+    for (const [id, f] of Object.entries(out.feedback)) batch.set(doc(at, "feedback", id), clean(f));
+    batch.update(at, { pay: deleteField(), feedback: deleteField() });
+    // Refused or offline: it is tried again the next time the trip opens
+    await batch.commit().then(
+      () => this.moving.delete(tripId),
+      () => undefined,
+    );
+  }
+
   /** The server sent a trip: remember it, and return it as this person should see it. */
   private receive(trip: Trip, fromServer: boolean): Trip {
     this.raw.set(trip.id, trip);
     if (fromServer) this.writes.seen(trip);
-    return this.writes.overlay(trip);
+    return this.present(trip);
   }
 
   private db(): Firestore {
@@ -179,10 +303,17 @@ export class FirebaseRepository implements Repository {
   listenMyTrips(userId: UserId, cb: (trips: Trip[]) => void): Unsubscribe {
     const q = query(collection(this.db(), "trips"), where("memberUserIds", "array-contains", userId));
     let list: Trip[] | null = null;
-    const show = () => list && cb(list.map((t) => this.writes.overlay(this.raw.get(t.id) ?? t)).sort((x, y) => x.startDate.localeCompare(y.startDate)));
+    const show = () => list && cb(list.map((t) => this.present(this.raw.get(t.id) ?? t)).sort((x, y) => x.startDate.localeCompare(y.startDate)));
     const onWrite = (tripId: string) => list?.some((t) => t.id === tripId) && show();
     this.refresh.add(onWrite);
     let known = false;
+    // Agency home shows what has been paid: follow the private records of the trips this person runs
+    const apart = new Map<string, Unsubscribe>();
+    const followRun = (trips: Trip[]) => {
+      const want = new Map(trips.filter((t) => canManage(t, userId)).map((t) => [t.id, t]));
+      for (const [id, off] of apart) if (!want.has(id)) (off(), apart.delete(id));
+      for (const [id, t] of want) if (!apart.has(id)) apart.set(id, this.followApart(t, () => void show()));
+    };
     const stop = this.watch((onError) =>
       onSnapshot(
         q,
@@ -194,6 +325,7 @@ export class FirebaseRepository implements Repository {
           known = true;
           list = snap.docs.map((d) => d.data() as Trip);
           for (const t of list) this.receive(t, !snap.metadata.fromCache);
+          followRun(list);
           show();
         },
         onError,
@@ -201,6 +333,7 @@ export class FirebaseRepository implements Repository {
     );
     return () => {
       stop();
+      apart.forEach((off) => off());
       this.refresh.delete(onWrite);
     };
   }
@@ -243,9 +376,18 @@ export class FirebaseRepository implements Repository {
 
     const onWrite = (id: string) => {
       const raw = this.raw.get(tripId);
-      if (id === tripId && shown && raw) cb((shown = this.writes.overlay(raw)));
+      if (id === tripId && shown && raw) cb((shown = this.present(raw)));
     };
     this.refresh.add(onWrite);
+    // Made a tour leader while the trip is open: what they may see changes with it
+    let apart: { key: string; stop: Unsubscribe } | null = null;
+    const followApart = (t: Trip) => {
+      const key = t.agency ? this.apartKey(t, currentUid() ?? "") : "";
+      if (key === (apart?.key ?? "")) return;
+      const old = apart;
+      apart = key ? { key, stop: this.followApart(t, () => onWrite(tripId)) } : null;
+      old?.stop();
+    };
 
     const watchTrip = () => {
       stopTrip = this.watch(
@@ -261,6 +403,10 @@ export class FirebaseRepository implements Repository {
               if (data && shown && same(data, this.raw.get(tripId))) {
                 if (!snap.metadata.fromCache) this.writes.seen(data);
                 return;
+              }
+              if (data) {
+                this.raw.set(tripId, data);
+                followApart(data);
               }
               cb((shown = data ? this.receive(data, !snap.metadata.fromCache) : null));
             },
@@ -295,6 +441,7 @@ export class FirebaseRepository implements Repository {
     return () => {
       stopped = true;
       this.refresh.delete(onWrite);
+      apart?.stop();
       stopTrip();
       stopRequest();
     };
@@ -326,6 +473,8 @@ export class FirebaseRepository implements Repository {
       ...(input.agency ? { agency: input.agency } : {}),
       ...(input.plan ? { plan: input.plan } : {}),
       ...(input.proUntil ? { proUntil: input.proUntil } : {}),
+      ...(input.terms ? { terms: input.terms } : {}),
+      ...(input.big ? { big: true } : {}),
       createdAt: now,
       updatedAt: now,
     };
@@ -342,7 +491,12 @@ export class FirebaseRepository implements Repository {
   async updateTrip(tripId: string, patch: TripPatch, base?: Trip): Promise<void> {
     const from = base ?? (await this.latest(tripId));
     if (!from) throw new Error("This trip isn't on this phone yet. Connect to the internet and try again.");
-    await saved(this.writes.write(tripId, from, patch));
+    const { pay, people, ...rest } = patch;
+    // Never on the trip itself, which every traveller's phone downloads
+    if (people && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "people"), { people: clean(peopleChange(from.people, people)) }, { merge: true }));
+    if (pay && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "pay"), clean(payChange(from.pay, pay)), { merge: true }));
+    else if (pay !== undefined) (rest as TripPatch).pay = pay;
+    if (Object.keys(rest).length) await saved(this.writes.write(tripId, from, rest));
   }
 
   /** The trip as it was last shown. */
@@ -354,24 +508,24 @@ export class FirebaseRepository implements Repository {
         .catch(() => undefined);
       if (raw) this.raw.set(tripId, raw);
     }
-    return raw ? this.writes.overlay(raw) : null;
+    return raw ? this.present(raw) : null;
   }
 
-  async setTripEntry(tripId: string, field: "feedback", key: string, value: unknown): Promise<void> {
-    await saved(updateDoc(doc(this.db(), "trips", tripId), { [`${field}.${key}`]: value, updatedAt: Date.now() }));
+  async saveFeedback(tripId: string, userId: UserId, _memberId: string, value: TripFeedback): Promise<void> {
+    await saved(setDoc(doc(this.db(), "trips", tripId, "feedback", userId), clean(value)));
   }
 
   async deleteTrip(tripId: string): Promise<void> {
     needsSignal("delete a trip");
     const db = this.db();
-    const blobKeys: string[] = [];
+    const blobKeys: string[] = forgetTripWaiting(tripId);
     const trip = await this.latest(tripId);
     this.writes.drop(tripId);
 
     // Delete subcollections BEFORE removing the parent trip doc so isMember(tripId) passes in security rules.
-    for (const colName of [...TRIP_COLLECTIONS, "tickets", ...LEGACY_COLLECTIONS]) {
+    for (const colName of [...TRIP_COLLECTIONS, "tickets", "private", "feedback", ...LEGACY_COLLECTIONS]) {
       // Tickets for one traveller are readable only by whoever runs the trip; none exist on an ordinary trip
-      if (colName === "tickets" && !trip?.agency) continue;
+      if (["tickets", "private", "feedback"].includes(colName) && !trip?.agency) continue;
       const snap = await getDocs(collection(db, "trips", tripId, colName));
       if (!snap.empty) {
         const batch = writeBatch(db);
@@ -380,6 +534,7 @@ export class FirebaseRepository implements Repository {
           if (colName === "photos") {
             if (typeof item.blobKey === "string") blobKeys.push(item.blobKey);
             if (typeof item.thumbKey === "string") blobKeys.push(item.thumbKey);
+            if (typeof item.originalKey === "string") blobKeys.push(item.originalKey);
           } else if ((colName === "docs" || colName === "tickets") && item.file && typeof (item.file as { blobKey?: string }).blobKey === "string") {
             blobKeys.push((item.file as { blobKey: string }).blobKey);
           } else if (colName === "expenses" && item.receipt && typeof (item.receipt as { blobKey?: string }).blobKey === "string") {
@@ -442,6 +597,7 @@ export class FirebaseRepository implements Repository {
       tx.update(ref, { ...withoutMemberAccess(found, user.id), updatedAt: Date.now() });
     });
     this.writes.drop(tripId);
+    await Promise.all(forgetTripWaiting(tripId).map((k) => this.blobs.delete(k).catch(() => undefined)));
   }
 
   async removeMember(tripId: string, userId: UserId): Promise<void> {
@@ -667,16 +823,41 @@ export class FirebaseRepository implements Repository {
     await saved(deleteDoc(doc(this.db(), "trips", tripId, name, id))).catch(() => undefined);
   }
 
-  putBlob(key: string, blob: Blob, opts?: { private?: boolean; ticket?: boolean }) {
+  /** Straight to the server, with nothing kept or shown here until it answers: a refusal must not look like a photo that vanished. */
+  async sharePhoto(photo: Photo): Promise<ShareAnswer> {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return "later";
+    try {
+      await runTransaction(this.db(), async (tx) => {
+        tx.set(doc(this.db(), "trips", photo.tripId, "photos", photo.id), clean(photo));
+      });
+      return "ok";
+    } catch (e) {
+      return codeOf(e) === "permission-denied" ? "full" : "later";
+    }
+  }
+
+  async countDownload(tripId: string, photos: number, bytes: number): Promise<void> {
+    await setDoc(doc(this.db(), "trips", tripId, "meta", "downloads"), { count: increment(photos), bytes: increment(bytes) }, { merge: true }).catch(() => undefined);
+  }
+
+  putBlob(key: string, blob: Blob, opts?: { private?: boolean; ticket?: boolean; phoneOnly?: boolean }) {
+    if (opts?.phoneOnly) return this.blobs.local.put(key, blob);
     return this.blobs.put(key, blob, opts?.private ? "private" : opts?.ticket ? "ticket" : "trip");
   }
-  getBlob(key: string) {
-    return this.blobs.get(key);
+  getBlob(key: string, opts?: { once?: boolean }) {
+    return this.blobs.get(key, opts?.once);
+  }
+  sendBlob(key: string, opts?: { big?: boolean }) {
+    this.blobs.enqueue(key, "trip", opts?.big);
+    void this.blobs.flush();
+  }
+  sendHeld() {
+    this.blobs.sendHeld();
   }
   deleteBlob(key: string) {
     return this.blobs.delete(key);
   }
-  onPendingUploads(cb: (pending: number) => void): Unsubscribe {
+  onPendingUploads(cb: (pending: PendingFiles) => void): Unsubscribe {
     return this.blobs.onPending(cb);
   }
 
@@ -707,7 +888,9 @@ export class FirebaseRepository implements Repository {
       }
     }
     let queued = 0;
+    const notYet = new Set(waitingPhotos().flatMap(filesOf));
     for (const key of keys) {
+      if (notYet.has(key)) continue;
       const tripId = tripIdOfKey(key);
       if (privateKeys.has(key)) this.blobs.enqueue(key, "private");
       else if (key.startsWith("badge-")) this.blobs.enqueue(key);

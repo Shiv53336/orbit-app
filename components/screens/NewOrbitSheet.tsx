@@ -273,10 +273,10 @@ export function OrbitEditorSheet({
         return;
       }
       const destinations = multi && stays.length > 1 ? toDestinations(stays) : undefined;
-      // The first trip is free, then a Trip Pass or Orbit Pro (lib/plans.ts). The server reserves the id with its plan.
+      // Free, except a client trip after the agency's first (lib/plans.ts). The server reserves the id with its plan.
       let slot: Awaited<ReturnType<typeof reserveTrip>>;
       try {
-        slot = await reserveTrip(user.id);
+        slot = await reserveTrip(user.id, !!agency);
       } catch (err) {
         if (err instanceof PaymentRequired) {
           setPaywall(true);
@@ -297,7 +297,7 @@ export function OrbitEditorSheet({
         { ...slot, name: name.trim(), startDate: start, dayCount: days, travelerNames: draft?.travelers ?? [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color }, destinations, ...(agency ? { agency } : {}) },
         user,
       );
-      tripMade(user.id);
+      tripMade(user.id, !!agency);
       track("trip_created", { plan: slot.plan ?? "none", places: destinations?.length ?? 1, days });
       toast(`Created “${created.name}”`);
       // Named after a place: its empty plan opens with places to pick there
@@ -563,6 +563,7 @@ export function OrbitEditorSheet({
       <PaywallSheet
         user={user}
         reason="new-trip"
+        big={!!agency}
         entitlement={entitlement}
         onClose={() => setPaywall(false)}
         onDone={() => {
@@ -615,6 +616,12 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
     if ((t.joinRequests ?? []).some((r) => r.userId === user.id)) {
       onClose();
       setOutcome({ kind: "requested", tripId: t.id });
+      return;
+    }
+    if (!t.members.some((m) => m.userId === null)) {
+      // Nobody to claim: the full "Join the trip" screen takes it from here
+      onClose();
+      navigate({ name: "join", code: t.code });
       return;
     }
     const slot = t.members.find((m) => m.userId === null && m.name.toLowerCase() === user.name.toLowerCase());
