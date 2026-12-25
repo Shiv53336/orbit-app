@@ -1,6 +1,6 @@
 import type { DocumentReference, Firestore } from "firebase-admin/firestore";
 import { makeInviteCode, normalizeCode } from "../../lib/ids";
-import { previewTrip, withoutRequest, withRequest, type JoinRequestRecord } from "../../lib/invites";
+import { peekOf, previewTrip, type InvitePeek, withoutRequest, withRequest, type JoinRequestRecord } from "../../lib/invites";
 import { addMember } from "../../lib/members";
 import type { JoinRequest, Trip } from "../../lib/types";
 
@@ -138,6 +138,13 @@ export function inviteOps(db: Firestore) {
     return { trip: snap.exists ? previewTrip(snap.data() as Trip, uid) : null };
   }
 
+  /** Before signing in: just enough to know it's the right trip. */
+  async function peek(code: string): Promise<{ peek: InvitePeek | null }> {
+    const tripId = await resolveCode(code);
+    const snap = tripId ? await trips().doc(tripId).get() : null;
+    return { peek: snap?.exists ? peekOf(snap.data() as Trip) : null };
+  }
+
   async function join(uid: string, token: Record<string, unknown>, tripId: string, code: string, claim: string | null): Promise<{ tripId: string }> {
     await checkCode(tripId, code);
     const me = await profileOf(uid, token);
@@ -201,5 +208,5 @@ export function inviteOps(db: Firestore) {
     return { ok: true };
   }
 
-  return { register, rotate, lookup, join, request, decide, withdraw };
+  return { register, rotate, lookup, peek, join, request, decide, withdraw };
 }

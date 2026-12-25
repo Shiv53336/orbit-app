@@ -618,6 +618,12 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
       setOutcome({ kind: "requested", tripId: t.id });
       return;
     }
+    if (!t.members.some((m) => m.userId === null)) {
+      // Nobody to claim: the full "Join the trip" screen takes it from here
+      onClose();
+      navigate({ name: "join", code: t.code });
+      return;
+    }
     const slot = t.members.find((m) => m.userId === null && m.name.toLowerCase() === user.name.toLowerCase());
     setClaim(slot?.id ?? "new");
     setFound(t);

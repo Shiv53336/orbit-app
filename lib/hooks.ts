@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { auth } from "./auth";
 import { normalizeCode } from "./ids";
+import type { InvitePeek } from "./invites";
+import { peekInvite } from "./peek";
 import { repo } from "./repo";
 import type { PendingFiles } from "./repo/types";
 import type { AppUser, CollectionMap, CollectionName, Photo, Trip } from "./types";
@@ -170,8 +172,8 @@ export type InviteState =
   | { status: "none"; code: null; trip: null }
   | { status: "loading"; code: string; trip: null }
   | { status: "missing"; code: string; trip: null }
-  /** Signed out: the server only opens a code for someone signed in */
-  | { status: "signin"; code: string; trip: null }
+  /** Signed out: only a preview, and none until it arrives */
+  | { status: "signin"; code: string; trip: null; peek?: InvitePeek }
   /** No signal, or the server was busy: the code may be fine */
   | { status: "error"; code: string; trip: null }
   | { status: "found"; code: string; trip: Trip };
@@ -187,7 +189,14 @@ export function useInviteTrip(code: string | null, uid: string | null): InviteSt
     const r = repo();
     if (r.kind === "firebase" && !uid) {
       setState({ status: "signin", code, trip: null });
-      return;
+      let on = true;
+      peekInvite(code).then(
+        (peek) => on && setState(peek ? { status: "signin", code, trip: null, peek } : { status: "missing", code, trip: null }),
+        () => undefined,
+      );
+      return () => {
+        on = false;
+      };
     }
     let off: (() => void) | undefined;
     let alive = true;

@@ -1,6 +1,7 @@
 "use client";
 
 import { copyText, shareOrCopy } from "@/lib/clipboard";
+import { track } from "@/lib/analytics";
 import { repo } from "@/lib/repo";
 import { registerInviteCode } from "@/lib/repo/firebase";
 import { inviteLink, inviteMessage } from "@/lib/router";
@@ -12,7 +13,7 @@ import { toast, toastError } from "../ui/Toast";
  * The code to hand out. With cloud sync, the server checks it's registered and
  * unique first (older trips get registered the first time someone shares them).
  */
-async function sharedCode(trip: Pick<Trip, "id" | "code">): Promise<string> {
+export async function sharedCode(trip: Pick<Trip, "id" | "code">): Promise<string> {
   if (repo().kind !== "firebase") return trip.code;
   // Don't hold the share sheet for a slow server: unregistered codes still resolve.
   const late = new Promise<null>((r) => setTimeout(() => r(null), 1500));
@@ -32,6 +33,7 @@ export async function shareInvite(trip: Pick<Trip, "id" | "name" | "code">) {
     title: `Join ${trip.name} on Orbit`,
     text: inviteMessage(trip.name, trip.code, link),
   });
+  if (result !== "failed") track("invite_sent", { via: result });
   if (result === "copied") toast("Invite link copied");
   if (result === "failed") toast(`Invite code: ${trip.code}`);
 }

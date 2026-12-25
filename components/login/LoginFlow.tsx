@@ -119,10 +119,14 @@ function LoginStep({ invite, inviteCode, openCode = false }: { invite: InviteSta
 
           {invite.status === "none" ? <Postcards /> : <InviteCard invite={invite} />}
 
-          <div>
-            <h1 className="t-hero leading-[1.15] font-extrabold tracking-tight text-ink">The whole trip, in one place</h1>
-            <p className="t-body text-muted mt-2">Plan, share and settle up with your group. Works offline on the road.</p>
-          </div>
+          {invite.status === "signin" && invite.peek ? (
+            <p className="t-body text-muted">Sign in to join. You&apos;ll see the plan, photos, expenses and tickets your group shares.</p>
+          ) : (
+            <div>
+              <h1 className="t-hero leading-[1.15] font-extrabold tracking-tight text-ink">The whole trip, in one place</h1>
+              <p className="t-body text-muted mt-2">Plan, share and settle up with your group. Works offline on the road.</p>
+            </div>
+          )}
         </div>
 
         <div className="space-y-2 pt-2">

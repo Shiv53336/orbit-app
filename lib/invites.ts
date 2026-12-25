@@ -10,7 +10,7 @@ import type { JoinRequest, Trip, UserId } from "./types";
  *   users/{uid}/joinRequests/{tripId}     -> the requester's own view (read-only for them)
  */
 
-export type InviteOp = "register" | "lookup" | "join" | "request" | "approve" | "decline" | "withdraw" | "rotate";
+export type InviteOp = "register" | "lookup" | "join" | "request" | "approve" | "decline" | "withdraw" | "rotate" | "peek";
 
 export type JoinRequestStatus = "pending" | "approved" | "declined";
 
@@ -50,6 +50,36 @@ export function previewTrip(t: Trip, viewer: UserId): Trip {
     joinRequests: own,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
+  };
+}
+
+/** What anyone holding the invite link sees before signing in: no ids, surnames, contacts or plan. */
+export interface InvitePeek {
+  name: string;
+  startDate: string;
+  dayCount: number;
+  places: string[];
+  /** First names, the organiser's first */
+  people: string[];
+  peopleCount: number;
+  /** The organiser approves each person */
+  approval: boolean;
+  /** The travel agency running it */
+  agency?: string;
+}
+
+export function peekOf(t: Trip): InvitePeek {
+  const joined = t.members.filter((m) => m.userId).sort((a, b) => Number(b.role === "owner") - Number(a.role === "owner"));
+  return {
+    name: t.name,
+    startDate: t.startDate,
+    dayCount: t.days.length,
+    places: [...new Set((t.destinations ?? []).map((d) => d.name.split(",")[0].trim()).filter(Boolean))].slice(0, 6),
+    // A client trip's travellers don't know each other: only the agency is named
+    people: t.agency ? [] : joined.slice(0, 5).map((m) => m.name.trim().split(/\s+/)[0].slice(0, 20)),
+    peopleCount: t.agency ? 0 : joined.length,
+    approval: (t.joinPolicy ?? "open") === "approval",
+    ...(t.agency ? { agency: t.agency.name } : {}),
   };
 }
 

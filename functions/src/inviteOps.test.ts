@@ -143,6 +143,10 @@ describe("invite function", () => {
   });
 
   it("looks up a preview, also for codes from before the registry", async () => {
+    const { peek } = await ops.peek("ORB-GOA7K2M");
+    expect(Object.keys(peek!).sort()).toEqual(["approval", "dayCount", "name", "people", "peopleCount", "places", "startDate"]);
+    expect(peek!.people.every((n) => !/\s/.test(n))).toBe(true);
+    expect((await ops.peek("ORB-NOPE22")).peek).toBeNull();
     const { trip: p } = await ops.lookup("u2", "ORB-GOA7K2M");
     expect(p).toMatchObject({ id: "t1", name: "Goa Trip", memberUserIds: [] });
     expect(get("inviteCodes/ORB-GOA7K2M")).toMatchObject({ tripId: "t1" });

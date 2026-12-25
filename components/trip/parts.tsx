@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { fmtDateRange, fmtTime, fmtTripRange, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { navigate, switchTab, useRoute } from "@/lib/router";
@@ -8,6 +8,7 @@ import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
 import type { Stop, StopChip } from "@/lib/types";
 import { setStatusIcons } from "@/lib/native";
 import { saveScroll, savedScroll, useTripUI } from "@/lib/ui-state";
+import { getPrefs, subscribePrefs } from "@/lib/storage";
 import { Avatar } from "../ui/Avatar";
 import { FilterChip } from "../ui/Chip";
 import { TripCover } from "../ui/TripCover";
@@ -15,7 +16,8 @@ import { Icon } from "../ui/Icon";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
 import { cn } from "../ui/cn";
-import { copyInvite, shareInvite } from "./actions";
+import { copyInvite } from "./actions";
+import { InviteScreen } from "./InviteScreen";
 import { useTripData } from "./TripContext";
 import { TripInfoSheet } from "./TripInfoSheet";
 import { VideoSheet } from "./VideoSheet";
@@ -143,6 +145,8 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
   const [ui, setUI] = useTripUI(trip.id);
   const [menu, setMenu] = useState(false);
   const [video, setVideo] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const inviteCardGone = useSyncExternalStore(subscribePrefs, () => !!getPrefs().inviteCardDismissed?.[trip.id], () => false);
   const [info, setInfo] = useState(false);
   const members = trip.members.length;
 
@@ -256,9 +260,6 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
             </button>
             <span className="flex-1" />
             {action}
-            <button type="button" onClick={() => void shareInvite(trip)} aria-label={`Share ${trip.name}`} className={glass}>
-              <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2.2} />
-            </button>
             <button type="button" onClick={() => setMenu(true)} aria-label={pendingRequests > 0 ? `Trip menu — ${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}` : "Trip menu"} className={cn(glass, "relative")}>
               <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
               {pendingRequests > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-orbit-700" aria-hidden />}
@@ -296,6 +297,13 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
                 </span>
                 <span className="whitespace-nowrap">{members === 1 ? "1 traveller" : `${members} travellers`}</span>
               </span>
+              {/* While nobody else is in, the invite card under the header has the button */}
+              {(trip.memberUserIds.length > 1 || inviteCardGone) && (
+                <button type="button" onClick={() => setInviting(true)} className="press min-h-9 -my-1.5 pl-2.5 pr-3 rounded-full bg-white text-navy t-label font-semibold inline-flex items-center gap-1 relative before:absolute before:-inset-1 before:content-['']">
+                  <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.8} />
+                  Invite
+                </button>
+              )}
             </div>}
           </div>
         </div>
@@ -348,7 +356,7 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
               />
             )}
             <MenuRow icon="video" label="Make a trip video" tag="Reel" tone="gold" sub="Route and photos, short video" onClick={() => run(() => setVideo(true))} />
-            <InviteRow code={trip.code} onShare={() => run(() => void shareInvite(trip))} onCopy={() => void copyInvite(trip)} />
+            <InviteRow code={trip.code} onShare={() => run(() => setInviting(true))} onCopy={() => void copyInvite(trip)} />
           </MenuCard>
           <MenuCard>
             <MenuRow icon="settings" label="Trip settings" sub={pendingRequests > 0 ? `${pendingRequests} join request${pendingRequests === 1 ? "" : "s"} waiting` : "Members, invite, files"} badge={pendingRequests} onClick={() => run(openSettings)} />
@@ -356,6 +364,7 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
         </div>
       </Sheet>
 
+      {inviting && <InviteScreen trip={trip} onClose={() => setInviting(false)} />}
       {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
       {info && <TripInfoSheet onClose={() => setInfo(false)} />}
     </header>
