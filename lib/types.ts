@@ -268,6 +268,8 @@ export interface Trip {
    * Missing on trips from before paid plans, which keep every feature.
    */
   plan?: TripPlan;
+  /** A trip made with Pro has its paid features until then (the creator's Pro, kept up to date by the server) */
+  proUntil?: number;
   /**
    * Language an imported plan is written in ("Marathi") when it isn't English.
    * Its days and stops then carry English copies, and Plan can switch between them.
@@ -404,6 +406,8 @@ export interface TripDoc {
   bookingId?: string | null;
   /** An agency ticket meant for one traveller: only they and the agency see it in the app */
   forMemberId?: string | null;
+  /** That traveller's account, once they have joined: the security rules let only them (and the agency) read it */
+  forUid?: UserId | null;
   createdAt: number;
   createdBy: UserId;
 }

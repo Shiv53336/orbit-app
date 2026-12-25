@@ -5,7 +5,15 @@ import { useEffect, useState } from "react";
 import { auth } from "./auth";
 import { callFunction } from "./cloud";
 import { firebaseDb } from "./firebase";
+import { newId } from "./ids";
 import type { Entitlement, TripPlan } from "./plans";
+import { readJSON, removeKey, writeJSON } from "./storage";
+
+/** A new trip's plan and, with Pro, how long the creator's Pro runs. */
+export interface TripGrant {
+  plan: TripPlan;
+  proUntil?: number;
+}
 
 /**
  * The app's side of paid plans (lib/plans.ts). The billing Cloud Function decides; this asks.
@@ -54,11 +62,28 @@ async function billingCall<T>(data: object): Promise<T | "off"> {
  * Reserves a new trip's id and returns its plan: "free" for the first trip, then "pass" or "pro".
  * null: paid plans are off, create the trip without a plan. Throws PaymentRequired for the paywall.
  */
-export async function claimTrip(tripId: string): Promise<TripPlan | null> {
+export async function claimTrip(tripId: string): Promise<TripGrant | null> {
   if (!paidPlansEnabled()) return null;
   if (typeof navigator !== "undefined" && !navigator.onLine) throw new Error("Connect to the internet to create a trip");
-  const res = await billingCall<{ plan: TripPlan }>({ op: "claimTrip", tripId });
-  return res === "off" ? null : res.plan;
+  const res = await billingCall<TripGrant>({ op: "claimTrip", tripId });
+  return res === "off" ? null : res;
+}
+
+const reservedKey = (uid: string) => `orbit.v1.reservedTrip.${uid}`;
+
+/**
+ * The id and plan for a trip about to be created. The id stays on the phone until `tripMade`, so closing
+ * the form or the app after an error doesn't use up the free trip or a pass for nothing.
+ */
+export async function reserveTrip(uid: string): Promise<{ id: string } & Partial<TripGrant>> {
+  const id = readJSON<string | null>(reservedKey(uid), null) ?? newId();
+  writeJSON(reservedKey(uid), id);
+  return { id, ...((await claimTrip(id)) ?? {}) };
+}
+
+/** The reserved trip exists now: the next one gets an id of its own. */
+export function tripMade(uid: string): void {
+  removeKey(reservedKey(uid));
 }
 
 /** Gives a free trip the Pro features with Pro or a Trip Pass. Throws PaymentRequired. */

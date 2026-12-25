@@ -24,6 +24,9 @@ const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 /** AI imports per user per day (India time). Override in functions/.env. */
 const DAILY_LIMIT = Math.max(1, Number(process.env.IMPORT_DAILY_LIMIT) || 25);
 
+/** App versions from before paid plans send no trip with an import. They keep working, with a small daily cap. */
+const NO_TRIP_DAILY_LIMIT = 3;
+
 const STATUS: Record<ImportErrorCode, FunctionsErrorCode> = {
   not_configured: "failed-precondition",
   paused: "unavailable",
@@ -34,13 +37,13 @@ const STATUS: Record<ImportErrorCode, FunctionsErrorCode> = {
 };
 
 /** Counts one import against today's cap; false when the cap is reached. */
-async function takeDailySlot(uid: string): Promise<boolean> {
+async function takeDailySlot(uid: string, limit: number): Promise<boolean> {
   const db = firestore();
   const ref = db.collection("importUsage").doc(uid);
   const day = istDay(new Date());
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    const { allowed, next } = takeSlot(snap.data() as UsageDoc | undefined, day, DAILY_LIMIT);
+    const { allowed, next } = takeSlot(snap.data() as UsageDoc | undefined, day, limit);
     if (allowed) tx.set(ref, { ...next, updatedAt: FieldValue.serverTimestamp() });
     return allowed;
   });
@@ -63,15 +66,18 @@ export const importItinerary = onCall(
     const uid = req.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Sign in to use AI reading");
     if (rateLimited(uid)) throw new HttpsError("resource-exhausted", "Too many imports — try again in a few minutes", { code: "busy" });
-    if (!(await takeDailySlot(uid))) throw new HttpsError("resource-exhausted", `You've used today's ${DAILY_LIMIT} AI imports — the offline reader still works`, { code: "busy" });
-    // Free trips get a couple of AI imports; after that it's a Pro feature. (Apps from before paid plans send no tripId.)
     const tripId = typeof req.data?.tripId === "string" ? req.data.tripId : "";
-    if (tripId && !(await proCheck(() => billingOps(firestore(), playApi).takeAiImport(uid, tripId)))) {
+    // Free trips get a couple of AI imports; after that it's a Pro feature.
+    if (tripId && !(await proCheck(() => billingOps(firestore(), playApi).canAiImport(uid, tripId)))) {
       throw new HttpsError("permission-denied", "This trip has used its free AI imports. Unlock it with a Trip Pass or Orbit Pro — the offline reader still works", { code: "pro_required" });
     }
+    const limit = tripId ? DAILY_LIMIT : Math.min(DAILY_LIMIT, NO_TRIP_DAILY_LIMIT);
+    if (!(await takeDailySlot(uid, limit))) throw new HttpsError("resource-exhausted", `You've used today's ${limit} AI imports — the offline reader still works`, { code: "busy" });
 
     const result = await runImport(req.data, { GEMINI_API_KEY: GEMINI_API_KEY.value(), GEMINI_MODEL: process.env.GEMINI_MODEL });
     if (!result.ok) throw new HttpsError(STATUS[result.code], result.error, { code: result.code });
+    // Only a plan that was read counts against a free trip
+    if (tripId) await billingOps(firestore(), playApi).countAiImport(uid, tripId).catch((e) => console.error("countAiImport", e));
     return { draft: result.draft, model: result.model };
   },
 );

@@ -1352,6 +1352,8 @@ function StopSheet({
   const attachable = docs.filter((d) => d.stopId !== stop?.id);
   const isLast = stop ? sortedDay.at(-1)?.id === stop.id : true;
   // A new stop needs a name and a time; the rest opens on demand (or when the stop already uses it).
+  // One id for the sheet's whole life: a second tap saves the same stop again instead of adding another
+  const [freshId] = useState(newId);
   const [more, setMore] = useState(() => !!stop && !!(stop.note || stop.chips?.length || stop.closesAt || typedLeg || linked.length));
   const dayChips = useRef<HTMLDivElement>(null);
   const pinBox = useRef<HTMLDivElement>(null);
@@ -1384,7 +1386,7 @@ function StopSheet({
     e.preventDefault();
     const km = Number(legKm);
     const minutes = (Number(legH) || 0) * 60 + (Number(legM) || 0);
-    const id = stop?.id ?? newId();
+    const id = stop?.id ?? freshId;
     const order = sortStops([...trip.days[toDay - 1].stops.filter((s) => s.id !== id), { id, time, place: "", note: "" }]);
     const following = order[order.findIndex((s) => s.id === id) + 1];
     const next: Stop = {

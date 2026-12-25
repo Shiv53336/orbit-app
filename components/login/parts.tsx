@@ -35,6 +35,15 @@ export function InviteCard({ invite }: { invite: InviteState }) {
     return <div className={cn(card, "h-[108px] animate-pulse")} />;
   }
 
+  if (invite.status === "signin" || invite.status === "error") {
+    return (
+      <div className={cn(card, "p-3.5 space-y-1 animate-fade-up")}>
+        <p className="t-body font-semibold text-ink">{invite.status === "signin" ? "You're invited to a trip" : "We couldn't check this invite"}</p>
+        <p className="t-label text-muted">{invite.status === "signin" ? `Sign in to see it and join. Code ${invite.code}` : "Check your connection and open the link again."}</p>
+      </div>
+    );
+  }
+
   if (invite.status === "missing") {
     return (
       <div className={cn(card, "p-3.5 space-y-2 animate-fade-up")}>

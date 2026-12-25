@@ -233,3 +233,18 @@ export function ruleSuggestions(stops: Stop[], delay: number, nextDayNumber: num
   for (const s of missed ? [move, skip, shorten] : [skip, shorten, move]) if (s) out.push(s);
   return out.slice(0, 3);
 }
+
+export type LateLine = { tone: "ok" | "late"; text: string };
+
+/**
+ * The one line under today's stops, from the clock and the drive rather than the plan alone.
+ * `driveMin` is the drive from the stop the group is at to the next one.
+ */
+export function lateLine(next: Stop | undefined, driveMin: number | null, nowMin: number): LateLine | null {
+  if (!next || driveMin === null) return null;
+  const due = next.closesAt ? minutesOf(next.closesAt) : minutesOf(next.time);
+  const leaveBy = due - driveMin;
+  if (leaveBy >= nowMin) return { tone: "ok", text: `Leave by ${fmtMinutes(leaveBy)} for ${next.place}` };
+  const eta = nowMin + driveMin;
+  return { tone: "late", text: `Leave now: you'd reach ${next.place} around ${fmtMinutes(eta)}, ${fmtDuration(eta - due)} late` };
+}

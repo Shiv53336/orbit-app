@@ -1,0 +1,194 @@
+import { sortStops } from "./dates";
+import type { Day, Stop, Trip, TripUpdate } from "./types";
+
+/**
+ * Three-way merge for a trip document, so two people (or a phone that was offline for hours) can
+ * change the same trip without erasing each other.
+ *
+ * A trip keeps its plan, members and agency lists inside one document, and Firestore replaces an
+ * array whole. So a write here is never "the new array": it is what this person changed, from the
+ * version they were looking at (`before`) to the one they made (`after`), applied to whatever the
+ * server holds now (`theirs`). Applying the same change twice gives the same result.
+ *
+ * Pure: no storage and no browser APIs.
+ */
+
+type Obj = Record<string, unknown>;
+
+const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Deep equality for plain data. A key set to undefined counts as missing, as it does in Firestore. */
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
+  if (!isObj(a) || !isObj(b)) return false;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!same(a[k], b[k])) return false;
+  return true;
+}
+
+type Row = Obj & { id: string };
+const isRows = (v: unknown): v is Row[] => Array.isArray(v) && v.every((x) => isObj(x) && typeof x.id === "string");
+
+/** Field by field: what I changed wins, everything else stays as it is on the server. Values are whole (a pin is one value). */
+function mergeFields<T extends object>(before: T, after: T, theirs: T): T {
+  const b = before as Obj;
+  const a = after as Obj;
+  const out: Obj = { ...(theirs as Obj) };
+  for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
+    if (same(b[k], a[k])) continue;
+    if (a[k] === undefined) delete out[k];
+    else if (isRows(b[k]) && isRows(a[k]) && isRows(out[k])) out[k] = mergeRows(b[k] as Row[], a[k] as Row[], out[k] as Row[]);
+    else out[k] = a[k];
+  }
+  return out as T;
+}
+
+/** Lists of things with an id (members, contacts, rooms): each one is added, removed or changed on its own. */
+export function mergeRows<T extends { id: string }>(before: T[], after: T[], theirs: T[]): T[] {
+  const B = new Map(before.map((x) => [x.id, x]));
+  const T_ = new Map(theirs.map((x) => [x.id, x]));
+  const A = new Map(after.map((x) => [x.id, x]));
+  const out: T[] = [];
+  // My order first: it is the one I was looking at
+  for (const a of after) {
+    const b = B.get(a.id);
+    const t = T_.get(a.id);
+    if (t) out.push(b ? mergeFields(b, a, t) : t);
+    else if (!b) out.push(a); // new, and not on the server yet
+    // else: someone else removed it meanwhile
+  }
+  for (const t of theirs) if (!A.has(t.id) && !B.has(t.id)) out.push(t);
+  return out;
+}
+
+/** Plain lists of ids (tour leaders, who is here): additions and removals, not the whole list. */
+export function mergeSet(before: string[], after: string[], theirs: string[]): string[] {
+  const b = new Set(before);
+  const a = new Set(after);
+  const out = theirs.filter((x) => a.has(x) || !b.has(x));
+  for (const x of after) if (!b.has(x) && !out.includes(x)) out.push(x);
+  return out;
+}
+
+const metaOf = (d: Day): Omit<Day, "stops"> => {
+  const { stops: _stops, ...meta } = d;
+  return meta;
+};
+
+function byId(days: Day[]): Map<string, { day: number; stop: Stop }> {
+  const m = new Map<string, { day: number; stop: Stop }>();
+  days.forEach((d, day) => d.stops.forEach((stop) => m.set(stop.id, { day, stop })));
+  return m;
+}
+
+/** The plan: stops are followed by id across days, so a tick, a move and three new stops can all land. */
+export function mergeDays(before: Day[], after: Day[], theirs: Day[]): Day[] {
+  if (same(before, after)) return theirs;
+  if (same(before, theirs)) return after;
+  const B = byId(before);
+  const A = byId(after);
+  const T_ = byId(theirs);
+  const slots: Stop[][] = [];
+  const resort = new Set<number>();
+  const place = (day: number, stop: Stop) => (slots[day] ??= []).push(stop);
+
+  for (const [id, t] of T_) {
+    const b = B.get(id);
+    const a = A.get(id);
+    if (b && !a) continue; // I removed it
+    if (!b || !a) {
+      place(t.day, t.stop); // theirs alone, or mine and already saved
+      continue;
+    }
+    const stop = mergeFields(b.stop, a.stop, t.stop);
+    const day = a.day !== b.day ? a.day : t.day;
+    if (day !== t.day || stop.time !== t.stop.time) resort.add(day);
+    place(day, stop);
+  }
+  for (const [id, a] of A)
+    if (!B.has(id) && !T_.has(id)) {
+      place(a.day, a.stop);
+      resort.add(a.day);
+    }
+
+  // A trip I shortened keeps any day someone else has put a stop on
+  const wanted = after.length !== before.length ? after.length : theirs.length;
+  const n = Math.max(wanted, slots.length);
+  return Array.from({ length: n }, (_, i) => {
+    const t = theirs[i];
+    const b = before[i];
+    const a = after[i];
+    const meta = t ? (a && b ? mergeFields(metaOf(b), metaOf(a), metaOf(t)) : metaOf(t)) : a ? metaOf(a) : b ? metaOf(b) : { title: `Day ${i + 1}` };
+    const stops = slots[i] ?? [];
+    return { ...meta, stops: resort.has(i) ? sortStops(stops) : stops };
+  });
+}
+
+type Pay = NonNullable<Trip["pay"]>;
+type Roll = NonNullable<Trip["rollCall"]>;
+type Agency = NonNullable<Trip["agency"]>;
+
+/** One top-level field of the trip, merged the way that field needs. */
+export function mergeField<K extends keyof Trip>(key: K, before: Trip[K], after: Trip[K], theirs: Trip[K]): Trip[K] {
+  if (same(before, after)) return theirs;
+  if (same(before, theirs)) return after;
+  const out = ((): unknown => {
+    switch (key) {
+      case "days":
+        return theirs ? mergeDays((before ?? []) as Day[], (after ?? []) as Day[], theirs as Day[]) : after;
+      case "memberUserIds":
+        return mergeSet((before ?? []) as string[], (after ?? []) as string[], (theirs ?? []) as string[]);
+      case "members":
+      case "stays":
+      case "contacts":
+      case "info":
+        return mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]);
+      case "updates":
+        return (mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]) as unknown as TripUpdate[]).sort((x, y) => y.at - x.at);
+      case "pay": {
+        const [b, a, t] = [before, after, theirs] as (Pay | null | undefined)[];
+        if (!b || !a || !t) return after;
+        return { ...mergeFields(b, a, t), paid: mergeFields(b.paid, a.paid, t.paid) };
+      }
+      case "rollCall": {
+        const [b, a, t] = [before, after, theirs] as (Roll | null | undefined)[];
+        // Two leaders ticking names in the same head count; a new head count replaces the old one
+        if (!b || !a || !t || a.label !== t.label || a.label !== b.label) return after;
+        return { ...a, here: mergeSet(b.here, a.here, t.here) };
+      }
+      case "agency": {
+        const [b, a, t] = [before, after, theirs] as (Agency | null | undefined)[];
+        if (!b || !a || !t) return after;
+        return { ...mergeFields(b, a, t), ...(a.leaders || t.leaders ? { leaders: mergeSet(b.leaders ?? [], a.leaders ?? [], t.leaders ?? []) } : {}) };
+      }
+      default:
+        return after;
+    }
+  })();
+  return out as Trip[K];
+}
+
+/** What one person changed: only the fields they touched, as they were and as they made them. */
+export interface TripChange {
+  before: Partial<Trip>;
+  after: Partial<Trip>;
+}
+
+/** The fields to write for `change`, on top of the trip as it is on the server now. */
+export function applyChange(change: TripChange, theirs: Trip): Partial<Trip> {
+  const out: Partial<Trip> = {};
+  for (const k of Object.keys(change.after) as (keyof Trip)[]) {
+    (out as Obj)[k] = mergeField(k, change.before[k], change.after[k], theirs[k]);
+  }
+  return out;
+}
+
+/**
+ * Two changes in a row as one, from where the first started to where the second ended. null when the
+ * trip changed in between (someone else's edit arrived): then they stay two changes, or a stop
+ * of theirs that I deleted would come back.
+ */
+export function joinChanges(first: TripChange, second: TripChange): TripChange | null {
+  for (const k of Object.keys(second.after) as (keyof Trip)[]) if (k in first.after && !same(first.after[k], second.before[k])) return null;
+  return { before: { ...second.before, ...first.before }, after: { ...first.after, ...second.after } };
+}

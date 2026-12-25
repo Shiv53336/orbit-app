@@ -88,7 +88,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
       async function upload(id: string, f: File): Promise<DocFile> {
         const blobKey = `doc-${trip.id}-${id}-${Date.now().toString(36)}`;
         // Tickets keep their original bytes: gate scanners need the QR sharp.
-        await repo().putBlob(blobKey, f, { private: visibility === "private" });
+        await repo().putBlob(blobKey, f, { private: visibility === "private", ticket: !!(doc?.forMemberId ?? preset?.forMemberId) });
         return { blobKey, name: f.name, mime: f.type || "application/octet-stream", bytes: f.size };
       }
       let saved: TripDoc;

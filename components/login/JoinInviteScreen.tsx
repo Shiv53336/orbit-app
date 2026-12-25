@@ -12,7 +12,7 @@ import { InviteCard, isApprovalOnly, page, primaryCta, secondaryCta } from "./pa
 
 /** A signed-in user opened an invite link (#join-ORB-XXXX). */
 export function JoinInviteScreen({ code, user }: { code: string; user: AppUser }) {
-  const invite = useInviteTrip(code);
+  const invite = useInviteTrip(code, user.id);
   const [busy, setBusy] = useState(false);
   /** Set once Join is pressed here: the trip then lists this person, which isn't "already in" */
   const acted = useRef(false);

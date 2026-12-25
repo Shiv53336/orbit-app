@@ -13,6 +13,7 @@ import { codeArg, InviteError, inviteOps, str } from "./inviteOps";
  *   request  {tripId, code}                  approval-only trips
  *   approve / decline {tripId, userId}       owner
  *   withdraw {tripId}                        the requester
+ *   rotate   {tripId}                        owner: a new code; links with the old one stop working
  */
 
 const lookups = makeLimiter(20, 10 * 60_000);
@@ -44,6 +45,8 @@ export const invite = onCall({ region: "asia-south1", memory: "256MiB", timeoutS
         return await ops.decide(uid, str(data.tripId, "trip"), str(data.userId, "user"), op === "approve");
       case "withdraw":
         return await ops.withdraw(uid, str(data.tripId, "trip"));
+      case "rotate":
+        return await ops.rotate(uid, str(data.tripId, "trip"));
       default:
         throw new InviteError("invalid-argument", "Unknown invite action");
     }

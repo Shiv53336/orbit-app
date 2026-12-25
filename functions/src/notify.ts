@@ -42,7 +42,10 @@ export const notify = onCall({ region: "asia-south1", memory: "256MiB", timeoutS
   if (sub) {
     const id = typeof data.id === "string" ? data.id : "";
     if (!/^[A-Za-z0-9_-]{4,60}$/.test(id)) throw new HttpsError("invalid-argument", "Unknown item");
-    item = (await store.collection("trips").doc(tripId).collection(sub).doc(id).get()).data() ?? null;
+    const inTrip = store.collection("trips").doc(tripId);
+    item = (await inTrip.collection(sub).doc(id).get()).data() ?? null;
+    // A ticket for one traveller is kept apart from the shared files
+    if (!item && kind === "doc") item = (await inTrip.collection("tickets").doc(id).get()).data() ?? null;
   }
   const count = Math.min(10, Math.max(1, Math.floor(Number(data.count) || 1)));
   const msg = buildPush(kind, trip, uid, Date.now(), item, count);

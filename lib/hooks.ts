@@ -149,20 +149,28 @@ export type InviteState =
   | { status: "none"; code: null; trip: null }
   | { status: "loading"; code: string; trip: null }
   | { status: "missing"; code: string; trip: null }
+  /** Signed out: the server only opens a code for someone signed in */
+  | { status: "signin"; code: string; trip: null }
+  /** No signal, or the server was busy: the code may be fine */
+  | { status: "error"; code: string; trip: null }
   | { status: "found"; code: string; trip: Trip };
 
 /** Resolve an invite code to its trip and keep it live (approval status, members). */
-export function useInviteTrip(code: string | null): InviteState {
+export function useInviteTrip(code: string | null, uid: string | null): InviteState {
   const [state, setState] = useState<InviteState>(() => (code ? { status: "loading", code, trip: null } : { status: "none", code: null, trip: null }));
   useEffect(() => {
     if (!code) {
       setState({ status: "none", code: null, trip: null });
       return;
     }
+    const r = repo();
+    if (r.kind === "firebase" && !uid) {
+      setState({ status: "signin", code, trip: null });
+      return;
+    }
     let off: (() => void) | undefined;
     let alive = true;
     setState({ status: "loading", code, trip: null });
-    const r = repo();
     r.findTripByCode(normalizeCode(code))
       .then((t) => {
         if (!alive) return;
@@ -177,12 +185,12 @@ export function useInviteTrip(code: string | null): InviteState {
           else if (r.kind === "local") setState({ status: "missing", code, trip: null });
         });
       })
-      .catch(() => alive && setState({ status: "missing", code, trip: null }));
+      .catch(() => alive && setState({ status: "error", code, trip: null }));
     return () => {
       alive = false;
       off?.();
     };
-  }, [code]);
+  }, [code, uid]);
   return state;
 }
 

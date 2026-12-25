@@ -134,9 +134,11 @@ export function ExpensesTab() {
           </div>
         ) : (
           <>
-            <div className="px-4.5 mt-4">
-              <CurrencyWallet cards={cards} value={cur} onChange={(c) => setUI({ expCurrency: c })} />
-            </div>
+            {currencies.length > 1 && (
+              <div className="px-4.5 mt-4">
+                <CurrencyWallet cards={cards} value={cur} onChange={(c) => setUI({ expCurrency: c })} />
+              </div>
+            )}
             <div className="px-4 pt-3 pb-6">
               {solo ? (
                 <HeroCard label="Total trip spend">

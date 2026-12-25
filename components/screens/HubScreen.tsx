@@ -4,7 +4,7 @@ import { isAgencyOwner, setHomeMode, useAgencyState } from "@/lib/agency";
 import { AgencyLogo } from "../agency/AgencyLogo";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ActivityItem } from "@/lib/activity";
-import { fmtCountdown, fmtDateRange, fmtTime, fmtTripRange, minutesOf, nextLongWeekend, sortStops, sortTripsByPhase, tripEndISO, tripPhase } from "@/lib/dates";
+import { addDays, toISODate, fmtCountdown, fmtDateRange, fmtTime, fmtTripRange, minutesOf, nextLongWeekend, sortStops, sortTripsByPhase, tripEndISO, tripPhase } from "@/lib/dates";
 import { mapsPlaceUrl } from "@/lib/geo";
 import { useCollection, useMyJoinRequests, useMyTrips, useNow } from "@/lib/hooks";
 import { setOutcome } from "@/lib/onboarding";
@@ -407,7 +407,11 @@ export function HubScreen({ user }: { user: AppUser }) {
   const later = hero ? upcoming.slice(1) : upcoming;
   const empty = trips !== null && sorted.length === 0;
   // Notifications follow the trips that matter now: live ones and the next couple coming up
-  const feedTrips = useMemo(() => [...live, ...upcoming.slice(0, 2)].slice(0, 4), [live, upcoming]);
+  const feedTrips = useMemo(() => {
+    const cutoff = toISODate(addDays(now, -30));
+    const recent = past.filter((t) => tripEndISO(t) >= cutoff).slice(0, 2);
+    return [...live, ...upcoming.slice(0, 2), ...recent].slice(0, 5);
+  }, [live, upcoming, past, now]);
   const unread = activity.filter((a) => a.at > seenAt).length;
 
   return (

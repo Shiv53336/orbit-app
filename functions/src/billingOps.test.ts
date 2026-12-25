@@ -8,7 +8,16 @@ import type { PlayApi, ProductPurchase, SubscriptionPurchase } from "./play";
 class FakeDb {
   store = new Map<string, Record<string, unknown>>();
   collection(name: string) {
-    return { doc: (id: string) => new FakeRef(this, `${name}/${id}`) };
+    return {
+      doc: (id: string) => new FakeRef(this, `${name}/${id}`),
+      where: (f: string, _op: string, v: unknown) => ({
+        get: async () => ({
+          docs: [...this.store]
+            .filter(([k, d]) => k.startsWith(`${name}/`) && d[f] === v)
+            .map(([k, d]) => ({ id: k.split("/")[1], ref: new FakeRef(this, k), data: () => structuredClone(d) })),
+        }),
+      }),
+    };
   }
   async runTransaction<T>(fn: (tx: FakeTx) => Promise<T>): Promise<T> {
     return fn(new FakeTx());
@@ -43,6 +52,9 @@ class FakeTx {
   }
   update(ref: FakeRef, data: Record<string, unknown>) {
     void ref.update(data);
+  }
+  delete(ref: FakeRef) {
+    ref.db.store.delete(ref.path);
   }
 }
 
@@ -122,7 +134,8 @@ describe("verifyPurchase", () => {
     play.subs.set("sub", { subscriptionState: "SUBSCRIPTION_STATE_ACTIVE", acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING", lineItems: [{ productId: PRODUCTS.pro, expiryTime: expiry, offerDetails: { basePlanId: "yearly" } }] });
     await ops.verifyPurchase("u1", PRODUCTS.pro, "sub");
     expect(ent("u1")).toMatchObject({ proUntil: Date.parse(expiry), proPlan: "yearly" });
-    expect(await ops.claimTrip("u1", "t9")).toEqual({ plan: "pro" });
+    expect(await ops.claimTrip("u1", "t9")).toEqual({ plan: "pro", proUntil: Date.parse(expiry) });
+    expect(await ops.claimTrip("u1", "t9")).toEqual({ plan: "pro", proUntil: Date.parse(expiry) });
   });
 });
 
@@ -147,9 +160,16 @@ describe("Pro features in a trip", () => {
   it("allows two AI imports in a free trip, any number in a paid one", async () => {
     db.store.set("trips/f", { memberUserIds: ["u1"], plan: "free" });
     db.store.set("trips/p", { memberUserIds: ["u1"], plan: "pass" });
-    expect([await ops.takeAiImport("u1", "f"), await ops.takeAiImport("u1", "f"), await ops.takeAiImport("u1", "f")]).toEqual([true, true, false]);
-    expect(await ops.takeAiImport("u1", "p")).toBe(true);
-    await expect(ops.takeAiImport("u2", "f")).rejects.toMatchObject({ code: "permission-denied" });
+    const readPlan = async (id: string) => {
+      const ok = await ops.canAiImport("u1", id);
+      if (ok) await ops.countAiImport("u1", id);
+      return ok;
+    };
+    // An import that failed (asked, never counted) costs nothing
+    expect([await ops.canAiImport("u1", "f"), await ops.canAiImport("u1", "f")]).toEqual([true, true]);
+    expect([await readPlan("f"), await readPlan("f"), await readPlan("f")]).toEqual([true, true, false]);
+    expect(await readPlan("p")).toBe(true);
+    await expect(ops.canAiImport("u2", "f")).rejects.toMatchObject({ code: "permission-denied" });
   });
   it("unlocks a free trip with a pass", async () => {
     db.store.set("trips/f", { memberUserIds: ["u1", "u2"], plan: "free" });
@@ -157,5 +177,74 @@ describe("Pro features in a trip", () => {
     db.store.set("entitlements/u2", { passCredits: 1 });
     expect(await ops.unlockTrip("u2", "f")).toEqual({ plan: "pass" });
     expect(await ops.tripIsPro("u1", "f")).toBe(true);
+  });
+});
+
+describe("plan change", () => {
+  it("keeps the new subscription when the old token expires", async () => {
+    db = new FakeDb(); play = new FakePlay(); ops = billingOps(db as unknown as Firestore, play, () => NOW);
+    const sub = (st: string, d: number, plan: string, linked?: string) => ({ subscriptionState: st, linkedPurchaseToken: linked, lineItems: [{ productId: PRODUCTS.pro, expiryTime: new Date(NOW + d * 864e5).toISOString(), offerDetails: { basePlanId: plan } }] });
+    play.subs.set("old", sub("SUBSCRIPTION_STATE_ACTIVE", 10, "monthly"));
+    await ops.verifyPurchase("u", PRODUCTS.pro, "old");
+    play.subs.set("new", sub("SUBSCRIPTION_STATE_ACTIVE", 365, "yearly", "old"));
+    await ops.verifyPurchase("u", PRODUCTS.pro, "new");
+    play.subs.set("old", sub("SUBSCRIPTION_STATE_EXPIRED", 0, "monthly"));
+    await ops.handleNotification({ subscriptionNotification: { purchaseToken: "old" } });
+    expect(db.store.get("entitlements/u")).toMatchObject({ proUntil: NOW + 365 * 864e5, proPlan: "yearly" });
+    play.subs.set("new", sub("SUBSCRIPTION_STATE_EXPIRED", 0, "yearly", "old"));
+    await ops.handleNotification({ subscriptionNotification: { purchaseToken: "new" } });
+    expect(db.store.get("entitlements/u")).toMatchObject({ proUntil: 0, proPlan: null });
+  });
+});
+
+describe("a free trip made to try Orbit out", () => {
+  beforeEach(async () => {
+    await ops.claimTrip("u1", "t1");
+    db.store.set("trips/t1", { ownerId: "u1", memberUserIds: ["u1"], plan: "free" });
+  });
+  it("comes back when it is deleted the same day", async () => {
+    expect(await ops.returnFreeTrip("u1", "t1")).toEqual({ returned: true });
+    expect(db.store.has("trips/t1")).toBe(false);
+    expect(await ops.claimTrip("u1", "t2")).toEqual({ plan: "free" });
+  });
+  it("doesn't come back once shared, a day later, or for someone else", async () => {
+    await expect(ops.returnFreeTrip("u2", "t1")).rejects.toBeInstanceOf(BillingError);
+    db.store.set("trips/t1", { ownerId: "u1", memberUserIds: ["u1", "u2"], plan: "free" });
+    await expect(ops.returnFreeTrip("u1", "t1")).rejects.toBeInstanceOf(BillingError);
+    db.store.set("trips/t1", { ownerId: "u1", memberUserIds: ["u1"], plan: "free" });
+    const later = billingOps(db as unknown as Firestore, play, () => NOW + 25 * 3_600_000);
+    await expect(later.returnFreeTrip("u1", "t1")).rejects.toBeInstanceOf(BillingError);
+    expect(ent("u1")).toMatchObject({ freeTripUsed: true });
+  });
+});
+
+describe("Pro trips follow their creator's Pro", () => {
+  const sub = (state: string, days: number) => ({ subscriptionState: state, lineItems: [{ productId: PRODUCTS.pro, expiryTime: new Date(NOW + days * 864e5).toISOString() }] });
+  beforeEach(async () => {
+    play.subs.set("s", sub("SUBSCRIPTION_STATE_ACTIVE", 7));
+    await ops.verifyPurchase("u1", PRODUCTS.pro, "s");
+    const got = await ops.claimTrip("u1", "t1");
+    db.store.set("trips/t1", { ownerId: "u1", memberUserIds: ["u1", "u2"], ...got });
+    db.store.set("trips/passed", { ownerId: "u1", memberUserIds: ["u1"], plan: "pass" });
+  });
+  it("lock when a trial ends, while a Trip Pass trip stays unlocked", async () => {
+    expect(await ops.tripIsPro("u2", "t1")).toBe(true);
+    play.subs.set("s", sub("SUBSCRIPTION_STATE_EXPIRED", 0));
+    await ops.handleNotification({ subscriptionNotification: { purchaseToken: "s" } });
+    expect(await ops.tripIsPro("u2", "t1")).toBe(false);
+    expect(await ops.tripIsPro("u1", "passed")).toBe(true);
+  });
+  it("carry on with a renewal", async () => {
+    play.subs.set("s", sub("SUBSCRIPTION_STATE_ACTIVE", 372));
+    await ops.handleNotification({ subscriptionNotification: { purchaseToken: "s" } });
+    expect(db.store.get("trips/t1")).toMatchObject({ proUntil: NOW + 372 * 864e5 });
+  });
+  it("a member's Pro that unlocked a friend's trip keeps it going too", async () => {
+    db.store.set("trips/f", { ownerId: "friend", memberUserIds: ["friend", "u1"], plan: "free" });
+    await ops.unlockTrip("u1", "f");
+    expect(db.store.get("trips/f")).toMatchObject({ plan: "pro", proBy: "u1", proUntil: NOW + 7 * 864e5 });
+    play.subs.set("s", sub("SUBSCRIPTION_STATE_ACTIVE", 372));
+    await ops.handleNotification({ subscriptionNotification: { purchaseToken: "s" } });
+    expect(db.store.get("trips/f")).toMatchObject({ proUntil: NOW + 372 * 864e5 });
   });
 });

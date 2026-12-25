@@ -40,6 +40,9 @@ class FakeRef {
   setNow(data: Record<string, unknown>, opts?: { merge?: boolean }) {
     this.db.store.set(this.path, structuredClone(opts?.merge ? { ...(this.db.store.get(this.path) ?? {}), ...data } : data));
   }
+  async update(data: Record<string, unknown>) {
+    this.updateNow(data);
+  }
   updateNow(data: Record<string, unknown>) {
     if (!this.db.store.has(this.path)) throw new Error("NOT_FOUND");
     this.setNow(data, { merge: true });
@@ -192,5 +195,25 @@ describe("invite function", () => {
     await ops.withdraw("u2", "t1");
     expect(get<Trip>("trips/t1")!.joinRequests).toEqual([]);
     expect(get("users/u2/joinRequests/t1")).toBeUndefined();
+  });
+
+  it("resets the invite link: the old code finds nothing, members stay", async () => {
+    await ops.register("owner", "t1");
+    expect(await errCode(ops.rotate("u2", "t1"))).toBe("permission-denied");
+    const { code } = await ops.rotate("owner", "t1");
+    expect(code).not.toBe("ORB-GOA7K2M");
+    expect((await ops.lookup("u2", "ORB-GOA7K2M")).trip).toBeNull();
+    expect((await ops.lookup("u2", code)).trip).toMatchObject({ id: "t1" });
+    expect(await errCode(ops.join("u2", {}, "t1", "ORB-GOA7K2M", null))).toBe("not-found");
+    expect(get<Trip>("trips/t1")!.memberUserIds).toEqual(["owner"]);
+  });
+
+  it("hands a traveller their own tickets when they join an agency trip", async () => {
+    put("trips/t1", trip({ agency: { ownerId: "owner", name: "Sahyadri Tours" } }));
+    put("trips/t1/tickets/d1", { id: "d1", forMemberId: "m2", forUid: null });
+    put("trips/t1/tickets/d2", { id: "d2", forMemberId: "m9", forUid: null });
+    await ops.join("u2", {}, "t1", "ORB-GOA7K2M", "m2");
+    expect(get("trips/t1/tickets/d1")).toMatchObject({ forUid: "u2" });
+    expect(get("trips/t1/tickets/d2")).toMatchObject({ forUid: null });
   });
 });

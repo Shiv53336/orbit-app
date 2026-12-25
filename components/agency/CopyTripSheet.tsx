@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { copyPlan } from "@/lib/agency";
+import { PaymentRequired, reserveTrip, tripMade, useEntitlement } from "@/lib/billing";
 import { fmtDateRange, toISODate, tripEndISO } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { repo } from "@/lib/repo";
 import { navigate } from "@/lib/router";
 import type { AppUser, CollectionMap, CollectionName, Trip, TripAgency } from "@/lib/types";
+import { PaywallSheet } from "../screens/PaywallSheet";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
@@ -43,6 +45,10 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
   const [name, setName] = useState(src?.name ?? "");
   const [start, setStart] = useState(toISODate(new Date()));
   const [busy, setBusy] = useState(false);
+  // A copied trip is a new trip: it needs the free trip, a pass or Pro like any other
+  const [paywall, setPaywall] = useState(false);
+  const entitlement = useEntitlement(user.id);
+  const form = useRef<HTMLFormElement>(null);
 
   function pick(t: Trip) {
     setFrom(t.id);
@@ -55,11 +61,13 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
     setBusy(true);
     try {
       const { days, ids } = copyPlan(src.days);
+      const slot = await reserveTrip(user.id);
       const created = await repo().createTrip(
-        { name: name.trim(), startDate: start, dayCount: days.length, travelerNames: [], theme: src.theme, badge: src.badge?.kind === "icon" ? src.badge : undefined, days, destinations: src.destinations, agency: stamp },
+        { ...slot, name: name.trim(), startDate: start, dayCount: days.length, travelerNames: [], theme: src.theme, badge: src.badge?.kind === "icon" ? src.badge : undefined, days, destinations: src.destinations, agency: stamp },
         user,
       );
-      if (src.planLanguage) await repo().updateTrip(created.id, { planLanguage: src.planLanguage });
+      tripMade(user.id);
+      if (src.planLanguage) await repo().updateTrip(created.id, { planLanguage: src.planLanguage }, created);
       const [bookings, checklist] = await Promise.all([readOnce(src.id, "bookings"), readOnce(src.id, "checklist")]);
       const now = Date.now();
       await Promise.all([
@@ -70,6 +78,7 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
       onClose();
       navigate({ name: "trip", tripId: created.id, tab: "manage" });
     } catch (err) {
+      if (err instanceof PaymentRequired) return setPaywall(true);
       toastError((err as Error).message || "Couldn't copy that trip");
     } finally {
       setBusy(false);
@@ -79,6 +88,7 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
   const stops = (t: Trip) => t.days.reduce((n, d) => n + d.stops.length, 0);
 
   return (
+    <>
     <Sheet
       open
       onClose={onClose}
@@ -90,7 +100,7 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
         </Button>
       }
     >
-      <form id="copy-trip" onSubmit={submit} className="space-y-4">
+      <form ref={form} id="copy-trip" onSubmit={submit} className="space-y-4">
         <div className="space-y-2" role="radiogroup" aria-label="Trip to copy">
           <p className={EYEBROW}>Trip to copy</p>
           {trips.map((t) => {
@@ -124,5 +134,18 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
         </p>
       </form>
     </Sheet>
+    {paywall && (
+      <PaywallSheet
+        user={user}
+        reason="new-trip"
+        entitlement={entitlement}
+        onClose={() => setPaywall(false)}
+        onDone={() => {
+          setPaywall(false);
+          form.current?.requestSubmit();
+        }}
+      />
+    )}
+    </>
   );
 }

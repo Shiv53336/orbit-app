@@ -5,8 +5,10 @@
  *   - Trip Pass (one-time, about ₹99): one more trip, with the Pro features for everyone in it.
  *   - Orbit Pro (monthly or yearly): any number of trips, all with the Pro features.
  *
- * A trip's `plan` is set once, by the server, when it's created or unlocked. Trips from before
- * paid plans have no plan and stay fully unlocked.
+ * A trip's `plan` is set by the server, when it's created or unlocked. A Trip Pass keeps its trip
+ * unlocked for good. A Pro trip has the Pro features while its creator has Pro (`proUntil`, which the
+ * server moves with each renewal); after that the plan, tickets, photos and expenses stay open and
+ * only the Pro features lock. Trips from before paid plans have no plan and stay fully unlocked.
  */
 
 export type TripPlan = "free" | "pass" | "pro";
@@ -24,6 +26,9 @@ export const PRO_BASE_PLANS = { monthly: "monthly", yearly: "yearly" } as const;
 /** AI imports a free trip gets before the Pro features are needed. */
 export const FREE_AI_IMPORTS_PER_TRIP = 2;
 
+/** A free trip deleted within this time, with nobody else on it, gives the free trip back. */
+export const FREE_TRIP_RETURN_MS = 24 * 60 * 60_000;
+
 /** entitlements/{uid}: written only by the billing function, readable by its user. */
 export interface Entitlement {
   /** The free first trip has been used */
@@ -40,9 +45,11 @@ export function isProActive(ent: Entitlement | null | undefined, now = Date.now(
   return !!ent?.proUntil && ent.proUntil > now;
 }
 
-/** Does this trip have the Pro features? Old trips without a plan do. */
-export function tripHasPro(trip: { plan?: TripPlan | null } | null | undefined): boolean {
-  return !trip?.plan || trip.plan !== "free";
+/** Does this trip have the Pro features now? Old trips without a plan do, and Pro trips made before `proUntil` was kept. */
+export function tripHasPro(trip: { plan?: TripPlan | null; proUntil?: number | null } | null | undefined, now = Date.now()): boolean {
+  if (!trip?.plan) return true;
+  if (trip.plan === "pro") return trip.proUntil == null || trip.proUntil > now;
+  return trip.plan === "pass";
 }
 
 export type ClaimDecision = { ok: true; plan: TripPlan; next: Entitlement } | { ok: false; reason: "payment-required" };

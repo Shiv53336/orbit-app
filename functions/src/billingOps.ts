@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
-import { accountTag, decideClaim, decideUnlock, FREE_AI_IMPORTS_PER_TRIP, PRODUCTS, proUntilFrom, tripHasPro, type Entitlement, type TripPlan } from "../../lib/plans";
+import { accountTag, decideClaim, decideUnlock, FREE_AI_IMPORTS_PER_TRIP, FREE_TRIP_RETURN_MS, PRODUCTS, proUntilFrom, tripHasPro, type Entitlement, type TripPlan } from "../../lib/plans";
 import type { PlayApi } from "./play";
 
 /**
@@ -33,8 +33,18 @@ export function tokenHash(token: string): string {
 }
 
 interface TripLike {
+  ownerId?: string;
   memberUserIds?: string[];
   plan?: TripPlan;
+  proUntil?: number;
+  /** Who unlocked it with their Pro, when that wasn't the creator */
+  proBy?: string;
+}
+
+/** What a trip gets: its plan and, for a Pro trip, how long the creator's Pro runs. */
+export interface TripGrant {
+  plan: TripPlan;
+  proUntil?: number;
 }
 
 export function billingOps(db: Firestore, play: PlayApi, now: () => number = Date.now) {
@@ -54,44 +64,82 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
     if (tag && tag !== (await accountTag(uid))) throw new BillingError("permission-denied", "This purchase belongs to another Orbit account");
   }
 
+  const grant = (plan: TripPlan, ent: Entitlement): TripGrant => (plan === "pro" && ent.proUntil ? { plan, proUntil: ent.proUntil } : { plan });
+
+  /** The person's Pro was renewed or ended: the trips they made with it follow. */
+  async function syncProTrips(uid: string, until: number) {
+    const [created, unlocked] = await Promise.all([db.collection("trips").where("ownerId", "==", uid).get(), db.collection("trips").where("proBy", "==", uid).get()]);
+    const refs = new Map(
+      [...created.docs, ...unlocked.docs]
+        .filter((d) => {
+          const t = d.data() as TripLike;
+          return t.plan === "pro" && (t.proBy ?? uid) === uid && t.proUntil !== until;
+        })
+        .map((d) => [d.id, d.ref] as const),
+    );
+    await Promise.all([...refs.values()].map((ref) => ref.update({ proUntil: until })));
+  }
+
   return {
     /**
      * Before a new trip is saved: reserves its id with the plan it gets (Pro, the free first
      * trip, or a Trip Pass). Calling again for the same trip returns the same plan.
      */
-    async claimTrip(uid: string, tripId: string): Promise<{ plan: TripPlan }> {
+    async claimTrip(uid: string, tripId: string): Promise<TripGrant> {
       return db.runTransaction(async (tx) => {
         const slot = await tx.get(slotRef(tripId));
         if (slot.exists) {
-          const s = slot.data() as { uid: string; plan: TripPlan };
+          const s = slot.data() as { uid: string } & TripGrant;
           if (s.uid !== uid) throw new BillingError("permission-denied", "That trip id is taken");
-          return { plan: s.plan };
+          return s.proUntil ? { plan: s.plan, proUntil: s.proUntil } : { plan: s.plan };
         }
         const trip = await tx.get(tripRef(tripId));
         if (trip.exists) throw new BillingError("failed-precondition", "That trip already exists");
         const ent = await tx.get(entRef(uid));
         const decision = decideClaim(ent.data() as Entitlement | undefined, now());
         if (!decision.ok) throw new BillingError("failed-precondition", "Your free trip is used. Get a Trip Pass or Orbit Pro to create another.", "payment-required");
-        tx.set(slotRef(tripId), { uid, plan: decision.plan, at: now() });
+        const given = grant(decision.plan, decision.next);
+        tx.set(slotRef(tripId), { uid, ...given, at: now() });
         tx.set(entRef(uid), { ...decision.next, updatedAt: now() }, { merge: true });
-        return { plan: decision.plan };
+        return given;
+      });
+    },
+
+    /**
+     * Deletes a free trip made by mistake or to try Orbit out, and gives the free trip back: only within
+     * a day, and only while nobody else is on it. The app has already removed what was inside.
+     */
+    async returnFreeTrip(uid: string, tripId: string): Promise<{ returned: true }> {
+      return db.runTransaction(async (tx) => {
+        const slot = await tx.get(slotRef(tripId));
+        const snap = await tx.get(tripRef(tripId));
+        const s = slot.data() as { uid: string; plan: TripPlan; at: number } | undefined;
+        const trip = snap.data() as TripLike | undefined;
+        const ok = s?.uid === uid && s.plan === "free" && now() - s.at < FREE_TRIP_RETURN_MS && (!trip || (trip.ownerId === uid && trip.memberUserIds?.length === 1));
+        if (!ok) throw new BillingError("failed-precondition", "This trip can't be swapped for a new free one");
+        tx.delete(slotRef(tripId));
+        if (snap.exists) tx.delete(tripRef(tripId));
+        tx.set(entRef(uid), { freeTripUsed: false, updatedAt: now() }, { merge: true });
+        return { returned: true as const };
       });
     },
 
     /** Gives a free trip the Pro features, with Pro or one Trip Pass. Any member can do it. */
-    async unlockTrip(uid: string, tripId: string): Promise<{ plan: TripPlan }> {
+    async unlockTrip(uid: string, tripId: string): Promise<TripGrant> {
       return db.runTransaction(async (tx) => {
         const snap = await tx.get(tripRef(tripId));
         const trip = snap.data() as TripLike | undefined;
         if (!snap.exists || !trip) throw new BillingError("not-found", "That trip doesn't exist anymore");
         if (!trip.memberUserIds?.includes(uid)) throw new BillingError("permission-denied", "You're not in this trip");
-        if (tripHasPro(trip)) return { plan: trip.plan ?? "pro" };
+        if (tripHasPro(trip, now())) return { plan: trip.plan ?? "pro" };
         const ent = await tx.get(entRef(uid));
         const decision = decideUnlock(ent.data() as Entitlement | undefined, now());
         if (!decision.ok) throw new BillingError("failed-precondition", "Get a Trip Pass or Orbit Pro to unlock this trip.", "payment-required");
-        tx.update(tripRef(tripId), { plan: decision.plan });
+        // Unlocked with someone's Pro: it follows their Pro from now on, also when they aren't the creator
+        const given = grant(decision.plan, decision.next);
+        tx.update(tripRef(tripId), { plan: given.plan, proUntil: given.proUntil ?? null, proBy: given.plan === "pro" ? uid : null });
         tx.set(entRef(uid), { ...decision.next, updatedAt: now() }, { merge: true });
-        return { plan: decision.plan };
+        return given;
       });
     },
 
@@ -140,6 +188,7 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
           tx.set(entRef(uid), next, { merge: true });
           return next;
         });
+        if (entitlement.proUntil) await syncProTrips(uid, entitlement.proUntil);
         if (until && s.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING") await play.acknowledgeSubscription(PRODUCTS.pro, token).catch(() => undefined);
         return { entitlement };
       }
@@ -163,9 +212,17 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
         if (!uid) return; // the app hasn't reported it yet; verifyPurchase will
         const item = s.lineItems?.find((l) => l.productId === PRODUCTS.pro) ?? s.lineItems?.[0];
         const expiry = item?.expiryTime ? Date.parse(item.expiryTime) : 0;
-        const until = proUntilFrom(s.subscriptionState, expiry, now());
-        await subRef.set({ uid, productId: PRODUCTS.pro, state: s.subscriptionState ?? null, expiry, at: now() }, { merge: true });
-        await entRef(uid).set({ proUntil: until, proPlan: until ? (item?.offerDetails?.basePlanId === "yearly" ? "yearly" : "monthly") : null, updatedAt: now() }, { merge: true });
+        const basePlan = item?.offerDetails?.basePlanId === "yearly" ? "yearly" : "monthly";
+        await subRef.set({ uid, productId: PRODUCTS.pro, basePlan, state: s.subscriptionState ?? null, expiry, at: now() }, { merge: true });
+        // The person's best subscription decides: an old token expiring after a plan change must not end the new one
+        const all = await db.collection("subscriptions").where("uid", "==", uid).get();
+        const best = all.docs
+          .map((d) => d.data() as { state?: string; expiry?: number; basePlan?: "monthly" | "yearly" })
+          .map((x) => ({ until: proUntilFrom(x.state, x.expiry ?? 0, now()), plan: x.basePlan ?? "monthly" }))
+          .reduce((a, b) => (b.until > a.until ? b : a));
+        await entRef(uid).set({ proUntil: best.until, proPlan: best.until ? best.plan : null, updatedAt: now() }, { merge: true });
+        // An ended Pro locks its trips at once; 1 rather than 0, so it can't read as "not known"
+        await syncProTrips(uid, best.until || 1);
         return;
       }
       const voided = message.voidedPurchaseNotification?.purchaseToken;
@@ -183,22 +240,26 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
       }
     },
 
-    /** AI import in a trip: free trips get FREE_AI_IMPORTS_PER_TRIP, then need Pro. Counts one when allowed. */
-    async takeAiImport(uid: string, tripId: string): Promise<boolean> {
-      const trip = await memberTrip(uid, tripId);
-      if (tripHasPro(trip)) return true;
+    /** May this trip read a plan with AI? Free trips get FREE_AI_IMPORTS_PER_TRIP, then need Pro. Counts nothing. */
+    async canAiImport(uid: string, tripId: string): Promise<boolean> {
+      if (tripHasPro(await memberTrip(uid, tripId), now())) return true;
+      const used = Number(((await db.collection("tripUsage").doc(tripId).get()).data() as { aiImports?: number } | undefined)?.aiImports ?? 0);
+      return used < FREE_AI_IMPORTS_PER_TRIP;
+    },
+
+    /** Counts one AI import, after it gave the person a plan: a failed one costs nothing. */
+    async countAiImport(uid: string, tripId: string): Promise<void> {
+      if (tripHasPro(await memberTrip(uid, tripId), now())) return;
       const ref = db.collection("tripUsage").doc(tripId);
-      return db.runTransaction(async (tx) => {
+      await db.runTransaction(async (tx) => {
         const used = Number(((await tx.get(ref)).data() as { aiImports?: number } | undefined)?.aiImports ?? 0);
-        if (used >= FREE_AI_IMPORTS_PER_TRIP) return false;
         tx.set(ref, { aiImports: used + 1, updatedAt: now() }, { merge: true });
-        return true;
       });
     },
 
     /** Does this trip have the Pro features (for AI Running late advice)? */
     async tripIsPro(uid: string, tripId: string): Promise<boolean> {
-      return tripHasPro(await memberTrip(uid, tripId));
+      return tripHasPro(await memberTrip(uid, tripId), now());
     },
   };
 }

@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { track } from "@/lib/analytics";
-import { claimTrip, PaymentRequired, useEntitlement } from "@/lib/billing";
-import type { TripPlan } from "@/lib/plans";
+import { PaymentRequired, reserveTrip, tripMade, useEntitlement } from "@/lib/billing";
 import { MAX_TRIP_DAYS, addDays, fmtDateRange, fmtTripRange, spanDays, toISODate } from "@/lib/dates";
 import { forgetBlobUrl, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -111,8 +110,6 @@ export function OrbitEditorSheet({
   const [paywall, setPaywall] = useState(false);
   const entitlement = useEntitlement(editing ? null : user.id);
   const formRef = useRef<HTMLFormElement>(null);
-  /** The id the server reserved, kept so a retry after an error doesn't use up another free trip or pass */
-  const reservedId = useRef<string | null>(null);
   // A new trip named after a place gets that place's photo as its cover, until the person picks something themselves
   const online = useOnline();
   const [place, setPlace] = useState<PlacePhoto | null>(null);
@@ -274,10 +271,9 @@ export function OrbitEditorSheet({
       }
       const destinations = multi && stays.length > 1 ? toDestinations(stays) : undefined;
       // The first trip is free, then a Trip Pass or Orbit Pro (lib/plans.ts). The server reserves the id with its plan.
-      const tripId = (reservedId.current ??= newId());
-      let plan: TripPlan | null;
+      let slot: Awaited<ReturnType<typeof reserveTrip>>;
       try {
-        plan = await claimTrip(tripId);
+        slot = await reserveTrip(user.id);
       } catch (err) {
         if (err instanceof PaymentRequired) {
           setPaywall(true);
@@ -295,11 +291,11 @@ export function OrbitEditorSheet({
         photoBadge = { kind: "photo", blobKey, bytes: late.blob.size, credit: { text: creditLine(late.photo), url: late.photo.source } };
       } else if (tab === "photo") photoBadge = await storeCover();
       const created = await repo().createTrip(
-        { id: tripId, ...(plan ? { plan } : {}), name: name.trim(), startDate: start, dayCount: days, travelerNames: [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color }, destinations, ...(agency ? { agency } : {}) },
+        { ...slot, name: name.trim(), startDate: start, dayCount: days, travelerNames: [], theme: COLOR_THEME[color], badge: photoBadge ?? { kind: "icon", icon, color }, destinations, ...(agency ? { agency } : {}) },
         user,
       );
-      reservedId.current = null;
-      track("trip_created", { plan: plan ?? "none", places: destinations?.length ?? 1, days });
+      tripMade(user.id);
+      track("trip_created", { plan: slot.plan ?? "none", places: destinations?.length ?? 1, days });
       toast(`Created “${created.name}”`);
       // Named after a place: its empty plan opens with places to pick there
       // (A trip to several places offers places on each one's first day instead)

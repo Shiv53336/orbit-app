@@ -1,5 +1,5 @@
 import { deleteObject, getBlob, ref, uploadBytes } from "firebase/storage";
-import { readPaths, retryable, uploadPath } from "../blobPaths";
+import { readPaths, retryable, uploadPath, type BlobScope } from "../blobPaths";
 import { firebaseAuth, firebaseStorage } from "../firebase";
 import { readJSON, writeJSON } from "../storage";
 import { BlobStore } from "./blobs";
@@ -14,10 +14,15 @@ import { BlobStore } from "./blobs";
 
 interface Pending {
   key: string;
-  /** Private vault file: goes under users/{uid} instead of the trip */
-  private: boolean;
+  scope: BlobScope;
+  /** Whose file it is: on a shared phone it waits until they sign in again. Missing on uploads queued before this was kept. */
+  uid?: string;
   tries: number;
 }
+
+/** Uploads queued by an older version said only private or not. */
+type Stored = Omit<Pending, "scope"> & { scope?: BlobScope; private?: boolean };
+const loadQueue = (): Pending[] => readJSON<Stored[]>(QUEUE_KEY, []).map(({ private: p, scope, ...rest }) => ({ ...rest, scope: scope ?? (p ? "private" : "trip") }));
 
 const QUEUE_KEY = "orbit.v1.uploads";
 const PARALLEL = 3;
@@ -25,7 +30,7 @@ const MAX_TRIES = 30;
 
 export class CloudBlobs {
   readonly local = new BlobStore();
-  private queue: Pending[] = readJSON<Pending[]>(QUEUE_KEY, []);
+  private queue: Pending[] = loadQueue();
   private running: Promise<void> | null = null;
   private reading = new Map<string, Promise<Blob | undefined>>();
   private listeners = new Set<(pending: number) => void>();
@@ -37,35 +42,49 @@ export class CloudBlobs {
       .authStateReady()
       .then(() => this.flush())
       .catch(() => undefined);
-    firebaseAuth().onAuthStateChanged((u) => u && void this.flush());
+    firebaseAuth().onAuthStateChanged((u) => {
+      this.tell();
+      if (u) void this.flush();
+    });
   }
 
   private uid(): string | null {
     return firebaseAuth().currentUser?.uid ?? null;
   }
 
+  /** The signed-in person's waiting uploads (someone else's on this phone wait for them). */
+  private mine(): Pending[] {
+    const uid = this.uid();
+    return uid ? this.queue.filter((p) => !p.uid || p.uid === uid) : [];
+  }
+
+  private tell() {
+    const n = this.mine().length;
+    this.listeners.forEach((l) => l(n));
+  }
+
   private save() {
     writeJSON(QUEUE_KEY, this.queue);
-    this.listeners.forEach((l) => l(this.queue.length));
+    this.tell();
   }
 
   /** Files still waiting to upload from this phone. */
   onPending(cb: (pending: number) => void): () => void {
     this.listeners.add(cb);
-    cb(this.queue.length);
+    cb(this.mine().length);
     return () => {
       this.listeners.delete(cb);
     };
   }
 
-  enqueue(key: string, isPrivate = false) {
-    this.queue = [...this.queue.filter((p) => p.key !== key), { key, private: isPrivate, tries: 0 }];
+  enqueue(key: string, scope: BlobScope = "trip") {
+    this.queue = [...this.queue.filter((p) => p.key !== key), { key, scope, uid: this.uid() ?? undefined, tries: 0 }];
     this.save();
   }
 
-  async put(key: string, blob: Blob, isPrivate = false): Promise<void> {
+  async put(key: string, blob: Blob, scope: BlobScope = "trip"): Promise<void> {
     await this.local.put(key, blob);
-    this.enqueue(key, isPrivate);
+    this.enqueue(key, scope);
     void this.flush();
   }
 
@@ -107,13 +126,15 @@ export class CloudBlobs {
   }
 
   /** A vault file switched between shared and private: upload it to the new place, then drop the old copy. */
-  async move(key: string, toPrivate: boolean): Promise<void> {
+  async move(key: string, from: BlobScope, to: BlobScope): Promise<void> {
     const uid = this.uid();
     if (!uid || !(await this.get(key))) return;
-    const old = uploadPath(key, uid, !toPrivate);
-    this.enqueue(key, toPrivate);
+    const old = uploadPath(key, uid, from);
+    this.enqueue(key, to);
     await this.flush();
-    if (old && old !== uploadPath(key, uid, toPrivate)) await deleteObject(ref(firebaseStorage(), old)).catch(() => undefined);
+    // Still waiting (no signal): the old copy stays until the new one is up
+    if (this.queue.some((p) => p.key === key)) return;
+    if (old && old !== uploadPath(key, uid, to)) await deleteObject(ref(firebaseStorage(), old)).catch(() => undefined);
   }
 
   flush(): Promise<void> {
@@ -130,7 +151,7 @@ export class CloudBlobs {
 
   /** Something failed for a passing reason (network, server busy): try again in a minute. */
   private retryLater() {
-    if (this.retryTimer || !this.queue.length || typeof window === "undefined") return;
+    if (this.retryTimer || !this.mine().length || typeof window === "undefined") return;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       void this.flush();
@@ -142,7 +163,7 @@ export class CloudBlobs {
     for (let guard = 0; guard < 1000; guard++) {
       const uid = this.uid();
       if (!uid || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
-      const next = this.queue.filter((p) => !tried.has(p.key)).slice(0, PARALLEL);
+      const next = this.mine().filter((p) => !tried.has(p.key)).slice(0, PARALLEL);
       if (!next.length) return;
       next.forEach((p) => tried.add(p.key));
       await Promise.all(next.map((p) => this.upload(p, uid)));
@@ -156,7 +177,7 @@ export class CloudBlobs {
       this.save();
     };
     const blob = await this.local.get(item.key);
-    const path = uploadPath(item.key, uid, item.private);
+    const path = uploadPath(item.key, uid, item.scope);
     if (!blob || !path) return drop();
     try {
       await uploadBytes(ref(firebaseStorage(), path), blob, {

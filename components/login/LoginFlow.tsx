@@ -47,7 +47,7 @@ export async function actOnInvite(trip: Trip, user: AppUser): Promise<Outcome> {
  */
 export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCode: string | null }) {
   const outcome = useOutcome();
-  const invite = useInviteTrip(inviteCode);
+  const invite = useInviteTrip(inviteCode, user?.id ?? null);
   // First time on this device, signed out and not arriving by an invite link: the welcome journey comes before sign-in
   const [intro, setIntro] = useState(() => !introSeen());
   const [openCode, setOpenCode] = useState(false);
@@ -263,7 +263,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
             </div>
           </div>
 
-          {trip && <InviteCard invite={invite} />}
+          {invite.status !== "none" && <InviteCard invite={invite} />}
 
           <div className={cn(card, "p-4 space-y-4")}>
             <div>
@@ -285,8 +285,8 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
         </div>
 
         <div className="pt-2 space-y-2.5">
-          <button type="submit" disabled={saving || !name.trim()} className={primaryCta}>
-            {saving ? "Saving…" : cta}
+          <button type="submit" disabled={saving || !name.trim() || invite.status === "loading"} className={primaryCta}>
+            {saving ? "Saving…" : invite.status === "loading" ? "Finding your trip…" : cta}
           </button>
           <LegalLine lead="By continuing you agree to Orbit's" />
         </div>

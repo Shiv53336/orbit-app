@@ -8,12 +8,25 @@ service cloud.firestore {
     function tripDoc(tripId) { return get(/databases/$(database)/documents/trips/$(tripId)); }
     function isMember(tripId) { return signedIn() && request.auth.uid in tripDoc(tripId).data.memberUserIds; }
     function isOwner(tripId) { return signedIn() && tripDoc(tripId).data.ownerId == request.auth.uid; }
+    // Whoever runs an agency trip: its owner, the agency's own account, and the tour leaders it names
+    function runs(trip) {
+      return signedIn() && (trip.ownerId == request.auth.uid
+        || (trip.get('agency', null) != null
+          && (trip.agency.ownerId == request.auth.uid
+            || (trip.agency.get('leaders', null) != null && request.auth.uid in trip.agency.leaders))));
+    }
     function slotDoc(tripId) { return /databases/$(database)/documents/tripSlots/$(tripId); }
-    function hasSlot(tripId, plan) {
-      return plan in ['free', 'pass', 'pro']
+    function hasSlot(tripId, trip) {
+      return trip.get('plan', null) in ['free', 'pass', 'pro']
         && exists(slotDoc(tripId))
         && get(slotDoc(tripId)).data.uid == request.auth.uid
-        && get(slotDoc(tripId)).data.plan == plan;
+        && get(slotDoc(tripId)).data.plan == trip.plan
+        && get(slotDoc(tripId)).data.get('proUntil', null) == trip.get('proUntil', null);
+    }
+    // App versions from before paid plans create trips without a plan. They may until this date, so
+    // testers and early users aren't locked out between the server update and their app update.
+    function oldApp(trip) {
+      return !('plan' in trip) && !('proUntil' in trip) && request.time < timestamp.date(2027, 2, 15);
     }
 
     match /users/{uid} {
@@ -40,17 +53,32 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.memberUserIds == [request.auth.uid]
-        && hasSlot(tripId, request.resource.data.get('plan', null));
+        && (hasSlot(tripId, request.resource.data) || oldApp(request.resource.data));
 
-      // Members edit itinerary/members; nobody but the server (invite function) adds other uids,
-      // and ownership/code/plan never change from the client.
-      allow update: if isMember(tripId)
-        && request.resource.data.ownerId == resource.data.ownerId
-        && request.resource.data.code == resource.data.code
-        && request.resource.data.get('plan', null) == resource.data.get('plan', null)
-        && request.resource.data.memberUserIds.toSet().difference(resource.data.memberUserIds.toSet()).size() == 0;
+      // Members edit the itinerary and the travellers. From a phone:
+      //  - ownership, the invite code and the paid plan never change (the server does that)
+      //  - nobody adds an account to the trip (the invite function does), and only the owner takes
+      //    someone else's away; anyone can leave
+      //  - who may join is the owner's choice; the agency's details, payments and messages belong to
+      //    the people who run the trip
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function joined() { return request.resource.data.memberUserIds.toSet().difference(resource.data.memberUserIds.toSet()); }
+      function left() { return resource.data.memberUserIds.toSet().difference(request.resource.data.memberUserIds.toSet()); }
+      allow update: if signedIn() && request.auth.uid in resource.data.memberUserIds
+        && !changed().hasAny(['ownerId', 'code', 'plan', 'proUntil', 'proBy'])
+        && joined().size() == 0
+        && (resource.data.ownerId == request.auth.uid || left().hasOnly([request.auth.uid]))
+        && (!changed().hasAny(['joinPolicy', 'joinRequests']) || resource.data.ownerId == request.auth.uid)
+        && (!changed().hasAny(['agency', 'pay', 'updates', 'stays', 'contacts', 'info', 'rollCall']) || runs(resource.data));
 
       allow delete: if isOwner(tripId);
+
+      // Tickets the agency gives to one traveller: only that traveller and the people who run the
+      // trip can read them. forUid is empty until the traveller joins; the invite function fills it.
+      match /tickets/{docId} {
+        allow read: if isMember(tripId) && (resource.data.get('forUid', null) == request.auth.uid || runs(tripDoc(tripId).data));
+        allow write: if isMember(tripId) && runs(tripDoc(tripId).data);
+      }
 
       match /{collection}/{itemId} {
         allow read, write: if collection in ['photos', 'expenses', 'payments', 'docs', 'bookings', 'checklist', 'polls', 'pollNotes', 'ideas'] && isMember(tripId);
