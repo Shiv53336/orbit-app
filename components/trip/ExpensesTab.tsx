@@ -344,8 +344,9 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
   const upi = cur === "INR";
 
   async function markPaid(t: Transfer) {
-    await repo().add(trip.id, "payments", { id: newId(), tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, currency: cur, createdAt: Date.now(), createdBy: user.id });
-    toast(`Settled ${fm(t.amountPaise)} (${memberName(trip, t.from)} → ${memberName(trip, t.to)})`);
+    const id = newId();
+    await repo().add(trip.id, "payments", { id, tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, currency: cur, createdAt: Date.now(), createdBy: user.id });
+    toast(`Settled ${fm(t.amountPaise)} (${memberName(trip, t.from)} → ${memberName(trip, t.to)})`, { label: "Undo", run: () => void repo().remove(trip.id, "payments", id) });
   }
 
   const sorted = [...ledger.transfers].sort((x, y) => Number(y.from === me.id || y.to === me.id) - Number(x.from === me.id || x.to === me.id));
@@ -412,35 +413,11 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
         </div>
       )}
 
-      <div data-flip="mb-h" className={cn(slab, "mt-4")}>
-        <h3 className="t-label font-semibold text-ink">Member balances</h3>
-      </div>
-      <div data-flip="mb" className={listCard}>
-        {trip.members.map((m, k) => {
-          const net = ledger.balances[m.id] ?? 0;
-          const paid = ledger.paid[m.id] ?? 0;
-          const share = ledger.shares[m.id] ?? 0;
-          return (
-            <div key={m.id} className={cn("flex items-center gap-2.5 px-4 py-[11px]", k > 0 && "border-t border-line")}>
-              <Avatar member={m} className="w-[34px] h-[34px] t-label font-semibold" />
-              <div className="flex-1 min-w-0">
-                <p className="t-body font-bold text-ink truncate">{m.id === me.id ? "You" : m.name}</p>
-                <p className="t-label font-semibold text-muted tabular-nums truncate">
-                  Paid {fm(paid)} · share {fm(share)}
-                </p>
-              </div>
-              <span className={cn("t-body font-semibold tabular-nums shrink-0", net >= 50 ? "text-orbit-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
-                {Math.abs(net) >= 50 ? <RollingNumber value={net} format={(n) => (n > 0 ? `+${fm(n)}` : fm(n))} /> : "Settled"}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-
       {mine.length > 0 && (
         <>
           <div data-flip="rp-h" className={cn(slab, "mt-4")}>
-            <h3 className="t-label font-semibold text-ink">Recorded payments</h3>
+            <h3 className="t-label font-semibold text-ink">Settled so far</h3>
+            <span className="t-label font-semibold text-muted">Undo if marked by mistake</span>
           </div>
           <div data-flip="rp" className={listCard}>
             {mine.map((p, k) => (
@@ -452,19 +429,48 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                 <button
                   type="button"
                   aria-label={`Remove this payment of ${fm(p.amountPaise)}`}
-                  className="w-11 h-11 rounded-xl flex items-center justify-center text-muted hover:bg-well shrink-0"
+                  className="min-h-11 px-3 rounded-xl t-label font-semibold text-orbit-600 hover:bg-well shrink-0"
                   onClick={async () => {
                     const undo = await removeWithUndo(trip.id, "payments", p);
                     toast("Payment removed · balances updated", { label: "Undo", run: () => void undo() });
                   }}
                 >
-                  <Icon name="trash" className="w-[17px] h-[17px]" />
+                  Undo
                 </button>
               </div>
             ))}
           </div>
         </>
       )}
+
+      <div data-flip="mb-h" className={cn(slab, "mt-4")}>
+        <h3 className="t-label font-semibold text-ink">Member balances</h3>
+      </div>
+      <div data-flip="mb" className={listCard}>
+        {trip.members.map((m, k) => {
+          const net = ledger.balances[m.id] ?? 0;
+          const paid = ledger.paid[m.id] ?? 0;
+          const share = ledger.shares[m.id] ?? 0;
+          const gotBack = mine.filter((p) => p.to === m.id).reduce((a, p) => a + p.amountPaise, 0);
+          const paidBack = mine.filter((p) => p.from === m.id).reduce((a, p) => a + p.amountPaise, 0);
+          return (
+            <div key={m.id} className={cn("flex items-center gap-2.5 px-4 py-[11px]", k > 0 && "border-t border-line")}>
+              <Avatar member={m} className="w-[34px] h-[34px] t-label font-semibold" />
+              <div className="flex-1 min-w-0">
+                <p className="t-body font-bold text-ink truncate">{m.id === me.id ? "You" : m.name}</p>
+                <p className="t-label font-semibold text-muted tabular-nums">
+                  Paid {fm(paid)} · share {fm(share)}
+                  {gotBack > 0 && ` · got back ${fm(gotBack)}`}
+                  {paidBack > 0 && ` · paid back ${fm(paidBack)}`}
+                </p>
+              </div>
+              <span className={cn("t-body font-semibold tabular-nums shrink-0", net >= 50 ? "text-orbit-600" : net <= -50 ? "text-gold-800" : "text-muted")}>
+                {Math.abs(net) >= 50 ? <RollingNumber value={net} format={(n) => (n > 0 ? `+${fm(n)}` : fm(n))} /> : "Settled"}
+              </span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -480,7 +486,10 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
   const byDay = new Map<number, number>();
   for (const e of expenses) if (e.day) byDay.set(e.day, (byDay.get(e.day) ?? 0) + e.amountPaise);
   const days = [...byDay.entries()].sort((a, b) => a[0] - b[0]);
-  const maxDay = Math.max(1, ...days.map((d) => d[1]));
+  // Expenses saved without a day get their own row, so the days always add up to the total
+  const undated = expenses.filter((e) => !e.day);
+  const noDay = undated.reduce((s, e) => s + e.amountPaise, 0);
+  const maxDay = Math.max(1, noDay, ...days.map((d) => d[1]));
   const activeDays = Math.max(1, days.length);
 
   return (
@@ -492,7 +501,7 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
           { lbl: "Per person", val: fm(Math.round(total / Math.max(1, trip.members.length) / 100) * 100) },
         ].map((s) => (
           <div key={s.lbl} className="bg-card rounded-2xl px-2.5 py-[11px] border border-line min-w-0">
-            <p className="t-label font-semibold text-muted truncate">{s.lbl}</p>
+            <p className="t-label font-semibold text-muted leading-tight">{s.lbl}</p>
             <p className={cn("t-title font-semibold tabular-nums mt-0.5 truncate", s.accent ? "text-gold-800" : "text-ink")}>{s.val}</p>
           </div>
         ))}
@@ -511,8 +520,20 @@ function Breakdown({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
         <h3 className="t-label font-semibold text-ink">Spend by day</h3>
       </div>
       <div className={cn(listCard, "px-4 py-3.5 space-y-[11px]")}>
-        {days.length ? (
-          days.map(([d, amt]) => <Bar key={d} label={`Day ${d}`} value={fm(amt)} pct={(amt / maxDay) * 100} gold />)
+        {days.length || noDay > 0 ? (
+          <>
+            {days.map(([d, amt]) => (
+              <Bar key={d} label={`Day ${d}`} value={fm(amt)} pct={(amt / maxDay) * 100} gold />
+            ))}
+            {noDay > 0 && (
+              <>
+                <Bar label="No day" value={fm(noDay)} pct={(noDay / maxDay) * 100} gold />
+                <p className="t-label text-muted">
+                  {undated.length} expense{undated.length === 1 ? " has" : "s have"} no day. Set a day on {undated.length === 1 ? "it" : "them"} to move {undated.length === 1 ? "it" : "them"} into the right day.
+                </p>
+              </>
+            )}
+          </>
         ) : (
           <p className="t-label font-semibold text-muted text-center py-2">No daily spend logged yet.</p>
         )}
@@ -629,9 +650,14 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
     return out;
   }, [expenses, payments, currency]);
 
+  const [bigOk, setBigOk] = useState<number | null>(null);
   const fm = (minor: number) => formatMoney(minor, currency);
   const sym = CURRENCY_META[currency].symbol.trim();
   const paise = parseRupees(amount) ?? 0;
+  // A slip of the finger (an extra zero or two) is caught before it lands in everyone's balance:
+  // 1,00,000 or more, and over 20 times the biggest expense in this currency so far.
+  const biggest = Math.max(0, ...expenses.filter((x) => x.id !== expense?.id && currencyOf(x) === currency).map((x) => x.amountPaise));
+  const unusual = paise >= 100_000_00 && paise > biggest * 20;
   const exactPaise = Object.fromEntries(Object.entries(exact).map(([id, v]) => [id, v.trim() ? parseRupees(v) ?? 0 : 0]));
   const exactSum = Object.values(exactPaise).reduce((s, v) => s + v, 0);
   const remaining = paise - exactSum;
@@ -663,6 +689,11 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
     if (!valid) {
       if (mode === "exact" && remaining !== 0) toast(`Exact amounts must add up to ${fm(paise)}`);
       if (mode === "shares" && !totalUnits) toast("Give at least one person a share");
+      return;
+    }
+    if (unusual && bigOk !== paise) {
+      setBigOk(paise);
+      toast(`${fm(paise)} is far more than anything on this trip. Tap Save again if it's right.`);
       return;
     }
     setBusy(true);
@@ -715,14 +746,18 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
   const cta = busy
     ? "Saving…"
     : !paise
-      ? "Enter an amount"
+      ? amount.trim()
+        ? "Enter an amount above 0"
+        : "Enter an amount"
       : mode === "shares" && !totalUnits
         ? "Give at least one person a share"
         : mode === "exact" && remaining !== 0
           ? `Amounts must add up to ${fm(paise)}`
-          : expense
-            ? "Save changes"
-            : `Save expense · ${fm(paise)}`;
+          : unusual && bigOk === paise
+            ? `Tap again to save ${fm(paise)}`
+            : expense
+              ? "Save changes"
+              : `Save expense · ${fm(paise)}`;
   const chip = (on: boolean) =>
     cn(
       "press shrink-0 min-h-11 px-3 rounded-xl border t-label font-bold inline-flex items-center gap-1.5 transition-colors duration-200",
@@ -732,6 +767,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
   return (
     <Sheet
       open
+      guard
       onClose={onClose}
       title={expense ? "Edit expense" : "Add expense"}
       footer={
@@ -764,7 +800,10 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
             inputMode="decimal"
             autoComplete="off"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => {
+              setAmount(tidyAmount(e.target.value));
+              setBigOk(null);
+            }}
             placeholder="0"
             className="min-w-0 flex-1 min-h-14 bg-transparent t-hero tabular-nums text-ink placeholder:text-placeholder focus:outline-none"
           />
@@ -963,7 +1002,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
                     inputMode="decimal"
                     aria-label={`${m.name}'s amount`}
                     value={exact[m.id] ?? ""}
-                    onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))}
+                    onChange={(e) => setExact((x) => ({ ...x, [m.id]: tidyAmount(e.target.value) }))}
                     placeholder="0"
                     className="w-24 min-h-11 px-2.5 rounded-xl bg-well border border-control text-right t-body font-semibold tabular-nums text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600"
                   />
@@ -1191,8 +1230,9 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
   const onPhone = isNative() || (typeof navigator !== "undefined" && /Android|iPhone|iPad/i.test(navigator.userAgent));
 
   async function settle() {
-    await repo().add(trip.id, "payments", { id: newId(), tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, createdAt: Date.now(), createdBy: user.id });
-    toast(`Settled ${formatINR(t.amountPaise)} (${payer} → ${payee?.name ?? "member"})`);
+    const id = newId();
+    await repo().add(trip.id, "payments", { id, tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, createdAt: Date.now(), createdBy: user.id });
+    toast(`Settled ${formatINR(t.amountPaise)} (${payer} → ${payee?.name ?? "member"})`, { label: "Undo", run: () => void repo().remove(trip.id, "payments", id) });
     onClose();
   }
 
@@ -1313,22 +1353,87 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
 }
 
 /** Who paid how much, against their share: the quick answer to "who's been carrying the trip?" */
+/** What can be typed into an amount: digits, thousands commas and one decimal point with two places. */
+function tidyAmount(v: string): string {
+  const s = v.replace(/[^\d.,]/g, "");
+  const dot = s.indexOf(".");
+  return dot < 0 ? s : s.slice(0, dot + 1) + s.slice(dot + 1).replace(/[.,]/g, "").slice(0, 2);
+}
+
 function WhoPaid({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
-  const { trip, me } = useTripData();
-  const rows = trip.members.map((m) => ({ m, paid: ledger.paid[m.id] ?? 0, share: ledger.shares[m.id] ?? 0 }));
+  const { trip, me, expenses: all } = useTripData();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const fm = (minor: number) => formatMoney(minor, cur);
+  const expenses = all.filter((e) => currencyOf(e) === cur);
+  // Each person's own payments, grouped by category: the answer to "where did their money go?"
+  const rows = trip.members.map((m) => {
+    const theirs = expenses.filter((e) => e.paidBy === m.id);
+    const cats = EXPENSE_CATEGORIES.map((c) => {
+      const items = theirs.filter((e) => e.category === c).sort((a, b) => b.amountPaise - a.amountPaise);
+      return { c, items, amt: items.reduce((sum, e) => sum + e.amountPaise, 0) };
+    })
+      .filter((x) => x.amt > 0)
+      .sort((a, b) => b.amt - a.amt);
+    return { m, paid: ledger.paid[m.id] ?? 0, share: ledger.shares[m.id] ?? 0, count: theirs.length, cats };
+  });
   const max = Math.max(1, ...rows.map((r) => Math.max(r.paid, r.share)));
   if (!ledger.totalPaise) return null;
   return (
     <>
       <div className={cn(slab, "mt-4")}>
         <h3 className="t-label font-semibold text-ink">Who paid</h3>
-        <span className="t-label font-semibold text-muted">Line = their share</span>
+        <span className="t-label font-semibold text-muted">Tap a name to see where it went</span>
       </div>
-      <div className={cn(listCard, "px-4 py-3.5 space-y-[11px]")}>
-        {rows.map(({ m, paid, share }) => (
-          <Bar key={m.id} label={m.id === me.id ? "You" : m.name} value={`paid ${formatMoney(paid, cur)}`} pct={(paid / max) * 100} line={(share / max) * 100} />
-        ))}
+      <div className={cn(listCard, "px-4 py-1")}>
+        {rows.map(({ m, paid, share, count, cats }, k) => {
+          const open = openId === m.id;
+          const you = m.id === me.id;
+          return (
+            <div key={m.id} className={cn(k > 0 && "border-t border-line")}>
+              <button
+                type="button"
+                disabled={!count}
+                aria-expanded={open}
+                aria-controls={`wp-${m.id}`}
+                onClick={() => setOpenId(open ? null : m.id)}
+                className="w-full min-h-11 py-3 flex items-center gap-2.5 text-left"
+              >
+                <div className="flex-1 min-w-0">
+                  <Bar label={you ? "You" : m.name} value={`paid ${fm(paid)}`} pct={(paid / max) * 100} line={(share / max) * 100} />
+                </div>
+                <Icon name="chevronDown" className={cn("w-4 h-4 shrink-0 text-muted transition-transform duration-300", open && "rotate-180", !count && "opacity-0")} strokeWidth={2.4} />
+              </button>
+              <div id={`wp-${m.id}`} className="fold" data-open={open}>
+                <div>
+                  <div className="pb-3.5 space-y-2">
+                    <p className="t-label font-semibold text-muted">
+                      {you ? "You" : m.name} paid for {count} expense{count === 1 ? "" : "s"} · {you ? "your" : "their"} own share is {fm(share)}
+                    </p>
+                    {cats.map(({ c, items, amt }) => (
+                      <div key={c} className="rounded-xl bg-well px-3 py-2.5">
+                        <div className="flex justify-between gap-2 t-label font-semibold text-ink">
+                          <span className="truncate">{expenseCategoryLabel(c)}</span>
+                          <span className="tabular-nums shrink-0">{fm(amt)}</span>
+                        </div>
+                        {items.map((e) => (
+                          <div key={e.id} className="flex justify-between gap-3 t-label mt-1.5">
+                            <span className="min-w-0">
+                              <span className="block font-semibold text-ink truncate">{e.title}</span>
+                              <span className="block text-muted">{e.day ? `Day ${e.day}` : "No day"}</span>
+                            </span>
+                            <span className="font-semibold text-ink tabular-nums shrink-0">{fm(e.amountPaise)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
+      <p className="t-label text-muted px-1 mt-2">The line on each bar is that person&apos;s own share.</p>
     </>
   );
 }

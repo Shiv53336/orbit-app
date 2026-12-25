@@ -461,6 +461,7 @@ function BookingSheet({ booking, draft, onClose }: { booking: Booking | null; dr
   return (
     <Sheet
       open
+      guard
       onClose={onClose}
       title={booking ? "Edit booking" : "Add a booking"}
       footer={

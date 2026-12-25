@@ -58,7 +58,7 @@ const open = (t: Trip) => navigate({ name: "trip", tripId: t.id, tab: "itinerary
 
 /** Up to three faces and "+N" for the rest. */
 function Faces({ trip, dark }: { trip: Trip; dark?: boolean }) {
-  const shown = trip.members.slice(0, 3);
+  const shown = trip.members.length <= 4 ? trip.members : trip.members.slice(0, 3);
   const more = trip.members.length - shown.length;
   return (
     <div className="flex -space-x-1.5 shrink-0" aria-label={`${trip.members.length} ${trip.members.length === 1 ? "member" : "members"}`}>

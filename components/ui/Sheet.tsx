@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { IconButton } from "./Button";
+import { IconButton, buttonCls } from "./Button";
 import { cn } from "./cn";
 import { reducedMotion, springTo } from "./motion";
 
@@ -442,16 +442,66 @@ interface SheetProps {
   snapPoints?: SheetSnap[];
   /** Where a snap sheet opens: defaults to "half" (or the lowest point given) */
   initialSnap?: SheetSnap;
+  /** A form: once something has been typed, closing asks before throwing it away */
+  guard?: boolean;
 }
 
-export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label, snapPoints, initialSnap }: SheetProps) {
-  useEscape(open, onClose);
+export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label, snapPoints, initialSnap, guard }: SheetProps) {
   const titleId = useId();
+  const typed = useRef(false);
+  const [asking, setAsking] = useState(false);
   const backdrop = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const leaving = useRef(false);
+  const latestClose = useRef(onClose);
+  useEffect(() => {
+    latestClose.current = onClose;
+  });
+  /** Closing slides the sheet back out and fades the backdrop, then tells the owner. */
+  const close = useCallback(() => {
+    if (leaving.current) return;
+    const box = panel.current;
+    const bg = backdrop.current;
+    if (!box || !bg || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      latestClose.current();
+      return;
+    }
+    leaving.current = true;
+    box.style.transition = "translate 0.2s cubic-bezier(0.4, 0, 1, 1)";
+    box.style.translate = variant === "drawer" ? "100% 0" : "0 100%";
+    bg.style.transition = "background-color 0.2s ease-out";
+    bg.style.backgroundColor = "transparent";
+    window.setTimeout(() => {
+      leaving.current = false;
+      latestClose.current();
+      // The owner may keep the sheet open (unsaved changes): bring it back
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!box.isConnected) return;
+          box.style.translate = "";
+          bg.style.backgroundColor = "";
+        }),
+      );
+    }, 200);
+  }, [variant]);
+  /** The X, a tap outside, a drag down, Escape and Android's back button all come through here. */
+  const askClose = useCallback(() => {
+    if (asking) setAsking(false); // a second "close" answers the question with "keep editing"
+    else if (guard && typed.current) {
+      // Dragged down: the sheet comes back up to ask
+      const box = panel.current;
+      if (box) {
+        box.style.transition = "translate 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)";
+        box.style.translate = "";
+      }
+      setAsking(true);
+    }
+    else close();
+  }, [asking, guard, close]);
+  useEscape(open, askClose);
   useDialog(open, backdrop, panel);
-  const closeDrag = useDragToClose(panel, onClose);
-  const snap = useSnapSheet(variant === "bottom" ? snapPoints : undefined, initialSnap, open, backdrop, panel, onClose);
+  const closeDrag = useDragToClose(panel, askClose);
+  const snap = useSnapSheet(variant === "bottom" ? snapPoints : undefined, initialSnap, open, backdrop, panel, askClose);
   const dragProps = snap.on ? snap.dragProps : closeDrag;
   if (!open) return null;
 
@@ -461,7 +511,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
         <div
           ref={backdrop}
           className="absolute inset-0 bg-stone-950/60 flex justify-end animate-fade-up [animation-duration:0.15s]"
-          onClick={(e) => e.target === e.currentTarget && onClose()}
+          onClick={(e) => e.target === e.currentTarget && close()}
         >
           <div
             ref={panel}
@@ -479,7 +529,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
 
   return (
     <Overlay>
-      <div ref={backdrop} className="absolute inset-0 bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={backdrop} className="absolute inset-0 bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && askClose()}>
         <div
           ref={panel}
           role="dialog"
@@ -487,7 +537,8 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
           aria-labelledby={title != null ? titleId : undefined}
           aria-label={title == null ? label : undefined}
           onFocus={snap.on ? snap.onFocusIn : undefined}
-          className={cn("sheet-panel w-full bg-warmbg text-ink border-t border-line rounded-t-3xl shadow-2xl animate-sheet flex flex-col outline-none", snap.on ? "max-h-[98%] will-change-[height]" : "max-h-[92%]")}
+          onInputCapture={guard ? () => (typed.current = true) : undefined}
+          className={cn("sheet-panel relative w-full bg-warmbg text-ink border-t border-line rounded-t-3xl shadow-2xl animate-sheet flex flex-col outline-none", snap.on ? "max-h-[98%] will-change-[height]" : "max-h-[92%]")}
         >
           <div className={cn("shrink-0 px-5 pt-3 touch-none", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")} {...dragProps}>
             {snap.handle ? <div className={cn(title != null && "mb-1.5")}>{snap.handle}</div> : <div className={cn("mx-auto h-1 w-9 rounded-full bg-control/70", title != null && "mb-2.5")} aria-hidden />}
@@ -496,13 +547,41 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
                 <h2 id={titleId} tabIndex={-1} className="t-title text-ink min-w-0 outline-none">
                   {title}
                 </h2>
-                <CloseButton onClick={onClose} />
+                <CloseButton onClick={askClose} />
               </div>
             )}
             {headerExtra}
           </div>
           <div className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 space-y-4", footer ? "pb-4" : "pb-[max(1.25rem,var(--safe-b))]")}>{children}</div>
           {footer && <div className="shrink-0 px-5 pt-3 pb-[max(1.25rem,var(--safe-b))] border-t border-line/70 bg-warmbg rounded-b-none">{footer}</div>}
+          {asking && (
+            <div role="alertdialog" aria-labelledby={`${titleId}-ask`} className="absolute inset-0 z-10 flex items-end rounded-t-3xl bg-stone-950/40 animate-fade-up [animation-duration:0.15s]">
+              <div className="w-full bg-card border-t border-line rounded-t-3xl px-5 pt-5 pb-[max(1.25rem,var(--safe-b))] space-y-3">
+                <div>
+                  <p id={`${titleId}-ask`} className="t-title text-ink">
+                    Discard what you typed?
+                  </p>
+                  <p className="t-label text-muted mt-0.5">It hasn&apos;t been saved yet.</p>
+                </div>
+                <div className="flex gap-2.5">
+                  <button type="button" autoFocus onClick={() => setAsking(false)} className={buttonCls({ variant: "secondary", size: "lg", className: "flex-1" })}>
+                    Keep editing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      typed.current = false;
+                      setAsking(false);
+                      close();
+                    }}
+                    className={buttonCls({ variant: "danger", size: "lg", className: "flex-1" })}
+                  >
+                    Discard
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </Overlay>

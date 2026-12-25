@@ -64,7 +64,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
                   aria-checked={active}
                   onClick={() => setPrefs({ theme: opt.key })}
                   className={cn(
-                    "min-h-10 px-3 rounded-xl t-body transition inline-flex items-center justify-center gap-2",
+                    "min-h-11 px-3 rounded-xl t-body transition inline-flex items-center justify-center gap-2",
                     active ? "bg-card text-ink shadow-xs font-semibold" : "text-muted font-semibold hover:text-ink",
                   )}
                 >
