@@ -8,7 +8,7 @@ import { openUnlock } from "@/lib/paywall";
 import { tripHasPro } from "@/lib/plans";
 import { withTimes } from "@/lib/reorder";
 import { dayDate, fmtCountdown, fmtDateRange, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, minutesOf, sortStops, stopStatuses, tripEndISO, tripPhase } from "@/lib/dates";
-import { dayRoute, fmtKm, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, parseLatLng, searchPlaces, type PlaceHit } from "@/lib/geo";
+import { cachedPlaces, dayRoute, fmtKm, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, parseLatLng, searchPlaces, type PlaceHit } from "@/lib/geo";
 import { hhmm, nudgeTime, suggestTime } from "@/lib/stopTime";
 import { useBlobUrl, useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -1437,12 +1437,20 @@ function StopSheet({
       setNameHits([]);
       return;
     }
+    const near = nearestKnownCoords(trip.days, toDay - 1);
+    const known = cachedPlaces(q, near);
+    if (known) {
+      setNameHits(known.slice(0, 4));
+      return;
+    }
+    // Keep earlier suggestions that still match while the new ones load
+    setNameHits((prev) => prev.filter((h) => h.label.toLowerCase().includes(q.toLowerCase())));
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      searchPlaces(q, nearestKnownCoords(trip.days, toDay - 1), ctrl.signal)
+      searchPlaces(q, near, ctrl.signal)
         .then((res) => !ctrl.signal.aborted && setNameHits(res.slice(0, 4)))
         .catch(() => !ctrl.signal.aborted && setNameHits([]));
-    }, 400);
+    }, 250);
     return () => {
       clearTimeout(t);
       ctrl.abort();

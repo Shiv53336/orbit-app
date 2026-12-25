@@ -20,6 +20,7 @@ import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
 import type { LatLng, TripDoc } from "@/lib/types";
 import { getTripUI, useTripUI } from "@/lib/ui-state";
+import type { SharedIn } from "@/lib/shareIn";
 import { Icon } from "../ui/Icon";
 import { buttonCls, IconButton } from "../ui/Button";
 import { Checkbox } from "../ui/Toggle";
@@ -61,12 +62,12 @@ Evening: Kashi Chaat Bhandar`;
 
 const STEPS = ["Reading pages and text", "Finding days, stops and timings", "Matching transport legs and map pins"];
 
-export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?: TripDoc }) {
+export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; fromDoc?: TripDoc; /** Shared to Orbit from another app */ shared?: SharedIn }) {
   const { trip, user } = useTripData();
   const [, setUI] = useTripUI(trip.id);
   const online = useOnline();
   const ai = aiConfigured() && online;
-  const [step, setStep] = useState<"pick" | "reading" | "review">(fromDoc ? "reading" : "pick");
+  const [step, setStep] = useState<"pick" | "reading" | "review">(fromDoc || shared ? "reading" : "pick");
   const [tab, setTab] = useState<"pdf" | "text">("pdf");
   /** The server said this free trip's AI imports are used up */
   const [locked, setLocked] = useState(false);
@@ -213,10 +214,22 @@ export function ImportFlow({ onClose, fromDoc }: { onClose: () => void; fromDoc?
     }
   }
 
+  // Shared from another app: read it straight away
+  useEffect(() => {
+    if (!shared || started.current) return;
+    started.current = true;
+    if (shared.text) void start({ kind: "text", text: shared.text });
+    else if (shared.file) takeFile(shared.file);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shared]);
+
   function onFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (file) takeFile(file);
+  }
+
+  function takeFile(file: File) {
     if (file.size > MAX_FILE) return setError({ message: `That file is ${formatBytes(file.size)} — the limit is 25 MB` });
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
     if (isPdf) void start({ kind: "pdf", file, name: file.name });

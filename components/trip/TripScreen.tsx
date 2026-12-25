@@ -1,12 +1,12 @@
 "use client";
 
 import { canManage, canSeeDoc } from "@/lib/agency";
-import { leftToBook } from "@/lib/bookings";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useState, useEffect } from "react";
 import { tripPhase } from "@/lib/dates";
 import { useCollection, useStuck, useTrip } from "@/lib/hooks";
 import { navigate, switchTab } from "@/lib/router";
+import { tabBadges } from "@/lib/tabBadges";
 import type { AppUser, TabKey } from "@/lib/types";
 import { Icon, type IconName } from "../ui/Icon";
 import { Unreachable } from "../ui/Unreachable";
@@ -138,9 +138,8 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   if (trip === undefined) return <TripLoading stuck={stuck} onRetry={() => setAttempt((n) => n + 1)} />;
   // Isolation boundary: only members ever render a trip.
   if (!trip || !me || !data || !trip.memberUserIds.includes(user.id)) return <Unavailable />;
-  const untagged = photos.filter((p) => p.day === null).length;
-  // Nothing is left to book once the trip is over
-  const toBook = tripPhase(trip, new Date()).phase === "done" ? 0 : leftToBook(bookings).length;
+  // One "needs you" signal per tab: a number on To-do, a dot on Photos, nothing on Vault. Nothing is left to book once the trip is over.
+  const badges = tabBadges({ meMemberId: me.id, members: trip.members, photos, bookings: tripPhase(trip, new Date()).phase === "done" ? [] : bookings });
   // The agency and its tour leaders get Manage and leave the group's own cost-splitting to the group
   const tabs = runsIt ? [MANAGE, ...TABS.filter((t) => t.key !== "expenses")] : TABS;
   const shown: TabKey = tabs.some((t) => t.key === tab) ? tab : "itinerary";
@@ -171,8 +170,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
             {tabs.map((t) => {
               const active = t.key === shown;
               // One nudge per thing: a missing ticket is listed in the Vault, without a second number on the bar
-              const badgeCount = t.key === "photos" ? untagged : t.key === "todo" ? toBook : 0;
-              const dotText = t.key === "photos" ? `${untagged} need a day` : `${toBook} booking${toBook === 1 ? "" : "s"} to make`;
+              const badge = t.key === "todo" ? badges.todo : t.key === "photos" ? badges.photos : null;
               return (
                 <button
                   key={t.key}
@@ -183,18 +181,16 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                 >
                   <span className="relative w-14 h-8 rounded-full flex items-center justify-center">
                     <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.9} />
-                    {badgeCount > 0 && (
+                    {badge?.count ? (
                       <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-label font-semibold flex items-center justify-center" aria-hidden>
-                        {badgeCount}
+                        {badge.count}
                       </span>
-                    )}
+                    ) : badge?.dot ? (
+                      <span className="absolute top-0 right-2.5 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
+                    ) : null}
                   </span>
                   <span className={cn("t-label", active ? "font-semibold" : "font-medium")}>{t.label}</span>
-                  {badgeCount > 0 && (
-                    <>
-                      <span className="sr-only">, {dotText}</span>
-                    </>
-                  )}
+                  {badge && <span className="sr-only">, {badge.say}</span>}
                 </button>
               );
             })}

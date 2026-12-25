@@ -12,6 +12,7 @@ import { getTripUI, useTripUI, type PlanView, type TripUI } from "@/lib/ui-state
 import { usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
 import { dayStay, dayTitle, languageLabel, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
+import { takeHeldShared, type SharedIn } from "@/lib/shareIn";
 import { navigate, switchTab } from "@/lib/router";
 import { SlidingTabs, type SlidingTab } from "../ui/SlidingTabs";
 import { shortPlace } from "./placeName";
@@ -32,7 +33,7 @@ export function ItineraryTab() {
   const { trip, docs } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [en, setEn] = usePlanEnglish(trip);
-  const [importing, setImporting] = useState<{ docId?: string } | null>(null);
+  const [importing, setImporting] = useState<{ docId?: string; shared?: SharedIn } | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const now = useNow(60_000);
   const phase = tripPhase(trip, now);
@@ -47,7 +48,8 @@ export function ItineraryTab() {
   // The trip menu's "Import a plan", from any tab
   useEffect(() => {
     if (!ui.importOpen) return;
-    setImporting({});
+    // Something shared to Orbit from another app comes along (Android)
+    setImporting({ shared: takeHeldShared() ?? undefined });
     setUI({ importOpen: false, planView: "plan" });
   }, [ui.importOpen, setUI]);
   const fromDoc = importing?.docId ? docs.find((d) => d.id === importing.docId) : undefined;
@@ -133,7 +135,7 @@ export function ItineraryTab() {
         </div>
       </TabBody>
 
-      {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} onClose={closeImport} />}
+      {importing && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} shared={importing.shared} onClose={closeImport} />}
     </>
   );
 }

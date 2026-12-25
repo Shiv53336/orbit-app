@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fitDays, spanLabel, toDestinations, type PlaceStay } from "@/lib/destinations";
-import { searchPlaces, type PlaceHit } from "@/lib/geo";
+import { evenDays, fitDays, isEvenSplit, spanLabel, toDestinations, type PlaceStay } from "@/lib/destinations";
+import { cachedPlaces, searchPlaces, type PlaceHit } from "@/lib/geo";
 import { newId } from "@/lib/ids";
 import { useTripPlace } from "@/lib/usePlacePhotos";
 import { IconButton } from "../ui/Button";
@@ -38,43 +38,74 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<PlaceHit[]>([]);
   const [searched, setSearched] = useState("");
+  const [searching, setSearching] = useState(false);
+  /** The search is taking long (slow network): offer adding the place by name meanwhile */
+  const [slow, setSlow] = useState(false);
   const total = stays.reduce((a, b) => a + b.days, 0);
   const ok = staysFit(stays, days);
+  const near = [...stays].reverse().find((x) => x.coords)?.coords ?? null;
+  const notAdded = (list: PlaceHit[]) => list.filter((h) => !stays.some((x) => x.name === h.label)).slice(0, 5);
 
   useEffect(() => {
     const text = q.trim();
+    setSlow(false);
     if (!online || text.length < 2) {
       setHits([]);
       setSearched("");
+      setSearching(false);
       return;
     }
+    // Already looked up this session: show it at once
+    const known = cachedPlaces(text, near, { towns: true });
+    if (known) {
+      setHits(notAdded(known));
+      setSearched(text);
+      setSearching(false);
+      return;
+    }
+    // While the new answer is on its way, keep the earlier ones that still match what's typed
+    const lower = text.toLowerCase();
+    setHits((prev) => prev.filter((h) => h.label.toLowerCase().includes(lower)));
+    setSearching(true);
     const ctrl = new AbortController();
+    const slowTimer = setTimeout(() => setSlow(true), 3000);
     const t = setTimeout(() => {
-      const near = [...stays].reverse().find((x) => x.coords)?.coords ?? null;
-      searchPlaces(text, near, ctrl.signal)
+      searchPlaces(text, near, ctrl.signal, { towns: true })
         .then((res) => {
           if (ctrl.signal.aborted) return;
-          setHits(res.filter((h) => !stays.some((x) => x.name === h.label)).slice(0, 4));
+          setHits(notAdded(res));
           setSearched(text);
         })
         .catch(() => {
           if (ctrl.signal.aborted) return;
           setHits([]);
           setSearched(text);
+        })
+        .finally(() => {
+          if (ctrl.signal.aborted) return;
+          setSearching(false);
+          clearTimeout(slowTimer);
         });
-    }, 400);
+    }, 250);
     return () => {
       clearTimeout(t);
+      clearTimeout(slowTimer);
       ctrl.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, online]);
 
   function commit(next: PlaceStay[]) {
-    const fit = fitDays(
-      next.map((x) => x.days),
+    // Days nobody changed by hand stay shared evenly; changed ones are kept as far as they fit
+    const fit = isEvenSplit(
+      stays.map((x) => x.days),
       days,
-    );
+    )
+      ? evenDays(next.length, days)
+      : fitDays(
+          next.map((x) => x.days),
+          days,
+        );
     onChange(next.map((x, i) => ({ ...x, days: fit[i] })));
   }
   function add(name: string, coords: PlaceStay["coords"]) {
@@ -90,7 +121,8 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
   };
   const step = (id: string, v: number) => onChange(stays.map((x) => (x.id === id ? { ...x, days: v } : x)));
   const typed = q.trim();
-  const offerByName = typed.length >= 2 && !stays.some((x) => x.name.toLowerCase() === typed.toLowerCase()) && (!online || (searched === typed && !hits.some((h) => h.label.toLowerCase() === typed.toLowerCase())));
+  const exact = hits.some((h) => h.label.toLowerCase() === typed.toLowerCase());
+  const offerByName = typed.length >= 2 && !stays.some((x) => x.name.toLowerCase() === typed.toLowerCase()) && !exact && (!online || slow || searched === typed);
 
   return (
     <div>
@@ -150,6 +182,12 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
         aria-describedby={hits.length || offerByName ? `${idPrefix}-hits` : undefined}
         className={cn(fieldCls, "mt-2")}
       />
+      {searching && typed.length >= 2 && (
+        <p className="mt-1.5 px-1 t-label text-muted flex items-center gap-2" role="status">
+          <span className="w-3.5 h-3.5 rounded-full border-2 border-orbit-400 border-t-transparent animate-spin shrink-0" aria-hidden />
+          {slow ? "Still searching… the map search is slow right now" : "Searching places…"}
+        </p>
+      )}
       {(hits.length > 0 || offerByName) && (
         <ul id={`${idPrefix}-hits`} className="mt-1.5 rounded-2xl border border-line bg-card divide-y divide-line overflow-hidden">
           {hits.map((h, i) => (
@@ -170,7 +208,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
                 <Icon name="plus" className="w-4 h-4 text-orbit-600 shrink-0" strokeWidth={2.4} />
                 <span className="min-w-0 flex-1">
                   <span className="block t-label font-semibold text-ink truncate">Add “{typed}”</span>
-                  <span className="block t-label text-muted truncate">{online ? "Not found on the map; add it by name" : "You're offline; its photo and pin come later"}</span>
+                  <span className="block t-label text-muted truncate">{!online ? "You're offline; its photo and pin come later" : searching ? "Add it by name now; its pin comes later" : "Not found on the map; add it by name"}</span>
                 </span>
               </button>
             </li>

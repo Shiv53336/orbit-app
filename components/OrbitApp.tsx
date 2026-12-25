@@ -17,6 +17,7 @@ import type { AppUser } from "@/lib/types";
 import { AgencyHome } from "./agency/AgencyHome";
 import { AgencySetup } from "./agency/AgencySetup";
 import { AppShell } from "./AppShell";
+import { ShareInSheet } from "./ShareInSheet";
 import { JoinInviteScreen } from "./login/JoinInviteScreen";
 import { introSeen } from "./login/IntroJourney";
 import { LoginFlow } from "./login/LoginFlow";
@@ -117,9 +118,19 @@ function Router() {
   if (!user || !user.profileCompletedAt || outcome) {
     return <LoginFlow user={user} inviteCode={route.name === "join" ? route.code : null} />;
   }
-  if (route.name === "join") return <JoinInviteScreen key={route.code} code={route.code} user={user} />;
-  if (route.name === "trip") return <TripScreen key={route.tripId} tripId={route.tripId} tab={route.tab} user={user} />;
-  return <Home user={user} />;
+  return (
+    <>
+      {route.name === "join" ? (
+        <JoinInviteScreen key={route.code} code={route.code} user={user} />
+      ) : route.name === "trip" ? (
+        <TripScreen key={route.tripId} tripId={route.tripId} tab={route.tab} user={user} />
+      ) : (
+        <Home user={user} />
+      )}
+      {/* A PDF, screenshot or text shared to Orbit from another app (Android) */}
+      <ShareInSheet user={user} />
+    </>
+  );
 }
 
 /** Home is the person's own trips, or their agency's trips when they run one and have switched to it. */
