@@ -38,7 +38,6 @@ export function removeKey(key: string): void {
 export type ThemeMode = "light" | "dark";
 
 export interface Prefs {
-  compression: boolean;
   theme: ThemeMode;
   /** When the Notifications sheet was last opened; newer activity shows the bell's dot */
   notifSeenAt?: number;
@@ -58,7 +57,7 @@ const PREFS_KEY = "orbit.v1.prefs";
 const prefListeners = new Set<() => void>();
 
 export function getPrefs(): Prefs {
-  return { compression: true, theme: "light", ...readJSON<Partial<Prefs>>(PREFS_KEY, {}) };
+  return { theme: "light", ...readJSON<Partial<Prefs>>(PREFS_KEY, {}) };
 }
 
 export function applyThemeMode(mode: ThemeMode): void {

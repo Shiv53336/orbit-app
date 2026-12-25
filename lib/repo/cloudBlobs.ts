@@ -1,8 +1,10 @@
-import { deleteObject, getBlob, ref, uploadBytes } from "firebase/storage";
+import { deleteObject, getBlob, ref, uploadBytes, uploadBytesResumable } from "firebase/storage";
 import { readPaths, retryable, uploadPath, type BlobScope } from "../blobPaths";
 import { firebaseAuth, firebaseStorage } from "../firebase";
+import { freeData, onConnectionChange } from "../net";
 import { readJSON, writeJSON } from "../storage";
 import { BlobStore } from "./blobs";
+import type { PendingFiles } from "./types";
 
 /**
  * Photos and vault files with cloud sync. Every blob is saved on the device first
@@ -17,6 +19,10 @@ interface Pending {
   scope: BlobScope;
   /** Whose file it is: on a shared phone it waits until they sign in again. Missing on uploads queued before this was kept. */
   uid?: string;
+  /** A photo's original: goes after everything else, on Wi-Fi, and isn't kept here once it's up */
+  big?: boolean;
+  /** "Send now": this one may use mobile data */
+  now?: boolean;
   tries: number;
 }
 
@@ -27,17 +33,23 @@ const loadQueue = (): Pending[] => readJSON<Stored[]>(QUEUE_KEY, []).map(({ priv
 const QUEUE_KEY = "orbit.v1.uploads";
 const PARALLEL = 3;
 const MAX_TRIES = 30;
+/** Bigger files go up in pieces, so a dropped connection repeats a piece and not the file */
+const IN_PIECES = 1024 * 1024;
 
 export class CloudBlobs {
   readonly local = new BlobStore();
   private queue: Pending[] = loadQueue();
   private running: Promise<void> | null = null;
   private reading = new Map<string, Promise<Blob | undefined>>();
-  private listeners = new Set<(pending: number) => void>();
+  private listeners = new Set<(pending: PendingFiles) => void>();
 
   constructor() {
     if (typeof window === "undefined") return;
     window.addEventListener("online", () => void this.flush());
+    onConnectionChange(() => {
+      this.tell();
+      void this.flush();
+    });
     void firebaseAuth()
       .authStateReady()
       .then(() => this.flush())
@@ -59,8 +71,27 @@ export class CloudBlobs {
   }
 
   private tell() {
-    const n = this.mine().length;
+    const n = this.pending();
     this.listeners.forEach((l) => l(n));
+  }
+
+  private pending(): PendingFiles {
+    const mine = this.mine();
+    return { count: mine.length, held: mine.length - this.sendable().length };
+  }
+
+  /** What may go up now: originals wait for Wi-Fi, and go last. */
+  private sendable(): Pending[] {
+    const free = freeData();
+    return this.mine()
+      .filter((p) => !p.big || p.now || free)
+      .sort((a, b) => Number(!!a.big) - Number(!!b.big));
+  }
+
+  sendHeld() {
+    this.queue = this.queue.map((p) => (p.big ? { ...p, now: true } : p));
+    this.save();
+    void this.flush();
   }
 
   private save() {
@@ -69,16 +100,16 @@ export class CloudBlobs {
   }
 
   /** Files still waiting to upload from this phone. */
-  onPending(cb: (pending: number) => void): () => void {
+  onPending(cb: (pending: PendingFiles) => void): () => void {
     this.listeners.add(cb);
-    cb(this.mine().length);
+    cb(this.pending());
     return () => {
       this.listeners.delete(cb);
     };
   }
 
-  enqueue(key: string, scope: BlobScope = "trip") {
-    this.queue = [...this.queue.filter((p) => p.key !== key), { key, scope, uid: this.uid() ?? undefined, tries: 0 }];
+  enqueue(key: string, scope: BlobScope = "trip", big = false) {
+    this.queue = [...this.queue.filter((p) => p.key !== key), { key, scope, uid: this.uid() ?? undefined, tries: 0, ...(big ? { big } : {}) }];
     this.save();
   }
 
@@ -88,9 +119,10 @@ export class CloudBlobs {
     void this.flush();
   }
 
-  async get(key: string): Promise<Blob | undefined> {
+  async get(key: string, once = false): Promise<Blob | undefined> {
     const cached = await this.local.get(key);
     if (cached) return cached;
+    if (once) return this.download(key, false);
     let p = this.reading.get(key);
     if (!p) {
       p = this.download(key).finally(() => this.reading.delete(key));
@@ -99,13 +131,13 @@ export class CloudBlobs {
     return p;
   }
 
-  private async download(key: string): Promise<Blob | undefined> {
+  private async download(key: string, keep = true): Promise<Blob | undefined> {
     const uid = this.uid();
     if (!uid) return undefined;
     for (const path of readPaths(key, uid)) {
       try {
         const blob = await getBlob(ref(firebaseStorage(), path));
-        await this.local.put(key, blob);
+        if (keep) await this.local.put(key, blob);
         return blob;
       } catch {
         /* not there (or not ours): try the next place */
@@ -151,7 +183,7 @@ export class CloudBlobs {
 
   /** Something failed for a passing reason (network, server busy): try again in a minute. */
   private retryLater() {
-    if (this.retryTimer || !this.mine().length || typeof window === "undefined") return;
+    if (this.retryTimer || !this.sendable().length || typeof window === "undefined") return;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       void this.flush();
@@ -163,7 +195,7 @@ export class CloudBlobs {
     for (let guard = 0; guard < 1000; guard++) {
       const uid = this.uid();
       if (!uid || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
-      const next = this.mine().filter((p) => !tried.has(p.key)).slice(0, PARALLEL);
+      const next = this.sendable().filter((p) => !tried.has(p.key)).slice(0, PARALLEL);
       if (!next.length) return;
       next.forEach((p) => tried.add(p.key));
       await Promise.all(next.map((p) => this.upload(p, uid)));
@@ -173,17 +205,20 @@ export class CloudBlobs {
   /** Uploads one item; it leaves the queue when done or when it can never work. */
   private async upload(item: Pending, uid: string): Promise<void> {
     const drop = () => {
-      this.queue = this.queue.filter((p) => p !== item);
+      this.queue = this.queue.filter((p) => p.key !== item.key);
       this.save();
     };
     const blob = await this.local.get(item.key);
     const path = uploadPath(item.key, uid, item.scope);
     if (!blob || !path) return drop();
     try {
-      await uploadBytes(ref(firebaseStorage(), path), blob, {
+      const meta = {
         contentType: blob.type || "application/octet-stream",
         ...(path.startsWith("badges/") ? { customMetadata: { owner: uid } } : {}),
-      });
+      };
+      const at = ref(firebaseStorage(), path);
+      await (blob.size > IN_PIECES ? uploadBytesResumable(at, blob, meta) : uploadBytes(at, blob, meta));
+      if (item.big) await this.local.delete(item.key);
       return drop();
     } catch (e) {
       const code = (e as { code?: string }).code;
@@ -191,7 +226,7 @@ export class CloudBlobs {
         console.warn(`[blobs] gave up on ${item.key}: ${code ?? (e as Error).message}`);
         return drop();
       }
-      this.queue = this.queue.map((p) => (p === item ? { ...p, tries: p.tries + 1 } : p));
+      this.queue = this.queue.map((p) => (p.key === item.key ? { ...p, tries: p.tries + 1 } : p));
       this.save();
     }
   }

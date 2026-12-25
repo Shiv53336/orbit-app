@@ -5,6 +5,7 @@ import {
   doc,
   getDocFromCache,
   getDocs,
+  increment,
   onSnapshot,
   query,
   runTransaction,
@@ -29,12 +30,14 @@ import { same } from "../merge";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
 import { FREE_TRIP_RETURN_MS } from "../plans";
 import { readJSON, writeJSON } from "../storage";
+import { filesOf, forgetTripWaiting, waitingPhotos } from "../waitingPhotos";
 import {
   type AppUser,
   type CollectionMap,
   type CollectionName,
   type Day,
   type Member,
+  type Photo,
   type Trip,
   type TripDoc,
   type TripFeedback,
@@ -48,7 +51,7 @@ const LEGACY_COLLECTIONS = ["polls", "pollNotes", "ideas"] as const;
 import { CloudBlobs } from "./cloudBlobs";
 import { SAVE_FAILED, saved } from "./saved";
 import { TripWrites } from "./tripWrites";
-import type { NewTripInput, Repository, TripPatch, Unsubscribe } from "./types";
+import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
 
 const LOCAL_DB_KEY = "orbit.v1.db";
 const MIGRATED_KEY = "orbit.v1.cloudMigrated";
@@ -458,6 +461,8 @@ export class FirebaseRepository implements Repository {
       ...(input.agency ? { agency: input.agency } : {}),
       ...(input.plan ? { plan: input.plan } : {}),
       ...(input.proUntil ? { proUntil: input.proUntil } : {}),
+      ...(input.terms ? { terms: input.terms } : {}),
+      ...(input.big ? { big: true } : {}),
       createdAt: now,
       updatedAt: now,
     };
@@ -499,7 +504,7 @@ export class FirebaseRepository implements Repository {
   async deleteTrip(tripId: string): Promise<void> {
     needsSignal("delete a trip");
     const db = this.db();
-    const blobKeys: string[] = [];
+    const blobKeys: string[] = forgetTripWaiting(tripId);
     const trip = await this.latest(tripId);
     this.writes.drop(tripId);
 
@@ -515,6 +520,7 @@ export class FirebaseRepository implements Repository {
           if (colName === "photos") {
             if (typeof item.blobKey === "string") blobKeys.push(item.blobKey);
             if (typeof item.thumbKey === "string") blobKeys.push(item.thumbKey);
+            if (typeof item.originalKey === "string") blobKeys.push(item.originalKey);
           } else if ((colName === "docs" || colName === "tickets") && item.file && typeof (item.file as { blobKey?: string }).blobKey === "string") {
             blobKeys.push((item.file as { blobKey: string }).blobKey);
           } else if (colName === "expenses" && item.receipt && typeof (item.receipt as { blobKey?: string }).blobKey === "string") {
@@ -577,6 +583,7 @@ export class FirebaseRepository implements Repository {
       tx.update(ref, { ...withoutMemberAccess(found, user.id), updatedAt: Date.now() });
     });
     this.writes.drop(tripId);
+    await Promise.all(forgetTripWaiting(tripId).map((k) => this.blobs.delete(k).catch(() => undefined)));
   }
 
   async removeMember(tripId: string, userId: UserId): Promise<void> {
@@ -802,16 +809,41 @@ export class FirebaseRepository implements Repository {
     await saved(deleteDoc(doc(this.db(), "trips", tripId, name, id))).catch(() => undefined);
   }
 
-  putBlob(key: string, blob: Blob, opts?: { private?: boolean; ticket?: boolean }) {
+  /** Straight to the server, with nothing kept or shown here until it answers: a refusal must not look like a photo that vanished. */
+  async sharePhoto(photo: Photo): Promise<ShareAnswer> {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return "later";
+    try {
+      await runTransaction(this.db(), async (tx) => {
+        tx.set(doc(this.db(), "trips", photo.tripId, "photos", photo.id), clean(photo));
+      });
+      return "ok";
+    } catch (e) {
+      return codeOf(e) === "permission-denied" ? "full" : "later";
+    }
+  }
+
+  async countDownload(tripId: string, photos: number, bytes: number): Promise<void> {
+    await setDoc(doc(this.db(), "trips", tripId, "meta", "downloads"), { count: increment(photos), bytes: increment(bytes) }, { merge: true }).catch(() => undefined);
+  }
+
+  putBlob(key: string, blob: Blob, opts?: { private?: boolean; ticket?: boolean; phoneOnly?: boolean }) {
+    if (opts?.phoneOnly) return this.blobs.local.put(key, blob);
     return this.blobs.put(key, blob, opts?.private ? "private" : opts?.ticket ? "ticket" : "trip");
   }
-  getBlob(key: string) {
-    return this.blobs.get(key);
+  getBlob(key: string, opts?: { once?: boolean }) {
+    return this.blobs.get(key, opts?.once);
+  }
+  sendBlob(key: string, opts?: { big?: boolean }) {
+    this.blobs.enqueue(key, "trip", opts?.big);
+    void this.blobs.flush();
+  }
+  sendHeld() {
+    this.blobs.sendHeld();
   }
   deleteBlob(key: string) {
     return this.blobs.delete(key);
   }
-  onPendingUploads(cb: (pending: number) => void): Unsubscribe {
+  onPendingUploads(cb: (pending: PendingFiles) => void): Unsubscribe {
     return this.blobs.onPending(cb);
   }
 
@@ -842,7 +874,9 @@ export class FirebaseRepository implements Repository {
       }
     }
     let queued = 0;
+    const notYet = new Set(waitingPhotos().flatMap(filesOf));
     for (const key of keys) {
+      if (notYet.has(key)) continue;
       const tripId = tripIdOfKey(key);
       if (privateKeys.has(key)) this.blobs.enqueue(key, "private");
       else if (key.startsWith("badge-")) this.blobs.enqueue(key);

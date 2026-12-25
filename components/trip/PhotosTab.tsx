@@ -4,19 +4,18 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode 
 import { flushSync } from "react-dom";
 import { viewMorph } from "@/lib/router";
 import { dayDate, fmtDateTime, fmtMonthDay, fmtTime, minutesOf, sortStops } from "@/lib/dates";
+import { track } from "@/lib/analytics";
 import { useBlobUrl, useOnline, usePendingUploads } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { saveFiles, shareFiles, type NamedBlob } from "@/lib/native";
 import { deletePhoto, dismissQueue, enqueueUploads, photoName, setQueuePaused, tagPhotos, toggleFavorite, useUploadQueue } from "@/lib/photos";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
-import { getPrefs, setPrefs } from "@/lib/storage";
 import type { Member, Photo } from "@/lib/types";
 import { useTripUI, type PhotoView } from "@/lib/ui-state";
 import { Avatar } from "../ui/Avatar";
 import { Icon, type IconName } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
-import { SwitchRow } from "../ui/Toggle";
 import { Overlay, Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -24,6 +23,7 @@ import { PhotosArt } from "../ui/EmptyArt";
 import { AddButton, EmptyCard, FilterPill, Segmented, TabBody, TripHeader, useOverlayStatusIcons, useStopIndex } from "./parts";
 import { ReportSheet } from "../safety/ReportSheet";
 import { useTripData } from "./TripContext";
+import { AlbumStatus, albumLine, WaitingCard } from "./photos/AlbumStatus";
 import { LikeBadge, PhotoMasonry, PhotoThumb, PlaceTiles, shortPlace, type PlaceTile } from "./photos/PlaceTiles";
 
 // Other screens import the thumbnail from here
@@ -41,13 +41,26 @@ const byCapture = (a: Photo, b: Photo) => (a.takenAt ?? a.uploadedAt) - (b.taken
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-async function blobsOf(photos: Photo[]): Promise<NamedBlob[]> {
-  const out: NamedBlob[] = [];
+/**
+ * The photos' files. `original` gets each untouched original, which only a download does: they're big.
+ * One that hasn't reached the cloud yet comes as the copy on screen; `small` says how many did.
+ */
+async function blobsOf(photos: Photo[], original = false): Promise<{ files: NamedBlob[]; small: number }> {
+  const files: NamedBlob[] = [];
+  let small = 0;
+  let bytes = 0;
   for (const p of photos) {
-    const blob = await repo().getBlob(p.blobKey);
-    if (blob) out.push({ blob, name: photoName(p) });
+    const full = original && p.originalKey ? await repo().getBlob(p.originalKey, { once: true }) : undefined;
+    if (full) bytes += full.size;
+    else if (original && p.originalKey) small++;
+    const blob = full ?? (await repo().getBlob(p.blobKey));
+    if (blob) files.push({ blob, name: photoName(p, !!full) });
   }
-  return out;
+  if (original && files.length) {
+    void repo().countDownload(photos[0].tripId, files.length, bytes);
+    track("photos_downloaded", { photos: files.length, mb: Math.round(bytes / 1048576) });
+  }
+  return { files, small };
 }
 
 interface Group {
@@ -239,14 +252,16 @@ export function PhotosTab() {
   async function download(list: Photo[], name: string) {
     if (!list.length) return;
     toast(`Preparing ${plural(list.length, "photo")}…`);
-    const r = await saveFiles(await blobsOf(list), name, `${trip.name} photos`);
-    if (r === "downloaded") toast(list.length > 1 ? `Downloaded ${list.length} photos (.zip)` : "Photo downloaded");
+    const { files, small } = await blobsOf(list, true);
+    const r = await saveFiles(files, name, `${trip.name} photos`);
+    if (small && r !== "failed") toast(`${small === list.length && small === 1 ? "Its original hasn't" : `${plural(small, "original")} ${small === 1 ? "hasn't" : "haven't"}`} been uploaded yet, so you got a smaller copy`);
+    else if (r === "downloaded") toast(list.length > 1 ? `Downloaded ${list.length} photos (.zip)` : "Photo downloaded");
     if (r === "failed") toastError("Couldn't save the photos");
   }
 
   async function share(list: Photo[]) {
     if (!list.length) return;
-    const r = await shareFiles(await blobsOf(list), `${trip.name} photos`);
+    const r = await shareFiles((await blobsOf(list)).files, `${trip.name} photos`);
     if (r === "failed") toastError("Couldn't share the photos");
     if (r === "downloaded") toast("Sharing isn't available here — downloaded instead");
   }
@@ -360,7 +375,9 @@ export function PhotosTab() {
             </div>
           )}
 
+          {photos.length > 0 && <AlbumStatus />}
           <QueueBanner />
+          <WaitingCard />
           <CloudNote />
 
           {untagged.length > 0 && !q && !pick && (
@@ -545,9 +562,19 @@ function FilterSheet({ onClose }: { onClose: () => void }) {
 function CloudNote() {
   const pending = usePendingUploads();
   const online = useOnline();
-  if (!pending) return null;
-  const files = `${pending} file${pending === 1 ? "" : "s"}`;
-  return <p className="t-label text-muted px-1">{online ? `☁️ Sharing ${files} with the group…` : `☁️ ${files} will reach the group when you're back online`}</p>;
+  if (!pending.count) return null;
+  const moving = pending.count - pending.held;
+  if (!online || moving) return <p className="t-label text-muted px-1">{online ? `Sharing ${plural(moving, "file")} with the group…` : `${plural(pending.count, "file")} will reach the group when you're back online`}</p>;
+  return (
+    <div className="flex items-center justify-between gap-3 px-1">
+      <p className="t-label text-muted">
+        Everyone can see your photos. {plural(pending.held, "original")} will upload on Wi-Fi.
+      </p>
+      <button type="button" onClick={() => repo().sendHeld()} className="press shrink-0 min-h-11 px-4 rounded-full bg-card border border-line t-label font-semibold text-orbit-700">
+        Send now
+      </button>
+    </div>
+  );
 }
 
 function QueueBanner() {
@@ -556,10 +583,9 @@ function QueueBanner() {
   useEffect(() => {
     if (!q.finished) return;
     const s = q.finished;
-    const saved = s.originalBytes > 0 ? Math.round((1 - s.storedBytes / s.originalBytes) * 100) : 0;
     toast(
       s.added
-        ? `Uploaded ${s.added} photo${s.added === 1 ? "" : "s"} · saved ${saved}%${s.untagged ? ` · ${s.untagged} need${s.untagged === 1 ? "s" : ""} tagging` : ""}`
+        ? `Added ${plural(s.added, "photo")}${s.noRoom ? ` · ${s.noRoom} only on your phone` : ""}${s.untagged ? ` · ${s.untagged} need${s.untagged === 1 ? "s" : ""} tagging` : ""}`
         : `Couldn't read ${s.failed} file${s.failed === 1 ? "" : "s"} — try JPEG or PNG photos`,
     );
     const t = setTimeout(dismissQueue, 2500);
@@ -567,17 +593,16 @@ function QueueBanner() {
   }, [q.finished]);
   if (q.tripId !== trip.id || q.total === 0) return null;
   const pct = Math.max(6, Math.round((q.done / q.total) * 100));
-  const saved = q.originalBytes > 0 ? Math.round((1 - q.storedBytes / q.originalBytes) * 100) : 0;
   const done = !!q.finished;
   return (
     <div className={cn("rounded-2xl p-3 border space-y-2 animate-fade-up", done ? "bg-success-tint border-success-line" : "bg-orbit-50 border-orbit-200")}>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className={cn("t-label truncate", done ? "text-ink" : "text-ink")}>
-            {done ? `Done · ${q.done - q.failed} of ${q.total} added` : q.paused ? `Paused (${q.done} of ${q.total})` : `Compressing & saving ${Math.min(q.done + 1, q.total)} of ${q.total}`}
+            {done ? `Done · ${q.done - q.failed} of ${q.total} added` : q.paused ? `Paused (${q.done} of ${q.total})` : `Adding ${Math.min(q.done + 1, q.total)} of ${q.total}`}
           </p>
           <p className={cn("t-label truncate", done ? "text-success" : "text-orbit-700")}>
-            {q.done > 0 ? `${formatBytes(q.originalBytes)} → ${formatBytes(q.storedBytes)} (${saved}% saved)` : "Sorting into days and stops…"}
+            {done ? "Sorted into days and stops" : "Sorting into days and stops…"}
           </p>
         </div>
         {!done && (
@@ -595,16 +620,12 @@ function QueueBanner() {
 
 function UploadSheet({ onClose }: { onClose: () => void }) {
   const { trip, me, photos } = useTripData();
-  const [compress, setCompress] = useState(() => getPrefs().compression);
-  const compressed = photos.filter((p) => p.compressed);
-  const avgOrig = compressed.length ? compressed.reduce((s, p) => s + p.originalBytes, 0) / compressed.length : 0;
-  const avgStored = compressed.length ? compressed.reduce((s, p) => s + p.storedBytes, 0) / compressed.length : 0;
 
   function onFiles(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
     if (!files.length) return;
-    enqueueUploads(trip, me, files, compress);
+    enqueueUploads(trip, me, files);
     onClose();
   }
 
@@ -619,18 +640,7 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
         </span>
       }
     >
-      <div className="p-3 rounded-2xl bg-well border border-line">
-        <SwitchRow
-          id="upload-compress"
-          title="Smaller uploads"
-          description={compressed.length ? `Uses less data: about ${formatBytes(avgStored)} a photo instead of ${formatBytes(avgOrig)}` : "Uses less data: about 420 KB a photo instead of 4.5 MB"}
-          checked={compress}
-          onChange={(on) => {
-            setCompress(on);
-            setPrefs({ compression: on });
-          }}
-        />
-      </div>
+      <p className="t-label font-semibold text-ink">{albumLine(trip, photos.length)}</p>
       <div className="space-y-2">
         <label className={buttonCls({ variant: "primary", size: "lg", full: true })}>
           <input type="file" accept="image/*" multiple className="sr-only" onChange={onFiles} />
@@ -638,7 +648,7 @@ function UploadSheet({ onClose }: { onClose: () => void }) {
           Choose from your gallery
         </label>
       </div>
-      <p className="t-label text-muted">Everyone on the trip sees these photos. They upload in the background, so you can keep using the app.</p>
+      <p className="t-label text-muted">Everyone on the trip sees these photos, in original quality (up to 15 MB each). A quick copy goes first so the group sees them right away; originals follow on Wi-Fi.</p>
     </Sheet>
   );
 }
@@ -769,7 +779,6 @@ function Lightbox({
   const at = photo.stopId ? stops.get(photo.stopId) : undefined;
   const pill = photo.day ? `Day ${photo.day} · ${at && at.day === photo.day ? shortPlace(at.stop.place) : trip.days[photo.day - 1]?.title ?? ""}` : "Needs tagging";
   const fav = !!photo.favBy?.includes(user.id);
-  const saved = photo.originalBytes > 0 ? Math.round((1 - photo.storedBytes / photo.originalBytes) * 100) : 0;
   const src = full ?? thumb;
 
   async function saveCaption() {
@@ -849,7 +858,7 @@ function Lightbox({
               {likesOf(photo) > 0 && <> · {likedLine(photo, trip.members, user.id)}</>}
             </p>
             <p className="t-caption text-success-bright mt-0.5">
-              {photo.compressed ? `Smaller upload: ${formatBytes(photo.storedBytes)} instead of ${formatBytes(photo.originalBytes)}` : `Original quality: ${formatBytes(photo.storedBytes)}`}
+              {photo.originalKey || !photo.compressed ? `Download for the original, ${formatBytes(photo.originalBytes)}` : photo.originalTooBig ? "The original was over 15 MB, so a smaller copy is shared" : `Shared as a smaller copy, ${formatBytes(photo.storedBytes)}`}
             </p>
             {uploader?.userId !== user.id && (
               <button type="button" onClick={() => setReporting(true)} className="min-h-9 t-caption font-semibold text-white/65 underline underline-offset-2 inline-flex items-center gap-1.5">

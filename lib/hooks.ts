@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { auth } from "./auth";
 import { normalizeCode } from "./ids";
 import { repo } from "./repo";
-import type { AppUser, CollectionMap, CollectionName, Trip } from "./types";
+import type { PendingFiles } from "./repo/types";
+import type { AppUser, CollectionMap, CollectionName, Photo, Trip } from "./types";
+import { subscribeWaiting, waitingPhotos } from "./waitingPhotos";
 
 const noopSubscribe = () => () => {};
 
@@ -220,9 +222,17 @@ export function useMyJoinRequests(userId: string): Trip[] {
   return trips;
 }
 
+const NONE: Photo[] = [];
+
+/** This person's photos of the trip that are only on this phone so far. */
+export function useWaitingPhotos(tripId: string): Photo[] {
+  const all = useSyncExternalStore(subscribeWaiting, waitingPhotos, () => NONE);
+  return useMemo(() => all.filter((p) => p.tripId === tripId), [all, tripId]);
+}
+
 /** Photos and files saved on this phone that are still uploading to the group. */
-export function usePendingUploads(): number {
-  const [pending, setPending] = useState(0);
+export function usePendingUploads(): PendingFiles {
+  const [pending, setPending] = useState<PendingFiles>({ count: 0, held: 0 });
   useEffect(() => repo().onPendingUploads(setPending), []);
   return pending;
 }

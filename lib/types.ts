@@ -333,6 +333,8 @@ export interface Photo {
   v?: number;
   /** Not shared yet, only on this phone: no signal, or the trip has no room for more. Never stored on the server. */
   waiting?: "signal" | "photos" | "people";
+  /** With `waiting`: whose it is, on a shared phone */
+  by?: UserId;
 }
 
 export const EXPENSE_CATEGORIES = ["Fuel & FASTag", "Stay", "Food", "Tickets", "Car/Parking", "Misc"] as const;

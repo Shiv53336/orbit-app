@@ -1,4 +1,5 @@
 import type { TripPlan } from "../plans";
+import type { Photo } from "../types";
 import type { AppUser, CollectionMap, CollectionName, Day, Destination, Trip, TripAgency, TripBadge, TripFeedback, TripTheme, UserId } from "../types";
 
 export type Unsubscribe = () => void;
@@ -22,6 +23,18 @@ export interface NewTripInput {
   plan?: TripPlan;
   /** Pro trips: when the creator's Pro runs out (from the billing function) */
   proUntil?: number;
+  /** The terms it's made under, and whether it has a Big Group Pass (from the billing function) */
+  terms?: number;
+  big?: boolean;
+}
+
+/** What the server said to one more photo: taken, no room for it (or no access), or no answer. */
+export type ShareAnswer = "ok" | "full" | "later";
+
+/** Files on this phone that the group doesn't have yet. `held`: how many of them wait for Wi-Fi. */
+export interface PendingFiles {
+  count: number;
+  held: number;
 }
 
 export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates" | "rollCall" | "stays" | "contacts" | "info" | "pay">>;
@@ -83,9 +96,18 @@ export interface Repository {
    * Saves a photo / file. opts.private: a private vault file (only its owner may read it).
    * opts.ticket: a ticket for one traveller (only they and whoever runs the trip may read it).
    */
-  putBlob(key: string, blob: Blob, opts?: { private?: boolean; ticket?: boolean }): Promise<void>;
-  getBlob(key: string): Promise<Blob | undefined>;
+  putBlob(key: string, blob: Blob, opts?: { private?: boolean; ticket?: boolean; phoneOnly?: boolean }): Promise<void>;
+  /** opts.once: don't keep a copy on this phone (a photo's original, on its way to the gallery) */
+  getBlob(key: string, opts?: { once?: boolean }): Promise<Blob | undefined>;
+  /** Uploads a file kept with `phoneOnly`. `big`: waits for Wi-Fi, and leaves this phone once it's up. */
+  sendBlob(key: string, opts?: { big?: boolean }): void;
+  /** Sends the files waiting for Wi-Fi now, on mobile data. */
+  sendHeld(): void;
   deleteBlob(key: string): Promise<void>;
   /** Files saved on this phone that haven't reached the cloud yet (always 0 without cloud sync). */
-  onPendingUploads(cb: (pending: number) => void): Unsubscribe;
+  onPendingUploads(cb: (pending: PendingFiles) => void): Unsubscribe;
+  /** Adds a photo's record, and says what the server answered. */
+  sharePhoto(photo: Photo): Promise<ShareAnswer>;
+  /** Counts downloads of originals, which cost money, for the trip. */
+  countDownload(tripId: string, photos: number, bytes: number): Promise<void>;
 }
