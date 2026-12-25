@@ -16,3 +16,13 @@ public/vendor/
 functions/lib/
 .firebase/
 firebase-debug.log
+
+# Play bundles, APKs and private signing keys downloaded or created next to the code.
+# (android/keystore/orbit-dev.jks is the shared dev key and stays tracked.)
+/*.aab
+/*.apk
+/*.jks
+/*.keystore
+orbit-upload.jks
+/key.txt
+/key.json
