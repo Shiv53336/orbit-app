@@ -1,21 +1,23 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# What R8 must not remove or rename in release builds (minifyEnabled in build.gradle).
+# Capacitor (:capacitor-android) and the Firebase and Play libraries bring rules of their own.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Readable crash reports: the Crashlytics plugin and the Play bundle carry the mapping file.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Called from the web app by method name.
+-keepattributes *Annotation*,JavascriptInterface
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Google Play purchases: a Cordova plugin, created from its class name in config.xml.
+-keep class cc.fovea.** { *; }
+-keep class * extends org.apache.cordova.CordovaPlugin { *; }
+
+# Google sign-in: Credential Manager finds its Play services provider by class name.
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** { *; }
+
+# The authentication plugin refers to Facebook sign-in, which Orbit doesn't include.
+-dontwarn com.facebook.**
