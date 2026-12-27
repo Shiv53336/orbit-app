@@ -50,6 +50,8 @@ export interface TripUI {
   /** Open Trip info, or the trip video, once: from Trip settings, or from the finished trip's card on Home */
   infoOpen: boolean;
   videoOpen: boolean;
+  /** "Near this stop" is open for this stop, with the places pinned on the map behind it (MapView) */
+  nearStop: string | null;
   /** Made by "Import a plan" on Home: the import gives this trip its name; closing it without one removes the trip */
   nameFromPlan: boolean;
 }
@@ -75,6 +77,7 @@ const DEFAULT_UI: TripUI = {
   addStopDay: null,
   infoOpen: false,
   videoOpen: false,
+  nearStop: null,
   nameFromPlan: false,
 };
 

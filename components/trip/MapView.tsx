@@ -16,6 +16,9 @@ import { EveryoneHere } from "../agency/EveryoneHere";
 import { myDot, type MapExtras, type MapMark, MapView as MapWindow } from "@/lib/mapExtras";
 import type { LatLng, MeetingPoint } from "@/lib/types";
 import { currentMeetingPoint, meetingPointsOn } from "@/lib/location/meetingPoint";
+import type { NearPlace } from "@/lib/nearby";
+import { WIDE_MIN } from "@/lib/desk";
+import { isMinWidth } from "../desk/useMinWidth";
 import { canManage } from "@/lib/agency";
 import { buildMarkers } from "@/lib/mapMarkers";
 import { patchStop } from "@/lib/ops";
@@ -38,6 +41,7 @@ import { PhotoCreditsSheet } from "./PhotoCredits";
 import { DayFitBanner, DayFitSheet, useDayFits } from "./DayFit";
 import { DayNumbers } from "./DayNumbers";
 import { MeetingPointCard, MeetingPointSheet } from "./MeetingPoint";
+import { NearbySheet } from "./NearbySheet";
 import { PinDrop } from "./PinDrop";
 import { RouteMap, type MapDay } from "./RouteMap";
 import { TrackSheet } from "./TrackSheet";
@@ -57,6 +61,8 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const [ui, setUI] = useTripUI(trip.id);
   const unit = useDistanceUnit();
   const [full, setFull] = useState(false);
+  const fullNow = useRef(full);
+  fullNow.current = full;
   /** The stop whose card is open */
   const [picked, setPicked] = useState<string | null>(null);
   /** The stop whose pin is being moved */
@@ -205,14 +211,39 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const seen = beacon && beacon.uid !== user.id ? beacon : null;
   const seenName = seen ? trip.members.find((m) => m.userId === seen.uid)?.name : undefined;
   const [everyone, setEveryone] = useState(false);
+  // "Near this stop": the listed places are numbered pins while its sheet is open. On a phone the map fills the
+  // screen above the sheet; the map goes back to where it was afterwards.
+  const nearId = ui.nearStop;
+  const nearStop = useMemo(() => (nearId ? sortedDays.flatMap((d) => d.stops).find((s) => s.id === nearId) : undefined), [nearId, sortedDays]);
+  const [nearPlaces, setNearPlaces] = useState<NearPlace[]>([]);
+  const wasFull = useRef(false);
+  const nearPinned = !!nearStop?.coords;
+  useEffect(() => {
+    if (!nearId) return;
+    setNearPlaces([]);
+    setPicked(null);
+    if (!nearPinned || isMinWidth(WIDE_MIN)) return;
+    wasFull.current = fullNow.current;
+    setFull(true);
+    return () => setFull(wasFull.current);
+  }, [nearId, nearPinned]);
+  const nearMarks = useMemo<MapMark[] | null>(() => {
+    if (!nearStop?.coords) return null;
+    const name = shortPlace(stopPlace(nearStop, en));
+    return [...nearPlaces.map((p, i): MapMark => ({ id: `near-${p.id}`, kind: "near", coords: { lat: p.lat, lng: p.lng }, text: String(i + 1), label: `${i + 1}. ${p.name}` })), { id: "near-stop", kind: "target", coords: nearStop.coords, name, label: name }];
+  }, [nearStop, nearPlaces, en]);
+  const nearView = useMemo<MapWindow | null>(
+    () => (nearMarks ? { key: nearMarks.map((m) => m.id).join(), points: nearMarks.map((m) => m.coords), back: true, bottom: isMinWidth(WIDE_MIN) ? undefined : Math.round(window.innerHeight * 0.56) } : null),
+    [nearMarks],
+  );
   const marks = useMemo<MapMark[]>(
-    () => [
+    () => nearMarks ?? [
       ...meets.map((p): MapMark => ({ id: `meet-${p.id}`, kind: "meeting", coords: p.coords, name: p.name, label: `Meeting point: ${p.name}` })),
       ...(seen && (focus === null || focus === today) ? [beaconMark(seen, seenName, unit)] : []),
     ],
-    [meets, seen, seenName, unit, focus, today],
+    [nearMarks, meets, seen, seenName, unit, focus, today],
   );
-  const extras: MapExtras = useMemo(() => ({ me, scrub, marks, view }), [me, scrub, marks, view]);
+  const extras: MapExtras = useMemo(() => ({ me, scrub, marks, view: nearView ?? view }), [me, scrub, marks, nearView, view]);
   const locateBtn = (
     <IconButton icon="compass" label={me ? "Go to where I am" : "Show where I am"} aria-pressed={!!me} className={cn("absolute right-2.5 z-10 w-12 h-12 shadow-md", full ? "top-[7.25rem]" : "top-[10.875rem]", me ? "bg-orbit-600 text-white border-orbit-600" : "bg-card/95")} iconClassName="w-5 h-5" onClick={locate} />
   );
@@ -244,6 +275,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
       from={card.prev && card.leg && !card.leg.suspect ? `${[legWay(card.prev, card.stop)?.word, fmtLeg(card.leg, unit)].filter(Boolean).join(" · ")} from ${shortPlace(stopPlace(card.prev, en))}` : null}
       mapsUrl={mapsPlaceUrl(card.stop)}
       onPlan={() => toPlan(card.day, card.stop.id)}
+      onNear={() => setUI({ nearStop: card.stop.id })}
       onMove={canEdit ? () => setMoving(card.stop.id) : undefined}
       onClose={() => setPicked(null)}
     />
@@ -374,12 +406,14 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
       {credits && <PhotoCreditsSheet photos={shownPhotos} onClose={() => setCredits(false)} />}
 
       {full && (
-        <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} opener={() => expand.current} footer={<>{whereRow}{numbers(true)}{chips}{dayRow}</>}>
+        <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} opener={() => expand.current} footer={nearId ? undefined : <>{whereRow}{numbers(true)}{chips}{dayRow}</>}>
           {map}
           {locateBtn}
           {stopCard(true)}
         </FullScreen>
       )}
+      {/* After the full-screen map, and only once it is there: the sheet opens on top of it */}
+      {nearId && (full || !nearPinned || isMinWidth(WIDE_MIN)) && <NearbySheet key={nearId} open stopId={nearId} onPlaces={setNearPlaces} onClose={() => setUI({ nearStop: null })} />}
       {fitDay !== null && <DayFitSheet key={fitDay} trip={trip} day={fitDay} en={en} onClose={() => setFitDay(null)} />}
       {trackDay !== null && <TrackSheet open day={trackDay} onClose={() => setTrackDay(null)} />}
       {movingStop && movingStop.coords && (
@@ -502,7 +536,7 @@ function UnitChoice({ unit }: { unit: DistanceUnit }) {
 }
 
 /** The card a tapped pin opens: which stop, when, and where to go from here. It sits over the bottom of the map. */
-function StopCard({ over, name, when, from, mapsUrl, onPlan, onMove, onClose }: { over: boolean; name: string; when: string; from: string | null; mapsUrl: string; onPlan: () => void; onMove?: () => void; onClose: () => void }) {
+function StopCard({ over, name, when, from, mapsUrl, onPlan, onNear, onMove, onClose }: { over: boolean; name: string; when: string; from: string | null; mapsUrl: string; onPlan: () => void; onNear: () => void; onMove?: () => void; onClose: () => void }) {
   const titleId = useId();
   const btn = "flex-1 min-h-12 px-3 rounded-xl t-label font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap";
   return (
@@ -525,6 +559,10 @@ function StopCard({ over, name, when, from, mapsUrl, onPlan, onMove, onClose }: 
         <button type="button" onClick={onPlan} className={cn(btn, "press bg-well text-ink")}>
           <Icon name="calendar" className="w-4 h-4" strokeWidth={2.2} />
           Show in plan
+        </button>
+        <button type="button" onClick={onNear} className={cn(btn, "press bg-well text-ink")}>
+          <Icon name="search" className="w-4 h-4" strokeWidth={2.2} />
+          Near this stop
         </button>
         {onMove && (
           <button type="button" onClick={onMove} className={cn(btn, "press bg-well text-ink")}>

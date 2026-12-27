@@ -91,8 +91,12 @@ the plan. Up to 20 a stop, 120 characters each. "Send these to the group" posts 
 (`withUpdate` in `lib/agency.ts`, kind "note") when the person runs the trip, and opens the phone's share
 sheet for everyone else.
 
+## Where it is in the app
+
+"Near this stop" on a pin's card on the map, and in a stop's own menu on the plan. On a phone the map fills the
+screen above the sheet, with the listed places as numbered pins (`components/trip/MapView.tsx`). The privacy page
+names Overpass (OpenStreetMap) and says it gets the stop's map position (`lib/mapServices.ts`).
+
 ## Before this ships
 
-- The privacy page lists the outside services Orbit uses. Add this one: "Overpass (OpenStreetMap) for places
-  near a stop. Orbit sends the stop's map position, nothing about you."
 - Open one real stop in Jaipur and one in a small town and compare with what is on the ground.

@@ -464,7 +464,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
       )}
       {actionsFor && (
         <StopActions
-          key={actionsFor.stop.id}
+          key={`acts-${actionsFor.stop.id}`}
           stop={actionsFor.stop}
           day={actionsFor.day}
           onClose={() => setActionsFor(null)}
@@ -1377,6 +1377,12 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
     switchTab(trip.id, "expenses");
   }
 
+  // The places are pinned on the map: the one beside the days on a wide window, else the Map view
+  function nearHere() {
+    onClose();
+    setUI(document.querySelector("[data-plan-aside]") ? { nearStop: stop.id } : { nearStop: stop.id, planView: "map", mapDay: day });
+  }
+
   // Photos taken here open in the Photos section, on this stop's place tile
   const here = photos.filter((p) => p.stopId === stop.id && p.day === day).length;
   function seePhotos() {
@@ -1450,6 +1456,14 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
                 <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
               </button>
             )}
+            <button type="button" onClick={nearHere} className={row}>
+              <Icon name="search" className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={1.9} />
+              <span className="flex-1">
+                Near this stop
+                <span className="block t-label font-medium text-muted">Toilets, water, cash, pharmacy, food</span>
+              </span>
+              <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
+            </button>
             <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" onClick={onClose} className={row}>
               <Icon name="navigate" className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={1.9} />
               <span className="flex-1">Navigate</span>
