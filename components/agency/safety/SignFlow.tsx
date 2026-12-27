@@ -186,7 +186,7 @@ function Filling({ form, member, previous, data, onClose }: { form: SafetyForm; 
           {last ? (
             <>
               <Button size="lg" full loading={busy} onClick={() => void sign()} className="py-2">
-                <span className="min-w-0 [overflow-wrap:anywhere]">Sign and send to {agencyName}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{safetySyncs() ? `Sign and send to ${agencyName}` : "Sign"}</span>
               </Button>
               {step > 0 && (
                 <Button variant="secondary" size="lg" full onClick={() => go(step - 1)}>
