@@ -405,8 +405,74 @@
   border: 2.5px solid currentColor;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
 }
+/* One picked day: every stop is a bigger numbered marker with its name */
+.orbit-pin-dot.orbit-pin-num {
+  min-width: 28px;
+  width: auto;
+  height: 28px;
+  padding: 0 5px;
+  font-size: 13px;
+}
+/* A name that would cover another one waits for room: it keeps its size, so it can be measured */
+.orbit-pin-label-off {
+  visibility: hidden;
+}
+/* The marker whose card is open */
+.orbit-pin-on .orbit-pin-dot,
+.orbit-pin-on .orbit-pin-photo {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(20, 33, 61, 0.85);
+}
+.orbit-pin-on .orbit-stop-dot {
+  box-shadow: 0 0 0 3px rgba(20, 33, 61, 0.85);
+}
+/* Markers are small; a finger gets 48 px around each */
+.orbit-pin-dot,
+.orbit-stop-dot,
+.orbit-pin-photo {
+  position: relative;
+}
+.orbit-pin-dot::after,
+.orbit-stop-dot::after,
+.orbit-pin-photo::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  transform: translate(-50%, -50%);
+}
+/* "Show in plan" from the map: the stop's row in Days lights up for a moment */
+@keyframes stop-flash {
+  0%,
+  45% {
+    background-color: color-mix(in srgb, var(--color-gold-400) 32%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.stop-flash {
+  border-radius: 12px;
+  animation: stop-flash 2.2s ease-out;
+}
+/* The pin being placed (components/trip/PinDrop.tsx): the tip is the spot */
+.orbit-drop-pin {
+  display: block;
+  width: 48px;
+  height: 48px;
+  cursor: grab;
+  filter: drop-shadow(0 3px 5px rgba(15, 23, 42, 0.45));
+}
+.orbit-drop-pin:active {
+  cursor: grabbing;
+}
 .maplibregl-ctrl-attrib {
   font-size: 11px !important;
+}
+.maplibregl-ctrl-scale {
+  font-size: 11px !important;
+  font-weight: 700;
 }
 
 /* ---------- Welcome journey (components/login/IntroJourney.tsx) ---------- */
