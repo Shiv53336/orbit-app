@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { agencyTotals, agencyTrips, feedbackSummary, joinedCount, openAgencySetup, payState, setHomeMode, tripAgency, type Agency } from "@/lib/agency";
 import { formatMoney } from "@/lib/money";
 import { doToday, type DoToday } from "@/lib/people";
@@ -18,19 +18,24 @@ import { AgencyLogo } from "./AgencyLogo";
 import { CopyTripSheet } from "./CopyTripSheet";
 import { DOCK_BTN, Dock, EYEBROW, GOLD_BAR, IconTile, Progress } from "./kit";
 import { cn } from "../ui/cn";
+import { DESK_MIN } from "@/lib/desk";
+import { useMinWidth } from "../desk/useMinWidth";
 
 type Phase = "live" | "upcoming" | "done";
 
-const TODO_ICON: Record<DoToday["kind"], IconName> = { roll: "flag", pay: "card", ids: "idCard", join: "users" };
+export const TODO_ICON: Record<DoToday["kind"], IconName> = { roll: "flag", pay: "card", ids: "idCard", join: "users" };
+
+/** Opens the right tool on the trip a "Do today" line is about (the phone's card and the desk's list both use it) */
+export function openDoToday(d: DoToday) {
+  patchTripUI(d.trip.id, { manageOpen: d.kind === "roll" ? "roll" : d.kind === "pay" ? "pay" : d.kind === "ids" ? "ids" : "people" });
+  navigate({ name: "trip", tripId: d.trip.id, tab: "manage" });
+}
 
 /** The first thing an agency sees: what needs doing today, across every trip. Each row opens the right tool on its trip. */
 function DoTodayCard({ list }: { list: DoToday[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? list : list.slice(0, 4);
-  const go = (d: DoToday) => {
-    patchTripUI(d.trip.id, { manageOpen: d.kind === "roll" ? "roll" : d.kind === "pay" ? "pay" : d.kind === "ids" ? "ids" : "people" });
-    navigate({ name: "trip", tripId: d.trip.id, tab: "manage" });
-  };
+  const go = openDoToday;
   return (
     <section aria-label="Do today" className="mt-4 bg-card rounded-card shadow-lift dark:border dark:border-line px-4 pt-3.5 pb-1">
       <div className="flex items-baseline justify-between gap-2">
@@ -193,12 +198,65 @@ function Choice({ icon, title, text, tag, onClick }: { icon: IconName; title: st
   );
 }
 
-export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) {
-  const all = useMyTrips(user.id);
-  const now = useNow(60_000);
+/**
+ * Starting a client trip: the three ways in, then the trip form or the copy sheet. The phone's home and the
+ * desk (components/desk) both start trips this way. `trips` are the agency's own, for "Copy an earlier trip".
+ */
+export function useNewTrip(user: AppUser, agency: Agency, trips: Trip[]): { start: () => void; copy: (from?: string) => void; sheets: ReactNode } {
   const [adding, setAdding] = useState(false);
   const [creating, setCreating] = useState<"import" | "blank" | null>(null);
   const [copying, setCopying] = useState<{ from?: string } | null>(null);
+  const stamp = useMemo(() => tripAgency(agency, user.id), [agency, user.id]);
+  const sheets = (
+    <>
+      {adding && (
+        <Sheet open onClose={() => setAdding(false)} title="New client trip">
+          <div className="space-y-2.5">
+            <p className={EYEBROW}>Start from what you already have</p>
+            <Choice
+              icon="sparkles"
+              tag="Fastest"
+              title="Import my itinerary"
+              text="PDF or pasted text becomes the day-by-day plan"
+              onClick={() => {
+                setAdding(false);
+                setCreating("import");
+              }}
+            />
+            {trips.length > 0 && (
+              <Choice
+                icon="copy"
+                title="Copy an earlier trip"
+                text="Same plan, new dates and travellers"
+                onClick={() => {
+                  setAdding(false);
+                  setCopying({});
+                }}
+              />
+            )}
+            <Choice
+              icon="pencil"
+              title="Start blank"
+              text="Pick places and build the days yourself"
+              onClick={() => {
+                setAdding(false);
+                setCreating("blank");
+              }}
+            />
+            <p className="t-label text-muted px-1 pt-1">Start with the itinerary you already send clients. It becomes their day-by-day plan.</p>
+          </div>
+        </Sheet>
+      )}
+      {creating && <OrbitEditorSheet user={user} agency={stamp} thenImport={creating === "import"} onClose={() => setCreating(null)} />}
+      {copying && <CopyTripSheet user={user} stamp={stamp} trips={trips} from={copying.from} onClose={() => setCopying(null)} />}
+    </>
+  );
+  return { start: () => setAdding(true), copy: (from) => setCopying({ from }), sheets };
+}
+
+function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
+  const all = useMyTrips(user.id);
+  const now = useNow(60_000);
   const [menu, setMenu] = useState(false);
 
   const trips = useMemo(() => sortTripsByPhase(agencyTrips(all ?? [], user.id), now), [all, user.id, now]);
@@ -208,7 +266,7 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
   const live = by("live");
   const upcoming = by("upcoming");
   const past = by("done");
-  const stamp = useMemo(() => tripAgency(agency, user.id), [agency, user.id]);
+  const newTrip = useNewTrip(user, agency, trips);
 
   // One running index across the sections, so the cards arrive one after another
   const section = (title: string, list: Trip[], offset: number, copy = false) =>
@@ -220,7 +278,7 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
         </div>
         <div className="stagger space-y-2.5">
           {list.map((t, i) => (
-            <TripCard key={t.id} trip={t} now={now} index={offset + i} onCopy={copy ? () => setCopying({ from: t.id }) : undefined} />
+            <TripCard key={t.id} trip={t} now={now} index={offset + i} onCopy={copy ? () => newTrip.copy(t.id) : undefined} />
           ))}
         </div>
       </section>
@@ -278,52 +336,13 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
 
       {/* The one main action, docked at the bottom over a soft fade, as in the mockup */}
       <Dock>
-        <button type="button" onClick={() => setAdding(true)} className={DOCK_BTN}>
+        <button type="button" onClick={newTrip.start} className={DOCK_BTN}>
           <Icon name="plus" className="w-5 h-5" strokeWidth={2.4} />
           New client trip
         </button>
       </Dock>
 
-      {adding && (
-        <Sheet open onClose={() => setAdding(false)} title="New client trip">
-          <div className="space-y-2.5">
-            <p className={EYEBROW}>Start from what you already have</p>
-            <Choice
-              icon="sparkles"
-              tag="Fastest"
-              title="Import my itinerary"
-              text="PDF or pasted text becomes the day-by-day plan"
-              onClick={() => {
-                setAdding(false);
-                setCreating("import");
-              }}
-            />
-            {trips.length > 0 && (
-              <Choice
-                icon="copy"
-                title="Copy an earlier trip"
-                text="Same plan, new dates and travellers"
-                onClick={() => {
-                  setAdding(false);
-                  setCopying({});
-                }}
-              />
-            )}
-            <Choice
-              icon="pencil"
-              title="Start blank"
-              text="Pick places and build the days yourself"
-              onClick={() => {
-                setAdding(false);
-                setCreating("blank");
-              }}
-            />
-            <p className="t-label text-muted px-1 pt-1">Start with the itinerary you already send clients. It becomes their day-by-day plan.</p>
-          </div>
-        </Sheet>
-      )}
-      {creating && <OrbitEditorSheet user={user} agency={stamp} thenImport={creating === "import"} onClose={() => setCreating(null)} />}
-      {copying && <CopyTripSheet user={user} stamp={stamp} trips={trips} from={copying.from} onClose={() => setCopying(null)} />}
+      {newTrip.sheets}
       {menu && (
         <Sheet open onClose={() => setMenu(false)} title={agency.name}>
           <MenuCard>
@@ -351,4 +370,14 @@ export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) 
       )}
     </section>
   );
+}
+
+/**
+ * The agency's home. On a window 1024 px or wider the desk (components/desk, drawn by the shell) is the
+ * agency's home instead: its rail and departures table, so this screen steps aside.
+ */
+export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) {
+  const desk = useMinWidth(DESK_MIN);
+  if (desk) return null;
+  return <AgencyHomePhone user={user} agency={agency} />;
 }

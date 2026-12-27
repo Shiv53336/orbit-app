@@ -1,14 +1,56 @@
 import { sortStops } from "./dates";
+import { PROVIDERS, canRoute, routeChain } from "./routing/engine";
+import { legKind } from "./routing/kinds";
+import { isRouted, type RoutedKind } from "./routing/types";
+import { arcLine, isRoadMode, legMode, type TravelMode } from "./travel";
 import type { Day, LatLng, RoadLeg, Stop } from "./types";
 
 /**
- * Road routes between stops (OSRM). A day's stops with map pins are sent as one
- * request; the drive is split per leg, simplified and saved on the stop it starts
- * from, so the map, the schedule and trip videos follow real roads — offline too.
+ * Routes between stops. A day's stops with map pins are sent to the route server as one
+ * request per run of legs travelled the same way; the answer is split per leg, simplified and
+ * saved on the stop it starts from, so the map, the schedule and trip videos follow real roads
+ * and paths — offline too. A flight, a train or a boat (travel.ts) is never sent and is drawn
+ * as a dashed line. A walk or a trek is sent only to a server that can route on foot
+ * (Valhalla, OpenRouteService); the car-only OSRM server is never asked for one.
  */
 
-/** Public OSRM demo server: fair use only (≈1 request/second). Swap for your own via NEXT_PUBLIC_ROUTER_URL. */
-export const ROUTER_URL = (process.env.NEXT_PUBLIC_ROUTER_URL || "https://router.project-osrm.org").replace(/\/+$/, "");
+/**
+ * The routers Orbit can talk to. How each is asked and read is in lib/routing (PROVIDERS):
+ * osrm = car only, what Orbit started with; valhalla = the owners' own server (docs/MAPS_SERVER.md);
+ * ors = OpenRouteService, the free stopgap.
+ */
+export const ROUTER_KINDS = ["osrm", "valhalla", "ors"] as const;
+export type RouterKind = (typeof ROUTER_KINDS)[number];
+export interface Router {
+  kind: RouterKind;
+  /** No trailing slash */
+  url: string;
+  /** The key the server asks for, if any (NEXT_PUBLIC_ROUTER_KEY). It ships inside the app, so it is not a secret. */
+  key?: string;
+}
+
+/** Public OSRM demo server: fair use only (≈1 request/second), car only, no uptime promise. */
+export const DEFAULT_ROUTER: Router = { kind: "osrm", url: "https://router.project-osrm.org" };
+
+/**
+ * Reads the one router setting: an address ("https://routes.example.com", taken as OSRM) or a kind and an
+ * address ("valhalla+https://routes.example.com"). Empty or a kind Orbit doesn't know: the default router.
+ * The optional key goes with the address given; the default router never gets it.
+ */
+export function routerFrom(setting: string | undefined | null, key?: string | null): Router {
+  const m = /^(?:([a-z0-9]+)\+)?(https?:\/\/.+)$/i.exec((setting ?? "").trim());
+  if (!m) return DEFAULT_ROUTER;
+  const kind = (m[1] ?? "osrm").toLowerCase() as RouterKind;
+  if (!ROUTER_KINDS.includes(kind)) return DEFAULT_ROUTER;
+  const k = (key ?? "").trim();
+  return { kind, url: m[2].replace(/\/+$/, ""), ...(k ? { key: k } : {}) };
+}
+
+/**
+ * The router in use. This is the only place the setting is read: point NEXT_PUBLIC_ROUTER_URL at Orbit's own
+ * server to change it ("valhalla+https://…"), with NEXT_PUBLIC_ROUTER_KEY when the server asks for a key.
+ */
+export const ROUTER: Router = routerFrom(process.env.NEXT_PUBLIC_ROUTER_URL, process.env.NEXT_PUBLIC_ROUTER_KEY);
 
 const f5 = (n: number) => n.toFixed(5);
 
@@ -17,10 +59,13 @@ export function roadKey(a: Pick<Stop, "coords">, b: Pick<Stop, "id" | "coords">)
   return `${b.id}|${f5(a.coords!.lat)},${f5(a.coords!.lng)}|${f5(b.coords!.lat)},${f5(b.coords!.lng)}`;
 }
 
-/** The saved road from a to b, if it still matches both stops. */
+/**
+ * The saved route from a to b, if it still matches both stops and the way the leg is travelled:
+ * a road saved for a drive is not the shape of the same leg once the plan says it is a walk.
+ */
 export function roadFor(a: Stop, b: Stop): RoadLeg | null {
   if (!a.road || !a.coords || !b.coords) return null;
-  return a.road.key === roadKey(a, b) ? a.road : null;
+  return a.road.key === roadKey(a, b) && (a.road.kind ?? "drive") === legKind(a, b) ? a.road : null;
 }
 
 // ---------- polyline (Google encoding, [lat, lng]) ----------
@@ -117,23 +162,46 @@ export interface RoadChain {
   stops: Stop[];
   /** Identity of this request — skip it for a while after a failure */
   key: string;
+  /** How every leg of the chain is travelled */
+  kind: RoutedKind;
 }
 
-/** Runs of pinned stops per day where at least one drive has no (or a stale) road. */
-export function missingChains(days: Day[]): RoadChain[] {
+/**
+ * Runs of pinned stops joined by legs travelled the same way, per day, where at least one leg has no
+ * (or a stale) saved route. Only what the router in use can work out is listed: drives always, walks
+ * and treks when it routes on foot.
+ */
+export function missingChains(days: Day[], router: Router = ROUTER): RoadChain[] {
   const out: RoadChain[] = [];
+  const most = PROVIDERS[router.kind].maxPoints;
   days.forEach((d, i) => {
     const stops = sortStops(d.stops);
     let run: Stop[] = [];
+    let kind: RoutedKind = "drive";
     const flush = () => {
       if (run.length >= 2 && run.some((s, j) => j < run.length - 1 && !roadFor(s, run[j + 1]))) {
-        out.push({ day: i + 1, stops: run.slice(0, 25), key: run.map((s, j) => (j < run.length - 1 ? roadKey(s, run[j + 1]) : s.id)).join(";") });
+        out.push({ day: i + 1, stops: run.slice(0, most), key: run.map((s, j) => (j < run.length - 1 ? roadKey(s, run[j + 1]) : s.id)).join(";") + (kind === "drive" ? "" : `;${kind}`), kind });
       }
       run = [];
     };
     for (const s of stops) {
-      if (s.coords) run.push(s);
-      else flush();
+      if (!s.coords) {
+        flush();
+        continue;
+      }
+      const prev = run[run.length - 1];
+      if (prev) {
+        // A flight, train or boat, a leg this router cannot do, or a change of kind ends the chain:
+        // the stop it reaches starts the next one
+        const next = legKind(prev, s);
+        const sendable = isRouted(next) && canRoute(next, router);
+        if (!sendable || (run.length >= 2 && next !== kind)) flush();
+        if (sendable) {
+          if (!run.length) run.push(prev);
+          kind = next;
+        }
+      }
+      run.push(s);
     }
     flush();
   });
@@ -184,11 +252,29 @@ export function legsFromOsrm(chain: Stop[], res: unknown): { stopId: string; roa
   });
 }
 
-export async function fetchChain(chain: Stop[], signal?: AbortSignal, base = ROUTER_URL): Promise<{ stopId: string; road: RoadLeg }[]> {
-  const coords = chain.map((s) => `${s.coords!.lng.toFixed(6)},${s.coords!.lat.toFixed(6)}`).join(";");
-  const res = await fetch(`${base}/route/v1/driving/${coords}?overview=full&geometries=polyline&steps=false`, { signal });
-  if (!res.ok) throw new Error(`Router ${res.status}`);
-  return legsFromOsrm(chain, await res.json());
+/** The kind every leg of a chain is travelled by (missingChains makes chains of one kind). */
+function chainKind(chain: Stop[]): RoutedKind {
+  const kind = chain.length >= 2 ? legKind(chain[0], chain[1]) : "drive";
+  return isRouted(kind) ? kind : "drive";
+}
+
+/** The address asked for a chain of stops. */
+export function chainUrl(chain: Stop[], router: Router = ROUTER): string {
+  return PROVIDERS[router.kind].ask(
+    router,
+    chain.map((s) => s.coords!),
+    chainKind(chain),
+  ).url;
+}
+
+/**
+ * Asks the router for a chain: one saved leg per pair of stops. Goes through lib/routing (one request at a
+ * time per server, a time limit, waiting when told to slow down). Throws when there is no route to save.
+ */
+export async function fetchChain(chain: Stop[], signal?: AbortSignal, router: Router = ROUTER): Promise<{ stopId: string; road: RoadLeg }[]> {
+  const out = await routeChain(chain, chainKind(chain), router, { signal });
+  if (!out.ok) throw new Error(`${out.message}${out.detail ? ` (${out.detail})` : ""}`);
+  return out.roads;
 }
 
 /** Saves fetched roads onto the stops they start from — only where the stops still match. */
@@ -201,7 +287,7 @@ export function applyRoads(days: Day[], roads: { stopId: string; road: RoadLeg }
       const road = byId.get(s.id);
       if (!road) return s;
       const next = sorted[sorted.findIndex((x) => x.id === s.id) + 1];
-      if (!next?.coords || !s.coords || roadKey(s, next) !== road.key) return s;
+      if (!next?.coords || !s.coords || roadKey(s, next) !== road.key || (road.kind ?? "drive") !== legKind(s, next)) return s;
       changed = true;
       return { ...s, road };
     });
@@ -209,7 +295,7 @@ export function applyRoads(days: Day[], roads: { stopId: string; road: RoadLeg }
   });
 }
 
-/** The day's drive as points: road shapes where saved, straight hops elsewhere. */
+/** The day's way as points: road shapes where saved, straight hops elsewhere. */
 export function dayLine(stops: Stop[]): LatLng[] {
   return dayLineWithStops(stops).line;
 }
@@ -225,9 +311,41 @@ export function dayLineWithStops(stops: Stop[]): { line: LatLng[]; at: Record<st
     at[a.id] = line.length - 1;
     const b = sorted[i + 1];
     if (!b) break;
+    // A road saved before the leg became a flight or a walk is not that leg's shape (roadFor checks)
     const road = roadFor(a, b);
     if (road) line.push(...decodePolyline(road.line).slice(1));
     else line.push(b.coords!);
   }
   return { line, at };
+}
+
+export interface DayLeg {
+  from: string;
+  to: string;
+  /** Null when the plan doesn't say: taken as a drive */
+  mode: TravelMode | null;
+  /** Not a drive: drawn dashed, never along a road */
+  dashed: boolean;
+  line: LatLng[];
+}
+
+/**
+ * The day's way leg by leg, for the map: a drive follows its saved road (a straight hop until one is saved);
+ * a flight is a gentle curve; a train and a boat are straight; a walk follows its saved path when a server
+ * routed it on foot, else it is straight. Everything but a drive is drawn dashed.
+ */
+export function dayLegs(stops: Stop[]): DayLeg[] {
+  const sorted = sortStops(stops).filter((s) => s.coords);
+  const out: DayLeg[] = [];
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const a = sorted[i];
+    const b = sorted[i + 1];
+    const mode = legMode(a, b);
+    const drive = isRoadMode(mode);
+    // A walk or trek routed on foot follows its path, and stays dashed
+    const road = roadFor(a, b);
+    const line = road ? [a.coords!, ...decodePolyline(road.line).slice(1)] : mode === "flight" ? arcLine(a.coords!, b.coords!) : [a.coords!, b.coords!];
+    out.push({ from: a.id, to: b.id, mode, dashed: !drive, line });
+  }
+  return out;
 }

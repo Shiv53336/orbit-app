@@ -2,6 +2,7 @@ import type { DocumentReference, Firestore } from "firebase-admin/firestore";
 import { makeInviteCode, normalizeCode } from "../../lib/ids";
 import { peekOf, previewTrip, type InvitePeek, withoutRequest, withRequest, type JoinRequestRecord } from "../../lib/invites";
 import { addMember } from "../../lib/members";
+import { NAME_MAX } from "../../lib/names";
 import type { JoinRequest, Trip } from "../../lib/types";
 
 /**
@@ -50,7 +51,7 @@ export function inviteOps(db: Firestore) {
     const tokenName = typeof token.name === "string" ? token.name : "";
     const email = typeof d.email === "string" ? d.email : typeof token.email === "string" ? token.email : null;
     const name = (typeof d.name === "string" && d.name.trim()) || tokenName.trim() || (email ? email.split("@")[0] : "Traveller");
-    return { id: uid, name: name.slice(0, 60), email, upiId: typeof d.upiId === "string" ? d.upiId : null };
+    return { id: uid, name: name.slice(0, NAME_MAX), email, upiId: typeof d.upiId === "string" ? d.upiId : null };
   }
 
   /** The trip a code points to: the registry first, then (codes from before the registry) a lookup by field. */

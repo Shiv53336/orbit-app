@@ -24,7 +24,11 @@ export async function wipeLocalData(opts: { firestore: boolean }): Promise<void>
   }
 
   try {
-    if (typeof indexedDB !== "undefined") await clear(createStore("orbit-blobs", "blobs"));
+    if (typeof indexedDB !== "undefined") {
+      await clear(createStore("orbit-blobs", "blobs"));
+      // Trip packs: saved maps and the packs' copies of plans and contacts (lib/tripPack/store.ts)
+      await clear(createStore("orbit-packs", "pieces"));
+    }
   } catch {
     /* No IndexedDB here. */
   }

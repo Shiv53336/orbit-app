@@ -4,6 +4,7 @@
  * On the web there is nothing to read.
  */
 import { isNative } from "./native";
+import { isTrackFile } from "./track";
 
 export interface SharedIn {
   file?: File;
@@ -17,6 +18,15 @@ interface Pending {
   name?: string;
   mime?: string;
   text?: string;
+}
+
+/** What Orbit does with a shared item: read it into the plan, put it on the days as a track, or say it can't. */
+export function shareKind(s: SharedIn): "plan" | "track" | "other" {
+  if (!s.file) return "plan";
+  const { name, type } = s.file;
+  if (isTrackFile(name, type)) return "track";
+  // Files the plan import reads. The phone may give any of them a general type, so the name counts too
+  return /^(image\/|text\/plain|application\/pdf)/i.test(type) || /\.(pdf|png|jpe?g|webp|heic|heif|txt)$/i.test(name.trim()) ? "plan" : "other";
 }
 
 /** The shared item, read once; null when nothing was shared (or not on Android). */

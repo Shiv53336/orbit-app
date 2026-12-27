@@ -2,12 +2,12 @@
 
 import { useEntitlement } from "@/lib/billing";
 import { newId } from "@/lib/ids";
-import { CURRENCY_META, currencyForLocale, formatMoney } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { closeUnlock, useUnlockRequest } from "@/lib/paywall";
 import { tripHasPro } from "@/lib/plans";
 import { repo } from "@/lib/repo";
 import type { AppUser } from "@/lib/types";
-import { readPrice } from "../screens/priceText";
+import { priceCurrency, readPrice } from "../screens/priceText";
 import { PaywallSheet } from "../screens/PaywallSheet";
 import { confirmAction } from "../ui/Confirm";
 import { toast, toastError } from "../ui/Toast";
@@ -27,9 +27,10 @@ export function PaywallHost({ user }: { user: AppUser }) {
     const p = readPrice(price);
     // An agency's pass is its own cost, and alone there's nobody to split with
     if (!p || trip.agency || trip.members.length < 2) return;
-    const currency = p.indian ? "INR" : currencyForLocale(navigator.language);
-    // Google Play bills in the account's country, which may not be the phone's language: only when they agree
-    if (!p.indian && !`${p.prefix}${p.suffix}`.includes(CURRENCY_META[currency].symbol)) return;
+    // Google Play bills in the account's country, which may not be the phone's language: booked only
+    // when the price's own sign or code names the currency, or fits the phone's region ("Rs" alone is not India)
+    const currency = priceCurrency(p, navigator.language);
+    if (!currency) return;
     const amountPaise = Math.round(p.value * 100);
     const each = formatMoney(Math.round(amountPaise / trip.members.length), currency);
     const ok = await confirmAction({ title: `Split the ${price}?`, message: `Add it to the trip's expenses, about ${each} each. You paid, so it's owed to you.`, confirmLabel: "Add and split" });

@@ -44,9 +44,10 @@ service cloud.firestore {
       let at = /databases/$(database)/documents/entitlements/$(trip.get('proBy', null) != null ? trip.proBy : trip.ownerId);
       return !exists(at) || get(at).data.get('proPhotos', 0) < 1500;
     }
+    // The two people limits are lib/plans.ts PEOPLE_LIMIT (big, normal); lib/plans.test.ts fails if they differ.
     function roomForPhoto(tripId, trip) {
       return trip.get('terms', 0) < 2
-        || (trip.memberUserIds.size() <= (trip.get('big', false) == true ? 50 : 15)
+        || (trip.memberUserIds.size() <= (trip.get('big', false) == true ? 150 : 15)
           && photosOn(tripId) < photoLimit(trip)
           && (photoLimit(trip) < 1500 || proRoom(trip)));
     }
@@ -89,19 +90,43 @@ service cloud.firestore {
       //  - who may join is the owner's choice; the agency's details, payments and messages belong to
       //    the people who run the trip
       //  - an agency's plan is changed only by the people who run it: its travellers can change their own
-      //    name on it and leave
+      //    name on it and leave. Their own row on the list, no one else's: whoever stands on a row is sent
+      //    that person's payments, so nobody may rename, remove or take over another traveller
+      //  - an agency's own account, and who leads a trip, are the agency's to change; a leader can step down
       function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
       function joined() { return request.resource.data.memberUserIds.toSet().difference(resource.data.memberUserIds.toSet()); }
       function left() { return resource.data.memberUserIds.toSet().difference(request.resource.data.memberUserIds.toSet()); }
+      function onlyMyRow() {
+        let was = resource.data.members.removeAll(request.resource.data.members);
+        let now = request.resource.data.members.removeAll(resource.data.members);
+        return request.resource.data.members.size() == resource.data.members.size()
+          && was.size() == now.size()
+          && (was.size() == 0
+            || (was.size() == 1
+              && was[0].userId == request.auth.uid
+              && now[0].id == was[0].id
+              && now[0].get('role', null) == was[0].get('role', null)
+              && now[0].get('was', null) == was[0].get('was', null)
+              && (now[0].userId == request.auth.uid || now[0].userId == null)));
+      }
+      function sameAgency() {
+        let was = resource.data.agency;
+        let now = request.resource.data.agency;
+        return resource.data.ownerId == request.auth.uid || was.ownerId == request.auth.uid
+          || (now.ownerId == was.ownerId
+            && (now.get('leaders', []) == was.get('leaders', [])
+              || now.get('leaders', []) == was.get('leaders', []).removeAll([request.auth.uid])));
+      }
       allow update: if signedIn() && request.auth.uid in resource.data.memberUserIds
         && !changed().hasAny(['ownerId', 'code', 'plan', 'proUntil', 'proBy', 'terms', 'big', 'keepUntil', 'photosGone'])
         && (resource.data.get('terms', null) == null || resource.data.get('agency', null) != null || !('agency' in changed()))
         && joined().size() == 0
         && (resource.data.ownerId == request.auth.uid || left().hasOnly([request.auth.uid]))
         && (!changed().hasAny(['joinPolicy', 'joinRequests']) || resource.data.ownerId == request.auth.uid)
-        && (!changed().hasAny(['agency', 'pay', 'updates', 'stays', 'contacts', 'info', 'rollCall']) || runs(resource.data))
+        && (!changed().hasAny(['agency', 'pay', 'updates', 'stays', 'contacts', 'info', 'rollCall', 'groups']) || runs(resource.data))
+        && (resource.data.get('agency', null) == null || !('agency' in changed()) || sameAgency())
         && (resource.data.get('agency', null) == null || runs(resource.data)
-          || changed().hasOnly(['members', 'memberUserIds', 'updatedAt'])
+          || (changed().hasOnly(['members', 'memberUserIds', 'updatedAt']) && (!('members' in changed()) || onlyMyRow()))
           || (oldAppsAllowed() && changed().hasOnly(['feedback', 'updatedAt'])))
         && (oldAppsAllowed() || (!('pay' in changed()) || !('pay' in request.resource.data)));
 
@@ -119,12 +144,61 @@ service cloud.firestore {
         allow read, write: if isMember(tripId) && runs(tripDoc(tripId).data);
       }
 
+      // A traveller's own part of the payments (their price, the dates, what came in from them, how to
+      // pay): theirs to read, kept by the people who run the trip. Nobody reads anyone else's.
+      match /statements/{uid} {
+        allow read: if isMember(tripId) && (request.auth.uid == uid || runs(tripDoc(tripId).data));
+        allow write: if isMember(tripId) && runs(tripDoc(tripId).data);
+      }
+
       // A traveller's answers after an agency trip: theirs and the people who run it. The agency can
       // bring over answers from the old place and delete them, but not change what someone said.
       match /feedback/{uid} {
         allow read: if isMember(tripId) && (request.auth.uid == uid || runs(tripDoc(tripId).data));
         allow create, delete: if isMember(tripId) && (request.auth.uid == uid || runs(tripDoc(tripId).data));
         allow update: if isMember(tripId) && request.auth.uid == uid;
+      }
+
+      // The safety file (lib/safetyFile). The form itself: every member reads it, the people who run the trip write it.
+      match /safety/{docId} {
+        allow read: if isMember(tripId);
+        allow write: if isMember(tripId) && runs(tripDoc(tripId).data);
+      }
+
+      // A signed form holds health answers: read only by the traveller it is about and by the people who run the
+      // trip. A traveller signs only their own; for someone with no phone, the people who run the trip fill it in
+      // with them on their phone, and the record says so. It is written once, under the sender's own account and
+      // with the server's time on it. Nobody changes or deletes one from a phone: a change is a new signed version,
+      // and the old one stays until the trip or the traveller's account is deleted.
+      match /signed/{id} {
+        allow read: if isMember(tripId)
+          && (resource.data.forUid == request.auth.uid || runs(tripDoc(tripId).data));
+        allow create: if isMember(tripId)
+          && request.resource.data.id == id
+          && request.resource.data.tripId == tripId
+          && request.resource.data.filledByUid == request.auth.uid
+          && (request.resource.data.forUid == request.auth.uid
+            ? request.resource.data.filledAs == 'self'
+            : (request.resource.data.filledAs == 'staff' && runs(tripDoc(tripId).data)))
+          && request.resource.data.receivedAt == request.time
+          && request.resource.data.keys().hasOnly(['id', 'tripId', 'memberId', 'memberName', 'forUid', 'filledByUid', 'filledByName', 'filledAs', 'form', 'answers', 'signature', 'signerName', 'signedAt', 'receivedAt', 'replaces']);
+        allow update, delete: if false;
+      }
+
+      // Every roll call, kept: the people who run the trip. A count being taken is updated; none is deleted.
+      match /rollCalls/{id} {
+        allow read, create, update: if isMember(tripId) && runs(tripDoc(tripId).data);
+        allow delete: if false;
+      }
+
+      // The incident log: the people who run the trip add entries and follow-up notes under their own
+      // account. What is saved is never changed or deleted from a phone.
+      match /incidents/{id} {
+        allow read: if isMember(tripId) && runs(tripDoc(tripId).data);
+        allow create: if isMember(tripId) && runs(tripDoc(tripId).data)
+          && request.resource.data.id == id
+          && request.resource.data.by == request.auth.uid;
+        allow update, delete: if false;
       }
 
       // Photos: a trip takes only as many as its plan has room for. Older app versions don't know about
@@ -142,6 +216,44 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['count', 'bytes'])
           && request.resource.data.count > (resource == null ? 0 : resource.data.count)
           && request.resource.data.bytes >= (resource == null ? 0 : resource.data.bytes);
+      }
+
+      // Phone location (lib/location, docs/LOCATION.md). One record per person holds only their latest
+      // position: never a trail. Each is written only by the person it is about.
+      //  - positions/{uid}: a traveller's, read only by them and the people who run the trip, never by
+      //    other travellers
+      //  - beacons/{uid}: someone who runs the trip shows where they (or the bus) are to everyone on it
+      // Nobody reads a position after its `until`: the end of the day it was shared on, a day away at most.
+      // The server removes it then (a time-to-live policy on `until`, see the doc). `at` is the server's clock.
+      function validSpot(d, uid) {
+        return d.keys().hasAll(['uid', 'lat', 'lng', 'acc', 'age', 'at', 'until', 'day'])
+          && d.keys().hasOnly(['uid', 'lat', 'lng', 'acc', 'age', 'at', 'until', 'day', 'kind'])
+          && d.uid == uid
+          && d.lat is number && d.lat >= -90 && d.lat <= 90
+          && d.lng is number && d.lng >= -180 && d.lng <= 180
+          && d.acc is number && d.acc > 0
+          && d.age is number && d.age >= 0
+          && d.at == request.time
+          && d.until is timestamp && d.until > request.time && d.until <= request.time + duration.value(24, 'h')
+          && d.day is string && d.day.size() == 10;
+      }
+      match /positions/{uid} {
+        // A person may also learn that theirs is gone: that is how a phone hears the leader ended the day
+        allow get: if isMember(tripId)
+          && ((request.auth.uid == uid && resource == null)
+            || ((request.auth.uid == uid || runs(tripDoc(tripId).data)) && resource.data.until > request.time));
+        allow list: if isMember(tripId) && runs(tripDoc(tripId).data) && resource.data.until > request.time;
+        allow create, update: if isMember(tripId) && request.auth.uid == uid
+          && validSpot(request.resource.data, uid) && !('kind' in request.resource.data);
+        // A person can always take their own away; the people who run the trip end the day for everyone
+        allow delete: if signedIn() && (request.auth.uid == uid || (isMember(tripId) && runs(tripDoc(tripId).data)));
+      }
+      match /beacons/{uid} {
+        allow get: if isMember(tripId) && ((request.auth.uid == uid && resource == null) || resource.data.until > request.time);
+        allow list: if isMember(tripId) && resource.data.until > request.time;
+        allow create, update: if isMember(tripId) && request.auth.uid == uid && runs(tripDoc(tripId).data)
+          && validSpot(request.resource.data, uid) && request.resource.data.kind in ['leader', 'bus'];
+        allow delete: if signedIn() && (request.auth.uid == uid || (isMember(tripId) && runs(tripDoc(tripId).data)));
       }
 
       match /{collection}/{itemId} {
@@ -173,6 +285,19 @@ service cloud.firestore {
     }
     match /tripUsage/{tripId} {
       allow read, write: if false;
+    }
+
+    // View-only links (lib/shareLink.ts). sharedTrips/{linkId} is a cleaned copy of a trip's plan: no
+    // names, numbers, money, photos or tickets. Anyone holding the link may open that one copy, signed
+    // in or not; nobody may list them, so a copy is found only by its id (24 random letters and digits). Only the
+    // share function writes it. tripShares/{tripId} says which link is on, for the people who run the trip.
+    match /sharedTrips/{linkId} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+    match /tripShares/{tripId} {
+      allow get: if isMember(tripId) && runs(tripDoc(tripId).data);
+      allow list, write: if false;
     }
 
     // Reports of content or people (lib/safety.ts). Anyone signed in can file one under their

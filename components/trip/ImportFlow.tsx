@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
-import { fmtMonthDay, fmtTime, parseISODate } from "@/lib/dates";
+import { fmtMonthDay, fmtTime, parseISODate, tripEndISO } from "@/lib/dates";
 import { haversineKm, nearestKnownCoords, ROAD_FACTOR } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -10,7 +10,7 @@ import { aiConfigured, aiExtract, type AiError } from "@/lib/import/ai";
 import { openUnlock } from "@/lib/paywall";
 import { FREE_AI_IMPORTS_PER_TRIP, tripHasPro } from "@/lib/plans";
 import { applyImport, planEndDate, planImport, targetLabel } from "@/lib/import/apply";
-import { draftStats, MODE_META, nameForPlan, TRANSPORT_MODES, type DraftStop, type ImportDraft } from "@/lib/import/draft";
+import { draftStats, LIMITS, MODE_META, nameForPlan, TRANSPORT_MODES, type DraftStop, type ImportDraft } from "@/lib/import/draft";
 import { parseItineraryText } from "@/lib/import/parse";
 import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
 import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
@@ -21,6 +21,7 @@ import { switchTab } from "@/lib/router";
 import type { LatLng, TripDoc } from "@/lib/types";
 import { getTripUI, useTripUI } from "@/lib/ui-state";
 import type { SharedIn } from "@/lib/shareIn";
+import { getDistanceUnit, inUnit, unitWord } from "@/lib/units";
 import { Icon } from "../ui/Icon";
 import { buttonCls, IconButton } from "../ui/Button";
 import { Checkbox } from "../ui/Toggle";
@@ -161,7 +162,7 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
       }
       const hasStops = (d: ImportDraft | null) => !!d?.days.some((x) => x.stops.length);
       if (!hasStops(result) && pdfText) {
-        const local = parseItineraryText(pdfText, trip.startDate);
+        const local = parseItineraryText(pdfText, trip.startDate, { end: tripEndISO(trip) });
         if (hasStops(local)) {
           result = local;
           by = "offline";
@@ -287,7 +288,7 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
             const plan = planImport(trip, draft, moveStart);
             const picked = stops
               .filter((s) => s.included && s.place.trim())
-              .map((s) => ({ day: plan.targets[s.dayIdx], time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, coords: s.coords }));
+              .map((s) => ({ day: plan.targets[s.dayIdx], time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, noTime: s.noTime, coords: s.coords }));
             const r = applyImport(trip, draft, plan, picked);
             const name = getTripUI(trip.id).nameFromPlan ? nameForPlan(draft, r.startDate) : trip.name;
             await repo().updateTrip(trip.id, {
@@ -658,6 +659,7 @@ function ReviewScreen({
             <p className="t-label text-muted mb-3" style={{ fontSize: 12 }}>
               {draft.days.length} day{draft.days.length === 1 ? "" : "s"} · {stats.legs} transport leg{stats.legs === 1 ? "" : "s"}
               {stats.estimated > 0 && <span className="text-gold-800 font-semibold"> · {stats.estimated} timing{stats.estimated === 1 ? "" : "s"} estimated</span>}
+              {stats.noTime > 0 && <span className="text-gold-800 font-semibold"> · {stats.noTime} with no time</span>}
               {reader === "ai" && (
                 <>
                   {" "}
@@ -674,16 +676,21 @@ function ReviewScreen({
                 Into <span className="text-orbit-600">{getTripUI(trip.id).nameFromPlan ? "a new trip" : trip.name}</span> · {lo === hi ? `Day ${lo}` : `Days ${lo}–${hi}`}
                 {plan.by === "dates" ? " by date" : ""}
               </p>
+              {!!draft.daysLeftOut && (
+                <p className="text-gold-800 font-semibold leading-snug">
+                  A trip can be up to {LIMITS.days} days. This plan is longer, so its last {draft.daysLeftOut === 1 ? "day is" : `${draft.daysLeftOut} days are`} left out.
+                </p>
+              )}
               {plan.canMoveStart && plan.draftStart && (
                 <label className="flex items-start gap-2.5 cursor-pointer">
                   <Checkbox checked={moveStart} onChange={setMoveStart} />
                   <span className="text-muted font-medium leading-snug">
-                    Use the PDF&apos;s dates — the trip moves to <b className="text-ink">{fmt(plan.draftStart)}</b>
+                    Use the plan&apos;s dates — the trip moves to <b className="text-ink">{fmt(plan.draftStart)}</b>
                     {moveStart ? ` – ${fmt(planEndDate(trip, plan))}` : ""}
                   </span>
                 </label>
               )}
-              {plan.mismatch && !plan.canMoveStart && plan.draftStart && <p className="text-gold-800 font-semibold leading-snug">The PDF starts {fmt(plan.draftStart)}, outside this trip&apos;s dates — days are matched by number instead.</p>}
+              {plan.mismatch && !plan.canMoveStart && plan.draftStart && <p className="text-gold-800 font-semibold leading-snug">The plan starts {fmt(plan.draftStart)}, outside this trip&apos;s dates — days are matched by number instead.</p>}
               {plan.extraDays > 0 && (
                 <p className="text-muted font-medium">
                   <Icon name="plus" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
@@ -760,8 +767,9 @@ function ReviewScreen({
 }
 
 function kmText(a: LatLng, b: LatLng): string {
-  const km = haversineKm(a, b) * ROAD_FACTOR;
-  return `${km < 10 ? (Math.round(km * 10) / 10).toLocaleString() : Math.round(km).toLocaleString()} km from the stop before`;
+  // In km or miles, as this device shows distances everywhere else (lib/units.ts)
+  const unit = getDistanceUnit();
+  return `${inUnit(haversineKm(a, b) * ROAD_FACTOR, unit).toLocaleString()} ${unitWord(unit)} from the stop before`;
 }
 
 /** One stop: tap the row to leave it out (or back in), the pencil to change it */
@@ -783,8 +791,8 @@ function ReviewRow({ s, from, editing, onEdit, update }: { s: ReviewStop; from: 
           </span>
           <span className={cn("relative min-w-0 flex-1 transition-opacity duration-300", !s.included && "opacity-50")}>
             <b className={cn("block t-body font-bold text-ink", !s.included && "line-through decoration-muted decoration-2")}>
-              <span className={cn("tabular-nums", s.estimated && "text-gold-800")}>{fmtTime(s.time)}</span>
-              {s.estimated && <span className="sr-only"> (estimated)</span>} · {s.place || "Unnamed stop"}
+              <span className={cn("tabular-nums", s.estimated && "text-gold-800")}>{s.noTime ? "No time" : fmtTime(s.time)}</span>
+              {s.estimated && !s.noTime && <span className="sr-only"> (estimated)</span>} · {s.place || "Unnamed stop"}
             </b>
             {meta && (
               <span className="block t-label text-muted truncate" style={{ fontSize: 12 }}>
@@ -802,9 +810,9 @@ function ReviewRow({ s, from, editing, onEdit, update }: { s: ReviewStop; from: 
             <input
               type="time"
               autoFocus
-              value={s.time}
+              value={s.noTime ? "" : s.time}
               aria-label={`Time for ${s.place}`}
-              onChange={(e) => e.target.value && update({ time: e.target.value, estimated: false })}
+              onChange={(e) => e.target.value && update({ time: e.target.value, estimated: false, noTime: undefined })}
               onKeyDown={(e) => e.key === "Enter" && onEdit(false)}
               className="min-h-11 px-2.5 rounded-xl bg-warmbg border border-control text-base font-semibold text-ink focus:outline-none focus:border-orbit-600"
             />

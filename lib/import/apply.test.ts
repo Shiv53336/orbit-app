@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Day } from "../types";
 import { applyImport, planEndDate, planImport, type PickedStop } from "./apply";
-import type { ImportDraft } from "./draft";
+import { normalizeDraft, type ImportDraft } from "./draft";
 import { buildGeminiRequest, buildPrompt, parseModelJson, responseText, validateInput } from "./gemini";
 import { itemsToLines } from "./pdf";
 import { fallbackQuery } from "./pins";
@@ -49,9 +49,38 @@ describe("planImport", () => {
     expect(planImport(busy, d, true)).toMatchObject({ canMoveStart: false, startDate: "2027-01-05", by: "numbers" });
   });
 
+  it("lets a long plan (a 40-day Hajj package) keep its days, up to 60", () => {
+    const long = normalizeDraft({ days: Array.from({ length: 70 }, (_, i) => ({ day: i + 1, title: `Day ${i + 1}`, stops: [{ time: "09:00", place: `Place ${i + 1}` }] })) });
+    expect(long.days).toHaveLength(60);
+    const p = planImport({ startDate: "2027-05-01", days: emptyDays(40) }, long);
+    expect(p.targets[39]).toBe(40);
+    expect(p.targets[59]).toBe(60);
+    expect(p.extraDays).toBe(20);
+    // A day number past the longest trip is held at the last day
+    expect(planImport({ startDate: "2027-05-01", days: emptyDays(3) }, draft([null, null], 75)).targets).toEqual([60, 60]);
+  });
+
   it("keeps the PDF's own day numbers when there are no dates", () => {
     const p = planImport({ startDate: "2026-12-16", days: emptyDays(5) }, draft([null, null], 3));
     expect(p).toMatchObject({ targets: [3, 4], by: "numbers", mismatch: false, draftStart: null });
+  });
+});
+
+describe("a stop the plan gave no time for", () => {
+  it("lands under the stop it followed and says its clock is not from the plan", () => {
+    const d: ImportDraft = { title: "", days: [{ day: 1, date: null, title: "Madinah", stay: "", stops: [] }] };
+    const trip = { startDate: "2026-12-27", days: emptyDays(1) };
+    const stop = (place: string, time: string, extra: Partial<PickedStop> = {}): PickedStop => ({ day: 1, time, place, note: "", mode: "stop", estimated: false, coords: null, ...extra });
+    const r = applyImport(trip, d, planImport(trip, d), [
+      stop("Check in", "17:00"),
+      stop("Briefing and dinner", "17:00", { noTime: true, estimated: true, note: "After Isyak" }),
+      stop("Arrive", "15:30", { estimated: true }),
+    ]);
+    expect(r.days[0].stops.map((s) => [s.place, s.chips?.map((c) => c.text) ?? []])).toEqual([
+      ["Arrive", ["⏱️ Time estimated"]],
+      ["Check in", []],
+      ["Briefing and dinner", ["⏱️ No time in the plan"]],
+    ]);
   });
 });
 

@@ -29,7 +29,7 @@ import { TripBadgeTile } from "../ui/TripBadge";
 import { TripCover } from "../ui/TripCover";
 import { Unreachable } from "../ui/Unreachable";
 import { cn } from "../ui/cn";
-import { copyInvite, shareInvite } from "../trip/actions";
+import { copyInvite, inviteLabel, shareInvite } from "../trip/actions";
 import { JoinOrbitSheet, OrbitEditorSheet, type TripDraft } from "./NewOrbitSheet";
 import { JoinRequestActions } from "./JoinRequestActions";
 import { ActivityFeeds, NotificationsSheet } from "./Notifications";
@@ -162,7 +162,7 @@ function CardMenu({ trip, user, onClose, onBadge }: { trip: Trip; user: AppUser;
         <MenuCard>
           <MenuRow icon="calendar" label="Open the plan" sub={`${planned(trip)} of ${trip.days.length} days planned`} onClick={() => run(() => open(trip))} />
           {owner && <MenuRow icon="image" label="Change badge" sub="Icon, colour or a cover photo" onClick={() => run(onBadge)} />}
-          <InviteRow code={trip.code} onShare={() => run(() => void shareInvite(trip))} onCopy={() => void copyInvite(trip)} />
+          <InviteRow code={trip.code} onShare={() => run(() => void shareInvite(trip))} onCopy={() => void copyInvite(trip)} shareLabel={inviteLabel()} />
         </MenuCard>
       </div>
     </Sheet>
@@ -352,7 +352,7 @@ function BadgeEditor({ trip, user, onClose }: { trip: Trip; user: AppUser; onClo
 
 /** The New trip form's dates to start from: the next long weekend. Nothing is saved until Create trip. */
 function weekendDraft(now: Date): TripDraft {
-  return { name: "", ...nextLongWeekend(now), icon: "compass", color: "indigo", hint: "Suggested dates: tap to change them. Name the place you're going and Orbit finds its photo and things to see." };
+  return { name: "", ...nextLongWeekend(now), icon: "compass", color: "indigo", datesHint: "Suggested dates: tap to change them.", hint: "Name the place you're going and Orbit finds its photo and things to see." };
 }
 
 /** Home with no trips. Most people already have a plan somewhere (a PDF, a chat): turning that into days and stops comes first. */
