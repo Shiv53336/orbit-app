@@ -114,7 +114,7 @@ export interface Incident {
   kind: "incident";
   /** When it happened */
   at: number;
-  /** Typed by the leader. Orbit does not use the phone's location. */
+  /** Typed by the leader; never read from the phone */
   place: string;
   what: string;
   /** Travellers involved, with their names as they were */

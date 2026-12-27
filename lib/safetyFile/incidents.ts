@@ -5,7 +5,7 @@ import type { Incident, IncidentItem, IncidentNote } from "./types";
 /**
  * The incident log: what happened, when and where, who was involved and what was done. A leader adds an
  * entry; after saving it is never edited. Anything learnt later is added as a follow-up note under it.
- * The place is typed: Orbit does not use the phone's location. Pure: no storage and no browser APIs.
+ * The place is typed by the leader; nothing is read from the phone. Pure: no storage and no browser APIs.
  */
 
 export const PLACE_MAX = 120;

@@ -131,7 +131,7 @@ export function IncidentSheet({ onClose }: { onClose: () => void }) {
       <form id="incident-form" onSubmit={(e) => void submit(e)} className="space-y-3.5">
         <Note icon="lock">Once saved, an entry can&apos;t be changed or removed, only added to with a follow-up note. Only your agency and this trip&apos;s tour leaders can read the log.</Note>
         <TextField label="When it happened" type="datetime-local" value={when} max={toField(Date.now() + 60_000)} onChange={(e) => setWhen(e.target.value)} required className="min-h-[52px]" />
-        <TextField label="Where" value={place} onChange={(e) => setPlace(e.target.value)} maxLength={PLACE_MAX} placeholder="e.g., Second ladder, below the summit" helper="Type the place. Orbit does not use the phone's location." className="min-h-[52px]" />
+        <TextField label="Where" value={place} onChange={(e) => setPlace(e.target.value)} maxLength={PLACE_MAX} placeholder="e.g., Second ladder, below the summit" helper="Type the place in your own words. Nothing is filled in for you." className="min-h-[52px]" />
         <TextArea label="What happened" rows={4} value={what} onChange={(e) => setWhat(e.target.value)} maxLength={WHAT_MAX} required error={why || undefined} placeholder="In your own words, in the order it happened" />
         <div>
           <p className={fieldLabelCls} id="inc-who">
