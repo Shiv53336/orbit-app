@@ -31,6 +31,7 @@ import { outgoing, sendInvite, shareOut, useDevice, useDialCountries, useShares 
 import { TravellerPage } from "./TravellerPage";
 import { RollCard } from "./RollCard";
 import { FeedbackSheet, InfoSheet, PackSheet, PaymentsSheet, RollCallSheet, RoomingSheet } from "./TripTools";
+import { GroupsRow, GroupsSheet } from "./groups/GroupsRow";
 
 
 /** One of the four big buttons for the whole group: the icon on top, a short name under it */
@@ -81,7 +82,7 @@ export function ManageTab() {
   const [tickets, setTickets] = useState(false);
   const [copying, setCopying] = useState(false);
   const [upload, setUpload] = useState<DocPreset | null>(null);
-  const [tool, setTool] = useState<null | "roll" | "rooms" | "pack" | "info" | "pay" | "feedback">(null);
+  const [tool, setTool] = useState<null | "roll" | "rooms" | "pack" | "info" | "pay" | "feedback" | "groups">(null);
   const now = useNow(60_000);
   const device = useDevice();
   const shares = useShares();
@@ -262,6 +263,7 @@ export function ManageTab() {
             <div className={cn(CARD, "overflow-hidden divide-y divide-line")}>
               {owner && <LinkRow icon="pencil" title="Edit plan" text="Everyone sees the change at once" onClick={() => switchTab(trip.id, "itinerary")} />}
               <LinkRow icon="info" title="Good to know" text={info ? `${info} section${info === 1 ? "" : "s"} on every traveller's Plan` : "Meeting point, what to carry, dress code"} onClick={() => setTool("info")} />
+              <GroupsRow onClick={() => setTool("groups")} />
               <LinkRow icon="bed" title="Rooming" text={stays.length ? (unplaced ? `${unplaced} without a room` : "Everyone has a room") : "Who shares with whom, ready for the hotel"} onClick={() => setTool("rooms")} />
               <LinkRow
                 icon="idCard"
@@ -276,6 +278,7 @@ export function ManageTab() {
 
       {tool === "roll" && <RollCallSheet place={going?.now?.place} onClose={() => setTool(null)} />}
       {tool === "rooms" && <RoomingSheet onClose={() => setTool(null)} />}
+      {tool === "groups" && <GroupsSheet onClose={() => setTool(null)} />}
       {tool === "pack" && <PackSheet onClose={() => setTool(null)} />}
       {tool === "info" && <InfoSheet edit onClose={() => setTool(null)} />}
       {tool === "pay" && <PaymentsSheet onClose={() => setTool(null)} />}
