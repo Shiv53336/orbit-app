@@ -219,6 +219,67 @@ export interface TripPay {
   due?: string | null;
   /** Member id → amount received so far */
   paid: Record<string, number>;
+  /**
+   * A payment plan (lib/pay): what is due before the balance, in order: a booking amount, or up to three
+   * instalments. The balance is whatever is left of each person's price, due on `due`. Missing or empty:
+   * the whole price is due on `due`, as it always was.
+   */
+  parts?: PayPart[];
+  /** Member id → a price of their own (a child, a single room, a discount). null: back to the trip's price. */
+  own?: Record<string, OwnPrice | null>;
+  /** Record id → one payment that came in. With records, `paid` is kept as their sum for each person. */
+  records?: Record<string, PayRecord>;
+  /** How travellers pay the organiser on this trip. Missing: the agency's usual way (lib/agency.ts Agency.how). */
+  how?: PayHow | null;
+}
+
+/** One step of a payment plan that comes before the balance. */
+export interface PayPart {
+  /** In hundredths of the trip's currency */
+  amount: number;
+  /** YYYY-MM-DD */
+  due?: string | null;
+}
+
+export interface OwnPrice {
+  /** In hundredths of the trip's currency */
+  price: number;
+  /** "Child", "Single room": said beside the price */
+  why?: string;
+}
+
+export const PAY_METHODS = ["cash", "bank", "upi", "card", "other"] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
+
+/** One payment the organiser received and wrote down. A record only: no money moves through Orbit. */
+export interface PayRecord {
+  id: string;
+  memberId: string;
+  /** In hundredths of the trip's currency */
+  amount: number;
+  /** YYYY-MM-DD the money came in. null: an amount written down before dates were kept. */
+  date: string | null;
+  method: PayMethod;
+  /** Transfer or receipt number, as the organiser has it */
+  ref?: string;
+  note?: string;
+  by?: UserId;
+  at: number;
+  /** Deleted. It stays in the list so every phone agrees it is gone, and so it can be brought back. */
+  gone?: boolean;
+}
+
+/**
+ * How travellers pay the organiser: all of it is the organiser's own. Orbit only puts it in the reminder;
+ * the money goes straight from the traveller to the organiser.
+ */
+export interface PayHow {
+  /** The organiser's own UPI ID: rupee reminders carry a pay link and QR with the exact amount */
+  upi?: string;
+  /** The web address of the organiser's own pay page (their bank's or card provider's) */
+  link?: string;
+  /** Bank details or anything else, as the organiser words it */
+  bank?: string;
 }
 
 /** What the agency keeps about one traveller (lib/people.ts). The photo ID itself is never stored, only that it came. */
