@@ -12,7 +12,8 @@ import { newId } from "./ids";
 import { greetName } from "./names";
 import { paidIndex, standing, type Standing } from "./pay/plan";
 import { readJSON, writeJSON } from "./storage";
-import type { Booking, Member, Room, Stay, Stop, Trip, TripAgency, TripDoc, TripUpdate, UpdateKind, UserId } from "./types";
+import type { Wording } from "./pay/remind";
+import type { Booking, Member, PayHow, Room, Stay, Stop, Trip, TripAgency, TripDoc, TripUpdate, UpdateKind, UserId } from "./types";
 
 export interface Agency {
   name: string;
@@ -20,6 +21,10 @@ export interface Agency {
   phone: string;
   /** Square logo as a small data URL */
   logo?: string | null;
+  /** How travellers usually pay this agency: its own UPI ID, pay page and bank details. A trip can have its own (TripPay.how). */
+  how?: PayHow;
+  /** The agency's own wording for payment reminders (lib/pay/remind.ts) */
+  wording?: Wording;
   createdAt: number;
 }
 
