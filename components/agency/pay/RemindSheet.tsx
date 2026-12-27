@@ -16,7 +16,7 @@ import { SwitchRow } from "../../ui/Toggle";
 import { cn } from "../../ui/cn";
 import { CARD, EYEBROW } from "../kit";
 import { useListSearch } from "../People";
-import { outgoing, send, shareOut, useDevice, useDialCountries } from "../share";
+import { outgoing, send, shareOut, useDevice, useDialCountries, useShares } from "../share";
 import { TripHowSheet } from "./HowSheet";
 import { Avatar, NeverHolds, PayQr, SMALL, TEXT_BTN, shareQr } from "./parts";
 import { usePay } from "./usePay";
@@ -168,6 +168,7 @@ function RemindOne({ row, onClose, onSent }: { row: PayRow; onClose: () => void;
 
 function RemindMany({ rows, onClose }: { rows: PayRow[]; onClose: () => void }) {
   const { trip, pay, fmt, date, how, device, title, make, outFor } = useReminders();
+  const shares = useShares();
   /** Member id → what happened when their reminder was sent from here */
   const [done, setDone] = useState<Record<string, "opened" | "copied">>({});
   const [editing, setEditing] = useState<PayRow | null>(null);
@@ -221,7 +222,7 @@ function RemindMany({ rows, onClose }: { rows: PayRow[]; onClose: () => void }) 
               </Button>
             )}
             <Button variant="secondary" size="lg" full onClick={() => void sendGroup()}>
-              {device === "computer" ? "Copy a group message" : "Share a group message"}
+              {shares ? "Share a group message" : "Copy a group message"}
             </Button>
             <p className="t-label text-muted text-center">The group message names no one and no amount.</p>
           </div>

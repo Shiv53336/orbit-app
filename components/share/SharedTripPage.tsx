@@ -124,7 +124,8 @@ export function SharedTripPage() {
 
       <div className="fixed inset-x-0 bottom-0 bg-warmbg border-t border-line">
         <div className="max-w-md mx-auto px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <p className="t-label text-muted">{trip?.by ? `Shared by ${trip.by}. ` : ""}Only people with this link can see it.</p>
+          {/* Nothing is on show when the link is off or broken, so nothing is said about who can see it */}
+          {trip && <p className="t-label text-muted">{trip.by ? `Shared by ${trip.by}. ` : ""}Only people with this link can see it.</p>}
           <div className="mt-3 min-h-[52px]">
             {link?.invite && status !== "gone" ? (
               <a href={`/join?code=${encodeURIComponent(link.invite)}`} className={buttonCls({ variant: "accent", size: "lg", full: true, className: "no-underline" })}>

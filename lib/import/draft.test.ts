@@ -14,3 +14,27 @@ describe("the name of a trip made from a plan", () => {
     expect(nameForPlan({ title: "x".repeat(200), days: [] }, "2027-01-02").length).toBe(LIMITS.title);
   });
 });
+
+describe("a plan longer than a trip can be", () => {
+  const days = (n: number) => Array.from({ length: n }, (_, i) => ({ day: i + 1, title: `Stage ${i + 1}`, stops: [{ time: "08:00", place: "Depart camp" }] }));
+
+  it("keeps the first 60 days and says how many it left out", () => {
+    const draft = normalizeDraft({ title: "Silk Road", days: days(70) });
+    expect(LIMITS.days).toBe(60);
+    expect(draft.days).toHaveLength(60);
+    expect(draft.days.at(-1)?.title).toBe("Stage 60");
+    expect(draft.daysLeftOut).toBe(10);
+  });
+
+  it("says nothing when every day fits", () => {
+    expect(normalizeDraft({ title: "", days: days(60) }).daysLeftOut).toBeUndefined();
+    expect(normalizeDraft({ title: "", days: days(14) })).not.toHaveProperty("daysLeftOut");
+  });
+
+  it("keeps the count when a cleaned draft is cleaned again (the server, then the phone)", () => {
+    const once = normalizeDraft({ title: "", days: days(70) });
+    expect(normalizeDraft(JSON.parse(JSON.stringify(once))).daysLeftOut).toBe(10);
+    expect(normalizeDraft({ days: days(3), daysLeftOut: "many" }).daysLeftOut).toBeUndefined();
+    expect(normalizeDraft({ days: days(3), daysLeftOut: -4 }).daysLeftOut).toBeUndefined();
+  });
+});

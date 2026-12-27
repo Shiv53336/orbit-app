@@ -208,6 +208,36 @@ export function shareLink(id: string, inviteCode?: string | null): string {
   return `${SITE_URL}/t#${id}${code}`;
 }
 
+/**
+ * The invite with the trip's view-only link under it, for a look at the plan before signing in.
+ * The link remembers the invite, and its page offers "Join this trip". No link on: the invite as it is.
+ */
+export function withPlanLink(invite: string, linkId: string | null | undefined, inviteCode: string): string {
+  return linkId && SHARE_ID.test(linkId) ? `${invite}\n\nSee the plan first, no sign-in:\n${shareLink(linkId, inviteCode)}` : invite;
+}
+
+/**
+ * One answer from something that follows a trip's link (lib/shareStore.ts listenShare): the link that is on,
+ * or null when it is off. Also null when no answer comes within `ms`, so a message is never held up for it.
+ */
+export function firstShare(listen: (cb: (state: ShareState | null | undefined) => void) => () => void, ms: number): Promise<ShareState | null> {
+  return new Promise((resolve) => {
+    let stop: (() => void) | null = null;
+    let done = false;
+    const finish = (state: ShareState | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      stop?.();
+      resolve(state);
+    };
+    const timer = setTimeout(() => finish(null), ms);
+    stop = listen((state) => state !== undefined && finish(state));
+    // It answered at once, before there was anything to stop
+    if (done) stop();
+  });
+}
+
 /** The link id (and an invite code, when the visitor has one) from /t#ID, /t#ID/ORB-X, /t/ID or /t?k=ID&join=ORB-X. */
 export function readShareLink(loc: { pathname: string; search: string; hash: string }): { id: string; invite: string | null } | null {
   const invite = (v: string | null | undefined) => {

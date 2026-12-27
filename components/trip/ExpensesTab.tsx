@@ -49,7 +49,9 @@ import { ExpensesArt } from "../ui/EmptyArt";
 import { AddButton, TabBody, TripHeader, useStopIndex } from "./parts";
 import { RollingNumber } from "../ui/SlidingTabs";
 import { useFlip } from "../ui/motion";
+import { balanceCounts, collectionLine, settlePlan } from "@/lib/groups/bigSplit";
 import { BalanceHero, HERO_MUTED, HeroCard, heroBtn } from "./expenses/BalanceHero";
+import { CollectOnBus, useFold } from "./expenses/BigSettle";
 import { CurrencyWallet, sentenceCase, type WalletCard } from "./expenses/CurrencyWallet";
 import { ViewSwitch } from "./expenses/ViewSwitch";
 import { CAT_TINT, fieldLabel, listCard, slab } from "./expenses/look";
@@ -91,7 +93,11 @@ export function ExpensesTab() {
   const solo = trip.members.length === 1;
   // Who you pay, or who pays you: the same transfers the Balances view settles with
   const mine = ledger.transfers.filter((t) => t.from === me.id || t.to === me.id);
-  const who = mine.map((t) => (t.from === me.id ? `${fm(t.amountPaise)} to ${memberName(trip, t.to).split(" ")[0]}` : `${fm(t.amountPaise)} from ${memberName(trip, t.from).split(" ")[0]}`)).join(" · ");
+  // In a big group the person who paid is owed by dozens: one line ("85 people owe RM 1.40 each"), not a screen of names
+  const owedByMany = settlePlan(mine).collections.find((c) => c.to === me.id);
+  const who = owedByMany
+    ? [collectionLine(owedByMany, fm), ...mine.filter((t) => t.from === me.id).map((t) => `${fm(t.amountPaise)} to ${memberName(trip, t.to).split(" ")[0]}`)].join(" · ")
+    : mine.map((t) => (t.from === me.id ? `${fm(t.amountPaise)} to ${memberName(trip, t.to).split(" ")[0]}` : `${fm(t.amountPaise)} from ${memberName(trip, t.from).split(" ")[0]}`)).join(" · ");
   // One wallet card per currency, each with its own total and your own balance in it
   const cards = useMemo<WalletCard[]>(
     () =>
@@ -356,6 +362,16 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
 
   const sorted = [...ledger.transfers].sort((x, y) => Number(y.from === me.id || y.to === me.id) - Number(x.from === me.id || x.to === me.id));
   const mine = payments.filter((p) => currencyOf(p) === cur).sort((a, b) => b.createdAt - a.createdAt);
+  // A big group: many people paying one person are one line to collect on the bus, with the names a tap away
+  const plan = settlePlan(sorted);
+  const [names, setNames] = useState(false);
+  // What I owe stays in view with the names folded away, with its own pay buttons
+  const rows = names ? sorted : sorted.filter((t) => t.from === me.id || plan.rest.includes(t));
+  const paidFold = useFold(mine.length, "payments");
+  const balanceFold = useFold(trip.members.length, "balances");
+  const counts = balanceCounts(ledger.balances);
+  // My own balance stays in view when the long list is folded
+  const balanceRows = balanceFold.more ? [...trip.members.filter((m) => m.id === me.id), ...trip.members.filter((m) => m.id !== me.id)] : trip.members;
   // Settling up: the paid row leaves, everything under it slides up on a spring and the figures roll
   const box = useRef<HTMLDivElement>(null);
   useFlip(box, [sorted.map((t) => `${t.from}-${t.to}`).join(), mine.length], cur);
@@ -366,6 +382,9 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
         <h3 className="t-label font-semibold text-ink">Who pays whom</h3>
         {ledger.transfers.length > 0 && <span className="t-label font-semibold text-muted">{ledger.transfers.length === 1 ? "1 payment settles it" : `${ledger.transfers.length} payments settle it`}</span>}
       </div>
+      {plan.collections.map((c) => (
+        <CollectOnBus key={c.to} c={c} cur={cur} lines={names} onLines={() => setNames((v) => !v)} />
+      ))}
       {ledger.transfers.length === 0 ? (
         <div className="bg-success-tint border border-success-line rounded-card p-[18px] text-center">
           <p className="t-body font-semibold text-success flex items-center justify-center gap-2">
@@ -374,9 +393,9 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
           </p>
           <p className="t-label font-semibold text-muted mt-0.5">Nothing left to pay in {sentenceCase(CURRENCY_META[cur].name)}.</p>
         </div>
-      ) : (
+      ) : rows.length === 0 ? null : (
         <div className={listCard}>
-          {sorted.map((t, k) => {
+          {rows.map((t, k) => {
             const toMe = t.to === me.id;
             const fromMe = t.from === me.id;
             const own = toMe || fromMe;
@@ -425,7 +444,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
             <span className="t-label font-semibold text-muted">Undo if marked by mistake</span>
           </div>
           <div data-flip="rp" className={listCard}>
-            {mine.map((p, k) => (
+            {mine.slice(0, paidFold.shown).map((p, k) => (
               <div key={p.id} className={cn("flex items-center gap-2 pl-4 pr-2 py-2", k > 0 && "border-t border-line")}>
                 <span className="flex-1 min-w-0 t-label font-semibold text-ink">
                   {p.from === me.id ? "You" : memberName(trip, p.from)} paid {p.to === me.id ? "you" : memberName(trip, p.to)} <b className="font-semibold tabular-nums">{fm(p.amountPaise)}</b>
@@ -444,15 +463,17 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                 </button>
               </div>
             ))}
+            {paidFold.more}
           </div>
         </>
       )}
 
       <div data-flip="mb-h" className={cn(slab, "mt-4")}>
         <h3 className="t-label font-semibold text-ink">Member balances</h3>
+        {balanceFold.more && <span className="t-label font-semibold text-muted text-right">{[counts.owe ? `${counts.owe} owe` : "", counts.owed ? `${counts.owed} ${counts.owed === 1 ? "is" : "are"} owed` : "", counts.settled ? `${counts.settled} settled` : ""].filter(Boolean).join(" · ")}</span>}
       </div>
       <div data-flip="mb" className={listCard}>
-        {trip.members.map((m, k) => {
+        {balanceRows.slice(0, balanceFold.shown).map((m, k) => {
           const net = ledger.balances[m.id] ?? 0;
           const paid = ledger.paid[m.id] ?? 0;
           const share = ledger.shares[m.id] ?? 0;
@@ -475,6 +496,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
             </div>
           );
         })}
+        {balanceFold.more}
       </div>
     </div>
   );

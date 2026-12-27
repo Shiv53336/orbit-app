@@ -44,9 +44,10 @@ service cloud.firestore {
       let at = /databases/$(database)/documents/entitlements/$(trip.get('proBy', null) != null ? trip.proBy : trip.ownerId);
       return !exists(at) || get(at).data.get('proPhotos', 0) < 1500;
     }
+    // The two people limits are lib/plans.ts PEOPLE_LIMIT (big, normal); lib/plans.test.ts fails if they differ.
     function roomForPhoto(tripId, trip) {
       return trip.get('terms', 0) < 2
-        || (trip.memberUserIds.size() <= (trip.get('big', false) == true ? 50 : 15)
+        || (trip.memberUserIds.size() <= (trip.get('big', false) == true ? 150 : 15)
           && photosOn(tripId) < photoLimit(trip)
           && (photoLimit(trip) < 1500 || proRoom(trip)));
     }

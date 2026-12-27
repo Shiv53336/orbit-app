@@ -352,7 +352,7 @@ function BadgeEditor({ trip, user, onClose }: { trip: Trip; user: AppUser; onClo
 
 /** The New trip form's dates to start from: the next long weekend. Nothing is saved until Create trip. */
 function weekendDraft(now: Date): TripDraft {
-  return { name: "", ...nextLongWeekend(now), icon: "compass", color: "indigo", hint: "Suggested dates: tap to change them. Name the place you're going and Orbit finds its photo and things to see." };
+  return { name: "", ...nextLongWeekend(now), icon: "compass", color: "indigo", datesHint: "Suggested dates: tap to change them.", hint: "Name the place you're going and Orbit finds its photo and things to see." };
 }
 
 /** Home with no trips. Most people already have a plan somewhere (a PDF, a chat): turning that into days and stops comes first. */

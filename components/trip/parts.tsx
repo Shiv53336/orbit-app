@@ -21,6 +21,9 @@ import { copyInvite } from "./actions";
 import { InviteScreen } from "./InviteScreen";
 import { useTripData } from "./TripContext";
 import { TripInfoSheet } from "./TripInfoSheet";
+import { TripPackSheet } from "./TripPackSheet";
+import { initialPack, packLine } from "@/lib/tripPack/machine";
+import { loadPack } from "@/lib/tripPack/records";
 import { VideoSheet } from "./VideoSheet";
 
 /**
@@ -149,6 +152,7 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
   const [inviting, setInviting] = useState(false);
   const inviteCardGone = useSyncExternalStore(subscribePrefs, () => !!getPrefs().inviteCardDismissed?.[trip.id], () => false);
   const [info, setInfo] = useState(false);
+  const [pack, setPack] = useState(false);
   const members = travellers(trip).length;
 
   function run(fn: () => void) {
@@ -356,6 +360,7 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
                 }
               />
             )}
+            <MenuRow icon="wifiOff" label="Trip pack" sub={packLine(loadPack(trip.id)?.state ?? initialPack())} onClick={() => run(() => setPack(true))} />
             <MenuRow icon="video" label="Make a trip video" tag="Reel" tone="gold" sub="Route and photos, short video" onClick={() => run(() => setVideo(true))} />
             <InviteRow code={trip.code} onShare={() => run(() => setInviting(true))} onCopy={() => void copyInvite(trip)} />
           </MenuCard>
@@ -368,6 +373,7 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
       {inviting && <InviteScreen trip={trip} onClose={() => setInviting(false)} />}
       {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
       {info && <TripInfoSheet onClose={() => setInfo(false)} />}
+      <TripPackSheet open={pack} onClose={() => setPack(false)} />
     </header>
     </>
   );

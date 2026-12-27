@@ -8,7 +8,7 @@ import { formatBytes } from "@/lib/money";
 import { isNative, saveFile, shareFiles } from "@/lib/native";
 import { deleteDoc } from "@/lib/ops";
 import { repo } from "@/lib/repo";
-import { shareLabel } from "@/lib/share";
+import { canShareText, shareLabel } from "@/lib/share";
 import { VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";
 import type { TripDoc } from "@/lib/types";
 import { Icon } from "../ui/Icon";
@@ -101,7 +101,8 @@ export function DocViewer({
         toast("File not found on this device");
         return;
       }
-      const r = await shareFiles([{ blob, name: d.file.name }], d.title, text);
+      // The button says "Save" where this device does not share (lib/share.ts), so save there
+      const r = canShareText() ? await shareFiles([{ blob, name: d.file.name }], d.title, text) : await saveFile(blob, d.file.name, d.title);
       if (r === "failed") toastError("Couldn't share this file");
       return;
     }

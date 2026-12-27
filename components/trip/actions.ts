@@ -2,11 +2,13 @@
 
 import { copyText, shareOrCopy } from "@/lib/clipboard";
 import { track } from "@/lib/analytics";
+import { auth } from "@/lib/auth";
 import { repo } from "@/lib/repo";
 import { registerInviteCode } from "@/lib/repo/firebase";
 import { inviteLink, inviteMessage } from "@/lib/router";
 import { shareLabel } from "@/lib/share";
-import { shareLink } from "@/lib/shareLink";
+import { withPlanLink } from "@/lib/shareLink";
+import { shareNow } from "@/lib/shareStore";
 import type { Trip } from "@/lib/types";
 import { confirmAction } from "../ui/Confirm";
 import { toast, toastError } from "../ui/Toast";
@@ -32,17 +34,25 @@ export function inviteLabel(): string {
   return shareLabel("Share invite", "Copy invite");
 }
 
-type Invitable = Pick<Trip, "id" | "name" | "code"> & { agency?: { name: string } | null };
+type Invitable = Pick<Trip, "id" | "name" | "code"> & { agency?: Trip["agency"] | { name: string } | null } & Partial<Pick<Trip, "ownerId" | "memberUserIds">>;
+
+/** The trip's view-only link, when it is on and the person sending the invite runs the trip. */
+async function planLinkOf(trip: Invitable): Promise<string | null> {
+  const { ownerId, memberUserIds } = trip;
+  if (!ownerId || !memberUserIds) return null;
+  const agency = trip.agency && "ownerId" in trip.agency ? trip.agency : null;
+  return (await shareNow({ id: trip.id, ownerId, memberUserIds, agency }, auth().current()?.id))?.id ?? null;
+}
 
 /**
  * The invite as a message: the title for a share sheet and the text. A client trip's invite names its agency.
- * `planLinkId`: the trip's view-only link is on (lib/shareLink.ts), so the message also carries it, for a
- * look at the plan before signing in. That link remembers the invite, and its page offers "Join this trip".
+ * When the trip's view-only link is on (lib/shareLink.ts) the message also carries it, for a look at the plan
+ * before signing in, wherever the invite is sent from. `planLinkId`: the caller already knows the link
+ * (a string) or that it is off (null); left out, it is looked up.
  */
 export async function inviteShare(trip: Invitable, planLinkId?: string | null): Promise<{ title: string; text: string; code: string }> {
-  const code = await sharedCode(trip);
-  const plan = planLinkId ? `\n\nSee the plan first, no sign-in:\n${shareLink(planLinkId, code)}` : "";
-  return { title: `Join ${trip.name} on Orbit`, text: inviteMessage(trip.name, code, inviteLink(code), trip.agency?.name) + plan, code };
+  const [code, linkId] = await Promise.all([sharedCode(trip), planLinkId === undefined ? planLinkOf(trip) : planLinkId]);
+  return { title: `Join ${trip.name} on Orbit`, text: withPlanLink(inviteMessage(trip.name, code, inviteLink(code), trip.agency?.name), linkId, code), code };
 }
 
 /** Says how sending the invite went, and counts it. */
@@ -61,7 +71,7 @@ export async function shareInvite(
   opt: "share" | "copy" | { how?: "share" | "copy"; planLinkId?: string | null } = "share",
 ) {
   const how = typeof opt === "string" ? opt : (opt.how ?? "share");
-  const { title, text, code } = await inviteShare(trip, typeof opt === "string" ? null : opt.planLinkId);
+  const { title, text, code } = await inviteShare(trip, typeof opt === "string" ? undefined : opt.planLinkId);
   inviteSent(how === "copy" ? ((await copyText(text)) ? "copied" : "failed") : await shareOrCopy({ title, text }), code);
 }
 

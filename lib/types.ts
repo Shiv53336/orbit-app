@@ -197,6 +197,25 @@ export interface RollCall {
   here: string[];
   at: number;
   by: UserId;
+  /** When this head count began: what tells one count from the next (lib/groups/roll.ts). Missing on counts from older apps. */
+  started?: number;
+  /** Group id → who last counted that group, and when (a bus leader counting their own bus) */
+  counted?: Record<string, { by: UserId; at: number }>;
+}
+
+/**
+ * A named part of a big group (lib/groups). bus: counted on its own at roll call, a traveller is on one bus.
+ * family: people who share a room (a family, a couple, two friends), a traveller is in one. list: a list to pick
+ * from when placing rooms (men, women).
+ */
+export interface SubGroup {
+  id: string;
+  name: string;
+  kind: "bus" | "family" | "list";
+  /** Who counts it: the agency or one of the trip's tour leaders */
+  leader?: UserId | null;
+  /** Member ids */
+  members: string[];
 }
 
 export interface Room {
@@ -367,7 +386,7 @@ export interface Trip {
   proUntil?: number;
   /** The terms it was made under (lib/plans.ts). Missing: made before photo and people limits, which it doesn't have. Set by the server. */
   terms?: number;
-  /** Unlocked with a Big Group Pass: up to 50 people. Set by the server. */
+  /** Unlocked with a Big Group Pass: the bigger people limit (lib/plans.ts PEOPLE_LIMIT.big). Set by the server. */
   big?: boolean;
   /** Its photos stay online until then (ms), set by the server with the first photo. See photosKeptUntil() */
   keepUntil?: number;
@@ -387,6 +406,8 @@ export interface Trip {
   /** Agency updates, newest first; only the latest few are kept */
   updates?: TripUpdate[];
   rollCall?: RollCall | null;
+  /** Buses, families and lists the organiser split the travellers into. Missing: one group, as before. */
+  groups?: SubGroup[];
   stays?: Stay[];
   contacts?: TripContact[];
   info?: InfoSection[];

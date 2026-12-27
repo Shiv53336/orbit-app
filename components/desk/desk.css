@@ -39,14 +39,14 @@
   /* ---- Full-screen pages drawn into the overlay layer (Travellers, Payments, the invite, the upgrade page):
      a page in the middle of the window with the rest dimmed, instead of a phone screen stretched across it.
      These are the layer's direct children that are dialogs themselves; sheets have a backdrop around theirs.
-     The photo viewer (.bg-obsidian) keeps the whole window. ---- */
-  #orbit-overlay-root > [role="dialog"]:not(.bg-obsidian) {
+     The photo viewer (.bg-obsidian) and the full-screen map ([data-whole-window]) keep the whole window. ---- */
+  #orbit-overlay-root > [role="dialog"]:not(.bg-obsidian, [data-whole-window]) {
     inset: 1.5rem 0;
     width: min(40rem, 100%);
     margin-inline: auto;
     clip-path: inset(0 round 1.25rem);
   }
-  #orbit-overlay-root:has(> [role="dialog"]:not(.bg-obsidian))::before {
+  #orbit-overlay-root:has(> [role="dialog"]:not(.bg-obsidian, [data-whole-window]))::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -54,7 +54,7 @@
   }
   /* Short windows: the page takes the full height rather than losing 48 px of it */
   @media (max-height: 40rem) {
-    #orbit-overlay-root > [role="dialog"]:not(.bg-obsidian) {
+    #orbit-overlay-root > [role="dialog"]:not(.bg-obsidian, [data-whole-window]) {
       inset: 0;
       clip-path: none;
     }

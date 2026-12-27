@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { Map as MLMap, Marker, ScaleControl } from "maplibre-gl";
 import { useOnline } from "@/lib/hooks";
+import type { SavedMap } from "@/lib/tripPack/mapSource";
+import { useSavedMap } from "@/lib/tripPack/useSavedMap";
 import { PIN_PHOTO_PX, buildMarkers, pickLabels, pickPhotoMarkers, scaleBar, type Box, type DayStop, type MapDay, type Pin, type StopDot } from "@/lib/mapMarkers";
 import type { PlacePhoto } from "@/lib/placePhoto";
 import type { LatLng } from "@/lib/types";
@@ -62,19 +64,26 @@ export interface RouteMapProps {
   unit: DistanceUnit;
   /** Full screen: the zoom buttons sit at the top, where nothing else is */
   full?: boolean;
+  /** With it, the map draws from the trip pack's saved map file when the online map can't be had */
+  tripId?: string;
 }
 
 /** The trip's map. It fills the box it is put in: the real map when it loads, else the route drawn from saved stops. */
-export function RouteMap({ days, focus, selected, onSelect, unit, full = false }: RouteMapProps) {
+export function RouteMap({ days, focus, selected, onSelect, unit, full = false, tripId }: RouteMapProps) {
   const online = useOnline();
+  // The trip pack's map file, if this phone has one: drawn when there is no signal or the online map fails
+  const saved = useSavedMap(tripId);
+  const [netFailed, setNetFailed] = useState(false);
+  const fromPack = !!saved && (!online || netFailed);
   const [mode, setMode] = useState<"loading" | "live" | "sketch">(online ? "loading" : "sketch");
   const { pins, dots, stops } = useMemo(() => buildMarkers(days, focus), [days, focus]);
   const hasPoints = days.some((d) => d.points.length > 0);
 
   useEffect(() => {
-    if (!online) setMode("sketch");
+    if (!online && !saved) setMode("sketch");
     else setMode((m) => (m === "sketch" ? "loading" : m));
-  }, [online]);
+    if (online) setNetFailed(false);
+  }, [online, saved]);
 
   if (!hasPoints) {
     return (
@@ -88,7 +97,7 @@ export function RouteMap({ days, focus, selected, onSelect, unit, full = false }
   return (
     <div className="relative w-full h-full bg-well">
       {mode !== "sketch" && (
-        <LiveMap days={days} pins={pins} dots={dots} stops={stops} focus={focus} selected={selected} unit={unit} full={full} onSelect={onSelect} onFail={() => setMode("sketch")} onReady={() => setMode("live")} />
+        <LiveMap key={fromPack ? "pack" : "net"} saved={fromPack ? saved : null} days={days} pins={pins} dots={dots} stops={stops} focus={focus} selected={selected} unit={unit} full={full} onSelect={onSelect} onFail={() => (saved && !fromPack ? (setNetFailed(true), setMode("loading")) : setMode("sketch"))} onReady={() => setMode("live")} />
       )}
       {mode === "sketch" && <SketchMap days={days} pins={pins} dots={dots} stops={stops} focus={focus} selected={selected} unit={unit} onSelect={onSelect} />}
       {mode === "sketch" && (
@@ -97,6 +106,7 @@ export function RouteMap({ days, focus, selected, onSelect, unit, full = false }
           {online ? "Route sketch · map tiles unavailable" : "Offline route · from saved stops"}
         </span>
       )}
+      {mode === "live" && fromPack && <span className="absolute top-2.5 left-2.5 z-10 px-2.5 py-1 rounded-lg bg-card/90 border border-line t-label text-muted pointer-events-none">Saved map · no signal needed</span>}
       {mode === "loading" && <div className="absolute inset-0 flex items-center justify-center t-label text-muted pointer-events-none">Loading map…</div>}
     </div>
   );
@@ -118,7 +128,7 @@ const rectOf = (el: Element): Box => {
   return { x: r.left, y: r.top, w: r.width, h: r.height };
 };
 
-function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, onSelect, onFail, onReady }: Drawn & { full: boolean; onFail: () => void; onReady: () => void }) {
+function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, onSelect, onFail, onReady, saved }: Drawn & { full: boolean; onFail: () => void; onReady: () => void; saved: SavedMap | null }) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -138,7 +148,7 @@ function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, onSelec
         const ml = await loadMapLibre();
         if (cancelled || !el.current) return;
         lib.current = ml;
-        const map = new ml.Map({ container: el.current, style: STYLE_URL, center: [78.4, 13], zoom: 4.5, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
+        const map = new ml.Map({ container: el.current, style: saved ? (saved.style(ml as never, { dark: document.documentElement.classList.contains("dark") }) as never) : STYLE_URL, center: [78.4, 13], zoom: 4.5, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
         map.touchZoomRotate.disableRotation();
         mapRef.current = map;
         map.on("load", () => {
