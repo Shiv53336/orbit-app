@@ -15,6 +15,9 @@ export function dayOfStop(trip: Pick<Trip, "days">, stopId: string | null): numb
 
 /** The days with `stop` placed on `day`: added, updated in place, or moved there from another day. */
 export function withStop(days: Day[], day: number, stop: Stop): Day[] {
+  // The stop form rebuilds a stop from its fields; what the leader added near it (lib/nearby) is not one of them, so it is carried over
+  const near = stop.near === undefined ? days.flatMap((d) => d.stops).find((s) => s.id === stop.id)?.near : undefined;
+  if (near?.length) stop = { ...stop, near };
   return days.map((d, i) => {
     const others = d.stops.filter((s) => s.id !== stop.id);
     if (i !== day - 1) return others.length === d.stops.length ? d : { ...d, stops: others };
