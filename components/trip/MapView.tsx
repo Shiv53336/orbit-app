@@ -3,12 +3,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { dayDate, fmtTime, fmtWeekdayMonthDay, sortStops, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
-import { dayRoute, fmtLeg, fmtRoute, mapsDayLink, mapsPlaceUrl, tripRoute } from "@/lib/geo";
+import { dayLines, dayTotals, tripTotals } from "@/lib/dayNumbers";
+import { dayRoute, fmtLeg, fmtRoute, mapsDayLink, mapsPlaceUrl } from "@/lib/geo";
+import type { MapExtras } from "@/lib/mapExtras";
+import type { LatLng } from "@/lib/types";
 import { buildMarkers } from "@/lib/mapMarkers";
 import { patchStop } from "@/lib/ops";
 import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
 import { dayStay, dayTitle, stopPlace, usePlanEnglish } from "@/lib/planText";
-import { dayLegs, dayLine } from "@/lib/roads";
+import { dayLine } from "@/lib/roads";
 import { switchTab } from "@/lib/router";
 import { dayColor } from "@/lib/theme";
 import { legWay } from "@/lib/travel";
@@ -22,8 +25,10 @@ import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { PhotoCreditsSheet } from "./PhotoCredits";
+import { DayNumbers } from "./DayNumbers";
 import { PinDrop } from "./PinDrop";
 import { RouteMap, type MapDay } from "./RouteMap";
+import { TrackSheet } from "./TrackSheet";
 import { VideoSheet } from "./VideoSheet";
 import { FilterPill, PanelHead, pinsToCheck, Segmented, SOFT_CARD } from "./parts";
 import { shortPlace } from "./placeName";
@@ -46,6 +51,10 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const [moving, setMoving] = useState<string | null>(null);
   const [video, setVideo] = useState(false);
   const mapCard = useRef<HTMLDivElement>(null);
+  /** Where a finger is on the day's height graph */
+  const [scrub, setScrub] = useState<LatLng | null>(null);
+  /** The track sheet, opened from a day */
+  const [trackDay, setTrackDay] = useState<number | null>(null);
   const now = useNow(60_000);
   const phase = tripPhase(trip, now);
   const today = phase.phase === "live" ? phase.day : null;
@@ -64,7 +73,8 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         color: dayColor(i + 1),
         points: d.stops.filter((s) => s.coords).map((s) => ({ id: s.id, name: shortPlace(stopPlace(s, en)), coords: s.coords!, photo: placePhotos[photoKey(stopPlace(s, true), s.coords!)] })),
         line: dayLine(d.stops),
-        legs: dayLegs(d.stops).map(({ line, dashed }) => ({ line, dashed })),
+        // The organiser's own track stands in for the router's line where it goes (lib/dayNumbers.ts)
+        legs: dayLines(d),
       })),
     [sortedDays, en, placePhotos],
   );
@@ -76,10 +86,10 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
     return [...bySource.values()];
   }, [mapDays, focus]);
 
-  const total = tripRoute(trip, sortStops);
-  const dayNow = focus !== null ? dayRoute(sortedDays[focus - 1].stops) : null;
+  const total = tripTotals(trip);
+  const dayNow = focus !== null ? dayTotals(sortedDays[focus - 1]) : null;
   const shownStops = focus !== null ? sortedDays[focus - 1].stops.length : total.stops;
-  const suspect = dayNow ? dayNow.suspect : sortedDays.reduce((c, d) => c + dayRoute(d.stops).suspect, 0);
+  const suspect = dayNow ? dayNow.suspect : sortedDays.reduce((c, d) => c + dayTotals(d).suspect, 0);
   const shownRoute = dayNow ?? total;
   const heading = focus !== null ? `${dayDate(trip, focus).toLocaleDateString("en-US", { weekday: "long" })}'s route` : "The whole trip";
   const stats = total.known
@@ -138,7 +148,9 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   }
 
   const dayLink = focus !== null ? mapsDayLink(sortedDays[focus - 1].stops) : null;
-  const map = <RouteMap days={mapDays} focus={focus} selected={picked} onSelect={(id) => setPicked(id)} unit={unit} full={full} tripId={trip.id} />;
+  const extras: MapExtras = useMemo(() => ({ scrub }), [scrub]);
+  const numbers = (small: boolean) => focus !== null && <DayNumbers key={focus} small={small} day={sortedDays[focus - 1]} n={focus} en={en} unit={unit} color={dayColor(focus)} onScrub={setScrub} onTrack={canEdit && !small ? () => setTrackDay(focus) : undefined} />;
+  const map = <RouteMap days={mapDays} focus={focus} selected={picked} onSelect={(id) => setPicked(id)} unit={unit} full={full} tripId={trip.id} extras={extras} />;
   const stopCard = (over: boolean) => card && (
     <StopCard
       over={over}
@@ -230,6 +242,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         {!full && card && <div ref={cardBox} className="border-t border-line p-2.5 scroll-mb-24">{stopCard(false)}</div>}
         <div className="border-t border-line">{chips}</div>
         {dayRow}
+        {!full && numbers(false)}
         {shownPhotos.length > 0 && (
           <button type="button" onClick={() => setCredits(true)} className="w-full min-h-11 px-3.5 border-t border-line flex items-center gap-2 text-left t-label text-muted hover:bg-well/50 transition">
             <Icon name="camera" className="w-4 h-4 shrink-0" strokeWidth={1.9} />
@@ -241,11 +254,12 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
       {credits && <PhotoCreditsSheet photos={shownPhotos} onClose={() => setCredits(false)} />}
 
       {full && (
-        <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} opener={() => expand.current} footer={<>{chips}{dayRow}</>}>
+        <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} opener={() => expand.current} footer={<>{numbers(true)}{chips}{dayRow}</>}>
           {map}
           {stopCard(true)}
         </FullScreen>
       )}
+      {trackDay !== null && <TrackSheet open day={trackDay} onClose={() => setTrackDay(null)} />}
       {movingStop && movingStop.coords && (
         <PinDrop
           title={stopPlace(movingStop, en)}
@@ -305,7 +319,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         <PanelHead title="Day by day" />
         {sortedDays.map((d, i) => {
           const n = i + 1;
-          const r = dayRoute(d.stops);
+          const r = dayTotals(d);
           const bits = [r.known ? fmtRoute(r, unit) : `${d.stops.length} stop${d.stops.length === 1 ? "" : "s"}`, d.stay ? dayStay(d, en) : ""].filter(Boolean).join(" · ");
           return (
             <div key={n} className={cn("flex items-stretch transition", SOFT_CARD, focus === n && "ring-2 ring-orbit-500")}>

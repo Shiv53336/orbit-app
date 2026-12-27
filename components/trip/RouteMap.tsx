@@ -7,12 +7,14 @@ import type { SavedMap } from "@/lib/tripPack/mapSource";
 import { useSavedMap } from "@/lib/tripPack/useSavedMap";
 import { PIN_PHOTO_PX, buildMarkers, pickLabels, pickPhotoMarkers, scaleBar, type Box, type DayStop, type MapDay, type Pin, type StopDot } from "@/lib/mapMarkers";
 import type { PlacePhoto } from "@/lib/placePhoto";
+import type { MapExtras } from "@/lib/mapExtras";
 import type { LatLng } from "@/lib/types";
 import type { DistanceUnit } from "@/lib/units";
 
 export type { MapDay } from "@/lib/mapMarkers";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
+import { SketchOverlay, useMapOverlay } from "./mapOverlay";
 
 /** OpenFreeMap: free vector tiles, no API key. */
 export const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
@@ -66,10 +68,12 @@ export interface RouteMapProps {
   full?: boolean;
   /** With it, the map draws from the trip pack's saved map file when the online map can't be had */
   tripId?: string;
+  /** What to show on top of the route: my dot, the meeting point, places near a stop, people (lib/mapExtras.ts) */
+  extras?: MapExtras;
 }
 
 /** The trip's map. It fills the box it is put in: the real map when it loads, else the route drawn from saved stops. */
-export function RouteMap({ days, focus, selected, onSelect, unit, full = false, tripId }: RouteMapProps) {
+export function RouteMap({ days, focus, selected, onSelect, unit, full = false, tripId, extras }: RouteMapProps) {
   const online = useOnline();
   // The trip pack's map file, if this phone has one: drawn when there is no signal or the online map fails
   const saved = useSavedMap(tripId);
@@ -77,7 +81,7 @@ export function RouteMap({ days, focus, selected, onSelect, unit, full = false, 
   const fromPack = !!saved && (!online || netFailed);
   const [mode, setMode] = useState<"loading" | "live" | "sketch">(online ? "loading" : "sketch");
   const { pins, dots, stops } = useMemo(() => buildMarkers(days, focus), [days, focus]);
-  const hasPoints = days.some((d) => d.points.length > 0);
+  const hasPoints = days.some((d) => d.points.length > 0 || !!d.legs?.length) || !!extras?.marks?.length;
 
   useEffect(() => {
     if (!online && !saved) setMode("sketch");
@@ -97,9 +101,9 @@ export function RouteMap({ days, focus, selected, onSelect, unit, full = false, 
   return (
     <div className="relative w-full h-full bg-well">
       {mode !== "sketch" && (
-        <LiveMap key={fromPack ? "pack" : "net"} saved={fromPack ? saved : null} days={days} pins={pins} dots={dots} stops={stops} focus={focus} selected={selected} unit={unit} full={full} onSelect={onSelect} onFail={() => (saved && !fromPack ? (setNetFailed(true), setMode("loading")) : setMode("sketch"))} onReady={() => setMode("live")} />
+        <LiveMap key={fromPack ? "pack" : "net"} saved={fromPack ? saved : null} days={days} pins={pins} dots={dots} stops={stops} focus={focus} selected={selected} unit={unit} full={full} extras={extras} onSelect={onSelect} onFail={() => (saved && !fromPack ? (setNetFailed(true), setMode("loading")) : setMode("sketch"))} onReady={() => setMode("live")} />
       )}
-      {mode === "sketch" && <SketchMap days={days} pins={pins} dots={dots} stops={stops} focus={focus} selected={selected} unit={unit} onSelect={onSelect} />}
+      {mode === "sketch" && <SketchMap days={days} pins={pins} dots={dots} stops={stops} focus={focus} selected={selected} unit={unit} extras={extras} onSelect={onSelect} />}
       {mode === "sketch" && (
         // Its own strip at the bottom: the sketch keeps the route clear of it
         <span className="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-lg bg-card/90 border border-line t-label text-muted">
@@ -120,6 +124,7 @@ interface Drawn {
   focus: number | null;
   selected: string | null;
   unit: DistanceUnit;
+  extras?: MapExtras;
   onSelect: (stopId: string | null, day?: number) => void;
 }
 
@@ -128,7 +133,7 @@ const rectOf = (el: Element): Box => {
   return { x: r.left, y: r.top, w: r.width, h: r.height };
 };
 
-function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, onSelect, onFail, onReady, saved }: Drawn & { full: boolean; onFail: () => void; onReady: () => void; saved: SavedMap | null }) {
+function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, extras, onSelect, onFail, onReady, saved }: Drawn & { full: boolean; onFail: () => void; onReady: () => void; saved: SavedMap | null }) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -367,6 +372,8 @@ function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, onSelec
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, days, pins, dots, stops, focus]);
 
+  useMapOverlay(ready, mapRef, lib, extras);
+
   // The stop whose card opened: ring it, and bring it out from under the card if it sits there
   useEffect(() => {
     const map = mapRef.current;
@@ -444,12 +451,14 @@ const press = (run: () => void) => ({
  * Offline / no-WebGL fallback: the route drawn from the saved coordinates on squared paper. No land, no roads,
  * no towns: only what the plan itself knows, with a distance scale. The label beside it says so.
  */
-function SketchMap({ days, pins, dots, stops, focus, selected, unit, onSelect }: Drawn) {
+function SketchMap({ days, pins, dots, stops, focus, selected, unit, extras, onSelect }: Drawn) {
   const [box, { w: W, h: H }] = useBoxSize();
   // The bottom strip is kept free for the "map unavailable" label; the scale sits top left, clear of it at any width
   const pad = { t: 40, r: 40, b: 64, l: 40 };
   const visible = stops.length ? stops.map((s) => s.coords) : focus === null ? [...pins.map((p) => p.coords), ...dots.map((d) => d.coords)] : [];
-  const pts = visible.length ? visible : [...pins.map((p) => p.coords), ...dots.map((d) => d.coords), ...days.flatMap((d) => d.points.map((p) => p.coords))];
+  const over = [...(extras?.view?.points ?? []), ...(extras?.marks ?? []).map((m) => m.coords)];
+  const track = days.filter((d) => focus !== null && d.day === focus).flatMap((d) => (d.legs ?? []).flatMap((l) => l.line));
+  const pts = extras?.view?.points.length ? over : visible.length ? [...visible, ...track, ...over] : over.length ? over : [...pins.map((p) => p.coords), ...dots.map((d) => d.coords), ...days.flatMap((d) => d.points.map((p) => p.coords))];
   const lats = pts.map((c) => c.lat);
   const lngs = pts.map((c) => c.lng);
   const midLat = (Math.min(...lats) + Math.max(...lats)) / 2;
@@ -551,6 +560,7 @@ function SketchMap({ days, pins, dots, stops, focus, selected, unit, onSelect }:
             </g>
           );
         })}
+        <SketchOverlay extras={extras} proj={proj} perMetre={scale / 111_320} />
         {bar && (
           <g transform="translate(12,26)" aria-label={`Scale: ${bar.label}`}>
             <path d={`M0 -5V0H${bar.px}V-5`} fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.7" />

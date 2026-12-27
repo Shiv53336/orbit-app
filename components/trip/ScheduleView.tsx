@@ -9,6 +9,7 @@ import { tripHasPro } from "@/lib/plans";
 import { withTimes } from "@/lib/reorder";
 import { dayDate, fmtCountdown, fmtDateRange, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, minutesOf, sortStops, tripEndISO, tripPhase } from "@/lib/dates";
 import { cachedPlaces, dayRoute, fmtKm, fmtLeg, fmtRoute, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, parseLatLng, searchPlaces, type PlaceHit } from "@/lib/geo";
+import { dayTotals } from "@/lib/dayNumbers";
 import { isRoadMode, legWay } from "@/lib/travel";
 import { inUnit, toKm, unitWord } from "@/lib/units";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
@@ -703,7 +704,8 @@ const DayCard = memo(
     const named = title && !DEFAULT_TITLE.test(title) ? title : "";
     const offerPick = !!stay && online && dayNum === stay.range.from && !stops.length;
     // A leg whose km can't be right (a pin in the wrong place) is left out of the total and counted as a pin to check
-    const kmText = route.known ? fmtRoute(route, unit) : "";
+    // (with the organiser's own track counted, when the day has one)
+    const kmText = route.known ? fmtRoute(dayTotals(data), unit) : "";
     const sub = stops.length ? [progress ?? `${stops.length} stop${stops.length === 1 ? "" : "s"}`, kmText].filter(Boolean).join(" · ") : "Nothing planned yet";
     // Without a route name of its own, the day is called by its places
     const places = stops.map((x) => stopPlace(x, en).split(/\s[—–-]\s|,|\(/)[0].trim()).filter(Boolean);

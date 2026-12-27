@@ -39,6 +39,8 @@ export interface LegInfo extends Leg {
   mode?: TravelMode;
   /** The minutes are the organiser's own (Stop.legTime): they can be shown whatever the km is */
   timeTyped?: boolean;
+  /** The minutes come from the walking rule (lib/routing/estimate.ts): a trek's hours, always shown as "about" */
+  rule?: boolean;
   /** Metres climbed and descended on a walk or trek routed on foot */
   up?: number;
   down?: number;
@@ -78,7 +80,7 @@ export function typedLegMinutes(a: Pick<Stop, "legTime">, b: Pick<Stop, "id">): 
 export function legBetween(a: Stop, b: Stop): LegInfo | null {
   const leg = computedLeg(a, b);
   const own = typedLegMinutes(a, b);
-  return leg && own !== null ? { ...leg, minutes: own, timeTyped: true } : leg;
+  return leg && own !== null ? { ...leg, minutes: own, timeTyped: true, rule: undefined } : leg;
 }
 
 function computedLeg(a: Stop, b: Stop): LegInfo | null {
@@ -89,21 +91,24 @@ function computedLeg(a: Stop, b: Stop): LegInfo | null {
   if (mode && mode !== "drive") {
     // A walk or trek the route server worked out on foot: the real path, with its climb
     const path = mode === "walk" ? roadFor(a, b) : null;
-    if (path) return withCheck(a, b, { km: path.km, minutes: path.minutes, estimated: false, road: true, mode, ...(path.up !== undefined ? { up: path.up, down: path.down ?? 0 } : {}) });
+    if (path) return withCheck(a, b, { km: path.km, minutes: path.minutes, estimated: false, road: true, mode, ...(legKind(a, b) === "hike" ? { rule: true } : {}), ...(path.up !== undefined ? { up: path.up, down: path.down ?? 0 } : {}) });
     // Not a drive: the road route would be wrong, so it is a straight-line guess for that way of travelling
     const { factor, kmh } = OFF_ROAD[mode];
     const far = haversineKm(a.coords, b.coords) * factor;
     const km = far >= 10 ? Math.round(far) : Math.round(far * 10) / 10;
     if (km < 1 && mode !== "walk") return { km: 0, minutes: 5, estimated: true, mode };
     let minutes = (far / kmh) * 60;
-    if (legKind(a, b) === "hike") {
+    const hike = legKind(a, b) === "hike";
+    let climb: { up: number; down: number } | null = null;
+    if (hike) {
       // A trek: the walking rule, with the climb when both places give their altitude ("Namche Bazaar (3,440m)")
       const from = altitudeFromText(a.placeEn || a.place);
       const to = altitudeFromText(b.placeEn || b.place);
       const rise = from !== null && to !== null ? to - from : 0;
+      if (from !== null && to !== null) climb = { up: Math.max(0, rise), down: Math.max(0, -rise) };
       minutes = hikeSeconds({ metres: far * 1000, climb: Math.max(0, rise), descent: Math.max(0, -rise) }) / 60;
     }
-    const leg: LegInfo = { km, minutes: Math.max(5, Math.round(minutes / 5) * 5), estimated: true, mode };
+    const leg: LegInfo = { km, minutes: Math.max(5, Math.round(minutes / 5) * 5), estimated: true, mode, ...(hike ? { rule: true } : {}), ...(climb ?? {}) };
     return mode === "walk" ? withCheck(a, b, leg) : leg;
   }
   const road = roadFor(a, b);
@@ -121,10 +126,13 @@ export function legTimeKnown(leg: LegInfo): boolean {
   return !leg.suspect && leg.minutes > 0 && (isRoadMode(leg.mode) || !leg.estimated || !!leg.timeTyped);
 }
 
-/** "212 km · 4h 30m", "≈ 9 km" (no time for a guessed walk or flight), "under 1 km". */
+/** A leg whose time is on screen: known (above), or a trek's hours from the walking rule, which are shown as "about". */
+const legTimeShown = (leg: LegInfo): boolean => legTimeKnown(leg) || (!!leg.rule && !leg.suspect && leg.minutes > 0);
+
+/** "212 km · 4h 30m", "≈ 9 km · about 3h 40m" (a trek, by the walking rule), "≈ 9 km" (no time for a guessed walk or flight), "under 1 km". */
 export function fmtLeg(leg: LegInfo, unit: DistanceUnit = getDistanceUnit()): string {
   const far = fmtKm(leg.km, leg.estimated, unit);
-  return legTimeKnown(leg) && leg.km >= 1 ? `${far} · ${fmtDrive(leg.minutes)}` : far;
+  return legTimeShown(leg) && leg.km >= 1 ? `${far} · ${leg.rule ? "about " : ""}${fmtDrive(leg.minutes)}` : far;
 }
 
 function withCheck(a: Stop, b: Stop, leg: LegInfo): LegInfo {
@@ -142,6 +150,8 @@ export interface DayRoute {
    * part of the day out would read as the time for all of its km.
    */
   travelMinutes: number;
+  /** The same with a trek's hours by the walking rule counted in. Only set when there are some: show it as "about". */
+  aboutMinutes?: number;
   estimated: boolean;
   known: boolean;
   /** Legs left out of km because a pin looks wrong */
@@ -154,6 +164,9 @@ export function dayRoute(stops: Stop[]): DayRoute {
   let minutes = 0;
   let travelMinutes = 0;
   let timeUnknown = false;
+  let about = 0;
+  let ruled = false;
+  let aboutUnknown = false;
   let estimated = false;
   let known = false;
   let suspect = 0;
@@ -166,20 +179,24 @@ export function dayRoute(stops: Stop[]): DayRoute {
       minutes += leg.minutes;
       if (legTimeKnown(leg)) travelMinutes += leg.minutes;
       else if (leg.km >= 1) timeUnknown = true;
+      if (legTimeShown(leg)) about += leg.minutes;
+      else if (leg.km >= 1) aboutUnknown = true;
+      ruled ||= !!leg.rule;
       estimated ||= leg.estimated;
       known = true;
     }
   }
-  return { legs, km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, estimated, known, suspect };
+  return { legs, km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect };
 }
 
-/** "212 km · 4h 30m" for a day or the trip; the time is left out when none is known. */
-export function fmtRoute(r: { km: number; travelMinutes: number; estimated: boolean }, unit: DistanceUnit = getDistanceUnit()): string {
+/** "212 km · 4h 30m" for a day or the trip, "about 5h" with a trek in it; the time is left out when none is known. */
+export function fmtRoute(r: { km: number; travelMinutes: number; aboutMinutes?: number; estimated: boolean }, unit: DistanceUnit = getDistanceUnit()): string {
   const far = fmtKm(r.km, r.estimated, unit);
+  if (r.aboutMinutes && r.km >= 1) return `${far} · about ${fmtDrive(r.aboutMinutes)}`;
   return r.travelMinutes > 0 && r.km >= 1 ? `${far} · ${fmtDrive(r.travelMinutes)}` : far;
 }
 
-export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[]): { km: number; minutes: number; travelMinutes: number; stops: number; estimated: boolean; known: boolean } {
+export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[]): { km: number; minutes: number; travelMinutes: number; aboutMinutes?: number; stops: number; estimated: boolean; known: boolean } {
   let km = 0;
   let minutes = 0;
   let travelMinutes = 0;
@@ -187,6 +204,9 @@ export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[])
   let estimated = false;
   let known = false;
   let timeUnknown = false;
+  let about = 0;
+  let ruled = false;
+  let aboutUnknown = false;
   for (const d of trip.days) {
     const r = dayRoute(sort(d.stops));
     km += r.km;
@@ -194,11 +214,14 @@ export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[])
     travelMinutes += r.travelMinutes;
     // A day with km but no time to show (a guessed walk or flight in it): then the trip has none either
     if (r.km >= 1 && !r.travelMinutes) timeUnknown = true;
+    about += r.aboutMinutes ?? r.travelMinutes;
+    ruled ||= !!r.aboutMinutes;
+    if (r.km >= 1 && !(r.aboutMinutes ?? r.travelMinutes)) aboutUnknown = true;
     stops += d.stops.length;
     estimated ||= r.estimated;
     known ||= r.known;
   }
-  return { km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, stops, estimated, known };
+  return { km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), stops, estimated, known };
 }
 
 /**
