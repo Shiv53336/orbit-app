@@ -5,8 +5,9 @@ import { dayDate, fmtTime, fmtWeekdayMonthDay, sortStops, tripPhase } from "@/li
 import { useNow, useOnline } from "@/lib/hooks";
 import { dayLines, dayTotals, tripTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtLeg, fmtRoute, mapsDayLink, mapsPlaceUrl } from "@/lib/geo";
-import type { MapExtras } from "@/lib/mapExtras";
-import type { LatLng } from "@/lib/types";
+import type { MapExtras, MapMark, MapView as MapWindow } from "@/lib/mapExtras";
+import type { LatLng, MeetingPoint } from "@/lib/types";
+import { currentMeetingPoint, meetingPointsOn } from "@/lib/location/meetingPoint";
 import { buildMarkers } from "@/lib/mapMarkers";
 import { patchStop } from "@/lib/ops";
 import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
@@ -19,7 +20,7 @@ import { useTripUI } from "@/lib/ui-state";
 import { inUnit, setDistanceUnit, unitWord, type DistanceUnit } from "@/lib/units";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
-import { IconButton, buttonCls } from "../ui/Button";
+import { Button, IconButton, buttonCls } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
@@ -27,6 +28,7 @@ import { cn } from "../ui/cn";
 import { PhotoCreditsSheet } from "./PhotoCredits";
 import { DayFitBanner, DayFitSheet, useDayFits } from "./DayFit";
 import { DayNumbers } from "./DayNumbers";
+import { MeetingPointCard, MeetingPointSheet } from "./MeetingPoint";
 import { PinDrop } from "./PinDrop";
 import { RouteMap, type MapDay } from "./RouteMap";
 import { TrackSheet } from "./TrackSheet";
@@ -152,7 +154,18 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   }
 
   const dayLink = focus !== null ? mapsDayLink(sortedDays[focus - 1].stops) : null;
-  const extras: MapExtras = useMemo(() => ({ scrub }), [scrub]);
+  // The picked day's meeting points, or today's next one on the whole trip
+  const nowPoint = currentMeetingPoint(trip, now);
+  const meets = useMemo(() => (focus !== null ? meetingPointsOn(trip, focus) : nowPoint ? [nowPoint] : []), [trip, focus, nowPoint]);
+  const [meetEdit, setMeetEdit] = useState<MeetingPoint | "new" | null>(null);
+  /** Where a button on this page sent the map */
+  const [view, setView] = useState<MapWindow | null>(null);
+  const lookAt = (points: LatLng[]) => {
+    setView({ key: `${Date.now()}`, points });
+    if (!full) mapCard.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const marks = useMemo<MapMark[]>(() => meets.map((p) => ({ id: `meet-${p.id}`, kind: "meeting", coords: p.coords, name: p.name, label: `Meeting point: ${p.name}` })), [meets]);
+  const extras: MapExtras = useMemo(() => ({ scrub, marks, view }), [scrub, marks, view]);
   const numbers = (small: boolean) => focus !== null && <DayNumbers key={focus} small={small} day={sortedDays[focus - 1]} n={focus} en={en} unit={unit} color={dayColor(focus)} onScrub={setScrub} onTrack={canEdit && !small ? () => setTrackDay(focus) : undefined} />;
   const map = <RouteMap days={mapDays} focus={focus} selected={picked} onSelect={(id) => setPicked(id)} unit={unit} full={full} tripId={trip.id} extras={extras} />;
   const stopCard = (over: boolean) => card && (
@@ -260,6 +273,15 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
           </button>
         )}
       </div>
+      {meets.map((p) => (
+        <MeetingPointCard key={p.id} point={p} onMap={() => lookAt([p.coords])} onEdit={canEdit ? () => setMeetEdit(p) : undefined} />
+      ))}
+      {canEdit && focus !== null && phase.phase !== "done" && (
+        <Button variant="secondary" size="md" full icon="flag" className="min-h-12" onClick={() => setMeetEdit("new")}>
+          {meets.length ? "Add another meeting point" : `Set a meeting point for Day ${focus}`}
+        </Button>
+      )}
+      {meetEdit && <MeetingPointSheet day={meetEdit === "new" ? (focus ?? today ?? 1) : meetEdit.day} point={meetEdit === "new" ? null : meetEdit} onClose={() => setMeetEdit(null)} />}
       {credits && <PhotoCreditsSheet photos={shownPhotos} onClose={() => setCredits(false)} />}
 
       {full && (
@@ -275,6 +297,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
           title={stopPlace(movingStop, en)}
           start={movingStop.coords}
           near={null}
+          tripId={trip.id}
           others={sortedDays[movingDay].stops.filter((s) => s.coords && s.id !== movingStop.id).map((s) => ({ name: shortPlace(stopPlace(s, en)), coords: s.coords! }))}
           onPick={(coords) => {
             setMoving(null);

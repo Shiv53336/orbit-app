@@ -15,6 +15,7 @@ import { inUnit, toKm, unitWord } from "@/lib/units";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { liveStop } from "@/lib/liveStop";
 import { hhmm, nudgeTime, suggestTime } from "@/lib/stopTime";
+import { meetingPointsOn } from "@/lib/location/meetingPoint";
 import { hoursAndMinutes, legFromForm, minutesFrom } from "@/lib/stopTiming";
 import { dayInput, type DayTiming } from "@/lib/routing";
 import { useBlobUrl, useNow, useOnline } from "@/lib/hooks";
@@ -233,6 +234,12 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
 
   // Each day's content as text, so a day card re-renders only when its own day changed
   const daySigs = useMemo(() => trip.days.map((d) => JSON.stringify(d)), [trip.days]);
+  /** "Meet at Gate 2 parking, 5:30 PM": today's has its own card at the top of the plan */
+  function meetLine(n: number): string | null {
+    const points = meetingPointsOn(trip, n);
+    if (!points.length) return null;
+    return `Meet at ${points[0].name}${points[0].leavesAt ? `, leaves ${fmtTime(points[0].leavesAt)}` : ""}${points.length > 1 ? `, and ${points.length - 1} more` : ""}`;
+  }
   function shiftNote(n: number): string | null {
     const sh = trip.lastShift;
     if (!sh || sh.day !== n || sh.by === user.id || now.getTime() - sh.at > 12 * 3_600_000) return null;
@@ -383,6 +390,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
               dayNum={dayNum}
               day={trip.days[dayNum - 1]}
               fit={fits[dayNum - 1]}
+              meet={isToday ? null : meetLine(dayNum)}
               sig={daySigs[dayNum - 1]}
               date={fmtWeekdayMonthDay(dayDate(trip, dayNum))}
               isToday={isToday}
@@ -607,6 +615,8 @@ interface DayCardProps {
   day: Day;
   /** Set when the day does not fit its own times (lib/routing/fit.ts) */
   fit: DayTiming | null;
+  /** Where the group meets that day, in a line */
+  meet: string | null;
   /** The day's content as text: cards compare this rather than the object, which every sync replaces */
   sig: string;
   date: string;
@@ -715,7 +725,7 @@ function lateBy(stops: Stop[], nowMin: number, en: boolean): number {
 }
 
 const DayCard = memo(
-  function DayCard({ dayNum, day, fit, date, tile, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, thumbKey, placeThumb, acts, canEdit, progress }: DayCardProps) {
+  function DayCard({ dayNum, day, fit, meet, date, tile, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, thumbKey, placeThumb, acts, canEdit, progress }: DayCardProps) {
     const look = DAY_LOOK[status];
     const unit = useDistanceUnit();
     // A folded day draws only its header; its stops are made the first time it opens (a long trip stays quick)
@@ -801,6 +811,12 @@ const DayCard = memo(
                 <span className="mt-0.5 t-caption font-semibold text-orbit-600 flex items-center gap-1 min-w-0">
                   <Icon name="pin" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
                   <span className="min-w-0 [overflow-wrap:anywhere]">{stay.d.name}</span>
+                </span>
+              )}
+              {meet && (
+                <span className="t-caption font-semibold text-gold-800 mt-0.5 flex items-center gap-1 min-w-0">
+                  <Icon name="flag" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{meet}</span>
                 </span>
               )}
               {fit && !open && (
@@ -1020,6 +1036,7 @@ const DayCard = memo(
     a.sig === b.sig &&
     a.fit?.headline === b.fit?.headline &&
     a.fit?.detail === b.fit?.detail &&
+    a.meet === b.meet &&
     a.date === b.date &&
     a.tile.mo === b.tile.mo &&
     a.progress === b.progress &&
@@ -1656,6 +1673,7 @@ function StopSheet({
     {dropping && (
       <PinDrop
         title={place.trim() || "This stop"}
+        tripId={trip.id}
         start={coords}
         near={nearestKnownCoords(trip.days, toDay - 1) ?? nearby?.at ?? null}
         others={sortStops(trip.days[toDay - 1]?.stops ?? []).filter((s) => s.coords && s.id !== stop?.id).map((s) => ({ name: shortPlace(s.place), coords: s.coords! }))}

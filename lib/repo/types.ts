@@ -37,7 +37,7 @@ export interface PendingFiles {
   held: number;
 }
 
-export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates" | "rollCall" | "stays" | "contacts" | "info" | "pay" | "people">>;
+export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates" | "rollCall" | "stays" | "contacts" | "info" | "pay" | "people" | "meetingPoints">>;
 
 /**
  * Everything the UI needs from storage. v0 ships LocalRepository

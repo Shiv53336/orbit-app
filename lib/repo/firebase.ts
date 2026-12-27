@@ -583,6 +583,7 @@ export class FirebaseRepository implements Repository {
     const blobKeys: string[] = forgetTripWaiting(tripId);
     const trip = await this.latest(tripId);
     this.writes.drop(tripId);
+    for (const p of trip?.meetingPoints ?? []) if (p.photo) blobKeys.push(p.photo.blobKey);
 
     // Delete subcollections BEFORE removing the parent trip doc so isMember(tripId) passes in security rules.
     for (const colName of [...TRIP_COLLECTIONS, "tickets", "private", "feedback", "statements", ...LEGACY_COLLECTIONS]) {

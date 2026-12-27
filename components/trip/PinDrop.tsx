@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Map as MLMap, Marker } from "maplibre-gl";
 import { useOnline } from "@/lib/hooks";
+import { useSavedMap } from "@/lib/tripPack/useSavedMap";
 import type { LatLng } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -19,14 +20,17 @@ const PIN_SVG =
 
 /**
  * Puts a stop's pin where the person says it is, for lodges, trailheads and camps the place search can't find:
- * tap the map to place the pin, or drag it. Nothing here reads the phone's location. Needs the map tiles; when
- * they can't load it says so and points back to typing coordinates.
+ * tap the map to place the pin, or drag it. Nothing here reads the phone's location. Needs the map: online, or
+ * from the trip pack's saved map when `tripId` is given. When neither loads it says so and gives another way.
  */
 export function PinDrop({
   title,
   start,
   near,
   others = [],
+  tripId,
+  what = "the stop",
+  otherWay = "You can still type the coordinates (lat, lng) in the stop's Map location box.",
   onPick,
   onClose,
 }: {
@@ -38,6 +42,12 @@ export function PinDrop({
   near: LatLng | null;
   /** The day's other pins, for bearings */
   others?: { name: string; coords: LatLng }[];
+  /** With it, the trip's saved map stands in when the online map can't be had, as on the trip's own map */
+  tripId?: string;
+  /** What the pin is for: "Tap the map where the stop is" */
+  what?: string;
+  /** What to do when no map loads */
+  otherWay?: string;
   onPick: (coords: LatLng) => void;
   onClose: () => void;
 }) {
@@ -45,25 +55,33 @@ export function PinDrop({
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const [at, setAt] = useState<LatLng | null>(start);
-  const [state, setState] = useState<"loading" | "ready" | "failed">(online ? "loading" : "failed");
+  const saved = useSavedMap(tripId);
+  const [netFailed, setNetFailed] = useState(false);
+  const fromPack = !!saved && (!online || netFailed);
+  const can = online || !!saved;
+  const [state, setState] = useState<"loading" | "ready" | "failed">(can ? "loading" : "failed");
+  const pinned = useRef(start);
+  pinned.current = at;
 
   useEffect(() => {
-    if (!online) return;
+    if (!can) return setState("failed");
+    setState("loading");
     let cancelled = false;
     let loaded = false;
     let pin: Marker | null = null;
-    const fail = () => !cancelled && setState("failed");
+    const fail = () => !cancelled && (saved && !fromPack ? setNetFailed(true) : setState("failed"));
     const timer = setTimeout(() => !loaded && fail(), 12_000);
     (async () => {
       try {
         const ml = await loadMapLibre();
         if (cancelled || !el.current) return;
-        const centre = start ?? near;
+        const here = pinned.current;
+        const centre = here ?? near;
         const map = new ml.Map({
           container: el.current,
-          style: STYLE_URL,
+          style: fromPack && saved ? (saved.style(ml as never, { dark: document.documentElement.classList.contains("dark") }) as never) : STYLE_URL,
           center: centre ? [centre.lng, centre.lat] : [78.4, 22],
-          zoom: start ? 14 : near ? 10 : 3.5,
+          zoom: here ? 14 : near ? 10 : 3.5,
           attributionControl: { compact: true },
           dragRotate: false,
           pitchWithRotate: false,
@@ -102,7 +120,7 @@ export function PinDrop({
             node.append(dot, label);
             new ml.Marker({ element: node, anchor: "top", offset: [0, -5] }).setLngLat([o.coords.lng, o.coords.lat]).addTo(map);
           }
-          if (start) place(start);
+          if (here) place(here);
           setState("ready");
         });
         map.on("click", (e) => {
@@ -127,7 +145,7 @@ export function PinDrop({
       mapRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [online]);
+  }, [can, fromPack]);
 
   const zoomBtn = "w-12 h-12 flex items-center justify-center text-ink hover:bg-well active:bg-well transition";
   return (
@@ -136,16 +154,18 @@ export function PinDrop({
         <h2 className="t-title font-bold text-ink">{start ? "Move the pin" : "Place the pin"}</h2>
         <p className="t-label text-muted mt-0.5 line-clamp-2 [overflow-wrap:anywhere]">{title}</p>
       </div>
-      {state === "failed" ? (
+      {state === "failed" && (
         <p className="mx-4 mb-1 p-3 rounded-xl bg-gold-50 t-label font-semibold text-gold-800">
-          {online ? "The map isn't loading right now." : "You're offline, so the map can't load."} You can still type the coordinates (lat, lng) in the stop&apos;s Map location box.
+          {online ? "The map isn't loading right now." : "You're offline, so the map can't load."} {otherWay}
         </p>
-      ) : (
-        <div className="relative h-[340px] bg-well">
+      )}
+      {/* The box stays while the map can't be had: signal, or a saved map, may still arrive */}
+        <div className={state === "failed" ? "hidden" : "relative h-[340px] bg-well"}>
           <div className="absolute inset-0">
             <div ref={el} className="w-full h-full" />
           </div>
           {state === "loading" && <div className="absolute inset-0 flex items-center justify-center t-label text-muted pointer-events-none">Loading map…</div>}
+          {state === "ready" && fromPack && <span className="absolute top-2.5 left-2.5 z-10 px-2.5 py-1 rounded-lg bg-card/90 border border-line t-label text-muted pointer-events-none">Saved map · no signal needed</span>}
           {state === "ready" && (
             <div className="absolute right-2.5 top-2.5 z-10 flex flex-col rounded-2xl overflow-hidden bg-card/95 border border-line shadow-md divide-y divide-line">
               <button type="button" onClick={() => mapRef.current?.zoomIn()} aria-label="Zoom in" title="Zoom in" className={zoomBtn}>
@@ -157,7 +177,6 @@ export function PinDrop({
             </div>
           )}
         </div>
-      )}
       <div className="p-4 pt-3 space-y-3">
         {state !== "failed" && (
           <p className="t-label text-muted" aria-live="polite">
@@ -166,7 +185,7 @@ export function PinDrop({
                 Pin at <span className="font-semibold text-ink tabular-nums">{at.lat.toFixed(5)}, {at.lng.toFixed(5)}</span>. Drag it, or tap the map, to move it.
               </>
             ) : (
-              "Tap the map where the stop is. Zoom in first to place it well."
+              `Tap the map where ${what} is. Zoom in first to place it well.`
             )}
           </p>
         )}

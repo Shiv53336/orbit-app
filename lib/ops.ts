@@ -130,6 +130,26 @@ export async function removeWithUndo<K extends CollectionName>(
   };
 }
 
+/** Deletes files once the Undo window is over (or when the app closes), if `still` says they are no longer used. */
+export function purgeLater(blobs: string[], still: () => Promise<boolean> = async () => true): void {
+  if (!blobs.length) return;
+  let done = false;
+  const purge = async () => {
+    if (done) return;
+    done = true;
+    pendingPurges.delete(purge);
+    if (!(await still())) return;
+    for (const key of blobs) {
+      await repo()
+        .deleteBlob(key)
+        .catch(() => undefined);
+      forgetBlobUrl(key);
+    }
+  };
+  pendingPurges.add(purge);
+  setTimeout(() => void purge(), UNDO_MS + 1500);
+}
+
 /** Removes a Vault document (and its file after the Undo window); bookings that pointed at it let go. */
 export function deleteDoc(trip: Trip, doc: TripDoc, bookings: Booking[]) {
   const linked = bookings.filter((b) => b.docId === doc.id).map((b) => b.id);
