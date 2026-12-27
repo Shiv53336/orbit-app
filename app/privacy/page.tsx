@@ -62,7 +62,50 @@ export default function PrivacyPage() {
             Analytics and Crashlytics with an app instance ID, not your name, email or trip contents. Orbit doesn&apos;t collect the advertising ID.
           </li>
         </ul>
-        <p>Orbit does not use your phone&apos;s location, contacts, microphone or camera roll beyond the photos and files you pick.</p>
+        <p>
+          Orbit does not use your phone&apos;s contacts, microphone or camera roll beyond the photos and files you pick. It uses your
+          phone&apos;s location only as described next.
+        </p>
+      </Section>
+
+      <Section title="Your phone&apos;s location">
+        <p>
+          Orbit uses your phone&apos;s location only if you turn it on, and only while Orbit is open on your screen. It is never read in the
+          background, when Orbit is closed or when your screen is off. Orbit works without it.
+        </p>
+        <ul className="list-disc pl-5 space-y-1.5">
+          <li>
+            <b>Where you are, on your own phone</b>: to show your position on the map and how far you are from a stop or the meeting point. This
+            is worked out on your phone. It is not sent to us or to anyone else.
+          </li>
+          <li>
+            <b>Sharing with your tour leader</b>: on a trip you can choose to share your position, so the leader can see who has reached the
+            meeting point and who is on the way. It is off until you turn it on in that trip, and before your phone asks for permission Orbit
+            tells you what is shared and with whom. Only the people who run that trip (its organiser and tour leaders) can see it. Other
+            travellers cannot.
+          </li>
+          <li>
+            <b>A leader&apos;s position</b>: someone who runs a trip can choose to show their own position, or the bus&apos;s, to everyone on
+            that trip.
+          </li>
+          <li>
+            <b>What is stored when you share</b>: only your latest position, how accurate it is and the time, on Google Firebase. Each new
+            position replaces the one before, so there is no record of where you have been.
+          </li>
+          <li>
+            <b>How long it is kept</b>: unlike the rest of a trip, a shared position is not kept. It is deleted when you stop sharing or when
+            your leader ends the day. Sharing stops by itself at midnight and when the trip ends. If a position is left behind, for example
+            because your phone had no signal, nobody can read it after midnight and it is erased from our servers, usually within a day.
+          </li>
+          <li>
+            <b>How to turn it off</b>: tap <b>Stop</b> on the &quot;Sharing your location&quot; bar in the trip, at any time. You can also take
+            away Orbit&apos;s location permission in your phone&apos;s settings.
+          </li>
+          <li>
+            <b>Never for advertising</b>: your location is never used for ads, never sold, and never given to anyone other than the people above
+            and Google Firebase, which stores it for us.
+          </li>
+        </ul>
       </Section>
 
       <Section title="How it is used">
