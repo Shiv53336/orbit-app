@@ -161,7 +161,7 @@ export function ShareLocationCard({ trip, uid, audience = "leader", kind, classN
 
   if (state.on) return <MarkerBar sharing={sharing} audience={audience} className={className} />;
   const title = audience === "leader" ? "Share your location with the leader" : kind === "bus" ? "Show the group where the bus is" : "Show the group where you are";
-  const text = !sharing.window ? "You can turn this on during the trip." : audience === "leader" ? "Off. You choose, and you can stop at any time." : "Off. Travellers walking to the meeting point see how far you are.";
+  const text = !sharing.window ? "You can turn this on during the trip." : audience === "leader" ? "Off. You choose, and you can stop at any time." : kind === "bus" ? "Off. When it's on, everyone on this trip sees where the bus is." : "Off. When it's on, everyone on this trip sees where you are.";
   return (
     <section aria-label={title} className={cn("bg-card rounded-card border border-line shadow-xs px-3.5 py-3 space-y-2", className)}>
       <div className="flex items-center gap-3">
