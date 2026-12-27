@@ -1,3 +1,4 @@
+import { dropTitles } from "./names";
 import type { JoinRequest, Trip, UserId } from "./types";
 
 /**
@@ -76,7 +77,7 @@ export function peekOf(t: Trip): InvitePeek {
     dayCount: t.days.length,
     places: [...new Set((t.destinations ?? []).map((d) => d.name.split(",")[0].trim()).filter(Boolean))].slice(0, 6),
     // A client trip's travellers don't know each other: only the agency is named
-    people: t.agency ? [] : joined.slice(0, 5).map((m) => m.name.trim().split(/\s+/)[0].slice(0, 20)),
+    people: t.agency ? [] : joined.slice(0, 5).map((m) => dropTitles(m.name).split(/\s+/)[0].slice(0, 20)),
     peopleCount: t.agency ? 0 : joined.length,
     approval: (t.joinPolicy ?? "open") === "approval",
     ...(t.agency ? { agency: t.agency.name } : {}),

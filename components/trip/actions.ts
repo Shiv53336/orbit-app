@@ -31,17 +31,28 @@ export function inviteLabel(): string {
   return shareLabel("Share invite", "Copy invite");
 }
 
-/** Share sheet (WhatsApp…) with the invite message, or copy it. */
-export async function shareInvite(trip: Pick<Trip, "id" | "name" | "code">) {
-  trip = { ...trip, code: await sharedCode(trip) };
-  const link = inviteLink(trip.code);
-  const result = await shareOrCopy({
-    title: `Join ${trip.name} on Orbit`,
-    text: inviteMessage(trip.name, trip.code, link),
-  });
+type Invitable = Pick<Trip, "id" | "name" | "code"> & { agency?: { name: string } | null };
+
+/** The invite as a message: the title for a share sheet and the text. A client trip's invite names its agency. */
+export async function inviteShare(trip: Invitable): Promise<{ title: string; text: string; code: string }> {
+  const code = await sharedCode(trip);
+  return { title: `Join ${trip.name} on Orbit`, text: inviteMessage(trip.name, code, inviteLink(code), trip.agency?.name), code };
+}
+
+/** Says how sending the invite went, and counts it. */
+export function inviteSent(result: "shared" | "copied" | "failed", code: string) {
   if (result !== "failed") track("invite_sent", { via: result });
   if (result === "copied") toast("Invite copied: paste it in your chat");
-  if (result === "failed") toast(`Invite code: ${trip.code}`);
+  if (result === "failed") toast(`Invite code: ${code}`);
+}
+
+/**
+ * Share sheet (WhatsApp…) with the invite message, or copy it.
+ * `how: "copy"` skips the share sheet: for a computer, where the button says "Copy".
+ */
+export async function shareInvite(trip: Invitable, how: "share" | "copy" = "share") {
+  const { title, text, code } = await inviteShare(trip);
+  inviteSent(how === "copy" ? ((await copyText(text)) ? "copied" : "failed") : await shareOrCopy({ title, text }), code);
 }
 
 export async function copyWithToast(text: string, label = text) {

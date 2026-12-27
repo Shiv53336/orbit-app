@@ -359,9 +359,13 @@ export function inviteLink(code: string): string {
   return `${SITE_URL}/join/${encodeURIComponent(code)}`;
 }
 
-/** WhatsApp-friendly invite: the link on its own line (so it's tappable), the code as a fallback. */
-export function inviteMessage(name: string, code: string, link: string): string {
-  return `Join our private trip circle “${name}” on Orbit:\n${link}\n\nInvite code: ${code}`;
+/**
+ * WhatsApp-friendly invite: the link on its own line (so it's tappable), the code as a fallback.
+ * A client trip's invite says which agency it comes from, so the traveller knows who is writing.
+ */
+export function inviteMessage(name: string, code: string, link: string, agency?: string | null): string {
+  const lead = agency?.trim() ? `${agency.trim()} invites you to “${name}” on Orbit, where your plan, tickets and updates for the trip are:` : `Join our private trip circle “${name}” on Orbit:`;
+  return `${lead}\n${link}\n\nInvite code: ${code}`;
 }
 
 /** Invite code in a link (…/join/ORB-X from the site or the app's own scheme, older …#join-ORB-X), or null. */
