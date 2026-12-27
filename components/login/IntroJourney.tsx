@@ -404,7 +404,7 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
 
       {/* Top bar: back, where you are, skip */}
       <div className="absolute top-0 inset-x-0 px-4 pt-[calc(var(--safe-t)+0.75rem)] flex items-center gap-3 z-10">
-        <button type="button" onClick={(e) => (e.stopPropagation(), back())} aria-label="Back" className={cn("w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center transition", cur > 0 && cur < FINAL && panel !== null ? "opacity-100" : "opacity-0 pointer-events-none")}>
+        <button type="button" onClick={(e) => (e.stopPropagation(), back())} aria-label="Back" disabled={!(cur > 0 && cur < FINAL && panel !== null)} className={cn("w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center transition", cur > 0 && cur < FINAL && panel !== null ? "opacity-100" : "opacity-0 pointer-events-none")}>
           <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M15 5l-7 7 7 7" />
           </svg>
