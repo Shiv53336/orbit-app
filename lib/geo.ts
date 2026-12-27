@@ -221,21 +221,37 @@ export function mapsDirectionsUrl(from: Pick<Stop, "place" | "coords">, to: Pick
 /** Google Maps takes at most this many stops between the first and the last. */
 export const MAX_WAYPOINTS = 9;
 
+/** A day's Google Maps link: the address, and whether it covers the whole day or only the part Google can draw. */
+export interface DayLink {
+  url: string;
+  whole: boolean;
+}
+
 /**
- * One Google Maps link for a whole day: from its first pinned stop to its last, through the ones between, in
- * order. It starts at the first stop, not at the phone: Orbit never reads the phone's location. Stops with no
- * pin are left out (a name alone could land anywhere). Null when fewer than two stops have pins. A day with
- * more stops than Google takes keeps the first, the last and an even pick of the rest.
+ * One Google Maps link for a day: from its first pinned stop to its last, through the ones between, in order.
+ * It starts at the first stop, not at the phone: Orbit never reads the phone's location. Stops with no pin are
+ * left out (a name alone could land anywhere). Google can't draw a flight, so a day with one links its longest
+ * stretch on the ground (the later one when two tie) and says it is not the whole day. Null when no stretch
+ * has two pinned stops. A day with more stops than Google takes keeps the first, the last and an even pick of
+ * the rest.
  */
-export function mapsDayUrl(stops: Stop[]): string | null {
-  const pinned = stops.filter((s) => s.coords);
+export function mapsDayLink(stops: Stop[]): DayLink | null {
+  const runs: Stop[][] = [[]];
+  stops.forEach((s, i) => {
+    if (i > 0 && legMode(stops[i - 1], s) === "flight") runs.push([]);
+    if (s.coords) runs[runs.length - 1].push(s);
+  });
+  const pinned = runs.reduce((best, r) => (r.length >= best.length ? r : best));
   if (pinned.length < 2) return null;
   let between = pinned.slice(1, -1);
   if (between.length > MAX_WAYPOINTS) between = Array.from({ length: MAX_WAYPOINTS }, (_, i) => between[Math.round((i * (between.length - 1)) / (MAX_WAYPOINTS - 1))]);
   const travel = dayMapsTravel(pinned);
   const via = between.length ? `&waypoints=${encodeURIComponent(between.map(where).join("|"))}` : "";
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(where(pinned[0]))}&destination=${encodeURIComponent(where(pinned[pinned.length - 1]))}${via}${travel ? `&travelmode=${travel}` : ""}`;
+  const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(where(pinned[0]))}&destination=${encodeURIComponent(where(pinned[pinned.length - 1]))}${via}${travel ? `&travelmode=${travel}` : ""}`;
+  return { url, whole: runs.length === 1 };
 }
+
+export const mapsDayUrl = (stops: Stop[]): string | null => mapsDayLink(stops)?.url ?? null;
 
 /** Google's word for a day's link: the one every leg shares, else driving if any leg is a drive, else Google's own pick (null). */
 export function dayMapsTravel(stops: Stop[]): "driving" | "walking" | "transit" | null {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayRoute, fmtLeg, fmtRoute, legBetween, mapsDayUrl, mapsDirectionsUrl, mapsTravelMode, MAX_WAYPOINTS, tripRoute } from "./geo";
+import { dayRoute, fmtLeg, fmtRoute, legBetween, mapsDayLink, mapsDayUrl, mapsDirectionsUrl, mapsTravelMode, MAX_WAYPOINTS, tripRoute } from "./geo";
 import { TRANSPORT_MODES } from "./import/draft";
 import { chainUrl, dayLegs, dayLine, encodePolyline, missingChains, roadKey, routerFrom, DEFAULT_ROUTER } from "./roads";
 import { arcLine, arrivalMode, isRoadMode, legMode, legWay, travelChip } from "./travel";
@@ -236,8 +236,21 @@ describe("Google Maps links", () => {
   it("a day on foot opens as a walk; a mixed day with a drive as a drive", () => {
     const walk = [a, stop("b", "15:00", "Trek to Namche Bazaar", NAMCHE)];
     expect(mapsDayUrl(walk)).toContain("travelmode=walking");
-    const mixed = [stop("h", "06:00", "Hotel", KTM), stop("f", "08:00", "Fly to Lukla", LUKLA), stop("l", "09:00", "Tea house", PHAKDING)];
+    const mixed = [stop("h", "06:00", "Hotel", KTM), stop("m", "08:00", "Museum", LUKLA), stop("l", "09:00", "Trek to Phakding", PHAKDING)];
     expect(mapsDayUrl(mixed)).toContain("travelmode=driving");
+  });
+
+  it("Google can't draw a flight: the link covers the stretch on the ground and says it is not the whole day", () => {
+    const day = [stop("h", "06:00", "Hotel", KTM), stop("f", "08:00", "Fly to Lukla", LUKLA), stop("p", "12:00", "Trek to Phakding", PHAKDING), stop("n", "16:00", "Trek to Namche Bazaar", NAMCHE)];
+    const link = mapsDayLink(day)!;
+    const url = new URL(link.url);
+    expect(link.whole).toBe(false);
+    expect(url.searchParams.get("origin")).toBe(`${LUKLA.lat},${LUKLA.lng}`);
+    expect(url.searchParams.get("destination")).toBe(`${NAMCHE.lat},${NAMCHE.lng}`);
+    expect(url.searchParams.get("travelmode")).toBe("walking");
+    expect(link.url).not.toContain(String(KTM.lat));
+    expect(mapsDayLink(day.slice(0, 2))).toBeNull(); // only the flight: nothing Google can show
+    expect(mapsDayLink(day.slice(1))!.whole).toBe(true);
   });
 
   it("needs two pinned stops", () => {

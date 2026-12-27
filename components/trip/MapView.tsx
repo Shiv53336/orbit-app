@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { dayDate, fmtTime, fmtWeekdayMonthDay, sortStops, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
-import { dayRoute, fmtLeg, fmtRoute, mapsDayUrl, mapsPlaceUrl, tripRoute } from "@/lib/geo";
+import { dayRoute, fmtLeg, fmtRoute, mapsDayLink, mapsPlaceUrl, tripRoute } from "@/lib/geo";
 import { buildMarkers } from "@/lib/mapMarkers";
 import { patchStop } from "@/lib/ops";
 import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
@@ -129,10 +129,11 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
     onPlan(day, stopId);
   }
 
-  const dayUrl = focus !== null ? mapsDayUrl(sortedDays[focus - 1].stops) : null;
+  const dayLink = focus !== null ? mapsDayLink(sortedDays[focus - 1].stops) : null;
   const map = <RouteMap days={mapDays} focus={focus} selected={picked} onSelect={(id) => setPicked(id)} unit={unit} full={full} />;
-  const stopCard = card && (
+  const stopCard = (over: boolean) => card && (
     <StopCard
+      over={over}
       key={card.stop.id}
       name={stopPlace(card.stop, en)}
       when={`Day ${card.day} · ${fmtWeekdayMonthDay(dayDate(trip, card.day))} · ${fmtTime(card.stop.time)}`}
@@ -172,10 +173,16 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         <span className="block t-label font-semibold text-ink">Day {focus}</span>
         {[`${shownStops} stop${shownStops === 1 ? "" : "s"}`, dayNow.known ? fmtRoute(dayNow, unit) : ""].filter(Boolean).join(" · ")}
       </p>
-      {dayUrl && (
-        <a href={dayUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open Day ${focus} in Google Maps, its stops in order`} className={buttonCls({ variant: "secondary", size: "md", className: "min-h-12 shrink-0 gap-1.5" })}>
+      {dayLink && (
+        <a
+          href={dayLink.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={dayLink.whole ? `Open Day ${focus} in Google Maps, its stops in order` : `Open the part of Day ${focus} without the flight in Google Maps, its stops in order`}
+          className={buttonCls({ variant: "secondary", size: "md", className: "min-h-12 shrink-0 gap-1.5" })}
+        >
           <Icon name="navigate" className="w-4 h-4" strokeWidth={2.2} />
-          Day in Google Maps
+          {dayLink.whole ? "Day in Google Maps" : "Google Maps, no flight"}
         </a>
       )}
     </div>
@@ -209,10 +216,10 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
                 {showAll}
                 <IconButton icon="expand" label="Open the map full screen" className="w-12 h-12 bg-card/95 shadow-md" iconClassName="w-[18px] h-[18px]" onClick={() => setFull(true)} />
               </div>
-              {stopCard}
             </>
           )}
         </div>
+        {!full && card && <div className="border-t border-line p-2.5">{stopCard(false)}</div>}
         <div className="border-t border-line">{chips}</div>
         {dayRow}
         {shownPhotos.length > 0 && (
@@ -228,7 +235,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
       {full && (
         <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} footer={<>{chips}{dayRow}</>}>
           {map}
-          {stopCard}
+          {stopCard(true)}
         </FullScreen>
       )}
       {movingStop && movingStop.coords && (
@@ -349,11 +356,11 @@ function UnitChoice({ unit }: { unit: DistanceUnit }) {
 }
 
 /** The card a tapped pin opens: which stop, when, and where to go from here. It sits over the bottom of the map. */
-function StopCard({ name, when, from, mapsUrl, onPlan, onMove, onClose }: { name: string; when: string; from: string | null; mapsUrl: string; onPlan: () => void; onMove?: () => void; onClose: () => void }) {
+function StopCard({ over, name, when, from, mapsUrl, onPlan, onMove, onClose }: { over: boolean; name: string; when: string; from: string | null; mapsUrl: string; onPlan: () => void; onMove?: () => void; onClose: () => void }) {
   const titleId = useId();
   const btn = "flex-1 min-h-12 px-3 rounded-xl t-label font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap";
   return (
-    <section aria-labelledby={titleId} className="absolute inset-x-2.5 bottom-2.5 z-20 rounded-2xl bg-card text-ink border border-line shadow-lift p-3 animate-fade-up [animation-duration:0.18s]">
+    <section aria-labelledby={titleId} className={cn("text-ink animate-fade-up [animation-duration:0.18s]", over ? "absolute inset-x-2.5 bottom-2.5 z-20 rounded-2xl bg-card border border-line shadow-lift p-3" : "px-1")}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h3 id={titleId} className="t-body font-semibold text-ink text-pretty [overflow-wrap:anywhere] line-clamp-2">

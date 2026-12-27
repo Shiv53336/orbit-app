@@ -367,7 +367,7 @@ function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, onSelec
     if (!at) return;
     const p = map.project([at.lng, at.lat]);
     const { clientWidth: w, clientHeight: h } = map.getContainer();
-    if (p.x < 24 || p.x > w - 24 || p.y < 60 || p.y > h - 170) map.easeTo({ center: [at.lng, at.lat], offset: [0, -Math.min(60, h / 6)], duration: 350 });
+    if (p.x < 24 || p.x > w - 24 || p.y < 60 || p.y > h - (full ? 240 : 40)) map.easeTo({ center: [at.lng, at.lat], offset: [0, -Math.min(60, h / 6)], duration: 350 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, ready]);
 
@@ -453,14 +453,16 @@ function SketchMap({ days, pins, dots, stops, focus, selected, unit, onSelect }:
   // One degree of latitude is about 111.32 km
   const bar = scaleBar(111.32 / scale, 90, unit);
   const nameW = (name: string) => name.length * 6.2 + 12;
+  // A name near the edge slides sideways so it is never cut off
+  const slide = (name: string, x: number) => Math.min(Math.max(x, nameW(name) / 2 + 4), Math.max(W - nameW(name) / 2 - 4, nameW(name) / 2 + 4)) - x;
   const stopAt = stops.map((s) => proj(s.coords));
   const stopNames = pickLabels(
-    stops.map((s, i) => ({ x: stopAt[i][0] - nameW(s.name) / 2, y: stopAt[i][1] + 16, w: nameW(s.name), h: 16 })),
+    stops.map((s, i) => ({ x: stopAt[i][0] + slide(s.name, stopAt[i][0]) - nameW(s.name) / 2, y: stopAt[i][1] + 16, w: nameW(s.name), h: 16 })),
     stopAt.map(([x, y]) => ({ x: x - 13, y: y - 13, w: 26, h: 26 })),
   );
   const on = (ids: string[]) => !!selected && ids.includes(selected);
-  const label = (name: string, dy: number) => (
-    <g transform={`translate(0,${dy})`}>
+  const label = (name: string, dy: number, x: number) => (
+    <g transform={`translate(${slide(name, x)},${dy})`}>
       <rect x={-nameW(name) / 2} y="0" width={nameW(name)} height="16" rx="4" fill="rgba(19,32,31,0.88)" />
       <text textAnchor="middle" y="11.5" fontSize="10" fontWeight="700" fill="#fff">
         {name}
@@ -516,7 +518,7 @@ function SketchMap({ days, pins, dots, stops, focus, selected, unit, onSelect }:
               <text textAnchor="middle" dy="3.8" fontSize="11" fontWeight="800" fill="#fff">
                 {p.num}
               </text>
-              {focus === null && pins.length <= 6 && label(p.name, 14)}
+              {focus === null && pins.length <= 6 && label(p.name, 14, x)}
             </g>
           );
         })}
@@ -530,7 +532,7 @@ function SketchMap({ days, pins, dots, stops, focus, selected, unit, onSelect }:
               <text textAnchor="middle" dy="4.2" fontSize={s.label.length > 2 ? 9 : 12} fontWeight="800" fill="#fff">
                 {s.label}
               </text>
-              {stopNames[i] && label(s.name, 16)}
+              {stopNames[i] && label(s.name, 16, x)}
             </g>
           );
         })}
