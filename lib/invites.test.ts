@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeInviteCode } from "./ids";
-import { JOINED, makeLimiter, previewTrip, tripFromRequest, withoutRequest, withRequest, type JoinRequestRecord } from "./invites";
+import { JOINED, makeLimiter, peekOf, previewTrip, tripFromRequest, withoutRequest, withRequest, type JoinRequestRecord } from "./invites";
 import { addMember } from "./members";
 import type { Trip } from "./types";
 
@@ -59,6 +59,11 @@ describe("invites", () => {
     expect(added.members).toHaveLength(4);
     expect(added.memberUserIds).toEqual(["owner", "u2", "u3"]);
     expect(addMember(added, { id: "u3", name: "Neha", upiId: null }, null)).toBe(added);
+  });
+
+  it("shows first names before sign-in, not titles", () => {
+    const t = trip({ members: [{ id: "m1", name: "Dr. Henry Whitfield", color: "indigo", userId: "owner", role: "owner" }, { id: "m2", name: "Mrs Asha Kulkarni", color: "violet", userId: "u2", role: "member" }] });
+    expect(peekOf(t).people).toEqual(["Henry", "Asha"]);
   });
 
   it("reads a request record for the requester", () => {

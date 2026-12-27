@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { NAME_MAX } from "@/lib/names";
 import { fmtTripRange } from "@/lib/dates";
 import { newId } from "@/lib/ids";
 import { repo } from "@/lib/repo";
@@ -25,7 +26,8 @@ import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { dangerBtn } from "../ui/form";
-import { copyInvite, resetInvite, shareInvite } from "./actions";
+import { copyInvite, inviteLabel, resetInvite, shareInvite } from "./actions";
+import { ShareLinkCard } from "./ShareLinkCard";
 import { useTripData } from "./TripContext";
 
 const card = "bg-warmbg rounded-2xl p-4 border border-line";
@@ -144,7 +146,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
         <div className={cn(card, "space-y-2")}>
           <p className={cardTitle}>Invite</p>
           <div className="-mx-1 bg-card rounded-2xl border border-line overflow-hidden">
-            <InviteRow code={trip.code} onShare={() => void share()} onCopy={() => void copyInvite(trip)} />
+            <InviteRow code={trip.code} onShare={() => void share()} onCopy={() => void copyInvite(trip)} shareLabel={inviteLabel()} />
           </div>
           {isOwner && (
             <Button variant="ghost" size="md" icon="link" onClick={() => void resetInvite(trip)} className="-ml-2">
@@ -172,6 +174,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               </p>
             )
           )}
+          <ShareLinkCard trip={trip} id="set-share" />
         </div>
 
         {isOwner && requests.length > 0 && (
@@ -219,7 +222,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
           </div>
           <p className="t-label text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
           <form onSubmit={addMember} className="flex gap-2">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={NAME_MAX} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
             <button type="submit" disabled={!newName.trim()} className={buttonCls({ variant: "primary", size: "md" })}>
               Add
             </button>

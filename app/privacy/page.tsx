@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { ContactEmail, LegalPage, Section } from "@/components/legal/LegalPage";
+import { emailLinkEnabled } from "@/lib/authEmail";
 import { DELETE_ACCOUNT_URL, POLICY_DATE, PUBLISHER } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Privacy policy · Orbit", robots: { index: true } };
 
 export default function PrivacyPage() {
+  // Signing in with a link by email is described only once it is switched on (docs/EMAIL_SIGN_IN.md)
+  const emailLink = emailLinkEnabled();
   return (
     <LegalPage title="Privacy policy" updated={POLICY_DATE}>
       <p>
@@ -18,6 +21,13 @@ export default function PrivacyPage() {
             <b>Your Google account basics</b> when you sign in: your name, email address and an account ID from Google. We never see your Google
             password.
           </li>
+          {emailLink && (
+            <li>
+              <b>Your email address</b>, if you sign in with a link sent to your email instead of Google. We store the address you type with your
+              account, and Google Firebase sends the email with the link. There is no password. The address is also kept in your browser or
+              the app while you wait for the link, so you don&apos;t have to type it twice.
+            </li>
+          )}
           <li>
             <b>Your profile</b>: the display name you choose and, if you add it, your UPI ID so trip members can pay you back.
           </li>
@@ -74,13 +84,19 @@ export default function PrivacyPage() {
             names of who is going. Not the plan&apos;s times, expenses, tickets or photos.
           </li>
           <li>
+            <b>People with a view-only link.</b> A trip&apos;s organiser can turn on a link that shows the plan to anyone who has it, without
+            signing in: the trip&apos;s name and dates, each day&apos;s stops, times and night stays, and who shared it (the agency&apos;s name and
+            logo, or the organiser&apos;s first name). Not who is going, phone numbers, notes, payments, photos or tickets. The organiser can turn
+            the link off at any time, and it stops working at once.
+          </li>
+          <li>
             <b>On an agency trip</b>, the client details and payments above are visible to the agency and its tour leaders, not to other travellers.
             Your rating is visible to you and to them.
           </li>
           <li>
             <b>Service providers</b> that run parts of Orbit for us:
             <ul className="list-[circle] pl-5 mt-1 space-y-1">
-              <li>Google Firebase (sign-in, database, file storage, server functions, Analytics and Crashlytics).</li>
+              <li>Google Firebase (sign-in{emailLink ? " and the sign-in emails" : ""}, database, file storage, server functions, Analytics and Crashlytics).</li>
               <li>Google Play, which handles payments for the passes and Orbit Pro.</li>
               <li>Google Gemini API, which reads files you send to AI import.</li>
               <li>OpenFreeMap for map tiles, Photon (komoot) for place search, and the OSRM route service for driving routes between your stops.</li>

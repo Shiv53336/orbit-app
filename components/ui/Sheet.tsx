@@ -2,13 +2,19 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { WIDE_MIN } from "@/lib/desk";
+import { isMinWidth, useMinWidth } from "../desk/useMinWidth";
 import { IconButton, buttonCls } from "./Button";
 import { cn } from "./cn";
 import { reducedMotion, springTo } from "./motion";
 
 export const OVERLAY_ROOT_ID = "orbit-overlay-root";
 
-/** Renders into the phone frame (not <body>) so overlays stay inside the device on desktop. */
+/**
+ * Renders into the app's overlay layer (not <body>): it covers the screen on a phone and the whole window on
+ * a laptop, where a bottom sheet is shown as a dialog in the middle (components/desk/desk.css) and a drawer
+ * stays a panel on the right. Focus, Escape and the inert screen behind work the same at every width.
+ */
 export function Overlay({ children }: { children: ReactNode }) {
   const root = typeof document === "undefined" ? null : document.getElementById(OVERLAY_ROOT_ID);
   return root ? createPortal(children, root) : <>{children}</>;
@@ -203,6 +209,8 @@ function useDragToClose(panel: RefObject<HTMLDivElement | null>, onClose: () => 
   return {
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest("button, a, input, select, textarea, [role=switch]")) return;
+      // A dialog in the middle of a wide window isn't dragged away: its Close button, Escape and a click outside close it
+      if (isMinWidth(WIDE_MIN)) return;
       drag.current = { id: e.pointerId, y: e.clientY, t: e.timeStamp, dy: 0 };
       e.currentTarget.setPointerCapture(e.pointerId);
     },
@@ -303,11 +311,16 @@ function useSnapSheet(
     fit();
     const ro = typeof ResizeObserver !== "undefined" && backdrop.current ? new ResizeObserver(fit) : null;
     if (ro && backdrop.current) ro.observe(backdrop.current);
+    const box = panel.current;
+    const wrap = backdrop.current;
     return () => {
       ro?.disconnect();
       st.current.stop();
       for (const { el, css } of behind.current) el.style.cssText = css;
       behind.current = [];
+      // The window was made wider while the sheet was open: nothing of the snap height stays on the dialog
+      if (box?.isConnected) box.style.height = "";
+      if (wrap?.isConnected) wrap.style.backgroundColor = "";
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, open]);
@@ -453,6 +466,8 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
   const backdrop = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const leaving = useRef(false);
+  // 768 px and up: a dialog in the middle of the window. No snap heights, no drag; it fades out where it stands.
+  const wide = useMinWidth(WIDE_MIN);
   const latestClose = useRef(onClose);
   useEffect(() => {
     latestClose.current = onClose;
@@ -467,8 +482,14 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
       return;
     }
     leaving.current = true;
-    box.style.transition = "translate 0.2s cubic-bezier(0.4, 0, 1, 1)";
-    box.style.translate = variant === "drawer" ? "100% 0" : "0 100%";
+    const fade = variant !== "drawer" && isMinWidth(WIDE_MIN);
+    if (fade) {
+      box.style.transition = "opacity 0.16s ease-out";
+      box.style.opacity = "0";
+    } else {
+      box.style.transition = "translate 0.2s cubic-bezier(0.4, 0, 1, 1)";
+      box.style.translate = variant === "drawer" ? "100% 0" : "0 100%";
+    }
     bg.style.transition = "background-color 0.2s ease-out";
     bg.style.backgroundColor = "transparent";
     window.setTimeout(() => {
@@ -479,6 +500,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
         requestAnimationFrame(() => {
           if (!box.isConnected) return;
           box.style.translate = "";
+          box.style.opacity = "";
           bg.style.backgroundColor = "";
         }),
       );
@@ -501,7 +523,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
   useEscape(open, askClose);
   useDialog(open, backdrop, panel);
   const closeDrag = useDragToClose(panel, askClose);
-  const snap = useSnapSheet(variant === "bottom" ? snapPoints : undefined, initialSnap, open, backdrop, panel, askClose);
+  const snap = useSnapSheet(variant === "bottom" && !wide ? snapPoints : undefined, initialSnap, open, backdrop, panel, askClose);
   const dragProps = snap.on ? snap.dragProps : closeDrag;
   if (!open) return null;
 
@@ -538,10 +560,15 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
           aria-label={title == null ? label : undefined}
           onFocus={snap.on ? snap.onFocusIn : undefined}
           onInputCapture={guard ? () => (typed.current = true) : undefined}
-          className={cn("sheet-panel relative w-full bg-warmbg text-ink border-t border-line rounded-t-3xl shadow-2xl animate-sheet flex flex-col outline-none", snap.on ? "max-h-[98%] will-change-[height]" : "max-h-[92%]")}
+          className={cn(
+            "sheet-panel relative w-full bg-warmbg text-ink border-t border-line rounded-t-3xl shadow-2xl animate-sheet flex flex-col outline-none",
+            snap.on ? "max-h-[98%] will-change-[height]" : "max-h-[92%]",
+            // A long sheet (one that snaps between heights on a phone) keeps one height on a wide window, so a list doesn't resize the dialog as it filters
+            !!snapPoints?.length && "md:h-[44rem]",
+          )}
         >
           <div className={cn("shrink-0 px-5 pt-3 touch-none", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")} {...dragProps}>
-            {snap.handle ? <div className={cn(title != null && "mb-1.5")}>{snap.handle}</div> : <div className={cn("mx-auto h-1 w-9 rounded-full bg-control/70", title != null && "mb-2.5")} aria-hidden />}
+            {snap.handle ? <div className={cn(title != null && "mb-1.5")}>{snap.handle}</div> : <div className={cn("mx-auto h-1 w-9 rounded-full bg-control/70 md:hidden", title != null && "mb-2.5")} aria-hidden />}
             {title != null && (
               <div className="flex items-center justify-between gap-3">
                 <h2 id={titleId} tabIndex={-1} className="t-title text-ink min-w-0 outline-none">
@@ -555,8 +582,8 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
           <div className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 space-y-4", footer ? "pb-4" : "pb-[max(1.25rem,var(--safe-b))]")}>{children}</div>
           {footer && <div className="shrink-0 px-5 pt-3 pb-[max(1.25rem,var(--safe-b))] border-t border-line/70 bg-warmbg rounded-b-none">{footer}</div>}
           {asking && (
-            <div role="alertdialog" aria-labelledby={`${titleId}-ask`} className="absolute inset-0 z-10 flex items-end rounded-t-3xl bg-stone-950/40 animate-fade-up [animation-duration:0.15s]">
-              <div className="w-full bg-card border-t border-line rounded-t-3xl px-5 pt-5 pb-[max(1.25rem,var(--safe-b))] space-y-3">
+            <div role="alertdialog" aria-labelledby={`${titleId}-ask`} className="absolute inset-0 z-10 flex items-end rounded-t-3xl md:rounded-3xl bg-stone-950/40 animate-fade-up [animation-duration:0.15s]">
+              <div className="w-full bg-card border-t border-line rounded-t-3xl md:rounded-b-3xl px-5 pt-5 pb-[max(1.25rem,var(--safe-b))] space-y-3">
                 <div>
                   <p id={`${titleId}-ask`} className="t-title text-ink">
                     Discard what you typed?

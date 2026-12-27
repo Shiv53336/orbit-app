@@ -160,8 +160,8 @@ describe("remembering photos on the phone", () => {
 
 describe("photo markers on the map", () => {
   const days: MapDay[] = [
-    { day: 1, color: "#111", points: [{ name: "Assi Ghat", coords: { lat: 25.2886, lng: 83.0061 }, photo }, { name: "Hotel", coords: VARANASI }] },
-    { day: 2, color: "#222", points: [{ name: "Sarnath", coords: { lat: 25.3811, lng: 83.0214 } }, { name: "Hotel", coords: VARANASI, photo: { ...photo, title: "Varanasi" } }] },
+    { day: 1, color: "#111", points: [{ id: "a", name: "Assi Ghat", coords: { lat: 25.2886, lng: 83.0061 }, photo }, { id: "h1", name: "Hotel", coords: VARANASI }] },
+    { day: 2, color: "#222", points: [{ id: "s", name: "Sarnath", coords: { lat: 25.3811, lng: 83.0214 } }, { id: "h2", name: "Hotel", coords: VARANASI, photo: { ...photo, title: "Varanasi" } }] },
   ];
 
   it("carries each place's photo onto its pin or dot", () => {

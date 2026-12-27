@@ -3,17 +3,27 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { DELETE_CONFIRMATION } from "@/lib/account";
 import { auth } from "@/lib/auth";
+import { emailLinkEnabled } from "@/lib/authEmail";
+import { clearIncomingEmailLink, clearPendingEmail, readPendingEmail, useIncomingEmailLink } from "@/lib/emailLinkInbox";
 import type { AppUser } from "@/lib/types";
 import { DELETED_FLAG } from "@/lib/wipe";
+import { EmailAsk, EmailFinish } from "../login/EmailLink";
 import { inputCls, labelCls } from "../ui/form";
 
-/** /delete-account: sign in with Google, type DELETE, and the account is deleted (same Cloud Function as the app). */
+/** The sign-in link comes back to this page, not to the app */
+const EMAIL_ASK = { path: "/delete-account" };
+
+/** /delete-account: sign in (Google, or a link by email), type DELETE, and the account is deleted (same Cloud Function as the app). */
 export function DeleteOnWeb() {
   const [user, setUser] = useState<AppUser | null>(null);
   const [done, setDone] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A sign-in link from an email opened this page
+  const emailLink = useIncomingEmailLink();
+  /** null: the email form is closed. Otherwise the address it starts with */
+  const [emailForm, setEmailForm] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -57,18 +67,46 @@ export function DeleteOnWeb() {
     );
   }
 
+  if (!user && emailLink) {
+    return (
+      <div className={box}>
+        <EmailFinish
+          link={emailLink}
+          onSignedIn={clearIncomingEmailLink}
+          onAskAgain={() => {
+            setEmailForm(readPendingEmail()?.email ?? "");
+            clearPendingEmail();
+            clearIncomingEmailLink();
+          }}
+          onCancel={clearIncomingEmailLink}
+        />
+      </div>
+    );
+  }
+
   if (!user) {
+    const emailOn = emailLinkEnabled() || emailForm !== null;
     return (
       <div className={box}>
         <button
           type="button"
           disabled={busy}
           onClick={() => run(() => auth().signIn())}
-          className="w-full py-3 rounded-2xl bg-card border border-line hover:bg-well t-body font-semibold disabled:opacity-45"
+          className="w-full min-h-12 py-3 rounded-2xl bg-card border border-line hover:bg-well t-body font-semibold disabled:opacity-45"
         >
           {busy ? "Opening Google…" : "Sign in with Google"}
         </button>
         {error && <p className="t-label font-semibold text-danger">{error}</p>}
+        {emailOn &&
+          (emailForm === null ? (
+            <button type="button" onClick={() => setEmailForm("")} className="w-full min-h-12 py-3 rounded-2xl bg-card border border-line hover:bg-well t-body font-semibold">
+              Email me a sign-in link
+            </button>
+          ) : (
+            <div className="pt-3 border-t border-line">
+              <EmailAsk ask={EMAIL_ASK} initialEmail={emailForm} />
+            </div>
+          ))}
       </div>
     );
   }

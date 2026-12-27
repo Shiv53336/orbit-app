@@ -163,6 +163,26 @@ describe("invite function", () => {
     expect(get<Trip>("trips/t1")!.members).toHaveLength(2);
   });
 
+  it("puts someone who joins under a name on the list in their place, not beside it", async () => {
+    put("trips/t1", trip({ members: [{ id: "m1", name: "Shiv", color: "indigo", userId: "owner", role: "owner" }, { id: "m2", name: "Wan Nur Aisyah Humaira binti Wan Mohd Zulkifli", color: "violet", userId: null, role: "member" }, { id: "m3", name: "Mrs. Asha Kulkarni", color: "sky", userId: null, role: "member" }] }));
+    await ops.join("u5", { name: "Wan Nur Aisyah" }, "t1", "ORB-GOA7K2M", null);
+    await ops.join("u6", { name: "asha  KULKARNI" }, "t1", "ORB-GOA7K2M", null);
+    const t = get<Trip>("trips/t1")!;
+    expect(t.members).toHaveLength(3);
+    expect(t.members.map((x) => x.userId)).toEqual(["owner", "u5", "u6"]);
+    expect(t.members[1].name).toBe("Wan Nur Aisyah Humaira binti Wan Mohd Zulkifli");
+  });
+
+  it("keeps a long name whole", async () => {
+    const long = "Tengku Abdul Rahman Putra Al-Haj ibni Almarhum Sultan Abdul Hamid Halim Shah the Second";
+    expect(long.length).toBeGreaterThan(80);
+    await ops.join("u8", { name: long }, "t1", "ORB-GOA7K2M", null);
+    expect(get<Trip>("trips/t1")!.members[2].name).toBe(long);
+    put("trips/t3", trip({ id: "t3", code: "ORB-ASK2222", joinPolicy: "approval" }));
+    await ops.request("u8", { name: long }, "t3", "ORB-ASK2222");
+    expect(get<Trip>("trips/t3")!.joinRequests?.[0].name).toBe(long);
+  });
+
   it("takes the name from the sign-in when there's no profile yet", async () => {
     await ops.join("u9", { name: "Neha K", email: "neha@e.com" }, "t1", "ORB-GOA7K2M", null);
     expect(get<Trip>("trips/t1")!.members[2]).toMatchObject({ name: "Neha K", userId: "u9" });

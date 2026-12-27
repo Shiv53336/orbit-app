@@ -1,11 +1,14 @@
 import { roadFor } from "./roads";
+import { OFF_ROAD, isRoadMode, legMode, type TravelMode } from "./travel";
 import type { Day, LatLng, Leg, Stop, Trip } from "./types";
+import { fmtDistance, getDistanceUnit, type DistanceUnit } from "./units";
 
 /**
  * Route maths for the itinerary. Legs the group typed in win; then the road
  * route fetched for the pair (roads.ts); otherwise a stop pair with coordinates
  * gets a straight-line estimate scaled for Indian highways. Estimates are always
- * labelled "≈" in the UI.
+ * labelled "≈" in the UI. A leg that is not a drive (a flight, a train, a boat, a walk: see
+ * travel.ts) never uses the road route: it gets its own straight-line guess.
  */
 
 export const ROAD_FACTOR = 1.3;
@@ -30,6 +33,8 @@ export interface LegInfo extends Leg {
    * showing the number, and the day's total leaves it out.
    */
   suspect?: boolean;
+  /** How the group travels this leg, when the plan says (travel.ts). Not set: taken as a drive. */
+  mode?: TravelMode;
 }
 
 /** Fastest believable average by road, stop time included. */
@@ -53,16 +58,40 @@ export function legLooksWrong(a: Stop, b: Stop, km: number): boolean {
   return km > MAX_UNTIMED_KM;
 }
 
-/** Drive from stop a to the next stop b. */
+/** The way from stop a to the next stop b: a drive unless the plan says otherwise. */
 export function legBetween(a: Stop, b: Stop): LegInfo | null {
+  const mode = legMode(a, b) ?? undefined;
   const typed = a.legOverride;
-  if (typed && (!typed.toStopId || typed.toStopId === b.id)) return { km: typed.km, minutes: typed.minutes, estimated: false };
+  if (typed && (!typed.toStopId || typed.toStopId === b.id)) return { km: typed.km, minutes: typed.minutes, estimated: false, mode };
   if (!a.coords || !b.coords) return null;
+  if (mode && mode !== "drive") {
+    // Not a drive: the road route would be wrong, so it is a straight-line guess for that way of travelling
+    const { factor, kmh } = OFF_ROAD[mode];
+    const far = haversineKm(a.coords, b.coords) * factor;
+    const km = far >= 10 ? Math.round(far) : Math.round(far * 10) / 10;
+    if (km < 1 && mode !== "walk") return { km: 0, minutes: 5, estimated: true, mode };
+    const leg: LegInfo = { km, minutes: Math.max(5, Math.round(((far / kmh) * 60) / 5) * 5), estimated: true, mode };
+    return mode === "walk" ? withCheck(a, b, leg) : leg;
+  }
   const road = roadFor(a, b);
-  if (road) return withCheck(a, b, { km: road.km, minutes: road.minutes, estimated: false, road: true });
+  if (road) return withCheck(a, b, { km: road.km, minutes: road.minutes, estimated: false, road: true, mode });
   const km = Math.round(haversineKm(a.coords, b.coords) * ROAD_FACTOR);
-  if (km < 1) return { km: 0, minutes: 5, estimated: true };
-  return withCheck(a, b, { km, minutes: Math.max(5, Math.round((km / AVG_KMH) * 60 / 5) * 5), estimated: true });
+  if (km < 1) return { km: 0, minutes: 5, estimated: true, mode };
+  return withCheck(a, b, { km, minutes: Math.max(5, Math.round((km / AVG_KMH) * 60 / 5) * 5), estimated: true, mode });
+}
+
+/**
+ * True when the leg's time can be shown: a drive (measured, typed or guessed), or any leg whose time the
+ * organiser typed. The guessed time of a flight, train, boat or walk is kept for "running late" only.
+ */
+export function legTimeKnown(leg: LegInfo): boolean {
+  return !leg.suspect && leg.minutes > 0 && (isRoadMode(leg.mode) || !leg.estimated);
+}
+
+/** "212 km · 4h 30m", "≈ 9 km" (no time for a guessed walk or flight), "under 1 km". */
+export function fmtLeg(leg: LegInfo, unit: DistanceUnit = getDistanceUnit()): string {
+  const far = fmtKm(leg.km, leg.estimated, unit);
+  return legTimeKnown(leg) && leg.km >= 1 ? `${far} · ${fmtDrive(leg.minutes)}` : far;
 }
 
 function withCheck(a: Stop, b: Stop, leg: LegInfo): LegInfo {
@@ -74,6 +103,12 @@ export interface DayRoute {
   legs: (LegInfo | null)[];
   km: number;
   minutes: number;
+  /**
+   * Time on the way, when it can be shown for every leg that has a distance: drives, and other legs whose time
+   * was typed (legTimeKnown). 0 when one leg's time is only a guess (a flight, a walk): a total that leaves
+   * part of the day out would read as the time for all of its km.
+   */
+  travelMinutes: number;
   estimated: boolean;
   known: boolean;
   /** Legs left out of km because a pin looks wrong */
@@ -84,6 +119,8 @@ export function dayRoute(stops: Stop[]): DayRoute {
   const legs: (LegInfo | null)[] = [];
   let km = 0;
   let minutes = 0;
+  let travelMinutes = 0;
+  let timeUnknown = false;
   let estimated = false;
   let known = false;
   let suspect = 0;
@@ -94,34 +131,49 @@ export function dayRoute(stops: Stop[]): DayRoute {
     else if (leg) {
       km += leg.km;
       minutes += leg.minutes;
+      if (legTimeKnown(leg)) travelMinutes += leg.minutes;
+      else if (leg.km >= 1) timeUnknown = true;
       estimated ||= leg.estimated;
       known = true;
     }
   }
-  return { legs, km: Math.round(km), minutes, estimated, known, suspect };
+  return { legs, km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, estimated, known, suspect };
 }
 
-export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[]): { km: number; minutes: number; stops: number; estimated: boolean; known: boolean } {
+/** "212 km · 4h 30m" for a day or the trip; the time is left out when none is known. */
+export function fmtRoute(r: { km: number; travelMinutes: number; estimated: boolean }, unit: DistanceUnit = getDistanceUnit()): string {
+  const far = fmtKm(r.km, r.estimated, unit);
+  return r.travelMinutes > 0 && r.km >= 1 ? `${far} · ${fmtDrive(r.travelMinutes)}` : far;
+}
+
+export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[]): { km: number; minutes: number; travelMinutes: number; stops: number; estimated: boolean; known: boolean } {
   let km = 0;
   let minutes = 0;
+  let travelMinutes = 0;
   let stops = 0;
   let estimated = false;
   let known = false;
+  let timeUnknown = false;
   for (const d of trip.days) {
     const r = dayRoute(sort(d.stops));
     km += r.km;
     minutes += r.minutes;
+    travelMinutes += r.travelMinutes;
+    // A day with km but no time to show (a guessed walk or flight in it): then the trip has none either
+    if (r.km >= 1 && !r.travelMinutes) timeUnknown = true;
     stops += d.stops.length;
     estimated ||= r.estimated;
     known ||= r.known;
   }
-  return { km: Math.round(km), minutes, stops, estimated, known };
+  return { km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, stops, estimated, known };
 }
 
-/** "345 km", "≈ 345 km" for a straight-line guess, and "under 1 km" for stops that are next to each other (never "0 km"). */
-export function fmtKm(km: number, estimated = false): string {
-  if (km < 1) return "under 1 km";
-  return `${estimated ? "≈ " : ""}${km.toLocaleString()} km`;
+/**
+ * "345 km", "≈ 345 km" for a straight-line guess, and "under 1 km" for stops that are next to each other
+ * (never "0 km"). In miles on a device set to miles (units.ts): distances are always stored in km.
+ */
+export function fmtKm(km: number, estimated = false, unit: DistanceUnit = getDistanceUnit()): string {
+  return fmtDistance(km, estimated, unit);
 }
 
 export function fmtDrive(minutes: number): string {
@@ -149,8 +201,64 @@ export function mapsPlaceUrl(s: Pick<Stop, "place" | "coords">): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where(s))}`;
 }
 
-export function mapsDirectionsUrl(from: Pick<Stop, "place" | "coords">, to: Pick<Stop, "place" | "coords">): string {
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(where(from))}&destination=${encodeURIComponent(where(to))}&travelmode=driving`;
+/** Google Maps' word for a way of travelling. It has none for a flight: Google then picks for itself. */
+export function mapsTravelMode(mode: TravelMode | null | undefined): "driving" | "walking" | "transit" | null {
+  if (isRoadMode(mode)) return "driving";
+  if (mode === "walk") return "walking";
+  return mode === "flight" ? null : "transit";
+}
+
+const travelParam = (mode: TravelMode | null | undefined) => {
+  const t = mapsTravelMode(mode);
+  return t ? `&travelmode=${t}` : "";
+};
+
+/** Directions from one stop to the next, by the way the group travels that leg (a drive when the plan doesn't say). */
+export function mapsDirectionsUrl(from: Pick<Stop, "place" | "coords">, to: Pick<Stop, "place" | "coords">, mode?: TravelMode | null): string {
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(where(from))}&destination=${encodeURIComponent(where(to))}${travelParam(mode)}`;
+}
+
+/** Google Maps takes at most this many stops between the first and the last. */
+export const MAX_WAYPOINTS = 9;
+
+/** A day's Google Maps link: the address, and whether it covers the whole day or only the part Google can draw. */
+export interface DayLink {
+  url: string;
+  whole: boolean;
+}
+
+/**
+ * One Google Maps link for a day: from its first pinned stop to its last, through the ones between, in order.
+ * It starts at the first stop, not at the phone: Orbit never reads the phone's location. Stops with no pin are
+ * left out (a name alone could land anywhere). Google can't draw a flight, so a day with one links its longest
+ * stretch on the ground (the later one when two tie) and says it is not the whole day. Null when no stretch
+ * has two pinned stops. A day with more stops than Google takes keeps the first, the last and an even pick of
+ * the rest.
+ */
+export function mapsDayLink(stops: Stop[]): DayLink | null {
+  const runs: Stop[][] = [[]];
+  stops.forEach((s, i) => {
+    if (i > 0 && legMode(stops[i - 1], s) === "flight") runs.push([]);
+    if (s.coords) runs[runs.length - 1].push(s);
+  });
+  const pinned = runs.reduce((best, r) => (r.length >= best.length ? r : best));
+  if (pinned.length < 2) return null;
+  let between = pinned.slice(1, -1);
+  if (between.length > MAX_WAYPOINTS) between = Array.from({ length: MAX_WAYPOINTS }, (_, i) => between[Math.round((i * (between.length - 1)) / (MAX_WAYPOINTS - 1))]);
+  const travel = dayMapsTravel(pinned);
+  const via = between.length ? `&waypoints=${encodeURIComponent(between.map(where).join("|"))}` : "";
+  const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(where(pinned[0]))}&destination=${encodeURIComponent(where(pinned[pinned.length - 1]))}${via}${travel ? `&travelmode=${travel}` : ""}`;
+  return { url, whole: runs.length === 1 };
+}
+
+export const mapsDayUrl = (stops: Stop[]): string | null => mapsDayLink(stops)?.url ?? null;
+
+/** Google's word for a day's link: the one every leg shares, else driving if any leg is a drive, else Google's own pick (null). */
+export function dayMapsTravel(stops: Stop[]): "driving" | "walking" | "transit" | null {
+  const modes = stops.slice(0, -1).map((s, i) => legMode(s, stops[i + 1]));
+  const asked = modes.map(mapsTravelMode);
+  if (asked.every((m) => m === asked[0])) return asked[0] ?? null;
+  return modes.some(isRoadMode) ? "driving" : null;
 }
 
 export interface PlaceHit {

@@ -1,15 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { guests, payState, roomsOf, type PayRow } from "@/lib/agency";
-import { shareOrCopy } from "@/lib/clipboard";
+import { guests, payState, roomsOf, signOff, type PayRow } from "@/lib/agency";
 import { fmtMonthDay, parseISODate, toISODate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
-import { recordOf, tidyPhone, whatsappUrl } from "@/lib/people";
+import { NAME_MAX } from "@/lib/names";
+import { recordOf, tidyPhone } from "@/lib/people";
 import { repo } from "@/lib/repo";
 import type { TravellerRecord } from "@/lib/types";
 import { useTripData } from "../trip/TripContext";
-import { shareInvite } from "../trip/actions";
 import { Button, buttonCls } from "../ui/Button";
 import { TextField } from "../ui/Field";
 import { Icon } from "../ui/Icon";
@@ -17,7 +16,9 @@ import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { AgencyPage, CARD, Chip, GOLD_BAR, IconTile, Progress, TopAction, firstName } from "./kit";
+import { LinkSheet } from "./Linking";
 import { RecordSheet, RemindSheet } from "./TripTools";
+import { outgoing, send, sendInvite, useDevice, useDialCountries } from "./share";
 
 /** One traveller, everything the agency knows about them: how to reach them, money, room, food and ID. */
 export function TravellerPage({ memberId, onClose }: { memberId: string; onClose: () => void }) {
@@ -25,6 +26,9 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
   const [editing, setEditing] = useState(false);
   const [recording, setRecording] = useState(false);
   const [reminding, setReminding] = useState<PayRow | null>(null);
+  const [linking, setLinking] = useState(false);
+  const device = useDevice();
+  const countries = useDialCountries(trip);
   const member = trip.members.find((m) => m.id === memberId);
   if (!member) return null;
   const rec = recordOf(trip, member.id);
@@ -34,19 +38,21 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
   const late = state.overdue.some((r) => r.member.id === member.id);
   const row = [...state.overdue, ...state.pending, ...state.full].find((r) => r.member.id === member.id);
   const fmt = (n: number) => formatMoney(n, pay?.currency ?? "INR");
-  const wa = whatsappUrl(rec.phone);
+  // Their chat, only when the number says which country it is from: never a guess (lib/phone.ts)
+  const wa = outgoing(rec.phone, "", countries, device).url;
   const first = firstName(member.name);
+  const staff = [trip.agency?.ownerId, ...(trip.agency?.leaders ?? [])];
+  /** Joined with the invite while names on the list are still waiting: they may be one of those names */
+  const canLink = !!member.userId && !staff.includes(member.userId) && trip.members.some((m) => m.userId === null);
 
-  const save = (patch: Partial<TravellerRecord>) =>
+  const save = (patch: Partial<TravellerRecord>, name?: string) =>
     repo()
-      .updateTrip(trip.id, { people: { ...trip.people, [member.id]: { ...rec, ...patch } } }, trip)
+      .updateTrip(trip.id, { people: { ...trip.people, [member.id]: { ...rec, ...patch } }, ...(name && name !== member.name ? { members: trip.members.map((m) => (m.id === member.id ? { ...m, name } : m)) } : {}) }, trip)
       .catch((e: Error) => toastError(e.message || "Couldn't save"));
 
   async function askId() {
-    const text = `Hi ${first}, please send us a photo ID for ${trip.name}. Thank you!${trip.agency?.name ? `\n\n${trip.agency.name}${trip.agency.phone ? `, ${trip.agency.phone}` : ""}` : ""}`;
-    const direct = whatsappUrl(rec.phone, text);
-    if (direct) window.open(direct, "_blank", "noopener");
-    else if ((await shareOrCopy({ title: "Photo ID", text })) === "copied") toast("Message copied: paste it in your chat");
+    const text = `Hi ${first}, please send us a photo ID for ${trip.name}. Thank you!${signOff(trip)}`;
+    if ((await send(outgoing(rec.phone, text, countries, device), { title: "Photo ID", text })) === "copied") toast("Message copied: paste it in your chat");
   }
 
   async function remove() {
@@ -76,12 +82,17 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
                 <Icon name="phone" className="w-[18px] h-[18px]" strokeWidth={2} />
                 Call
               </a>
-              {wa && (
+              {wa ? (
                 <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonCls({ variant: "primary", size: "lg", full: true })}>
                   <Icon name="send" className="w-[18px] h-[18px]" strokeWidth={2} />
                   WhatsApp
                 </a>
+              ) : (
+                <Button variant="secondary" size="lg" full onClick={() => setEditing(true)}>
+                  Add country code
+                </Button>
               )}
+              {!wa && <p className="col-span-2 t-label text-muted">WhatsApp needs the country code to find this number. Save it with the code in front, like +44.</p>}
             </div>
           ) : (
             <Button variant="secondary" size="lg" full onClick={() => setEditing(true)}>
@@ -148,12 +159,17 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
             <span>Only your agency and this trip&apos;s tour leader can see this. Orbit notes that an ID came in; don&apos;t type ID numbers here.</span>
           </p>
 
+          {canLink && (
+            <button type="button" onClick={() => setLinking(true)} className="min-h-12 px-1 t-label font-semibold text-orbit-600 text-left">
+              On your list under another name? Link them
+            </button>
+          )}
           {!member.userId && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <button type="button" onClick={() => void shareInvite(trip)} className="min-h-11 px-1 t-label font-semibold text-orbit-600">
-                Send the invite
+              <button type="button" onClick={() => void sendInvite(trip, device, rec.phone, countries)} className="min-h-12 px-1 t-label font-semibold text-orbit-600">
+                {wa ? "Send the invite on WhatsApp" : device === "computer" ? "Copy the invite" : "Send the invite"}
               </button>
-              <button type="button" onClick={() => void remove()} className="min-h-11 px-1 t-label font-semibold text-danger">
+              <button type="button" onClick={() => void remove()} className="min-h-12 px-1 t-label font-semibold text-danger">
                 Remove from the list
               </button>
             </div>
@@ -161,26 +177,28 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
         </div>
       </AgencyPage>
       {editing && <EditSheet name={member.name} rec={rec} onSave={save} onClose={() => setEditing(false)} />}
+      {linking && <LinkSheet joined={member} onClose={() => setLinking(false)} />}
       {recording && row && <RecordSheet who={member.id} owing={[row]} all={guests(trip)} onClose={() => setRecording(false)} />}
       {reminding && <RemindSheet rows={[reminding]} fmt={fmt} dueLabel={pay?.due ? fmtMonthDay(parseISODate(pay.due)) : null} onClose={() => setReminding(null)} />}
     </>
   );
 }
 
-function EditSheet({ name, rec, onSave, onClose }: { name: string; rec: TravellerRecord; onSave: (p: Partial<TravellerRecord>) => Promise<unknown>; onClose: () => void }) {
+function EditSheet({ name: saved, rec, onSave, onClose }: { name: string; rec: TravellerRecord; onSave: (p: Partial<TravellerRecord>, name?: string) => Promise<unknown>; onClose: () => void }) {
+  const [name, setName] = useState(saved);
   const [phone, setPhone] = useState(rec.phone);
   const [food, setFood] = useState(rec.food);
   const [emergency, setEmergency] = useState(rec.emergency);
   function submit(e: FormEvent) {
     e.preventDefault();
-    void onSave({ phone: tidyPhone(phone), food: food.trim(), emergency: emergency.trim() });
+    void onSave({ phone: tidyPhone(phone), food: food.trim(), emergency: emergency.trim() }, name.trim().replace(/\s+/g, " ") || saved);
     onClose();
   }
   return (
     <Sheet
       open
       onClose={onClose}
-      title={name}
+      title="Traveller details"
       footer={
         <Button type="submit" form="traveller-edit" size="lg" full>
           Save
@@ -188,7 +206,8 @@ function EditSheet({ name, rec, onSave, onClose }: { name: string; rec: Travelle
       }
     >
       <form id="traveller-edit" onSubmit={submit} className="space-y-3">
-        <TextField id="tr-phone" label="Mobile" type="tel" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98220 11111" autoFocus />
+        <TextField id="tr-name" label="Full name" required maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} helper="As it should read on the rooming list and in reminders." autoComplete="off" />
+        <TextField id="tr-phone" label="Mobile" type="tel" maxLength={24} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="With country code" autoFocus />
         <TextField id="tr-food" label="Food" maxLength={60} value={food} onChange={(e) => setFood(e.target.value)} placeholder="Veg, Jain, no nuts" />
         <TextField id="tr-emergency" label="Emergency contact" maxLength={80} value={emergency} onChange={(e) => setEmergency(e.target.value)} placeholder="Name and number" />
       </form>

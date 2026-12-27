@@ -1,5 +1,6 @@
 "use client";
 
+import { NAME_MAX } from "@/lib/names";
 import { stopPush } from "@/lib/push";
 import { openAgencySetup, setHomeMode, useAgencyState } from "@/lib/agency";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
@@ -80,7 +81,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
           <label className={labelCls} htmlFor="ps-name">
             Display name
           </label>
-          <input id="ps-name" required maxLength={30} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
+          <input id="ps-name" required maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
         </div>
         <div>
           <label className={labelCls} htmlFor="ps-upi">

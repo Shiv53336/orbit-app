@@ -32,6 +32,17 @@
                 <data android:scheme="https" android:host="orbit-7ae96.web.app" android:pathPrefix="/join/" />
             </intent-filter>
 
+            <!-- "Email me a sign-in link": the link in the email (Firebase's own address for the project)
+                 opens the app, which finishes the sign-in. Verified by the same assetlinks.json, which
+                 Hosting also serves on firebaseapp.com. If Android doesn't open the app, the link lands on
+                 the website, which offers "Open in the Orbit app" (below). docs/EMAIL_SIGN_IN.md -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="orbit-7ae96.firebaseapp.com" android:pathPrefix="/__/auth/action" />
+            </intent-filter>
+
             <!-- Share to Orbit: a ticket PDF, a screenshot or a plan's text from WhatsApp, Mail or Files
                  opens Orbit, which asks which trip it's for and then reads it (MainActivity). -->
             <intent-filter>
@@ -48,6 +59,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.minionlabs.orbit" android:host="join" />
+            </intent-filter>
+
+            <!-- "Open in the Orbit app" for an emailed sign-in link that opened in the browser. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.minionlabs.orbit" android:host="signin" />
             </intent-filter>
 
         </activity>

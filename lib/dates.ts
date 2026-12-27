@@ -81,8 +81,11 @@ export function fmtWeekdayMonthDay(d: Date): string {
   return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }
 
-/** Longest trip Orbit plans: the calendar stops a range here. */
-export const MAX_TRIP_DAYS = 30;
+/**
+ * Longest trip Orbit plans: the calendar stops a range here, and an imported plan can't run past it.
+ * 60, because Hajj packages and long overland trips run 40 days or more.
+ */
+export const MAX_TRIP_DAYS = 60;
 
 /** Days from one ISO date to another, counting both (the same day is 1). */
 export function spanDays(startISO: string, endISO: string): number {

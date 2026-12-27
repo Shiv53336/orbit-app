@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ContactEmail, LegalPage, Section } from "@/components/legal/LegalPage";
 import { DeleteOnWeb } from "@/components/legal/DeleteOnWeb";
+import { emailLinkEnabled } from "@/lib/authEmail";
 import { PRIVACY_URL, PUBLISHER } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Delete your Orbit account", robots: { index: true } };
@@ -19,13 +20,17 @@ export default function DeleteAccountPage() {
       </Section>
 
       <Section title="On this page">
-        <p>Sign in with the same Google account you use in Orbit, then confirm.</p>
+        <p>
+          {emailLinkEnabled()
+            ? "Sign in the same way you do in Orbit, with Google or a link sent to your email. Use the same email address, then confirm."
+            : "Sign in with the same Google account you use in Orbit, then confirm."}
+        </p>
         <DeleteOnWeb />
       </Section>
 
       <Section title="What gets deleted">
         <ul className="list-disc pl-5 space-y-1.5">
-          <li>Your profile (name, email, UPI ID) and your Google sign-in for Orbit.</li>
+          <li>Your profile (name, email, UPI ID) and your sign-in for Orbit.</li>
           <li>Trips where you&apos;re the only member, with their photos, expenses, documents and receipts.</li>
           <li>Your private vault files and any pending requests to join a trip.</li>
         </ul>

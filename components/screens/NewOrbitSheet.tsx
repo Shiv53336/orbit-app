@@ -9,6 +9,7 @@ import { newId } from "@/lib/ids";
 import { COVER_PRESETS, renderCoverPreset, type CoverPreset } from "@/lib/cover-presets";
 import { squareCover } from "@/lib/image";
 import { defaultBadge } from "@/lib/migrate";
+import { slotFor } from "@/lib/members";
 import { formatBytes } from "@/lib/money";
 import { setOutcome } from "@/lib/onboarding";
 import { patchTripUI } from "@/lib/ui-state";
@@ -624,7 +625,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
       navigate({ name: "join", code: t.code });
       return;
     }
-    const slot = t.members.find((m) => m.userId === null && m.name.toLowerCase() === user.name.toLowerCase());
+    const slot = slotFor(t.members, user.name);
     setClaim(slot?.id ?? "new");
     setFound(t);
   }

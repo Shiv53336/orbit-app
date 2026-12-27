@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ContactEmail, LegalPage, Section } from "@/components/legal/LegalPage";
+import { emailLinkEnabled } from "@/lib/authEmail";
 import { DELETE_ACCOUNT_URL, POLICY_DATE, PRIVACY_URL, PUBLISHER } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Terms of use · Orbit", robots: { index: true } };
@@ -17,7 +18,7 @@ export default function TermsPage() {
       </p>
 
       <Section title="Who can use Orbit">
-        <p>Orbit is for people aged 18 and over. You need a Google account to sign in, and you are responsible for what happens under your account.</p>
+        <p>Orbit is for people aged 18 and over. You need {emailLinkEnabled() ? "a Google account or an email address" : "a Google account"} to sign in, and you are responsible for what happens under your account.</p>
       </Section>
 
       <Section title="Your content">

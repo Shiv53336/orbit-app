@@ -1,0 +1,287 @@
+import { sceneFor, type CoverScene } from "./cover-scene";
+import { addDays, fmtDateRange, parseISODate, toISODate } from "./dates";
+import { SITE_URL } from "./legal";
+import type { Trip, UserId } from "./types";
+
+/**
+ * View-only links: a trip's plan opened from a link, with no sign-in and no app.
+ *
+ * The link never opens the trip record. It opens a cleaned copy, made by sharedView() below and
+ * kept by the server (functions/src/shareOps.ts):
+ *
+ *   sharedTrips/{linkId}   -> SharedTrip   anyone may read one by its id, nobody may list them
+ *   tripShares/{tripId}    -> ShareState   which link is on; read by the people who run the trip
+ *
+ * The id is 24 random letters and digits (142 bits), so it can't be guessed. Turning the link off deletes both records
+ * (the link stops at once); turning it on again makes a new id.
+ *
+ * Pure: no storage and no browser APIs, so the app, the public page and the server share it.
+ */
+
+export const SHARE_VERSION = 1;
+
+export interface SharedStop {
+  /** 24h "HH:mm", or "" when the stop has no time */
+  time: string;
+  place: string;
+}
+
+export interface SharedDay {
+  title: string;
+  /** Where the group sleeps that night */
+  stay?: string;
+  stops: SharedStop[];
+}
+
+/** Everything a view-only link shows. Nothing else about the trip leaves it. */
+export interface SharedTrip {
+  v: typeof SHARE_VERSION;
+  name: string;
+  /** "YYYY-MM-DD" of Day 1 */
+  startDate: string;
+  /** Which drawn cover to show. The trip's cover photo is never shared: it may show people. */
+  cover: CoverScene;
+  /** Who shared it: the agency on a client trip, otherwise the organiser's first name */
+  by: string;
+  /** Set on a client trip. No phone number and no city. */
+  agency?: { name: string; logo?: string };
+  days: SharedDay[];
+  /** When the copy was last made (ms) */
+  updatedAt: number;
+}
+
+/**
+ * The exact fields that are shared, level by level. sharedView() writes only these and parseShared()
+ * reads only these; lib/shareLink.test.ts fails if a trip field outside this list gets out.
+ *
+ * Not shared, among others: travellers' names, phone numbers, emergency contacts, payments, expenses,
+ * photos (the cover photo too), tickets and documents, rooming, roll call, the invite code, the
+ * agency's phone, stop notes, chips, map pins, ticks, updates, "Good to know" and feedback.
+ */
+export const SHARED_FIELDS = {
+  trip: ["v", "name", "startDate", "cover", "by", "agency", "days", "updatedAt"],
+  agency: ["name", "logo"],
+  day: ["title", "stay", "stops"],
+  stop: ["time", "place"],
+} as const;
+
+/** tripShares/{tripId}: the link that is on for a trip. */
+export interface ShareState {
+  /** The link's id (the document id in sharedTrips) */
+  id: string;
+  /** Who turned it on */
+  byUid: UserId;
+  at: number;
+}
+
+const MAX_DAYS = 90;
+const MAX_STOPS = 80;
+/** An agency logo is a small square data URL (about 5 KB). Anything else is left out. */
+const LOGO = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_LOGO = 60_000;
+const COVERS: CoverScene[] = ["beach", "hills", "temple", "ruins", "river", "road", "city", "orbit"];
+
+const text = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const clock = (v: unknown): string => (typeof v === "string" && /^\d{1,2}:\d{2}$/.test(v.trim()) ? v.trim() : "");
+const logoOf = (v: unknown): string | undefined => (typeof v === "string" && v.length <= MAX_LOGO && LOGO.test(v) ? v : undefined);
+
+/** Who may turn the link on and off: the trip's owner, or the agency and its tour leaders on a client trip. */
+export function canShareLink(trip: Pick<Trip, "ownerId" | "agency" | "memberUserIds">, uid: UserId | null | undefined): boolean {
+  if (!uid || !trip.memberUserIds.includes(uid)) return false;
+  return trip.ownerId === uid || (!!trip.agency && (trip.agency.ownerId === uid || !!trip.agency.leaders?.includes(uid)));
+}
+
+/** "Shared by …": the agency's name, or the organiser's first name. Never a traveller's. */
+export function sharedBy(trip: Pick<Trip, "agency" | "members" | "ownerId">): string {
+  const agency = text(trip.agency?.name, 80);
+  if (agency) return agency;
+  const owner = trip.members.find((m) => m.userId === trip.ownerId) ?? trip.members.find((m) => m.role === "owner");
+  return text(owner?.name, 80).split(" ")[0].slice(0, 20) || "the organiser";
+}
+
+/** The cleaned copy of a trip. Built field by field: a new field on Trip is not shared until it is added here. */
+export function sharedView(t: Trip, now: number = Date.now()): SharedTrip {
+  const agencyName = text(t.agency?.name, 80);
+  const logo = logoOf(t.agency?.logo);
+  return {
+    v: SHARE_VERSION,
+    name: text(t.name, 120) || "Trip",
+    startDate: /^\d{4}-\d{2}-\d{2}$/.test(t.startDate) ? t.startDate : "",
+    cover: sceneFor({ name: t.name, days: t.days, badge: t.badge }),
+    by: sharedBy(t),
+    ...(agencyName ? { agency: { name: agencyName, ...(logo ? { logo } : {}) } } : {}),
+    days: (t.days ?? []).slice(0, MAX_DAYS).map((d) => {
+      const stay = text(d.stay, 160);
+      return {
+        title: text(d.title, 160),
+        ...(stay ? { stay } : {}),
+        stops: (d.stops ?? [])
+          .slice(0, MAX_STOPS)
+          .map((s) => ({ time: clock(s.time), place: text(s.place, 160) }))
+          .filter((s) => s.place),
+      };
+    }),
+    updatedAt: now,
+  };
+}
+
+/** Whether two copies show the same thing (when they were made doesn't count). */
+export function sameShared(a: SharedTrip, b: SharedTrip): boolean {
+  return JSON.stringify({ ...a, updatedAt: 0 }) === JSON.stringify({ ...b, updatedAt: 0 });
+}
+
+/**
+ * Reads a copy that came over the network or out of storage. Takes only the shared fields, so
+ * the page can't show anything else even if the record held more. null: not a copy this app can show.
+ */
+export function parseShared(raw: unknown): SharedTrip | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (r.v !== SHARE_VERSION || !Array.isArray(r.days)) return null;
+  const name = text(r.name, 120);
+  if (!name) return null;
+  const a = r.agency && typeof r.agency === "object" ? (r.agency as Record<string, unknown>) : null;
+  const agencyName = text(a?.name, 80);
+  const logo = logoOf(a?.logo);
+  return {
+    v: SHARE_VERSION,
+    name,
+    startDate: typeof r.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.startDate) ? r.startDate : "",
+    cover: COVERS.includes(r.cover as CoverScene) ? (r.cover as CoverScene) : "orbit",
+    by: text(r.by, 80),
+    ...(agencyName ? { agency: { name: agencyName, ...(logo ? { logo } : {}) } } : {}),
+    days: r.days.slice(0, MAX_DAYS).map((d) => {
+      const day = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
+      const stay = text(day.stay, 160);
+      return {
+        title: text(day.title, 160),
+        ...(stay ? { stay } : {}),
+        stops: (Array.isArray(day.stops) ? day.stops : [])
+          .slice(0, MAX_STOPS)
+          .map((s) => {
+            const stop = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
+            return { time: clock(stop.time), place: text(stop.place, 160) };
+          })
+          .filter((s) => s.place),
+      };
+    }),
+    updatedAt: typeof r.updatedAt === "number" && Number.isFinite(r.updatedAt) ? r.updatedAt : 0,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The link
+// ---------------------------------------------------------------------------
+
+/** A link id: letters and digits only (so no chat app cuts the link short), at least 22 of them (130 bits). */
+export const SHARE_ID = /^[A-Za-z0-9]{22,64}$/;
+
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+const ID_LENGTH = 24;
+
+/**
+ * A new link id: 24 letters and digits from the system's secure random source, each one of 62 with
+ * equal chance. That is 142 bits, far past guessing.
+ */
+export function newShareId(random: (bytes: Uint8Array<ArrayBuffer>) => void = (b) => void globalThis.crypto.getRandomValues(b)): string {
+  const bytes = new Uint8Array(32);
+  let out = "";
+  for (let round = 0; out.length < ID_LENGTH && round < 64; round++) {
+    random(bytes);
+    for (const b of bytes) {
+      // 248 = 4 x 62. A byte above that would make the first few letters more likely than the rest, so it is skipped
+      if (b < 248 && out.length < ID_LENGTH) out += ALPHABET[b % 62];
+    }
+  }
+  if (out.length < ID_LENGTH) throw new Error("No secure random numbers on this device");
+  return out;
+}
+
+const INVITE = /^ORB-[A-Z0-9]{2,12}$/;
+
+/**
+ * The link to hand out. The id sits after the # so it is never sent to a server or kept in its logs.
+ * `inviteCode`: for someone who is invited as well; the page then offers "Join this trip".
+ */
+export function shareLink(id: string, inviteCode?: string | null): string {
+  const code = inviteCode && INVITE.test(inviteCode) ? `/${inviteCode}` : "";
+  return `${SITE_URL}/t#${id}${code}`;
+}
+
+/** The link id (and an invite code, when the visitor has one) from /t#ID, /t#ID/ORB-X, /t/ID or /t?k=ID&join=ORB-X. */
+export function readShareLink(loc: { pathname: string; search: string; hash: string }): { id: string; invite: string | null } | null {
+  const invite = (v: string | null | undefined) => {
+    const code = (v ?? "").trim().toUpperCase();
+    return INVITE.test(code) ? code : null;
+  };
+  let hash = loc.hash.replace(/^#\/?/, "");
+  try {
+    hash = decodeURIComponent(hash);
+  } catch {
+    /* a stray % in the link: read it as typed */
+  }
+  const [fromHash, hashCode] = hash.split("/");
+  if (SHARE_ID.test(fromHash)) return { id: fromHash, invite: invite(hashCode) };
+  const query = new URLSearchParams(loc.search);
+  const fromPath = loc.pathname.match(/\/t\/([A-Za-z0-9]+)\/?$/)?.[1] ?? query.get("k") ?? "";
+  return SHARE_ID.test(fromPath) ? { id: fromPath, invite: invite(query.get("join")) } : null;
+}
+
+/** WhatsApp-friendly: the link on its own line so it is tappable. */
+export function shareMessage(name: string, link: string): string {
+  return `The plan for “${name}”, day by day. No sign-in or app needed:\n${link}`;
+}
+
+// ---------------------------------------------------------------------------
+// Words for the page
+// ---------------------------------------------------------------------------
+
+/** "Mar 14 – Mar 27, 2027" */
+export function sharedDates(t: Pick<SharedTrip, "startDate" | "days">): string {
+  if (!t.startDate) return "";
+  return fmtDateRange(t.startDate, toISODate(addDays(parseISODate(t.startDate), Math.max(1, t.days.length) - 1)), true);
+}
+
+// ---------------------------------------------------------------------------
+// Firestore's REST answers (the public page reads the copy without loading the Firebase SDK)
+// ---------------------------------------------------------------------------
+
+export interface RestValue {
+  stringValue?: string;
+  integerValue?: string | number;
+  doubleValue?: number;
+  booleanValue?: boolean;
+  nullValue?: null;
+  mapValue?: { fields?: Record<string, RestValue> };
+  arrayValue?: { values?: RestValue[] };
+}
+
+/** One value of a Firestore REST document as plain data. */
+export function fromRestValue(v: RestValue): unknown {
+  if (v.stringValue !== undefined) return v.stringValue;
+  if (v.integerValue !== undefined) return Number(v.integerValue);
+  if (v.doubleValue !== undefined) return v.doubleValue;
+  if (v.booleanValue !== undefined) return v.booleanValue;
+  if (v.mapValue) return fromRestFields(v.mapValue.fields);
+  if (v.arrayValue) return (v.arrayValue.values ?? []).map(fromRestValue);
+  return null;
+}
+
+export function fromRestFields(fields: Record<string, RestValue> | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fields ?? {})) out[k] = fromRestValue(v);
+  return out;
+}
+
+/** Where a copy is read from. The project id is repeated here so the page needn't load lib/firebase.ts and the SDK with it. */
+export const SHARE_API = `https://firestore.googleapis.com/v1/projects/${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "orbit-7ae96"}/databases/(default)/documents`;
+
+/** Where the page's first script leaves the request it started (see EARLY_FETCH). */
+export const EARLY = "__orbitShared";
+
+/**
+ * A few lines for the page to run before anything else has loaded: they start the request for the
+ * plan right away, so it travels while the rest of the page is still downloading. fetchShared()
+ * (lib/shareView.ts) picks the answer up. Plain old JavaScript on purpose: it runs as written.
+ */
+export const EARLY_FETCH = `try{var m=/^#\\/?([A-Za-z0-9]{22,64})(?:\\/|$)/.exec(location.hash);if(m)window.${EARLY}={id:m[1],res:fetch(${JSON.stringify(`${SHARE_API}/sharedTrips/`)}+m[1],{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer"})}}catch(e){}`;

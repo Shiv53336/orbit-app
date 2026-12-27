@@ -6,11 +6,14 @@ import { notifyTrip } from "@/lib/push";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { auth } from "@/lib/auth";
 import { copyText, shareOrCopy } from "@/lib/clipboard";
+import { canShareText } from "@/lib/share";
 import { dayDate, fmtDateTime, fmtMonthDay, tripPhase } from "@/lib/dates";
 import { useBlobUrl } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { compressReceipt } from "@/lib/image";
 import {
+  amountChars,
+  amountNote,
   computeLedger,
   currencyForLocale,
   currencyOf,
@@ -660,12 +663,14 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
   const [bigOk, setBigOk] = useState<number | null>(null);
   const fm = (minor: number) => formatMoney(minor, currency);
   const sym = CURRENCY_META[currency].symbol.trim();
-  const paise = parseRupees(amount) ?? 0;
+  const paise = parseRupees(amount, currency) ?? 0;
+  // "12,50" or "8.900" can be meant two ways: the form says which one it took
+  const amountRead = amountNote(amount, currency);
   // A slip of the finger (an extra zero or two) is caught before it lands in everyone's balance:
   // 1,00,000 or more, and over 20 times the biggest expense in this currency so far.
   const biggest = Math.max(0, ...expenses.filter((x) => x.id !== expense?.id && currencyOf(x) === currency).map((x) => x.amountPaise));
   const unusual = paise >= 100_000_00 && paise > biggest * 20;
-  const exactPaise = Object.fromEntries(Object.entries(exact).map(([id, v]) => [id, v.trim() ? parseRupees(v) ?? 0 : 0]));
+  const exactPaise = Object.fromEntries(Object.entries(exact).map(([id, v]) => [id, v.trim() ? parseRupees(v, currency) ?? 0 : 0]));
   const exactSum = Object.values(exactPaise).reduce((s, v) => s + v, 0);
   const remaining = paise - exactSum;
   const unitRows = trip.members.map((m) => [m.id, units[m.id] ?? 0] as [string, number]).filter(([, n]) => n > 0);
@@ -809,12 +814,13 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
           <input
             id="ex-amount"
             ref={amountRef}
+            aria-describedby={amountRead ? "ex-amount-read" : undefined}
             required
             inputMode="decimal"
             autoComplete="off"
             value={amount}
             onChange={(e) => {
-              setAmount(tidyAmount(e.target.value));
+              setAmount(amountChars(e.target.value));
               setBigOk(null);
             }}
             placeholder="0"
@@ -851,6 +857,11 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
             </span>
           </div>
         </div>
+        {amountRead && (
+          <p id="ex-amount-read" role="status" className="mt-1.5 px-1 t-label font-semibold text-muted">
+            {amountRead}
+          </p>
+        )}
 
         <label className={fieldLabel} htmlFor="ex-title">
           What for
@@ -988,7 +999,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
                     inputMode="decimal"
                     aria-label={`${m.name}'s amount`}
                     value={exact[m.id] ?? ""}
-                    onChange={(e) => setExact((x) => ({ ...x, [m.id]: tidyAmount(e.target.value) }))}
+                    onChange={(e) => setExact((x) => ({ ...x, [m.id]: amountChars(e.target.value) }))}
                     placeholder="0"
                     className="w-24 min-h-11 px-2.5 rounded-xl bg-well border border-control text-right t-body font-semibold tabular-nums text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600"
                   />
@@ -1382,28 +1393,29 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
       }
     >
       <pre className="whitespace-pre-wrap font-mono t-label font-semibold bg-card text-ink p-3.5 rounded-2xl border border-line max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={copy} className="press min-h-12 px-2 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-bold whitespace-nowrap transition flex items-center justify-center gap-2">
-          <Icon name="chat" className="w-[18px] h-[18px] text-orbit-600" strokeWidth={1.9} />
+      {canShareText() ? (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={copy} className="press min-h-12 px-2 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-bold whitespace-nowrap transition flex items-center justify-center gap-2">
+            <Icon name="chat" className="w-[18px] h-[18px] text-orbit-600" strokeWidth={1.9} />
+            Copy summary
+          </button>
+          <button type="button" onClick={share} className={buttonCls({ variant: "primary", size: "lg" })}>
+            <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2} />
+            Share…
+          </button>
+        </div>
+      ) : (
+        // No share sheet here (a laptop browser): "Share…" could only copy, so one honest button
+        <button type="button" onClick={copy} className={buttonCls({ variant: "primary", size: "lg", full: true })}>
+          <Icon name="copy" className="w-[18px] h-[18px]" strokeWidth={2} />
           Copy summary
         </button>
-        <button type="button" onClick={share} className={buttonCls({ variant: "primary", size: "lg" })}>
-          <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2} />
-          Share…
-        </button>
-      </div>
+      )}
     </Sheet>
   );
 }
 
 /** Who paid how much, against their share: the quick answer to "who's been carrying the trip?" */
-/** What can be typed into an amount: digits, thousands commas and one decimal point with two places. */
-function tidyAmount(v: string): string {
-  const s = v.replace(/[^\d.,]/g, "");
-  const dot = s.indexOf(".");
-  return dot < 0 ? s : s.slice(0, dot + 1) + s.slice(dot + 1).replace(/[.,]/g, "").slice(0, 2);
-}
-
 function WhoPaid({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
   const { trip, me, expenses: all } = useTripData();
   const [openId, setOpenId] = useState<string | null>(null);

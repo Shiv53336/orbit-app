@@ -1,0 +1,102 @@
+/*
+ * Orbit on a wide window (768 px and up). Loaded by components/AppShell.tsx.
+ *
+ * Every rule sits inside the media query below, so a phone gets none of this file. It covers the parts a
+ * class on one of the shell's own elements can't reach: the focus ring for people using a keyboard, scroll
+ * bars for people using a mouse, and where full-screen pages and bottom sheets that other screens draw into
+ * the overlay layer go when "full screen" is a whole laptop window.
+ *
+ * Colours are the tokens in app/globals.css. Rules here are not in a cascade layer, so they win over the
+ * utility classes on the same element; keep them few and narrow.
+ */
+@media (min-width: 48rem) {
+  /* ---- Keyboard focus: one visible ring on everything that can take it ----
+     Not on headings and panels that only receive focus so a screen reader starts there (tabindex -1). */
+  :focus-visible:not([tabindex="-1"]) {
+    outline: 2px solid var(--color-orbit-600);
+    outline-offset: 2px;
+  }
+  /* Fields already change their own edge; the ring sits on it instead of beside it */
+  :is(input, textarea, select):focus-visible {
+    outline-offset: 0;
+  }
+  /* On surfaces that are dark in both themes the navy ring would not show: gold there */
+  :is(.desk-rail, .bg-hero, .bg-navy, .bg-obsidian, .ij-stage) :focus-visible:not([tabindex="-1"]) {
+    outline-color: var(--color-gold-400);
+  }
+
+  /* ---- The departures table: the row lights up, not just the trip's name inside it ---- */
+  .desk-row-open:focus-visible:not([tabindex="-1"]),
+  .desk-row-open:focus-visible {
+    outline: none;
+  }
+  .desk-row:has(.desk-row-open:focus-visible) {
+    outline: 2px solid var(--color-orbit-600);
+    outline-offset: -2px;
+    background-color: var(--color-orbit-50);
+  }
+
+  /* ---- Full-screen pages drawn into the overlay layer (Travellers, Payments, the invite, the upgrade page):
+     a page in the middle of the window with the rest dimmed, instead of a phone screen stretched across it.
+     These are the layer's direct children that are dialogs themselves; sheets have a backdrop around theirs.
+     The photo viewer (.bg-obsidian) keeps the whole window. ---- */
+  #orbit-overlay-root > [role="dialog"]:not(.bg-obsidian) {
+    inset: 1.5rem 0;
+    width: min(40rem, 100%);
+    margin-inline: auto;
+    clip-path: inset(0 round 1.25rem);
+  }
+  #orbit-overlay-root:has(> [role="dialog"]:not(.bg-obsidian))::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgb(12 10 9 / 0.6);
+  }
+  /* Short windows: the page takes the full height rather than losing 48 px of it */
+  @media (max-height: 40rem) {
+    #orbit-overlay-root > [role="dialog"]:not(.bg-obsidian) {
+      inset: 0;
+      clip-path: none;
+    }
+  }
+
+  /* ---- Bottom sheets (components/ui/Sheet.tsx, and the import flow's own): a dialog in the middle ---- */
+  #orbit-overlay-root > .items-end {
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+  }
+  #orbit-overlay-root > .items-end > [role="dialog"] {
+    width: 100%;
+    max-width: 32rem;
+    max-height: 100%;
+    border: 1px solid var(--color-line);
+    border-radius: 1.5rem;
+    /* Arrives with a short fade and rise, not a slide up from the bottom edge */
+    animation-name: fade-up;
+  }
+}
+
+/* ---- With a mouse: scroll bars come back, thin and quiet. Lists scroll sideways and up and down without
+   a wheel or a touch screen. (The phone app hides them: a finger doesn't need one.) ---- */
+@media (min-width: 48rem) and (hover: hover) and (pointer: fine) {
+  .no-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-control) transparent;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: block;
+    width: 8px;
+    height: 8px;
+  }
+  .no-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--color-control);
+    border-radius: 4px;
+  }
+}
+
+@media (min-width: 48rem) and (prefers-reduced-motion: reduce) {
+  #orbit-overlay-root > .items-end > [role="dialog"] {
+    animation: none;
+  }
+}
