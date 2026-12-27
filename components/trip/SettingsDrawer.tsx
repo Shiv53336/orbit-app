@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { canEditPlan } from "@/lib/agency";
 import { NAME_MAX } from "@/lib/names";
 import { fmtTripRange } from "@/lib/dates";
 import { newId } from "@/lib/ids";
@@ -224,13 +225,18 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               </div>
             ))}
           </div>
-          <p className="t-label text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
-          <form onSubmit={addMember} className="flex gap-2">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={NAME_MAX} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
-            <button type="submit" disabled={!newName.trim()} className={buttonCls({ variant: "primary", size: "md" })}>
-              Add
-            </button>
-          </form>
+          {/* An agency's list is kept by the people who run the trip; the server refuses anyone else's change to it */}
+          {canEditPlan(trip, data.user.id) && (
+            <>
+              <p className="t-label text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
+              <form onSubmit={addMember} className="flex gap-2">
+                <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={NAME_MAX} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
+                <button type="submit" disabled={!newName.trim()} className={buttonCls({ variant: "primary", size: "md" })}>
+                  Add
+                </button>
+              </form>
+            </>
+          )}
         </div>
 
         {isOwner && (

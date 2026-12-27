@@ -111,8 +111,41 @@ describe("an agency trip", () => {
     await assertFails(updateDoc(A("asha"), { startDate: "2027-01-01" }));
     await assertSucceeds(updateDoc(A("ravi"), { days, updatedAt: 2 }));
     await assertSucceeds(updateDoc(A("owner"), { days: [], updatedAt: 3 }));
-    await assertSucceeds(updateDoc(A("asha"), { members: [{ id: "m1", userId: "owner" }, { id: "m2", userId: "asha", name: "Asha" }], updatedAt: 4 }));
+    await assertSucceeds(updateDoc(A("asha"), { members: [{ id: "m1", userId: "owner" }, { id: "m2", userId: "asha", name: "Asha" }, { id: "m3", userId: "ravi" }], updatedAt: 4 }));
     await assertSucceeds(updateDoc(A("asha"), { memberUserIds: ["owner", "ravi"], updatedAt: 5 }));
+  });
+  it("a traveller changes only their own row on the list: not a name, a place or an account of anyone else's", async () => {
+    const big = Array.from({ length: 147 }, (_, i) => ({ id: `x${i}`, name: `Traveller ${i}`, color: "indigo", userId: null, role: "member" }));
+    const rows = [{ id: "m1", name: "Office", userId: "owner", role: "owner" }, ...big, { id: "m2", name: "Asha", userId: "asha", role: "member" }, { id: "m3", name: "Ravi", userId: "ravi", role: "member" }];
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore() as unknown as Firestore, "trips/a"), { members: rows }));
+    const to = (fn: (r: (typeof rows)[number]) => object) => ({ members: rows.map((r) => ({ ...r, ...fn(r) })), updatedAt: 9 });
+    await assertFails(updateDoc(A("asha"), to((r) => (r.id === "x5" ? { name: "Someone Else" } : {}))));
+    await assertFails(updateDoc(A("asha"), { members: rows.filter((r) => r.id !== "x5"), updatedAt: 9 }));
+    await assertFails(updateDoc(A("asha"), { members: [...rows, { id: "x999", name: "Extra", color: "indigo", userId: null, role: "member" }], updatedAt: 9 }));
+    // Standing on another person's row would bring that person's payments to this phone
+    await assertFails(updateDoc(A("asha"), to((r) => (r.id === "x5" ? { userId: "asha" } : r.id === "m2" ? { userId: null } : {}))));
+    await assertFails(updateDoc(A("asha"), to((r) => (r.id === "x5" ? { userId: "asha" } : {}))));
+    await assertFails(updateDoc(A("asha"), to((r) => (r.id === "m2" ? { id: "x5" } : r.id === "x5" ? { id: "m2" } : {}))));
+    await assertFails(updateDoc(A("asha"), to((r) => (r.id === "m2" ? { role: "owner" } : {}))));
+    await assertFails(updateDoc(A("asha"), to((r) => (r.id === "m2" ? { userId: "ravi" } : {}))));
+    // `was` says which forms signed for a name are theirs: the organiser sets it when linking
+    await assertFails(updateDoc(A("asha"), to((r) => (r.id === "m2" ? { was: ["x5"] } : {}))));
+    // Their own name and UPI ID, whatever order the phone sends the list in; and leaving
+    await assertSucceeds(updateDoc(A("asha"), to((r) => (r.id === "m2" ? { name: "Asha Kulkarni", upiId: "asha@upi" } : {}))));
+    await assertSucceeds(updateDoc(A("asha"), { members: [...rows].reverse(), updatedAt: 9 }));
+    await assertSucceeds(updateDoc(A("asha"), { ...to((r) => (r.id === "m2" ? { userId: null } : {})), memberUserIds: ["owner", "ravi"] }));
+    // The people who run the trip keep the whole list
+    await assertSucceeds(updateDoc(A("ravi"), { members: rows.slice(0, 20), updatedAt: 9 }));
+    // Friends go on editing the list together on their own trip
+    await assertSucceeds(updateDoc(T("asha"), { members: [{ id: "m1", userId: "owner" }, { id: "m2", userId: "asha" }, { id: "m3", userId: "ravi" }, { id: "m4", name: "Tara", userId: null }] }));
+  });
+  it("a tour leader can't take over the agency's trip or name other leaders, but can step down", async () => {
+    await assertFails(updateDoc(A("ravi"), { "agency.ownerId": "ravi" }));
+    await assertFails(updateDoc(A("ravi"), { agency: null }));
+    await assertFails(updateDoc(A("ravi"), { "agency.leaders": ["ravi", "asha"] }));
+    await assertSucceeds(updateDoc(A("owner"), { "agency.leaders": ["ravi", "asha"] }));
+    // Leaving takes their standing with it (lib/members.ts withoutMemberAccess)
+    await assertSucceeds(updateDoc(A("ravi"), { "agency.leaders": ["asha"], members: [{ id: "m1", userId: "owner" }, { id: "m2", userId: "asha" }, { id: "m3", userId: null }], memberUserIds: ["owner", "asha"] }));
   });
   it("buses and the head count are for the people who run it: a traveller can't tick anyone or move a bus", async () => {
     const groups = [{ id: "g1", name: "Bus A", kind: "bus", leader: "ravi", members: ["m2"] }];
