@@ -81,16 +81,16 @@ export function ShareLinkCard({ trip, id }: { trip: Trip; id: string }) {
             {link}
           </p>
           <div className="flex gap-2">
-            <Button variant="secondary" size="md" icon="copy" onClick={() => void copyWithToast(link, "the view-only link")} className="flex-1">
+            <Button variant="secondary" size="lg" icon="copy" onClick={() => void copyWithToast(link, "the view-only link")} className="flex-1">
               Copy link
             </Button>
-            <Button variant="primary" size="md" icon="share" onClick={() => void share()} className="flex-1">
+            <Button variant="primary" size="lg" icon="share" onClick={() => void share()} className="flex-1">
               Share link
             </Button>
           </div>
           <p className="t-label text-muted">
-            People with this link see the trip&apos;s name and dates, and each day&apos;s stops, times and night stays. They don&apos;t see who is going, phone numbers, notes, payments, photos or
-            tickets.
+            People with this link see the trip&apos;s name and dates, who shared it, and each day&apos;s stops, times and night stays. They don&apos;t see who is going, phone numbers, notes,
+            payments, photos or tickets.
           </p>
         </>
       )}
