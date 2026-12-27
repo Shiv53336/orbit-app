@@ -1,7 +1,7 @@
 import { addDays, diffDays, parseISODate, toISODate } from "../dates";
 import { asciiDigits } from "../digits";
 import { DAY_START, clockOf, minutesOfClock, normalizeDraft, parseClock, type DraftDay, type DraftStop, type ImportDraft, type TransportMode } from "./draft";
-import { ABOUT_WORDS, AT_WORDS, DAYPART_WORDS, DAY_WORDS, DAY_WORDS_AFTER, EXACT_WORDS, MONTH_WORDS, OCLOCK_WORDS, TO_WORDS, WHEN_WORDS, WORD_END, anyOf } from "./words";
+import { ABOUT_WORDS, AT_WORDS, DAYPART_NEEDS_DASH, DAYPART_WORDS, DAY_WORDS, DAY_WORDS_AFTER, EXACT_WORDS, MONTH_WORDS, OCLOCK_WORDS, TO_WORDS, WHEN_WORDS, WORD_END, anyOf } from "./words";
 
 /**
  * The offline reader: turns structured plans ("Day 1 (Dec 18):" / "07:15 AM - Flight …",
@@ -196,7 +196,7 @@ function afterClock(rest: string): { oclock: boolean; part?: Daypart; exact?: "n
   const o = rest.match(OCLOCK_RE);
   const s = o ? rest.slice(o[0].length) : rest;
   const p = s.match(PART_AFTER_RE);
-  if (!p) return { oclock: !!o, rest: s };
+  if (!p || (DAYPART_NEEDS_DASH.some((w) => same(p[1], w)) && !/^\s*[:\-–—|]/.test(s.slice(p[0].length)))) return { oclock: !!o, rest: s };
   return { oclock: !!o, part: daypartOf(p[1]), exact: exactOf(p[1]), rest: s.slice(p[0].length) };
 }
 

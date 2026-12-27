@@ -60,6 +60,9 @@ export const DAYPART_WORDS: Record<"am" | "pm" | "noon" | "night", string[]> = {
   night: ["malam", "mlm", "raat", "ratri", "rati", "de la noche", "nachts", "रात", "रात्री", "राति", "ليلا", "ليلًا"],
 };
 
+/** Day-part words that are also English words ("11:00 Sore feet? Take the tram"): they count only with a dash or colon after them ("4 sore - Tiba"). */
+export const DAYPART_NEEDS_DASH = ["sore"];
+
 /** A word for exactly 12:00 or 00:00, alone or after a 12: "12 noon", "Tengah hari", "Midi", "Mitternacht". */
 export const EXACT_WORDS: Record<"noon" | "midnight", string[]> = {
   noon: ["noon", "midday", "tengah hari", "tengahari", "midi", "mediodía", "mediodia", "mittag"],

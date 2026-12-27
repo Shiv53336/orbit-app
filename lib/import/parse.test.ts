@@ -284,6 +284,114 @@ After Subuh - Inner ziarah: Raudhah, Baqi' cemetery
   });
 });
 
+describe("plans in other languages", () => {
+  const read = (text: string, ref = "2027-03-01") => parseItineraryText(text, ref).days.map((d) => ({ day: d.day, date: d.date, title: d.title, stops: d.stops.map((s) => `${s.noTime ? "--:--" : s.time} ${s.place}`) }));
+
+  it("reads the Malay Umrah plan: Hari headings, pagi / ptg / petang / malam, Jam, Malay months", () => {
+    const d = parseItineraryText(
+      `ITINERARI UMRAH 12 HARI 10 MALAM
+Al-Hidayah Travel & Tours Sdn Bhd
+
+Hari 1 (27 Dis 2026) - Kuala Lumpur ke Madinah
+0600 - Berkumpul di KLIA Aras 5, Kaunter K
+09.15 pagi - Berlepas ke Madinah dengan penerbangan SV831
+3.30 petang - Tiba di Lapangan Terbang Madinah
+Jam 17:00 - Daftar masuk Hotel Saja Al Madinah
+Selepas Isyak - Taklimat dan makan malam
+
+Hari 2 (28 Dis) - Madinah
+Selepas Subuh - Ziarah dalam: Raudhah, Makam Rasulullah SAW, Perkuburan Baqi'
+8.00 pagi - Sarapan di hotel
+2.00 ptg - Ziarah luar: Masjid Quba, Jabal Uhud, Ladang Kurma
+
+Hari 3 - Madinah
+Hari bebas beribadah di Masjid Nabawi
+
+Hari 5 (31 Dis) - Madinah ke Makkah
+8.30 pagi - Daftar keluar hotel
+10.00 pagi - Bertolak ke Makkah menaiki bas, miqat di Bir Ali
+6.00 petang - Tiba di Makkah, daftar masuk Hotel Anjum Makkah
+10.00 malam - Umrah pertama (tawaf, saie, tahallul)
+
+Hari 12 (7 Jan 2027) - Pulang
+Tengah hari - Tiba di KLIA`,
+      "2026-12-27",
+    );
+    expect(d.title).toBe("ITINERARI UMRAH 12 HARI 10 MALAM");
+    expect(d.days.map((x) => [x.day, x.date, x.title, x.stops.length])).toEqual([
+      [1, "2026-12-27", "Kuala Lumpur → Madinah", 5],
+      [2, "2026-12-28", "Madinah", 3],
+      [3, null, "Madinah", 1],
+      [5, "2026-12-31", "Madinah → Makkah", 4],
+      [12, "2027-01-07", "Pulang", 1],
+    ]);
+    expect(d.days[0].stops.map((s) => s.time)).toEqual(["06:00", "09:15", "15:30", "17:00", "17:00"]);
+    expect(d.days[0].stops[4]).toMatchObject({ place: "Taklimat dan makan malam", note: "Selepas Isyak", noTime: true });
+    // "2.00 ptg" is 2 PM, not 2 AM, and the word is not left in the stop's name
+    expect(d.days[1].stops[2]).toMatchObject({ time: "14:00", place: "Ziarah luar: Masjid Quba, Jabal Uhud, Ladang Kurma", estimated: false });
+    expect(d.days[3].stops[3]).toMatchObject({ time: "22:00", place: "Umrah pertama (tawaf, saie, tahallul)" });
+    expect(d.days[4].stops[0]).toMatchObject({ time: "12:00", place: "Tiba di KLIA" });
+  });
+
+  it("reads Indonesian: Hari ke-1, Pukul, WIB, siang / sore / malam", () => {
+    expect(read(`Hari ke-1: Jakarta ke Bandung\nPukul 08.00 WIB - Berangkat dari Jakarta\n12 siang - Makan siang\n4 sore - Tiba di hotel\nJam 7 malam - Makan malam`)).toEqual([
+      { day: 1, date: null, title: "Jakarta → Bandung", stops: ["08:00 Berangkat dari Jakarta", "12:00 Makan siang", "16:00 Tiba di hotel", "19:00 Makan malam"] },
+    ]);
+  });
+
+  it("reads Hindi, in Latin letters and in Devanagari with its own digits: Din / दिन, subah / shaam / raat, baje", () => {
+    expect(read(`Din 1 - Delhi se Haridwar\nsubah 6 baje - Delhi se nikalna\ndopahar 1 baje - Haridwar pahunchna\nshaam 6:30 baje - Ganga Aarti\nraat 9 baje - khana\nDin 2 - Rishikesh\nnashte ke baad - Laxman Jhula`)).toEqual([
+      { day: 1, date: null, title: "Delhi se Haridwar", stops: ["06:00 Delhi se nikalna", "13:00 Haridwar pahunchna", "18:30 Ganga Aarti", "21:00 khana"] },
+      { day: 2, date: null, title: "Rishikesh", stops: ["--:-- Laxman Jhula"] },
+    ]);
+    expect(read(`दिन 1 - दिल्ली से हरिद्वार\nसुबह 6 बजे - दिल्ली से प्रस्थान\nशाम 6:30 बजे - गंगा आरती\nरात 12 बजे - विश्राम\nदिन २ (१८ दिसंबर २०२७) - ऋषिकेश\n९:३० बजे - लक्ष्मण झूला`)).toEqual([
+      { day: 1, date: null, title: "दिल्ली से हरिद्वार", stops: ["00:00 विश्राम", "06:00 दिल्ली से प्रस्थान", "18:30 गंगा आरती"] },
+      { day: 2, date: "2027-12-18", title: "ऋषिकेश", stops: ["09:30 लक्ष्मण झूला"] },
+    ]);
+  });
+
+  it("reads Marathi (दिवस, सकाळी, वाजता) and Nepali (दिन, बिहान, बजे)", () => {
+    expect(read(`दिवस १ - पुणे ते शिर्डी\nसकाळी ६ वाजता - पुण्याहून प्रस्थान\nदुपारी १२:३० वाजता - शिर्डी दर्शन\nसंध्याकाळी ७ वाजता - आरती`)[0].stops).toEqual(["06:00 पुण्याहून प्रस्थान", "12:30 शिर्डी दर्शन", "19:00 आरती"]);
+    expect(read(`दिन १ - काठमाडौं देखि पोखरा\nबिहान ७ बजे - प्रस्थान\nदिउँसो २ बजे - पोखरा आगमन\nबेलुका ६ बजे - फेवाताल`)[0].stops).toEqual(["07:00 प्रस्थान", "14:00 पोखरा आगमन", "18:00 फेवाताल"]);
+  });
+
+  it("reads French: Jour and J2, 14h30, 9h, vers 20h", () => {
+    expect(parseClock("14h30")).toBe("14:30");
+    expect(parseClock("14h")).toBe("14:00");
+    const d = parseItineraryText(`Jour 1 - 12 juin 2027 - Paris\n9h - Petit déjeuner\n14h30 : Visite du Louvre\n2h de marche le long de la Seine\nvers 20h - Dîner\nJ2 : Versailles\n10 h 15 - Départ`, "2027-03-01");
+    expect(d.days.map((x) => [x.day, x.date, x.title])).toEqual([[1, "2027-06-12", "Paris"], [2, null, "Versailles"]]);
+    expect(d.days[0].stops.map((s) => [s.time, s.place, s.estimated])).toEqual([
+      ["09:00", "Petit déjeuner", false],
+      ["14:30", "Visite du Louvre", false],
+      ["20:00", "Dîner", true],
+    ]);
+    // "2h de marche" is how long, not when: it stays a note
+    expect(d.days[0].stops[1].note).toBe("2h de marche le long de la Seine");
+    expect(d.days[1].stops[0]).toMatchObject({ time: "10:15", place: "Départ" });
+  });
+
+  it("reads Spanish (Día, de la tarde), German (1. Tag, Uhr) and Arabic (اليوم, ص / م)", () => {
+    expect(read(`Día 1 (5 de mayo de 2027) - Madrid a Toledo\n9:00 h - Salida del hotel\n3 de la tarde - Visita a la catedral\n8 de la noche - Cena`)).toEqual([
+      { day: 1, date: "2027-05-05", title: "Madrid a Toledo", stops: ["09:00 Salida del hotel", "15:00 Visita a la catedral", "20:00 Cena"] },
+    ]);
+    expect(read(`1. Tag: Ankunft in Berlin (18. Dezember 2026)\n9 Uhr - Frühstück\n14:30 Uhr Stadtrundfahrt\num 19 Uhr Abendessen\nTag 2 - Potsdam\n10.00 Uhr Abfahrt`, "2026-12-10")).toEqual([
+      { day: 1, date: "2026-12-18", title: "Ankunft in Berlin", stops: ["09:00 Frühstück", "14:30 Stadtrundfahrt", "19:00 Abendessen"] },
+      { day: 2, date: null, title: "Potsdam", stops: ["10:00 Abfahrt"] },
+    ]);
+    expect(read(`اليوم 1 - جدة إلى مكة\n9:00 ص - الإفطار\n3:30 م - التوجه إلى مكة\nاليوم ٢ (٢٨ ديسمبر ٢٠٢٦) - مكة\n١٠:٠٠ ص - الطواف`, "2026-12-27")).toEqual([
+      { day: 1, date: null, title: "جدة إلى مكة", stops: ["09:00 الإفطار", "15:30 التوجه إلى مكة"] },
+      { day: 2, date: "2026-12-28", title: "مكة", stops: ["10:00 الطواف"] },
+    ]);
+  });
+
+  it("leaves English alone: digits are a time only when something beside them says so", () => {
+    const d = parseItineraryText(`Day 1: Hong Kong\n10:00 Sham Shui Po market\n2 nights in Kowloon\n6 hrs trek to the peak\n2026 - our best year\nDay 2\n9:00 Tag along with the guide\n11:00 Sore feet? Take the tram`, REF);
+    expect(d.days[0].stops.map((s) => [s.time, s.place])).toEqual([["10:00", "Sham Shui Po market"]]);
+    expect(d.days[0].stops[0].note).toBe("2 nights in Kowloon • 6 hrs trek to the peak • 2026 - our best year");
+    expect(d.days[1].stops.map((s) => [s.time, s.place])).toEqual([["09:00", "Tag along with the guide"], ["11:00", "Sore feet? Take the tram"]]);
+  });
+});
+
 describe("normalizeDraft (the gate for AI replies)", () => {
   it("fixes times, modes, lengths and ordering, and drops junk", () => {
     const d = normalizeDraft({
