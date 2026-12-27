@@ -109,6 +109,16 @@ describe("deleteAccountData", () => {
     put("users/friend", { name: "friend" });
   });
 
+  it("removes a position the person was sharing on a trip they leave behind, and nobody else's", async () => {
+    db.store.set("trips/theirs/positions/me", { uid: "me", lat: 1, lng: 1 });
+    db.store.set("trips/theirs/positions/friend", { uid: "friend", lat: 2, lng: 2 });
+    db.store.set("trips/shared/beacons/me", { uid: "me", lat: 1, lng: 1, kind: "leader" });
+    await deleteAccountData("me", deps);
+    expect(db.store.has("trips/theirs/positions/me")).toBe(false);
+    expect(db.store.has("trips/shared/beacons/me")).toBe(false);
+    expect(db.store.has("trips/theirs/positions/friend")).toBe(true);
+  });
+
   it("deletes solo trips, leaves shared ones, and removes the user's own data", async () => {
     const res = await deleteAccountData("me", deps);
     expect(res).toEqual({ tripsDeleted: 1, tripsLeft: 2 });
