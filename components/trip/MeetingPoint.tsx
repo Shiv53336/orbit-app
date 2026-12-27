@@ -13,8 +13,10 @@ import { useMyPosition } from "@/lib/location/useLocation";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import type { DocFile, LatLng, MeetingPoint } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
+import { seesPositions } from "@/lib/location/consent";
 import { whereProblem } from "@/lib/location/whereProblem";
 import { isNative } from "@/lib/native";
+import { ShareLocationCard } from "../location/ShareLocation";
 import { Button, buttonCls } from "../ui/Button";
 import { TextField } from "../ui/Field";
 import { Icon } from "../ui/Icon";
@@ -156,6 +158,8 @@ export function TodayMeetingPoint({ day, onMap }: { day: number; onMap: () => vo
           </Button>
         )
       )}
+      {/* For travellers: the people who run the trip see who shares, so they have nothing to share with themselves */}
+      {(point || trip.agency) && !seesPositions(trip, user.id) && <ShareLocationCard trip={trip} uid={user.id} quiet />}
       {editing && <MeetingPointSheet day={editing === "new" ? day : editing.day} point={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </>
   );

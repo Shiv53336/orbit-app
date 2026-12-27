@@ -78,7 +78,16 @@ so count heads before you leave") and shows how old each position is.
 5. **Test on two real phones** (section 8). Nothing here has run on a real phone.
 6. **Ask an adviser** about section 9 before travellers in India are asked to share.
 
-## 4. For the builder wiring this in
+## 4. Where it is in the app, and how to use the layer
+
+| In the app | File |
+| --- | --- |
+| My own dot: the locate button on the Plan's map | `components/trip/MapView.tsx` |
+| How far am I from the meeting point: its card on today's plan and under the map | `components/trip/MeetingPoint.tsx` |
+| "Share your location with the leader": today's plan, travellers only | `components/trip/MeetingPoint.tsx` |
+| "Sharing your location with the leader", with Stop: on every tab of the trip | `components/trip/TripScreen.tsx` |
+| "Is everyone here?", showing the group where the bus is, and "End sharing for today": the people who run the trip, from the map and from Manage | `components/agency/EveryoneHere.tsx`, marks in `lib/location/marks.ts` |
+| The leader or the bus on everyone's map, with its age | `components/trip/MapView.tsx` |
 
 Do not read `navigator.geolocation` or the Capacitor plugin anywhere else: go through this layer,
 so the rules above hold everywhere.
@@ -137,16 +146,15 @@ open unchanged. `currentMeetingPoint(trip, new Date())` is the one to show now;
 `countdown(trip, point, Date.now()).line` is "Bus leaves at 5:30 PM, in 24 min";
 `meetingFigures(trip, point, me.fix, Date.now())` gives the three figures of the mock-up (leaves,
 from now, walk) and `late`. Save with `withMeetingPoint` / `withoutMeetingPoint` after
-`meetingPointProblem` returns null. Two small things are left for whoever adds the editing screen:
-add `"meetingPoints"` to `TripPatch` in `lib/repo/types.ts`, and give it a `mergeRows` case in
-`lib/merge.ts` so two leaders editing at once do not overwrite each other. On an agency trip the
+`meetingPointProblem` returns null. The editing sheet is
+`components/trip/MeetingPoint.tsx`, and `meetingPoints` syncs and merges row by row like the rest of the
+trip (`lib/merge.ts`), so two leaders editing at once keep both edits. On an agency trip the
 existing rules already let only the people who run it change the trip, so travellers cannot move
 a meeting point; on a friends' trip any member can.
 
-**Also call** `sharerFor({ tripId, uid, audience: "leader" }, …).stop()` (or the hook's `stop`) when
-a person leaves a trip, and `(await locationStore()).clearPositions(tripId)` before a trip is
-deleted. Without these the record is still unreadable after midnight and erased by expiry, but it
-is cleaner to remove it at once. `deleteTrip` in `lib/repo/firebase.ts` must not simply add
+**Leaving and deleting.** `lib/location/leaving.ts` removes a person's own shared position before they
+leave a trip, and every traveller's before a trip is deleted (`components/trip/SettingsDrawer.tsx`).
+If that fails, the record is still unreadable after midnight and erased by expiry. `deleteTrip` in `lib/repo/firebase.ts` must not simply add
 `positions` to its list of collections: the rules refuse a plain listing (see 5).
 
 Times follow the app's own format ("5:30 PM"), and distances follow the km or miles setting.
@@ -234,8 +242,7 @@ those, and Play treats claims in the listing as promises.
 ## 8. Fifteen minutes with two real phones
 
 Two Android phones, the release build from Play's internal testing track, one signed in as a
-traveller (T) and one as the tour leader (L) of an agency trip that includes today. Until a later
-change puts these screens into the trip, test on a build that has them wired in.
+traveller (T) and one as the tour leader (L) of an agency trip that includes today.
 
 1. *(1 min)* T: fresh install, open the trip. **No location question may appear.** In Android
    Settings, Apps, Orbit, Permissions: Location shows "Not allowed", and there is no "Allow all
@@ -311,5 +318,5 @@ Chromium with an overridden position (two tabs sharing one browser's storage, no
 - that reading really stops when the app goes to the background on every make of phone;
 - battery use;
 - Firestore's TTL erasure on the real project, and the rules once deployed there;
-- the screens inside the real trip screen: they were viewed on a temporary page at 390 and 360
-  pixels wide, light and dark, and are not yet reachable in the app.
+- the screens with real positions: they were looked at inside the trip in Chromium, at 390 and 1366
+  pixels wide, light and dark, with made-up positions.

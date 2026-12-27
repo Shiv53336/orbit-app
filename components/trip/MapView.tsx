@@ -5,9 +5,18 @@ import { dayDate, fmtTime, fmtWeekdayMonthDay, sortStops, tripPhase } from "@/li
 import { useNow, useOnline } from "@/lib/hooks";
 import { dayLines, dayTotals, tripTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtLeg, fmtRoute, mapsDayLink, mapsPlaceUrl } from "@/lib/geo";
-import type { MapExtras, MapMark, MapView as MapWindow } from "@/lib/mapExtras";
+import { seesPositions, viewers } from "@/lib/location/consent";
+import { beaconMark } from "@/lib/location/marks";
+import { distanceM } from "@/lib/location/fixes";
+import { howFar } from "@/lib/location/distance";
+import { useBeacon, useMyPosition } from "@/lib/location/useLocation";
+import { whereProblem } from "@/lib/location/whereProblem";
+import { isNative } from "@/lib/native";
+import { EveryoneHere } from "../agency/EveryoneHere";
+import { myDot, type MapExtras, type MapMark, MapView as MapWindow } from "@/lib/mapExtras";
 import type { LatLng, MeetingPoint } from "@/lib/types";
 import { currentMeetingPoint, meetingPointsOn } from "@/lib/location/meetingPoint";
+import { canManage } from "@/lib/agency";
 import { buildMarkers } from "@/lib/mapMarkers";
 import { patchStop } from "@/lib/ops";
 import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
@@ -43,7 +52,7 @@ import { useTripData } from "./TripContext";
  * in the Days view.
  */
 export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => void }) {
-  const { trip, photos, roadsBusy, canEdit } = useTripData();
+  const { trip, user, photos, roadsBusy, canEdit } = useTripData();
   const [en] = usePlanEnglish(trip);
   const [ui, setUI] = useTripUI(trip.id);
   const unit = useDistanceUnit();
@@ -164,9 +173,67 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
     setView({ key: `${Date.now()}`, points });
     if (!full) mapCard.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  const marks = useMemo<MapMark[]>(() => meets.map((p) => ({ id: `meet-${p.id}`, kind: "meeting", coords: p.coords, name: p.name, label: `Meeting point: ${p.name}` })), [meets]);
-  const extras: MapExtras = useMemo(() => ({ scrub, marks, view }), [scrub, marks, view]);
-  const numbers = (small: boolean) => focus !== null && <DayNumbers key={focus} small={small} day={sortedDays[focus - 1]} n={focus} en={en} unit={unit} color={dayColor(focus)} onScrub={setScrub} onTrack={canEdit && !small ? () => setTrackDay(focus) : undefined} />;
+  // My own dot, after a tap on the locate button. It is read and drawn on this phone and sent nowhere.
+  const [locating, setLocating] = useState(false);
+  const mine = useMyPosition(locating);
+  const tick = useNow(15_000).getTime();
+  const me = useMemo(() => myDot(mine.fix, Math.max(tick, mine.fix?.at ?? 0), unit), [mine.fix, tick, unit]);
+  const wantMe = useRef(false);
+  /** Me, with the nearest thing the map shows when it is close enough to walk or drive to, so the dot has somewhere to be */
+  const toMe = (at: LatLng) => {
+    const near = [...meets.map((p) => p.coords), ...mapDays.filter((d) => focus === null || d.day === focus).flatMap((d) => d.points.map((p) => p.coords))]
+      .map((c) => ({ c, m: distanceM(at, c) }))
+      .sort((a, b) => a.m - b.m)[0];
+    setView({ key: `me-${Date.now()}`, points: near && near.m < 5_000 ? [at, near.c] : [at] });
+  };
+  useEffect(() => {
+    if (!me || !wantMe.current) return;
+    wantMe.current = false;
+    toMe(me.coords);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me]);
+  function locate() {
+    if (me) return toMe(me.coords);
+    wantMe.current = true;
+    setLocating(true);
+    void mine.ask();
+  }
+  const awayFrom = me && focus === today && nowPoint ? howFar(mine.fix, nowPoint.coords, tick, unit) : null;
+  // The leader or the bus, when they show the group where they are; my own is the dot above
+  const leader = viewers(trip).find((m) => m.userId !== user.id)?.name;
+  const beacon = useBeacon(trip.id, today !== null, tick, leader?.split(/\s+/)[0]);
+  const seen = beacon && beacon.uid !== user.id ? beacon : null;
+  const seenName = seen ? trip.members.find((m) => m.userId === seen.uid)?.name : undefined;
+  const [everyone, setEveryone] = useState(false);
+  const marks = useMemo<MapMark[]>(
+    () => [
+      ...meets.map((p): MapMark => ({ id: `meet-${p.id}`, kind: "meeting", coords: p.coords, name: p.name, label: `Meeting point: ${p.name}` })),
+      ...(seen && (focus === null || focus === today) ? [beaconMark(seen, seenName, unit)] : []),
+    ],
+    [meets, seen, seenName, unit, focus, today],
+  );
+  const extras: MapExtras = useMemo(() => ({ me, scrub, marks, view }), [me, scrub, marks, view]);
+  const locateBtn = (
+    <IconButton icon="compass" label={me ? "Go to where I am" : "Show where I am"} aria-pressed={!!me} className={cn("absolute right-2.5 z-10 w-12 h-12 shadow-md", full ? "top-[7.25rem]" : "top-[10.875rem]", me ? "bg-orbit-600 text-white border-orbit-600" : "bg-card/95")} iconClassName="w-5 h-5" onClick={locate} />
+  );
+  const whereProblemText = locating && !mine.fix ? whereProblem(mine.problem ?? mine.access, isNative()) : null;
+  const whereRow = locating && (
+    <div className="px-3.5 py-1.5 border-t border-line flex items-center gap-3">
+      <p role="status" className="min-w-0 flex-1 t-label text-muted">
+        {me ? (
+          <>
+            <span className="font-semibold text-ink">{me.label}.</span> {awayFrom && nowPoint ? `${nowPoint.name}: ${awayFrom.line} ` : ""}Your dot stays on this phone.
+          </>
+        ) : (
+          (whereProblemText ?? (mine.access === "ask" ? "Your phone hasn't allowed it yet." : "Finding where you are…"))
+        )}
+      </p>
+      <button type="button" onClick={() => setLocating(false)} className="min-h-12 px-2 t-label font-semibold text-orbit-700 dark:text-orbit-300 shrink-0">
+        {me ? "Hide" : "Close"}
+      </button>
+    </div>
+  );
+  const numbers = (small: boolean) => focus !== null && <DayNumbers key={focus} small={small} day={sortedDays[focus - 1]} n={focus} en={en} unit={unit} me={me && me.current && !me.rough ? me.coords : null} color={dayColor(focus)} onScrub={setScrub} onTrack={canEdit && !small ? () => setTrackDay(focus) : undefined} />;
   const map = <RouteMap days={mapDays} focus={focus} selected={picked} onSelect={(id) => setPicked(id)} unit={unit} full={full} tripId={trip.id} extras={extras} />;
   const stopCard = (over: boolean) => card && (
     <StopCard
@@ -249,6 +316,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
           ) : (
             <>
               {map}
+              {locateBtn}
               <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-2">
                 {showAll}
                 <IconButton ref={expand} icon="expand" label="Open the map full screen" className="w-12 h-12 bg-card/95 shadow-md" iconClassName="w-[18px] h-[18px]" onClick={() => setFull(true)} />
@@ -257,6 +325,8 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
           )}
         </div>
         {!full && card && <div ref={cardBox} className="border-t border-line p-2.5 scroll-mb-24">{stopCard(false)}</div>}
+        {!full && whereRow}
+        {seen && (focus === null || focus === today) && <p className="px-3.5 py-2.5 border-t border-line t-label text-ink">{seen.line}</p>}
         <div className="border-t border-line">{chips}</div>
         {dayRow}
         {focus !== null && fits[focus - 1] && (
@@ -281,12 +351,32 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
           {meets.length ? "Add another meeting point" : `Set a meeting point for Day ${focus}`}
         </Button>
       )}
+      {today !== null && seesPositions(trip, user.id) && (
+        <Button variant="secondary" size="md" full icon="users" className="min-h-12" onClick={() => setEveryone(true)}>
+          Is everyone here?
+        </Button>
+      )}
+      {everyone && (
+        <EveryoneHere
+          onClose={() => setEveryone(false)}
+          onRollCall={
+            canManage(trip, user.id)
+              ? () => {
+                  setEveryone(false);
+                  setUI({ manageOpen: "roll" });
+                  switchTab(trip.id, "manage");
+                }
+              : undefined
+          }
+        />
+      )}
       {meetEdit && <MeetingPointSheet day={meetEdit === "new" ? (focus ?? today ?? 1) : meetEdit.day} point={meetEdit === "new" ? null : meetEdit} onClose={() => setMeetEdit(null)} />}
       {credits && <PhotoCreditsSheet photos={shownPhotos} onClose={() => setCredits(false)} />}
 
       {full && (
-        <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} opener={() => expand.current} footer={<>{numbers(true)}{chips}{dayRow}</>}>
+        <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} opener={() => expand.current} footer={<>{whereRow}{numbers(true)}{chips}{dayRow}</>}>
           {map}
+          {locateBtn}
           {stopCard(true)}
         </FullScreen>
       )}

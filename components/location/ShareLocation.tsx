@@ -140,7 +140,7 @@ const END_TEXT = { "day-over": "Location sharing ended at midnight.", "ended-by-
  * marker while sharing is on. `audience` "leader" is for a traveller; "group" is for someone who runs
  * the trip showing their own position (pass `kind` "bus" for a phone that stays on the bus).
  */
-export function ShareLocationCard({ trip, uid, audience = "leader", kind, className }: { trip: Pick<Trip, "id" | "startDate" | "days" | "ownerId" | "agency" | "members">; uid: UserId; audience?: Audience; kind?: "leader" | "bus"; className?: string }) {
+export function ShareLocationCard({ trip, uid, audience = "leader", kind, quiet = false, className }: { trip: Pick<Trip, "id" | "startDate" | "days" | "ownerId" | "agency" | "members">; uid: UserId; audience?: Audience; kind?: "leader" | "bus"; /** Where the trip's own marker is on screen too: show nothing while sharing is on */ quiet?: boolean; className?: string }) {
   const sharing = useSharing(trip, uid, audience);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -159,7 +159,7 @@ export function ShareLocationCard({ trip, uid, audience = "leader", kind, classN
     }
   }
 
-  if (state.on) return <MarkerBar sharing={sharing} audience={audience} className={className} />;
+  if (state.on) return quiet ? null : <MarkerBar sharing={sharing} audience={audience} className={className} />;
   const title = audience === "leader" ? "Share your location with the leader" : kind === "bus" ? "Show the group where the bus is" : "Show the group where you are";
   const text = !sharing.window ? "You can turn this on during the trip." : audience === "leader" ? "Off. You choose, and you can stop at any time." : kind === "bus" ? "Off. When it's on, everyone on this trip sees where the bus is." : "Off. When it's on, everyone on this trip sees where you are.";
   return (

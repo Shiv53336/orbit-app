@@ -24,6 +24,7 @@ import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { CopyTripSheet } from "./CopyTripSheet";
+import { EveryoneHereRow } from "./EveryoneHere";
 import { AgencyPage, AttentionCard, DOCK_BTN, CARD, CHOICE, EYEBROW, LinkRow, Progress, Slab, TopAction, firstName, initials } from "./kit";
 import { LinkHints } from "./Linking";
 import { PersonPicker, useListSearch } from "./People";
@@ -150,6 +151,7 @@ export function ManageTab() {
             </div>
           )}
 
+          {today && <EveryoneHereRow onRollCall={() => setTool("roll")} />}
           {!today && <section aria-labelledby="mg-joined" className={cn(CARD, "p-4 space-y-2.5")}>
             <div className="flex items-baseline justify-between gap-2">
               <h2 id="mg-joined" className="t-title font-bold text-ink tabular-nums">

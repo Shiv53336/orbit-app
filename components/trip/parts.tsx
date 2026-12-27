@@ -523,8 +523,8 @@ export function TabBody({ children, className, bodyRef, bottom = "6rem" }: { chi
       ref={setRef}
       onScroll={(e) => saveScroll(trip.id, tab, e.currentTarget.scrollTop)}
       className={cn("flex-1 overflow-y-auto overscroll-contain no-scrollbar", className)}
-      // Room under the last row for the bottom bar (4rem + inset) and a little air; more where a tab floats a button or bar there
-      style={{ paddingBottom: `calc(${bottom} + var(--safe-b))` }}
+      // Room under the last row for the bottom bar (4rem + inset), the "Sharing your location" bar while it shows (TripScreen) and a little air; more where a tab floats a button or bar there
+      style={{ paddingBottom: `calc(${bottom} + var(--safe-b) + var(--share-bar, 0rem))` }}
     >
       {children}
     </main>
