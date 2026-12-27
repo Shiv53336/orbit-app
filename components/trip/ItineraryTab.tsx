@@ -28,6 +28,7 @@ import { RouteMap, type MapDay } from "./RouteMap";
 import { ScheduleView } from "./ScheduleView";
 import { VideoSheet } from "./VideoSheet";
 import { useTripData } from "./TripContext";
+import { PlanAside } from "../desk/PlanAside";
 
 export function ItineraryTab() {
   const { trip, docs, canEdit } = useTripData();
@@ -134,6 +135,10 @@ export function ItineraryTab() {
           </div>
         </div>
       </TabBody>
+      {/* A wide window: the map stays beside the days. PlanAside decides whether it fits; on a phone it renders nothing. */}
+      <PlanAside show={view !== "map"}>
+        <RouteView onSchedule={(day) => show("plan", { day })} />
+      </PlanAside>
 
       {importing && canEdit && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} shared={importing.shared} onClose={closeImport} />}
     </>
