@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where, type Firestore } from "firebase/firestore";
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type Firestore } from "firebase/firestore";
 import { getBytes, ref, uploadBytes, type FirebaseStorage } from "firebase/storage";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sharedView } from "../lib/shareLink";
@@ -267,6 +267,98 @@ describe("after the date older apps stop working", () => {
     await assertSucceeds(uploadBytes(ref(s, "trips/t/files/photo-t-p1-t"), new Uint8Array([1])));
     await assertSucceeds(uploadBytes(ref(s, "trips/t/files/doc-t-x-1"), new Uint8Array([1])));
     await assertFails(updateDoc(doc(f, "trips/a"), { pay: { price: 1 } }));
+  });
+});
+
+describe("phone location", () => {
+  const HOUR = 3_600_000;
+  const spot = (uid: string, over: object = {}) => ({ uid, lat: 26.9239, lng: 75.8267, acc: 12, age: 2000, at: serverTimestamp(), until: Timestamp.fromMillis(Date.now() + 6 * HOUR), day: "2027-01-12", ...over });
+  const P = (as: string, whose = as, tripId = "a") => doc(db(as), `trips/${tripId}/positions/${whose}`);
+  const B = (as: string, whose = as, tripId = "a") => doc(db(as), `trips/${tripId}/beacons/${whose}`);
+  const soon = () => Timestamp.fromMillis(Date.now() + 5 * 60_000);
+  const put = (path: string, data: object) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore() as unknown as Firestore, path), data));
+
+  it("a traveller writes only their own position", async () => {
+    await assertSucceeds(setDoc(P("asha"), spot("asha")));
+    await assertFails(setDoc(P("asha", "meera"), spot("meera")));
+    await assertFails(setDoc(P("asha", "meera"), spot("asha")));
+    await assertFails(setDoc(P("ravi", "asha"), spot("asha"))); // not even the leader writes it for them
+    await assertFails(setDoc(P("stranger"), spot("stranger")));
+    await assertFails(updateDoc(P("owner", "asha"), { lat: 1, at: serverTimestamp() }));
+  });
+  it("only the people who run the trip read it: never another traveller", async () => {
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore() as unknown as Firestore, "trips/a"), { memberUserIds: ["owner", "asha", "ravi", "meera"] }));
+    await assertSucceeds(setDoc(P("asha"), spot("asha")));
+    await assertSucceeds(getDoc(P("ravi", "asha"))); // tour leader
+    await assertSucceeds(getDoc(P("owner", "asha"))); // the agency
+    await assertSucceeds(getDoc(P("asha"))); // their own
+    await assertFails(getDoc(P("meera", "asha")));
+    await assertFails(getDoc(P("stranger", "asha")));
+    const live = (uid: string) => query(collection(db(uid), "trips/a/positions"), where("until", ">", soon()));
+    expect((await assertSucceeds(getDocs(live("ravi")))).size).toBe(1);
+    await assertFails(getDocs(live("meera")));
+    await assertFails(getDocs(live("asha")));
+    await assertFails(getDocs(live("stranger")));
+    // On a friends' trip the organiser is the owner
+    await assertSucceeds(setDoc(P("asha", "asha", "t"), spot("asha")));
+    await assertSucceeds(getDoc(P("owner", "asha", "t")));
+    await assertFails(getDoc(P("ravi", "asha", "t")));
+  });
+  it("only the latest position is kept: a new one replaces the old, and nothing else can be stored with it", async () => {
+    await assertSucceeds(setDoc(P("asha"), spot("asha")));
+    await assertSucceeds(updateDoc(P("asha"), { lat: 26.93, lng: 75.83, acc: 8, age: 0, at: serverTimestamp() }));
+    const now = await assertSucceeds(getDoc(P("ravi", "asha")));
+    expect(now.data()?.lat).toBe(26.93);
+    expect((await assertSucceeds(getDocs(query(collection(db("ravi"), "trips/a/positions"), where("until", ">", soon()))))).size).toBe(1);
+    await assertFails(setDoc(P("asha"), spot("asha", { trail: [{ lat: 1, lng: 1 }] })));
+    await assertFails(setDoc(P("asha"), spot("asha", { kind: "leader" })));
+    await assertFails(setDoc(doc(db("asha"), "trips/a/positions/asha/history/1"), spot("asha")));
+  });
+  it("a position needs its accuracy, the server's time and an end within a day", async () => {
+    const { acc: _acc, ...noAccuracy } = spot("asha");
+    await assertFails(setDoc(P("asha"), noAccuracy));
+    await assertFails(setDoc(P("asha"), spot("asha", { acc: 0 })));
+    await assertFails(setDoc(P("asha"), spot("asha", { lat: 200 })));
+    await assertFails(setDoc(P("asha"), spot("asha", { at: Timestamp.fromMillis(Date.now() - HOUR) }))); // a made-up time
+    await assertFails(setDoc(P("asha"), spot("asha", { until: Timestamp.fromMillis(Date.now() + 48 * HOUR) })));
+    await assertFails(setDoc(P("asha"), spot("asha", { until: Timestamp.fromMillis(Date.now() - 1000) })));
+    await assertFails(setDoc(P("asha"), spot("asha", { until: Date.now() + HOUR })));
+  });
+  it("after the day ends nobody reads it", async () => {
+    const old = { ...spot("asha"), at: Timestamp.fromMillis(Date.now() - 10 * HOUR), until: Timestamp.fromMillis(Date.now() - 1000) };
+    await put("trips/a/positions/asha", old);
+    await assertFails(getDoc(P("ravi", "asha")));
+    await assertFails(getDoc(P("owner", "asha")));
+    // A list must ask only for positions still in their day, so an ended one can't come back with it
+    await assertFails(getDocs(collection(db("ravi"), "trips/a/positions")));
+    await assertFails(getDocs(query(collection(db("ravi"), "trips/a/positions"), where("until", ">", Timestamp.fromMillis(Date.now() - HOUR)))));
+    expect((await assertSucceeds(getDocs(query(collection(db("ravi"), "trips/a/positions"), where("until", ">", soon()))))).size).toBe(0);
+  });
+  it("is deleted by its owner at any time, and by the people who run the trip when they end the day", async () => {
+    await assertSucceeds(setDoc(P("asha"), spot("asha")));
+    await assertFails(deleteDoc(P("stranger", "asha")));
+    await assertSucceeds(deleteDoc(P("asha")));
+    await assertSucceeds(setDoc(P("asha"), spot("asha")));
+    await assertSucceeds(deleteDoc(P("ravi", "asha")));
+    // Once it is gone an update fails, which is how the traveller's phone learns the day was ended
+    await assertFails(updateDoc(P("asha"), { lat: 26.93, at: serverTimestamp() }));
+    // Someone who has left the trip can still take theirs away
+    await put("trips/a/positions/gone", spot("gone", { at: Timestamp.now() }));
+    await assertSucceeds(deleteDoc(P("gone")));
+  });
+  it("the leader's or the bus's position is written by the people who run the trip and read by everyone on it", async () => {
+    await assertSucceeds(setDoc(B("ravi"), spot("ravi", { kind: "bus" })));
+    await assertSucceeds(setDoc(B("owner"), spot("owner", { kind: "leader" })));
+    await assertFails(setDoc(B("asha"), spot("asha", { kind: "leader" }))); // a traveller
+    await assertFails(setDoc(B("owner", "ravi"), spot("ravi", { kind: "leader" }))); // someone else's
+    await assertFails(setDoc(B("ravi"), spot("ravi"))); // must say whose it is
+    await assertSucceeds(getDoc(B("asha", "ravi")));
+    expect((await assertSucceeds(getDocs(query(collection(db("asha"), "trips/a/beacons"), where("until", ">", soon()))))).size).toBe(2);
+    await assertFails(getDoc(B("stranger", "ravi")));
+    await assertFails(getDocs(query(collection(db("stranger"), "trips/a/beacons"), where("until", ">", soon()))));
+    await put("trips/a/beacons/ravi", { ...spot("ravi", { kind: "bus" }), at: Timestamp.now(), until: Timestamp.fromMillis(Date.now() - 1000) });
+    await assertFails(getDoc(B("asha", "ravi")));
+    await assertSucceeds(deleteDoc(B("ravi")));
   });
 });
 

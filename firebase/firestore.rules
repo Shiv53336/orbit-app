@@ -144,6 +144,40 @@ service cloud.firestore {
           && request.resource.data.bytes >= (resource == null ? 0 : resource.data.bytes);
       }
 
+      // Phone location (lib/location, docs/LOCATION.md). One record per person holds only their latest
+      // position: never a trail. Each is written only by the person it is about.
+      //  - positions/{uid}: a traveller's, read only by them and the people who run the trip, never by
+      //    other travellers
+      //  - beacons/{uid}: someone who runs the trip shows where they (or the bus) are to everyone on it
+      // Nobody reads a position after its `until`: the end of the day it was shared on, a day away at most.
+      // The server removes it then (a time-to-live policy on `until`, see the doc). `at` is the server's clock.
+      function validSpot(d, uid) {
+        return d.keys().hasAll(['uid', 'lat', 'lng', 'acc', 'age', 'at', 'until', 'day'])
+          && d.keys().hasOnly(['uid', 'lat', 'lng', 'acc', 'age', 'at', 'until', 'day', 'kind'])
+          && d.uid == uid
+          && d.lat is number && d.lat >= -90 && d.lat <= 90
+          && d.lng is number && d.lng >= -180 && d.lng <= 180
+          && d.acc is number && d.acc > 0
+          && d.age is number && d.age >= 0
+          && d.at == request.time
+          && d.until is timestamp && d.until > request.time && d.until <= request.time + duration.value(24, 'h')
+          && d.day is string && d.day.size() == 10;
+      }
+      match /positions/{uid} {
+        allow get: if isMember(tripId) && (request.auth.uid == uid || runs(tripDoc(tripId).data)) && resource.data.until > request.time;
+        allow list: if isMember(tripId) && runs(tripDoc(tripId).data) && resource.data.until > request.time;
+        allow create, update: if isMember(tripId) && request.auth.uid == uid
+          && validSpot(request.resource.data, uid) && !('kind' in request.resource.data);
+        // A person can always take their own away; the people who run the trip end the day for everyone
+        allow delete: if signedIn() && (request.auth.uid == uid || (isMember(tripId) && runs(tripDoc(tripId).data)));
+      }
+      match /beacons/{uid} {
+        allow read: if isMember(tripId) && resource.data.until > request.time;
+        allow create, update: if isMember(tripId) && request.auth.uid == uid && runs(tripDoc(tripId).data)
+          && validSpot(request.resource.data, uid) && request.resource.data.kind in ['leader', 'bus'];
+        allow delete: if signedIn() && (request.auth.uid == uid || (isMember(tripId) && runs(tripDoc(tripId).data)));
+      }
+
       match /{collection}/{itemId} {
         allow read, write: if collection in ['expenses', 'payments', 'docs', 'bookings', 'checklist', 'polls', 'pollNotes', 'ideas'] && isMember(tripId);
       }
