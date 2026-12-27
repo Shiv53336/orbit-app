@@ -4,7 +4,7 @@
  *
  * Pure: no storage and no browser APIs.
  */
-import { roomingText } from "../agency";
+import { roomingText, stayState } from "../agency";
 import type { Member, Room, Stay, SubGroup, Trip } from "../types";
 
 const HOLDS: [RegExp, number][] = [
@@ -38,6 +38,16 @@ export function bedsFree(room: Pick<Room, "kind" | "members">): number | null {
 /** "Room 201", or "Twin 3" for a room the hotel has not numbered yet (`index` counts from 0 in the stay). */
 export function roomName(room: Pick<Room, "no" | "kind">, index: number): string {
   return room.no.trim() ? `Room ${room.no.trim()}` : `${room.kind.trim() || "Room"} ${index + 1}`;
+}
+
+/** The same name for one of a stay's own rooms, when the caller has the stay and not the position (roomsOf in lib/agency.ts). */
+export function roomIn(stay: Pick<Stay, "rooms">, room: Pick<Room, "id" | "no" | "kind">): string {
+  return roomName(room, Math.max(0, stay.rooms.findIndex((r) => r.id === room.id)));
+}
+
+/** People who still need a room at one hotel or more. Someone with no room at two hotels is one person, not two. */
+export function needRoom(trip: Pick<Trip, "members" | "agency" | "ownerId" | "stays">): number {
+  return new Set((trip.stays ?? []).flatMap((s) => stayState(trip, s).unplaced.map((m) => m.id))).size;
 }
 
 /**

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { roomingText, stayState } from "../agency";
 import type { Member, Room, Stay, SubGroup, Trip } from "../types";
 import { sampleTrip } from "./sample";
-import { bedsFree, carryRooms, overfull, placeFamilies, placeMany, roomCapacity, roomFill, roomName, roomingListText, splitFamilies, unplacedBlocks } from "./rooming";
+import { bedsFree, carryRooms, needRoom, overfull, placeFamilies, placeMany, roomCapacity, roomFill, roomIn, roomName, roomingListText, splitFamilies, unplacedBlocks } from "./rooming";
 
 const M = (id: string, name = id): Member => ({ id, name, color: "indigo", userId: null, role: "member" });
 const R = (id: string, kind: string, members: string[] = [], no = id): Room => ({ id, no, kind, members });
@@ -97,6 +97,17 @@ describe("the next hotel starts from the last one", () => {
     // Every room numbered: exactly the text the app has always made
     const numbered = S([R("r1", "Twin", ["a", "b"], "11"), R("r2", "Single", ["c"], "12")]);
     expect(roomingListText(trip, numbered)).toBe(roomingText(trip, numbered));
+  });
+
+  it("gives a traveller's own card the same name for a room with no number", () => {
+    const stay = S([R("r1", "Quad", ["a"], ""), R("r2", "Twin", ["b"], ""), R("r3", "Twin", ["c"], "12")]);
+    expect(stay.rooms.map((r) => roomIn(stay, r))).toEqual(["Quad 1", "Twin 2", "Room 12"]);
+  });
+
+  it("counts a person with no room at two hotels once", () => {
+    const trip: Pick<Trip, "members" | "agency" | "ownerId" | "stays"> = { ownerId: "o", agency: null, members: [M("a"), M("b"), M("c")], stays: [S([R("r1", "Twin", ["a"])]), S([R("r1", "Twin", ["a", "b"])], "s2")] };
+    expect(needRoom(trip)).toBe(2);
+    expect(needRoom({ ...trip, stays: undefined })).toBe(0);
   });
 });
 

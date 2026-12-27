@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { UPDATE_LABEL, agencyTrips, feedbackSummary, joinedCount, needsAttention, nowAndNext, payState, stayState, ticketsFor, travellers, tripAgency, updateMessage, useAgencyState, withUpdate, type Attention } from "@/lib/agency";
+import { UPDATE_LABEL, agencyTrips, feedbackSummary, joinedCount, needsAttention, nowAndNext, payState, ticketsFor, travellers, tripAgency, updateMessage, useAgencyState, withUpdate, type Attention } from "@/lib/agency";
+import { needRoom } from "@/lib/groups/rooming";
 import { fmtDuration, fmtMonthDay, fmtTime, minutesOf, parseISODate, toISODate, tripPhase } from "@/lib/dates";
 import { useMyTrips, useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -103,7 +104,7 @@ export function ManageTab() {
   const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   const going = today ? nowAndNext(today.stops, hhmm) : null;
   const stays = trip.stays ?? [];
-  const unplaced = stays.reduce((n, s) => n + stayState(trip, s).unplaced.length, 0);
+  const unplaced = needRoom(trip);
   const pay = useMemo(() => payState(trip, toISODate(now)), [trip, now]);
   const fb = useMemo(() => feedbackSummary(trip), [trip]);
   const info = (trip.info ?? []).length;
@@ -259,7 +260,7 @@ export function ManageTab() {
                 onClick={() => setTool("pay")}
               />
               <GroupsRow onClick={() => setTool("groups")} />
-              <LinkRow icon="bed" title="Rooming" text={stays.length ? (unplaced ? `${unplaced} without a room` : "Everyone has a room") : "Who shares with whom, ready for the hotel"} onClick={() => setTool("rooms")} />
+              <LinkRow icon="bed" title="Rooming" text={stays.length ? (unplaced ? `${unplaced} still ${unplaced === 1 ? "needs" : "need"} a room` : "Everyone has a room") : "Who shares with whom, ready for the hotel"} onClick={() => setTool("rooms")} />
               <SafetyEntry />
             </div>
           </section>

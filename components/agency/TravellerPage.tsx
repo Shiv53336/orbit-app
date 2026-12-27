@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { guests, roomsOf, signOff } from "@/lib/agency";
+import { roomIn } from "@/lib/groups/rooming";
 import { NAME_MAX } from "@/lib/names";
 import { recordOf, tidyPhone } from "@/lib/people";
 import { repo } from "@/lib/repo";
@@ -61,7 +62,7 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
     ["Mobile", rec.phone],
     ["Food", rec.food],
     ["Emergency contact", rec.emergency],
-    ...rooms.map(({ stay, room, mates }): [string, string] => [stay.hotel || "Room", [`${room.no}${room.kind ? `, ${room.kind}` : ""}`, mates.length ? `with ${mates.map((x) => x.name).join(", ")}` : ""].filter(Boolean).join(", ")]),
+    ...rooms.map(({ stay, room, mates }): [string, string] => [stay.hotel || "Room", [room.no.trim() ? `${room.no}${room.kind ? `, ${room.kind}` : ""}` : roomIn(stay, room), mates.length ? `with ${mates.map((x) => x.name).join(", ")}` : ""].filter(Boolean).join(", ")]),
   ];
 
   return (
