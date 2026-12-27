@@ -168,6 +168,9 @@ export function nativeProvider(load: () => Promise<typeof import("@capacitor/geo
   };
 }
 
+/** How long to ask for a fresh reading when the running watch already has one (a phone standing still may not answer). */
+const WAIT_WITH_READING_MS = 4_000;
+
 /**
  * One watch on the phone however many parts of Orbit want readings (my dot on the map and sharing at the
  * same time): a second watch costs battery, and some phones give a new watch nothing until the position
@@ -204,7 +207,8 @@ export function oneWatch(inner: LocationProvider, now: () => number = Date.now):
     current: async (timeoutMs) => {
       if (latest && now() - latest.receivedAt < 5_000) return latest.raw;
       try {
-        return await inner.current(timeoutMs);
+        // With a reading in hand, don't keep someone waiting for a better one: the watch passes it on when it comes
+        return await inner.current(latest ? Math.min(timeoutMs ?? WAIT_WITH_READING_MS, WAIT_WITH_READING_MS) : timeoutMs);
       } catch (e) {
         // A phone standing still may not answer a second question while it is being watched: the watch's
         // last reading stands in, with its own time, so whoever uses it sees how old it is

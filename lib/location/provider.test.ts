@@ -145,6 +145,23 @@ describe("one watch for everything that wants readings", () => {
     stopShare();
     expect(p.running).toBe(0);
   });
+  it("waits only seconds for a fresh reading when the watch already has one, and the full time when it has none", async () => {
+    const { p, provider } = inner();
+    let t = 1_000;
+    const waits: (number | undefined)[] = [];
+    provider.current = async (ms) => {
+      waits.push(ms);
+      throw new LocationError("timeout");
+    };
+    const one = oneWatch(provider, () => t);
+    await expect(one.current()).rejects.toMatchObject({ kind: "timeout" });
+    one.watch("map", () => undefined, () => undefined);
+    p.emit!(raw(900));
+    t += 60_000;
+    expect(await one.current()).toEqual(raw(900)); // its own time, so it is never shown as new
+    await one.current(1_000);
+    expect(waits).toEqual([undefined, 4_000, 1_000]);
+  });
   it("a reading asked for while watching reuses a moment-old one, and nothing is remembered after the watch ends", async () => {
     const { p, provider } = inner();
     let t = 1_000;
