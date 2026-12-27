@@ -41,6 +41,8 @@ import { PhotoCreditsSheet } from "./PhotoCredits";
 import { DayFitBanner, DayFitSheet, useDayFits } from "./DayFit";
 import { DayNumbers } from "./DayNumbers";
 import { MeetingPointCard, MeetingPointSheet } from "./MeetingPoint";
+import { journeyOf } from "@/lib/journey/model";
+import { JourneySheet } from "./JourneySheet";
 import { NearbySheet } from "./NearbySheet";
 import { PinDrop } from "./PinDrop";
 import { RouteMap, type MapDay } from "./RouteMap";
@@ -167,6 +169,11 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
     setPicked(null);
     onPlan(day, stopId);
   }
+
+  // Once the trip is over: its route as a picture to share
+  const over = phase.phase === "done";
+  const journey = useMemo(() => (over ? journeyOf(trip, (s) => shortPlace(stopPlace(s, en)), unit) : null), [over, trip, en, unit]);
+  const [picture, setPicture] = useState(false);
 
   const dayLink = focus !== null ? mapsDayLink(sortedDays[focus - 1].stops) : null;
   // The picked day's meeting points, or today's next one on the whole trip
@@ -458,6 +465,28 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         </p>
       )}
 
+      {journey && (
+        <button type="button" onClick={() => setPicture(true)} className={cn("w-full min-h-16 text-left px-3.5 py-3 flex items-center gap-3 active:scale-[0.99] transition", SOFT_CARD)}>
+          <span className="w-10 h-10 rounded-xl bg-orbit-50 dark:bg-surface text-orbit-700 dark:text-orbit-300 flex items-center justify-center shrink-0">
+            <Icon name="map" className="w-[18px] h-[18px]" strokeWidth={1.9} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block t-label font-semibold text-ink">Our journey, in one picture</span>
+            <span className="block t-caption text-muted">The whole route on a map to share, without photos or names</span>
+          </span>
+          <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" />
+        </button>
+      )}
+      {picture && journey && (
+        <JourneySheet
+          journey={journey}
+          onClose={() => setPicture(false)}
+          onVideo={() => {
+            setPicture(false);
+            setVideo(true);
+          }}
+        />
+      )}
       {total.stops > 0 && (
         <button type="button" onClick={() => setVideo(true)} className={cn("w-full min-h-16 text-left px-3.5 py-3 flex items-center gap-3 active:scale-[0.99] transition", SOFT_CARD)}>
           <span className="w-10 h-10 rounded-xl bg-orbit-50 dark:bg-surface text-orbit-700 dark:text-orbit-300 flex items-center justify-center shrink-0">
