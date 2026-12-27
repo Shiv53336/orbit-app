@@ -5,58 +5,125 @@
  */
 import { guests, payState, rollCallState } from "./agency";
 import { tripPhase, toISODate } from "./dates";
+import { NAME_MAX } from "./names";
+import { deviceRegion, dialCountries, hasCountryCode, intlNumber } from "./phone";
 import type { Member, TravellerRecord, Trip } from "./types";
 
 export interface PastedPerson {
   name: string;
   phone: string;
+  /** An email address found with the name. Read so it is not mistaken for a person; the traveller record has no place for it yet. */
+  email?: string;
 }
 
-/** A phone number inside pasted text: 10 to 13 digits, with spaces, dashes or a + allowed. */
-const PHONE = /\+?\d(?:[\s-]?\d){9,12}/;
+/** "(0413)", "(650)", "(+44)" and the "(0)" in "+44 (0)7700…" */
+const GROUP = String.raw`\((?:\+?\d{2,5}|0)\)`;
+/** A phone number inside pasted text, the ways the world writes them: +, spaces, dashes, dots and brackets allowed. */
+const PHONE = new RegExp(String.raw`\+?(?:${GROUP}|\d)(?:[\s.\-–]{0,3}(?:${GROUP}|\d))+`, "g");
+const EMAIL = /[^\s<>(),;:]+@[^\s<>(),;:]+\.[^\s<>(),;:]+/g;
+/** "2) ", "12. ", "3 - " in front of a name. "415.555.0136" and "415-555-0132" are numbers, not list numbers. */
+const LIST_NO = /^\s*\d{1,3}\s*(?:[.)]\s+|[.)-]\s*(?=[^\d\s]))/;
+const DATE = /^(?:\d{4}[-.]\d{1,2}[-.]\d{1,2}|\d{1,2}[-.]\d{1,2}[-.]\d{4})$/;
+
+/** 8 to 17 digits (7 with a +): Singapore's eight up to a full number behind 00. A date is not a phone number. */
+function isPhone(found: string): boolean {
+  const n = found.replace(/\D/g, "").length;
+  return n >= (found.startsWith("+") ? 7 : 8) && n <= 17 && !DATE.test(found.trim());
+}
 
 /**
  * People pasted from a sheet or a message, one per line: "2) Vikram Nair, +91 98220 11111". The phone number is
  * kept with its name; list numbers are dropped. A line with several names ("Asha, Ravi") gives several people.
+ * An email address goes with the person it is written beside, or the person on the line above; it is never a person.
  * Names already on the trip are skipped, whatever their capitals.
  */
 export function parsePeople(text: string, existing: string[] = []): PastedPerson[] {
   const seen = new Set(existing.map((n) => n.trim().toLowerCase()));
   const out: PastedPerson[] = [];
+  /** The last person read, for an email on a line of its own */
+  let above: PastedPerson | null = null;
   for (const line of text.split(/\n+/)) {
     let waiting = "";
+    let waitingEmail = "";
     let last: PastedPerson | null = null;
-    for (const raw of line.replace(/^\s*\d{1,3}\s*[.)-]\s*/, "").split(/[,;\t|]+/)) {
-      const phone = tidyPhone(PHONE.exec(raw)?.[0] ?? "");
-      const name = raw.replace(PHONE, "").replace(/[+\d][\d\s-]{6,}/g, "").replace(/^[\s:–-]+|[\s:–-]+$/g, "").replace(/\s+/g, " ").slice(0, 40);
+    for (const raw of line.replace(LIST_NO, "").split(/[,;\t|]+/)) {
+      const email = raw.match(EMAIL)?.[0] ?? "";
+      let phone = "";
+      const rest = raw.replace(EMAIL, " ").replace(PHONE, (found) => {
+        if (!isPhone(found)) return found;
+        phone ||= tidyPhone(found);
+        return " ";
+      });
+      const name = rest
+        .replace(/[+\d][\d\s-]{6,}/g, "")
+        .replace(/\(\s*\)|<\s*>|\[\s*\]/g, "")
+        .replace(/^[\s:–-]+|[\s:–-]+$/g, "")
+        .replace(/\s+/g, " ")
+        .slice(0, NAME_MAX)
+        .trim();
       if (name.length < 2 || !/\p{L}/u.test(name)) {
         if (phone && last && !last.phone) last.phone = phone;
         else if (phone && !last) waiting = phone;
+        const owner = last ?? above;
+        if (email && owner && !owner.email) owner.email = email;
+        else if (email && !owner) waitingEmail = email;
         continue;
       }
-      last = { name, phone: phone || waiting };
+      last = { name, phone: phone || waiting, ...(email || waitingEmail ? { email: email || waitingEmail } : {}) };
       waiting = "";
+      waitingEmail = "";
       const key = name.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(last);
     }
+    if (last) above = last;
   }
   return out;
 }
 
-/** "+91 98220-11111" → "+919822011111" */
+/** "+91 98220-11111" → "+919822011111", "+44 (0)7700 900789" → "+447700900789" */
 export function tidyPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  return digits ? (phone.trim().startsWith("+") ? "+" : "") + digits : "";
+  const digits = (hasCountryCode(phone) ? phone.replace(/\(\s*0\s*\)/g, "") : phone).replace(/\D/g, "");
+  return digits ? (/^\s*\(?\s*\+/.test(phone) ? "+" : "") + digits : "";
 }
 
-/** A WhatsApp chat with this number, or null when it can't be one. Ten digits on their own are an Indian mobile. */
-export function whatsappUrl(phone: string, text = ""): string | null {
-  const d = phone.replace(/\D/g, "").replace(/^0+/, "");
-  if (d.length < 10) return null;
-  return `https://wa.me/${d.length === 10 ? `91${d}` : d}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
+/** Where a number on this trip may be from when it is written without a country code (lib/phone.ts). */
+export function tripDialCountries(trip: Pick<Trip, "agency" | "pay">, region: string | null = deviceRegion()): string[] {
+  return dialCountries({ agencyPhone: trip.agency?.phone, currency: trip.pay?.currency, region });
 }
+
+/**
+ * A WhatsApp chat with this number, or null when the number's country can't be told (never a guess).
+ * `countries` is tripDialCountries(). `web` opens WhatsApp in the browser, for a computer.
+ */
+export function whatsappUrl(phone: string, text = "", countries: string[] = [], web = false): string | null {
+  const n = intlNumber(phone, countries);
+  if (!n) return null;
+  const q = text ? encodeURIComponent(text) : "";
+  return web ? `https://web.whatsapp.com/send?phone=${n}${q ? `&text=${q}` : ""}` : `https://wa.me/${n}${q ? `?text=${q}` : ""}`;
+}
+
+/** A phone has a share sheet. On a computer, "sharing" a message means copying it, so buttons there say "Copy". */
+export type Device = "phone" | "computer";
+
+export function deviceFrom(env: { native: boolean; userAgent: string; finePointer: boolean }): Device {
+  if (env.native || /Android|iPhone|iPad|iPod|Mobile/i.test(env.userAgent)) return "phone";
+  return env.finePointer ? "computer" : "phone";
+}
+
+/**
+ * How a message to one person goes out: straight into their WhatsApp chat when their number's country is known,
+ * else through the share sheet on a phone, else as a copy to paste.
+ */
+export type SendWay = "whatsapp" | "share" | "copy";
+
+export function sendWay(device: Device, direct: boolean): SendWay {
+  return direct ? "whatsapp" : device === "phone" ? "share" : "copy";
+}
+
+/** From this many people on, a list gets a search box and a picker stops showing one chip per person. */
+export const LONG_LIST = 12;
 
 export const EMPTY_RECORD: TravellerRecord = { phone: "", food: "", emergency: "", idReceived: false };
 
