@@ -111,6 +111,14 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   useEffect(() => {
     if (picked && !card?.stop.coords) setPicked(null);
   }, [picked, card]);
+  // The card opens under the map: bring it clear of the bottom of the screen, where a phone's tab bar is
+  const cardBox = useRef<HTMLDivElement>(null);
+  /** "Open the map full screen": where focus returns when full screen closes */
+  const expand = useRef<HTMLButtonElement>(null);
+  const cardId = !full && card ? card.stop.id : null;
+  useEffect(() => {
+    if (cardId) cardBox.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [cardId]);
   const movingStop = moving ? sortedDays.flatMap((d) => d.stops).find((s) => s.id === moving) : undefined;
   const movingDay = moving ? sortedDays.findIndex((d) => d.stops.some((s) => s.id === moving)) : -1;
 
@@ -214,12 +222,12 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
               {map}
               <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-2">
                 {showAll}
-                <IconButton icon="expand" label="Open the map full screen" className="w-12 h-12 bg-card/95 shadow-md" iconClassName="w-[18px] h-[18px]" onClick={() => setFull(true)} />
+                <IconButton ref={expand} icon="expand" label="Open the map full screen" className="w-12 h-12 bg-card/95 shadow-md" iconClassName="w-[18px] h-[18px]" onClick={() => setFull(true)} />
               </div>
             </>
           )}
         </div>
-        {!full && card && <div className="border-t border-line p-2.5">{stopCard(false)}</div>}
+        {!full && card && <div ref={cardBox} className="border-t border-line p-2.5 scroll-mb-24">{stopCard(false)}</div>}
         <div className="border-t border-line">{chips}</div>
         {dayRow}
         {shownPhotos.length > 0 && (
@@ -233,7 +241,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
       {credits && <PhotoCreditsSheet photos={shownPhotos} onClose={() => setCredits(false)} />}
 
       {full && (
-        <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} footer={<>{chips}{dayRow}</>}>
+        <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} opener={() => expand.current} footer={<>{chips}{dayRow}</>}>
           {map}
           {stopCard(true)}
         </FullScreen>
@@ -396,12 +404,12 @@ function StopCard({ over, name, when, from, mapsUrl, onPlan, onMove, onClose }: 
  * A dialog like the app's other full pages: the screen behind is inert, focus comes back to the button that
  * opened it, and Escape (Android Back) closes it.
  */
-function FullScreen({ title, action, footer, onClose, children }: { title: string; action?: ReactNode; footer?: ReactNode; onClose: () => void; children: ReactNode }) {
+function FullScreen({ title, action, footer, onClose, opener: openerNow, children }: { title: string; action?: ReactNode; footer?: ReactNode; onClose: () => void; /** The button that opened it, as it is on the page after closing: the first one left the page while the map was full screen */ opener?: () => HTMLElement | null; children: ReactNode }) {
   useEscape(true, onClose);
   const titleId = useId();
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const first = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const root = document.getElementById(OVERLAY_ROOT_ID);
     const marked: Element[] = [];
     for (let el = root?.previousElementSibling; el; el = el.previousElementSibling) {
@@ -414,13 +422,15 @@ function FullScreen({ title, action, footer, onClose, children }: { title: strin
       for (const el of marked) el.removeAttribute("inert");
       requestAnimationFrame(() => {
         const at = document.activeElement;
+        // The button that opened it left the page with the small map, so by now `first` is the page itself
+        const opener = first && first !== document.body && first.isConnected ? first : (openerNow?.() ?? null);
         if ((!at || at === document.body || !at.isConnected) && opener?.isConnected && !opener.closest("[inert]")) opener.focus({ preventScroll: true });
       });
     };
   }, []);
   return (
     <Overlay>
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="absolute inset-0 bg-warmbg text-ink flex flex-col animate-fade-up [animation-duration:0.15s] motion-reduce:animate-none">
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} data-whole-window className="absolute inset-0 bg-warmbg text-ink flex flex-col animate-fade-up [animation-duration:0.15s] motion-reduce:animate-none">
         <header className="shrink-0 flex items-center gap-2 px-2.5 pt-[max(0.5rem,calc(var(--safe-t)+0.25rem))] pb-2 border-b border-line">
           <IconButton icon="collapse" label="Close the full-screen map" className="w-12 h-12" iconClassName="w-[18px] h-[18px]" onClick={onClose} />
           <h2 ref={head} id={titleId} tabIndex={-1} className="flex-1 min-w-0 t-title font-bold text-ink truncate outline-none">
