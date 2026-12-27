@@ -654,13 +654,15 @@ describe("the safety file of an agency trip", () => {
     await assertFails(getDoc(at("asha", "signed/s-asha")));
   });
 
-  it("a traveller can list only their own forms and the ones they filled in", async () => {
+  it("a traveller can list only their own forms", async () => {
     const all = (uid: string) => collection(db(uid), "trips/a/signed");
     await assertFails(getDocs(all("asha")));
     await assertFails(getDocs(all("meera")));
     await assertFails(getDocs(query(all("meera"), where("forUid", "==", "asha"))));
     expect((await assertSucceeds(getDocs(query(all("asha"), where("forUid", "==", "asha"))))).size).toBe(1);
-    expect((await assertSucceeds(getDocs(query(all("asha"), where("filledByUid", "==", "asha"))))).size).toBe(2);
+    // Having typed someone's answers in (as an earlier version let a traveller, or as a leader who no longer is one) is no key to them
+    await assertFails(getDocs(query(all("asha"), where("filledByUid", "==", "asha"))));
+    await assertFails(getDoc(at("asha", "signed/s-kid")));
     expect((await assertSucceeds(getDocs(query(all("meera"), where("forUid", "==", "meera"))))).size).toBe(0);
     expect((await assertSucceeds(getDocs(all("ravi")))).size).toBe(2);
     expect((await assertSucceeds(getDocs(all("owner")))).size).toBe(2);
@@ -677,15 +679,22 @@ describe("the safety file of an agency trip", () => {
     await assertFails(setDoc(at("stranger", "signed/s8"), signed("s8", "stranger")));
   });
 
-  it("a parent fills in for someone with no phone, and a leader for anyone; the record carries who did", async () => {
-    await assertSucceeds(setDoc(at("meera", "signed/k1"), signed("k1", "meera", { memberId: "m9", forUid: null, filledAs: "other" })));
+  it("only the people who run the trip fill in for someone else, and the record says they did", async () => {
+    const kid = { memberId: "m9", forUid: null };
+    await assertFails(setDoc(at("meera", "signed/k1"), signed("k1", "meera", { ...kid, filledAs: "other" })));
+    await assertFails(setDoc(at("meera", "signed/k1"), signed("k1", "meera", { ...kid, filledAs: "staff" })));
+    await assertFails(setDoc(at("meera", "signed/k1"), signed("k1", "meera", { ...kid, filledAs: "self" })));
+    await assertFails(setDoc(at("meera", "signed/k1"), signed("k1", "meera", { filledAs: "staff" })));
     await assertSucceeds(setDoc(at("ravi", "signed/k2"), signed("k2", "ravi", { forUid: "asha", filledAs: "staff" })));
-    await assertSucceeds(setDoc(at("owner", "signed/k3"), signed("k3", "owner", { forUid: null, filledAs: "staff" })));
-    const kept = (await assertSucceeds(getDoc(at("owner", "signed/k1")))).data();
-    expect(kept?.filledByUid).toBe("meera");
-    // The parent who filled it in reads it back; other travellers do not
-    await assertSucceeds(getDoc(at("meera", "signed/k1")));
-    await assertFails(getDoc(at("asha", "signed/k1")));
+    await assertSucceeds(setDoc(at("owner", "signed/k3"), signed("k3", "owner", { ...kid, filledAs: "staff" })));
+    // A leader's phone can't pass a form off as signed on the traveller's own account
+    await assertFails(setDoc(at("ravi", "signed/k4"), signed("k4", "ravi", { forUid: "asha", filledAs: "self" })));
+    // The traveller it is about reads it back; other travellers do not
+    await assertSucceeds(getDoc(at("asha", "signed/k2")));
+    await assertFails(getDoc(at("meera", "signed/k2")));
+    // A leader who is no longer one can't go back to the answers they typed in
+    await assertSucceeds(updateDoc(doc(db("owner"), "trips/a"), { "agency.leaders": [] }));
+    await assertFails(getDoc(at("ravi", "signed/k2")));
   });
 
   it("nobody changes or deletes a signed form: not the traveller, a leader or the agency", async () => {
@@ -782,18 +791,18 @@ describe("the app's own safety store, run against the rules", () => {
   it("a signed form reaches the leader with the server's time on it, and never another traveller", async () => {
     await as("owner").saveForm("a", FORM);
     await as("asha").addSigned(signedBy("s1", "m2", "asha", { ...ANSWERS, heart: { yes: true, text: "Asthma inhaler" } }));
-    await as("asha").addSigned(signedBy("s2", "m9", "asha")); // for Arjun, who has no phone
+    await as("ravi").addSigned(signedBy("s2", "m9", "ravi")); // Arjun has no phone: the leader fills it in with him
 
     const leader = await sees("ravi", (d) => d.signed.length === 2 && d.signed.every((s) => typeof s.receivedAt === "number"));
     expect(leader.signed.map((s) => [s.id, s.filledByUid, s.forUid]).sort()).toEqual([
       ["s1", "asha", "asha"],
-      ["s2", "asha", null],
+      ["s2", "ravi", null],
     ]);
     expect(leader.signed.find((s) => s.id === "s1")?.answers.heart).toEqual({ yes: true, text: "Asthma inhaler" });
     expect(Math.abs(leader.signed[0].receivedAt! - Date.now())).toBeLessThan(120_000);
 
-    // Asha reads her own and the one she filled in; Meera, another traveller, gets the form and nothing else
-    expect((await sees("asha", (d) => d.signed.length === 2)).signed.map((s) => s.id).sort()).toEqual(["s1", "s2"]);
+    // Asha reads her own; Meera, another traveller, gets the form and nothing else
+    expect((await sees("asha", (d) => d.signed.length > 0)).signed.map((s) => s.id)).toEqual(["s1"]);
     const meera = await sees("meera", (d) => !!d.form);
     expect(meera).toMatchObject({ signed: [], rolls: [], incidents: [], loaded: true });
   });

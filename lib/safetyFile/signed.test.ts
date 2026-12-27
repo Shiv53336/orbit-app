@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { linkMember } from "../members";
 import { ANSWERS, FORM, INK, sign, trek } from "./fixtures";
-import { canFillFor, filledByLabel, latestOf, mayFillFor, overviewLine, parseSigned, signForm, signOverview, signReminder, versionsOf } from "./signed";
+import { filledByLabel, latestOf, mayFillFor, overviewLine, ownersOf, parseSigned, signForm, signOverview, signReminder, versionsOf } from "./signed";
 
 const member = (id: string) => trek().members.find((m) => m.id === id)!;
 
+/** A form another traveller filled in for a child, as earlier versions of the app let them */
+const OLD_KID = { ...sign("m-kid", "u-ravi"), filledByUid: "u-asha", filledByName: "Asha Kulkarni", filledAs: "other" as const };
+
 describe("who may fill in a form", () => {
-  it("a traveller for themselves, and for someone with no phone, but not for another traveller who has the app", () => {
+  it("a traveller for themselves only: not for a traveller with the app, nor for one with no phone", () => {
     expect(mayFillFor(trek(), "u-asha", member("m-asha"))).toBe("self");
-    expect(mayFillFor(trek(), "u-asha", member("m-kid"))).toBe("other");
+    expect(mayFillFor(trek(), "u-asha", member("m-kid"))).toBeNull();
     expect(mayFillFor(trek(), "u-asha", member("m-james"))).toBeNull();
   });
 
@@ -15,11 +19,6 @@ describe("who may fill in a form", () => {
     expect(mayFillFor(trek(), "u-ravi", member("m-james"))).toBe("staff");
     expect(mayFillFor(trek(), "agent", member("m-meera"))).toBe("staff");
     expect(mayFillFor(trek(), "stranger", member("m-meera"))).toBeNull();
-  });
-
-  it("offers a traveller only the people with no phone", () => {
-    expect(canFillFor(trek(), "u-asha").map((m) => m.name)).toEqual(["Meera Joshi", "Arjun Kulkarni"]);
-    expect(canFillFor(trek(), "u-ravi").map((m) => m.name)).toEqual(["Asha Kulkarni", "James Whitfield", "Meera Joshi", "Arjun Kulkarni"]);
   });
 });
 
@@ -43,8 +42,8 @@ describe("signing", () => {
     expect(signForm({ ...input, by: { uid: "u-asha", name: "Asha Kulkarni" } })).toMatchObject({ ok: false });
   });
 
-  it("says who filled it in when a parent or a leader did", () => {
-    const kid = sign("m-kid", "u-asha");
+  it("says who filled it in when a leader did, or another traveller on a form from an earlier version", () => {
+    const kid = OLD_KID;
     expect(kid).toMatchObject({ filledAs: "other", filledByUid: "u-asha", filledByName: "Asha Kulkarni", forUid: null });
     expect(filledByLabel(trek(), kid)).toBe("Asha Kulkarni, traveller");
     expect(filledByLabel(trek(), sign("m-meera", "u-ravi"))).toBe("Ravi Deshmukh, tour leader");
@@ -53,7 +52,7 @@ describe("signing", () => {
   });
 
   it("names the filler from the account the server checked, not from what the record claims", () => {
-    expect(filledByLabel(trek(), { ...sign("m-kid", "u-asha"), filledByName: "Sample Himal Treks" })).toBe("Asha Kulkarni, traveller");
+    expect(filledByLabel(trek(), { ...OLD_KID, filledByName: "Sample Himal Treks" })).toBe("Asha Kulkarni, traveller");
   });
 });
 
@@ -78,9 +77,25 @@ describe("versions", () => {
   });
 });
 
+describe("whose form it is", () => {
+  it("a form signed on someone's own account counts for them, not for the traveller it names", () => {
+    // Asha's phone sends a form that says it is James's
+    const forged = { ...sign("m-asha", "u-asha"), memberId: "m-james", memberName: "James Whitfield" };
+    const o = signOverview(trek(), FORM, ownersOf(trek().members, [forged]));
+    expect(o.signed.map((r) => r.member.name)).toEqual(["Asha Kulkarni"]);
+  });
+
+  it("a form signed on the leader's phone follows the name when the person joins and is linked", () => {
+    const trip = trek({ members: [...trek().members, { id: "x1", name: "meera_j", color: "indigo", userId: "u-meera", role: "member" }] });
+    const linked = { ...trip, ...linkMember(trip, "m-meera", "x1") };
+    const signed = ownersOf(linked.members, [sign("m-meera", "u-ravi")]);
+    expect(signOverview(linked, FORM, signed).signed.map((r) => [r.member.id, r.member.name])).toEqual([["x1", "Meera Joshi"]]);
+  });
+});
+
 describe("the operator's list", () => {
   it("shows who has signed, who has not, and whose answers need a look", () => {
-    const signed = [sign("m-james", "u-james"), sign("m-asha", "u-asha", { answers: { ...ANSWERS, heart: { yes: true, text: "Asthma inhaler" } } }), sign("m-kid", "u-asha")];
+    const signed = [sign("m-james", "u-james"), sign("m-asha", "u-asha", { answers: { ...ANSWERS, heart: { yes: true, text: "Asthma inhaler" } } }), OLD_KID];
     const o = signOverview(trek(), FORM, signed);
     expect(o.total).toBe(4); // the tour leader and the office are not asked
     expect(o.signed.map((r) => r.member.name)).toEqual(["Asha Kulkarni", "James Whitfield", "Arjun Kulkarni"]);

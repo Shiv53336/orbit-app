@@ -41,6 +41,8 @@ export interface Member {
   role: "owner" | "member";
   /** Copied from the user's profile so others can pay them via UPI */
   upiId?: string | null;
+  /** Ids this person had on the list before the organiser linked the name to their account: forms signed for the name are theirs */
+  was?: string[];
 }
 
 export interface LatLng {

@@ -74,7 +74,7 @@ describe("linking someone who joined beside the list", () => {
   it("changes nothing when either side is not what it should be", () => {
     expect(linkMember(trip({ members: joined }), "m2", "m3")).toEqual({});
     expect(linkMember(trip({ members: joined }), "x1", "x2")).toEqual({});
-    expect(linkMember(trip({ members: joined }), "m4", "x2")).toEqual({ members: [LIST[0], LIST[1], LIST[2], LIST[3], { ...joined[6], name: "Asha Kulkarni" }, joined[5]] });
+    expect(linkMember(trip({ members: joined }), "m4", "x2")).toEqual({ members: [LIST[0], LIST[1], LIST[2], LIST[3], { ...joined[6], name: "Asha Kulkarni", was: ["m4"] }, joined[5]] });
   });
 });
 

@@ -23,7 +23,7 @@ function input(over: Partial<FileInput> = {}): FileInput {
     sign("m-james", "u-james", { id: "j1", now: T0 - 5000 }),
     sign("m-james", "u-james", { id: "j2", now: T0 - 4000, answers: { ...ANSWERS, heart: { yes: true, text: "High blood pressure" } }, replaces: "j1" }),
     { ...sign("m-asha", "u-asha", { id: "a1", now: T0 - 3000 }), receivedAt: T0 - 2000 },
-    sign("m-kid", "u-asha", { id: "k1", now: T0 - 1000 }),
+    sign("m-kid", "u-ravi", { id: "k1", now: T0 - 1000 }),
   ];
   return { trip, form: FORM, signed, rolls, incidents, madeBy: "Ravi Deshmukh", now: T0 + 999, ...over };
 }
@@ -103,7 +103,7 @@ describe("the hand-over file", () => {
   });
 
   it("says who filled in a form for someone with no phone", () => {
-    expect(html).toContain("Filled in on the phone of Asha Kulkarni, traveller.");
+    expect(html).toContain("Filled in on the phone of Ravi Deshmukh, tour leader.");
   });
 
   it("has every roll call in the order they were taken, with who was missing", () => {

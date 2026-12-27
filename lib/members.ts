@@ -85,7 +85,7 @@ export function linkMember(trip: Pick<Trip, "members" | "people" | "pay" | "stay
   if (!listed || !joined) return {};
   const swap = (ids: string[]) => [...new Set(ids.map((id) => (id === listedId ? joinedId : id)))];
   // They stand where the name stood, so the list keeps its order
-  const members = trip.members.filter((m) => m.id !== joinedId).map((m) => (m.id === listedId ? { ...joined, name: listed.name } : m));
+  const members = trip.members.filter((m) => m.id !== joinedId).map((m) => (m.id === listedId ? { ...joined, name: listed.name, was: [...(joined.was ?? []), ...(listed.was ?? []), listedId] } : m));
   const out: Partial<Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall" | "groups">> = { members };
   const kept = trip.people?.[listedId];
   if (kept) {
