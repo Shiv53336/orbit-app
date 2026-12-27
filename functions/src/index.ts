@@ -13,6 +13,7 @@ export { photoExpiry } from "./expiry";
 export { invite } from "./invites";
 export { notify } from "./notify";
 export { countPhotos, tripDeleted } from "./photos";
+export { share, shareSync } from "./share";
 
 /**
  * Orbit's server side, on Cloud Functions for Firebase (project orbit-7ae96).

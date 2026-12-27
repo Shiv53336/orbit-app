@@ -40,7 +40,10 @@ export function routeHash(r: Route): string {
   return r.tab === "itinerary" ? `#trip-${r.tripId}` : `#trip-${r.tripId}-${r.tab}`;
 }
 
-export function navigate(r: Route, opts: { replace?: boolean } = {}) {
+/** `replace`: take the current screen's place in the history. `tab`: a move between a trip's tabs (see historyMove). */
+type NavOpts = { replace?: boolean; tab?: boolean };
+
+export function navigate(r: Route, opts: NavOpts = {}) {
   const hash = routeHash(r);
   if (window.location.hash === hash) return;
   // Home -> a trip's Plan (and back): the trip card's photo grows into the trip's photo header
@@ -67,17 +70,192 @@ export function navigate(r: Route, opts: { replace?: boolean } = {}) {
   go(hash, opts);
 }
 
-function go(hash: string, opts: { replace?: boolean }) {
-  if (opts.replace) {
-    try {
-      history.replaceState(history.state, "", hash);
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-      return;
-    } catch {
-      /* sandboxed frames may refuse history edits */
-    }
+/* ---------- Browser history: Back and Forward (the browser's buttons, Android's back button) ---------- */
+
+/**
+ * What Orbit notes on a history entry (history.state.orbit):
+ *   below  the address of the entry under this one, when Orbit put this one on top of it. Going back there
+ *          takes this entry off instead of adding a copy, so Back and Forward keep their meaning.
+ *   sheet  this entry stands for an open sheet, at the same address as its screen: Back closes the sheet.
+ */
+interface Mark {
+  below?: string | null;
+  sheet?: boolean;
+}
+
+function mark(): Mark {
+  try {
+    return (window.history.state as { orbit?: Mark } | null)?.orbit ?? {};
+  } catch {
+    return {};
   }
-  window.location.hash = hash;
+}
+
+/** The current address, spelled the one way routeHash spells it ("" and "#orbits" are both Home) */
+const here = () => routeHash(parseHash(window.location.hash));
+
+/** The address of the history entry under this one, or null when Orbit didn't put this one there */
+export function belowHash(): string | null {
+  return mark().below ?? null;
+}
+
+export type HistoryMove = "push" | "replace" | "pop";
+
+/**
+ * How going from one screen to another lands in the history.
+ *   to the screen underneath        pop      (Home -> trip -> "Back to Home" leaves just Home)
+ *   Plan -> another tab             push     (Back returns to the Plan)
+ *   a tab -> another tab            replace  (one entry over the Plan, however many tabs were visited)
+ *   a tab -> Plan                   pop when the Plan is underneath, else replace
+ *   anything else                   push, or replace when the caller asks
+ * So Back from a tab is the trip's Plan, Back from the Plan is where the trip was opened from, and Forward
+ * retraces both. `below` is belowHash().
+ */
+export function historyMove(from: Route, to: Route, below: string | null, opts: NavOpts = {}): HistoryMove {
+  const target = routeHash(to);
+  // The same screen under another spelling of its address: tidy it, add nothing
+  if (opts.replace || routeHash(from) === target) return "replace";
+  if (below !== null && routeHash(parseHash(below)) === target) return "pop";
+  if (opts.tab && from.name === "trip" && to.name === "trip" && from.tripId === to.tripId && from.tab !== "itinerary") return "replace";
+  return "push";
+}
+
+function write(kind: "push" | "replace", m: Mark, hash?: string) {
+  // Whatever else is kept on the entry (the framework's own notes) stays
+  const data = { ...((window.history.state as object | null) ?? {}), orbit: m };
+  if (kind === "push") window.history.pushState(data, "", hash);
+  else window.history.replaceState(data, "", hash);
+}
+
+/** pushState and replaceState change the address silently: tell useRoute */
+const announce = () => window.dispatchEvent(new HashChangeEvent("hashchange"));
+
+/**
+ * A step back that Orbit itself asked for. history.back() only lands a moment later, so whatever must
+ * happen after it waits here (as does any navigation asked for in the meantime).
+ */
+let stepping: { then: (() => void)[]; timer: ReturnType<typeof setTimeout> } | null = null;
+
+function whenIdle(fn: () => void) {
+  if (stepping) stepping.then.push(fn);
+  else fn();
+}
+
+function landed() {
+  const s = stepping;
+  if (!s) return;
+  stepping = null;
+  clearTimeout(s.timer);
+  window.removeEventListener("popstate", landed);
+  for (const fn of s.then) whenIdle(fn);
+}
+
+function stepBack(then?: () => void) {
+  // The timer is for a browser that never answers (nothing underneath after all)
+  stepping = { then: then ? [then] : [], timer: setTimeout(landed, 500) };
+  window.addEventListener("popstate", landed);
+  window.history.back();
+}
+
+function go(hash: string, opts: NavOpts) {
+  whenIdle(() => {
+    try {
+      const m = mark();
+      // A sheet's entry is on top: step off it first, so the new screen takes the place of the old one
+      if (m.sheet) return stepBack(() => go(hash, opts));
+      const move = historyMove(parseHash(window.location.hash), parseHash(hash), m.below ?? null, opts);
+      if (move === "pop") {
+        return stepBack(() => {
+          if (here() === hash) return;
+          // The entry underneath had changed its address since: go there the plain way
+          write("push", { below: here() }, hash);
+          announce();
+        });
+      }
+      write(move, { below: move === "push" ? here() : (m.below ?? null) }, hash);
+      announce();
+    } catch {
+      // Sandboxed frames may refuse history edits
+      window.location.hash = hash;
+    }
+  });
+}
+
+/**
+ * Sheets and the browser's Back button (the Android app has its own handler, lib/native.ts).
+ * While a sheet, dialog or full-screen page is open, one extra history entry sits on top of its screen:
+ *   Back        closes the top sheet and leaves the screen where it is (one sheet per press)
+ *   closing it  any other way takes that entry off again, so the next Back is the previous screen
+ *   Forward     onto the entry of a sheet that has closed steps straight off it
+ * `overlays` counts what is open; `closeTop` closes the top one (sheets all listen for Escape).
+ * Call `changed` whenever that count may have changed.
+ */
+export function sheetHistory({ overlays, closeTop }: { overlays: () => number; closeTop: () => void }): { changed: () => void; off: () => void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The address of the screen on show */
+  let shown = window.location.hash;
+  const sync = () =>
+    whenIdle(() => {
+      try {
+        const open = overlays() > 0;
+        const m = mark();
+        if (open && !m.sheet) write("push", { sheet: true, below: here() });
+        else if (!open && m.sheet) stepBack();
+      } catch {
+        /* history edits refused: Back behaves as it did before */
+      }
+    });
+  // Not at once: one sheet often closes as the next opens, and a screen change takes its sheets with it
+  const soon = (ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(sync, ms);
+  };
+  const onPop = () => {
+    if (stepping) return soon(60); // Orbit's own step back
+    const open = overlays() > 0;
+    const m = mark();
+    if (open && !m.sheet) {
+      closeTop();
+      // A sheet may stay (unsaved changes, or another one under it): it gets its entry back
+      soon(400);
+    } else if (!open && m.sheet) {
+      // Forward onto the entry of a sheet that has closed. Its screen may have moved to another tab since:
+      // the entry takes the address on show, so stepping over it never flashes the old screen
+      if (window.location.hash !== shown) write("replace", m, shown);
+      sync();
+    }
+  };
+  const onHash = () => {
+    shown = window.location.hash;
+    soon(400);
+  };
+  window.addEventListener("popstate", onPop);
+  window.addEventListener("hashchange", onHash);
+  sync(); // reloaded while a sheet was open: its entry has nothing to show
+  return {
+    changed: () => soon(60),
+    off: () => {
+      clearTimeout(timer);
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("hashchange", onHash);
+    },
+  };
+}
+
+/** sheetHistory for the app's overlay root (components/ui/Sheet.tsx): everything open is a child of it. */
+export function installSheetHistory(overlayRootId: string): () => void {
+  const root = document.getElementById(overlayRootId);
+  if (!root || typeof MutationObserver === "undefined") return () => {};
+  const sheets = sheetHistory({
+    overlays: () => root.childElementCount,
+    closeTop: () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
+  });
+  const seen = new MutationObserver(sheets.changed);
+  seen.observe(root, { childList: true });
+  return () => {
+    seen.disconnect();
+    sheets.off();
+  };
 }
 
 /** Set when a trip opens from its card on Home: the Plan's day cards then rise in one after another */
@@ -144,8 +322,8 @@ export function viewMorph({ from, name, update, to, wait = 600 }: { from: Elemen
  *   a trip tab other than Plan -> that trip's Plan
  *   a trip's Plan, or an invite -> Home
  *   Home                        -> leave the app
- * Tab taps replace the hash instead of pushing it, so Back never walks
- * through every tab that was visited.
+ * The browser's Back button follows the same order through the history (historyMove): a tab sits in one
+ * entry over the Plan, so Back never walks through every tab that was visited.
  */
 export function backTarget(r: Route): Route | "exit" {
   if (r.name === "trip" && r.tab !== "itinerary") return { name: "trip", tripId: r.tripId, tab: "itinerary" };
@@ -153,9 +331,22 @@ export function backTarget(r: Route): Route | "exit" {
   return "exit";
 }
 
-/** Switching tabs inside a trip: replaces the current entry so the history holds one entry per trip. */
+/**
+ * One press of Android's back button:
+ *   "close"  a sheet is open: close the top one, the screen stays
+ *   "exit"   Home with nothing open: leave the app
+ *   a screen to go to. `pop`: it is the entry underneath, so step back to it; otherwise it takes this one's place.
+ */
+export function backStep(sheetOpen: boolean, r: Route, below: string | null): "close" | "exit" | { to: Route; pop: boolean } {
+  if (sheetOpen) return "close";
+  const to = backTarget(r);
+  if (to === "exit") return "exit";
+  return { to, pop: historyMove(r, to, below) === "pop" };
+}
+
+/** Switching tabs inside a trip: one history entry over the trip's Plan (see historyMove). */
 export function switchTab(tripId: string, tab: TabKey) {
-  navigate({ name: "trip", tripId, tab }, { replace: true });
+  navigate({ name: "trip", tripId, tab }, { tab: true });
 }
 
 /**
@@ -168,9 +359,13 @@ export function inviteLink(code: string): string {
   return `${SITE_URL}/join/${encodeURIComponent(code)}`;
 }
 
-/** WhatsApp-friendly invite: the link on its own line (so it's tappable), the code as a fallback. */
-export function inviteMessage(name: string, code: string, link: string): string {
-  return `Join our private trip circle “${name}” on Orbit:\n${link}\n\nInvite code: ${code}`;
+/**
+ * WhatsApp-friendly invite: the link on its own line (so it's tappable), the code as a fallback.
+ * A client trip's invite says which agency it comes from, so the traveller knows who is writing.
+ */
+export function inviteMessage(name: string, code: string, link: string, agency?: string | null): string {
+  const lead = agency?.trim() ? `${agency.trim()} invites you to “${name}” on Orbit, where your plan, tickets and updates for the trip are:` : `Join our private trip circle “${name}” on Orbit:`;
+  return `${lead}\n${link}\n\nInvite code: ${code}`;
 }
 
 /** Invite code in a link (…/join/ORB-X from the site or the app's own scheme, older …#join-ORB-X), or null. */

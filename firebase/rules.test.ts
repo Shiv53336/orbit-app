@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where, type Firestore } from "firebase/firestore";
 import { getBytes, ref, uploadBytes, type FirebaseStorage } from "firebase/storage";
-import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { sharedView } from "../lib/shareLink";
+import { fetchShared, sharedUrl } from "../lib/shareView";
+import type { Trip } from "../lib/types";
 
 /** What each person may read and change, checked against the real rules files. Run with `npm run test:rules`. */
 
@@ -276,5 +279,106 @@ describe("private things", () => {
     await assertFails(setDoc(doc(db("asha"), "entitlements/asha"), { passCredits: 99 }));
     await assertFails(getDoc(doc(db("asha"), "tripSlots/t")));
     await assertSucceeds(getDoc(doc(db("asha"), "entitlements/asha")));
+  });
+});
+
+describe("a view-only link", () => {
+  const LINK = "Xk3mQ9vT2bLp7RzW4cYh8NdA";
+  const OTHER = "Zz9mQ9vT2bLp7RzW4cYh8NdB";
+  const plan = {
+    id: "t",
+    name: "Goa",
+    code: "ORB-GOA7K2M",
+    startDate: "2026-12-20",
+    days: [{ title: "Arrive", stay: "Palolem", stops: [{ id: "s1", time: "10:00", place: "Airport", note: "Asha lands at 9, call 5550100" }] }],
+    theme: "ocean",
+    ownerId: "owner",
+    memberUserIds: ["owner", "asha", "ravi"],
+    members: [{ id: "m1", name: "Shiv Kumar", color: "indigo", userId: "owner", role: "owner", upiId: "shiv@upi" }],
+    createdAt: 1,
+    updatedAt: 1,
+  } as Trip;
+  const copy = sharedView(plan, 1766800000000);
+  const anyone = () => env.unauthenticatedContext().firestore() as unknown as Firestore;
+  /** The address the public page reads, on the emulator: a plain request with no sign-in and no SDK. */
+  const rest = () => {
+    const { host, port } = env.emulators.firestore!;
+    return `http://${host}:${port}/v1/projects/demo-orbit/databases/(default)/documents`;
+  };
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const f = c.firestore() as unknown as Firestore;
+      await setDoc(doc(f, `sharedTrips/${LINK}`), copy);
+      await setDoc(doc(f, `sharedTrips/${OTHER}`), { ...copy, name: "Someone else's trip" });
+      await setDoc(doc(f, "tripShares/t"), { id: LINK, byUid: "owner", at: 1 });
+      await setDoc(doc(f, "tripShares/a"), { id: OTHER, byUid: "ravi", at: 1 });
+    });
+  });
+
+  it("opens for anyone who has it, signed in or not", async () => {
+    const snap = await assertSucceeds(getDoc(doc(anyone(), `sharedTrips/${LINK}`)));
+    expect(snap.data()).toEqual(copy);
+    await assertSucceeds(getDoc(doc(db("stranger"), `sharedTrips/${LINK}`)));
+  });
+  it("can't be found without its id: nobody lists or searches the copies", async () => {
+    for (const f of [anyone(), db("stranger"), db("owner")]) {
+      await assertFails(getDocs(collection(f, "sharedTrips")));
+      await assertFails(getDocs(query(collection(f, "sharedTrips"), where("name", "==", "Goa"))));
+    }
+    // A wrong id finds nothing, and says nothing about which ids exist
+    const miss = await assertSucceeds(getDoc(doc(anyone(), "sharedTrips/Aa1mQ9vT2bLp7RzW4cYh8NdC")));
+    expect(miss.exists()).toBe(false);
+  });
+  it("is written by the server only: not by the owner, a traveller or a visitor", async () => {
+    for (const f of [anyone(), db("stranger"), db("asha"), db("owner")]) {
+      await assertFails(setDoc(doc(f, `sharedTrips/${LINK}`), { ...copy, name: "Changed" }));
+      await assertFails(updateDoc(doc(f, `sharedTrips/${LINK}`), { name: "Changed" }));
+      await assertFails(deleteDoc(doc(f, `sharedTrips/${LINK}`)));
+      await assertFails(setDoc(doc(f, "sharedTrips/Bb1mQ9vT2bLp7RzW4cYh8NdD"), copy));
+    }
+  });
+  it("opens nothing else: the trip and everything in it stay closed to a visitor", async () => {
+    await assertFails(getDoc(doc(anyone(), "trips/t")));
+    await assertFails(getDocs(collection(anyone(), "trips")));
+    for (const sub of ["photos", "expenses", "payments", "docs", "tickets", "private", "feedback", "meta"]) await assertFails(getDocs(collection(anyone(), `trips/t/${sub}`)));
+    await assertFails(getDoc(doc(anyone(), "users/owner")));
+    await assertFails(getDoc(doc(anyone(), "inviteCodes/ORB-GOA7K2M")));
+    await assertFails(getDoc(doc(anyone(), "tripShares/t")));
+  });
+  it("which link is on is for the people who run the trip", async () => {
+    await assertSucceeds(getDoc(doc(db("owner"), "tripShares/t")));
+    await assertFails(getDoc(doc(db("asha"), "tripShares/t"))); // a friend on the trip
+    await assertFails(getDoc(doc(db("stranger"), "tripShares/t")));
+    // A client trip: the agency and its tour leader, not the travellers
+    await assertSucceeds(getDoc(doc(db("owner"), "tripShares/a")));
+    await assertSucceeds(getDoc(doc(db("ravi"), "tripShares/a")));
+    await assertFails(getDoc(doc(db("asha"), "tripShares/a")));
+    // A trip with no link: the owner hears "nothing here", everyone else is refused
+    await env.withSecurityRulesDisabled((c) => deleteDoc(doc(c.firestore() as unknown as Firestore, "tripShares/t")));
+    const none = await assertSucceeds(getDoc(doc(db("owner"), "tripShares/t")));
+    expect(none.exists()).toBe(false);
+    await assertFails(getDoc(doc(db("asha"), "tripShares/t")));
+    for (const f of [db("owner"), db("ravi"), anyone()]) await assertFails(getDocs(collection(f, "tripShares")));
+  });
+  it("turning it on and off goes through the server, even for the owner", async () => {
+    for (const uid of ["owner", "ravi", "asha", "stranger"]) {
+      await assertFails(setDoc(doc(db(uid), "tripShares/t"), { id: OTHER, byUid: uid, at: 2 }));
+      await assertFails(deleteDoc(doc(db(uid), "tripShares/t")));
+      await assertFails(setDoc(doc(db(uid), "tripShares/n"), { id: OTHER, byUid: uid, at: 2 }));
+    }
+  });
+  it("the public page's own request works with no sign-in, and gets only the copy", async () => {
+    expect(await fetchShared(LINK, rest())).toEqual(copy);
+    // What comes over the wire holds none of the trip's private parts
+    const raw = await (await fetch(sharedUrl(LINK, rest()))).text();
+    for (const leak of ["Asha", "5550100", "Kumar", "upi", "ORB-", "owner", "memberUserIds", "note"]) expect(raw, leak).not.toContain(leak);
+    // Turned off (deleted): the page hears "no such link"
+    await env.withSecurityRulesDisabled((c) => deleteDoc(doc(c.firestore() as unknown as Firestore, `sharedTrips/${LINK}`)));
+    expect(await fetchShared(LINK, rest())).toBeNull();
+    // The same plain request can't list the copies or read the trip
+    expect((await fetch(`${rest()}/sharedTrips`)).status).toBe(403);
+    expect((await fetch(`${rest()}/trips/t`)).status).toBe(403);
+    expect((await fetch(`${rest()}/tripShares/t`)).status).toBe(403);
   });
 });

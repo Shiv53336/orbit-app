@@ -165,21 +165,19 @@ export async function installLinkHandler(onLink: (url: string) => void): Promise
 
 /**
  * Android hardware back: close the top sheet/dialog first (they all listen for
- * Escape), then a trip tab -> its Plan -> Home -> leave the app (backTarget in lib/router.ts).
+ * Escape), then a trip tab -> its Plan -> Home -> leave the app (backStep in lib/router.ts).
  */
 export async function installBackButton(overlayRootId: string): Promise<() => void> {
   if (!isNative()) return () => {};
   const { App } = await import("@capacitor/app");
-  const { backTarget, navigate, parseHash } = await import("./router");
+  const { backStep, belowHash, navigate, parseHash } = await import("./router");
   const handle = await App.addListener("backButton", () => {
     const overlays = document.getElementById(overlayRootId);
-    if (overlays && overlays.childElementCount > 0) {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-      return;
-    }
-    const target = backTarget(parseHash(window.location.hash));
-    if (target === "exit") App.exitApp();
-    else navigate(target, { replace: true });
+    const step = backStep(!!overlays && overlays.childElementCount > 0, parseHash(window.location.hash), belowHash());
+    if (step === "close") window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    else if (step === "exit") App.exitApp();
+    // Stepping back to the entry underneath keeps the history short; anything else takes this screen's place
+    else navigate(step.to, { replace: !step.pop });
   });
   return () => handle.remove();
 }

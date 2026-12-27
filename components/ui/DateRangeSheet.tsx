@@ -22,7 +22,7 @@ function monthCells(year: number, month: number): (string | null)[] {
 
 /**
  * Orbit's own date picker: one calendar for the whole trip. The first tap picks the first day, the
- * second the last day; days the trip can't reach (over 30 days) are greyed out while choosing.
+ * second the last day; days the trip can't reach (past MAX_TRIP_DAYS) are greyed out while choosing.
  */
 export function DateRangeSheet({
   start,

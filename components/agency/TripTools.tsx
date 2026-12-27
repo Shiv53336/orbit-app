@@ -10,12 +10,13 @@
  * the database rules let only the agency and its tour leaders read them (lib/agencyPrivate.ts).
  */
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { FEEDBACK_QUESTIONS, INFO_STARTERS, feedbackSummary, guests, payReminder, payState, placeInRoom, rollCallState, roomingText, roomsOf, stayState, travellers, type FeedbackKey, type PayRow } from "@/lib/agency";
-import { shareOrCopy } from "@/lib/clipboard";
+import { FEEDBACK_QUESTIONS, INFO_STARTERS, feedbackSummary, groupPayReminder, guests, payReminder, payState, placeInRoom, rollCallState, roomingText, roomsOf, stayState, travellers, type FeedbackKey, type PayRow } from "@/lib/agency";
+import { copyText, shareOrCopy } from "@/lib/clipboard";
 import { fmtMonthDay, parseISODate, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { newId } from "@/lib/ids";
-import { CURRENCY_META, currencyForLocale, formatMoney, paiseToInput, parseRupees } from "@/lib/money";
-import { ROLL_FRESH_MS } from "@/lib/people";
+import { amountNote, CURRENCY_META, currencyForLocale, formatMoney, paiseToInput, parseRupees } from "@/lib/money";
+import { findsPerson, greetName } from "@/lib/names";
+import { ROLL_FRESH_MS, recordOf, type SendWay } from "@/lib/people";
 import { repo } from "@/lib/repo";
 import { CURRENCIES, type CurrencyCode, type InfoSection, type Member, type Stay, type TripContact, type TripFeedback } from "@/lib/types";
 import { useTripData } from "../trip/TripContext";
@@ -29,6 +30,8 @@ import { cn } from "../ui/cn";
 import { RollingNumber } from "../ui/SlidingTabs";
 import { AgencyLogo } from "./AgencyLogo";
 import { AgencyPage, CARD, CHOICE, DOCK_BTN, EYEBROW, GOLD_BAR, NAVY_BTN, Progress, RecordNote, Slab, Stars, firstName, initials } from "./kit";
+import { PersonPicker, useListSearch } from "./People";
+import { outgoing, send, shareOut, useDevice, useDialCountries } from "./share";
 
 const SMALL = "press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0";
 const LINK = "min-h-11 t-label font-semibold text-orbit-700";
@@ -125,6 +128,8 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
   const [started, setStarted] = useState(!fresh);
   const state = rollCallState(started ? trip : { ...trip, rollCall: null });
   const everyone = guests(trip);
+  const search = useListSearch(everyone.length, `Search ${everyone.length} travellers`);
+  const listed = everyone.filter((m) => findsPerson(search.query, m.name, recordOf(trip, m.id).phone));
   const room = (m: Member) => {
     const r = roomsOf(trip, m.id);
     return r.length === 1 ? `Room ${r[0].room.no}` : undefined;
@@ -174,8 +179,10 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
           <p className={cn("t-label font-bold", state.missing.length ? "text-gold-800" : "text-success")}>{state.total === 0 ? "" : state.missing.length ? `${state.missing.length} missing` : "Everyone is here"}</p>
         </div>
         {state.total === 0 && <p className="t-label text-muted">Add travellers to the trip first: the roll call uses that list.</p>}
+        {search.box}
+        {search.query && listed.length === 0 && <p className="t-label text-muted">No one by that name on this trip.</p>}
         <div className="grid grid-cols-2 gap-1.5">
-          {everyone.map((m) => {
+          {listed.map((m) => {
             const on = isHere.has(m.id);
             const r = room(m);
             return (
@@ -208,6 +215,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
 
 export function RoomingSheet({ onClose }: { onClose: () => void }) {
   const { trip } = useTripData();
+  const device = useDevice();
   const stays = useMemo(() => trip.stays ?? [], [trip.stays]);
   const [stayId, setStayId] = useState(stays[0]?.id ?? "");
   const [addingStay, setAddingStay] = useState(stays.length === 0);
@@ -245,6 +253,7 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
   }
 
   const st = stay ? stayState(trip, stay) : null;
+  const search = useListSearch(st?.unplaced.length ?? 0, "Search travellers with no room yet");
 
   return (
     <Sheet
@@ -257,13 +266,13 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
             <button
               type="button"
               onClick={async () => {
-                const r = await shareOrCopy({ title: `${trip.name}: rooming list`, text: roomingText(trip, stay) });
+                const r = await shareOut(device, { title: `${trip.name}: rooming list`, text: roomingText(trip, stay) });
                 if (r === "copied") toast("Rooming list copied");
               }}
               className={buttonCls({ variant: "primary", size: "lg", className: "flex-1" })}
             >
-              <Icon name="share" className="w-4 h-4" strokeWidth={2.2} />
-              Share with the hotel
+              <Icon name={device === "computer" ? "copy" : "share"} className="w-4 h-4" strokeWidth={2.2} />
+              {device === "computer" ? "Copy for the hotel" : "Share with the hotel"}
             </button>
             <Button variant="secondary" size="lg" onClick={() => setAddingRoom(true)}>
               Add room
@@ -334,7 +343,8 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
 
               {st.unplaced.length > 0 && (
                 <Group edge="gold" title="No room yet" count={`${st.unplaced.length} left`}>
-                  {st.unplaced.map((m) => (
+                  {search.box && <div className="p-2.5">{search.box}</div>}
+                  {st.unplaced.filter((m) => findsPerson(search.query, m.name)).map((m) => (
                     <Row
                       key={m.id}
                       left={<Avatar name={m.name} tone="gold" />}
@@ -379,9 +389,9 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
                       {r.members.length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">
                           {r.members.map((id) => (
-                            <button key={id} type="button" onClick={() => void save(placeInRoom(stays, stay.id, id, null))} aria-label={`Take ${name(id)} out of room ${r.no}`} className="min-h-9 pl-3 pr-2 rounded-full bg-orbit-50 text-ink t-label font-semibold inline-flex items-center gap-1.5">
-                              {name(id)}
-                              <Icon name="x" className="w-3.5 h-3.5 text-muted" strokeWidth={2.4} />
+                            <button key={id} type="button" onClick={() => void save(placeInRoom(stays, stay.id, id, null))} aria-label={`Take ${name(id)} out of room ${r.no}`} className="min-h-9 max-w-full pl-3 pr-2 rounded-full bg-orbit-50 text-ink t-label font-semibold inline-flex items-center gap-1.5">
+                              <span className="min-w-0 truncate">{name(id)}</span>
+                              <Icon name="x" className="w-3.5 h-3.5 text-muted shrink-0" strokeWidth={2.4} />
                             </button>
                           ))}
                         </div>
@@ -664,16 +674,46 @@ export function InfoSheet({ edit, onClose }: { edit: boolean; onClose: () => voi
 // Payment tracking (a record only: Orbit never collects or holds money)
 // ---------------------------------------------------------------------------
 
-/** The message the agency copies into its own chat. One traveller, or everyone who still owes. */
-export function RemindSheet({ rows, fmt, dueLabel, onClose }: { rows: PayRow[]; fmt: (n: number) => string; dueLabel: string | null; onClose: () => void }) {
+const SEND_ONE: Record<SendWay, string> = { whatsapp: "Send on WhatsApp", share: "Share reminder", copy: "Copy reminder" };
+const SEND_NOTE: Record<SendWay, string> = {
+  whatsapp: "Opens their WhatsApp chat with this message ready. You press send.",
+  share: "You send it in your own chat, the way you always do.",
+  copy: "Copies the message, to paste into your own chat or email.",
+};
+
+/** What every reminder on this trip needs: the texts, and how each would go out from this device. */
+function useReminders(fmt: (n: number) => string, dueLabel: string | null) {
   const { trip } = useTripData();
-  const one = rows.length === 1 ? rows[0] : null;
+  const device = useDevice();
+  const countries = useDialCountries(trip);
   // The agency's own UPI ID, when its profile has one: the client can copy it straight into any UPI app
   const upi = trip.pay?.currency === "INR" ? trip.members.find((m) => m.userId === trip.agency?.ownerId)?.upiId : null;
-  const sign = (upi ? `\n\nPay by UPI: ${upi}` : "") + signOff(trip);
-  const text = one
-    ? payReminder(trip, one, fmt, dueLabel, upi)
-    : `Hi all, a reminder for ${trip.name}: the trip payment is ${dueLabel ? `due in full by ${dueLabel}` : "still open for some of you"}.\n\n${rows.map((r) => `• ${r.member.name}: ${fmt(r.owes)}`).join("\n")}\n\nThank you!${sign}`;
+  const title = `${trip.name}: payment reminder`;
+  const textFor = (r: PayRow) => payReminder(trip, r, fmt, dueLabel, upi);
+  const outFor = (r: PayRow) => outgoing(recordOf(trip, r.member.id).phone, textFor(r), countries, device);
+  return { trip, device, title, textFor, outFor, groupText: groupPayReminder(trip, dueLabel, upi) };
+}
+
+/**
+ * Payment reminders. One traveller: their message, sent their way. Several: one private message each, sent one
+ * after another from the list, so nobody sees what anyone else owes; the group message names no one and no amount.
+ */
+export function RemindSheet({ rows, fmt, dueLabel, onClose }: { rows: PayRow[]; fmt: (n: number) => string; dueLabel: string | null; onClose: () => void }) {
+  return rows.length === 1 ? <RemindOne row={rows[0]} fmt={fmt} dueLabel={dueLabel} onClose={onClose} /> : <RemindMany rows={rows} fmt={fmt} dueLabel={dueLabel} onClose={onClose} />;
+}
+
+function RemindOne({ row, fmt, dueLabel, onClose }: { row: PayRow; fmt: (n: number) => string; dueLabel: string | null; onClose: () => void }) {
+  const { trip, title, textFor, outFor } = useReminders(fmt, dueLabel);
+  const text = textFor(row);
+  const out = outFor(row);
+  const phone = recordOf(trip, row.member.id).phone;
+
+  async function go(copy: boolean) {
+    const r = copy ? ((await copyText(text)) ? "copied" : "failed") : await send(out, { title, text });
+    if (r === "copied") toast("Reminder copied: paste it in your chat");
+    if (r === "failed") toastError("Couldn't copy the reminder");
+    else onClose();
+  }
 
   return (
     <Sheet
@@ -681,31 +721,116 @@ export function RemindSheet({ rows, fmt, dueLabel, onClose }: { rows: PayRow[]; 
       onClose={onClose}
       title="Payment reminder"
       footer={
-        <Button
-          size="lg"
-          full
-          onClick={async () => {
-            const r = await shareOrCopy({ title: `${trip.name}: payment reminder`, text });
-            if (r === "copied") toast("Reminder copied: paste it in your chat");
-            onClose();
-          }}
-        >
-          <Icon name="share" className="w-4 h-4" strokeWidth={2.2} />
-          Share reminder
-        </Button>
+        <div className="space-y-2">
+          <Button size="lg" full onClick={() => void go(false)}>
+            <Icon name={out.way === "copy" ? "copy" : out.way === "whatsapp" ? "send" : "share"} className="w-4 h-4" strokeWidth={2.2} />
+            {SEND_ONE[out.way]}
+          </Button>
+          {out.way === "whatsapp" && (
+            <Button variant="secondary" size="lg" full onClick={() => void go(true)}>
+              Copy the message
+            </Button>
+          )}
+        </div>
       }
     >
       <div className="space-y-3">
-        <p className="t-label font-semibold text-muted">{one ? `For ${one.member.name} · ${fmt(one.owes)} still due` : `For the ${rows.length} travellers who still owe`}</p>
+        <p className="t-label font-semibold text-muted break-words">{`For ${row.member.name} · ${fmt(row.owes)} still due`}</p>
         <p className="bg-card rounded-2xl border border-line p-3.5 t-label font-semibold font-mono text-ink whitespace-pre-wrap break-words">{text}</p>
-        <p className="t-label text-muted">You send it in your own chat, the way you always do.</p>
+        <p className="t-label text-muted">{SEND_NOTE[out.way]}</p>
+        {phone && out.way !== "whatsapp" && <p className="t-label text-muted">{`To open their WhatsApp chat from here, save their number with its country code, like +44.`}</p>}
       </div>
     </Sheet>
   );
 }
 
-function signOff(trip: { agency?: { name: string; phone?: string } | null }): string {
-  return trip.agency?.name ? `\n\n${trip.agency.name}${trip.agency.phone ? `, ${trip.agency.phone}` : ""}` : "";
+function RemindMany({ rows, fmt, dueLabel, onClose }: { rows: PayRow[]; fmt: (n: number) => string; dueLabel: string | null; onClose: () => void }) {
+  const { trip, device, title, textFor, outFor, groupText } = useReminders(fmt, dueLabel);
+  /** Member id → what happened when their reminder was sent from here */
+  const [done, setDone] = useState<Record<string, "opened" | "copied">>({});
+  const search = useListSearch(rows.length, `Search ${rows.length} travellers`);
+  const listed = rows.filter((r) => findsPerson(search.query, r.member.name, recordOf(trip, r.member.id).phone));
+  const next = rows.find((r) => !done[r.member.id]);
+  const count = Object.keys(done).length;
+
+  async function sendTo(r: PayRow) {
+    const result = await send(outFor(r), { title, text: textFor(r) });
+    if (result === "failed") {
+      toastError("Couldn't copy the reminder");
+      return;
+    }
+    setDone((d) => ({ ...d, [r.member.id]: result }));
+    if (result === "copied") toast(`Reminder for ${greetName(r.member.name)} copied: paste it in your chat with them`);
+  }
+
+  async function sendGroup() {
+    const r = await shareOut(device, { title, text: groupText });
+    if (r === "copied") toast("Group message copied: paste it in your group");
+    if (r === "failed") toastError("Couldn't copy the message");
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Payment reminders"
+      snapPoints={["half", "full"]}
+      initialSnap="full"
+      footer={
+        <div className="space-y-2">
+          {next ? (
+            <Button size="lg" full onClick={() => void sendTo(next)}>
+              <Icon name={outFor(next).way === "copy" ? "copy" : "send"} className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+              <span className="min-w-0 truncate">{`${outFor(next).way === "copy" ? "Copy for" : "Send to"} ${greetName(next.member.name)}`}</span>
+            </Button>
+          ) : (
+            <Button size="lg" full onClick={onClose}>
+              Done
+            </Button>
+          )}
+          <Button variant="secondary" size="lg" full onClick={() => void sendGroup()}>
+            {device === "computer" ? "Copy a group message" : "Share a group message"}
+          </Button>
+          <p className="t-label text-muted text-center">The group message names no one and no amount.</p>
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        <p className="t-label font-semibold text-muted">One private message each, so nobody sees what anyone else owes. Send them one after another.</p>
+        <p className="t-label font-bold text-ink tabular-nums" aria-live="polite">{`${count} of ${rows.length} done`}</p>
+        {search.box}
+        {search.query && listed.length === 0 && <p className="t-label text-muted">No one by that name still owes.</p>}
+        {listed.length > 0 && (
+          <ul className={cn(CARD, "overflow-hidden divide-y divide-line")}>
+            {listed.map((r) => {
+              const way = outFor(r).way;
+              const state = done[r.member.id];
+              return (
+                <li key={r.member.id} className="min-h-[62px] pl-3.5 pr-2.5 py-2.5 flex items-center gap-3">
+                  <Avatar name={r.member.name} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block t-body font-semibold text-ink break-words">{r.member.name}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 t-caption font-medium text-muted tabular-nums">
+                      {`${fmt(r.owes)} due`}
+                      {state && (
+                        <span className="inline-flex items-center gap-1 font-bold text-success">
+                          <Icon name="check" className="w-3.5 h-3.5" strokeWidth={2.8} />
+                          {state === "copied" ? "Copied" : way === "whatsapp" ? "Chat opened" : "Shared"}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <button type="button" onClick={() => void sendTo(r)} aria-label={`${way === "copy" ? "Copy the reminder for" : "Send the reminder to"} ${r.member.name}`} className={SMALL}>
+                    {way === "copy" ? "Copy" : state ? "Again" : "Send"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </Sheet>
+  );
 }
 
 /** What came in from one traveller. Saved on the trip as a record; no money moves. */
@@ -719,6 +844,7 @@ export function RecordSheet({ who: initial, owing, all, onClose }: { who: string
   const m = all.find((x) => x.id === who);
   const owes = Math.max(0, pay.price - (pay.paid[who] ?? 0));
   const got = parseRupees(amount) ?? 0;
+  const amountRead = amountNote(amount, pay.currency);
   const quick = [...new Set([owes, Math.round(owes / 2)])].filter((v) => v > 0);
 
   function record(e: FormEvent) {
@@ -744,19 +870,8 @@ export function RecordSheet({ who: initial, owing, all, onClose }: { who: string
     >
       <form id="pay-record" onSubmit={record} className="space-y-3">
         <p className={EYEBROW}>Received from</p>
-        <div className="flex flex-wrap gap-1.5 -mt-1" role="radiogroup" aria-label="Received from">
-          {choices.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              role="radio"
-              aria-checked={c.id === who}
-              onClick={() => setWho(c.id)}
-              className={CHOICE(c.id === who)}
-            >
-              {c.name}
-            </button>
-          ))}
+        <div className="-mt-1">
+          <PersonPicker people={choices} value={who} onChange={setWho} label="Received from" phoneOf={(c) => recordOf(trip, c.id).phone} />
         </div>
         <label htmlFor="pay-amt" className={cn(EYEBROW, "block")}>
           Amount received
@@ -765,8 +880,13 @@ export function RecordSheet({ who: initial, owing, all, onClose }: { who: string
           <span aria-hidden className="t-display text-muted">
             {CURRENCY_META[pay.currency].symbol}
           </span>
-          <input id="pay-amt" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" autoFocus className="flex-1 min-w-0 min-h-14 bg-transparent outline-none t-display text-ink placeholder:text-placeholder" />
+          <input id="pay-amt" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" autoFocus aria-describedby={amountRead ? "pay-amt-read" : undefined} className="flex-1 min-w-0 min-h-14 bg-transparent outline-none t-display text-ink placeholder:text-placeholder" />
         </div>
+        {amountRead && (
+          <p id="pay-amt-read" role="status" className="t-label font-semibold text-muted">
+            {amountRead}
+          </p>
+        )}
         {quick.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {quick.map((v, i) => (
@@ -801,6 +921,11 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
   const pastDue = !!pay?.due && today > pay.due;
   const owing = [...state.overdue, ...state.pending];
   const total = state.received + state.due;
+  const search = useListSearch(all.length, `Search ${all.length} travellers`);
+  const found = (list: PayRow[]) => (search.query ? list.filter((r) => findsPerson(search.query, r.member.name, recordOf(trip, r.member.id).phone)) : list);
+  const overdue = found(state.overdue);
+  const pending = found(state.pending);
+  const full = found(state.full);
 
   const save = (next: NonNullable<typeof trip.pay>) =>
     repo()
@@ -849,7 +974,7 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
           <p className="t-body font-semibold text-muted">Set what each traveller pays. Then record what comes in and see who still owes.</p>
           <div className="flex gap-2">
             <div className="flex-1">
-              <TextField id="pay-price" label="Price per person" required inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g., 18500" autoFocus />
+              <TextField id="pay-price" label="Price per person" required inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g., 18500" autoFocus helper={amountNote(price, currency) ?? undefined} />
             </div>
             <div className="w-28">
               <Select id="pay-cur" label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value as CurrencyCode)}>
@@ -910,31 +1035,33 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
           </p>
 
           {all.length === 0 && <p className="t-label text-muted">Add travellers to the trip first.</p>}
-          {state.overdue.length > 0 && (
+          {search.box}
+          {search.query && overdue.length + pending.length + full.length === 0 && <p className="t-label text-muted">No one by that name on this trip.</p>}
+          {overdue.length > 0 && (
             <section className="space-y-2">
-              <Slab title="Overdue" note={state.overdue.length} />
-              <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")}>{state.overdue.map((r, i) => row(r, i))}</div>
+              <Slab title="Overdue" note={overdue.length} />
+              <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")}>{overdue.map((r, i) => row(r, i))}</div>
             </section>
           )}
-          {state.pending.length > 0 && (
+          {pending.length > 0 && (
             <section className="space-y-2">
-              <Slab title="Still to pay" note={state.pending.length} />
-              <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")}>{state.pending.map((r, i) => row(r, i))}</div>
+              <Slab title="Still to pay" note={pending.length} />
+              <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")}>{pending.map((r, i) => row(r, i))}</div>
             </section>
           )}
-          {state.full.length > 0 && (
+          {full.length > 0 && (
             <section className="space-y-1">
               <button type="button" onClick={() => setShowFull((v) => !v)} aria-expanded={showFull} className="w-full min-h-11 px-1 flex items-center justify-between gap-2">
                 <span className="t-title font-bold text-ink">Paid in full</span>
                 <span className="inline-flex items-center gap-1 t-label font-semibold text-muted">
-                  {state.full.length}
+                  {full.length}
                   <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform duration-300 motion-reduce:transition-none", showFull && "rotate-180")} strokeWidth={2.2} />
                 </span>
               </button>
               <div className="fold" data-open={showFull}>
                 <div>
                   <div className={cn("fold-in overflow-hidden divide-y divide-line", CARD)}>
-                    {state.full.map((r) => (
+                    {full.map((r) => (
                       <div key={r.member.id} className="min-h-[62px] pl-3.5 pr-4 py-2 flex items-center gap-3">
                         <Avatar name={r.member.name} />
                         <span className="flex-1 min-w-0">

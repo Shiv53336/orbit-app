@@ -1,4 +1,4 @@
-import { fmtMonthDay, parseISODate } from "../dates";
+import { MAX_TRIP_DAYS, fmtMonthDay, parseISODate } from "../dates";
 import type { ChipTone } from "../types";
 
 /**
@@ -7,7 +7,7 @@ import type { ChipTone } from "../types";
  * and normalizeDraft() is the single gate everything passes through.
  */
 
-export const TRANSPORT_MODES = ["flight", "train", "bus", "car", "cab", "boat", "stop"] as const;
+export const TRANSPORT_MODES = ["flight", "train", "bus", "car", "cab", "boat", "walk", "stop"] as const;
 export type TransportMode = (typeof TRANSPORT_MODES)[number];
 
 export const MODE_META: Record<TransportMode, { icon: string; label: string; tone: ChipTone }> = {
@@ -17,6 +17,7 @@ export const MODE_META: Record<TransportMode, { icon: string; label: string; ton
   car: { icon: "🚗", label: "Car", tone: "slate" },
   cab: { icon: "🚕", label: "Cab", tone: "slate" },
   boat: { icon: "🚤", label: "Boat", tone: "emerald" },
+  walk: { icon: "🥾", label: "Walk", tone: "emerald" },
   stop: { icon: "📍", label: "Stop", tone: "slate" },
 };
 
@@ -25,6 +26,12 @@ export interface DraftStop {
   time: string;
   /** The source gave no clock time (or only "evening") — flagged in review */
   estimated: boolean;
+  /**
+   * The source gave no time at all for this stop, and the reader did not make one up.
+   * `time` then only keeps the stop's place in the day (the trip sorts stops by time): it is the
+   * time of the stop above it, or the start of the day. Review shows "No time" until one is set.
+   */
+  noTime?: boolean;
   place: string;
   note: string;
   mode: TransportMode;
@@ -55,12 +62,18 @@ export interface ImportDraft {
   days: DraftDay[];
 }
 
-export const LIMITS = { days: 30, stopsPerDay: 25, place: 80, note: 140, title: 60, stay: 60, mapQuery: 120 };
+/** `title` is the plan's own name; a day's title (`dayTitle`) is kept in full, so it gets more room. */
+export const LIMITS = { days: MAX_TRIP_DAYS, stopsPerDay: 25, place: 80, note: 140, title: 60, dayTitle: 120, stay: 60, mapQuery: 120 };
 
-/** "07:15", "7:15 AM", "7.15pm", "0715 hrs", "19:30", "7 AM" → "HH:mm", else null. */
+/** Where a day starts when nothing in it has a time: the same 09:00 a new stop on an empty day gets. */
+export const DAY_START = "09:00";
+
+/** "07:15", "7:15 AM", "7.15pm", "0715 hrs", "19:30", "7 AM", "14h30", "14h", "12 noon", "midnight" → "HH:mm", else null. */
 export function parseClock(raw: string): string | null {
   const s = raw.trim().toLowerCase().replace(/\s+/g, " ");
-  let m = s.match(/^(\d{1,2})[:.](\d{2})(?::\d{2})?\s*(a\.?m\.?|p\.?m\.?)?(?:\s*(?:hrs?|hours|h))?$/);
+  if (/^(?:12\s*)?(?:noon|midday)$/.test(s)) return "12:00";
+  if (/^(?:12\s*)?midnight$/.test(s)) return "00:00";
+  let m = s.match(/^(\d{1,2})(?:[:.]|\s?h\s?)(\d{2})(?::\d{2})?\s*(a\.?m\.?|p\.?m\.?)?(?:\s*(?:hrs?|hours|h))?$/);
   let h: number;
   let min: number;
   let mer: string | undefined;
@@ -75,6 +88,9 @@ export function parseClock(raw: string): string | null {
   } else if ((m = s.match(/^([01]\d|2[0-3])([0-5]\d)\s*(?:hrs?|hours|h)?$/))) {
     h = +m[1];
     min = +m[2];
+  } else if ((m = s.match(/^(\d{1,2})\s?h$/))) {
+    h = +m[1];
+    min = 0;
   } else return null;
   if (mer) {
     if (h < 1 || h > 12) return null;
@@ -128,17 +144,19 @@ export function normalizeDraft(raw: unknown): ImportDraft {
       if (!place) continue;
       const [placeEn, noteEn] = fitPlace(str(s.placeEn, 400), str(s.noteEn, LIMITS.note));
       const clock = typeof s.time === "string" ? parseClock(s.time) : null;
-      const time = clock ?? clockOf(prev === null ? 9 * 60 : prev + 60);
+      const noTime = s.noTime === true;
+      // A stop with no time keeps the slot of the stop above it; it never pushes the next estimate on
+      const time = clock ?? (noTime ? (prev === null ? DAY_START : clockOf(prev)) : clockOf(prev === null ? 9 * 60 : prev + 60));
       prev = minutesOfClock(time);
       const mode = TRANSPORT_MODES.includes(s.mode as TransportMode) ? (s.mode as TransportMode) : "stop";
-      stops.push({ time, estimated: !clock || s.estimated === true, place, note, mode, mapQuery: str(s.mapQuery, LIMITS.mapQuery) || placeEn || place, ...(placeEn ? { placeEn, noteEn } : {}) });
+      stops.push({ time, estimated: !clock || noTime || s.estimated === true, ...(noTime ? { noTime } : {}), place, note, mode, mapQuery: str(s.mapQuery, LIMITS.mapQuery) || placeEn || place, ...(placeEn ? { placeEn, noteEn } : {}) });
     }
-    const title = str(d.title, LIMITS.title);
+    const title = fitTitle(str(d.title, 400));
     const stay = str(d.stay, LIMITS.stay);
-    const titleEn = str(d.titleEn, LIMITS.title);
+    const titleEn = fitTitle(str(d.titleEn, 400));
     const stayEn = str(d.stayEn, LIMITS.stay);
     if (!stops.length && !title && !stay) continue;
-    const n = typeof d.day === "number" && Number.isInteger(d.day) && d.day > lastDay && d.day <= 60 ? d.day : lastDay + 1;
+    const n = typeof d.day === "number" && Number.isInteger(d.day) && d.day > lastDay && d.day <= MAX_TRIP_DAYS ? d.day : lastDay + 1;
     lastDay = n;
     stops.sort((a, b) => minutesOfClock(a.time) - minutesOfClock(b.time));
     days.push({ day: n, date: isoDate(d.date), title, stay, ...(titleEn ? { titleEn } : {}), ...(stayEn ? { stayEn } : {}), stops });
@@ -149,6 +167,13 @@ export function normalizeDraft(raw: unknown): ImportDraft {
   return { title: str(r.title, LIMITS.title), ...(lang ? { language: lang } : {}), days };
 }
 
+/** A day's title is kept whole; only a paragraph-long one is cut, at a word, with "…". */
+function fitTitle(title: string): string {
+  if (title.length <= LIMITS.dayTitle) return title;
+  const cut = title.lastIndexOf(" ", LIMITS.dayTitle - 1);
+  return `${title.slice(0, cut > 60 ? cut : LIMITS.dayTitle - 1).trim()}…`;
+}
+
 /** A long place name keeps its first words; the rest moves to the front of the note. */
 function fitPlace(place: string, note: string): [string, string] {
   if (place.length <= LIMITS.place) return [place, note];
@@ -157,9 +182,10 @@ function fitPlace(place: string, note: string): [string, string] {
   return [head.trim(), [place.slice(head.length).trim(), note].filter(Boolean).join(" • ").slice(0, LIMITS.note)];
 }
 
-export function draftStats(draft: ImportDraft): { days: number; stops: number; legs: number; estimated: number } {
+/** `estimated`: stops whose time is a guess. `noTime`: stops the plan gave no time for, left without one. */
+export function draftStats(draft: ImportDraft): { days: number; stops: number; legs: number; estimated: number; noTime: number } {
   const all = draft.days.flatMap((d) => d.stops);
-  return { days: draft.days.length, stops: all.length, legs: all.filter((s) => s.mode !== "stop").length, estimated: all.filter((s) => s.estimated).length };
+  return { days: draft.days.length, stops: all.length, legs: all.filter((s) => s.mode !== "stop").length, estimated: all.filter((s) => s.estimated && !s.noTime).length, noTime: all.filter((s) => s.noTime).length };
 }
 
 /** A name for a trip made from a plan: the plan's own title, else its first day's route, else when it starts ("Dec 18 trip"). */

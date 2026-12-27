@@ -20,7 +20,8 @@ import { Sheet } from "../ui/Sheet";
 import { SwitchRow } from "../ui/Toggle";
 import { toast } from "../ui/Toast";
 import { TripBadgeTile } from "../ui/TripBadge";
-import { copyInvite, resetInvite, shareInvite } from "./actions";
+import { copyInvite, inviteLabel, resetInvite, shareInvite } from "./actions";
+import { ShareLinkCard } from "./ShareLinkCard";
 import { PlacesEditor, staysFit } from "./PlacesEditor";
 import { useTripData } from "./TripContext";
 
@@ -213,7 +214,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
             Invite
           </h3>
           <MenuCard>
-            <InviteRow code={trip.code} onShare={() => void shareInvite(trip)} onCopy={() => void copyInvite(trip)} />
+            <InviteRow code={trip.code} onShare={() => void shareInvite(trip)} onCopy={() => void copyInvite(trip)} shareLabel={inviteLabel()} />
           </MenuCard>
           {isOwner && (
             <div className="rounded-2xl border border-line bg-warmbg p-3.5">
@@ -234,6 +235,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
               Reset invite link
             </Button>
           )}
+          <ShareLinkCard trip={trip} id="info-share" />
         </section>
 
         <MenuCard>

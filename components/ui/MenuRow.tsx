@@ -50,14 +50,17 @@ export function MenuRow({
   );
 }
 
-/** "Share invite" with the code beside it: the row shares the link, the code copies itself. */
-export function InviteRow({ code, onShare, onCopy }: { code: string; onShare: () => void; onCopy: () => void }) {
+/**
+ * "Share invite" with the code beside it: the row shares the link, the code copies itself.
+ * `shareLabel`: what the row says when its tap does something else on this device (INVITE_LABEL in trip/actions.ts).
+ */
+export function InviteRow({ code, onShare, onCopy, shareLabel = "Share invite" }: { code: string; onShare: () => void; onCopy: () => void; shareLabel?: string }) {
   return (
     <div className="flex items-center">
       <button type="button" onClick={onShare} className="flex-1 min-w-0 min-h-16 pl-3.5 py-3 flex items-center gap-3 text-left hover:bg-well transition">
         <MenuIcon icon="share" />
         <span className="min-w-0">
-          <span className="block t-body font-semibold text-ink">Share invite</span>
+          <span className="block t-body font-semibold text-ink">{shareLabel}</span>
           <span className="block t-label text-muted">Invite your group</span>
         </span>
       </button>
