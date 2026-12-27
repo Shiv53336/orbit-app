@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RollCall } from "../types";
 import { trek } from "./fixtures";
-import { SAME_ROLL_MS, countedBy, keepRoll, nameIn, parseRoll, rollHistory, rollLine } from "./rolls";
+import { SAME_ROLL_MS, countedBy, countedByGroup, keepRoll, nameIn, parseRoll, rollHistory, rollLine } from "./rolls";
 import type { RollEntry } from "./types";
 
 const HOUR = 60 * 60_000;
@@ -137,5 +137,64 @@ describe("the history of a trip", () => {
       ["Summit", true],
       ["Base village", false],
     ]);
+  });
+});
+
+describe("a trip counted bus by bus (lib/groups)", () => {
+  // The trip record says when its count began and who counted each bus; both are kept
+  const buses = () => ({
+    ...trek(),
+    groups: [
+      { id: "g-a", name: "Bus A", kind: "bus" as const, leader: "u-ravi", members: ["m-asha", "m-james"] },
+      { id: "g-b", name: "Bus B", kind: "bus" as const, leader: "u-agent", members: ["m-meera", "m-kid"] },
+    ],
+  });
+
+  it("is one roll call with every bus leader who counted, and who counted which bus", () => {
+    const [e, ...more] = play(
+      [
+        { label: "Lunch stop", here: ["m-asha", "m-james"], at: T0, by: "u-ravi", started: T0, counted: { "g-a": { by: "u-ravi", at: T0 } } },
+        { label: "Lunch stop", here: ["m-asha", "m-james", "m-meera"], at: T0 + 60_000, by: "u-agent", started: T0, counted: { "g-a": { by: "u-ravi", at: T0 }, "g-b": { by: "u-agent", at: T0 + 60_000 } } },
+      ],
+      buses(),
+    );
+    expect(more).toEqual([]);
+    expect(e).toMatchObject({ id: `c${T0}`, count: T0, here: ["m-asha", "m-james", "m-meera"], missing: ["m-kid"] });
+    expect(e.counted.map((c) => c.uid)).toEqual(["u-ravi", "u-agent"]);
+    expect(e.byGroup?.map((g) => [g.name, g.at])).toEqual([
+      ["Bus A", T0],
+      ["Bus B", T0 + 60_000],
+    ]);
+    expect(countedByGroup(e)).toContain("Bus A: Ravi Deshmukh");
+    expect(parseRoll(JSON.parse(JSON.stringify(e)))).toEqual(e);
+  });
+
+  it("two leaders' phones that both begin keeping the same count write the same entry", () => {
+    const first: RollCall = { label: "Lunch stop", here: ["m-asha"], at: T0, by: "u-ravi", started: T0 };
+    const a = keepRoll([], first, buses(), () => "phone-a");
+    const b = keepRoll([], { ...first, here: ["m-asha", "m-meera"], at: T0 + 5_000, by: "u-agent" }, buses(), () => "phone-b");
+    expect(a?.id).toBe(b?.id);
+  });
+
+  it("a count begun afresh is a new roll call, however soon and under the same name", () => {
+    const kept = play([
+      { label: "Lunch stop", here: ["m-asha", "m-james", "m-meera"], at: T0, by: "u-ravi", started: T0 },
+      { label: "Lunch stop", here: ["m-asha"], at: T0 + 3 * 60_000, by: "u-ravi", started: T0 + 3 * 60_000 },
+    ]);
+    expect(kept.map((e) => [e.here.length, e.missing.length])).toEqual([
+      [3, 1],
+      [1, 3],
+    ]);
+  });
+
+  it("a late tick in the same count, after a long pause, still leaves the earlier entry as it was", () => {
+    const kept = play([
+      { label: "Lunch stop", here: ["m-asha", "m-james", "m-meera"], at: T0, by: "u-ravi", started: T0 },
+      { label: "Lunch stop", here: ["m-asha", "m-james", "m-meera", "m-kid"], at: T0 + 2 * SAME_ROLL_MS, by: "u-ravi", started: T0 },
+    ]);
+    expect(kept.map((e) => e.missing.length)).toEqual([1, 0]);
+    // and the trip's own count is not shown a second time as an old trip's leftover
+    const shown = rollHistory({ ...trek(), rollCall: { label: "Lunch stop", here: ["m-asha", "m-james", "m-meera", "m-kid"], at: T0 + 2 * SAME_ROLL_MS, by: "u-ravi", started: T0 } }, kept);
+    expect(shown.filter((e) => e.legacy)).toEqual([]);
   });
 });

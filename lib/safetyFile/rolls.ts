@@ -23,13 +23,15 @@ const NAMED_LATER_MS = 10 * 60_000;
 /** What the roll call sheet calls a count the leader gave no name */
 export const UNNAMED = "Roll call";
 
-type TripRoll = Pick<Trip, "members" | "agency" | "ownerId">;
+type TripRoll = Pick<Trip, "members" | "agency" | "ownerId" | "groups">;
 
 const newest = (history: RollEntry[]) => [...history].filter((e) => !e.legacy).sort((a, b) => b.at - a.at)[0] as RollEntry | undefined;
 
 /** The entry this count carries on, if there is one: the newest, at the same place, tapped a short while before. */
 function carriesOn(last: RollEntry | undefined, roll: RollCall): RollEntry | null {
   if (!last) return null;
+  // The trip record says when its count began: another start is another roll call, however soon after
+  if (typeof roll.started === "number" && typeof last.count === "number" && roll.started !== last.count) return null;
   const gap = roll.at - last.at;
   if (last.label === roll.label) return gap < SAME_ROLL_MS ? last : null;
   if (gap >= NAMED_LATER_MS) return null;
@@ -47,14 +49,22 @@ export function keepRoll(history: RollEntry[], roll: RollCall, trip: TripRoll, i
   const here = all.filter((m) => present.has(m.id)).map((m) => m.id);
   const missing = all.filter((m) => !present.has(m.id)).map((m) => m.id);
   const names = Object.fromEntries(all.map((m) => [m.id, m.name]));
-  const counter = { uid: roll.by, name: trip.members.find((m) => m.userId === roll.by)?.name ?? "" };
+  const nameOf = (uid: UserId) => trip.members.find((m) => m.userId === uid)?.name ?? "";
+  // On a trip counted bus by bus, each bus leader counts their own: all of them counted this roll call
+  const buses = Object.entries(roll.counted ?? {}).sort((a, b) => a[1].at - b[1].at);
+  const uids = [...buses.map(([, c]) => c.by), roll.by].filter((uid, i, all) => all.indexOf(uid) === i);
+  const byGroup = buses.map(([gid, c]) => ({ name: trip.groups?.find((g) => g.id === gid)?.name ?? "Not on a bus", by: nameOf(c.by), at: c.at }));
+  const extra = { ...(typeof roll.started === "number" ? { count: roll.started } : {}), ...(byGroup.length ? { byGroup } : {}) };
   const last = newest(history);
   // A count older than what is already kept adds nothing
   if (last && roll.at < last.at) return null;
   const prev = carriesOn(last, roll);
+  const counted = [...(prev?.counted ?? []), ...uids.filter((uid) => !prev?.counted.some((c) => c.uid === uid)).map((uid) => ({ uid, name: nameOf(uid) }))];
+  // Two leaders' phones that both begin keeping the same count write the same entry, not two
+  const fresh = () => (typeof roll.started === "number" && !history.some((e) => e.id === `c${roll.started}`) ? `c${roll.started}` : id());
   const next: RollEntry = prev
-    ? { ...prev, label: roll.label, at: Math.max(prev.at, roll.at), counted: prev.counted.some((c) => c.uid === counter.uid) ? prev.counted : [...prev.counted, counter], here, missing, names: { ...prev.names, ...names } }
-    : { id: id(), label: roll.label, startedAt: roll.at, at: roll.at, counted: [counter], here, missing, names };
+    ? { ...prev, label: roll.label, at: Math.max(prev.at, roll.at), counted, here, missing, names: { ...prev.names, ...names }, ...extra }
+    : { id: fresh(), label: roll.label, startedAt: roll.at, at: roll.at, counted, here, missing, names, ...extra };
   return prev && same(prev, next) ? null : next;
 }
 
@@ -75,7 +85,14 @@ export function parseRoll(raw: unknown): RollEntry | null {
     here: ids(r.here),
     missing: ids(r.missing),
     names,
+    ...(typeof r.count === "number" ? { count: r.count } : {}),
+    ...(Array.isArray(r.byGroup) ? { byGroup: r.byGroup.filter((g) => g && typeof g.name === "string" && typeof g.at === "number").map((g) => ({ name: g.name, by: typeof g.by === "string" ? g.by : "", at: g.at })) } : {}),
   };
+}
+
+/** "Bus A: Ravi, Bus B: Meena": who counted which bus, for a roll call taken bus by bus. Empty for any other. */
+export function countedByGroup(e: Pick<RollEntry, "byGroup">): string {
+  return (e.byGroup ?? []).map((g) => (g.by ? `${g.name}: ${g.by}` : g.name)).join(", ");
 }
 
 /**
@@ -85,7 +102,8 @@ export function parseRoll(raw: unknown): RollEntry | null {
 export function rollHistory(trip: TripRoll & Pick<Trip, "rollCall">, stored: RollEntry[]): RollEntry[] {
   const out = [...stored].sort((a, b) => b.startedAt - a.startedAt);
   const roll = trip.rollCall;
-  if (roll && !stored.some((e) => e.label === roll.label && roll.at >= e.startedAt && roll.at - e.at < SAME_ROLL_MS)) {
+  const kept = (e: RollEntry) => (typeof roll?.started === "number" && e.count === roll.started && e.at >= roll.at) || (e.label === roll!.label && roll!.at >= e.startedAt && roll!.at - e.at < SAME_ROLL_MS);
+  if (roll && !stored.some(kept)) {
     const entry = keepRoll([], roll, trip, () => "latest");
     if (entry) out.push({ ...entry, legacy: true });
     out.sort((a, b) => b.startedAt - a.startedAt);

@@ -5,7 +5,7 @@ import { findsPerson } from "@/lib/names";
 import { recordOf } from "@/lib/people";
 import { restoreDefaultForm } from "@/lib/safetyFile/cloud";
 import { readDefaultForm } from "@/lib/safetyFile/phone";
-import { countedBy, nameIn, rollHistory, rollLine } from "@/lib/safetyFile/rolls";
+import { countedBy, countedByGroup, nameIn, rollHistory, rollLine } from "@/lib/safetyFile/rolls";
 import { filledByLabel, signOverview, versionsOf, type SignRow } from "@/lib/safetyFile/signed";
 import type { RollEntry, SafetyData, SafetyForm } from "@/lib/safetyFile/types";
 import { useTripData } from "../../trip/TripContext";
@@ -360,7 +360,7 @@ function RollRow({ entry: e, unsent }: { entry: RollEntry; unsent: boolean }) {
             </p>
           )}
           <p className="text-muted [overflow-wrap:anywhere]">
-            {who ? `Counted by ${who}.` : ""} {e.legacy ? "This is the latest count saved on the trip; counts from before roll calls were kept are not in the file." : unsent ? "On this phone, sends when you have signal." : ""}
+            {who ? `Counted by ${who}.` : ""} {countedByGroup(e) ? `By bus: ${countedByGroup(e)}.` : ""} {e.legacy ? "This is the latest count saved on the trip; counts from before roll calls were kept are not in the file." : unsent ? "On this phone, sends when you have signal." : ""}
           </p>
         </div>
       )}

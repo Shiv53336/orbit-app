@@ -104,6 +104,10 @@ export interface RollEntry {
   here: string[];
   missing: string[];
   names: Record<string, string>;
+  /** When the count on the trip record began (RollCall.started): what tells one count from the next. Missing on older entries. */
+  count?: number;
+  /** On a trip counted bus by bus: each bus (or "Not on a bus") with who last counted it and when */
+  byGroup?: { name: string; by: string; at: number }[];
   /** Not stored: the only count an older trip has, read from the trip record */
   legacy?: boolean;
 }

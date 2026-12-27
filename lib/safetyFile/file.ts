@@ -4,7 +4,7 @@ import { recordOf } from "../people";
 import type { Trip } from "../types";
 import { answerText, flagsOf, formKey } from "./form";
 import { incidentLog, involved } from "./incidents";
-import { countedBy, nameIn, rollHistory, rollLine } from "./rolls";
+import { countedBy, countedByGroup, nameIn, rollHistory, rollLine } from "./rolls";
 import { SIG_H, SIG_W, isSignaturePath } from "./signature";
 import { filledByLabel, signOverview, versionsOf } from "./signed";
 import type { IncidentItem, RollEntry, SafetyForm, SignedForm } from "./types";
@@ -186,6 +186,7 @@ function rollHtml(e: RollEntry, f: FileFormat): string {
 <h3>${esc(e.label)}</h3>
 <p>${esc(f.when(e.startedAt))}${e.at - e.startedAt >= 60_000 ? `, last change ${esc(f.when(e.at))}` : ""}. ${esc(rollLine(e))}.</p>
 ${who ? `<p class="small">Counted by ${esc(who)}.</p>` : ""}
+${countedByGroup(e) ? `<p class="small">By bus: ${esc(countedByGroup(e))}.</p>` : ""}
 ${e.legacy ? `<p class="small muted">This is the latest count on the trip record. It was not kept as its own entry.</p>` : ""}
 <dl><dt>Missing</dt><dd${e.missing.length ? ' class="yes"' : ""}>${list(e.missing)}</dd><dt>Here</dt><dd>${list(e.here)}</dd></dl>
 </section>`;
