@@ -9,6 +9,7 @@ import { useSyncExternalStore } from "react";
 import { bookingStatus } from "./bookings";
 import { tripPhase } from "./dates";
 import { newId } from "./ids";
+import { greetName } from "./names";
 import { readJSON, writeJSON } from "./storage";
 import type { Booking, Member, Room, Stay, Stop, Trip, TripAgency, TripDoc, TripUpdate, UpdateKind, UserId } from "./types";
 
@@ -377,11 +378,22 @@ export function payState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "pa
   return out;
 }
 
-/** The WhatsApp reminder for one traveller. `fmt` formats an amount in the trip's currency. */
+/** The agency's name and number under a message it sends. */
+export function signOff(trip: Pick<Trip, "agency">): string {
+  return trip.agency?.name ? `\n\n${trip.agency.name}${trip.agency.phone ? `, ${trip.agency.phone}` : ""}` : "";
+}
+
+/** The WhatsApp reminder for one traveller, private to them. `fmt` formats an amount in the trip's currency. */
 export function payReminder(trip: Pick<Trip, "name" | "agency" | "pay">, row: PayRow, fmt: (minor: number) => string, dueLabel: string | null, upi?: string | null): string {
-  const first = row.member.name.split(/\s+/)[0];
-  const sign = trip.agency?.name ? `\n\n${trip.agency.name}${trip.agency.phone ? `, ${trip.agency.phone}` : ""}` : "";
-  return `Hi ${first}, a reminder for ${trip.name}: ${fmt(row.owes)} is still to be paid${row.paid ? ` (${fmt(row.paid)} received so far)` : ""}${dueLabel ? `, due ${dueLabel}` : ""}. Thank you!${upi ? `\n\nPay by UPI: ${upi}` : ""}${sign}`;
+  return `Hi ${greetName(row.member.name)}, a reminder for ${trip.name}: ${fmt(row.owes)} is still to be paid${row.paid ? ` (${fmt(row.paid)} received so far)` : ""}${dueLabel ? `, due ${dueLabel}` : ""}. Thank you!${upi ? `\n\nPay by UPI: ${upi}` : ""}${signOff(trip)}`;
+}
+
+/**
+ * The reminder for the whole group's chat. It names nobody and no amount: what each person owes is between
+ * them and the agency, and goes out one private message at a time (payReminder).
+ */
+export function groupPayReminder(trip: Pick<Trip, "name" | "agency">, dueLabel: string | null, upi?: string | null): string {
+  return `Hi all, a reminder for ${trip.name}: ${dueLabel ? `the trip payment is due in full by ${dueLabel}` : "the trip payment is still open for some of you"}. If you have already paid, thank you, and please ignore this. If you are not sure what is left to pay, message us and we will tell you.${upi ? `\n\nPay by UPI: ${upi}` : ""}${signOff(trip)}`;
 }
 
 export const FEEDBACK_QUESTIONS = [
