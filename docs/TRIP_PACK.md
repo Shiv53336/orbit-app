@@ -134,8 +134,8 @@ zoom 15 if it fits, a road trip gets its stops and a thin band along each saved 
 cuts, run `pmtiles extract … --dry-run` on a few trips and correct that table.
 
 **What the server learns:** the boxes around a trip's stops and the caller's IP address. No account, no
-trip id, no phone location. It logs only the cut's id, zoom and size. The privacy page should mention the
-map server once it is switched on.
+trip id, no phone location. It logs only the cut's id, zoom and size. The privacy page says so
+(`lib/mapServices.ts`).
 
 **Credit:** the map data is OpenStreetMap. The saved map carries "© OpenStreetMap" on screen; keep it.
 

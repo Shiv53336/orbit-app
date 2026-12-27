@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ContactEmail, LegalPage, Section } from "@/components/legal/LegalPage";
 import { emailLinkEnabled } from "@/lib/authEmail";
+import { mapServices } from "@/lib/mapServices";
 import { DELETE_ACCOUNT_URL, POLICY_DATE, PUBLISHER } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Privacy policy · Orbit", robots: { index: true } };
@@ -32,7 +33,7 @@ export default function PrivacyPage() {
             <b>Your profile</b>: the display name you choose and, if you add it, your UPI ID so trip members can pay you back.
           </li>
           <li>
-            <b>What you add to a trip</b>: itinerary, places, dates, expenses and payments, bookings, checklists, documents and receipts in the vault,
+            <b>What you add to a trip</b>: itinerary, places, meeting points, dates, GPS tracks you choose to add from a file, expenses and payments, bookings, checklists, documents and receipts in the vault,
             and photos.
           </li>
           <li>
@@ -95,8 +96,8 @@ export default function PrivacyPage() {
             position replaces the one before, so there is no record of where you have been.
           </li>
           <li>
-            <b>How long it is kept</b>: unlike the rest of a trip, a shared position is not kept. It is deleted when you stop sharing or when
-            your leader ends the day. Sharing stops by itself at midnight and when the trip ends. If a position is left behind, for example
+            <b>How long it is kept</b>: unlike the rest of a trip, a shared position is not kept. It is deleted when you stop sharing, when
+            your leader ends the day or when you leave the trip. Sharing stops by itself at midnight and when the trip ends. If a position is left behind, for example
             because your phone had no signal, nobody can read it after midnight and it is erased from our servers, usually within a day.
           </li>
           <li>
@@ -144,7 +145,9 @@ export default function PrivacyPage() {
               <li>Google Firebase (sign-in{emailLink ? " and the sign-in emails" : ""}, database, file storage, server functions, Analytics and Crashlytics).</li>
               <li>Google Play, which handles payments for the passes and Orbit Pro.</li>
               <li>Google Gemini API, which reads files you send to AI import.</li>
-              <li>OpenFreeMap for map tiles, Photon (komoot) for place search, and the OSRM route service for driving routes between your stops.</li>
+              {mapServices().map((line) => (
+                <li key={line}>{line}</li>
+              ))}
               <li>
                 Wikipedia and Wikimedia Commons (Wikimedia Foundation) for photos of places. To find one, Orbit sends the name of a place in your plan, or the name you
                 type for a new trip, from your phone. Nothing else about you or your trip is sent.
