@@ -58,7 +58,11 @@ export async function deleteAccountData(uid: string, deps: AccountDeps): Promise
     const solo = await depart(d.ref);
     if (solo) await deleteTrip(d.ref, solo);
     // Their rating of an agency trip is theirs, so it goes too
-    else await d.ref.collection("feedback").doc(uid).delete();
+    else {
+      await d.ref.collection("feedback").doc(uid).delete();
+      // and so is the agency's copy of their own payments, made for them to read
+      await d.ref.collection("statements").doc(uid).delete();
+    }
   }
 
   // Trips they asked to join: withdraw the request.

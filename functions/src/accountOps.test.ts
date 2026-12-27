@@ -98,6 +98,10 @@ describe("deleteAccountData", () => {
     put("inviteCodes/ORB-SHARED", { tripId: "shared" });
     // Someone else's trip I'm in.
     put("trips/theirs", trip("theirs", { ownerId: "friend", memberUserIds: ["friend", "me"], members: [member("m-fr", "friend", "owner"), member("m-me", "me")] }));
+    // An agency kept my rating and my own copy of what I paid there; my friend's copy is not mine to take.
+    put("trips/theirs/feedback/me", { overall: 4 });
+    put("trips/theirs/statements/me", { price: 100, paid: {} });
+    put("trips/theirs/statements/friend", { price: 100, paid: {} });
     // A trip I asked to join.
     put("trips/pending", trip("pending", { ownerId: "x", memberUserIds: ["x"], members: [member("m-x", "x", "owner")], joinRequests: [{ userId: "me", name: "me", email: null, requestedAt: 1 }] }));
     put("users/me/joinRequests/pending", { tripId: "pending", status: "pending" });
@@ -129,6 +133,10 @@ describe("deleteAccountData", () => {
     const theirs = db.store.get("trips/theirs") as unknown as Trip;
     expect(theirs.ownerId).toBe("friend");
     expect(theirs.memberUserIds).toEqual(["friend"]);
+
+    expect(db.store.has("trips/theirs/feedback/me")).toBe(false);
+    expect(db.store.has("trips/theirs/statements/me")).toBe(false);
+    expect(db.store.has("trips/theirs/statements/friend")).toBe(true);
 
     const pending = db.store.get("trips/pending") as unknown as Trip;
     expect(pending.joinRequests).toEqual([]);
