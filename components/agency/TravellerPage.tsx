@@ -16,7 +16,7 @@ import { cn } from "../ui/cn";
 import { AgencyPage, CARD, IconTile, TopAction, firstName } from "./kit";
 import { LinkSheet } from "./Linking";
 import { PersonPay } from "./pay/PersonPay";
-import { outgoing, send, sendInvite, useDevice, useDialCountries } from "./share";
+import { outgoing, send, sendInvite, useDevice, useDialCountries, useShares } from "./share";
 
 /** One traveller, everything the agency knows about them: how to reach them, money, room, food and ID. */
 export function TravellerPage({ memberId, onClose }: { memberId: string; onClose: () => void }) {
@@ -24,6 +24,7 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
   const device = useDevice();
+  const shares = useShares();
   const countries = useDialCountries(trip);
   const member = trip.members.find((m) => m.id === memberId);
   if (!member) return null;
@@ -141,7 +142,7 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
           {!member.userId && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button type="button" onClick={() => void sendInvite(trip, device, rec.phone, countries)} className="min-h-12 px-1 t-label font-semibold text-orbit-600">
-                {wa ? "Send the invite on WhatsApp" : device === "computer" ? "Copy the invite" : "Send the invite"}
+                {wa ? "Send the invite on WhatsApp" : shares ? "Send the invite" : "Copy the invite"}
               </button>
               <button type="button" onClick={() => void remove()} className="min-h-12 px-1 t-label font-semibold text-danger">
                 Remove from the list

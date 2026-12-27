@@ -1,9 +1,9 @@
 import { doc, onSnapshot } from "firebase/firestore";
 import { callFunction } from "./cloud";
 import { firebaseDb } from "./firebase";
-import { SHARE_ID, type ShareState } from "./shareLink";
+import { canShareLink, firstShare, SHARE_ID, type ShareState } from "./shareLink";
 import { listenLocalShare, setLocalShare } from "./shareLocal";
-import type { UserId } from "./types";
+import type { Trip, UserId } from "./types";
 
 /**
  * The organiser's side of a view-only link: is it on, and turning it on and off.
@@ -30,6 +30,15 @@ export function listenShare(tripId: string, cb: (state: ShareState | null | unde
     },
     () => cb(undefined),
   );
+}
+
+/**
+ * The trip's link as it is now, for a message about to go out: the link, or null when it is off, when this
+ * person doesn't run the trip (only they can see it), or when the server hasn't said within `ms`.
+ */
+export function shareNow(trip: Pick<Trip, "id" | "ownerId" | "agency" | "memberUserIds">, uid: UserId | null | undefined, ms = 1200): Promise<ShareState | null> {
+  if (!canShareLink(trip, uid)) return Promise.resolve(null);
+  return firstShare((cb) => listenShare(trip.id, cb), ms);
 }
 
 /** Turns a trip's link on or off. Returns the link's id when it is on. Throws, with a message to show, when it can't. */

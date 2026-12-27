@@ -60,6 +60,8 @@ export interface ImportDraft {
   /** The source's language when it isn't English ("Marathi"); empty or missing otherwise */
   language?: string;
   days: DraftDay[];
+  /** Days at the end of the plan that did not fit in a trip (LIMITS.days) and were dropped; missing when all fit */
+  daysLeftOut?: number;
 }
 
 /** `title` is the plan's own name; a day's title (`dayTitle`) is kept in full, so it gets more room. */
@@ -125,11 +127,15 @@ function isoDate(v: unknown): string | null {
 /**
  * Cleans whatever a reader returned (model JSON is untrusted): trims and caps text,
  * fixes clock times (a missing one becomes an estimate an hour after the previous stop),
- * sorts each day, drops empty days and keeps day numbers increasing.
+ * sorts each day, drops empty days and keeps day numbers increasing. A plan longer than a trip can be
+ * keeps its first LIMITS.days days and says how many it left out (`daysLeftOut`).
  */
 export function normalizeDraft(raw: unknown): ImportDraft {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const rawDays = Array.isArray(r.days) ? r.days.slice(0, LIMITS.days) : [];
+  // What did not fit, counted once: a draft cleaned on the server arrives already cut, with its own count
+  const before = typeof r.daysLeftOut === "number" && Number.isInteger(r.daysLeftOut) && r.daysLeftOut > 0 ? Math.min(r.daysLeftOut, 999) : 0;
+  const leftOut = before + (Array.isArray(r.days) ? Math.max(0, r.days.length - LIMITS.days) : 0);
   const days: DraftDay[] = [];
   let lastDay = 0;
   for (const rd of rawDays) {
@@ -164,7 +170,7 @@ export function normalizeDraft(raw: unknown): ImportDraft {
   const language = str(r.language, 30);
   const translated = days.some((d) => d.titleEn || d.stops.some((s) => s.placeEn));
   const lang = translated && !/^english$/i.test(language) ? language || "Original" : "";
-  return { title: str(r.title, LIMITS.title), ...(lang ? { language: lang } : {}), days };
+  return { title: str(r.title, LIMITS.title), ...(lang ? { language: lang } : {}), days, ...(leftOut ? { daysLeftOut: leftOut } : {}) };
 }
 
 /** A day's title is kept whole; only a paragraph-long one is cut, at a word, with "…". */

@@ -27,7 +27,7 @@ import { CopyTripSheet } from "./CopyTripSheet";
 import { AgencyPage, AttentionCard, DOCK_BTN, CARD, CHOICE, EYEBROW, LinkRow, Progress, Slab, TopAction, firstName, initials } from "./kit";
 import { LinkHints } from "./Linking";
 import { PersonPicker, useListSearch } from "./People";
-import { outgoing, sendInvite, shareOut, useDevice, useDialCountries } from "./share";
+import { outgoing, sendInvite, shareOut, useDevice, useDialCountries, useShares } from "./share";
 import { TravellerPage } from "./TravellerPage";
 import { RollCard } from "./RollCard";
 import { FeedbackSheet, InfoSheet, PackSheet, PaymentsSheet, RollCallSheet, RoomingSheet } from "./TripTools";
@@ -84,6 +84,7 @@ export function ManageTab() {
   const [tool, setTool] = useState<null | "roll" | "rooms" | "pack" | "info" | "pay" | "feedback">(null);
   const now = useNow(60_000);
   const device = useDevice();
+  const shares = useShares();
   const [ui, setUI] = useTripUI(trip.id);
   // Agency home's "Do today" says which tool to open
   useEffect(() => {
@@ -159,8 +160,8 @@ export function ManageTab() {
             <p className="t-caption font-medium text-muted -mt-1.5">{notYet.length ? `Still to join: ${nameList(notYet)}` : total ? "Everyone on your list is in the app" : "Add names from your list, or share the invite and they appear as they join."}</p>
             <Progress value={joined} total={total} height="h-1.5" label={`${joined} of ${total} travellers have joined`} />
             <button type="button" onClick={() => void sendInvite(trip, device)} className="press -mb-2 -ml-1 min-h-11 px-1 t-label font-bold text-orbit-600 dark:text-orbit-300 inline-flex items-center gap-1.5">
-              <Icon name={device === "computer" ? "copy" : "share"} className="w-4 h-4" strokeWidth={2.2} />
-              {device === "computer" ? "Copy the invite" : "Share the invite"}
+              <Icon name={shares ? "share" : "copy"} className="w-4 h-4" strokeWidth={2.2} />
+              {shares ? "Share the invite" : "Copy the invite"}
             </button>
           </section>}
 
@@ -392,6 +393,7 @@ function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }
   const [adding, setAdding] = useState(false);
   const now = useNow(60_000);
   const device = useDevice();
+  const shares = useShares();
   const countries = useDialCountries(trip);
   const all = travellers(trip);
   const search = useListSearch(all.length, `Search ${all.length} travellers by name or number`);
@@ -435,8 +437,8 @@ function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }
         action={<TopAction label="Add" aria="Add travellers" onClick={() => setAdding(true)} />}
         dock={
           <button type="button" onClick={() => void sendInvite(trip, device)} className={DOCK_BTN}>
-            <Icon name={device === "computer" ? "copy" : "share"} className="w-[18px] h-[18px]" strokeWidth={2.2} />
-            {device === "computer" ? "Copy the invite" : "Share the invite on WhatsApp"}
+            <Icon name={shares ? "share" : "copy"} className="w-[18px] h-[18px]" strokeWidth={2.2} />
+            {shares ? "Share the invite on WhatsApp" : "Copy the invite"}
           </button>
         }
       >
@@ -544,6 +546,7 @@ function UpdateSheet({ start, onClose }: { start: UpdateKind; onClose: () => voi
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const device = useDevice();
+  const shares = useShares();
   const { joined, total } = joinedCount(trip);
   const valid = text.trim().length >= 3;
 
@@ -578,7 +581,7 @@ function UpdateSheet({ start, onClose }: { start: UpdateKind; onClose: () => voi
             {joined ? (joined === total ? "Send update to everyone" : `Send to ${joined} traveller${joined === 1 ? "" : "s"}`) : "Save on the trip"}
           </Button>
           <Button variant="secondary" size="lg" full disabled={!valid || busy} onClick={() => void send(true)}>
-            {device === "computer" ? "Send and copy the message" : "Send and share on WhatsApp"}
+            {shares ? "Send and share on WhatsApp" : "Send and copy the message"}
           </Button>
         </div>
       }
