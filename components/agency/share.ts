@@ -80,7 +80,7 @@ export async function shareOut(device: Device, data: { title: string; text: stri
  * The trip's invite, to one traveller when `phone` is theirs and its country is known (their WhatsApp chat
  * opens with the invite in it), else the share sheet on a phone or a copy on a computer.
  */
-export async function sendInvite(trip: Pick<Trip, "id" | "name" | "code" | "agency">, device: Device, phone = "", countries: string[] = []) {
+export async function sendInvite(trip: Pick<Trip, "id" | "name" | "code" | "agency" | "ownerId" | "memberUserIds">, device: Device, phone = "", countries: string[] = []) {
   const { title, text, code } = await inviteShare(trip);
   const r = await send(outgoing(phone, text, countries, device), { title, text });
   inviteSent(r === "opened" ? "shared" : r, code);

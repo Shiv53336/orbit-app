@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   canShareLink,
+  firstShare,
   fromRestFields,
   newShareId,
   parseShared,
@@ -13,8 +14,10 @@ import {
   sharedView,
   shareLink,
   shareMessage,
+  withPlanLink,
   type RestValue,
   type SharedTrip,
+  type ShareState,
 } from "./shareLink";
 import type { Trip } from "./types";
 
@@ -315,5 +318,61 @@ describe("words on the page", () => {
     expect(sharedDates({ startDate: "2027-03-14", days: Array.from({ length: 14 }, () => ({ title: "", stops: [] })) })).toBe("Mar 14 – Mar 27, 2027");
     expect(sharedDates({ startDate: "2027-03-14", days: [{ title: "", stops: [] }] })).toBe("Mar 14, 2027");
     expect(sharedDates({ startDate: "", days: [] })).toBe("");
+  });
+});
+
+describe("the invite, when the view-only link is on", () => {
+  const ID = "Ab3dEf6hIj9kLm2nOp5qRs8t";
+  const INVITE = "Join our private trip circle “Goa” on Orbit:\nhttps://orbit-7ae96.web.app/join/ORB-GOA7\n\nInvite code: ORB-GOA7";
+
+  it("carries the link, with the invite code in it, under the invite", () => {
+    const text = withPlanLink(INVITE, ID, "ORB-GOA7");
+    expect(text.startsWith(INVITE)).toBe(true);
+    expect(text).toContain("See the plan first, no sign-in:");
+    expect(text.endsWith(shareLink(ID, "ORB-GOA7"))).toBe(true);
+    expect(readShareLink({ pathname: "/t", search: "", hash: new URL(text.split("\n").pop()!).hash })).toEqual({ id: ID, invite: "ORB-GOA7" });
+  });
+
+  it("is the plain invite when the link is off, unknown or not a link id", () => {
+    for (const off of [null, undefined, "", "not a link"]) expect(withPlanLink(INVITE, off, "ORB-GOA7")).toBe(INVITE);
+  });
+
+  describe("asking once whether the link is on", () => {
+    const on: ShareState = { id: ID, byUid: "u1", at: 1 };
+
+    it("takes an answer that comes at once, and stops listening", async () => {
+      const stop = vi.fn();
+      expect(await firstShare((cb) => (cb(on), stop), 1000)).toEqual(on);
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(await firstShare((cb) => (cb(null), stop), 1000)).toBeNull();
+    });
+
+    it("waits past 'not known yet' for the real answer", async () => {
+      const stop = vi.fn();
+      const answer = firstShare((cb) => {
+        cb(undefined);
+        setTimeout(() => cb(on), 5);
+        return stop;
+      }, 1000);
+      expect(await answer).toEqual(on);
+      expect(stop).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives up after the wait, so the invite still goes out, without the link", async () => {
+      vi.useFakeTimers();
+      try {
+        const stop = vi.fn();
+        let late: (s: ShareState | null | undefined) => void = () => {};
+        const answer = firstShare((cb) => ((late = cb), stop), 1200);
+        await vi.advanceTimersByTimeAsync(1200);
+        expect(await answer).toBeNull();
+        expect(stop).toHaveBeenCalledTimes(1);
+        // An answer after that changes nothing
+        late(on);
+        expect(stop).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
