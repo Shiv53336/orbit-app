@@ -7,7 +7,7 @@ import type { ChipTone } from "../types";
  * and normalizeDraft() is the single gate everything passes through.
  */
 
-export const TRANSPORT_MODES = ["flight", "train", "bus", "car", "cab", "boat", "stop"] as const;
+export const TRANSPORT_MODES = ["flight", "train", "bus", "car", "cab", "boat", "walk", "stop"] as const;
 export type TransportMode = (typeof TRANSPORT_MODES)[number];
 
 export const MODE_META: Record<TransportMode, { icon: string; label: string; tone: ChipTone }> = {
@@ -17,6 +17,7 @@ export const MODE_META: Record<TransportMode, { icon: string; label: string; ton
   car: { icon: "🚗", label: "Car", tone: "slate" },
   cab: { icon: "🚕", label: "Cab", tone: "slate" },
   boat: { icon: "🚤", label: "Boat", tone: "emerald" },
+  walk: { icon: "🥾", label: "Walk", tone: "emerald" },
   stop: { icon: "📍", label: "Stop", tone: "slate" },
 };
 
