@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeDraft, parseClock } from "./draft";
-import { detectMode, draftStartDate, findDate, parseItineraryText } from "./parse";
+import { dateOrder, detectMode, draftStartDate, findDate, parseItineraryText } from "./parse";
 
 const REF = "2026-12-10";
 
@@ -29,6 +29,64 @@ describe("dates", () => {
     expect(findDate("2026-12-19", REF)?.date).toBe("2026-12-19");
     expect(findDate("Feb 30", REF)).toBeNull();
     expect(findDate("18/12", REF, false)).toBeNull();
+  });
+});
+
+describe("day-first or month-first dates", () => {
+  const US = `1/3/2027 - Arrival day\n9:00 AM - Meet at Arusha Coffee Lodge\n\n1/4/2027 - Tarangire\n6:00 AM - Game drive\n\n1/5/2027 - Serengeti\n7:00 AM - Drive to Naabi Hill Gate`;
+
+  it("reads a US plan dated 1/3, 1/4, 1/5 as 3, 4, 5 January, from the run of days", () => {
+    const d = parseItineraryText(US, "2027-01-03");
+    expect(d.days.map((x) => [x.day, x.date, x.title])).toEqual([
+      [1, "2027-01-03", "Arrival day"],
+      [2, "2027-01-04", "Tarangire"],
+      [3, "2027-01-05", "Serengeti"],
+    ]);
+    // The run decides even when the trip's own dates point the other way
+    expect(parseItineraryText(US, "2027-03-01", { end: "2027-05-01" }).days.map((x) => x.date)).toEqual(["2027-01-03", "2027-01-04", "2027-01-05"]);
+  });
+
+  it("still reads 3/4, 4/4, 5/4 as 3, 4, 5 April", () => {
+    const d = parseItineraryText(`3/4/2027 - Arrival\n9:00 Hotel\n4/4/2027 - Tour\n9:00 Go\n5/4/2027 - Leave\n9:00 Go`, "2027-01-01");
+    expect(d.days.map((x) => x.date)).toEqual(["2027-04-03", "2027-04-04", "2027-04-05"]);
+  });
+
+  it("takes a number above 12 as the day, and takes the date out of the day's title", () => {
+    const d = parseItineraryText(`Day 1 - 6/14/2027 - Arrive Kilimanjaro, transfer to Arusha\n8:10 PM - Arrive JRO airport\nDay 2 - 6/15/2027 - Arusha to Tarangire\n7:30 AM - Breakfast`, "2027-06-01");
+    expect(d.days.map((x) => [x.date, x.title])).toEqual([
+      ["2027-06-14", "Arrive Kilimanjaro, transfer to Arusha"],
+      ["2027-06-15", "Arusha → Tarangire"],
+    ]);
+    expect(findDate("6/14/2027", REF)?.date).toBe("2027-06-14");
+    expect(findDate("27/12/2026", REF, true, "mdy")?.date).toBe("2026-12-27");
+    expect(findDate("13/13/2027", REF)).toBeNull();
+  });
+
+  it("lets the trip's own dates settle a date nothing else decides, and falls back to day-first", () => {
+    const one = `Day 1 (3/4/2027) - Arrival\n9:00 Hotel`;
+    expect(parseItineraryText(one, "2027-04-03", { end: "2027-04-10" }).days[0].date).toBe("2027-04-03");
+    expect(parseItineraryText(one, "2027-03-04", { end: "2027-03-09" }).days[0].date).toBe("2027-03-04");
+    expect(parseItineraryText(one, "2027-08-01", { end: "2027-08-05" }).days[0].date).toBe("2027-04-03");
+  });
+
+  it("weighs the evidence in order: a number above 12, the run of days, the trip", () => {
+    const f = (a: number, b: number, day: number | null = null) => ({ a, b, year: 2027, day });
+    expect(dateOrder([f(6, 14), f(1, 2)], "2027-01-01")).toBe("mdy");
+    expect(dateOrder([f(27, 12), f(1, 2)], "2027-01-01")).toBe("dmy");
+    expect(dateOrder([f(1, 3), f(1, 4), f(1, 5)], "2027-01-01")).toBe("mdy");
+    // Day 1 and Day 4: three days apart only when read month-first
+    expect(dateOrder([f(2, 5, 1), f(2, 8, 4)], "2027-01-01")).toBe("mdy");
+    expect(dateOrder([f(3, 4)], "2027-03-04", "2027-03-09")).toBe("mdy");
+    expect(dateOrder([f(3, 4)], "2027-09-01")).toBe("dmy");
+    expect(dateOrder([], "2027-09-01")).toBe("dmy");
+  });
+
+  it("does not take a clock time, a distance or a range for a date", () => {
+    expect(findDate("8.30 breakfast", REF)).toBeNull();
+    expect(findDate("3.5 km walk", REF)).toBeNull();
+    expect(findDate("rooms 10-12", REF)).toBeNull();
+    expect(findDate("18.12.2026", REF)?.date).toBe("2026-12-18");
+    expect(findDate("18-12-2026", REF)?.date).toBe("2026-12-18");
   });
 });
 
@@ -111,14 +169,16 @@ Terms & conditions apply. Cancellation 25%.`,
     expect(d.days[0].day).toBe(3);
   });
 
-  it("turns a day of untimed lines into estimated stops", () => {
+  it("turns a day of untimed lines into stops with no time, in the order written", () => {
     const d = parseItineraryText(`Day 1: Goa\n- Chapora Fort\n- Anjuna Beach shacks\n- Fish thali at Vinayak`, REF);
     expect(d.days[0].title).toBe("Goa");
-    expect(d.days[0].stops.map((s) => [s.time, s.place, s.estimated])).toEqual([
-      ["09:00", "Chapora Fort", true],
-      ["11:00", "Anjuna Beach shacks", true],
-      ["13:00", "Fish thali at Vinayak", true],
+    expect(d.days[0].stops.map((s) => [s.place, s.noTime, s.estimated])).toEqual([
+      ["Chapora Fort", true, true],
+      ["Anjuna Beach shacks", true, true],
+      ["Fish thali at Vinayak", true, true],
     ]);
+    // No clock is made up: all three share the start-of-day slot, which only keeps their order
+    expect(new Set(d.days[0].stops.map((s) => s.time))).toEqual(new Set(["09:00"]));
   });
 
   it("merges repeated page headers and numbers dated-only days from their dates", () => {
