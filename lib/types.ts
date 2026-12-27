@@ -84,11 +84,22 @@ export interface Stop {
   /** Road route to the next stop (fetched from the router); stale once either stop moves */
   road?: RoadLeg | null;
   /**
+   * The organiser's own time for getting to the next stop ("6 h" for a trek day). It beats every
+   * time Orbit works out, and totals use it (lib/routing). Ignored once another stop comes in between.
+   */
+  legTime?: { minutes: number; toStopId?: string } | null;
+  /** Minutes the group spends here, when the organiser said so. Used by the day's timing check (lib/routing/timing.ts). */
+  stayMin?: number | null;
+  /** The time cannot move (a booked lunch, a train): a suggested new order keeps this stop where it is. */
+  fixedTime?: boolean;
+  /**
    * English copy of place / note for a plan imported in another language
    * (see Trip.planLanguage). Dropped when someone edits the stop.
    */
   placeEn?: string;
   noteEn?: string;
+  /** Places near this stop that the leader added from their own knowledge (lib/nearby): "Clean toilets at the east gate, free" */
+  near?: import("./nearby/types").OwnPlace[];
 }
 
 export interface RoadLeg {
@@ -98,6 +109,18 @@ export interface RoadLeg {
   minutes: number;
   /** The drive as an encoded polyline (precision 5) */
   line: string;
+  /** How the leg is travelled, when it is not a drive: a walk or a trek routed on foot (lib/routing). Missing = "drive". */
+  kind?: "drive" | "walk" | "hike" | "cycle";
+  /** The kind of route server that answered (lib/roads.ts ROUTER_KINDS). Missing = "osrm". */
+  by?: string;
+  /** Exact metres and seconds; km and minutes above stay rounded for older app versions */
+  m?: number;
+  s?: number;
+  /** Metres climbed and descended, for a walk or trek when the server has height data */
+  up?: number;
+  down?: number;
+  /** Heights along the way, as "metres along,metres high;…" (lib/routing/estimate.ts unpackProfile) */
+  profile?: string;
 }
 
 export interface Day {
@@ -109,6 +132,8 @@ export interface Day {
   /** English copy of title / stay for a plan imported in another language. Dropped on edit. */
   titleEn?: string;
   stayEn?: string;
+  /** The organiser's own recorded track for this day, as a light copy (lib/track): the line, its heights, km and climb */
+  track?: import("./track/types").DayTrack;
 }
 
 export const TRIP_THEMES = ["orbit", "sunset", "forest", "ocean", "blossom"] as const;
@@ -219,6 +244,67 @@ export interface TripPay {
   due?: string | null;
   /** Member id → amount received so far */
   paid: Record<string, number>;
+  /**
+   * A payment plan (lib/pay): what is due before the balance, in order: a booking amount, or up to three
+   * instalments. The balance is whatever is left of each person's price, due on `due`. Missing or empty:
+   * the whole price is due on `due`, as it always was.
+   */
+  parts?: PayPart[];
+  /** Member id → a price of their own (a child, a single room, a discount). null: back to the trip's price. */
+  own?: Record<string, OwnPrice | null>;
+  /** Record id → one payment that came in. With records, `paid` is kept as their sum for each person. */
+  records?: Record<string, PayRecord>;
+  /** How travellers pay the organiser on this trip. Missing: the agency's usual way (lib/agency.ts Agency.how). */
+  how?: PayHow | null;
+}
+
+/** One step of a payment plan that comes before the balance. */
+export interface PayPart {
+  /** In hundredths of the trip's currency */
+  amount: number;
+  /** YYYY-MM-DD */
+  due?: string | null;
+}
+
+export interface OwnPrice {
+  /** In hundredths of the trip's currency */
+  price: number;
+  /** "Child", "Single room": said beside the price */
+  why?: string;
+}
+
+export const PAY_METHODS = ["cash", "bank", "upi", "card", "other"] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
+
+/** One payment the organiser received and wrote down. A record only: no money moves through Orbit. */
+export interface PayRecord {
+  id: string;
+  memberId: string;
+  /** In hundredths of the trip's currency */
+  amount: number;
+  /** YYYY-MM-DD the money came in. null: an amount written down before dates were kept. */
+  date: string | null;
+  method: PayMethod;
+  /** Transfer or receipt number, as the organiser has it */
+  ref?: string;
+  note?: string;
+  by?: UserId;
+  at: number;
+  /** Deleted. It stays in the list so every phone agrees it is gone, and so it can be brought back. */
+  gone?: boolean;
+}
+
+/**
+ * How travellers pay the organiser: all of it is the organiser's own. Orbit only puts it in the reminder;
+ * the money goes straight from the traveller to the organiser.
+ */
+export interface PayHow {
+  /** The organiser's own UPI ID: rupee reminders carry a pay link and QR with the exact amount */
+  upi?: string;
+  /** The web address of the organiser's own pay page (their bank's or card provider's) */
+  link?: string;
+  /** Bank details or anything else, as the organiser words it */
+  bank?: string;
 }
 
 /** What the agency keeps about one traveller (lib/people.ts). The photo ID itself is never stored, only that it came. */
@@ -309,6 +395,8 @@ export interface Trip {
   people?: Record<string, TravellerRecord>;
   /** Member id → that traveller's answers after the trip */
   feedback?: Record<string, TripFeedback>;
+  /** Where the group meets on a day, with a pin and the time the bus leaves (lib/location/meetingPoint.ts). Missing on trips without any. */
+  meetingPoints?: MeetingPoint[];
   createdAt: number;
   updatedAt: number;
 }
@@ -494,3 +582,24 @@ export type CollectionName = keyof CollectionMap;
 export const COLLECTIONS: CollectionName[] = ["photos", "expenses", "payments", "docs", "bookings", "checklist"];
 
 export type TabKey = "manage" | "itinerary" | "todo" | "photos" | "expenses" | "vault";
+
+/**
+ * Where the group meets on a day: a pin, a name, when the bus leaves, and optionally a photo and a note.
+ * Set by whoever runs the trip. Kept on the trip (Trip.meetingPoints); trips without any are unchanged.
+ */
+export interface MeetingPoint {
+  id: string;
+  /** 1-based trip day it is for */
+  day: number;
+  /** "Gate 2 parking" */
+  name: string;
+  coords: LatLng;
+  /** "HH:mm" the bus leaves, by the trip's local time */
+  leavesAt?: string | null;
+  /** "Look for the navy bus with the gold stripe" */
+  note?: string;
+  /** A photo of the spot, stored like any other trip file */
+  photo?: DocFile | null;
+  by: UserId;
+  at: number;
+}

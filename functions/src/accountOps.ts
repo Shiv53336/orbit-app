@@ -64,6 +64,11 @@ export async function deleteAccountData(uid: string, deps: AccountDeps): Promise
       // A form they filled in for someone with no phone is that person's, and stays with the trip.
       const signed = await d.ref.collection("signed").where("forUid", "==", uid).get();
       for (const s of signed.docs) await s.ref.delete();
+      // And a position they were sharing on it, if one is still stored (lib/location)
+      await d.ref.collection("positions").doc(uid).delete();
+      await d.ref.collection("beacons").doc(uid).delete();
+      // and so is the agency's copy of their own payments, made for them to read
+      await d.ref.collection("statements").doc(uid).delete();
     }
   }
 

@@ -12,6 +12,7 @@ import { AgencyLogo } from "./AgencyLogo";
 import { EYEBROW, IconTile, NAVY_BTN, Slab } from "./kit";
 import { SafetyCard } from "./safety/SafetyEntry";
 import { FeedbackForm } from "./TripTools";
+import { MyPayment } from "./pay/MyPayment";
 
 const UPDATE_ICON: Record<UpdateKind, IconName> = { time: "clock", meeting: "pin", late: "timer", note: "bell" };
 
@@ -93,6 +94,8 @@ export function AgencyBanner() {
           </a>
         )}
       </section>
+
+      <MyPayment />
 
       <SafetyCard />
 

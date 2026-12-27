@@ -111,8 +111,10 @@ export function ManageTab() {
   const pct = total ? Math.round((joined / total) * 100) : 0;
   const notYet = travellers(trip).filter((m) => !m.userId);
   const fmt = (n: number) => formatMoney(n, trip.pay?.currency ?? "INR");
-  const dueLabel = trip.pay?.due ? fmtMonthDay(parseISODate(trip.pay.due)) : null;
-  const overdueSum = pay.overdue.reduce((n, r) => n + r.owes, 0);
+  // When the overdue money was due: the earliest date missed (with one price and one date, that date)
+  const missed = pay.overdue.flatMap((r) => r.askBy ?? []).sort()[0];
+  const dueLabel = missed ? fmtMonthDay(parseISODate(missed)) : null;
+  const overdueSum = pay.overdue.reduce((n, r) => n + r.late, 0);
   const payers = pay.full.length + pay.pending.length + pay.overdue.length;
 
   function open(a: Attention) {

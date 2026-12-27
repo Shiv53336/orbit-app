@@ -1,4 +1,6 @@
 import { roadFor } from "./roads";
+import { altitudeFromText, hikeSeconds } from "./routing/estimate";
+import { legKind } from "./routing/kinds";
 import { OFF_ROAD, isRoadMode, legMode, type TravelMode } from "./travel";
 import type { Day, LatLng, Leg, Stop, Trip } from "./types";
 import { fmtDistance, getDistanceUnit, type DistanceUnit } from "./units";
@@ -35,6 +37,11 @@ export interface LegInfo extends Leg {
   suspect?: boolean;
   /** How the group travels this leg, when the plan says (travel.ts). Not set: taken as a drive. */
   mode?: TravelMode;
+  /** The minutes are the organiser's own (Stop.legTime): they can be shown whatever the km is */
+  timeTyped?: boolean;
+  /** Metres climbed and descended on a walk or trek routed on foot */
+  up?: number;
+  down?: number;
 }
 
 /** Fastest believable average by road, stop time included. */
@@ -58,19 +65,45 @@ export function legLooksWrong(a: Stop, b: Stop, km: number): boolean {
   return km > MAX_UNTIMED_KM;
 }
 
-/** The way from stop a to the next stop b: a drive unless the plan says otherwise. */
+/** The organiser's own time for the leg from a to b ("6 h" for a trek day), while b is still the next stop. */
+export function typedLegMinutes(a: Pick<Stop, "legTime">, b: Pick<Stop, "id">): number | null {
+  const t = a.legTime;
+  return t && t.minutes > 0 && (!t.toStopId || t.toStopId === b.id) ? Math.round(t.minutes) : null;
+}
+
+/**
+ * The way from stop a to the next stop b: a drive unless the plan says otherwise. The organiser's own
+ * time for the leg (Stop.legTime) replaces whatever time Orbit worked out, so every total uses it.
+ */
 export function legBetween(a: Stop, b: Stop): LegInfo | null {
+  const leg = computedLeg(a, b);
+  const own = typedLegMinutes(a, b);
+  return leg && own !== null ? { ...leg, minutes: own, timeTyped: true } : leg;
+}
+
+function computedLeg(a: Stop, b: Stop): LegInfo | null {
   const mode = legMode(a, b) ?? undefined;
   const typed = a.legOverride;
   if (typed && (!typed.toStopId || typed.toStopId === b.id)) return { km: typed.km, minutes: typed.minutes, estimated: false, mode };
   if (!a.coords || !b.coords) return null;
   if (mode && mode !== "drive") {
+    // A walk or trek the route server worked out on foot: the real path, with its climb
+    const path = mode === "walk" ? roadFor(a, b) : null;
+    if (path) return withCheck(a, b, { km: path.km, minutes: path.minutes, estimated: false, road: true, mode, ...(path.up !== undefined ? { up: path.up, down: path.down ?? 0 } : {}) });
     // Not a drive: the road route would be wrong, so it is a straight-line guess for that way of travelling
     const { factor, kmh } = OFF_ROAD[mode];
     const far = haversineKm(a.coords, b.coords) * factor;
     const km = far >= 10 ? Math.round(far) : Math.round(far * 10) / 10;
     if (km < 1 && mode !== "walk") return { km: 0, minutes: 5, estimated: true, mode };
-    const leg: LegInfo = { km, minutes: Math.max(5, Math.round(((far / kmh) * 60) / 5) * 5), estimated: true, mode };
+    let minutes = (far / kmh) * 60;
+    if (legKind(a, b) === "hike") {
+      // A trek: the walking rule, with the climb when both places give their altitude ("Namche Bazaar (3,440m)")
+      const from = altitudeFromText(a.placeEn || a.place);
+      const to = altitudeFromText(b.placeEn || b.place);
+      const rise = from !== null && to !== null ? to - from : 0;
+      minutes = hikeSeconds({ metres: far * 1000, climb: Math.max(0, rise), descent: Math.max(0, -rise) }) / 60;
+    }
+    const leg: LegInfo = { km, minutes: Math.max(5, Math.round(minutes / 5) * 5), estimated: true, mode };
     return mode === "walk" ? withCheck(a, b, leg) : leg;
   }
   const road = roadFor(a, b);
@@ -85,7 +118,7 @@ export function legBetween(a: Stop, b: Stop): LegInfo | null {
  * organiser typed. The guessed time of a flight, train, boat or walk is kept for "running late" only.
  */
 export function legTimeKnown(leg: LegInfo): boolean {
-  return !leg.suspect && leg.minutes > 0 && (isRoadMode(leg.mode) || !leg.estimated);
+  return !leg.suspect && leg.minutes > 0 && (isRoadMode(leg.mode) || !leg.estimated || !!leg.timeTyped);
 }
 
 /** "212 km · 4h 30m", "≈ 9 km" (no time for a guessed walk or flight), "under 1 km". */
