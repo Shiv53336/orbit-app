@@ -109,6 +109,8 @@ export interface Day {
   /** English copy of title / stay for a plan imported in another language. Dropped on edit. */
   titleEn?: string;
   stayEn?: string;
+  /** The organiser's own recorded track for this day, as a light copy (lib/track): the line, its heights, km and climb */
+  track?: import("./track/types").DayTrack;
 }
 
 export const TRIP_THEMES = ["orbit", "sunset", "forest", "ocean", "blossom"] as const;
