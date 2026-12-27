@@ -141,7 +141,7 @@ export function ItineraryTab() {
       </TabBody>
       {/* A wide window: the map stays beside the days. PlanAside decides whether it fits; on a phone it renders nothing. */}
       <PlanAside show={view !== "map"}>
-        <RouteView onSchedule={(day) => show("plan", { day })} />
+        <MapView onPlan={showInPlan} />
       </PlanAside>
 
       {importing && canEdit && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} shared={importing.shared} onClose={closeImport} />}
