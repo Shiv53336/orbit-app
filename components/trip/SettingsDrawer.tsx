@@ -25,7 +25,7 @@ import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { dangerBtn } from "../ui/form";
-import { copyInvite, resetInvite, shareInvite } from "./actions";
+import { copyInvite, inviteLabel, resetInvite, shareInvite } from "./actions";
 import { useTripData } from "./TripContext";
 
 const card = "bg-warmbg rounded-2xl p-4 border border-line";
@@ -144,7 +144,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
         <div className={cn(card, "space-y-2")}>
           <p className={cardTitle}>Invite</p>
           <div className="-mx-1 bg-card rounded-2xl border border-line overflow-hidden">
-            <InviteRow code={trip.code} onShare={() => void share()} onCopy={() => void copyInvite(trip)} />
+            <InviteRow code={trip.code} onShare={() => void share()} onCopy={() => void copyInvite(trip)} shareLabel={inviteLabel()} />
           </div>
           {isOwner && (
             <Button variant="ghost" size="md" icon="link" onClick={() => void resetInvite(trip)} className="-ml-2">
