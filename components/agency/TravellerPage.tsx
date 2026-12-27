@@ -1,9 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { guests, payState, roomsOf, signOff, type PayRow } from "@/lib/agency";
-import { fmtMonthDay, parseISODate, toISODate } from "@/lib/dates";
-import { formatMoney } from "@/lib/money";
+import { guests, roomsOf, signOff } from "@/lib/agency";
 import { NAME_MAX } from "@/lib/names";
 import { recordOf, tidyPhone } from "@/lib/people";
 import { repo } from "@/lib/repo";
@@ -15,17 +13,15 @@ import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { AgencyPage, CARD, Chip, GOLD_BAR, IconTile, Progress, TopAction, firstName } from "./kit";
+import { AgencyPage, CARD, IconTile, TopAction, firstName } from "./kit";
 import { LinkSheet } from "./Linking";
-import { RecordSheet, RemindSheet } from "./TripTools";
+import { PersonPay } from "./pay/PersonPay";
 import { outgoing, send, sendInvite, useDevice, useDialCountries } from "./share";
 
 /** One traveller, everything the agency knows about them: how to reach them, money, room, food and ID. */
 export function TravellerPage({ memberId, onClose }: { memberId: string; onClose: () => void }) {
   const { trip } = useTripData();
   const [editing, setEditing] = useState(false);
-  const [recording, setRecording] = useState(false);
-  const [reminding, setReminding] = useState<PayRow | null>(null);
   const [linking, setLinking] = useState(false);
   const device = useDevice();
   const countries = useDialCountries(trip);
@@ -34,10 +30,8 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
   const rec = recordOf(trip, member.id);
   const rooms = roomsOf(trip, member.id);
   const pay = trip.pay ?? null;
-  const state = payState(trip, toISODate(new Date()));
-  const late = state.overdue.some((r) => r.member.id === member.id);
-  const row = [...state.overdue, ...state.pending, ...state.full].find((r) => r.member.id === member.id);
-  const fmt = (n: number) => formatMoney(n, pay?.currency ?? "INR");
+  /** Only the paying travellers have payments: the agency's own people don't */
+  const isGuest = guests(trip).some((m) => m.id === member.id);
   // Their chat, only when the number says which country it is from: never a guess (lib/phone.ts)
   const wa = outgoing(rec.phone, "", countries, device).url;
   const first = firstName(member.name);
@@ -101,29 +95,9 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
             </Button>
           )}
 
-          {pay && row && (
-            <section aria-label="Payment" className={cn(CARD, "p-4 space-y-3")}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="t-title font-bold text-ink">Payment</h2>
-                <Chip tone={row.owes === 0 ? "ok" : late ? "bad" : "warn"}>{row.owes === 0 ? "Paid" : late ? "Overdue" : "To pay"}</Chip>
-              </div>
-              <div>
-                <p className="t-headline font-bold text-ink tabular-nums">{row.owes ? `${fmt(row.owes)} due` : "Paid in full"}</p>
-                <p className="t-label text-muted tabular-nums">
-                  {fmt(row.paid)} of {fmt(pay.price)} paid{pay.due ? `, due ${fmtMonthDay(parseISODate(pay.due))}` : ""}
-                </p>
-              </div>
-              <Progress value={row.paid} total={pay.price} fill={GOLD_BAR} height="h-2" label={`${fmt(row.paid)} of ${fmt(pay.price)} paid`} />
-              {row.owes > 0 && (
-                <div className="grid grid-cols-2 gap-2.5">
-                  <Button variant="secondary" size="md" full onClick={() => setReminding(row)}>
-                    Send reminder
-                  </Button>
-                  <Button variant="secondary" size="md" full onClick={() => setRecording(true)}>
-                    Record payment
-                  </Button>
-                </div>
-              )}
+          {pay && isGuest && (
+            <section aria-label="Payment" className={cn(CARD, "p-4")}>
+              <PersonPay memberId={member.id} />
             </section>
           )}
 
@@ -178,8 +152,6 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
       </AgencyPage>
       {editing && <EditSheet name={member.name} rec={rec} onSave={save} onClose={() => setEditing(false)} />}
       {linking && <LinkSheet joined={member} onClose={() => setLinking(false)} />}
-      {recording && row && <RecordSheet who={member.id} owing={[row]} all={guests(trip)} onClose={() => setRecording(false)} />}
-      {reminding && <RemindSheet rows={[reminding]} fmt={fmt} dueLabel={pay?.due ? fmtMonthDay(parseISODate(pay.due)) : null} onClose={() => setReminding(null)} />}
     </>
   );
 }

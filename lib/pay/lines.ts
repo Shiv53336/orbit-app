@@ -1,0 +1,47 @@
+/** The short lines the payments screens say about one traveller and one payment. Pure text. */
+import type { PayHow, PayRecord } from "../types";
+import type { Standing } from "./plan";
+import { METHOD_LABEL, tidyHow } from "./remind";
+
+type Fmt = (minor: number) => string;
+type FmtDate = (iso: string) => string;
+
+/** Where someone stands, for a row in a list: "$300 paid, $1,150 due Mar 1". */
+export function standingLine(s: Standing, fmt: Fmt, date: FmtDate): string {
+  if (s.owes === 0) return s.price === 0 ? "Nothing to pay" : `Paid in full, ${fmt(s.paid)}`;
+  const paid = s.paid ? `${fmt(s.paid)} paid` : "Nothing paid yet";
+  if (s.late > 0) return `${paid}, ${fmt(s.late)} overdue${s.askBy ? ` since ${date(s.askBy)}` : ""}`;
+  return `${paid}, ${fmt(s.ask)} due${s.askBy ? ` ${date(s.askBy)}` : ""}`;
+}
+
+/** The one thing that matters now: "$1,150 due by Mar 1", "$300 overdue since Jan 10", "Paid in full". */
+export function askLine(s: Standing, fmt: Fmt, date: FmtDate): string {
+  if (s.owes === 0) return s.price === 0 ? "Nothing to pay" : "Paid in full";
+  if (s.late > 0) return `${fmt(s.late)} overdue${s.askBy ? ` since ${date(s.askBy)}` : ""}`;
+  return `${fmt(s.ask)} due${s.askBy ? ` by ${date(s.askBy)}` : ""}`;
+}
+
+/** What is not asked for yet: "Then $1,150 by Mar 1", or "" when nothing is. */
+export function laterLine(s: Standing, fmt: Fmt, date: FmtDate): string {
+  return s.later > 0 ? `Then ${fmt(s.later)}${s.laterBy ? ` by ${date(s.laterBy)}` : " later"}` : "";
+}
+
+/** One payment's details: "Jan 5, Bank transfer, TX-88". An amount from before records were kept says so. */
+export function recordLine(r: Pick<PayRecord, "date" | "method" | "ref">, date: FmtDate): string {
+  if (!r.date && r.method === "other" && !r.ref) return "Recorded earlier";
+  return [r.date ? date(r.date) : "", METHOD_LABEL[r.method], r.ref ?? ""].filter(Boolean).join(", ");
+}
+
+/** The plan in one line, for the top of the payments page: "$300 by Jan 10, the balance by Mar 1". "" with no plan and no date. */
+export function planLine(steps: { label: string; amount: number; due: string | null }[], fmt: Fmt, date: FmtDate): string {
+  if (steps.length < 2) return steps[0]?.due ? `Due ${date(steps[0].due)}` : "";
+  return steps.map((s, i) => `${i === steps.length - 1 ? "the rest" : fmt(s.amount)}${s.due ? ` by ${date(s.due)}` : ""}`).join(", then ");
+}
+
+/** One line for a settings row: what a traveller is told about paying. `rupees`: the trip is in rupees, so a UPI ID counts. */
+export function howSummary(how: PayHow | null | undefined, rupees: boolean): string {
+  const h = tidyHow(how);
+  const parts = [rupees && h.upi ? "your UPI ID" : "", h.link ? "your pay page" : "", h.bank ? "your bank details" : ""].filter(Boolean);
+  if (!parts.length) return "Not set yet. Reminders say what is due, but not how to pay.";
+  return `Reminders carry ${parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts.join(" and ")}.`;
+}

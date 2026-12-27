@@ -10,8 +10,10 @@ import { bookingStatus } from "./bookings";
 import { tripPhase } from "./dates";
 import { newId } from "./ids";
 import { greetName } from "./names";
+import { paidIndex, standing, type Standing } from "./pay/plan";
 import { readJSON, writeJSON } from "./storage";
-import type { Booking, Member, Room, Stay, Stop, Trip, TripAgency, TripDoc, TripUpdate, UpdateKind, UserId } from "./types";
+import type { Wording } from "./pay/remind";
+import type { Booking, Member, PayHow, Room, Stay, Stop, Trip, TripAgency, TripDoc, TripUpdate, UpdateKind, UserId } from "./types";
 
 export interface Agency {
   name: string;
@@ -19,6 +21,10 @@ export interface Agency {
   phone: string;
   /** Square logo as a small data URL */
   logo?: string | null;
+  /** How travellers usually pay this agency: its own UPI ID, pay page and bank details. A trip can have its own (TripPay.how). */
+  how?: PayHow;
+  /** The agency's own wording for payment reminders (lib/pay/remind.ts) */
+  wording?: Wording;
   createdAt: number;
 }
 
@@ -107,6 +113,24 @@ export function setHomeMode(uid: UserId, mode: HomeMode) {
 export async function saveAgency(uid: UserId, agency: Agency, cloud: boolean): Promise<void> {
   setAgencyIntent(false);
   write(uid, { agency, mode: "agency", setup: false });
+  if (!cloud) return;
+  try {
+    const [{ doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
+    await setDoc(doc(firebaseDb(), "users", uid), { agency, updatedAt: Date.now() }, { merge: true });
+  } catch {
+    /* offline: it stays on this phone and is sent again with the next edit */
+  }
+}
+
+/**
+ * Changes some of the agency's settings (how travellers pay, the reminder wording) from wherever the person is:
+ * unlike saveAgency it does not move them to agency home or close the setup screen.
+ */
+export async function patchAgency(uid: UserId, patch: Partial<Agency>, cloud: boolean): Promise<void> {
+  const s = read(uid);
+  if (!s.agency) return;
+  const agency = { ...s.agency, ...patch };
+  write(uid, { ...s, agency });
   if (!cloud) return;
   try {
     const [{ doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
@@ -350,10 +374,9 @@ export function roomingText(trip: Pick<Trip, "name" | "members" | "agency" | "ow
   return [head, `${total} guests, ${lines.length} rooms`, "", ...lines, ...(unplaced.length ? ["", `No room yet: ${unplaced.map((m) => m.name).join(", ")}`] : []), ...(trip.agency?.name ? ["", trip.agency.name + (trip.agency.phone ? `, ${trip.agency.phone}` : "")] : [])].join("\n");
 }
 
-export interface PayRow {
+/** One traveller on the payments list: who, and where they stand on their plan (lib/pay/plan.ts). */
+export interface PayRow extends Standing {
   member: Member;
-  paid: number;
-  owes: number;
 }
 
 export interface PayState {
@@ -364,18 +387,20 @@ export interface PayState {
   full: PayRow[];
 }
 
-/** Who has paid what. Overdue = still owes after the due date. `today` is YYYY-MM-DD. */
+/**
+ * Who has paid what. Overdue = something is still unpaid after its date. `today` is YYYY-MM-DD.
+ * Each traveller's price, plan and payments are worked out in lib/pay/plan.ts, so every screen agrees.
+ */
 export function payState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "pay">, today: string): PayState {
   const out: PayState = { received: 0, due: 0, overdue: [], pending: [], full: [] };
   const pay = trip.pay;
   if (!pay) return out;
-  const late = !!pay.due && today > pay.due;
+  const paid = paidIndex(pay);
   for (const member of guests(trip)) {
-    const paid = Math.max(0, pay.paid[member.id] ?? 0);
-    const owes = Math.max(0, pay.price - paid);
-    out.received += paid;
-    out.due += owes;
-    (owes === 0 ? out.full : late ? out.overdue : out.pending).push({ member, paid, owes });
+    const row: PayRow = { member, ...standing(pay, member.id, today, paid(member.id)) };
+    out.received += row.paid;
+    out.due += row.owes;
+    (row.owes === 0 ? out.full : row.late > 0 ? out.overdue : out.pending).push(row);
   }
   return out;
 }
@@ -386,7 +411,7 @@ export function signOff(trip: Pick<Trip, "agency">): string {
 }
 
 /** The WhatsApp reminder for one traveller, private to them. `fmt` formats an amount in the trip's currency. */
-export function payReminder(trip: Pick<Trip, "name" | "agency" | "pay">, row: PayRow, fmt: (minor: number) => string, dueLabel: string | null, upi?: string | null): string {
+export function payReminder(trip: Pick<Trip, "name" | "agency" | "pay">, row: Pick<PayRow, "member" | "paid" | "owes">, fmt: (minor: number) => string, dueLabel: string | null, upi?: string | null): string {
   return `Hi ${greetName(row.member.name)}, a reminder for ${trip.name}: ${fmt(row.owes)} is still to be paid${row.paid ? ` (${fmt(row.paid)} received so far)` : ""}${dueLabel ? `, due ${dueLabel}` : ""}. Thank you!${upi ? `\n\nPay by UPI: ${upi}` : ""}${signOff(trip)}`;
 }
 

@@ -63,6 +63,8 @@ export async function deleteAccountData(uid: string, deps: AccountDeps): Promise
       // And a position they were sharing on it, if one is still stored (lib/location)
       await d.ref.collection("positions").doc(uid).delete();
       await d.ref.collection("beacons").doc(uid).delete();
+      // and so is the agency's copy of their own payments, made for them to read
+      await d.ref.collection("statements").doc(uid).delete();
     }
   }
 

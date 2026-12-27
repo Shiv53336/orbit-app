@@ -1,5 +1,6 @@
 import { newId } from "./ids";
 import { NAME_MAX, nameOverlap, sameName } from "./names";
+import { movePay } from "./pay/plan";
 import { MEMBER_COLORS, type AppUser, type Member, type Trip, type UserId } from "./types";
 
 /**
@@ -95,7 +96,8 @@ export function linkMember(trip: Pick<Trip, "members" | "people" | "pay" | "stay
       [listedId]: { phone: "", food: "", emergency: "", idReceived: false },
     };
   }
-  if (trip.pay && trip.pay.paid[listedId]) out.pay = { ...trip.pay, paid: { ...trip.pay.paid, [joinedId]: (trip.pay.paid[joinedId] ?? 0) + trip.pay.paid[listedId], [listedId]: 0 } };
+  const pay = trip.pay ? movePay(trip.pay, listedId, joinedId) : null;
+  if (pay) out.pay = pay;
   if (trip.stays?.some((s) => s.rooms.some((r) => r.members.includes(listedId)))) {
     out.stays = trip.stays.map((s) => {
       // Their own room choice gives way to the one the organiser made for the name

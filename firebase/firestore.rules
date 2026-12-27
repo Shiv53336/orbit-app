@@ -119,6 +119,13 @@ service cloud.firestore {
         allow read, write: if isMember(tripId) && runs(tripDoc(tripId).data);
       }
 
+      // A traveller's own part of the payments (their price, the dates, what came in from them, how to
+      // pay): theirs to read, kept by the people who run the trip. Nobody reads anyone else's.
+      match /statements/{uid} {
+        allow read: if isMember(tripId) && (request.auth.uid == uid || runs(tripDoc(tripId).data));
+        allow write: if isMember(tripId) && runs(tripDoc(tripId).data);
+      }
+
       // A traveller's answers after an agency trip: theirs and the people who run it. The agency can
       // bring over answers from the old place and delete them, but not change what someone said.
       match /feedback/{uid} {

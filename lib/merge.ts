@@ -148,7 +148,9 @@ export function mergeField<K extends keyof Trip>(key: K, before: Trip[K], after:
       case "pay": {
         const [b, a, t] = [before, after, theirs] as (Pay | null | undefined)[];
         if (!b || !a || !t) return after;
-        return { ...mergeFields(b, a, t), paid: mergeFields(b.paid, a.paid, t.paid) };
+        // Amounts, own prices and payment records are kept per person and per payment: two people's edits both stay
+        const each = <K extends "own" | "records">(k: K) => (a[k] || t[k] ? { [k]: mergeFields(b[k] ?? {}, a[k] ?? {}, t[k] ?? {}) } : {});
+        return { ...mergeFields(b, a, t), paid: mergeFields(b.paid, a.paid, t.paid), ...each("own"), ...each("records") };
       }
       case "rollCall": {
         const [b, a, t] = [before, after, theirs] as (Roll | null | undefined)[];

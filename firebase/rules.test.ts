@@ -116,6 +116,23 @@ describe("an agency trip", () => {
     await assertFails(setDoc(pay("asha"), { price: 1 }));
     await assertFails(getDoc(pay("stranger")));
   });
+  it("a traveller reads their own part of the payments and nobody else's; only the people who run the trip write it", async () => {
+    const own = (uid: string, whose = "asha") => doc(db(uid), `trips/a/statements/${whose}`);
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore() as unknown as Firestore, "trips/a"), { memberUserIds: ["owner", "asha", "ravi", "meera"] }));
+    const copy = { price: 100, currency: "INR", due: null, paid: { m2: 50 }, records: { r1: { id: "r1", memberId: "m2", amount: 50, date: "2027-01-05", method: "cash", at: 1 } }, how: { upi: "", link: "https://pay.example/x", bank: "" } };
+    await assertSucceeds(setDoc(own("owner"), copy));
+    await assertSucceeds(setDoc(own("ravi", "meera"), { ...copy, paid: {} }));
+    await assertSucceeds(getDoc(own("asha")));
+    await assertSucceeds(getDocs(collection(db("ravi"), "trips/a/statements")));
+    await assertFails(getDoc(own("asha", "meera")));
+    await assertFails(getDoc(own("meera")));
+    await assertFails(getDocs(collection(db("asha"), "trips/a/statements")));
+    await assertFails(setDoc(own("asha"), { ...copy, paid: { m2: 100 } }));
+    await assertFails(updateDoc(own("asha"), { price: 1 }));
+    await assertFails(deleteDoc(own("asha")));
+    await assertFails(getDoc(own("stranger")));
+    await assertSucceeds(deleteDoc(own("owner", "meera")));
+  });
   it("a traveller's answers are read by them and the people who run the trip, and changed only by them", async () => {
     const f = (uid: string, whose = "asha") => doc(db(uid), `trips/a/feedback/${whose}`);
     await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore() as unknown as Firestore, "trips/a"), { memberUserIds: ["owner", "asha", "ravi", "meera"] }));
@@ -489,7 +506,7 @@ describe("a view-only link", () => {
   it("opens nothing else: the trip and everything in it stay closed to a visitor", async () => {
     await assertFails(getDoc(doc(anyone(), "trips/t")));
     await assertFails(getDocs(collection(anyone(), "trips")));
-    for (const sub of ["photos", "expenses", "payments", "docs", "tickets", "private", "feedback", "meta"]) await assertFails(getDocs(collection(anyone(), `trips/t/${sub}`)));
+    for (const sub of ["photos", "expenses", "payments", "docs", "tickets", "private", "feedback", "statements", "meta"]) await assertFails(getDocs(collection(anyone(), `trips/t/${sub}`)));
     await assertFails(getDoc(doc(anyone(), "users/owner")));
     await assertFails(getDoc(doc(anyone(), "inviteCodes/ORB-GOA7K2M")));
     await assertFails(getDoc(doc(anyone(), "tripShares/t")));

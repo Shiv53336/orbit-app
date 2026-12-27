@@ -1,29 +1,10 @@
 import { dayDate, fmtTime, minutesOf, todayIndex } from "../dates";
-import type { DocFile, LatLng, Trip, UserId } from "../types";
+import type { DocFile, LatLng, MeetingPoint, Trip, UserId } from "../types";
 import { getDistanceUnit, type DistanceUnit } from "../units";
 import { fmtMeters, howFar } from "./distance";
 import type { Fix } from "./types";
 
-/**
- * Where the group meets on a day: a pin, a name, when the bus leaves, and optionally a photo and a note.
- * Set by whoever runs the trip. Kept on the trip (Trip.meetingPoints); trips without any are unchanged.
- */
-export interface MeetingPoint {
-  id: string;
-  /** 1-based trip day it is for */
-  day: number;
-  /** "Gate 2 parking" */
-  name: string;
-  coords: LatLng;
-  /** "HH:mm" the bus leaves, by the trip's local time */
-  leavesAt?: string | null;
-  /** "Look for the navy bus with the gold stripe" */
-  note?: string;
-  /** A photo of the spot, stored like any other trip file */
-  photo?: DocFile | null;
-  by: UserId;
-  at: number;
-}
+export type { MeetingPoint } from "../types";
 
 type WithPoints = { meetingPoints?: MeetingPoint[] };
 
