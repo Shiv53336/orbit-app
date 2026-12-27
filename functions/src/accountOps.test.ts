@@ -44,19 +44,19 @@ class FakeCol {
   constructor(
     readonly db: FakeDb,
     readonly path: string,
-    private filter?: [string, unknown],
+    private filter?: [string, unknown, "array-contains" | "=="],
   ) {}
   doc(id: string) {
     return new FakeRef(this.db, `${this.path}/${id}`);
   }
-  where(field: string, _op: "array-contains", value: unknown) {
-    return new FakeCol(this.db, this.path, [field, value]);
+  where(field: string, op: "array-contains" | "==", value: unknown) {
+    return new FakeCol(this.db, this.path, [field, value, op]);
   }
   async get() {
     const depth = this.path.split("/").length + 1;
     const docs = [...this.db.store.entries()]
       .filter(([k]) => k.startsWith(`${this.path}/`) && k.split("/").length === depth)
-      .filter(([, v]) => !this.filter || (v[this.filter[0]] as unknown[] | undefined)?.includes(this.filter[1]))
+      .filter(([, v]) => !this.filter || (this.filter[2] === "==" ? v[this.filter[0]] === this.filter[1] : (v[this.filter[0]] as unknown[] | undefined)?.includes(this.filter[1])))
       .map(([k]) => new FakeRef(this.db, k));
     return { docs: await Promise.all(docs.map((r) => r.get())) };
   }
@@ -138,6 +138,30 @@ describe("deleteAccountData", () => {
     expect(deletedPrefixes).toContain("users/me/");
     expect(db.store.has("users/friend")).toBe(true);
     expect(deletedUsers).toEqual(["me"]);
+  });
+
+  it("removes the forms the person signed on trips that go on, and leaves other people's", async () => {
+    const put = (path: string, data: object) => db.store.set(path, structuredClone(data) as Record<string, unknown>);
+    put("trips/theirs/signed/v1", { id: "v1", forUid: "me", filledByUid: "me", answers: { h: { yes: true, text: "Asthma" } } });
+    put("trips/theirs/signed/v2", { id: "v2", forUid: "me", filledByUid: "friend", replaces: "v1" });
+    put("trips/theirs/signed/kid", { id: "kid", forUid: null, filledByUid: "me" });
+    put("trips/theirs/signed/fr", { id: "fr", forUid: "friend", filledByUid: "friend" });
+    put("trips/theirs/safety/form", { v: 1, title: "Risk form", parts: [] });
+    put("trips/theirs/rollCalls/r1", { id: "r1", here: ["m-me"] });
+    put("trips/solo/signed/s1", { id: "s1", forUid: "me", filledByUid: "me" });
+
+    await deleteAccountData("me", deps);
+
+    // Every version of their own form is gone, whoever typed it in
+    expect(db.store.has("trips/theirs/signed/v1")).toBe(false);
+    expect(db.store.has("trips/theirs/signed/v2")).toBe(false);
+    // A form they filled in for a child with no phone is the child's; other travellers' forms and the trip's own records stay
+    expect(db.store.has("trips/theirs/signed/kid")).toBe(true);
+    expect(db.store.has("trips/theirs/signed/fr")).toBe(true);
+    expect(db.store.has("trips/theirs/safety/form")).toBe(true);
+    expect(db.store.has("trips/theirs/rollCalls/r1")).toBe(true);
+    // A trip that is deleted takes its whole safety file with it
+    expect([...db.store.keys()].filter((k) => k.startsWith("trips/solo"))).toEqual([]);
   });
 
   it("can run again after it already finished", async () => {

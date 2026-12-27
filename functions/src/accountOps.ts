@@ -58,7 +58,13 @@ export async function deleteAccountData(uid: string, deps: AccountDeps): Promise
     const solo = await depart(d.ref);
     if (solo) await deleteTrip(d.ref, solo);
     // Their rating of an agency trip is theirs, so it goes too
-    else await d.ref.collection("feedback").doc(uid).delete();
+    else {
+      await d.ref.collection("feedback").doc(uid).delete();
+      // And so do the forms they signed, every version: health answers, emergency contact and signature (lib/safetyFile).
+      // A form they filled in for someone with no phone is that person's, and stays with the trip.
+      const signed = await d.ref.collection("signed").where("forUid", "==", uid).get();
+      for (const s of signed.docs) await s.ref.delete();
+    }
   }
 
   // Trips they asked to join: withdraw the request.

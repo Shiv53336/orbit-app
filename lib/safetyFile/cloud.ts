@@ -1,13 +1,14 @@
 import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where, type DocumentData, type Query, type QuerySnapshot } from "firebase/firestore";
 import { firebaseDb } from "../firebase";
 import { saved } from "../repo/saved";
-import { readJSON, removeKey, writeJSON } from "../storage";
+import { writeJSON } from "../storage";
 import type { UserId } from "../types";
 import { parseForm } from "./form";
 import { parseIncidentItem } from "./incidents";
 import { parseRoll } from "./rolls";
 import { parseSigned } from "./signed";
-import { LocalSafety, SAFETY_KEY, defaultFormKey, draftKey, draftKeysOf, type Draft, type SafetyStore, type Who } from "./store";
+import { isLocalOnly, localSafety, readDefaultForm } from "./phone";
+import { defaultFormKey, type SafetyStore, type Who } from "./store";
 import { EMPTY_SAFETY, type IncidentItem, type RollEntry, type SafetyData, type SafetyForm, type SignedForm } from "./types";
 
 /**
@@ -143,67 +144,28 @@ export class CloudSafety implements SafetyStore {
 // The one store the screens use, and what is kept on the phone alongside it
 // ---------------------------------------------------------------------------
 
-const isLocal = () => process.env.NEXT_PUBLIC_REPO_PROVIDER === "local";
-
-let local: LocalSafety | null = null;
-function localStore(): LocalSafety {
-  if (!local) {
-    const made = new LocalSafety({ read: () => readJSON(SAFETY_KEY, {}), write: (all) => void writeJSON(SAFETY_KEY, all) });
-    local = made;
-    if (typeof window !== "undefined") window.addEventListener("storage", (e) => e.key === SAFETY_KEY && made.changed());
-  }
-  return local;
-}
-
 let cloud: CloudSafety | null = null;
 
 export function safetyStore(): SafetyStore {
-  return isLocal() ? localStore() : (cloud ??= new CloudSafety());
+  return isLocalOnly() ? localSafety() : (cloud ??= new CloudSafety());
 }
 
 /** True when a write is kept on the phone and sent later; false when this phone is the only home. */
 export function safetySyncs(): boolean {
-  return !isLocal();
-}
-
-/** A trip was deleted on this phone: what the phone kept for its safety file goes too (the server removes the rest with the trip). */
-export function forgetSafety(tripId: string): void {
-  if (isLocal()) localStore().forget(tripId);
-  try {
-    for (const k of draftKeysOf(tripId, Object.keys(window.localStorage))) removeKey(k);
-  } catch {
-    /* localStorage blocked: nothing was kept */
-  }
-}
-
-export function readDraft(tripId: string, memberId: string): Draft | null {
-  const d = readJSON<Draft | null>(draftKey(tripId, memberId), null);
-  return d && typeof d === "object" && typeof d.key === "string" && d.answers && typeof d.answers === "object" ? d : null;
-}
-
-export function saveDraft(tripId: string, memberId: string, draft: Draft): void {
-  writeJSON(draftKey(tripId, memberId), draft);
-}
-
-export function clearDraft(tripId: string, memberId: string): void {
-  removeKey(draftKey(tripId, memberId));
+  return !isLocalOnly();
 }
 
 /** The agency's own form, used to start every new trip's form. Kept like the agency's details: on this phone and on the owner's account. */
-export function readDefaultForm(uid: UserId): SafetyForm | null {
-  return parseForm(readJSON<unknown>(defaultFormKey(uid), null));
-}
-
 export async function saveDefaultForm(uid: UserId, form: SafetyForm): Promise<void> {
   writeJSON(defaultFormKey(uid), form);
-  if (isLocal()) return;
+  if (isLocalOnly()) return;
   await saved(setDoc(doc(firebaseDb(), "users", uid), { safetyForm: form, updatedAt: Date.now() }, { merge: true }));
 }
 
 /** A new phone: bring the agency's form back from the account. */
 export async function restoreDefaultForm(uid: UserId): Promise<SafetyForm | null> {
   const here = readDefaultForm(uid);
-  if (here || isLocal()) return here;
+  if (here || isLocalOnly()) return here;
   try {
     const { getDoc } = await import("firebase/firestore");
     const snap = await getDoc(doc(firebaseDb(), "users", uid));
