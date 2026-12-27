@@ -1,4 +1,5 @@
 import { sortStops } from "../dates";
+import type { NearbyResult } from "../nearby/types";
 import { roadFor } from "../roads";
 import { isRoadMode, legMode } from "../travel";
 import type { Day, Trip, TripDoc } from "../types";
@@ -26,12 +27,14 @@ export interface PlanPart {
   /** Days with their stops; a drive's saved road line rides on its stop (Stop.road) */
   days: Day[];
   destinations: NonNullable<Trip["destinations"]>;
-  /** Reserved for the places work: see MarkedPlace */
+  /** The places the sheet lists: see marked.ts */
   marked: MarkedPlace[];
+  /** Everything already looked up near the stops on this phone (lib/nearby), by stop id. Missing when nothing was */
+  nearby?: Record<string, NearbyResult>;
 }
 
-export function planPart(trip: Trip, marked: MarkedPlace[] = []): PlanPart {
-  return { v: 1, tripId: trip.id, name: trip.name, startDate: trip.startDate, ...(trip.planLanguage ? { planLanguage: trip.planLanguage } : {}), days: trip.days, destinations: trip.destinations ?? [], marked };
+export function planPart(trip: Trip, marked: MarkedPlace[] = [], nearby: Record<string, NearbyResult> = {}): PlanPart {
+  return { v: 1, tripId: trip.id, name: trip.name, startDate: trip.startDate, ...(trip.planLanguage ? { planLanguage: trip.planLanguage } : {}), days: trip.days, destinations: trip.destinations ?? [], marked, ...(Object.keys(nearby).length ? { nearby } : {}) };
 }
 
 /** Emergency contacts and the leader's pack: who runs the trip, who to call, rooms, "good to know", and the agency's notes on each traveller. */

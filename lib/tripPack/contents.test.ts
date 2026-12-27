@@ -1,14 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { roadKey } from "../roads";
+import type { NearbyResult } from "../nearby/types";
 import type { Stop, Trip } from "../types";
 import { canDownloadPack, packAccess } from "./access";
 import { packFileUrl, packServerFrom } from "./config";
 import { contactCount, contactsPart, planPart, routeCount, stableJSON, ticketFiles } from "./contents";
+import { markedPlaces } from "./marked";
 import { initialPack, packReducer, type PackState } from "./machine";
 import { packBytes, pastPacks, type PackRecord } from "./records";
 
 const stop = (id: string, lat: number, extra: Partial<Stop> = {}): Stop => ({ id, time: "09:00", place: id, note: "", coords: { lat, lng: 78 }, ...extra });
 const base: Trip = { id: "t1", name: "Trip", code: "ORB-1", startDate: "2026-12-20", days: [{ title: "D1", stops: [] }], theme: "orbit", ownerId: "u1", memberUserIds: ["u1"], members: [{ id: "m1", name: "Asha", color: "indigo", userId: "u1", role: "owner" }, { id: "m2", name: "Ravi", color: "sky", userId: "u2", role: "member" }], createdAt: 1, updatedAt: 1 };
+
+const NEAR: Record<string, NearbyResult> = {
+  a: {
+    at: { lat: 27, lng: 78 },
+    fetchedAt: 5,
+    places: [
+      { id: "node/1", kind: "cash", name: "Far Bank", lat: 27.01, lng: 78, metres: 1100 },
+      { id: "node/2", kind: "cash", name: "Near Bank", lat: 27.001, lng: 78, metres: 250 },
+      { id: "node/3", kind: "medical", name: "Clinic", unnamed: true, lat: 27.02, lng: 78, metres: 2000 },
+      { id: "node/4", kind: "veg", name: "Thali House", lat: 27.001, lng: 78.001, metres: 150 },
+    ],
+  },
+};
 
 describe("what goes into a pack", () => {
   it("writes the same bytes for the same plan whatever order its keys came in", () => {
@@ -24,6 +39,23 @@ describe("what goes into a pack", () => {
     expect(planPart(base).marked).toEqual([]);
     const marked = [{ id: "p1", kind: "cash" as const, title: "Last cash machine", sub: "Namche Bazaar, Day 2", coords: { lat: 27.8, lng: 86.7 } }];
     expect(planPart(base, marked).marked).toEqual(marked);
+  });
+
+  it("carries the places already looked up near stops, and changes nothing for a trip with none", () => {
+    expect("nearby" in planPart(base)).toBe(false);
+    expect(planPart(base, [], NEAR).nearby).toEqual(NEAR);
+  });
+
+  it("lists the leader's own places and the nearest known cash machine and clinic, and nothing else", () => {
+    const own = { id: "o1", kind: "toilets" as const, text: "Clean toilets at the east gate, free", by: "u1", at: 1 };
+    const days = [{ title: "", stops: [stop("a", 27, { near: [own] }), stop("b", 28)] }, { title: "", stops: [stop("c", 27.0001), { ...stop("d", 0), coords: undefined, near: [own] }] }];
+    const list = markedPlaces({ days }, { ...NEAR, c: NEAR.a }, (s) => s.place.toUpperCase());
+    expect(list).toEqual([
+      { id: "o1", kind: "toilet", title: "Clean toilets at the east gate, free", sub: "Near A, Day 1 · from your leader", coords: { lat: 27, lng: 78 }, day: 1 },
+      { id: "node/2", kind: "cash", title: "Near Bank", sub: "Near A, Day 1 · about 5 min walk", coords: { lat: 27.001, lng: 78 }, day: 1 },
+      { id: "node/3", kind: "clinic", title: "Clinic", sub: "Near A, Day 1 · about 2.6 km walk", coords: { lat: 27.02, lng: 78 }, day: 1 },
+    ]); // the same machine found again from another stop is one row
+    expect(markedPlaces({ days: [{ title: "", stops: [stop("a", 27)] }] }, {}, (s) => s.place)).toEqual([]);
   });
 
   it("puts the leader's pack with the contacts: agency, leaders by name, rooms, good-to-know, travellers' emergency numbers", () => {

@@ -1,14 +1,15 @@
 import { tripEndISO } from "../dates";
+import type { NearbyResult } from "../nearby/types";
 import type { AppUser, Trip, TripDoc } from "../types";
 import { packAccess } from "./access";
 import { covers, locatedStops, mapRequest, type MapRequest } from "./area";
 import { packFileUrl } from "./config";
-import { contactCount, contactsPart, planPart, routeCount, stableJSON, ticketFiles } from "./contents";
+import { contactCount, contactsPart, planPart, routeCount, stableJSON, ticketFiles, type PlanPart } from "./contents";
 import { DownloadError, downloadFile } from "./download";
 import { initialPack, packReducer, restorePack, type PackEvent, type PackState, type PartProblem, type PartState } from "./machine";
 import { forgetSavedMap, mapFileName } from "./mapSource";
 import { forgetPack, loadPack, savePack, type PackRecord } from "./records";
-import { PIECE, savedBytes, writeWhole, type PackFiles } from "./store";
+import { PIECE, readWhole, savedBytes, writeWhole, type PackFiles } from "./store";
 import { PART_IDS, type MapManifest, type MarkedPlace } from "./types";
 import { checkMapFile, checkSmallFile, checkTicket, sha256Hex } from "./verify";
 
@@ -18,8 +19,10 @@ export interface PackInput {
   /** The documents this person can see (their private ones included) */
   docs: TripDoc[];
   user: Pick<AppUser, "id">;
-  /** Reserved for the places work (see MarkedPlace). Saved with the plan; nothing fills it yet. */
+  /** The places the sheet lists (marked.ts). Saved with the plan */
   marked?: MarkedPlace[];
+  /** What this phone has already looked up near the stops (lib/nearby cachedNearbyForTrip). Saved with the plan */
+  nearby?: Record<string, NearbyResult>;
 }
 
 /** The outside world, so the whole engine runs in a unit test with fakes. */
@@ -46,6 +49,15 @@ export interface PackDeps {
 const planName = (tripId: string) => `${tripId}/plan.json`;
 const contactsName = (tripId: string) => `${tripId}/contacts.json`;
 const blobOf = (json: string) => new Blob([json], { type: "application/json" });
+
+/** The places near stops inside a saved pack, or null when there is no sound copy of the plan on the phone. */
+export async function nearbyInPack(store: PackFiles, record: Pick<PackRecord, "tripId" | "plan"> | null): Promise<Record<string, NearbyResult> | null> {
+  if (!record?.plan) return null;
+  const name = planName(record.tripId);
+  if (!(await checkSmallFile(store, name, record.plan)).ok) return null;
+  const plan = JSON.parse(await (await readWhole(store, name))!.text()) as PlanPart;
+  return plan.nearby ?? null;
+}
 
 /** One trip's pack: saves it, checks it, resumes it, removes it. One per trip (see tripPack()). */
 export class TripPack {
@@ -142,7 +154,7 @@ export class TripPack {
   /** Sizes before anything is saved: exact for the plan, contacts and tickets; the map's from the server when it answers, else an estimate. */
   private async preview(input: PackInput): Promise<void> {
     const { trip } = input;
-    const plan = blobOf(stableJSON(planPart(trip, input.marked))).size;
+    const plan = blobOf(stableJSON(planPart(trip, input.marked, input.nearby))).size;
     this.dispatch({ type: "part", part: { id: "plan", status: "todo", done: 0, total: plan, count: trip.days.length } });
     const c = contactCount(trip);
     this.dispatch({ type: "part", part: this.hasContacts(trip) ? { id: "contacts", status: "todo", done: 0, total: blobOf(stableJSON(contactsPart(trip))).size, count: c.all } : { id: "contacts", status: "none", done: 0, total: null, count: 0 } });
@@ -235,7 +247,7 @@ export class TripPack {
   }
 
   private savePlan(input: PackInput) {
-    return this.writeSmall("plan", planName(this.tripId), stableJSON(planPart(input.trip, input.marked)), input.trip.days.length);
+    return this.writeSmall("plan", planName(this.tripId), stableJSON(planPart(input.trip, input.marked, input.nearby)), input.trip.days.length);
   }
 
   private async saveContacts(input: PackInput) {
@@ -399,7 +411,7 @@ export class TripPack {
       const res = await checkSmallFile(store, name, want);
       return res.ok ? { ...base, status: "saved", done: blob.size } : { ...base, status: "failed", problem: res.problem === "missing" ? "missing" : "damaged" };
     };
-    parts.push(await small("plan", planName(this.tripId), stableJSON(planPart(input.trip, input.marked)), input.trip.days.length));
+    parts.push(await small("plan", planName(this.tripId), stableJSON(planPart(input.trip, input.marked, input.nearby)), input.trip.days.length));
     parts.push(this.hasContacts(input.trip) ? await small("contacts", contactsName(this.tripId), stableJSON(contactsPart(input.trip)), contactCount(input.trip).all) : { id: "contacts", status: "none", done: 0, total: null, count: 0 });
 
     const tickets = await this.readTickets(input, false);

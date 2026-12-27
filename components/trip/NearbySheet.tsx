@@ -32,6 +32,7 @@ import { currentTrip } from "@/lib/ops";
 import { notifyTrip } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import { shareLabel } from "@/lib/share";
+import { restorePackPlaces } from "@/lib/tripPack/usePack";
 import { Button, IconButton } from "../ui/Button";
 import { TextField } from "../ui/Field";
 import { Icon } from "../ui/Icon";
@@ -100,11 +101,22 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
     const kept = where ? cachedNearby(trip.id, stopId, where) : null;
     setResult(kept);
     setError(null);
+    if (kept || !where) return;
+    // Not on hand: the trip pack may hold it, and only then is the server asked
+    let gone = false;
     const key = `${stopId}|${lat}|${lng}`;
-    if (!kept && where && online && asked.current !== key) {
-      asked.current = key;
-      void look(where, stopId);
-    }
+    void restorePackPlaces(trip.id).then(() => {
+      if (gone) return;
+      const packed = cachedNearby(trip.id, stopId, where);
+      if (packed) return setResult(packed);
+      if (online && asked.current !== key) {
+        asked.current = key;
+        void look(where, stopId);
+      }
+    });
+    return () => {
+      gone = true;
+    };
   }, [open, stopId, lat, lng, trip.id, online, look]);
 
   const places = result?.places ?? [];
