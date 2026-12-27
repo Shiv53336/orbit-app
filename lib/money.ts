@@ -20,20 +20,25 @@ export const CURRENCY_META: Record<CurrencyCode, { symbol: string; decimals: 0 |
 const EURO_REGIONS = new Set(["AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK"]);
 const REGION_CURRENCY: Record<string, CurrencyCode> = { IN: "INR", US: "USD", GB: "GBP", AE: "AED", TH: "THB", SG: "SGD", MY: "MYR", LK: "LKR", NP: "NPR", AU: "AUD", JP: "JPY" };
 
-/**
- * The currency of the region in a locale ("en-GB" -> GBP, "fr-FR" -> EUR), for the first expense of a trip.
- * Regions Orbit has no currency for, and locales without a region, keep INR as before.
- */
-export function currencyForLocale(locale: string | undefined): CurrencyCode {
+/** The currency of the region in a locale ("en-GB" -> GBP, "fr-FR" -> EUR); null when the region is unknown or Orbit has no currency for it. */
+export function regionCurrency(locale: string | undefined): CurrencyCode | null {
   let region: string | undefined;
   try {
     region = locale ? new Intl.Locale(locale).maximize().region : undefined;
   } catch {
     region = undefined;
   }
-  if (!region) return "INR";
+  if (!region) return null;
   if (EURO_REGIONS.has(region)) return "EUR";
-  return REGION_CURRENCY[region] ?? "INR";
+  return REGION_CURRENCY[region] ?? null;
+}
+
+/**
+ * The currency for the first expense of a trip, from the phone's locale.
+ * Regions Orbit has no currency for, and locales without a region, keep INR as before.
+ */
+export function currencyForLocale(locale: string | undefined): CurrencyCode {
+  return regionCurrency(locale) ?? "INR";
 }
 
 export function currencyOf(x: { currency?: CurrencyCode }): CurrencyCode {
