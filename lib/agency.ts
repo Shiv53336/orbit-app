@@ -279,6 +279,8 @@ export function copyPlan(days: Trip["days"]): { days: Trip["days"]; ids: Map<str
   }));
   // A typed-in drive names the stop it leads to: point it at the copy
   for (const d of copy) for (const s of d.stops) if (s.legOverride?.toStopId) s.legOverride = { ...s.legOverride, toStopId: ids.get(s.legOverride.toStopId) ?? s.legOverride.toStopId };
+  // So does the organiser's own time for a leg ("6 h" for a trek day)
+  for (const d of copy) for (const s of d.stops) if (s.legTime?.toStopId) s.legTime = { ...s.legTime, toStopId: ids.get(s.legTime.toStopId) ?? s.legTime.toStopId };
   return { days: copy, ids };
 }
 

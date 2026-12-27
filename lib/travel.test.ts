@@ -282,7 +282,7 @@ describe("the router setting", () => {
   });
 
   it("a kind Orbit can't talk to yet falls back to the default instead of breaking the map", () => {
-    expect(routerFrom("valhalla+https://routes.example.com")).toEqual(DEFAULT_ROUTER);
+    expect(routerFrom("graphhopper+https://routes.example.com")).toEqual(DEFAULT_ROUTER);
     expect(routerFrom("not an address")).toEqual(DEFAULT_ROUTER);
   });
 
