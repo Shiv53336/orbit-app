@@ -3,6 +3,8 @@ import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestE
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type Firestore } from "firebase/firestore";
 import { getBytes, ref, uploadBytes, type FirebaseStorage } from "firebase/storage";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { FirestoreLocationStore } from "../lib/location/firestoreStore";
+import type { SharedPosition } from "../lib/location/types";
 import { sharedView } from "../lib/shareLink";
 import { fetchShared, sharedUrl } from "../lib/shareView";
 import type { Trip } from "../lib/types";
@@ -342,6 +344,9 @@ describe("phone location", () => {
     await assertSucceeds(deleteDoc(P("ravi", "asha")));
     // Once it is gone an update fails, which is how the traveller's phone learns the day was ended
     await assertFails(updateDoc(P("asha"), { lat: 26.93, at: serverTimestamp() }));
+    // …by looking: their own missing record reads as "nothing here"; anyone else's is refused
+    expect((await assertSucceeds(getDoc(P("asha")))).exists()).toBe(false);
+    await assertFails(getDoc(P("stranger", "asha")));
     // Someone who has left the trip can still take theirs away
     await put("trips/a/positions/gone", spot("gone", { at: Timestamp.now() }));
     await assertSucceeds(deleteDoc(P("gone")));
@@ -359,6 +364,57 @@ describe("phone location", () => {
     await put("trips/a/beacons/ravi", { ...spot("ravi", { kind: "bus" }), at: Timestamp.now(), until: Timestamp.fromMillis(Date.now() - 1000) });
     await assertFails(getDoc(B("asha", "ravi")));
     await assertSucceeds(deleteDoc(B("ravi")));
+  });
+});
+
+describe("phone location, through the app's own store", () => {
+  const store = (uid: string) => {
+    const mine = db(uid);
+    return new FirestoreLocationStore(() => mine);
+  };
+  const key = (uid: string, audience: "leader" | "group" = "leader") => ({ tripId: "a", uid, audience });
+  const pos = (over: object = {}) => ({ lat: 26.9239, lng: 75.8267, accuracy: 12.4, fixAge: 1500, until: Date.now() + 6 * 3_600_000, day: "2027-01-12", ...over });
+  /** The first list a listener gets that satisfies `ok`, or the error it got instead */
+  const first = (listen: (cb: (l: SharedPosition[]) => void, err: (e: unknown) => void) => () => void, ok: (l: SharedPosition[]) => boolean = () => true) =>
+    new Promise<SharedPosition[]>((resolve, reject) => {
+      const off = listen(
+        (l) => ok(l) && (setTimeout(() => off(), 0), resolve(l)),
+        (e) => reject(e),
+      );
+    });
+
+  it("a traveller starts, moves and stops; the leader sees one position with the server's time", async () => {
+    const asha = store("asha");
+    expect(await asha.send(key("asha"), pos())).toBe("gone"); // nothing to update before starting
+    expect(await asha.start(key("asha"), pos())).toBe("ok");
+    expect(await asha.send(key("asha"), pos({ lat: 26.93, accuracy: 8, fixAge: 0 }))).toBe("ok");
+    const seen = await first((cb, err) => store("ravi").listenPositions("a", cb, err), (l) => l.length > 0);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ uid: "asha", lat: 26.93, accuracy: 8, fixAge: 0, day: "2027-01-12" });
+    expect(Math.abs(seen[0].sentAt - Date.now())).toBeLessThan(60_000);
+    await asha.stop(key("asha"));
+    expect((await first((cb, err) => store("ravi").listenPositions("a", cb, err))).length).toBe(0);
+  });
+  it("another traveller's list is refused, not empty", async () => {
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore() as unknown as Firestore, "trips/a"), { memberUserIds: ["owner", "asha", "ravi", "meera"] }));
+    await store("asha").start(key("asha"), pos());
+    await expect(first((cb, err) => store("meera").listenPositions("a", cb, err))).rejects.toMatchObject({ code: "permission-denied" });
+  });
+  it("the leader ends the day: positions are deleted and the traveller's next update says so", async () => {
+    await store("asha").start(key("asha"), pos());
+    await store("ravi").clearPositions("a");
+    expect(await store("asha").send(key("asha"), pos())).toBe("gone");
+  });
+  it("after the day's end the server refuses the update", async () => {
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore() as unknown as Firestore, "trips/a/positions/asha"), { uid: "asha", lat: 1, lng: 1, acc: 5, age: 0, at: Timestamp.now(), until: Timestamp.fromMillis(Date.now() - 1000), day: "2027-01-11" }));
+    expect(await store("asha").send(key("asha"), pos())).toBe("refused");
+    expect(await store("asha").start(key("asha"), pos({ until: Date.now() + 72 * 3_600_000 }))).toBe("refused");
+  });
+  it("a traveller can't show a position to the group; the leader can, as the leader or the bus", async () => {
+    expect(await store("asha").start(key("asha", "group"), pos({ kind: "leader" }))).toBe("refused");
+    expect(await store("ravi").start(key("ravi", "group"), pos({ kind: "bus" }))).toBe("ok");
+    const seen = await first((cb, err) => store("asha").listenBeacons("a", cb, err), (l) => l.length > 0);
+    expect(seen[0]).toMatchObject({ uid: "ravi", kind: "bus" });
   });
 });
 

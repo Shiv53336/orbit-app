@@ -164,7 +164,10 @@ service cloud.firestore {
           && d.day is string && d.day.size() == 10;
       }
       match /positions/{uid} {
-        allow get: if isMember(tripId) && (request.auth.uid == uid || runs(tripDoc(tripId).data)) && resource.data.until > request.time;
+        // A person may also learn that theirs is gone: that is how a phone hears the leader ended the day
+        allow get: if isMember(tripId)
+          && ((request.auth.uid == uid && resource == null)
+            || ((request.auth.uid == uid || runs(tripDoc(tripId).data)) && resource.data.until > request.time));
         allow list: if isMember(tripId) && runs(tripDoc(tripId).data) && resource.data.until > request.time;
         allow create, update: if isMember(tripId) && request.auth.uid == uid
           && validSpot(request.resource.data, uid) && !('kind' in request.resource.data);
@@ -172,7 +175,8 @@ service cloud.firestore {
         allow delete: if signedIn() && (request.auth.uid == uid || (isMember(tripId) && runs(tripDoc(tripId).data)));
       }
       match /beacons/{uid} {
-        allow read: if isMember(tripId) && resource.data.until > request.time;
+        allow get: if isMember(tripId) && ((request.auth.uid == uid && resource == null) || resource.data.until > request.time);
+        allow list: if isMember(tripId) && resource.data.until > request.time;
         allow create, update: if isMember(tripId) && request.auth.uid == uid && runs(tripDoc(tripId).data)
           && validSpot(request.resource.data, uid) && request.resource.data.kind in ['leader', 'bus'];
         allow delete: if signedIn() && (request.auth.uid == uid || (isMember(tripId) && runs(tripDoc(tripId).data)));
