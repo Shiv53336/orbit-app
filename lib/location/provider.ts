@@ -168,11 +168,70 @@ export function nativeProvider(load: () => Promise<typeof import("@capacitor/geo
   };
 }
 
+/**
+ * One watch on the phone however many parts of Orbit want readings (my dot on the map and sharing at the
+ * same time): a second watch costs battery, and some phones give a new watch nothing until the position
+ * changes. A newcomer gets the latest reading at once, with its own time, so it is never passed off as newer
+ * than it is. The watch runs at the faster pace only while a map wants it, and ends with its last listener.
+ */
+export function oneWatch(inner: LocationProvider, now: () => number = Date.now): LocationProvider {
+  type Listener = { mode: WatchMode; onFix: (raw: RawFix) => void; onError: (e: LocationError) => void };
+  const listeners = new Set<Listener>();
+  let stop: (() => void) | null = null;
+  let running: WatchMode | null = null;
+  let latest: { raw: RawFix; receivedAt: number } | null = null;
+  const sync = () => {
+    const want: WatchMode | null = !listeners.size ? null : [...listeners].some((l) => l.mode === "map") ? "map" : "share";
+    if (want === running) return;
+    stop?.();
+    stop = null;
+    running = want;
+    if (!want) return void (latest = null);
+    stop = inner.watch(
+      want,
+      (raw) => {
+        latest = { raw, receivedAt: now() };
+        for (const l of [...listeners]) l.onFix(raw);
+      },
+      (e) => {
+        for (const l of [...listeners]) l.onError(e);
+      },
+    );
+  };
+  return {
+    access: () => inner.access(),
+    ask: () => inner.ask(),
+    current: async (timeoutMs) => {
+      if (latest && now() - latest.receivedAt < 5_000) return latest.raw;
+      try {
+        return await inner.current(timeoutMs);
+      } catch (e) {
+        // A phone standing still may not answer a second question while it is being watched: the watch's
+        // last reading stands in, with its own time, so whoever uses it sees how old it is
+        const have = latest;
+        if (have && e instanceof LocationError && (e.kind === "timeout" || e.kind === "unavailable")) return have.raw;
+        throw e;
+      }
+    },
+    watch: (mode, onFix, onError) => {
+      const l: Listener = { mode, onFix, onError };
+      listeners.add(l);
+      const have = latest;
+      if (have) void Promise.resolve().then(() => listeners.has(l) && onFix(have.raw));
+      sync();
+      return () => {
+        listeners.delete(l);
+        sync();
+      };
+    },
+  };
+}
+
 let instance: LocationProvider | null = null;
 
 /** The phone's location for this build. */
 export function locationProvider(): LocationProvider {
-  if (!instance) instance = isNative() ? nativeProvider() : webProvider();
+  if (!instance) instance = oneWatch(isNative() ? nativeProvider() : webProvider());
   return instance;
 }
 

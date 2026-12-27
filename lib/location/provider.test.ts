@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { browserProblem, nativeProvider, pluginAccess, pluginProblem, webProvider } from "./provider";
-import { LocationError, type RawFix } from "./types";
+import { browserProblem, nativeProvider, oneWatch, pluginAccess, pluginProblem, webProvider } from "./provider";
+import { LocationError, type LocationProvider, type RawFix, type WatchMode } from "./types";
 
 const pos = { coords: { latitude: 26.92, longitude: 75.82, accuracy: 12 }, timestamp: 1_000 };
 
@@ -104,5 +104,70 @@ describe("the Android plugin", () => {
     early.provider.watch("map", () => undefined, () => undefined)();
     await new Promise((r) => setTimeout(r, 0));
     expect(early.Geolocation.clearWatch).toHaveBeenCalledWith({ id: "w1" });
+  });
+});
+
+describe("one watch for everything that wants readings", () => {
+  function inner() {
+    const p = { started: [] as WatchMode[], running: 0, reads: 0, emit: null as ((raw: RawFix) => void) | null };
+    const provider: LocationProvider = {
+      access: async () => "granted",
+      ask: async () => "granted",
+      current: async () => (p.reads++, { lat: 1, lng: 1, accuracy: 5, timestamp: 0 }),
+      watch: (mode, onFix) => {
+        p.started.push(mode);
+        p.running++;
+        p.emit = onFix;
+        return () => void p.running--;
+      },
+    };
+    return { p, provider };
+  }
+  const raw = (timestamp: number): RawFix => ({ lat: 26.92, lng: 75.82, accuracy: 10, timestamp });
+
+  it("the map and sharing together use one watch, and it ends with the last of them", async () => {
+    const { p, provider } = inner();
+    const one = oneWatch(provider);
+    const share: RawFix[] = [];
+    const map: RawFix[] = [];
+    const stopShare = one.watch("share", (f) => share.push(f), () => undefined);
+    expect(p.started).toEqual(["share"]);
+    p.emit!(raw(1));
+    const stopMap = one.watch("map", (f) => map.push(f), () => undefined);
+    expect(p.started).toEqual(["share", "map"]); // faster while a map is on screen
+    expect(p.running).toBe(1);
+    await Promise.resolve();
+    expect(map).toEqual([raw(1)]); // the newcomer gets the latest reading, with its own time
+    p.emit!(raw(2));
+    expect([share.length, map.length]).toEqual([2, 2]);
+    stopMap();
+    expect(p.started).toEqual(["share", "map", "share"]); // back to the slow pace
+    stopShare();
+    expect(p.running).toBe(0);
+  });
+  it("a reading asked for while watching reuses a moment-old one, and nothing is remembered after the watch ends", async () => {
+    const { p, provider } = inner();
+    let t = 1_000;
+    const one = oneWatch(provider, () => t);
+    const stop = one.watch("share", () => undefined, () => undefined);
+    p.emit!(raw(900));
+    expect(await one.current()).toEqual(raw(900));
+    t += 6_000;
+    await one.current();
+    expect(p.reads).toBe(1);
+    // The phone doesn't answer a second question while it is watched: the watch's reading stands in, time and all
+    provider.current = async () => {
+      throw new LocationError("timeout");
+    };
+    expect(await one.current()).toEqual(raw(900));
+    provider.current = async () => {
+      throw new LocationError("denied");
+    };
+    await expect(one.current()).rejects.toMatchObject({ kind: "denied" });
+    stop();
+    const later: RawFix[] = [];
+    one.watch("share", (f) => later.push(f), () => undefined);
+    await Promise.resolve();
+    expect(later).toEqual([]);
   });
 });

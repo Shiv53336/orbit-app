@@ -217,6 +217,35 @@ describe("sharing with the leader", () => {
     expect(s.sends).toHaveLength(1);
     expect(s.sends[0].lat).toBeCloseTo(north(70).lat, 6);
   });
+  it("a move seen too soon after the last send still goes out, even if no new reading follows", async () => {
+    const { p, s, sharer, window } = setup("granted", someone());
+    sharer.hold(window);
+    await sharer.start(window);
+    await vi.advanceTimersByTimeAsync(5_000);
+    p.place = north(400);
+    p.tell(); // 5 s after the first send: held back
+    await settle();
+    expect(s.sends).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(16_000); // the phone gives nothing more
+    expect(s.sends).toHaveLength(1);
+    expect(s.sends[0].lat).toBeCloseTo(north(400).lat, 6);
+    expect(s.sends[0].fixAge).toBe(15_000); // and it says how old the reading is
+  });
+  it("a phone that can't give a reading for a while says so, without ending sharing", async () => {
+    const { p, s, sharer, window } = setup("granted", someone());
+    sharer.hold(window);
+    await sharer.start(window);
+    p.place = null;
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(sharer.state.paused).toBeUndefined(); // one missed reading
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(sharer.state).toMatchObject({ on: true, paused: "no-position" });
+    expect(s.sends).toHaveLength(0);
+    p.place = HAWA;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(s.sends).toHaveLength(1);
+    expect(sharer.state.paused).toBeUndefined();
+  });
   it("stops reading the position the moment the app is hidden, and picks up when it is back", async () => {
     const { p, s, sharer, window, show } = setup("granted", someone());
     sharer.hold(window);

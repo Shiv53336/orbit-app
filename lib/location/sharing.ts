@@ -1,5 +1,5 @@
 import { hasAgreed, markOff, markOn, savedExpired, savedOn, type ShareWindow } from "./consent";
-import { cleanFix, pickFix, shouldSend, SEND_EVERY_MS, type Arrival } from "./fixes";
+import { cleanFix, MAX_FIX_AGE_MS, pickFix, shouldSend, SEND_EVERY_MS, type Arrival } from "./fixes";
 import type { LocationStore, Outgoing, ShareKey } from "./store";
 import type { Fix, LocationAccess, LocationError, LocationProvider, RawFix } from "./types";
 
@@ -226,7 +226,8 @@ export class Sharer {
   private onProblem(e: LocationError) {
     if (e.kind === "denied") this.pause("permission");
     else if (e.kind === "off") this.pause("location-off");
-    else if (this.state.on && !this.state.paused) this.set({ ...this.state, paused: "no-position" });
+    // One missed reading is nothing; say so only once the last good one is too old to stand for now
+    else if (this.state.on && !this.state.paused && (!this.best || this.now() - this.best.at > MAX_FIX_AGE_MS)) this.set({ ...this.state, paused: "no-position" });
   }
 
   private onRaw(raw: RawFix) {
@@ -243,9 +244,10 @@ export class Sharer {
     if (!this.state.on || !this.stopWatch) return;
     const now = this.now();
     if (!this.window || now >= this.window.until) return this.end("day-over");
-    // Standing still, a phone may send no new readings: ask for one so the leader sees a current time
+    // A newer reading that came too soon after the last send (the phone moved, then stood still): it goes now if it is due
+    if (this.best && (!this.last || this.best.at > this.last.fix.at) && shouldSend(this.last, this.best, now)) return void this.send(this.best);
+    // Standing still, a phone may give no new readings: ask for one so the leader sees a current time
     if (this.last && now - this.last.sentAt < SEND_EVERY_MS) return;
-    if (this.best && now - this.best.at < TICK_MS) return void this.send(this.best);
     try {
       this.onRaw(await this.deps.provider.current());
     } catch (e) {
