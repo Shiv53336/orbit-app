@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { installErrorReporting } from "@/lib/analytics";
 import { paidPlansEnabled } from "@/lib/billing";
 import { useAuthUser, useMounted } from "@/lib/hooks";
-import { installBackButton, installLinkHandler } from "@/lib/native";
+import { installBackButton, installLinkHandler, isNative } from "@/lib/native";
 import { initPurchases } from "@/lib/purchases";
 import { useOutcome } from "@/lib/onboarding";
-import { codeFromLink, navigate, useRoute } from "@/lib/router";
+import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/router";
 import { applyThemeMode, getPrefs } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
 import { restoreAgency, useAgencyState } from "@/lib/agency";
@@ -158,6 +158,11 @@ function useAndroidBackButton() {
   }, []);
 }
 
+/** In a browser, Back closes an open sheet before it leaves the screen (the Android app does this in useAndroidBackButton). */
+function useSheetHistory() {
+  useEffect(() => (isNative() ? undefined : installSheetHistory(OVERLAY_ROOT_ID)), []);
+}
+
 /** Invite links that open the Android app go to the join screen (through sign-in if needed). */
 function useInviteLinks() {
   useEffect(() => {
@@ -179,6 +184,7 @@ export function OrbitApp() {
   const intro = useIntro();
   useServiceWorker();
   useAndroidBackButton();
+  useSheetHistory();
   useInviteLinks();
   useEffect(() => installErrorReporting(), []);
   useEffect(() => {
