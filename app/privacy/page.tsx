@@ -42,7 +42,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>Trips run by a travel agency</b>: the agency can add its clients&apos; names, mobile numbers, food needs, an emergency contact, what
-            has been paid and whether a photo ID was received (not the ID itself).
+            each client is to pay and has paid (the amount, the date, how it was paid, and a reference or note the agency types) and whether a photo
+            ID was received (not the ID itself). The agency can also add its own payment details (a UPI ID, a payment link, bank details) to show its
+            clients. Orbit only keeps the record: the money goes from the client to the agency and never through Orbit.
           </li>
           <li>
             <b>Files you import with AI</b>: when you use AI import, the PDF, image or text you choose is sent for reading. We count how many imports
@@ -91,7 +93,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>On an agency trip</b>, the client details and payments above are visible to the agency and its tour leaders, not to other travellers.
-            Your rating is visible to you and to them.
+            You see your own payments and the agency&apos;s payment details. Your rating is visible to you and to them.
           </li>
           <li>
             <b>Service providers</b> that run parts of Orbit for us:
