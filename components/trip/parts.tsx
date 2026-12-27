@@ -6,6 +6,7 @@ import { useNow, useOnline } from "@/lib/hooks";
 import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
 import type { Stop, StopChip } from "@/lib/types";
+import { takeHeldShared } from "@/lib/shareIn";
 import { setStatusIcons } from "@/lib/native";
 import { saveScroll, savedScroll, useTripUI } from "@/lib/ui-state";
 import { getPrefs, subscribePrefs } from "@/lib/storage";
@@ -155,6 +156,15 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
   const [info, setInfo] = useState(false);
   const [pack, setPack] = useState(false);
   const [track, setTrack] = useState(false);
+  // A GPX or KML file shared to Orbit for this trip
+  const [trackFile, setTrackFile] = useState<File | null>(null);
+  useEffect(() => {
+    if (!ui.trackOpen) return;
+    setUI({ trackOpen: false });
+    const shared = takeHeldShared()?.file;
+    if (shared) setTrackFile(shared);
+    setTrack(true);
+  }, [ui.trackOpen, setUI]);
   const members = travellers(trip).length;
 
   function run(fn: () => void) {
@@ -376,7 +386,10 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
       {inviting && <InviteScreen trip={trip} onClose={() => setInviting(false)} />}
       {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
       {info && <TripInfoSheet onClose={() => setInfo(false)} />}
-      {track && <TrackSheet open onClose={() => setTrack(false)} />}
+      {track && <TrackSheet open file={trackFile} onClose={() => {
+            setTrack(false);
+            setTrackFile(null);
+          }} />}
       <TripPackSheet open={pack} onClose={() => setPack(false)} />
     </header>
     </>
