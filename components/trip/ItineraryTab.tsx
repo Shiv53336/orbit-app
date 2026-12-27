@@ -17,6 +17,7 @@ import { InviteGroupCard } from "./InviteGroupCard";
 import { NotifyCard } from "./NotifyCard";
 import { AddButton, PanelHead, Segmented, SOFT_CARD, TabBody, TripHeader } from "./parts";
 import { MapView } from "./MapView";
+import { TodayMeetingPoint } from "./MeetingPoint";
 import { ScheduleView } from "./ScheduleView";
 import { useTripData } from "./TripContext";
 import { PlanAside } from "../desk/PlanAside";
@@ -125,6 +126,7 @@ export function ItineraryTab() {
                     onChange={(v) => setEn(v === "en")}
                   />
                 )}
+                {today !== null && <TodayMeetingPoint day={today} onMap={() => openMap(today)} />}
                 <AgencyBanner />
                 {/* During the trip today's plan comes first */}
                 {today === null && <NotifyCard />}

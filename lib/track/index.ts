@@ -60,6 +60,17 @@ function startDayOf(file: TrackFile, trip: { startDate: string; days: Day[] }): 
 }
 
 /**
+ * importTrack for a file picked from one day ("add a track to Day 2"): a recording of a single day goes on that
+ * day; one that covers several days is laid out as usual. `startDay` is the organiser's own choice and wins.
+ */
+export function importTrackFor(file: TrackFile, trip: { startDate: string; days: Day[] }, day: number | null, startDay: number | null = null): TrackImport {
+  if (startDay) return importTrack(file, trip, { startDay });
+  const plan = importTrack(file, trip);
+  if (!day || Object.keys(plan.tracks).length !== 1 || plan.tracks[day - 1]) return plan;
+  return importTrack(file, trip, { onlyDay: day });
+}
+
+/**
  * Works out what would be saved, without saving. `startDay` moves a day-by-day recording to
  * start on another day; `onlyDay` puts the whole file on one day.
  */

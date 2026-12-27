@@ -1,5 +1,6 @@
 import { dayColor } from "../theme";
 import type { LatLng } from "../types";
+import { fmtWhole, getDistanceUnit } from "../units";
 import type { Segment, Story, VideoDay, VideoPhoto } from "./story";
 
 /**
@@ -70,6 +71,9 @@ export class VideoRenderer {
   private ends: Cam[] = [];
   /** Free trips: "Made with Orbit" in the corner and on the end card. Pro trips: neither (lib/plans.ts). */
   private mark: boolean;
+
+  /** km or miles, as this device shows distances everywhere else (lib/units.ts) */
+  private readonly unit = getDistanceUnit();
 
   constructor(story: Story, images: Map<string, Img>, font = '"Plus Jakarta Sans Variable", system-ui, sans-serif', opts: { mark?: boolean } = {}) {
     this.story = story;
@@ -449,12 +453,12 @@ export class VideoRenderer {
     ctx.textAlign = "left";
     ctx.fillStyle = "#0F172A";
     ctx.font = `800 19px ${this.font}`;
-    const kmText = String(Math.round(km));
+    const [kmText, word] = fmtWhole(km, this.unit).split(" ");
     ctx.fillText(kmText, 34, 106);
     const kw = ctx.measureText(kmText).width;
     ctx.font = `700 13px ${this.font}`;
     ctx.fillStyle = "#334155";
-    ctx.fillText(" km", 34 + kw, 106);
+    ctx.fillText(` ${word}`, 34 + kw, 106);
     ctx.textAlign = "center";
     ctx.fillStyle = "#64748B";
     ctx.font = `700 12.5px ${this.font}`;
@@ -517,7 +521,7 @@ export class VideoRenderer {
       [
         0.65,
         () => {
-          const chips = [st.scope === "trip" ? `${st.totals.days} days` : st.days[0]?.date ?? "", `🚗 ${Math.round(st.totals.km).toLocaleString("en-IN")} km`, `👥 ${st.members.length} traveler${st.members.length === 1 ? "" : "s"}`].filter(Boolean);
+          const chips = [st.scope === "trip" ? `${st.totals.days} days` : st.days[0]?.date ?? "", `🚗 ${fmtWhole(st.totals.km, this.unit, "en-IN")}`, `👥 ${st.members.length} traveler${st.members.length === 1 ? "" : "s"}`].filter(Boolean);
           let x = 36;
           ctx.font = `700 13px ${this.font}`;
           for (const c of chips) {
@@ -591,7 +595,7 @@ export class VideoRenderer {
     ctx.fillStyle = "#64748B";
     ctx.font = `700 14px ${this.font}`;
     const stops = g.day.stops.length;
-    ctx.fillText(`${g.day.km ? `🚗 ${g.day.km} km • ` : ""}📍 ${stops} stop${stops === 1 ? "" : "s"}`, 64, y + 130);
+    ctx.fillText(`${g.day.km ? `🚗 ${fmtWhole(g.day.km, this.unit)} • ` : ""}📍 ${stops} stop${stops === 1 ? "" : "s"}`, 64, y + 130);
     ctx.globalAlpha = 1;
   }
 
@@ -782,7 +786,7 @@ export class VideoRenderer {
     const c = ease(prog(u, 0.8, 2.0));
     const hours = st.totals.minutes / 60;
     const tiles = [
-      [`${Math.round(st.totals.km * c).toLocaleString()} km`, "DISTANCE"],
+      [fmtWhole(st.totals.km * c, this.unit), "DISTANCE"],
       [`${(hours * c).toFixed(hours * c >= 10 ? 0 : 1).replace(/\.0$/, "")}h`, "ON THE ROAD"],
       [String(Math.round(st.totals.stops * c)), "STOPS"],
       [String(Math.round(st.totals.photos * c)), "PHOTOS"],

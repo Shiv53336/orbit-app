@@ -130,7 +130,7 @@ export function rollCall({ members, positions, target, at = "the meeting point",
     total,
     headline: `${counts.here} of ${total} ${counts.here === 1 ? "is" : "are"} at ${at}`,
     note: unknown
-      ? `${unknown} can't be placed: ${unknown === 1 ? "their phone isn't" : "their phones aren't"} sharing right now. Positions come only from phones with Orbit open, so count heads before you leave.`
+      ? `${unknown} can't be placed: not sharing, not seen lately, or only a rough position. Positions come only from phones with Orbit open, so count heads before you leave.`
       : "Positions come from phones with Orbit open. Count heads before you leave.",
   };
 }

@@ -119,7 +119,7 @@ describe("flights, trains, boats and walks are kept away from the car router", (
     expect(dayLegs([walk, b])[0]).toMatchObject({ dashed: true, line: [LUKLA, PHAKDING] });
   });
 
-  it("a walk gets a walker's guess, not a car's, and only its distance is shown", () => {
+  it("a trek gets the walking rule's time, not a car's, marked as about", () => {
     const a = stop("a", "08:00", "Phakding", PHAKDING);
     const b = stop("b", "15:00", "Trek to Namche Bazaar", NAMCHE);
     const leg = legBetween(a, b)!;
@@ -127,8 +127,21 @@ describe("flights, trains, boats and walks are kept away from the car router", (
     expect(leg.km).toBeGreaterThan(8);
     expect(leg.km).toBeLessThan(11);
     expect(leg.minutes).toBeGreaterThan(120);
-    expect(fmtLeg(leg, "km")).toMatch(/^≈ \d+(\.\d)? km$/);
+    expect(leg.rule).toBe(true);
+    expect(fmtLeg(leg, "km")).toMatch(/^≈ \d+(\.\d)? km · about \dh( \d\dm)?$/);
+    // It is not a known time, so nothing that needs one uses it; on screen the day's total says "about" too
     expect(dayRoute([a, b]).travelMinutes).toBe(0);
+    expect(dayRoute([a, b]).aboutMinutes).toBe(leg.minutes);
+    expect(fmtRoute(dayRoute([a, b]), "km")).toMatch(/^≈ \d+ km · about \dh( \d\dm)?$/);
+  });
+
+  it("a guessed walk in town still shows only its distance", () => {
+    const a = stop("a", "08:00", "Phakding", PHAKDING, { chips: [chip("Walk")] });
+    const b = stop("b", "15:00", "Namche Bazaar", NAMCHE);
+    const leg = legBetween(a, b)!;
+    expect(leg.rule).toBeUndefined();
+    expect(fmtLeg(leg, "km")).toMatch(/^≈ \d+(\.\d)? km$/);
+    expect(dayRoute([a, b]).aboutMinutes).toBeUndefined();
   });
 
   it("the organiser's own '6 hrs, 11 km' wins, and its time is shown", () => {

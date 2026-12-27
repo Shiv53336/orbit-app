@@ -584,6 +584,7 @@ export class FirebaseRepository implements Repository {
     const blobKeys: string[] = forgetTripWaiting(tripId);
     const trip = await this.latest(tripId);
     this.writes.drop(tripId);
+    for (const p of trip?.meetingPoints ?? []) if (p.photo) blobKeys.push(p.photo.blobKey);
     // The safety file's records go with the trip on the server (functions: tripDeleted); this clears what the phone kept
     forgetSafety(tripId);
 

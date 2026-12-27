@@ -15,9 +15,18 @@ export function dayOfStop(trip: Pick<Trip, "days">, stopId: string | null): numb
 
 /** The days with `stop` placed on `day`: added, updated in place, or moved there from another day. */
 export function withStop(days: Day[], day: number, stop: Stop): Day[] {
-  // The stop form rebuilds a stop from its fields; what the leader added near it (lib/nearby) is not one of them, so it is carried over
-  const near = stop.near === undefined ? days.flatMap((d) => d.stops).find((s) => s.id === stop.id)?.near : undefined;
-  if (near?.length) stop = { ...stop, near };
+  // The stop form rebuilds a stop from its fields; what it does not mention is carried over: places the leader added
+  // near it (lib/nearby), and its timing and road route (lib/routing). null or [] clears one.
+  const before = days.flatMap((d) => d.stops).find((s) => s.id === stop.id);
+  if (before) {
+    const kept: Partial<Stop> = {};
+    if (stop.near === undefined && before.near?.length) kept.near = before.near;
+    if (stop.stayMin === undefined && before.stayMin != null) kept.stayMin = before.stayMin;
+    if (stop.fixedTime === undefined && before.fixedTime !== undefined) kept.fixedTime = before.fixedTime;
+    if (stop.legTime === undefined && before.legTime) kept.legTime = before.legTime;
+    if (stop.road === undefined && before.road) kept.road = before.road;
+    if (Object.keys(kept).length) stop = { ...stop, ...kept };
+  }
   return days.map((d, i) => {
     const others = d.stops.filter((s) => s.id !== stop.id);
     if (i !== day - 1) return others.length === d.stops.length ? d : { ...d, stops: others };
@@ -119,6 +128,26 @@ export async function removeWithUndo<K extends CollectionName>(
     await repo().add(tripId, name, item);
     await opts.relink?.();
   };
+}
+
+/** Deletes files once the Undo window is over (or when the app closes), if `still` says they are no longer used. */
+export function purgeLater(blobs: string[], still: () => Promise<boolean> = async () => true): void {
+  if (!blobs.length) return;
+  let done = false;
+  const purge = async () => {
+    if (done) return;
+    done = true;
+    pendingPurges.delete(purge);
+    if (!(await still())) return;
+    for (const key of blobs) {
+      await repo()
+        .deleteBlob(key)
+        .catch(() => undefined);
+      forgetBlobUrl(key);
+    }
+  };
+  pendingPurges.add(purge);
+  setTimeout(() => void purge(), UNDO_MS + 1500);
 }
 
 /** Removes a Vault document (and its file after the Undo window); bookings that pointed at it let go. */

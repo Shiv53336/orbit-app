@@ -91,7 +91,7 @@ describe("roll call from shared positions", () => {
     expect(row(soon, "m2").late).toBe(true);
   });
   it("tells the leader what the count can't know", () => {
-    expect(s.note).toBe("3 can't be placed: their phones aren't sharing right now. Positions come only from phones with Orbit open, so count heads before you leave.");
+    expect(s.note).toBe("3 can't be placed: not sharing, not seen lately, or only a rough position. Positions come only from phones with Orbit open, so count heads before you leave.");
     const all = rollCall({ members: members.slice(0, 1), positions: [pos("meera", 5)], target: BUS, now: NOW });
     expect(all.headline).toBe("1 of 1 is at the meeting point");
     expect(all.note).toBe("Positions come from phones with Orbit open. Count heads before you leave.");

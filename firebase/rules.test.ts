@@ -114,6 +114,18 @@ describe("an agency trip", () => {
     await assertSucceeds(updateDoc(A("asha"), { members: [{ id: "m1", userId: "owner" }, { id: "m2", userId: "asha", name: "Asha" }, { id: "m3", userId: "ravi" }], updatedAt: 4 }));
     await assertSucceeds(updateDoc(A("asha"), { memberUserIds: ["owner", "ravi"], updatedAt: 5 }));
   });
+  it("only the people who run it set the meeting point; every traveller reads it", async () => {
+    const meetingPoints = [{ id: "p1", day: 1, name: "Gate 2 parking", coords: { lat: 26.98, lng: 75.85 }, leavesAt: "17:30", by: "ravi", at: 1 }];
+    await assertFails(updateDoc(A("asha"), { meetingPoints, updatedAt: 2 }));
+    await assertFails(updateDoc(A("stranger"), { meetingPoints }));
+    await assertSucceeds(updateDoc(A("ravi"), { meetingPoints, updatedAt: 2 })); // a tour leader
+    await assertSucceeds(updateDoc(A("owner"), { meetingPoints: [], updatedAt: 3 }));
+    await assertSucceeds(getDoc(A("asha")));
+    await assertFails(updateDoc(A("asha"), { meetingPoints: deleteField() }));
+    // Friends plan together: on their trip anyone on it may set one
+    await assertSucceeds(updateDoc(T("asha"), { meetingPoints, updatedAt: 2 }));
+    await assertFails(updateDoc(T("stranger"), { meetingPoints }));
+  });
   it("a traveller changes only their own row on the list: not a name, a place or an account of anyone else's", async () => {
     const big = Array.from({ length: 147 }, (_, i) => ({ id: `x${i}`, name: `Traveller ${i}`, color: "indigo", userId: null, role: "member" }));
     const rows = [{ id: "m1", name: "Office", userId: "owner", role: "owner" }, ...big, { id: "m2", name: "Asha", userId: "asha", role: "member" }, { id: "m3", name: "Ravi", userId: "ravi", role: "member" }];

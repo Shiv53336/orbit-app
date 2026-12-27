@@ -11,7 +11,7 @@ import {
   fmtHeight,
   gpxFileName,
   hasTracks,
-  importTrack,
+  importTrackFor,
   placesAlong,
   pointsOf,
   profileOfTrack,
@@ -45,7 +45,7 @@ import { useTripData } from "./TripContext";
  *
  *   <TrackSheet open={open} onClose={close} />
  *   <TrackSheet open file={sharedFile} onClose={close} />     a file shared into the app (lib/shareIn.ts)
- *   <TrackSheet open day={2} onClose={close} />               opens on Day 2's track
+ *   <TrackSheet open day={2} onClose={close} />               opens on Day 2's track; a one-day file goes on Day 2
  *
  * Everyone on the trip can look and export; only people who can edit the plan can add or remove.
  */
@@ -105,7 +105,7 @@ export function TrackSheet({ open, onClose, file = null, day = null }: { open: b
   const [picked, setPicked] = useState<number | null>(day);
   const taken = useRef<File | null>(null);
 
-  const plan = useMemo(() => (read ? importTrack(read, trip, startDay ? { startDay } : {}) : null), [read, trip, startDay]);
+  const plan = useMemo(() => (read ? importTrackFor(read, trip, day, startDay) : null), [read, trip, day, startDay]);
   const saved = trip.days.map((d, i) => ({ d, n: i + 1 })).filter(({ d }) => d.track);
   const shown = saved.find((s) => s.n === picked) ?? saved[0] ?? null;
 

@@ -31,6 +31,8 @@ import {
 import { currentTrip } from "@/lib/ops";
 import { notifyTrip } from "@/lib/push";
 import { repo } from "@/lib/repo";
+import { shareLabel } from "@/lib/share";
+import { restorePackPlaces } from "@/lib/tripPack/usePack";
 import { Button, IconButton } from "../ui/Button";
 import { TextField } from "../ui/Field";
 import { Icon } from "../ui/Icon";
@@ -99,11 +101,22 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
     const kept = where ? cachedNearby(trip.id, stopId, where) : null;
     setResult(kept);
     setError(null);
+    if (kept || !where) return;
+    // Not on hand: the trip pack may hold it, and only then is the server asked
+    let gone = false;
     const key = `${stopId}|${lat}|${lng}`;
-    if (!kept && where && online && asked.current !== key) {
-      asked.current = key;
-      void look(where, stopId);
-    }
+    void restorePackPlaces(trip.id).then(() => {
+      if (gone) return;
+      const packed = cachedNearby(trip.id, stopId, where);
+      if (packed) return setResult(packed);
+      if (online && asked.current !== key) {
+        asked.current = key;
+        void look(where, stopId);
+      }
+    });
+    return () => {
+      gone = true;
+    };
   }, [open, stopId, lat, lng, trip.id, online, look]);
 
   const places = result?.places ?? [];
@@ -180,7 +193,9 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
       onClose={onClose}
       title={`Near ${name}`}
       snapPoints={["half", "full"]}
-      initialSnap="full"
+      // With a map behind it, half the screen is the map with the places on it
+      initialSnap={onPlaces ? "half" : "full"}
+      besideMap={!!onPlaces}
       headerExtra={
         <div className="-mx-5 px-5 flex gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="What to look for">
           {NEARBY_KINDS.map((k) => (
@@ -200,7 +215,7 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
       footer={
         rows > 0 ? (
           <Button variant="secondary" size="lg" full icon="send" onClick={() => void send()}>
-            {manages || onSend ? "Send these to the group" : "Share this list"}
+            {manages || onSend ? "Send these to the group" : shareLabel("Share this list", "Copy this list")}
           </Button>
         ) : undefined
       }

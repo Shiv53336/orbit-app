@@ -1,12 +1,15 @@
 "use client";
 
+import { useCallback, useState } from "react";
 import { tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
+import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { packProgress, packSummary, partTrouble, type PartState } from "@/lib/tripPack/machine";
 import { packBytes } from "@/lib/tripPack/records";
 import type { MarkedPlace, PartId } from "@/lib/tripPack/types";
-import { removePack, useKeptSafe, usePastPacks, useTripPack } from "@/lib/tripPack/usePack";
+import { removePack, useKeptSafe, usePackPlaces, usePastPacks, useTripPack } from "@/lib/tripPack/usePack";
+import type { Stop } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { confirmAction } from "../ui/Confirm";
 import { Icon, type IconName } from "../ui/Icon";
@@ -14,6 +17,7 @@ import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { SwitchRow } from "../ui/Toggle";
 import { cn } from "../ui/cn";
+import { shortPlace } from "./placeName";
 import { useTripData } from "./TripContext";
 
 /**
@@ -21,13 +25,13 @@ import { useTripData } from "./TripContext";
  * signal. The sheet only draws the pack's state (lib/tripPack/machine.ts) and passes on what the person
  * taps; saving, checking and resuming live in lib/tripPack/pack.ts.
  *
- * `marked` is the slot for the "Marked on your map" list in the mock-up (last cash machine, clinic, tea
- * houses). The places work fills it; until then nothing is passed and nothing is shown.
+ * "Marked near your stops" lists what the leader added near a stop and the nearest cash machines and clinics
+ * this phone has already looked up (lib/tripPack/marked.ts). With none there is no list.
  */
-export function TripPackSheet({ open, onClose, marked }: { open: boolean; onClose: () => void; marked?: MarkedPlace[] }) {
+export function TripPackSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Trip pack">
-      {open && <PackBody marked={marked} />}
+      {open && <PackBody />}
     </Sheet>
   );
 }
@@ -38,9 +42,19 @@ function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-function PackBody({ marked }: { marked?: MarkedPlace[] }) {
+const MARKED_ICON: Record<MarkedPlace["kind"], IconName> = { cash: "wallet", clinic: "heart", stay: "bed", water: "pin", toilet: "pin", fuel: "fuel", other: "star" };
+/** How many are listed before "Show all" */
+const MARKED_FIRST = 5;
+
+function PackBody() {
   const { trip, docs, user } = useTripData();
-  const { state, pack } = useTripPack({ trip, docs, user, marked });
+  const [en] = usePlanEnglish(trip);
+  const name = useCallback((s: Stop) => shortPlace(stopPlace(s, en)), [en]);
+  const places = usePackPlaces(trip, name);
+  const { state, pack } = useTripPack({ trip, docs, user, ...places }, !!places);
+  const marked = places?.marked ?? [];
+  const [allMarked, setAllMarked] = useState(false);
+  const lookedNear = Object.values(places?.nearby ?? {}).filter((r) => r.places.length > 0).length;
   const online = useOnline();
   const kept = useKeptSafe();
   const past = usePastPacks(trip.id);
@@ -63,7 +77,7 @@ function PackBody({ marked }: { marked?: MarkedPlace[] }) {
   };
   const detail: Record<PartId, string> = {
     map: parts.map.status === "none" ? "No stop has a map location yet" : `Roads, paths and place names${parts.map.total != null && parts.map.status !== "unavailable" ? ` · ${parts.map.estimated ? "about " : ""}${formatBytes(parts.map.total)}` : ""}`,
-    plan: routes.legs ? `Every stop, with ${routes.saved} of ${plural(routes.legs, "drive")} drawn on the map` : "Every day and stop",
+    plan: `${routes.legs ? `Every stop, with ${routes.saved} of ${plural(routes.legs, "drive")} drawn on the map` : "Every day and stop"}${lookedNear ? ` · places near ${plural(lookedNear, "stop")}` : ""}`,
     tickets: parts.tickets.status === "none" ? "Nothing in the vault yet" : `From the vault · ${formatBytes(parts.tickets.total ?? 0)}`,
     contacts: parts.contacts.status === "none" ? "None added yet" : plural(parts.contacts.count ?? 0, "number") + " to call",
   };
@@ -126,7 +140,30 @@ function PackBody({ marked }: { marked?: MarkedPlace[] }) {
         ))}
       </div>
 
-      {/* "Marked on your map" (last cash machine, clinic, tea houses) goes here once the places work passes `marked`. */}
+      {marked.length > 0 && (
+        <section aria-label="Marked near your stops">
+          <h3 className="t-title text-ink mb-2">Marked near your stops</h3>
+          <ul className="bg-card rounded-3xl border border-line divide-y divide-line overflow-hidden">
+            {(allMarked ? marked : marked.slice(0, MARKED_FIRST)).map((p) => (
+              <li key={p.id} className="flex items-start gap-3 px-4 py-3">
+                <span className="w-10 h-10 rounded-xl bg-well text-orbit-700 dark:text-orbit-300 flex items-center justify-center shrink-0" aria-hidden>
+                  <Icon name={MARKED_ICON[p.kind]} className="w-5 h-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block t-body font-semibold text-ink break-words">{p.title}</span>
+                  <span className="block t-label text-muted break-words">{p.sub}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {marked.length > MARKED_FIRST && !allMarked && (
+            <Button variant="ghost" full onClick={() => setAllMarked(true)}>
+              Show all {marked.length}
+            </Button>
+          )}
+          {marked.some((p) => p.id.includes("/")) && <p className="t-label text-muted mt-2">Places from the open map can be out of date. Ask locally before you count on one.</p>}
+        </section>
+      )}
 
       {parts.map.status !== "none" && parts.map.status !== "unavailable" && (
         <div className="bg-card rounded-2xl border border-line px-4 py-3.5">

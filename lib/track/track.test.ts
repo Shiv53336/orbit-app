@@ -11,6 +11,7 @@ import {
   encodeHeights,
   gpxFileName,
   importTrack,
+  importTrackFor,
   measuredMetres,
   isTrackFile,
   metresBetween,
@@ -360,6 +361,22 @@ describe("splitting across days", () => {
     expect(one.notes[0]).toContain("all on one day");
     expect(one.days[0]).toHaveLength(untimed.length);
     expect(splitTrack(parseTrack(gpxOf([{ name: "x", points: untimed }])), days, { onlyDay: 6 }).days.findIndex((d) => d)).toBe(5);
+  });
+});
+
+describe("a file picked from one day", () => {
+  const days: Day[] = Array.from({ length: 4 }, () => ({ title: "", stops: [] }));
+  const trip = { startDate: "2027-03-14", days };
+  // recorded a year before the trip, so its dates say nothing about the trip's days
+  const trek = fakeTrek();
+  const file = (n: number) => parseTrack(gpxOf(trek.days.slice(0, n).map((points, i) => ({ name: `d${i}`, points: points.map((p) => ({ ...p, time: (p.time ?? 0) - 400 * 86_400_000 })) }))), "t.gpx");
+  it("a one-day recording goes on that day, until the organiser moves it", () => {
+    expect(Object.keys(importTrackFor(file(1), trip, 3).tracks)).toEqual(["2"]);
+    expect(Object.keys(importTrackFor(file(1), trip, 3, 2).tracks)).toEqual(["1"]);
+    expect(Object.keys(importTrackFor(file(1), trip, null).tracks)).toEqual(["0"]);
+  });
+  it("a recording of several days is still laid out over them", () => {
+    expect(Object.keys(importTrackFor(file(2), trip, 3).tracks)).toEqual(["0", "1"]);
   });
 });
 

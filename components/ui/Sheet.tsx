@@ -455,11 +455,13 @@ interface SheetProps {
   snapPoints?: SheetSnap[];
   /** Where a snap sheet opens: defaults to "half" (or the lowest point given) */
   initialSnap?: SheetSnap;
+  /** Its rows are pinned on the map behind it: on a wide window it stands at the left and leaves the map clear */
+  besideMap?: boolean;
   /** A form: once something has been typed, closing asks before throwing it away */
   guard?: boolean;
 }
 
-export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label, snapPoints, initialSnap, guard }: SheetProps) {
+export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label, snapPoints, initialSnap, besideMap, guard }: SheetProps) {
   const titleId = useId();
   const typed = useRef(false);
   const [asking, setAsking] = useState(false);
@@ -551,7 +553,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
 
   return (
     <Overlay>
-      <div ref={backdrop} className="absolute inset-0 bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && askClose()}>
+      <div ref={backdrop} className={cn("absolute inset-0 bg-stone-950/60 flex items-end", besideMap && "md:bg-stone-950/15 md:!justify-start md:pl-6")} onClick={(e) => e.target === e.currentTarget && askClose()}>
         <div
           ref={panel}
           role="dialog"

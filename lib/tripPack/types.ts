@@ -31,9 +31,8 @@ export interface MapManifest {
 }
 
 /**
- * A place worth finding with no signal: the last cash machine, the clinic on the route, tonight's tea house.
- * RESERVED for the places work ("Marked on your map" in the mock-up). Nothing fills or shows this list yet:
- * the pack keeps the slot so that work can save its places with the pack without changing the format.
+ * A place worth finding with no signal: what the leader added near a stop, a cash machine, a clinic.
+ * Filled by lib/tripPack/marked.ts from places that are really known; saved inside the plan part.
  */
 export interface MarkedPlace {
   id: string;

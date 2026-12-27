@@ -9,11 +9,15 @@ import { tripHasPro } from "@/lib/plans";
 import { withTimes } from "@/lib/reorder";
 import { dayDate, fmtCountdown, fmtDateRange, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, minutesOf, sortStops, tripEndISO, tripPhase } from "@/lib/dates";
 import { cachedPlaces, dayRoute, fmtKm, fmtLeg, fmtRoute, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, parseLatLng, searchPlaces, type PlaceHit } from "@/lib/geo";
+import { dayTotals } from "@/lib/dayNumbers";
 import { isRoadMode, legWay } from "@/lib/travel";
 import { inUnit, toKm, unitWord } from "@/lib/units";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { liveStop } from "@/lib/liveStop";
 import { hhmm, nudgeTime, suggestTime } from "@/lib/stopTime";
+import { meetingPointsOn } from "@/lib/location/meetingPoint";
+import { hoursAndMinutes, legFromForm, minutesFrom } from "@/lib/stopTiming";
+import { dayInput, type DayTiming } from "@/lib/routing";
 import { useBlobUrl, useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { currentTrip, deleteStop, linkDoc, linksOf, moveStopToDay, patchStop, patchStopNow, restoreStop, saveStop } from "@/lib/ops";
@@ -30,11 +34,13 @@ import { TripCover } from "../ui/TripCover";
 import { Icon } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
+import { SwitchRow } from "../ui/Toggle";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { canManage } from "@/lib/agency";
 import { shortPlace } from "./placeName";
 import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
+import { DayFitBanner, DayFitSheet, useDayFits } from "./DayFit";
 import { DocSheet } from "./DocSheet";
 import { DocViewer } from "./DocViewer";
 import { PinDrop } from "./PinDrop";
@@ -54,13 +60,16 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
   const [en] = usePlanEnglish(trip);
   const now = useNow();
   const [ui, setUI] = useTripUI(trip.id);
-  const [stopEdit, setStopEdit] = useState<{ stop: Stop | null; day: number; pin?: boolean } | null>(null);
+  const [stopEdit, setStopEdit] = useState<{ stop: Stop | null; day: number; pin?: boolean; timing?: boolean } | null>(null);
   const [dayEdit, setDayEdit] = useState<number | null>(null);
   const [cutoffDay, setCutoffDay] = useState<number | null>(null);
   const [viewDoc, setViewDoc] = useState<TripDoc | null>(null);
   const [editDoc, setEditDoc] = useState<TripDoc | null>(null);
   const [actionsFor, setActionsFor] = useState<{ stop: Stop; day: number } | null>(null);
   const [reorderDay, setReorderDay] = useState<number | null>(null);
+  /** The days that do not fit their own times (organisers only), and the one opened */
+  const fits = useDayFits(trip, canEdit, en);
+  const [fitDay, setFitDay] = useState<number | null>(null);
   const list = useRef<HTMLDivElement>(null);
   // Long-press a stop for its quick actions (the ⋯ button does the same, for everyone)
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean } | null>(null);
@@ -225,6 +234,12 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
 
   // Each day's content as text, so a day card re-renders only when its own day changed
   const daySigs = useMemo(() => trip.days.map((d) => JSON.stringify(d)), [trip.days]);
+  /** "Meet at Gate 2 parking, 5:30 PM": today's has its own card at the top of the plan */
+  function meetLine(n: number): string | null {
+    const points = meetingPointsOn(trip, n);
+    if (!points.length) return null;
+    return `Meet at ${points[0].name}${points[0].leavesAt ? `, leaves ${fmtTime(points[0].leavesAt)}` : ""}${points.length > 1 ? `, and ${points.length - 1} more` : ""}`;
+  }
   function shiftNote(n: number): string | null {
     const sh = trip.lastShift;
     if (!sh || sh.day !== n || sh.by === user.id || now.getTime() - sh.at > 12 * 3_600_000) return null;
@@ -248,6 +263,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
     only: (n) => pickDay(only === n ? null : n),
     editDay: (n) => setDayEdit(n),
     map: (n) => onMap(n),
+    fit: (n) => setFitDay(n),
   };
   const acts = useMemo<DayActions>(
     () => ({
@@ -265,6 +281,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
       only: (n) => actsNow.current!.only(n),
       editDay: (n) => actsNow.current!.editDay(n),
       map: (n) => actsNow.current!.map(n),
+      fit: (n) => actsNow.current!.fit(n),
     }),
     [],
   );
@@ -372,6 +389,8 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
               key={dayNum}
               dayNum={dayNum}
               day={trip.days[dayNum - 1]}
+              fit={fits[dayNum - 1]}
+              meet={isToday ? null : meetLine(dayNum)}
               sig={daySigs[dayNum - 1]}
               date={fmtWeekdayMonthDay(dayDate(trip, dayNum))}
               isToday={isToday}
@@ -404,10 +423,11 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
 
       {stopEdit && (
         <StopSheet
-          key={stopEdit.stop ? stopEdit.stop.id : `new-${stopEdit.day}`}
+          key={stopEdit.stop ? `edit-${stopEdit.stop.id}` : `new-${stopEdit.day}`}
           stop={stopEdit.stop}
           day={stopEdit.day}
           checkPin={!!stopEdit.pin}
+          timing={!!stopEdit.timing}
           nearby={stopEdit.stop ? null : nearbyFor(stopEdit.day)}
           onPickNearby={(n, near) => {
             setStopEdit(null);
@@ -415,6 +435,20 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
           }}
           onSaved={showDay}
           onClose={() => setStopEdit(null)}
+        />
+      )}
+      {fitDay !== null && (
+        <DayFitSheet
+          key={`fit-${fitDay}`}
+          trip={trip}
+          day={fitDay}
+          en={en}
+          onClose={() => setFitDay(null)}
+          onEditStop={(stop) => {
+            const day = fitDay;
+            setFitDay(null);
+            setStopEdit({ stop, day, timing: true });
+          }}
         />
       )}
       {dayEdit !== null && <DaySheet day={dayEdit} onClose={() => setDayEdit(null)} />}
@@ -430,7 +464,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
       )}
       {actionsFor && (
         <StopActions
-          key={actionsFor.stop.id}
+          key={`acts-${actionsFor.stop.id}`}
           stop={actionsFor.stop}
           day={actionsFor.day}
           onClose={() => setActionsFor(null)}
@@ -478,6 +512,8 @@ interface DayActions {
   only: (day: number) => void;
   editDay: (day: number) => void;
   map: (day: number) => void;
+  /** Open the timing check of a day that does not fit */
+  fit: (day: number) => void;
 }
 
 const NO_DOCS: TripDoc[] = [];
@@ -577,6 +613,10 @@ const DASHED = { background: "repeating-linear-gradient(var(--color-line) 0 4px,
 interface DayCardProps {
   dayNum: number;
   day: Day;
+  /** Set when the day does not fit its own times (lib/routing/fit.ts) */
+  fit: DayTiming | null;
+  /** Where the group meets that day, in a line */
+  meet: string | null;
   /** The day's content as text: cards compare this rather than the object, which every sync replaces */
   sig: string;
   date: string;
@@ -685,7 +725,7 @@ function lateBy(stops: Stop[], nowMin: number, en: boolean): number {
 }
 
 const DayCard = memo(
-  function DayCard({ dayNum, day, date, tile, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, thumbKey, placeThumb, acts, canEdit, progress }: DayCardProps) {
+  function DayCard({ dayNum, day, fit, meet, date, tile, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, thumbKey, placeThumb, acts, canEdit, progress }: DayCardProps) {
     const look = DAY_LOOK[status];
     const unit = useDistanceUnit();
     // A folded day draws only its header; its stops are made the first time it opens (a long trip stays quick)
@@ -703,7 +743,8 @@ const DayCard = memo(
     const named = title && !DEFAULT_TITLE.test(title) ? title : "";
     const offerPick = !!stay && online && dayNum === stay.range.from && !stops.length;
     // A leg whose km can't be right (a pin in the wrong place) is left out of the total and counted as a pin to check
-    const kmText = route.known ? fmtRoute(route, unit) : "";
+    // (with the organiser's own track counted, when the day has one)
+    const kmText = route.known ? fmtRoute(dayTotals(data), unit) : "";
     const sub = stops.length ? [progress ?? `${stops.length} stop${stops.length === 1 ? "" : "s"}`, kmText].filter(Boolean).join(" · ") : "Nothing planned yet";
     // Without a route name of its own, the day is called by its places
     const places = stops.map((x) => stopPlace(x, en).split(/\s[—–-]\s|,|\(/)[0].trim()).filter(Boolean);
@@ -772,6 +813,18 @@ const DayCard = memo(
                   <span className="min-w-0 [overflow-wrap:anywhere]">{stay.d.name}</span>
                 </span>
               )}
+              {meet && (
+                <span className="t-caption font-semibold text-gold-800 mt-0.5 flex items-center gap-1 min-w-0">
+                  <Icon name="flag" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{meet}</span>
+                </span>
+              )}
+              {fit && !open && (
+                <span className="t-caption font-semibold text-danger mt-0.5 flex items-center gap-1 min-w-0">
+                  <Icon name="timer" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
+                  <span className="min-w-0">{fit.headline}</span>
+                </span>
+              )}
               {shiftNote && (
                 <span className="t-caption font-semibold text-gold-800 mt-0.5 flex items-center gap-1 min-w-0">
                   <Icon name="timer" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
@@ -789,6 +842,7 @@ const DayCard = memo(
 
                 <div className="px-3 pb-3">
                   <div aria-hidden className="mx-0.5 mb-2 border-t border-line/70" />
+                  {fit && <DayFitBanner fit={fit} onOpen={() => acts.fit(dayNum)} className="mb-2" />}
                   {stops.length > 0 && (
                     <ol className="relative pt-0.5">
                       <span aria-hidden className="absolute left-[53px] top-4 bottom-5 w-0.5" style={DASHED} />
@@ -980,6 +1034,9 @@ const DayCard = memo(
   },
   (a, b) =>
     a.sig === b.sig &&
+    a.fit?.headline === b.fit?.headline &&
+    a.fit?.detail === b.fit?.detail &&
+    a.meet === b.meet &&
     a.date === b.date &&
     a.tile.mo === b.tile.mo &&
     a.progress === b.progress &&
@@ -1320,6 +1377,12 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
     switchTab(trip.id, "expenses");
   }
 
+  // The places are pinned on the map: the one beside the days on a wide window, else the Map view
+  function nearHere() {
+    onClose();
+    setUI(document.querySelector("[data-plan-aside]") ? { nearStop: stop.id } : { nearStop: stop.id, planView: "map", mapDay: day });
+  }
+
   // Photos taken here open in the Photos section, on this stop's place tile
   const here = photos.filter((p) => p.stopId === stop.id && p.day === day).length;
   function seePhotos() {
@@ -1393,6 +1456,14 @@ function StopActions({ stop, day, onClose, onEdit }: { stop: Stop; day: number; 
                 <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
               </button>
             )}
+            <button type="button" onClick={nearHere} className={row}>
+              <Icon name="search" className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={1.9} />
+              <span className="flex-1">
+                Near this stop
+                <span className="block t-label font-medium text-muted">Toilets, water, cash, pharmacy, food</span>
+              </span>
+              <Icon name="chevronRight" className="w-4 h-4 text-muted" strokeWidth={2.2} />
+            </button>
             <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" onClick={onClose} className={row}>
               <Icon name="navigate" className="w-5 h-5 text-orbit-600 shrink-0" strokeWidth={1.9} />
               <span className="flex-1">Navigate</span>
@@ -1440,6 +1511,7 @@ function StopSheet({
   stop,
   day,
   checkPin = false,
+  timing = false,
   nearby = null,
   onPickNearby,
   onSaved,
@@ -1449,6 +1521,8 @@ function StopSheet({
   day: number;
   /** Opened from "Check pin": the distance to this stop didn't fit the times, so its map location comes first */
   checkPin?: boolean;
+  /** Opened from a day that does not fit: its stay and travel times come into view */
+  timing?: boolean;
   /** A new stop: well-known places around this day to pick from instead */
   nearby?: { title: string; at: LatLng } | null;
   onPickNearby?: (day: number, near: { title: string; at: LatLng }) => void;
@@ -1506,8 +1580,17 @@ function StopSheet({
   // The distance is typed in this device's unit (km or miles) and saved in km
   const unit = useDistanceUnit();
   const [legKm, setLegKm] = useState(typedLeg ? String(Math.round(inUnit(typedLeg.km, unit))) : "");
-  const [legH, setLegH] = useState(typedLeg ? String(Math.floor(typedLeg.minutes / 60)) : "");
-  const [legM, setLegM] = useState(typedLeg ? String(typedLeg.minutes % 60) : "");
+  // The organiser's own time for the way there wins over the time typed with the km (lib/geo.ts legBetween)
+  const ownLeg = stop?.legTime && nextStop && (!stop.legTime.toStopId || stop.legTime.toStopId === nextStop.id) ? stop.legTime : null;
+  const legStart = hoursAndMinutes(ownLeg?.minutes ?? typedLeg?.minutes);
+  const [legH, setLegH] = useState(legStart.h);
+  const [legM, setLegM] = useState(legStart.m);
+  const stayStart = hoursAndMinutes(stop?.stayMin);
+  const [stayH, setStayH] = useState(stayStart.h);
+  const [stayM, setStayM] = useState(stayStart.m);
+  // A flight, train or boat keeps its time unless the organiser says otherwise (lib/routing/timing.ts dayInput)
+  const fixedAlready = stop ? !!dayInput(trip.days[day - 1].stops).stops.find((s) => s.id === stop.id)?.fixed : false;
+  const [fixed, setFixed] = useState(fixedAlready);
   const [attach, setAttach] = useState("");
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<PlaceHit[] | null>(null);
@@ -1522,13 +1605,14 @@ function StopSheet({
   // One id for the sheet's whole life: a second tap saves the same stop again instead of adding another
   const [freshId] = useState(newId);
   const [busy, setBusy] = useState(false);
-  const [more, setMore] = useState(() => !!stop && !!(stop.note || stop.chips?.length || stop.closesAt || typedLeg || linked.length));
+  const [more, setMore] = useState(() => !!stop && !!(stop.note || stop.chips?.length || stop.closesAt || typedLeg || ownLeg || stop.stayMin || stop.fixedTime || linked.length || timing));
   const dayChips = useRef<HTMLDivElement>(null);
   const pinBox = useRef<HTMLDivElement>(null);
+  const timingBox = useRef<HTMLDivElement>(null);
   useEffect(() => {
     dayChips.current?.querySelector("[data-on]")?.scrollIntoView({ block: "nearest", inline: "center" });
-    if (!checkPin) return;
-    const t = setTimeout(() => pinBox.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 350);
+    if (!checkPin && !timing) return;
+    const t = setTimeout(() => (checkPin ? pinBox : timingBox).current?.scrollIntoView({ block: "center", behavior: "smooth" }), 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1554,7 +1638,6 @@ function StopSheet({
     e.preventDefault();
     // Left as it was: keep the saved km exactly (miles and back again would drift)
     const km = typedLeg && legKm === String(Math.round(inUnit(typedLeg.km, unit))) ? typedLeg.km : toKm(Number(legKm), unit);
-    const minutes = (Number(legH) || 0) * 60 + (Number(legM) || 0);
     const id = stop?.id ?? freshId;
     const order = sortStops([...trip.days[toDay - 1].stops.filter((s) => s.id !== id), { id, time, place: "", note: "" }]);
     const following = order[order.findIndex((s) => s.id === id) + 1];
@@ -1568,10 +1651,11 @@ function StopSheet({
       closesAt: closesAt || null,
       done: stop?.done ?? false,
       coords,
-      legOverride: legKm && km >= 0 && minutes > 0 && following ? { km: Math.round(km), minutes, toStopId: following.id } : null,
+      // Keep the leg only if the stop stays on its day: on a new day the next stop is a different one
+      ...legFromForm(legKm ? km : null, minutesFrom(legH, legM), stop && toDay !== day ? null : following?.id),
+      stayMin: minutesFrom(stayH, stayM),
+      ...(fixed !== fixedAlready || stop?.fixedTime !== undefined ? { fixedTime: fixed } : {}),
     };
-    // Keep the leg only if the stop stays on its day: on a new day the next stop is a different one
-    if (stop && toDay !== day) next.legOverride = null;
     if (busy) return;
     setBusy(true);
     try {
@@ -1603,6 +1687,7 @@ function StopSheet({
     {dropping && (
       <PinDrop
         title={place.trim() || "This stop"}
+        tripId={trip.id}
         start={coords}
         near={nearestKnownCoords(trip.days, toDay - 1) ?? nearby?.at ?? null}
         others={sortStops(trip.days[toDay - 1]?.stops ?? []).filter((s) => s.coords && s.id !== stop?.id).map((s) => ({ name: shortPlace(s.place), coords: s.coords! }))}
@@ -1806,13 +1891,35 @@ function StopSheet({
         </div>
 
         <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="w-full min-h-11 flex items-center justify-between gap-2 t-label font-semibold text-orbit-700">
-          <span>{more ? "Fewer details" : "More: closing time, note, tickets, drive time"}</span>
+          <span>{more ? "Fewer details" : "More: stay, travel time, note, tickets"}</span>
           <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform", more && "rotate-180")} strokeWidth={2.4} />
         </button>
         {(tags.trim() || closesAt) && <Chips chips={stopChips({ id: "", time, place, note: "", chips: textToChips(tags), closesAt: closesAt || null })} />}
 
         {more && (
           <>
+        <div ref={timingBox} className="space-y-3 scroll-mt-4">
+          <div>
+            <span className={labelCls}>How long you stay, hours and minutes (optional)</span>
+            <div className="grid grid-cols-2 gap-2">
+              <input aria-label="Stay, hours" inputMode="numeric" value={stayH} onChange={(e) => setStayH(e.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="hours" className={inputCls} />
+              <input aria-label="Stay, minutes" inputMode="numeric" value={stayM} onChange={(e) => setStayM(e.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="min" className={inputCls} />
+            </div>
+          </div>
+          {!isLast && (
+            <div>
+              <span className={labelCls}>Travel to {nextStop ? `“${nextStop.place.slice(0, 28)}”` : "the next stop"} (optional)</span>
+              <div className="grid grid-cols-3 gap-2">
+                <input aria-label="Travel, hours" inputMode="numeric" value={legH} onChange={(e) => setLegH(e.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="hours" className={inputCls} />
+                <input aria-label="Travel, minutes" inputMode="numeric" value={legM} onChange={(e) => setLegM(e.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="min" className={inputCls} />
+                <input aria-label={unit === "mi" ? "Miles" : "Kilometres"} inputMode="numeric" value={legKm} onChange={(e) => setLegKm(e.target.value.replace(/\D/g, ""))} placeholder={unitWord(unit)} className={inputCls} />
+              </div>
+              <p className="t-label text-muted mt-1">Your own time replaces Orbit&apos;s. Leave {unitWord(unit)} empty to keep the distance from the map.</p>
+            </div>
+          )}
+          <SwitchRow id="stop-fixed" title="Fixed time" description="A booking, a train or a flight. A new order keeps this stop at its time." checked={fixed} onChange={setFixed} />
+        </div>
+
         <div>
           <label className={labelCls} htmlFor="stop-closes">
             Closes at (optional)
@@ -1833,17 +1940,6 @@ function StopSheet({
           </label>
           <input id="stop-note" maxLength={140} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g., Bring ID for entry" className={inputCls} />
         </div>
-
-        {!isLast && (
-          <div>
-            <span className={labelCls}>Drive to {nextStop ? `“${nextStop.place.slice(0, 28)}”` : "the next stop"} (optional — replaces the ≈ estimate)</span>
-            <div className="grid grid-cols-3 gap-2">
-              <input aria-label={unit === "mi" ? "Miles" : "Kilometres"} inputMode="numeric" value={legKm} onChange={(e) => setLegKm(e.target.value.replace(/\D/g, ""))} placeholder={unitWord(unit)} className={inputCls} />
-              <input aria-label="Hours" inputMode="numeric" value={legH} onChange={(e) => setLegH(e.target.value.replace(/\D/g, ""))} placeholder="hours" className={inputCls} />
-              <input aria-label="Minutes" inputMode="numeric" value={legM} onChange={(e) => setLegM(e.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="min" className={inputCls} />
-            </div>
-          </div>
-        )}
 
         <div className="space-y-1.5">
           <span className={labelCls}>Tickets for this stop</span>

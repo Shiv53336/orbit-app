@@ -5,6 +5,7 @@ import { canEditPlan } from "@/lib/agency";
 import { NAME_MAX } from "@/lib/names";
 import { fmtTripRange } from "@/lib/dates";
 import { newId } from "@/lib/ids";
+import { clearShared, stopSharingOn } from "@/lib/location/leaving";
 import { repo } from "@/lib/repo";
 import { nextColor } from "@/lib/repo/local";
 import { navigate } from "@/lib/router";
@@ -115,6 +116,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     onClose();
     navigate({ name: "hub" }, { replace: true });
     try {
+      await clearShared(trip.id, data.user.id);
       await repo().deleteTrip(trip.id);
       toast(`Deleted ${trip.name}`);
     } catch (e) {
@@ -128,6 +130,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     onClose();
     navigate({ name: "hub" }, { replace: true });
     try {
+      await stopSharingOn(trip.id, data.user.id);
       await repo().leaveTrip(trip.id, data.user);
       toast(`Left ${trip.name}`);
     } catch (e) {

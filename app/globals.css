@@ -442,6 +442,84 @@
   height: 48px;
   transform: translate(-50%, -50%);
 }
+/* On top of the route (components/trip/mapOverlay.tsx): my own dot, the meeting point, places near a stop,
+   and people who share where they are. Faded and grey always means "seen a while ago". */
+.orbit-mark,
+.orbit-me {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.orbit-mark-dot {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--color-navy);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.35);
+}
+.orbit-mark-meeting .orbit-mark-dot,
+.orbit-mark-bus .orbit-mark-dot,
+.orbit-mark-leader .orbit-mark-dot {
+  min-width: 34px;
+  height: 34px;
+  color: var(--color-ongold);
+  background: var(--color-gold-400);
+}
+.orbit-mark-target .orbit-mark-dot {
+  color: var(--color-ongold);
+  background: var(--color-gold-400);
+}
+.orbit-mark.orbit-tone-here .orbit-mark-dot {
+  color: #fff;
+  background: var(--color-paper-success);
+}
+.orbit-mark.orbit-tone-way .orbit-mark-dot {
+  color: var(--color-ongold);
+  background: var(--color-gold-500);
+}
+.orbit-mark.orbit-tone-far .orbit-mark-dot {
+  color: #fff;
+  background: var(--color-danger-solid);
+}
+.orbit-mark.orbit-tone-old .orbit-mark-dot {
+  color: #fff;
+  background: var(--color-paper-muted);
+  border-style: dashed;
+  opacity: 0.8;
+}
+.orbit-me-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  border: 3px solid #fff;
+  background: #2563c9;
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.45);
+}
+.orbit-me-old .orbit-me-dot {
+  background: var(--color-paper-muted);
+  opacity: 0.8;
+}
+.orbit-me-area {
+  fill: #2563c9;
+}
+.orbit-scrub {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  border: 3px solid #fff;
+  background: var(--color-gold-400);
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.5);
+  pointer-events: none;
+}
 /* "Show in plan" from the map: the stop's row in Days lights up for a moment */
 @keyframes stop-flash {
   0%,

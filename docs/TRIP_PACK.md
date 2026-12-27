@@ -134,8 +134,8 @@ zoom 15 if it fits, a road trip gets its stops and a thin band along each saved 
 cuts, run `pmtiles extract … --dry-run` on a few trips and correct that table.
 
 **What the server learns:** the boxes around a trip's stops and the caller's IP address. No account, no
-trip id, no phone location. It logs only the cut's id, zoom and size. The privacy page should mention the
-map server once it is switched on.
+trip id, no phone location. It logs only the cut's id, zoom and size. The privacy page says so
+(`lib/mapServices.ts`).
 
 **Credit:** the map data is OpenStreetMap. The saved map carries "© OpenStreetMap" on screen; keep it.
 
@@ -184,10 +184,12 @@ set, and repeat steps 4 to 10 in the app itself.
   returns the trip's checked map or `null`. `RouteMap` takes an optional `tripId`; when there is a saved map
   and the phone is offline (or the online map fails to load) it passes
   `saved.style(ml, { dark })` to MapLibre in place of `STYLE_URL`. That call registers the `pmtiles://`
-  reader once and returns a complete style in Orbit's colours. Any other map (for example `PinDrop`) can do
-  the same two lines.
-- **"Marked on your map"** (last cash machine, clinic, tea houses) is not built. The slot is typed:
-  `MarkedPlace` in `lib/tripPack/types.ts`, the `marked` prop of `TripPackSheet`, and `planPart(trip, marked)`
-  which already saves the list inside the plan part.
+  reader once and returns a complete style in Orbit's colours. `PinDrop` does the same; any other map can.
+- **Places near stops:** the plan part also carries what this phone has already looked up near the stops
+  (`nearby`, from `cachedNearbyForTrip`). `restorePackPlaces` puts it back when the phone's own copy is gone,
+  so "Near this stop" answers with no signal. Saving a pack looks nothing up: only stops someone opened count.
+- **"Marked near your stops"** in the sheet (`lib/tripPack/marked.ts`, saved as `marked`): what the leader added
+  near a stop, and the nearest cash machine and hospital or clinic among the places above. It never says "last
+  cash machine", because the open map can't show there is none further on. Tea houses are not listed.
 - **State:** `lib/tripPack/machine.ts` is a pure reducer; `lib/tripPack/pack.ts` is the engine;
   `components/trip/TripPackSheet.tsx` only draws the state.

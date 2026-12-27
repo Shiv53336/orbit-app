@@ -6,6 +6,7 @@ import { useNow, useOnline } from "@/lib/hooks";
 import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
 import type { Stop, StopChip } from "@/lib/types";
+import { takeHeldShared } from "@/lib/shareIn";
 import { setStatusIcons } from "@/lib/native";
 import { saveScroll, savedScroll, useTripUI } from "@/lib/ui-state";
 import { getPrefs, subscribePrefs } from "@/lib/storage";
@@ -21,6 +22,7 @@ import { copyInvite } from "./actions";
 import { InviteScreen } from "./InviteScreen";
 import { useTripData } from "./TripContext";
 import { TripInfoSheet } from "./TripInfoSheet";
+import { TrackSheet } from "./TrackSheet";
 import { TripPackSheet } from "./TripPackSheet";
 import { initialPack, packLine } from "@/lib/tripPack/machine";
 import { loadPack } from "@/lib/tripPack/records";
@@ -153,6 +155,16 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
   const inviteCardGone = useSyncExternalStore(subscribePrefs, () => !!getPrefs().inviteCardDismissed?.[trip.id], () => false);
   const [info, setInfo] = useState(false);
   const [pack, setPack] = useState(false);
+  const [track, setTrack] = useState(false);
+  // A GPX or KML file shared to Orbit for this trip
+  const [trackFile, setTrackFile] = useState<File | null>(null);
+  useEffect(() => {
+    if (!ui.trackOpen) return;
+    setUI({ trackOpen: false });
+    const shared = takeHeldShared()?.file;
+    if (shared) setTrackFile(shared);
+    setTrack(true);
+  }, [ui.trackOpen, setUI]);
   const members = travellers(trip).length;
 
   function run(fn: () => void) {
@@ -361,6 +373,7 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
               />
             )}
             <MenuRow icon="wifiOff" label="Trip pack" sub={packLine(loadPack(trip.id)?.state ?? initialPack())} onClick={() => run(() => setPack(true))} />
+            {(canEdit || trip.days.some((d) => d.track)) && <MenuRow icon="map" label="Trek track" sub={trip.days.some((d) => d.track) ? "The line your group follows, with heights" : "Add a GPX or KML file you recorded"} onClick={() => run(() => setTrack(true))} />}
             <MenuRow icon="video" label="Make a trip video" tag="Reel" tone="gold" sub="Route and photos, short video" onClick={() => run(() => setVideo(true))} />
             <InviteRow code={trip.code} onShare={() => run(() => setInviting(true))} onCopy={() => void copyInvite(trip)} />
           </MenuCard>
@@ -373,6 +386,10 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
       {inviting && <InviteScreen trip={trip} onClose={() => setInviting(false)} />}
       {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
       {info && <TripInfoSheet onClose={() => setInfo(false)} />}
+      {track && <TrackSheet open file={trackFile} onClose={() => {
+            setTrack(false);
+            setTrackFile(null);
+          }} />}
       <TripPackSheet open={pack} onClose={() => setPack(false)} />
     </header>
     </>
@@ -519,8 +536,8 @@ export function TabBody({ children, className, bodyRef, bottom = "6rem" }: { chi
       ref={setRef}
       onScroll={(e) => saveScroll(trip.id, tab, e.currentTarget.scrollTop)}
       className={cn("flex-1 overflow-y-auto overscroll-contain no-scrollbar", className)}
-      // Room under the last row for the bottom bar (4rem + inset) and a little air; more where a tab floats a button or bar there
-      style={{ paddingBottom: `calc(${bottom} + var(--safe-b))` }}
+      // Room under the last row for the bottom bar (4rem + inset), the "Sharing your location" bar while it shows (TripScreen) and a little air; more where a tab floats a button or bar there
+      style={{ paddingBottom: `calc(${bottom} + var(--safe-b) + var(--share-bar, 0rem))` }}
     >
       {children}
     </main>

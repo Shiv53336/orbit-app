@@ -190,6 +190,7 @@ export class LocalRepository implements Repository {
     for (const p of Object.values(items.photos ?? {})) keys.push(...filesOf(p));
     for (const d of Object.values(items.docs ?? {})) if (d.file) keys.push(d.file.blobKey);
     for (const e of Object.values(items.expenses ?? {})) if (e.receipt) keys.push(e.receipt.blobKey);
+    for (const p of this.db.trips[tripId]?.meetingPoints ?? []) if (p.photo) keys.push(p.photo.blobKey);
     const badge = this.db.trips[tripId]?.badge;
     if (badge?.kind === "photo") keys.push(badge.blobKey);
     this.commit((db) => {

@@ -3,13 +3,18 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toISODate } from "../dates";
 import { isNative } from "../native";
+import { cachedNearbyForTrip, restoreNearby } from "../nearby/cache";
+import type { NearbyResult } from "../nearby/types";
 import { freeData, onConnectionChange } from "../net";
 import { repo } from "../repo";
+import type { Stop, Trip } from "../types";
 import { PACK_SERVER } from "./config";
 import type { PackState } from "./machine";
-import { TripPack, type PackDeps, type PackInput } from "./pack";
+import { markedPlaces } from "./marked";
+import { nearbyInPack, TripPack, type PackDeps, type PackInput } from "./pack";
 import { forgetPack, loadPack, loadPacks, pastPacks, savePack, type PackRecord } from "./records";
 import { packFiles } from "./store";
+import type { MarkedPlace } from "./types";
 
 /** Fired on this window whenever a pack's record changes, so the map and the lists can look again. */
 export const PACK_CHANGED = "orbit:pack-changed";
@@ -84,8 +89,38 @@ export async function removePack(tripId: string): Promise<void> {
   packs.delete(tripId);
 }
 
-/** The pack of the trip on screen: its state, and the object to act on. */
-export function useTripPack(input: PackInput): { state: PackState; pack: TripPack } {
+/** Puts the places saved in a trip's pack back where "Near this stop" looks, when they are newer than what is there. */
+export async function restorePackPlaces(tripId: string): Promise<void> {
+  try {
+    const kept = await nearbyInPack(packFiles(), loadPack(tripId));
+    if (kept) restoreNearby(tripId, kept);
+  } catch {
+    /* no pack, or a storage that won't open: the places can be looked up again */
+  }
+}
+
+/**
+ * The places near this trip's stops that this phone knows, and the ones the pack's sheet lists. Null until the
+ * pack's own copy has been put back: a pack told about fewer places than it holds would write them away.
+ */
+export function usePackPlaces(trip: Trip, name: (s: Stop) => string): { nearby: Record<string, NearbyResult>; marked: MarkedPlace[] } | null {
+  const [ready, setReady] = useState<string | null>(null);
+  useEffect(() => {
+    let gone = false;
+    void restorePackPlaces(trip.id).then(() => !gone && setReady(trip.id));
+    return () => {
+      gone = true;
+    };
+  }, [trip.id]);
+  return useMemo(() => {
+    if (ready !== trip.id) return null;
+    const nearby = cachedNearbyForTrip(trip.id, trip.days);
+    return { nearby, marked: markedPlaces(trip, nearby, name) };
+  }, [ready, trip, name]);
+}
+
+/** The pack of the trip on screen: its state, and the object to act on. `ready` false holds it until the places are known. */
+export function useTripPack(input: PackInput, ready = true): { state: PackState; pack: TripPack } {
   const pack = useMemo(() => tripPack(input.trip.id), [input.trip.id]);
   const state = useSyncExternalStore(
     (cb) => pack.subscribe(cb),
@@ -95,9 +130,9 @@ export function useTripPack(input: PackInput): { state: PackState; pack: TripPac
   // Tell the pack when the things it is made from change: the plan, the contacts, the list of files, the places
   const docsKey = input.docs.map((d) => `${d.id}:${d.file?.blobKey ?? ""}`).join("|");
   useEffect(() => {
-    void pack.setInput(input);
+    if (ready) void pack.setInput(input);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pack, input.trip, docsKey, input.marked]);
+  }, [pack, ready, input.trip, docsKey, input.marked, input.nearby]);
   return { state, pack };
 }
 

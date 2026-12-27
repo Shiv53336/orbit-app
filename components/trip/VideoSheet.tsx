@@ -11,6 +11,8 @@ import { tripHasPro } from "@/lib/plans";
 import { VideoRenderer } from "@/lib/video/draw";
 import { appFont, encodeVideo, fontsReady, loadImages } from "@/lib/video/encode";
 import { buildStory, videoDays } from "@/lib/video/story";
+import { fmtWhole } from "@/lib/units";
+import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { Icon } from "../ui/Icon";
 import { Checkbox } from "../ui/Toggle";
 import { Sheet } from "../ui/Sheet";
@@ -35,6 +37,7 @@ function fmtDur(s: number) {
 
 export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initialDay?: number | null }) {
   const { trip, photos, user } = useTripData();
+  const unit = useDistanceUnit();
   const online = useOnline();
   // Free trips: 720p with "Made with Orbit"; a Trip Pass or Pro gives 1080p without it (lib/plans.ts)
   const pro = tripHasPro(trip);
@@ -244,7 +247,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                     {story.totals.km > 0 && (
                       <li className="flex items-center gap-1.5">
                         <Icon name="car" className="w-4 h-4" strokeWidth={1.9} />
-                        {story.totals.km.toLocaleString()} km
+                        {fmtWhole(story.totals.km, unit)}
                       </li>
                     )}
                     <li className="flex items-center gap-1.5">

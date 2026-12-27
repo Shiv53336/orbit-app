@@ -147,6 +147,7 @@ export function mergeField<K extends keyof Trip>(key: K, before: Trip[K], after:
       case "stays":
       case "contacts":
       case "info":
+      case "meetingPoints":
         return mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]);
       case "updates":
         return (mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]) as unknown as TripUpdate[]).sort((x, y) => y.at - x.at);

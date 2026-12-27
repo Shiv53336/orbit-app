@@ -51,6 +51,15 @@
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="text/plain" />
+                <!-- A GPX or KML track from a watch or a tracking app. Files apps and WhatsApp often send one
+                     under a general type; Orbit then goes by the file's name and says so if it can't read it. -->
+                <data android:mimeType="application/gpx+xml" />
+                <data android:mimeType="application/gpx" />
+                <data android:mimeType="application/vnd.google-earth.kml+xml" />
+                <data android:mimeType="application/vnd.google-earth.kmz" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="text/xml" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
 
             <!-- "Open in Orbit" on the /join page (an intent:// link to this package). -->

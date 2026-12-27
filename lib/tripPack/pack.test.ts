@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Trip, TripDoc } from "../types";
 import { packSummary } from "./machine";
 import { mapFileName, readMapInfo } from "./mapSource";
-import { TripPack, type PackDeps, type PackInput } from "./pack";
+import { nearbyInPack, TripPack, type PackDeps, type PackInput } from "./pack";
 import type { PackRecord } from "./records";
 import { MemoryPackFiles, PIECE, readWhole, savedBytes } from "./store";
 import type { MapManifest } from "./types";
@@ -115,6 +115,23 @@ describe("a trip pack, end to end with a stand-in server and vault", () => {
     expect(w.ranges).toEqual([]);
     expect(w.records.size).toBe(0);
     expect(await w.store.names()).toEqual([]);
+  });
+
+  it("keeps the places near stops with the plan and gives them back, but not from a damaged copy", async () => {
+    const { pack, w } = await world({ server: false });
+    const nearby = { s2: { at: NAMCHE, fetchedAt: 7, places: [{ id: "node/9", kind: "cash" as const, name: "Namche Bank", lat: 27.807, lng: 86.714, metres: 40 }] } };
+    expect(await nearbyInPack(w.store, null)).toBeNull();
+    await pack.setInput(input({ nearby }));
+    await pack.save();
+    expect(pack.state.parts.plan.status).toBe("saved");
+    expect(await nearbyInPack(w.store, w.records.get("t1")!)).toEqual(nearby);
+    // A stop looked up later puts the saved plan out of date, and it is saved again
+    const more = { ...nearby, s1: { ...nearby.s2, at: LUKLA } };
+    await pack.setInput(input({ nearby: more }));
+    await pack.save();
+    expect(await nearbyInPack(w.store, w.records.get("t1")!)).toEqual(more);
+    await w.store.put("t1/plan.json", 0, new Blob(["{}"]));
+    expect(await nearbyInPack(w.store, w.records.get("t1")!)).toBeNull();
   });
 
   it("saves map, plan, tickets and contacts, checks them, and only then says ready", async () => {
