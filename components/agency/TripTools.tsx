@@ -31,7 +31,7 @@ import { RollingNumber } from "../ui/SlidingTabs";
 import { AgencyLogo } from "./AgencyLogo";
 import { AgencyPage, CARD, CHOICE, DOCK_BTN, EYEBROW, GOLD_BAR, NAVY_BTN, Progress, RecordNote, Slab, Stars, firstName, initials } from "./kit";
 import { PersonPicker, useListSearch } from "./People";
-import { outgoing, send, shareOut, useDevice, useDialCountries } from "./share";
+import { outgoing, send, shareOut, useDevice, useDialCountries, useShares } from "./share";
 
 const SMALL = "press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0";
 const LINK = "min-h-11 t-label font-semibold text-orbit-700";
@@ -216,6 +216,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
 export function RoomingSheet({ onClose }: { onClose: () => void }) {
   const { trip } = useTripData();
   const device = useDevice();
+  const shares = useShares();
   const stays = useMemo(() => trip.stays ?? [], [trip.stays]);
   const [stayId, setStayId] = useState(stays[0]?.id ?? "");
   const [addingStay, setAddingStay] = useState(stays.length === 0);
@@ -271,8 +272,8 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
               }}
               className={buttonCls({ variant: "primary", size: "lg", className: "flex-1" })}
             >
-              <Icon name={device === "computer" ? "copy" : "share"} className="w-4 h-4" strokeWidth={2.2} />
-              {device === "computer" ? "Copy for the hotel" : "Share with the hotel"}
+              <Icon name={shares ? "share" : "copy"} className="w-4 h-4" strokeWidth={2.2} />
+              {shares ? "Share with the hotel" : "Copy for the hotel"}
             </button>
             <Button variant="secondary" size="lg" onClick={() => setAddingRoom(true)}>
               Add room
