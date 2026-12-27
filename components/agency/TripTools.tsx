@@ -14,7 +14,7 @@ import { FEEDBACK_QUESTIONS, INFO_STARTERS, feedbackSummary, guests, payReminder
 import { shareOrCopy } from "@/lib/clipboard";
 import { fmtMonthDay, parseISODate, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { newId } from "@/lib/ids";
-import { CURRENCY_META, currencyForLocale, formatMoney, paiseToInput, parseRupees } from "@/lib/money";
+import { amountNote, CURRENCY_META, currencyForLocale, formatMoney, paiseToInput, parseRupees } from "@/lib/money";
 import { ROLL_FRESH_MS } from "@/lib/people";
 import { repo } from "@/lib/repo";
 import { CURRENCIES, type CurrencyCode, type InfoSection, type Member, type Stay, type TripContact, type TripFeedback } from "@/lib/types";
@@ -719,6 +719,7 @@ export function RecordSheet({ who: initial, owing, all, onClose }: { who: string
   const m = all.find((x) => x.id === who);
   const owes = Math.max(0, pay.price - (pay.paid[who] ?? 0));
   const got = parseRupees(amount) ?? 0;
+  const amountRead = amountNote(amount, pay.currency);
   const quick = [...new Set([owes, Math.round(owes / 2)])].filter((v) => v > 0);
 
   function record(e: FormEvent) {
@@ -765,8 +766,13 @@ export function RecordSheet({ who: initial, owing, all, onClose }: { who: string
           <span aria-hidden className="t-display text-muted">
             {CURRENCY_META[pay.currency].symbol}
           </span>
-          <input id="pay-amt" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" autoFocus className="flex-1 min-w-0 min-h-14 bg-transparent outline-none t-display text-ink placeholder:text-placeholder" />
+          <input id="pay-amt" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" autoFocus aria-describedby={amountRead ? "pay-amt-read" : undefined} className="flex-1 min-w-0 min-h-14 bg-transparent outline-none t-display text-ink placeholder:text-placeholder" />
         </div>
+        {amountRead && (
+          <p id="pay-amt-read" role="status" className="t-label font-semibold text-muted">
+            {amountRead}
+          </p>
+        )}
         {quick.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {quick.map((v, i) => (
@@ -849,7 +855,7 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
           <p className="t-body font-semibold text-muted">Set what each traveller pays. Then record what comes in and see who still owes.</p>
           <div className="flex gap-2">
             <div className="flex-1">
-              <TextField id="pay-price" label="Price per person" required inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g., 18500" autoFocus />
+              <TextField id="pay-price" label="Price per person" required inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g., 18500" autoFocus helper={amountNote(price, currency) ?? undefined} />
             </div>
             <div className="w-28">
               <Select id="pay-cur" label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value as CurrencyCode)}>
