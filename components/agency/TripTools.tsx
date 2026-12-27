@@ -10,45 +10,28 @@
  * the database rules let only the agency and its tour leaders read them (lib/agencyPrivate.ts).
  */
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { FEEDBACK_QUESTIONS, INFO_STARTERS, feedbackSummary, groupPayReminder, guests, payReminder, payState, placeInRoom, rollCallState, roomingText, roomsOf, stayState, travellers, type FeedbackKey, type PayRow } from "@/lib/agency";
-import { copyText, shareOrCopy } from "@/lib/clipboard";
-import { fmtMonthDay, parseISODate, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
+import { FEEDBACK_QUESTIONS, INFO_STARTERS, feedbackSummary, guests, travellers, type FeedbackKey } from "@/lib/agency";
+import { shareOrCopy } from "@/lib/clipboard";
+import { fmtMonthDay, parseISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { newId } from "@/lib/ids";
-import { amountNote, CURRENCY_META, currencyForLocale, formatMoney, paiseToInput, parseRupees } from "@/lib/money";
-import { findsPerson, greetName } from "@/lib/names";
-import { ROLL_FRESH_MS, recordOf, type SendWay } from "@/lib/people";
 import { repo } from "@/lib/repo";
-import { CURRENCIES, type CurrencyCode, type InfoSection, type Member, type Stay, type TripContact, type TripFeedback } from "@/lib/types";
+import type { InfoSection, TripContact, TripFeedback } from "@/lib/types";
 import { useTripData } from "../trip/TripContext";
-import { Segmented } from "../trip/parts";
-import { Button, buttonCls } from "../ui/Button";
+import { Button } from "../ui/Button";
 import { Select, TextArea, TextField } from "../ui/Field";
 import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { RollingNumber } from "../ui/SlidingTabs";
 import { AgencyLogo } from "./AgencyLogo";
-import { AgencyPage, CARD, CHOICE, DOCK_BTN, EYEBROW, GOLD_BAR, NAVY_BTN, Progress, RecordNote, Slab, Stars, firstName, initials } from "./kit";
-import { PersonPicker, useListSearch } from "./People";
-import { outgoing, send, shareOut, useDevice, useDialCountries, useShares } from "./share";
+import { AgencyPage, CARD, DOCK_BTN, GOLD_BAR, Progress, Slab, Stars, initials } from "./kit";
 
 const SMALL = "press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0";
 const LINK = "min-h-11 t-label font-semibold text-orbit-700";
 
-/** A coloured dot and a few words (the Payments legend) */
-function Legend({ dot, children }: { dot: string; children: ReactNode }) {
+function Avatar({ name }: { name: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 t-caption font-semibold text-muted">
-      <span aria-hidden className={cn("w-2 h-2 rounded-full shrink-0", dot)} />
-      {children}
-    </span>
-  );
-}
-
-function Avatar({ name, tone = "plain" }: { name: string; tone?: "plain" | "gold" | "red" }) {
-  return (
-    <span aria-hidden className={cn("w-9 h-9 rounded-full flex items-center justify-center t-caption font-bold shrink-0", tone === "gold" ? "bg-gold-50 text-gold-800" : tone === "red" ? "bg-danger-tint text-danger" : "bg-orbit-100 text-orbit-600 dark:text-orbit-700")}>
+    <span aria-hidden className="w-9 h-9 rounded-full flex items-center justify-center t-caption font-bold shrink-0 bg-orbit-100 text-orbit-600 dark:text-orbit-700">
       {initials(name)}
     </span>
   );
@@ -80,14 +63,6 @@ function Row({ left, title, meta, tone = "text-muted", right }: { left: ReactNod
         {meta && <span className={cn("block t-label", tone)}>{meta}</span>}
       </span>
       {right}
-    </div>
-  );
-}
-
-function Bar({ value, total, color = "bg-orbit-600", label }: { value: number; total: number; color?: string; label: string }) {
-  return (
-    <div role="img" aria-label={label} className="h-2 rounded-full bg-well overflow-hidden">
-      <div className={cn("h-full rounded-full transition-[width]", color)} style={{ width: `${total ? Math.round((value / total) * 100) : 0}%` }} />
     </div>
   );
 }
