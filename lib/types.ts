@@ -89,6 +89,8 @@ export interface Stop {
    */
   placeEn?: string;
   noteEn?: string;
+  /** Places near this stop that the leader added from their own knowledge (lib/nearby): "Clean toilets at the east gate, free" */
+  near?: import("./nearby/types").OwnPlace[];
 }
 
 export interface RoadLeg {
