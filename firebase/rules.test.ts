@@ -5,6 +5,7 @@ import { getBytes, ref, uploadBytes, type FirebaseStorage } from "firebase/stora
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FirestoreLocationStore } from "../lib/location/firestoreStore";
 import type { SharedPosition } from "../lib/location/types";
+import { PEOPLE_LIMIT } from "../lib/plans";
 import { sharedView } from "../lib/shareLink";
 import { fetchShared, sharedUrl } from "../lib/shareView";
 import type { Trip } from "../lib/types";
@@ -106,6 +107,15 @@ describe("an agency trip", () => {
     await assertSucceeds(updateDoc(A("owner"), { days: [], updatedAt: 3 }));
     await assertSucceeds(updateDoc(A("asha"), { members: [{ id: "m1", userId: "owner" }, { id: "m2", userId: "asha", name: "Asha" }], updatedAt: 4 }));
     await assertSucceeds(updateDoc(A("asha"), { memberUserIds: ["owner", "ravi"], updatedAt: 5 }));
+  });
+  it("buses and the head count are for the people who run it: a traveller can't tick anyone or move a bus", async () => {
+    const groups = [{ id: "g1", name: "Bus A", kind: "bus", leader: "ravi", members: ["m2"] }];
+    const rollCall = { label: "Hotel lobby", here: ["m2"], at: 2, by: "ravi", started: 2, counted: { g1: { by: "ravi", at: 2 } } };
+    await assertFails(updateDoc(A("asha"), { groups, updatedAt: 2 }));
+    await assertFails(updateDoc(A("asha"), { rollCall, updatedAt: 2 }));
+    await assertSucceeds(updateDoc(A("owner"), { groups, updatedAt: 2 }));
+    await assertSucceeds(updateDoc(A("ravi"), { rollCall, updatedAt: 3 }));
+    await assertFails(updateDoc(A("asha"), { rollCall: { ...rollCall, here: [] }, updatedAt: 4 }));
   });
   it("travellers never read what others have paid", async () => {
     const pay = (uid: string) => doc(db(uid), "trips/a/private/pay");
@@ -229,12 +239,18 @@ describe("photo limits", () => {
     await admin((f) => setDoc(doc(f, "entitlements/owner"), { proPhotos: 1500 }));
     await assertFails(add());
   });
-  it("more than 15 people need a Big Group Pass to share more", async () => {
-    const memberUserIds = ["owner", "asha", ...Array.from({ length: 14 }, (_, i) => `p${i}`)];
-    await set({ memberUserIds, plan: "pass" }, 0);
+  it("more people than a trip covers need a Big Group Pass to share more, and that pass has its own limit", async () => {
+    const group = (n: number) => ["owner", "asha", ...Array.from({ length: n - 2 }, (_, i) => `p${i}`)];
+    await set({ memberUserIds: group(PEOPLE_LIMIT.normal), plan: "pass" }, 0);
+    await assertSucceeds(add("at"));
+    await set({ memberUserIds: group(PEOPLE_LIMIT.normal + 1), plan: "pass" }, 0);
     await assertFails(add());
-    await set({ memberUserIds, plan: "pass", big: true }, 0);
+    await set({ memberUserIds: group(PEOPLE_LIMIT.normal + 1), plan: "pass", big: true }, 0);
     await assertSucceeds(add());
+    await set({ memberUserIds: group(PEOPLE_LIMIT.big), plan: "pass", big: true }, 0);
+    await assertSucceeds(add("full"));
+    await set({ memberUserIds: group(PEOPLE_LIMIT.big + 1), plan: "pass", big: true }, 0);
+    await assertFails(add("over"));
   });
   it("earlier trips have no limit, and older apps still send for now", async () => {
     await admin((f) => setDoc(doc(f, "trips/t/meta/photos"), { count: 900 }));
