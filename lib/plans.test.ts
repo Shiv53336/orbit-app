@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { accountTag, decideClaim, decideNewTrip, decideUnlock, isProActive, keepUntilFrom, photosKeptUntil, photoStop, proUntilFrom, tripHasPro, tripLimits } from "./plans";
+import { PEOPLE_LIMIT, accountTag, decideClaim, decideNewTrip, decideUnlock, isProActive, keepUntilFrom, photosKeptUntil, photoStop, proUntilFrom, tripHasPro, tripLimits } from "./plans";
 
 const NOW = 1_800_000_000_000;
 
@@ -68,7 +69,7 @@ describe("the current terms", () => {
   it("sets the limits by plan, and none on earlier trips", () => {
     expect(tripLimits(trip(), NOW)).toEqual({ photos: 30, people: 15 });
     expect(tripLimits(trip({ plan: "pass" }), NOW)).toEqual({ photos: 200, people: 15 });
-    expect(tripLimits(trip({ plan: "pass", big: true }), NOW)).toEqual({ photos: 200, people: 50 });
+    expect(tripLimits(trip({ plan: "pass", big: true }), NOW)).toEqual({ photos: 200, people: 150 });
     expect(tripLimits(trip({ plan: "pro", proUntil: NOW + 1 }), NOW)).toEqual({ photos: 1500, people: 15 });
     expect(tripLimits(trip({ plan: "pro", proUntil: NOW - 1 }), NOW)).toEqual({ photos: 30, people: 15 });
     expect(tripLimits({ plan: "free" }, NOW)).toBeNull();
@@ -89,5 +90,44 @@ describe("the current terms", () => {
     expect(keepUntilFrom("free", NOW - 30 * day, NOW)).toBe(NOW + 90 * day);
     expect(photosKeptUntil(trip({ plan: "pro", keepUntil: NOW, proUntil: NOW + day }))).toBe(NOW + 91 * day);
     expect(photosKeptUntil({ plan: "free", keepUntil: NOW })).toBeNull();
+  });
+});
+
+describe("the people limits are kept in one place", () => {
+  const read = (file: string) => readFileSync(file, "utf8");
+  /** "up to 50 people", "more than 15 people", "of 50 travellers": a size written out instead of read from PEOPLE_LIMIT */
+  const WRITTEN = /\b\d+\s+(?:people|travellers|members)\b/gi;
+
+  it("a Big Group Pass covers more people than any other trip, and nothing else decides it", () => {
+    expect(PEOPLE_LIMIT.big).toBeGreaterThan(PEOPLE_LIMIT.normal);
+    expect(tripLimits({ terms: 2, plan: "free" })!.people).toBe(PEOPLE_LIMIT.normal);
+    expect(tripLimits({ terms: 2, plan: "pass" })!.people).toBe(PEOPLE_LIMIT.normal);
+    expect(tripLimits({ terms: 2, plan: "pro", proUntil: NOW + 1 }, NOW)!.people).toBe(PEOPLE_LIMIT.normal);
+    expect(tripLimits({ terms: 2, plan: "pass", big: true })!.people).toBe(PEOPLE_LIMIT.big);
+    const members = (n: number) => ({ terms: 2, plan: "pass" as const, big: true, memberUserIds: Array.from({ length: n }, (_, i) => `u${i}`) });
+    expect(photoStop(members(PEOPLE_LIMIT.big), 0)).toBeNull();
+    expect(photoStop(members(PEOPLE_LIMIT.big + 1), 0)).toBe("people");
+  });
+
+  it("the security rules use the same two numbers", () => {
+    const found = /memberUserIds\.size\(\) <= \(trip\.get\('big', false\) == true \? (\d+) : (\d+)\)/.exec(read("firebase/firestore.rules"));
+    expect(found, "the people check in roomForPhoto").not.toBeNull();
+    expect([Number(found![1]), Number(found![2])]).toEqual([PEOPLE_LIMIT.big, PEOPLE_LIMIT.normal]);
+  });
+
+  it("the terms page and the upgrade screen read them, and write no size out themselves", () => {
+    for (const file of ["app/terms/page.tsx", "components/screens/PaywallSheet.tsx"]) {
+      const src = read(file);
+      expect(src, file).toContain("PEOPLE_LIMIT.normal");
+      expect(src, file).toContain("PEOPLE_LIMIT.big");
+      expect(src.match(WRITTEN) ?? [], file).toEqual([]);
+    }
+  });
+
+  it("the billing notes for the store say the same", () => {
+    const notes = read("store/BILLING.md");
+    expect(notes).toContain(`for up to ${PEOPLE_LIMIT.normal} people`);
+    expect(notes).toContain(`for up to ${PEOPLE_LIMIT.big} people`);
+    expect((notes.match(WRITTEN) ?? []).map((m) => Number.parseInt(m, 10)).filter((n) => n !== PEOPLE_LIMIT.normal && n !== PEOPLE_LIMIT.big)).toEqual([]);
   });
 });
