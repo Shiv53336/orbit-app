@@ -30,6 +30,15 @@ describe("routes", () => {
     expect(msg).toContain("Invite code: ORB-TIRPFT6");
     expect(codeFromInput(msg)).toBe("ORB-TIRPFT6");
   });
+  it("names the agency in a client trip's invite", () => {
+    const link = inviteLink("ORB-NOR6R2X");
+    const msg = inviteMessage("Northern Tanzania Safari", "ORB-NOR6R2X", link, "Tembo Trails Safaris Ltd");
+    expect(msg.split("\n")[0]).toBe("Tembo Trails Safaris Ltd invites you to “Northern Tanzania Safari” on Orbit, where your plan, tickets and updates for the trip are:");
+    expect(msg.split("\n")).toContain(link);
+    expect(codeFromInput(msg)).toBe("ORB-NOR6R2X");
+    // A trip among friends reads as before
+    expect(inviteMessage("Goa", "ORB-GOA7K2M", "L", null)).toBe("Join our private trip circle “Goa” on Orbit:\nL\n\nInvite code: ORB-GOA7K2M");
+  });
   it("reads the code from links that open the app", () => {
     expect(codeFromLink("https://orbit-7ae96.web.app/join/ORB-TIRPFT6")).toBe("ORB-TIRPFT6");
     expect(codeFromLink("https://orbit-7ae96.web.app/join/orb-tirpft6?utm=wa")).toBe("ORB-TIRPFT6");
