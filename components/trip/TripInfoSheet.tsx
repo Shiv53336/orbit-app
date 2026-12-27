@@ -21,6 +21,7 @@ import { SwitchRow } from "../ui/Toggle";
 import { toast } from "../ui/Toast";
 import { TripBadgeTile } from "../ui/TripBadge";
 import { copyInvite, resetInvite, shareInvite } from "./actions";
+import { ShareLinkCard } from "./ShareLinkCard";
 import { PlacesEditor, staysFit } from "./PlacesEditor";
 import { useTripData } from "./TripContext";
 
@@ -234,6 +235,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
               Reset invite link
             </Button>
           )}
+          <ShareLinkCard trip={trip} id="info-share" />
         </section>
 
         <MenuCard>

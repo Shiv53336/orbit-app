@@ -26,6 +26,7 @@ import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { dangerBtn } from "../ui/form";
 import { copyInvite, resetInvite, shareInvite } from "./actions";
+import { ShareLinkCard } from "./ShareLinkCard";
 import { useTripData } from "./TripContext";
 
 const card = "bg-warmbg rounded-2xl p-4 border border-line";
@@ -172,6 +173,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               </p>
             )
           )}
+          <ShareLinkCard trip={trip} id="set-share" />
         </div>
 
         {isOwner && requests.length > 0 && (
