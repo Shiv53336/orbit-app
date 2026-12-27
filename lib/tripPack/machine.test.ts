@@ -135,6 +135,12 @@ describe("trip pack state machine", () => {
     expect(s).toEqual(initialPack(false));
   });
 
+  it("after a break shows what was really kept, even when that is less than the progress shown", () => {
+    const s = run([{ type: "start" }, { type: "progress", id: "map", done: 1_500_000, total: 7_000_000 }, { type: "kept", id: "map", done: 1_048_576 }, { type: "interrupted", why: "offline" }]);
+    expect(s.parts.map).toMatchObject({ status: "todo", done: 1_048_576, total: 7_000_000 });
+    expect(s).toMatchObject({ phase: "paused", pause: "offline" });
+  });
+
   it("has one line for the trip menu in every phase", () => {
     expect(packLine(initialPack())).toBe("Map, plan, tickets and contacts with no signal");
     expect(packLine(READY)).toBe("Ready for no signal");

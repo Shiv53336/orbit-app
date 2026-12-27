@@ -72,6 +72,8 @@ export type PackEvent =
   | { type: "start" }
   | { type: "part"; part: PartState }
   | { type: "progress"; id: PartId; done: number; total?: number | null }
+  /** After a break: what is really on the phone, which can be less than the progress shown (a cut-off piece is not kept) */
+  | { type: "kept"; id: PartId; done: number }
   | { type: "interrupted"; why: PauseReason }
   | { type: "resume" }
   | { type: "checking" }
@@ -111,6 +113,8 @@ export function packReducer(state: PackState, ev: PackEvent): PackState {
       const done = Math.max(p.done, total == null ? ev.done : Math.min(ev.done, total));
       return { ...state, parts: { ...state.parts, [ev.id]: { ...p, status: "saving", done, total, estimated: ev.total === undefined ? p.estimated : false } } };
     }
+    case "kept":
+      return { ...state, parts: { ...state.parts, [ev.id]: { ...state.parts[ev.id], done: Math.max(0, ev.done) } } };
     case "interrupted": {
       if (state.phase !== "saving" && state.phase !== "checking") return state;
       const parts = { ...state.parts };

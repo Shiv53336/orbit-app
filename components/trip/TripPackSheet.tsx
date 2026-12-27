@@ -52,6 +52,8 @@ function PackBody({ marked }: { marked?: MarkedPlace[] }) {
   const started = state.phase !== "idle";
   const toSave = (["plan", "contacts", "tickets", "map"] as PartId[]).reduce((n, id) => n + (parts[id].status === "todo" || parts[id].status === "failed" ? Math.max(0, (parts[id].total ?? 0) - parts[id].done) : 0), 0);
   const routes = pack.routes();
+  // Trying again helps when something failed or is still to come; not when the only gap is a map nobody serves yet
+  const canRetry = (["plan", "contacts", "tickets", "map"] as PartId[]).some((id) => parts[id].status === "failed" || parts[id].status === "todo");
 
   const title: Record<PartId, string> = {
     map: "Map of the trip's area",
@@ -158,12 +160,12 @@ function PackBody({ marked }: { marked?: MarkedPlace[] }) {
             Carry on
           </Button>
         )}
-        {state.phase === "incomplete" && (
-          <Button full size="lg" icon="rotate" onClick={() => void pack.save()} disabled={!online && parts.map.status !== "unavailable"}>
+        {state.phase === "incomplete" && canRetry && (
+          <Button full size="lg" icon="rotate" onClick={() => void pack.save()} disabled={!online}>
             Try again
           </Button>
         )}
-        {state.phase === "ready" && (
+        {(state.phase === "ready" || (state.phase === "incomplete" && !canRetry)) && (
           <Button full size="lg" variant="secondary" icon="shield" onClick={() => void pack.check()}>
             Check again
           </Button>

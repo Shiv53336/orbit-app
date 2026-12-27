@@ -360,7 +360,7 @@ export class TripPack {
       // Show what is really kept: a piece that was cut off half-way is not
       if (this.record?.map && kind !== "changed") {
         const kept = await savedBytes(this.deps.store, name, this.record.map.bytes).catch(() => 0);
-        this.dispatch({ type: "progress", id: "map", done: kept === this.record.map.bytes ? kept : Math.floor(kept / PIECE) * PIECE });
+        this.dispatch({ type: "kept", id: "map", done: kept === this.record.map.bytes ? kept : Math.floor(kept / PIECE) * PIECE });
       }
       if (kind === "aborted") return this.stopWhy ?? "stopped";
       if (kind === "network") return this.deps.online() ? fail("server") : "offline";
