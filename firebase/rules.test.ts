@@ -108,6 +108,15 @@ describe("an agency trip", () => {
     await assertSucceeds(updateDoc(A("asha"), { members: [{ id: "m1", userId: "owner" }, { id: "m2", userId: "asha", name: "Asha" }], updatedAt: 4 }));
     await assertSucceeds(updateDoc(A("asha"), { memberUserIds: ["owner", "ravi"], updatedAt: 5 }));
   });
+  it("buses and the head count are for the people who run it: a traveller can't tick anyone or move a bus", async () => {
+    const groups = [{ id: "g1", name: "Bus A", kind: "bus", leader: "ravi", members: ["m2"] }];
+    const rollCall = { label: "Hotel lobby", here: ["m2"], at: 2, by: "ravi", started: 2, counted: { g1: { by: "ravi", at: 2 } } };
+    await assertFails(updateDoc(A("asha"), { groups, updatedAt: 2 }));
+    await assertFails(updateDoc(A("asha"), { rollCall, updatedAt: 2 }));
+    await assertSucceeds(updateDoc(A("owner"), { groups, updatedAt: 2 }));
+    await assertSucceeds(updateDoc(A("ravi"), { rollCall, updatedAt: 3 }));
+    await assertFails(updateDoc(A("asha"), { rollCall: { ...rollCall, here: [] }, updatedAt: 4 }));
+  });
   it("travellers never read what others have paid", async () => {
     const pay = (uid: string) => doc(db(uid), "trips/a/private/pay");
     await assertSucceeds(setDoc(pay("owner"), { price: 100, currency: "INR", paid: { m2: 50 } }));

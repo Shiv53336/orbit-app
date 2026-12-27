@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { rollCallState, roomsOf } from "@/lib/agency";
+import { countsByGroup, rollByGroup } from "@/lib/groups/roll";
 import { shareOrCopy } from "@/lib/clipboard";
 import { ROLL_FRESH_MS, recordOf } from "@/lib/people";
 import { repo } from "@/lib/repo";
@@ -44,6 +45,8 @@ export function RollCard({ now, place, onOpen }: { now: Date; place?: string; on
     const r = await shareOrCopy({ title: label, text: `${names}: we are counting everyone at ${label} and you're not here yet. Please come now, or call us.${trip.agency?.phone ? `\n\n${trip.agency.name}, ${trip.agency.phone}` : ""}` });
     if (r === "copied") toast("Message copied: paste it in your group");
   }
+  // On a trip split into buses: each bus's own count under the total
+  const buses = countsByGroup(trip) ? rollByGroup(trip).groups : [];
   const shown = all ? roll.missing : roll.missing.slice(0, 3);
   const note = (m: Member) => {
     const r = roomsOf(trip, m.id);
@@ -64,6 +67,7 @@ export function RollCard({ now, place, onOpen }: { now: Date; place?: string; on
           <Icon name="chevronRight" className="w-4 h-4 text-white/80 shrink-0 mt-1" strokeWidth={2.2} />
         </button>
         <Progress value={roll.here.length} total={roll.total} fill={GOLD_BAR} track="bg-white/15" height="h-2" label={`${roll.here.length} of ${roll.total} are here`} />
+        {buses.length > 1 && <p className="t-label font-semibold text-white/80 [overflow-wrap:anywhere]">{buses.map((g) => `${g.name} ${g.here.length}/${g.total}`).join(" · ")}</p>}
         {roll.missing.length > 0 ? (
           <button type="button" onClick={() => void message()} className="press w-full min-h-12 rounded-xl bg-gold-400 text-ongold t-body font-semibold inline-flex items-center justify-center gap-2">
             <Icon name="send" className="w-[18px] h-[18px]" strokeWidth={2.2} />
