@@ -122,6 +122,24 @@ export async function saveAgency(uid: UserId, agency: Agency, cloud: boolean): P
   }
 }
 
+/**
+ * Changes some of the agency's settings (how travellers pay, the reminder wording) from wherever the person is:
+ * unlike saveAgency it does not move them to agency home or close the setup screen.
+ */
+export async function patchAgency(uid: UserId, patch: Partial<Agency>, cloud: boolean): Promise<void> {
+  const s = read(uid);
+  if (!s.agency) return;
+  const agency = { ...s.agency, ...patch };
+  write(uid, { ...s, agency });
+  if (!cloud) return;
+  try {
+    const [{ doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
+    await setDoc(doc(firebaseDb(), "users", uid), { agency, updatedAt: Date.now() }, { merge: true });
+  } catch {
+    /* offline: it stays on this phone and is sent again with the next edit */
+  }
+}
+
 /** A new phone or a reinstall: bring the agency back from the account. */
 export async function restoreAgency(uid: UserId): Promise<void> {
   if (read(uid).agency) return;
