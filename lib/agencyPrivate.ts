@@ -76,8 +76,11 @@ export function payChange(before: TripPay | null | undefined, after: TripPay): P
   if (before.price !== after.price) out.price = after.price;
   if (before.currency !== after.currency) out.currency = after.currency;
   if ((before.due ?? null) !== (after.due ?? null)) out.due = after.due ?? null;
-  const paid = Object.fromEntries(Object.entries(after.paid).filter(([id, v]) => !same(before.paid[id], v)));
-  if (Object.keys(paid).length) out.paid = paid;
+  // The total and the records it matched go together, or another phone would read the gap between them as money
+  const changed = Object.keys(after.paid).filter((id) => !same(before.paid[id], after.paid[id]) || !same(before.tallied?.[id], after.tallied?.[id]));
+  if (changed.length) out.paid = Object.fromEntries(changed.map((id) => [id, after.paid[id]]));
+  const tallied = changed.filter((id) => after.tallied?.[id] !== undefined);
+  if (tallied.length) out.tallied = Object.fromEntries(tallied.map((id) => [id, after.tallied![id]]));
   // The plan is one value. Own prices and payment records go in one by one, like `paid`
   if (!same(before.parts ?? [], after.parts ?? [])) out.parts = after.parts ?? [];
   if (!same(before.how ?? null, after.how ?? null)) out.how = after.how ?? null;

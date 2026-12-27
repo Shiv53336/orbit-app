@@ -18,6 +18,8 @@ export const REF_MAX = 40;
 export const NOTE_MAX = 120;
 
 const whole = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
+/** The parts that say what came in */
+type Money = Partial<Pick<TripPay, "paid" | "records" | "tallied">>;
 const sum = (list: number[]): number => list.reduce((a, b) => a + b, 0);
 
 /** The plan's steps before the balance, as they count: positive amounts only, the first three. */
@@ -39,15 +41,33 @@ export function priceOf(pay: Pick<TripPay, "price" | "own">, memberId: string): 
   return whole(ownOf(pay, memberId)?.price ?? pay.price);
 }
 
+/**
+ * Money an older version of the app wrote down for someone who already has records: it raised `paid` and made no
+ * record. The record that stands for it has the same id on every phone, so it is never added twice.
+ */
+function fromOldApp(pay: Money, memberId: string): PayRecord | null {
+  const was = pay.tallied?.[memberId];
+  const now = whole(pay.paid?.[memberId]);
+  if (typeof was !== "number" || now <= was || !hasRecords(pay, memberId)) return null;
+  return { ...earlierRecord(memberId, now - was), id: `old-${memberId}-${now}` };
+}
+
+/** The record with that money on it as a payment of its own, before anything else changes. */
+function caughtUp(pay: TripPay, memberId: string): TripPay {
+  const extra = fromOldApp(pay, memberId);
+  return extra ? { ...pay, records: { ...pay.records, [extra.id]: extra }, tallied: { ...pay.tallied, [memberId]: whole(pay.paid[memberId]) } } : pay;
+}
+
 /** Their payments, oldest first. Deleted ones are left out. */
-export function recordsOf(pay: Pick<TripPay, "records">, memberId: string): PayRecord[] {
-  return Object.values(pay.records ?? {})
+export function recordsOf(pay: Money, memberId: string): PayRecord[] {
+  const extra = fromOldApp(pay, memberId);
+  return [...Object.values(pay.records ?? {}), ...(extra ? [extra] : [])]
     .filter((r) => r && r.memberId === memberId && !r.gone)
     .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || a.at - b.at);
 }
 
 /** Member id → what has come in from them. Built once for a whole list of travellers. */
-export function paidIndex(pay: Pick<TripPay, "paid" | "records">): (memberId: string) => number {
+export function paidIndex(pay: Pick<TripPay, "paid" | "records" | "tallied">): (memberId: string) => number {
   // Someone with records is paid what the records add up to (even none, when all were deleted);
   // someone without is paid the plain amount older versions wrote down.
   const byRecords = new Map<string, number>();
@@ -55,10 +75,10 @@ export function paidIndex(pay: Pick<TripPay, "paid" | "records">): (memberId: st
     if (!r) continue;
     byRecords.set(r.memberId, (byRecords.get(r.memberId) ?? 0) + (r.gone ? 0 : whole(r.amount)));
   }
-  return (memberId) => byRecords.get(memberId) ?? whole(pay.paid?.[memberId]);
+  return (memberId) => (byRecords.has(memberId) ? byRecords.get(memberId)! + (fromOldApp(pay, memberId)?.amount ?? 0) : whole(pay.paid?.[memberId]));
 }
 
-export function paidOf(pay: Pick<TripPay, "paid" | "records">, memberId: string): number {
+export function paidOf(pay: Pick<TripPay, "paid" | "records" | "tallied">, memberId: string): number {
   return paidIndex(pay)(memberId);
 }
 
@@ -126,7 +146,7 @@ export interface Standing {
 }
 
 /** Where a traveller stands on `today` (YYYY-MM-DD). `paid` can be passed from paidIndex() when doing many. */
-export function standing(pay: Pick<TripPay, "price" | "due" | "parts" | "own" | "paid" | "records">, memberId: string, today: string, paid: number = paidOf(pay, memberId)): Standing {
+export function standing(pay: Pick<TripPay, "price" | "due" | "parts" | "own" | "paid" | "records" | "tallied">, memberId: string, today: string, paid: number = paidOf(pay, memberId)): Standing {
   const price = priceOf(pay, memberId);
   const own = ownOf(pay, memberId);
   const plan = stepsFor(pay, price);
@@ -196,12 +216,14 @@ function earlierRecord(memberId: string, amount: number, holder = memberId): Pay
 }
 
 function settled(pay: TripPay, ...memberIds: string[]): TripPay {
-  const paid = paidIndex(pay);
-  return { ...pay, paid: { ...pay.paid, ...Object.fromEntries(memberIds.map((id) => [id, paid(id)])) } };
+  const paid = paidIndex({ ...pay, tallied: undefined });
+  const now = Object.fromEntries(memberIds.map((id) => [id, paid(id)]));
+  return { ...pay, paid: { ...pay.paid, ...now }, tallied: { ...pay.tallied, ...now } };
 }
 
 /** Adds a payment, or replaces the one with the same id (an edit). */
-export function withRecord(pay: TripPay, record: PayRecord): TripPay {
+export function withRecord(before: TripPay, record: PayRecord): TripPay {
+  const pay = caughtUp(before, record.memberId);
   const records = { ...(pay.records ?? {}) };
   // An amount an older version wrote down has no record: it gets one, so it is not lost under the new ones
   const earlier = whole(pay.paid?.[record.memberId]);
@@ -213,9 +235,12 @@ export function withRecord(pay: TripPay, record: PayRecord): TripPay {
 }
 
 /** Deletes a payment (`gone` true) or brings it back. It stays in the list so every phone agrees. */
-export function setRecordGone(pay: TripPay, recordId: string, gone: boolean): TripPay {
-  const record = pay.records?.[recordId];
-  if (!record) return pay;
+export function setRecordGone(before: TripPay, recordId: string, gone: boolean): TripPay {
+  const old = Object.keys(before.tallied ?? {}).find((id) => fromOldApp(before, id)?.id === recordId);
+  const memberId = before.records?.[recordId]?.memberId ?? old;
+  if (!memberId) return before;
+  const pay = caughtUp(before, memberId);
+  const record = pay.records![recordId];
   return settled({ ...pay, records: { ...pay.records, [recordId]: { ...record, gone } } }, record.memberId);
 }
 
@@ -228,7 +253,8 @@ export function withOwnPrice(pay: TripPay, memberId: string, own: OwnPrice | nul
  * A name on the list and the person who joined turn out to be one traveller (lib/members.ts linkMember):
  * what was recorded and set for the name goes to the person. Returns null when there is nothing to move.
  */
-export function movePay(pay: TripPay, fromId: string, toId: string): TripPay | null {
+export function movePay(before: TripPay, fromId: string, toId: string): TripPay | null {
+  const pay = caughtUp(caughtUp(before, fromId), toId);
   const paid = paidIndex(pay);
   const moving = paid(fromId);
   const own = ownOf(pay, fromId);
@@ -242,6 +268,7 @@ export function movePay(pay: TripPay, fromId: string, toId: string): TripPay | n
   for (const r of Object.values(records)) if (r.memberId === fromId) records[r.id] = { ...r, memberId: toId };
   const next: TripPay = { ...pay, paid: { ...pay.paid, [toId]: paid(toId) + moving, [fromId]: 0 } };
   if (Object.keys(records).length) next.records = records;
+  if (hasRecords(next, toId)) next.tallied = { ...pay.tallied, [toId]: next.paid[toId], [fromId]: 0 };
   // The organiser set the price for the name on their list: it follows the name
   if (own) next.own = { ...(pay.own ?? {}), [toId]: own, [fromId]: null };
   return next;
