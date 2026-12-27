@@ -37,6 +37,7 @@ import { shortPlace } from "./placeName";
 import { inputCls, labelCls, primaryBtn, selectCls } from "../ui/form";
 import { DocSheet } from "./DocSheet";
 import { DocViewer } from "./DocViewer";
+import { PinDrop } from "./PinDrop";
 import { PlacePicker } from "./PlacePicker";
 import { ReorderSheet } from "./ReorderSheet";
 import { dayStay, dayTitle, editedDay, keptEnglish, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -1512,6 +1513,8 @@ function StopSheet({
   const [hits, setHits] = useState<PlaceHit[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchErr, setSearchErr] = useState<string | null>(null);
+  /** Placing or moving the pin by hand on a map (PinDrop), for a place the search can't find */
+  const [dropping, setDropping] = useState(false);
   const linked = stop ? docs.filter((d) => d.stopId === stop.id) : [];
   const attachable = docs.filter((d) => d.stopId !== stop?.id);
   const isLast = stop ? sortedDay.at(-1)?.id === stop.id : true;
@@ -1596,6 +1599,22 @@ function StopSheet({
   }
 
   return (
+    <>
+    {dropping && (
+      <PinDrop
+        title={place.trim() || "This stop"}
+        start={coords}
+        near={nearestKnownCoords(trip.days, toDay - 1) ?? nearby?.at ?? null}
+        others={sortStops(trip.days[toDay - 1]?.stops ?? []).filter((s) => s.coords && s.id !== stop?.id).map((s) => ({ name: shortPlace(s.place), coords: s.coords! }))}
+        onPick={(c) => {
+          setCoords(c);
+          setHits(null);
+          setSearchErr(null);
+          setDropping(false);
+        }}
+        onClose={() => setDropping(false)}
+      />
+    )}
     <Sheet
       open
       guard
@@ -1758,6 +1777,11 @@ function StopSheet({
               {searching ? "…" : "Find"}
             </button>
           </div>
+          {/* For a lodge, a trailhead or a camp the search doesn't know: put the pin there by hand */}
+          <button type="button" onClick={() => setDropping(true)} className="w-full min-h-12 px-3 rounded-xl border border-control bg-card text-ink t-label font-semibold inline-flex items-center justify-center gap-1.5">
+            <Icon name="map" className="w-4 h-4" strokeWidth={2} />
+            {coords ? "Move the pin on the map" : "Place the pin on the map"}
+          </button>
           {searchErr && <p className="t-label font-semibold text-gold-800">{searchErr}</p>}
           {hits && hits.length > 0 && (
             <div className="space-y-1 max-h-40 overflow-y-auto">
@@ -1858,6 +1882,7 @@ function StopSheet({
         )}
       </form>
     </Sheet>
+    </>
   );
 }
 

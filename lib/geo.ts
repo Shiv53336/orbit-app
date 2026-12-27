@@ -103,7 +103,11 @@ export interface DayRoute {
   legs: (LegInfo | null)[];
   km: number;
   minutes: number;
-  /** Time on the way that can be shown: drives, and other legs whose time was typed (legTimeKnown) */
+  /**
+   * Time on the way, when it can be shown for every leg that has a distance: drives, and other legs whose time
+   * was typed (legTimeKnown). 0 when one leg's time is only a guess (a flight, a walk): a total that leaves
+   * part of the day out would read as the time for all of its km.
+   */
   travelMinutes: number;
   estimated: boolean;
   known: boolean;
@@ -116,6 +120,7 @@ export function dayRoute(stops: Stop[]): DayRoute {
   let km = 0;
   let minutes = 0;
   let travelMinutes = 0;
+  let timeUnknown = false;
   let estimated = false;
   let known = false;
   let suspect = 0;
@@ -127,11 +132,12 @@ export function dayRoute(stops: Stop[]): DayRoute {
       km += leg.km;
       minutes += leg.minutes;
       if (legTimeKnown(leg)) travelMinutes += leg.minutes;
+      else if (leg.km >= 1) timeUnknown = true;
       estimated ||= leg.estimated;
       known = true;
     }
   }
-  return { legs, km: Math.round(km), minutes, travelMinutes, estimated, known, suspect };
+  return { legs, km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, estimated, known, suspect };
 }
 
 /** "212 km · 4h 30m" for a day or the trip; the time is left out when none is known. */
@@ -147,16 +153,19 @@ export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[])
   let stops = 0;
   let estimated = false;
   let known = false;
+  let timeUnknown = false;
   for (const d of trip.days) {
     const r = dayRoute(sort(d.stops));
     km += r.km;
     minutes += r.minutes;
     travelMinutes += r.travelMinutes;
+    // A day with km but no time to show (a guessed walk or flight in it): then the trip has none either
+    if (r.km >= 1 && !r.travelMinutes) timeUnknown = true;
     stops += d.stops.length;
     estimated ||= r.estimated;
     known ||= r.known;
   }
-  return { km: Math.round(km), minutes, travelMinutes, stops, estimated, known };
+  return { km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, stops, estimated, known };
 }
 
 /**

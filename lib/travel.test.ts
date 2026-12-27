@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayRoute, fmtLeg, fmtRoute, legBetween, mapsDayUrl, mapsDirectionsUrl, mapsTravelMode, MAX_WAYPOINTS } from "./geo";
+import { dayRoute, fmtLeg, fmtRoute, legBetween, mapsDayUrl, mapsDirectionsUrl, mapsTravelMode, MAX_WAYPOINTS, tripRoute } from "./geo";
 import { TRANSPORT_MODES } from "./import/draft";
 import { chainUrl, dayLegs, dayLine, encodePolyline, missingChains, roadKey, routerFrom, DEFAULT_ROUTER } from "./roads";
 import { arcLine, arrivalMode, isRoadMode, legMode, legWay, travelChip } from "./travel";
@@ -179,6 +179,19 @@ describe("drive time, per leg and per day", () => {
     expect(r.travelMinutes).toBe(270);
     expect(fmtRoute(r, "km")).toBe("200 km · 4h 30m");
     expect(fmtRoute(r, "mi")).toBe("124 mi · 4h 30m");
+  });
+
+  it("a day with a guessed flight or walk in it shows its km without a time: part of a day's time would mislead", () => {
+    const hotel = stop("h", "06:00", "Hotel", KTM);
+    const fly = stop("f", "08:00", "Fly to Lukla", LUKLA);
+    const tea = stop("t", "09:00", "Tea house", { lat: 27.69, lng: 86.74 });
+    const r = dayRoute([hotel, fly, tea]);
+    expect(r.legs[1]).toMatchObject({ estimated: true });
+    expect(r.travelMinutes).toBe(0);
+    expect(fmtRoute(r, "km")).toMatch(/^≈ \d+ km$/);
+    // and so does the whole trip
+    expect(tripRoute({ days: [day([a, { ...b, legOverride: null }]), day([hotel, fly, tea])] }, (s) => s).travelMinutes).toBe(0);
+    expect(tripRoute({ days: [day([a, b])] }, (s) => s).travelMinutes).toBeGreaterThan(0);
   });
 
   it("stops next to each other show no time", () => {
