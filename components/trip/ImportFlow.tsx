@@ -21,6 +21,7 @@ import { switchTab } from "@/lib/router";
 import type { LatLng, TripDoc } from "@/lib/types";
 import { getTripUI, useTripUI } from "@/lib/ui-state";
 import type { SharedIn } from "@/lib/shareIn";
+import { getDistanceUnit, inUnit, unitWord } from "@/lib/units";
 import { Icon } from "../ui/Icon";
 import { buttonCls, IconButton } from "../ui/Button";
 import { Checkbox } from "../ui/Toggle";
@@ -766,8 +767,9 @@ function ReviewScreen({
 }
 
 function kmText(a: LatLng, b: LatLng): string {
-  const km = haversineKm(a, b) * ROAD_FACTOR;
-  return `${km < 10 ? (Math.round(km * 10) / 10).toLocaleString() : Math.round(km).toLocaleString()} km from the stop before`;
+  // In km or miles, as this device shows distances everywhere else (lib/units.ts)
+  const unit = getDistanceUnit();
+  return `${inUnit(haversineKm(a, b) * ROAD_FACTOR, unit).toLocaleString()} ${unitWord(unit)} from the stop before`;
 }
 
 /** One stop: tap the row to leave it out (or back in), the pencil to change it */
