@@ -84,6 +84,15 @@ export interface Stop {
   /** Road route to the next stop (fetched from the router); stale once either stop moves */
   road?: RoadLeg | null;
   /**
+   * The organiser's own time for getting to the next stop ("6 h" for a trek day). It beats every
+   * time Orbit works out, and totals use it (lib/routing). Ignored once another stop comes in between.
+   */
+  legTime?: { minutes: number; toStopId?: string } | null;
+  /** Minutes the group spends here, when the organiser said so. Used by the day's timing check (lib/routing/timing.ts). */
+  stayMin?: number | null;
+  /** The time cannot move (a booked lunch, a train): a suggested new order keeps this stop where it is. */
+  fixedTime?: boolean;
+  /**
    * English copy of place / note for a plan imported in another language
    * (see Trip.planLanguage). Dropped when someone edits the stop.
    */
@@ -98,6 +107,18 @@ export interface RoadLeg {
   minutes: number;
   /** The drive as an encoded polyline (precision 5) */
   line: string;
+  /** How the leg is travelled, when it is not a drive: a walk or a trek routed on foot (lib/routing). Missing = "drive". */
+  kind?: "drive" | "walk" | "hike" | "cycle";
+  /** The kind of route server that answered (lib/roads.ts ROUTER_KINDS). Missing = "osrm". */
+  by?: string;
+  /** Exact metres and seconds; km and minutes above stay rounded for older app versions */
+  m?: number;
+  s?: number;
+  /** Metres climbed and descended, for a walk or trek when the server has height data */
+  up?: number;
+  down?: number;
+  /** Heights along the way, as "metres along,metres high;…" (lib/routing/estimate.ts unpackProfile) */
+  profile?: string;
 }
 
 export interface Day {
