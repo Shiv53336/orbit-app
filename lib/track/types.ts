@@ -26,7 +26,10 @@ export interface TrackPart {
 /** What a GPX or KML file holds, before any cleaning */
 export interface TrackFile {
   kind: "gpx" | "kml";
+  /** The name written inside the file, else the file's own name */
   name: string;
+  /** The file's own name ("namche.gpx"); empty when it came without one */
+  fileName: string;
   parts: TrackPart[];
   waypoints: TrackWaypoint[];
   /** True when the lines come from routes (planned points) and not from recorded tracks */

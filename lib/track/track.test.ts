@@ -16,6 +16,7 @@ import {
   metresBetween,
   packDay,
   parseTrack,
+  placesAlong,
   pointAlong,
   pointsOf,
   profileOf,
@@ -68,6 +69,7 @@ describe("reading a file", () => {
     const file = parseTrack(gpxOf([{ name: "Day 2", points: pts }], [{ name: "Hillary Bridge", lat: 27.79, lng: 86.72 }]), "C:\\tracks\\namche.gpx");
     expect(file.kind).toBe("gpx");
     expect(file.name).toBe("Khumbu & back");
+    expect(file.fileName).toBe("namche.gpx");
     expect(file.parts).toHaveLength(1);
     expect(file.parts[0].points).toHaveLength(pts.length);
     expect(file.parts[0].points[0].lat).toBeCloseTo(pts[0].lat, 5);
@@ -379,7 +381,7 @@ describe("saving on the trip", () => {
     expect(d2.up).toBeGreaterThan(820);
     expect(d2.up).toBeLessThan(860);
     expect(d2.minutes).toBe(full.minutes);
-    expect(d2.src).toBe("Khumbu & back");
+    expect(d2.src).toBe("ebc-2027.gpx");
     const pts = pointsOf(d2);
     expect(pts.length).toBeLessThanOrEqual(MAX_DAY_POINTS);
     expect(metresBetween(pts[0], K.phakding)).toBeLessThan(30);
@@ -391,6 +393,15 @@ describe("saving on the trip", () => {
     const mid = pointAlong(pts, (d2.km * 1000) / 2)!;
     expect(mid.lat).toBeGreaterThan(K.phakding.lat);
     expect(mid.lat).toBeLessThan(K.namche.lat);
+  });
+  it("finds where the day's stops sit along its track", () => {
+    const pts = pointsOf(plan.tracks[1]);
+    const mid = pts[Math.floor(pts.length / 2)];
+    const along = placesAlong(pts, [{ name: "Phakding", ...K.phakding }, { name: "Tea house", lat: mid.lat, lng: mid.lng }, { name: "Elsewhere", lat: 28.4, lng: 85 }, { name: "Namche Bazaar", ...K.namche }]);
+    expect(along.map((p) => p.name)).toEqual(["Phakding", "Tea house", "Namche Bazaar"]);
+    expect(along[0].d).toBeLessThan(50);
+    expect(along[1].d).toBeGreaterThan(along[0].d);
+    expect(Math.abs(along[2].d - plan.tracks[1].km * 1000)).toBeLessThan(600);
   });
   it("a made-up 14-day trek recorded every 5 seconds costs well under 1% of the trip record's limit", () => {
     const recorded = trek.days.reduce((n, d) => n + d.length, 0);

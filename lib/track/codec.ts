@@ -1,6 +1,6 @@
 import { decodePolyline, encodePolyline } from "../roads";
 import { dropWild, measuredMetres, thin, MAX_DAY_POINTS, TOLERANCE_M } from "./clean";
-import { distances, smoothHeights, trackStats } from "./stats";
+import { distances, metresBetween, smoothHeights, trackStats } from "./stats";
 import type { DayTrack, HeightProfile, TrackPoint } from "./types";
 
 /**
@@ -114,4 +114,30 @@ export function pointAlong(points: { lat: number; lng: number }[], metres: numbe
       return { lat: points[i - 1].lat + (points[i].lat - points[i - 1].lat) * t, lng: points[i - 1].lng + (points[i].lng - points[i - 1].lng) * t };
     }
   return points[points.length - 1];
+}
+
+/**
+ * Where named places sit along a track, in metres from its start: each place takes the first
+ * point of the track that comes within `withinM` of it. Places the track never passes are left out.
+ * Feed the result to the height graph (its `places`) or use it for "next: Monjo, 2.4 km".
+ */
+export function placesAlong(points: { lat: number; lng: number }[], places: { name: string; lat: number; lng: number }[], withinM = 400): { d: number; name: string }[] {
+  const d = distances(points);
+  const out: { d: number; name: string }[] = [];
+  let from = 0;
+  for (const place of places) {
+    let best = -1;
+    let bestD = withinM;
+    for (let i = from; i < points.length; i++) {
+      const m = metresBetween(points[i], place);
+      if (m <= bestD) {
+        bestD = m;
+        best = i;
+      } else if (best >= 0 && m > withinM) break; // this pass is over
+    }
+    if (best < 0) continue;
+    out.push({ d: Math.round(d[best]), name: place.name });
+    from = best;
+  }
+  return out;
 }

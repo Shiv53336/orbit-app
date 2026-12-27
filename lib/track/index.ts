@@ -25,10 +25,10 @@ export { isTrackFile, parseTrack, readTrackFile, MAX_TRACK_FILE_BYTES } from "./
 export { dropWild, measuredMetres, thin, JITTER_M, TOLERANCE_M, MAX_DAY_POINTS, ELE_TOLERANCE_M } from "./clean";
 export { climbOf, distances, heightAt, metresBetween, profileOf, profileStats, smoothHeights, trackStats, CLIMB_STEP_M, SMOOTH_M } from "./stats";
 export { cutAtStops, nightPins, splitByDates, splitTrack, PASS_M, type Split, type SplitHow } from "./split";
-export { decodeHeights, encodeHeights, packDay, pointAlong, pointsOf, profileOfTrack } from "./codec";
+export { decodeHeights, encodeHeights, packDay, placesAlong, pointAlong, pointsOf, profileOfTrack } from "./codec";
 export { hasTracks, trackBytes, tracksFit, tripBytes, withTracks, TRIP_RECORD_LIMIT, TRIP_RECORD_SAFE } from "./attach";
 export { gpxFileName, toGpx } from "./gpx";
-export { fmtClimbTime, fmtDistance, fmtHeight, profileSummary, type Units } from "./words";
+export { fmtClimbTime, fmtDistance, fmtHeight, profileSummary, FEET_PER_METRE, type ProfilePlace, type Units } from "./words";
 
 export interface TrackImport {
   how: SplitHow;
@@ -68,7 +68,7 @@ export function importTrack(file: TrackFile, trip: { startDate: string; days: Da
   const split = splitTrack(file, trip.days, { startDay, onlyDay: opts.onlyDay });
   const out: TrackImport = { how: split.how, tracks: {}, days: [], startDay, canShift: split.how !== "stops", notes: [...split.notes], dropped: 0, toleranceM: 0, from: 0, to: 0 };
   split.days.forEach((points, i) => {
-    const packed = points ? packDay(points, { src: file.name }) : null;
+    const packed = points ? packDay(points, { src: file.fileName || file.name }) : null;
     out.days.push(packed?.track ?? null);
     if (!packed) return;
     out.tracks[i] = packed.track;

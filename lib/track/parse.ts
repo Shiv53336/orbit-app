@@ -58,7 +58,7 @@ function fromGpx(root: XmlNode, fileName: string): TrackFile {
     .filter((w): w is TrackWaypoint => !!w);
   const name = textOf(kid(kid(root, "metadata") ?? root, "name")) || tracks[0]?.name || routes[0]?.name || fileName;
   // A recorded track is the real line; routes are used only when the file has no track
-  return { kind: "gpx", name, parts: tracks.length ? tracks : routes, waypoints, planned: !tracks.length && routes.length > 0 };
+  return { kind: "gpx", name, fileName, parts: tracks.length ? tracks : routes, waypoints, planned: !tracks.length && routes.length > 0 };
 }
 
 /** KML writes "lng,lat,height" triples separated by spaces */
@@ -100,7 +100,7 @@ function fromKml(root: XmlNode, fileName: string): TrackFile {
     if (at) waypoints.push({ ...at, name });
   }
   const doc = kid(root, "Document") ?? root;
-  return { kind: "kml", name: textOf(kid(doc, "name")) || parts[0]?.name || fileName, parts, waypoints, planned: false };
+  return { kind: "kml", fileName, name: textOf(kid(doc, "name")) || parts[0]?.name || fileName, parts, waypoints, planned: false };
 }
 
 /** Reads the text of a GPX or KML file. Throws TrackError with a sentence for the screen. */
