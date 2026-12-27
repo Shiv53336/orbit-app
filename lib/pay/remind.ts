@@ -161,6 +161,15 @@ export function howFor(pay: { how?: PayHow | null } | null | undefined, usual: P
   return pay?.how ?? usual ?? null;
 }
 
+/**
+ * The payments as they are saved: a trip with no way to pay of its own takes the agency's usual one with it.
+ * Travellers read only their trip, so a way kept on the agency alone reached them in a reminder and not on their own
+ * card. A way the agency emptied for this trip stays empty.
+ */
+export function withHow<P extends { how?: PayHow | null }>(pay: P, usual: PayHow | null | undefined): P {
+  return pay.how || !hasHow(usual) ? pay : { ...pay, how: tidyHow(usual) };
+}
+
 /** The note a UPI app shows with the payment, so the organiser can tell whose it is: "James Whitfield, Everest trek" (50 characters at most). */
 export function upiNote(travellerName: string, tripName: string): string {
   const plain = (s: string) =>

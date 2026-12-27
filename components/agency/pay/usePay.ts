@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import { patchAgency, useAgencyState } from "@/lib/agency";
 import { toISODate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
-import { payDate, howFor, hasHow, type Wording } from "@/lib/pay/remind";
+import { payDate, howFor, hasHow, withHow, type Wording } from "@/lib/pay/remind";
 import type { Situation } from "@/lib/pay/plan";
 import { repo } from "@/lib/repo";
 import { readJSON, writeJSON } from "@/lib/storage";
@@ -62,9 +62,9 @@ export function usePay() {
   const savePay = useCallback(
     (next: TripPay) =>
       repo()
-        .updateTrip(trip.id, { pay: next }, trip)
+        .updateTrip(trip.id, { pay: withHow(next, usual ?? (owner && next.currency === "INR" && profileUpi ? { upi: profileUpi } : null)) }, trip)
         .catch((e: Error) => toastError(e.message || "Couldn't save")),
-    [trip],
+    [trip, usual, owner, profileUpi],
   );
 
   /** Keeps the organiser's wording for one kind of reminder; null goes back to Orbit's. */
