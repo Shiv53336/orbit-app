@@ -25,6 +25,7 @@ import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { PhotoCreditsSheet } from "./PhotoCredits";
+import { DayFitBanner, DayFitSheet, useDayFits } from "./DayFit";
 import { DayNumbers } from "./DayNumbers";
 import { PinDrop } from "./PinDrop";
 import { RouteMap, type MapDay } from "./RouteMap";
@@ -55,6 +56,9 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const [scrub, setScrub] = useState<LatLng | null>(null);
   /** The track sheet, opened from a day */
   const [trackDay, setTrackDay] = useState<number | null>(null);
+  /** The days that do not fit their own times (organisers only), and the one opened */
+  const fits = useDayFits(trip, canEdit, en);
+  const [fitDay, setFitDay] = useState<number | null>(null);
   const now = useNow(60_000);
   const phase = tripPhase(trip, now);
   const today = phase.phase === "live" ? phase.day : null;
@@ -242,6 +246,11 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         {!full && card && <div ref={cardBox} className="border-t border-line p-2.5 scroll-mb-24">{stopCard(false)}</div>}
         <div className="border-t border-line">{chips}</div>
         {dayRow}
+        {focus !== null && fits[focus - 1] && (
+          <div className="px-3 pb-3">
+            <DayFitBanner fit={fits[focus - 1]!} onOpen={() => setFitDay(focus)} />
+          </div>
+        )}
         {!full && numbers(false)}
         {shownPhotos.length > 0 && (
           <button type="button" onClick={() => setCredits(true)} className="w-full min-h-11 px-3.5 border-t border-line flex items-center gap-2 text-left t-label text-muted hover:bg-well/50 transition">
@@ -259,6 +268,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
           {stopCard(true)}
         </FullScreen>
       )}
+      {fitDay !== null && <DayFitSheet key={fitDay} trip={trip} day={fitDay} en={en} onClose={() => setFitDay(null)} />}
       {trackDay !== null && <TrackSheet open day={trackDay} onClose={() => setTrackDay(null)} />}
       {movingStop && movingStop.coords && (
         <PinDrop
@@ -335,6 +345,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
                     {bits}
                     {r.suspect > 0 && <span className="font-semibold text-gold-800"> · {pinsToCheck(r.suspect)}</span>}
                   </span>
+                  {fits[i] && <span className="block t-caption font-semibold text-danger">{fits[i]!.headline}</span>}
                 </span>
               </button>
               <button

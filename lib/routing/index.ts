@@ -14,6 +14,7 @@
  *   routePoints(points, kind)     ask the server directly: { ok: true, legs } or { ok: false, reason, message }
  *   matrixFor / bestOrder         the server's time matrix, and its own best order (Valhalla)
  *   checkDay(stops, legs, opts)   does the day fit: pure data and sentences
+ *   dayFit(day.stops)             what the screens use: the same check, silent wherever a time is only a guess (fit.ts)
  *   dayTiming(day.stops)          the same from a trip's stops; asks the matrix when a better order is possible
  *
  * Distances are metres and times seconds wherever this folder returns them; the timing check speaks minutes.
@@ -23,4 +24,5 @@ export { legKind, legKindOfMode, KIND_PHRASE } from "./kinds";
 export { PROVIDERS, canRoute, routePoints, routeChain, matrixFor, bestOrder, savedLeg, type EngineOptions, type ChainOutcome } from "./engine";
 export { HIKE_RULE, hikeSeconds, climbOf, altitudeFromText, metresBetween, packProfile, unpackProfile } from "./estimate";
 export { checkDay, suggestOrder, dayInput, dayTiming, span, spanWords, NOTICE_MIN, MIN_SAVING_MIN, MAX_MOVABLE, type TimingStop, type TimingLeg, type TimingOptions, type DayTiming, type StopTiming, type LegTiming, type OrderSuggestion, type DayInput } from "./timing";
+export { fitInput, dayFit, canReorder, fitWithOrder, inNewOrder, backToOrder } from "./fit";
 export { createPoliteHttp, MANNERS, type PoliteHttp, type Manners } from "./http";
