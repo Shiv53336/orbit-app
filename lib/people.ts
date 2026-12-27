@@ -162,7 +162,7 @@ export function doToday(trips: Trip[], now: Date, fmt: (minor: number, trip: Tri
       if (missing.length) out.push({ key: `${trip.id}:roll`, kind: "roll", trip, title: `${missing.length} not here yet`, text: `${trip.name}, ${trip.rollCall.label}`, action: "Open", urgent: true });
     }
     const pay = payState(trip, toISODate(now));
-    if (pay.overdue.length) out.push({ key: `${trip.id}:pay`, kind: "pay", trip, title: `${fmt(pay.overdue.reduce((n, r) => n + r.owes, 0), trip)} overdue`, text: `${trip.name}, ${people(pay.overdue.length)}`, action: "Remind", urgent: false });
+    if (pay.overdue.length) out.push({ key: `${trip.id}:pay`, kind: "pay", trip, title: `${fmt(pay.overdue.reduce((n, r) => n + r.late, 0), trip)} overdue`, text: `${trip.name}, ${people(pay.overdue.length)}`, action: "Remind", urgent: false });
     if (p.phase === "upcoming" && p.inDays <= ID_DAYS) {
       const soon = p.inDays === 1 ? "leaves tomorrow" : `leaves in ${p.inDays} days`;
       const ids = idsMissing(trip);

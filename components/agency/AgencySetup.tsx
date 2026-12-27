@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { openAgencySetup, saveAgency, type Agency } from "@/lib/agency";
 import { squareCover } from "@/lib/image";
+import { howSummary } from "@/lib/pay/lines";
 import { repo } from "@/lib/repo";
 import type { AppUser } from "@/lib/types";
 import { Button } from "../ui/Button";
@@ -10,7 +11,8 @@ import { Icon } from "../ui/Icon";
 import { toast, toastError } from "../ui/Toast";
 import { TripCover } from "../ui/TripCover";
 import { AgencyLogo } from "./AgencyLogo";
-import { AgencyInput } from "./kit";
+import { AgencyInput, LinkRow } from "./kit";
+import { AgencyHowSheet } from "./pay/HowSheet";
 
 /** A stand-in trip for the preview's cover strip */
 const PREVIEW_TRIP = { name: "Kashi yatra", days: [], badge: undefined };
@@ -33,6 +35,7 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
   const [phone, setPhone] = useState(agency?.phone ?? "");
   const [logo, setLogo] = useState<string | null>(agency?.logo ?? null);
   const [busy, setBusy] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const valid = name.trim().length >= 2;
 
@@ -50,7 +53,8 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
     if (!valid) return;
     setBusy(true);
     try {
-      await saveAgency(user.id, { name: name.trim(), city: city.trim(), phone: phone.trim(), logo, createdAt: agency?.createdAt ?? Date.now() }, repo().kind === "firebase");
+      // What is set elsewhere (how travellers pay, the reminder wording) is kept
+      await saveAgency(user.id, { ...agency, name: name.trim(), city: city.trim(), phone: phone.trim(), logo, createdAt: agency?.createdAt ?? Date.now() }, repo().kind === "firebase");
       toast(agency ? "Agency details saved" : `${name.trim()} is set up`);
     } finally {
       setBusy(false);
@@ -109,6 +113,12 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
           helper="Clients can call this number from their trip."
         />
 
+        {agency && (
+          <div className="bg-card rounded-card border border-line shadow-xs overflow-hidden">
+            <LinkRow icon="wallet" title="How travellers pay you" text={howSummary(agency.how, true)} onClick={() => setHowOpen(true)} />
+          </div>
+        )}
+
         <div className="space-y-2 pt-1">
           <p className="t-label font-medium text-muted mx-0.5">How clients will see it</p>
           <div className="bg-card rounded-card border border-line shadow-lift overflow-hidden">
@@ -123,6 +133,8 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
           </div>
         </div>
       </form>
+
+      {howOpen && agency && <AgencyHowSheet uid={user.id} agency={agency} onClose={() => setHowOpen(false)} />}
 
       <div className="shrink-0 px-4 pt-2 pb-[max(1.25rem,var(--safe-b))] bg-warmbg">
         <Button type="submit" form="agency-form" size="lg" full disabled={!valid} loading={busy} className="min-h-14 rounded-2xl font-extrabold shadow-lift">
