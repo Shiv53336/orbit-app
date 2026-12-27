@@ -7,7 +7,7 @@ import { initialOf } from "../ui/Avatar";
 import { Icon, OrbitLogo } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
 import { CloseButton, Sheet } from "../ui/Sheet";
-import { toast, toastError } from "../ui/Toast";
+import { toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 
 // Identity colours for the saved profiles (not status colours)

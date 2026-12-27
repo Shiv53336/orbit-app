@@ -3,8 +3,8 @@
  *
  *   - Creating and joining trips is free, any number of them. A free trip shares up to 30 photos.
  *   - Trip Pass (one-time, about ₹99, for the whole group): the Pro features and 200 photos on one trip.
- *   - Big Group Pass (one-time, about ₹499): the same, for up to 50 people. Agency trips need it; an
- *     agency's first client trip is free.
+ *   - Big Group Pass (one-time, about ₹499): the same, for a bigger group (PEOPLE_LIMIT.big). Agency trips
+ *     need it; an agency's first client trip is free.
  *   - Orbit Pro (monthly or yearly): every trip the person makes has the Pro features, 1,500 photos in all.
  *
  * These are the terms of trips with `terms: 2`. Trips made before keep what they were promised: no limits on
@@ -37,7 +37,22 @@ export const TERMS = 2;
 export const OLD_APPS_UNTIL = Date.UTC(2027, 1, 15);
 
 export const PHOTO_LIMIT = { free: 30, pass: 200, pro: 1500 } as const;
-export const PEOPLE_LIMIT = { normal: 15, big: 50 } as const;
+/**
+ * Every people limit, in this one place: how many people a trip may share photos between.
+ *
+ *   normal  a free trip, a Trip Pass and Orbit Pro
+ *   big     a trip unlocked with a Big Group Pass (every client trip of an agency)
+ *
+ * Which plan gets which size, and what a bigger size costs, is the owners' decision: change these two numbers and
+ * nothing else. The app, the terms page, the upgrade screen and the security rules follow them; the rules
+ * (firebase/firestore.rules roomForPhoto) and store/BILLING.md cannot import this file, so lib/plans.test.ts
+ * fails until they say the same.
+ *
+ * `big` may not go above what lib/groups/size.test.ts measures: a trip keeps its travellers, rooms, groups and
+ * roll call in one record, which Firestore caps at 1 MiB. Measured with a heavy 14-day plan: 150 travellers use
+ * 40% of that, 250 use 46%. 150 is also as far as the screens were tried by hand.
+ */
+export const PEOPLE_LIMIT = { normal: 15, big: 150 } as const;
 
 const DAY = 86_400_000;
 /** How long a trip's photos stay online after it ends */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { canEditPlan } from "@/lib/agency";
 import { NAME_MAX } from "@/lib/names";
 import { fmtTripRange } from "@/lib/dates";
 import { newId } from "@/lib/ids";
@@ -19,6 +20,7 @@ import { InviteRow, MenuRow } from "../ui/MenuRow";
 import { openUnlock } from "@/lib/paywall";
 import { tripHasPro } from "@/lib/plans";
 import { albumLine } from "./photos/AlbumStatus";
+import { removeTraveller } from "../agency/removal";
 import { JoinRequestActions } from "../screens/JoinRequestActions";
 import { SwitchRow } from "../ui/Toggle";
 import { blockUser, unblockUser, useBlocked } from "@/lib/safety";
@@ -54,6 +56,8 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
 
   async function removeFromTrip(m: Member) {
     if (!m.userId) return;
+    // On an agency's list the name itself is counted: at roll call, in payments and rooms
+    if (trip.agency) return void (await removeTraveller(data, m));
     const ok = await confirmAction({
       title: `Remove ${m.name} from this trip?`,
       message: "They lose access right away. Their name stays on old expenses and photos.",
@@ -89,6 +93,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
   }
 
   async function removeMember(m: Member) {
+    if (trip.agency) return void (await removeTraveller(data, m));
     if (referenced(m.id)) {
       toast(`${m.name} has expenses, payments or photos here, so they can't be removed`);
       return;
@@ -223,13 +228,18 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               </div>
             ))}
           </div>
-          <p className="t-label text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
-          <form onSubmit={addMember} className="flex gap-2">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={NAME_MAX} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
-            <button type="submit" disabled={!newName.trim()} className={buttonCls({ variant: "primary", size: "md" })}>
-              Add
-            </button>
-          </form>
+          {/* An agency's list is kept by the people who run the trip; the server refuses anyone else's change to it */}
+          {canEditPlan(trip, data.user.id) && (
+            <>
+              <p className="t-label text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
+              <form onSubmit={addMember} className="flex gap-2">
+                <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={NAME_MAX} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
+                <button type="submit" disabled={!newName.trim()} className={buttonCls({ variant: "primary", size: "md" })}>
+                  Add
+                </button>
+              </form>
+            </>
+          )}
         </div>
 
         {isOwner && (

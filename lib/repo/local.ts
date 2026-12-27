@@ -14,6 +14,7 @@ import {
   type TripFeedback,
   type UserId,
 } from "../types";
+import { forgetSafety } from "../safetyFile/phone";
 import { filesOf, forgetTripWaiting } from "../waitingPhotos";
 import { BlobStore } from "./blobs";
 import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
@@ -185,6 +186,7 @@ export class LocalRepository implements Repository {
   async deleteTrip(tripId: string): Promise<void> {
     const items = this.db.items[tripId] ?? {};
     const keys: string[] = forgetTripWaiting(tripId);
+    forgetSafety(tripId);
     for (const p of Object.values(items.photos ?? {})) keys.push(...filesOf(p));
     for (const d of Object.values(items.docs ?? {})) if (d.file) keys.push(d.file.blobKey);
     for (const e of Object.values(items.expenses ?? {})) if (e.receipt) keys.push(e.receipt.blobKey);
@@ -263,12 +265,7 @@ export class LocalRepository implements Repository {
   async leaveTrip(tripId: string, user: AppUser): Promise<void> {
     const t = this.requireTrip(tripId);
     if (t.ownerId === user.id) throw new Error("The owner can't leave — delete the trip instead.");
-    this.patchTrip(tripId, (trip) => ({
-      ...trip,
-      // Keep the traveler slot so expenses and photos still resolve to a name.
-      members: trip.members.map((m) => (m.userId === user.id ? { ...m, userId: null } : m)),
-      memberUserIds: trip.memberUserIds.filter((id) => id !== user.id),
-    }));
+    this.patchTrip(tripId, (trip) => ({ ...trip, ...withoutMemberAccess(trip, user.id) }));
   }
 
   async removeMember(tripId: string, userId: UserId): Promise<void> {

@@ -48,6 +48,13 @@ export default function PrivacyPage() {
             clients. Orbit only keeps the record: the money goes from the client to the agency and never through Orbit.
           </li>
           <li>
+            <b>Forms you sign on an agency trip</b>: an agency can ask its travellers to fill in and sign its own form before a trip. Orbit keeps
+            the words you signed, your answers (these can include health details, medicines you take and an emergency contact&apos;s name and
+            number), your signature (the lines you drew with your finger, or the name you typed), and the date and time. If someone fills the form
+            in for you on their phone, the form says who did. The agency can also keep its roll calls (who was counted as present, where and when)
+            and a log of incidents on the trip, which can name travellers.
+          </li>
+          <li>
             <b>Files you import with AI</b>: when you use AI import, the PDF, image or text you choose is sent for reading. We count how many imports
             you make each day to keep the feature fair.
           </li>
@@ -140,6 +147,12 @@ export default function PrivacyPage() {
             You see your own payments and the agency&apos;s payment details. Your rating is visible to you and to them.
           </li>
           <li>
+            <b>Health answers and signatures.</b> A form you signed on an agency trip can be read only by you, by the person who filled it in for
+            you if someone did, and by the agency and that trip&apos;s tour leaders. Other travellers can&apos;t read it, and it is never part of a
+            view-only link. Roll calls and the incident log can be read only by the agency and the tour leaders. The agency can save all of these
+            from the app as one file; what it does with that file is the agency&apos;s responsibility.
+          </li>
+          <li>
             <b>Service providers</b> that run parts of Orbit for us:
             <ul className="list-[circle] pl-5 mt-1 space-y-1">
               <li>Google Firebase (sign-in{emailLink ? " and the sign-in emails" : ""}, database, file storage, server functions, Analytics and Crashlytics).</li>
@@ -166,6 +179,11 @@ export default function PrivacyPage() {
           a trip with a pass ends, or 90 days after Orbit Pro stops. The album shows the date and we remind you first. Deleting a trip removes it for everyone in it. Deleting your account removes your profile, private
           files and the trips only you are in. In trips shared with others, what you added stays for them under your name, without your UPI ID.
           Deleted data leaves our live systems right away and may stay in Google&apos;s backups for a short time.
+        </p>
+        <p>
+          A form you signed on an agency trip is not changed afterwards: if you sign again, the earlier copy is kept beside the new one. Signed
+          forms, roll calls and the incident log are deleted when the agency deletes the trip. Deleting your account deletes the forms you signed.
+          A form you filled in for someone else, and roll calls or incident entries that name you, stay with the agency&apos;s trip.
         </p>
       </Section>
 

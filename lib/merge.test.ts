@@ -134,3 +134,12 @@ it("does not join changes when someone else's edit arrived in between", () => {
   const two = { before: { days: [D("One", S("a", "09:00"), S("x", "10:00"))] }, after: { days: [D("One", S("a", "09:00"))] } };
   expect(joinChanges(one, two)).toBeNull();
 });
+
+describe("two people working on the rooming list", () => {
+  it("both keep whom they placed in the same room", () => {
+    const stay = (members: string[], no = "201") => [{ id: "s", hotel: "Makkah", when: "", rooms: [{ id: "r", no, kind: "Quad", members }] }];
+    const out = mergeField("stays", stay(["a"]), stay(["a", "b"]), stay(["a", "c"], "305"));
+    expect(out).toEqual(stay(["a", "c", "b"], "305"));
+    expect(mergeField("stays", stay(["a", "b"]), stay(["b"]), stay(["a", "b", "c"]))).toEqual(stay(["b", "c"]));
+  });
+});

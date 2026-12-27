@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { UPDATE_LABEL, agencyTrips, feedbackSummary, joinedCount, needsAttention, nowAndNext, payState, stayState, ticketsFor, travellers, tripAgency, updateMessage, useAgencyState, withUpdate, type Attention } from "@/lib/agency";
+import { UPDATE_LABEL, agencyTrips, feedbackSummary, joinedCount, needsAttention, nowAndNext, payState, ticketsFor, travellers, tripAgency, updateMessage, useAgencyState, withUpdate, type Attention } from "@/lib/agency";
+import { needRoom } from "@/lib/groups/rooming";
 import { fmtDuration, fmtMonthDay, fmtTime, minutesOf, parseISODate, toISODate, tripPhase } from "@/lib/dates";
 import { useMyTrips, useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -31,7 +32,9 @@ import { PersonPicker, useListSearch } from "./People";
 import { outgoing, sendInvite, shareOut, useDevice, useDialCountries, useShares } from "./share";
 import { TravellerPage } from "./TravellerPage";
 import { RollCard } from "./RollCard";
+import { SafetyEntry } from "./safety/SafetyEntry";
 import { FeedbackSheet, InfoSheet, PackSheet, PaymentsSheet, RollCallSheet, RoomingSheet } from "./TripTools";
+import { GroupsRow, GroupsSheet } from "./groups/GroupsRow";
 
 
 /** One of the four big buttons for the whole group: the icon on top, a short name under it */
@@ -82,7 +85,7 @@ export function ManageTab() {
   const [tickets, setTickets] = useState(false);
   const [copying, setCopying] = useState(false);
   const [upload, setUpload] = useState<DocPreset | null>(null);
-  const [tool, setTool] = useState<null | "roll" | "rooms" | "pack" | "info" | "pay" | "feedback">(null);
+  const [tool, setTool] = useState<null | "roll" | "rooms" | "pack" | "info" | "pay" | "feedback" | "groups">(null);
   const now = useNow(60_000);
   const device = useDevice();
   const shares = useShares();
@@ -102,7 +105,7 @@ export function ManageTab() {
   const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   const going = today ? nowAndNext(today.stops, hhmm) : null;
   const stays = trip.stays ?? [];
-  const unplaced = stays.reduce((n, s) => n + stayState(trip, s).unplaced.length, 0);
+  const unplaced = needRoom(trip);
   const pay = useMemo(() => payState(trip, toISODate(now)), [trip, now]);
   const fb = useMemo(() => feedbackSummary(trip), [trip]);
   const info = (trip.info ?? []).length;
@@ -247,30 +250,36 @@ export function ManageTab() {
             </div>
           </section>
 
-          <div className={cn(CARD, "overflow-hidden divide-y divide-line")}>
-            <LinkRow icon="users" title="Travellers" text={total ? `${total} on the list · ${joined} joined` : "Add names or share the invite"} onClick={() => setPeople("all")} />
-            <LinkRow
-              icon="wallet"
-              title="Payments"
-              text={trip.pay ? (pay.due ? `${fmt(pay.received)} of ${fmt(pay.received + pay.due)} received${pay.overdue.length ? ` · ${pay.overdue.length} overdue` : ""}` : `Everyone has paid in full · ${pay.full.length} of ${payers}`) : "Who has paid, who still owes"}
-              onClick={() => setTool("pay")}
-            />
-            <LinkRow icon="star" title="Feedback" text={fb.answered ? `${fb.avg.overall.toFixed(1)} stars · ${fb.answered} of ${fb.total} answered` : "Travellers rate the trip on the last day"} onClick={() => setTool("feedback")} />
-            <LinkRow icon="device" title="See it as a traveller" text="What your clients see on this trip" onClick={() => switchTab(trip.id, "itinerary")} />
-          </div>
+          {/* What is kept about the travellers, then what is about the trip itself */}
+          <section aria-label="Travellers" className="space-y-2">
+            <Slab title="Travellers" />
+            <div className={cn(CARD, "overflow-hidden divide-y divide-line")}>
+              <LinkRow icon="users" title="Traveller list" text={total ? `${total} on the list · ${joined} joined` : "Add names or share the invite"} onClick={() => setPeople("all")} />
+              <LinkRow
+                icon="wallet"
+                title="Payments"
+                text={trip.pay ? (pay.due ? `${fmt(pay.received)} of ${fmt(pay.received + pay.due)} received${pay.overdue.length ? ` · ${pay.overdue.length} overdue` : ""}` : `Everyone has paid in full · ${pay.full.length} of ${payers}`) : "Who has paid, who still owes"}
+                onClick={() => setTool("pay")}
+              />
+              <GroupsRow onClick={() => setTool("groups")} />
+              <LinkRow icon="bed" title="Rooming" text={stays.length ? (unplaced ? `${unplaced} still ${unplaced === 1 ? "needs" : "need"} a room` : "Everyone has a room") : "Who shares with whom, ready for the hotel"} onClick={() => setTool("rooms")} />
+              <SafetyEntry />
+            </div>
+          </section>
 
           <section aria-label="Trip details" className="space-y-2">
             <Slab title="Trip details" />
             <div className={cn(CARD, "overflow-hidden divide-y divide-line")}>
               {owner && <LinkRow icon="pencil" title="Edit plan" text="Everyone sees the change at once" onClick={() => switchTab(trip.id, "itinerary")} />}
               <LinkRow icon="info" title="Good to know" text={info ? `${info} section${info === 1 ? "" : "s"} on every traveller's Plan` : "Meeting point, what to carry, dress code"} onClick={() => setTool("info")} />
-              <LinkRow icon="bed" title="Rooming" text={stays.length ? (unplaced ? `${unplaced} without a room` : "Everyone has a room") : "Who shares with whom, ready for the hotel"} onClick={() => setTool("rooms")} />
               <LinkRow
                 icon="idCard"
                 title="Leader's pack"
                 text={leaders || contacts ? [leaders ? `${leaders} tour leader${leaders === 1 ? "" : "s"}` : "", contacts ? `${contacts} contact${contacts === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") : "Tour leader, driver, hotel desk, emergency numbers"}
                 onClick={() => setTool("pack")}
               />
+              <LinkRow icon="star" title="Feedback" text={fb.answered ? `${fb.avg.overall.toFixed(1)} stars · ${fb.answered} of ${fb.total} answered` : "Travellers rate the trip on the last day"} onClick={() => setTool("feedback")} />
+              <LinkRow icon="device" title="See it as a traveller" text="What your clients see on this trip" onClick={() => switchTab(trip.id, "itinerary")} />
             </div>
           </section>
         </div>
@@ -278,6 +287,7 @@ export function ManageTab() {
 
       {tool === "roll" && <RollCallSheet place={going?.now?.place} onClose={() => setTool(null)} />}
       {tool === "rooms" && <RoomingSheet onClose={() => setTool(null)} />}
+      {tool === "groups" && <GroupsSheet onClose={() => setTool(null)} />}
       {tool === "pack" && <PackSheet onClose={() => setTool(null)} />}
       {tool === "info" && <InfoSheet edit onClose={() => setTool(null)} />}
       {tool === "pay" && <PaymentsSheet onClose={() => setTool(null)} />}

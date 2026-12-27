@@ -1,5 +1,6 @@
 import { sortStops } from "./dates";
-import type { Day, Stop, Trip, TripUpdate } from "./types";
+import { mergeGroups, mergeRollCall } from "./groups/sync";
+import type { Day, Stop, SubGroup, Trip, TripUpdate } from "./types";
 
 /**
  * Three-way merge for a trip document, so two people (or a phone that was offline for hours) can
@@ -29,6 +30,8 @@ export function same(a: unknown, b: unknown): boolean {
 type Row = Obj & { id: string };
 const isRows = (v: unknown): v is Row[] => Array.isArray(v) && v.every((x) => isObj(x) && typeof x.id === "string");
 
+const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+
 /** Field by field: what I changed wins, everything else stays as it is on the server. Values are whole (a pin is one value). */
 function mergeFields<T extends object>(before: T, after: T, theirs: T): T {
   const b = before as Obj;
@@ -38,6 +41,8 @@ function mergeFields<T extends object>(before: T, after: T, theirs: T): T {
     if (same(b[k], a[k])) continue;
     if (a[k] === undefined) delete out[k];
     else if (isRows(b[k]) && isRows(a[k]) && isRows(out[k])) out[k] = mergeRows(b[k] as Row[], a[k] as Row[], out[k] as Row[]);
+    // Who shares a room: two people placing different travellers in it both keep their work
+    else if (k === "members" && isIds(b[k]) && isIds(a[k]) && isIds(out[k])) out[k] = mergeSet(b[k] as string[], a[k] as string[], out[k] as string[]);
     else out[k] = a[k];
   }
   return out as T;
@@ -150,15 +155,14 @@ export function mergeField<K extends keyof Trip>(key: K, before: Trip[K], after:
         const [b, a, t] = [before, after, theirs] as (Pay | null | undefined)[];
         if (!b || !a || !t) return after;
         // Amounts, own prices and payment records are kept per person and per payment: two people's edits both stay
-        const each = <K extends "own" | "records">(k: K) => (a[k] || t[k] ? { [k]: mergeFields(b[k] ?? {}, a[k] ?? {}, t[k] ?? {}) } : {});
-        return { ...mergeFields(b, a, t), paid: mergeFields(b.paid, a.paid, t.paid), ...each("own"), ...each("records") };
+        const each = <K extends "own" | "records" | "tallied">(k: K) => (a[k] || t[k] ? { [k]: mergeFields(b[k] ?? {}, a[k] ?? {}, t[k] ?? {}) } : {});
+        return { ...mergeFields(b, a, t), paid: mergeFields(b.paid, a.paid, t.paid), ...each("own"), ...each("records"), ...each("tallied") };
       }
-      case "rollCall": {
-        const [b, a, t] = [before, after, theirs] as (Roll | null | undefined)[];
-        // Two leaders ticking names in the same head count; a new head count replaces the old one
-        if (!b || !a || !t || a.label !== t.label || a.label !== b.label) return after;
-        return { ...a, here: mergeSet(b.here, a.here, t.here) };
-      }
+      case "rollCall":
+        // Two leaders ticking names in the same head count; a new head count replaces the old one (lib/groups/sync.ts)
+        return mergeRollCall(before as Roll | null | undefined, after as Roll | null | undefined, theirs as Roll | null | undefined);
+      case "groups":
+        return theirs && after ? mergeGroups((before ?? []) as SubGroup[], after as SubGroup[], theirs as SubGroup[]) : after;
       case "agency": {
         const [b, a, t] = [before, after, theirs] as (Agency | null | undefined)[];
         if (!b || !a || !t) return after;

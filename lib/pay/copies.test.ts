@@ -78,7 +78,7 @@ describe("what each person sees of the payments", () => {
 describe("saving a change to the payments", () => {
   it("sends only the record that was added, so two leaders recording at once both stay", () => {
     const after = withRecord(PAY, rec("r5", "lo", 30_000));
-    expect(payChange(PAY, after)).toEqual({ paid: { lo: 30_000 }, records: { r5: after.records!.r5 } });
+    expect(payChange(PAY, after)).toEqual({ paid: { lo: 30_000 }, tallied: { lo: 30_000 }, records: { r5: after.records!.r5 } });
   });
 
   it("sends the plan, an own price and how to pay only when they change", () => {

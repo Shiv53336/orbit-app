@@ -79,14 +79,14 @@ export function linkHints(members: Member[], skip: UserId[] = []): LinkHint[] {
  * they added in the app (their member id), and take the name, payments, room, roll-call tick and record kept
  * for the name on the list, which then leaves the list. Returns only the parts of the trip that change.
  */
-export function linkMember(trip: Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall">, listedId: string, joinedId: string): Partial<Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall">> {
+export function linkMember(trip: Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall" | "groups">, listedId: string, joinedId: string): Partial<Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall" | "groups">> {
   const listed = trip.members.find((m) => m.id === listedId && m.userId === null);
   const joined = trip.members.find((m) => m.id === joinedId && m.userId !== null);
   if (!listed || !joined) return {};
   const swap = (ids: string[]) => [...new Set(ids.map((id) => (id === listedId ? joinedId : id)))];
   // They stand where the name stood, so the list keeps its order
-  const members = trip.members.filter((m) => m.id !== joinedId).map((m) => (m.id === listedId ? { ...joined, name: listed.name } : m));
-  const out: Partial<Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall">> = { members };
+  const members = trip.members.filter((m) => m.id !== joinedId).map((m) => (m.id === listedId ? { ...joined, name: listed.name, was: [...(joined.was ?? []), ...(listed.was ?? []), listedId] } : m));
+  const out: Partial<Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall" | "groups">> = { members };
   const kept = trip.people?.[listedId];
   if (kept) {
     const own = trip.people?.[joinedId];
@@ -106,14 +106,39 @@ export function linkMember(trip: Pick<Trip, "members" | "people" | "pay" | "stay
     });
   }
   if (trip.rollCall?.here.includes(listedId)) out.rollCall = { ...trip.rollCall, here: swap(trip.rollCall.here) };
+  // Their bus and family follow too
+  if (trip.groups?.some((g) => g.members.includes(listedId))) out.groups = trip.groups.map((g) => (g.members.includes(listedId) ? { ...g, members: swap(g.members.filter((id) => id !== joinedId)) } : g));
   return out;
 }
 
-/** The trip after its admin removes someone: their slot stays (so old expenses and photos still show a name), their access goes. */
-export function withoutMemberAccess(trip: Pick<Trip, "members" | "memberUserIds" | "ownerId">, userId: UserId): Pick<Trip, "members" | "memberUserIds"> {
+/** The trip after its admin removes someone, or they leave: their slot stays (so old expenses and photos still show a name), their access goes. A tour leader stops being one, or joining again would hand them back the group's payments and health answers. */
+export function withoutMemberAccess(trip: Pick<Trip, "members" | "memberUserIds" | "ownerId" | "agency">, userId: UserId): Pick<Trip, "members" | "memberUserIds"> & Partial<Pick<Trip, "agency">> {
   if (userId === trip.ownerId) throw new Error("The trip's admin can't be removed");
   return {
     members: trip.members.map((m) => (m.userId === userId ? { ...m, userId: null, upiId: null } : m)),
     memberUserIds: trip.memberUserIds.filter((id) => id !== userId),
+    ...(trip.agency?.leaders?.includes(userId) ? { agency: { ...trip.agency, leaders: trip.agency.leaders.filter((id) => id !== userId) } } : {}),
   };
+}
+
+type Listed = Pick<Trip, "members" | "people" | "stays" | "groups">;
+
+/**
+ * Takes a name off the list everywhere it counts: the list itself, their room at each hotel, their bus and family,
+ * and the record kept for them. What they paid stays on the payment record (it stops counting with the name, and
+ * counts again if the removal is undone), as do the forms they signed. Returns only the parts that change.
+ */
+export function withoutMember(trip: Listed, memberId: string): Partial<Listed> {
+  const out: Partial<Listed> = { members: trip.members.filter((m) => m.id !== memberId) };
+  const drop = (ids: string[]) => ids.filter((id) => id !== memberId);
+  if (trip.people?.[memberId]) out.people = { ...trip.people, [memberId]: { phone: "", food: "", emergency: "", idReceived: false } };
+  if (trip.stays?.some((s) => s.rooms.some((r) => r.members.includes(memberId))))
+    out.stays = trip.stays.map((s) => (s.rooms.some((r) => r.members.includes(memberId)) ? { ...s, rooms: s.rooms.map((r) => (r.members.includes(memberId) ? { ...r, members: drop(r.members) } : r)) } : s));
+  if (trip.groups?.some((g) => g.members.includes(memberId))) out.groups = trip.groups.map((g) => (g.members.includes(memberId) ? { ...g, members: drop(g.members) } : g));
+  return out;
+}
+
+/** The parts of the trip `withoutMember` changed, as they were before it: for Undo. */
+export function putBack(before: Listed, removed: Partial<Listed>): Partial<Listed> {
+  return Object.fromEntries((Object.keys(removed) as (keyof Listed)[]).map((k) => [k, before[k]]));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canManage, feedbackOpen, feedbackSummary, groupPayReminder, guests, nowAndNext, payReminder, payState, placeInRoom, rollCallState, roomingText, roomsOf, stayState } from "./agency";
+import { canManage, feedbackOpen, feedbackSummary, guests, nowAndNext, payState, placeInRoom, rollCallState, roomingText, roomsOf, stayState } from "./agency";
 import type { Member, Stay, Trip } from "./types";
 
 const m = (id: string, name: string, userId: string | null): Member => ({ id, name, color: "indigo", userId, role: "member" });
@@ -91,29 +91,6 @@ describe("payment tracking", () => {
 
   it("is empty until a price is set", () => {
     expect(payState(trip(), "2026-12-01")).toEqual({ received: 0, due: 0, overdue: [], pending: [], full: [] });
-  });
-
-  it("words a reminder with what is owed and what came in", () => {
-    const row = payState(trip({ pay }), "2026-12-01").pending[0];
-    const fmt = (n: number) => `Rs ${n / 100}`;
-    expect(payReminder(trip({ pay }), row, fmt, "Dec 5")).toBe("Hi Meera, a reminder for Kashi yatra: Rs 13500 is still to be paid (Rs 5000 received so far), due Dec 5. Thank you!\n\nShree Yatra Travels, +91 98220 00000");
-  });
-
-  it("greets by the given name, not a title or the first of many names", () => {
-    const fmt = (n: number) => `$${n / 100}`;
-    const hi = (name: string) => payReminder(trip({ pay }), { member: m("x", name, null), paid: 0, owes: 145_000 }, fmt, null).split(",")[0];
-    expect(hi("Dr. Henry Whitfield")).toBe("Hi Henry");
-    expect(hi("Nik Muhammad Faiz Hakimi bin Nik Abdul Rahman")).toBe("Hi Nik Muhammad Faiz Hakimi");
-    expect(hi("Oliver Bennett")).toBe("Hi Oliver");
-  });
-
-  it("writes a group reminder that names nobody and no amount", () => {
-    const text = groupPayReminder(trip({ pay }), "Dec 5");
-    expect(text).toBe("Hi all, a reminder for Kashi yatra: the trip payment is due in full by Dec 5. If you have already paid, thank you, and please ignore this. If you are not sure what is left to pay, message us and we will tell you.\n\nShree Yatra Travels, +91 98220 00000");
-    for (const person of trip().members) expect(text).not.toContain(person.name.split(" ")[0]);
-    // No amount: the only digits are the due date and the agency's own number
-    expect(text.replace("Dec 5", "").replace("+91 98220 00000", "")).not.toMatch(/\d/);
-    expect(groupPayReminder(trip({ pay, agency: null }), null, "shree@upi")).toBe("Hi all, a reminder for Kashi yatra: the trip payment is still open for some of you. If you have already paid, thank you, and please ignore this. If you are not sure what is left to pay, message us and we will tell you.\n\nPay by UPI: shree@upi");
   });
 });
 

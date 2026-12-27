@@ -264,3 +264,39 @@ describe("a name on the list turns out to be someone who joined", () => {
     expect(patch.pay!.paid).toEqual({ m2: 0, x1: 30_000 });
   });
 });
+
+describe("a tour leader's phone with the version from before payment records", () => {
+  /** What that version writes: a new total, and nothing else */
+  const oldApp = (pay: TripPay, id: string, got: number): TripPay => ({ ...pay, paid: { ...pay.paid, [id]: (pay.paid[id] ?? 0) + got } });
+  const base = withRecord(ONE_PRICE, rec("r1", "a", 40_000));
+
+  it("money taken there counts, and shows as a payment", () => {
+    const after = oldApp(base, "a", 10_000);
+    expect(paidOf(after, "a")).toBe(50_000);
+    expect(recordsOf(after, "a").map((r) => r.amount).sort()).toEqual([10_000, 40_000]);
+    expect(standing(after, "a", "2027-01-01").owes).toBe(95_000);
+  });
+
+  it("stays when the next payment is recorded, and is counted once however many phones catch up", () => {
+    const after = oldApp(base, "a", 10_000);
+    const one = withRecord(after, rec("r2", "a", 5_000));
+    const two = withRecord(after, rec("r3", "a", 7_000));
+    expect(paidOf(one, "a")).toBe(55_000);
+    expect(one.paid.a).toBe(55_000);
+    // Both phones' changes on the server: the caught-up record has one id
+    const both = { ...one, records: { ...one.records, ...two.records } };
+    expect(paidOf({ ...both, paid: two.paid, tallied: two.tallied }, "a")).toBe(62_000);
+    expect(paidOf(oldApp(one, "a", 1_000), "a")).toBe(56_000);
+  });
+
+  it("can be deleted like any other payment, and moves with the person when they are linked", () => {
+    const after = oldApp(base, "a", 10_000);
+    const extra = recordsOf(after, "a").find((r) => r.amount === 10_000)!;
+    const gone = setRecordGone(after, extra.id, true);
+    expect(paidOf(gone, "a")).toBe(40_000);
+    expect(paidOf(setRecordGone(gone, extra.id, false), "a")).toBe(50_000);
+    const moved = movePay(after, "a", "b")!;
+    expect([paidOf(moved, "a"), paidOf(moved, "b")]).toEqual([0, 50_000]);
+    expect(paidOf(oldApp(moved, "b", 2_000), "b")).toBe(52_000);
+  });
+});

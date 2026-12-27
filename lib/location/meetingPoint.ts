@@ -1,5 +1,5 @@
 import { dayDate, fmtTime, minutesOf, todayIndex } from "../dates";
-import type { DocFile, LatLng, MeetingPoint, Trip, UserId } from "../types";
+import type { MeetingPoint, Trip } from "../types";
 import { getDistanceUnit, type DistanceUnit } from "../units";
 import { fmtMeters, howFar } from "./distance";
 import type { Fix } from "./types";
