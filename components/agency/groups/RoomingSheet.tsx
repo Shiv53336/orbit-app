@@ -26,7 +26,7 @@ import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
 import { SearchBox } from "../People";
 import { Chip, Progress } from "../kit";
-import { shareOut, useDevice } from "../share";
+import { shareOut, useDevice, useShares } from "../share";
 import { GroupsSheet } from "./GroupsSheet";
 import { Block, LINK, Note, Tick } from "./parts";
 
@@ -35,6 +35,8 @@ const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
 export function RoomingSheet({ onClose }: { onClose: () => void }) {
   const { trip } = useTripData();
   const device = useDevice();
+  // One rule for share-or-copy on every screen: the button says what will happen here
+  const shares = useShares();
   const stays = useMemo(() => trip.stays ?? [], [trip.stays]);
   const [stayId, setStayId] = useState(stays[0]?.id ?? "");
   const [addingStay, setAddingStay] = useState(stays.length === 0);
@@ -160,8 +162,8 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
                   }}
                   className={buttonCls({ variant: "primary", size: "lg", className: "flex-1" })}
                 >
-                  <Icon name={device === "computer" ? "copy" : "share"} className="w-4 h-4" strokeWidth={2.2} />
-                  {device === "computer" ? "Copy for the hotel" : "Share with the hotel"}
+                  <Icon name={shares ? "share" : "copy"} className="w-4 h-4" strokeWidth={2.2} />
+                  {shares ? "Share with the hotel" : "Copy for the hotel"}
                 </button>
                 <Button variant="secondary" size="lg" onClick={() => setAddingRoom(true)}>
                   Add room
