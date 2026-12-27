@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, setDoc, updateDoc, where, type Firestore } from "firebase/firestore";
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, type Firestore } from "firebase/firestore";
 import { getBytes, ref, uploadBytes, type FirebaseStorage } from "firebase/storage";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sharedView } from "../lib/shareLink";
@@ -380,5 +380,135 @@ describe("a view-only link", () => {
     expect((await fetch(`${rest()}/sharedTrips`)).status).toBe(403);
     expect((await fetch(`${rest()}/trips/t`)).status).toBe(403);
     expect((await fetch(`${rest()}/tripShares/t`)).status).toBe(403);
+  });
+});
+
+describe("the safety file of an agency trip", () => {
+  // owner: the agency. ravi: its tour leader. asha, meera: travellers with the app. A child travels with no phone.
+  const at = (uid: string, path: string) => doc(db(uid), `trips/a/${path}`);
+  const signed = (id: string, by: string, over: object = {}) => ({
+    id,
+    tripId: "a",
+    memberId: "m2",
+    memberName: "Asha",
+    forUid: by,
+    filledByUid: by,
+    filledByName: "Asha",
+    filledAs: "self",
+    form: { title: "Risk form", parts: [{ id: "h", kind: "yesno", text: "Any heart condition?" }] },
+    answers: { h: { yes: true, text: "Asthma inhaler" } },
+    signature: { kind: "drawn", path: "M0 0 L300 100" },
+    signerName: "Asha",
+    signedAt: 5,
+    receivedAt: serverTimestamp(),
+    ...over,
+  });
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const f = c.firestore() as unknown as Firestore;
+      await updateDoc(doc(f, "trips/a"), { memberUserIds: ["owner", "asha", "ravi", "meera"] });
+      await setDoc(doc(f, "trips/a/safety/form"), { v: 1, title: "Risk form", parts: [] });
+      await setDoc(doc(f, "trips/a/signed/s-asha"), { ...signed("s-asha", "asha"), receivedAt: 6 });
+      await setDoc(doc(f, "trips/a/signed/s-kid"), { ...signed("s-kid", "asha", { memberId: "m9", forUid: null, filledAs: "other" }), receivedAt: 7 });
+      await setDoc(doc(f, "trips/a/rollCalls/r1"), { id: "r1", label: "Base", here: ["m2"], missing: [], at: 1 });
+      await setDoc(doc(f, "trips/a/incidents/i1"), { id: "i1", kind: "incident", what: "A slip", by: "ravi", savedAt: 1 });
+    });
+  });
+
+  it("every traveller reads the form; only the people who run the trip change it", async () => {
+    await assertSucceeds(getDoc(at("asha", "safety/form")));
+    await assertFails(getDoc(at("stranger", "safety/form")));
+    await assertFails(setDoc(at("asha", "safety/form"), { v: 1, title: "Mine", parts: [] }));
+    await assertSucceeds(setDoc(at("ravi", "safety/form"), { v: 1, title: "Risk form", parts: [] }));
+    await assertSucceeds(setDoc(at("owner", "safety/form"), { v: 1, title: "Risk form", parts: [] }));
+  });
+
+  it("health answers are read by that traveller and the people who run the trip, and by no other traveller", async () => {
+    await assertSucceeds(getDoc(at("asha", "signed/s-asha")));
+    await assertSucceeds(getDoc(at("ravi", "signed/s-asha")));
+    await assertSucceeds(getDoc(at("owner", "signed/s-asha")));
+    await assertFails(getDoc(at("meera", "signed/s-asha")));
+    await assertFails(getDoc(at("stranger", "signed/s-asha")));
+    // Someone who left the trip no longer reads even their own copy
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore() as unknown as Firestore, "trips/a"), { memberUserIds: ["owner", "ravi", "meera"] }));
+    await assertFails(getDoc(at("asha", "signed/s-asha")));
+  });
+
+  it("a traveller can list only their own forms and the ones they filled in", async () => {
+    const all = (uid: string) => collection(db(uid), "trips/a/signed");
+    await assertFails(getDocs(all("asha")));
+    await assertFails(getDocs(all("meera")));
+    await assertFails(getDocs(query(all("meera"), where("forUid", "==", "asha"))));
+    expect((await assertSucceeds(getDocs(query(all("asha"), where("forUid", "==", "asha"))))).size).toBe(1);
+    expect((await assertSucceeds(getDocs(query(all("asha"), where("filledByUid", "==", "asha"))))).size).toBe(2);
+    expect((await assertSucceeds(getDocs(query(all("meera"), where("forUid", "==", "meera"))))).size).toBe(0);
+    expect((await assertSucceeds(getDocs(all("ravi")))).size).toBe(2);
+    expect((await assertSucceeds(getDocs(all("owner")))).size).toBe(2);
+  });
+
+  it("a traveller signs their own form, under their own account and with the server's time", async () => {
+    await assertSucceeds(setDoc(at("meera", "signed/s1"), signed("s1", "meera")));
+    await assertFails(setDoc(at("meera", "signed/s2"), signed("s2", "meera", { receivedAt: 123 }))); // a time of their choosing
+    await assertFails(setDoc(at("meera", "signed/s3"), signed("s3", "meera", { filledByUid: "asha" }))); // in someone else's name
+    await assertFails(setDoc(at("meera", "signed/s4"), signed("s4", "meera", { forUid: "asha" }))); // for someone with their own account
+    await assertFails(setDoc(at("meera", "signed/s5"), signed("s5x", "meera"))); // under another id
+    await assertFails(setDoc(at("meera", "signed/s6"), signed("s6", "meera", { tripId: "t" })));
+    await assertFails(setDoc(at("meera", "signed/s7"), signed("s7", "meera", { extra: "anything" })));
+    await assertFails(setDoc(at("stranger", "signed/s8"), signed("s8", "stranger")));
+  });
+
+  it("a parent fills in for someone with no phone, and a leader for anyone; the record carries who did", async () => {
+    await assertSucceeds(setDoc(at("meera", "signed/k1"), signed("k1", "meera", { memberId: "m9", forUid: null, filledAs: "other" })));
+    await assertSucceeds(setDoc(at("ravi", "signed/k2"), signed("k2", "ravi", { forUid: "asha", filledAs: "staff" })));
+    await assertSucceeds(setDoc(at("owner", "signed/k3"), signed("k3", "owner", { forUid: null, filledAs: "staff" })));
+    const kept = (await assertSucceeds(getDoc(at("owner", "signed/k1")))).data();
+    expect(kept?.filledByUid).toBe("meera");
+    // The parent who filled it in reads it back; other travellers do not
+    await assertSucceeds(getDoc(at("meera", "signed/k1")));
+    await assertFails(getDoc(at("asha", "signed/k1")));
+  });
+
+  it("nobody changes or deletes a signed form: not the traveller, a leader or the agency", async () => {
+    for (const uid of ["asha", "ravi", "owner", "meera"]) {
+      await assertFails(updateDoc(at(uid, "signed/s-asha"), { "answers.h": { yes: false } }));
+      await assertFails(setDoc(at(uid, "signed/s-asha"), signed("s-asha", uid)));
+      await assertFails(deleteDoc(at(uid, "signed/s-asha")));
+    }
+    // A change is a new version beside the old one
+    await assertSucceeds(setDoc(at("asha", "signed/s-asha-2"), signed("s-asha-2", "asha", { replaces: "s-asha", answers: { h: { yes: false } } })));
+    expect((await assertSucceeds(getDoc(at("owner", "signed/s-asha")))).data()?.answers.h.yes).toBe(true);
+  });
+
+  it("roll calls are kept by the people who run the trip, and travellers never read them", async () => {
+    await assertSucceeds(setDoc(at("ravi", "rollCalls/r2"), { id: "r2", label: "Summit", here: [], missing: ["m2"], at: 2 }));
+    await assertSucceeds(updateDoc(at("owner", "rollCalls/r2"), { here: ["m2"], missing: [] }));
+    await assertSucceeds(getDocs(collection(db("ravi"), "trips/a/rollCalls")));
+    await assertFails(getDoc(at("asha", "rollCalls/r1")));
+    await assertFails(getDocs(collection(db("asha"), "trips/a/rollCalls")));
+    await assertFails(setDoc(at("asha", "rollCalls/r3"), { id: "r3", label: "Mine", here: [], missing: [], at: 3 }));
+    for (const uid of ["ravi", "owner"]) await assertFails(deleteDoc(at(uid, "rollCalls/r1")));
+  });
+
+  it("the incident log is added to by the people who run the trip and never edited; travellers never read it", async () => {
+    await assertSucceeds(setDoc(at("ravi", "incidents/i2"), { id: "i2", kind: "incident", what: "A fall", by: "ravi", savedAt: 2 }));
+    await assertSucceeds(setDoc(at("owner", "incidents/n1"), { id: "n1", kind: "note", incidentId: "i1", text: "No fracture", by: "owner", savedAt: 3 }));
+    await assertFails(setDoc(at("ravi", "incidents/i3"), { id: "i3", kind: "incident", what: "In another name", by: "owner", savedAt: 2 }));
+    await assertFails(setDoc(at("asha", "incidents/i4"), { id: "i4", kind: "incident", what: "Mine", by: "asha", savedAt: 2 }));
+    await assertFails(getDoc(at("asha", "incidents/i1")));
+    await assertFails(getDocs(collection(db("asha"), "trips/a/incidents")));
+    expect((await assertSucceeds(getDocs(collection(db("owner"), "trips/a/incidents")))).size).toBe(3);
+    for (const uid of ["ravi", "owner"]) {
+      await assertFails(updateDoc(at(uid, "incidents/i1"), { what: "Nothing happened" }));
+      await assertFails(setDoc(at(uid, "incidents/i1"), { id: "i1", kind: "incident", what: "Nothing happened", by: uid, savedAt: 9 }));
+      await assertFails(deleteDoc(at(uid, "incidents/i1")));
+    }
+  });
+
+  it("none of it is on the trip record or behind the view-only link", async () => {
+    const trip = (await assertSucceeds(getDoc(doc(db("meera"), "trips/a")))).data() ?? {};
+    expect(JSON.stringify(trip)).not.toContain("Asthma");
+    for (const key of ["safety", "signed", "rollCalls", "incidents"]) expect(Object.keys(trip)).not.toContain(key);
+    const copy = JSON.stringify(sharedView({ ...trip, startDate: "2027-02-06", days: [], theme: "forest", createdAt: 1 } as unknown as Trip));
+    for (const leak of ["Asthma", "Risk form", "M0 0", "Base"]) expect(copy).not.toContain(leak);
   });
 });

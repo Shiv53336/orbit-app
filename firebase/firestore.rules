@@ -127,6 +127,45 @@ service cloud.firestore {
         allow update: if isMember(tripId) && request.auth.uid == uid;
       }
 
+      // The safety file (lib/safetyFile). The form itself: every member reads it, the people who run the trip write it.
+      match /safety/{docId} {
+        allow read: if isMember(tripId);
+        allow write: if isMember(tripId) && runs(tripDoc(tripId).data);
+      }
+
+      // A signed form holds health answers: read only by the traveller it is about, by whoever filled it in
+      // (a parent, for someone with no phone) and by the people who run the trip. It is written once, under the
+      // sender's own account and with the server's time on it. Nobody changes or deletes one from a phone: a
+      // change is a new signed version, and the old one stays until the trip or the traveller's account is deleted.
+      match /signed/{id} {
+        allow read: if isMember(tripId)
+          && (resource.data.forUid == request.auth.uid || resource.data.filledByUid == request.auth.uid || runs(tripDoc(tripId).data));
+        allow create: if isMember(tripId)
+          && request.resource.data.id == id
+          && request.resource.data.tripId == tripId
+          && request.resource.data.filledByUid == request.auth.uid
+          && (request.resource.data.forUid == request.auth.uid || request.resource.data.forUid == null || runs(tripDoc(tripId).data))
+          && request.resource.data.receivedAt == request.time
+          && request.resource.data.keys().hasOnly(['id', 'tripId', 'memberId', 'memberName', 'forUid', 'filledByUid', 'filledByName', 'filledAs', 'form', 'answers', 'signature', 'signerName', 'signedAt', 'receivedAt', 'replaces']);
+        allow update, delete: if false;
+      }
+
+      // Every roll call, kept: the people who run the trip. A count being taken is updated; none is deleted.
+      match /rollCalls/{id} {
+        allow read, create, update: if isMember(tripId) && runs(tripDoc(tripId).data);
+        allow delete: if false;
+      }
+
+      // The incident log: the people who run the trip add entries and follow-up notes under their own
+      // account. What is saved is never changed or deleted from a phone.
+      match /incidents/{id} {
+        allow read: if isMember(tripId) && runs(tripDoc(tripId).data);
+        allow create: if isMember(tripId) && runs(tripDoc(tripId).data)
+          && request.resource.data.id == id
+          && request.resource.data.by == request.auth.uid;
+        allow update, delete: if false;
+      }
+
       // Photos: a trip takes only as many as its plan has room for. Older app versions don't know about
       // limits; what they send (no `v`) goes through until the old-app date.
       match /photos/{photoId} {
