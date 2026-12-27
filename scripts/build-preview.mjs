@@ -12,6 +12,9 @@ const js = await build({
   entryPoints: [`${root}scripts/preview-entry.tsx`],
   bundle: true,
   write: false,
+  // Nothing is written there: esbuild asks for a folder so it can hand back the stylesheets that components
+  // import (components/desk/desk.css) beside the script.
+  outdir: `${root}.preview`,
   format: "iife",
   minify: true,
   target: "es2020",
@@ -21,6 +24,8 @@ const js = await build({
   // the video encoder is loaded on demand in the app; the one-file preview leaves it out
   external: ["mediabunny"],
   define: {
+    // Any setting not named below reads as not set, as it does in a build without it
+    "process.env": "{}",
     "process.env.NODE_ENV": '"production"',
     "process.env.NEXT_PUBLIC_DISABLE_SW": '"1"',
     "process.env.NEXT_PUBLIC_STATIC_EXPORT": '"1"',
@@ -31,10 +36,14 @@ const js = await build({
 const cssIn = await readFile(`${root}app/globals.css`, "utf8");
 const css = (await postcss([tailwind({ base: root })]).process(cssIn, { from: `${root}app/globals.css` })).css;
 
+// Stylesheets imported by components, after the app's own so they win as they do in the Next.js build
+const output = (ext) => js.outputFiles.find((f) => f.path.endsWith(ext))?.text ?? "";
+const componentCss = output(".css");
+
 const font = await readFile(`${root}node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2`);
 const fontFace = `@font-face{font-family:"Plus Jakarta Sans Variable";font-style:normal;font-display:swap;font-weight:100 900;src:url(data:font/woff2;base64,${font.toString("base64")}) format("woff2")}`;
 
-const script = js.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
+const script = output(".js").replace(/<\/script/gi, "<\\/script");
 const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -42,7 +51,7 @@ const html = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213D">
 <title>Orbit v0 preview</title>
-<style>${fontFace}${css}</style>
+<style>${fontFace}${css}${componentCss}</style>
 </head>
 <body class="font-sans text-slate-800 antialiased">
 <div id="root"></div>
