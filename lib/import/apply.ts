@@ -61,13 +61,17 @@ export interface PickedStop {
   noteEn?: string;
   mode: keyof typeof MODE_META;
   estimated: boolean;
+  /** The plan gave no time: `time` only keeps the stop's place in the day (see DraftStop.noTime) */
+  noTime?: boolean;
   coords: LatLng | null;
 }
 
 function chipsFor(s: PickedStop): StopChip[] {
   const chips: StopChip[] = [];
   if (s.mode !== "stop") chips.push({ text: `${MODE_META[s.mode].icon} ${MODE_META[s.mode].label}`, tone: MODE_META[s.mode].tone });
-  if (s.estimated) chips.push({ text: "⏱️ Time estimated", tone: "amber" });
+  // A trip's stop always carries a clock, so the stop says when that clock is not from the plan
+  if (s.noTime) chips.push({ text: "⏱️ No time in the plan", tone: "amber" });
+  else if (s.estimated) chips.push({ text: "⏱️ Time estimated", tone: "amber" });
   return chips;
 }
 

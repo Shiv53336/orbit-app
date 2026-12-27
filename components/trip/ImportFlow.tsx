@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
-import { fmtMonthDay, fmtTime, parseISODate } from "@/lib/dates";
+import { fmtMonthDay, fmtTime, parseISODate, tripEndISO } from "@/lib/dates";
 import { haversineKm, nearestKnownCoords, ROAD_FACTOR } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -161,7 +161,7 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
       }
       const hasStops = (d: ImportDraft | null) => !!d?.days.some((x) => x.stops.length);
       if (!hasStops(result) && pdfText) {
-        const local = parseItineraryText(pdfText, trip.startDate);
+        const local = parseItineraryText(pdfText, trip.startDate, { end: tripEndISO(trip) });
         if (hasStops(local)) {
           result = local;
           by = "offline";
@@ -287,7 +287,7 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
             const plan = planImport(trip, draft, moveStart);
             const picked = stops
               .filter((s) => s.included && s.place.trim())
-              .map((s) => ({ day: plan.targets[s.dayIdx], time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, coords: s.coords }));
+              .map((s) => ({ day: plan.targets[s.dayIdx], time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, noTime: s.noTime, coords: s.coords }));
             const r = applyImport(trip, draft, plan, picked);
             const name = getTripUI(trip.id).nameFromPlan ? nameForPlan(draft, r.startDate) : trip.name;
             await repo().updateTrip(trip.id, {
@@ -658,6 +658,7 @@ function ReviewScreen({
             <p className="t-label text-muted mb-3" style={{ fontSize: 12 }}>
               {draft.days.length} day{draft.days.length === 1 ? "" : "s"} · {stats.legs} transport leg{stats.legs === 1 ? "" : "s"}
               {stats.estimated > 0 && <span className="text-gold-800 font-semibold"> · {stats.estimated} timing{stats.estimated === 1 ? "" : "s"} estimated</span>}
+              {stats.noTime > 0 && <span className="text-gold-800 font-semibold"> · {stats.noTime} with no time</span>}
               {reader === "ai" && (
                 <>
                   {" "}
@@ -783,8 +784,8 @@ function ReviewRow({ s, from, editing, onEdit, update }: { s: ReviewStop; from: 
           </span>
           <span className={cn("relative min-w-0 flex-1 transition-opacity duration-300", !s.included && "opacity-50")}>
             <b className={cn("block t-body font-bold text-ink", !s.included && "line-through decoration-muted decoration-2")}>
-              <span className={cn("tabular-nums", s.estimated && "text-gold-800")}>{fmtTime(s.time)}</span>
-              {s.estimated && <span className="sr-only"> (estimated)</span>} · {s.place || "Unnamed stop"}
+              <span className={cn("tabular-nums", s.estimated && "text-gold-800")}>{s.noTime ? "No time" : fmtTime(s.time)}</span>
+              {s.estimated && !s.noTime && <span className="sr-only"> (estimated)</span>} · {s.place || "Unnamed stop"}
             </b>
             {meta && (
               <span className="block t-label text-muted truncate" style={{ fontSize: 12 }}>
@@ -802,9 +803,9 @@ function ReviewRow({ s, from, editing, onEdit, update }: { s: ReviewStop; from: 
             <input
               type="time"
               autoFocus
-              value={s.time}
+              value={s.noTime ? "" : s.time}
               aria-label={`Time for ${s.place}`}
-              onChange={(e) => e.target.value && update({ time: e.target.value, estimated: false })}
+              onChange={(e) => e.target.value && update({ time: e.target.value, estimated: false, noTime: undefined })}
               onKeyDown={(e) => e.key === "Enter" && onEdit(false)}
               className="min-h-11 px-2.5 rounded-xl bg-warmbg border border-control text-base font-semibold text-ink focus:outline-none focus:border-orbit-600"
             />

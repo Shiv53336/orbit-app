@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDraft, parseClock } from "./draft";
+import { draftStats, normalizeDraft, parseClock } from "./draft";
 import { dateOrder, detectMode, draftStartDate, findDate, parseItineraryText } from "./parse";
 
 const REF = "2026-12-10";
@@ -194,6 +194,93 @@ Terms & conditions apply. Cancellation 25%.`,
 
   it("returns nothing for text that isn't an itinerary", () => {
     expect(parseItineraryText("Invoice #123\nTotal cost ₹45,000 per person\nGST 5%", REF).days).toEqual([]);
+  });
+});
+
+describe("a day-by-day brochure with few clock times", () => {
+  const EBC = `Everest Base Camp Trek - 14 Days
+
+Day 03: Phakding to Namche Bazaar (3,440m) - 6 hrs, 11 km
+7:00 am Breakfast
+12 noon - Lunch at Jorsalle
+3:30 PM Arrive Namche Bazaar
+
+Day 04: Acclimatisation day in Namche Bazaar
+Hike to Everest View Hotel (3,880m)
+Sherpa Museum visit
+
+Day 05: Namche to Tengboche (3,860m) - 5 hrs
+Day 09: Lobuche to Gorak Shep (5,164m), visit Everest Base Camp (5,364m) - 8 hrs
+Day 13: Fly back to Kathmandu
+Day 14: Departure`;
+
+  it("gives every day at least one stop, made from the day line, with no made-up time", () => {
+    const d = parseItineraryText(EBC, "2027-04-04");
+    expect(d.days.map((x) => [x.day, x.stops.length])).toEqual([[3, 3], [4, 2], [5, 1], [9, 1], [13, 1], [14, 1]]);
+    expect(d.days[2].stops[0]).toMatchObject({ place: "Namche to Tengboche (3,860m)", note: "5 hrs", noTime: true, estimated: true, mapQuery: "Tengboche" });
+    expect(d.days[3].stops[0]).toMatchObject({ place: "Lobuche to Gorak Shep (5,164m), visit Everest Base Camp (5,364m)", note: "8 hrs", noTime: true, mapQuery: "Gorak Shep" });
+    expect(d.days[4].stops[0]).toMatchObject({ place: "Fly back to Kathmandu", mode: "flight", noTime: true, mapQuery: "Kathmandu" });
+    expect(d.days[5].stops[0]).toMatchObject({ place: "Departure", noTime: true });
+    expect(d.days[1].stops.map((s) => [s.place, s.noTime])).toEqual([["Hike to Everest View Hotel (3,880m)", true], ["Sherpa Museum visit", true]]);
+    expect(d.days[0].stops.every((s) => !s.noTime && !s.estimated)).toBe(true);
+    expect(draftStats(d)).toMatchObject({ stops: 9, noTime: 6, estimated: 0 });
+  });
+
+  it("keeps a day's title in full", () => {
+    const d = parseItineraryText(EBC, "2027-04-04");
+    expect(d.days[3].title).toBe("Lobuche to Gorak Shep (5,164m), visit Everest Base Camp (5,364m) - 8 hrs");
+    expect(d.days[0].title).toBe("Phakding to Namche Bazaar (3,440m) - 6 hrs, 11 km");
+    const long = normalizeDraft({ days: [{ day: 1, title: "word ".repeat(60), stops: [{ time: "09:00", place: "x" }] }] }).days[0].title;
+    expect(long.length).toBeLessThanOrEqual(120);
+    expect(long.endsWith("…")).toBe(true);
+  });
+});
+
+describe("lines that say when without a clock", () => {
+  it("reads noon and midnight as clock times", () => {
+    const d = parseItineraryText(`Day 1\n7.45am - Start trek\n12 noon - Lunch at Jorsalle\n3:30 PM Arrive Namche Bazaar\nDay 2\nNoon - Picnic at the hippo pool\n12 midnight - Depart for the airport\nDay 3\n12:00 noon - Check out\nMidnight: Flight home`, REF);
+    expect(d.days[0].stops.map((s) => [s.time, s.place, s.estimated])).toEqual([
+      ["07:45", "Start trek", false],
+      ["12:00", "Lunch at Jorsalle", false],
+      ["15:30", "Arrive Namche Bazaar", false],
+    ]);
+    expect(d.days[1].stops.map((s) => [s.time, s.place])).toEqual([["00:00", "Depart for the airport"], ["12:00", "Picnic at the hippo pool"]]);
+    expect(d.days[2].stops.map((s) => [s.time, s.place])).toEqual([["00:00", "Flight home"], ["12:00", "Check out"]]);
+    expect(parseClock("12 noon")).toBe("12:00");
+    expect(parseClock("midnight")).toBe("00:00");
+  });
+
+  it("keeps an \"After Subuh - …\" line as a stop with no time, in its place in the day", () => {
+    const d = parseItineraryText(
+      `Day 1 (27/12/2026) - Kuala Lumpur to Madinah
+17:00 - Check in Hotel Saja Al Madinah
+After Isyak - Briefing and dinner
+Day 2 (28/12/2026) - Madinah
+After Subuh - Inner ziarah: Raudhah, Baqi' cemetery
+8.00am - Breakfast at hotel
+2.00pm - Outer ziarah: Quba Mosque`,
+      "2026-12-27",
+    );
+    expect(d.days[0].stops.map((s) => [s.place, s.note, !!s.noTime])).toEqual([
+      ["Check in Hotel Saja Al Madinah", "", false],
+      ["Briefing and dinner", "After Isyak", true],
+    ]);
+    expect(d.days[1].stops.map((s) => [s.place, s.note, !!s.noTime])).toEqual([
+      ["Inner ziarah: Raudhah, Baqi' cemetery", "After Subuh", true],
+      ["Breakfast at hotel", "", false],
+      ["Outer ziarah: Quba Mosque", "", false],
+    ]);
+    // Its slot is the stop next to it, so sorting by time keeps it where the plan put it
+    expect(d.days[0].stops[1].time).toBe("17:00");
+    expect(d.days[1].stops[0].time).toBe("08:00");
+  });
+
+  it("keeps a short line above the day's first time as a stop, and a line under a stop as its note", () => {
+    const d = parseItineraryText(`Day 1: Hampi\nVirupaksha temple\n10:00 Coracle ride\nBring a hat\nToday we explore the old city with our guide.`, REF);
+    expect(d.days[0].stops.map((s) => [s.place, s.note, !!s.noTime])).toEqual([
+      ["Virupaksha temple", "", true],
+      ["Coracle ride", "Bring a hat • Today we explore the old city with our guide.", false],
+    ]);
   });
 });
 

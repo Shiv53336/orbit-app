@@ -66,6 +66,24 @@ describe("planImport", () => {
   });
 });
 
+describe("a stop the plan gave no time for", () => {
+  it("lands under the stop it followed and says its clock is not from the plan", () => {
+    const d: ImportDraft = { title: "", days: [{ day: 1, date: null, title: "Madinah", stay: "", stops: [] }] };
+    const trip = { startDate: "2026-12-27", days: emptyDays(1) };
+    const stop = (place: string, time: string, extra: Partial<PickedStop> = {}): PickedStop => ({ day: 1, time, place, note: "", mode: "stop", estimated: false, coords: null, ...extra });
+    const r = applyImport(trip, d, planImport(trip, d), [
+      stop("Check in", "17:00"),
+      stop("Briefing and dinner", "17:00", { noTime: true, estimated: true, note: "After Isyak" }),
+      stop("Arrive", "15:30", { estimated: true }),
+    ]);
+    expect(r.days[0].stops.map((s) => [s.place, s.chips?.map((c) => c.text) ?? []])).toEqual([
+      ["Arrive", ["⏱️ Time estimated"]],
+      ["Check in", []],
+      ["Briefing and dinner", ["⏱️ No time in the plan"]],
+    ]);
+  });
+});
+
 describe("applyImport", () => {
   it("adds sorted stops with mode chips, pins, titles and stays — and skips duplicates", () => {
     const trip = {
