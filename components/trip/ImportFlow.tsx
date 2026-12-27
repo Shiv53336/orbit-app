@@ -684,12 +684,12 @@ function ReviewScreen({
                 <label className="flex items-start gap-2.5 cursor-pointer">
                   <Checkbox checked={moveStart} onChange={setMoveStart} />
                   <span className="text-muted font-medium leading-snug">
-                    Use the PDF&apos;s dates — the trip moves to <b className="text-ink">{fmt(plan.draftStart)}</b>
+                    Use the plan&apos;s dates — the trip moves to <b className="text-ink">{fmt(plan.draftStart)}</b>
                     {moveStart ? ` – ${fmt(planEndDate(trip, plan))}` : ""}
                   </span>
                 </label>
               )}
-              {plan.mismatch && !plan.canMoveStart && plan.draftStart && <p className="text-gold-800 font-semibold leading-snug">The PDF starts {fmt(plan.draftStart)}, outside this trip&apos;s dates — days are matched by number instead.</p>}
+              {plan.mismatch && !plan.canMoveStart && plan.draftStart && <p className="text-gold-800 font-semibold leading-snug">The plan starts {fmt(plan.draftStart)}, outside this trip&apos;s dates — days are matched by number instead.</p>}
               {plan.extraDays > 0 && (
                 <p className="text-muted font-medium">
                   <Icon name="plus" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />

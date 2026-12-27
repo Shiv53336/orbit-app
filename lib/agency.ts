@@ -371,7 +371,7 @@ export function roomingText(trip: Pick<Trip, "name" | "members" | "agency" | "ow
   const lines = stay.rooms.filter((r) => r.members.length).map((r) => `${r.no}${r.kind ? ` (${r.kind})` : ""}: ${r.members.map(name).filter(Boolean).join(", ")}`);
   const { unplaced, total } = stayState(trip, stay);
   const head = `${trip.name}: rooming list${stay.hotel ? ` for ${stay.hotel}` : ""}${stay.when ? `, ${stay.when}` : ""}`;
-  return [head, `${total} guests, ${lines.length} rooms`, "", ...lines, ...(unplaced.length ? ["", `No room yet: ${unplaced.map((m) => m.name).join(", ")}`] : []), ...(trip.agency?.name ? ["", trip.agency.name + (trip.agency.phone ? `, ${trip.agency.phone}` : "")] : [])].join("\n");
+  return [head, `${total} guest${total === 1 ? "" : "s"}, ${lines.length} room${lines.length === 1 ? "" : "s"}`, "", ...lines, ...(unplaced.length ? ["", `No room yet: ${unplaced.map((m) => m.name).join(", ")}`] : []), ...(trip.agency?.name ? ["", trip.agency.name + (trip.agency.phone ? `, ${trip.agency.phone}` : "")] : [])].join("\n");
 }
 
 /** One traveller on the payments list: who, and where they stand on their plan (lib/pay/plan.ts). */

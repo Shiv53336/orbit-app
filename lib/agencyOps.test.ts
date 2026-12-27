@@ -64,7 +64,7 @@ describe("rooming", () => {
 
   it("writes the list for the hotel, with the people still to place", () => {
     expect(roomingText(trip(), STAY)).toBe(
-      ["Kashi yatra: rooming list for Hotel Ganges View, 2 nights", "4 guests, 1 rooms", "", "201 (Twin): Asha Kulkarni, Ravi Deshmukh", "", "No room yet: Meera Joshi, Imran Shaikh", "", "Shree Yatra Travels, +91 98220 00000"].join("\n"),
+      ["Kashi yatra: rooming list for Hotel Ganges View, 2 nights", "4 guests, 1 room", "", "201 (Twin): Asha Kulkarni, Ravi Deshmukh", "", "No room yet: Meera Joshi, Imran Shaikh", "", "Shree Yatra Travels, +91 98220 00000"].join("\n"),
     );
   });
 });
