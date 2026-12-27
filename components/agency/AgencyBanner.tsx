@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { roomIn } from "@/lib/groups/rooming";
 import { canManage, feedbackOpen, fmtAgo, latestUpdate, roomsOf, UPDATE_LABEL } from "@/lib/agency";
 import { useNow } from "@/lib/hooks";
 import type { InfoSection, UpdateKind } from "@/lib/types";
@@ -106,7 +107,7 @@ export function AgencyBanner() {
               <IconTile icon="bed" />
               <span className="flex-1 min-w-0">
                 <span className="block t-body font-semibold text-ink truncate">
-                  Room {room.no} · {stay.hotel}
+                  {roomIn(stay, room)} · {stay.hotel}
                 </span>
                 <span className="block t-label text-muted truncate">{[mates.length ? `With ${mates.map((m) => m.name).join(", ")}` : room.kind, stay.when].filter(Boolean).join(" · ")}</span>
               </span>

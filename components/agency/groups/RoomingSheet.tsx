@@ -8,7 +8,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { placeInRoom, stayState, travellers } from "@/lib/agency";
 import { groupsOf } from "@/lib/groups/groups";
-import { bedsFree, carryRooms, overfull, placeFamilies, placeMany, roomCapacity, roomFill, roomName, roomingListText, splitFamilies, unplacedBlocks } from "@/lib/groups/rooming";
+import { bedsFree, carryRooms, overfull, placeFamilies, placeMany, roomCapacity, roomFill, roomName, roomingListText, splitFamilies, staysOf, unplacedBlocks } from "@/lib/groups/rooming";
 import { newId } from "@/lib/ids";
 import { findsPerson } from "@/lib/names";
 import { LONG_LIST } from "@/lib/people";
@@ -37,7 +37,7 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
   const device = useDevice();
   // One rule for share-or-copy on every screen: the button says what will happen here
   const shares = useShares();
-  const stays = useMemo(() => trip.stays ?? [], [trip.stays]);
+  const stays = useMemo(() => staysOf(trip), [trip]);
   const [stayId, setStayId] = useState(stays[0]?.id ?? "");
   const [addingStay, setAddingStay] = useState(stays.length === 0);
   const [hotel, setHotel] = useState("");

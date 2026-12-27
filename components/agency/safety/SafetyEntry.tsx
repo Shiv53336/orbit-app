@@ -2,12 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { canManage } from "@/lib/agency";
-import { latestOf, mayFillFor, overviewLine, signOverview, canFillFor } from "@/lib/safetyFile/signed";
+import { latestOf, overviewLine, signOverview } from "@/lib/safetyFile/signed";
 import { formKey } from "@/lib/safetyFile/form";
-import type { Member } from "@/lib/types";
 import { useTripData } from "../../trip/TripContext";
 import { Button, buttonCls } from "../../ui/Button";
-import { Sheet } from "../../ui/Sheet";
 import { cn } from "../../ui/cn";
 import { CARD, Chip, IconTile, LinkRow } from "../kit";
 import { fmtWhen } from "./parts";
@@ -36,7 +34,7 @@ export function SafetyEntry() {
 
 /**
  * The traveller's own card, at the top of their Plan on a trip an agency runs: fill in and sign the form,
- * read what they signed, change an answer by signing again, and fill it in for someone who has no phone.
+ * read what they signed, and change an answer by signing again. Someone with no phone signs on the leader's.
  * Nothing shows until the agency has set up a form.
  */
 export function SafetyCard() {
@@ -44,14 +42,12 @@ export function SafetyCard() {
   const data = useSafety();
   const [filling, setFilling] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
-  const [others, setOthers] = useState(false);
   const form = data.form;
   // The people who run the trip have the whole file on their Manage tab
   if (!trip.agency || canManage(trip, user.id) || !form) return null;
   const mine = latestOf(data.signed, me.id);
   const old = !!mine && formKey(mine.form) !== formKey(form);
   const waiting = !!mine && data.unsent.includes(mine.id);
-  const noPhone = canFillFor(trip, user.id);
 
   return (
     <>
@@ -94,48 +90,11 @@ export function SafetyCard() {
             </Button>
           </div>
         )}
-        {noPhone.length > 0 && (
-          <button type="button" onClick={() => setOthers(true)} className="press min-h-12 -my-1.5 px-0.5 t-label font-bold text-orbit-600 dark:text-orbit-300 text-left">
-            Fill it in for someone who has no phone
-          </button>
-        )}
       </section>
 
-      {others && (
-        <OthersSheet
-          people={noPhone}
-          signedIds={new Set(data.signed.map((s) => s.memberId))}
-          onClose={() => setOthers(false)}
-          onPick={(m) => {
-            setOthers(false);
-            if (mayFillFor(trip, user.id, m)) setFilling(m.id);
-          }}
-        />
-      )}
       {filling && <SignFlow memberId={filling} onClose={() => setFilling(null)} />}
       {viewing && <SignedSheet memberId={viewing} data={data} onClose={() => setViewing(null)} />}
     </>
-  );
-}
-
-/** The travellers on the list who have no phone in the app: someone travelling with them can fill the form in for them. */
-function OthersSheet({ people, signedIds, onClose, onPick }: { people: Member[]; signedIds: Set<string>; onClose: () => void; onPick: (m: Member) => void }) {
-  return (
-    <Sheet open onClose={onClose} title="Who is it for?">
-      <div className="space-y-3">
-        <p className="t-label font-semibold text-muted">These travellers are on the list without the app. Fill the form in with them, on your phone. Their form will say it was filled in on your phone.</p>
-        <ul className={cn(CARD, "overflow-hidden divide-y divide-line")}>
-          {people.map((m) => (
-            <li key={m.id}>
-              <button type="button" onClick={() => onPick(m)} className="press w-full min-h-[56px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left">
-                <span className="t-body font-semibold text-ink [overflow-wrap:anywhere]">{m.name}</span>
-                <span className="t-label font-semibold text-muted shrink-0">{signedIds.has(m.id) ? "You filled it in" : "Not signed"}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Sheet>
   );
 }
 

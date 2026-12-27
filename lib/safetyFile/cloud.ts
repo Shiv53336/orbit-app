@@ -60,7 +60,7 @@ export class CloudSafety implements SafetyStore {
     let form: SafetyForm | null = null;
     const parts: Record<string, { signed?: SignedForm[]; rolls?: RollEntry[]; incidents?: IncidentItem[]; unsent: string[] }> = {};
     const ready = new Set<string>();
-    const want = who.runs ? ["form", "signed", "rolls", "incidents"] : ["form", "mine", "filled"];
+    const want = who.runs ? ["form", "signed", "rolls", "incidents"] : ["form", "mine"];
 
     const emit = () => {
       const signed = new Map<string, SignedForm>();
@@ -116,8 +116,8 @@ export class CloudSafety implements SafetyStore {
       ),
       ...(who.runs
         ? [list("signed", "signed", collection(at, "signed"), signedOf), list("rolls", "rolls", collection(at, "rollCalls"), parseRoll), list("incidents", "incidents", collection(at, "incidents"), parseIncidentItem)]
-        : // A traveller may only ask for their own, and for the ones they filled in for someone with no phone
-          [list("mine", "signed", query(collection(at, "signed"), where("forUid", "==", who.uid)), signedOf), list("filled", "signed", query(collection(at, "signed"), where("filledByUid", "==", who.uid)), signedOf)]),
+        : // A traveller may only ask for their own
+          [list("mine", "signed", query(collection(at, "signed"), where("forUid", "==", who.uid)), signedOf)]),
     ];
     cb(EMPTY_SAFETY);
     return () => stops.forEach((s) => s());

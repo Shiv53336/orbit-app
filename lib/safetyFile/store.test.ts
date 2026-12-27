@@ -74,11 +74,13 @@ describe("the safety file kept on the phone", () => {
 });
 
 describe("who can read health answers", () => {
-  const all = [sign("m-james", "u-james"), sign("m-asha", "u-asha", { answers: { ...ANSWERS, heart: { yes: true, text: "Asthma" } } }), sign("m-kid", "u-asha"), sign("m-meera", "u-ravi")];
+  const all = [sign("m-james", "u-james"), sign("m-asha", "u-asha", { answers: { ...ANSWERS, heart: { yes: true, text: "Asthma" } } }), sign("m-kid", "u-ravi"), sign("m-meera", "u-ravi")];
 
-  it("the people who run the trip read every form; a traveller only their own and the ones they filled in", () => {
+  it("the people who run the trip read every form; a traveller only their own", () => {
     expect(visibleSigned(all, RUNS)).toHaveLength(4);
-    expect(visibleSigned(all, { uid: "u-asha", runs: false }).map((s) => s.memberId)).toEqual(["m-asha", "m-kid"]);
+    expect(visibleSigned(all, { uid: "u-asha", runs: false }).map((s) => s.memberId)).toEqual(["m-asha"]);
+    // A tour leader who no longer is one does not keep the answers they typed in
+    expect(visibleSigned(all, { uid: "u-ravi", runs: false })).toEqual([]);
     expect(visibleSigned(all, { uid: "u-james", runs: false }).map((s) => s.memberId)).toEqual(["m-james"]);
     expect(visibleSigned(all, { uid: "stranger", runs: false })).toEqual([]);
   });

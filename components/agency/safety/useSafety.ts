@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { canManage } from "@/lib/agency";
 import { newId } from "@/lib/ids";
 import { ROLL_FRESH_MS } from "@/lib/people";
 import { safetyStore } from "@/lib/safetyFile/cloud";
 import { keepRoll } from "@/lib/safetyFile/rolls";
+import { ownersOf } from "@/lib/safetyFile/signed";
 import { EMPTY_SAFETY, type RollEntry, type SafetyData } from "@/lib/safetyFile/types";
 import { useTripData } from "../../trip/TripContext";
 
@@ -52,7 +53,8 @@ export function useSafety(): SafetyData {
   const key = `${trip.id}|${user.id}|${runs ? 1 : 0}`;
   const subscribe = useCallback((cb: () => void) => follow(key, trip.id, { uid: user.id, runs }, cb), [key, trip.id, user.id, runs]);
   const get = useCallback(() => shared.get(key)?.data ?? EMPTY_SAFETY, [key]);
-  return useSyncExternalStore(subscribe, get, () => EMPTY_SAFETY);
+  const data = useSyncExternalStore(subscribe, get, () => EMPTY_SAFETY);
+  return useMemo(() => ({ ...data, signed: ownersOf(trip.members, data.signed) }), [data, trip.members]);
 }
 
 /**

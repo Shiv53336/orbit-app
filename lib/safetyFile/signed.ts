@@ -19,18 +19,13 @@ type TripPeople = Pick<Trip, "members" | "memberUserIds" | "agency" | "ownerId">
  * Whether this person may fill in the form for this traveller, and as what.
  *   self   their own form
  *   staff  the agency or a tour leader, for anyone (a traveller with no phone signs on the leader's)
- *   other  another traveller, only for someone who has no account (a parent for a child)
+ * Another traveller can't: nothing in the app shows that they may answer health questions for that person.
+ * The security rules say the same.
  */
 export function mayFillFor(trip: TripPeople, uid: UserId, member: Pick<Member, "userId">): FilledAs | null {
   if (!trip.memberUserIds.includes(uid)) return null;
   if (member.userId === uid) return "self";
-  if (canManage(trip, uid) || trip.ownerId === uid) return "staff";
-  return member.userId === null ? "other" : null;
-}
-
-/** The travellers this person could fill in the form for, besides themselves. For a traveller: those with no account. */
-export function canFillFor(trip: TripPeople, uid: UserId): Member[] {
-  return guests(trip).filter((m) => m.userId !== uid && mayFillFor(trip, uid, m) !== null);
+  return canManage(trip, uid) || trip.ownerId === uid ? "staff" : null;
 }
 
 export interface SignInput {
@@ -54,7 +49,7 @@ export type SignResult = { ok: true; signed: SignedForm } | { ok: false; why: st
 export function signForm(input: SignInput): SignResult {
   const { trip, form, member, by } = input;
   const as = mayFillFor(trip, by.uid, member);
-  if (!as) return { ok: false, why: "You can fill in this form only for yourself, or for someone who has no phone." };
+  if (!as) return { ok: false, why: "You can fill in this form only for yourself. For someone with no phone, the tour leader fills it in with them." };
   if (!trip.members.some((m) => m.id === member.id)) return { ok: false, why: "That traveller is no longer on this trip." };
   const answers = tidyAnswers(form, input.answers);
   if (Object.keys(problemsIn(form.parts, answers)).length) return { ok: false, why: "Some answers are still missing." };
@@ -109,6 +104,20 @@ export function parseSigned(raw: unknown): SignedForm | null {
     ...(r.receivedAt === null || typeof r.receivedAt === "number" ? { receivedAt: r.receivedAt as number | null } : {}),
     ...(str(r.replaces) ? { replaces: str(r.replaces) } : {}),
   };
+}
+
+/**
+ * Whose form each one is, on the list as it is now. A form signed on someone's own account is that account's,
+ * whatever row it names: nobody can sign as another traveller. A form filled in for a name on the list follows
+ * the name when the organiser links it to the person who joined (lib/members.ts linkMember).
+ */
+export function ownersOf(members: Pick<Member, "id" | "userId" | "was">[], signed: SignedForm[]): SignedForm[] {
+  const byUid = new Map(members.flatMap((m) => (m.userId ? [[m.userId, m.id] as const] : [])));
+  const linked = new Map(members.flatMap((m) => (m.was ?? []).map((id) => [id, m.id] as const)));
+  return signed.map((s) => {
+    const id = (s.forUid && byUid.get(s.forUid)) || (linked.get(s.memberId) ?? s.memberId);
+    return id === s.memberId ? s : { ...s, memberId: id };
+  });
 }
 
 /** One traveller's signed versions, oldest first. The last one is the one that stands. */

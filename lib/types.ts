@@ -41,6 +41,8 @@ export interface Member {
   role: "owner" | "member";
   /** Copied from the user's profile so others can pay them via UPI */
   upiId?: string | null;
+  /** Ids this person had on the list before the organiser linked the name to their account: forms signed for the name are theirs */
+  was?: string[];
 }
 
 export interface LatLng {
@@ -273,6 +275,11 @@ export interface TripPay {
   own?: Record<string, OwnPrice | null>;
   /** Record id → one payment that came in. With records, `paid` is kept as their sum for each person. */
   records?: Record<string, PayRecord>;
+  /**
+   * Member id → what `paid` was when it last matched their records. A tour leader's phone with an older version
+   * adds to `paid` and knows no records: `paid` above this is money taken there, and counts (lib/pay/plan.ts).
+   */
+  tallied?: Record<string, number>;
   /** How travellers pay the organiser on this trip. Missing: the agency's usual way (lib/agency.ts Agency.how). */
   how?: PayHow | null;
 }

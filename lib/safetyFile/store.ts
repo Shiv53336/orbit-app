@@ -11,7 +11,7 @@ import { EMPTY_SAFETY, type Answers, type IncidentItem, type RollEntry, type Saf
  * (lib/safetyFile/cloud.ts), which keeps every write on the phone first and sends it when there is signal.
  *
  * Both obey the same two rules: a signed form and an incident are written once and never changed,
- * and a traveller sees only the signed forms that are theirs or that they filled in.
+ * and a traveller sees only the signed forms that are theirs.
  */
 
 /** Who is looking: the people who run the trip see everything, a traveller their own. */
@@ -32,9 +32,9 @@ export interface SafetyStore {
   addIncident(tripId: string, item: IncidentItem): Promise<void>;
 }
 
-/** The signed forms this person may read: all of them for the people who run the trip, else their own and the ones they filled in. */
+/** The signed forms this person may read: all of them for the people who run the trip, else their own. */
 export function visibleSigned(all: SignedForm[], who: Who): SignedForm[] {
-  return who.runs ? all : all.filter((s) => s.forUid === who.uid || s.filledByUid === who.uid);
+  return who.runs ? all : all.filter((s) => s.forUid === who.uid);
 }
 
 /** What a traveller's phone is given: the form and their own signed copies. Never the roll calls or the incident log. */

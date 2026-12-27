@@ -60,7 +60,7 @@ export type Answers = Record<string, Answer>;
 /** Drawn with a finger (an SVG path inside SIG_W x SIG_H), or the name typed by someone who cannot draw. */
 export type Signature = { kind: "drawn"; path: string } | { kind: "typed"; name: string };
 
-/** Whose hands filled it: the traveller's own, the people who run the trip, or another traveller (a parent). */
+/** Whose hands filled it: the traveller's own or the people who run the trip. "other" (another traveller) is only on forms from before that was closed. */
 export type FilledAs = "self" | "staff" | "other";
 
 /** One signed version of the form. Never changed after it is saved. */

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { rollCallState, roomsOf } from "@/lib/agency";
+import { roomIn } from "@/lib/groups/rooming";
 import { countsByGroup, rollByGroup } from "@/lib/groups/roll";
 import { shareOrCopy } from "@/lib/clipboard";
 import { ROLL_FRESH_MS, recordOf } from "@/lib/people";
@@ -51,7 +52,7 @@ export function RollCard({ now, place, onOpen }: { now: Date; place?: string; on
   const note = (m: Member) => {
     const r = roomsOf(trip, m.id);
     if (r.length !== 1) return m.userId ? "" : "Not in the app";
-    return `Room ${r[0].room.no}${r[0].mates.length ? `, with ${r[0].mates.map((x) => firstName(x.name)).join(", ")}` : ""}`;
+    return `${roomIn(r[0].stay, r[0].room)}${r[0].mates.length ? `, with ${r[0].mates.map((x) => firstName(x.name)).join(", ")}` : ""}`;
   };
 
   return (

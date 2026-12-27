@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { formatMoney } from "../money";
 import type { PayRecord, Trip, TripPay } from "../types";
 import { standing, withRecord } from "./plan";
-import { DEFAULT_WORDING, fillWording, groupReminder, hasHow, howFor, howToPay, learnWording, payDate, receiptText, reminderFor, reminderText, tidyHow, tidyLink, upiNote, wordingFor } from "./remind";
+import { DEFAULT_WORDING, fillWording, groupReminder, hasHow, howFor, howToPay, learnWording, payDate, receiptText, reminderFor, reminderText, tidyHow, tidyLink, upiNote, withHow, wordingFor } from "./remind";
 
 const AGENCY = { ownerId: "agent", name: "Sample Himal Treks", phone: "+977 980-0000000" };
 const TREK: TripPay = { price: 145_000, currency: "USD", due: "2027-03-01", paid: {}, parts: [{ amount: 30_000, due: "2027-01-10" }] };
@@ -109,6 +109,25 @@ describe("how to pay", () => {
     expect(howFor({ how: { bank: "Trip" } }, { bank: "Agency" })).toEqual({ bank: "Trip" });
     expect(howFor({ how: null }, { bank: "Agency" })).toEqual({ bank: "Agency" });
     expect(howFor(null, null)).toBeNull();
+  });
+});
+
+describe("the way to pay reaches the traveller's own card", () => {
+  const usual = { bank: "Agency bank" };
+  it("goes onto a trip that has none, so travellers see it and not only the reminder", () => {
+    expect(withHow<Pick<TripPay, "paid" | "how">>({ paid: {} }, usual)).toEqual({ paid: {}, how: tidyHow(usual) });
+    expect(withHow({ how: null }, usual)).toEqual({ how: tidyHow(usual) });
+  });
+  it("never replaces the trip's own way, or one the agency emptied on purpose", () => {
+    const own = { how: { bank: "Trip bank" } };
+    const emptied = { how: { upi: "", link: "", bank: "" } };
+    expect(withHow(own, usual)).toBe(own);
+    expect(withHow(emptied, usual)).toBe(emptied);
+  });
+  it("adds nothing when the agency has no usual way", () => {
+    const pay: Pick<TripPay, "paid" | "how"> = { paid: {} };
+    expect(withHow(pay, null)).toBe(pay);
+    expect(withHow(pay, { bank: " " })).toBe(pay);
   });
 });
 

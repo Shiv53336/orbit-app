@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import { amountNote, CURRENCY_META, currencyForLocale, formatMoney, paiseToInput, parseRupees } from "@/lib/money";
 import { MAX_PARTS, planParts, planProblem, stepLabels } from "@/lib/pay/plan";
-import { hasHow, tidyHow } from "@/lib/pay/remind";
 import { CURRENCIES, type CurrencyCode, type PayPart, type TripPay } from "@/lib/types";
 import { Button } from "../../ui/Button";
 import { Select, TextField } from "../../ui/Field";
@@ -26,7 +25,7 @@ interface Row {
  * payments exactly as they were: one price, one date.
  */
 export function PlanPage({ onClose, onSaved }: { /** Back, without saving */ onClose: () => void; onSaved: () => void }) {
-  const { pay, usual, savePay } = usePay();
+  const { pay, savePay } = usePay();
   const saved = pay ? planParts(pay) : [];
   const [price, setPrice] = useState(pay ? paiseToInput(pay.price) : "");
   const [currency, setCurrency] = useState<CurrencyCode>(pay?.currency ?? currencyForLocale(typeof navigator === "undefined" ? undefined : navigator.language));
@@ -46,8 +45,6 @@ export function PlanPage({ onClose, onSaved }: { /** Back, without saving */ onC
     e.preventDefault();
     if (!p || problem) return;
     const next: TripPay = { ...(pay ?? { paid: {} }), price: p, currency, due: due || null, parts: live };
-    // A new trip starts with the agency's usual way to pay; from then on the trip keeps its own
-    if (!pay && hasHow(usual)) next.how = tidyHow(usual);
     void savePay(next);
     onSaved();
   }
