@@ -90,6 +90,19 @@ describe("downloading the map in pieces", () => {
     expect(await savedBytes(store, "t1/map.pmtiles")).toBeGreaterThanOrEqual(PIECE);
   });
 
+  it("gives up on a connection that hangs without failing, keeping the pieces before it", async () => {
+    const store = new MemoryPackFiles();
+    const s = server(FILE);
+    // The second piece never answers: the request only ends when it is aborted, as on a dead signal
+    const hang = ((url: string, init?: RequestInit) =>
+      /bytes=0-/.test((init?.headers as Record<string, string>).Range)
+        ? s.fetch(url, init)
+        : new Promise((_, no) => init!.signal!.addEventListener("abort", () => no(Object.assign(new Error("aborted"), { name: "AbortError" }))))) as unknown as typeof fetch;
+    const p = downloadFile({ ...base(store, s), fetch: hang, stallMs: 30 });
+    await expect(p).rejects.toMatchObject({ kind: "network" });
+    expect(await savedBytes(store, "t1/map.pmtiles")).toBe(PIECE);
+  });
+
   it("fetches only the pieces the check found damaged", async () => {
     const store = new MemoryPackFiles();
     const s = server(FILE);

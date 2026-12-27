@@ -61,7 +61,7 @@ function PackBody({ marked }: { marked?: MarkedPlace[] }) {
   };
   const detail: Record<PartId, string> = {
     map: parts.map.status === "none" ? "No stop has a map location yet" : `Roads, paths and place names${parts.map.total != null && parts.map.status !== "unavailable" ? ` · ${parts.map.estimated ? "about " : ""}${formatBytes(parts.map.total)}` : ""}`,
-    plan: routes.legs ? `Every stop, and ${routes.saved} of ${plural(routes.legs, "route")} drawn` : "Every day and stop",
+    plan: routes.legs ? `Every stop, with ${routes.saved} of ${plural(routes.legs, "drive")} drawn on the map` : "Every day and stop",
     tickets: parts.tickets.status === "none" ? "Nothing in the vault yet" : `From the vault · ${formatBytes(parts.tickets.total ?? 0)}`,
     contacts: parts.contacts.status === "none" ? "None added yet" : plural(parts.contacts.count ?? 0, "number") + " to call",
   };
@@ -170,14 +170,14 @@ function PackBody({ marked }: { marked?: MarkedPlace[] }) {
         )}
         {!online && state.phase !== "ready" && <p className="t-label text-muted text-center">You are offline. What is saved stays saved.</p>}
         {started && state.phase !== "saving" && state.phase !== "checking" && (
-          <Button full variant="ghost" icon="trash" onClick={() => void remove()} className="text-danger">
+          <Button full variant="ghost" icon="trash" onClick={() => void remove()}>
             Remove from this phone
           </Button>
         )}
       </div>
 
       {over && started && <p className="t-label text-muted">This trip is over. Removing its pack frees {formatBytes(packBytes({ tripId: trip.id, tripName: trip.name, endISO: "", state }))} on this phone.</p>}
-      {kept === false && started && <p className="t-label text-muted">Saved in this browser. A browser can clear saved files when the phone runs low on space: install Orbit to your home screen, or use the Android app, to be sure it keeps them.</p>}
+      {kept === false && started && <p className="t-label text-muted">Saved in this browser. A browser can clear saved files when the phone runs low on space; the Android app does not.</p>}
 
       {past.length > 0 && (
         <div className="space-y-2">
@@ -202,7 +202,8 @@ function PackBody({ marked }: { marked?: MarkedPlace[] }) {
 }
 
 function PartRow({ part, icon, title, detail, started }: { part: PartState; icon: IconName; title: string; detail: string; started: boolean }) {
-  const trouble = started ? partTrouble(part) : part.status === "unavailable" || part.status === "failed" ? partTrouble(part) : null;
+  // A sentence about what is wrong replaces the detail only when the part is in trouble, not while it is still on its way
+  const trouble = part.status === "unavailable" || part.status === "failed" ? partTrouble(part) : null;
   const pct = part.total ? Math.round((Math.min(part.done, part.total) / part.total) * 100) : 0;
   return (
     <div className="min-h-16 px-4 py-3.5 flex items-center gap-3">
@@ -211,7 +212,7 @@ function PartRow({ part, icon, title, detail, started }: { part: PartState; icon
       </span>
       <span className="flex-1 min-w-0">
         <span className="block t-body font-semibold text-ink">{title}</span>
-        <span className="block t-label text-muted break-words">{part.status === "saved" || part.status === "none" || !trouble ? detail : trouble}</span>
+        <span className="block t-label text-muted break-words">{trouble ?? detail}</span>
       </span>
       <PartBadge part={part} pct={pct} started={started} />
     </div>

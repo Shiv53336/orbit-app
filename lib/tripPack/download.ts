@@ -31,6 +31,8 @@ export interface DownloadOptions {
   onProgress?: (done: number) => void;
   /** Pieces to fetch again even though they are on the phone (the check found them damaged) */
   redo?: number[];
+  /** Give up on a piece when nothing has arrived for this long (default 30 s): a dead signal often hangs instead of failing */
+  stallMs?: number;
 }
 
 const totalOf = (res: Response): number | null => {
@@ -88,8 +90,20 @@ export async function downloadFile(o: DownloadOptions): Promise<number> {
     const to = Math.min(o.bytes, from + PIECE) - 1;
     let res: Response;
     let blob: Blob;
+    // One controller per piece: stopped by the caller's signal, or by the watchdog when the connection goes quiet
+    const piece = new AbortController();
+    const onStop = () => piece.abort();
+    o.signal?.addEventListener("abort", onStop);
+    let stalled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const alive = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => ((stalled = true), piece.abort()), o.stallMs ?? 30_000);
+    };
+    alive();
     try {
-      res = await get(o.url, { headers: { Range: `bytes=${from}-${to}` }, signal: o.signal });
+      res = await get(o.url, { headers: { Range: `bytes=${from}-${to}` }, signal: piece.signal });
+      alive();
       if (res.status !== 206 && !(res.status === 200 && from === 0 && o.bytes <= PIECE)) {
         if (res.status === 200) throw new DownloadError("server", "the map server does not serve byte ranges");
         if (res.status === 416 || res.status === 404 || res.status === 410) throw new DownloadError("changed", `the map file is gone or shorter (${res.status})`);
@@ -98,14 +112,18 @@ export async function downloadFile(o: DownloadOptions): Promise<number> {
       const total = res.status === 206 ? totalOf(res) : null;
       if (total != null && total !== o.bytes) throw new DownloadError("changed", `the map file is ${total} bytes, not ${o.bytes}`);
       let got = 0;
-      blob = await readBody(res, (n) => onBytes?.((got += n)));
+      blob = await readBody(res, (n) => (alive(), onBytes?.((got += n))));
     } catch (e) {
       if (e instanceof DownloadError) {
         if (e.kind === "changed") await o.store.remove(o.name);
         throw e;
       }
+      if (stalled) throw new DownloadError("network", "nothing arrived for a while");
       if (o.signal?.aborted || (e as Error)?.name === "AbortError") throw new DownloadError("aborted", "stopped");
       throw new DownloadError("network", (e as Error)?.message ?? "connection lost");
+    } finally {
+      clearTimeout(timer);
+      o.signal?.removeEventListener("abort", onStop);
     }
     // A connection that closes early gives a short body with no error: don't keep it as a whole piece
     if (blob.size !== to - from + 1) throw new DownloadError("network", `piece ${i} came ${blob.size} bytes long, not ${to - from + 1}`);

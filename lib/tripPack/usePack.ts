@@ -69,9 +69,10 @@ export function tripPack(tripId: string): TripPack {
   }
   if (!wired && typeof window !== "undefined") {
     wired = true;
-    // Back online, or onto Wi-Fi: whatever was waiting for that carries on
+    // Back online, or onto Wi-Fi: whatever was waiting for that carries on. Gone offline: a running download stops and waits.
     const go = () => packs.forEach((x) => x.connectionChanged());
     window.addEventListener("online", go);
+    window.addEventListener("offline", go); // mid-download: stop cleanly and wait
     onConnectionChange(go);
   }
   return p;

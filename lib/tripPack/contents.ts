@@ -1,5 +1,6 @@
 import { sortStops } from "../dates";
 import { roadFor } from "../roads";
+import { isRoadMode, legMode } from "../travel";
 import type { Day, Trip, TripDoc } from "../types";
 import type { MarkedPlace } from "./types";
 
@@ -68,12 +69,17 @@ export function contactCount(trip: Pick<Trip, "contacts" | "agency" | "people">)
   return { urgent: contacts.filter((c) => c.urgent).length, all: contacts.length + office + family };
 }
 
-/** Drives in the plan, and how many of them have their road saved (so the line draws with no signal). */
+/** Drives in the plan, and how many of them have their road saved (so the line draws with no signal). A walk, flight, train or boat follows no road and is not counted. */
 export function routeCount(days: Pick<Day, "stops">[]): { saved: number; legs: number } {
   const stops = days.flatMap((d) => sortStops(d.stops).filter((s) => s.coords));
   let saved = 0;
-  for (let i = 0; i < stops.length - 1; i++) if (roadFor(stops[i], stops[i + 1])) saved++;
-  return { saved, legs: Math.max(0, stops.length - 1) };
+  let legs = 0;
+  for (let i = 0; i < stops.length - 1; i++) {
+    if (!isRoadMode(legMode(stops[i], stops[i + 1]))) continue;
+    legs++;
+    if (roadFor(stops[i], stops[i + 1])) saved++;
+  }
+  return { saved, legs };
 }
 
 /** The vault files a pack must hold: every document this person can see that has a file. */

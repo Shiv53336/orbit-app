@@ -52,6 +52,8 @@ describe("what goes into a pack", () => {
     const withRoad = { ...a, road: { key: roadKey(a, b), km: 60, minutes: 70, line: "x" } };
     expect(routeCount([{ stops: [withRoad, b] }, { stops: [c] }])).toEqual({ saved: 1, legs: 2 });
     expect(routeCount([{ stops: [] }])).toEqual({ saved: 0, legs: 0 });
+    // A trek's legs follow no road: nothing to save, nothing counted as missing
+    expect(routeCount([{ stops: [a, { ...b, place: "Trek to b" }, { ...c, place: "Trek to c" }] }])).toEqual({ saved: 0, legs: 0 });
   });
 
   it("lists every document that has a file", () => {

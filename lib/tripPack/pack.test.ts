@@ -176,6 +176,32 @@ describe("a trip pack, end to end with a stand-in server and vault", () => {
     expect(w.ranges).toEqual([`bytes=${PIECE}-${PIECE * 2 - 1}`, `bytes=${PIECE * 2}-${MAP.length - 1}`]);
   });
 
+  it("when the phone says it is offline mid-download it stops at once and waits, then carries on by itself", async () => {
+    const { pack, w, deps } = await world();
+    await pack.setInput(input());
+    // The second piece hangs, as a request does when the signal dies without an error
+    const real = deps.fetch;
+    let hung = false;
+    deps.fetch = ((url: string, init?: RequestInit) => {
+      const range = (init?.headers as Record<string, string> | undefined)?.Range;
+      if (!hung && range?.startsWith(`bytes=${PIECE}-`)) {
+        hung = true;
+        w.online = false;
+        queueMicrotask(() => pack.connectionChanged()); // the browser's "offline" event
+        return new Promise((_, no) => init!.signal!.addEventListener("abort", () => no(Object.assign(new Error("aborted"), { name: "AbortError" }))));
+      }
+      return real(url, init);
+    }) as unknown as typeof fetch;
+    await pack.save();
+    expect(pack.state).toMatchObject({ phase: "paused", pause: "offline" });
+    expect(pack.state.parts.map).toMatchObject({ status: "todo", done: PIECE });
+
+    w.online = true;
+    pack.connectionChanged(); // the "online" event
+    await pack.save();
+    expect(pack.state.phase).toBe("ready");
+  });
+
   it("a pack that was being saved when the app closed comes back paused and carries on by hand", async () => {
     const { pack, w, deps } = await world();
     await pack.setInput(input());

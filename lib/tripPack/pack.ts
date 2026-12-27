@@ -8,7 +8,7 @@ import { DownloadError, downloadFile } from "./download";
 import { initialPack, packReducer, restorePack, type PackEvent, type PackState, type PartProblem, type PartState } from "./machine";
 import { forgetSavedMap, mapFileName } from "./mapSource";
 import { forgetPack, loadPack, savePack, type PackRecord } from "./records";
-import { savedBytes, writeWhole, type PackFiles } from "./store";
+import { PIECE, savedBytes, writeWhole, type PackFiles } from "./store";
 import { PART_IDS, type MapManifest, type MarkedPlace } from "./types";
 import { checkMapFile, checkSmallFile, checkTicket, sha256Hex } from "./verify";
 
@@ -55,6 +55,8 @@ export class TripPack {
   private listeners = new Set<() => void>();
   private running: Promise<void> | null = null;
   private stop: AbortController | null = null;
+  /** Why the download was stopped, when it was not the person's Pause */
+  private stopWhy: "offline" | null = null;
   private lastSaved = 0;
   /** The server's answer for this trip's map, kept so "save" doesn't ask twice */
   private offer: MapManifest | null = null;
@@ -126,6 +128,12 @@ export class TripPack {
 
   /** The phone came online, or moved to Wi-Fi: carry on if that is what the pack was waiting for. */
   connectionChanged(): void {
+    if (this.state.phase === "saving" && !this.deps.online()) {
+      // The signal went mid-download: stop now instead of waiting for the connection to time out. What arrived stays.
+      this.stopWhy = "offline";
+      this.stop?.abort();
+      return;
+    }
     if (this.state.phase !== "paused" || this.state.pause === "stopped" || !this.deps.online()) return;
     if (this.state.pause === "wifi" && this.state.wifiOnly && !this.deps.freeData()) return;
     void this.save();
@@ -193,6 +201,7 @@ export class TripPack {
   private async run(input: PackInput): Promise<void> {
     this.begin(input);
     this.stop = new AbortController();
+    this.stopWhy = null;
     this.dispatch({ type: "start" });
     try {
       await this.savePlan(input);
@@ -348,7 +357,12 @@ export class TripPack {
       return null;
     } catch (e) {
       const kind = e instanceof DownloadError ? e.kind : "network";
-      if (kind === "aborted") return "stopped";
+      // Show what is really kept: a piece that was cut off half-way is not
+      if (this.record?.map && kind !== "changed") {
+        const kept = await savedBytes(this.deps.store, name, this.record.map.bytes).catch(() => 0);
+        this.dispatch({ type: "progress", id: "map", done: kept === this.record.map.bytes ? kept : Math.floor(kept / PIECE) * PIECE });
+      }
+      if (kind === "aborted") return this.stopWhy ?? "stopped";
       if (kind === "network") return this.deps.online() ? fail("server") : "offline";
       if (kind === "storage") return fail("storage");
       if (kind === "changed") {
