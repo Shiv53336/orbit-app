@@ -10,6 +10,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { AgencyLogo } from "./AgencyLogo";
 import { EYEBROW, IconTile, NAVY_BTN, Slab } from "./kit";
+import { SafetyCard } from "./safety/SafetyEntry";
 import { FeedbackForm } from "./TripTools";
 
 const UPDATE_ICON: Record<UpdateKind, IconName> = { time: "clock", meeting: "pin", late: "timer", note: "bell" };
@@ -92,6 +93,8 @@ export function AgencyBanner() {
           </a>
         )}
       </section>
+
+      <SafetyCard />
 
       {rooms.length > 0 && (
         <section aria-label="Your room" className="bg-card rounded-card border border-line shadow-xs overflow-hidden divide-y divide-line">

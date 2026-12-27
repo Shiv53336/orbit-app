@@ -30,6 +30,7 @@ import { PersonPicker, useListSearch } from "./People";
 import { outgoing, sendInvite, shareOut, useDevice, useDialCountries } from "./share";
 import { TravellerPage } from "./TravellerPage";
 import { RollCard } from "./RollCard";
+import { SafetyEntry } from "./safety/SafetyEntry";
 import { FeedbackSheet, InfoSheet, PackSheet, PaymentsSheet, RollCallSheet, RoomingSheet } from "./TripTools";
 
 
@@ -266,6 +267,7 @@ export function ManageTab() {
                 text={leaders || contacts ? [leaders ? `${leaders} tour leader${leaders === 1 ? "" : "s"}` : "", contacts ? `${contacts} contact${contacts === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") : "Tour leader, driver, hotel desk, emergency numbers"}
                 onClick={() => setTool("pack")}
               />
+              <SafetyEntry />
             </div>
           </section>
         </div>

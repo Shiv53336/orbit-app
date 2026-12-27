@@ -312,7 +312,7 @@ ${
 <dt>Who was involved</dt><dd>${esc(involved(i) || "Not said")}</dd>
 <dt>What was done</dt><dd>${i.done ? lines(i.done) : "Not said"}</dd>
 </dl>
-<p class="small muted">Written by ${esc(i.byName || "a leader")}, saved ${esc(f.when(i.savedAt))}. Not edited since.</p>
+<p class="small muted">Written by ${esc(i.byName || "a leader")}, saved ${esc(f.when(i.savedAt))}. A saved entry cannot be changed in the app.</p>
 ${notes.map((n) => `<div class="note"><p class="small muted">Follow-up note by ${esc(n.byName || "a leader")}, ${esc(f.when(n.savedAt))}</p><p>${lines(n.text)}</p></div>`).join("")}
 </section>`,
         )

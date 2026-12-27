@@ -102,7 +102,7 @@ describe("the hand-over file", () => {
     expect(html).toContain("<h3>&lt;t100&gt;, Second ladder</h3>");
     expect(html).toContain("Asha slipped on wet rock.<br>Twisted her left ankle.");
     expect(html).toContain("Follow-up note by Office, &lt;t300&gt;");
-    expect(html).toContain("Not edited since.");
+    expect(html).toContain("A saved entry cannot be changed in the app.");
   });
 
   it("shows a typed name as a typed name", () => {

@@ -63,8 +63,27 @@ describe("keeping every roll call", () => {
     expect(h[0]).toMatchObject({ label: "Summit", startedAt: T0 });
   });
 
+  it("a late arrival ticked after a long pause is a new entry, and the count that found them missing stays", () => {
+    const h = play([roll("Hotel lobby", ["m-asha", "m-james", "m-meera"], T0), roll("Hotel lobby", ["m-asha", "m-james", "m-meera", "m-kid"], T0 + 40 * 60_000)]);
+    expect(h.map((e) => [e.startedAt - T0, e.missing])).toEqual([
+      [0, ["m-kid"]],
+      [40 * 60_000, []],
+    ]);
+  });
+
+  it("a spelling put right in the name is still one roll call", () => {
+    const h = play([roll("Hotel loby", ["m-asha"], T0), roll("Hotel lobby", ["m-asha"], T0 + 20_000), roll("Hotel lobby", ["m-asha", "m-james"], T0 + 40_000)]);
+    expect(h).toHaveLength(1);
+    expect(h[0]).toMatchObject({ label: "Hotel lobby", here: ["m-asha", "m-james"] });
+  });
+
+  it("ignores a count older than what is already kept", () => {
+    const h = play([roll("Summit", ["m-asha"], T0 + 5000)]);
+    expect(keepRoll(h, roll("Base village", ["m-james"], T0), trek(), ids())).toBeNull();
+  });
+
   it("never folds two named checkpoints into one", () => {
-    expect(play([roll("Base village", ["m-asha"], T0), roll("Summit", ["m-asha"], T0 + 30_000)])).toHaveLength(2);
+    expect(play([roll("Base village", ["m-asha"], T0), roll("Summit", ["m-asha", "m-james"], T0 + 30_000)])).toHaveLength(2);
   });
 
   it("names everyone who counted, once each", () => {
