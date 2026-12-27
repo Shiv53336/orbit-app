@@ -1,3 +1,4 @@
+import type { MeetingPoint } from "./location/meetingPoint";
 import type { TripPlan } from "./plans";
 /**
  * Orbit domain model.
@@ -309,6 +310,8 @@ export interface Trip {
   people?: Record<string, TravellerRecord>;
   /** Member id → that traveller's answers after the trip */
   feedback?: Record<string, TripFeedback>;
+  /** Where the group meets on a day, with a pin and the time the bus leaves (lib/location/meetingPoint.ts). Missing on trips without any. */
+  meetingPoints?: MeetingPoint[];
   createdAt: number;
   updatedAt: number;
 }
