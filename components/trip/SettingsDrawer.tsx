@@ -18,6 +18,7 @@ import { InviteRow, MenuRow } from "../ui/MenuRow";
 import { openUnlock } from "@/lib/paywall";
 import { tripHasPro } from "@/lib/plans";
 import { albumLine } from "./photos/AlbumStatus";
+import { removeTraveller } from "../agency/removal";
 import { JoinRequestActions } from "../screens/JoinRequestActions";
 import { SwitchRow } from "../ui/Toggle";
 import { blockUser, unblockUser, useBlocked } from "@/lib/safety";
@@ -53,6 +54,8 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
 
   async function removeFromTrip(m: Member) {
     if (!m.userId) return;
+    // On an agency's list the name itself is counted: at roll call, in payments and rooms
+    if (trip.agency) return void (await removeTraveller(data, m));
     const ok = await confirmAction({
       title: `Remove ${m.name} from this trip?`,
       message: "They lose access right away. Their name stays on old expenses and photos.",
@@ -88,6 +91,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
   }
 
   async function removeMember(m: Member) {
+    if (trip.agency) return void (await removeTraveller(data, m));
     if (referenced(m.id)) {
       toast(`${m.name} has expenses, payments or photos here, so they can't be removed`);
       return;

@@ -15,13 +15,15 @@ import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { AgencyPage, CARD, IconTile, TopAction, firstName } from "./kit";
 import { LinkSheet } from "./Linking";
+import { removeTraveller } from "./removal";
 import { PersonPay } from "./pay/PersonPay";
 import { TravellerSafety } from "./safety/SafetyEntry";
 import { outgoing, send, sendInvite, useDevice, useDialCountries, useShares } from "./share";
 
 /** One traveller, everything the agency knows about them: how to reach them, money, room, food and ID. */
 export function TravellerPage({ memberId, onClose }: { memberId: string; onClose: () => void }) {
-  const { trip } = useTripData();
+  const data = useTripData();
+  const { trip } = data;
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
   const device = useDevice();
@@ -52,10 +54,7 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
   }
 
   async function remove() {
-    const before = trip.members;
-    await repo().updateTrip(trip.id, { members: trip.members.filter((x) => x.id !== memberId), people: { ...trip.people, [memberId]: { phone: "", food: "", emergency: "", idReceived: false } } }, trip);
-    toast(`Removed ${member!.name}`, { label: "Undo", run: () => void repo().updateTrip(trip.id, { members: before, people: { ...trip.people, [memberId]: rec } }) });
-    onClose();
+    if (await removeTraveller(data, member!)) onClose();
   }
 
   const facts: [string, string][] = [
@@ -151,6 +150,12 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
                 Remove from the list
               </button>
             </div>
+          )}
+          {/* Only the trip's owner can take someone's access away */}
+          {member.userId && data.isOwner && (
+            <button type="button" onClick={() => void remove()} className="min-h-12 px-1 t-label font-semibold text-danger text-left block">
+              Remove from this trip
+            </button>
           )}
         </div>
       </AgencyPage>

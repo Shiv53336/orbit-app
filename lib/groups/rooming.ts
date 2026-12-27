@@ -40,6 +40,16 @@ export function roomName(room: Pick<Room, "no" | "kind">, index: number): string
   return room.no.trim() ? `Room ${room.no.trim()}` : `${room.kind.trim() || "Room"} ${index + 1}`;
 }
 
+/**
+ * The hotel stays without anyone who is no longer on the list. Someone taken off by an older app version is still
+ * named in their room there, where they would hold a bed nobody can use.
+ */
+export function staysOf(trip: Pick<Trip, "members" | "stays">): Stay[] {
+  const on = new Set(trip.members.map((m) => m.id));
+  const gone = (r: Room) => r.members.some((id) => !on.has(id));
+  return (trip.stays ?? []).map((s) => (s.rooms.some(gone) ? { ...s, rooms: s.rooms.map((r) => (gone(r) ? { ...r, members: r.members.filter((id) => on.has(id)) } : r)) } : s));
+}
+
 /** "2 of 4", "3 people" */
 export function roomFill(room: Pick<Room, "kind" | "members">): string {
   const cap = roomCapacity(room.kind);

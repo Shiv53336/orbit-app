@@ -65,21 +65,23 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export function fileSummary(input: FileInput): FileSummary {
   const { trip, form, signed } = input;
   const o = signOverview(trip, form, signed);
-  const mine = signed.filter((s) => trip.members.some((m) => m.id === s.memberId));
   const rolls = rollHistory(trip, input.rolls);
   const log = incidentLog(input.incidents);
   const notes = log.reduce((n, l) => n + l.notes.length, 0);
-  const versions = mine.length;
-  const standing = new Set(trip.members.flatMap((m) => versionsOf(mine, m.id).slice(-1)).map((s) => s.id));
-  const earlier = versions - standing.size;
+  // Every signed form is in the file, also those of people who have since been taken off the list
+  const versions = signed.length;
+  const signers = new Set(signed.map((s) => s.memberId));
+  const left = new Set(signed.filter((s) => !trip.members.some((m) => m.id === s.memberId)).map((s) => s.memberId)).size;
+  const earlier = versions - signers.size;
   const notSigned = o.notSigned.map((r) => r.member.name);
   const unsent = (input.unsent ?? []).length;
   const lines = [
     `The trip, who runs it and its tour leaders.`,
     `The traveller list: ${plural(travellers(trip).length, "person", "people")}, with the phone number and emergency contact the operator has for each.`,
     form ? `The form travellers were asked to sign: “${form.title}”, as it stood when this file was made.` : `No form: the operator has not set one up for this trip.`,
-    `Signed forms: ${plural(versions, "signed form")} from ${plural(new Set(mine.map((s) => s.memberId)).size, "person", "people")}, each with the words that were signed, the answers, the signature, the name and the time.` +
-      (earlier ? ` ${plural(earlier, "earlier version")} that ${earlier === 1 ? "was" : "were"} replaced ${earlier === 1 ? "is" : "are"} included.` : ""),
+    `Signed forms: ${plural(versions, "signed form")} from ${plural(signers.size, "person", "people")}, each with the words that were signed, the answers, the signature, the name and the time.` +
+      (earlier ? ` ${plural(earlier, "earlier version")} that ${earlier === 1 ? "was" : "were"} replaced ${earlier === 1 ? "is" : "are"} included.` : "") +
+      (left ? ` ${plural(left, "person", "people")} of those ${left === 1 ? "is" : "are"} no longer on the traveller list.` : ""),
     ...(form && o.old.length ? [`${plural(o.old.length, "person", "people")} signed before the form's wording was last changed and ${o.old.length === 1 ? "has" : "have"} not signed the new wording.`] : []),
     form && o.total ? (notSigned.length ? `Not signed: ${notSigned.join(", ")}.` : `Every traveller on the list has signed.`) : `No travellers have been asked to sign.`,
     ...(o.look.length ? [`${plural(o.look.length, "person", "people")} answered yes to a health question. Their answers are in their forms.`] : []),
@@ -207,15 +209,13 @@ export function fileHtml(input: FileInput, f: FileFormat = DEFAULT_FORMAT): stri
 
   const signedSections: string[] = [];
   // In the order of the traveller list, each person's versions together, the one that stands first
-  const listed = new Set<string>();
-  for (const m of trip.members) {
-    const v = versionsOf(input.signed, m.id);
-    v.forEach((s) => listed.add(s.id));
+  // Then the people who have since been taken off the list: still part of the record
+  const onList = new Set(trip.members.map((m) => m.id));
+  const gone = [...input.signed].sort((a, b) => a.signedAt - b.signedAt).map((s) => s.memberId);
+  for (const id of new Set([...onList, ...gone])) {
+    const v = versionsOf(input.signed, id);
     [...v].reverse().forEach((s, i) => signedSections.push(signedHtml(input, s, v.length - i, v.length, f, i === 0, currentKey)));
   }
-  // Signed by someone who has since been taken off the list: still part of the record
-  const gone = input.signed.filter((s) => !listed.has(s.id)).sort((a, b) => a.signedAt - b.signedAt);
-  for (const s of gone) signedSections.push(signedHtml(input, s, 1, 1, f, true, currentKey));
 
   const rolls = rollHistory(trip, input.rolls);
   const log = incidentLog(input.incidents);
@@ -289,7 +289,7 @@ ${
 
 <section>
 <h2 class="page">Signed forms</h2>
-${signedSections.length ? `<p class="small muted">${esc(plural(signedSections.length, "signed form"))}, in the order of the traveller list. Where someone signed more than once, the latest comes first and the earlier ones follow.</p>` : `<p class="muted">Nobody has signed yet.</p>`}
+${signedSections.length ? `<p class="small muted">${esc(plural(signedSections.length, "signed form"))}, in the order of the traveller list${sum.lines.some((l) => l.includes("no longer on the traveller list")) ? ", then people who are no longer on it" : ""}. Where someone signed more than once, the latest comes first and the earlier ones follow.</p>` : `<p class="muted">Nobody has signed yet.</p>`}
 ${signedSections.join("\n")}
 </section>
 

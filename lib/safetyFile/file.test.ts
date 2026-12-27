@@ -44,6 +44,20 @@ describe("what the hand-over file contains", () => {
     expect(lines).toContain("The incident log: 1 entry and 1 follow-up note.");
   });
 
+  it("counts the forms of someone taken off the list, which are in the file too", () => {
+    const base = input();
+    const trip = { ...base.trip, members: base.trip.members.filter((m) => m.id !== "m-james") };
+    const sum = fileSummary({ ...base, trip });
+    expect(sum).toMatchObject({ versions: 4, earlier: 1, signedNow: 2 });
+    expect(sum.lines.join("\n")).toContain("4 signed forms from 3 people");
+    expect(sum.lines.join("\n")).toContain("1 person of those is no longer on the traveller list.");
+    const html = fileHtml({ ...base, trip }, fmt);
+    expect(html).toContain("4 signed forms, in the order of the traveller list, then people who are no longer on it.");
+    // Their two versions still read as two versions of one form
+    expect(html).toContain("Version 2 of 2");
+    expect(html).toContain("Replaced by a later version");
+  });
+
   it("says when some records had not reached the server", () => {
     expect(fileSummary(input({ unsent: ["k1", "r2"] })).lines.join("\n")).toContain("2 records in this file were still waiting on this phone for a signal");
   });
