@@ -367,7 +367,9 @@ function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, onSelec
     if (!at) return;
     const p = map.project([at.lng, at.lat]);
     const { clientWidth: w, clientHeight: h } = map.getContainer();
-    if (p.x < 24 || p.x > w - 24 || p.y < 60 || p.y > h - (full ? 240 : 40)) map.easeTo({ center: [at.lng, at.lat], offset: [0, -Math.min(60, h / 6)], duration: 350 });
+    // ...or from under the zoom buttons in the top corner
+    const underButtons = p.x > w - 84 && p.y < (full ? 130 : 190);
+    if (underButtons || p.x < 24 || p.x > w - 24 || p.y < 60 || p.y > h - (full ? 240 : 40)) map.easeTo({ center: [at.lng, at.lat], offset: [0, -Math.min(60, h / 6)], duration: 350 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, ready]);
 
@@ -411,6 +413,9 @@ function useBoxSize() {
 }
 
 /** A drawn marker that acts as a button: tap, Enter or Space. The tap doesn't also reach the map behind it. */
+/** A pressable mark in the sketch: the keyboard focus shows as a round ring, not the browser's box around the name too. */
+const HIT = "cursor-pointer outline-none [&:focus-visible>circle:first-child]:stroke-current [&:focus-visible>circle:first-child]:stroke-2";
+
 const press = (run: () => void) => ({
   role: "button" as const,
   tabIndex: 0,
@@ -431,7 +436,7 @@ const press = (run: () => void) => ({
  */
 function SketchMap({ days, pins, dots, stops, focus, selected, unit, onSelect }: Drawn) {
   const [box, { w: W, h: H }] = useBoxSize();
-  // The bottom strip is kept free for the "map unavailable" label and the scale
+  // The bottom strip is kept free for the "map unavailable" label; the scale sits top left, clear of it at any width
   const pad = { t: 40, r: 40, b: 64, l: 40 };
   const visible = stops.length ? stops.map((s) => s.coords) : focus === null ? [...pins.map((p) => p.coords), ...dots.map((d) => d.coords)] : [];
   const pts = visible.length ? visible : [...pins.map((p) => p.coords), ...dots.map((d) => d.coords), ...days.flatMap((d) => d.points.map((p) => p.coords))];
@@ -501,7 +506,7 @@ function SketchMap({ days, pins, dots, stops, focus, selected, unit, onSelect }:
         {dots.map((d) => {
           const [x, y] = proj(d.coords);
           return (
-            <g key={`dot-${d.id}`} transform={`translate(${x},${y})`} opacity={focus === null ? 1 : 0.3} className="cursor-pointer" aria-label={`Day ${d.day}: ${d.name}`} {...press(() => onSelect(d.id, d.day))}>
+            <g key={`dot-${d.id}`} transform={`translate(${x},${y})`} opacity={focus === null ? 1 : 0.3} className={HIT} aria-label={`Day ${d.day}: ${d.name}`} {...press(() => onSelect(d.id, d.day))}>
               <circle r="24" fill="transparent" />
               {on([d.id]) && <circle r="9" fill="none" stroke={d.color} strokeWidth="2" />}
               <circle r="4" fill="#fff" stroke={d.color} strokeWidth="2" />
@@ -511,7 +516,7 @@ function SketchMap({ days, pins, dots, stops, focus, selected, unit, onSelect }:
         {pins.map((p) => {
           const [x, y] = proj(p.coords);
           return (
-            <g key={`pin-${p.id}`} transform={`translate(${x},${y})`} opacity={focus === null ? 1 : 0.3} className="cursor-pointer" aria-label={`Day ${p.days.join(" and ")} night stay: ${p.name}`} {...press(() => onSelect(p.id, p.days[0]))}>
+            <g key={`pin-${p.id}`} transform={`translate(${x},${y})`} opacity={focus === null ? 1 : 0.3} className={HIT} aria-label={`Day ${p.days.join(" and ")} night stay: ${p.name}`} {...press(() => onSelect(p.id, p.days[0]))}>
               <circle r="24" fill="transparent" />
               {on([p.id]) && <circle r="15" fill="none" stroke={p.color} strokeWidth="2.5" />}
               <circle r="11" fill={p.color} stroke="#fff" strokeWidth="2" />
@@ -525,7 +530,7 @@ function SketchMap({ days, pins, dots, stops, focus, selected, unit, onSelect }:
         {stops.map((s, i) => {
           const [x, y] = stopAt[i];
           return (
-            <g key={`stop-${s.ids[0]}`} transform={`translate(${x},${y})`} className="cursor-pointer" aria-label={`Stop ${s.nums.join(" and ")}: ${s.name}`} {...press(() => onSelect(s.ids[0], s.day))}>
+            <g key={`stop-${s.ids[0]}`} transform={`translate(${x},${y})`} className={HIT} aria-label={`Stop ${s.nums.join(" and ")}: ${s.name}`} {...press(() => onSelect(s.ids[0], s.day))}>
               <circle r="24" fill="transparent" />
               {on(s.ids) && <circle r="17" fill="none" stroke={s.color} strokeWidth="2.5" />}
               <circle r="13" fill={s.color} stroke="#fff" strokeWidth="2" />
@@ -537,7 +542,7 @@ function SketchMap({ days, pins, dots, stops, focus, selected, unit, onSelect }:
           );
         })}
         {bar && (
-          <g transform={`translate(${W - 12 - bar.px},${H - 16})`} aria-label={`Scale: ${bar.label}`}>
+          <g transform="translate(12,26)" aria-label={`Scale: ${bar.label}`}>
             <path d={`M0 -5V0H${bar.px}V-5`} fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.7" />
             <text x={bar.px / 2} y="-7" textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor" opacity="0.8">
               {bar.label}
