@@ -1,4 +1,4 @@
-import { fmtMonthDay, parseISODate } from "../dates";
+import { MAX_TRIP_DAYS, fmtMonthDay, parseISODate } from "../dates";
 import type { ChipTone } from "../types";
 
 /**
@@ -55,7 +55,7 @@ export interface ImportDraft {
   days: DraftDay[];
 }
 
-export const LIMITS = { days: 30, stopsPerDay: 25, place: 80, note: 140, title: 60, stay: 60, mapQuery: 120 };
+export const LIMITS = { days: MAX_TRIP_DAYS, stopsPerDay: 25, place: 80, note: 140, title: 60, stay: 60, mapQuery: 120 };
 
 /** "07:15", "7:15 AM", "7.15pm", "0715 hrs", "19:30", "7 AM" → "HH:mm", else null. */
 export function parseClock(raw: string): string | null {
@@ -138,7 +138,7 @@ export function normalizeDraft(raw: unknown): ImportDraft {
     const titleEn = str(d.titleEn, LIMITS.title);
     const stayEn = str(d.stayEn, LIMITS.stay);
     if (!stops.length && !title && !stay) continue;
-    const n = typeof d.day === "number" && Number.isInteger(d.day) && d.day > lastDay && d.day <= 60 ? d.day : lastDay + 1;
+    const n = typeof d.day === "number" && Number.isInteger(d.day) && d.day > lastDay && d.day <= MAX_TRIP_DAYS ? d.day : lastDay + 1;
     lastDay = n;
     stops.sort((a, b) => minutesOfClock(a.time) - minutesOfClock(b.time));
     days.push({ day: n, date: isoDate(d.date), title, stay, ...(titleEn ? { titleEn } : {}), ...(stayEn ? { stayEn } : {}), stops });

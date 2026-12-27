@@ -1,4 +1,4 @@
-import { addDays, dayDate, diffDays, fmtMonthDay, parseISODate, sortStops, toISODate } from "../dates";
+import { MAX_TRIP_DAYS, addDays, dayDate, diffDays, fmtMonthDay, parseISODate, sortStops, toISODate } from "../dates";
 import { newId } from "../ids";
 import type { Day, LatLng, Stop, StopChip, Trip } from "../types";
 import { MODE_META, type ImportDraft } from "./draft";
@@ -24,8 +24,6 @@ export interface ImportPlan {
   /** The PDF's own first date, if it has dates */
   draftStart: string | null;
 }
-
-export const MAX_TRIP_DAYS = 45;
 
 export function planImport(trip: Pick<Trip, "startDate" | "days">, draft: ImportDraft, moveStart = false): ImportPlan {
   const draftStart = draftStartDate(draft);

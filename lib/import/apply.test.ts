@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Day } from "../types";
 import { applyImport, planEndDate, planImport, type PickedStop } from "./apply";
-import type { ImportDraft } from "./draft";
+import { normalizeDraft, type ImportDraft } from "./draft";
 import { buildGeminiRequest, buildPrompt, parseModelJson, responseText, validateInput } from "./gemini";
 import { itemsToLines } from "./pdf";
 import { fallbackQuery } from "./pins";
@@ -47,6 +47,17 @@ describe("planImport", () => {
     expect(planImport(empty, d, true)).toMatchObject({ by: "dates", mismatch: false, canMoveStart: true, targets: [1, 2], startDate: "2026-12-18" });
     const busy = { startDate: "2027-01-05", days: [{ title: "", stops: [{ id: "s", time: "09:00", place: "x", note: "" }] }, ...emptyDays(3)] };
     expect(planImport(busy, d, true)).toMatchObject({ canMoveStart: false, startDate: "2027-01-05", by: "numbers" });
+  });
+
+  it("lets a long plan (a 40-day Hajj package) keep its days, up to 60", () => {
+    const long = normalizeDraft({ days: Array.from({ length: 70 }, (_, i) => ({ day: i + 1, title: `Day ${i + 1}`, stops: [{ time: "09:00", place: `Place ${i + 1}` }] })) });
+    expect(long.days).toHaveLength(60);
+    const p = planImport({ startDate: "2027-05-01", days: emptyDays(40) }, long);
+    expect(p.targets[39]).toBe(40);
+    expect(p.targets[59]).toBe(60);
+    expect(p.extraDays).toBe(20);
+    // A day number past the longest trip is held at the last day
+    expect(planImport({ startDate: "2027-05-01", days: emptyDays(3) }, draft([null, null], 75)).targets).toEqual([60, 60]);
   });
 
   it("keeps the PDF's own day numbers when there are no dates", () => {
