@@ -10,7 +10,7 @@ import { aiConfigured, aiExtract, type AiError } from "@/lib/import/ai";
 import { openUnlock } from "@/lib/paywall";
 import { FREE_AI_IMPORTS_PER_TRIP, tripHasPro } from "@/lib/plans";
 import { applyImport, planEndDate, planImport, targetLabel } from "@/lib/import/apply";
-import { draftStats, MODE_META, nameForPlan, TRANSPORT_MODES, type DraftStop, type ImportDraft } from "@/lib/import/draft";
+import { draftStats, LIMITS, MODE_META, nameForPlan, TRANSPORT_MODES, type DraftStop, type ImportDraft } from "@/lib/import/draft";
 import { parseItineraryText } from "@/lib/import/parse";
 import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
 import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
@@ -675,6 +675,11 @@ function ReviewScreen({
                 Into <span className="text-orbit-600">{getTripUI(trip.id).nameFromPlan ? "a new trip" : trip.name}</span> · {lo === hi ? `Day ${lo}` : `Days ${lo}–${hi}`}
                 {plan.by === "dates" ? " by date" : ""}
               </p>
+              {!!draft.daysLeftOut && (
+                <p className="text-gold-800 font-semibold leading-snug">
+                  A trip can be up to {LIMITS.days} days. This plan is longer, so its last {draft.daysLeftOut === 1 ? "day is" : `${draft.daysLeftOut} days are`} left out.
+                </p>
+              )}
               {plan.canMoveStart && plan.draftStart && (
                 <label className="flex items-start gap-2.5 cursor-pointer">
                   <Checkbox checked={moveStart} onChange={setMoveStart} />
