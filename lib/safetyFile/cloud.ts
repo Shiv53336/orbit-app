@@ -1,4 +1,4 @@
-import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where, type DocumentData, type Query, type QuerySnapshot } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where, type DocumentData, type Firestore, type Query, type QuerySnapshot } from "firebase/firestore";
 import { firebaseDb } from "../firebase";
 import { saved } from "../repo/saved";
 import { writeJSON } from "../storage";
@@ -51,8 +51,11 @@ function received(d: DocumentData): number | null {
 }
 
 export class CloudSafety implements SafetyStore {
+  /** `db` is given by the tests, which run this against the emulator and the real rules */
+  constructor(private db: () => Firestore = firebaseDb) {}
+
   watch(tripId: string, who: Who, cb: (data: SafetyData) => void): () => void {
-    const db = firebaseDb();
+    const db = this.db();
     const at = doc(db, "trips", tripId);
     let form: SafetyForm | null = null;
     const parts: Record<string, { signed?: SignedForm[]; rolls?: RollEntry[]; incidents?: IncidentItem[]; unsent: string[] }> = {};
@@ -121,22 +124,22 @@ export class CloudSafety implements SafetyStore {
   }
 
   async saveForm(tripId: string, form: SafetyForm): Promise<void> {
-    await saved(setDoc(doc(firebaseDb(), "trips", tripId, "safety", "form"), form));
+    await saved(setDoc(doc(this.db(), "trips", tripId, "safety", "form"), form));
   }
 
   async addSigned(signed: SignedForm): Promise<void> {
     const { receivedAt: _receivedAt, ...rest } = signed;
     // A new record every time: the rules refuse a change to one that exists
-    await saved(setDoc(doc(firebaseDb(), "trips", signed.tripId, "signed", signed.id), { ...rest, receivedAt: serverTimestamp() }));
+    await saved(setDoc(doc(this.db(), "trips", signed.tripId, "signed", signed.id), { ...rest, receivedAt: serverTimestamp() }));
   }
 
   async saveRoll(tripId: string, entry: RollEntry): Promise<void> {
     const { legacy: _legacy, ...kept } = entry;
-    await saved(setDoc(doc(firebaseDb(), "trips", tripId, "rollCalls", entry.id), kept));
+    await saved(setDoc(doc(this.db(), "trips", tripId, "rollCalls", entry.id), kept));
   }
 
   async addIncident(tripId: string, item: IncidentItem): Promise<void> {
-    await saved(setDoc(doc(firebaseDb(), "trips", tripId, "incidents", item.id), item));
+    await saved(setDoc(doc(this.db(), "trips", tripId, "incidents", item.id), item));
   }
 }
 

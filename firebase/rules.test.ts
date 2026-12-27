@@ -3,6 +3,12 @@ import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestE
 import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, type Firestore } from "firebase/firestore";
 import { getBytes, ref, uploadBytes, type FirebaseStorage } from "firebase/storage";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { CloudSafety } from "../lib/safetyFile/cloud";
+import { ANSWERS, FORM, INK } from "../lib/safetyFile/fixtures";
+import { newIncident } from "../lib/safetyFile/incidents";
+import { keepRoll } from "../lib/safetyFile/rolls";
+import { signForm } from "../lib/safetyFile/signed";
+import type { SafetyData } from "../lib/safetyFile/types";
 import { sharedView } from "../lib/shareLink";
 import { fetchShared, sharedUrl } from "../lib/shareView";
 import type { Trip } from "../lib/types";
@@ -510,5 +516,102 @@ describe("the safety file of an agency trip", () => {
     for (const key of ["safety", "signed", "rollCalls", "incidents"]) expect(Object.keys(trip)).not.toContain(key);
     const copy = JSON.stringify(sharedView({ ...trip, startDate: "2027-02-06", days: [], theme: "forest", createdAt: 1 } as unknown as Trip));
     for (const leak of ["Asthma", "Risk form", "M0 0", "Base"]) expect(copy).not.toContain(leak);
+  });
+});
+
+describe("the app's own safety store, run against the rules", () => {
+  // The same code the app runs (lib/safetyFile/cloud.ts), pointed at the emulator as each person in turn
+  const people = [
+    { id: "m1", name: "Office", userId: "owner" },
+    { id: "m3", name: "Ravi", userId: "ravi" },
+    { id: "m2", name: "Asha", userId: "asha" },
+    { id: "m4", name: "Meera", userId: "meera" },
+    { id: "m9", name: "Arjun", userId: null },
+  ].map((m) => ({ ...m, color: "indigo" as const, role: "member" as const }));
+  const tripA = { id: "a", members: people, memberUserIds: ["owner", "ravi", "asha", "meera"], agency: { ownerId: "owner", name: "Sahyadri", leaders: ["ravi"] }, ownerId: "owner" };
+  const as = (uid: string) => new CloudSafety(() => db(uid));
+  const runs = (uid: string) => uid === "owner" || uid === "ravi";
+  /** What this person's phone ends up showing, once `until` is true */
+  const sees = (uid: string, until: (d: SafetyData) => boolean) =>
+    new Promise<SafetyData>((resolve, reject) => {
+      let stop = () => {};
+      const timer = setTimeout(() => {
+        stop();
+        reject(new Error(`${uid} never saw it`));
+      }, 8000);
+      stop = as(uid).watch("a", { uid, runs: runs(uid) }, (d) => {
+        if (!d.loaded || !until(d)) return;
+        clearTimeout(timer);
+        setTimeout(stop, 0);
+        resolve(d);
+      });
+    });
+  const signedBy = (id: string, memberId: string, by: string, answers = ANSWERS) => {
+    const r = signForm({ id, trip: tripA, form: FORM, member: people.find((m) => m.id === memberId)!, by: { uid: by, name: people.find((m) => m.userId === by)!.name }, answers, signature: { kind: "drawn", path: INK }, signerName: "Signer", now: 1_800_000_000_000 });
+    if (!r.ok) throw new Error(r.why);
+    return r.signed;
+  };
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const f = c.firestore() as unknown as Firestore;
+      await updateDoc(doc(f, "trips/a"), { memberUserIds: tripA.memberUserIds, members: people });
+    });
+  });
+
+  it("the agency saves the form and every traveller's phone shows it", async () => {
+    await as("owner").saveForm("a", FORM);
+    expect((await sees("asha", (d) => !!d.form)).form).toEqual(FORM);
+    await expect(as("asha").saveForm("a", { ...FORM, title: "Mine" })).rejects.toThrow();
+  });
+
+  it("a signed form reaches the leader with the server's time on it, and never another traveller", async () => {
+    await as("owner").saveForm("a", FORM);
+    await as("asha").addSigned(signedBy("s1", "m2", "asha", { ...ANSWERS, heart: { yes: true, text: "Asthma inhaler" } }));
+    await as("asha").addSigned(signedBy("s2", "m9", "asha")); // for Arjun, who has no phone
+
+    const leader = await sees("ravi", (d) => d.signed.length === 2 && d.signed.every((s) => typeof s.receivedAt === "number"));
+    expect(leader.signed.map((s) => [s.id, s.filledByUid, s.forUid]).sort()).toEqual([
+      ["s1", "asha", "asha"],
+      ["s2", "asha", null],
+    ]);
+    expect(leader.signed.find((s) => s.id === "s1")?.answers.heart).toEqual({ yes: true, text: "Asthma inhaler" });
+    expect(Math.abs(leader.signed[0].receivedAt! - Date.now())).toBeLessThan(120_000);
+
+    // Asha reads her own and the one she filled in; Meera, another traveller, gets the form and nothing else
+    expect((await sees("asha", (d) => d.signed.length === 2)).signed.map((s) => s.id).sort()).toEqual(["s1", "s2"]);
+    const meera = await sees("meera", (d) => !!d.form);
+    expect(meera).toMatchObject({ signed: [], rolls: [], incidents: [], loaded: true });
+  });
+
+  it("signing over a signed form is refused; a new version sits beside the old one", async () => {
+    await as("asha").addSigned(signedBy("s1", "m2", "asha"));
+    await expect(as("asha").addSigned(signedBy("s1", "m2", "asha", { ...ANSWERS, heart: { yes: true, text: "changed quietly" } }))).rejects.toThrow();
+    await expect(as("ravi").addSigned(signedBy("s1", "m2", "ravi"))).rejects.toThrow();
+    await as("asha").addSigned({ ...signedBy("s1b", "m2", "asha", { ...ANSWERS, heart: { yes: true, text: "High blood pressure" } }), replaces: "s1" });
+    const d = await sees("owner", (x) => x.signed.length === 2);
+    expect(d.signed.find((s) => s.id === "s1")?.answers.heart).toEqual({ yes: false });
+    expect(d.signed.find((s) => s.id === "s1b")).toMatchObject({ replaces: "s1", answers: { heart: { yes: true } } });
+    // A traveller can't sign in someone else's name
+    await expect(as("meera").addSigned({ ...signedBy("s9", "m2", "asha"), filledByUid: "asha" })).rejects.toThrow();
+  });
+
+  it("roll calls and incidents are kept by the leader, seen by the office, and never reach a traveller", async () => {
+    const roll = keepRoll([], { label: "Base village", here: ["m2", "m9"], at: 1_800_000_000_000, by: "ravi" }, tripA, () => "r1")!;
+    await as("ravi").saveRoll("a", roll);
+    await as("ravi").saveRoll("a", keepRoll([roll], { label: "Base village", here: ["m2", "m9", "m4"], at: 1_800_000_060_000, by: "ravi" }, tripA, () => "x")!);
+    const inc = newIncident({ id: "i1", trip: tripA, by: "ravi", at: 1_800_000_000_000, place: "Second ladder", what: "Asha slipped on wet rock.", people: ["m2"], others: "", done: "Strapped the ankle.", now: 1_800_000_100_000 });
+    if (!inc.ok) throw new Error(inc.why);
+    await as("ravi").addIncident("a", inc.item);
+    await expect(as("ravi").addIncident("a", { ...inc.item, what: "Nothing happened." })).rejects.toThrow();
+
+    const office = await sees("owner", (d) => d.rolls.length === 1 && d.incidents.length === 1);
+    expect(office.rolls[0]).toMatchObject({ id: "r1", label: "Base village", here: ["m2", "m4", "m9"], missing: [], counted: [{ uid: "ravi", name: "Ravi" }] });
+    expect(office.incidents[0]).toEqual(inc.item);
+
+    const asha = await sees("asha", () => true);
+    expect(asha).toMatchObject({ rolls: [], incidents: [], loaded: true });
+    await expect(as("asha").saveRoll("a", roll)).rejects.toThrow();
+    await expect(as("asha").addIncident("a", { ...inc.item, id: "i2", by: "asha" })).rejects.toThrow();
   });
 });

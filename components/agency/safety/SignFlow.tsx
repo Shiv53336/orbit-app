@@ -9,7 +9,7 @@ import { ANSWER_MAX, PHONE_MAX, formKey, problemsIn, stepsOf } from "@/lib/safet
 import { clearDraft, readDraft, saveDraft } from "@/lib/safetyFile/phone";
 import { latestOf, mayFillFor, signForm } from "@/lib/safetyFile/signed";
 import { signatureOk } from "@/lib/safetyFile/signature";
-import type { Answer, Answers, FormPart, SafetyForm, Signature, SignedForm } from "@/lib/safetyFile/types";
+import type { Answer, Answers, FormPart, SafetyData, SafetyForm, Signature, SignedForm } from "@/lib/safetyFile/types";
 import type { Member } from "@/lib/types";
 import { useTripData } from "../../trip/TripContext";
 import { Button } from "../../ui/Button";
@@ -40,16 +40,17 @@ export function SignFlow({ memberId, onClose }: { memberId: string; onClose: () 
   }, [form, data.form]);
 
   if (!member) return null;
-  if (!form)
+  // Wait for what this phone holds, so a form signed before is found and its answers carried over
+  if (!form || !data.loaded)
     return (
       <AgencyPage title="Form" onClose={onClose}>
-        <p className="t-body text-muted pt-2">{data.loaded ? `${trip.agency?.name ?? "The agency"} has not set up a form for this trip yet.` : "Opening the form…"}</p>
+        <p className="t-body text-muted pt-2">{data.loaded ? `There is no form on this phone yet. ${trip.agency?.name ?? "The agency"} may not have set one up, or this phone has not had signal since they did.` : "Opening the form…"}</p>
       </AgencyPage>
     );
-  return <Filling form={form} member={member} previous={latestOf(data.signed, member.id)} unsent={data.unsent} onClose={onClose} />;
+  return <Filling form={form} member={member} previous={latestOf(data.signed, member.id)} data={data} onClose={onClose} />;
 }
 
-function Filling({ form, member, previous, unsent, onClose }: { form: SafetyForm; member: Member; previous: SignedForm | null; unsent: string[]; onClose: () => void }) {
+function Filling({ form, member, previous, data, onClose }: { form: SafetyForm; member: Member; previous: SignedForm | null; data: SafetyData; onClose: () => void }) {
   const { trip, user, me } = useTripData();
   const as = mayFillFor(trip, user.id, member);
   const self = as === "self";
@@ -130,7 +131,8 @@ function Filling({ form, member, previous, unsent, onClose }: { form: SafetyForm
   }
 
   if (done) {
-    const waiting = unsent.includes(done.id);
+    // "Sent" only once the server's own time is on it: until then it is on this phone, which is all that is known
+    const sent = !data.unsent.includes(done.id) && data.signed.some((x) => x.id === done.id && typeof x.receivedAt === "number");
     return (
       <AgencyPage
         title={form.title}
@@ -153,7 +155,7 @@ function Filling({ form, member, previous, unsent, onClose }: { form: SafetyForm
           <div className="w-full pt-2 text-left space-y-2.5">
             {!safetySyncs() ? (
               <Note icon="info">Saved on this phone.</Note>
-            ) : waiting ? (
+            ) : !sent ? (
               <Note icon="wifiOff" tone="gold">
                 Saved on this phone. It sends to {agencyName} when you have signal. You don&apos;t need to do anything.
               </Note>
