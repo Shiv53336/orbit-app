@@ -45,6 +45,7 @@
     "mediabunny": "^1.66.5",
     "next": "^16.5.0",
     "pdfjs-dist": "^6.5.438",
+    "pmtiles": "^4.5.0",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

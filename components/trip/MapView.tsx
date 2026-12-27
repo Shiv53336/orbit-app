@@ -138,7 +138,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   }
 
   const dayLink = focus !== null ? mapsDayLink(sortedDays[focus - 1].stops) : null;
-  const map = <RouteMap days={mapDays} focus={focus} selected={picked} onSelect={(id) => setPicked(id)} unit={unit} full={full} />;
+  const map = <RouteMap days={mapDays} focus={focus} selected={picked} onSelect={(id) => setPicked(id)} unit={unit} full={full} tripId={trip.id} />;
   const stopCard = (over: boolean) => card && (
     <StopCard
       over={over}
