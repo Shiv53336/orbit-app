@@ -16,6 +16,7 @@ import { cn } from "../ui/cn";
 import { AgencyPage, CARD, IconTile, TopAction, firstName } from "./kit";
 import { LinkSheet } from "./Linking";
 import { PersonPay } from "./pay/PersonPay";
+import { TravellerSafety } from "./safety/SafetyEntry";
 import { outgoing, send, sendInvite, useDevice, useDialCountries, useShares } from "./share";
 
 /** One traveller, everything the agency knows about them: how to reach them, money, room, food and ID. */
@@ -113,6 +114,8 @@ export function TravellerPage({ memberId, onClose }: { memberId: string; onClose
               ))}
             </dl>
           </section>
+
+          <TravellerSafety memberId={member.id} />
 
           <section aria-label="Photo ID" className={cn(CARD, "p-3.5 flex flex-wrap items-center gap-3")}>
             <IconTile icon="idCard" tone={rec.idReceived ? "navy" : "gold"} />

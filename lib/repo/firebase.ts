@@ -31,6 +31,7 @@ import { copiesToSend } from "../pay/copies";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
 import { FREE_TRIP_RETURN_MS } from "../plans";
 import { readJSON, writeJSON } from "../storage";
+import { forgetSafety } from "../safetyFile/phone";
 import { filesOf, forgetTripWaiting, waitingPhotos } from "../waitingPhotos";
 import {
   type AppUser,
@@ -583,6 +584,8 @@ export class FirebaseRepository implements Repository {
     const blobKeys: string[] = forgetTripWaiting(tripId);
     const trip = await this.latest(tripId);
     this.writes.drop(tripId);
+    // The safety file's records go with the trip on the server (functions: tripDeleted); this clears what the phone kept
+    forgetSafety(tripId);
 
     // Delete subcollections BEFORE removing the parent trip doc so isMember(tripId) passes in security rules.
     for (const colName of [...TRIP_COLLECTIONS, "tickets", "private", "feedback", "statements", ...LEGACY_COLLECTIONS]) {

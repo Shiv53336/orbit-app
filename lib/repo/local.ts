@@ -14,6 +14,7 @@ import {
   type TripFeedback,
   type UserId,
 } from "../types";
+import { forgetSafety } from "../safetyFile/phone";
 import { filesOf, forgetTripWaiting } from "../waitingPhotos";
 import { BlobStore } from "./blobs";
 import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
@@ -185,6 +186,7 @@ export class LocalRepository implements Repository {
   async deleteTrip(tripId: string): Promise<void> {
     const items = this.db.items[tripId] ?? {};
     const keys: string[] = forgetTripWaiting(tripId);
+    forgetSafety(tripId);
     for (const p of Object.values(items.photos ?? {})) keys.push(...filesOf(p));
     for (const d of Object.values(items.docs ?? {})) if (d.file) keys.push(d.file.blobKey);
     for (const e of Object.values(items.expenses ?? {})) if (e.receipt) keys.push(e.receipt.blobKey);

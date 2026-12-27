@@ -10,6 +10,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { AgencyLogo } from "./AgencyLogo";
 import { EYEBROW, IconTile, NAVY_BTN, Slab } from "./kit";
+import { SafetyCard } from "./safety/SafetyEntry";
 import { FeedbackForm } from "./TripTools";
 import { MyPayment } from "./pay/MyPayment";
 
@@ -95,6 +96,8 @@ export function AgencyBanner() {
       </section>
 
       <MyPayment />
+
+      <SafetyCard />
 
       {rooms.length > 0 && (
         <section aria-label="Your room" className="bg-card rounded-card border border-line shadow-xs overflow-hidden divide-y divide-line">
