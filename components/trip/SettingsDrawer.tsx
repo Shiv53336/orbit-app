@@ -29,9 +29,6 @@ import { dangerBtn } from "../ui/form";
 import { copyInvite, inviteLabel, resetInvite, shareInvite } from "./actions";
 import { ShareLinkCard } from "./ShareLinkCard";
 import { useTripData } from "./TripContext";
-import { loadPack } from "@/lib/tripPack/records";
-import { initialPack } from "@/lib/tripPack/machine";
-import { TripPackSheet, packLine } from "./TripPackSheet";
 
 const card = "bg-warmbg rounded-2xl p-4 border border-line";
 const cardTitle = "t-label font-semibold text-muted";
@@ -52,7 +49,6 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
   const [newName, setNewName] = useState("");
   const [memberMenu, setMemberMenu] = useState<Member | null>(null);
   const [report, setReport] = useState<ReportTarget | null>(null);
-  const [packOpen, setPackOpen] = useState(false);
   const blocked = useBlocked(data.user.id);
 
   async function removeFromTrip(m: Member) {
@@ -147,12 +143,6 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
             </div>
           </div>
         )}
-        <div className={cn(card, "space-y-2")}>
-          <p className={cardTitle}>No signal</p>
-          <div className="-mx-1 bg-card rounded-2xl border border-line overflow-hidden">
-            <MenuRow icon="wifiOff" label="Trip pack" sub={packLine(loadPack(trip.id)?.state ?? initialPack())} onClick={() => setPackOpen(true)} />
-          </div>
-        </div>
         <div className={cn(card, "space-y-2")}>
           <p className={cardTitle}>Invite</p>
           <div className="-mx-1 bg-card rounded-2xl border border-line overflow-hidden">
@@ -344,7 +334,6 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
         </Sheet>
       )}
       {report && <ReportSheet target={report} onClose={() => setReport(null)} />}
-      <TripPackSheet open={packOpen} onClose={() => setPackOpen(false)} />
     </div>
   );
 }

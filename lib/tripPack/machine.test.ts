@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initialPack, packProgress, packReducer, packSummary, partTrouble, restorePack, type PackEvent, type PackState, type PartState } from "./machine";
+import { initialPack, packLine, packProgress, packReducer, packSummary, partTrouble, restorePack, type PackEvent, type PackState, type PartState } from "./machine";
 import { PART_IDS, type PartId } from "./types";
 
 const run = (events: PackEvent[], from: PackState = initialPack()) => events.reduce(packReducer, from);
@@ -133,6 +133,14 @@ describe("trip pack state machine", () => {
   it("goes back to nothing when the pack is removed, keeping the Wi-Fi choice", () => {
     const s = packReducer(packReducer(READY, { type: "wifiOnly", on: false }), { type: "removed" });
     expect(s).toEqual(initialPack(false));
+  });
+
+  it("has one line for the trip menu in every phase", () => {
+    expect(packLine(initialPack())).toBe("Map, plan, tickets and contacts with no signal");
+    expect(packLine(READY)).toBe("Ready for no signal");
+    expect(packLine(run([{ type: "start" }]))).toBe("Saving");
+    expect(packLine(run([{ type: "start" }, { type: "interrupted", why: "offline" }]))).toBe("Paused: open to carry on");
+    expect(packLine(packReducer(READY, { type: "stale", id: "map" }))).toBe("Not ready: 1 part missing");
   });
 
   it("has a sentence for every way a part can be in trouble", () => {

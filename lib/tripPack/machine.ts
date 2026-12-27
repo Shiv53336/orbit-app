@@ -227,3 +227,13 @@ export function packSummary(state: PackState): PackSummary {
       return { title: "Not saved yet", body: "Save this trip's map, plan, tickets and contacts on this phone, so they work with no signal.", tone: "idle", missing: [] };
   }
 }
+
+/** For the trip menu's row: one line that says where the pack stands. */
+export function packLine(state: PackState): string {
+  if (state.phase === "ready") return "Ready for no signal";
+  if (state.phase === "idle") return "Map, plan, tickets and contacts with no signal";
+  if (state.phase === "saving" || state.phase === "checking") return "Saving";
+  if (state.phase === "paused") return "Paused: open to carry on";
+  const missing = PART_IDS.filter((id) => !partFine(state.parts[id])).length;
+  return `Not ready: ${missing} ${missing === 1 ? "part" : "parts"} missing`;
+}

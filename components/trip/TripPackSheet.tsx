@@ -3,7 +3,7 @@
 import { tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
-import { packProgress, packSummary, partFine, partTrouble, type PackState, type PartState } from "@/lib/tripPack/machine";
+import { packProgress, packSummary, partTrouble, type PartState } from "@/lib/tripPack/machine";
 import { packBytes } from "@/lib/tripPack/records";
 import type { MarkedPlace, PartId } from "@/lib/tripPack/types";
 import { removePack, useKeptSafe, usePastPacks, useTripPack } from "@/lib/tripPack/usePack";
@@ -234,13 +234,4 @@ function PartBadge({ part, pct, started }: { part: PartState; pct: number; start
   // todo
   if (started && part.done > 0 && part.total) return <span className={cn(pill, "bg-well border-transparent text-ink tabular-nums")}>{pct}%</span>;
   return <span className={cn(pill, "bg-well border-transparent text-muted")}>{started ? "Waiting" : "Not saved"}</span>;
-}
-
-/** For the trip menu's row: one line that says where the pack stands. */
-export function packLine(state: PackState): string {
-  if (state.phase === "ready") return "Ready for no signal";
-  if (state.phase === "idle") return "Map, plan, tickets and contacts with no signal";
-  if (state.phase === "saving" || state.phase === "checking") return "Saving…";
-  const missing = (["map", "plan", "tickets", "contacts"] as PartId[]).filter((id) => !partFine(state.parts[id])).length;
-  return state.phase === "paused" ? "Paused: open to carry on" : `${missing} ${missing === 1 ? "part" : "parts"} missing`;
 }
