@@ -151,6 +151,14 @@ The shared message carries a link, `https://orbit-7ae96.web.app/join/ORB-GOA7K2M
 - **Orbit installed (Android):** the link opens the app on the join screen. Android only does this for verified links, so `public/.well-known/assetlinks.json` must list the SHA-256 of every certificate that signs the app: Play Console → Protected with Play → **App signing** (current and previous app signing keys), plus the upload and dev keys. Deploy it with `npm run deploy:web`.
 - **Otherwise:** Hosting serves `/join` (`app/join/page.tsx`): **Open in Orbit** opens the app, or Google Play when it isn't installed. On an iPhone or computer it offers **Join on the web** (`/#join-<code>`, the same app in the browser) and a Google Play link.
 
+### View-only link
+
+An organiser (the trip's owner, or the agency and its tour leaders on a client trip) can turn on **Share a view-only link** beside the invite (Invite screen, Trip settings, Trip info). The link, `https://orbit-7ae96.web.app/t#<24 random letters and digits>`, opens the plan in any browser with no sign-in and no app. Off by default; turning it off stops the link at once, and turning it on again makes a new one.
+
+What the link shows is a cleaned copy, never the trip record. The exact list is `SHARED_FIELDS` in `lib/shareLink.ts`: trip name, start date, which drawn cover, who shared it (agency name, or the organiser's first name), agency name and logo, and per day its title, night stay, and each stop's time and name. Nothing else leaves: no travellers' names, phone numbers, notes, payments, photos (the cover photo too), tickets, rooming, roll call or invite code. `lib/shareLink.test.ts` fails if another field gets out.
+
+The `share` function writes the copy to `sharedTrips/{linkId}` and `shareSync` keeps it in step with the plan. The rules let anyone read one copy by its id and nobody list them. The page reads it with a plain request to Firestore (no Firebase SDK), keeps the last copy on the device, is marked `noindex`, and the id sits after the `#` so it never reaches a server log. Needs `npm run deploy:firebase` (functions and rules) and `npm run deploy:web`.
+
 ## Terms, reporting and blocking
 
 Google Play requires apps where people share content to have terms of use and a way to report and block.

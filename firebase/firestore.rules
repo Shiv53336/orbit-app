@@ -175,6 +175,19 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // View-only links (lib/shareLink.ts). sharedTrips/{linkId} is a cleaned copy of a trip's plan: no
+    // names, numbers, money, photos or tickets. Anyone holding the link may open that one copy, signed
+    // in or not; nobody may list them, so a copy is found only by its id (24 random letters and digits). Only the
+    // share function writes it. tripShares/{tripId} says which link is on, for the people who run the trip.
+    match /sharedTrips/{linkId} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+    match /tripShares/{tripId} {
+      allow get: if isMember(tripId) && runs(tripDoc(tripId).data);
+      allow list, write: if false;
+    }
+
     // Reports of content or people (lib/safety.ts). Anyone signed in can file one under their
     // own id; nobody reads them from the app. Review them in the Firebase console.
     match /reports/{reportId} {

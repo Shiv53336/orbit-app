@@ -1279,6 +1279,27 @@
   letter-spacing: 0.04em;
   font-size: 13px;
 }
+/* A sheet or a question opened from the invite screen sits over it */
+.iv-screen ~ * {
+  z-index: 2;
+}
+/* "See the plan, no sign-in": the view-only link, quieter than the invite above it */
+.iv-plan {
+  margin-top: 4px;
+  padding: 8px 14px;
+  justify-content: flex-start;
+  gap: 12px;
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink);
+  font-weight: 700;
+}
+.iv-plan small {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-muted);
+}
 @media (prefers-reduced-motion: reduce) {
   .iv-screen,
   .iv-head h2,

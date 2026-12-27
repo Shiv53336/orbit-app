@@ -84,6 +84,12 @@ export default function PrivacyPage() {
             names of who is going. Not the plan&apos;s times, expenses, tickets or photos.
           </li>
           <li>
+            <b>People with a view-only link.</b> A trip&apos;s organiser can turn on a link that shows the plan to anyone who has it, without
+            signing in: the trip&apos;s name and dates, each day&apos;s stops, times and night stays, and who shared it (the agency&apos;s name and
+            logo, or the organiser&apos;s first name). Not who is going, phone numbers, notes, payments, photos or tickets. The organiser can turn
+            the link off at any time, and it stops working at once.
+          </li>
+          <li>
             <b>On an agency trip</b>, the client details and payments above are visible to the agency and its tour leaders, not to other travellers.
             Your rating is visible to you and to them.
           </li>

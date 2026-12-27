@@ -6,6 +6,7 @@ import { repo } from "@/lib/repo";
 import { registerInviteCode } from "@/lib/repo/firebase";
 import { inviteLink, inviteMessage } from "@/lib/router";
 import { shareLabel } from "@/lib/share";
+import { shareLink } from "@/lib/shareLink";
 import type { Trip } from "@/lib/types";
 import { confirmAction } from "../ui/Confirm";
 import { toast, toastError } from "../ui/Toast";
@@ -33,10 +34,15 @@ export function inviteLabel(): string {
 
 type Invitable = Pick<Trip, "id" | "name" | "code"> & { agency?: { name: string } | null };
 
-/** The invite as a message: the title for a share sheet and the text. A client trip's invite names its agency. */
-export async function inviteShare(trip: Invitable): Promise<{ title: string; text: string; code: string }> {
+/**
+ * The invite as a message: the title for a share sheet and the text. A client trip's invite names its agency.
+ * `planLinkId`: the trip's view-only link is on (lib/shareLink.ts), so the message also carries it, for a
+ * look at the plan before signing in. That link remembers the invite, and its page offers "Join this trip".
+ */
+export async function inviteShare(trip: Invitable, planLinkId?: string | null): Promise<{ title: string; text: string; code: string }> {
   const code = await sharedCode(trip);
-  return { title: `Join ${trip.name} on Orbit`, text: inviteMessage(trip.name, code, inviteLink(code), trip.agency?.name), code };
+  const plan = planLinkId ? `\n\nSee the plan first, no sign-in:\n${shareLink(planLinkId, code)}` : "";
+  return { title: `Join ${trip.name} on Orbit`, text: inviteMessage(trip.name, code, inviteLink(code), trip.agency?.name) + plan, code };
 }
 
 /** Says how sending the invite went, and counts it. */
@@ -50,8 +56,12 @@ export function inviteSent(result: "shared" | "copied" | "failed", code: string)
  * Share sheet (WhatsApp…) with the invite message, or copy it.
  * `how: "copy"` skips the share sheet: for a computer, where the button says "Copy".
  */
-export async function shareInvite(trip: Invitable, how: "share" | "copy" = "share") {
-  const { title, text, code } = await inviteShare(trip);
+export async function shareInvite(
+  trip: Invitable,
+  opt: "share" | "copy" | { how?: "share" | "copy"; planLinkId?: string | null } = "share",
+) {
+  const how = typeof opt === "string" ? opt : (opt.how ?? "share");
+  const { title, text, code } = await inviteShare(trip, typeof opt === "string" ? null : opt.planLinkId);
   inviteSent(how === "copy" ? ((await copyText(text)) ? "copied" : "failed") : await shareOrCopy({ title, text }), code);
 }
 

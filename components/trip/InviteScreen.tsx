@@ -9,17 +9,22 @@ import { canShareText, shareLabel } from "@/lib/share";
 import type { Member, Trip } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
-import { Overlay, useEscape } from "../ui/Sheet";
+import { Overlay, Sheet, useEscape } from "../ui/Sheet";
 import { cn } from "../ui/cn";
 import { copyInvite, sharedCode, shareInvite } from "./actions";
+import { ShareLinkCard, useShareLink } from "./ShareLinkCard";
 
 /**
  * "Ask your group to scan": the trip's invite link as a QR code that builds
  * itself from a cloud of dots, with the Orbit O in the middle. While it's open,
  * anyone who joins pops into the centre of the code ("Asha joined") and drops
- * into the row of faces below. Share link and the code sit at the bottom.
+ * into the row of faces below. Share link and the code sit at the bottom; under them, the people
+ * who run the trip get the view-only link ("See the plan, no sign-in").
  */
 export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => void }) {
+  // The view-only link, for the people who run the trip: its own sheet over this screen
+  const plan = useShareLink(trip);
+  const [planOpen, setPlanOpen] = useState(false);
   useEscape(true, onClose);
   useEffect(() => track("invite_opened"), []);
   const [code, setCode] = useState(trip.code);
@@ -165,7 +170,7 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
           {/* A laptop browser with no share sheet can only copy the invite: say so */}
           <p>{shares ? "Or send the link on WhatsApp" : "Or copy the invite and send it yourself"}</p>
           <div className="flex gap-2">
-            <button type="button" onClick={() => void shareInvite(trip)} className="iv-btn iv-primary flex-1">
+            <button type="button" onClick={() => void shareInvite(trip, { planLinkId: plan.state?.id })} className="iv-btn iv-primary flex-1">
               <Icon name={shares ? "share" : "copy"} className="w-[18px] h-[18px]" strokeWidth={2.2} />
               {shareLabel("Share invite link", "Copy the invite", shares)}
             </button>
@@ -174,8 +179,24 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
               <Icon name="copy" className="w-3.5 h-3.5" strokeWidth={2.3} />
             </button>
           </div>
+          {plan.allowed && (
+            <button type="button" onClick={() => setPlanOpen(true)} className="iv-btn iv-plan">
+              <Icon name="link" className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+              <span className="min-w-0 flex-1 text-left">
+                See the plan, no sign-in
+                <small>{plan.state ? "View-only link is on" : "Share a view-only link"}</small>
+              </span>
+              <Icon name="chevronRight" className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+            </button>
+          )}
         </div>
       </div>
+      <Sheet open={planOpen} onClose={() => setPlanOpen(false)} title="See the plan, no sign-in">
+        <div className="space-y-3">
+          <p className="t-label text-muted">The invite lets people join the trip. This link only shows them the plan.</p>
+          <ShareLinkCard trip={trip} id="invite-share" />
+        </div>
+      </Sheet>
     </Overlay>
   );
 }
