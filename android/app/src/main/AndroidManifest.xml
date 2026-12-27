@@ -70,6 +70,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Location, only while Orbit is open on screen and only after the person turns it on in a trip
+         (lib/location, docs/LOCATION.md). No background location and no location service: adding either
+         needs a declaration and a review in Play Console first. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
     <!-- Firebase Analytics adds these. Orbit has no ads and doesn't use the advertising ID, and the
          declaration in Play Console says so, so they are taken out of the built app. -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
