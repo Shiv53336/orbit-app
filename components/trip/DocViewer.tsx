@@ -8,6 +8,7 @@ import { formatBytes } from "@/lib/money";
 import { isNative, saveFile, shareFiles } from "@/lib/native";
 import { deleteDoc } from "@/lib/ops";
 import { repo } from "@/lib/repo";
+import { shareLabel } from "@/lib/share";
 import { VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";
 import type { TripDoc } from "@/lib/types";
 import { Icon } from "../ui/Icon";
@@ -250,7 +251,8 @@ export function DocViewer({
               </button>
             )}
             <button type="button" onClick={() => share()} className="py-2 px-1 rounded-xl bg-orbit-600 hover:bg-orbit-500 text-white t-label font-semibold transition truncate">
-              Share
+              {/* With no share sheet (a laptop browser) the file is saved, or the details are copied */}
+              {shareLabel("Share", d.file ? "Save" : "Copy all")}
             </button>
             <button type="button" onClick={remove} className="py-2 px-1 rounded-xl bg-danger-bright/25 hover:bg-danger-bright/40 text-danger-bright t-label font-semibold transition truncate">
               Delete

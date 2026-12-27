@@ -5,6 +5,7 @@ import { track } from "@/lib/analytics";
 import { repo } from "@/lib/repo";
 import { registerInviteCode } from "@/lib/repo/firebase";
 import { inviteLink, inviteMessage } from "@/lib/router";
+import { shareLabel } from "@/lib/share";
 import type { Trip } from "@/lib/types";
 import { confirmAction } from "../ui/Confirm";
 import { toast, toastError } from "../ui/Toast";
@@ -25,6 +26,11 @@ export async function copyInvite(trip: Pick<Trip, "id" | "code">) {
   toast((await copyText(code)) ? `Invite code ${code} copied!` : `Invite code: ${code}`);
 }
 
+/** What a "share the invite" row says: where the device can't share, the tap copies the invite. */
+export function inviteLabel(): string {
+  return shareLabel("Share invite", "Copy invite");
+}
+
 /** Share sheet (WhatsApp…) with the invite message, or copy it. */
 export async function shareInvite(trip: Pick<Trip, "id" | "name" | "code">) {
   trip = { ...trip, code: await sharedCode(trip) };
@@ -34,7 +40,7 @@ export async function shareInvite(trip: Pick<Trip, "id" | "name" | "code">) {
     text: inviteMessage(trip.name, trip.code, link),
   });
   if (result !== "failed") track("invite_sent", { via: result });
-  if (result === "copied") toast("Invite link copied");
+  if (result === "copied") toast("Invite copied: paste it in your chat");
   if (result === "failed") toast(`Invite code: ${trip.code}`);
 }
 

@@ -423,7 +423,8 @@
 .ij-halo {
   position: absolute;
   left: 50%;
-  top: 50%;
+  /* The middle of the space above the welcome panel (set by the journey's layout) */
+  top: var(--oy, 50%);
   width: 460px;
   height: 460px;
   margin: -230px 0 0 -230px;
@@ -450,14 +451,16 @@
   right: 0;
   top: 0;
   text-align: center;
-  transform: translateY(var(--y0, 40vh));
+  /* --os: smaller on a short screen, so the mark and its two lines fit above the welcome panel */
+  transform-origin: 50% 0;
+  transform: translateY(var(--y0, 20vh)) scale(var(--os, 1));
   transition: transform 0.9s cubic-bezier(0.45, 0, 0.2, 1);
 }
 .ij-hello .ij-intro {
-  transform: translateY(var(--y1, 34vh));
+  transform: translateY(var(--y1, 14vh)) scale(var(--os, 1));
 }
 .ij-lift .ij-intro {
-  transform: translateY(var(--y2, 96px));
+  transform: translateY(var(--y2, 96px)) scale(var(--os, 1));
 }
 .ij-o {
   width: 120px;

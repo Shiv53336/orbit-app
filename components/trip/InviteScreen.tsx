@@ -5,6 +5,7 @@ import { track } from "@/lib/analytics";
 import { qrPath } from "@/lib/qr";
 import { fmtTripRange } from "@/lib/dates";
 import { inviteLink } from "@/lib/router";
+import { canShareText, shareLabel } from "@/lib/share";
 import type { Member, Trip } from "@/lib/types";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
@@ -104,6 +105,7 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
   }, [arrivingId]);
 
   const count = shown.length;
+  const shares = canShareText();
 
   return (
     <Overlay>
@@ -160,11 +162,12 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
         )}
 
         <div className="iv-foot">
-          <p>Or send the link on WhatsApp</p>
+          {/* A laptop browser with no share sheet can only copy the invite: say so */}
+          <p>{shares ? "Or send the link on WhatsApp" : "Or copy the invite and send it yourself"}</p>
           <div className="flex gap-2">
             <button type="button" onClick={() => void shareInvite(trip)} className="iv-btn iv-primary flex-1">
-              <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2.2} />
-              Share invite link
+              <Icon name={shares ? "share" : "copy"} className="w-[18px] h-[18px]" strokeWidth={2.2} />
+              {shareLabel("Share invite link", "Copy the invite", shares)}
             </button>
             <button type="button" onClick={() => void copyInvite(trip)} aria-label={`Copy invite code ${code}`} className="iv-btn iv-code">
               {code}

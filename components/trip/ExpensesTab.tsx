@@ -6,6 +6,7 @@ import { notifyTrip } from "@/lib/push";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { auth } from "@/lib/auth";
 import { copyText, shareOrCopy } from "@/lib/clipboard";
+import { canShareText } from "@/lib/share";
 import { dayDate, fmtDateTime, fmtMonthDay, tripPhase } from "@/lib/dates";
 import { useBlobUrl } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -1382,16 +1383,24 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
       }
     >
       <pre className="whitespace-pre-wrap font-mono t-label font-semibold bg-card text-ink p-3.5 rounded-2xl border border-line max-h-60 overflow-y-auto no-scrollbar select-text">{text}</pre>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={copy} className="press min-h-12 px-2 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-bold whitespace-nowrap transition flex items-center justify-center gap-2">
-          <Icon name="chat" className="w-[18px] h-[18px] text-orbit-600" strokeWidth={1.9} />
+      {canShareText() ? (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={copy} className="press min-h-12 px-2 rounded-2xl bg-card border border-line hover:bg-well text-ink t-body font-bold whitespace-nowrap transition flex items-center justify-center gap-2">
+            <Icon name="chat" className="w-[18px] h-[18px] text-orbit-600" strokeWidth={1.9} />
+            Copy summary
+          </button>
+          <button type="button" onClick={share} className={buttonCls({ variant: "primary", size: "lg" })}>
+            <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2} />
+            Share…
+          </button>
+        </div>
+      ) : (
+        // No share sheet here (a laptop browser): "Share…" could only copy, so one honest button
+        <button type="button" onClick={copy} className={buttonCls({ variant: "primary", size: "lg", full: true })}>
+          <Icon name="copy" className="w-[18px] h-[18px]" strokeWidth={2} />
           Copy summary
         </button>
-        <button type="button" onClick={share} className={buttonCls({ variant: "primary", size: "lg" })}>
-          <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2} />
-          Share…
-        </button>
-      </div>
+      )}
     </Sheet>
   );
 }
