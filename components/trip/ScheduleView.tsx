@@ -8,7 +8,10 @@ import { openUnlock } from "@/lib/paywall";
 import { tripHasPro } from "@/lib/plans";
 import { withTimes } from "@/lib/reorder";
 import { dayDate, fmtCountdown, fmtDateRange, fmtDuration, fmtMinutes, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, minutesOf, sortStops, tripEndISO, tripPhase } from "@/lib/dates";
-import { cachedPlaces, dayRoute, fmtKm, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, parseLatLng, searchPlaces, type PlaceHit } from "@/lib/geo";
+import { cachedPlaces, dayRoute, fmtKm, fmtLeg, fmtRoute, mapsDirectionsUrl, mapsPlaceUrl, nearestKnownCoords, parseLatLng, searchPlaces, type PlaceHit } from "@/lib/geo";
+import { isRoadMode, legWay } from "@/lib/travel";
+import { inUnit, toKm, unitWord } from "@/lib/units";
+import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { liveStop } from "@/lib/liveStop";
 import { hhmm, nudgeTime, suggestTime } from "@/lib/stopTime";
 import { useBlobUrl, useNow, useOnline } from "@/lib/hooks";
@@ -631,18 +634,6 @@ function timeParts(hhmm: string): { hm: string; ap: string } {
   return m ? { hm: m[1], ap: m[2] } : { hm: t, ap: "" };
 }
 
-/** How the group travels on from a stop, when one of its chips says only that ("Car", "🚗 By cab", "Train") */
-const TRANSPORT = /^(?:by\s+)?(car|cab|taxi|bus|auto|auto[\s-]?rickshaw|walk|walking|on foot|bike|scooter|train|flight|plane|ferry|boat)s?$/i;
-const ROAD = /car|cab|taxi|bus|auto|bike|scooter/i;
-function transportOf(chips: StopChip[]): { chip: StopChip; word: string; road: boolean } | null {
-  for (const chip of chips) {
-    const label = chipParts(chip.text).label.replace(/^[^\p{L}]+/u, "").trim();
-    const m = TRANSPORT.exec(label);
-    if (m) return { chip, word: label.charAt(0).toUpperCase() + label.slice(1), road: ROAD.test(m[1]) };
-  }
-  return null;
-}
-
 /** The picture on a day card: the group's photo from that day, else a photo of the day's place, else a scene drawn from its places */
 function DayThumb({ thumbKey, placeThumb, title }: { thumbKey: string | null; placeThumb: string | null; title: string }) {
   const url = useBlobUrl(thumbKey);
@@ -695,6 +686,7 @@ function lateBy(stops: Stop[], nowMin: number, en: boolean): number {
 const DayCard = memo(
   function DayCard({ dayNum, day, date, tile, isToday, status, open, forced, en, online, stay, live, shiftNote, docsByStop, thumbKey, placeThumb, acts, canEdit, progress }: DayCardProps) {
     const look = DAY_LOOK[status];
+    const unit = useDistanceUnit();
     // A folded day draws only its header; its stops are made the first time it opens (a long trip stays quick)
     const [seen, setSeen] = useState(open);
     if (open && !seen) setSeen(true);
@@ -710,7 +702,7 @@ const DayCard = memo(
     const named = title && !DEFAULT_TITLE.test(title) ? title : "";
     const offerPick = !!stay && online && dayNum === stay.range.from && !stops.length;
     // A leg whose km can't be right (a pin in the wrong place) is left out of the total and counted as a pin to check
-    const kmText = route.known ? fmtKm(route.km, route.estimated) : "";
+    const kmText = route.known ? fmtRoute(route, unit) : "";
     const sub = stops.length ? [progress ?? `${stops.length} stop${stops.length === 1 ? "" : "s"}`, kmText].filter(Boolean).join(" · ") : "Nothing planned yet";
     // Without a route name of its own, the day is called by its places
     const places = stops.map((x) => stopPlace(x, en).split(/\s[—–-]\s|,|\(/)[0].trim()).filter(Boolean);
@@ -760,7 +752,7 @@ const DayCard = memo(
                 <span className="min-w-0">
                   {isToday && progress && route.known ? (
                     <>
-                      {progress} · <RollingNumber value={Math.round(kmLeft)} format={(n) => fmtKm(Math.round(n), route.estimated)} /> left
+                      {progress} · <RollingNumber value={Math.round(kmLeft)} format={(n) => fmtKm(Math.round(n), route.estimated, unit)} /> left
                     </>
                   ) : (
                     sub
@@ -805,9 +797,11 @@ const DayCard = memo(
                         const linked = docsByStop.get(stop.id) ?? [];
                         const place = stopPlace(stop, en);
                         const showLeg = !!next && !(leg && leg.km < 1 && !leg.suspect);
-                        // "Car" on a stop says how the group gets to the next one: it goes on the line between them
+                        // "Car" on a stop says how the group gets to the next one: it goes on the line between them.
+                        // So does the way the next stop's own name gives ("Trek to Phakding"): see lib/travel.ts
                         const chips = stopChips(stop);
-                        const mode = showLeg ? transportOf(chips) : null;
+                        const way = showLeg && next ? legWay(stop, next) : null;
+                        const mode = way ? { chip: way.chip, word: way.word, road: isRoadMode(way.mode) } : null;
                         const allChips = chips.filter((c) => c !== mode?.chip);
                         const note = stopNote(stop, en);
                         const time = timeParts(stop.time);
@@ -838,7 +832,7 @@ const DayCard = memo(
                           </button>
                         );
                         return (
-                          <li key={stop.id} className="relative">
+                          <li key={stop.id} data-stop={stop.id} className="relative scroll-mt-28">
                             {/* On the live day a stop can be swiped right to mark it done (the dot does the same) */}
                             <SwipeDone enabled={canEdit && isToday && !stop.done} hint={isToday && stop.id === firstOpenId} onDone={() => acts.toggleDone(stop)}>
                             <div className="grid grid-cols-[44px_20px_minmax(0,1fr)_28px] items-start py-1">
@@ -911,14 +905,14 @@ const DayCard = memo(
                                   </>
                                 ) : (
                                   <a
-                                    href={mapsDirectionsUrl(stop, next)}
+                                    href={mapsDirectionsUrl(stop, next, way?.mode)}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    aria-label={`Directions to ${stopPlace(next, en)}${mode ? `, by ${mode.word.toLowerCase()}` : ""}${leg && !leg.suspect ? `, ${fmtKm(leg.km)}` : ""}`}
+                                    aria-label={`Directions to ${stopPlace(next, en)}${mode ? `, by ${mode.word.toLowerCase()}` : ""}${leg && !leg.suspect ? `, ${fmtLeg(leg, unit)}` : ""}`}
                                     className="relative max-w-full inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orbit-50 text-orbit-600 dark:text-orbit-300 t-caption font-bold before:absolute before:-inset-y-3 before:-inset-x-1 before:content-['']"
                                   >
                                     {mode && <Icon name={mode.road ? "car" : "navigate"} className="w-3 h-3 shrink-0" strokeWidth={2.2} />}
-                                    <span className="truncate">{[mode?.word, leg && !leg.suspect ? fmtKm(leg.km, leg.estimated) : mode ? "" : "Directions"].filter(Boolean).join(" · ")}</span>
+                                    <span className="truncate">{[mode?.word, leg && !leg.suspect ? fmtLeg(leg, unit) : mode ? "" : "Directions"].filter(Boolean).join(" · ")}</span>
                                   </a>
                                 )}
                               </div>
@@ -1508,7 +1502,9 @@ function StopSheet({
   const sortedDay = sortStops(trip.days[day - 1].stops);
   const nextStop = stop ? sortedDay[sortedDay.findIndex((s) => s.id === stop.id) + 1] : undefined;
   const typedLeg = stop?.legOverride && nextStop && (!stop.legOverride.toStopId || stop.legOverride.toStopId === nextStop.id) ? stop.legOverride : null;
-  const [legKm, setLegKm] = useState(typedLeg ? String(typedLeg.km) : "");
+  // The distance is typed in this device's unit (km or miles) and saved in km
+  const unit = useDistanceUnit();
+  const [legKm, setLegKm] = useState(typedLeg ? String(Math.round(inUnit(typedLeg.km, unit))) : "");
   const [legH, setLegH] = useState(typedLeg ? String(Math.floor(typedLeg.minutes / 60)) : "");
   const [legM, setLegM] = useState(typedLeg ? String(typedLeg.minutes % 60) : "");
   const [attach, setAttach] = useState("");
@@ -1553,7 +1549,8 @@ function StopSheet({
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    const km = Number(legKm);
+    // Left as it was: keep the saved km exactly (miles and back again would drift)
+    const km = typedLeg && legKm === String(Math.round(inUnit(typedLeg.km, unit))) ? typedLeg.km : toKm(Number(legKm), unit);
     const minutes = (Number(legH) || 0) * 60 + (Number(legM) || 0);
     const id = stop?.id ?? freshId;
     const order = sortStops([...trip.days[toDay - 1].stops.filter((s) => s.id !== id), { id, time, place: "", note: "" }]);
@@ -1817,7 +1814,7 @@ function StopSheet({
           <div>
             <span className={labelCls}>Drive to {nextStop ? `“${nextStop.place.slice(0, 28)}”` : "the next stop"} (optional — replaces the ≈ estimate)</span>
             <div className="grid grid-cols-3 gap-2">
-              <input aria-label="Kilometres" inputMode="numeric" value={legKm} onChange={(e) => setLegKm(e.target.value.replace(/\D/g, ""))} placeholder="km" className={inputCls} />
+              <input aria-label={unit === "mi" ? "Miles" : "Kilometres"} inputMode="numeric" value={legKm} onChange={(e) => setLegKm(e.target.value.replace(/\D/g, ""))} placeholder={unitWord(unit)} className={inputCls} />
               <input aria-label="Hours" inputMode="numeric" value={legH} onChange={(e) => setLegH(e.target.value.replace(/\D/g, ""))} placeholder="hours" className={inputCls} />
               <input aria-label="Minutes" inputMode="numeric" value={legM} onChange={(e) => setLegM(e.target.value.replace(/\D/g, "").slice(0, 2))} placeholder="min" className={inputCls} />
             </div>
