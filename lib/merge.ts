@@ -1,5 +1,6 @@
 import { sortStops } from "./dates";
-import type { Day, Stop, Trip, TripUpdate } from "./types";
+import { mergeGroups, mergeRollCall } from "./groups/sync";
+import type { Day, Stop, SubGroup, Trip, TripUpdate } from "./types";
 
 /**
  * Three-way merge for a trip document, so two people (or a phone that was offline for hours) can
@@ -152,12 +153,11 @@ export function mergeField<K extends keyof Trip>(key: K, before: Trip[K], after:
         const each = <K extends "own" | "records">(k: K) => (a[k] || t[k] ? { [k]: mergeFields(b[k] ?? {}, a[k] ?? {}, t[k] ?? {}) } : {});
         return { ...mergeFields(b, a, t), paid: mergeFields(b.paid, a.paid, t.paid), ...each("own"), ...each("records") };
       }
-      case "rollCall": {
-        const [b, a, t] = [before, after, theirs] as (Roll | null | undefined)[];
-        // Two leaders ticking names in the same head count; a new head count replaces the old one
-        if (!b || !a || !t || a.label !== t.label || a.label !== b.label) return after;
-        return { ...a, here: mergeSet(b.here, a.here, t.here) };
-      }
+      case "rollCall":
+        // Two leaders ticking names in the same head count; a new head count replaces the old one (lib/groups/sync.ts)
+        return mergeRollCall(before as Roll | null | undefined, after as Roll | null | undefined, theirs as Roll | null | undefined);
+      case "groups":
+        return theirs && after ? mergeGroups((before ?? []) as SubGroup[], after as SubGroup[], theirs as SubGroup[]) : after;
       case "agency": {
         const [b, a, t] = [before, after, theirs] as (Agency | null | undefined)[];
         if (!b || !a || !t) return after;

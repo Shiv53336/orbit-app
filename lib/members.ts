@@ -79,14 +79,14 @@ export function linkHints(members: Member[], skip: UserId[] = []): LinkHint[] {
  * they added in the app (their member id), and take the name, payments, room, roll-call tick and record kept
  * for the name on the list, which then leaves the list. Returns only the parts of the trip that change.
  */
-export function linkMember(trip: Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall">, listedId: string, joinedId: string): Partial<Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall">> {
+export function linkMember(trip: Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall" | "groups">, listedId: string, joinedId: string): Partial<Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall" | "groups">> {
   const listed = trip.members.find((m) => m.id === listedId && m.userId === null);
   const joined = trip.members.find((m) => m.id === joinedId && m.userId !== null);
   if (!listed || !joined) return {};
   const swap = (ids: string[]) => [...new Set(ids.map((id) => (id === listedId ? joinedId : id)))];
   // They stand where the name stood, so the list keeps its order
   const members = trip.members.filter((m) => m.id !== joinedId).map((m) => (m.id === listedId ? { ...joined, name: listed.name } : m));
-  const out: Partial<Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall">> = { members };
+  const out: Partial<Pick<Trip, "members" | "people" | "pay" | "stays" | "rollCall" | "groups">> = { members };
   const kept = trip.people?.[listedId];
   if (kept) {
     const own = trip.people?.[joinedId];
@@ -106,6 +106,8 @@ export function linkMember(trip: Pick<Trip, "members" | "people" | "pay" | "stay
     });
   }
   if (trip.rollCall?.here.includes(listedId)) out.rollCall = { ...trip.rollCall, here: swap(trip.rollCall.here) };
+  // Their bus and family follow too
+  if (trip.groups?.some((g) => g.members.includes(listedId))) out.groups = trip.groups.map((g) => (g.members.includes(listedId) ? { ...g, members: swap(g.members.filter((id) => id !== joinedId)) } : g));
   return out;
 }
 
