@@ -8,11 +8,15 @@ import type { Trip, UserId } from "./types";
  * - Shared trip: the user leaves. Their traveller slot stays as a name-only
  *   member (like leaving), so expense history still balances, but their UPI ID
  *   is removed. If they owned the trip, the next joined member becomes owner.
+ * - An agency's trip is different: it holds the clients' payments, phone numbers, emergency contacts,
+ *   signed health forms and the incident log, which the people who run it can read. When the agency
+ *   (or whoever owns the trip) goes, it passes only to a tour leader the agency named. With no
+ *   leader left the whole trip goes: it is never handed to a client. A leader who leaves stops being one.
  * - Not a member: only a pending join request of theirs is removed.
  */
 export type Departure =
   | { kind: "delete" }
-  | { kind: "update"; patch: Pick<Trip, "members" | "memberUserIds" | "ownerId" | "joinRequests"> }
+  | { kind: "update"; patch: Pick<Trip, "members" | "memberUserIds" | "ownerId" | "joinRequests"> & Partial<Pick<Trip, "agency">> }
   | { kind: "none" };
 
 export function planDeparture(trip: Trip, uid: UserId): Departure {
@@ -27,7 +31,17 @@ export function planDeparture(trip: Trip, uid: UserId): Departure {
   const others = trip.memberUserIds.filter((id) => id !== uid);
   if (others.length === 0) return { kind: "delete" };
 
-  const ownerId = trip.ownerId === uid ? (trip.members.find((m) => m.userId && others.includes(m.userId))?.userId ?? others[0]) : trip.ownerId;
+  const agency = trip.agency ?? null;
+  const leaders = (agency?.leaders ?? []).filter((id) => id !== uid && others.includes(id));
+  const ownerLeaves = trip.ownerId === uid;
+  if (agency && ownerLeaves && leaders.length === 0) return { kind: "delete" };
+
+  const ownerId = !ownerLeaves ? trip.ownerId : agency ? leaders[0] : (trip.members.find((m) => m.userId && others.includes(m.userId))?.userId ?? others[0]);
+  // The agency's own account on the trip follows its new owner; nobody is left named as a leader who has gone or now owns it
+  const nextAgency = agency
+    ? { ...agency, ownerId: agency.ownerId === uid ? ownerId : agency.ownerId, ...(agency.leaders ? { leaders: leaders.filter((id) => id !== ownerId || trip.ownerId !== uid) } : {}) }
+    : null;
+  const agencyChanged = !!agency && JSON.stringify(nextAgency) !== JSON.stringify(agency);
 
   const members = trip.members.map((m) => {
     if (m.userId === uid) return { ...m, userId: null, upiId: null, role: "member" as const };
@@ -35,7 +49,7 @@ export function planDeparture(trip: Trip, uid: UserId): Departure {
     return m;
   });
 
-  return { kind: "update", patch: { members, memberUserIds: others, ownerId, joinRequests } };
+  return { kind: "update", patch: { members, memberUserIds: others, ownerId, joinRequests, ...(agencyChanged && nextAgency ? { agency: nextAgency } : {}) } };
 }
 
 /** The exact text the user types to confirm; the function refuses anything else. */

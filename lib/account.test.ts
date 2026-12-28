@@ -66,3 +66,57 @@ describe("planDeparture", () => {
     expect(planDeparture(trip({}), "z")).toEqual({ kind: "none" });
   });
 });
+
+describe("deleting an account that runs an agency trip", () => {
+  const agencyTrip = (over: Partial<Trip> = {}): Trip =>
+    trip({
+      ownerId: "agency",
+      memberUserIds: ["agency", "client1", "client2"],
+      members: [
+        { id: "m1", name: "Sahyadri Tours", color: "indigo", userId: "agency", role: "owner" },
+        { id: "m2", name: "Asha", color: "rose", userId: "client1", role: "member" },
+        { id: "m3", name: "Ravi", color: "emerald", userId: "client2", role: "member" },
+      ],
+      agency: { ownerId: "agency", name: "Sahyadri Tours" },
+      ...over,
+    } as Partial<Trip>);
+
+  it("never hands the trip to a client: with no tour leader it is deleted", () => {
+    expect(planDeparture(agencyTrip(), "agency")).toEqual({ kind: "delete" });
+  });
+
+  it("passes to a tour leader the agency named, who then runs it as its owner", () => {
+    const d = planDeparture(agencyTrip({ agency: { ownerId: "agency", name: "Sahyadri Tours", leaders: ["client2"] } }), "agency");
+    expect(d.kind).toBe("update");
+    if (d.kind !== "update") return;
+    expect(d.patch.ownerId).toBe("client2");
+    expect(d.patch.memberUserIds).toEqual(["client1", "client2"]);
+    expect(d.patch.agency).toMatchObject({ ownerId: "client2", leaders: [] });
+    expect(d.patch.members.find((m) => m.userId === "client2")?.role).toBe("owner");
+    expect(d.patch.members.find((m) => m.id === "m2")?.role).toBe("member");
+  });
+
+  it("a leader named on the trip who is no longer in it doesn't count", () => {
+    expect(planDeparture(agencyTrip({ agency: { ownerId: "agency", name: "Sahyadri Tours", leaders: ["gone"] } }), "agency")).toEqual({ kind: "delete" });
+  });
+
+  it("a client leaving changes nothing about who runs it; a leader leaving stops being one", () => {
+    const client = planDeparture(agencyTrip(), "client1");
+    expect(client.kind === "update" && [client.patch.ownerId, "agency" in client.patch]).toEqual(["agency", false]);
+    const leader = planDeparture(agencyTrip({ agency: { ownerId: "agency", name: "Sahyadri Tours", leaders: ["client2", "client1"] } }), "client2");
+    expect(leader.kind === "update" && leader.patch.agency).toMatchObject({ ownerId: "agency", leaders: ["client1"] });
+  });
+});
+
+describe("an agency account that is not the trip's owner", () => {
+  it("leaves the trip with its owner, who becomes the agency's account on it", () => {
+    const t = trip({
+      ownerId: "lead",
+      memberUserIds: ["lead", "agency", "client1"],
+      members: [member("m1", "lead", "owner"), member("m2", "agency"), member("m3", "client1")],
+      agency: { ownerId: "agency", name: "Sahyadri Tours" },
+    } as Partial<Trip>);
+    const d = planDeparture(t, "agency");
+    expect(d.kind === "update" && [d.patch.ownerId, d.patch.agency?.ownerId, d.patch.memberUserIds]).toEqual(["lead", "lead", ["lead", "client1"]]);
+  });
+});
