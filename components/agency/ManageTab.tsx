@@ -12,7 +12,7 @@ import { notifyTrip } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
 import { findsPerson } from "@/lib/names";
-import { EMPTY_RECORD, idsMissing, parsePeople, recordOf } from "@/lib/people";
+import { EMPTY_RECORD, idsMissing, readPeople, recordOf } from "@/lib/people";
 import { useTripUI } from "@/lib/ui-state";
 import { UPDATE_KINDS, type AppUser, type Member, type Trip, type UpdateKind } from "@/lib/types";
 import { DocSheet, type DocPreset } from "../trip/DocSheet";
@@ -338,14 +338,15 @@ function AddPeopleSheet({ onClose }: { onClose: () => void }) {
   const { trip } = useTripData();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const fresh = useMemo(
+  const read = useMemo(
     () =>
-      parsePeople(
+      readPeople(
         text,
         trip.members.map((m) => m.name),
       ),
     [text, trip.members],
   );
+  const fresh = read.people;
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -392,6 +393,23 @@ function AddPeopleSheet({ onClose }: { onClose: () => void }) {
           helper={fresh.length ? `${fresh.length} new name${fresh.length === 1 ? "" : "s"} found, ${fresh.filter((p) => p.phone).length} with a mobile number.` : "Only your agency and the tour leader see the numbers."}
           autoFocus
         />
+        {/* What was read, by name, so a line read wrongly is seen before it is added; and everyone left out, with the reason */}
+        {fresh.length > 0 && (
+          <p className="t-label text-ink/80">
+            <span className="font-semibold text-ink">Will add: </span>
+            {fresh
+              .slice(0, 12)
+              .map((p) => p.name)
+              .join(", ")}
+            {fresh.length > 12 ? ` and ${fresh.length - 12} more` : ""}
+          </p>
+        )}
+        {read.skipped.length > 0 && (
+          <p className="t-label text-ink/80" role="status">
+            <span className="font-semibold text-ink">Left out: </span>
+            {read.skipped.map((s) => `${s.name} (${s.why === "on_trip" ? "already on the trip" : "twice in this list"})`).join(", ")}. Add a mobile number to tell two people with the same name apart.
+          </p>
+        )}
       </form>
     </Sheet>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withPrivate } from "./agencyPrivate";
-import { deviceFrom, doToday, idsMissing, parsePeople, sendWay, tidyPhone, tripDialCountries, whatsappUrl } from "./people";
+import { deviceFrom, doToday, idsMissing, parsePeople, readPeople, sendWay, tidyPhone, tripDialCountries, whatsappUrl } from "./people";
 import type { Member, Trip } from "./types";
 
 const m = (id: string, userId: string | null = null): Member => ({ id, name: id, color: "indigo", userId, role: "member" });
@@ -150,3 +150,41 @@ describe("traveller records", () => {
     ]);
   });
 });
+
+describe("a pasted list never loses a person unseen", () => {
+  it("two travellers with the same name and different numbers are both added", () => {
+    const { people, skipped } = readPeople("Rahul Sharma, 98220 11111\nPriya Nair\nRahul Sharma, 98220 22222");
+    expect(people).toEqual([
+      { name: "Rahul Sharma", phone: "9822011111" },
+      { name: "Priya Nair", phone: "" },
+      { name: "Rahul Sharma 2", phone: "9822022222" },
+    ]);
+    expect(skipped).toEqual([]);
+  });
+
+  it("the same name with the same number, or with none, is listed as written twice; a name on the trip as already there", () => {
+    const { people, skipped } = readPeople("Asha Rao, 98220 11111\nAsha Rao, 98220 11111\nRavi\nravi\nMeera Joshi, 98220 33333", ["MEERA JOSHI"]);
+    expect(people.map((p) => p.name)).toEqual(["Asha Rao", "Ravi"]);
+    expect(skipped).toEqual([
+      { name: "Asha Rao", why: "twice" },
+      { name: "ravi", why: "twice" },
+      { name: "Meera Joshi", why: "on_trip" },
+    ]);
+  });
+
+  it("'Smith, John, +44 7700 900123' is one person, not two", () => {
+    expect(readPeople("Smith, John, +44 7700 900123\nO'Brien, Mary; 07700 900456").people).toEqual([
+      { name: "John Smith", phone: "+447700900123" },
+      { name: "Mary O'Brien", phone: "07700900456" },
+    ]);
+    // Two names and no number are still two people; so are two people each with a number
+    expect(readPeople("Asha, Ravi").people.map((p) => p.name)).toEqual(["Asha", "Ravi"]);
+    expect(readPeople("Asha 98220 11111, Ravi 98220 22222").people).toEqual([
+      { name: "Asha", phone: "9822011111" },
+      { name: "Ravi", phone: "9822022222" },
+    ]);
+    // A full name with its number is not turned round
+    expect(readPeople("Vikram Nair, Pune, 98220 11111").people.map((p) => p.name)).toEqual(["Vikram Nair", "Pune"]);
+  });
+});
+

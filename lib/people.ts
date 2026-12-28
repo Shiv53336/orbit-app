@@ -38,7 +38,26 @@ function isPhone(found: string): boolean {
  * Names already on the trip are skipped, whatever their capitals.
  */
 export function parsePeople(text: string, existing: string[] = []): PastedPerson[] {
-  const seen = new Set(existing.map((n) => n.trim().toLowerCase()));
+  return readPeople(text, existing).people;
+}
+
+export interface SkippedPerson {
+  name: string;
+  /** Already a traveller on the trip, or written twice in the pasted list */
+  why: "on_trip" | "twice";
+}
+
+/**
+ * parsePeople, with the names it left out and why, so the screen can list them: nobody is dropped unseen.
+ *  - Two people with the same name and different numbers are two people: the second is added as "Name 2".
+ *    With the same number, or none to tell them apart, the second is skipped as written twice.
+ *  - "Smith, John, +44 7700 900123" is one person, surname first: two single words and one number on a line.
+ */
+export function readPeople(text: string, existing: string[] = []): { people: PastedPerson[]; skipped: SkippedPerson[] } {
+  const onTrip = new Set(existing.map((n) => n.trim().toLowerCase()));
+  const seen = new Set(onTrip);
+  const byName = new Map<string, PastedPerson[]>();
+  const skipped: SkippedPerson[] = [];
   const out: PastedPerson[] = [];
   /** The last person read, for an email on a line of its own */
   let above: PastedPerson | null = null;
@@ -46,7 +65,8 @@ export function parsePeople(text: string, existing: string[] = []): PastedPerson
     let waiting = "";
     let waitingEmail = "";
     let last: PastedPerson | null = null;
-    for (const raw of line.replace(LIST_NO, "").split(/[,;\t|]+/)) {
+    const onLine: PastedPerson[] = [];
+    for (const raw of surnameFirst(line.replace(LIST_NO, "").split(/[,;\t|]+/))) {
       const email = raw.match(EMAIL)?.[0] ?? "";
       let phone = "";
       const rest = raw.replace(EMAIL, " ").replace(PHONE, (found) => {
@@ -72,14 +92,53 @@ export function parsePeople(text: string, existing: string[] = []): PastedPerson
       last = { name, phone: phone || waiting, ...(email || waitingEmail ? { email: email || waitingEmail } : {}) };
       waiting = "";
       waitingEmail = "";
+      onLine.push(last);
+    }
+    // Decided once the whole line is read: a number often comes after its name
+    for (const p of onLine) {
+      const name = p.name;
       const key = name.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(last);
+      if (onTrip.has(key)) {
+        skipped.push({ name, why: "on_trip" });
+        continue;
+      }
+      const same = byName.get(key) ?? [];
+      if (same.length) {
+        // The same name again: another person only when a different number says so
+        const other = !!p.phone && same.every((q) => !!q.phone && q.phone !== p.phone);
+        let n = same.length + 1;
+        while (other && seen.has(`${key} ${n}`)) n++;
+        if (!other || `${name} ${n}`.length > NAME_MAX) {
+          skipped.push({ name, why: "twice" });
+          continue;
+        }
+        p.name = `${name} ${n}`;
+      }
+      byName.set(key, [...same, p]);
+      seen.add(p.name.toLowerCase());
+      out.push(p);
     }
     if (last) above = last;
   }
-  return out;
+  return { people: out, skipped };
+}
+
+/**
+ * "Smith, John, +44 7700 900123": a sheet with the surname in its own column. Two single-word names and one
+ * number on the line are one person, given name first. Two names with no number ("Asha, Ravi") stay two people.
+ */
+function surnameFirst(parts: string[]): string[] {
+  const kind = parts.map((raw) => {
+    const noMail = raw.replace(EMAIL, " ");
+    let phone = false;
+    const rest = noMail.replace(PHONE, (found) => (isPhone(found) ? ((phone = true), " ") : found)).trim();
+    return { raw, phone, word: /^\p{L}[\p{L}'’.-]*$/u.test(rest) ? rest : "", empty: !/\p{L}/u.test(rest) };
+  });
+  const names = kind.filter((k) => !k.empty);
+  const numbers = kind.filter((k) => k.phone);
+  if (names.length !== 2 || numbers.length !== 1 || !numbers[0].empty || !names.every((k) => k.word && !k.phone)) return parts;
+  const joined = `${names[1].word} ${names[0].word}`;
+  return [joined, ...kind.filter((k) => k.empty).map((k) => k.raw)];
 }
 
 /** "+91 98220-11111" → "+919822011111", "+44 (0)7700 900789" → "+447700900789" */
