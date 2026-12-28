@@ -54,29 +54,6 @@ export function PlanArt() {
   );
 }
 
-/** To-do with nothing added: a clipboard checklist and a booking card. */
-export function TodoArt() {
-  return (
-    <Art width={200} height={145} viewBox="0 0 220 160">
-      <circle cx="110" cy="80" r="62" className="fill-art-halo" />
-      <rect x="122" y="34" width="56" height="82" rx="10" transform="rotate(11 122 34)" className="fill-gold-400 stroke-art-line" strokeWidth="2" />
-      <rect x="64" y="28" width="76" height="104" rx="14" className="fill-art-fill stroke-art-line" strokeWidth="2.5" />
-      <rect x="86" y="21" width="32" height="13" rx="6.5" className="fill-art-solid" />
-      <rect x="78" y="48" width="12" height="12" rx="3.5" className="fill-art-solid" />
-      <path d="M81 54L83.2 56.2L87.5 51.8" className="stroke-gold-400" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <line x1="96" y1="54" x2="126" y2="54" className="stroke-art-line" strokeWidth="2.4" strokeLinecap="round" />
-      <rect x="78" y="69" width="12" height="12" rx="3.5" className="fill-art-halo stroke-art-line" strokeWidth="1.8" />
-      <line x1="96" y1="75" x2="122" y2="75" className="stroke-art-grey" strokeWidth="2.2" strokeLinecap="round" />
-      <rect x="78" y="90" width="12" height="12" rx="3.5" className="fill-art-halo stroke-art-line" strokeWidth="1.8" />
-      <line x1="96" y1="96" x2="118" y2="96" className="stroke-art-grey" strokeWidth="2.2" strokeLinecap="round" />
-      <g className="art-float">
-        <circle cx="144" cy="112" r="18" className="fill-art-solid stroke-card" strokeWidth="2.5" />
-        <polygon points="144,101 147.5,109.5 155,112 147.5,114.5 144,123 140.5,114.5 133,112 140.5,109.5" className="fill-gold-400" />
-      </g>
-    </Art>
-  );
-}
-
 /** Photos with nothing uploaded: three fanned prints and a sparkle. */
 export function PhotosArt() {
   return (
@@ -116,27 +93,6 @@ export function ExpensesArt() {
         <text x="146" y="115.5" textAnchor="middle" className="fill-ongold" fontSize="21" fontWeight="800" fontFamily="inherit">
           ₹
         </text>
-      </g>
-    </Art>
-  );
-}
-
-/** Vault with no documents: a shield over a ticket, with an "offline" check tag. */
-export function VaultArt() {
-  return (
-    <Art width={196} height={143} viewBox="0 0 220 160">
-      <circle cx="110" cy="80" r="64" className="fill-art-halo" />
-      <g transform="rotate(-8 110 56)">
-        <rect x="76" y="24" width="68" height="48" rx="8" className="fill-art-fill stroke-art-line" strokeWidth="2.3" />
-        <line x1="86" y1="38" x2="118" y2="38" className="stroke-art-line" strokeWidth="2.4" strokeLinecap="round" />
-        <line x1="86" y1="48" x2="132" y2="48" className="stroke-gold-400" strokeWidth="2.5" strokeLinecap="round" />
-      </g>
-      <path d="M110 46 L68 62 V94 C68 118 86 136 110 142 C134 136 152 118 152 94 V62 L110 46 Z" className="fill-art-solid stroke-card" strokeWidth="2.5" />
-      <path d="M110 54 L76 67 V93 C76 112 91 127 110 133 C129 127 144 112 144 93 V67 L110 54 Z" className="stroke-gold-400" strokeOpacity="0.55" strokeWidth="1.5" />
-      <path d="M96 94 L106 104 L126 83" className="stroke-gold-400" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-      <g className="art-float">
-        <rect x="132" y="112" width="32" height="22" rx="11" className="fill-gold-400 stroke-card" strokeWidth="2" />
-        <path d="M142 125 L146 128 L154 119" className="stroke-ongold" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
       </g>
     </Art>
   );

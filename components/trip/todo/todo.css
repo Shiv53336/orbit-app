@@ -177,6 +177,7 @@
 .td-urg small {
   display: block;
   font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.55;
   color: #ffe4e0;
   overflow-wrap: anywhere;
@@ -393,6 +394,7 @@
 .td-none {
   padding: 16px;
   font-size: 0.875rem;
+  font-weight: 500;
   color: var(--color-muted);
 }
 /* The quiet last row of an open list: type the next thing right there */
@@ -468,6 +470,7 @@
   margin: 14px auto 0;
   padding: 0 12px;
   font-size: 0.8125rem;
+  font-weight: 500;
   color: var(--color-muted);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -500,6 +503,7 @@
 .td-sh small {
   display: block;
   font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.45;
   color: var(--color-muted);
   overflow-wrap: anywhere;
@@ -588,10 +592,12 @@ textarea.td-wf {
 }
 .td-err {
   font-size: 0.875rem;
+  font-weight: 500;
   color: var(--pp-warn-ink);
 }
 .td-hint {
   font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.45;
   color: var(--color-muted);
 }

@@ -52,8 +52,3 @@ export function ticketTitles(title: string, count: number): string[] {
 export function needsTicket(b: Booking, docs: TripDoc[]): boolean {
   return bookingStatus(b) === "booked" && !b.docId && !ticketsOf(b, docs).length;
 }
-
-/** The bookings that still have to be made: the number on the To-do tab. Optional ones are listed there but don't nag. */
-export function leftToBook(bookings: Booking[]): Booking[] {
-  return bookings.filter((b) => bookingStatus(b) !== "booked" && b.tag !== "Optional");
-}
