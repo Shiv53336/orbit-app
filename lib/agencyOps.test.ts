@@ -90,7 +90,7 @@ describe("payment tracking", () => {
   });
 
   it("is empty until a price is set", () => {
-    expect(payState(trip(), "2026-12-01")).toEqual({ received: 0, due: 0, overdue: [], pending: [], full: [], fromLeft: { amount: 0, people: 0 } });
+    expect(payState(trip(), "2026-12-01")).toEqual({ received: 0, due: 0, overdue: [], pending: [], full: [], fromLeft: { amount: 0, people: 0 }, leading: [] });
   });
 });
 

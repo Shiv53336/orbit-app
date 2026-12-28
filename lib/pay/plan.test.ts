@@ -50,13 +50,13 @@ describe("a booking amount and a balance", () => {
 
   it("before anything is paid, only the booking amount is due now", () => {
     const s = standing(TREK, "a", "2027-01-02");
-    expect(s).toMatchObject({ owes: 145_000, late: 0, ask: 30_000, askBy: "2027-01-10", later: 115_000, laterBy: "2027-03-01" });
+    expect(s).toMatchObject({ owes: 145_000, late: 0, ask: 30_000, askBy: "2027-01-10", later: 115_000, rest: [{ amount: 115_000, due: "2027-03-01" }] });
     expect(s.steps.map((x) => x.state)).toEqual(["due", "later"]);
   });
 
   it("with the booking amount recorded, the reminder asks for the balance by its own date, not for everything at once", () => {
     const s = standing({ ...TREK, paid: { a: 30_000 } }, "a", "2027-01-20");
-    expect(s).toMatchObject({ paid: 30_000, owes: 115_000, late: 0, ask: 115_000, askBy: "2027-03-01", later: 0, laterBy: null });
+    expect(s).toMatchObject({ paid: 30_000, owes: 115_000, late: 0, ask: 115_000, askBy: "2027-03-01", later: 0, rest: [] });
     expect(s.steps.map((x) => [x.label, x.paid, x.left, x.state])).toEqual([
       ["Booking amount", 30_000, 0, "paid"],
       ["Balance", 0, 115_000, "due"],
@@ -65,7 +65,7 @@ describe("a booking amount and a balance", () => {
 
   it("a booking amount that did not come by its date is overdue; the balance is still not due", () => {
     const s = standing({ ...TREK, paid: { a: 10_000 } }, "a", "2027-01-11");
-    expect(s).toMatchObject({ late: 20_000, ask: 20_000, askBy: "2027-01-10", later: 115_000, laterBy: "2027-03-01" });
+    expect(s).toMatchObject({ late: 20_000, ask: 20_000, askBy: "2027-01-10", later: 115_000, rest: [{ amount: 115_000, due: "2027-03-01" }] });
     expect(s.steps.map((x) => x.state)).toEqual(["late", "later"]);
   });
 
@@ -105,7 +105,21 @@ describe("up to four instalments", () => {
   it("works out overdue, due now and not due yet from the dates", () => {
     const s = standing({ ...pay, paid: { a: 150_000 } }, "a", "2027-02-10");
     expect(s.steps.map((x) => x.state)).toEqual(["paid", "late", "later", "later"]);
-    expect(s).toMatchObject({ late: 50_000, ask: 50_000, askBy: "2027-02-01", later: 200_000, laterBy: "2027-03-01" });
+    // The two steps still to come: 1,000 by March and 1,000 by April, never 2,000 by March
+    expect(s).toMatchObject({ late: 50_000, ask: 50_000, askBy: "2027-02-01", later: 200_000, rest: [{ amount: 100_000, due: "2027-03-01" }, { amount: 100_000, due: "2027-04-01" }] });
+  });
+
+  it("what comes later is always the step list's own amounts and dates, and makes up the rest", () => {
+    const dates = ["2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"];
+    for (const paid of [0, 1, 99_999, 100_000, 150_000, 250_000, 399_999, 400_000, 500_000])
+      for (const today of ["2026-12-01", "2027-01-15", "2027-02-10", "2027-03-15", "2027-05-01"])
+        for (const gap of [0, 1, 2, 3, 9]) {
+          const parts = [100_000, 60_000, 90_000].map((amount, i) => ({ amount, due: i === gap ? null : dates[i] }));
+          const s = standing({ price: 400_000, due: gap === 3 ? null : dates[3], paid: { a: paid }, parts }, "a", today);
+          expect(s.rest).toEqual(s.steps.filter((x) => x.state === "later").map((x) => ({ amount: x.left, due: x.due })));
+          expect(s.rest.reduce((n, r) => n + r.amount, 0)).toBe(s.later);
+          expect(s.ask + s.later).toBe(s.owes);
+        }
   });
 
   it("keeps to three steps before the balance and ignores empty ones", () => {

@@ -522,6 +522,11 @@ export interface PayState {
    * is either owed back or kept.
    */
   fromLeft: { amount: number; people: number };
+  /**
+   * People on the trip who have paid and are not clients any more: made a tour leader, or picked to be one. They owe
+   * nothing now, but their money came in, so it stays part of `received` and is shown with their name.
+   */
+  leading: { member: Member; paid: number }[];
 }
 
 /**
@@ -529,7 +534,7 @@ export interface PayState {
  * Each traveller's price, plan and payments are worked out in lib/pay/plan.ts, so every screen agrees.
  */
 export function payState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "pay">, today: string): PayState {
-  const out: PayState = { received: 0, due: 0, overdue: [], pending: [], full: [], fromLeft: { amount: 0, people: 0 } };
+  const out: PayState = { received: 0, due: 0, overdue: [], pending: [], full: [], fromLeft: { amount: 0, people: 0 }, leading: [] };
   const pay = trip.pay;
   if (!pay) return out;
   const paid = paidIndex(pay);
@@ -538,7 +543,15 @@ export function payState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "pa
     const amount = here.has(id) ? 0 : paid(id);
     if (amount > 0) out.fromLeft = { amount: out.fromLeft.amount + amount, people: out.fromLeft.people + 1 };
   }
-  for (const member of guests(trip)) {
+  const clients = guests(trip);
+  for (const member of trip.members) {
+    const amount = clients.includes(member) ? 0 : paid(member.id);
+    if (amount > 0) {
+      out.leading.push({ member, paid: amount });
+      out.received += amount;
+    }
+  }
+  for (const member of clients) {
     const row: PayRow = { member, ...standing(pay, member.id, today, paid(member.id)) };
     out.received += row.paid;
     out.due += row.owes;

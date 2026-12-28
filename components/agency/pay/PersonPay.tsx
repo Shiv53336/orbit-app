@@ -2,10 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import type { PayRow } from "@/lib/agency";
-import { amountNote, parseRupees } from "@/lib/money";
 import { recordAmount, recordLine } from "@/lib/pay/lines";
 import { WHY_MAX, ownOf, recordsOf, standing, withOwnPrice } from "@/lib/pay/plan";
-import { amountText, bottomLine } from "@/lib/pay/view";
+import { amountText, bottomLine, isClient, leadingBottom, typedAmount, typedNote, typedZero } from "@/lib/pay/view";
 import type { Member, PayRecord } from "@/lib/types";
 import { PaperButton } from "../../paper";
 import { Icon } from "../../ui/Icon";
@@ -30,10 +29,12 @@ function OwnPriceSheet({ member, onClose }: { member: Member; onClose: () => voi
   const [why, setWhy] = useState(own?.why ?? "");
   const [error, setError] = useState<string | null>(null);
   if (!pay) return null;
-  const free = /^0+([.,]0+)?$/.test(price.trim());
-  const p = free ? 0 : parseRupees(price, currency);
+  const p = typedZero(price) ? 0 : typedAmount(price, currency);
   const first = firstName(member.name);
-  const read = amountNote(price, currency);
+  const read = typedNote(price, currency, `${first} goes free: nothing to pay.`);
+
+  /** Undo: the price they had before, or the trip's */
+  const back = () => savePay((now) => withOwnPrice(now, member.id, own));
 
   function save(e: FormEvent) {
     e.preventDefault();
@@ -42,16 +43,14 @@ function OwnPriceSheet({ member, onClose }: { member: Member; onClose: () => voi
       document.getElementById("own-price")?.focus();
       return;
     }
-    const before = pay!;
-    void savePay(withOwnPrice(before, member.id, { price: p, why }));
-    toast(`${first} pays ${p ? fmt(p) : "nothing"}`, { label: "Undo", run: () => void savePay(withOwnPrice(before, member.id, own)) });
+    savePay((now) => withOwnPrice(now, member.id, { price: p, why }));
+    toast(`${first} pays ${p ? fmt(p) : "nothing"}`, { label: "Undo", run: back });
     onClose();
   }
 
   function clear() {
-    const before = pay!;
-    void savePay(withOwnPrice(before, member.id, null));
-    toast(`${first} is back on the trip's price`, { label: "Undo", run: () => void savePay(withOwnPrice(before, member.id, own)) });
+    savePay((now) => withOwnPrice(now, member.id, null));
+    toast(`${first} is back on the trip's price`, { label: "Undo", run: back });
     onClose();
   }
 
@@ -124,28 +123,32 @@ function Account({ memberId, sheet }: { memberId: string; /** In the sheet over 
   const main = sheet ? "gold" : "navy";
   const close = () => setOpen(null);
   const receipt = s.paid > 0 || records.length > 0;
+  // They paid, and lead the trip now: no price, no steps and no reminders, only what came in and giving it back
+  const client = isClient(trip, memberId);
 
   return (
     <>
-      <Due bottom={bottomLine(s, fmt, day)} fmt={fmt} />
-      <ul className="py-lt mt-1.5">
-        <li>
-          <span className="py-what">
-            {s.own ? "Their own price" : "Trip price"}
-            {s.why && <small>{s.why}</small>}
-          </span>
-          <b>{fmt(s.price)}</b>
-          <button type="button" className="py-link" onClick={() => setOpen("price")} aria-label={`Change the price for ${member.name}`}>
-            Change
-          </button>
-        </li>
-      </ul>
-      {s.steps.length > 1 && (
+      <Due bottom={client ? bottomLine(s, fmt, day) : leadingBottom(trip, member, s.paid)} fmt={fmt} />
+      {client && (
+        <ul className="py-lt mt-1.5">
+          <li>
+            <span className="py-what">
+              {s.own ? "Their own price" : "Trip price"}
+              {s.why && <small>{s.why}</small>}
+            </span>
+            <b>{fmt(s.price)}</b>
+            <button type="button" className="py-link" onClick={() => setOpen("price")} aria-label={`Change the price for ${member.name}`}>
+              Change
+            </button>
+          </li>
+        </ul>
+      )}
+      {client && s.steps.length > 1 && (
         <section aria-label="Steps" className="border-t border-line">
           <StepList steps={s.steps} fmt={fmt} date={day} />
         </section>
       )}
-      <section aria-label={records.some((r) => r.refund) ? "Payments and refunds" : "Payments received"} className="border-t border-line">
+      <section aria-label={records.some((r) => r.refund) ? "Payments and refunds" : "Payments received"} className={client ? "border-t border-line" : "mt-1.5"}>
         {records.length === 0 ? (
           <p className="py-none">{s.paid ? `${fmt(s.paid)} recorded earlier` : "Nothing paid yet"}</p>
         ) : (
@@ -167,7 +170,16 @@ function Account({ memberId, sheet }: { memberId: string; /** In the sheet over 
       </section>
 
       <div className="pp-acts py-acts mt-3.5">
-        {s.over > 0 ? (
+        {!client ? (
+          <>
+            {s.paid > 0 && (
+              <PaperButton tone={main} onClick={() => setOpen("refund")}>
+                Add refund
+              </PaperButton>
+            )}
+            <PaperButton onClick={() => setOpen("receipt")}>See receipt</PaperButton>
+          </>
+        ) : s.over > 0 ? (
           <>
             <PaperButton tone={main} onClick={() => setOpen("refund")}>
               Add refund
@@ -196,7 +208,7 @@ function Account({ memberId, sheet }: { memberId: string; /** In the sheet over 
           </>
         )}
       </div>
-      {(receipt || s.over > 0) && (
+      {client && (receipt || s.over > 0) && (
         <div className="py-links mt-1">
           {s.owes > 0 && (
             <button type="button" className="py-link" onClick={() => setOpen("receipt")}>
