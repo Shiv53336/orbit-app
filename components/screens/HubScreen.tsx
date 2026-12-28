@@ -17,7 +17,7 @@ import { navigate } from "@/lib/router";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import type { AppUser, Expense, Photo, Trip, TripDoc } from "@/lib/types";
-import { Avatar } from "../ui/Avatar";
+import { initialOf } from "../ui/Avatar";
 import { DateRangeSheet } from "../ui/DateRangeSheet";
 import { Icon } from "../ui/Icon";
 import { Button, buttonCls } from "../ui/Button";
@@ -58,24 +58,19 @@ function PendingBanner({ trip }: { trip: Trip }) {
 
 const open = (t: Trip) => navigate({ name: "trip", tripId: t.id, tab: "itinerary" });
 
-/** Up to three faces and "+N" for the rest. */
-function Faces({ trip, dark }: { trip: Trip; dark?: boolean }) {
-  const shown = trip.members.length <= 4 ? trip.members : trip.members.slice(0, 3);
+/** Up to three faces and "+N" for the rest: one calm colour on the navy card, so the trip's name leads. */
+function Faces({ trip }: { trip: Trip }) {
+  const shown = trip.members.length <= 3 ? trip.members : trip.members.slice(0, 2);
   const more = trip.members.length - shown.length;
+  const face = "w-[26px] h-[26px] rounded-full bg-orbit-500 text-white t-caption font-semibold flex items-center justify-center ring-2 ring-hero select-none";
   return (
-    <div className="flex -space-x-1.5 shrink-0" aria-label={`${trip.members.length} ${trip.members.length === 1 ? "member" : "members"}`}>
+    <div className="flex -space-x-2 shrink-0" role="img" aria-label={`${trip.members.length} ${trip.members.length === 1 ? "member" : "members"}`}>
       {shown.map((m) => (
-        <Avatar key={m.id} member={m} ring className={cn("w-7 h-7 t-label", dark ? "ring-hero" : "ring-card")} />
-      ))}
-      {more > 0 && (
-        <span
-          // Solid, so the face under it doesn't show through the "+"
-          style={dark ? { background: "color-mix(in srgb, white 22%, var(--color-hero))" } : undefined}
-          className={cn("w-7 h-7 rounded-full t-caption font-semibold flex items-center justify-center ring-2", dark ? "text-white ring-hero" : "bg-well text-ink ring-card")}
-        >
-          +{more}
+        <span key={m.id} title={m.name} className={face}>
+          {initialOf(m.name)}
         </span>
-      )}
+      ))}
+      {more > 0 && <span className={face}>+{more}</span>}
     </div>
   );
 }
@@ -83,24 +78,16 @@ function Faces({ trip, dark }: { trip: Trip; dark?: boolean }) {
 const planned = (t: Trip) => t.days.filter((d) => d.stops.length).length;
 const plannedPct = (t: Trip) => (t.days.length ? Math.round((planned(t) / t.days.length) * 100) : 0);
 
-/** The trip's dates; the admin taps them to change the dates right from Home. */
-function DatesPill({ trip, onEdit, dark }: { trip: Trip; onEdit?: () => void; dark?: boolean }) {
+/** The trip's dates as one quiet line; the admin taps them to change the dates right from Home. */
+function DatesLine({ trip, onEdit, dark }: { trip: Trip; onEdit?: () => void; dark?: boolean }) {
   const text = fmtDateRange(trip.startDate, tripEndISO(trip)) + ` · ${trip.days.length} ${trip.days.length === 1 ? "day" : "days"}`;
-  const cls = dark
-    ? "mt-1.5 inline-flex items-center gap-1.5 min-h-7 px-2.5 rounded-full bg-white/12 t-label font-semibold text-white/90"
-    : "mt-0.5 inline-flex items-center gap-1.5 min-h-7 t-label text-muted max-w-full";
-  const inner = (
-    <>
-      <Icon name="calendar" className={cn("w-3.5 h-3.5 shrink-0", dark ? "text-gold-400" : "text-orbit-600")} strokeWidth={2.2} />
-      <span className="truncate">{text}</span>
-    </>
-  );
+  const cls = cn("block max-w-full truncate text-left t-label", dark ? "mt-1 text-hero-muted" : "mt-0.5 text-muted");
   return onEdit ? (
-    <button type="button" onClick={onEdit} aria-label={`${text}. Change dates`} className={cn(cls, "relative z-10 before:absolute before:-inset-y-2 before:inset-x-0 before:content-['']", dark ? "hover:bg-white/20" : "hover:text-orbit-600", "transition")}>
-      {inner}
+    <button type="button" onClick={onEdit} aria-label={`${text}. Change dates`} className={cn(cls, "relative z-10 before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-['']")}>
+      {text}
     </button>
   ) : (
-    <span className={cls}>{inner}</span>
+    <span className={cls}>{text}</span>
   );
 }
 
@@ -169,7 +156,7 @@ function CardMenu({ trip, user, onClose, onBadge }: { trip: Trip; user: AppUser;
   );
 }
 
-/** The big card at the top of Home: the trip happening now, or the next one. */
+/** The big card at the top of Home: the trip happening now, or the next one. One gold action; everything else is quiet. */
 function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date; user: AppUser; onMenu: () => void; onDates: () => void }) {
   const [en] = usePlanEnglish(trip);
   const phase = tripPhase(trip, now);
@@ -178,119 +165,115 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
   const canTick = canEditPlan(trip, user.id);
   const chip = live ? tripStatusText(trip, now) : phase.phase === "upcoming" ? (phase.inDays === 1 ? "Next trip · tomorrow" : `Next trip · in ${phase.inDays} days`) : "Completed";
   const pct = plannedPct(trip);
+  const note = at?.stop ? stopNote(at.stop, en) : "";
   return (
     <div className="space-y-3">
       {trip.ownerId === user.id && <PendingBanner trip={trip} />}
-      <section className="rounded-3xl bg-hero text-white overflow-hidden shadow-lg shadow-orbit-700/20" aria-label={trip.name}>
-        <div className="relative h-28" data-trip-photo={trip.id}>
+      <section className="rounded-3xl bg-hero text-white overflow-hidden shadow-deep" aria-label={trip.name}>
+        <div className="relative h-29" data-trip-photo={trip.id}>
           <TripCover trip={trip} className="absolute inset-0" />
           {/* The whole cover opens the trip, as people expect of a card. The title below is the same action for the keyboard and screen readers. */}
           <button type="button" tabIndex={-1} aria-hidden onClick={() => open(trip)} className="absolute inset-0 w-full h-full" />
-          <span className="pointer-events-none absolute left-3.5 top-3 h-7 px-3 rounded-full bg-obsidian/75 backdrop-blur-md t-label font-semibold text-gold-400 flex items-center gap-1.5">
-            <span className={cn("w-1.5 h-1.5 rounded-full", live ? "bg-success-bright" : "bg-gold-400")} aria-hidden />
+          <span className="pointer-events-none absolute left-3.5 top-3.5 h-[26px] px-2.5 rounded-full bg-white/92 text-paper-ink t-caption font-semibold flex items-center gap-1.5">
+            <span className={cn("w-[7px] h-[7px] rounded-full", live ? "bg-paper-success" : "bg-gold-500")} aria-hidden />
             {chip}
           </span>
-          <button
-            type="button"
-            onClick={onMenu}
-            aria-label={`Options for ${trip.name}`}
-            className="absolute right-2.5 top-1.5 w-11 h-11 rounded-full bg-obsidian/55 hover:bg-obsidian/75 backdrop-blur-md text-white flex items-center justify-center transition"
-          >
-            <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
+          {/* On a light disc, so the dots read on any cover photo */}
+          <button type="button" onClick={onMenu} aria-label={`Options for ${trip.name}`} className="press absolute right-1.5 top-1.5 w-11 h-11 flex items-center justify-center">
+            <span className="w-8 h-8 rounded-full bg-white/92 text-paper-ink flex items-center justify-center">
+              <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
+            </span>
           </button>
         </div>
-        <div className="px-5 pt-3 pb-5 space-y-4">
+        <div className="px-5 pt-4 pb-2 flex flex-col">
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="t-headline">
-                <button type="button" onClick={() => open(trip)} aria-label={`Open ${trip.name}`} className="text-left min-h-7 [overflow-wrap:anywhere]">
-                  {trip.name}
-                </button>
-              </h2>
-              <DatesPill trip={trip} dark onEdit={trip.ownerId === user.id ? onDates : undefined} />
-              {(trip.destinations?.length ?? 0) > 1 && (
-                <p className="mt-1.5 t-label font-semibold text-white/85 flex items-center gap-1.5 min-w-0">
-                  <Icon name="pin" className="w-3.5 h-3.5 text-gold-400 shrink-0" strokeWidth={2.2} />
-                  <span className="truncate">
-                    <span className="sr-only">{trip.destinations!.length} places: </span>
-                    {trip.destinations!.map((d) => d.name).join(" → ")}
-                  </span>
-                </p>
-              )}
-            </div>
-            <span className="pt-1">
-              <Faces trip={trip} dark />
+            <h2 className="t-headline min-w-0">
+              <button type="button" onClick={() => open(trip)} aria-label={`Open ${trip.name}`} className="text-left min-h-7 [overflow-wrap:anywhere]">
+                {trip.name}
+              </button>
+            </h2>
+            <span className="pt-0.5">
+              <Faces trip={trip} />
             </span>
           </div>
+          <DatesLine trip={trip} dark onEdit={trip.ownerId === user.id ? onDates : undefined} />
+          {(trip.destinations?.length ?? 0) > 1 && (
+            <p className="mt-1 t-label text-hero-muted flex items-center gap-1.5 min-w-0">
+              <Icon name="pin" className="w-3.5 h-3.5 text-gold-400 shrink-0" strokeWidth={2.2} />
+              <span className="truncate">
+                <span className="sr-only">{trip.destinations!.length} places: </span>
+                {trip.destinations!.map((d) => d.name).join(" → ")}
+              </span>
+            </p>
+          )}
+
+          <div className="h-px my-3.5 bg-white/12" aria-hidden />
 
           {live ? (
-            <div className="rounded-2xl bg-white/[0.08] p-4 space-y-4">
-              {at?.stop ? (
-                <>
-                  <div>
-                    <p className="flex flex-wrap items-center gap-2 t-label font-semibold text-white/80">
-                      <span className="inline-flex items-center min-h-[22px] px-2 rounded-md bg-gold-400 text-ongold">{at.here ? "Here now" : `Next, ${fmtCountdown(at.nowMin, minutesOf(at.stop.time))}`}</span>
-                      {at.here ? `Since ${fmtTime(at.stop.time)}` : fmtTime(at.stop.time)}
-                    </p>
-                    <p className="t-title mt-2 [overflow-wrap:anywhere]">{stopPlace(at.stop, en)}</p>
-                    {stopNote(at.stop, en) && <p className="t-label text-white/80 mt-0.5 line-clamp-2">{stopNote(at.stop, en)}</p>}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {canTick && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const s = at.stop!;
-                          void patchStop(trip, s.id, { done: true });
-                          toast(`${stopPlace(s, en)} marked done`, { label: "Undo", run: () => void patchStopNow(trip.id, s.id, { done: false }) });
-                        }}
-                        aria-label={`Mark done: ${stopPlace(at.stop, en)}`}
-                        className="press flex-1 min-h-12 px-3 rounded-xl bg-white text-hero t-body font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap"
-                      >
-                        <Icon name="check" className="w-[18px] h-[18px]" strokeWidth={2.6} />
-                        Mark done
-                      </button>
-                    )}
-                    <a
-                      href={mapsPlaceUrl(at.stop)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="press flex-1 min-h-12 px-3 rounded-xl bg-gold-400 text-ongold t-body font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap"
+            at?.stop ? (
+              <>
+                <p className="t-overline text-gold-400">{at.here ? "Here now" : `Next · ${fmtCountdown(at.nowMin, minutesOf(at.stop.time))}`}</p>
+                <p className="t-title mt-1 [overflow-wrap:anywhere]">{stopPlace(at.stop, en)}</p>
+                <p className="t-label text-hero-muted mt-0.5 line-clamp-2">
+                  {at.here ? `Since ${fmtTime(at.stop.time)}` : fmtTime(at.stop.time)}
+                  {note && ` · ${note}`}
+                </p>
+                <div className="mt-3.5 flex gap-2.5">
+                  <a
+                    href={mapsPlaceUrl(at.stop)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="press flex-1 min-h-12 px-3 rounded-2xl bg-gold-400 text-ongold t-body font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  >
+                    <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2} />
+                    Navigate
+                  </a>
+                  {canTick && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const s = at.stop!;
+                        void patchStop(trip, s.id, { done: true });
+                        toast(`${stopPlace(s, en)} marked done`, { label: "Undo", run: () => void patchStopNow(trip.id, s.id, { done: false }) });
+                      }}
+                      aria-label={`Mark done: ${stopPlace(at.stop, en)}`}
+                      className="press min-h-12 px-[18px] rounded-2xl border border-white/28 hover:bg-white/8 text-white t-body inline-flex items-center justify-center whitespace-nowrap transition"
                     >
-                      <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.4} />
-                      Navigate
-                    </a>
-                  </div>
-                </>
-              ) : (
-                <p className="t-body font-semibold">{at?.count ? "Today's plan is done. Rest well." : "Nothing planned today."}</p>
-              )}
-            </div>
+                      Mark done
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="t-title">{at?.count ? "Today's plan is done. Rest well." : "Nothing planned today."}</p>
+            )
           ) : (
             <div>
-              <div className="flex justify-between t-label font-semibold text-white/80">
-                <span>
-                  {planned(trip)} of {trip.days.length} days planned
+              <div className="flex items-baseline justify-between">
+                <span className="t-overline text-gold-400">Planned</span>
+                <span className="t-label text-hero-muted">
+                  {planned(trip)} of {trip.days.length} days · {pct}%
                 </span>
-                <span className="text-gold-400 font-semibold">{pct}%</span>
               </div>
-              <div className="h-1.5 rounded-full bg-white/15 mt-2 overflow-hidden" aria-hidden>
+              <div className="h-1.5 rounded-full bg-white/15 mt-2.5 overflow-hidden" aria-hidden>
                 <div className="h-full rounded-full bg-gold-400 transition-all" style={{ width: `${pct}%` }} />
               </div>
             </div>
           )}
 
           {at?.tomorrow && (
-            <p className="flex items-start gap-2 t-label font-semibold text-white/80">
-              <Icon name="clock" className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2} />
+            <p className="mt-3.5 flex items-start gap-2 t-label text-hero-muted">
+              <Icon name="clock" className="w-4 h-4 shrink-0 mt-px" strokeWidth={2} />
               <span className="min-w-0 [overflow-wrap:anywhere]">
                 Tomorrow, {fmtTime(at.tomorrow.time)}: {stopPlace(at.tomorrow, en)}
               </span>
             </p>
           )}
 
-          <button type="button" onClick={() => open(trip)} className={cn("w-full min-h-12 rounded-2xl active:scale-[0.99] t-body font-semibold transition", live ? "bg-white/12 hover:bg-white/20 text-white" : "bg-white hover:bg-white/90 text-hero")}>
+          {/* A quiet row, not a second big button: the gold one above is the thing to do now */}
+          <button type="button" onClick={() => open(trip)} className="mt-1 min-h-11 flex items-center justify-between gap-3 text-left t-body text-hero-link hover:text-white transition">
             {live ? "Open today's plan" : "See full plan"}
+            <Icon name="chevronRight" className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
           </button>
         </div>
       </section>
@@ -298,56 +281,27 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
   );
 }
 
-/** A trip in Later or Memories: badge, name, countdown, dates and how much is planned. The whole card opens it. */
-function TripRow({ trip, now, user, onEditBadge, onDates }: { trip: Trip; now: Date; user: AppUser; onEditBadge: (t: Trip) => void; onDates: (t: Trip) => void }) {
+/** A trip in Coming up or Memories: its badge, name and dates, and how far off it is. A flat row; the whole row opens it. */
+function TripRow({ trip, now, user, onDates }: { trip: Trip; now: Date; user: AppUser; onDates: (t: Trip) => void }) {
   const phase = tripPhase(trip, now);
   const owner = trip.ownerId === user.id;
-  const pct = plannedPct(trip);
   return (
-    <div className="space-y-2">
-      <div className="relative bg-card rounded-card border border-line p-3.5 flex items-center gap-3.5 hover:bg-well/40 transition">
-        <div className="relative shrink-0 z-10" data-trip-photo={trip.id}>
-          <TripBadgeTile trip={trip} className="w-16 h-16 rounded-2xl" />
-          {owner && (
-            <button
-              type="button"
-              onClick={() => onEditBadge(trip)}
-              aria-label={`Edit ${trip.name} badge`}
-              className="absolute -bottom-2 -right-2 w-7 h-7 rounded-full bg-card border border-line text-ink flex items-center justify-center shadow-xs before:absolute before:-inset-2.5 before:content-['']"
-            >
-              <Icon name="pencil" className="w-3.5 h-3.5" strokeWidth={2.2} />
-            </button>
-          )}
+    <li>
+      <div className="relative flex items-center gap-3.5 py-3 rounded-2xl hover:bg-well/50 transition">
+        <div className="shrink-0" data-trip-photo={trip.id}>
+          <TripBadgeTile trip={trip} className="w-14 h-14 rounded-2xl" />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <button type="button" onClick={() => open(trip)} aria-label={`Open ${trip.name}`} className="min-w-0 text-left t-body font-semibold text-ink line-clamp-2 break-words after:absolute after:inset-0 after:rounded-card after:content-['']">
-              {trip.name}
-            </button>
-            {phase.phase === "upcoming" ? (
-              <span className="px-2.5 py-0.5 rounded-full bg-gold-50 text-gold-800 t-label font-semibold shrink-0 whitespace-nowrap">
-                {phase.inDays === 1 ? "Tomorrow" : `${phase.inDays} days`} ›
-              </span>
-            ) : phase.phase === "done" ? (
-              <span className="px-2.5 py-0.5 rounded-full bg-well text-muted t-label font-semibold shrink-0">Done</span>
-            ) : null}
-          </div>
-          <DatesPill trip={trip} onEdit={owner && phase.phase === "upcoming" ? () => onDates(trip) : undefined} />
-          {phase.phase !== "done" && (
-            // With its words beside it: a bare full bar read as something broken
-            <div className="mt-2 flex items-center gap-2.5" role="img" aria-label={`${planned(trip)} of ${trip.days.length} days planned`}>
-              <div className="flex-1 h-1.5 rounded-full bg-well overflow-hidden">
-                <div className="h-full rounded-full bg-orbit-600" style={{ width: `${pct}%` }} />
-              </div>
-              <span aria-hidden className="t-caption font-medium text-muted tabular-nums shrink-0">
-                {planned(trip)}/{trip.days.length} planned
-              </span>
-            </div>
-          )}
+          <button type="button" onClick={() => open(trip)} aria-label={`Open ${trip.name}`} className="block max-w-full text-left t-body font-semibold text-ink line-clamp-2 break-words after:absolute after:inset-0 after:rounded-2xl after:content-['']">
+            {trip.name}
+          </button>
+          <DatesLine trip={trip} onEdit={owner && phase.phase === "upcoming" ? () => onDates(trip) : undefined} />
         </div>
+        {phase.phase === "upcoming" && <span className="t-label font-semibold text-ink shrink-0 whitespace-nowrap">{phase.inDays === 1 ? "Tomorrow" : `${phase.inDays} days`}</span>}
+        <Icon name="chevronRight" className="w-[18px] h-[18px] text-control shrink-0" strokeWidth={2} />
       </div>
       {owner && phase.phase !== "live" && <PendingBanner trip={trip} />}
-    </div>
+    </li>
   );
 }
 
@@ -464,16 +418,16 @@ export function HubScreen({ user }: { user: AppUser }) {
 
   return (
     <section className="flex-1 flex flex-col overflow-hidden bg-warmbg">
-      <header className="px-6 pt-[calc(var(--safe-t)+1rem)] pb-2 flex items-center gap-3 shrink-0">
+      <header className="px-5 pt-[calc(var(--safe-t)+1rem)] pb-2 flex items-center gap-1.5 shrink-0">
         <div className="flex-1 min-w-0">
-          <p className="t-label font-semibold text-muted">
+          <p className="t-label text-muted">
             {now.toLocaleDateString(undefined, {
               weekday: "long",
               day: "numeric",
               month: "short",
             })}
           </p>
-          <h1 className="t-headline text-ink truncate">{/^hi$/i.test(firstName) ? `Hello ${firstName}` : `Hi ${firstName}`}</h1>
+          <h1 className="t-hero text-ink truncate">{/^hi$/i.test(firstName) ? `Hello ${firstName}` : `Hi ${firstName}`}</h1>
         </div>
         <button
           type="button"
@@ -483,23 +437,23 @@ export function HubScreen({ user }: { user: AppUser }) {
             setPrefs({ notifSeenAt: Date.now() });
           }}
           aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}
-          className="relative w-12 h-12 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0"
+          className="relative w-11 h-11 rounded-full hover:bg-well text-ink flex items-center justify-center shrink-0 transition"
         >
-          <Icon name="bell" className="w-5 h-5" strokeWidth={2} />
-          {unread > 0 && <span className="absolute top-2.5 right-3 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" />}
+          <Icon name="bell" className="w-[22px] h-[22px]" strokeWidth={1.8} />
+          {unread > 0 && <span className="absolute top-2.5 right-[11px] w-2 h-2 rounded-full bg-gold-400 ring-2 ring-warmbg" />}
         </button>
         <button
           type="button"
           onClick={() => setProfileOpen(true)}
           aria-label={`Your profile (${user.name})${user.upiId ? ", UPI added" : ""}`}
           title={user.name}
-          className="w-12 h-12 rounded-full bg-orbit-600 text-white t-body font-semibold flex items-center justify-center shrink-0"
+          className="relative w-10 h-10 rounded-full bg-avatar text-white t-body font-semibold flex items-center justify-center shrink-0 before:absolute before:-inset-0.5 before:content-['']"
         >
           {initials}
         </button>
       </header>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar px-6 pt-3 pb-6 space-y-6">
+      <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-2 pb-6 space-y-5">
         {agency && (
           <button type="button" onClick={() => setHomeMode(user.id, "agency")} className="w-full min-h-16 px-3.5 py-2.5 rounded-2xl bg-card border border-line flex items-center gap-3 text-left">
             <AgencyLogo name={agency.name} logo={agency.logo} className="w-10 h-10 t-label font-semibold" />
@@ -569,38 +523,49 @@ export function HubScreen({ user }: { user: AppUser }) {
             ))}
             {wrapUp && <WrapUpCard key={wrapUp.id} trip={wrapUp} user={user} onNext={(draft) => setCreating({ draft })} />}
             {hero && <HeroCard trip={hero} now={now} user={user} onMenu={() => setMenuFor(hero)} onDates={() => setDatesFor(hero)} />}
-            {later.length > 0 && (
-              <section className="space-y-2.5" aria-label={live.length ? "Coming up" : "Later"}>
-                <div className="flex items-baseline justify-between px-0.5">
-                  <h3 className="t-title text-ink">{live.length ? "Coming up" : "Later"}</h3>
-                  <span className="t-label text-muted">{later.length} upcoming</span>
-                </div>
-                {later.map((t) => (
-                  <TripRow key={t.id} trip={t} now={now} user={user} onEditBadge={setBadgeFor} onDates={setDatesFor} />
-                ))}
-              </section>
-            )}
-            {past.length > 0 && (
-              <section className="space-y-2.5" aria-label="Memories">
-                <h3 className="t-title text-ink px-0.5">Memories</h3>
-                {past.map((t) => (
-                  <TripRow key={t.id} trip={t} now={now} user={user} onEditBadge={setBadgeFor} onDates={setDatesFor} />
-                ))}
-              </section>
+            {(later.length > 0 || past.length > 0) && (
+              <div className="px-1">
+                {later.length > 0 && (
+                  <section aria-label={live.length ? "Coming up" : "Later"}>
+                    <div className="flex items-baseline justify-between">
+                      <h2 className="t-title text-ink">{live.length ? "Coming up" : "Later"}</h2>
+                      <span className="t-label text-muted">
+                        {later.length} {later.length === 1 ? "trip" : "trips"}
+                      </span>
+                    </div>
+                    <ul className="mt-1">
+                      {later.map((t) => (
+                        <TripRow key={t.id} trip={t} now={now} user={user} onDates={setDatesFor} />
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {past.length > 0 && (
+                  <section aria-label="Memories" className={cn(later.length > 0 && "mt-1 pt-3 border-t border-line")}>
+                    <h2 className="t-title text-ink">Memories</h2>
+                    <ul className="mt-1">
+                      {past.map((t) => (
+                        <TripRow key={t.id} trip={t} now={now} user={user} onDates={setDatesFor} />
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </div>
             )}
           </>
         )}
       </div>
 
-      <div className="shrink-0 px-6 pt-2 pb-[max(1.5rem,var(--safe-b))] flex gap-2">
+      {/* One thing to do here, and one quiet way in for the person who was sent a code */}
+      <div className="shrink-0 px-5 pt-3 pb-[max(1rem,var(--safe-b))] flex items-center gap-2 bg-warmbg border-t border-line">
         {/* With no trips yet, the card above has both ways to start one */}
         {!empty && (
-          <button type="button" onClick={() => setCreating({})} className="flex-1 min-h-14 rounded-2xl bg-orbit-600 text-white t-body font-semibold flex items-center justify-center gap-2">
-            <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.6} />
+          <button type="button" onClick={() => setCreating({})} className="press flex-1 min-h-13 rounded-2xl bg-orbit-600 hover:bg-primary-hover text-white t-body font-semibold flex items-center justify-center gap-2 transition">
+            <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.2} />
             New trip
           </button>
         )}
-        <button type="button" onClick={() => setJoining(true)} className="flex-1 min-h-14 rounded-2xl bg-card border border-line hover:border-orbit-400 text-ink t-body font-semibold shadow-xs transition">
+        <button type="button" onClick={() => setJoining(true)} className={cn("min-h-11 px-3 rounded-xl t-label font-semibold text-orbit-600 hover:bg-well transition", empty && "flex-1")}>
           Join with code
         </button>
       </div>

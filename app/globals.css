@@ -77,6 +77,9 @@
   /* Live and summary cards: dark on every trip theme so white text always reads */
   --color-hero: #14213d;
   --color-hero-muted: #aab4c8;
+  /* A text link on the navy card, and the round "you" button on Home */
+  --color-hero-link: #c3d1ea;
+  --color-avatar: #14213d;
   --color-obsidian: #0d1321;
   /* Empty-state illustrations: navy line art on a warm halo, with gold accents (gold-400) */
   --color-art-halo: #fbf3dc;
@@ -150,6 +153,7 @@
   --color-control: #5b6b8c;
   --color-placeholder: #8b97ad;
   --color-hero: #1b2b4b;
+  --color-avatar: #1f3a68;
   --color-orbit-50: rgba(106, 135, 189, 0.16);
   --color-orbit-100: rgba(106, 135, 189, 0.24);
   --color-orbit-200: rgba(106, 135, 189, 0.36);
@@ -209,7 +213,8 @@
    t-headline (screen title, 20), t-title (section or card title, 16), t-body (15),
    t-body + font-semibold (row title, 15) and t-label (meta, 13; + font-semibold to stress).
    No other sizes, weights, line heights or letter spacing are set by hand.
-   t-hero and t-display are for the welcome and invite screens only. */
+   t-hero is the greeting on Home and the welcome and invite screens; t-display is for those screens only.
+   t-overline is the small capitals heading on the navy cards. */
 @utility t-hero {
   font-size: 1.75rem;
   line-height: 1.15;
@@ -249,6 +254,16 @@
   font-size: 0.8125rem;
   line-height: 1.125rem;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A small heading over the thing it names ("NEXT · IN 2H"), on the navy cards (12, capitals). */
+@utility t-overline {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
 
