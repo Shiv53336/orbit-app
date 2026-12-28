@@ -4,13 +4,12 @@ import { useMemo, useSyncExternalStore } from "react";
 import { nextLongWeekend } from "@/lib/dates";
 import { useLoadedCollection } from "@/lib/hooks";
 import { computeLedger, formatMoney, tripCurrencies } from "@/lib/money";
-import { navigate } from "@/lib/router";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import type { AppUser, Trip } from "@/lib/types";
-import { patchTripUI } from "@/lib/ui-state";
 import { PaperButton, Ticket, TripThumb } from "../paper";
 import { Icon } from "../ui/Icon";
 import type { TripDraft } from "./NewOrbitSheet";
+import { openTrip } from "./home/open";
 import "./home/home.css";
 
 const list = (names: string[]) => (names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join(" and "));
@@ -49,8 +48,7 @@ export function WrapUpCard({ trip, user, onNext }: { trip: Trip; user: AppUser; 
         line: [owed.length ? `You're owed ${list(owed)}.` : "", owe.length ? `You owe ${list(owe)}.` : ""].filter(Boolean).join(" "),
         cta: "Settle up",
         run: () => {
-          patchTripUI(trip.id, { expView: "balances" });
-          navigate({ name: "trip", tripId: trip.id, tab: "expenses" });
+          openTrip(trip, { expView: "balances" }, "expenses");
         },
       }
     : step !== "video" && stops > 0
@@ -59,8 +57,7 @@ export function WrapUpCard({ trip, user, onNext }: { trip: Trip; user: AppUser; 
           cta: "Make the trip video",
           run: () => {
             mark("video");
-            patchTripUI(trip.id, { videoOpen: true, planView: "plan" });
-            navigate({ name: "trip", tripId: trip.id, tab: "itinerary" });
+            openTrip(trip, { videoOpen: true });
           },
         }
       : {

@@ -53,6 +53,8 @@ export interface Prefs {
   keepDemoTrips?: boolean;
   /** Finished trips (by id): how far this person is with the card on Home */
   wrapUp?: Record<string, "video" | "closed">;
+  /** Trips (by id) where "You owe ..." in Notifications was put off: when it may show again (lib/owe.ts) */
+  oweLater?: Record<string, number>;
   /** Distances in km or miles on this device; not set = what the phone's region uses (lib/units.ts) */
   distanceUnit?: "km" | "mi";
 }

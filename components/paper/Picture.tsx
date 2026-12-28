@@ -27,17 +27,28 @@ export interface TripPicture {
 type PictureTrip = Pick<Trip, "name" | "days" | "badge" | "destinations">;
 
 /**
- * The picture of a trip: a cover someone uploaded, else a photo of the place it goes to (on `day`, for a trip
- * to several places), else one of Orbit's drawings.
+ * The drawing a person chose: every icon but the compass (which each trip starts with) and the camera has a drawing
+ * of its own. "" while the trip has none of those.
+ */
+const chosenArt = (badge: Trip["badge"]): string => (badge?.kind === "icon" && sceneFor({ name: "", days: [], badge }) !== "orbit" ? artFor({ name: "", days: [], badge }) : "");
+
+/** True when the picture on show is a drawing somebody picked: "back to the place" is then a change of its own. */
+export const isDrawnCover = (trip: Pick<Trip, "badge">): boolean => !!chosenArt(trip.badge);
+
+/**
+ * The picture of a trip: a cover someone uploaded or a drawing someone chose, else a photo of the place it goes to
+ * (on `day`, for a trip to several places), else one of Orbit's drawings.
  */
 export function useTripPicture(trip: PictureTrip, day?: number): TripPicture {
   const online = useOnline();
   const badge = trip.badge?.kind === "photo" ? trip.badge : null;
   const own = !!badge && !badge.credit;
+  const drawn = chosenArt(trip.badge);
   const cover = useBlobUrl(badge?.blobKey ?? null);
   const dest = trip.destinations?.find((d) => day && day >= d.fromDay && day <= d.toDay) ?? trip.destinations?.[0];
-  const place = useTripPlace(own ? "" : (dest?.name ?? trip.name), online);
+  const place = useTripPlace(own || drawn ? "" : (dest?.name ?? trip.name), online);
   const art = artFor(trip);
+  if (drawn) return { sources: [drawn], photo: false, credit: null };
   if (own) return { sources: cover ? [cover, art] : [art], photo: !!cover, credit: null };
   if (place) return { sources: [widePhoto(place.thumb), place.thumb, ...(cover ? [cover] : []), art], photo: true, credit: place };
   return { sources: cover ? [cover, art] : [art], photo: !!cover, credit: null };

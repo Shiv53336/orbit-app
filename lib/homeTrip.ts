@@ -1,7 +1,5 @@
-import { closingMin } from "./dayTimes";
 import { bookingStatus } from "./bookings";
-import { fmtDuration, fmtMinutes, fmtSpan, fmtTime, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase } from "./dates";
-import { lateLine } from "./cutoff";
+import { fmtSpan, fmtTime, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase } from "./dates";
 import { dayTotals } from "./dayNumbers";
 import { dayRoute, type LegInfo } from "./geo";
 import { liveStop, type LiveStop } from "./liveStop";
@@ -72,43 +70,26 @@ export function spanOf(trip: Plan, now: Date): string {
   return year < now.getFullYear() ? `${span}, ${year}` : span;
 }
 
-/** How close a stop has to be before "Leave by" is worth a card of its own */
-const LEAVE_WITHIN = 3 * 60;
-
 /** A time or a distance never breaks over two lines ("11:00" / "AM") */
 export const oneLine = (s: string): string => s.replace(/ /g, "\u00a0");
 
+const CLOCK = /\b(\d{1,2})(?:[:.]([0-5]\d))?\s*([ap])\.?\s?m\b|\b([01]?\d|2[0-3]):([0-5]\d)\b/gi;
+const EARLY = /\b\d+\s*(?:min(?:ute)?s?|h(?:ou)?rs?)\s+(?:early|before|ahead|prior)\b/i;
+
 /**
- * When to leave for the next stop, from where the group is and with the drive between: to be there at its planned
- * time, and once that can't be made, by the rule of the line on the Plan (lib/cutoff.ts lateLine): before it closes,
- * or how late it will be. Null when the drive isn't known, or the stop is still hours away.
+ * True when the stop's own words ask for it earlier than `due` (minutes of the day): "Reach the station by 10:45 AM"
+ * on a train at 11:15, "Reach 45 min early for seats", a booked time before the place closes. "Leave by" worked out
+ * from the clock would then send the group off too late.
  */
-export function leaveCard(trip: Plan, now: Date): { stop: Stop; title: string; when: string; leg: LegInfo | null; late: boolean } | null {
-  const today = todayView(trip, now);
-  if (!today) return null;
-  const { stops } = today;
-  const nowMin = today.at.nowMin;
-  let from = -1;
-  stops.forEach((s, i) => {
-    if (s.done || minutesOf(s.time) <= nowMin) from = i;
-  });
-  const to = stops.findIndex((s, i) => i > from && !s.done);
-  if (from < 0 || to < 0) return null;
-  const stop = stops[to];
-  if (minutesOf(stop.time) - nowMin > LEAVE_WITHIN) return null;
-  const legs = dayRoute(stops).legs.slice(from, to);
-  let drive = 0;
-  for (const l of legs) {
-    if (!l || l.suspect) return null;
-    drive += l.minutes;
+export function asksEarlier(stop: Pick<Stop, "note" | "noteEn" | "chips" | "time" | "fixedTime">, due: number): boolean {
+  if (stop.fixedTime && minutesOf(stop.time) < due) return true;
+  const words = [stop.note, stop.noteEn, ...(stop.chips ?? []).map((c) => c.text)].filter(Boolean).join(" \n ");
+  if (EARLY.test(words)) return true;
+  for (const m of words.matchAll(CLOCK)) {
+    const at = m[3] ? ((Number(m[1]) % 12) + (m[3].toLowerCase() === "p" ? 12 : 0)) * 60 + Number(m[2] ?? 0) : Number(m[4]) * 60 + Number(m[5]);
+    if (at < due) return true;
   }
-  const leg = legs.length === 1 ? legs[0] : null;
-  const planned = minutesOf(stop.time) - drive;
-  if (planned >= nowMin) return { stop, leg, late: false, title: `Leave by ${fmtMinutes(planned)}`, when: `at ${oneLine(fmtTime(stop.time))}` };
-  const line = lateLine(stop, "", drive, nowMin)!;
-  if (line.tone === "ok") return { stop, leg, late: false, title: `Leave by ${fmtMinutes(closingMin(stop)! - drive)}`, when: `closes at ${oneLine(fmtTime(stop.closesAt!))}` };
-  const eta = nowMin + drive;
-  return { stop, leg, late: true, title: "Leave now", when: `you arrive ${eta >= 24 * 60 ? "after midnight" : `around ${oneLine(fmtMinutes(eta))}`}, ${stop.closesAt ? "after it closes" : `${oneLine(fmtDuration(line.late))} late`}` };
+  return false;
 }
 
 /** One line of "Before you go": a booking still to make or something on a checklist. */

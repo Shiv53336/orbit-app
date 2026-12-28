@@ -2,7 +2,7 @@
 
 import { fmtAgo } from "@/lib/agency";
 import type { JoinRequest, Trip } from "@/lib/types";
-import { initialOf } from "../../ui/Avatar";
+import { Face } from "../../trip/info/rows";
 import { JoinRequestActions } from "../JoinRequestActions";
 
 /** "5 min ago", "yesterday", "20 Dec": fmtAgo in the middle of a line */
@@ -13,9 +13,7 @@ export function JoinCard({ trip, request }: { trip: Pick<Trip, "id" | "name">; r
   return (
     <article className="hm-card">
       <div className="hm-card-top">
-        <span className="hm-face" aria-hidden>
-          {initialOf(request.name)}
-        </span>
+        <Face member={{ name: request.name, color: "violet" }} />
         <span>
           <b>{request.name} wants to join</b>
           <small>
@@ -25,18 +23,5 @@ export function JoinCard({ trip, request }: { trip: Pick<Trip, "id" | "name">; r
       </div>
       <JoinRequestActions trip={trip} userId={request.userId} name={request.name} />
     </article>
-  );
-}
-
-/** Every open request of a trip, for its organiser */
-export function JoinCards({ trip, className }: { trip: Trip; className?: string }) {
-  const requests = trip.joinRequests ?? [];
-  if (!requests.length) return null;
-  return (
-    <section aria-label={`Join requests for ${trip.name}`} className={className}>
-      {requests.map((r) => (
-        <JoinCard key={r.userId} trip={trip} request={r} />
-      ))}
-    </section>
   );
 }

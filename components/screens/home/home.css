@@ -3,9 +3,7 @@
  * Sizes and colours are the approved design's. Colours are tokens, so the dark theme follows.
  */
 .hm-scroll,
-.hm-page > div,
-.hm-head,
-.hm-rows {
+.hm-page > div {
   /* The design's own reading weight and line height; everything on these screens inherits them */
   font-weight: 500;
   line-height: 1.45;
@@ -87,17 +85,6 @@
   min-height: 44px;
   text-align: left;
 }
-/* The tails of y and g reach below a line this tight, where the two-line limit would cut them off */
-.hm-title .line-clamp-2 {
-  padding-bottom: 0.14em;
-  margin-bottom: -0.14em;
-}
-.hm-me .pp-round > span {
-  top: 11.5px;
-  right: 12.5px;
-  width: 6px;
-  height: 6px;
-}
 .hm-places {
   display: flex;
   align-items: center;
@@ -105,11 +92,91 @@
   font-size: 0.875rem;
   color: #dfe6f3;
 }
+.hm-places > svg {
+  align-self: flex-start;
+  margin-top: 2px;
+}
 .hm-places > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The picture grows when a long name, several places or the buttons under the greeting need the room */
+.hm-hero.pp-hero {
+  height: auto;
+  min-height: clamp(292px, 47dvh, 372px);
+}
+.hm-hero .pp-hero-text {
+  padding-top: 14px;
+}
+/* More words than usual start on the bright part of the picture: the shade starts higher too */
+.hm-deep.pp-hero::before {
+  background: linear-gradient(rgba(var(--pp-shade), 0.77), rgba(var(--pp-shade), 0.3) 22%, rgba(var(--pp-shade), 0.5) 45%, rgba(var(--pp-shade), 0.88) 74%, rgb(var(--pp-shade)));
+}
+.hm-hero .hm-long {
+  font-size: clamp(1.25rem, 5.4vw, 1.4375rem);
+  line-height: 1.18;
+}
+/* The tails of y and g reach below a line this tight, where the limit would cut them off */
+.hm-title .line-clamp-3 {
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+
+/* Slim buttons under the greeting: who asks to join, what is waited for, the agency's trips */
+.hm-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px 0;
+}
+.hm-top > div {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.hm-top button {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 6px 10px 6px 14px;
+  border-radius: 22px;
+  background: rgba(var(--pp-shade), 0.62);
+  color: #fff;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  font-weight: 700;
+  text-align: left;
+}
+.hm-top button > span:not([aria-hidden]) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.hm-top svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.hm-top .hm-top-ask {
+  background: #fff;
+  color: var(--color-paper-ink);
+}
+.hm-top-ask i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-gold-500);
+}
+.hm-asks .hm-card {
+  margin: 0 0 11px;
 }
 .hm-text .pp-hero-sub {
   margin-top: 0;
@@ -392,11 +459,11 @@
   color: #fff;
 }
 
-/* ---------- Rows with a line between them: ways to start, the trip's menu ---------- */
-.hm-rows > * {
+/* ---------- Ways to start: rows with a line between them ---------- */
+.hm-ways > * {
   border-bottom: 1px solid var(--color-line);
 }
-.hm-rows > *:last-child {
+.hm-ways > *:last-child {
   border: 0;
 }
 .hm-o {
@@ -443,64 +510,16 @@
 .hm-ways .hm-o > svg:last-child {
   color: var(--color-orbit-600);
 }
-.dark :is(.hm-o > svg:first-child, .hm-ways .hm-o > svg:last-child, .hm-tiles svg, .hm-all, .hm-empty i) {
+.dark :is(.hm-o > svg:first-child, .hm-ways .hm-o > svg:last-child, .hm-all, .hm-empty i) {
   color: var(--color-orbit-300);
 }
 
-/* ---------- The trip's menu ---------- */
-.hm-head {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-.hm-head .pp-thumb {
-  width: 54px;
-  height: 54px;
-  border-radius: 16px;
-}
-.hm-head b {
-  display: block;
-  font-size: 1.1875rem;
-  line-height: 1.2;
+/* ---------- Choosing a cover ---------- */
+.hm-sub {
+  margin: 4px 0 10px;
+  font-size: 1rem;
   font-weight: 800;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-.hm-head small {
-  display: block;
-  font-size: 0.875rem;
-  line-height: 1.45;
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--color-muted);
-}
-.hm-tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 4px 0 8px;
-}
-.hm-tiles button {
-  min-height: 84px;
-  padding: 10px 4px 8px;
-  border-radius: 18px;
-  background: var(--color-card);
   color: var(--color-ink);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  font-size: 0.8125rem;
-  line-height: 1.15;
-  font-weight: 700;
-  text-align: center;
-  box-shadow: 0 5px 14px -9px rgba(20, 33, 61, 0.25);
-}
-.hm-tiles svg {
-  width: 23px;
-  height: 23px;
-  color: var(--color-orbit-600);
 }
 
 /* ---------- The trips lower on the page ---------- */
@@ -529,12 +548,14 @@
 .hm-mem > img {
   object-position: center 40%;
 }
-/* Two lines at most: a third would stand on the bright part of the picture */
-.hm-mem b {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+/* A long name takes three lines or more: the picture grows with it and is dark further up */
+.hm-mem.hm-mem-long {
+  height: auto;
+  min-height: 170px;
+  padding-top: 56px;
+}
+.hm-mem-long::before {
+  inset: 8% 0 0;
 }
 .hm-end {
   display: block;
@@ -683,7 +704,7 @@
   margin-bottom: 12px;
   text-align: left;
 }
-.hm-card-top > span:last-child {
+.hm-card-top > span:last-child:not(.in-av) {
   flex: 1;
   min-width: 0;
 }
@@ -721,17 +742,10 @@
   border-color: rgba(255, 255, 255, 0.5);
   color: #fff;
 }
-.hm-face {
-  flex: none;
+.hm-card .in-av {
   width: 52px;
   height: 52px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
   font-size: 1.125rem;
-  font-weight: 700;
-  background: var(--color-orbit-500);
-  color: #fff;
 }
 .hm-list {
   margin: 0 16px;
@@ -757,7 +771,7 @@
   text-align: left;
   color: var(--color-ink);
 }
-.hm-news > span:nth-of-type(2) {
+.hm-news > span:nth-of-type(2):not(.pp-thumb) {
   flex: 1;
   min-width: 0;
   font-size: 0.96875rem;
@@ -812,7 +826,7 @@
   place-items: center;
   background: var(--color-navy);
   color: #fff;
-  border: 2px solid #fff;
+  border: 2px solid var(--color-card);
   text-decoration: none;
 }
 .hm-off {
@@ -909,10 +923,24 @@
   position: absolute;
   inset: -10px 0;
 }
-.hm-also-dates {
-  font-size: 0.875rem;
-  line-height: 1.45;
+.hm-also-dates.hm-places {
+  margin-top: 2px;
   color: var(--color-muted);
+  text-shadow: none;
+}
+.hm-also-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  margin-top: 4px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+/* The initials stand on the page here, not on the picture */
+.hm-also-sub .pp-ppl b {
+  border-color: var(--color-warmbg);
 }
 .hm-also .hm-also-menu {
   background: var(--color-card);
@@ -921,8 +949,7 @@
 
 /* ---------- What some people have between the ticket and the rest ---------- */
 /* Over the ticket's wide shadow, which would lie on them like dirt */
-.hm-notices,
-.hm-over {
+.hm-notices {
   position: relative;
   z-index: 3;
 }
@@ -956,9 +983,6 @@
   font-size: 0.875rem;
   font-weight: 700;
   color: var(--color-gold-800);
-}
-.hm-under {
-  margin: 12px -16px 0;
 }
 .hm-near.pp-blk {
   padding-top: 14px;

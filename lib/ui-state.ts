@@ -52,6 +52,10 @@ export interface TripUI {
   videoOpen: boolean;
   /** A track file shared into the app: the trip opens its track sheet on it (lib/shareIn.ts holds the file), then clears this */
   trackOpen: boolean;
+  /** "Save offline" in the trip's menu on Home: the trip opens its Trip pack, then clears this */
+  packOpen: boolean;
+  /** "See the bill" in Notifications: Expenses opens Settle up, then clears this */
+  settleOpen: boolean;
   /** "Near this stop" is open for this stop, with the places pinned on the map behind it (MapView) */
   nearStop: string | null;
   /** Made by "Import a plan" on Home: the import gives this trip its name; closing it without one removes the trip */
@@ -85,6 +89,8 @@ const DEFAULT_UI: TripUI = {
   infoOpen: false,
   videoOpen: false,
   trackOpen: false,
+  packOpen: false,
+  settleOpen: false,
   nearStop: null,
   nameFromPlan: false,
   asTraveller: false,

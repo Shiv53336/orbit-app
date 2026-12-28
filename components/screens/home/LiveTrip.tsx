@@ -10,11 +10,11 @@ import { patchStop, patchStopNow } from "@/lib/ops";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import type { AppUser, Stop, Trip } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
-import { DayBars, Facts, Img, Kick, PaperButton, PaperHead, PaperRow, RoundButton, StatusPill, Ticket, paperBtn, useTripPicture, type TicketHandle } from "../../paper";
+import { DayBars, Facts, Img, Kick, PaperButton, PaperHead, PaperRow, People, RoundButton, StatusPill, Ticket, paperBtn, useTripPicture, type TicketHandle } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { toast, toastError } from "../../ui/Toast";
 import { creditFor, useReportCredit, type OnCredit } from "./Credits";
-import { TripHero } from "./TripHero";
+import { placesOf, PlacesLine, TripHero } from "./TripHero";
 import { openTrip } from "./open";
 
 /**
@@ -77,12 +77,12 @@ function restOfTrip(trip: Trip, today: TodayView, canEdit: boolean, en: boolean)
     // One useful step: fill an empty today, look at tomorrow, or fill an empty tomorrow
     step:
       !today.at.count && canEdit
-        ? { label: "Add a stop", go: () => openTrip(trip, { planView: "plan", addStopDay: today.day }) }
+        ? { label: "Add a stop", go: () => openTrip(trip, { addStopDay: today.day }) }
         : next
-          ? { label: "See tomorrow", go: () => openTrip(trip, { planView: "plan", day: today.day + 1 }) }
+          ? { label: "See tomorrow", go: () => openTrip(trip, { day: today.day + 1 }) }
           : !last && canEdit
-            ? { label: "Plan tomorrow", go: () => openTrip(trip, { planView: "plan", addStopDay: today.day + 1 }) }
-            : { label: "Open the plan", go: () => openTrip(trip, { planView: "plan" }) },
+            ? { label: "Plan tomorrow", go: () => openTrip(trip, { addStopDay: today.day + 1 }) }
+            : { label: "Open the plan", go: () => openTrip(trip) },
   };
 }
 
@@ -231,6 +231,8 @@ export function AlsoLive({ trip, now, user, onMenu, onDates, onCredit }: LivePro
   const canEdit = canEditPlan(trip, user.id);
   const { stop, here, nowMin } = today.at;
   const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
+  const note = stop ? stopNote(stop, en) : "";
+  const places = placesOf(trip);
   const span = fmtSpan(trip.startDate, tripEndISO(trip));
   return (
     <section aria-label={trip.name}>
@@ -243,15 +245,19 @@ export function AlsoLive({ trip, now, user, onMenu, onDates, onCredit }: LivePro
                 {trip.name}
               </button>
             </h2>
-            {trip.ownerId === user.id ? (
-              <button type="button" onClick={onDates} aria-label={`${span}. Change dates`} className="hm-tap hm-also-dates">
-                {span}
-              </button>
-            ) : (
-              <p className="hm-also-dates">{span}</p>
-            )}
+            {places && <PlacesLine names={places} className="hm-also-dates" />}
           </div>
           <RoundButton label={`Options for ${trip.name}`} icon="more" className="hm-also-menu" onClick={onMenu} />
+        </div>
+        <div className="hm-also-sub">
+          {trip.ownerId === user.id ? (
+            <button type="button" onClick={onDates} aria-label={`${span}. Change dates`} className="hm-tap">
+              {span}
+            </button>
+          ) : (
+            <span>{span}</span>
+          )}
+          <People trip={trip} />
         </div>
       </div>
       <Ticket
@@ -291,6 +297,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates, onCredit }: LivePro
                 {here ? `Since ${fmtTime(stop.time)}` : fmtTime(stop.time)}
                 {today.leg && `, ${fmtKm(today.leg.km, today.leg.estimated, unit)}`}
               </p>
+              {note && <p className="pp-note line-clamp-2">{note}</p>}
             </>
           ) : (
             <>

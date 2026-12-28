@@ -8,7 +8,7 @@ import { shortPlace } from "../placeName";
 type Legs = ReturnType<typeof dayRoute>["legs"];
 
 /** Where the group is (the last stop whose time has come) and the next one to reach, with the drive between them. */
-function headingTo(stops: Stop[], legs: Legs, nowMin: number): { next: Stop; drive: number | null } | null {
+export function headingTo(stops: Stop[], legs: Legs, nowMin: number): { next: Stop; drive: number | null } | null {
   let at = -1;
   stops.forEach((s, i) => {
     if (s.done || minutesOf(s.time) <= nowMin) at = i;

@@ -76,13 +76,14 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
     setTrack(true);
   }, [ui.trackOpen, setUI]);
 
-  // Asked for from another screen (Trip settings, the finished trip's card on Home)
+  // Asked for from another screen (Trip settings, the trip's menu and the finished trip's card on Home)
   useEffect(() => {
-    if (!ui.infoOpen && !ui.videoOpen) return;
+    if (!ui.infoOpen && !ui.videoOpen && !ui.packOpen) return;
     if (ui.infoOpen) setInfo(true);
     if (ui.videoOpen) setVideo(true);
-    setUI({ infoOpen: false, videoOpen: false });
-  }, [ui.infoOpen, ui.videoOpen, setUI]);
+    if (ui.packOpen) setPack(true);
+    setUI({ infoOpen: false, videoOpen: false, packOpen: false });
+  }, [ui.infoOpen, ui.videoOpen, ui.packOpen, setUI]);
 
   const online = useOnline();
   const now = useNow(60_000);

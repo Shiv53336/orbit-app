@@ -53,6 +53,12 @@ export function ExpensesTab() {
   const [credits, setCredits] = useState(false);
   /** The bill is open, on one of my payments when it was opened from there */
   const [bill, setBill] = useState<{ first: { transfer: Transfer; currency: CurrencyCode } | null } | null>(null);
+  // "See the bill" in Notifications
+  useEffect(() => {
+    if (!ui.settleOpen) return;
+    setBill({ first: null });
+    setUI({ settleOpen: false });
+  }, [ui.settleOpen, setUI]);
 
   const currencies = useMemo(() => tripCurrencies(expenses, payments), [expenses, payments]);
   const many = currencies.length > 1;

@@ -1,7 +1,7 @@
 import type { ActivityItem } from "./activity";
 import { currencyOf, formatMoney } from "./money";
 import { minutesOf } from "./dates";
-import type { Booking, Expense, Member, MoneyLogEntry, Photo, Stop, Trip, TripDoc, UserId } from "./types";
+import type { Booking, CurrencyCode, Expense, Member, MoneyLogEntry, Photo, Stop, Trip, TripDoc, UserId } from "./types";
 
 /**
  * What the Notifications screen draws beside a line of activity (lib/activity.ts): the person who did it, the
@@ -17,6 +17,10 @@ export interface ActivityFace {
   booking?: Booking;
   /** The stop the booking is for, and its day */
   stop?: { stop: Stop; day: number };
+  /** The day it is about: a day whose stops were moved */
+  day?: number;
+  /** Money this person owes `who` (lib/owe.ts), and in which currency */
+  owe?: CurrencyCode;
   /** The line under the title without what is drawn elsewhere: "your share ₹160", "day 2" */
   detail: string;
   tripName: string;
@@ -35,7 +39,7 @@ export function withFaces(items: ActivityItem[], trip: Trip, data: { expenses: E
   for (const l of data.moneyLog ?? []) more.set(`rm-${l.id}`, { who: byUser(l.by) });
   for (const d of data.docs) more.set(`doc-${d.id}`, { who: byUser(d.createdBy) });
   for (const p of [...data.photos].sort((a, b) => a.uploadedAt - b.uploadedAt)) more.set(`ph-${trip.id}-${p.uploaderMemberId}`, { who: trip.members.find((m) => m.id === p.uploaderMemberId), thumbKey: p.thumbKey });
-  if (trip.lastShift) more.set(`shift-${trip.id}-${trip.lastShift.at}`, { who: byUser(trip.lastShift.by) });
+  if (trip.lastShift) more.set(`shift-${trip.id}-${trip.lastShift.at}`, { who: byUser(trip.lastShift.by), day: trip.lastShift.day });
   for (const b of data.bookings) {
     const day = b.stopId ? trip.days.findIndex((d) => d.stops.some((s) => s.id === b.stopId)) : -1;
     more.set(`bk-${b.id}`, { booking: b, ...(day >= 0 ? { stop: { stop: trip.days[day].stops.find((s) => s.id === b.stopId)!, day: day + 1 } } : {}) });
@@ -51,11 +55,13 @@ export function withFaces(items: ActivityItem[], trip: Trip, data: { expenses: E
   });
 }
 
-/** What still needs an answer (an urgent booking, then a join request) and the news below it. */
+/** What still needs an answer (an urgent booking, then a join request, then money owed) and the news below it. */
 export function splitActivity<T extends ActivityItem>(items: T[]): { needs: T[]; news: T[] } {
   const urgent = items.filter((i) => i.id.startsWith("bk-"));
   const asks = items.filter((i) => i.request);
-  return { needs: [...urgent, ...asks], news: items.filter((i) => !urgent.includes(i) && !asks.includes(i)) };
+  const owed = items.filter((i) => i.id.startsWith("owe-"));
+  const needs = [...urgent, ...asks, ...owed];
+  return { needs, news: items.filter((i) => !needs.includes(i)) };
 }
 
 /** Today, Yesterday and Earlier, by the phone's own calendar. Empty groups are left out. */

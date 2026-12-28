@@ -27,7 +27,7 @@ export function PlaceTicket({ greeting, first, onStart }: { greeting: ReactNode;
   };
   return (
     <>
-      <PlaceHero picture={HILLS} className="hm-none">
+      <PlaceHero picture={HILLS} className="hm-none hm-hero">
         {greeting}
         <HeroText className="hm-text">
           <h2 className="pp-hero-title">{first ? "Where are you going first?" : "Where to next?"}</h2>
@@ -72,7 +72,7 @@ export function OtherWays({ busy, onImport, onJoin }: { busy: boolean; onImport:
   return (
     <section className="pp-blk" aria-labelledby="hm-ways">
       <PaperHead id="hm-ways" title="Already have a plan?" />
-      <div className="hm-rows hm-ways">
+      <div className="hm-ways">
         <button type="button" className="hm-o" onClick={onJoin}>
           <HomeIcon name="ticket" />
           <span>

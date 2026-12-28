@@ -46,7 +46,7 @@ describe("what a line of activity shows", () => {
     expect(face("Asha added 2 photos")).toMatchObject({ thumbKey: "new", detail: "day 2" });
     expect(face("Asha added Boarding").detail).toBe("Vault");
     expect(face("Asha changed").detail).toBe("expense changed");
-    expect(face("Asha moved").detail).toBe("2 stops have new times");
+    expect(face("Asha moved")).toMatchObject({ detail: "2 stops have new times", day: 1 });
   });
   it("finds the stop an urgent booking is for", () => {
     const f = face("Permit");

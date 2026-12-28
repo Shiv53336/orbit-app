@@ -11,11 +11,11 @@ import { shareLabel } from "@/lib/share";
 import type { AppUser, BookingStatus, Trip } from "@/lib/types";
 import { PaperButton, PaperHead, PaperRow, Ticket, useTripPicture } from "../../paper";
 import { shareInvite } from "../../trip/actions";
+import { PersonPlus } from "../../trip/info/rows";
 import { Icon } from "../../ui/Icon";
 import { toastError } from "../../ui/Toast";
 import { creditFor, useReportCredit, type OnCredit } from "./Credits";
 import { TripHero } from "./TripHero";
-import { HomeIcon } from "./icons";
 import { openTrip } from "./open";
 
 /** The next trip while nothing is live: the days until it, its dates, and the one step that helps it most. */
@@ -50,11 +50,11 @@ export function NextTrip({ trip, now, user, greeting, onMenu, onDates, onCredit,
         stub={
           <div className="pp-acts">
             {/* A trip with nothing in it opens on the plan's own start page (sights to pick, import); otherwise straight on the day that is empty */}
-            <PaperButton tone="gold" onClick={() => openTrip(trip, empty && !empty.blank ? { planView: "plan", addStopDay: empty.day } : { planView: "plan" })}>
+            <PaperButton tone="gold" onClick={() => openTrip(trip, empty && !empty.blank ? { addStopDay: empty.day } : {})}>
               {empty ? `Plan day ${empty.day}` : "Open the plan"}
             </PaperButton>
             <PaperButton onClick={() => void shareInvite(trip)}>
-              <HomeIcon name="invite" />
+              <PersonPlus />
               {shareLabel("Invite", "Copy invite")}
             </PaperButton>
           </div>
@@ -68,7 +68,7 @@ export function NextTrip({ trip, now, user, greeting, onMenu, onDates, onCredit,
           </span>
         </div>
         {trip.ownerId === user.id ? (
-          <button type="button" className="hm-leg" onClick={onDates} aria-label={`${from} to ${to}. Change dates`}>
+          <button type="button" className="hm-leg" onClick={onDates} aria-label={`From ${from} to ${to}. Change dates`}>
             {dates}
           </button>
         ) : (
@@ -103,6 +103,7 @@ function BeforeYouGo({ trip, user }: { trip: Trip; user: AppUser }) {
   for (const l of open) if (!order.current.has(l.id)) order.current.set(l.id, order.current.size);
   const shown = [...open].sort((a, b) => order.current.get(a.id)! - order.current.get(b.id)!).slice(0, SHOWN);
   const done = lines.filter((l) => l.done).length;
+  const left = lines.length - done;
 
   function toggle(l: PrepLine) {
     const was = ticked[l.id];
@@ -128,7 +129,8 @@ function BeforeYouGo({ trip, user }: { trip: Trip; user: AppUser }) {
           </li>
         ))}
       </ul>
-      {open.length > shown.length && <PaperRow onClick={() => openTrip(trip, undefined, "todo")}>{`See all ${open.length} on To-do`}</PaperRow>}
+      {/* The ones ticked just now still stand here, but they are not to do any more */}
+      {open.length > shown.length && <PaperRow onClick={() => openTrip(trip, undefined, "todo")}>{left === 1 ? "See the last one on To-do" : `See all ${left} on To-do`}</PaperRow>}
     </section>
   );
 }

@@ -1,32 +1,38 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { activityFor } from "@/lib/activity";
 import { byDay, splitActivity, stillAhead, withFaces, type FacedItem } from "@/lib/activityFaces";
 import { canEditPlan } from "@/lib/agency";
 import { bookingStatus, statusPatch } from "@/lib/bookings";
 import { dayDate, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, todayIndex, toISODate } from "@/lib/dates";
 import { fmtKm, mapsPlaceUrl } from "@/lib/geo";
-import { leaveCard, oneLine } from "@/lib/homeTrip";
-import { useBlobUrl, useCollection, useOnline } from "@/lib/hooks";
+import { oneLine } from "@/lib/homeTrip";
+import { useBlobUrl, useCollection, useLoadedCollection, useNow, useOnline } from "@/lib/hooks";
+import { WIDE_MIN } from "@/lib/desk";
 import { isNative } from "@/lib/native";
-import { stopPlace, usePlanEnglish } from "@/lib/planText";
+import { OWE_LATER_MS, oweItems, oweTime } from "@/lib/owe";
+import { usePlanEnglish } from "@/lib/planText";
 import { creditLine, photoKey } from "@/lib/placePhoto";
 import { askPush, pushState } from "@/lib/push";
 import { repo } from "@/lib/repo";
+import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { tripMinutes } from "@/lib/tripClock";
 import type { Booking, Stop, Trip, UserId } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { usePlacePhotos } from "@/lib/usePlacePhotos";
 import { Img, PaperButton, RoundButton, TripThumb, paperBtn, useTripPicture } from "../paper";
-import { Avatar } from "../ui/Avatar";
+import { isMinWidth } from "../desk/useMinWidth";
+import { Face } from "../trip/info/rows";
 import { Icon } from "../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
+import { useOverlayStatusIcons } from "../ui/statusIcons";
 import { CreditsLine, creditFor, useCredits, useReportCredit, type OnCredit } from "./home/Credits";
 import { JoinCard } from "./home/JoinCard";
 import { HomeIcon } from "./home/icons";
+import { leaveCard } from "./home/leave";
 import { openTrip } from "./home/open";
 import "./home/home.css";
 
@@ -37,10 +43,15 @@ function TripFeed({ trip, userId, onItems }: { trip: Trip; userId: UserId; onIte
   const photos = useCollection(trip.id, "photos");
   const bookings = useCollection(trip.id, "bookings");
   const moneyLog = useCollection(trip.id, "moneyLog");
+  // Money still owed counts from the last day on; "Later" puts it off for a day (yes or no here, so the list isn't made again every minute)
+  const payments = useLoadedCollection(trip.id, "payments");
+  const now = useNow(60_000);
+  const later = useSyncExternalStore(subscribePrefs, () => getPrefs().oweLater?.[trip.id] ?? 0, () => 0);
+  const settle = oweTime(trip, now) && later <= now.getTime();
   const items = useMemo(() => {
     const data = { expenses, docs, photos, bookings, moneyLog };
-    return withFaces(activityFor(trip, userId, data, Date.now()), trip, data);
-  }, [trip, userId, expenses, docs, photos, bookings, moneyLog]);
+    return [...withFaces(activityFor(trip, userId, data, Date.now()), trip, data), ...(settle && payments ? oweItems(trip, userId, expenses, payments) : [])];
+  }, [trip, userId, expenses, docs, photos, bookings, moneyLog, payments, settle]);
   useEffect(() => onItems(trip.id, items), [trip.id, items, onItems]);
   return null;
 }
@@ -84,16 +95,33 @@ function useAlerts(): ["on" | "ask" | "off" | null, (s: "on" | "off") => void] {
   return [state, setState];
 }
 
-/** A full screen over Home: focus goes to its heading, what is behind it can't be reached, and both are put back on closing. */
-function useScreen(heading: React.RefObject<HTMLElement | null>, onClose: () => void) {
+/**
+ * A full screen over Home: focus goes to its heading, what is behind it can't be reached, and both are put back on
+ * closing. On a wide window it is a page in the middle, and a click beside it closes it, like every dialog there.
+ */
+function useScreen(heading: RefObject<HTMLElement | null>, onClose: () => void) {
   useEscape(true, onClose);
+  useOverlayStatusIcons("light");
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
   useEffect(() => {
     const opener = document.activeElement;
     heading.current?.focus({ preventScroll: true });
     const behind: Element[] = [];
     for (let el = document.getElementById(OVERLAY_ROOT_ID)?.previousElementSibling; el; el = el.previousElementSibling) if (!el.hasAttribute("inert")) behind.push(el);
     behind.forEach((el) => el.setAttribute("inert", ""));
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as Element;
+      // Not a sheet opened from here, and not the note with Undo
+      if (isMinWidth(WIDE_MIN) && !t.closest(`#${OVERLAY_ROOT_ID}, [role="status"], [role="alertdialog"]`)) close.current();
+    };
+    // The click that opened this is still on its way up
+    const timer = setTimeout(() => document.addEventListener("click", onClick));
     return () => {
+      clearTimeout(timer);
+      document.removeEventListener("click", onClick);
       behind.forEach((el) => el.removeAttribute("inert"));
       if (opener instanceof HTMLElement) requestAnimationFrame(() => opener.isConnected && document.activeElement === document.body && opener.focus({ preventScroll: true }));
     };
@@ -135,20 +163,39 @@ function NeedCard({ picture, title, sub, trip, red, onOpen, children }: { pictur
   );
 }
 
-/** When to leave for the next stop of a live trip, by the rule the Plan uses. Nothing while the way there isn't known. */
+/** What a live trip has to be on time for: where the group meets, or when to leave for the next stop, by the Plan's own rule. */
 function LeaveCard({ trip, now, many, go, onCredit }: { trip: Trip; now: Date; many: boolean; go: (fn: () => void) => void; onCredit: OnCredit }) {
   const [en] = usePlanEnglish(trip);
   const unit = useDistanceUnit();
-  const card = leaveCard(trip, now);
+  const card = leaveCard(trip, now, en);
   if (!card) return null;
   const far = card.leg && card.leg.km > 0 ? `, ${oneLine(`${fmtKm(card.leg.km, card.leg.estimated, unit)} away`)}` : "";
-  const plan = () => go(() => openTrip(trip, { planView: "plan" }));
+  const plan = () => go(() => openTrip(trip));
   return (
-    <NeedCard picture={<StopThumb stop={card.stop} trip={trip} onCredit={onCredit} />} title={card.title} sub={`${stopPlace(card.stop, en)}${card.late ? ": " : " "}${card.when}${far}`} trip={many ? trip.name : undefined} onOpen={plan}>
-      <a href={mapsPlaceUrl(card.stop)} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
+    <NeedCard picture={<StopThumb stop={card.stop} trip={trip} onCredit={onCredit} />} title={card.title} sub={card.sub + far} trip={many ? trip.name : undefined} onOpen={plan}>
+      <a href={mapsPlaceUrl(card.to)} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
         Navigate
       </a>
       <PaperButton onClick={plan}>Open the plan</PaperButton>
+    </NeedCard>
+  );
+}
+
+/** What this person still has to pay as the trip ends, from its own books (lib/owe.ts). */
+function OweCard({ item, trip, now, many, go }: { item: FacedItem; trip: Pick<Trip, "id">; now: Date; many: boolean; go: (fn: () => void) => void }) {
+  const { who, owe, detail, tripName } = item.face;
+  const bill = () => go(() => openTrip(trip, { settleOpen: true, expCurrency: owe ?? null }, "expenses"));
+  function later() {
+    const was = getPrefs().oweLater;
+    setPrefs({ oweLater: { ...was, [trip.id]: now.getTime() + OWE_LATER_MS } });
+    toast("Orbit shows this again tomorrow", { label: "Undo", run: () => setPrefs({ oweLater: { ...getPrefs().oweLater, [trip.id]: was?.[trip.id] ?? 0 } }) });
+  }
+  return (
+    <NeedCard picture={who && <Face member={who} />} title={item.title} sub={detail} trip={many ? tripName : undefined} onOpen={bill}>
+      <PaperButton tone="gold" onClick={bill}>
+        See the bill
+      </PaperButton>
+      <PaperButton onClick={later}>Later</PaperButton>
     </NeedCard>
   );
 }
@@ -204,7 +251,7 @@ function NewsRow({ item, fresh, dated, many, onOpen }: { item: FacedItem; fresh:
     <button type="button" className={cn("hm-news", fresh && "hm-fresh")} onClick={onOpen}>
       <span className="hm-who">
         {who ? (
-          <Avatar member={who} className="w-10 h-10 t-body font-bold" />
+          <Face member={who} />
         ) : (
           <span className="w-10 h-10 rounded-full bg-orbit-500 text-white flex items-center justify-center">
             <Icon name="users" className="w-5 h-5" strokeWidth={1.9} />
@@ -242,7 +289,11 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
   useScreen(heading, onClose);
   const [credits, onCredit] = useCredits();
   const { needs, news } = splitActivity(items);
-  const live = trips.filter((t) => leaveCard(t, now));
+  const live = trips.filter((t) => leaveCard(t, now, false));
+  // A card that was answered goes, and the button that was pressed with it: the keyboard goes on from the top
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+  }, [needs.length]);
   // One trip needs no name on every line
   const many = new Set([...items.map((i) => i.tripId), ...live.map((t) => t.id)]).size > 1;
   const groups = byDay(news, now);
@@ -317,6 +368,7 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
                     const trip = trips.find((t) => t.id === it.tripId);
                     // Join requests are answered here, without a trip to Home
                     if (it.request) return <JoinCard key={it.id} trip={{ id: it.tripId, name: it.request.tripName }} request={{ userId: it.request.userId, name: it.request.name, requestedAt: it.at }} />;
+                    if (trip && it.face.owe) return <OweCard key={it.id} item={it} trip={trip} now={now} many={many} go={go} />;
                     return trip && it.face.booking ? <UrgentCard key={it.id} item={it} booking={it.face.booking} trip={trip} now={now} many={many} userId={userId} go={go} onCredit={onCredit} /> : null;
                   })}
                 </section>
@@ -335,7 +387,7 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
                           fresh={it.at > seenAt}
                           dated={g.title === "Earlier" && toISODate(new Date(it.at)) !== today}
                           many={many}
-                          onOpen={() => go(() => it.tab !== "hub" && openTrip({ id: it.tripId }, undefined, it.tab))}
+                          onOpen={() => go(() => it.tab !== "hub" && openTrip({ id: it.tripId }, it.face.day ? { day: it.face.day } : undefined, it.tab))}
                         />
                       </li>
                     ))}

@@ -24,10 +24,10 @@ export function JoinRequestActions({ trip, userId, name, onDone }: { trip: Pick<
   };
   return (
     <div className="pp-acts">
-      <PaperButton tone="gold" loading={busy === "yes"} disabled={!!busy} onClick={() => void act(true)} aria-label={`Let ${name} in`}>
+      <PaperButton tone="gold" loading={busy === "yes"} disabled={!!busy} onClick={() => void act(true)} aria-label={`Let them in: ${name}`}>
         Let them in
       </PaperButton>
-      <PaperButton loading={busy === "no"} disabled={!!busy} onClick={() => void act(false)} aria-label={`No, don't let ${name} in`}>
+      <PaperButton loading={busy === "no"} disabled={!!busy} onClick={() => void act(false)} aria-label={`No: ${name}`}>
         No
       </PaperButton>
     </div>
