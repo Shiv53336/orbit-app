@@ -20,7 +20,7 @@
     "build:functions": "esbuild functions/src/index.ts --bundle --platform=node --target=node22 --format=cjs --outfile=functions/lib/index.js --external:firebase-functions --external:firebase-admin --log-level=warning",
     "deploy:functions": "npm ci --prefix functions && npm run build:functions && npx -y firebase-tools@15 deploy --only functions --project orbit-7ae96",
     "deploy:web": "npm run build:static && npx -y firebase-tools@15 deploy --only hosting --project orbit-7ae96",
-    "deploy:firebase": "npm ci --prefix functions && npm run build:functions && npx -y firebase-tools@15 deploy --only functions,firestore:rules,storage --project orbit-7ae96",
+    "deploy:firebase": "npm ci --prefix functions && npm run build:functions && npx -y firebase-tools@15 deploy --only functions,firestore:rules,firestore:indexes,storage --project orbit-7ae96",
     "check:styles": "node scripts/check-styles.mjs",
     "test:rules": "npx -y firebase-tools@15 emulators:exec --only firestore,storage --project demo-orbit \"vitest run --config vitest.rules.config.ts\""
   },
