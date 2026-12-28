@@ -11,6 +11,7 @@ import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/rou
 import { applyThemeMode, getPrefs } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
 import { syncAgency, useAgencyState } from "@/lib/agency";
+import { onStorageFull } from "@/lib/repo/blobs";
 import { startPush } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import type { AppUser } from "@/lib/types";
@@ -136,6 +137,15 @@ function Router() {
 /** Home is the person's own trips, or their agency's trips when they run one and have switched to it. */
 function Home({ user }: { user: AppUser }) {
   const { agency, mode, setup } = useAgencyState(user.id);
+  // A full phone is said once, when a file could not be saved: until then it failed without a word
+  useEffect(() => {
+    let told = 0;
+    return onStorageFull(() => {
+      if (Date.now() - told < 5 * 60_000) return;
+      told = Date.now();
+      toast("This phone is out of storage. New photos and files are kept only until Orbit closes: free some space, and keep Orbit open until they are uploaded.");
+    });
+  }, []);
   useEffect(() => {
     void startPush(user.id, (title, body) => toast(body ? `${title}: ${body}` : title));
     if (repo().kind !== "firebase") return;
