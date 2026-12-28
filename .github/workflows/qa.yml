@@ -1,0 +1,42 @@
+name: Design test
+on:
+  push:
+    branches: [test/redesign-qa-dec29]
+permissions:
+  contents: read
+concurrency:
+  group: qa-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      jobs: ${{ steps.r.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: r
+        run: echo "jobs=$(jq -c . qa/run.json)" >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
+    name: ${{ matrix.job.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run preview:local
+      - run: npm i --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps chromium
+        if: ${{ !startsWith(matrix.job.name, 'pins') }}
+      - run: sudo apt-get install -y -q fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null
+        if: ${{ !startsWith(matrix.job.name, 'pins') }}
+      - run: ${{ matrix.job.cmd }}

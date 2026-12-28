@@ -1,0 +1,1 @@
+[{"name":"smoke","cmd":"node qa/crawl.mjs tirth 412 892 1 light 6 '' 1"},{"name":"pins","cmd":"node --no-warnings --experimental-strip-types --import ./qa/reg.mjs qa/pins.mjs"}]
