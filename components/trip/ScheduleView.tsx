@@ -22,6 +22,7 @@ import { useBlobUrl, useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { currentTrip, deleteStop, linkDoc, linksOf, moveStopToDay, patchStop, patchStopNow, restoreStop, saveStop } from "@/lib/ops";
 import { switchTab, takeTripOpening } from "@/lib/router";
+import { tripMinutes } from "@/lib/tripClock";
 import { repo } from "@/lib/repo";
 import { chipParts, chipToneFor, VAULT_STYLE } from "@/lib/theme";
 import type { Day, Destination, LatLng, Stop, StopChip, TripDoc } from "@/lib/types";
@@ -171,7 +172,8 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
     return m;
   }, [docs]);
 
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  // The time where the trip is, not on this phone (lib/tripClock.ts)
+  const nowMin = tripMinutes(trip, now);
 
   // During the trip, the stop that's on now (or next) comes before the list of days
   const liveStops = useMemo(() => (today ? sortStops(trip.days[today - 1]?.stops ?? []) : []), [trip.days, today]);
@@ -1549,7 +1551,7 @@ function StopSheet({
   const [coords, setCoords] = useState<LatLng | null>(stop?.coords ?? null);
   // A new stop's time follows the day's last stop (and the drive there) until the person sets it
   const phaseNow = tripPhase(trip, new Date());
-  const nowOnDay = phaseNow.phase === "live" && phaseNow.day === toDay ? new Date().getHours() * 60 + new Date().getMinutes() : null;
+  const nowOnDay = phaseNow.phase === "live" && phaseNow.day === toDay ? tripMinutes(trip, new Date()) : null;
   const suggested = suggestTime(trip.days[toDay - 1]?.stops ?? [], coords, nowOnDay);
   const [typedTime, setTypedTime] = useState<string | null>(stop?.time ?? null);
   const time = typedTime ?? suggested.time;

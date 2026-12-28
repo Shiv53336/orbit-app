@@ -1,5 +1,7 @@
 "use client";
 
+import { onZonesReady } from "./tripClock";
+import { loadZones } from "./zones";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { auth } from "./auth";
 import { normalizeCode } from "./ids";
@@ -71,9 +73,13 @@ export function useNow(intervalMs = 30_000): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), intervalMs);
+    // Once the table of time zones is in, draw again: a trip's clock is read where the trip is (lib/tripClock.ts)
+    const zones = onZonesReady(() => setNow(new Date()));
+    void loadZones();
     const onVisible = () => document.visibilityState === "visible" && setNow(new Date());
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      zones();
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVisible);
     };

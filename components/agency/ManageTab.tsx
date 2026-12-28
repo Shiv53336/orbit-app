@@ -9,6 +9,7 @@ import { newId } from "@/lib/ids";
 import { nextColor } from "@/lib/members";
 import { formatMoney } from "@/lib/money";
 import { notifyTrip } from "@/lib/push";
+import { tripClock } from "@/lib/tripClock";
 import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
 import { findsPerson } from "@/lib/names";
@@ -102,7 +103,9 @@ export function ManageTab() {
   const { joined, total } = joinedCount(trip);
   const phase = tripPhase(trip, now);
   const today = phase.phase === "live" ? trip.days[phase.day - 1] : null;
-  const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  // The time where the trip is: the desk may be in another country (lib/tripClock.ts)
+  const there = tripClock(trip, now);
+  const hhmm = `${String(there.getHours()).padStart(2, "0")}:${String(there.getMinutes()).padStart(2, "0")}`;
   const going = today ? nowAndNext(today.stops, hhmm) : null;
   const stays = trip.stays ?? [];
   const unplaced = needRoom(trip);

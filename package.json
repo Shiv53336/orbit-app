@@ -48,7 +48,8 @@
     "pmtiles": "^4.5.0",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tz-lookup": "6.1.25"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.3",

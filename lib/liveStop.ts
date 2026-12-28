@@ -1,3 +1,4 @@
+import { tripMinutes } from "./tripClock";
 import { sortStops, stopStatuses, tripPhase } from "./dates";
 import type { Stop, Trip } from "./types";
 
@@ -27,7 +28,7 @@ export function liveStop(trip: Pick<Trip, "startDate" | "days">, now: Date): Liv
     stop,
     here,
     count: stops.length,
-    nowMin: now.getHours() * 60 + now.getMinutes(),
+    nowMin: tripMinutes(trip, now),
     tomorrow: sortStops(trip.days[phase.day]?.stops ?? [])[0] ?? null,
   };
 }

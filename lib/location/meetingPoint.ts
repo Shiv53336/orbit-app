@@ -1,3 +1,4 @@
+import { tripMinutes, tripOffsetMs } from "../tripClock";
 import { dayDate, fmtTime, minutesOf, todayIndex } from "../dates";
 import type { MeetingPoint, Trip } from "../types";
 import { getDistanceUnit, type DistanceUnit } from "../units";
@@ -19,9 +20,9 @@ export function meetingPointsOn(trip: WithPoints, day: number): MeetingPoint[] {
 export const LEFT_GRACE_MIN = 30;
 
 /** The meeting point that matters now: today's next one to leave (or just left), else today's newest without a time. */
-export function currentMeetingPoint(trip: WithPoints & Pick<Trip, "startDate">, now: Date): MeetingPoint | null {
+export function currentMeetingPoint(trip: WithPoints & Pick<Trip, "startDate"> & { days?: Trip["days"] }, now: Date): MeetingPoint | null {
   const today = meetingPointsOn(trip, todayIndex(trip, now));
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowMin = tripMinutes(trip, now);
   return today.find((p) => p.leavesAt && minutesOf(p.leavesAt) + LEFT_GRACE_MIN >= nowMin) ?? today.find((p) => !p.leavesAt) ?? null;
 }
 
@@ -44,11 +45,12 @@ export function meetingPointProblem(p: Pick<MeetingPoint, "name" | "coords" | "l
 }
 
 /** When the bus leaves (ms), or null when no time is set. */
-export function leavesAtMs(trip: Pick<Trip, "startDate">, point: Pick<MeetingPoint, "day" | "leavesAt">): number | null {
+export function leavesAtMs(trip: Pick<Trip, "startDate"> & { days?: Trip["days"] }, point: Pick<MeetingPoint, "day" | "leavesAt">): number | null {
   if (!point.leavesAt) return null;
   const d = dayDate(trip, point.day);
   d.setHours(0, minutesOf(point.leavesAt), 0, 0);
-  return d.getTime();
+  // The time is the trip's own: seen from a phone in another zone, the moment is that much earlier or later
+  return d.getTime() - tripOffsetMs(trip, d);
 }
 
 /** "24 min", "1 h 5 min", "2 h" */

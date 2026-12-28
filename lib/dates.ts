@@ -1,3 +1,4 @@
+import { tripClock, tripMinutes } from "./tripClock";
 import type { Day, Stop, Trip } from "./types";
 
 const DAY_MS = 86_400_000;
@@ -33,9 +34,12 @@ export function dayDate(trip: Pick<Trip, "startDate">, dayNumber: number): Date 
   return addDays(parseISODate(trip.startDate), dayNumber - 1);
 }
 
-/** 1-based trip day for "now"; may be < 1 (not started) or > length (finished). */
-export function todayIndex(trip: Pick<Trip, "startDate">, now: Date): number {
-  return diffDays(now, parseISODate(trip.startDate)) + 1;
+/**
+ * 1-based trip day for "now"; may be < 1 (not started) or > length (finished).
+ * "Now" is read where the trip is, not where the phone is (lib/tripClock.ts), when the trip's days are given.
+ */
+export function todayIndex(trip: Pick<Trip, "startDate"> & { days?: Day[] }, now: Date): number {
+  return diffDays(tripClock(trip, now), parseISODate(trip.startDate)) + 1;
 }
 
 export type TripPhase =
@@ -73,12 +77,41 @@ export function dayForTimestamp(trip: Pick<Trip, "startDate" | "days">, ts: numb
   return idx >= 1 && idx <= trip.days.length ? idx : null;
 }
 
+/**
+ * How this person's phone writes dates and times. Orbit's words are English everywhere, but the day came
+ * before the month only for Americans, and every clock was 12-hour: "Dec 18, 4:30 PM" for a traveller whose
+ * phone says "18 Dec, 16:30". The order of day and month and the 12 or 24 hour clock now follow the phone's
+ * region; the month and weekday names stay English. Without a phone to ask (the server, tests): US style.
+ */
+export function dateStyle(language: string | undefined = typeof navigator === "undefined" ? undefined : navigator.language): { locale: "en-US" | "en-GB"; h24: boolean } {
+  if (!language) return { locale: "en-US", h24: false };
+  let h24 = false;
+  let dayFirst = !/^en-(US|CA|PH)$/i.test(language) && !/-(US|CA|PH)$/i.test(language);
+  try {
+    const cycle = new Intl.DateTimeFormat(language, { hour: "numeric" }).resolvedOptions().hourCycle;
+    h24 = cycle === "h23" || cycle === "h24";
+    // The phone's own order, when it can be read: where "2" (the day) comes in 2 January
+    const parts = new Intl.DateTimeFormat(language, { day: "numeric", month: "short" }).formatToParts(new Date(2027, 0, 2)).filter((p) => p.type === "day" || p.type === "month");
+    if (parts.length === 2) dayFirst = parts[0].type === "day";
+  } catch {
+    /* a language tag this phone doesn't know: the guess above stands */
+  }
+  return { locale: dayFirst ? "en-GB" : "en-US", h24 };
+}
+
+let style: ReturnType<typeof dateStyle> | null = null;
+const fmtStyle = () => (style ??= dateStyle());
+/** For tests: read the phone's language again. */
+export function forgetDateStyle() {
+  style = null;
+}
+
 export function fmtMonthDay(d: Date): string {
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return d.toLocaleDateString(fmtStyle().locale, { month: "short", day: "numeric" });
 }
 
 export function fmtWeekdayMonthDay(d: Date): string {
-  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  return d.toLocaleDateString(fmtStyle().locale, { weekday: "short", month: "short", day: "numeric" });
 }
 
 /**
@@ -132,6 +165,7 @@ export function fmtTripRange(trip: Pick<Trip, "startDate" | "days">): string {
 export function fmtTime(hhmm: string): string {
   const [h, m] = hhmm.split(":").map(Number);
   if (Number.isNaN(h)) return hhmm;
+  if (fmtStyle().h24) return `${String(h).padStart(2, "0")}:${String(m || 0).padStart(2, "0")}`;
   const suffix = h >= 12 ? "PM" : "AM";
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:${String(m || 0).padStart(2, "0")} ${suffix}`;
@@ -154,11 +188,12 @@ export function fmtDuration(min: number): string {
 }
 
 export function fmtDateTime(ts: number): string {
-  return new Date(ts).toLocaleString("en-US", {
+  return new Date(ts).toLocaleString(fmtStyle().locale, {
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hour12: !fmtStyle().h24,
   });
 }
 
@@ -179,11 +214,11 @@ export type StopStatus = "completed" | "now" | "upcoming";
  * - today: the latest stop that has started is "now" (the last stop of the day stays
  *   "now" until midnight — it's usually where you're staying), earlier ones completed.
  */
-export function stopStatuses(trip: Pick<Trip, "startDate">, dayNumber: number, day: Day, now: Date): StopStatus[] {
+export function stopStatuses(trip: Pick<Trip, "startDate"> & { days?: Day[] }, dayNumber: number, day: Day, now: Date): StopStatus[] {
   const offset = dayNumber - todayIndex(trip, now);
   if (offset < 0) return day.stops.map(() => "completed");
   if (offset > 0) return day.stops.map(() => "upcoming");
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowMin = tripMinutes(trip, now);
   let current = -1;
   day.stops.forEach((s, i) => {
     if (minutesOf(s.time) <= nowMin) current = i;
