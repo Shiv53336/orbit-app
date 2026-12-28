@@ -1,5 +1,6 @@
 "use client";
 
+import { splitByDefault } from "@/lib/agency";
 import { track } from "@/lib/analytics";
 import { guessCategory } from "@/lib/expenseGuess";
 import { notifyTrip } from "@/lib/push";
@@ -650,10 +651,12 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
     Object.fromEntries(trip.members.map((m) => [m.id, expense?.exactShares?.[m.id] ? paiseToInput(expense.exactShares[m.id]) : ""])),
   );
   const [units, setUnits] = useState<Record<string, number>>(() => {
+    // A new expense on an agency trip starts between the travellers, without the agency's own people
+    const startIn = splitByDefault(trip);
     const among = (expense?.splitAmong ?? []).filter((id) => trip.members.some((m) => m.id === id));
     return Object.fromEntries(
       trip.members.map((m) => {
-        if (!expense) return [m.id, 1];
+        if (!expense) return [m.id, startIn.has(m.id) ? 1 : 0];
         if (expense.splitMode === "shares") return [m.id, Math.max(0, Math.floor(expense.shareUnits?.[m.id] ?? 0))];
         // Equal (or exact, if switched to shares): one share each for the people in it
         return [m.id, !among.length || among.includes(m.id) ? 1 : 0];
