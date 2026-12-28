@@ -261,6 +261,43 @@ export function splitShares(amountPaise: number, memberIds: string[]): Record<st
   return out;
 }
 
+/**
+ * Member ids as they are now. When the organiser links a name on the list to the person who joined
+ * (lib/members.ts linkMember), the name's id leaves the list and is kept on the person as Member.was.
+ * Expenses and settle-ups logged for the name still carry that old id: read through here, they are the
+ * person's. Without it, money paid by "Ravi" before he joined was owed to nobody once he was linked.
+ */
+export function idNow(members: Pick<Member, "id" | "was">[]): (id: string) => string {
+  const moved = new Map<string, string>();
+  for (const m of members) for (const old of m.was ?? []) moved.set(old, m.id);
+  return moved.size ? (id) => moved.get(id) ?? id : (id) => id;
+}
+
+/** The member a record's id means now: the one with that id, or the one who had it before being linked. */
+export function memberNow<M extends Pick<Member, "id" | "was">>(members: M[], id: string): M | undefined {
+  return members.find((m) => m.id === id) ?? members.find((m) => m.was?.includes(id));
+}
+
+function mergeById(rec: Record<string, number> | null | undefined, now: (id: string) => string): Record<string, number> | null | undefined {
+  if (!rec) return rec;
+  const out: Record<string, number> = {};
+  for (const [id, n] of Object.entries(rec)) out[now(id)] = (out[now(id)] ?? 0) + (Number(n) || 0);
+  return out;
+}
+
+/** The expense with every member id as it is now (idNow). Unchanged, and the same object, when nobody was linked. */
+export function expenseNow(expense: Expense, members: Pick<Member, "id" | "was">[]): Expense {
+  if (!members.some((m) => m.was?.length)) return expense;
+  const now = idNow(members);
+  return {
+    ...expense,
+    paidBy: now(expense.paidBy),
+    splitAmong: [...new Set(expense.splitAmong.map(now))],
+    ...(expense.exactShares ? { exactShares: mergeById(expense.exactShares, now) } : {}),
+    ...(expense.shareUnits ? { shareUnits: mergeById(expense.shareUnits, now) } : {}),
+  };
+}
+
 /** Valid member ids with at least one share, and their share counts. */
 function shareUnitsOf(expense: Expense, valid: Set<string>): [string, number][] {
   return Object.entries(expense.shareUnits ?? {})
@@ -288,6 +325,7 @@ export function splitByUnits(amountPaise: number, units: [string, number][]): Re
 }
 
 export function effectiveSplit(expense: Expense, members: Member[]): string[] {
+  expense = expenseNow(expense, members);
   const valid = new Set(members.map((m) => m.id));
   if (expense.splitMode === "shares") {
     const ids = shareUnitsOf(expense, valid).map(([id]) => id);
@@ -307,6 +345,7 @@ export function effectiveSplit(expense: Expense, members: Member[]): string[] {
  * equal splits divide among splitAmong.
  */
 export function expenseShares(expense: Expense, members: Member[]): Record<string, number> {
+  expense = expenseNow(expense, members);
   const valid = new Set(members.map((m) => m.id));
   if (expense.splitMode === "shares") {
     const units = shareUnitsOf(expense, valid);
@@ -335,6 +374,7 @@ export function expenseShares(expense: Expense, members: Member[]): Record<strin
 export type SplitLabel = { kind: "all" | "subset" | "exact" | "shares"; text: string };
 
 export function splitLabel(expense: Expense, members: Member[]): SplitLabel {
+  expense = expenseNow(expense, members);
   if (expense.splitMode === "exact") return { kind: "exact", text: "Exact split" };
   if (expense.splitMode === "shares") {
     const units = shareUnitsOf(expense, new Set(members.map((m) => m.id)));
@@ -363,8 +403,9 @@ export interface Ledger {
 
 /** Balances in one currency: only that currency's expenses and settle-ups count. */
 export function computeLedger(members: Member[], allExpenses: Expense[], allPayments: Payment[], currency: CurrencyCode = "INR"): Ledger {
-  const expenses = allExpenses.filter((e) => currencyOf(e) === currency);
-  const payments = allPayments.filter((p) => currencyOf(p) === currency);
+  const now = idNow(members);
+  const expenses = allExpenses.filter((e) => currencyOf(e) === currency).map((e) => expenseNow(e, members));
+  const payments = allPayments.filter((p) => currencyOf(p) === currency).map((p) => ({ ...p, from: now(p.from), to: now(p.to) }));
   const balances: Record<string, number> = {};
   const shares: Record<string, number> = {};
   const paid: Record<string, number> = {};

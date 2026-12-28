@@ -1,5 +1,6 @@
 "use client";
 
+import { memberNow } from "@/lib/money";
 import { createContext, useContext } from "react";
 import type { AppUser, Booking, ChecklistItem, Expense, Member, Payment, Photo, Trip, TripDoc } from "@/lib/types";
 
@@ -35,5 +36,6 @@ export function useTripData(): TripData {
 }
 
 export function memberName(trip: Trip, id: string): string {
-  return trip.members.find((m) => m.id === id)?.name ?? "Former member";
+  // Also the person who had this id as a name on the list before being linked to their account
+  return memberNow(trip.members, id)?.name ?? "Former member";
 }

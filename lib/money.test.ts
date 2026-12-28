@@ -1,6 +1,7 @@
+import { linkMember } from "./members";
 import { CURRENCIES } from "./types";
 import { describe, expect, it } from "vitest";
-import { amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
+import { amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
 import type { Expense, Member, Payment } from "./types";
 
 const members: Member[] = ["shiv", "aarav", "rohan", "priya"].map((id, i) => ({
@@ -286,5 +287,51 @@ describe("currencies around the world", () => {
     expect(currencyMeta("KWD")).toMatchObject({ name: "KWD", decimals: 2 });
     // Its expenses stay out of the rupee ledger
     expect(tripCurrencies([{ currency: "INR" }, { currency: "INR" }, { currency: "KWD" as never }])).toEqual(["INR", "KWD"]);
+  });
+});
+
+describe("money logged for a name on the list, after the organiser links the name to the person who joined", () => {
+  const row = (id: string, userId: string | null, name = id): Member => ({ id, name, color: "indigo", userId, role: "member" });
+  const before = [row("shiv", "u1"), row("asha", "u2"), row("meera", "u3"), row("ravi", null, "Ravi"), row("ravi2", "u4", "Ravi K")];
+  const linked = linkMember({ members: before }, "ravi", "ravi2").members!;
+  const paidByRavi = { ...exp("e1", 12000, "ravi"), splitAmong: ["shiv", "asha", "meera", "ravi"] };
+
+  it("the link keeps the person's own id and remembers the name's", () => {
+    expect(linked.map((m) => m.id)).toEqual(["shiv", "asha", "meera", "ravi2"]);
+    expect(linked[3]).toMatchObject({ name: "Ravi", userId: "u4", was: ["ravi"] });
+  });
+
+  it("what the name paid is owed to the person: three people owe Ravi, and the transfers say so", () => {
+    const l = computeLedger(linked, [paidByRavi], []);
+    expect(l.balances).toEqual({ shiv: -300000, asha: -300000, meera: -300000, ravi2: 900000 });
+    expect(l.paid.ravi2).toBe(1200000);
+    expect(l.transfers.map((t) => [t.from, t.to, t.amountPaise])).toEqual([
+      ["shiv", "ravi2", 300000],
+      ["asha", "ravi2", 300000],
+      ["meera", "ravi2", 300000],
+    ]);
+    expect(Object.values(l.balances).reduce((s, v) => s + v, 0)).toBe(0);
+  });
+
+  it("the same answer as before the link, apart from whose row it is", () => {
+    const was = computeLedger(before.filter((m) => m.id !== "ravi2"), [paidByRavi], []);
+    const now = computeLedger(linked, [paidByRavi], []);
+    expect(now.balances.ravi2).toBe(was.balances.ravi);
+    expect(now.totalPaise).toBe(was.totalPaise);
+  });
+
+  it("exact amounts, share counts and settle-ups under the old id follow too, added to the person's own", () => {
+    const exact = { ...exp("e2", 1000, "shiv"), splitMode: "exact" as const, splitAmong: ["ravi", "ravi2"], exactShares: { ravi: 60000, ravi2: 40000 } };
+    expect(expenseShares(exact, linked)).toEqual({ ravi2: 100000 });
+    const units = { ...exp("e3", 900, "shiv"), splitMode: "shares" as const, splitAmong: ["shiv", "ravi"], shareUnits: { shiv: 1, ravi: 2 } };
+    expect(expenseShares(units, linked)).toEqual({ shiv: 30000, ravi2: 60000 });
+    const settled = computeLedger(linked, [paidByRavi], [{ id: "p1", tripId: "t", from: "shiv", to: "ravi", amountPaise: 300000, createdAt: 1, createdBy: "u1" }]);
+    expect(settled.balances).toMatchObject({ shiv: 0, ravi2: 600000 });
+    expect(memberNow(linked, "ravi")?.name).toBe("Ravi");
+  });
+
+  it("changes nothing on a trip where nobody was linked", () => {
+    const plain = before.filter((m) => m.id !== "ravi2");
+    expect(expenseNow(paidByRavi, plain)).toBe(paidByRavi);
   });
 });
