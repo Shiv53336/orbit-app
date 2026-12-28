@@ -15,10 +15,56 @@ export const CURRENCY_META: Record<CurrencyCode, { symbol: string; decimals: 0 |
   NPR: { symbol: "Rs ", decimals: 2, locale: "en-US", name: "Nepalese Rupee" },
   AUD: { symbol: "A$", decimals: 2, locale: "en-US", name: "Australian Dollar" },
   JPY: { symbol: "¥", decimals: 0, locale: "en-US", name: "Japanese Yen" },
+  CAD: { symbol: "CA$", decimals: 2, locale: "en-US", name: "Canadian Dollar" },
+  NZD: { symbol: "NZ$", decimals: 2, locale: "en-US", name: "New Zealand Dollar" },
+  CHF: { symbol: "CHF ", decimals: 2, locale: "en-US", name: "Swiss Franc" },
+  CNY: { symbol: "CN¥", decimals: 2, locale: "en-US", name: "Chinese Yuan" },
+  HKD: { symbol: "HK$", decimals: 2, locale: "en-US", name: "Hong Kong Dollar" },
+  TWD: { symbol: "NT$", decimals: 2, locale: "en-US", name: "New Taiwan Dollar" },
+  KRW: { symbol: "₩", decimals: 0, locale: "en-US", name: "South Korean Won" },
+  IDR: { symbol: "Rp ", decimals: 2, locale: "en-US", name: "Indonesian Rupiah" },
+  VND: { symbol: "₫", decimals: 0, locale: "en-US", name: "Vietnamese Dong" },
+  PHP: { symbol: "₱", decimals: 2, locale: "en-US", name: "Philippine Peso" },
+  KHR: { symbol: "KHR ", decimals: 2, locale: "en-US", name: "Cambodian Riel" },
+  LAK: { symbol: "LAK ", decimals: 2, locale: "en-US", name: "Lao Kip" },
+  MMK: { symbol: "MMK ", decimals: 2, locale: "en-US", name: "Myanmar Kyat" },
+  BDT: { symbol: "৳", decimals: 2, locale: "en-US", name: "Bangladeshi Taka" },
+  PKR: { symbol: "PKR ", decimals: 2, locale: "en-US", name: "Pakistani Rupee" },
+  BTN: { symbol: "Nu ", decimals: 2, locale: "en-US", name: "Bhutanese Ngultrum" },
+  MVR: { symbol: "MVR ", decimals: 2, locale: "en-US", name: "Maldivian Rufiyaa" },
+  MUR: { symbol: "MUR ", decimals: 2, locale: "en-US", name: "Mauritian Rupee" },
+  SAR: { symbol: "SAR ", decimals: 2, locale: "en-US", name: "Saudi Riyal" },
+  QAR: { symbol: "QAR ", decimals: 2, locale: "en-US", name: "Qatari Riyal" },
+  ILS: { symbol: "₪", decimals: 2, locale: "en-US", name: "Israeli Shekel" },
+  TRY: { symbol: "₺", decimals: 2, locale: "en-US", name: "Turkish Lira" },
+  EGP: { symbol: "E£", decimals: 2, locale: "en-US", name: "Egyptian Pound" },
+  MAD: { symbol: "MAD ", decimals: 2, locale: "en-US", name: "Moroccan Dirham" },
+  ZAR: { symbol: "R ", decimals: 2, locale: "en-US", name: "South African Rand" },
+  KES: { symbol: "KSh ", decimals: 2, locale: "en-US", name: "Kenyan Shilling" },
+  TZS: { symbol: "TSh ", decimals: 2, locale: "en-US", name: "Tanzanian Shilling" },
+  NGN: { symbol: "₦", decimals: 2, locale: "en-US", name: "Nigerian Naira" },
+  GEL: { symbol: "₾", decimals: 2, locale: "en-US", name: "Georgian Lari" },
+  SEK: { symbol: "SEK ", decimals: 2, locale: "en-US", name: "Swedish Krona" },
+  NOK: { symbol: "NOK ", decimals: 2, locale: "en-US", name: "Norwegian Krone" },
+  DKK: { symbol: "DKK ", decimals: 2, locale: "en-US", name: "Danish Krone" },
+  ISK: { symbol: "ISK ", decimals: 0, locale: "en-US", name: "Icelandic Króna" },
+  PLN: { symbol: "zł ", decimals: 2, locale: "en-US", name: "Polish Złoty" },
+  CZK: { symbol: "Kč ", decimals: 2, locale: "en-US", name: "Czech Koruna" },
+  HUF: { symbol: "Ft ", decimals: 2, locale: "en-US", name: "Hungarian Forint" },
+  RON: { symbol: "RON ", decimals: 2, locale: "en-US", name: "Romanian Leu" },
+  BRL: { symbol: "R$", decimals: 2, locale: "en-US", name: "Brazilian Real" },
+  MXN: { symbol: "MX$", decimals: 2, locale: "en-US", name: "Mexican Peso" },
+  ARS: { symbol: "AR$", decimals: 2, locale: "en-US", name: "Argentine Peso" },
+  CLP: { symbol: "CLP ", decimals: 0, locale: "en-US", name: "Chilean Peso" },
+  COP: { symbol: "COP ", decimals: 2, locale: "en-US", name: "Colombian Peso" },
+  PEN: { symbol: "S/ ", decimals: 2, locale: "en-US", name: "Peruvian Sol" },
 };
 
 const EURO_REGIONS = new Set(["AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK"]);
-const REGION_CURRENCY: Record<string, CurrencyCode> = { IN: "INR", US: "USD", GB: "GBP", AE: "AED", TH: "THB", SG: "SGD", MY: "MYR", LK: "LKR", NP: "NPR", AU: "AUD", JP: "JPY" };
+const REGION_CURRENCY: Record<string, CurrencyCode> = {
+  ...{ IN: "INR", US: "USD", GB: "GBP", AE: "AED", TH: "THB", SG: "SGD", MY: "MYR", LK: "LKR", NP: "NPR", AU: "AUD", JP: "JPY" },
+  ...{ CA: "CAD", NZ: "NZD", CH: "CHF", LI: "CHF", CN: "CNY", HK: "HKD", TW: "TWD", KR: "KRW", ID: "IDR", VN: "VND", PH: "PHP", KH: "KHR", LA: "LAK", MM: "MMK", BD: "BDT", PK: "PKR", BT: "BTN", MV: "MVR", MU: "MUR", SA: "SAR", QA: "QAR", IL: "ILS", TR: "TRY", EG: "EGP", MA: "MAD", ZA: "ZAR", KE: "KES", TZ: "TZS", NG: "NGN", GE: "GEL", SE: "SEK", NO: "NOK", DK: "DKK", IS: "ISK", PL: "PLN", CZ: "CZK", HU: "HUF", RO: "RON", BR: "BRL", MX: "MXN", AR: "ARS", CL: "CLP", CO: "COP", PE: "PEN" },
+};
 
 /** The currency of the region in a locale ("en-GB" -> GBP, "fr-FR" -> EUR); null when the region is unknown or Orbit has no currency for it. */
 export function regionCurrency(locale: string | undefined): CurrencyCode | null {
@@ -34,15 +80,38 @@ export function regionCurrency(locale: string | undefined): CurrencyCode | null 
 }
 
 /**
- * The currency for the first expense of a trip, from the phone's locale.
- * Regions Orbit has no currency for, and locales without a region, keep INR as before.
+ * The currency for the first expense of a trip, from the phone's locale. A region Orbit has no currency for
+ * starts in US dollars, which travellers there most often also carry, not in rupees; with no locale at all it
+ * stays INR as before. Either way the picker is one tap away.
  */
 export function currencyForLocale(locale: string | undefined): CurrencyCode {
-  return regionCurrency(locale) ?? "INR";
+  const known = regionCurrency(locale);
+  if (known) return known;
+  let region: string | undefined;
+  try {
+    region = locale ? new Intl.Locale(locale).maximize().region : undefined;
+  } catch {
+    region = undefined;
+  }
+  return region ? "USD" : "INR";
 }
 
-export function currencyOf(x: { currency?: CurrencyCode }): CurrencyCode {
-  return x.currency && x.currency in CURRENCY_META ? x.currency : "INR";
+const CODE = /^[A-Z]{3}$/;
+
+/**
+ * The currency a record is in. A record without one is from before currencies and is in rupees. A code this
+ * build doesn't know (logged by a newer version of the app) stays that code: it gets its own balance and is
+ * shown under its code. It used to be read as rupees, which put it into the rupee balance.
+ */
+export function currencyOf(x: { currency?: CurrencyCode | string | null }): CurrencyCode {
+  const c = x.currency;
+  if (!c) return "INR";
+  return c in CURRENCY_META || CODE.test(c) ? (c as CurrencyCode) : "INR";
+}
+
+/** Symbol, decimals and name for any code: the table's, or for a code this build doesn't know, the code itself with two decimals. */
+export function currencyMeta(currency: CurrencyCode | string): { symbol: string; decimals: 0 | 2; locale: string; name: string } {
+  return (CURRENCY_META as Record<string, (typeof CURRENCY_META)[CurrencyCode]>)[currency] ?? { symbol: `${currency} `, decimals: 2, locale: "en-US", name: currency };
 }
 
 /** A typed amount as Orbit understood it. */
@@ -120,7 +189,7 @@ export function readAmount(input: string, currency: CurrencyCode = "INR"): Typed
   if (whole.length > 12) return null;
   const minor = Number(whole) * 100 + Number((frac + "00").slice(0, 2));
   if (!(minor > 0)) return null;
-  if (frac && Number(frac) > 0 && (CURRENCY_META[currency] ?? CURRENCY_META.INR).decimals === 0) check = true;
+  if (frac && Number(frac) > 0 && currencyMeta(currency).decimals === 0) check = true;
   return { minor, check };
 }
 
@@ -156,7 +225,7 @@ export function paiseToInput(paise: number): string {
 
 /** 125050 INR -> "₹1,250.50"; whole amounts drop the decimals ("₹1,250"). */
 export function formatMoney(minor: number, currency: CurrencyCode = "INR"): string {
-  const meta = CURRENCY_META[currency] ?? CURRENCY_META.INR;
+  const meta = currencyMeta(currency);
   const abs = Math.abs(minor);
   const hasFraction = meta.decimals > 0 && abs % 100 !== 0;
   const str = (meta.decimals === 0 ? Math.round(abs / 100) : abs / 100).toLocaleString(meta.locale, {

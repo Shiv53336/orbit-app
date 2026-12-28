@@ -17,7 +17,7 @@ import {
   computeLedger,
   currencyForLocale,
   currencyOf,
-  CURRENCY_META,
+  currencyMeta,
   expenseShares,
   formatBytes,
   formatINR,
@@ -391,7 +391,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
             <Icon name="check" className="w-[18px] h-[18px]" strokeWidth={2.8} />
             Everyone is settled up
           </p>
-          <p className="t-label font-semibold text-muted mt-0.5">Nothing left to pay in {sentenceCase(CURRENCY_META[cur].name)}.</p>
+          <p className="t-label font-semibold text-muted mt-0.5">Nothing left to pay in {sentenceCase(currencyMeta(cur).name)}.</p>
         </div>
       ) : rows.length === 0 ? null : (
         <div className={listCard}>
@@ -684,7 +684,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
 
   const [bigOk, setBigOk] = useState<number | null>(null);
   const fm = (minor: number) => formatMoney(minor, currency);
-  const sym = CURRENCY_META[currency].symbol.trim();
+  const sym = currencyMeta(currency).symbol.trim();
   const paise = parseRupees(amount, currency) ?? 0;
   // "12,50" or "8.900" can be meant two ways: the form says which one it took
   const amountRead = amountNote(amount, currency);
@@ -831,7 +831,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
             {sym}
           </span>
           <label htmlFor="ex-amount" className="sr-only">
-            Amount in {CURRENCY_META[currency].name}
+            Amount in {currencyMeta(currency).name}
           </label>
           <input
             id="ex-amount"
@@ -872,7 +872,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
                 <option value="">More currencies</option>
                 {CURRENCIES.map((c) => (
                   <option key={c} value={c}>
-                    {c} · {CURRENCY_META[c].name}
+                    {c} · {currencyMeta(c).name}
                   </option>
                 ))}
               </select>
@@ -1381,7 +1381,7 @@ function SummarySheet({ currencies, onClose }: { currencies: CurrencyCode[]; onC
     const fm = (minor: number) => formatMoney(minor, c);
     const tag = currencies.length > 1 ? ` (${c})` : "";
     lines.push(
-      ...(currencies.length > 1 ? ["", `*${CURRENCY_META[c].symbol.trim()} ${c}*`] : []),
+      ...(currencies.length > 1 ? ["", `*${currencyMeta(c).symbol.trim()} ${c}*`] : []),
       `Total Trip Spend${tag}: *${fm(l.totalPaise)}*`,
       `Per person: *${fm(Math.round(l.totalPaise / n))}*`,
       "",

@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { copyText } from "@/lib/clipboard";
 import { newId } from "@/lib/ids";
-import { amountNote, CURRENCY_META, paiseToInput, parseRupees } from "@/lib/money";
+import { amountNote, currencyMeta, paiseToInput, parseRupees } from "@/lib/money";
 import { NOTE_MAX, REF_MAX, setRecordGone, standing, withRecord } from "@/lib/pay/plan";
 import { METHOD_LABEL, receiptText } from "@/lib/pay/remind";
 import { recordOf } from "@/lib/people";
@@ -154,7 +154,7 @@ export function RecordSheet({ who: initial, choices, edit, onClose }: { who: str
         </label>
         <div className="-mt-1 flex items-center gap-2 bg-card rounded-2xl border-[1.5px] border-line focus-within:border-orbit-600 shadow-xs pl-4 pr-2 transition-colors">
           <span aria-hidden className="t-display text-muted">
-            {CURRENCY_META[currency].symbol}
+            {currencyMeta(currency).symbol}
           </span>
           <input id="pay-amt" inputMode="decimal" autoComplete="off" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" autoFocus={!edit} aria-describedby={amountRead ? "pay-amt-read" : undefined} className="flex-1 min-w-0 min-h-14 bg-transparent outline-none t-display text-ink placeholder:text-placeholder" />
         </div>

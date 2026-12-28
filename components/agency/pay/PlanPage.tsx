@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { amountNote, CURRENCY_META, currencyForLocale, formatMoney, paiseToInput, parseRupees } from "@/lib/money";
+import { amountNote, currencyMeta, currencyForLocale, formatMoney, paiseToInput, parseRupees } from "@/lib/money";
 import { MAX_PARTS, planParts, planProblem, stepLabels } from "@/lib/pay/plan";
 import { CURRENCIES, type CurrencyCode, type PayPart, type TripPay } from "@/lib/types";
 import { Button } from "../../ui/Button";
@@ -70,7 +70,7 @@ export function PlanPage({ onClose, onSaved }: { /** Back, without saving */ onC
             <Select id="pay-cur" label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value as CurrencyCode)}>
               {CURRENCIES.map((c) => (
                 <option key={c} value={c}>
-                  {c} {CURRENCY_META[c].symbol}
+                  {c} {currencyMeta(c).symbol}
                 </option>
               ))}
             </Select>

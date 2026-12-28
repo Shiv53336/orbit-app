@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import { CURRENCY_META, formatMoney } from "@/lib/money";
+import { currencyMeta, formatMoney } from "@/lib/money";
 import type { CurrencyCode } from "@/lib/types";
 import { cn } from "../../ui/cn";
 
@@ -69,7 +69,7 @@ export function CurrencyWallet({ cards, value, onChange }: { cards: WalletCard[]
         {cards.map((card, i) => {
           const pos = order.indexOf(i);
           const face = FACES[i % FACES.length];
-          const meta = CURRENCY_META[card.currency];
+          const meta = currencyMeta(card.currency);
           const shown = Math.min(pos, 2);
           const y = fan ? i * FAN_STEP : shown * PEEK;
           const scale = fan ? 1 : 1 - shown * SHRINK;

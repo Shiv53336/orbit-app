@@ -1,5 +1,6 @@
+import { CURRENCIES } from "./types";
 import { describe, expect, it } from "vitest";
-import { amountChars, amountNote, computeLedger, currencyForLocale, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
+import { amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
 import type { Expense, Member, Payment } from "./types";
 
 const members: Member[] = ["shiv", "aarav", "rohan", "priya"].map((id, i) => ({
@@ -245,9 +246,45 @@ describe("first expense currency", () => {
     expect(currencyForLocale("fr-FR")).toBe("EUR");
     expect(currencyForLocale("ja")).toBe("JPY"); // language only: the likely region
   });
-  it("keeps INR where Orbit has no currency for the region", () => {
-    expect(currencyForLocale("pt-BR")).toBe("INR");
+  it("keeps INR only when the phone gives no region at all", () => {
     expect(currencyForLocale(undefined)).toBe("INR");
     expect(currencyForLocale("not a locale")).toBe("INR");
+  });
+});
+
+describe("currencies around the world", () => {
+  it("a phone outside the first twelve countries starts in its own currency, not in rupees", () => {
+    const want: Record<string, string> = { "en-CA": "CAD", "de-CH": "CHF", "zh-CN": "CNY", "id-ID": "IDR", "vi-VN": "VND", "ko-KR": "KRW", "pt-BR": "BRL", "ar-SA": "SAR", "en-NZ": "NZD", "es-MX": "MXN", "en-ZA": "ZAR", "tr-TR": "TRY" };
+    for (const [locale, code] of Object.entries(want)) expect([locale, currencyForLocale(locale)]).toEqual([locale, code]);
+    // A country Orbit has no currency for yet (three decimals): dollars, never rupees
+    expect(currencyForLocale("ar-KW")).toBe("USD");
+    expect(currencyForLocale("en-IN")).toBe("INR");
+  });
+
+  it("every currency in the list has its sign, its decimals and a home region", () => {
+    for (const c of CURRENCIES) {
+      const m = currencyMeta(c);
+      expect([c, m.name.length > 2, m.symbol.length > 0, m.decimals === 0 || m.decimals === 2]).toEqual([c, true, true, true]);
+    }
+    expect(new Set(CURRENCIES).size).toBe(CURRENCIES.length);
+    expect(CURRENCIES.slice(0, 12)).toEqual(["INR", "USD", "EUR", "GBP", "AED", "THB", "SGD", "MYR", "LKR", "NPR", "AUD", "JPY"]);
+  });
+
+  it("writes them the way they are written: won and dong without decimals", () => {
+    expect(formatMoney(4500000, "KRW" as never)).toBe("₩45,000");
+    expect(formatMoney(125050, "CAD" as never)).toBe("CA$1,250.50");
+    expect(formatMoney(125000, "CHF" as never)).toBe("CHF 1,250");
+    expect(readAmount("45,000", "KRW" as never)?.minor).toBe(4500000);
+  });
+
+  it("a code this build doesn't know keeps its own balance and its own name, and is never read as rupees", () => {
+    const newer = { currency: "KWD" as never };
+    expect(currencyOf(newer)).toBe("KWD");
+    expect(currencyOf({})).toBe("INR");
+    expect(currencyOf({ currency: "not a code" as never })).toBe("INR");
+    expect(formatMoney(125050, "KWD" as never)).toBe("KWD 1,250.50");
+    expect(currencyMeta("KWD")).toMatchObject({ name: "KWD", decimals: 2 });
+    // Its expenses stay out of the rupee ledger
+    expect(tripCurrencies([{ currency: "INR" }, { currency: "INR" }, { currency: "KWD" as never }])).toEqual(["INR", "KWD"]);
   });
 });

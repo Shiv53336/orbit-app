@@ -479,8 +479,18 @@ export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 /** equal: split evenly • exact: typed amounts • shares: weighted (a couple = 2 shares) */
 export type SplitMode = "equal" | "exact" | "shares";
 
-/** Currencies an expense can be logged in. Balances are kept per currency — no conversion. */
-export const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED", "THB", "SGD", "MYR", "LKR", "NPR", "AUD", "JPY"] as const;
+/**
+ * Currencies an expense can be logged in. Balances are kept per currency — no conversion. The first twelve are
+ * the ones Orbit began with and stay first in every picker. Amounts are stored ×100, so currencies written with
+ * three decimals (the Kuwaiti, Bahraini, Omani and Jordanian dinar, the Tunisian dinar) are not here yet.
+ */
+export const CURRENCIES = [
+  "INR", "USD", "EUR", "GBP", "AED", "THB", "SGD", "MYR", "LKR", "NPR", "AUD", "JPY",
+  "CAD", "NZD", "CHF", "CNY", "HKD", "TWD", "KRW", "IDR", "VND", "PHP", "KHR", "LAK",
+  "MMK", "BDT", "PKR", "BTN", "MVR", "MUR", "SAR", "QAR", "ILS", "TRY", "EGP", "MAD",
+  "ZAR", "KES", "TZS", "NGN", "GEL", "SEK", "NOK", "DKK", "ISK", "PLN", "CZK", "HUF",
+  "RON", "BRL", "MXN", "ARS", "CLP", "COP", "PEN",
+] as const;
 export type CurrencyCode = (typeof CURRENCIES)[number];
 
 export interface Expense {
