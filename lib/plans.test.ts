@@ -110,7 +110,7 @@ describe("the people limits are kept in one place", () => {
   });
 
   it("the security rules use the same two numbers", () => {
-    const found = /memberUserIds\.size\(\) <= \(trip\.get\('big', false\) == true \? (\d+) : (\d+)\)/.exec(read("firebase/firestore.rules"));
+    const found = /memberUserIds\.toSet\(\)\.size\(\) <= \(trip\.get\('big', false\) == true \? (\d+) : (\d+)\)/.exec(read("firebase/firestore.rules"));
     expect(found, "the people check in roomForPhoto").not.toBeNull();
     expect([Number(found![1]), Number(found![2])]).toEqual([PEOPLE_LIMIT.big, PEOPLE_LIMIT.normal]);
   });
