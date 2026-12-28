@@ -64,9 +64,19 @@ export interface ExpiryDeps {
   now?: () => number;
 }
 
+/** How long after its day a removal is still tried, and so how far back the daily job looks */
+export const RETRY_DAYS = 30;
+
 export async function runExpiry(mode: ExpiryMode, { db, deleteFiles, push, now = Date.now }: ExpiryDeps): Promise<ExpiryStep[]> {
   const at = now();
-  const due = await db.collection("trips").where("keepUntil", "<=", at + REMIND_DAYS[0] * DAY).get();
+  // Trips whose photos leave soon, or left within the last month. Without the lower end the job read every
+  // trip that ever expired, every morning, for ever: the list only grew. A removal that keeps failing is
+  // tried for RETRY_DAYS, which is also how long a trip already cleared stays in the list.
+  const due = await db
+    .collection("trips")
+    .where("keepUntil", "<=", at + REMIND_DAYS[0] * DAY)
+    .where("keepUntil", ">", at - RETRY_DAYS * DAY)
+    .get();
   const steps: ExpiryStep[] = [];
   for (const d of due.docs) {
     const trip = d.data() as ExpiryTrip;
