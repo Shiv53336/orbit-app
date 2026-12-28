@@ -24,6 +24,7 @@ import { PaywallHost } from "./PaywallHost";
 import { resetTripStatusIcons } from "./parts";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
+import { usePinSearch } from "./usePinSearch";
 import { VaultTab } from "./VaultTab";
 
 /**
@@ -104,6 +105,8 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const allBookings = useCollection(tripId, "bookings");
   const checklist = useCollection(tripId, "checklist");
   const roadsBusy = useRoadRoutes(trip && canEditPlan(trip, user.id) ? trip : null);
+  // Pins an import could not place are looked for again (usePinSearch.ts)
+  usePinSearch(trip && canEditPlan(trip, user.id) ? trip : null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // People this person has blocked: their photos and shared files never reach a screen.
   const blocked = useBlocked(user.id);

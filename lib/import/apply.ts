@@ -65,6 +65,8 @@ export interface PickedStop {
   /** The plan gave no time: `time` only keeps the stop's place in the day (see DraftStop.noTime) */
   noTime?: boolean;
   coords: LatLng | null;
+  /** What to search on the map for it; kept on a stop saved without a pin, so it can be found later */
+  mapQuery?: string;
 }
 
 const LEG_MODES = { flight: "flight", train: "train", boat: "boat" } as const;
@@ -161,7 +163,7 @@ export function applyImport(
       ...(s.placeEn?.trim() ? { placeEn: s.placeEn.trim() } : {}),
       ...(s.placeEn?.trim() && s.noteEn?.trim() ? { noteEn: s.noteEn.trim() } : {}),
       ...(chips.length ? { chips } : {}),
-      ...(s.coords ? { coords: s.coords } : {}),
+      ...(s.coords ? { coords: s.coords } : s.mapQuery?.trim() ? { pinQuery: s.mapQuery.trim().slice(0, 120) } : {}),
       ...(legs.has(at) ? { leg: legs.get(at) } : {}),
     };
     target.stops.push(stop);

@@ -68,3 +68,16 @@ describe("pins for an imported plan", () => {
     expect(onRoute([hit({ lat: 51.5, lng: -0.12 })], DUBAI_AIRPORT, [PUNE, DUBAI_AIRPORT])).toBeUndefined();
   });
 });
+
+describe("a search that could not be made", () => {
+  it("says so, apart from a search that ran and found nothing", async () => {
+    search.mockImplementation(async (text: string) => {
+      if (text.startsWith("Offline")) throw new Error("network");
+      return [];
+    });
+    const out: Record<string, [LatLng | null, boolean | undefined]> = {};
+    await matchPins([q("a", "Offline Fort, Pune"), q("b", "Nowhere Fort, Pune")], PUNE, (key, coords, unsure) => void (out[key] = [coords, unsure]), undefined, 1);
+    expect(out.a).toEqual([null, true]);
+    expect(out.b).toEqual([null, false]);
+  });
+});

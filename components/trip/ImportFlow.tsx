@@ -294,7 +294,7 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
             const plan = planImport(trip, draft, moveStart);
             const picked = stops
               .filter((s) => s.included && s.place.trim())
-              .map((s) => ({ day: plan.targets[s.dayIdx], time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, noTime: s.noTime, coords: s.coords }));
+              .map((s) => ({ day: plan.targets[s.dayIdx], time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, noTime: s.noTime, coords: s.coords, mapQuery: s.mapQuery }));
             const r = applyImport(trip, draft, plan, picked);
             const name = getTripUI(trip.id).nameFromPlan ? nameForPlan(draft, r.startDate) : trip.name;
             await repo().updateTrip(trip.id, {

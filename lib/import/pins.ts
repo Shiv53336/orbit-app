@@ -42,7 +42,11 @@ export function fallbackQuery(place: string): string | null {
   return q.length >= 3 && q.toLowerCase() !== place.toLowerCase() ? q : null;
 }
 
-export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin: (key: string, coords: LatLng | null) => void, signal?: AbortSignal, concurrency = 3): Promise<void> {
+/**
+ * `onPin` gets null when nothing was found. `unsure` is then true when a search could not be made (no
+ * signal, the map service down): "not found" is not known, and the stop is worth another try later.
+ */
+export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin: (key: string, coords: LatLng | null, unsure?: boolean) => void, signal?: AbortSignal, concurrency = 3): Promise<void> {
   let near = start;
   /** Every pin found, so a stop can also match near an earlier part of the route (the way home, or after one stray hit) */
   const found: LatLng[] = start ? [start] : [];
@@ -55,6 +59,7 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
   const one = async (q: PinQuery) => {
     /** The best hit for the stop's own map query when it is far from everything found so far */
     let hop: LatLng | null = null;
+    let failed = false;
     for (const text of [q.query, q.query !== q.place ? q.place : null, fallbackQuery(q.place)]) {
       if (!text || signal?.aborted) continue;
       try {
@@ -68,11 +73,12 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
         if (text === q.query && q.query !== q.place && hits[0]) hop = hits[0].coords;
       } catch {
         if (signal?.aborted) return;
+        failed = true;
       }
     }
     if (signal?.aborted) return;
     if (hop) return take(q.key, hop);
-    onPin(q.key, null);
+    onPin(q.key, null, failed);
   };
   const worker = async () => {
     while (i < queries.length && !signal?.aborted) await one(queries[i++]);

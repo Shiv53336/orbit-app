@@ -24,6 +24,8 @@ export function withStop(days: Day[], day: number, stop: Stop): Day[] {
     if (stop.stayMin === undefined && before.stayMin != null) kept.stayMin = before.stayMin;
     if (stop.fixedTime === undefined && before.fixedTime !== undefined) kept.fixedTime = before.fixedTime;
     if (stop.leg === undefined && before.leg) kept.leg = before.leg;
+    // Still waiting for its pin (lib/import/latePins.ts), unless it now has one or was renamed
+    if (stop.pinQuery === undefined && before.pinQuery && !stop.coords && stop.place === before.place) kept.pinQuery = before.pinQuery;
     if (stop.legTime === undefined && before.legTime) kept.legTime = before.legTime;
     if (stop.road === undefined && before.road) kept.road = before.road;
     if (Object.keys(kept).length) stop = { ...stop, ...kept };

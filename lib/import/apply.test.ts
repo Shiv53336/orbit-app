@@ -66,6 +66,24 @@ describe("planImport", () => {
   });
 });
 
+describe("a stop imported without a pin", () => {
+  it("keeps its map search, so it can be found later; a pinned stop keeps none", () => {
+    const d: ImportDraft = { title: "", days: [{ day: 1, date: null, title: "Pune", stay: "", stops: [] }] };
+    const trip = { startDate: "2026-12-27", days: emptyDays(1) };
+    const pick = (place: string, time: string, extra: Partial<PickedStop> = {}): PickedStop => ({ day: 1, time, place, note: "", mode: "stop", estimated: false, coords: null, ...extra });
+    const r = applyImport(trip, d, planImport(trip, d), [
+      pick("Shaniwar Wada", "09:00", { mapQuery: "Shaniwar Wada, Pune" }),
+      pick("Aga Khan Palace", "11:00", { mapQuery: "Aga Khan Palace, Pune", coords: { lat: 18.55, lng: 73.9 } }),
+      pick("Lunch", "13:00"),
+    ]);
+    expect(r.days[0].stops.map((s) => [s.place, s.pinQuery, !!s.coords])).toEqual([
+      ["Shaniwar Wada", "Shaniwar Wada, Pune", false],
+      ["Aga Khan Palace", undefined, true],
+      ["Lunch", undefined, false],
+    ]);
+  });
+});
+
 describe("a stop the plan gave no time for", () => {
   it("lands under the stop it followed and says its clock is not from the plan", () => {
     const d: ImportDraft = { title: "", days: [{ day: 1, date: null, title: "Madinah", stay: "", stops: [] }] };

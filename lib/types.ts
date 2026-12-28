@@ -81,6 +81,12 @@ export interface Stop {
   /** Ticked off on the timeline */
   done?: boolean;
   coords?: LatLng | null;
+  /**
+   * The map search for a stop the import saved without a pin: it was not found in time, or the plan was
+   * imported offline. Orbit searches again when the trip is open and online (lib/import/latePins.ts) and
+   * drops this once the stop has a pin, the search found nothing, or someone renamed the stop.
+   */
+  pinQuery?: string;
   /** Drive from this stop to the next one on the same day */
   legOverride?: Leg | null;
   /** Road route to the next stop (fetched from the router); stale once either stop moves */
