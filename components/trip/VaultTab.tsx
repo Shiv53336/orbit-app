@@ -126,7 +126,10 @@ export function VaultTab() {
 
   const fileKeys = useMemo(() => docs.filter((d) => d.file).map((d) => d.file!.blobKey), [docs]);
   const cached = useCachedKeys(fileKeys);
-  const isCached = (d: TripDoc) => !d.file || !cached || cached.has(d.file.blobKey);
+  // Until the check is back (files not yet on this phone are being fetched meanwhile), nothing is claimed:
+  // a file counts as saved only once it is really here. It used to count as saved while still on its way.
+  const checking = cached === null && fileKeys.length > 0;
+  const isCached = (d: TripDoc) => !d.file || (!!cached && cached.has(d.file.blobKey));
   const cachedCount = docs.filter(isCached).length;
   const totalBytes = docs.reduce((s, d) => s + (d.file?.bytes ?? 0), 0);
   const allCached = cachedCount === docs.length;
@@ -189,12 +192,14 @@ export function VaultTab() {
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="t-label text-ink truncate">
-                    {allCached ? `All ${docs.length} saved offline` : `${cachedCount} of ${docs.length} saved offline`}
+                    {checking ? `Saving ${fileKeys.length} ${fileKeys.length === 1 ? "file" : "files"} to this phone…` : allCached ? `All ${docs.length} saved offline` : `${cachedCount} of ${docs.length} saved offline`}
                     {totalBytes > 0 ? ` · ${formatBytes(totalBytes)}` : ""}
                   </p>
-                  <p className="t-label text-muted">Ready for gates with no signal</p>
+                  <p className="t-label text-muted">{checking ? "Stay connected until this says Ready" : allCached ? "Ready for gates with no signal" : "Open the missing ones with a connection to save them"}</p>
                 </div>
-                {allCached ? (
+                {checking ? (
+                  <span role="status" className="shrink-0 px-2.5 py-1 rounded-xl bg-well text-muted border border-line t-label">Saving…</span>
+                ) : allCached ? (
                   <span className="shrink-0 px-2.5 py-1 rounded-xl bg-orbit-50 text-orbit-800 border border-orbit-200 t-label inline-flex items-center gap-1">
                     <Icon name="cloudCheck" className="w-4 h-4" strokeWidth={1.9} />
                     Ready
@@ -388,7 +393,7 @@ export function VaultTab() {
                           </button>
                         )}
                       </div>
-                      {!isCached(d) && <span className="shrink-0 t-label font-semibold text-gold-800">File missing</span>}
+                      {!checking && !isCached(d) && <span className="shrink-0 t-label font-semibold text-gold-800">File missing</span>}
                     </div>
                     )}
                   </div>

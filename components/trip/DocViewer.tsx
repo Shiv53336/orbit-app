@@ -208,10 +208,17 @@ export function DocViewer({
                     Import to itinerary
                   </button>
                 )}
-                <p className="pt-3 border-t border-dashed border-paper-line t-label font-semibold text-paper-success flex items-center justify-center gap-1.5">
-                  <Icon name="cloudCheck" className="w-4 h-4" />
-                  Saved on this device · opens with no signal
-                </p>
+                {/* Only said once the file is really on this phone (its local copy has loaded): a traveller at a gate with no signal relies on it */}
+                {!d.file || fileUrl ? (
+                  <p className="pt-3 border-t border-dashed border-paper-line t-label font-semibold text-paper-success flex items-center justify-center gap-1.5">
+                    <Icon name="cloudCheck" className="w-4 h-4" />
+                    Saved on this device · opens with no signal
+                  </p>
+                ) : (
+                  <p role="status" className="pt-3 border-t border-dashed border-paper-line t-label font-semibold text-paper-muted flex items-center justify-center gap-1.5">
+                    Not on this phone yet · stay connected until it is saved
+                  </p>
+                )}
               </div>
             </div>
           )}
