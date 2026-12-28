@@ -31,11 +31,15 @@ export function slotFor(members: Member[], name: string): Member | undefined {
 /**
  * Adds user to trip: takes the requested traveler slot, else the unjoined slot
  * with their name (slotFor), else appends a new member.
+ *
+ * On an agency's trip nobody takes a name on the list by joining, whatever they ask for or call themselves:
+ * a name there carries that client's tickets, payments and room. They join beside the list and the agency
+ * links them (linkMember).
  */
 export function addMember(t: Trip, user: Pick<AppUser, "id" | "name" | "upiId">, claimMemberId: string | null): Trip {
   if (t.memberUserIds.includes(user.id)) return t;
   const free = (m: Member) => m.userId === null;
-  const slot = (claimMemberId ? t.members.find((m) => m.id === claimMemberId && free(m)) : undefined) ?? slotFor(t.members, user.name);
+  const slot = t.agency ? undefined : ((claimMemberId ? t.members.find((m) => m.id === claimMemberId && free(m)) : undefined) ?? slotFor(t.members, user.name));
   const upiId = user.upiId ?? null;
   const members = slot
     ? t.members.map((m) => (m.id === slot.id ? { ...m, userId: user.id, upiId: upiId ?? m.upiId ?? null } : m))

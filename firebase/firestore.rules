@@ -93,6 +93,8 @@ service cloud.firestore {
       //    name on it and leave. Their own row on the list, no one else's: whoever stands on a row is sent
       //    that person's payments, so nobody may rename, remove or take over another traveller
       //  - an agency's own account, and who leads a trip, are the agency's to change; a leader can step down
+      //  - on a friends' trip a member changes their own row and names nobody has joined as, never another
+      //    person's row or UPI ID (othersRowsKept)
       function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
       function joined() { return request.resource.data.memberUserIds.toSet().difference(resource.data.memberUserIds.toSet()); }
       function left() { return resource.data.memberUserIds.toSet().difference(request.resource.data.memberUserIds.toSet()); }
@@ -108,6 +110,21 @@ service cloud.firestore {
               && now[0].get('role', null) == was[0].get('role', null)
               && now[0].get('was', null) == was[0].get('was', null)
               && (now[0].userId == request.auth.uid || now[0].userId == null)));
+      }
+      // A friends' trip: the owner manages the list. Anyone else adds names, changes or removes a name nobody
+      // has joined as, and changes their own row (their name, their UPI ID, leaving). Another person's row is
+      // not theirs to touch: settle-up pays whoever's UPI ID stands on it. A name with no account behind it
+      // carries no UPI ID from them either. Up to four rows in one save; a save that touches more is the owner's.
+      function mineOrFree(r) { return r.get('userId', null) == null || r.userId == request.auth.uid; }
+      function mayWrite(r) { return r.get('userId', null) == request.auth.uid || (r.get('userId', null) == null && r.get('upiId', null) == null); }
+      function othersRowsKept() {
+        let was = resource.data.members.removeAll(request.resource.data.members);
+        let now = request.resource.data.members.removeAll(resource.data.members);
+        return was.size() <= 4 && now.size() <= 4
+          && (was.size() < 1 || mineOrFree(was[0])) && (was.size() < 2 || mineOrFree(was[1]))
+          && (was.size() < 3 || mineOrFree(was[2])) && (was.size() < 4 || mineOrFree(was[3]))
+          && (now.size() < 1 || mayWrite(now[0])) && (now.size() < 2 || mayWrite(now[1]))
+          && (now.size() < 3 || mayWrite(now[2])) && (now.size() < 4 || mayWrite(now[3]));
       }
       function sameAgency() {
         let was = resource.data.agency;
@@ -125,6 +142,7 @@ service cloud.firestore {
         && (!changed().hasAny(['joinPolicy', 'joinRequests']) || resource.data.ownerId == request.auth.uid)
         && (!changed().hasAny(['agency', 'pay', 'updates', 'stays', 'contacts', 'info', 'rollCall', 'groups']) || runs(resource.data))
         && (resource.data.get('agency', null) == null || !('agency' in changed()) || sameAgency())
+        && (resource.data.get('agency', null) != null || resource.data.ownerId == request.auth.uid || !('members' in changed()) || othersRowsKept())
         && (resource.data.get('agency', null) == null || runs(resource.data)
           || (changed().hasOnly(['members', 'memberUserIds', 'updatedAt']) && (!('members' in changed()) || onlyMyRow()))
           || (oldAppsAllowed() && changed().hasOnly(['feedback', 'updatedAt'])))
@@ -263,6 +281,10 @@ service cloud.firestore {
 
     // Server-only (the invite and importItinerary Cloud Functions use the admin SDK).
     match /inviteCodes/{code} {
+      allow read, write: if false;
+    }
+    // How many invite codes someone has tried lately (functions/src/limits.ts)
+    match /rateLimits/{id} {
       allow read, write: if false;
     }
     match /importUsage/{uid} {

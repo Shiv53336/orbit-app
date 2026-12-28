@@ -136,7 +136,7 @@ describe("invite function", () => {
     put("trips/t2", trip({ id: "t2", ownerId: "o2", memberUserIds: ["o2"] }));
     const { code } = await ops.register("o2", "t2");
     expect(code).not.toBe("ORB-GOA7K2M");
-    expect(code).toMatch(/^ORB-GOA[A-Z2-9]{4}$/);
+    expect(code).toMatch(/^ORB-GOA[A-Z2-9]{8}$/);
     expect(get<Trip>("trips/t2")?.code).toBe(code);
     expect(get("inviteCodes/" + code)).toMatchObject({ tripId: "t2" });
     expect(await errCode(ops.register("stranger", "t1"))).toBe("permission-denied");
@@ -232,12 +232,36 @@ describe("invite function", () => {
     expect(get<Trip>("trips/t1")!.memberUserIds).toEqual(["owner"]);
   });
 
-  it("hands a traveller their own tickets when they join an agency trip", async () => {
+  it("on an agency trip a joiner never takes a client's name, tickets or place: they join beside the list", async () => {
     put("trips/t1", trip({ agency: { ownerId: "owner", name: "Sahyadri Tours" } }));
     put("trips/t1/tickets/d1", { id: "d1", forMemberId: "m2", forUid: null });
     put("trips/t1/tickets/d2", { id: "d2", forMemberId: "m9", forUid: null });
+    // Asking for Ravi's row by id, and (from the profile) under Ravi's own name
     await ops.join("u2", {}, "t1", "ORB-GOA7K2M", "m2");
-    expect(get("trips/t1/tickets/d1")).toMatchObject({ forUid: "u2" });
+    const t = get<Trip>("trips/t1")!;
+    expect(t.members.find((m) => m.id === "m2")).toMatchObject({ name: "Ravi", userId: null });
+    expect(t.members.filter((m) => m.userId === "u2")).toHaveLength(1);
+    expect(t.members).toHaveLength(3);
+    // The tickets stay with the name until the agency links the person to it
+    expect(get("trips/t1/tickets/d1")).toMatchObject({ forUid: null });
     expect(get("trips/t1/tickets/d2")).toMatchObject({ forUid: null });
+  });
+
+  it("on an agency trip the code shows a stranger no client names", async () => {
+    put("trips/t1", trip({ agency: { ownerId: "owner", name: "Sahyadri Tours" } }));
+    const seen = (await ops.lookup("u2", "ORB-GOA7K2M")).trip!;
+    expect(seen.members.map((m) => m.name)).toEqual(["Shiv"]);
+    // A friends' trip still lists the names, so someone can say which one they are
+    put("trips/t1", trip());
+    expect((await ops.lookup("u2", "ORB-GOA7K2M")).trip!.members.map((m) => m.name)).toEqual(["Shiv", "Ravi"]);
+  });
+
+  it("an approved request on an agency trip joins beside the list too", async () => {
+    put("trips/t1", trip({ agency: { ownerId: "owner", name: "Sahyadri Tours" }, joinPolicy: "approval" }));
+    await ops.request("u2", {}, "t1", "ORB-GOA7K2M");
+    await ops.decide("owner", "t1", "u2", true);
+    const t = get<Trip>("trips/t1")!;
+    expect(t.members.find((m) => m.id === "m2")).toMatchObject({ userId: null });
+    expect(t.memberUserIds).toEqual(["owner", "u2"]);
   });
 });

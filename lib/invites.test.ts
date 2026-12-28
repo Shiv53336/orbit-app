@@ -75,7 +75,10 @@ describe("invites", () => {
   });
 
   it("makes longer codes and limits lookups", () => {
-    expect(makeInviteCode("Goa Trip")).toMatch(/^ORB-GOA[A-Z2-9]{4}$/);
+    expect(makeInviteCode("Goa Trip")).toMatch(/^ORB-GOA[A-Z2-9]{8}$/);
+    // Long enough not to be found by trying, short enough for every place a code is read (ORB- plus up to 12)
+    expect(makeInviteCode("A")).toMatch(/^ORB-AOR[A-Z2-9]{8}$/);
+    expect(new Set(Array.from({ length: 200 }, () => makeInviteCode("Goa"))).size).toBe(200);
     const limit = makeLimiter(2, 1000);
     expect([limit.hit("a", 0), limit.hit("a", 1), limit.hit("a", 2), limit.hit("b", 2), limit.hit("a", 1500)]).toEqual([false, false, true, false, false]);
   });

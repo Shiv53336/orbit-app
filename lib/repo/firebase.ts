@@ -530,7 +530,8 @@ export class FirebaseRepository implements Repository {
       ownerId: owner.id,
       memberUserIds: [owner.id],
       members,
-      joinPolicy: "open",
+      // A client trip holds tickets, payments and health answers: the agency approves who comes in, unless it turns that off
+      joinPolicy: input.agency ? "approval" : "open",
       joinRequests: [],
       ...(input.destinations && input.destinations.length > 1 ? { destinations: input.destinations } : {}),
       ...(input.agency ? { agency: input.agency } : {}),

@@ -79,6 +79,30 @@ describe("a trip", () => {
   it("the owner can remove someone", async () => {
     await assertSucceeds(updateDoc(T("owner"), { memberUserIds: ["owner", "ravi"], updatedAt: 2 }));
   });
+  it("a member changes their own row and names nobody joined as, never another person's row or UPI ID", async () => {
+    const [m1, m2, m3] = trip().members;
+    // Ravi's UPI ID, his row, his account: not Asha's to change (settle-up pays whoever's UPI ID is on the row)
+    await assertFails(updateDoc(T("asha"), { members: [m1, m2, { ...m3, upiId: "asha@upi" }], updatedAt: 2 }));
+    await assertFails(updateDoc(T("asha"), { members: [m1, m2], updatedAt: 2 }));
+    await assertFails(updateDoc(T("asha"), { members: [m1, m2, { ...m3, userId: null }], updatedAt: 2 }));
+    // Her own name and UPI ID
+    const mine = { ...m2, name: "Asha K", upiId: "asha@upi" };
+    await assertSucceeds(updateDoc(T("asha"), { members: [m1, mine, m3], updatedAt: 2 }));
+    // A new name on the list, and renaming it; but no UPI ID of her choosing on a name with no account
+    const meera = { id: "m9", name: "Meera", userId: null };
+    await assertSucceeds(updateDoc(T("asha"), { members: [m1, mine, m3, meera], updatedAt: 3 }));
+    await assertSucceeds(updateDoc(T("asha"), { members: [m1, mine, m3, { ...meera, name: "Meera S" }], updatedAt: 4 }));
+    await assertFails(updateDoc(T("asha"), { members: [m1, mine, m3, { ...meera, name: "Meera S", upiId: "asha@upi" }], updatedAt: 5 }));
+    await assertFails(updateDoc(T("asha"), { members: [m1, mine, m3, { ...meera, name: "Meera S" }, { id: "m10", name: "Ravi", userId: "ravi", upiId: "asha@upi" }], updatedAt: 5 }));
+    // Leaving clears her own row
+    await assertSucceeds(updateDoc(T("asha"), { members: [m1, { ...mine, userId: null, upiId: null }, m3, { ...meera, name: "Meera S" }], memberUserIds: ["owner", "ravi"], updatedAt: 6 }));
+    // The owner still manages everyone
+    await assertSucceeds(updateDoc(T("owner"), { members: [m1, { ...m3, name: "Ravi P" }], updatedAt: 7 }));
+  });
+  it("nobody reads or writes the count of invite codes someone has tried", async () => {
+    await assertFails(getDoc(doc(db("asha"), "rateLimits/lookup_x")));
+    await assertFails(setDoc(doc(db("asha"), "rateLimits/lookup_x"), { start: 0, count: 0 }));
+  });
   it("nobody changes ownership, the invite code or the plan from a phone", async () => {
     for (const patch of [{ ownerId: "asha" }, { code: "ORB-X" }, { plan: "pro" }, { proUntil: 9e15 }, { proBy: "asha" }]) {
       await assertFails(updateDoc(T("asha"), patch));

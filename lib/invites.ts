@@ -30,8 +30,8 @@ export const JOINED = "joined";
 
 /**
  * What someone holding the invite code sees before joining: the trip's name,
- * dates, look and traveller names (to claim their slot). No stops, notes, UPI IDs
- * or other people's user ids.
+ * dates, look and traveller names (to claim their slot; not on an agency's trip).
+ * No stops, notes, UPI IDs or other people's user ids.
  */
 export function previewTrip(t: Trip, viewer: UserId): Trip {
   const member = t.memberUserIds.includes(viewer);
@@ -46,7 +46,11 @@ export function previewTrip(t: Trip, viewer: UserId): Trip {
     ...(t.badge ? { badge: t.badge } : {}),
     ownerId: t.ownerId === viewer ? viewer : JOINED,
     memberUserIds: member ? [viewer] : [],
-    members: t.members.map((m) => ({ id: m.id, name: m.name, color: m.color, role: m.role, userId: m.userId === viewer ? viewer : m.userId ? JOINED : null })),
+    // A client trip's travellers don't know each other, and a name on the agency's list is not for a joiner to pick:
+    // someone who isn't in the trip sees only the organiser and themselves
+    members: t.members
+      .filter((m) => !t.agency || member || m.role === "owner" || m.userId === viewer)
+      .map((m) => ({ id: m.id, name: m.name, color: m.color, role: m.role, userId: m.userId === viewer ? viewer : m.userId ? JOINED : null })),
     joinPolicy: t.joinPolicy ?? "open",
     joinRequests: own,
     createdAt: t.createdAt,
