@@ -27,3 +27,24 @@ describe("dayPhotoPlaces: which of a day's stops can stand for the day", () => {
     expect(dayPhotoPlaces([{ place: "Go" }, { place: "Dashashwamedh Ghat", coords: at }])).toEqual([{ name: "Dashashwamedh Ghat", coords: at }]);
   });
 });
+
+describe("a sight with no pin of its own", () => {
+  const PUNE = { lat: 18.52, lng: 73.85 };
+  const DELHI = { lat: 28.61, lng: 77.21 };
+  it("is checked against where the day is: one of the day's pins, else the trip's nearest", () => {
+    const withPin = dayPhotoPlaces([{ place: "Shaniwar Wada", coords: PUNE }, { place: "Mall Road" }]);
+    expect(withPin).toEqual([
+      { name: "Shaniwar Wada", coords: PUNE },
+      { name: "Mall Road", coords: PUNE, withinKm: 150 },
+    ]);
+    // The day has no pin at all: the place the trip was last at
+    expect(dayPhotoPlaces([{ place: "Red Fort" }], DELHI)).toEqual([{ name: "Red Fort", coords: DELHI, withinKm: 150 }]);
+    // Nothing anywhere to check against: by name, as before
+    expect(dayPhotoPlaces([{ place: "Red Fort" }])).toEqual([{ name: "Red Fort", coords: null }]);
+  });
+
+  it("a hotel or a station still needs a pin of its own to stand for the day", () => {
+    expect(dayPhotoPlaces([{ place: "Shaniwar Wada", coords: PUNE }, { place: "Hotel check-in" }]).map((p) => p.name)).toEqual(["Shaniwar Wada"]);
+  });
+});
+

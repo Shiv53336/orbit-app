@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { cachedPhoto, photoKey, placePhoto, type PlacePhoto } from "./placePhoto";
+import { AROUND_KM, cachedPhoto, photoKey, placePhoto, type PlacePhoto } from "./placePhoto";
 import type { LatLng } from "./types";
 
 export interface PhotoPlace {
@@ -89,7 +89,9 @@ const NOT_A_SIGHT = /\b(hotel|resort|lodge|homestay|hostel|inn|stay|check[- ]?in
 
 export interface DayPlace {
   name: string;
+  /** The stop's own pin, or for a stop without one the place the day is at (then `withinKm` is the wider AROUND_KM) */
   coords: LatLng | null;
+  withinKm?: number;
 }
 
 /**
@@ -97,11 +99,18 @@ export interface DayPlace {
  * then (only when they have a pin, so a common word can't match some other place) the rest.
  * At most three, so a day costs three lookups at worst.
  */
-export function dayPhotoPlaces(stops: { place: string; coords?: LatLng | null }[]): DayPlace[] {
+export function dayPhotoPlaces(stops: { place: string; coords?: LatLng | null }[], around?: LatLng | null): DayPlace[] {
+  // A sight with no pin was looked up by its name alone, so "Fort" or "Mall Road" got the photo of whichever
+  // place of that name Wikipedia lists first, anywhere in the world. It is now checked against where the day
+  // is: one of the day's own pins, or `around` (the trip's nearest pin) when the day has none.
+  const here = stops.find((s) => s.coords)?.coords ?? around ?? null;
   // "Kashi Vishwanath Temple - morning darshan" is looked up as "Kashi Vishwanath Temple"
-  const named = stops.map((s) => ({ name: s.place.split(/\s[—–-]\s|,|\(/)[0].trim(), coords: s.coords ?? null })).filter((p) => p.name.length >= 3);
+  const named = stops
+    .map((s): DayPlace => ({ name: s.place.split(/\s[—–-]\s|,|\(/)[0].trim(), ...(s.coords ? { coords: s.coords } : here ? { coords: here, withinKm: AROUND_KM } : { coords: null }) }))
+    .filter((p) => p.name.length >= 3);
   const sights = named.filter((p) => !NOT_A_SIGHT.test(p.name));
-  const others = named.filter((p) => NOT_A_SIGHT.test(p.name) && p.coords);
+  // A hotel or a station stands for the day only with a pin of its own
+  const others = named.filter((p) => NOT_A_SIGHT.test(p.name) && p.coords && !p.withinKm);
   const seen = new Set<string>();
   return [...sights, ...others].filter((p) => !seen.has(p.name.toLowerCase()) && !!seen.add(p.name.toLowerCase())).slice(0, 3);
 }
@@ -109,7 +118,7 @@ export function dayPhotoPlaces(stops: { place: string; coords?: LatLng | null }[
 /** What the cache already says for one day: its photo, null when there is none, undefined when a lookup is still due. */
 function cachedDayPhoto(places: DayPlace[]): PlacePhoto | null | undefined {
   for (const p of places) {
-    const hit = cachedPhoto(photoKey(p.name, p.coords));
+    const hit = cachedPhoto(photoKey(p.name, p.coords, p.withinKm));
     if (hit) return hit;
     if (hit === undefined) return undefined;
   }
@@ -122,7 +131,7 @@ function cachedDayPhoto(places: DayPlace[]): PlacePhoto | null | undefined {
  * time per day. A day whose places Wikipedia doesn't know has null (the card draws a scene).
  */
 export function useDayPhotos(days: DayPlace[][], online: boolean): (PlacePhoto | null)[] {
-  const sig = days.map((d) => d.map((p) => photoKey(p.name, p.coords)).join("|")).join("\n");
+  const sig = days.map((d) => d.map((p) => photoKey(p.name, p.coords, p.withinKm)).join("|")).join("\n");
   const [found, setFound] = useState<(PlacePhoto | null)[]>(() => days.map((d) => cachedDayPhoto(d) ?? null));
 
   useEffect(() => {
@@ -132,7 +141,7 @@ export function useDayPhotos(days: DayPlace[][], online: boolean): (PlacePhoto |
       days.forEach(async (places, i) => {
         if (cachedDayPhoto(places) !== undefined) return;
         for (const p of places) {
-          const photo = await placePhoto(p.name, p.coords).catch(() => undefined);
+          const photo = await placePhoto(p.name, p.coords, p.withinKm).catch(() => undefined);
           if (!alive || photo === undefined) return;
           if (photo) {
             setFound((f) => f.map((x, k) => (k === i ? photo : x)));

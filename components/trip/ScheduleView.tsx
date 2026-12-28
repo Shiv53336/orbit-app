@@ -118,7 +118,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
   // The place the trip is named after: the empty plan's list, and "Pick places nearby" when a day has no pins yet
   const place = useTripPlace(trip.name, online);
   // A photo of each day's own place for its card (the group's own photo from that day still comes first)
-  const dayPlaces = useMemo(() => trip.days.map((d) => dayPhotoPlaces(sortStops(d.stops).map((s) => ({ place: stopPlace(s, true), coords: s.coords })))), [trip.days]);
+  const dayPlaces = useMemo(() => trip.days.map((d, i) => dayPhotoPlaces(sortStops(d.stops).map((s) => ({ place: stopPlace(s, true), coords: s.coords })), nearestKnownCoords(trip.days, i))), [trip.days]);
   const dayPhotos = useDayPhotos(dayPlaces, online);
   const [credits, setCredits] = useState(false);
   const [picking, setPicking] = useState(false);

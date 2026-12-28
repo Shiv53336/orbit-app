@@ -179,8 +179,12 @@ export function missingChains(days: Day[], router: Router = ROUTER): RoadChain[]
     let run: Stop[] = [];
     let kind: RoutedKind = "drive";
     const flush = () => {
-      if (run.length >= 2 && run.some((s, j) => j < run.length - 1 && !roadFor(s, run[j + 1]))) {
-        out.push({ day: i + 1, stops: run.slice(0, most), key: run.map((s, j) => (j < run.length - 1 ? roadKey(s, run[j + 1]) : s.id)).join(";") + (kind === "drive" ? "" : `;${kind}`), kind });
+      // The router takes so many points at a time. A longer run goes in pieces, each starting at the first leg
+      // that still has no route: cut at the limit from the start, the legs past the 25th stop were never asked for.
+      const from = run.findIndex((s, j) => j < run.length - 1 && !roadFor(s, run[j + 1]));
+      if (run.length >= 2 && from >= 0) {
+        const piece = run.slice(from, from + most);
+        out.push({ day: i + 1, stops: piece, key: piece.map((s, j) => (j < piece.length - 1 ? roadKey(s, piece[j + 1]) : s.id)).join(";") + (kind === "drive" ? "" : `;${kind}`), kind });
       }
       run = [];
     };

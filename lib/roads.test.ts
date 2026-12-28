@@ -38,6 +38,24 @@ describe("what to fetch", () => {
     expect(chains.map((c) => [c.day, c.stops.map((s) => s.id)])).toEqual([[1, ["a", "b", "c"]]]);
   });
 
+  it("a day with more pinned stops than the router takes is routed in pieces, to the last stop", () => {
+    // 40 stops along a road, 10 minutes apart: the router takes 25 points at a time
+    const many = Array.from({ length: 40 }, (_, i) => stop(`s${String(i).padStart(2, "0")}`, `${String(6 + Math.floor(i / 6)).padStart(2, "0")}:${String((i % 6) * 10).padStart(2, "0")}`, { lat: 17 + i * 0.01, lng: 78.4 }));
+    let days = [day(many)];
+    const first = missingChains(days)[0];
+    expect(first.stops.map((s) => s.id)).toEqual(many.slice(0, 25).map((s) => s.id));
+    // Save the routes for that piece, as the app does, and ask again
+    const routed = (piece: Stop[]) => piece.slice(0, -1).map((s, j) => ({ stopId: s.id, road: { key: roadKey(s, piece[j + 1]), km: 1, minutes: 2, line: encodePolyline([s.coords!, piece[j + 1].coords!]) } }));
+    days = applyRoads(days, routed(first.stops));
+    const second = missingChains(days)[0];
+    // It carries on from the last stop that has a route, not from the start again
+    expect(second.stops[0].id).toBe("s24");
+    expect(second.stops[second.stops.length - 1].id).toBe("s39");
+    expect(second.key).not.toBe(first.key);
+    days = applyRoads(days, routed(second.stops));
+    expect(missingChains(days)).toEqual([]);
+  });
+
   it("skips chains whose roads are all saved and current", () => {
     const a = stop("a", "06:00", HYD);
     const b = stop("b", "09:00", KAL);

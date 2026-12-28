@@ -295,3 +295,18 @@ describe("turning picked places into a plan", () => {
     expect(again.days[0].stops).toHaveLength(3);
   });
 });
+
+describe("a photo for a stop with no pin", () => {
+  it("is taken only from a place near where the day is, and has its own cache entry", () => {
+    const page = (title: string, lat: number, lon: number, index: number) => ({ title, index, pageimage: `${title}.jpg`, thumbnail: { source: `https://upload.wikimedia.org/${title}.jpg` }, coordinates: [{ lat, lon }] });
+    const pages = [page("Mall Road, Shimla", 31.1, 77.17, 1), page("Mall Road, Pune", 18.5, 73.88, 2)];
+    const PUNE = { lat: 18.52, lng: 73.85 };
+    // By name alone the first result wins, wherever it is
+    expect(pickPage(pages)?.title).toBe("Mall Road, Shimla");
+    expect(pickPage(pages, PUNE, 150)?.title).toBe("Mall Road, Pune");
+    expect(pickPage([pages[0]], PUNE, 150)).toBeNull();
+    expect(photoKey("Mall Road", PUNE, 150)).not.toBe(photoKey("Mall Road", PUNE));
+    expect(photoKey("Mall Road", PUNE)).toBe("mall road@18.52,73.85");
+  });
+});
+

@@ -39,6 +39,8 @@ export interface Sight {
 
 /** How far an article's coordinates may be from the stop's pin */
 export const NEAR_KM = 30;
+/** For a stop with no pin of its own, checked against where the day is: anywhere a day's outing reaches */
+export const AROUND_KM = 150;
 
 interface WikiPage {
   pageid?: number;
@@ -106,12 +108,12 @@ export function photoQueries(name: string): string[] {
  * The first search result that is a place with a free photo. With `near`, the
  * article must sit within NEAR_KM of it.
  */
-export function pickPage(pages: WikiPage[], near?: LatLng | null): WikiPage | null {
+export function pickPage(pages: WikiPage[], near?: LatLng | null, withinKm = NEAR_KM): WikiPage | null {
   const sorted = [...pages].sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
   for (const p of sorted) {
     const c = p.coordinates?.[0];
     if (!p.title || !p.thumbnail?.source || !p.pageimage || typeof c?.lat !== "number" || typeof c?.lon !== "number") continue;
-    if (near && haversineKm(near, { lat: c.lat, lng: c.lon }) > NEAR_KM) continue;
+    if (near && haversineKm(near, { lat: c.lat, lng: c.lon }) > withinKm) continue;
     return p;
   }
   return null;
@@ -146,13 +148,13 @@ async function getJson(query: string, signal?: AbortSignal): Promise<unknown> {
 }
 
 /** Looks a place up on Wikipedia. Null when nothing fits; throws when the lookup itself fails. */
-export async function fetchPlacePhoto(name: string, near?: LatLng | null, signal?: AbortSignal, width = 320): Promise<PlacePhoto | null> {
+export async function fetchPlacePhoto(name: string, near?: LatLng | null, signal?: AbortSignal, width = 320, withinKm = NEAR_KM): Promise<PlacePhoto | null> {
   for (const q of photoQueries(name)) {
     const found = (await getJson(
       params({ action: "query", generator: "search", gsrsearch: q, gsrlimit: "5", gsrnamespace: "0", prop: "pageimages|coordinates", piprop: "thumbnail|name", pithumbsize: String(width), pilicense: "free", pilimit: "5", colimit: "5", coprimary: "primary" }),
       signal,
     )) as { query?: { pages?: WikiPage[] } };
-    const page = pickPage(found.query?.pages ?? [], near);
+    const page = pickPage(found.query?.pages ?? [], near, withinKm);
     if (!page) continue;
     const file = `File:${page.pageimage}`;
     const credit = (await fileCredits([file], signal)).get(fileKey(file))!;
@@ -286,8 +288,8 @@ function save() {
 }
 
 /** Same place name and (roughly) the same spot → the same cache entry. */
-export function photoKey(name: string, near?: LatLng | null): string {
-  return `${name.trim().toLowerCase().replace(/\s+/g, " ")}@${near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : ""}`;
+export function photoKey(name: string, near?: LatLng | null, withinKm = NEAR_KM): string {
+  return `${name.trim().toLowerCase().replace(/\s+/g, " ")}@${near ? `${near.lat.toFixed(2)},${near.lng.toFixed(2)}` : ""}${near && withinKm !== NEAR_KM ? `~${withinKm}` : ""}`;
 }
 
 /** undefined: not looked up yet (or the answer is too old); null: looked up, nothing fits. */
@@ -329,13 +331,13 @@ async function slot<T>(job: () => Promise<T>): Promise<T> {
 }
 
 /** A place's photo from the cache, or from Wikipedia. A failed lookup (offline, busy) is not remembered. */
-export function placePhoto(name: string, near?: LatLng | null): Promise<PlacePhoto | null> {
-  const key = photoKey(name, near);
+export function placePhoto(name: string, near?: LatLng | null, withinKm = NEAR_KM): Promise<PlacePhoto | null> {
+  const key = photoKey(name, near, withinKm);
   const hit = cachedPhoto(key);
   if (hit !== undefined) return Promise.resolve(hit);
   let p = inFlight.get(key);
   if (!p) {
-    p = slot(() => fetchPlacePhoto(name, near))
+    p = slot(() => fetchPlacePhoto(name, near, undefined, undefined, withinKm))
       .then((photo) => {
         rememberPhoto(key, photo);
         return photo;
