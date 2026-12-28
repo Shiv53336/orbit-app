@@ -15,7 +15,7 @@ export type Scene = (typeof SCENES)[number];
 
 /** The small square pictures, /art/p-<kind>.jpg. "own-stop" is the map with a pin, for a stop nothing fits. */
 export const KINDS = [
-  "temple", "temple-2", "temple-3", "temple-4", "stupa", "shrine", "church", "mosque", "pagoda", "fort", "palace", "ruins", "columns", "monument", "museum", "tower", "bridge", "street", "market", "market-2",
+  "temple", "temple-2", "temple-3", "temple-4", "stupa", "shrine", "church", "mosque", "pagoda", "fort", "castle", "palace", "ruins", "columns", "monument", "museum", "tower", "bridge", "street", "market", "market-2",
   "park", "beach", "island", "lake", "waterfall", "river", "ghat", "mountain", "snow", "desert", "forest", "bamboo", "cave", "view", "trek", "city",
   "cafe", "food", "thali", "chaat", "drink", "night", "show", "hotel", "train", "bus", "flight", "car", "ship",
 ] as const;
@@ -551,7 +551,8 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
       if (at && inAny(at, BALI)) return "island";
       return southAsia ? "palace" : at && (inAny(at, EAST_ASIA) || inAny(at, JAPAN)) ? "pagoda" : "museum";
     case "fort":
-      return at && !southAsia && (inAny(at, EAST_ASIA) || inAny(at, JAPAN)) ? "pagoda" : "fort";
+      if (southAsia || (at && inAny(at, ANCIENT) && !inAny(at, EUROPE))) return "fort";
+      return at && (inAny(at, EAST_ASIA) || inAny(at, JAPAN)) ? "pagoda" : "castle";
     case "island?":
       return at && inAny(at, INDONESIA) ? "island" : "beach";
     // An Indian plate only where people eat from one
@@ -652,6 +653,6 @@ export function sightScene(stop: StopInput, place?: Scene): Scene {
   const at = stop.coords ?? stop.around ?? null;
   // A ghat and a fort have a scene only where the drawing was made
   const south = !at || inAny(at, SOUTH_ASIA);
-  const fits = kind === "ghat" || kind === "river" ? (south ? "river" : undefined) : kind === "fort" ? (south ? "palace" : at && inAny(at, EUROPE) ? "oldtown" : undefined) : BIG[kind];
+  const fits = kind === "ghat" || kind === "river" ? (south ? "river" : undefined) : kind === "fort" || kind === "castle" ? (south ? "palace" : at && inAny(at, EUROPE) ? "oldtown" : undefined) : BIG[kind];
   return fits ?? place ?? placeScene({ name: "", coords: at });
 }

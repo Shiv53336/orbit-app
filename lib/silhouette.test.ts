@@ -222,6 +222,7 @@ describe("sightCard", () => {
   it("shows each sight as what it is, and a sight nothing fits as the place it is in", () => {
     expect(sightCard({ name: "Kashi Vishwanath Temple", about: "Hindu temple in Varanasi" }, "river")).toBe("/art/p-temple.jpg");
     expect(sightCard({ name: "Ramnagar Fort", about: "Fort in Varanasi" }, "river")).toBe("/art/p-fort.jpg");
+    expect(sightCard({ name: "São Jorge Castle", about: "Castle in Lisbon", coords: { lat: 38.71, lng: -9.13 } }, "oldtown")).toBe("/art/p-castle.jpg");
     expect(sightCard({ name: "Meet Ravi" }, "river")).toBe("/art/river.jpg");
   });
 });
