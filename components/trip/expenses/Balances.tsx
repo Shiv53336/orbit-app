@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { fmtDateTime } from "@/lib/dates";
 import { useCollection } from "@/lib/hooks";
 import { balanceCounts, settlePlan } from "@/lib/groups/bigSplit";
@@ -14,6 +14,7 @@ import { RollingNumber } from "../../ui/SlidingTabs";
 import { useTripData } from "../TripContext";
 import { CollectOnBus, useFold } from "./BigSettle";
 import { sentenceCase } from "./CurrencyWallet";
+import { waitForQuiet } from "./holdTaps";
 import { Face, Sec, useNames } from "./parts";
 import { useSettle, useTakeBack } from "./useSettle";
 
@@ -49,6 +50,13 @@ export function Balances({ ledger, cur, onSettle, onCollect, onShare }: { ledger
   const widest = Math.max(1, ...Object.values(ledger.balances).map(Math.abs), ...Object.values(before).map(Math.abs));
   // Settling up: the paid row leaves and everything under it slides up on a spring
   const box = useRef<HTMLDivElement>(null);
+  // A row that has gone, or come back, puts another person's "Mark paid" where the last one was
+  const list = rows.map((t) => `${t.from}-${t.to}-${t.amountPaise}`).join();
+  const was = useRef(list);
+  useLayoutEffect(() => {
+    if (was.current !== list) waitForQuiet();
+    was.current = list;
+  }, [list]);
   useFlip(box, [sorted.map((t) => `${t.from}-${t.to}`).join(), done.length], cur);
 
   const small = !ledger.transfers.length && owed.length > 0;
@@ -87,7 +95,7 @@ export function Balances({ ledger, cur, onSettle, onCollect, onShare }: { ledger
                     </button>
                   ) : (
                     !(toMe && upi) && (
-                      <button type="button" onClick={() => void markPaid(t, cur)} className="mn-btn mn-btn-line">
+                      <button type="button" data-money onClick={() => void markPaid(t, cur)} className="mn-btn mn-btn-line">
                         {toMe ? "Mark received" : "Mark paid"}
                       </button>
                     )
@@ -98,7 +106,7 @@ export function Balances({ ledger, cur, onSettle, onCollect, onShare }: { ledger
                     <button type="button" onClick={() => onCollect(t)} className="mn-btn mn-btn-line">
                       Show my UPI QR
                     </button>
-                    <button type="button" onClick={() => void markPaid(t, cur)} className="mn-btn mn-btn-line">
+                    <button type="button" data-money onClick={() => void markPaid(t, cur)} className="mn-btn mn-btn-line">
                       Mark received
                     </button>
                   </div>

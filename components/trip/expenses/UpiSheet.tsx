@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useLayoutEffect, useMemo, useState, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { copyText } from "@/lib/clipboard";
 import { formatMoney, type Transfer } from "@/lib/money";
@@ -13,6 +13,7 @@ import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { useTripData } from "../TripContext";
+import { waitForQuiet } from "./holdTaps";
 import { len } from "./look";
 import { SheetTitle, useNames } from "./parts";
 import { useSettle } from "./useSettle";
@@ -94,6 +95,11 @@ export function UpiSheet({ target, quiet, onClose }: { target: UpiTarget; /** Op
   const url = vpa && payee ? upiPayUrl({ upiId: vpa, name: payee.name, amountPaise: t.amountPaise, note: `Orbit: ${trip.name}` }) : null;
   const onPhone = isNative() || (typeof navigator !== "undefined" && /Android|iPhone|iPad/i.test(navigator.userAgent));
   const opens = mode === "pay" && onPhone && !!url;
+  // "I have paid" comes up where "Pay with UPI" was tapped
+  useLayoutEffect(() => {
+    waitForQuiet();
+    return () => waitForQuiet({ spotOnly: true });
+  }, []);
 
   async function settle() {
     setBusy(true);
@@ -107,7 +113,7 @@ export function UpiSheet({ target, quiet, onClose }: { target: UpiTarget; /** Op
       onClose={onClose}
       title={<SheetTitle>{mode === "collect" ? `${payer} pays you` : `Pay ${payeeName}`}</SheetTitle>}
       footer={
-        <PaperButton tone={opens ? "line" : "navy"} icon="check" loading={busy} onClick={() => void settle()} className="w-full mn-dock">
+        <PaperButton data-money tone={opens ? "line" : "navy"} icon="check" loading={busy} onClick={() => void settle()} className="w-full mn-dock">
           {mode === "collect" ? `${payer} has paid me` : "I have paid"}
         </PaperButton>
       }

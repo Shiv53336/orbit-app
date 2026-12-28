@@ -10,7 +10,7 @@
  *
  * The same bill collects: whoever is owed gets the way to ask for it, their UPI code to show, and "Mark received".
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { shareOrCopy } from "@/lib/clipboard";
 import { fmtSpan, tripEndISO } from "@/lib/dates";
 import { currencyMeta, currencyOf, formatMoney, type Transfer } from "@/lib/money";
@@ -26,7 +26,7 @@ import { toast } from "../../ui/Toast";
 import { useOverlayStatusIcons } from "../parts";
 import { useTripData } from "../TripContext";
 import { sentenceCase } from "./CurrencyWallet";
-import { holdTaps } from "./holdTaps";
+import { holdTaps, waitForQuiet } from "./holdTaps";
 import { len } from "./look";
 import { useNames } from "./parts";
 import { useSettle, useTakeBack } from "./useSettle";
@@ -36,10 +36,8 @@ const LONGEST_PRINT = 7000;
 /** How far the paper may shrink to fit the screen: any more and its small print would be too small to read */
 const SMALLEST = 0.93;
 
-/** After the printing ends, the pay buttons stand where the machine was: they take no tap for this long */
+/** After the printing ends, buttons stand where the machine was: none of them takes a tap for this long. Those that pay wait longer (holdTaps.ts waitForQuiet). */
 const SETTLE_IN = 600;
-/** Skipped with a tap on the paper, the finger is somewhere else: just until the buttons have faded in */
-const SETTLE_IN_AWAY = 400;
 
 const transferKey = (t: Transfer | null, currency: CurrencyCode) => `${currency}:${t ? `${t.from}:${t.to}` : "crowd"}`;
 const keyOf = (d: BillDue) => transferKey(d.transfer, d.currency);
@@ -172,11 +170,10 @@ export function BillScreen({
 
   // ---- The printing is over, by itself or skipped, or there was none
   const wasPrinting = useRef(false);
-  const settleIn = useRef(SETTLE_IN);
   useLayoutEffect(() => {
     if (!printing) {
-      holdTaps(settleIn.current, ".mn-acts");
-      settleIn.current = SETTLE_IN;
+      holdTaps(SETTLE_IN, ".mn-acts");
+      waitForQuiet();
       if (wasPrinting.current) {
         setSaid("Printed");
         // Skipped from the machine or the paper: neither is a place to be any more
@@ -211,10 +208,16 @@ export function BillScreen({
     pap.current?.animate([{ transform: "none" }, { transform: "translateY(4px) rotate(.4deg)" }, { transform: "none" }], { duration: 170, delay: 200 });
   }, [covered, lastKey, last, lastWords, focusNext]);
 
-  function skip(e: MouseEvent) {
-    settleIn.current = (e.target as Element).closest(".mn-front") ? SETTLE_IN : SETTLE_IN_AWAY;
-    done(true);
-  }
+  // ---- The payment buttons have come up, or are about someone else now: after "Next", an Undo, or a change by the group
+  const paysWhom = due && !resting ? `${keyOf(due)}:${due.amount}` : null;
+  const byHand = useRef(false);
+  useLayoutEffect(() => {
+    // Picked from the row above them, only that place on the screen has moved
+    if (paysWhom) waitForQuiet({ spotOnly: byHand.current });
+    byHand.current = false;
+  }, [paysWhom]);
+  // Closing the bill, what lies under the finger is the Balances list with its own "Mark paid"
+  useEffect(() => () => waitForQuiet({ spotOnly: true }), []);
 
   function goOn() {
     // "Pay" and "Mark paid" come up under the finger that is on "Next"
@@ -249,7 +252,7 @@ export function BillScreen({
   return (
     <Overlay>
       {/* A tap anywhere while it prints brings the finished bill; the machine's face is the same as a button, for a keyboard */}
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("mn-bill", printing && "mn-busy", tooLong && "mn-long")} onClick={printing ? skip : undefined}>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("mn-bill", printing && "mn-busy", tooLong && "mn-long")} onClick={printing ? () => done(true) : undefined}>
         <header>
           <h2 ref={title} id={titleId} tabIndex={-1}>
             {due ? "Settle up" : "Receipt"}
@@ -361,7 +364,16 @@ export function BillScreen({
             </>
           ) : (
             <>
-              {dues.length > 1 && <Payees list={dues} value={keyOf(due)} onChange={setPicked} />}
+              {dues.length > 1 && (
+                <Payees
+                  list={dues}
+                  value={keyOf(due)}
+                  onChange={(key) => {
+                    byHand.current = key !== keyOf(due);
+                    setPicked(key);
+                  }}
+                />
+              )}
               <DueActions due={due} saving={saving} shares={shares} onUpi={onUpi} onDone={() => void paid()} onShare={() => void share()} onRemind={() => void remind(due)} onCrowd={onCrowd} />
             </>
           )}
@@ -410,7 +422,7 @@ function DueActions({
       </>
     );
   const done = (
-    <PaperButton key="paid" icon="check" loading={saving} onClick={onDone}>
+    <PaperButton key="paid" data-money icon="check" loading={saving} onClick={onDone}>
       {due.kind === "owe" ? "Mark paid" : "Mark received"}
     </PaperButton>
   );
@@ -418,7 +430,7 @@ function DueActions({
     return upi ? (
       <>
         <div className="pp-acts">
-          <PaperButton key="upi" data-next tone="gold" onClick={() => onUpi(t, "pay")}>
+          <PaperButton key="upi" data-next data-money tone="gold" onClick={() => onUpi(t, "pay")}>
             Pay with UPI
           </PaperButton>
           {done}
@@ -428,7 +440,7 @@ function DueActions({
     ) : (
       <>
         <div className="pp-acts">
-          <PaperButton key="paid" data-next tone="gold" icon="check" loading={saving} onClick={onDone}>
+          <PaperButton key="paid" data-next data-money tone="gold" icon="check" loading={saving} onClick={onDone}>
             Mark paid
           </PaperButton>
           <PaperButton key="share" icon={toShare} onClick={onShare}>
@@ -442,7 +454,7 @@ function DueActions({
   return upi ? (
     <>
       <div className="pp-acts">
-        <PaperButton key="qr" data-next tone="gold" onClick={() => onUpi(t, "collect")}>
+        <PaperButton key="qr" data-next data-money tone="gold" onClick={() => onUpi(t, "collect")}>
           Show my UPI QR
         </PaperButton>
         {done}
