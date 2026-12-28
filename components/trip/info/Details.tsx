@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { fmtDateRange, fmtSpan, tripEndISO } from "@/lib/dates";
-import { fitDays, toDestinations, type PlaceStay } from "@/lib/destinations";
+import { fitDays, spanLabel, toDestinations, type PlaceStay } from "@/lib/destinations";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { setTripDates } from "@/lib/ops";
@@ -27,9 +27,6 @@ function staysOf(trip: Pick<Trip, "destinations" | "days">): PlaceStay[] {
   return list.map((x, i) => ({ ...x, days: fit[i] }));
 }
 
-/** "Varanasi", "Kyoto and Nara", "Kyoto, Nara and Osaka" */
-const listed = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
-
 /** Name, dates and places. Whoever runs the trip changes them here, for everyone; the others read them. */
 export function Details() {
   const { trip, isOwner, photos, expenses, docs } = useTripData();
@@ -39,7 +36,20 @@ export function Details() {
   const saved = trip.destinations ?? [];
   // A trip to one place is often only named after it
   const found = useTripPlace(trip.name, online && saved.length < 2);
-  const where = listed(saved.map((d) => d.name)) || found?.title || (isOwner ? "Add where you're going" : "One place");
+  // Several places: everyone sees which days belong to which
+  const where =
+    saved.length > 1 ? (
+      <span className="in-places">
+        {toDestinations(staysOf(trip)).map((d) => (
+          <span key={d.id}>
+            <span>{d.name}</span>
+            <small>{spanLabel(d.fromDay, d.toDay)}</small>
+          </span>
+        ))}
+      </span>
+    ) : (
+      saved[0]?.name || found?.title || (isOwner ? "Add where you're going" : "One place")
+    );
 
   async function saveDates(start: string, end: string): Promise<boolean> {
     const refused = await setTripDates(trip, start, end, { photos, expenses, docs });
@@ -75,8 +85,9 @@ function NameSheet({ trip, onClose }: { trip: Trip; onClose: () => void }) {
     try {
       if (next !== trip.name) {
         const was = trip.name;
+        // The undo is saved against the name just given: against the trip as it was before, there would be nothing to save
         await repo().updateTrip(trip.id, { name: next }, trip);
-        toast("Name changed for everyone", { label: "Undo", run: () => void repo().updateTrip(trip.id, { name: was }) });
+        toast("Name changed for everyone", { label: "Undo", run: () => void repo().updateTrip(trip.id, { name: was }, { ...trip, name: next }).catch(() => toastError("Couldn't change the name back")) });
       }
       onClose();
     } catch (err) {

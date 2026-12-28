@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { travellers } from "@/lib/agency";
+import { guests } from "@/lib/agency";
 import { fmtSpan, tripEndISO } from "@/lib/dates";
 import { initialPack, packLine } from "@/lib/tripPack/machine";
 import { loadPack } from "@/lib/tripPack/records";
@@ -21,7 +21,9 @@ export function TripMenu({ open, onClose, onInvite, onVideo, onPack, onInfo, onI
   const { trip, canEdit, pendingRequests } = useTripData();
   const link = useShareLink(trip);
   const [sharing, setSharing] = useState(false);
-  const n = travellers(trip).length;
+  // The same count as the header and Trip info: on an agency trip, its clients
+  const n = trip.agency ? guests(trip).length : trip.members.length;
+  const who = trip.agency ? (n === 1 ? "traveller" : "travellers") : n === 1 ? "person" : "people";
   const pack = loadPack(trip.id)?.state ?? initialPack();
   const saved = pack.phase === "ready";
   const track = trip.days.some((d) => d.track);
@@ -40,7 +42,7 @@ export function TripMenu({ open, onClose, onInvite, onVideo, onPack, onInfo, onI
             <span>
               <b>{trip.name}</b>
               <small>
-                {fmtSpan(trip.startDate, tripEndISO(trip))}, {n} {n === 1 ? "person" : "people"}
+                {fmtSpan(trip.startDate, tripEndISO(trip))}, {n} {who}
               </small>
             </span>
           </span>

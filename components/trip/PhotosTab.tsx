@@ -41,8 +41,11 @@ const VIEWS: { key: AlbumView; label: string }[] = [
   { key: "loved", label: "Loved" },
 ];
 
-/** The view each trip was left on, and the stop its photos were last opened for, while the app is open */
-const left = new Map<string, { view: AlbumView; stop: string | null }>();
+/** The view each trip was left on, while the app is open */
+const left = new Map<string, AlbumView>();
+/** What a day or a stop picks out of All */
+type Picked = { photoDay: number | "all"; photoStop: string | null };
+const NOTHING: Picked = { photoDay: "all", photoStop: null };
 
 /** A love is shared with the group: the count shows on every photo and decides which go in the trip video. */
 const lovesOf = (p: Photo) => p.favBy?.length ?? 0;
@@ -93,12 +96,14 @@ export function PhotosTab() {
   const [en] = usePlanEnglish(trip);
   const stops = useStopIndex();
   const now = useNow(60_000);
-  const [view, setView] = useState<AlbumView>(() => {
-    const was = left.get(trip.id);
-    // Sent here from a stop on the plan: its photos are picked out in All
-    return ui.photoStop && ui.photoStop !== was?.stop ? "all" : (was?.view ?? "album");
-  });
-  useEffect(() => void left.set(trip.id, { view, stop: ui.photoStop }), [trip.id, view, ui.photoStop]);
+  const [tab, setTab] = useState<AlbumView>(() => left.get(trip.id) ?? "album");
+  // A day or a stop is picked out only in All. So whenever one is set, here or by a link on the plan ("Photos from
+  // this day", "Photos here"), All is what shows, however the tab was left; Album and Loved put it aside (show)
+  const sent = ui.photoDay !== "all" || ui.photoStop !== null;
+  if (sent && tab !== "all") setTab("all");
+  const view = sent ? "all" : tab;
+  const aside = useRef<Picked>(NOTHING);
+  useEffect(() => void left.set(trip.id, view), [trip.id, view]);
 
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -317,7 +322,13 @@ export function PhotosTab() {
   }, []);
 
   function show(next: AlbumView) {
-    setView(next);
+    if (next !== view) {
+      if (view === "all") {
+        aside.current = { photoDay: ui.photoDay, photoStop: ui.photoStop };
+        setUI(NOTHING);
+      } else if (next === "all") setUI(aside.current);
+    }
+    setTab(next);
     // Far down one view, the next one starts at its own top, with the tabs just under the bar. Measured from the
     // ticket above them, as the tabs themselves move with the page while they stick.
     const main = page.current;
@@ -450,12 +461,12 @@ export function PhotosTab() {
                 <div className="ph-who">
                   <div className="ph-who-list" role="group" aria-label="Whose photos">
                     <button type="button" aria-pressed={!byWho} onClick={() => setUI({ photoBy: null })}>
-                      Everyone
+                      Everyone <small>{photos.length}</small>
                     </button>
                     {people.map((m) => (
                       <button key={m.id} type="button" aria-pressed={byWho === m.id} onClick={() => setUI({ photoBy: m.id })}>
                         <Face member={m} small />
-                        {m.id === me.id ? "You" : greetName(m.name)}
+                        {m.id === me.id ? "You" : greetName(m.name)} <small>{photos.filter((p) => p.uploaderMemberId === m.id).length}</small>
                       </button>
                     ))}
                   </div>
@@ -493,7 +504,7 @@ export function PhotosTab() {
                   The group&apos;s favourites
                 </h2>
                 {loved.length ? (
-                  <PrintPage photos={loved} look={look} onTap={onTap} sharp={sharp} firstWide className="ph-page-loved" />
+                  <PrintPage photos={loved} look={look} onTap={onTap} sharp={sharp} ranked className="ph-page-loved" />
                 ) : (
                   <p className="ph-none">
                     <b>Nothing loved yet</b>
@@ -568,7 +579,7 @@ export function PhotosTab() {
       )}
 
       {finding && <FindSheet query={query} onQuery={setQuery} tiles={tiles} total={found.length} found={all.length} onClose={() => setFinding(false)} />}
-      {adding && <AddPhotosSheet onAdded={() => setView("album")} onClose={() => setAdding(false)} />}
+      {adding && <AddPhotosSheet onAdded={() => show("album")} onClose={() => setAdding(false)} />}
       {video && <VideoSheet onClose={() => setVideo(false)} />}
       {credits && credit && <PhotoCreditsSheet photos={[credit]} onClose={() => setCredits(false)} />}
       {open && <Viewer startId={open.id} list={open.list} onShow={(id) => setOpen((o) => (o && o.id !== id ? { ...o, id } : o))} onClose={closePhoto} onMove={(id) => setMoving([id])} onShare={(p) => void share([p])} onSave={(p) => void save([p], photoName(p))} />}

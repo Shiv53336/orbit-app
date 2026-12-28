@@ -1,37 +1,47 @@
 "use client";
 
-import { forgetBlobUrl } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { squareCover } from "@/lib/image";
 import { defaultBadge } from "@/lib/migrate";
 import { repo } from "@/lib/repo";
-import type { Photo, Trip, TripBadge } from "@/lib/types";
+import { swapCover } from "@/lib/tripCover";
+import type { Photo, Trip } from "@/lib/types";
+import { toast, toastError } from "../../ui/Toast";
 
-/** Swaps the trip's cover for everyone and lets go of the file of the one before (as screens/NewOrbitSheet.tsx does). */
-async function swap(trip: Trip, badge: TripBadge) {
-  const old = trip.badge?.kind === "photo" ? trip.badge.blobKey : null;
-  await repo().updateTrip(trip.id, { badge });
-  if (old) {
-    await repo().deleteBlob(old);
-    forgetBlobUrl(old);
-  }
-}
+/** A cover was changed: what puts the earlier one back (lib/tripCover.ts) */
+export type CoverUndo = Awaited<ReturnType<typeof swapCover>>;
 
 /** A picture becomes the trip's cover. Throws when it can't be read. */
-export async function setCover(trip: Trip, picture: Blob): Promise<void> {
+export async function pictureCover(trip: Trip, picture: Blob): Promise<CoverUndo> {
   const blob = await squareCover(picture);
   const blobKey = `badge-${newId()}`;
   await repo().putBlob(blobKey, blob);
-  await swap(trip, { kind: "photo", blobKey, bytes: blob.size });
+  return swapCover(trip, { badge: { kind: "photo", blobKey, bytes: blob.size } });
 }
 
-/** One of the trip's photos becomes its cover. False when its file isn't here and can't be fetched. */
-export async function coverFrom(trip: Trip, photo: Photo): Promise<boolean> {
+/** One of the trip's photos becomes its cover. Null when its file isn't here and can't be fetched. */
+export async function photoCover(trip: Trip, photo: Photo): Promise<CoverUndo | null> {
   const file = (await repo().getBlob(photo.blobKey)) ?? (await repo().getBlob(photo.thumbKey));
-  if (!file) return false;
-  await setCover(trip, file);
-  return true;
+  return file ? pictureCover(trip, file) : null;
 }
 
 /** Back to the picture of the place (or Orbit's drawing), which any trip without a cover of its own has. */
-export const placeCover = (trip: Trip): Promise<void> => swap(trip, defaultBadge(trip.theme));
+export const ownPlaceCover = (trip: Trip): Promise<CoverUndo> => swapCover(trip, { badge: defaultBadge(trip.theme) });
+
+/** Says it, wherever the cover was changed, with the way back. */
+export function coverChanged(undo: CoverUndo) {
+  toast("Cover changed for everyone", {
+    label: "Undo",
+    run: () =>
+      void undo()
+        .then((r) => {
+          if (r === "changed") toast("Someone has changed the cover since, so it stays");
+        })
+        .catch(() => toastError("Couldn't put the earlier cover back")),
+  });
+}
+
+/* For Home's own cover sheet (screens/home/CoverSheet.tsx), which says by itself how it went and has no Undo of its own yet. */
+export const setCover = async (trip: Trip, picture: Blob): Promise<void> => void (await pictureCover(trip, picture));
+export const coverFrom = async (trip: Trip, photo: Photo): Promise<boolean> => !!(await photoCover(trip, photo));
+export const placeCover = async (trip: Trip): Promise<void> => void (await ownPlaceCover(trip));
