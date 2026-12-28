@@ -1,6 +1,6 @@
 "use client";
 
-import { doc, onSnapshot } from "firebase/firestore";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { auth } from "./auth";
 import { callFunction } from "./cloud";
@@ -100,6 +100,15 @@ export async function unlockTrip(tripId: string, big = false): Promise<TripPlan 
 export async function verifyPurchase(productId: string, purchaseToken: string): Promise<Entitlement | null> {
   const res = await billingCall<{ entitlement: Entitlement }>({ op: "verify", productId, purchaseToken });
   return res === "off" ? null : res.entitlement;
+}
+
+/** The person's purchases as the server has them right now, read once. null when they can't be read. */
+export async function readEntitlement(uid: string): Promise<Entitlement | null> {
+  try {
+    return ((await getDoc(doc(firebaseDb(), "entitlements", uid))).data() as Entitlement | undefined) ?? {};
+  } catch {
+    return null;
+  }
 }
 
 /** The signed-in person's entitlement (free trip used, passes left, Pro), live. null while unknown or off. */

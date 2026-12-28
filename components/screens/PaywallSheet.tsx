@@ -2,18 +2,18 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { track } from "@/lib/analytics";
-import { unlockTrip } from "@/lib/billing";
+import { readEntitlement, unlockTrip } from "@/lib/billing";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { isNative } from "@/lib/native";
 import type { ProFeature } from "@/lib/paywall";
-import { FREE_AI_IMPORTS_PER_TRIP, PEOPLE_LIMIT, isProActive, type Entitlement } from "@/lib/plans";
+import { FREE_AI_IMPORTS_PER_TRIP, PEOPLE_LIMIT, isProActive, restoreResult, type Entitlement } from "@/lib/plans";
 import { buy, loadPrices, PurchaseCancelled, restorePurchases, type PlanPrices, type PurchaseKind } from "@/lib/purchases";
 import type { AppUser } from "@/lib/types";
 import { IconButton } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { RollingNumber } from "../ui/SlidingTabs";
-import { toast } from "../ui/Toast";
+import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { PassReceipt } from "./PassReceipt";
 import { formatLike, readPrice, yearlySaving } from "./priceText";
@@ -250,8 +250,15 @@ export function PaywallSheet({
   async function restore() {
     setBusy("restore");
     try {
+      const before = entitlement;
       await restorePurchases();
-      toast("Checked Google Play for your purchases");
+      // Google Play hands the purchases back one by one and the server checks each: a moment for that, then
+      // what is on the account now is compared with what was there (lib/plans.ts restoreResult)
+      await new Promise((r) => setTimeout(r, 2500));
+      const after = await readEntitlement(user.id);
+      toast(after ? restoreResult(before, after).text : "Couldn't check your purchases. Check your connection and try again.");
+    } catch {
+      toastError("Couldn't reach Google Play. Try again in a moment.");
     } finally {
       setBusy(null);
     }

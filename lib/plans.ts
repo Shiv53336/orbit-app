@@ -82,6 +82,20 @@ export interface Entitlement {
   updatedAt?: number;
 }
 
+/**
+ * What "Restore purchases" found, in words, from the person's purchases before and after. The button said
+ * "Checked Google Play for your purchases" whatever happened, which read as success when nothing came back.
+ * It also says what a restore can't do, since that is what people try it for.
+ */
+export function restoreResult(before: Entitlement | null | undefined, after: Entitlement | null | undefined, now = Date.now()): { found: boolean; text: string } {
+  const pro = isProActive(after, now) && !isProActive(before, now);
+  const passes = Math.max(0, (after?.passCredits ?? 0) - (before?.passCredits ?? 0)) + Math.max(0, (after?.bigCredits ?? 0) - (before?.bigCredits ?? 0));
+  const got = [pro ? "Orbit Pro" : "", passes ? `${passes} unused ${passes === 1 ? "pass" : "passes"}` : ""].filter(Boolean);
+  if (got.length) return { found: true, text: `Restored: ${got.join(" and ")}.` };
+  if (isProActive(after, now)) return { found: false, text: "Nothing new: Orbit Pro is already on this account." };
+  return { found: false, text: "Google Play has nothing to restore for this account. A pass already used stays with its trip, and Orbit Pro stays with the Orbit account that bought it." };
+}
+
 export function isProActive(ent: Entitlement | null | undefined, now = Date.now()): boolean {
   return !!ent?.proUntil && ent.proUntil > now;
 }

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PEOPLE_LIMIT, accountTag, decideClaim, decideNewTrip, decideUnlock, isProActive, keepUntilFrom, photosKeptUntil, photoStop, proUntilFrom, tripHasPro, tripLimits } from "./plans";
+import { restoreResult, PEOPLE_LIMIT, accountTag, decideClaim, decideNewTrip, decideUnlock, isProActive, keepUntilFrom, photosKeptUntil, photoStop, proUntilFrom, tripHasPro, tripLimits } from "./plans";
 
 const NOW = 1_800_000_000_000;
 
@@ -131,3 +131,21 @@ describe("the people limits are kept in one place", () => {
     expect((notes.match(WRITTEN) ?? []).map((m) => Number.parseInt(m, 10)).filter((n) => n !== PEOPLE_LIMIT.normal && n !== PEOPLE_LIMIT.big)).toEqual([]);
   });
 });
+
+describe("what Restore purchases reports", () => {
+  const now = 1_800_000_000_000;
+  it("says what came back", () => {
+    expect(restoreResult({}, { proUntil: now + 86_400_000 }, now)).toEqual({ found: true, text: "Restored: Orbit Pro." });
+    expect(restoreResult({ passCredits: 0 }, { passCredits: 2 }, now).text).toBe("Restored: 2 unused passes.");
+    expect(restoreResult({}, { proUntil: now + 1000, bigCredits: 1 }, now).text).toBe("Restored: Orbit Pro and 1 unused pass.");
+  });
+  it("and says so plainly when nothing did, with what a restore cannot do", () => {
+    const none = restoreResult({ passCredits: 1 }, { passCredits: 1 }, now);
+    expect(none.found).toBe(false);
+    expect(none.text).toMatch(/nothing to restore/);
+    expect(none.text).toMatch(/pass already used/);
+    expect(restoreResult({ proUntil: now + 1000 }, { proUntil: now + 1000 }, now).text).toMatch(/already on this account/);
+    expect(restoreResult(null, null, now).found).toBe(false);
+  });
+});
+
