@@ -37,12 +37,31 @@ export function track(name: OrbitEvent, params: Params = {}): void {
     });
 }
 
+/**
+ * One error as a line for the reports: what it was, and where in the code. A report used to carry the message
+ * alone, so "Cannot read properties of undefined" could have come from anywhere. The first frames of the stack
+ * that are Orbit's own are added, without the long bundle addresses.
+ */
+export function errorLine(err: unknown, context?: string): string {
+  const e = err instanceof Error ? err : new Error(String((err as { message?: unknown })?.message ?? err));
+  const frames = (e.stack ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => /^at |@/.test(l) && !/node_modules|react-dom|webpack-internal:.*\/next\//.test(l))
+    .slice(0, 4)
+    .map((l) => l.replace(/^at /, "").replace(/\(?(?:https?|capacitor|file):\/\/[^/\s)]+\/(?:_next\/static\/chunks\/)?/g, "(").replace(/\?[^:)\s]*/g, ""));
+  return `${context ? `${context}: ` : ""}${e.name}: ${e.message}${frames.length ? ` | at ${frames.join(" < ")}` : ""}`.slice(0, 1000);
+}
+
 /** Sends a caught error to Crashlytics (native crashes are reported by the plugin itself). */
 export function reportError(err: unknown, context?: string): void {
-  if (!isNative()) return;
-  const e = err instanceof Error ? err : new Error(String((err as { message?: unknown })?.message ?? err));
+  // In a browser there is nowhere to send it, but the console keeps it for whoever is looking
+  if (!isNative()) {
+    if (typeof console !== "undefined") console.error(errorLine(err, context));
+    return;
+  }
   void import("@capacitor-firebase/crashlytics")
-    .then(({ FirebaseCrashlytics }) => FirebaseCrashlytics.recordException({ message: `${context ? `${context}: ` : ""}${e.name}: ${e.message}`.slice(0, 1000) }))
+    .then(({ FirebaseCrashlytics }) => FirebaseCrashlytics.recordException({ message: errorLine(err, context) }))
     .catch(() => {
       /* never break the app */
     });
