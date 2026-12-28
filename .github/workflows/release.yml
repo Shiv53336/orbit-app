@@ -157,9 +157,11 @@ jobs:
           UPLOAD_KEY_PASSWORD: ${{ secrets.ORBIT_UPLOAD_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          # Above every APK released from Shiv53336/orbit-app (version codes 1-4),
-          # so phones with a sideloaded build still take this one as an update.
-          export ORBIT_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          # The minutes since 1 Jan 2026, plus 100000: always higher than the build before it, whatever
+          # repository or run it comes from. "100 + run number" gave a re-run the code of the run it repeated
+          # (Google Play refuses a code it has seen) and would have started again from 101 if the repository
+          # ever moved. Above every earlier code (1-4 sideloaded, then 100 + run number).
+          export ORBIT_VERSION_CODE=$(( 100000 + ($(date -u +%s) - 1767225600) / 60 ))
           export ORBIT_VERSION_NAME="${TAG#v}"
           npm run build:android
 
