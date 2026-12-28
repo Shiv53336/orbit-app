@@ -1,7 +1,8 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Icon } from "./Icon";
+import { cn } from "./cn";
 
 interface ToastItem {
   id: number;
@@ -51,6 +52,9 @@ function subscribe(cb: () => void) {
   };
 }
 
+/** How long a new note lets taps through to what it covers: a second tap on the row under it must not land on "Undo" */
+const LETS_THROUGH_MS = 700;
+
 export function ToastHost() {
   const t = useSyncExternalStore(
     subscribe,
@@ -58,29 +62,56 @@ export function ToastHost() {
     () => null,
   );
   return (
-    <div className="absolute bottom-[calc(max(var(--safe-b),1.5rem)+4.5rem)] inset-x-0 z-[80] flex justify-center px-4 pointer-events-none" role="status" aria-live="polite">
-      {t && (
-        <div key={t.id} role={t.error ? "alert" : undefined} className="pp-toast pointer-events-auto animate-toast">
-          {t.error && <Icon name="x" className="w-4 h-4 shrink-0 text-danger-bright" strokeWidth={2.6} />}
-          <span>{t.msg}</span>
-          {t.action && (
-            <button
-              type="button"
-              onClick={() => {
-                t.action?.run();
-                dismiss();
-              }}
-              className="pp-toast-act"
-            >
-              {t.action.label}
-            </button>
-          )}
-          {t.error && (
-            <button type="button" onClick={dismiss} aria-label="Dismiss" className="w-11 h-11 rounded-full hover:bg-white/15 flex items-center justify-center shrink-0">
-              <Icon name="x" className="w-4 h-4" strokeWidth={2.4} />
-            </button>
-          )}
-        </div>
+    <div
+      className="absolute bottom-[calc(max(var(--safe-b),1.5rem)+4.5rem)] inset-x-0 z-[80] flex justify-center px-4 pointer-events-none"
+      role="status"
+      aria-live="polite"
+    >
+      {t && <Note key={t.id} t={t} />}
+    </div>
+  );
+}
+
+function Note({ t }: { t: ToastItem }) {
+  const [solid, setSolid] = useState(false);
+  useEffect(() => {
+    const w = setTimeout(() => setSolid(true), LETS_THROUGH_MS);
+    return () => clearTimeout(w);
+  }, []);
+  return (
+    <div
+      role={t.error ? "alert" : undefined}
+      className={cn("pp-toast animate-toast", solid && "pointer-events-auto")}
+    >
+      {t.error && (
+        <Icon
+          name="x"
+          className="w-4 h-4 shrink-0 text-danger-bright"
+          strokeWidth={2.6}
+        />
+      )}
+      <span>{t.msg}</span>
+      {t.action && (
+        <button
+          type="button"
+          onClick={() => {
+            t.action?.run();
+            dismiss();
+          }}
+          className="pp-toast-act"
+        >
+          {t.action.label}
+        </button>
+      )}
+      {t.error && (
+        <button
+          type="button"
+          onClick={dismiss}
+          aria-label="Dismiss"
+          className="w-11 h-11 rounded-full hover:bg-white/15 flex items-center justify-center shrink-0"
+        >
+          <Icon name="x" className="w-4 h-4" strokeWidth={2.4} />
+        </button>
       )}
     </div>
   );
