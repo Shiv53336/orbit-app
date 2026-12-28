@@ -3,58 +3,79 @@
 import { useMemo, useState } from "react";
 import { withUpdate } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
-import { TIGHT_MIN, aheadNow, liveDelay, shiftPlan } from "@/lib/cutoff";
+import { TIGHT_MIN, aheadNow } from "@/lib/cutoff";
 import { fmtMinutes, fmtTime, minutesOf, sortStops } from "@/lib/dates";
-import { clock, fitDay } from "@/lib/dayTimes";
-import { fmtWait } from "@/lib/location/meetingPoint";
+import { lateChoices, latePlan, laterPoints, lateSoFar } from "@/lib/lateDay";
+import { lateWords } from "@/lib/manage";
 import { currentTrip } from "@/lib/ops";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { notifyTrip } from "@/lib/push";
 import { withTimes } from "@/lib/reorder";
 import { repo } from "@/lib/repo";
 import { tripMinutes } from "@/lib/tripClock";
+import type { Day, MeetingPoint } from "@/lib/types";
 import { PaperButton } from "../../paper";
+import { lateBy } from "../../trip/plan/late";
 import { useTripData } from "../../trip/TripContext";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { SheetTitle, many } from "./bits";
 
-const STEPS = [15, 30, 60];
-const words = (m: number) => (m === 60 ? "1 hour" : m < 60 ? `${m} min` : fmtWait(m));
+/** The points with these times instead of their own */
+const withLeaves = (points: MeetingPoint[] | undefined, times: Record<string, string>) => (points ?? []).map((p) => (times[p.id] ? { ...p, leavesAt: times[p.id] } : p));
+
+/** Of the times saved, those nobody has changed since: what Undo may put back */
+function stillOurs<T extends { id: string }>(rows: T[], saved: Record<string, string>, was: Record<string, string>, timeOf: (row: T) => string | null | undefined): Record<string, string> {
+  return Object.fromEntries(rows.flatMap((r) => (saved[r.id] && timeOf(r) === saved[r.id] ? [[r.id, was[r.id]]] : [])));
+}
+const stopsOf = (days: Day[], day: number) => days[day - 1]?.stops ?? [];
 
 /**
  * Running late: how late, what that makes of the rest of today, and one button that moves the plan and tells
  * everyone. A stop that would be closed by then says so before anything is saved. The fixes for that (skip a stop,
- * move one to tomorrow) are on the Plan, in its own "Running late?".
+ * move one to tomorrow) are on the Plan, in its own "Running late?", and it starts from the same delay as this one.
  */
 export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell people without moving the plan */ onMessage: () => void; onClose: () => void }) {
   const { trip, user } = useTripData();
   const [en] = usePlanEnglish(trip);
   // Read once: the list must not change under the thumb while the sheet is open
-  const [nowMin] = useState(() => tripMinutes(trip, new Date()));
-  const stops = useMemo(() => aheadNow(sortStops(trip.days[day - 1]?.stops ?? []), nowMin).filter((s) => s.time), [trip.days, day, nowMin]);
-  const behind = liveDelay(stops, nowMin);
-  const options = behind >= 5 && !STEPS.includes(behind) ? [...STEPS, behind].sort((a, b) => a - b).slice(0, 4) : STEPS;
-  const [by, setBy] = useState(30);
+  const [nowMin, setNowMin] = useState(() => tripMinutes(trip, new Date()));
+  const stops = useMemo(() => aheadNow(sortStops(trip.days[day - 1]?.stops ?? []), nowMin), [trip.days, day, nowMin]);
+  const { late, options } = useMemo(() => {
+    const now = lateBy(stops, nowMin, en);
+    return { late: now, options: lateChoices(stops, now, nowMin) };
+  }, [stops, nowMin, en]);
+  const [picked, setPicked] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const plan = shiftPlan(stops, by, [], null);
-  const times = fitDay(plan.kept.map((k) => k.eta)).map(clock);
-  const closed = new Map(plan.outcome.checks.filter((c) => c.buffer < TIGHT_MIN).map((c) => [c.stop.id, c]));
+  const by = picked && options.includes(picked) ? picked : ([late, 30].find((m) => options.includes(m)) ?? options[0] ?? 0);
+  const plan = by ? latePlan(stops, by, nowMin) : null;
+  const closed = new Map(plan?.checks.filter((c) => c.buffer < TIGHT_MIN).map((c) => [c.stop.id, c]));
   const { joined, total } = guestsJoined(trip);
-  const next = plan.kept[0];
+  const next = plan?.moved[0];
+  const all = lateSoFar(trip, day) + by;
 
   async function send() {
-    if (!next) return;
+    if (!plan || !next) return;
+    // The sheet was open for a while and the first new time is behind us now: show the day as it is, and ask again
+    const clockNow = tripMinutes(trip, new Date());
+    if (minutesOf(next.time) < clockNow) {
+      setNowMin(clockNow);
+      return toast("Some of those times have passed. Check the new ones and send again");
+    }
     setBusy(true);
     try {
       const fresh = (await currentTrip(trip.id)) ?? trip;
-      const before = Object.fromEntries(plan.kept.map((k) => [k.stop.id, k.stop.time]));
-      const after = Object.fromEntries(plan.kept.map((k, i) => [k.stop.id, times[i]]));
+      const was = Object.fromEntries(plan.moved.map((x) => [x.stop.id, x.stop.time]));
+      const times = Object.fromEntries(plan.moved.map((x) => [x.stop.id, x.time]));
       const at = Date.now();
       // The bus leaves later too: a meeting point still ahead today keeps in step with the plan
-      const points = fresh.meetingPoints?.map((p) => (p.day === day && p.leavesAt && minutesOf(p.leavesAt) >= nowMin ? { ...p, leavesAt: clock(fitDay([minutesOf(p.leavesAt) + by])[0]) } : p));
-      const updates = withUpdate(fresh.updates, "late", `We are running ${words(by)} late. ${stopPlace(next.stop, en)} is now at ${fmtTime(times[0])}.`, user.id, at);
-      await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, after), lastShift: { by: user.id, day, minutes: by, stops: plan.kept.length, at }, updates, ...(points ? { meetingPoints: points } : {}) }, fresh);
+      const leaves = laterPoints(fresh.meetingPoints, day, by, nowMin);
+      const left = Object.fromEntries((fresh.meetingPoints ?? []).map((p) => [p.id, p.leavesAt ?? ""]));
+      const points = Object.keys(leaves).length > 0;
+      const sum = lateSoFar(fresh, day) + by;
+      const updates = withUpdate(fresh.updates, "late", `We are running ${lateWords(sum)} late. ${stopPlace(next.stop, en)} is now at ${fmtTime(next.time)}.`, user.id, at);
+      const shift = { by: user.id, day, minutes: by, total: sum, stops: plan.moved.length, at };
+      await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, times), lastShift: shift, updates, ...(points ? { meetingPoints: withLeaves(fresh.meetingPoints, leaves) } : {}) }, fresh);
       notifyTrip(trip.id, "update");
       onClose();
       toast(joined ? "Plan moved, and everyone told" : "Plan moved", {
@@ -66,10 +87,21 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
             .updateTrip(
               trip.id,
               {
-                days: withTimes(now.days, day, before),
-                lastShift: now.lastShift?.at === at ? (trip.lastShift ?? null) : (now.lastShift ?? null),
+                days: withTimes(
+                  now.days,
+                  day,
+                  stillOurs(stopsOf(now.days, day), times, was, (s) => s.time),
+                ),
+                lastShift: now.lastShift?.at === at ? (fresh.lastShift ?? null) : (now.lastShift ?? null),
                 updates: (now.updates ?? []).filter((u) => u.id !== updates[0].id),
-                ...(points ? { meetingPoints: fresh.meetingPoints } : {}),
+                ...(points
+                  ? {
+                      meetingPoints: withLeaves(
+                        now.meetingPoints,
+                        stillOurs(now.meetingPoints ?? [], leaves, left, (p) => p.leavesAt),
+                      ),
+                    }
+                  : {}),
               },
               now,
             )
@@ -85,25 +117,33 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
 
   return (
     <Sheet open onClose={onClose} title={<SheetTitle>How late is the group?</SheetTitle>}>
-      {next ? (
+      {plan ? (
         <div className="space-y-3">
-          <p className="mg-say">The rest of today moves too.</p>
+          <p className="mg-say">{all > by ? `The rest of today moves too. With the last change that makes ${lateWords(all)}.` : "The rest of today moves too."}</p>
           <div className="mg-how" role="group" aria-label="How late">
             {options.map((m) => (
-              <button key={m} type="button" aria-pressed={by === m} onClick={() => setBy(m)} className="press">
-                {words(m)}
+              <button key={m} type="button" aria-pressed={by === m} onClick={() => setPicked(m)} className="press">
+                {lateWords(m)}
               </button>
             ))}
           </div>
           <ul className="mg-times" aria-live="polite">
-            {plan.kept.map((k, i) => {
-              const c = closed.get(k.stop.id);
+            {plan.at && (
+              <li>
+                <p>
+                  <span>{stopPlace(plan.at, en)}</span>
+                  <b>Now</b>
+                </p>
+              </li>
+            )}
+            {plan.moved.map(({ stop, time }) => {
+              const c = closed.get(stop.id);
               return (
-                <li key={k.stop.id}>
+                <li key={stop.id}>
                   <p>
-                    <span>{stopPlace(k.stop, en)}</span>
-                    <s aria-label={`was ${fmtTime(k.stop.time)}`}>{fmtTime(k.stop.time)}</s>
-                    <b>{fmtTime(times[i])}</b>
+                    <span>{stopPlace(stop, en)}</span>
+                    <s aria-label={`was ${fmtTime(stop.time)}`}>{fmtTime(stop.time)}</s>
+                    <b>{fmtTime(time)}</b>
                   </p>
                   {c && <small>{c.buffer < 0 ? `Closed by then: it shuts at ${fmtMinutes(c.closes)}` : `Tight: it shuts at ${fmtMinutes(c.closes)}`}</small>}
                 </li>
@@ -119,7 +159,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
         </div>
       ) : (
         <div className="space-y-4">
-          <p className="mg-say">There is nothing left on today&apos;s plan to move. You can still tell everyone.</p>
+          <p className="mg-say">{stops.some((s) => !s.done && s.time) ? "It is too late in the day to move the rest of the plan." : "There is nothing left on today's plan to move."} You can still tell everyone.</p>
           <PaperButton tone="navy" className="w-full" onClick={onMessage}>
             Send a message
           </PaperButton>

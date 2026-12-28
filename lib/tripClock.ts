@@ -56,6 +56,36 @@ export function anchorOf(days: Pick<Day, "stops">[], dayIdx: number): LatLng | n
   return null;
 }
 
+/** Every pinned place of a day (0-based); without any, the one the trip is nearest to then (anchorOf). */
+export function pinsOfDay(days: Pick<Day, "stops">[] | undefined, dayIdx: number): LatLng[] {
+  if (!days?.length) return [];
+  const own = (days[dayIdx]?.stops ?? []).flatMap((s) => (s.coords ? [s.coords] : []));
+  const near = own.length ? null : anchorOf(days, dayIdx);
+  return near ? [near] : own;
+}
+
+/** The time zone of a place, then any other within `km` of it on land. Empty while the table is not there. */
+export function zonesAround(c: LatLng, km: number): string[] {
+  const at = (lat: number, lng: number) => {
+    try {
+      return zoneAt?.({ lat, lng }) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const own = at(c.lat, c.lng);
+  if (!own) return [];
+  const out = new Set([own]);
+  for (const r of [km / 3, (2 * km) / 3, km])
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12;
+      const zone = at(c.lat + (r / 111.2) * Math.cos(a), c.lng + (r / (111.3 * Math.max(0.1, Math.cos((c.lat * Math.PI) / 180)))) * Math.sin(a));
+      // The open sea has zones of its own ("Etc/GMT-5")
+      if (zone && !zone.startsWith("Etc/")) out.add(zone);
+    }
+  return [...out];
+}
+
 /** The time zone the trip is in on a day (0-based), or null when it can't be told. */
 export function zoneOfDay(days: Pick<Day, "stops">[] | undefined, dayIdx: number): string | null {
   if (!zoneAt || !days?.length) return null;

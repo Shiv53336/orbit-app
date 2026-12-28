@@ -1,6 +1,6 @@
 "use client";
 
-import { emergencyNumber } from "@/lib/emergency";
+import { emergencyNumbers } from "@/lib/emergency";
 import type { Trip, TripContact } from "@/lib/types";
 import { ShareLocationCard } from "../../location/ShareLocation";
 import { PaperButton } from "../../paper";
@@ -16,14 +16,14 @@ export function helpContacts(trip: Pick<Trip, "contacts">): TripContact[] {
 
 /** "112, hospital, hotel, office": what the Emergency help row holds, in a line */
 export function helpLine(trip: Pick<Trip, "contacts" | "agency" | "days">, dayIdx: number): string {
-  const names = [emergencyNumber(trip, dayIdx), ...helpContacts(trip).map((c) => c.name), trip.agency?.phone ? "your office" : null].filter((x): x is string => !!x);
+  const names = [emergencyNumbers(trip, dayIdx)[0]?.number ?? null, ...helpContacts(trip).map((c) => c.name), trip.agency?.phone ? "your office" : null].filter((x): x is string => !!x);
   return names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ") || "Add the numbers to call";
 }
 
 /** Emergency help: one tap to call, and a way to say where I am. */
 export function HelpSheet({ dayIdx, onEdit, onClose }: { dayIdx: number; onEdit: () => void; onClose: () => void }) {
   const { trip, user } = useTripData();
-  const number = emergencyNumber(trip, dayIdx);
+  const numbers = emergencyNumbers(trip, dayIdx);
   const contacts = helpContacts(trip);
   const office = trip.agency?.phone ?? "";
   const row = (key: string, title: string, note: string, phone: string) => (
@@ -39,20 +39,20 @@ export function HelpSheet({ dayIdx, onEdit, onClose }: { dayIdx: number; onEdit:
     <Sheet open onClose={onClose} title={<SheetTitle>Emergency help</SheetTitle>}>
       <div className="space-y-3.5">
         <div className="pp-card mg-list">
-          {number && (
-            <div className="mg-p">
+          {numbers.map((n) => (
+            <div key={n.number} className="mg-p">
               <span className="mg-row-t">
-                <b className="mg-t">{number}</b>
-                <small>Police, ambulance, fire</small>
+                <b className="mg-t">{n.number}</b>
+                <small>{n.what}</small>
               </span>
-              <Call phone={number} who={`${number}, police, ambulance and fire`} label="Call" className="mg-do-red" />
+              <Call phone={n.number} who={`${n.number}, ${n.what.toLowerCase()}`} label="Call" className="mg-do-red" />
             </div>
-          )}
+          ))}
           {contacts.map((c) => row(c.id, c.name, c.note, c.phone))}
           {office && row("office", "Your office", trip.agency?.name ?? "", office)}
-          {!number && !contacts.length && !office && <p className="mg-p mg-say">No numbers yet. Add the local emergency number, the nearest hospital and the hotel desk.</p>}
+          {!numbers.length && !contacts.length && !office && <p className="mg-p mg-say">No numbers yet. Add the local emergency number, the nearest hospital and the hotel desk.</p>}
         </div>
-        {!number && (contacts.length > 0 || office) && <p className="mg-hint">Orbit does not know the emergency number for this place. Add it, so it is here when you need it.</p>}
+        {!numbers.length && (contacts.length > 0 || office) && <p className="mg-hint">Orbit does not know the emergency number for this place. Add it, so it is here when you need it.</p>}
         <ShareLocationCard trip={trip} uid={user.id} audience="group" kind="leader" />
         <PaperButton className="w-full" icon="pencil" onClick={onEdit}>
           Add or change numbers

@@ -65,8 +65,11 @@ export function LeaderBadge({ leader, crewing, agency, onTrips, onClose }: { lea
       danger: true,
     });
     if (!ok) return;
-    for (const x of mine) if (!(await saveLeads(x.t, [], [x.lead], "leave"))) return;
-    saveCrew(crew.filter((l) => l.id !== leader.id));
+    for (const x of mine) if (!(await saveLeads(x.t, [], [x.lead], { off: "leave", crewing }))) return;
+    saveCrew(
+      crew.filter((l) => l.id !== leader.id),
+      mine.length > 0,
+    );
     onClose();
     toast(`${first} is no longer a tour leader`, mine.length ? undefined : { label: "Undo", run: () => saveCrew(crew) });
   }
@@ -165,7 +168,8 @@ export function LeaderBadge({ leader, crewing, agency, onTrips, onClose }: { lea
             onClose={() => setEditing(false)}
             onSave={(next) => {
               const was = crew;
-              saveCrew(next);
+              // It has said why not: what was typed stays on screen
+              if (!saveCrew(next)) return;
               setEditing(false);
               toast("Saved", { label: "Undo", run: () => saveCrew(was) });
             }}

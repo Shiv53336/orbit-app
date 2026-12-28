@@ -9,6 +9,7 @@ import { isNative } from "@/lib/native";
 import { recordAmount, recordLine } from "@/lib/pay/lines";
 import { howToPay, tidyHow } from "@/lib/pay/remind";
 import { bottomLine, ownView, payDay } from "@/lib/pay/view";
+import { notYetClients } from "@/lib/toLead";
 import { NO_UPI_APP, openUpi } from "@/lib/upi";
 import { paperBtn } from "../../paper";
 import { useTripData } from "../../trip/TripContext";
@@ -27,7 +28,8 @@ export function MyPayment() {
   const { trip, user, me } = useTripData();
   const [open, setOpen] = useState(false);
   const pay = trip.pay;
-  if (!trip.agency || !pay || canManage(trip, user.id)) return null;
+  // Someone the agency has picked to lead the trip and not confirmed yet is not asked to pay for it
+  if (!trip.agency || !pay || canManage(trip, user.id) || notYetClients(trip).has(me.id)) return null;
   const today = toISODate(new Date());
   const fmt = (n: number) => formatMoney(n, pay.currency);
   const day = (iso: string) => payDay(iso, today);

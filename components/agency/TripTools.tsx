@@ -56,13 +56,15 @@ export function InfoCards({ sections }: { sections: InfoSection[] }) {
 export function InfoSheet({ edit, onClose }: { edit: boolean; onClose: () => void }) {
   const { trip } = useTripData();
   const [sections, setSections] = useState<InfoSection[]>(() => (trip.info?.length ? trip.info : edit ? INFO_STARTERS.map((title) => ({ id: newId(), title, text: "" })) : []));
+  // What the sheet was opened on: saved against that, a part another leader added meanwhile stays
+  const [opened] = useState(trip.info);
   const [busy, setBusy] = useState(false);
   const patch = (id: string, p: Partial<InfoSection>) => setSections((list) => list.map((s) => (s.id === id ? { ...s, ...p } : s)));
 
   async function save() {
     setBusy(true);
     try {
-      await repo().updateTrip(trip.id, { info: sections.map((s) => ({ ...s, title: s.title.trim(), text: s.text.trim() })).filter((s) => s.title && s.text) }, trip);
+      await repo().updateTrip(trip.id, { info: sections.map((s) => ({ ...s, title: s.title.trim(), text: s.text.trim() })).filter((s) => s.title && s.text) }, { ...trip, info: opened });
       toast("Saved. Travellers see it on their Plan");
       onClose();
     } catch (e) {

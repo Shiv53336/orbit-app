@@ -5,6 +5,7 @@ import { canManage } from "@/lib/agency";
 import { latestOf, overviewLine, signOverview } from "@/lib/safetyFile/signed";
 import { formKey } from "@/lib/safetyFile/form";
 import type { SafetyForm, SignedForm } from "@/lib/safetyFile/types";
+import { notYetClients } from "@/lib/toLead";
 import { signWords } from "@/lib/travellerView";
 import { PaperButton } from "../../paper";
 import { useTripData } from "../../trip/TripContext";
@@ -70,8 +71,8 @@ export function SafetyCard() {
   const data = useSafety();
   const [open, setOpen] = useState<null | "choose" | "read" | "fill">(null);
   const form = data.form;
-  // The people who run the trip have the whole file on their Manage tab
-  if (!trip.agency || canManage(trip, user.id) || !form) return null;
+  // The people who run the trip have the whole file on their Manage tab; one who is picked to and not confirmed is no client
+  if (!trip.agency || canManage(trip, user.id) || notYetClients(trip).has(me.id) || !form) return null;
   const stand = formStand(form, data.signed, data.unsent, me.id);
 
   return (

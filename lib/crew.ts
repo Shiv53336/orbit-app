@@ -16,8 +16,11 @@ import { agencyTrips, guests } from "./agency";
 import { addDays, diffDays, parseISODate, tripPhase } from "./dates";
 import { newId } from "./ids";
 import { linkMember, nextColor, withoutMember } from "./members";
-import { nameOverlap, sameName, NAME_MAX } from "./names";
+import { sameName, NAME_MAX } from "./names";
+import { same } from "./merge";
+import { paidOf } from "./pay/plan";
 import { EMPTY_RECORD, recordOf } from "./people";
+import { accountFor, fits, looseAccounts, type ToLead } from "./toLead";
 import type { JoinRequest, Member, Trip, UserId } from "./types";
 
 /** One of the agency's tour leaders */
@@ -29,6 +32,12 @@ export interface CrewLeader {
   uid?: UserId;
   /** When they were added */
   at: number;
+  /**
+   * Trip id → the row made for them on a trip they were picked for, while they are not confirmed there. An older
+   * app that saves the agency's details drops the trip's own note of it (TripAgency.toLead), and a leader who has
+   * not joined would turn into a traveller who owes the price: from here it is put back (mendLeads).
+   */
+  picks?: Record<string, { member: string; not?: UserId[] }>;
 }
 
 type LeadTrip = Pick<Trip, "id" | "name" | "startDate" | "days" | "members" | "agency" | "ownerId" | "people">;
@@ -54,25 +63,11 @@ export interface TripLead {
   uid: UserId | null;
 }
 
-/** A request to join that is likely from this person: their known account, else a name that fits theirs. */
-function requestFrom(requests: JoinRequest[] | undefined, name: string, uid?: UserId | null): JoinRequest | null {
-  const all = requests ?? [];
-  return (uid ? all.find((r) => r.userId === uid) : undefined) ?? all.find((r) => sameName(r.name, name) || nameOverlap(r.name, name) > 0) ?? null;
-}
-
-/**
- * The account on the trip that may be this person: it joined beside the list and its name fits theirs. Only ever
- * used to ask the owner, who sees the account's own name. Two that fit equally well: nobody, the owner points.
- */
-function mayBe(trip: Pick<Trip, "members" | "agency">, name: string): Member | null {
-  const runs = new Set([trip.agency?.ownerId, ...(trip.agency?.leaders ?? [])]);
-  const fits = trip.members
-    // Someone the agency has linked to a name on its list (`was`) is that traveller
-    .filter((m) => m.userId && !runs.has(m.userId) && !m.was?.length)
-    .map((m) => ({ m, n: sameName(m.name, name) ? 99 : nameOverlap(m.name, name) }))
-    .filter((x) => x.n > 0)
-    .sort((x, y) => y.n - x.n);
-  return fits.length && fits[0].n !== fits[1]?.n ? fits[0].m : null;
+/** A request to join that is likely from this person: their known account, else a name that fits theirs. Not one the owner has said is someone else's. */
+function requestFrom(requests: JoinRequest[] | undefined, name: string, entry: ToLead, known?: UserId): JoinRequest | null {
+  const all = (requests ?? []).filter((r) => !entry.not?.includes(r.userId));
+  const uid = entry.uid ?? known;
+  return (uid ? all.find((r) => r.userId === uid) : undefined) ?? all.find((r) => fits(r.name, name) > 0) ?? null;
 }
 
 /**
@@ -92,10 +87,10 @@ export function leadsOf(trip: Pick<Trip, "members" | "agency" | "ownerId" | "joi
     const row = trip.members.find((m) => m.id === x.member);
     if (!row) continue; // taken off the list since
     const known = crew.find((l) => l.id === x.id)?.uid;
-    const account = row.userId ? row : ((known ? trip.members.find((m) => m.userId === known) : undefined) ?? mayBe(trip, row.name));
+    const account = accountFor(trip, x, known);
     // Their account may have been made a leader another way: then they lead already
     if (account?.userId && a.leaders?.includes(account.userId)) continue;
-    const request = account ? null : requestFrom(trip.joinRequests, row.name, known);
+    const request = account ? null : requestFrom(trip.joinRequests, row.name, x, known);
     out.push({ key: x.id, name: row.name, state: account ? "joined" : request ? "asked" : "waiting", member: row, account, request, crew: x.id, uid: account?.userId ?? null });
   }
   return out;
@@ -238,15 +233,32 @@ const tail = (phone: string) => phone.replace(/\D/g, "").slice(-DIGITS_MIN);
 /** A traveller who only shares the leader's name: they have another number, or have paid for the trip. */
 function isClient(trip: LeadTrip & Partial<Pick<Trip, "pay">>, m: Member, leader: CrewLeader): boolean {
   const phone = tail(recordOf(trip, m.id).phone);
-  return (!!phone && !!leader.phone && phone !== tail(leader.phone)) || (trip.pay?.paid?.[m.id] ?? 0) > 0;
+  return (!!phone && !!leader.phone && phone !== tail(leader.phone)) || (!!trip.pay && paidOf(trip.pay, m.id) > 0);
+}
+
+/**
+ * Who on this trip may be the leader being picked: the same name on the client list, or an account under a name that
+ * fits. The owner is asked about each one before anything is saved, because a client who becomes "the leader" by
+ * their name alone would drop out of the count and of the payments without a word.
+ */
+export function samePeople(trip: LeadTrip & Partial<Pick<Trip, "pay">>, leader: CrewLeader): Member[] {
+  const a = trip.agency;
+  if (!a || (leader.uid && trip.members.some((m) => m.userId === leader.uid))) return [];
+  if ((a.toLead ?? []).some((x) => x.id === leader.id && trip.members.some((m) => m.id === x.member))) return [];
+  const taken = new Set((a.toLead ?? []).map((x) => x.member));
+  const loose = new Set(looseAccounts(trip).map((m) => m.id));
+  return trip.members.filter((m) => !taken.has(m.id) && (m.userId ? loose.has(m.id) && fits(m.name, leader.name) > 0 : sameName(m.name, leader.name)) && !isClient(trip, m, leader));
 }
 
 /**
  * Picks a leader for a trip. An account the agency has already confirmed, and which is on this trip, leads it at
- * once: the owner is choosing that very account. Anyone else is put on the trip's list (or found there by name)
- * and waits: for them to join, and then for the owner to confirm who joined.
+ * once: the owner is choosing that very account. Anyone else gets a row of their own and waits: for them to join,
+ * and then for the owner to confirm who joined.
+ *
+ * `person`: the owner's answer to "Is this the same person?" (samePeople), a row or an account already on the trip.
+ * Without it nobody who is on the trip becomes the leader, and accounts whose name fits are noted as someone else.
  */
-export function pickLeader(trip: LeadTrip & Partial<Pick<Trip, "pay">>, leader: CrewLeader): LeadPatch {
+export function pickLeader(trip: LeadTrip & Partial<Pick<Trip, "pay">>, leader: CrewLeader, person?: string | null): LeadPatch {
   const a = trip.agency;
   if (!a) return {};
   const leaders = a.leaders ?? [];
@@ -254,15 +266,64 @@ export function pickLeader(trip: LeadTrip & Partial<Pick<Trip, "pay">>, leader: 
   if (leader.uid && leaders.includes(leader.uid)) return {};
   if (leader.uid && trip.members.some((m) => m.userId === leader.uid)) return { agency: withLeads(a, [...leaders, leader.uid], toLead) };
   if ((a.toLead ?? []).some((x) => x.id === leader.id && trip.members.some((m) => m.id === x.member))) return {};
-  const taken = new Set(toLead.map((x) => x.member));
-  const listed = trip.members.find((m) => m.userId !== a.ownerId && !taken.has(m.id) && !(m.userId && leaders.includes(m.userId)) && sameName(m.name, leader.name) && !isClient(trip, m, leader));
-  if (listed) return { agency: withLeads(a, leaders, [...toLead, { id: leader.id, member: listed.id }]) };
+  const on = person ? trip.members.find((m) => m.id === person) : undefined;
+  if (on?.userId) return leaders.includes(on.userId) ? {} : { agency: withLeads(a, [...leaders, on.userId], toLead) };
+  const not = looseAccounts(trip)
+    .filter((m) => fits(m.name, leader.name) > 0)
+    .map((m) => m.userId!);
+  const entry = { ...(leader.uid ? { uid: leader.uid } : {}), ...(not.length ? { not } : {}) };
+  if (on) return { agency: withLeads(a, leaders, [...toLead, { id: leader.id, member: on.id, ...entry }]) };
   const row: Member = { id: newId(), name: leader.name, color: nextColor(trip.members), userId: null, role: "member" };
   return {
     members: [...trip.members, row],
     ...(leader.phone ? { people: { ...trip.people, [row.id]: { ...EMPTY_RECORD, phone: leader.phone } } } : {}),
-    agency: withLeads(a, leaders, [...toLead, { id: leader.id, member: row.id, added: true }]),
+    agency: withLeads(a, leaders, [...toLead, { id: leader.id, member: row.id, added: true, ...entry }]),
   };
+}
+
+/** "Someone else": this account is not the leader who was picked. Kept on the trip, so nobody is asked again; they are a traveller, or go on asking to join. */
+export function notLeader(trip: Pick<Trip, "agency">, crewId: string, uid: UserId): LeadPatch {
+  const a = trip.agency;
+  if (!a?.toLead?.some((x) => x.id === crewId && !x.not?.includes(uid))) return {};
+  return { agency: { ...a, toLead: a.toLead.map((x) => (x.id === crewId ? { ...x, not: [...(x.not ?? []), uid] } : x)) } };
+}
+
+/** The agency's list, remembering who was picked for this trip and has not been confirmed. The same list when nothing changed. */
+export function withPicks(crew: CrewLeader[], trip: Pick<Trip, "id" | "agency">): CrewLeader[] {
+  let changed = false;
+  const next = crew.map((l) => {
+    const x = trip.agency?.toLead?.find((e) => e.id === l.id && e.added);
+    const pick = x ? { member: x.member, ...(x.not?.length ? { not: x.not } : {}) } : undefined;
+    if (same(l.picks?.[trip.id], pick)) return l;
+    changed = true;
+    const { picks, ...rest } = l;
+    const { [trip.id]: _was, ...others } = picks ?? {};
+    const now = pick ? { ...others, [trip.id]: pick } : others;
+    return Object.keys(now).length ? { ...rest, picks: now } : rest;
+  });
+  return changed ? next : crew;
+}
+
+/**
+ * What the owner's phone has to put right on a trip: a picked leader an older app dropped, and the account of one
+ * who was confirmed elsewhere since. null: nothing. It gives no rights, and only rows that were made for a leader
+ * come back: a leader who was taken off the trip took that row with them, so they do not return this way.
+ */
+export function mendLeads(trip: Pick<Trip, "id" | "members" | "agency">, crew: CrewLeader[]): LeadPatch | null {
+  const a = trip.agency;
+  if (!a) return null;
+  const now = a.toLead ?? [];
+  const kept = now.map((x) => {
+    const uid = crew.find((l) => l.id === x.id)?.uid;
+    return uid && x.uid !== uid ? { ...x, uid } : x;
+  });
+  const back = crew.flatMap((l): ToLead[] => {
+    const pick = l.picks?.[trip.id];
+    const row = pick && trip.members.find((m) => m.id === pick.member && !m.userId);
+    if (!row || now.some((x) => x.id === l.id || x.member === row.id)) return [];
+    return [{ id: l.id, member: row.id, added: true, ...(l.uid ? { uid: l.uid } : {}), ...(pick.not ? { not: pick.not } : {}) }];
+  });
+  return back.length || kept.some((x, i) => x !== now[i]) ? { agency: { ...a, toLead: [...kept, ...back] } } : null;
 }
 
 /**
