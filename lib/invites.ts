@@ -50,7 +50,9 @@ export function previewTrip(t: Trip, viewer: UserId): Trip {
     // someone who isn't in the trip sees only the organiser and themselves
     members: t.members
       .filter((m) => !t.agency || member || m.role === "owner" || m.userId === viewer)
-      .map((m) => ({ id: m.id, name: m.name, color: m.color, role: m.role, userId: m.userId === viewer ? viewer : m.userId ? JOINED : null })),
+      // Someone holding the code sees who has joined by first name only. A name nobody has joined as stays whole:
+      // it is theirs to pick if it is them.
+      .map((m) => ({ id: m.id, name: member || !m.userId || m.userId === viewer ? m.name : m.name.trim().split(/\s+/)[0], color: m.color, role: m.role, userId: m.userId === viewer ? viewer : m.userId ? JOINED : null })),
     // Someone the admin removed is shown the trip as approval-only, so their app offers "Request access"
     joinPolicy: (t.removed ?? []).includes(viewer) ? "approval" : (t.joinPolicy ?? "open"),
     joinRequests: own,
@@ -120,3 +122,16 @@ export function makeLimiter(max: number, windowMs: number) {
     },
   };
 }
+
+/**
+ * An address as it is kept on a join request: "k•••o@gmail.com". The trip's record is read by every member,
+ * so the whole address of someone who only asked to join does not belong on it. With the name, this much
+ * still lets the admin tell who is asking.
+ */
+export function maskEmail(email: string | null | undefined): string | null {
+  const at = email?.lastIndexOf("@") ?? -1;
+  if (!email || at < 1) return null;
+  const local = email.slice(0, at);
+  return `${local[0]}•••${local.length > 2 ? local[local.length - 1] : ""}${email.slice(at)}`;
+}
+

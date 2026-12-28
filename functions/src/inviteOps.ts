@@ -1,6 +1,6 @@
 import type { DocumentReference, Firestore } from "firebase-admin/firestore";
 import { makeInviteCode, normalizeCode } from "../../lib/ids";
-import { peekOf, previewTrip, type InvitePeek, withoutRequest, withRequest, type JoinRequestRecord } from "../../lib/invites";
+import { maskEmail, peekOf, previewTrip, type InvitePeek, withoutRequest, withRequest, type JoinRequestRecord } from "../../lib/invites";
 import { addMember } from "../../lib/members";
 import { NAME_MAX } from "../../lib/names";
 import type { JoinRequest, Trip } from "../../lib/types";
@@ -179,7 +179,9 @@ export function inviteOps(db: Firestore) {
       const t = snap.data() as Trip;
       if (t.memberUserIds.includes(uid)) return { status: "member" as const };
       const now = Date.now();
-      const req: JoinRequest = { userId: uid, name: me.name, email: me.email, upiId: me.upiId, requestedAt: now };
+      // Kept on the trip, which every member reads: the name, and the address with its middle hidden. The
+      // UPI ID is not written here at all; it is read from the person's own profile if they are let in.
+      const req: JoinRequest = { userId: uid, name: me.name, email: maskEmail(me.email), requestedAt: now };
       const next = withRequest(t, req);
       tx.update(snap.ref, { joinRequests: next.joinRequests ?? [], updatedAt: now });
       const record: JoinRequestRecord = { tripId, status: "pending", trip: previewTrip(next, uid), requestedAt: now, updatedAt: now };
@@ -190,6 +192,9 @@ export function inviteOps(db: Firestore) {
 
   async function decide(owner: string, tripId: string, userId: string, approve: boolean): Promise<{ ok: true; approved?: boolean }> {
     let approved = false;
+    // Their UPI ID comes from their own profile now, not from the request on the trip
+    const asked = approve ? ((await db.collection("users").doc(userId).get()).data() as { upiId?: unknown } | undefined) : undefined;
+    const upiId = typeof asked?.upiId === "string" && asked.upiId ? asked.upiId : null;
     await db.runTransaction(async (tx) => {
       approved = false;
       const snap = await tx.get(trips().doc(tripId));
@@ -199,7 +204,7 @@ export function inviteOps(db: Firestore) {
       const req = (t.joinRequests ?? []).find((r) => r.userId === userId);
       if (!req) return;
       const now = Date.now();
-      const next = withoutRequest(approve ? addMember(t, { id: req.userId, name: req.name, upiId: req.upiId ?? null }, null) : t, userId);
+      const next = withoutRequest(approve ? addMember(t, { id: req.userId, name: req.name, upiId: upiId ?? req.upiId ?? null }, null) : t, userId);
       // Approved: if the admin had removed them before, that is over
       const removed = approve && t.removed?.includes(userId) ? { removed: t.removed.filter((id) => id !== userId) } : {};
       tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], ...removed, updatedAt: now });

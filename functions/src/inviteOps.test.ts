@@ -236,11 +236,24 @@ describe("invite function", () => {
     put("trips/t1", trip({ joinPolicy: "approval" }));
     put("users/u2", { name: "Ravi", email: "the.owner@agency.com" });
     await ops.request("u2", { email: "ravi@e.com", email_verified: true }, "t1", "ORB-GOA7K2M");
-    expect(get<Trip>("trips/t1")!.joinRequests).toMatchObject([{ userId: "u2", email: "ravi@e.com" }]);
+    // The proven address, with its middle hidden: the trip's record is read by every member
+    const req = get<Trip>("trips/t1")!.joinRequests!;
+    expect(req).toMatchObject([{ userId: "u2", email: "r•••i@e.com" }]);
+    // And no UPI ID on it at all: that comes from their own profile if they are let in
+    expect(Object.keys(req[0])).not.toContain("upiId");
     // No proven address: none is shown, rather than the profile's
     put("trips/t1", trip({ joinPolicy: "approval" }));
     await ops.request("u2", { email: "ravi@e.com", email_verified: false }, "t1", "ORB-GOA7K2M");
     expect(get<Trip>("trips/t1")!.joinRequests).toMatchObject([{ userId: "u2", email: null }]);
+  });
+
+  it("someone let in gets their UPI ID from their own profile, as it is then", async () => {
+    put("trips/t1", trip({ joinPolicy: "approval" }));
+    put("users/u2", { name: "Ravi", upiId: "old@upi" });
+    await ops.request("u2", {}, "t1", "ORB-GOA7K2M");
+    put("users/u2", { name: "Ravi", upiId: "new@upi" });
+    await ops.decide("owner", "t1", "u2", true);
+    expect(get<Trip>("trips/t1")!.members.find((m) => m.userId === "u2")).toMatchObject({ upiId: "new@upi" });
   });
 
   it("lets the requester withdraw", async () => {
