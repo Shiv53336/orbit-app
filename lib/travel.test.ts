@@ -54,6 +54,23 @@ describe("how the group travels a leg, read from the plan's own words", () => {
     expect(legMode(trek, lodge)).toBeNull();
   });
 
+  it("an imported flight pinned where it leaves from: the cab before it is a drive, the hop after it the flight", () => {
+    const PUNE_HOTEL = { lat: 18.5204, lng: 73.8567 };
+    const PUNE_AIRPORT = { lat: 18.5793, lng: 73.9089 };
+    const VARANASI_HOTEL = { lat: 25.3069, lng: 83.0107 };
+    const cab = stop("c", "07:00", "Cab to Pune airport", PUNE_HOTEL, { chips: [chip("🚕 Cab")] });
+    const fly = stop("f", "09:30", "Flight to Varanasi", PUNE_AIRPORT, { chips: [chip("✈️ Flight")], leg: { mode: "flight", at: "from" } });
+    const hotel = stop("h", "13:00", "BrijRama Palace", VARANASI_HOTEL);
+    // Read by name alone the cab became the flight, and the flight a 1,500 km drive on roads
+    expect(isRoadMode(legMode(cab, fly))).toBe(true);
+    expect(legWay(fly, hotel)).toMatchObject({ mode: "flight", word: "Flight" });
+    expect(isRoadMode(legMode(fly, hotel))).toBe(false);
+    // The same plan pinned at the far end: the hop into the stop is the flight, whatever its name
+    const landed = stop("f", "09:30", "IndiGo 6E-412 Pune → Varanasi", VARANASI_HOTEL, { chips: [chip("✈️ Flight")], leg: { mode: "flight", at: "to" } });
+    expect(legMode(cab, landed)).toBe("flight");
+    expect(legMode(landed, hotel)).toBeNull();
+  });
+
   it("a chip typed on a stop says how the group goes on from it", () => {
     const a = stop("a", "09:00", "Delhi airport", KTM, { chips: [chip("Flight")] });
     const b = stop("b", "12:00", "Leh", LUKLA);

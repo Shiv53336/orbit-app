@@ -95,6 +95,13 @@ export interface Stop {
   /** The time cannot move (a booked lunch, a train): a suggested new order keeps this stop where it is. */
   fixedTime?: boolean;
   /**
+   * Set by the import on a flight, train or boat leg, once its pin and its neighbours' are known: the stop is
+   * the leg itself, and `at` says which end of it the pin stands on. "from": the place it leaves from
+   * ("IndiGo 6E-412 Pune → Varanasi" at Pune airport, so Navigate goes to the right airport); the way on
+   * from this stop is the leg. "to": where it arrives; the way to this stop is the leg. See lib/travel.ts legWay.
+   */
+  leg?: { mode: "flight" | "train" | "boat"; at: "from" | "to" };
+  /**
    * English copy of place / note for a plan imported in another language
    * (see Trip.planLanguage). Dropped when someone edits the stop.
    */

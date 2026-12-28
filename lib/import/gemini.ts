@@ -82,7 +82,7 @@ export function buildPrompt(input: ExtractInput): string {
     "- Times are clock times only. Durations such as '4 hr 50 min', '4h 50m' or '४ ता. ५० मि.' are not times.",
     "- Take stops from each day's timed schedule. Distance or driving-time tables, route overviews, maps, day lists, booking lists, packing lists and 'if you leave late' alternatives are not stops.",
     "- mode: flight, train, bus or boat for a travel leg; car when the group drives its own car (a self-drive road trip); cab for a hired taxi or driver; stop for everything else.",
-    "- mapQuery: always in English, even when the document isn't: where the group physically is at that time, as the place's usual English name with town and state, e.g. 'Srikalahasti Temple, Srikalahasti, Andhra Pradesh' (for a flight, the departure airport).",
+    "- mapQuery: always in English, even when the document isn't: where the group physically is at that time, as the place's usual English name with town and state, e.g. 'Srikalahasti Temple, Srikalahasti, Andhra Pradesh' (for a flight, train or boat leg, the place it leaves from: the departure airport, station or jetty).",
     "- stay: where the group sleeps that night (hotel name, or the town).",
     "- title: the day's route only, no prices or ticket details.",
     "- When the document isn't in English, also fill placeEn, noteEn, titleEn and stayEn with English versions, using the usual English spellings of places (Srisailam, Tirumala, Kanyakumari). When it is in English, leave them empty.",

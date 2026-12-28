@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Day } from "../types";
-import { applyImport, planEndDate, planImport, type PickedStop } from "./apply";
+import { applyImport, legEnds, planEndDate, planImport, type PickedStop } from "./apply";
 import { normalizeDraft, type ImportDraft } from "./draft";
 import { buildGeminiRequest, buildPrompt, parseModelJson, responseText, validateInput } from "./gemini";
 import { itemsToLines } from "./pdf";
@@ -234,5 +234,38 @@ describe("helpers", () => {
   it("simplifies a place for a second map search", () => {
     expect(fallbackQuery("Kashi Vishwanath Darshan (Gate 4)")).toBe("Kashi Vishwanath");
     expect(fallbackQuery("Assi Ghat")).toBeNull();
+  });
+});
+
+describe("which end of a flight or train the pin is on", () => {
+  const PUNE_HOTEL = { lat: 18.5204, lng: 73.8567 };
+  const PUNE_AIRPORT = { lat: 18.5793, lng: 73.9089 };
+  const VARANASI = { lat: 25.3069, lng: 83.0107 };
+  const pick = (time: string, place: string, mode: PickedStop["mode"], coords: PickedStop["coords"], day = 1): PickedStop => ({ day, time, place, note: "", mode, estimated: false, coords });
+
+  it("pinned at the departure airport: the leg runs on from the stop", () => {
+    const stops = [pick("07:00", "Cab to Pune airport", "cab", PUNE_HOTEL), pick("09:30", "Flight to Varanasi", "flight", PUNE_AIRPORT), pick("13:00", "BrijRama Palace", "stop", VARANASI)];
+    expect([...legEnds(stops)]).toEqual([[1, { mode: "flight", at: "from" }]]);
+    const trip = { startDate: "2026-12-16", days: emptyDays(1) };
+    const d = draft([null]);
+    const r = applyImport(trip, d, planImport(trip, d), stops);
+    const saved = r.days[0].stops.map((s) => [s.place, s.leg ?? null]);
+    expect(saved).toEqual([["Cab to Pune airport", null], ["Flight to Varanasi", { mode: "flight", at: "from" }], ["BrijRama Palace", null]]);
+  });
+
+  it("pinned where it lands: the leg runs into the stop", () => {
+    const stops = [pick("06:00", "Hotel in Pune", "stop", PUNE_HOTEL), pick("09:30", "Vande Bharat to Varanasi", "train", VARANASI), pick("19:00", "BrijRama Palace", "stop", VARANASI)];
+    expect([...legEnds(stops)]).toEqual([[1, { mode: "train", at: "to" }]]);
+  });
+
+  it("looks across days, and by time, not by the order the stops arrive in", () => {
+    const stops = [pick("10:00", "BrijRama Palace", "stop", VARANASI, 2), pick("22:00", "Night flight to Varanasi", "flight", PUNE_AIRPORT, 1), pick("20:00", "Dinner", "stop", PUNE_HOTEL, 1)];
+    expect(legEnds(stops).get(1)).toEqual({ mode: "flight", at: "from" });
+  });
+
+  it("says nothing without a pin, without a far neighbour, or for a road leg", () => {
+    expect(legEnds([pick("09:30", "Flight to Varanasi", "flight", null), pick("13:00", "Hotel", "stop", VARANASI)]).size).toBe(0);
+    expect(legEnds([pick("09:30", "Flight to Varanasi", "flight", PUNE_AIRPORT), pick("13:00", "Hotel", "stop", PUNE_HOTEL)]).size).toBe(0);
+    expect(legEnds([pick("09:30", "Bus to Varanasi", "bus", PUNE_AIRPORT), pick("23:00", "Hotel", "stop", VARANASI)]).size).toBe(0);
   });
 });

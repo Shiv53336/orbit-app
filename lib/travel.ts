@@ -9,6 +9,10 @@ import type { LatLng, Stop, StopChip } from "./types";
  *    Days list shows it on the line between the two. A chip that only repeats how the stop itself
  *    was reached ("Fly to Lukla" + Flight) is not used for the way onward.
  * 3. Otherwise nothing is known and the leg is taken as a drive.
+ *
+ * An imported flight, train or boat leg says it outright (Stop.leg, set by lib/import/apply.ts): the AI pins
+ * such a stop where it leaves from, while its name ("Flight to Varanasi") reads as if it stood at the far end.
+ * Read by name alone, the cab before it became the flight and the flight a 1,500 km drive.
  */
 export type TravelMode = "drive" | "walk" | "train" | "flight" | "boat";
 
@@ -65,15 +69,23 @@ export interface LegWay {
 const MODE_WORD: Record<TravelMode, string> = { drive: "Drive", walk: "Walk", train: "Train", flight: "Flight", boat: "Boat" };
 
 /** How the group gets from a to the next stop b, or null when the plan doesn't say (taken as a drive). */
-export function legWay(a: Pick<Stop, "place" | "placeEn" | "chips">, b: Pick<Stop, "place" | "placeEn">): LegWay | null {
-  const into = arrivalMode(b);
+export function legWay(a: Pick<Stop, "place" | "placeEn" | "chips" | "leg">, b: Pick<Stop, "place" | "placeEn" | "leg">): LegWay | null {
+  // An imported flight, train or boat that stands where it leaves from: the way on from it is the leg itself…
+  if (a.leg?.at === "from") {
+    const own = travelChip(a.chips);
+    return { mode: a.leg.mode, word: MODE_WORD[a.leg.mode], ...(own?.mode === a.leg.mode ? { chip: own.chip } : {}) };
+  }
+  // …and the way to it is not what its name says: "Flight to Varanasi" at Pune airport is reached by the cab before it
+  const into = b.leg ? (b.leg.at === "to" ? b.leg.mode : null) : arrivalMode(b);
   if (into) return { mode: into, word: MODE_WORD[into] };
   const chip = travelChip(a.chips);
-  if (chip && arrivalMode(a) !== chip.mode) return { mode: chip.mode, chip: chip.chip, word: chip.word };
+  // A chip that only repeats how the stop itself was reached says nothing about the way onward
+  const reached = a.leg?.at === "to" ? a.leg.mode : arrivalMode(a);
+  if (chip && reached !== chip.mode) return { mode: chip.mode, chip: chip.chip, word: chip.word };
   return null;
 }
 
-export function legMode(a: Pick<Stop, "place" | "placeEn" | "chips">, b: Pick<Stop, "place" | "placeEn">): TravelMode | null {
+export function legMode(a: Pick<Stop, "place" | "placeEn" | "chips" | "leg">, b: Pick<Stop, "place" | "placeEn" | "leg">): TravelMode | null {
   return legWay(a, b)?.mode ?? null;
 }
 

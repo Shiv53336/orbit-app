@@ -23,6 +23,7 @@ export function withStop(days: Day[], day: number, stop: Stop): Day[] {
     if (stop.near === undefined && before.near?.length) kept.near = before.near;
     if (stop.stayMin === undefined && before.stayMin != null) kept.stayMin = before.stayMin;
     if (stop.fixedTime === undefined && before.fixedTime !== undefined) kept.fixedTime = before.fixedTime;
+    if (stop.leg === undefined && before.leg) kept.leg = before.leg;
     if (stop.legTime === undefined && before.legTime) kept.legTime = before.legTime;
     if (stop.road === undefined && before.road) kept.road = before.road;
     if (Object.keys(kept).length) stop = { ...stop, ...kept };

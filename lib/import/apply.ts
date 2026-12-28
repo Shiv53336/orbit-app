@@ -1,4 +1,5 @@
 import { MAX_TRIP_DAYS, addDays, dayDate, diffDays, fmtMonthDay, parseISODate, sortStops, toISODate } from "../dates";
+import { haversineKm } from "../geo";
 import { newId } from "../ids";
 import type { Day, LatLng, Stop, StopChip, Trip } from "../types";
 import { MODE_META, type ImportDraft } from "./draft";
@@ -66,6 +67,33 @@ export interface PickedStop {
   coords: LatLng | null;
 }
 
+const LEG_MODES = { flight: "flight", train: "train", boat: "boat" } as const;
+/** Shorter than this and the two pins are the same place for a flight or a train (an airport and its city) */
+const LEG_MIN_KM = { flight: 20, train: 20, boat: 1 } as const;
+
+/**
+ * For each flight, train or boat leg with a pin: which end of the leg the pin stands on, from the pins around it.
+ * The leg is the long hop next to the stop. The AI is asked to pin where the leg leaves from, and usually does
+ * ("Flight to Varanasi" at Pune airport: the hop after it is the flight); some plans come back pinned at the far
+ * end ("Fly to Lukla" at Lukla: the hop before it is). With no pin, or no pinned stop on either side far enough
+ * away, nothing is said and the stop is read by its name as before. Keyed by the stop's place in `stops`.
+ */
+export function legEnds(stops: PickedStop[]): Map<number, NonNullable<Stop["leg"]>> {
+  const order = stops.map((s, i) => ({ s, i })).sort((x, y) => x.s.day - y.s.day || x.s.time.localeCompare(y.s.time) || x.i - y.i);
+  const out = new Map<number, NonNullable<Stop["leg"]>>();
+  order.forEach(({ s, i }, at) => {
+    const mode = LEG_MODES[s.mode as keyof typeof LEG_MODES];
+    if (!mode || !s.coords) return;
+    const before = order.slice(0, at).reverse().find((o) => o.s.coords)?.s.coords ?? null;
+    const after = order.slice(at + 1).find((o) => o.s.coords)?.s.coords ?? null;
+    const back = before ? haversineKm(before, s.coords) : -1;
+    const on = after ? haversineKm(s.coords, after) : -1;
+    if (Math.max(back, on) < LEG_MIN_KM[mode]) return;
+    out.set(i, { mode, at: on > back ? "from" : "to" });
+  });
+  return out;
+}
+
 function chipsFor(s: PickedStop): StopChip[] {
   const chips: StopChip[] = [];
   if (s.mode !== "stop") chips.push({ text: `${MODE_META[s.mode].icon} ${MODE_META[s.mode].label}`, tone: MODE_META[s.mode].tone });
@@ -116,7 +144,8 @@ export function applyImport(
   let added = 0;
   let skipped = 0;
   let firstDay: number | null = null;
-  for (const s of stops) {
+  const legs = legEnds(stops);
+  for (const [at, s] of stops.entries()) {
     const target = days[s.day - 1];
     if (!target || !s.place.trim()) continue;
     if (target.stops.some((x) => x.time === s.time && norm(x.place) === norm(s.place))) {
@@ -133,6 +162,7 @@ export function applyImport(
       ...(s.placeEn?.trim() && s.noteEn?.trim() ? { noteEn: s.noteEn.trim() } : {}),
       ...(chips.length ? { chips } : {}),
       ...(s.coords ? { coords: s.coords } : {}),
+      ...(legs.has(at) ? { leg: legs.get(at) } : {}),
     };
     target.stops.push(stop);
     added++;
