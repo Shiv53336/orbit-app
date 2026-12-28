@@ -18,6 +18,7 @@ export function StopFixSheet({
   there,
   onChange,
   onLeaveOut,
+  onDone,
   onClose,
 }: {
   stop: ReviewStop;
@@ -32,6 +33,8 @@ export function StopFixSheet({
   onChange: (patch: Partial<ReviewStop>) => void;
   /** Leaves it out, or takes it back in */
   onLeaveOut: () => void;
+  /** Closed with "Done", which lies right over the main button behind it */
+  onDone: () => void;
   onClose: () => void;
 }) {
   const row = useRef<HTMLDivElement>(null);
@@ -52,7 +55,7 @@ export function StopFixSheet({
       footer={
         <div className="pp-acts">
           {!there && <PaperButton onClick={onLeaveOut}>{s.included ? "Leave out" : "Add it back"}</PaperButton>}
-          <PaperButton tone="navy" onClick={onClose}>
+          <PaperButton tone="navy" onClick={onDone}>
             Done
           </PaperButton>
         </div>

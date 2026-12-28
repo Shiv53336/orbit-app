@@ -5,8 +5,8 @@
  * Pure: no storage and no browser APIs.
  */
 import { addDays, dayDate, fmtSpan, toISODate } from "../dates";
-import type { Day, Room, Stay, Trip } from "../types";
-import { bedsFree, roomCapacity } from "./rooming";
+import type { Day, Room, Stay, SubGroup, Trip } from "../types";
+import { bedsFree, placeFamilies, roomCapacity, splitFamilies, type FamilySplit } from "./rooming";
 
 /** The word saved for a room with this many beds. Hotels know these; any other type can still be typed. */
 const KIND: Record<number, string> = { 1: "Single", 2: "Twin", 3: "Triple", 4: "Quad" };
@@ -104,6 +104,41 @@ export function planStay(trip: { days: Pick<Day, "stay">[]; stays?: Pick<Stay, "
 export function stayWhen(trip: Pick<Trip, "startDate">, day: number, nights: number): string {
   const inn = dayDate(trip, day);
   return `${fmtSpan(toISODate(inn), toISODate(addDays(inn, nights)))}, ${nights} night${nights === 1 ? "" : "s"}`;
+}
+
+/**
+ * What to call each stay where several stand side by side. A hotel the group comes back to is told apart by its
+ * nights ("Hotel Ganges View, 1 night, 12 January"), or by which stay it is when the nights are not written down.
+ */
+export function stayNames(stays: Pick<Stay, "id" | "hotel" | "when">[]): Map<string, string> {
+  const key = (s: Pick<Stay, "hotel">) => s.hotel.trim().toLowerCase();
+  return new Map(
+    stays.map((s) => {
+      const same = stays.filter((x) => key(x) === key(s));
+      const hotel = s.hotel.trim();
+      if (same.length < 2) return [s.id, hotel];
+      const when = s.when.trim();
+      return [s.id, when && same.every((x) => x === s || x.when.trim() !== when) ? `${hotel}, ${when}` : `${hotel}, stay ${same.indexOf(s) + 1}`];
+    }),
+  );
+}
+
+export interface FamilyNews {
+  /** In two rooms, or some with a room and some without */
+  apart: FamilySplit[];
+  /** "Room together" puts these in one room, as things stand */
+  can: SubGroup[];
+  /** Nobody of them has a room, and no empty room holds them all */
+  cannot: SubGroup[];
+}
+
+/** Families and pairs that are not in one room at this stay. `can` is worked out by the same steps the button takes, so it never promises more. */
+export function familyNews(stays: Stay[], stayId: string, families: SubGroup[]): FamilyNews {
+  const stay = stays.find((s) => s.id === stayId);
+  if (!stay || !stay.rooms.length) return { apart: [], can: [], cannot: [] };
+  const apart = splitFamilies(stay, families);
+  const { placed, left } = placeFamilies(stays, stayId, families);
+  return { apart, can: placed, cannot: left.filter((f) => !apart.some((a) => a.family.id === f.id)) };
 }
 
 /** The hotel drawing: how many windows to a row, so the block of rooms fills up evenly and stays tall enough to read. */

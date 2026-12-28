@@ -6,8 +6,9 @@
  * Pure: no storage and no browser APIs.
  */
 import { guests } from "../agency";
+import { memberNow } from "../money";
 import { nameWords } from "../names";
-import type { Trip, TripDoc, UserId } from "../types";
+import type { Member, Trip, TripDoc, UserId } from "../types";
 
 export interface TicketSet {
   /** The first document's id: the card's key */
@@ -21,6 +22,8 @@ export interface TicketSet {
   /** False: only the person who added it can see it (kept private until it is sent) */
   sent: boolean;
   stopId: string | null;
+  /** It was for one traveller, who is no longer on the trip: nobody will get it */
+  gone: boolean;
 }
 
 type TripLike = Pick<Trip, "members" | "agency" | "ownerId">;
@@ -28,20 +31,26 @@ type TripLike = Pick<Trip, "members" | "agency" | "ownerId">;
 /** "Train tickets 2/4" is the second file of "Train tickets" (lib/bookings.ts ticketTitles) */
 const withoutPart = (title: string) => title.replace(/\s+\d+\/\d+$/, "").trim();
 
+/** "Train tickets for", once the name after it is gone */
+const LOOSE_END = /[\s,:;|_–-]+(?:for|of|to|by|from|with|and)$/i;
+
 /** "Asha Kulkarni, train ticket" for Asha Kulkarni is "Train ticket": the card already says whose it is. */
 export function titleWithoutName(title: string, name: string): string {
   const words = new Set(nameWords(name));
   if (!words.size) return title;
   const parts = title.split(/(\s+|[,:;|_–-]+)/);
-  const is = (p: string) => words.has(nameWords(p)[0] ?? "") && nameWords(p).length === 1;
+  // "Asha Kulkarni's ticket" names her too
+  const word = (p: string) => nameWords(p.replace(/['’]s$/i, ""));
+  const is = (p: string) => word(p).length === 1 && words.has(word(p)[0]);
   const found = parts.filter(is);
   // Only when the whole name stands in the title
-  if (new Set(found.map((p) => nameWords(p)[0])).size < words.size) return title;
+  if (new Set(found.map((p) => word(p)[0])).size < words.size) return title;
   const rest = parts
     .filter((p) => !is(p))
     .join("")
     .replace(/^[\s,:;|_–-]+|[\s,:;|_–-]+$/g, "")
-    .replace(/\s{2,}/g, " ");
+    .replace(/\s{2,}/g, " ")
+    .replace(LOOSE_END, "");
   return rest.length > 2 ? rest[0].toUpperCase() + rest.slice(1) : title;
 }
 
@@ -58,21 +67,24 @@ export function isAgencyTicket(d: TripDoc, trip: TripLike, uid: UserId): boolean
 
 /** The cards, in no special order. Files that belong together (the same name and stop, for the same kind of reader) share one. */
 export function ticketSets(docs: TripDoc[], trip: TripLike, uid: UserId): TicketSet[] {
-  const name = new Map(trip.members.map((m) => [m.id, m.name]));
   const sets = new Map<string, TicketSet>();
   for (const d of [...docs].sort((a, b) => a.createdAt - b.createdAt)) {
     if (!isAgencyTicket(d, trip, uid)) continue;
     const sent = d.visibility !== "private";
     const base = withoutPart(d.title);
-    const title = d.forMemberId ? titleWithoutName(base, name.get(d.forMemberId) ?? "") : base;
+    // Someone linked to their account since goes by another id now
+    const reader = d.forMemberId ? memberNow(trip.members, d.forMemberId) : undefined;
+    const gone = !!d.forMemberId && !reader;
+    const title = reader ? titleWithoutName(base, reader.name) : base;
     // A group ticket joins another only when it was saved as one of several files; a personal one joins its like
     const together = d.forMemberId || base !== d.title.trim();
-    const key = together ? [d.forMemberId ? "each" : "all", sent, d.stopId ?? "", title.toLowerCase()].join("|") : d.id;
+    const key = together ? [gone ? `gone ${d.forMemberId}` : d.forMemberId ? "each" : "all", sent, d.stopId ?? "", title.toLowerCase()].join("|") : d.id;
+    const to = reader?.id ?? d.forMemberId;
     const set = sets.get(key);
-    if (!set) sets.set(key, { id: d.id, title: d.forMemberId ? title : base, docs: [d], who: d.forMemberId ? "one" : "all", for: d.forMemberId ? [d.forMemberId] : [], sent, stopId: d.stopId ?? null });
+    if (!set) sets.set(key, { id: d.id, title, docs: [d], who: to ? "one" : "all", for: to ? [to] : [], sent, stopId: d.stopId ?? null, gone });
     else {
       set.docs.push(d);
-      if (d.forMemberId && !set.for.includes(d.forMemberId)) set.for.push(d.forMemberId);
+      if (to && !set.for.includes(to)) set.for.push(to);
       if (set.for.length > 1) set.who = "each";
     }
   }
@@ -89,6 +101,23 @@ export function lacking(set: Pick<TicketSet, "who" | "for" | "sent">, trip: Trip
   const has = new Set(set.for);
   const without = all.filter((m) => !has.has(m.id));
   return (all.length - without.length) * 2 >= all.length ? without.map((m) => m.id) : [];
+}
+
+/** The server takes about 40 alerts in ten minutes from one phone, so no more than this many people are told at once. */
+export const MAX_ALERTS = 30;
+
+/**
+ * Tickets for one traveller each: whose phone gets an alert about theirs, and who finds it in Orbit without one.
+ * Someone who has not joined has no phone to tell, and is in neither.
+ */
+export function alertsFor<D extends Pick<TripDoc, "forMemberId">>(docs: D[], members: Member[], max = MAX_ALERTS): { tell: D[][]; quiet: number } {
+  const own = new Map<string, D[]>();
+  for (const d of docs) {
+    const m = d.forMemberId ? memberNow(members, d.forMemberId) : undefined;
+    if (m?.userId) own.set(m.id, [...(own.get(m.id) ?? []), d]);
+  }
+  const all = [...own.values()];
+  return { tell: all.slice(0, max), quiet: Math.max(0, all.length - max) };
 }
 
 /** Whether every traveller has at least this one: a group ticket, or a pass for each person with nobody left out. */

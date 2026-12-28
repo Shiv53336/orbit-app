@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { copyExtras } from "@/lib/agency";
+import { copyExtras, openAgencySetup } from "@/lib/agency";
 import { PaymentRequired, useEntitlement } from "@/lib/billing";
 import { dateName, lastCurrency, lastDay, leftOut, newTripPay, planDays, planName, planStart, stopsOf, willSave } from "@/lib/clientTrip";
 import { fmtSpan, parseISODate, toISODate } from "@/lib/dates";
@@ -357,6 +357,8 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
         }}
         onHome={() => {
           onClose();
+          // It may have been started from the agency's set-up page, which stands in Home's place
+          openAgencySetup(user.id, false);
           navigate({ name: "hub" });
           // Home may have been scrolled when this began: the new trip is near its top
           document.querySelector("[data-agency-home]")?.scrollTo({ top: 0 });

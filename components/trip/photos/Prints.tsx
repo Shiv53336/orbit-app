@@ -51,7 +51,7 @@ function Marks({ look }: { look: PrintLook }) {
  * One print taped to the page. `land`: it was added just now, as the first, second... of a few, and it drops onto the
  * page and develops. The tilt comes from the photo's id (lib/album.ts), so it lies the same way every time.
  */
-const Print = memo(function Print({ photo, wide, sharp, land, onTap, ...look }: { photo: Photo; wide: boolean; sharp: boolean; land?: number; onTap: (p: Photo) => void } & PrintLook) {
+const Print = memo(function Print({ photo, wide, top, sharp, land, onTap, ...look }: { photo: Photo; wide: boolean; /** The first of a ranking: across the whole page, a tall one too */ top?: boolean; sharp: boolean; land?: number; onTap: (p: Photo) => void } & PrintLook) {
   const box = useRef<HTMLButtonElement>(null);
   const pic = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -76,7 +76,7 @@ const Print = memo(function Print({ photo, wide, sharp, land, onTap, ...look }: 
       onClick={() => onTap(photo)}
       aria-label={look.label}
       aria-pressed={look.picked}
-      className={cn("ph-print", wide && "ph-print-wide", wide && ratio < 0.95 && "ph-print-tall")}
+      className={cn("ph-print", wide && "ph-print-wide", wide && ratio < (top ? 0.7 : 0.95) && "ph-print-tall")}
       style={{ "--a": ratio, "--r": `${tilt}deg`, "--t": `${tape}deg` } as CSSProperties}
     >
       <span ref={pic} data-photo-id={photo.id} className="ph-pic">
@@ -92,12 +92,12 @@ const Print = memo(function Print({ photo, wide, sharp, land, onTap, ...look }: 
 });
 
 /** Prints on a page, two across, wide ones in a row of their own. */
-export function PrintPage({ photos, look, onTap, sharp, land, firstWide, className }: { photos: Photo[]; look: (p: Photo) => PrintLook; onTap: (p: Photo) => void; /** Wide prints may fetch the bigger copy */ sharp: boolean; land?: (p: Photo) => number | undefined; /** The most loved one goes across the page whatever its shape */ firstWide?: boolean; className?: string }) {
-  const spots = firstWide && photos.length > 0 ? [{ photo: photos[0], wide: true }, ...layPrints(photos.slice(1))] : layPrints(photos);
+export function PrintPage({ photos, look, onTap, sharp, land, ranked, className }: { photos: Photo[]; look: (p: Photo) => PrintLook; onTap: (p: Photo) => void; /** Wide prints may fetch the bigger copy */ sharp: boolean; land?: (p: Photo) => number | undefined; /** The order is the point (Loved): the first goes across the page and the rest two by two, whatever their shape */ ranked?: boolean; className?: string }) {
+  const spots = ranked ? photos.map((photo, i) => ({ photo, wide: i === 0 })) : layPrints(photos);
   return (
     <div className={cn("ph-page", className)}>
       {spots.map(({ photo, wide }) => (
-        <Print key={photo.id} photo={photo} wide={wide} sharp={sharp} land={land?.(photo)} onTap={onTap} {...look(photo)} />
+        <Print key={photo.id} photo={photo} wide={wide} top={ranked && wide} sharp={sharp} land={land?.(photo)} onTap={onTap} {...look(photo)} />
       ))}
     </div>
   );

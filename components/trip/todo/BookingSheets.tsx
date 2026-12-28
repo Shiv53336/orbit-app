@@ -76,7 +76,7 @@ export type BookingDraft = { title?: string; category?: VaultCategory; tag?: Boo
 const PRIORITY: Record<BookingTag, string> = { Urgent: "Urgent", "Book Early": "Book early", Optional: "Optional" };
 
 /** Every detail of a booking: a new one, or one being edited. */
-export function BookingForm({ booking, draft, onClose }: { booking: Booking | null; draft?: BookingDraft; onClose: () => void }) {
+export function BookingForm({ booking, draft, onAdded, onClose }: { booking: Booking | null; draft?: BookingDraft; onAdded?: () => void; onClose: () => void }) {
   const { trip, user } = useTripData();
   const [title, setTitle] = useState(booking?.title ?? draft?.title ?? "");
   const [tag, setTag] = useState<BookingTag>(booking?.tag ?? draft?.tag ?? "Book Early");
@@ -88,9 +88,15 @@ export function BookingForm({ booking, draft, onClose }: { booking: Booking | nu
     e.preventDefault();
     const data = { title: title.trim(), tag, category, stopId: stopId || null, ...statusPatch(status) };
     if (!data.title) return;
-    if (booking) await repo().update(trip.id, "bookings", booking.id, data);
-    else await repo().add(trip.id, "bookings", { ...data, id: newId(), tripId: trip.id, docId: null, createdAt: Date.now(), createdBy: user.id });
-    toast(booking ? "Booking saved" : `${data.title} added`);
+    if (booking) {
+      await repo().update(trip.id, "bookings", booking.id, data);
+      toast("Booking saved");
+    } else {
+      const id = newId();
+      await repo().add(trip.id, "bookings", { ...data, id, tripId: trip.id, docId: null, createdAt: Date.now(), createdBy: user.id });
+      onAdded?.();
+      toast(`${data.title} added`, { label: "Undo", run: () => void repo().remove(trip.id, "bookings", id) });
+    }
     onClose();
   }
 

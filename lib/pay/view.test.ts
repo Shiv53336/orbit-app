@@ -4,8 +4,10 @@ import { forgetDateStyle } from "../dates";
 import { formatMoney, parseRupees } from "../money";
 import { CURRENCIES, type Member, type PayRecord, type Trip, type TripPay } from "../types";
 import { ownPay } from "./copies";
+import { payCsv } from "./export";
 import { recordsOf, standing, withOwnPrice, withRecord } from "./plan";
-import { amountText, bottomLine, owingGroups, owingLine, ownView, paidLine, payDay, payTotals, receiptOf, stampDay } from "./view";
+import { receiptText } from "./remind";
+import { amountText, bottomLine, leadingBottom, leadingLine, owingGroups, owingLine, ownView, paidLine, payDay, payTotals, receiptOf, stampDay, typedAmount, typedNote, typedZero } from "./view";
 
 const TODAY = "2026-12-28";
 const fmt = (n: number) => formatMoney(n, "INR");
@@ -59,17 +61,75 @@ describe("the totals on the page", () => {
     expect(t.price).toBe(518000_00 - 950000 - 1650000 - 1850000);
   });
 
-  it("each group's sum is the sum of its rows, and the groups make up what is still due", () => {
+  it("the amount beside a group is what its title says: what is overdue is the same on the ticket and over the list", () => {
     const trip = tkas();
     const steps = { ...trip.pay!, parts: [{ amount: 500000, due: "2026-12-10" }] };
     const state = payState({ ...trip, pay: steps }, TODAY);
     const groups = owingGroups(state, day);
-    expect(groups.map((g) => [g.title, g.late, g.rows.length, g.left])).toEqual([
-      ["Overdue since 10 December", true, 3, 55500_00],
+    // 3 people with nothing paid: 5,000 each is overdue, though each owes 18,500 in all
+    expect(groups.map((g) => [g.title, g.late, g.rows.length, g.sum])).toEqual([
+      ["Overdue since 10 December", true, 3, 15000_00],
       ["Due by 1 January", false, 4, 37000_00],
     ]);
-    expect(groups.reduce((a, g) => a + g.left, 0)).toBe(state.due);
+    expect(groups[0].sum).toBe(payTotals(state).late);
+    expect(state.due).toBe(3 * 18500_00 + 37000_00);
+    // Before the first date: what is due by it, not all that is owed
+    expect(owingGroups(payState({ ...trip, pay: steps }, "2026-12-01"), day)[0]).toMatchObject({ title: "Still to pay", sum: state.due });
+    expect(owingGroups(payState(kashi(2, { ...steps, paid: {}, records: {} }), "2026-12-01"), day)[0]).toMatchObject({ title: "Due by 10 December", sum: 10000_00 });
     expect(owingGroups(payState(kashi(2, { price: 100, currency: "INR", paid: {} }), TODAY), day)[0].title).toBe("No due date");
+  });
+});
+
+describe("someone who paid and leads the trip now", () => {
+  /** m0 (paid 18,500) and m21 (paid 9,250) have joined; `leaders` run the trip */
+  const led = (leaders: string[], toLead: string[] = []): Trip => {
+    const t = tkas();
+    return { ...t, agency: { ...t.agency!, leaders, toLead: toLead.map((member) => ({ id: "c", member })) }, members: t.members.map((m) => (m.id === "m0" || m.id === "m21" ? { ...m, name: m.id === "m0" ? "Mahesh Gokhale" : "Rohini Sathe", userId: `u-${m.id}` } : m)) };
+  };
+
+  it("owes nothing, and the money stays in the total", () => {
+    const before = payState(led([]), TODAY);
+    const full = payState(led(["u-m0"]), TODAY);
+    // Paid in full: nothing on the ticket moves but the count of clients
+    expect([full.received, full.due, payTotals(full).price]).toEqual([before.received, before.due, payTotals(before).price]);
+    expect(full.full).toHaveLength(20);
+    expect(full.leading).toEqual([{ member: expect.objectContaining({ id: "m0" }), paid: 1850000 }]);
+    // Half paid: the other half is not owed any more
+    const half = payState(led(["u-m21"]), TODAY);
+    expect([half.received, half.due, payTotals(half).price]).toEqual([before.received, before.due - 925000, payTotals(before).price - 925000]);
+    for (const s of [before, full, half]) expect(s.received + s.due - payTotals(s).over).toBe(payTotals(s).price);
+  });
+
+  it("is said with their name and who they are now, also before they have joined", () => {
+    const t = led(["u-m0"], ["m3"]);
+    const [a, b] = payState(t, TODAY).leading;
+    expect(leadingLine(t, a.member, a.paid, fmt)).toBe("Mahesh leads this trip now, paid ₹18,500");
+    expect(leadingLine(t, b.member, b.paid, fmt)).toBe("m3 is picked to lead this trip, paid ₹18,500");
+    expect(leadingBottom(t, a.member, a.paid)).toMatchObject({ label: "Paid", amount: 1850000, tone: "plain" });
+  });
+
+  it("is in the file with every payment, and in no one's count twice", () => {
+    const csv = payCsv(led(["u-m21"]), TODAY);
+    expect(csv).toContain("Rohini Sathe,,9250.00,,,Leads this trip now");
+    expect(csv).toContain("Rohini Sathe,2026-12-10,Payment,9250.00,UPI,,");
+    expect(csv.match(/Rohini Sathe/g)).toHaveLength(2);
+    const paid = csv.split("\r\n").slice(3, 31).map((l) => Number(l.split(",")[2]));
+    expect(paid.reduce((n, x) => n + x, 0)).toBe(425500);
+  });
+
+  it("has a receipt with what came in and nothing to pay", () => {
+    const t = led(["u-m21"]);
+    const who = t.members.find((m) => m.id === "m21")!;
+    const r = receiptOf(t, t.pay!, who, null, fmt, TODAY);
+    expect(r).toMatchObject({ price: null, stamped: false, bottom: { label: "Paid", amount: 925000 } });
+    const text = receiptText(t, who.name, recordsOf(t.pay!, "m21")[0], standing(t.pay!, "m21", TODAY), fmt, TODAY, false);
+    expect(text).toContain("Paid so far: ₹9,250.");
+    expect(text).not.toContain("Still to pay");
+  });
+
+  it("money with no record of its own, from someone who left, is in the file too", () => {
+    const t = tkas();
+    expect(payCsv({ ...t, pay: { ...t.pay!, paid: { ...t.pay!.paid, gone: 5000 } } }, TODAY)).toContain("No longer on the trip,,50.00,,50.00,");
   });
 });
 
@@ -103,6 +163,12 @@ describe("the one big amount", () => {
     expect(of({ ...pay, parts: [{ amount: 500000, due: null }] })).toMatchObject({ note: "₹5,000 due now, then ₹13,500 by 6 January" });
     expect(of({ ...pay, parts: [], due: null })).toMatchObject({ note: "" });
     expect(of({ ...pay, parts: [] }, "2027-01-07")).toMatchObject({ note: "Overdue since 6 January" });
+  });
+  it("says each later step with its own date, the same as the step list", () => {
+    const three = { ...pay, parts: [{ amount: 500000, due: "2026-12-10" }, { amount: 600000, due: "2027-01-02" }] };
+    const s = standing(three, "a", TODAY);
+    expect(s.steps.map((x) => [x.amount, x.due])).toEqual([[500000, "2026-12-10"], [600000, "2027-01-02"], [750000, "2027-01-06"]]);
+    expect(of(three).note).toBe("₹5,000 overdue since 10 December, then ₹6,000 by 2 January, then ₹7,500 by 6 January");
   });
   it("is what was paid, or what is to give back", () => {
     const paid = { ...pay, paid: { a: 1850000 } };
@@ -143,7 +209,7 @@ describe("the printed receipt", () => {
     let pay = trip.pay!;
     const last = rec("m21", { amount: 800000, date: TODAY, ref: " TX 9 " });
     pay = withRecord(pay, last);
-    const r = receiptOf(trip, pay, { id: "m21" }, last.id, fmt, TODAY);
+    const r = receiptOf(trip, pay, person("m21"), last.id, fmt, TODAY);
     expect(r).toMatchObject({ trip: "Kashi yatra, 8 to 13 January", price: { label: "Trip price", amount: "₹18,500" }, stamped: false, paidOn: null });
     expect(r.payments).toEqual([
       { label: "10 December, UPI", amount: "₹9,250" },
@@ -153,19 +219,19 @@ describe("the printed receipt", () => {
   });
   it("is stamped with the day the last payment came in, once all of it has", () => {
     const trip = tkas();
-    expect(receiptOf(trip, trip.pay!, { id: "m0" }, null, fmt, TODAY)).toMatchObject({ stamped: true, paidOn: "2026-12-10" });
+    expect(receiptOf(trip, trip.pay!, person("m0"), null, fmt, TODAY)).toMatchObject({ stamped: true, paidOn: "2026-12-10" });
     expect(stampDay("2026-12-10")).toBe("10 Dec 2026");
   });
   it("has a line for money from before payments were kept one by one, and for a refund", () => {
     const old: TripPay = { price: 1000000, currency: "INR", paid: { m0: 400000 } };
-    expect(receiptOf(kashi(1, old), old, { id: "m0" }, null, fmt, TODAY).payments).toEqual([{ label: "Recorded earlier", amount: "₹4,000" }]);
+    expect(receiptOf(kashi(1, old), old, person("m0"), null, fmt, TODAY).payments).toEqual([{ label: "Recorded earlier", amount: "₹4,000" }]);
     const more = withOwnPrice(withRecord(old, rec("m0", { refund: 100000, method: "cash" })), "m0", { price: 1000000, why: "Single room" });
-    const r = receiptOf(kashi(1, more), more, { id: "m0" }, null, fmt, TODAY);
+    const r = receiptOf(kashi(1, more), more, person("m0"), null, fmt, TODAY);
     expect(r.payments.map((p) => [p.label, p.amount])).toEqual([
       ["Recorded earlier", "₹4,000"],
       ["Refund, 10 December, Cash", "−₹1,000"],
     ]);
-    expect(r.price.label).toBe("Price, single room");
+    expect(r.price?.label).toBe("Price, single room");
     expect(r.bottom.amount).toBe(700000);
     expect(recordsOf(more, "m0")).toHaveLength(2);
   });
@@ -180,6 +246,20 @@ describe("days and amounts as they are written", () => {
     expect(day("2027-01-01")).toBe("January 1");
     expect(day("2028-01-01")).toBe("January 1, 2028");
     expect(stampDay("2026-12-10")).toBe("Dec 10, 2026");
+  });
+  it("half a yen is a whole one, and nothing is not an amount", () => {
+    expect(typedAmount("1850.5", "JPY")).toBe(185100);
+    expect(typedAmount("0.4", "JPY")).toBeNull();
+    expect(typedAmount("1850.5", "INR")).toBe(185050);
+    for (const zero of ["0", "0.00", "₹0", "०", ".0"]) expect([zero, typedZero(zero)]).toEqual([zero, true]);
+    for (const some of ["", "10", "0.5", "abc"]) expect([some, typedZero(some)]).toEqual([some, false]);
+    expect(typedNote("0", "INR")).toBe("Enter an amount above 0");
+    expect(typedNote("0.4", "JPY")).toBe("Enter an amount above 0");
+    expect(typedNote("0", "INR", "Free")).toBe("Free");
+    expect(typedNote("abc", "INR")).toBe("Type the amount in figures only, like 1450.50");
+    expect(typedNote("-5", "INR")).toBe("An amount can't be less than zero");
+    expect(typedNote("1850", "INR")).toBeNull();
+    expect(typedNote("", "INR")).toBeNull();
   });
   it("an amount put in its box is read back as the same amount, in every currency", () => {
     for (const c of CURRENCIES)

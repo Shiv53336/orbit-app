@@ -831,7 +831,7 @@
   color: var(--color-muted);
   overflow-wrap: anywhere;
 }
-[aria-checked="false"] > span:last-child {
+.ah-stop-pick[aria-checked="false"] > span:last-child {
   opacity: 0.62;
 }
 .ah-stop-edit {

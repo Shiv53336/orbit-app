@@ -6,7 +6,7 @@
  */
 import { useMemo, useState, type FormEvent } from "react";
 import { fmtMonthDay, dayDate } from "@/lib/dates";
-import { bedsIn, countsFor, hasSpaceFor, kindForBeds, nextRoom, nextRoomNo, planStay, roomsFrom, stayWhen, wantsPeople, type RoomCounts } from "@/lib/groups/hotel";
+import { bedsIn, countsFor, hasSpaceFor, kindForBeds, nextRoom, nextRoomNo, planStay, roomsFrom, stayNames, stayWhen, wantsPeople, type RoomCounts } from "@/lib/groups/hotel";
 import { bedsFree, carryRooms, placeMany, roomCapacity, roomName } from "@/lib/groups/rooming";
 import { shortNames } from "@/lib/groups/twins";
 import { newId } from "@/lib/ids";
@@ -182,7 +182,10 @@ export function PersonRoomSheet({ ctx, memberId, onSave, onClose, onAddRoom }: {
   const family = families.find((f) => f.members.includes(memberId));
   // The ones who are where this person is: also with no room, or in the same one
   const kin = (family?.members ?? []).filter((id) => id !== memberId && all.some((x) => x.id === id) && (inRoom ? inRoom.members.includes(id) : !stay.rooms.some((r) => r.members.includes(id))));
-  const [along, setAlong] = useState(true);
+  /** All of them in one room is offered only when a room has the beds for it */
+  const allFit = stay.rooms.some((r) => r !== inRoom && hasSpaceFor(r, kin.length + 1));
+  const [wanted, setAlong] = useState(true);
+  const along = wanted && allFit;
   const [refused, setRefused] = useState<string | null>(null);
   if (!m) return null;
   const ids = [memberId, ...(along ? kin : [])];
@@ -231,7 +234,8 @@ export function PersonRoomSheet({ ctx, memberId, onSave, onClose, onAddRoom }: {
       }
     >
       {(m.name !== firstName(m.name) || twins.has(m.id)) && <p className="tv-p">{[m.name, twins.get(m.id)].filter(Boolean).join(", ")}</p>}
-      {kin.length > 0 && (
+      {kin.length > 0 && !allFit && <p className="tv-tint">{`No free room has beds for ${nameLine([memberId, ...kin].map((id) => firstName(name(id))))} together.`}</p>}
+      {kin.length > 0 && allFit && (
         <div className="flex items-center gap-3 min-h-14">
           <span className="flex-1 min-w-0" id="rm-along">
             <b className="tv-name">{family!.name} together</b>
@@ -251,13 +255,13 @@ export function PersonRoomSheet({ ctx, memberId, onSave, onClose, onAddRoom }: {
             const free = freeWords(r);
             const fits = hasSpaceFor(r, ids.length);
             return (
-              <button key={r.id} type="button" onClick={() => put(r)} aria-label={`${roomName(r, stay.rooms.indexOf(r))}, ${roomLine(r)}, ${free.text}${r.members.length ? `, with ${nameLine(r.members.map(name))}` : ""}`} className={cn("tv-ex", !fits && "opacity-60")}>
+              <button key={r.id} type="button" disabled={!fits} onClick={() => put(r)} aria-label={`${roomName(r, stay.rooms.indexOf(r))}, ${roomLine(r)}, ${free.text}${r.members.length ? `, with ${nameLine(r.members.map(name))}` : ""}`} className={cn("tv-ex", !fits && "opacity-55")}>
                 <KeyTag no={r.no} />
                 <span>
                   <b className="tv-name">{r.members.length ? `With ${nameLine(r.members.map((id) => firstName(name(id))))}` : r.no.trim() ? "Empty" : roomName(r, stay.rooms.indexOf(r))}</b>
                   <span className="tv-sub">{roomLine(r)}</span>
                 </span>
-                <span className={cn("tv-end", fits && free.tone ? "tv-pos" : "text-muted")}>{free.text}</span>
+                <span className={cn("tv-end", fits && free.tone ? "tv-pos" : "text-muted")}>{fits ? free.text : `Only ${free.text}`}</span>
               </button>
             );
           })}
@@ -429,7 +433,7 @@ export function HotelForm({ trip, stays, all, onSave, onClose }: { trip: Trip; s
     e.preventDefault();
     if (!hotel.trim()) return setBad("Enter the hotel's name.");
     const rooms = same ? carryRooms(last!, all, newId) : roomsFrom(counts, first, newId);
-    onSave({ id: newId(), hotel: hotel.trim(), when: stayWhen(trip, day, nights), rooms }, same ? `${many(rooms.length, "room")} copied from ${last!.hotel}` : `${hotel.trim()} added`);
+    onSave({ id: newId(), hotel: hotel.trim(), when: stayWhen(trip, day, nights), rooms }, same ? `${many(rooms.length, "room")} copied from ${stayNames(stays).get(last!.id)}` : `${hotel.trim()} added`);
     onClose();
   }
 
@@ -454,7 +458,7 @@ export function HotelForm({ trip, stays, all, onSave, onClose }: { trip: Trip; s
           <div className="flex items-center gap-3 min-h-14">
             <span className="flex-1 min-w-0" id="st-carry">
               <b className="tv-name">Same people together</b>
-              <span className="tv-sub">Copies the rooms from {last.hotel}. You add the new numbers later.</span>
+              <span className="tv-sub">Copies the rooms from {stayNames(stays).get(last.id)}. You add the new numbers later.</span>
             </span>
             <Switch checked={carry} onChange={setCarry} labelledBy="st-carry" />
           </div>
@@ -469,12 +473,12 @@ export function HotelForm({ trip, stays, all, onSave, onClose }: { trip: Trip; s
             <p className="tv-hint" role="status">
               {beds < all.length ? (
                 <>
-                  <strong className="tv-neg">{many(all.length - beds, "bed")} short</strong> for {many(all.length, "traveller")}.
+                  <strong className="tv-neg">{many(all.length - beds, "bed")} short</strong> for {countPeople(all.length)}.
                 </>
               ) : beds === all.length ? (
-                all.length ? `${many(beds, "bed")}, one for each traveller.` : "You can add rooms one by one later."
+                all.length ? `${many(beds, "bed")}, one for each person.` : "You can add rooms one by one later."
               ) : (
-                `${many(beds, "bed")} for ${many(all.length, "traveller")}.`
+                `${many(beds, "bed")} for ${countPeople(all.length)}.`
               )}
             </p>
             <Field id="st-first" label="First room number, if you have it" maxLength={12} value={first} onChange={(e) => setFirst(e.target.value)} placeholder="201" help="The rooms are numbered on from it. You can change each one." />

@@ -1,5 +1,6 @@
 import type { DraftStop } from "@/lib/import/draft";
-import type { LatLng, TripDoc } from "@/lib/types";
+import type { CheckedStop } from "@/lib/import/review";
+import type { TripDoc } from "@/lib/types";
 
 /** What was handed over to be read. Several photos are the pages of one plan. */
 export type Source = { kind: "pdf"; file: Blob; name: string; doc?: TripDoc } | { kind: "image"; files: Blob[]; name: string } | { kind: "text"; text: string };
@@ -8,16 +9,10 @@ export type PdfSource = Extract<Source, { kind: "pdf" }>;
 export type PinState = "looking" | "found" | "none" | "offline";
 
 /** A stop that was read, while it is being checked */
-export interface ReviewStop extends DraftStop {
-  key: string;
-  /** Its day in the plan that was read (index into draft.days) */
-  dayIdx: number;
-  /** Moved by hand to this day of the trip */
-  onDay?: number;
-  included: boolean;
+export interface ReviewStop extends DraftStop, CheckedStop {
+  placeEn?: string;
   /** Somebody has opened it: it no longer asks for a look */
   seen?: boolean;
-  coords: LatLng | null;
   pin: PinState;
 }
 
@@ -28,10 +23,17 @@ export interface Trouble {
   saveable?: PdfSource;
   /** A photo, a PDF or text: what to try again with */
   kind?: Source["kind"];
+  /**
+   * It is not about this file: Orbit's AI can't be asked. "today": not again today (the day's imports are used, or
+   * it is switched off); "soon": worth another try (busy, or no connection).
+   */
+  wait?: "today" | "soon";
 }
 
 /** Why a stop asks for a look, or null. */
 export function askFor(s: ReviewStop): string | null {
+  // It can't go in without one, looked at or not
+  if (!s.place.trim()) return "It needs a name to go in. Tap to give it one";
   if (s.seen) return null;
   if (s.noTime) return s.pin === "none" ? "No time or place found. Tap to check" : "No time in the plan. Tap to set one";
   if (s.estimated) return s.pin === "none" ? "No time or place found. Tap to check" : "No time given, so Orbit picked one";

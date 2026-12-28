@@ -591,6 +591,17 @@
   text-underline-offset: 3px;
 }
 
+/* Quiet links side by side at the foot of a step */
+.nt-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 12px;
+}
+.nt-foot > .nt-credits {
+  margin: 0;
+}
+
 /* "Got a plan already?" and "More options" */
 .nt-import {
   display: flex;

@@ -26,9 +26,9 @@ export function askLine(s: Standing, fmt: Fmt, date: FmtDate): string {
   return `${fmt(s.ask)} due${s.askBy ? ` by ${date(s.askBy)}` : ""}`;
 }
 
-/** What is not asked for yet: "Then $1,150 by Mar 1", or "" when nothing is. */
-export function laterLine(s: Standing, fmt: Fmt, date: FmtDate): string {
-  return s.later > 0 ? `Then ${fmt(s.later)}${s.laterBy ? ` by ${date(s.laterBy)}` : " later"}` : "";
+/** What is not asked for yet, each amount with its own date: "$500 by Mar 1, then $650 by Apr 1", or "" when nothing is. */
+export function restLine(s: Pick<Standing, "rest">, fmt: Fmt, date: FmtDate): string {
+  return s.rest.map((r) => `${fmt(r.amount)}${r.due ? ` by ${date(r.due)}` : " later"}`).join(", then ");
 }
 
 /** One payment's details: "Jan 5, Bank transfer, TX-88". An amount from before records were kept says so. */

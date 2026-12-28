@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { payState, travellers } from "@/lib/agency";
+import { guests, payState, travellers } from "@/lib/agency";
+import { guestsJoined } from "@/lib/crew";
 import { toISODate } from "@/lib/dates";
 import { namesCsv } from "@/lib/groups/nameList";
 import { twinNotes } from "@/lib/groups/twins";
@@ -9,7 +10,7 @@ import { useNow } from "@/lib/hooks";
 import { formatMoney } from "@/lib/money";
 import { findsPerson } from "@/lib/names";
 import { saveFile } from "@/lib/native";
-import { idsMissing, recordOf } from "@/lib/people";
+import { LONG_LIST, idsMissing, recordOf } from "@/lib/people";
 import type { Member } from "@/lib/types";
 import { useTripData } from "../trip/TripContext";
 import { PageAction, PaperButton, PaperPage, People, Ticket } from "../paper";
@@ -22,19 +23,25 @@ import { LinkHints } from "./Linking";
 import { SearchBox } from "./People";
 import { AddPeople } from "./people/AddPeople";
 import { AskSheet } from "./people/AskSheet";
-import { FIRST_ROWS, Face, MenuLine, SheetTitle, SoftButton, datesOf, dayWord, many, useSentLog } from "./people/parts";
-import { saveRecord, useLatest } from "./people/records";
+import { LeadersPage } from "./leaders/LeadersPage";
+import { TripLeaders } from "./leaders/LeadSheet";
+import { FIRST_ROWS, Face, MenuLine, SheetTitle, SoftButton, datesOf, many, nameLine, useSentLog } from "./people/parts";
+import { saveRecord, undoing, useLatest } from "./people/records";
 import { outgoing, sendInvite, useDevice, useDialCountries, useShares } from "./share";
 import { TravellerPage } from "./TravellerPage";
 
 export type Show = "all" | "in" | "out" | "owes" | "ids";
 /** Part of the list, from the menu or from the screen that opened this one */
 type Only = Extract<Show, "in" | "out" | "owes">;
-type Open = null | "add" | "ask" | "invite" | "menu" | "only";
+type Open = null | "add" | "ask" | "invite" | "menu" | "only" | "leads" | "leaders";
 
-/** Everyone on the agency's list: whose photo ID has come in, who is in the app, and one page for each of them. */
+/**
+ * Everyone on the agency's list: whose photo ID has come in, who is in the app, and one page for each of them.
+ * The travellers here are the clients. Tour leaders are the agency's own people: they stand in a small group of
+ * their own, are not counted, and nobody asks them for an ID or for money.
+ */
 export function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }) {
-  const { trip } = useTripData();
+  const { trip, user } = useTripData();
   const live = useLatest(trip);
   const device = useDevice();
   const shares = useShares();
@@ -52,13 +59,11 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
   const [going, setGoing] = useState<string[]>([]);
   const box = useRef<HTMLDivElement>(null);
 
-  const all = useMemo(() => travellers(trip), [trip]);
+  const all = useMemo(() => guests(trip), [trip]);
+  const leaders = useMemo(() => travellers(trip).filter((m) => !all.includes(m)).sort((a, b) => a.name.localeCompare(b.name)), [trip, all]);
   const missing = useMemo(() => idsMissing(trip), [trip]);
-  const twins = useMemo(() => twinNotes(trip, all), [trip, all]);
-  const joined = all.filter((m) => m.userId).length;
-  const out = all.filter((m) => !m.userId);
-  const staff = trip.agency?.leaders ?? [];
-  const leads = (m: Member) => !!m.userId && staff.includes(m.userId);
+  const twins = useMemo(() => twinNotes(trip, travellers(trip)), [trip]);
+  const { joined, out } = guestsJoined(trip);
   const noId = new Set(missing.map((m) => m.id));
   const pay = useMemo(() => (trip.pay ? payState(trip, toISODate(now)) : null), [trip, now]);
   const owing = useMemo(() => new Map([...(pay?.overdue ?? []), ...(pay?.pending ?? [])].map((r) => [r.member.id, r])), [pay]);
@@ -66,7 +71,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
 
   const none = all.length === 0;
   const every = !none && missing.length === 0;
-  const showing = every ? "every" : tab;
+  const showing = every || none ? "every" : tab;
   const group: Record<Only, { label: string; list: Member[]; empty: string }> = {
     out: { label: "Not joined yet", list: out, empty: "Everyone has joined." },
     in: { label: "Joined", list: all.filter((m) => m.userId), empty: "Nobody has joined yet." },
@@ -74,10 +79,12 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
   };
   const from = only ? group[only].list : all;
   const list = useMemo(() => {
-    if (showing === "miss") return missing;
-    return [...from].sort((a, b) => a.name.localeCompare(b.name)).filter((m) => findsPerson(query, m.name, recordOf(trip, m.id).phone));
+    const fits = (m: Member) => findsPerson(query, m.name, recordOf(trip, m.id).phone);
+    return showing === "miss" ? missing.filter(fits) : [...from].sort((a, b) => a.name.localeCompare(b.name)).filter(fits);
   }, [showing, missing, from, query, trip]);
-  const rows = whole || (showing === "every" && query) ? list : list.slice(0, FIRST_ROWS);
+  const rows = whole || query ? list : list.slice(0, FIRST_ROWS);
+  const searches = showing === "miss" ? missing.length > LONG_LIST : all.length > FIRST_ROWS;
+  const crew = showing === "every" && !only ? leaders.filter((m) => findsPerson(query, m.name, recordOf(trip, m.id).phone)) : [];
   useFlip(box, [rows.map((m) => m.id).join()], `${showing}|${only}|${query}|${whole}`);
 
   function go(next: "miss" | "every") {
@@ -92,8 +99,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
     if (going.includes(m.id)) return;
     const save = () => {
       setGoing((g) => g.filter((id) => id !== m.id));
-      void saveRecord(live.current, m.id, { idReceived: true });
-      toast(`${m.name}: photo ID is in`, { label: "Undo", run: () => void saveRecord(live.current, m.id, { idReceived: false }) });
+      void saveRecord(live.current, m.id, { idReceived: true }).then((step) => step && toast(`${m.name}: photo ID is in`, { label: "Undo", run: undoing(trip.id, [step]) }));
     };
     if (reducedMotion()) return save();
     setGoing((g) => [...g, m.id]);
@@ -118,8 +124,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
   /** What stands under a name in the full list */
   function under(m: Member): string {
     const phone = recordOf(trip, m.id).phone;
-    const twin = twins.get(m.id);
-    return [m.userId ? "Joined" : only === "out" && invited.at(m.id) ? `Asked ${dayWord(invited.at(m.id)!, now)}` : "Not joined yet", leads(m) ? "tour leader" : "", twin ?? (/\d{3}/.test(query) ? phone : "")].filter(Boolean).join(", ");
+    return [m.userId ? "Joined" : ((only === "out" && invited.words(m.id, now)) || "Not joined yet"), twins.get(m.id) ?? (/\d{3}/.test(query) ? phone : "")].filter(Boolean).join(", ");
   }
 
   return (
@@ -217,9 +222,9 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
             {showing === "miss" && (
               <p className="tv-line pt-2">Tap Received when it comes in</p>
             )}
-            {showing === "every" && all.length > FIRST_ROWS && (
+            {searches && (
               <div className={cn("px-4", every ? "pt-5" : "pt-2")}>
-                <SearchBox value={query} onChange={setQuery} label={`Find one of ${all.length} travellers by name or number`} placeholder="Find a traveller" />
+                <SearchBox value={query} onChange={setQuery} label={showing === "miss" ? `Find one of ${missing.length} travellers whose photo ID is missing` : `Find one of ${all.length} travellers by name or number`} placeholder="Find a traveller" />
               </div>
             )}
             {showing === "every" && only && (
@@ -241,7 +246,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
                         <Face name={m.name} />
                         <span>
                           <b className="tv-name">{m.name}</b>
-                          <span className="tv-sub">{[asked.at(m.id) ? `Asked ${dayWord(asked.at(m.id)!, now)}` : m.userId ? "Not asked yet" : "Not joined yet", twins.get(m.id)].filter(Boolean).join(", ")}</span>
+                          <span className="tv-sub">{[asked.words(m.id, now) ?? (m.userId ? "Not asked yet" : "Not joined yet"), twins.get(m.id)].filter(Boolean).join(", ")}</span>
                         </span>
                       </button>
                       <SoftButton ok={going.includes(m.id)} onClick={() => received(m)} aria-label={`Photo ID of ${m.name} received`}>
@@ -257,7 +262,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
                           <span className="tv-sub">{under(m)}</span>
                         </span>
                       </button>
-                      <InviteButton m={m} way={outgoing(recordOf(trip, m.id).phone, "", countries, device).way} onSend={() => void sendInvite(trip, device, recordOf(trip, m.id).phone, countries).then(() => invited.mark(m.id))} />
+                      <InviteButton m={m} way={outgoing(recordOf(trip, m.id).phone, "", countries, device).way} onSend={() => void sendInvite(trip, device, recordOf(trip, m.id).phone, countries).then((went) => invited.mark(m.id, went))} />
                     </div>
                   ) : (
                     <button key={m.id} data-flip={m.id} type="button" onClick={() => setViewing(m.id)} className="tv-ex">
@@ -273,7 +278,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
                           {owing.get(m.id)?.late ? "overdue" : "to pay"}
                         </span>
                       ) : (
-                        !leads(m) && <span className={cn("tv-end", noId.has(m.id) ? "tv-neg" : "tv-pos")}>{noId.has(m.id) ? "ID missing" : "ID in"}</span>
+                        <span className={cn("tv-end tv-end-id", noId.has(m.id) ? "tv-neg" : "tv-pos")}>{noId.has(m.id) ? "Photo ID missing" : "Photo ID in"}</span>
                       )}
                     </button>
                   ),
@@ -285,9 +290,28 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
                 )}
               </div>
             ) : (
-              <p className="tv-line pt-4">{query ? "Nobody here by that name." : only ? group[only].empty : "Nobody here yet."}</p>
+              !crew.length && <p className="tv-line pt-4">{query ? "Nobody here by that name." : only ? group[only].empty : "Nobody here yet."}</p>
             )}
           </div>
+        )}
+        {crew.length > 0 && (
+          <section aria-labelledby="tv-crew">
+            <h2 id="tv-crew" className="tv-crew">
+              Tour leaders, {crew.length}
+            </h2>
+            <div className="pp-card tv-box">
+              {crew.map((m) => (
+                <button key={m.id} type="button" onClick={() => setViewing(m.id)} className="tv-ex">
+                  <Face name={m.name} large />
+                  <span>
+                    <b className="tv-name">{m.name}</b>
+                    <span className="tv-sub">{under(m)}</span>
+                  </span>
+                  <Icon name="chevronRight" className="w-5 h-5 shrink-0 text-muted" strokeWidth={1.9} />
+                </button>
+              ))}
+            </div>
+          </section>
         )}
         <p className="tv-foot">Only your agency and its tour leaders see this. Orbit never keeps the photo ID itself, only that it came in.</p>
       </PaperPage>
@@ -307,6 +331,9 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
                 Remind who has not joined
               </MenuLine>
             )}
+            <MenuLine icon="flag" onClick={pick("leads")} note={leaders.length ? nameLine(leaders.map((m) => m.name)) : "Nobody chosen yet"}>
+              Tour leaders
+            </MenuLine>
             {!none && (
               <MenuLine icon="download" onClick={() => (setOpen(null), void saveList())} note="Names only, for a hotel or a bus">
                 Save the list
@@ -320,6 +347,8 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
           </div>
         </Sheet>
       )}
+      {open === "leads" && <TripLeaders onAll={trip.agency?.ownerId === user.id ? pick("leaders") : undefined} onClose={pick(null)} />}
+      {open === "leaders" && <LeadersPage user={user} onClose={pick(null)} backLabel="Back to Travellers" />}
       {open === "only" && (
         <Sheet open onClose={pick(null)} title={<SheetTitle>Show only</SheetTitle>}>
           <div className="tv-menu">

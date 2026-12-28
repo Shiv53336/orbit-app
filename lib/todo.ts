@@ -15,6 +15,12 @@ export function todoCount(bookings: Pick<Booking, "tag" | "status" | "booked">[]
   return { total, done, left: total - done, urgent: bookings.filter(isUrgent).length };
 }
 
+/** How much is done, in percent, rounded. It says 100 only when everything is, and 0 only when nothing is. */
+export function percentDone({ total, done }: { total: number; done: number }): number {
+  if (!total || !done) return 0;
+  return done >= total ? 100 : Math.min(99, Math.max(1, Math.round((done / total) * 100)));
+}
+
 /** "3 things left", "All set", "Nothing here yet". */
 export function todoHeading({ total, left }: { total: number; left: number }): string {
   if (!total) return "Nothing here yet";

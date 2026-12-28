@@ -8,7 +8,7 @@ import { OrbitEditorSheet } from "../../screens/NewOrbitSheet";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
-import { coverFrom, placeCover, setCover } from "../photos/cover";
+import { coverChanged, ownPlaceCover, photoCover, pictureCover, type CoverUndo } from "../photos/cover";
 import { useTripData } from "../TripContext";
 import { OptRow, SheetTitle } from "./rows";
 
@@ -37,12 +37,13 @@ export function CoverSheet({ onClose }: { onClose: () => void }) {
   const place = useTripPicture({ ...trip, badge: undefined });
   const best = useMemo(() => [...photos].sort((a, b) => (b.favBy?.length ?? 0) - (a.favBy?.length ?? 0) || b.uploadedAt - a.uploadedAt).slice(0, own ? 6 : 7), [photos, own]);
 
-  async function use(run: () => Promise<boolean | void>) {
+  async function use(run: () => Promise<CoverUndo | null>) {
     setBusy(true);
     try {
-      if ((await run()) === false) toast("This photo isn't on this phone yet. Try again with signal.");
+      const undo = await run();
+      if (!undo) toast("This photo isn't on this phone yet. Try again with signal.");
       else {
-        toast("Cover changed for everyone");
+        coverChanged(undo);
         onClose();
       }
     } catch {
@@ -62,12 +63,12 @@ export function CoverSheet({ onClose }: { onClose: () => void }) {
               <span>Now</span>
             </button>
           )}
-          <button type="button" aria-pressed={!own && !drawn} disabled={busy} onClick={() => (own || drawn ? void use(() => placeCover(trip)) : onClose())}>
+          <button type="button" aria-pressed={!own && !drawn} disabled={busy} onClick={() => (own || drawn ? void use(() => ownPlaceCover(trip)) : onClose())}>
             <Img sources={place.credit ? place.sources.slice(1) : place.sources} eager />
             <span>{place.credit ? place.credit.title : "Orbit's drawing"}</span>
           </button>
           {best.map((p) => (
-            <Choice key={p.id} photo={p} disabled={busy} onPick={() => void use(() => coverFrom(trip, p))} />
+            <Choice key={p.id} photo={p} disabled={busy} onPick={() => void use(() => photoCover(trip, p))} />
           ))}
         </div>
         <label className={`${paperBtn("line")} in-full`}>
@@ -78,7 +79,7 @@ export function CoverSheet({ onClose }: { onClose: () => void }) {
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = "";
-              if (f) void use(() => setCover(trip, f));
+              if (f) void use(() => pictureCover(trip, f));
             }}
           />
           <Icon name="image" className="w-5 h-5 shrink-0" strokeWidth={1.9} />

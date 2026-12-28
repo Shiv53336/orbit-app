@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { COVER_PRESETS, renderCoverPreset, type CoverPreset } from "@/lib/cover-presets";
 import { useBlobUrl } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -32,6 +32,16 @@ interface Cover {
   photo: PlacePhoto | null;
 }
 
+/** What somebody chose for the cover, without the addresses the browser made for it: this can be kept and put back */
+export interface BadgeChoice {
+  /** The place's photo no longer takes over */
+  chose: boolean;
+  tab: "icon" | "photo";
+  icon: BadgeIcon;
+  color: BadgeColor;
+  cover: Omit<Cover, "url"> | null;
+}
+
 export type BadgeDraft = ReturnType<typeof useBadgeDraft>;
 
 /**
@@ -39,14 +49,14 @@ export type BadgeDraft = ReturnType<typeof useBadgeDraft>;
  * A new trip takes the photo of its place by itself (`auto`), until the person picks something; a trip that
  * exists is only offered it.
  */
-export function useBadgeDraft({ start, icon: firstIcon, color: firstColor, place, auto }: { start: TripBadge | null; icon?: BadgeIcon; color?: BadgeColor; place: PlacePhoto | null; auto: boolean }) {
+export function useBadgeDraft({ start, icon: firstIcon, color: firstColor, place, auto, before }: { start: TripBadge | null; icon?: BadgeIcon; color?: BadgeColor; place: PlacePhoto | null; auto: boolean; /** What was chosen before New trip was closed */ before?: BadgeChoice | null }) {
   const current = start?.kind === "photo" ? start : null;
-  const [tab, setTab] = useState<"icon" | "photo">(current ? "photo" : "icon");
-  const [icon, setIcon] = useState<BadgeIcon>(start?.kind === "icon" ? start.icon : (firstIcon ?? "compass"));
-  const [color, setColor] = useState<BadgeColor>(start?.kind === "icon" ? start.color : (firstColor ?? "indigo"));
+  const [tab, setTab] = useState<"icon" | "photo">(before?.tab ?? (current ? "photo" : "icon"));
+  const [icon, setIcon] = useState<BadgeIcon>(before ? before.icon : start?.kind === "icon" ? start.icon : (firstIcon ?? "compass"));
+  const [color, setColor] = useState<BadgeColor>(before ? before.color : start?.kind === "icon" ? start.color : (firstColor ?? "indigo"));
   const [cover, setCover] = useState<Cover | null>(null);
   /** The person has picked something themselves: the place's photo no longer takes over */
-  const [chose, setChose] = useState(false);
+  const [chose, setChose] = useState(before?.chose ?? false);
   /** The place's photo, made square and ready. Outside state too, so "Create trip" can use it even if it lands while saving */
   const [found, setFound] = useState<{ photo: PlacePhoto; blob: Blob; url: string } | null>(null);
   const ready = useRef<typeof found>(null);
@@ -97,6 +107,19 @@ export function useBadgeDraft({ start, icon: firstIcon, color: firstColor, place
     [cover],
   );
 
+  /** Puts a choice back, or (null) goes back to where it started */
+  const restore = useCallback((c: BadgeChoice | null) => {
+    setChose(c?.chose ?? false);
+    setTab(c?.tab ?? "icon");
+    setIcon(c?.icon ?? firstIcon ?? "compass");
+    setColor(c?.color ?? firstColor ?? "indigo");
+    setCover(c?.cover ? { ...c.cover, url: URL.createObjectURL(c.cover.blob) } : null);
+  }, [firstIcon, firstColor]);
+  useEffect(() => {
+    if (before?.cover) restore(before);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const usingPlace = auto && !chose;
   const kept = tab === "photo" && !cover && current && !usingPlace ? current : null;
   /** What the cover is right now: a photo with its address, or null for the icon */
@@ -111,7 +134,12 @@ export function useBadgeDraft({ start, icon: firstIcon, color: firstColor, place
     if (found) own(found.blob, PLACE_COVER, found.photo);
   };
 
+  /** What the person chose themselves; null while the cover is still Orbit's pick */
+  const choice = useMemo<BadgeChoice | null>(() => (chose || color !== (firstColor ?? "indigo") ? { chose, tab, icon, color, cover: cover && { blob: cover.blob, source: cover.source, photo: cover.photo } } : null), [chose, tab, icon, color, cover, firstColor]);
+
   return {
+    choice,
+    restore,
     tab: usingPlace && found ? ("photo" as const) : tab,
     icon,
     color,
@@ -290,6 +318,12 @@ export function CoverFields({ badge, photos = [] }: { badge: BadgeDraft; photos?
               <TripPhoto key={p.id} photo={p} on={badge.source === p.id} onPick={(b) => void badge.pickPhoto(b, p.id)} />
             ))}
           </div>
+          {/* The place's photo is on show as a tile too, whether it is the cover or not */}
+          {badge.found && badge.shown?.photo?.source !== badge.found.photo.source && badge.kept?.credit?.url !== badge.found.photo.source && (
+            <a href={badge.found.photo.source} target="_blank" rel="noopener noreferrer" className="block relative t-label text-muted px-1 underline underline-offset-2 [overflow-wrap:anywhere] before:absolute before:-inset-y-3 before:inset-x-0 before:content-['']">
+              {badge.found.photo.title}. {creditLine(badge.found.photo)}
+            </a>
+          )}
           <p className="t-label text-muted px-1">Cut to a square{badge.shown ? `, ${formatBytes(badge.shown.bytes)}` : ""}. {photos.length ? "The last ones are from this trip." : ""}</p>
         </>
       )}

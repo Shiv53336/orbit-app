@@ -10,7 +10,7 @@ import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/router";
 import { applyThemeMode, getPrefs } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
-import { syncAgency, useAgencyState } from "@/lib/agency";
+import { AGENCY_SAVE_FAILED, syncAgency, useAgencyState } from "@/lib/agency";
 import { onStorageFull } from "@/lib/repo/blobs";
 import { startPush } from "@/lib/push";
 import { repo } from "@/lib/repo";
@@ -213,8 +213,19 @@ export function OrbitApp() {
   useEffect(() => {
     // A change that was saved on the phone, and that the server then refused
     const failed = () => toastError("One change couldn't be saved. Open the trip and check it.");
+    // The agency's own details (or their removal), which are on the person's account and on no trip
+    const agency = (e: Event) =>
+      toastError(
+        (e as CustomEvent<{ removed: boolean }>).detail?.removed
+          ? "Your agency is gone on this phone, but not from your account yet. Orbit will try again."
+          : "Your agency's details couldn't be saved to your account. They are kept on this phone, and Orbit will try again.",
+      );
     window.addEventListener(SAVE_FAILED, failed);
-    return () => window.removeEventListener(SAVE_FAILED, failed);
+    window.addEventListener(AGENCY_SAVE_FAILED, agency);
+    return () => {
+      window.removeEventListener(SAVE_FAILED, failed);
+      window.removeEventListener(AGENCY_SAVE_FAILED, agency);
+    };
   }, []);
   useEffect(() => {
     applyThemeMode(getPrefs().theme);

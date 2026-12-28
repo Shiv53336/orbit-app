@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { travellers } from "@/lib/agency";
 import { shareOrCopy } from "@/lib/clipboard";
 import { fmtTime } from "@/lib/dates";
@@ -9,7 +9,7 @@ import { useBlobUrlState, useNow } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { isNative, saveFile, shareFiles } from "@/lib/native";
 import { deleteDoc } from "@/lib/ops";
-import { codeName, isUsed, maskCode, paperKind, paperWhen, stayDays } from "@/lib/papers";
+import { codeName, isUsed, maskCode, paperKind, paperWhen, seenBy, stayDays, whoRuns } from "@/lib/papers";
 import { mayDeleteDoc } from "@/lib/whose";
 import { repo } from "@/lib/repo";
 import { canShareText, shareLabel } from "@/lib/share";
@@ -27,7 +27,7 @@ import { shortPlace } from "./placeName";
 import { ReportSheet } from "../safety/ReportSheet";
 import "./todo/todo.css";
 import { useTripData } from "./TripContext";
-import { BigPicture, PaperIcon, usePdfPages } from "./vault/pictures";
+import { BigPicture, PDF_PAGES, PaperIcon, spotOf, usePdfPages, type Spot } from "./vault/pictures";
 import "./vault/vault.css";
 
 type WakeLockSentinelLike = { release: () => Promise<void> };
@@ -64,10 +64,13 @@ function names(list: string[]): string {
   return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
 }
 
+/** Where less of a tall ticket than this would show, it opens at its top, past its name: the code on it is mostly in the upper two thirds */
+const ENOUGH = 2 / 3;
+
 /**
- * One paper, held up to show at a gate or a front desk: its picture or its pages as large as they fit, its number, and
+ * One paper, held up to show at a gate or a front desk: its picture or its pages at the full width, its number, and
  * when it is for. "Bright" turns the whole screen white and keeps it awake for a scanner. A tap on the picture shows
- * it alone, to go closer.
+ * it alone and bigger.
  */
 export function DocViewer({
   doc,
@@ -96,7 +99,7 @@ export function DocViewer({
   const [boost, setBoost] = useState(false);
   // White icons over the dark viewer, dark ones while the screen is turned white for a scanner
   useOverlayStatusIcons(boost ? "dark" : "light");
-  const [big, setBig] = useState<{ src: string; alt: string } | null>(null);
+  const [big, setBig] = useState<{ src: string; alt: string; at: Spot } | null>(null);
   const [warn, setWarn] = useState(false);
   const [reporting, setReporting] = useState(false);
   const isPrivate = d.visibility === "private";
@@ -124,6 +127,28 @@ export function DocViewer({
   useEffect(() => {
     if (!live) onClose();
   }, [live, onClose]);
+
+  // A tall screenshot would open with its code below the edge of a phone: start at the picture instead
+  const scroll = useRef<HTMLDivElement>(null);
+  const placed = useRef(false);
+  const place = useCallback((img: HTMLImageElement) => {
+    const area = scroll.current;
+    if (!area || placed.current) return;
+    placed.current = true;
+    const a = area.getBoundingClientRect();
+    const p = img.getBoundingClientRect();
+    if ((a.bottom - p.top) / p.height < ENOUGH) area.scrollTop += (area.querySelector(".vt-hint") ?? img).getBoundingClientRect().top - a.top;
+  }, []);
+
+  // Its name has scrolled away: the bar says it instead, as on the trip's own pages
+  const name = useRef<HTMLHeadingElement>(null);
+  const [named, setNamed] = useState(false);
+  useEffect(() => {
+    if (!name.current || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setNamed(!e.isIntersecting), { root: scroll.current });
+    io.observe(name.current);
+    return () => io.disconnect();
+  }, []);
 
   async function share(confirmed = false) {
     if (isPrivate && !confirmed) {
@@ -171,7 +196,8 @@ export function DocViewer({
   }
 
   // Whoever added it says who can see it: everyone, or for an agency's ticket the one traveller it is for
-  const forOne = d.forMemberId ? (trip.members.find((m) => m.id === d.forMemberId)?.name ?? "one traveller") : null;
+  const forMember = d.forMemberId ? trip.members.find((m) => m.id === d.forMemberId) : undefined;
+  const forOne = d.forMemberId ? (forMember?.name ?? "One traveller") : null;
   const mine = d.createdBy === user.id;
   const others = travellers(trip).filter((m) => m.id !== me.id).map((m) => m.name.trim().split(/\s+/)[0]);
   async function setShared(on: boolean) {
@@ -202,6 +228,9 @@ export function DocViewer({
   const openPdf = isPdf && !!fileUrl;
   const otherFile = !!d.file && !isImage && !isPdf && !!fileUrl;
   const directions = d.category === "Hotels & Stays" && linked?.stop.coords ? mapsPlaceUrl(linked.stop) : null;
+  const hint = boost ? "Turn the brightness up. Tap to make it bigger" : isPdf ? "Tap a page to make it bigger" : d.category === "Tickets & Darshan" ? "Tap the ticket to make it bigger" : "Tap the picture to make it bigger";
+  // Turned white for a scanner, nothing lies over the code: a ticket stamped USED by the clock can still be needed
+  const old = used && !boost;
   const foot = facts.length > 0 || !!d.details || (isPrivate && !!d.code) || openPdf || otherFile || !!directions;
 
   const tools: { icon: IconName; label: string; run: () => void; off?: boolean }[] = [
@@ -217,48 +246,64 @@ export function DocViewer({
     <Overlay>
       <div ref={box} role="dialog" aria-modal="true" aria-label={`${d.title}, ${kind.name}`} tabIndex={-1} className={cn("vt-v outline-none", boost && "vt-v-on")}>
         <header>
-          <h2>{kind.name}</h2>
+          <h2>{named ? d.title : kind.name}</h2>
           <button type="button" onClick={() => setBoost((b) => !b)} aria-pressed={boost} aria-label="Bright screen, for a scanner" className="vt-bright">
             <Icon name="sun" className="w-5 h-5" strokeWidth={1.9} />
             Bright
           </button>
           <RoundButton label="Close" icon="x" onClick={onClose} />
         </header>
-        {boost && (
+        {boost && !pictured && (
           <p role="status" className="vt-tip">
             Turn the brightness up. The screen stays on.
           </p>
         )}
 
-        <div className="vt-scroll no-scrollbar">
-          <article className={cn("vt-paper", used && "vt-old")}>
+        <div ref={scroll} className={cn("vt-scroll no-scrollbar", pictured && "vt-scroll-pic")}>
+          <article className={cn("vt-paper", old && "vt-old")}>
             <div className={cn("vt-top", !foot && "vt-only")}>
               <div data-paper={d.category} className={cn("vt-band", d.category === "Personal IDs" && "vt-light")}>
                 {/* Its own picture is right below, so here it is only what kind of paper it is */}
                 <PaperIcon doc={{ ...d, file: null }} />
                 <div>
-                  <h3>{d.title}</h3>
+                  <h3 ref={name}>{d.title}</h3>
                   {under && <small>{under}</small>}
                 </div>
               </div>
 
+              {/* The same line in both, so the code stays where it is when the screen turns white */}
+              {pictured && (
+                <p role="status" className="vt-hint">
+                  {hint}
+                </p>
+              )}
               {isImage && fileUrl && (
-                <button type="button" onClick={() => setBig({ src: fileUrl, alt: d.title })} aria-label={`${d.title}. Tap to see it larger`} className="vt-shot">
+                <button type="button" onClick={(e) => setBig({ src: fileUrl, alt: d.title, at: spotOf(e, e.currentTarget) })} aria-label={`${d.title}. Tap to make it bigger`} className="vt-shot">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={fileUrl} alt="" draggable={false} />
+                  <img src={fileUrl} alt="" draggable={false} onLoad={(e) => place(e.currentTarget)} />
                 </button>
               )}
               {pdf.pages.length > 0 && (
                 <div className="vt-pages">
                   {pdf.pages.map((src, i) => (
-                    <button key={i} type="button" onClick={() => setBig({ src, alt: `${d.title}, page ${i + 1}` })} aria-label={`Page ${i + 1} of ${pdf.pages.length}. Tap to see it larger`} className="vt-shot">
+                    <button key={i} type="button" onClick={(e) => setBig({ src, alt: `${d.title}, page ${i + 1}`, at: spotOf(e, e.currentTarget) })} aria-label={`Page ${i + 1} of ${pdf.total}. Tap to make it bigger`} className="vt-shot">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={src} alt="" draggable={false} />
+                      <img src={src} alt="" draggable={false} onLoad={i === 0 ? (e) => place(e.currentTarget) : undefined} />
                     </button>
                   ))}
+                  {pdf.total > pdf.pages.length && (
+                    <div className="vt-rest">
+                      <p>
+                        This PDF has {pdf.total} pages. The first {pdf.pages.length} are here.
+                      </p>
+                      <PaperButton tone="line" disabled={pdf.reading} onClick={pdf.more} className="w-full">
+                        {pdf.reading ? "Opening more pages" : `Show ${Math.min(PDF_PAGES, pdf.total - pdf.pages.length)} more`}
+                      </PaperButton>
+                    </div>
+                  )}
                 </div>
               )}
-              {pdf.reading && (
+              {pdf.reading && !pdf.pages.length && (
                 <p role="status" className="vt-say vt-first">
                   Opening the pages
                 </p>
@@ -275,7 +320,7 @@ export function DocViewer({
                     {code}
                   </p>
                 ))}
-              {say && <p className={cn("vt-say", !d.code && !pictured && "vt-first")}>{say}</p>}
+              {say && <p className={cn("vt-say", !d.code && !pictured && "vt-first")}>{boost && pictured ? `${say}. The screen stays on` : say}</p>}
               {/* Only said once it is known: a traveller at a gate with no signal relies on it */}
               {missing && (
                 <p role="status" className="vt-here">
@@ -284,7 +329,7 @@ export function DocViewer({
                 </p>
               )}
               {!d.code && !d.file && !d.details && <p className="vt-say vt-first">Nothing is saved on it yet.{mine ? " Edit it to add a file or a number." : ""}</p>}
-              {used && (
+              {old && (
                 <div className="vt-stamp" aria-hidden>
                   USED
                 </div>
@@ -340,13 +385,13 @@ export function DocViewer({
               <button type="button" role="switch" aria-checked={!isPrivate} onClick={() => void setShared(isPrivate)} className="td-sw">
                 <span>
                   {forOne ?? "Everyone on the trip"} can see it
-                  <small>{isPrivate ? "Only you, for now" : forOne ? "Only them and you" : others.length ? names(others) : "Nobody else is on the trip yet"}</small>
+                  <small>{isPrivate ? "Only you, for now" : forOne ? `${forMember?.userId ? "" : "Once they join the trip. "}${whoRuns(trip).replace(/^t/, "T")} can too` : others.length ? names(others) : "Nobody else is on the trip yet"}</small>
                 </span>
                 <i aria-hidden />
               </button>
             ) : (
               <p className="vt-who">
-                {forOne ? `Only ${d.forMemberId === me.id ? "you" : forOne} and the organiser can see it` : "Everyone on the trip can see it"}
+                {forOne ? `Only ${seenBy(trip, d.forMemberId === me.id ? "you" : forOne)} can see it` : "Everyone on the trip can see it"}
                 <small>Added by {trip.members.find((m) => m.userId === d.createdBy)?.name ?? "someone who left the trip"}</small>
               </p>
             )}
@@ -366,7 +411,7 @@ export function DocViewer({
             )}
           </div>
         </div>
-        {big && <BigPicture src={big.src} alt={big.alt} onClose={() => setBig(null)} />}
+        {big && <BigPicture {...big} onClose={() => setBig(null)} />}
       </div>
       {reporting && (
         <ReportSheet

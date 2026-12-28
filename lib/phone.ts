@@ -63,10 +63,21 @@ const COUNTRIES: Country[] = [
   c("NL", "31", /^6\d{8}$/, "Europe/Amsterdam"),
   c("IE", "353", /^8\d{8}$/, "Europe/Dublin"),
   c("CH", "41", /^7\d{8}$/, "Europe/Zurich", "CHF"),
+  // With Kazakhstan, which shares its numbering: mobiles there start with 7
+  c("RU", "7", /^(9\d|7[0-9])\d{8}$/, "Europe/Moscow Europe/Kaliningrad Europe/Samara Europe/Volgograd Europe/Saratov Europe/Kirov Europe/Astrakhan Europe/Ulyanovsk Asia/Yekaterinburg Asia/Omsk Asia/Novosibirsk Asia/Barnaul Asia/Tomsk Asia/Novokuznetsk Asia/Krasnoyarsk Asia/Irkutsk Asia/Chita Asia/Yakutsk Asia/Vladivostok Asia/Sakhalin Asia/Magadan Asia/Kamchatka"),
 ];
 
 /** Regions that share another country's numbering */
-const SAME_AS: Record<string, string> = { CA: "US", PR: "US" };
+const SAME_AS: Record<string, string> = { CA: "US", PR: "US", KZ: "RU" };
+/** What is dialled in front at home and left out from abroad. It is 0 where nothing is said here; Italy keeps its 0. */
+const TRUNK: Record<string, string> = { RU: "8", US: "1", IT: "" };
+/** How long a number is there without its country code, landlines too: so half a number is not taken for a whole one. */
+const LENGTH: Record<string, [least: number, most: number]> = {
+  IN: [10, 10], NP: [8, 10], MY: [8, 10], GB: [9, 10], US: [10, 10], AU: [9, 9], NZ: [8, 10], SG: [8, 8], AE: [8, 9], SA: [9, 9],
+  QA: [8, 8], KW: [8, 8], OM: [8, 8], BH: [8, 8], TH: [8, 9], LK: [9, 9], ID: [9, 12], PH: [8, 10], VN: [9, 10], JP: [9, 10],
+  CN: [9, 11], HK: [8, 8], PK: [9, 10], BD: [8, 10], BT: [7, 8], MV: [7, 7], KE: [9, 9], TZ: [9, 9], UG: [9, 9], ZA: [9, 9],
+  NG: [8, 10], EG: [9, 10], TR: [10, 10], DE: [8, 11], FR: [9, 9], IT: [8, 11], ES: [9, 9], NL: [9, 9], IE: [8, 9], CH: [9, 9], RU: [10, 10],
+};
 /** Money quoted far from home: a hint about where the clients are, weaker than where the phone is. The euro names no one country. */
 const QUOTED: Record<string, string> = { USD: "US", GBP: "GB" };
 /** India is where Orbit started: with India in play, ten digits on their own are an Indian number, as they always were. */
@@ -146,12 +157,15 @@ export function intlNumber(phone: string, countries: string[] = []): string | nu
     if (home && d[home.cc.length] === "0" && home.mobile.test(d.slice(home.cc.length + 1))) d = home.cc + d.slice(home.cc.length + 1);
     return d.length >= 8 && d.length <= 15 ? d : null;
   }
-  const national = digits.replace(/^0/, "");
   const fits = (x: Country, n: string, first: boolean) => x.mobile.test(n) || (first && x.iso === HOME && HOME_ANY.test(n));
   for (const [i, iso] of countries.entries()) {
     const x = byIso(iso);
     if (!x) continue;
+    const eight = x.iso === "RU" && /^8\d{10}$/.test(digits);
+    const national = digits.replace(eight ? /^8/ : /^0/, "");
     if (fits(x, national, i === 0)) return x.cc + national;
+    // A landline as it is dialled inside Russia: its 8 is no part of a country code ("8 495..." is not Vietnam's 84)
+    if (eight) return null;
     // The code is there without its +: "91 98220 11111", "1-415-555-0135"
     if (!digits.startsWith("0") && digits.startsWith(x.cc) && fits(x, digits.slice(x.cc.length), i === 0)) return digits;
   }
@@ -161,6 +175,30 @@ export function intlNumber(phone: string, countries: string[] = []): string | nu
     if (x.length === 1) return digits;
   }
   return null;
+}
+
+/**
+ * A number typed the way it is dialled at home, written so it can be called from abroad: "020 7946 0958" in Britain is
+ * "+44 20 7946 0958", "06 6982 1234" in Italy keeps its 0, "8 495 123-45-67" in Russia loses its 8. Landlines count
+ * too: it is for calling, not for a WhatsApp link (intlNumber). `region` is where the phone is. null when the code is
+ * there already, or the number is not one of that country's.
+ */
+export function abroadNumber(phone: string, region: string | null): string | null {
+  const x = region ? byIso(region) : undefined;
+  if (!x || hasCountryCode(phone)) return null;
+  // Spaced as it was typed, without brackets
+  const typed = phone.replace(/[().]/g, " ").replace(/\s+/g, " ").replace(/^\D+/, "").trim();
+  const digits = typed.replace(/\D/g, "");
+  const trunk = TRUNK[x.iso] ?? "0";
+  const [least, most] = LENGTH[x.iso];
+  const whole = (n: string) => n.length >= least && n.length <= most && (x.iso === "IT" || !n.startsWith("0"));
+  const dialled = trunk !== "" && digits.startsWith(trunk) && whole(digits.slice(trunk.length));
+  const national = dialled ? digits.slice(trunk.length) : digits;
+  const coded = digits.startsWith(x.cc) && whole(digits.slice(x.cc.length));
+  // The code is there without its +, unless the whole of it is a mobile number of its own ("391 234 5678" in Italy)
+  if (coded && !dialled && !x.mobile.test(digits)) return `+${typed}`;
+  if (!whole(national)) return null;
+  return `+${x.cc} ${dialled ? typed.replace(new RegExp(`^${trunk}\\D*`), "") : typed}`;
 }
 
 /**

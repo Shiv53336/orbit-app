@@ -10,7 +10,7 @@ import { patchTripUI } from "@/lib/ui-state";
 import type { AppUser, Trip } from "@/lib/types";
 import { Icon } from "./ui/Icon";
 import { Sheet } from "./ui/Sheet";
-import { TripThumb } from "./paper";
+import { CreditedThumb, CreditsButton, useCredits } from "./screens/newtrip/TripCredits";
 import "./screens/newtrip/newtrip.css";
 
 /** Live and upcoming trips first (soonest first), then past ones (latest first) */
@@ -26,6 +26,7 @@ function order(trips: Trip[], now: Date): Trip[] {
 export function ShareInSheet({ user }: { user: AppUser }) {
   const trips = useMyTrips(user.id);
   const [item, setItem] = useState<SharedIn | null>(null);
+  const [credits, onCredit] = useCredits();
 
   useEffect(
     () =>
@@ -62,7 +63,7 @@ export function ShareInSheet({ user }: { user: AppUser }) {
           {list.map((t) => (
             <li key={t.id}>
               <button type="button" onClick={() => pick(t)} className="nt-hit">
-                <TripThumb trip={t} />
+                <CreditedThumb trip={t} onCredit={onCredit} />
                 <span className="nt-grow">
                   <b>{t.name}</b>
                   <small>{fmtSpan(t.startDate, tripEndISO(t))}</small>
@@ -75,6 +76,7 @@ export function ShareInSheet({ user }: { user: AppUser }) {
       ) : (
         <p className="t-body text-ink px-1">{kind === "track" ? "Make a trip first, then share the track to Orbit again." : "Make a trip first, then share this to Orbit again. Orbit will read it into the trip's plan."}</p>
       )}
+      {kind !== "other" && <CreditsButton credits={credits} className="!mt-0" />}
     </Sheet>
   );
 }

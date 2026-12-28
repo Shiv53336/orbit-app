@@ -30,7 +30,7 @@ function useItemLink(): (item: ChecklistItem) => string {
 }
 
 /** A checklist: tick what is done, tap the words for more, and the last row adds the next thing. */
-export function ListCard({ name, items, onTick, onAdd }: { name: string; items: ChecklistItem[]; onTick: (item: ChecklistItem, done: boolean) => void; onAdd: (text: string) => Promise<void> }) {
+export function ListCard({ name, items, unfold, onTick, onAdd }: { name: string; items: ChecklistItem[]; /** See GroupCard */ unfold?: number; onTick: (item: ChecklistItem, done: boolean) => void; onAdd: (text: string) => void }) {
   const link = useItemLink();
   const [openId, setOpenId] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
@@ -43,7 +43,7 @@ export function ListCard({ name, items, onTick, onAdd }: { name: string; items: 
   const open = items.find((i) => i.id === openId);
 
   return (
-    <GroupCard title={name} done={done} total={items.length} startFolded={done === items.length}>
+    <GroupCard title={name} done={done} total={items.length} startFolded={done === items.length} unfold={unfold}>
       <ul ref={list}>
         {shown.map((item) => {
           const sub = link(item);
@@ -70,7 +70,7 @@ export function ListCard({ name, items, onTick, onAdd }: { name: string; items: 
           onSubmit={(e) => {
             e.preventDefault();
             if (!text.trim()) return;
-            void onAdd(text);
+            onAdd(text);
             setText("");
           }}
         >
@@ -102,10 +102,14 @@ function ItemSheet({ name, item, link, onTick, onClose }: { name: string; item: 
   const [draft, setDraft] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
 
-  async function rename() {
-    const t = draft?.trim();
+  /** Saves the words as they stand, and gives them back. However the sheet is left, nothing typed is lost. */
+  function rename(say: boolean): string {
+    const text = draft?.trim().slice(0, 120);
     setDraft(null);
-    if (t && t !== item.text) await repo().update(trip.id, "checklist", item.id, { text: t.slice(0, 120) });
+    if (!text || text === item.text) return item.text;
+    void repo().update(trip.id, "checklist", item.id, { text });
+    if (say) toast(`Changed to “${text}”`, { label: "Undo", run: () => void repo().update(trip.id, "checklist", item.id, { text: item.text }) });
+    return text;
   }
   async function remove() {
     onClose();
@@ -115,7 +119,14 @@ function ItemSheet({ name, item, link, onTick, onClose }: { name: string; item: 
 
   return (
     <>
-      <Sheet open onClose={onClose} title={name}>
+      <Sheet
+        open
+        onClose={() => {
+          rename(true);
+          onClose();
+        }}
+        title={name}
+      >
         {draft === null ? (
           <div className="td-sh">
             <span>
@@ -128,7 +139,7 @@ function ItemSheet({ name, item, link, onTick, onClose }: { name: string; item: 
             className="td-rename"
             onSubmit={(e) => {
               e.preventDefault();
-              void rename();
+              rename(true);
             }}
           >
             <input autoFocus value={draft} maxLength={120} onChange={(e) => setDraft(e.target.value)} aria-label="The words" className="td-wf min-w-0" />
@@ -140,8 +151,9 @@ function ItemSheet({ name, item, link, onTick, onClose }: { name: string; item: 
         <button
           type="button"
           onClick={() => {
+            const text = rename(false);
             onClose();
-            onTick(item, !item.done);
+            onTick({ ...item, text }, !item.done);
           }}
           className={paperBtn(item.done ? "line" : "navy", "w-full")}
         >
@@ -149,7 +161,7 @@ function ItemSheet({ name, item, link, onTick, onClose }: { name: string; item: 
           {item.done ? "Not done yet" : "Mark done"}
         </button>
         <div>
-          <SheetLine icon="pencil" label="Change the words" onClick={() => setDraft(item.text)} />
+          <SheetLine icon="pencil" label="Change the words" onClick={() => setDraft((d) => d ?? item.text)} />
           <SheetLine icon="calendar" label={link ? "Change its day or stop" : "Link it to a day or stop"} sub={link || "Shows when it is needed"} onClick={() => setLinking(true)} />
           <SheetLine icon="trash" label="Remove from the list" red onClick={() => void remove()} />
         </div>

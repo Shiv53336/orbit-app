@@ -13,6 +13,7 @@ import { withoutDateTitles } from "@/lib/import/dateTitles";
 import { draftStats, nameForPlan, type ImportDraft } from "@/lib/import/draft";
 import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
 import { parseItineraryText } from "@/lib/import/parse";
+import { dayOf } from "@/lib/import/review";
 import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
 import { matchPins } from "@/lib/import/pins";
 import { formatBytes } from "@/lib/money";
@@ -26,9 +27,10 @@ import { getTripUI, useTripUI } from "@/lib/ui-state";
 import { PaperButton, RoundButton } from "../paper";
 import { ReportSheet } from "../safety/ReportSheet";
 import { FullPage } from "../screens/newtrip/FullPage";
+import { useQuiet } from "../screens/newtrip/useQuiet";
 import { toast, toastError } from "../ui/Toast";
 import "../screens/newtrip/newtrip.css";
-import { CheckStep, dayOf, useChecked } from "./import/CheckStep";
+import { CheckStep, useChecked } from "./import/CheckStep";
 import "./import/import.css";
 import type { PdfSource, PinState, ReviewStop, Source, Trouble } from "./import/model";
 import { FailStep, PasteStep, PickStep, ReadingStep, type PickFiles } from "./import/steps";
@@ -91,6 +93,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
   const fileInput = useRef<HTMLInputElement>(null);
   const run = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const { hush, onClickCapture } = useQuiet();
   const checked = useChecked(trip, draft, stops, moveStart);
 
   useEffect(() => () => run.current?.abort(), []);
@@ -105,6 +108,8 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
   useEffect(() => {
     if (shown.current === step) return;
     shown.current = step;
+    // "Read it" and "Add 5 stops" stand in the same spot: a double tap must not add a plan nobody has looked at
+    hush(step === "review" ? 700 : 350);
     scroller.current?.scrollTo({ top: 0 });
     if (step !== "paste") scroller.current?.querySelector<HTMLElement>("[data-page-head]")?.focus({ preventScroll: true });
   }, [step]);
@@ -166,6 +171,8 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
       let by: Reader = "offline";
       let aiProblem = "";
       let proBlocked = false;
+      /** The AI could not be asked at all: nothing is wrong with the file */
+      let wait: Trouble["wait"] = useAi ? undefined : navigator.onLine ? "today" : "soon";
       if (useAi && (pdfText || images.length)) {
         try {
           result = await aiExtract(images.length ? { images, text: pdfText || undefined } : { text: pdfText }, { startDate: trip.startDate, tripName: trip.name, tripId: trip.id }, ctrl.signal);
@@ -174,6 +181,9 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
         } catch (e) {
           if (ctrl.signal.aborted) return;
           aiProblem = (e as Error).message;
+          const code = (e as AiError).code;
+          // "You've used today's 25 AI imports", "AI is resting for today"; the other "busy" is over in a few minutes
+          wait = code === "off" || (code === "busy" && /\btoday\b/i.test(aiProblem)) ? "today" : code === "busy" || code === "network" ? "soon" : undefined;
           if ((e as AiError).code === "pro") {
             proBlocked = true;
             track("pro_feature_blocked", { feature: "ai_import" });
@@ -196,7 +206,10 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
         if (scanned && !useAi) message = navigator.onLine ? `${photo ? "Photos" : "Scanned PDFs"} need Orbit's AI, which isn't available right now.` : `${photo ? "Photos" : "Scanned PDFs"} need a connection to read.`;
         else if (!navigator.onLine) message = `No days and times found in ${what}. With a connection, Orbit's AI can read it.`;
         else message = aiProblem || `No days and times found in ${what}. Paste the plan as text, one stop to a line, like “7:15 AM Flight to Rome”.`;
-        fail({ message, kind: src.kind, saveable: src.kind === "pdf" && !src.doc ? src : undefined });
+        // The reader on the phone takes words only: no use to somebody with a photo
+        if (wait === "today" && scanned) message = `${message.split(/\s+—\s+/)[0].replace(/[.!]$/, "")}. A plan you paste, with days and times, still works.`;
+        // Without the AI a plan in words was still looked at: then it is the file after all
+        fail({ message, kind: src.kind, saveable: src.kind === "pdf" && !src.doc ? src : undefined, wait: scanned || aiProblem ? wait : undefined });
         if (proBlocked) {
           setLocked(true);
           openUnlock(trip.id, "ai_import");
@@ -376,13 +389,20 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
         trip,
       );
       setUI({ nameFromPlan: false });
-      if (saveVault && source?.kind === "pdf" && !source.doc) await saveToVault(source, `Imported ${r.added} stop${r.added === 1 ? "" : "s"} into the plan`);
+      // The stops are saved by now: a file that can't be kept is said on its own, not as a failed import
+      const vaultFailed =
+        saveVault && source?.kind === "pdf" && !source.doc
+          ? await saveToVault(source, `Imported ${r.added} stop${r.added === 1 ? "" : "s"} into the plan`)
+              .then(() => false)
+              .catch(() => true)
+          : false;
       if (isShared()) onRead?.();
       run.current?.abort();
       setUI({ day: r.firstDay ?? 1 });
       switchTab(trip.id, "itinerary");
       const there = r.skipped === 1 ? "1 was there already" : `${r.skipped} were there already`;
-      toast(r.added ? `${r.added} stop${r.added === 1 ? "" : "s"} added to ${name}${r.skipped ? `. ${there}` : ""}` : `Nothing new. ${there}`);
+      if (vaultFailed) toastError(`${r.added} stop${r.added === 1 ? " is" : "s are"} in ${name}, but the PDF couldn't be kept in the Vault. You can add it there yourself.`);
+      else toast(r.added ? `${r.added} stop${r.added === 1 ? "" : "s"} added to ${name}${r.skipped ? `. ${there}` : ""}` : `Nothing new. ${there}`);
       onClose();
     } catch (e) {
       toastError(`Couldn't import: ${(e as Error).message}`);
@@ -394,7 +414,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
   const stats = useMemo(() => draftStats(draft), [draft]);
   const sample = () => paste(true);
   return (
-    <FullPage labelledBy="im-title" onBack={back}>
+    <FullPage labelledBy="im-title" onBack={back} onClickCapture={onClickCapture}>
       <div ref={scroller} className="nt-scroll">
         <div className="pp-bar pp-bar-on nt-bar im-bar">
           <RoundButton label={step === "reading" ? "Stop reading" : step === "pick" || fromDoc ? "Close" : "Back to the start"} icon="chevronLeft" onClick={back} />
@@ -417,7 +437,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
             />
           )}
           {step === "reading" && <ReadingStep source={source ?? (fromDoc ? { kind: "pdf", file: new Blob(), name: fromDoc.title } : null)} lines={lines} stage={progress} detail={detail} elapsed={elapsed} ai={ai} onCancel={back} />}
-          {step === "fail" && <FailStep trouble={trouble} locked={locked} imports={FREE_AI_IMPORTS_PER_TRIP} onUnlock={() => openUnlock(trip.id, "ai_import")} onFiles={pickFiles} onPaste={() => paste()} onAdd={addByHand} onSave={trouble.saveable ? keepPdf : null} />}
+          {step === "fail" && <FailStep trouble={trouble} locked={locked} imports={FREE_AI_IMPORTS_PER_TRIP} onUnlock={() => openUnlock(trip.id, "ai_import")} onFiles={pickFiles} onPaste={() => paste()} onAgain={source && trouble.wait === "soon" ? () => void start(source) : undefined} onAdd={addByHand} onSave={trouble.saveable ? keepPdf : null} />}
           {step === "review" && (
             <CheckStep
               trip={trip}
@@ -434,6 +454,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
               saveVault={source?.kind === "pdf" && !source.doc ? saveVault : null}
               onSaveVault={setSaveVault}
               onReport={() => setReporting(true)}
+              onSettle={hush}
             />
           )}
         </div>

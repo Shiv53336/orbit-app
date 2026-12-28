@@ -152,9 +152,10 @@ export interface Standing {
   ask: number;
   /** The date that goes with `ask`: when it was due, or when it is due by */
   askBy: string | null;
-  /** Not due yet: what comes after `ask` */
+  /** Not due yet: everything that comes after `ask`, in all */
   later: number;
-  laterBy: string | null;
+  /** The same, step by step: each amount belongs to its own date and is never said with another one's */
+  rest: { amount: number; due: string | null }[];
 }
 
 /** Where a traveller stands on `today` (YYYY-MM-DD). `paid` can be passed from paidIndex() when doing many. */
@@ -185,8 +186,8 @@ export function standing(pay: Pick<TripPay, "price" | "due" | "parts" | "own" | 
   const next = steps.find((s) => s.state === "due");
   const ask = late > 0 ? late : (next?.left ?? 0);
   const askBy = late > 0 ? (lateSteps.find((s) => s.due)?.due ?? null) : (next?.due ?? null);
-  const after = steps.find((s) => s.state === "later");
-  return { price, why: own?.why?.trim() ?? "", own: !!own, paid, owes, over: Math.max(0, paid - price), steps, late, ask, askBy, later: owes - ask, laterBy: after?.due ?? null };
+  const rest = steps.filter((s) => s.state === "later").map((s) => ({ amount: s.left, due: s.due }));
+  return { price, why: own?.why?.trim() ?? "", own: !!own, paid, owes, over: Math.max(0, paid - price), steps, late, ask, askBy, later: owes - ask, rest };
 }
 
 /** Which of the three reminders fits: something is overdue, something is due by a date, or it has no date. */

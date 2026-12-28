@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { travellers } from "@/lib/agency";
+import { guests, travellers } from "@/lib/agency";
 import { twinNotes } from "@/lib/groups/twins";
 import { recordOf } from "@/lib/people";
 import type { DocPreset } from "../../trip/DocSheet";
@@ -20,6 +20,7 @@ type Who = "all" | "each" | "one";
 export function AddTicket({ about, onPick, onFiles, onClose }: { /** What it is a ticket for, when that is known: a booking, or "Train tickets" */ about: DocPreset; onPick: (preset: DocPreset) => void; onFiles: (files: File[]) => void; onClose: () => void }) {
   const { trip } = useTripData();
   const all = travellers(trip);
+  const clients = guests(trip).length;
   const twins = twinNotes(trip, all);
   const [who, setWho] = useState<Who>("all");
   const [memberId, setMemberId] = useState("");
@@ -75,11 +76,11 @@ export function AddTicket({ about, onPick, onFiles, onClose }: { /** What it is 
         </div>
       </div>
       {who === "all" ? (
-        <p className="tv-p">{all.length ? `All ${many(all.length, "traveller")}. Anyone who joins later gets it too.` : "Everyone who joins this trip will find it in their Vault."}</p>
+        <p className="tv-p">{clients ? `${clients === 1 ? "Your 1 traveller" : `All ${many(clients, "traveller")}`}. Anyone who joins later gets it too.` : "Everyone who joins this trip will find it in their Vault."}</p>
       ) : !all.length ? (
         <p className="tv-p">Add travellers first, then share a ticket with each of them.</p>
       ) : who === "each" ? (
-        <p className="tv-p">Choose one file for each person, all at once. Orbit looks for their names in the names of the files, on this phone only. You check the list before anything is sent.</p>
+        <p className="tv-p">Choose one file for each person, all at once. Orbit looks for their names in the names of the files, on this phone only. When it is not sure, it asks you. You check the list before anything is sent.</p>
       ) : (
         <>
           <p className="tv-p">Nobody else can see it in the app. It waits for them if they have not joined yet.</p>
