@@ -16,7 +16,7 @@ const doc = (t, i, title, cat, x = {}) => ({ id: `d${i}`, tripId: t, title, cate
 const chk = (t, i, group, text, done = false, x = {}) => ({ id: `c${i}`, tripId: t, group, text, done, createdAt: NOW - i * H, createdBy: "ume", ...x });
 const photos = (t, n, days, x = {}) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, tripId: t, day: i % 9 === 8 ? null : 1 + (i % days), stopId: null, uploaderMemberId: `m${i % 3}`, uploaderUid: i % 3 === 0 ? "ume" : `u${i % 3}`, takenAt: NOW - 30 * H + i * 7 * 60e3, gps: null, caption: i % 5 === 0 ? "By the river at first light" : "", favBy: i % 4 === 0 ? ["ume"] : [], uploadedAt: NOW - 5 * H + i * 1000, fileName: `IMG_${2000 + i}.jpg`, originalBytes: 3e6, storedBytes: 4e5, width: i % 3 === 1 ? 900 : 1200, height: i % 3 === 1 ? 1200 : 800, compressed: true, blobKey: `ph/${t}/${i}`, thumbKey: `ph/${t}/${i}`, ...x }));
 const db = (trips, its) => ({ "orbit.v1.db": { version: 2, trips: Object.fromEntries(trips.map((t) => [t.id, t])), items: its } });
-const base = (user = ME, prefs = {}) => ({ "orbit.v1.session": user, "orbit.v1.users": [user], "orbit.v1.prefs": { theme: "light", ...prefs }, "orbit.intro.v1": "1", "orbit.v1.introSeen": 1 });
+const base = (user = ME, prefs = {}) => ({ "orbit.v1.session": { ...user }, "orbit.v1.users": [{ ...user }], "orbit.v1.prefs": { theme: "light", ...prefs }, "orbit.intro.v1": "1", "orbit.v1.introSeen": 1 });
 
 /* ---- The owner's own plan as an import should have saved it: every stop pinned at the true place (pinned) or none (nopins) ---- */
 export function tirthDays(pins = true) {
