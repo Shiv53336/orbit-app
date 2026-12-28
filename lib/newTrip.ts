@@ -1,6 +1,6 @@
 import { addPlaces, type ArrangeMode, type PickedPlace } from "./arrange";
 import { addDays, parseISODate, toISODate } from "./dates";
-import { evenDays, fitDays, isEvenSplit, spanLabel, toDestinations, type PlaceStay } from "./destinations";
+import { evenDays, fitDays, spanLabel, toDestinations, type PlaceStay } from "./destinations";
 import { haversineKm } from "./geo";
 import type { Day, LatLng } from "./types";
 
@@ -65,26 +65,17 @@ export function moveDay(days: number[], i: number, by: 1 | -1): number[] {
   return days.map((d, j) => (j === i ? d + by : j === other ? d - by : d));
 }
 
-/** The places' days after one was added or taken out. Days nobody changed by hand stay shared evenly; changed ones are kept as far as they fit. */
-export function restay<T extends PlaceStay>(before: PlaceStay[], next: T[], total: number): T[] {
-  const even = isEvenSplit(
-    before.map((x) => x.days),
-    total,
-  );
-  const fit = even
-    ? evenDays(next.length, total)
-    : fitDays(
-        next.map((x) => x.days),
-        total,
-      );
-  return next.map((x, i) => (x.days === fit[i] ? x : { ...x, days: fit[i] }));
-}
+/** No place has more than one day over another: how days nobody has set look, in whatever order the places are now. */
+export const sharedEvenly = (days: number[]): boolean => !days.length || Math.max(...days) - Math.min(...days) <= 1;
 
-/** The places' days when the trip gets longer or shorter: an even split stays even, a changed one changes as little as possible. */
-export function stretchStays<T extends PlaceStay>(stays: T[], from: number, to: number): T[] {
+/**
+ * The places with their days for a trip of `total` days, after a place was added, moved or taken out, or the dates
+ * changed. The days are shared evenly until a person sets them (`byHand`); then as little as possible changes.
+ */
+export function shareDays<T extends PlaceStay>(stays: T[], total: number, byHand: boolean): T[] {
   const now = stays.map((x) => x.days);
-  const fit = isEvenSplit(now, from) ? evenDays(stays.length, to) : fitDays(now, to);
-  return fit.every((d, i) => d === now[i]) ? stays : stays.map((x, i) => ({ ...x, days: fit[i] }));
+  const fit = byHand ? fitDays(now, total) : evenDays(stays.length, total);
+  return fit.every((d, i) => d === now[i]) ? stays : stays.map((x, i) => (x.days === fit[i] ? x : { ...x, days: fit[i] }));
 }
 
 /** "Day 1", "Days 1 to 2" */
@@ -141,4 +132,19 @@ export function daysWithSights(days: Day[], stays: PlaceStay[], picked: Record<s
     return all.length ? addPlaces(days, all, mode).days : days;
   }
   return toDestinations(stays).reduce((list, d) => (picked[d.id]?.length ? addPlaces(list, picked[d.id], mode, { from: d.fromDay, to: d.toDay }).days : list), days);
+}
+
+const many = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/**
+ * Where a new trip's sights are, in words: "1 sight on day 1", "3 sights on days 1 and 3", "4 sights spread over
+ * 4 days", or "over 3 of 7 days" when some days have none. Counted from the days as they were saved.
+ */
+export function sightsLine(days: Pick<Day, "stops">[], spread: boolean): string {
+  const used = days.flatMap((d, i) => (d.stops.length ? [i + 1] : []));
+  const n = days.reduce((a, d) => a + d.stops.length, 0);
+  if (!n) return "Add stops whenever you like";
+  if (used.length === 1) return `${many(n, "sight")} on day ${used[0]}`;
+  if (spread) return `${many(n, "sight")} spread over ${used.length === days.length ? "" : `${used.length} of `}${days.length} days`;
+  return `${many(n, "sight")} on days ${used.slice(0, -1).join(", ")} and ${used[used.length - 1]}`;
 }

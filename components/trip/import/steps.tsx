@@ -135,9 +135,11 @@ export function ReadingStep({ source, lines, stage, detail, elapsed, ai, onCance
 }
 
 /** It could not be read: why, and every other way on. */
-export function FailStep({ trouble, locked, imports, onUnlock, onFiles, onPaste, onAdd, onSave }: { trouble: Trouble; /** This free trip's AI imports are used up */ locked: boolean; imports: number; onUnlock: () => void; onFiles: PickFiles; onPaste: () => void; onAdd?: () => void; onSave: (() => Promise<void>) | null }) {
+export function FailStep({ trouble, locked, imports, onUnlock, onFiles, onPaste, onAgain, onAdd, onSave }: { trouble: Trouble; /** This free trip's AI imports are used up */ locked: boolean; imports: number; onUnlock: () => void; onFiles: PickFiles; onPaste: () => void; /** Reads the same thing once more */ onAgain?: () => void; onAdd?: () => void; onSave: (() => Promise<void>) | null }) {
   const [saving, setSaving] = useState(false);
   const photo = trouble.kind !== "pdf";
+  // Another photo or a scan can only be read by the AI: no use while it can't be asked
+  const ai = !trouble.wait;
   return (
     <>
       <div className="im-mid">
@@ -149,7 +151,7 @@ export function FailStep({ trouble, locked, imports, onUnlock, onFiles, onPaste,
           <div className="im-blur" aria-hidden />
         )}
         <h2 id="im-title" data-page-head tabIndex={-1} className="im-h">
-          {locked ? `You've used ${imports === 2 ? "both free" : "the free"} AI imports` : "Orbit couldn't read this one"}
+          {locked ? `You've used ${imports === 2 ? "both free" : "the free"} AI imports` : trouble.wait ? "Orbit can't read it right now" : "Orbit couldn't read this one"}
         </h2>
         <p className="im-sub" role="alert">
           {locked ? `Each trip gets ${imports} free. A Trip Pass or Orbit Pro removes the limit. A pasted plan with days and times still works.` : trouble.message}
@@ -161,9 +163,11 @@ export function FailStep({ trouble, locked, imports, onUnlock, onFiles, onPaste,
         </PaperButton>
       )}
       <div className="nt-box mt-[22px]">
-        {!locked && (photo ? <Way icon="camera" title="Try another photo" sub="Hold it flat, in good light" onClick={() => pickPhotos(onFiles)} /> : <Way icon="file" title="Try another file" sub="A PDF or a text file" onClick={() => pickPdf(onFiles)} />)}
+        {!locked && onAgain && <Way icon="rotate" title="Try again" sub={trouble.kind === "text" ? "With the same words" : photo ? "With the same photo" : "With the same file"} onClick={onAgain} />}
+        {!locked && photo && ai && <Way icon="camera" title="Try another photo" sub="Hold it flat, in good light" onClick={() => pickPhotos(onFiles)} />}
+        {!locked && !photo && <Way icon="file" title="Try another file" sub={ai ? "A PDF or a text file" : "A PDF with its words in it, not a scan"} onClick={() => pickPdf(onFiles)} />}
         <Way icon="pencil" title="Paste the words instead" sub={photo ? "Copy them from the message" : "Copy them from the file"} onClick={onPaste} />
-        {!locked && !photo && <Way icon="camera" title="Use a photo of it" sub="A screenshot of each page" onClick={() => pickPhotos(onFiles)} />}
+        {!locked && !photo && ai && <Way icon="camera" title="Use a photo of it" sub="A screenshot of each page" onClick={() => pickPhotos(onFiles)} />}
         {onSave && (
           <Way
             icon="vault"

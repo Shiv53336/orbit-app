@@ -28,7 +28,10 @@ export function EditCoverSheet({ trip, photos, onClose }: { trip: Trip; photos: 
       await repo().updateTrip(trip.id, { badge: next, ...(next.kind === "icon" ? { theme: themeOf(next.color) } : {}) });
       // The old photo goes only once the trip no longer points to it
       if (current.kind === "photo" && (next.kind !== "photo" || next.blobKey !== current.blobKey)) {
-        await repo().deleteBlob(current.blobKey);
+        // The cover is changed whether or not the old file can go now
+        await repo()
+          .deleteBlob(current.blobKey)
+          .catch(() => undefined);
         forgetBlobUrl(current.blobKey);
       }
       toast("Trip cover updated");
