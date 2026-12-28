@@ -43,7 +43,7 @@ export function ShareInSheet({ user }: { user: AppUser }) {
 
   function pick(t: Trip) {
     if (!item) return;
-    holdShared(item);
+    holdShared(t.id, item);
     patchTripUI(t.id, kind === "track" ? { trackOpen: true } : { importOpen: true, day: null });
     navigate({ name: "trip", tripId: t.id, tab: "itinerary" });
     setItem(null);

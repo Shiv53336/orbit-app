@@ -12,6 +12,7 @@ import { isNative } from "@/lib/native";
 import { repo } from "@/lib/repo";
 import { getPrefs, setPrefs, subscribePrefs, type ThemeMode } from "@/lib/storage";
 import type { AppUser } from "@/lib/types";
+import { hasWaitingPlans } from "@/lib/waitingPlan";
 import { isValidUpi, normalizeUpi } from "@/lib/upi";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
@@ -132,7 +133,7 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
           // Signing out clears this phone's copy of the trips, photos and vault files, so the next person to use
           // it doesn't find them. Not while something is still waiting to upload: that would lose it.
           const cloud = auth().provider === "google";
-          const saved = !cloud || (await repo().allSaved().catch(() => false));
+          const saved = !cloud || (!hasWaitingPlans(user.id) && (await repo().allSaved().catch(() => false)));
           if (!saved) {
             const go = await confirmAction({
               title: "Some changes haven't uploaded yet",

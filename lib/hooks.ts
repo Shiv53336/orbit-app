@@ -11,6 +11,7 @@ import { repo } from "./repo";
 import type { PendingFiles } from "./repo/types";
 import type { AppUser, CollectionMap, CollectionName, Photo, Trip } from "./types";
 import { subscribeWaiting, waitingPhotos } from "./waitingPhotos";
+import { subscribeWaitingPlans, waitingPlan, type WaitingNow } from "./waitingPlan";
 
 const noopSubscribe = () => () => {};
 
@@ -243,6 +244,11 @@ const NONE: Photo[] = [];
 export function useWaitingPhotos(tripId: string): Photo[] {
   const all = useSyncExternalStore(subscribeWaiting, waitingPhotos, () => NONE);
   return useMemo(() => all.filter((p) => p.tripId === tripId), [all, tripId]);
+}
+
+/** The itinerary this person still has to read into the trip, or null. */
+export function useWaitingPlan(tripId: string, uid: string): WaitingNow | null {
+  return useSyncExternalStore(subscribeWaitingPlans, () => waitingPlan(tripId, uid), () => null);
 }
 
 /** Photos and files saved on this phone that are still uploading to the group. */

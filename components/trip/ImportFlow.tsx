@@ -7,7 +7,9 @@ import { nearestKnownCoords } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { aiConfigured, aiExtract, type AiError } from "@/lib/import/ai";
+import { plainProblem } from "@/lib/import/aiErrors";
 import { applyImport } from "@/lib/import/apply";
+import { withoutDateTitles } from "@/lib/import/dateTitles";
 import { draftStats, nameForPlan, type ImportDraft } from "@/lib/import/draft";
 import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
 import { parseItineraryText } from "@/lib/import/parse";
@@ -58,14 +60,11 @@ Evening: Kashi Chaat Bhandar`;
 const FILES = "application/pdf,.pdf,image/*,text/plain,.txt";
 const linesOf = (text: string) => text.split(/\r?\n/).map((l) => l.trimEnd()).filter((l, i, all) => l.trim() || (i > 0 && all[i - 1].trim()));
 
-/** Messages from the readers, as two short sentences where they were written as one with a dash. */
-const plain = (m: string) => m.replace(/\s+—\s+(\p{L})/gu, (_, c: string) => `. ${c.toUpperCase()}`).replace(/([^.!?”])$/, "$1.");
-
 /**
  * Import a plan: a travel agent's PDF, photos of a page or a pasted message. Orbit's AI reads it on the server, or
  * the offline reader on this phone; then every stop is checked before it goes into the trip.
  */
-export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; fromDoc?: TripDoc; /** Shared to Orbit from another app */ shared?: SharedIn }) {
+export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () => void; /** `shared` itself went into the plan, or was put in the Vault to import later: it needs no keeping any more */ onRead?: () => void; fromDoc?: TripDoc; /** Shared to Orbit from another app, or kept with the trip since it was made */ shared?: SharedIn }) {
   const { trip, user } = useTripData();
   const [, setUI] = useTripUI(trip.id);
   const online = useOnline();
@@ -116,7 +115,7 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
   }, [step]);
 
   function fail(t: Trouble) {
-    setTrouble({ ...t, message: plain(t.message) });
+    setTrouble({ ...t, message: plainProblem(t.message) });
     setStep("fail");
   }
 
@@ -217,14 +216,15 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
         }
         return;
       }
-      if (aiProblem && by === "offline") toast(`${plain(aiProblem)} Read on this phone instead`, proBlocked ? { label: "Unlock", run: () => openUnlock(trip.id, "ai_import") } : undefined);
+      if (aiProblem && by === "offline") toast(`${plainProblem(aiProblem)} Read on this phone instead`, proBlocked ? { label: "Unlock", run: () => openUnlock(trip.id, "ai_import") } : undefined);
       setProgress(2);
 
       const review: ReviewStop[] = result.days.flatMap((d, dayIdx) => d.stops.map((s) => ({ ...s, key: newId(), dayIdx, included: true, coords: null, pin: (navigator.onLine ? "looking" : "offline") as PinState })));
-      setDraft(result);
+      setDraft(withoutDateTitles(result));
       setReader(by);
       setStops(review);
-      setMoveStart(true);
+      // An itinerary kept since its trip was made: the agency picked that trip's dates, whatever the plan is dated
+      setMoveStart(!onRead);
       setSaveVault(src.kind === "pdf" && !src.doc);
       setProgress(3);
       await new Promise((r) => setTimeout(r, 250));
@@ -269,7 +269,11 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
   useEffect(() => {
     if (!shared || started.current) return;
     started.current = true;
-    if (shared.text) void start({ kind: "text", text: shared.text });
+    if (shared.text) {
+      // "Paste" shows it again when it could not be read, to put it right
+      setText(shared.text);
+      void start({ kind: "text", text: shared.text });
+    }
     else if (shared.file) takeFile(shared.file);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared]);
@@ -356,12 +360,16 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
     try {
       await saveToVault(trouble.saveable, "Saved to import later. Open it to read it into the plan");
       setUI({ nameFromPlan: false });
+      if (isShared()) onRead?.();
       toast("PDF saved in the Vault. Import it from there");
       onClose();
     } catch (e) {
       toastError((e as Error).message);
     }
   }
+
+  /** What is being read is what this was opened with, not another file picked instead */
+  const isShared = () => !!shared && !!source && (source.kind === "text" ? !!shared.text : source.kind === "pdf" ? source.file === shared.file : source.files[0] === shared.file);
 
   async function bringIn() {
     const { plan, ticked } = checked;
@@ -388,6 +396,7 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
               .then(() => false)
               .catch(() => true)
           : false;
+      if (isShared()) onRead?.();
       run.current?.abort();
       setUI({ day: r.firstDay ?? 1 });
       switchTab(trip.id, "itinerary");

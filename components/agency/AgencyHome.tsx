@@ -1,24 +1,16 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { activityFor } from "@/lib/activity";
-import { withFaces, type FacedItem } from "@/lib/activityFaces";
-
+import { useMemo, useState, type ReactNode } from "react";
 import { agencyTotals, agencyTrips, openAgencySetup, setHomeMode, tripAgency, type Agency } from "@/lib/agency";
-import { bookingTrips } from "@/lib/clientTrip";
-import { addDays, fmtTime, sortTripsByPhase, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
+import { fmtTime, sortTripsByPhase, tripPhase } from "@/lib/dates";
 import { DESK_MIN } from "@/lib/desk";
 import { useMyTrips, useNow, useStuck } from "@/lib/hooks";
 import { liveStop } from "@/lib/liveStop";
-import { formatMoney } from "@/lib/money";
-import { doToday } from "@/lib/people";
 import { stopPlace } from "@/lib/planText";
 import { navigate } from "@/lib/router";
-import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import type { AppUser, Trip } from "@/lib/types";
 import { useMinWidth } from "../desk/useMinWidth";
 import { Dock, PaperButton, PaperHead, PaperRow, Ticket } from "../paper";
-import { ActivityFeeds, NotificationsScreen } from "../screens/Notifications";
 import { Icon, type IconName } from "../ui/Icon";
 import { MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
@@ -30,26 +22,29 @@ import { LeadersPage } from "./leaders/LeadersPage";
 import { PhotoCreditsLine, PictureCredits } from "./home/credits";
 import { AgencyBar, PlainHero, TripHero } from "./home/Hero";
 import { finishedLine, joinedLine, MiniTicket } from "./home/MiniTicket";
-import { Needs, openDoToday } from "./home/Needs";
+import { Needs, openDoToday, useNeeds } from "./home/Needs";
+import { OneTrip } from "./home/OneTrip";
 import { CountdownTicket, LiveTicket } from "./home/TodayTicket";
 import { TripMenu } from "./home/TripMenu";
-import { NewClientTrip, type NewTripStart } from "./newtrip/NewClientTrip";
+import { useNews } from "./home/useNews";
+import type { NewTripStart } from "./newtrip/NewClientTrip";
+import { openNewTrip } from "./newtrip/open";
 
 export { TODO_ICON, openDoToday } from "./home/Needs";
 
 /**
  * Starting a client trip, in three steps (newtrip/NewClientTrip.tsx). The phone's home and the desk
  * (components/desk) both start trips this way. `trips` are the agency's own, for "copy an earlier trip".
- * `startFrom` opens it with the first question already answered: from an itinerary, or from blank.
+ * `startFrom` opens it with the first question already answered: from an itinerary, or from blank. The page itself
+ * stands beside the screens (newtrip/open.tsx), so there is nothing to draw: `sheets` is null.
  */
 export function useNewTrip(user: AppUser, agency: Agency, trips: Trip[]): { start: () => void; copy: (from?: string) => void; startFrom: (how: "import" | "sample" | "blank") => void; sheets: ReactNode } {
-  const [open, setOpen] = useState<NewTripStart | null>(null);
-  const stamp = useMemo(() => tripAgency(agency, user.id), [agency, user.id]);
+  const open = (start: NewTripStart) => openNewTrip({ uid: user.id, stamp: tripAgency(agency, user.id), trips, start });
   return {
-    start: () => setOpen({}),
-    copy: (from) => setOpen({ copy: from }),
-    startFrom: (how) => setOpen({ how }),
-    sheets: open && <NewClientTrip user={user} stamp={stamp} trips={trips} start={open} onClose={() => setOpen(null)} />,
+    start: () => open({}),
+    copy: (from) => open({ copy: from }),
+    startFrom: (how) => open({ how }),
+    sheets: null,
   };
 }
 
@@ -81,27 +76,6 @@ function liveLine(trip: Trip, now: Date): string {
   return at?.count ? "Today's plan is done" : "Nothing planned today";
 }
 
-/**
- * Notifications for the agency: what others did on the trips that matter now, and everyone waiting to be let in
- * on any trip, since an agency approves who joins.
- */
-function useNews(trips: Trip[], live: Trip[], upcoming: Trip[], past: Trip[], uid: string, now: Date) {
-  const [activity, setActivity] = useState<FacedItem[]>([]);
-  const feed = useMemo(() => {
-    const since = toISODate(addDays(now, -30));
-    return [...live.slice(0, 3), ...upcoming.slice(0, 2), ...past.filter((t) => tripEndISO(t) >= since).slice(0, 1)].slice(0, 5);
-  }, [live, upcoming, past, now]);
-  const items = useMemo(() => {
-    const followed = new Set(feed.map((t) => t.id));
-    const asking = trips.filter((t) => !followed.has(t.id) && t.joinRequests?.length).flatMap((t) => {
-      const none = { expenses: [], docs: [], photos: [], bookings: [] };
-      return withFaces(activityFor(t, uid, none, now.getTime()), t, none).filter((a) => a.request);
-    });
-    return [...activity, ...asking].sort((a, b) => b.at - a.at);
-  }, [activity, feed, trips, uid, now]);
-  return { items, feeds: <ActivityFeeds trips={feed} userId={uid} onChange={setActivity} /> };
-}
-
 function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
   const [attempt, setAttempt] = useState(0);
   const all = useMyTrips(user.id, attempt);
@@ -111,14 +85,11 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
   const [tripMenu, setTripMenu] = useState(false);
   const [everyTrip, setEveryTrip] = useState(false);
   const [leaders, setLeaders] = useState(false);
-  const [news, setNews] = useState<{ seenAt: number } | null>(null);
-  const seenAt = useSyncExternalStore(subscribePrefs, () => getPrefs().notifSeenAt ?? 0, () => 0);
 
   const trips = useMemo(() => sortTripsByPhase(agencyTrips(all ?? [], user.id), now), [all, user.id, now]);
-  const todo = useMemo(() => doToday(trips, now, (n, t) => formatMoney(n, t.pay?.currency ?? "INR")), [trips, now]);
+  const { needs, watch } = useNeeds(trips, now);
   const [live, upcoming, past] = useMemo(() => (["live", "upcoming", "done"] as const).map((phase) => trips.filter((t) => tripPhase(t, now).phase === phase)), [trips, now]);
-  const watched = useMemo(() => bookingTrips(trips, now), [trips, now]);
-  const { items, feeds } = useNews(trips, live, upcoming, past, user.id, now);
+  const news = useNews(trips, user.id, now);
   const newTrip = useNewTrip(user, agency, trips);
   const totals = useMemo(() => agencyTotals(trips, now), [trips, now]);
   const going = totals.live + totals.upcoming;
@@ -127,18 +98,13 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
   const top = live[0] ?? upcoming[0] ?? null;
   const coming = live.length ? upcoming : upcoming.slice(1);
   const loading = all === null;
-  const unread = items.filter((a) => a.at > seenAt).length;
 
   const bar = (
     <AgencyBar
       agency={agency}
       now={now}
-      news={trips.length ? unread : null}
-      onNews={() => {
-        // What was new when the sheet opened stays marked while it's open
-        setNews({ seenAt });
-        setPrefs({ notifSeenAt: Date.now() });
-      }}
+      news={trips.length ? news.unread : null}
+      onNews={news.open}
       onAgency={() => setMenu(true)}
     />
   );
@@ -180,7 +146,7 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
                 })}
               </section>
             )}
-            <Needs todo={todo} trips={watched} now={now} />
+            <Needs list={needs} />
             {coming.length > 0 && (
               <section aria-labelledby="ah-coming" className="pp-blk">
                 <PaperHead id="ah-coming" title="Coming up" side={`${coming.length} trip${coming.length === 1 ? "" : "s"}`} />
@@ -212,7 +178,7 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
               </div>
             </section>
             {/* Money can still be owed on a trip that is over */}
-            {todo.length > 0 && <Needs todo={todo} trips={watched} now={now} />}
+            {needs.length > 0 && <Needs list={needs} />}
           </>
         )}
         {past.length > 0 && (
@@ -223,6 +189,8 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
             ))}
           </section>
         )}
+        {/* "See all trips" has every trip's leader and money; with a single trip there is no such list */}
+        {trips.length === 1 && <OneTrip trip={trips[0]} crew={agency.crew} now={now} onOpen={() => manage(trips[0])} />}
         {trips.length > 1 && (
           <div className="px-5 pt-4">
             <PaperRow onClick={() => setEveryTrip(true)}>
@@ -246,10 +214,9 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
         </Dock>
       )}
 
-      {feeds}
-      {newTrip.sheets}
+      {watch}
+      {news.page}
       {leaders && <LeadersPage user={user} onClose={() => setLeaders(false)} />}
-      {news && <NotificationsScreen items={items} trips={trips} now={now} userId={user.id} seenAt={news.seenAt} onSeen={(at) => setNews({ seenAt: at })} onClose={() => setNews(null)} />}
       {tripMenu && top && <TripMenu trip={top} onCopy={() => newTrip.copy(top.id)} onClose={() => setTripMenu(false)} />}
       {everyTrip && (
         <AllTrips

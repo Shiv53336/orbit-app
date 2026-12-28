@@ -9,9 +9,12 @@ import { repo } from "@/lib/repo";
 import { takeHeldShared, type SharedIn } from "@/lib/shareIn";
 import { navigate } from "@/lib/router";
 import { reducedMotion } from "../ui/motion";
+import { toastError } from "../ui/Toast";
 import type { TicketHandle } from "../paper";
 import { ImportFlow } from "./ImportFlow";
 import { AgencyBanner } from "../agency/AgencyBanner";
+import { dropWaiting, openWaiting } from "../agency/newtrip/waiting";
+import { WaitingCard } from "../agency/newtrip/WaitingCard";
 import { AgencyPill } from "../agency/see/parts";
 import { RateTicket, useRateAsk } from "../agency/see/RateTicket";
 import { InviteGroupCard } from "./InviteGroupCard";
@@ -28,10 +31,10 @@ import { usePlanSheets } from "./plan/usePlanSheets";
 import "./plan.css";
 
 export function ItineraryTab() {
-  const { trip, docs, canEdit } = useTripData();
+  const { trip, docs, canEdit, user } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [en, setEn] = usePlanEnglish(trip);
-  const [importing, setImporting] = useState<{ docId?: string; shared?: SharedIn } | null>(null);
+  const [importing, setImporting] = useState<{ docId?: string; shared?: SharedIn; /** It is the itinerary that waited for this trip */ waited?: boolean } | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const planList = useRef<PlanListHandle>(null);
   const ticket = useRef<TicketHandle>(null);
@@ -50,9 +53,15 @@ export function ItineraryTab() {
   useEffect(() => {
     if (!ui.importOpen) return;
     // Something shared to Orbit from another app comes along (Android)
-    setImporting({ shared: takeHeldShared() ?? undefined });
+    setImporting({ shared: takeHeldShared(trip.id) ?? undefined });
     setUI({ importOpen: false, planView: "plan" });
-  }, [ui.importOpen, setUI]);
+  }, [ui.importOpen, setUI, trip.id]);
+  // "Read it now" on an itinerary kept with this trip (agency/newtrip/WaitingCard)
+  useEffect(() => {
+    if (!ui.readWaiting) return;
+    setUI({ readWaiting: false, planView: "plan" });
+    void openWaiting(trip.id, user.id).then((shared) => (shared ? setImporting({ shared, waited: true }) : toastError("That file is not on this phone any more. Throw it away and import the itinerary again.")));
+  }, [ui.readWaiting, setUI, trip.id, user.id]);
   const fromDoc = importing?.docId ? docs.find((d) => d.id === importing.docId) : undefined;
 
   /** A trip made only to import into (Home → Import a plan) goes again when nothing was imported, and so does its free-trip slot */
@@ -157,6 +166,7 @@ export function ItineraryTab() {
           {view === "plan" && (
             <>
               <div className="pl-top">
+                {trip.agency && <WaitingCard className="mx-0 !mb-0" />}
                 {/* A plan imported in another language keeps an English copy; each person picks which to read */}
                 {trip.planLanguage && (
                   <Segmented
@@ -192,7 +202,7 @@ export function ItineraryTab() {
       </PlanAside>
       {sheets}
 
-      {importing && canEdit && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} shared={importing.shared} onClose={closeImport} />}
+      {importing && canEdit && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} shared={importing.shared} onRead={importing.waited ? () => dropWaiting(trip.id) : undefined} onClose={closeImport} />}
     </>
   );
 }
