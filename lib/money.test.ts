@@ -1,7 +1,7 @@
 import { linkMember } from "./members";
 import { CURRENCIES } from "./types";
 import { describe, expect, it } from "vitest";
-import { amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
+import { amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, settlementId, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
 import type { Expense, Member, Payment } from "./types";
 
 const members: Member[] = ["shiv", "aarav", "rohan", "priya"].map((id, i) => ({
@@ -333,5 +333,42 @@ describe("money logged for a name on the list, after the organiser links the nam
   it("changes nothing on a trip where nobody was linked", () => {
     const plain = before.filter((m) => m.id !== "ravi2");
     expect(expenseNow(paidByRavi, plain)).toBe(paidByRavi);
+  });
+});
+
+describe("a settle-up tapped on two phones", () => {
+  const pay = (id: string, from: string, to: string, currency?: string) => ({ id, from, to, ...(currency ? { currency: currency as never } : {}) });
+
+  it("gets the same id from the payer and the receiver, whichever way round they see it", () => {
+    const a = settlementId({ from: "shiv", to: "asha" }, "INR", []);
+    expect(settlementId({ from: "shiv", to: "asha" }, "INR", [])).toBe(a);
+    expect(settlementId({ from: "asha", to: "shiv" }, "INR", [])).toBe(a);
+    expect(a).toMatch(/^s[a-z0-9]{14}$/);
+  });
+
+  it("recorded on both phones it is one payment, so the debt is settled once and doesn't flip", () => {
+    const owes = [exp("e1", 1000, "aarav", ["shiv", "aarav"])];
+    const t = computeLedger(members, owes, []).transfers[0];
+    const store = new Map<string, Payment>();
+    for (const by of ["u_shiv", "u_aarav"]) {
+      const id = settlementId(t, "INR", []); // neither phone has heard of the other's tap yet
+      store.set(id, { id, tripId: "t", from: t.from, to: t.to, amountPaise: t.amountPaise, createdAt: 1, createdBy: by });
+    }
+    expect(store.size).toBe(1);
+    const after = computeLedger(members, owes, [...store.values()]);
+    expect([after.balances.shiv, after.balances.aarav, after.transfers]).toEqual([0, 0, []]);
+  });
+
+  it("the next settle-up between the same two, after this one is saved, is a new record", () => {
+    const first = settlementId({ from: "shiv", to: "asha" }, "INR", []);
+    const second = settlementId({ from: "shiv", to: "asha" }, "INR", [pay(first, "shiv", "asha")]);
+    expect(second).not.toBe(first);
+  });
+
+  it("other people's settle-ups and other currencies don't change it", () => {
+    const base = settlementId({ from: "shiv", to: "asha" }, "INR", []);
+    expect(settlementId({ from: "shiv", to: "asha" }, "INR", [pay("x", "rohan", "asha"), pay("y", "shiv", "asha", "USD")])).toBe(base);
+    expect(settlementId({ from: "shiv", to: "asha" }, "USD" as never, [])).not.toBe(base);
+    expect(settlementId({ from: "shiv", to: "rohan" }, "INR", [])).not.toBe(base);
   });
 });

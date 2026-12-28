@@ -29,6 +29,7 @@ import {
   tripCurrencies,
   type Ledger,
   type Transfer,
+  settlementId,
 } from "@/lib/money";
 import { isNative } from "@/lib/native";
 import { dayOfStop, deleteExpense, removeWithUndo } from "@/lib/ops";
@@ -355,7 +356,8 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
   const upi = cur === "INR";
 
   async function markPaid(t: Transfer) {
-    const id = newId();
+    // The same id on the payer's and the receiver's phone, so both tapping records it once (lib/money.ts settlementId)
+    const id = settlementId(t, cur, payments);
     await repo().add(trip.id, "payments", { id, tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, currency: cur, createdAt: Date.now(), createdBy: user.id });
     toast(`Settled ${fm(t.amountPaise)} (${memberName(trip, t.from)} → ${memberName(trip, t.to)})`, { label: "Undo", run: () => void repo().remove(trip.id, "payments", id) });
   }
@@ -1297,7 +1299,7 @@ function AddUpiId({ onSaved }: { onSaved: (vpa: string) => void }) {
 }
 
 function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void }) {
-  const { trip, user, me } = useTripData();
+  const { trip, user, me, payments } = useTripData();
   const { transfer: t, mode } = target;
   const payee: Member | undefined = trip.members.find((m) => m.id === t.to);
   const payer = memberName(trip, t.from);
@@ -1307,7 +1309,7 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
   const onPhone = isNative() || (typeof navigator !== "undefined" && /Android|iPhone|iPad/i.test(navigator.userAgent));
 
   async function settle() {
-    const id = newId();
+    const id = settlementId(t, "INR", payments);
     await repo().add(trip.id, "payments", { id, tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, createdAt: Date.now(), createdBy: user.id });
     toast(`Settled ${formatINR(t.amountPaise)} (${payer} → ${payee?.name ?? "member"})`, { label: "Undo", run: () => void repo().remove(trip.id, "payments", id) });
     onClose();

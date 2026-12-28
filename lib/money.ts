@@ -437,6 +437,35 @@ export function computeLedger(members: Member[], allExpenses: Expense[], allPaym
   return { totalPaise, balances, shares, paid, transfers: simplifyDebts(balances) };
 }
 
+function fnv(text: string, seed: number): string {
+  let h = seed >>> 0;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h.toString(36).padStart(7, "0");
+}
+
+/**
+ * The id a settle-up between two people is saved under: the same on every phone for the same debt.
+ * The payer taps "I've paid" and the receiver taps "Mark received", often within the same minute and before
+ * either phone has heard of the other's tap. With a random id each, that was two payments, and the debt came
+ * back the other way round. Now both write the same record, so it is settled once.
+ *
+ * It is made from the two people, the currency and the settle-ups already recorded between them, not from the
+ * amount: once this one is saved and seen, the next settle-up between them gets a new id.
+ */
+export function settlementId(t: Pick<Transfer, "from" | "to">, currency: CurrencyCode, payments: Pick<Payment, "id" | "from" | "to" | "currency">[]): string {
+  const pair = [t.from, t.to].sort().join("~");
+  const earlier = payments
+    .filter((p) => currencyOf(p) === currency && [p.from, p.to].sort().join("~") === pair)
+    .map((p) => p.id)
+    .sort()
+    .join(",");
+  const text = `${currency}|${pair}|${earlier}`;
+  return `s${fnv(text, 2166136261)}${fnv(text, 40389)}`;
+}
+
 /** Greedy min-cash-flow: biggest debtor pays biggest creditor until everyone is square. */
 export function simplifyDebts(balances: Record<string, number>, minPaise = 50): Transfer[] {
   const debtors = Object.entries(balances)
