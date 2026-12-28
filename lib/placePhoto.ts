@@ -112,7 +112,7 @@ export function pickPage(pages: WikiPage[], near?: LatLng | null, withinKm = NEA
   const sorted = [...pages].sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
   for (const p of sorted) {
     const c = p.coordinates?.[0];
-    if (!p.title || !p.thumbnail?.source || !p.pageimage || typeof c?.lat !== "number" || typeof c?.lon !== "number") continue;
+    if (!p.title || !p.thumbnail?.source || !showsThePlace(p.pageimage) || typeof c?.lat !== "number" || typeof c?.lon !== "number") continue;
     if (near && haversineKm(near, { lat: c.lat, lng: c.lon }) > withinKm) continue;
     return p;
   }

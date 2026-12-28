@@ -215,7 +215,9 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
       const n = range.to ? days : 1;
       // A place added by its name gets the pin its photo came with
       const pinned: PlaceStay[] = stays.map((s, i) => ({ id: s.id, name: s.name, coords: s.coords ?? photos[i]?.at ?? null, days: s.days }));
-      const destinations = pinned.length > 1 ? toDestinations(pinned) : undefined;
+      // One place too: the trip's picture is of the place, whatever the trip is called, on everyone's phone
+      const destinations = pinned.length ? toDestinations(pinned) : undefined;
+      const several = pinned.length > 1;
       const chosen = Object.fromEntries(places.map((p) => [p.id, picked[p.id] ?? []]));
       const trip = await repo().createTrip(
         {
@@ -234,8 +236,6 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
       );
       tripMade(user.id, !!agency);
       track("trip_created", { plan: slot.plan ?? "none", places: destinations?.length ?? 1, days: n });
-      // Every screen looks a trip's picture up by its name: "Girls' week" is Kyoto on this phone too
-      if (main && !destinations && !cachedPhoto(photoKey(trip.name))) rememberPhoto(photoKey(trip.name), main);
       if (approve !== ((trip.joinPolicy ?? "open") === "approval"))
         await repo()
           .updateTrip(trip.id, { joinPolicy: approve ? "approval" : "open" }, trip)
@@ -245,7 +245,7 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
         return openPlan(trip);
       }
       // No list of sights could be shown (no signal): the plan offers it once there is one
-      if (!destinations && !sights && !seenSights.current && cachedPhoto(photoKey(trip.name))?.at) patchTripUI(trip.id, { pickPlaces: true });
+      if (!several && !sights && !seenSights.current && cachedPhoto(photoKey(trip.name))?.at) patchTripUI(trip.id, { pickPlaces: true });
       setMade({ trip, sights });
     } catch (err) {
       toastError((err as Error).message);

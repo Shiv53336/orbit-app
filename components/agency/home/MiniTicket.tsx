@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { feedbackSummary, joinedCount, payState } from "@/lib/agency";
+import { feedbackSummary, payState } from "@/lib/agency";
+import { guestsJoined } from "@/lib/crew";
 import { fmtSpan, toISODate, tripEndISO } from "@/lib/dates";
 import type { Trip } from "@/lib/types";
 import { Img } from "../../paper";
@@ -11,7 +12,7 @@ import { usePicture } from "./credits";
 
 /** "26 of 28 joined": the line under a coming trip */
 export function joinedLine(trip: Trip): string {
-  const { joined, total } = joinedCount(trip);
+  const { joined, total } = guestsJoined(trip);
   return total ? `${joined} of ${total} joined` : "No travellers yet";
 }
 
@@ -19,7 +20,7 @@ export function joinedLine(trip: Trip): string {
 export function finishedLine(trip: Trip, now: Date): string {
   const fb = feedbackSummary(trip);
   if (fb.answered) return `${fb.avg.overall.toFixed(1)} stars from ${fb.answered} rating${fb.answered === 1 ? "" : "s"}`;
-  if (!joinedCount(trip).total) return "No travellers were added";
+  if (!guestsJoined(trip).total) return "No travellers were added";
   const pay = trip.pay ? payState(trip, toISODate(now)) : null;
   const payers = pay ? pay.full.length + pay.pending.length + pay.overdue.length : 0;
   return payers ? (pay!.full.length === payers ? "Paid in full" : `${pay!.full.length} of ${payers} paid`) : "No ratings yet";

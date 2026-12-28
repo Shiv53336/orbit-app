@@ -23,8 +23,10 @@ import { Icon, type IconName } from "../ui/Icon";
 import { MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
 import { Unreachable } from "../ui/Unreachable";
+import { andList as names } from "@/lib/crew";
 import "./home.css";
 import { AllTrips } from "./home/AllTrips";
+import { LeadersPage } from "./leaders/LeadersPage";
 import { PhotoCreditsLine, PictureCredits } from "./home/credits";
 import { AgencyBar, PlainHero, TripHero } from "./home/Hero";
 import { finishedLine, joinedLine, MiniTicket } from "./home/MiniTicket";
@@ -108,6 +110,7 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
   const [menu, setMenu] = useState(false);
   const [tripMenu, setTripMenu] = useState(false);
   const [everyTrip, setEveryTrip] = useState(false);
+  const [leaders, setLeaders] = useState(false);
   const [news, setNews] = useState<{ seenAt: number } | null>(null);
   const seenAt = useSyncExternalStore(subscribePrefs, () => getPrefs().notifSeenAt ?? 0, () => 0);
 
@@ -245,6 +248,7 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
 
       {feeds}
       {newTrip.sheets}
+      {leaders && <LeadersPage user={user} onClose={() => setLeaders(false)} />}
       {news && <NotificationsScreen items={items} trips={trips} now={now} userId={user.id} seenAt={news.seenAt} onSeen={(at) => setNews({ seenAt: at })} onClose={() => setNews(null)} />}
       {tripMenu && top && <TripMenu trip={top} onCopy={() => newTrip.copy(top.id)} onClose={() => setTripMenu(false)} />}
       {everyTrip && (
@@ -277,6 +281,15 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
               onClick={() => {
                 setMenu(false);
                 openAgencySetup(user.id, true);
+              }}
+            />
+            <MenuRow
+              icon="flag"
+              label="Tour leaders"
+              sub={agency.crew?.length ? names(agency.crew.map((c) => c.name)) : "The people who travel with your groups"}
+              onClick={() => {
+                setMenu(false);
+                setLeaders(true);
               }}
             />
             <MenuRow

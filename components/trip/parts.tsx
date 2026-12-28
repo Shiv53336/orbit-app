@@ -57,7 +57,7 @@ export function BackPill() {
  * On Plan the words are the trip's name, its dates and people and a bar per day; another tab passes its own
  * `pill`, `heading` and `sub` ("Varanasi with family", "3 things left", "27 to 30 December").
  */
-export function TripHeader({ title, action, pill, heading, sub, bars = false, people = true, children }: { title: string; action?: ReactNode; pill?: ReactNode; heading?: ReactNode; sub?: ReactNode; bars?: boolean; people?: boolean; children?: ReactNode }) {
+export function TripHeader({ title, action, pill, heading, sub, bars = false, people = true, bar, children }: { title: string; /** What the bar says once the picture has scrolled away; the trip's name without it */ bar?: string; action?: ReactNode; pill?: ReactNode; heading?: ReactNode; sub?: ReactNode; bars?: boolean; people?: boolean; children?: ReactNode }) {
   const { trip, pendingRequests } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [menu, setMenu] = useState(false);
@@ -109,7 +109,7 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
       <div ref={barRef} className={cn("pp-bar", compact && "pp-bar-on")}>
         <RoundButton label="Back to Home" icon="chevronLeft" onClick={() => navigate({ name: "hub" })} />
         <p className="pp-bar-title" aria-hidden>
-          {trip.name}
+          {bar ?? trip.name}
         </p>
         {action}
         <RoundButton label={pendingRequests > 0 ? `Trip menu, ${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}` : "Trip menu"} icon="more" dot={pendingRequests > 0} onClick={() => setMenu(true)} />

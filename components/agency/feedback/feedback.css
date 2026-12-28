@@ -118,6 +118,14 @@
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+/* Written back to: no longer waiting for an answer */
+.fb-sad-ok {
+  border-left-color: var(--color-paper-success);
+}
+.fb-sad.fb-sad-ok small {
+  font-weight: 500;
+  color: var(--color-muted);
+}
 .fb-sad small {
   font-size: 0.875rem;
   line-height: 1.45;
@@ -231,6 +239,7 @@
 }
 .fb-end {
   padding: 22px 20px 24px;
+  font-weight: 500;
   font-size: 0.8125rem;
   line-height: 1.45;
   color: var(--color-muted);
@@ -428,6 +437,11 @@
 .fb-held-foot .pp-facts {
   margin: 0;
 }
+/* A first name with no space in it wraps inside the button */
+.fb-held-foot .pp-btn,
+.fb-under button {
+  overflow-wrap: anywhere;
+}
 .fb-held-foot .pp-btn {
   width: 100%;
   margin-top: 13px;
@@ -437,6 +451,7 @@
   padding: 4px 16px max(12px, var(--safe-b));
 }
 .fb-under p {
+  font-weight: 500;
   max-width: 24rem;
   margin: 0 auto;
   padding: 6px 8px;
@@ -481,6 +496,7 @@
   padding: 2px 2px 0;
 }
 .fb-fall > div {
+  font-weight: 500;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -550,6 +566,7 @@
   overflow-wrap: anywhere;
 }
 .fb-ask small {
+  font-weight: 500;
   font-size: 0.875rem;
   color: var(--color-muted);
 }
@@ -667,9 +684,24 @@
 }
 .fb-tell {
   margin-top: 12px;
+  font-weight: 500;
   font-size: 0.875rem;
   line-height: 1.45;
   color: var(--color-muted);
+}
+.fb-left {
+  padding: 6px 4px 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.fb-left:empty {
+  padding: 0;
+}
+.fb-left[data-cut] {
+  font-weight: 600;
+  color: var(--pp-warn-ink);
 }
 .fb-go {
   width: 100%;

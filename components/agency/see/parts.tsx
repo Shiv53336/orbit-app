@@ -45,6 +45,30 @@ export function SeeRow({ pic, title, text, children }: { pic: ReactNode; title: 
   );
 }
 
+/** A row that is one big button: `go` is the navy word at its end ("Sign"); a row with nothing left to do has a green tick */
+export function SeeTap({ pic, title, text, go, done, onTap }: { pic: ReactNode; title: string; text: string; go?: string; done?: boolean; onTap: () => void }) {
+  return (
+    <button type="button" onClick={onTap} className="see-row">
+      {pic}
+      <span className="see-words">
+        <b>{title}</b>
+        <small aria-live="polite">{text}</small>
+      </span>
+      {done ? (
+        <span className="see-tick" role="img" aria-label="Done">
+          <Icon name="check" className="w-[17px] h-[17px]" strokeWidth={3} />
+        </span>
+      ) : (
+        go && (
+          <span className="see-do see-go" aria-hidden>
+            {go}
+          </span>
+        )
+      )}
+    </button>
+  );
+}
+
 export type Drawing = "room" | "tkt" | "lead" | "pay" | "form";
 /** Orbit's own small drawings (public/art) */
 export function RowPic({ name }: { name: Drawing }) {
