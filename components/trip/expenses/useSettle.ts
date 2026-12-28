@@ -9,7 +9,7 @@ import { repo } from "@/lib/repo";
 import type { CurrencyCode, Payment } from "@/lib/types";
 import { toast, toastError } from "../../ui/Toast";
 import { useTripData } from "../TripContext";
-import { holdTaps } from "./holdTaps";
+import { holdTaps, waitForQuiet } from "./holdTaps";
 import { useNames } from "./parts";
 
 /**
@@ -40,6 +40,7 @@ export function useSettle() {
     }
     // Saving can take a moment: the new button may only now be under the finger
     holdTaps();
+    waitForQuiet();
     tellPaid(trip.id, id);
     if (!quiet) toast(`${names.You(t.from)} paid ${names.you(t.to)} ${formatMoney(t.amountPaise, currency)}`, { label: "Undo", run: () => void repo().remove(trip.id, "payments", id) });
   };
@@ -50,6 +51,7 @@ export function useTakeBack() {
   const { trip, user } = useTripData();
   return async function takeBack(p: Payment): Promise<void> {
     holdTaps();
+    waitForQuiet();
     if (p.createdBy === user.id && Date.now() - p.createdAt < UNDO_MS) return repo().remove(trip.id, "payments", p.id);
     const log = (restored = false) => void repo().add(trip.id, "moneyLog", removalEntry(newId(), user.id, Date.now(), { payment: p }, restored)).catch(() => undefined);
     const undo = await removeWithUndo(trip.id, "payments", p);

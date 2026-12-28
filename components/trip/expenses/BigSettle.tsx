@@ -15,7 +15,7 @@ import { useTripData } from "../TripContext";
 import { confirmAction } from "../../ui/Confirm";
 import { Icon } from "../../ui/Icon";
 import { toast, toastError } from "../../ui/Toast";
-import { holdTaps } from "./holdTaps";
+import { holdTaps, waitForQuiet } from "./holdTaps";
 import { useNames } from "./parts";
 
 /** Many people paying one person, as one card. */
@@ -30,8 +30,11 @@ export function CollectOnBus({ c, cur, lines, onLines }: { c: Collection; cur: C
   const collects = toMe || isOwner;
 
   async function collected() {
+    // Not the question's "Mark all paid" either, when it comes up under a finger that is still tapping
+    waitForQuiet({ also: '[role="dialog"] button:last-child' });
     if (!(await confirmAction({ title: `${fm(c.total)} collected in cash?`, message: `Marks all ${c.count} payments to ${who} as paid. You can undo it.`, confirmLabel: "Mark all paid" }))) return;
     holdTaps();
+    waitForQuiet();
     setBusy(true);
     const at = Date.now();
     // The ids each payer's own phone would use too, so someone who marks theirs paid meanwhile is not counted twice (lib/money.ts settlementId)
@@ -58,7 +61,7 @@ export function CollectOnBus({ c, cur, lines, onLines }: { c: Collection; cur: C
           {fm(c.total)} in cash, for {who}.
         </p>
         {collects && (
-          <PaperButton tone="gold" loading={busy} onClick={() => void collected()} className="w-full mt-4">
+          <PaperButton data-money tone="gold" loading={busy} onClick={() => void collected()} className="w-full mt-4">
             {toMe ? `I collected it: mark all ${c.count} paid` : `Collected: mark all ${c.count} paid`}
           </PaperButton>
         )}

@@ -6,6 +6,8 @@
  * meant to skip the printing. For a moment after such a change, taps that still belong to the one before it are
  * dropped: those at the same place, those from a key held down, and those in `zone` (the pay buttons that have
  * only just appeared). Anything else on the screen works at once.
+ *
+ * The buttons that record or start a payment ([data-money]) are stricter: waitForQuiet.
  */
 interface Hold {
   until: number;
@@ -21,13 +23,78 @@ const BURST = 350;
 let hold: Hold | null = null;
 let down = { x: 0, y: 0, at: -1e9 };
 
+/** A payment button works once nobody has tapped anything for this long */
+const QUIET = 1200;
+/** A finger that moved further than this was scrolling, not tapping */
+const STILL = 12;
+
+interface Wait {
+  /** The last tap, or the change on the screen if that was later */
+  last: number;
+  /** Only the place of the last tap is closed: the rest of the screen did not change */
+  spotOnly: boolean;
+  /** Buttons to close too, where they can't carry the mark */
+  also?: string;
+}
+let wait: Wait | null = null;
+/** Where the tap before this one was */
+let spot = { x: -1e9, y: -1e9 };
+
+/**
+ * Closes the payment buttons until nothing has been tapped for a full QUIET. Called whenever one of them comes up,
+ * or starts to mean another person: a finger that is still tapping, however slowly, never records a payment, and
+ * the first tap after a look at the bill works at once. Nothing on the screen shows it.
+ */
+export function waitForQuiet({ spotOnly = false, also }: { spotOnly?: boolean; also?: string } = {}): void {
+  const now = performance.now();
+  if (spotOnly && wait) return;
+  if (spotOnly && now - down.at > QUIET) return;
+  wait = { last: now, spotOnly, also };
+}
+
+/** Counts this tap (or key), and says whether it comes too soon for the button it is on. */
+function tooSoon(e: MouseEvent, now: number): boolean {
+  if (!wait) return false;
+  if (!e.detail && now - wait.last >= QUIET) {
+    // A key, or a screen reader's own click: there was no finger to look at when it went down
+    wait = null;
+    return false;
+  }
+  wait.last = now;
+  const at = e.target instanceof Element ? e.target : null;
+  if (!at?.closest(wait.also ? `[data-money], ${wait.also}` : "[data-money]")) return false;
+  return !wait.spotOnly || (!!e.detail && Math.hypot(e.clientX - spot.x, e.clientY - spot.y) <= NEAR);
+}
+
 if (typeof window !== "undefined") {
-  window.addEventListener("pointerdown", (e) => (down = { x: e.clientX, y: e.clientY, at: performance.now() }), { capture: true, passive: true });
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      const now = performance.now();
+      if (wait && now - wait.last >= QUIET) wait = null;
+      spot = { x: down.x, y: down.y };
+      down = { x: e.clientX, y: e.clientY, at: now };
+    },
+    { capture: true, passive: true },
+  );
+  // Every tap starts the wait again, wherever it lands. A scroll through a long bill does not.
+  window.addEventListener(
+    "pointerup",
+    (e) => {
+      if (wait && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= STILL) wait.last = performance.now();
+    },
+    { capture: true, passive: true },
+  );
   window.addEventListener(
     "click",
     (e) => {
-      if (!hold) return;
       const now = performance.now();
+      if (tooSoon(e, now)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (!hold) return;
       // A press counts from when the finger went down, not from when it was lifted
       const began = e.detail ? Math.min(now, down.at) : now;
       if (began > hold.until) {
