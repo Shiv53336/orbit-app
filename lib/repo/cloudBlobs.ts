@@ -23,6 +23,13 @@ interface Pending {
   big?: boolean;
   /** "Send now": this one may use mobile data */
   now?: boolean;
+  /**
+   * The file's old place in Cloud Storage, to delete once it is up in the new one: a document switched
+   * between shared and private. Kept with the upload so it still happens after a spell offline or a restart.
+   */
+  thenDrop?: string;
+  /** The upload is done; only the old copy is still to delete */
+  up?: boolean;
   tries: number;
 }
 
@@ -108,8 +115,12 @@ export class CloudBlobs {
     };
   }
 
-  enqueue(key: string, scope: BlobScope = "trip", big = false) {
-    this.queue = [...this.queue.filter((p) => p.key !== key), { key, scope, uid: this.uid() ?? undefined, tries: 0, ...(big ? { big } : {}) }];
+  enqueue(key: string, scope: BlobScope = "trip", big = false, thenDrop?: string) {
+    // A move that was still waiting keeps its old copy to delete, unless the file is going back to that very place
+    const drop = thenDrop ?? this.queue.find((p) => p.key === key)?.thenDrop;
+    const uid = this.uid();
+    const keep = drop && uid && drop !== uploadPath(key, uid, scope) ? { thenDrop: drop } : {};
+    this.queue = [...this.queue.filter((p) => p.key !== key), { key, scope, uid: uid ?? undefined, tries: 0, ...(big ? { big } : {}), ...keep }];
     this.save();
   }
 
@@ -162,11 +173,21 @@ export class CloudBlobs {
     const uid = this.uid();
     if (!uid || !(await this.get(key))) return;
     const old = uploadPath(key, uid, from);
-    this.enqueue(key, to);
+    // The old copy goes once the new one is up, whenever that is: offline it used to be left where it was
+    // for good, so a document made private stayed readable by the trip's members (see upload()).
+    this.enqueue(key, to, false, old && old !== uploadPath(key, uid, to) ? old : undefined);
     await this.flush();
-    // Still waiting (no signal): the old copy stays until the new one is up
-    if (this.queue.some((p) => p.key === key)) return;
-    if (old && old !== uploadPath(key, uid, to)) await deleteObject(ref(firebaseStorage(), old)).catch(() => undefined);
+  }
+
+  /** Deletes a file's old copy. True when it is gone (or was never there); false to try again later. */
+  private async dropOld(path: string): Promise<boolean> {
+    try {
+      await deleteObject(ref(firebaseStorage(), path));
+      return true;
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      return code === "storage/object-not-found" || !retryable(code);
+    }
   }
 
   flush(): Promise<void> {
@@ -208,6 +229,13 @@ export class CloudBlobs {
       this.queue = this.queue.filter((p) => p.key !== item.key);
       this.save();
     };
+    const again = () => {
+      if (item.tries + 1 >= MAX_TRIES) return drop();
+      this.queue = this.queue.map((p) => (p.key === item.key ? { ...p, up: true, tries: p.tries + 1 } : p));
+      this.save();
+    };
+    // Uploaded on an earlier try: only the old copy is left to delete
+    if (item.up && item.thenDrop) return (await this.dropOld(item.thenDrop)) ? drop() : again();
     const blob = await this.local.get(item.key);
     const path = uploadPath(item.key, uid, item.scope);
     if (!blob || !path) return drop();
@@ -219,6 +247,7 @@ export class CloudBlobs {
       const at = ref(firebaseStorage(), path);
       await (blob.size > IN_PIECES ? uploadBytesResumable(at, blob, meta) : uploadBytes(at, blob, meta));
       if (item.big) await this.local.delete(item.key);
+      if (item.thenDrop && !(await this.dropOld(item.thenDrop))) return again();
       return drop();
     } catch (e) {
       const code = (e as { code?: string }).code;
