@@ -1,191 +1,256 @@
 "use client";
 
-/** What travellers said after the trip, for the agency; and the form a traveller fills in. */
-import { useMemo, useState, type FormEvent } from "react";
-import { FEEDBACK_QUESTIONS, feedbackSummary, guests, travellers, type FeedbackKey } from "@/lib/agency";
-import { shareOrCopy } from "@/lib/clipboard";
-import { fmtMonthDay, parseISODate, tripEndISO, tripPhase } from "@/lib/dates";
-import { repo } from "@/lib/repo";
-import type { TripFeedback } from "@/lib/types";
+/** What travellers said after the trip, for the agency and its tour leaders. The form a traveller fills in is in ./feedback/FeedbackForm. */
+import { useMemo, useState } from "react";
+import { feedbackOpen, feedbackSummary, type FeedbackKey } from "@/lib/agency";
+import { fmtSpan, tripEndISO, tripPhase } from "@/lib/dates";
+import { answersOf, bestReview, feedbackCsv, lastAnswerDay, leadersOf, LOW, type Answer } from "@/lib/feedback";
+import { useNow } from "@/lib/hooks";
+import { greetName } from "@/lib/names";
+import { saveFile } from "@/lib/native";
+import { PaperButton, PaperPage, Ticket, useTripPicture } from "../paper";
+import { PhotoCreditsSheet } from "../trip/PhotoCredits";
 import { useTripData } from "../trip/TripContext";
-import { Button } from "../ui/Button";
-import { TextArea } from "../ui/Field";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { AgencyPage, CARD, DOCK_BTN, GOLD_BAR, Progress, Slab, Stars } from "./kit";
+import { AskSheet, type Asked } from "./feedback/AskSheet";
+import { FeedbackForm } from "./feedback/FeedbackForm";
+import { Postcard, PostcardView } from "./feedback/Postcard";
+import { RowSheet } from "./feedback/RowSheet";
+import { StarRow } from "./feedback/stars";
 
+export { FeedbackForm };
 
-/** "Meghna R." */
-function shortName(name: string): string {
-  const w = name.trim().split(/\s+/);
-  return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : name;
-}
+/** Postcards and unhappy travellers shown before "Show more" */
+const FIRST = 3;
+/** A question scoring under this is the one to look at first, and its bar says so */
+const WEAK = 4.3;
 
-/** "Today", "Yesterday", "3 days ago", then the date */
-function daysAgo(at: number, now: number): string {
-  const d = Math.floor((now - at) / 86_400_000);
-  if (d < 1) return "Today";
-  if (d === 1) return "Yesterday";
-  if (d < 14) return `${d} days ago`;
-  return fmtMonthDay(new Date(at));
-}
+const ROWS: { key: FeedbackKey; label: string; pic: string }[] = [
+  { key: "stay", label: "Stay", pic: "/art/m-room.jpg" },
+  { key: "food", label: "Food", pic: "/art/s-thali.jpg" },
+  { key: "leader", label: "Tour leader", pic: "/art/m-lead.jpg" },
+];
 
 export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy?: () => void }) {
   const { trip } = useTripData();
+  const now = useNow(60_000);
+  const picture = useTripPicture(trip);
   const s = useMemo(() => feedbackSummary(trip), [trip]);
-  const waiting = Math.max(0, s.total - s.answered);
-  const now = Date.now();
-  const p = tripPhase(trip, new Date(now));
-  const end = parseISODate(tripEndISO(trip));
-  const people = guests(trip).length;
-  const sub = [trip.name, p.phase === "done" ? `finished ${fmtMonthDay(end)}` : p.phase === "live" ? `Day ${p.day} of ${trip.days.length}` : "not started yet", `${people} traveller${people === 1 ? "" : "s"}`].join(" · ");
+  const { list, waiting, noApp } = useMemo(() => answersOf(trip), [trip]);
+  const [asked, setAsked] = useState<Asked>({});
+  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<null | "ask" | "menu" | "form" | "credits">(null);
+  const [row, setRow] = useState<FeedbackKey | null>(null);
+  const [reading, setReading] = useState<{ id: string; list: Answer[] } | null>(null);
 
-  const ask = async () => {
-    const r = await shareOrCopy({ title: `${trip.name}: how was the trip?`, text: `How was ${trip.name}? Open the trip in the Orbit app and tap “Rate the trip”. It takes a minute and helps us plan the next one.${trip.agency?.name ? `\n\n${trip.agency.name}` : ""}` });
-    if (r === "copied") toast("Message copied: paste it in your group");
-  };
+  const end = tripEndISO(trip);
+  const phase = tripPhase(trip, now).phase;
+  const taking = feedbackOpen(trip, now);
+  const over = phase === "done" && !taking;
+  const last = lastAnswerDay(trip);
+  const canAsk = taking && waiting.length > 0;
+  const said = list.filter((a) => a.f.text.trim());
+  const sad = list.filter((a) => a.f.overall <= LOW).sort((a, b) => a.f.overall - b.f.overall || b.f.at - a.f.at);
+  const best = bestReview(list);
+  const leaders = leadersOf(trip);
+  const rows = ROWS.map((r) => ({ ...r, ...(r.key === "leader" && leaders.length === 1 ? { label: greetName(leaders[0].name), note: "Tour leader" } : { note: "" }), avg: s.avg[r.key] }));
+  const weak = rows.filter((r) => r.avg > 0).sort((a, b) => a.avg - b.avg)[0];
+  const picked = rows.find((r) => r.key === row);
+
+  /** Before and Next go through what people wrote; someone who only gave stars is read on their own */
+  const read = (a: Answer) => setReading({ id: a.member.id, list: a.f.text.trim() ? said : [a] });
+
+  async function save() {
+    setOpen(null);
+    const file = new Blob([feedbackCsv(trip)], { type: "text/csv;charset=utf-8" });
+    const r = await saveFile(file, `${trip.name.replace(/[^\w]+/g, "-").slice(0, 40) || "trip"}-feedback.csv`, `${trip.name}: feedback`);
+    if (r === "failed") toastError("Couldn't save the file");
+    else if (r === "downloaded") toast("Answers saved as a file");
+  }
+
+  const total = list.length + waiting.length;
+  const formButton = (
+    <PaperButton onClick={() => setOpen("form")}>
+      <Eye />
+      {canAsk ? "See the form" : "See what they fill in"}
+    </PaperButton>
+  );
+  const askButton = canAsk && (
+    <PaperButton tone="gold" icon="chat" onClick={() => setOpen("ask")}>
+      Ask {waiting.length}
+    </PaperButton>
+  );
+  const again = onCopy && !canAsk && (
+    <PaperButton tone={best ? "line" : "gold"} icon="copy" onClick={onCopy}>
+      Run it again
+    </PaperButton>
+  );
 
   return (
-    <AgencyPage
+    <PaperPage
       title="Feedback"
       backLabel="Back to Manage"
       onClose={onClose}
-      dock={
-        (waiting > 0 || onCopy) && (
-          <>
-            {waiting > 0 && (
-              <button
-                type="button"
-                onClick={() => void ask()}
-                className={cn("press pointer-events-auto min-h-[54px] px-5 rounded-full bg-card text-ink t-body font-bold whitespace-nowrap shadow-deep dark:border dark:border-line", onCopy ? "shrink-0" : "flex-1")}
-              >
-                {onCopy ? "Ask the rest" : `Ask the ${waiting} who haven't answered`}
+      onMenu={() => setOpen("menu")}
+      menuLabel="More for feedback"
+      picture={picture}
+      pill="Feedback"
+      heading={<span className="line-clamp-2">{trip.name}</span>}
+      sub={`${phase === "done" ? "Ended" : "Ends"} ${fmtSpan(end, end)}`}
+    >
+      {list.length === 0 ? (
+        <Ticket label="Answers" live stub={<div className="pp-acts fb-acts">{askButton}{formButton}</div>}>
+          <h2 className="pp-tk-title !mt-0">{over ? "Nobody answered" : "No answers yet"}</h2>
+          <p className="pp-note">
+            {over
+              ? `They could answer until ${fmtSpan(last, last)}.`
+              : taking
+                ? `They were asked on ${fmtSpan(end, end)}, and can answer until ${fmtSpan(last, last)}.`
+                : `${waiting.length === 0 ? "Travellers are" : noApp.length ? `The ${waiting.length} in the app ${waiting.length === 1 ? "is" : "are"}` : waiting.length === 1 ? "Your traveller is" : `All ${waiting.length} travellers are`} asked on ${fmtSpan(end, end)}, the last day.`}
+          </p>
+        </Ticket>
+      ) : (
+        <>
+          <Ticket
+            label="Answers"
+            live
+            stub={
+              canAsk || best || again ? (
+                <div className="pp-acts fb-acts">
+                  {askButton}
+                  {best && (
+                    <PaperButton tone={canAsk ? "line" : "gold"} icon="share" onClick={() => read(best)}>
+                      Share a review
+                    </PaperButton>
+                  )}
+                  {again}
+                </div>
+              ) : undefined
+            }
+          >
+            <div className="fb-big">
+              <b>{s.avg.overall.toFixed(1)}</b>
+              <div>
+                <StarRow value={s.avg.overall} size={27} />
+                <p className="pp-note">
+                  {waiting.length ? `${list.length} of ${total} answered` : total === 1 ? "1 answered" : `All ${total} answered`}
+                  {over && waiting.length ? `. Closed on ${fmtSpan(last, last)}` : ""}
+                </p>
+              </div>
+            </div>
+          </Ticket>
+
+          {(all ? sad : sad.slice(0, FIRST)).map((a) => (
+            <div key={a.member.id} className="fb-sad">
+              <span>
+                <b>{a.who} was not happy</b>
+                <small>
+                  {a.f.overall} star{a.f.overall === 1 ? "" : "s"}
+                </small>
+              </span>
+              <button type="button" className="fb-soft" onClick={() => read(a)} aria-label={`Read ${a.who}'s answer`}>
+                Read it
               </button>
+            </div>
+          ))}
+
+          <section aria-label="What they rated" className="pp-card fb-box">
+            {rows.map((r) => (
+              <button key={r.key} type="button" className="fb-row" onClick={() => setRow(r.key)} disabled={!r.avg}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={r.pic} alt="" width={48} height={48} />
+                <span>
+                  <b>
+                    {r.label}
+                    {r.note && <small> {r.note}</small>}
+                  </b>
+                  <i className={cn("fb-bar", r.key === weak?.key && r.avg < WEAK && "fb-bar-low")} aria-hidden>
+                    <u style={{ width: `${(r.avg / 5) * 100}%` }} />
+                  </i>
+                </span>
+                <em>
+                  {r.avg ? r.avg.toFixed(1) : "–"}
+                  <span className="sr-only">{r.avg ? " out of 5" : "No ratings"}</span>
+                </em>
+              </button>
+            ))}
+          </section>
+
+          {said.length > 0 && (
+            <section aria-labelledby="fb-said">
+              <div className="fb-sec">
+                <h2 id="fb-said">In their words</h2>
+              </div>
+              <div className="fb-cards">
+                {(all ? said : said.slice(0, FIRST)).map((a) => (
+                  <Postcard key={a.member.id} answer={a} picture={picture} onOpen={() => read(a)} />
+                ))}
+              </div>
+            </section>
+          )}
+          {!all && (said.length > FIRST || sad.length > FIRST) && (
+            <button type="button" className="fb-more" onClick={() => setAll(true)}>
+              {said.length > FIRST ? `Show ${said.length - FIRST} more` : "Show everyone"}
+            </button>
+          )}
+        </>
+      )}
+      <p className="fb-end">Only you and your tour leaders see this.</p>
+
+      {open === "menu" && (
+        <Sheet open onClose={() => setOpen(null)} title="Feedback">
+          <div>
+            <Option eye onClick={() => setOpen("form")}>
+              See the form travellers fill in
+            </Option>
+            {list.length > 0 && (
+              <Option icon="download" onClick={() => void save()}>
+                Save all answers
+              </Option>
             )}
             {onCopy && (
-              <button type="button" onClick={onCopy} className={DOCK_BTN}>
-                <Icon name="copy" className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
-                Copy as template
-              </button>
+              <Option icon="copy" onClick={onCopy}>
+                Run it again with new dates
+              </Option>
             )}
-          </>
-        )
-      }
-    >
-      <p className="t-label font-semibold text-muted mt-0.5 mb-2.5 truncate">{sub}</p>
-      <div className="space-y-2.5">
-        {s.answered === 0 ? (
-          <div className={cn(CARD, "p-5 text-center space-y-1")}>
-            <p className="t-title text-ink">No answers yet</p>
-            <p className="t-label text-muted">Travellers are asked on the last day of the trip, and can answer for two weeks after.</p>
+            {picture.credit && (
+              <Option icon="info" onClick={() => setOpen("credits")}>
+                Photo credits
+              </Option>
+            )}
           </div>
-        ) : (
-          <>
-            <div className={cn(CARD, "p-4 flex items-center gap-4")}>
-              <span className="t-hero text-ink tabular-nums leading-none" style={{ fontSize: "2.875rem", letterSpacing: "-0.04em" }}>
-                {s.avg.overall.toFixed(1)}
-              </span>
-              <span className="min-w-0 space-y-1.5">
-                <Stars value={s.avg.overall} size="w-[22px] h-[22px]" dim="fill-gold-200" />
-                <span className="block t-label font-semibold text-muted">
-                  {s.answered} of {s.total} traveller{s.total === 1 ? "" : "s"} rated the trip
-                </span>
-              </span>
-            </div>
-            <div className={cn(CARD, "px-4 py-3.5 space-y-[11px]")}>
-              {FEEDBACK_QUESTIONS.map((q) => (
-                <div key={q.key} className="space-y-1.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="t-body font-semibold text-ink">{q.label}</span>
-                    <span className="t-body font-semibold text-muted tabular-nums">{s.avg[q.key] ? s.avg[q.key].toFixed(1) : "–"}</span>
-                  </div>
-                  <Progress value={s.avg[q.key]} total={5} fill={GOLD_BAR} height="h-2" label={`${q.label}: ${s.avg[q.key] || "no ratings"} out of 5`} />
-                </div>
-              ))}
-            </div>
-            {s.comments.length > 0 && (
-              <section className="space-y-2">
-                <Slab title="In their words" note="Newest first" />
-                <div className="stagger space-y-2">
-                  {s.comments.map((c, i) => (
-                    <div key={i} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="bg-card rounded-2xl border border-line p-3.5 space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="t-label font-extrabold text-ink truncate">{c.member ? shortName(c.member.name) : "A traveller"}</span>
-                        <Stars value={c.stars} size="w-3.5 h-3.5" dim="fill-gold-200" />
-                        <span className="ml-auto t-label font-semibold text-muted shrink-0">{daysAgo(c.at, now)}</span>
-                      </div>
-                      <p className="t-body text-ink whitespace-pre-line break-words">{c.text}</p>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-          </>
-        )}
-      </div>
-    </AgencyPage>
+        </Sheet>
+      )}
+      {open === "credits" && picture.credit && <PhotoCreditsSheet photos={[picture.credit]} onClose={() => setOpen(null)} />}
+      {open === "form" && <FeedbackForm look onClose={() => setOpen(null)} />}
+      {open === "ask" && <AskSheet waiting={waiting} noApp={noApp.length} asked={asked} onAsked={(id, how) => setAsked((x) => ({ ...x, [id]: how }))} onClose={() => setOpen(null)} />}
+      {picked && !reading && (
+        <RowSheet title={`${picked.label}, ${picked.avg.toFixed(1)}`} field={picked.key} list={list} picture={picture} onOpen={(a) => setReading({ id: a.member.id, list: said })} onClose={() => setRow(null)} />
+      )}
+      {reading && <PostcardView start={reading.id} list={reading.list} picture={picture} onClose={() => setReading(null)} />}
+    </PaperPage>
   );
 }
 
-/** The traveller's side: four ratings and a line or two. */
-export function FeedbackForm({ onClose }: { onClose: () => void }) {
-  const { trip, me, user } = useTripData();
-  const mine = trip.feedback?.[me.id];
-  const [stars, setStars] = useState<Record<FeedbackKey, number>>({ overall: mine?.overall ?? 0, stay: mine?.stay ?? 0, food: mine?.food ?? 0, leader: mine?.leader ?? 0 });
-  const [text, setText] = useState(mine?.text ?? "");
-  const [busy, setBusy] = useState(false);
-  const agency = trip.agency?.name ?? "the agency";
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!stars.overall) return;
-    setBusy(true);
-    try {
-      const entry: TripFeedback = { ...stars, text: text.trim().slice(0, 600), at: Date.now() };
-      await repo().saveFeedback(trip.id, user.id, me.id, entry);
-      toast("Thank you for the feedback");
-      onClose();
-    } catch (err) {
-      toastError((err as Error).message || "Couldn't send your feedback");
-    } finally {
-      setBusy(false);
-    }
-  }
-
+/** Not in ui/Icon yet: an eye, for "see what they see" */
+function Eye() {
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Rate the trip"
-      footer={
-        <Button type="submit" form="fb-form" size="lg" full disabled={!stars.overall} loading={busy}>
-          {stars.overall ? `Send to ${agency}` : "Pick a rating"}
-        </Button>
-      }
-    >
-      <form id="fb-form" onSubmit={submit} className="space-y-3">
-        <p className="t-label font-semibold text-muted">Four quick ratings for {agency}. You can change your answers.</p>
-        <div className="bg-card rounded-card border border-line shadow-xs px-4 divide-y divide-line">
-          {FEEDBACK_QUESTIONS.map((q) => (
-            <div key={q.key} role="radiogroup" aria-label={q.label} className="min-h-14 py-1.5 flex items-center justify-between gap-3">
-              <span className="t-body font-bold text-ink">{q.label}</span>
-              <span className="flex -mr-1.5">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button key={n} type="button" role="radio" aria-checked={stars[q.key] === n} aria-label={`${n} star${n === 1 ? "" : "s"}`} onClick={() => setStars((s) => ({ ...s, [q.key]: n }))} className="press w-10 h-11 flex items-center justify-center">
-                    <svg aria-hidden viewBox="0 0 24 24" className={cn("w-7 h-7 transition-colors duration-200", n <= stars[q.key] ? "fill-gold-400" : "fill-line")}>
-                      <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9z" />
-                    </svg>
-                  </button>
-                ))}
-              </span>
-            </div>
-          ))}
-        </div>
-        <TextArea id="fb-text" label="Anything to add? (optional)" rows={3} maxLength={600} value={text} onChange={(e) => setText(e.target.value)} placeholder="What went well, what could be better" />
-        <p className="t-label text-muted">Only {agency} and its tour leaders can see your answers.</p>
-      </form>
-    </Sheet>
+    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 shrink-0">
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function Option({ icon, eye, onClick, children }: { icon?: IconName; eye?: boolean; onClick: () => void; children: string }) {
+  return (
+    <button type="button" className="fb-opt" onClick={onClick}>
+      {eye && <Eye />}
+      {icon && <Icon name={icon} className="w-5 h-5 shrink-0" strokeWidth={1.9} />}
+      {children}
+    </button>
   );
 }
