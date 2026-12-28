@@ -4,11 +4,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { track } from "@/lib/analytics";
 import type { ArrangeMode } from "@/lib/arrange";
 import { PaymentRequired, reserveTrip, tripMade, useEntitlement } from "@/lib/billing";
-import { MAX_TRIP_DAYS, addDays, fmtSpan, spanDays, toISODate } from "@/lib/dates";
+import { MAX_TRIP_DAYS, fmtSpan, spanDays } from "@/lib/dates";
 import { toDestinations, type PlaceStay } from "@/lib/destinations";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
-import { MAX_TRIP_NAME, autoTripName, daysWithSights, daysWords, moveDay, placeCase, restay, stretchStays } from "@/lib/newTrip";
+import { MAX_TRIP_NAME, autoTripName, daysWithSights, daysWords, moveDay, placeCase, shareDays } from "@/lib/newTrip";
 import { cachedPhoto, photoKey, rememberPhoto, type PlacePhoto, type Sight } from "@/lib/placePhoto";
 import { repo } from "@/lib/repo";
 import { defaultDays } from "@/lib/repo/local";
@@ -31,7 +31,9 @@ import { StepWhen } from "./StepWhen";
 import { StepWhere } from "./StepWhere";
 import { TripReady } from "./TripReady";
 import { themeOf, useBadgeDraft } from "./badge";
+import { blankTrip, forgetTrip, hasWork, keepTrip, keptKey, keptTrip, sameStart, type TripInMaking } from "./kept";
 import { MoreRow, Stamps, StepPicture, placeSources } from "./pieces";
+import { useQuiet } from "./useQuiet";
 import "./newtrip.css";
 
 /** A place picked in step 1: what the trip keeps of it, and what the steps show with it */
@@ -44,7 +46,7 @@ export interface TripPlace extends PlaceStay {
   art?: string;
 }
 
-type Step = "where" | "when" | "see";
+export type Step = "where" | "when" | "see";
 const ASK: Record<Step, string> = { where: "Where are you going?", when: "When are you going?", see: "What do you want to see?" };
 const many = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const artOf = (p: Pick<TripPlace, "name" | "art">) => (p.art ? `/art/${p.art}.jpg` : artFor({ name: p.name, days: [] }));
@@ -52,26 +54,41 @@ const artOf = (p: Pick<TripPlace, "name" | "art">) => (p.art ? `/art/${p.art}.jp
 /**
  * A new trip, in three steps over a picture of the place: where, when, what to see. The ticket on top fills in
  * as it goes. Nothing is saved until "Create trip"; then the finished ticket offers the plan and the invite.
+ * Closed half way, it is all there the next time (kept.ts).
  * An agency that brings its itinerary as a file (`thenImport`) skips the sights: the file has the stops.
  */
-export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose }: { user: AppUser; draft?: TripDraft; agency?: TripAgency; thenImport: boolean; onImport?: () => void; onClose: () => void }) {
+export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, onClose }: { user: AppUser; draft?: TripDraft; agency?: TripAgency; thenImport: boolean; onImport?: () => void; onClose: () => void }) {
   const online = useOnline();
   const steps: Step[] = thenImport ? ["where", "when"] : ["where", "when", "see"];
-  const [step, setStep] = useState<Step>("where");
+  // Where it starts: with what was filled in before it was closed, unless somebody comes with another place now
+  const key = keptKey(user.id, !!agency);
+  const [open] = useState(() => {
+    const before = keptTrip(key);
+    const start = !before || (asked && !sameStart(before.draft, asked)) ? blankTrip(asked) : before;
+    return { start, blank: blankTrip(start.draft), other: before && before !== start ? before : null };
+  });
+  const { start } = open;
+  /** Nothing filled in: what "Start over" goes back to, and what tells whether there is anything to keep */
+  const [blank, setBlank] = useState(start === keptTrip(key) ? open.blank : start);
+  const draft = blank.draft;
+  const [step, setStep] = useState<Step>(steps.includes(start.step) ? start.step : steps[steps.length - 1]);
   const at = steps.indexOf(step);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [made, setMade] = useState<{ trip: Trip; sights: number } | null>(null);
+  const [made, setMade] = useState<Trip | null>(null);
+  const { hush, onClickCapture } = useQuiet();
+  /** "Create trip" can't be the second half of a tap on "Next": it asks for one of its own */
+  const createFrom = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
-  const [range, setRange] = useState<DayRange>(() => ({ from: draft?.start ?? toISODate(addDays(new Date(), 7)), to: draft?.end ?? toISODate(addDays(new Date(), 10)) }));
-  const [first] = useState(range);
+  const [range, setRange] = useState<DayRange>(start.range);
 
   // ---- Where ----
-  const [stays, setStays] = useState<TripPlace[]>(() => (draft?.place?.trim() ? [{ id: newId(), name: placeCase(draft.place.trim()), coords: null, days: spanDays(range.from, range.to ?? range.from) }] : []));
+  const [stays, setStays] = useState<TripPlace[]>(start.stays);
+  const [daysByHand, setDaysByHand] = useState(start.daysByHand);
   /** What was typed on the ticket; null: the name follows the places */
-  const [typed, setTyped] = useState<string | null>(draft?.name || null);
+  const [typed, setTyped] = useState<string | null>(start.typed);
   const name = typed ?? autoTripName(stays);
   // A trip that has a name and no place yet: the name may be one ("Goa with friends"), and is looked up as it always was
   const [named, setNamed] = useState("");
@@ -85,22 +102,21 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
   const main: PlacePhoto | null = photos[0] ?? null;
 
   // ---- When ----
-  const suggested = range.from === first.from && range.to === first.to;
+  const suggested = range.from === blank.range.from && range.to === blank.range.to;
   /** The suggested dates count as the trip's only once they have been seen */
-  const [dated, setDated] = useState(false);
+  const [dated, setDated] = useState(start.dated);
   const days = Math.min(MAX_TRIP_DAYS, range.to ? spanDays(range.from, range.to) : 1);
+  /** The days there are to share. Between two taps on the calendar there is no length yet: it stays as it was */
+  const total = range.to ? days : Math.max(1, stays.reduce((n, s) => n + s.days, 0));
   function changeRange(next: DayRange) {
     setError(null);
-    if (next.to) {
-      const n = spanDays(next.from, next.to);
-      setStays((list) => (list.length > 1 ? stretchStays(list, Math.max(list.length, list.reduce((a, s) => a + s.days, 0)), n) : list.map((s) => ({ ...s, days: n }))));
-    }
+    if (next.to) setStays(shareDays(stays, spanDays(next.from, next.to), daysByHand));
     setRange(next);
   }
 
   // ---- What to see ----
-  const [picked, setPicked] = useState<Record<string, Sight[]>>({});
-  const [mode, setMode] = useState<ArrangeMode>("spread");
+  const [picked, setPicked] = useState<Record<string, Sight[]>>(start.picked);
+  const [mode, setMode] = useState<ArrangeMode>(start.mode);
   /** The sights were shown here (or there are none), so an empty plan needn't open the same list again */
   const seenSights = useRef(false);
   const places: SeePlace[] = stays.length
@@ -108,17 +124,83 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
     : main?.at
       ? [{ id: "name", name: main.title, at: main.at, art: artOf({ name: main.title }) }]
       : [];
+  /** Ticked sights of the places that are on the route now */
   const sights = places.reduce((n, p) => n + (picked[p.id]?.length ?? 0), 0);
 
   // ---- More options ----
-  const badge = useBadgeDraft({ start: null, icon: draft?.icon, color: draft?.color, place: main, auto: true });
-  const [approve, setApprove] = useState(!!agency);
+  const badge = useBadgeDraft({ start: null, icon: draft?.icon, color: draft?.color, place: main, auto: true, before: start.badge });
+  /** null: as every trip of this kind starts */
+  const [approveSet, setApprove] = useState<boolean | null>(start.approve);
+  const approve = approveSet ?? !!agency;
   const group = useMemo(() => draft?.travelers ?? [], [draft?.travelers]);
-  const [coming, setComing] = useState(group);
+  const [coming, setComing] = useState(start.coming);
   const [more, setMore] = useState(false);
-  const [credits, setCredits] = useState<PlacePhoto[] | null>(null);
+  const [credits, showCredits] = useState<PlacePhoto[] | null>(null);
+  const setCredits = (list: PlacePhoto[] | null) => {
+    showCredits(list);
+    if (list) hush();
+  };
   const [paywall, setPaywall] = useState(false);
   const entitlement = useEntitlement(user.id);
+
+  // ---- Kept while the app is open ----
+  const now: TripInMaking = { draft, step, stays, daysByHand, typed, range, dated, picked, mode, approve: approveSet, coming, badge: badge.choice };
+  const work = hasWork(now, blank);
+  const kept = useRef(start === keptTrip(key));
+  const over = useRef(false);
+  useEffect(() => {
+    if (over.current) return;
+    if (work) keepTrip(key, now);
+    // Emptied by hand: nothing to come back to. Another trip that was kept before stays until this one has something in it
+    else if (kept.current) forgetTrip(key);
+    if (work) kept.current = true;
+  });
+  /** Fills the form with a trip in the making */
+  function fill(t: TripInMaking, empty: TripInMaking) {
+    setBlank(empty);
+    setStays(t.stays);
+    setDaysByHand(t.daysByHand);
+    setTyped(t.typed);
+    setRange(t.range);
+    setDated(t.dated);
+    setPicked(t.picked);
+    setMode(t.mode);
+    setApprove(t.approve);
+    setComing(t.coming);
+    badge.restore(t.badge);
+    seenSights.current = false;
+    setError(null);
+    setStep(steps.includes(t.step) ? t.step : steps[steps.length - 1]);
+    scroller.current?.scrollTo({ top: 0 });
+    scroller.current?.querySelector<HTMLElement>("[data-page-head]")?.focus({ preventScroll: true });
+  }
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => void (alive.current = false);
+  }, []);
+  function startOver() {
+    const was = now;
+    const wasBlank = blank;
+    // The last trip's group and the suggested dates stay; a place that came along is one of the things to clear
+    const empty = blankTrip(draft && { ...draft, name: "", place: undefined });
+    fill(empty, empty);
+    hush();
+    toast("All cleared", {
+      label: "Undo",
+      run: () => {
+        keepTrip(key, was);
+        if (alive.current && !over.current) fill(was, wasBlank);
+      },
+    });
+  }
+  // Opened for another place while a trip was half made: that one is a tap away, not gone
+  useEffect(() => {
+    const other = open.other;
+    if (!other) return;
+    toast(`${other.typed ?? (autoTripName(other.stays) || "The trip you started")} is still here`, { label: "Go back to it", run: () => alive.current && !over.current && fill(other, blankTrip(other.draft)) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ---- The ticket ----
   const ticket = useRef<HTMLDivElement>(null);
@@ -138,15 +220,18 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
 
   function addPlace(p: Omit<TripPlace, "id" | "days">) {
     setError(null);
-    setStays((list) => restay(list, [...list, { id: newId(), days: 1, ...p, name: p.coords ? p.name : placeCase(p.name) }], Math.max(days, list.length + 1)));
+    // What was under the finger is somewhere else now
+    hush();
+    setStays((list) => shareDays([...list, { id: newId(), days: 1, ...p, name: p.coords ? p.name : placeCase(p.name) }], total, daysByHand));
     scroller.current?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
   }
   function removePlace(id: string) {
+    hush();
     setStays((list) =>
-      restay(
-        list,
+      shareDays(
         list.filter((s) => s.id !== id),
-        days,
+        total,
+        daysByHand,
       ),
     );
     setPicked(({ [id]: _gone, ...rest }) => rest);
@@ -155,7 +240,7 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
     setStays((list) => {
       const next = [...list];
       next.splice(i - 1, 0, ...next.splice(i, 1));
-      return next;
+      return shareDays(next, total, daysByHand);
     });
   const toggleSight = (id: string, s: Sight) =>
     setPicked((p) => {
@@ -167,6 +252,9 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
     setError(null);
     if (to === "when") setDated(true);
     setStep(to);
+    // The same button is another one now: the second tap of a double tap is not for it
+    hush();
+    createFrom.current = performance.now() + 700;
   }
   // Each step starts at its top, with its question read out
   const shown = useRef(step);
@@ -176,6 +264,12 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
     scroller.current?.scrollTo({ top: 0 });
     scroller.current?.querySelector<HTMLElement>("[data-page-head]")?.focus({ preventScroll: true });
   }, [step]);
+
+  function moreDone() {
+    setMore(false);
+    // That button lay right over "Create trip"
+    hush();
+  }
 
   function back() {
     if (busy) return;
@@ -193,6 +287,7 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
       if (stays.length > (range.to ? days : 1)) return setError(`${many(stays.length, "place")} need at least ${stays.length} days.`);
       if (steps.length > 2) return go("see");
     }
+    if (performance.now() < createFrom.current) return;
     void create();
   }
 
@@ -235,6 +330,9 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
         user,
       );
       tripMade(user.id, !!agency);
+      // Made: the next New trip starts empty
+      over.current = true;
+      if (kept.current) forgetTrip(key);
       track("trip_created", { plan: slot.plan ?? "none", places: destinations?.length ?? 1, days: n });
       if (approve !== ((trip.joinPolicy ?? "open") === "approval"))
         await repo()
@@ -245,8 +343,9 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
         return openPlan(trip);
       }
       // No list of sights could be shown (no signal): the plan offers it once there is one
-      if (!several && !sights && !seenSights.current && cachedPhoto(photoKey(trip.name))?.at) patchTripUI(trip.id, { pickPlaces: true });
-      setMade({ trip, sights });
+      if (!several && !sights && !seenSights.current && (pinned.length || cachedPhoto(photoKey(trip.name))?.at)) patchTripUI(trip.id, { pickPlaces: true });
+      hush(600);
+      setMade(trip);
     } catch (err) {
       toastError((err as Error).message);
     } finally {
@@ -262,22 +361,31 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
     seenSights.current = true;
   }, []);
   const moreLine = [badge.kept || badge.shown ? "Cover photo" : "Cover icon", group.length ? `${many(coming.length, "traveller")} on the list` : "", approve ? "you approve who joins" : "who can join"].filter(Boolean).join(", ");
-  const moreRow = <MoreRow line={moreLine} onClick={() => setMore(true)} />;
-  const staysNames = stays.map((s) => s.name);
-  const where = staysNames.join(", ") || main?.title || "Your trip starts with a place";
+  const moreRow = (
+    <MoreRow
+      line={moreLine}
+      onClick={() => {
+        setMore(true);
+        // The second tap would land on the dimmed page above the sheet and close it again
+        hush();
+      }}
+    />
+  );
+  // Only a name so far: the photo it found is on show, but no place is chosen yet
+  const where = stays.map((s) => s.name).join(", ") || (main ? `With a photo of ${main.title}` : "Your trip starts with a place");
 
   if (made) {
     const all = photos.filter((p): p is PlacePhoto => !!p);
     return (
-      <FullPage labelledBy="nt-title" onBack={onClose}>
-        <TripReady trip={made.trip} places={staysNames.length ? staysNames : main ? [main.title] : []} pictures={pictures.length ? pictures : [["/art/hills.jpg"]]} sights={made.sights} spread={mode === "spread"} onOpen={() => openPlan(made.trip)} onHome={onClose} onCredits={all.length ? () => setCredits(all) : undefined} />
+      <FullPage labelledBy="nt-title" onBack={onClose} onClickCapture={onClickCapture}>
+        <TripReady trip={made} pictures={pictures.length ? pictures : [["/art/hills.jpg"]]} spread={mode === "spread"} onOpen={() => openPlan(made)} onHome={onClose} onCredits={all.length ? () => setCredits(all) : undefined} />
         {credits && <PhotoCreditsSheet photos={credits} onClose={() => setCredits(null)} />}
       </FullPage>
     );
   }
 
   return (
-    <FullPage labelledBy="nt-title" onBack={back}>
+    <FullPage labelledBy="nt-title" onBack={back} onClickCapture={onClickCapture}>
       <div ref={scroller} className="nt-scroll" onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 22)}>
         <div className={cn("pp-bar nt-bar", scrolled && "pp-bar-on")}>
           <RoundButton label={at ? "Back" : "Close"} icon="chevronLeft" onClick={back} />
@@ -319,7 +427,7 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
           </Ticket>
         </div>
         <div className="nt-body">
-          {step === "where" && <StepWhere stays={stays} photos={photos} arts={stays.map(artOf)} online={online} hint={draft?.hint} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onCredits={setCredits} />}
+          {step === "where" && <StepWhere stays={stays} photos={photos} arts={stays.map(artOf)} online={online} hint={draft?.hint} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onCredits={setCredits} onStartOver={work ? startOver : undefined} />}
           {step === "when" && (
             <StepWhen
               range={range}
@@ -328,7 +436,8 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
               stays={stays}
               photos={photos}
               arts={stays.map(artOf)}
-              onDays={(i, by) =>
+              onDays={(i, by) => {
+                setDaysByHand(true);
                 setStays((list) => {
                   const d = moveDay(
                     list.map((s) => s.days),
@@ -336,8 +445,8 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
                     by,
                   );
                   return list.map((s, j) => ({ ...s, days: d[j] }));
-                })
-              }
+                });
+              }}
               onCredits={setCredits}
               more={at === steps.length - 1 ? moreRow : undefined}
             />
@@ -358,7 +467,7 @@ export function NewTripFlow({ user, draft, agency, thenImport, onImport, onClose
           {busy ? "Creating your trip" : at === steps.length - 1 ? (thenImport ? "Create and import" : "Create trip") : step === "where" ? "Next: dates" : "Next: sights"}
         </PaperButton>
       </div>
-      {more && <MoreOptions badge={badge} name={name || "My trip"} approve={approve} onApprove={setApprove} group={group} coming={coming} onComing={setComing} agency={agency} onClose={() => setMore(false)} />}
+      {more && <MoreOptions badge={badge} name={name || "My trip"} approve={approve} onApprove={setApprove} group={group} coming={coming} onComing={setComing} agency={agency} onDone={moreDone} onClose={() => setMore(false)} />}
       {credits && <PhotoCreditsSheet photos={credits} onClose={() => setCredits(null)} />}
       {paywall && (
         <PaywallSheet

@@ -3,7 +3,8 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { guests, roomsOf, ticketsFor } from "@/lib/agency";
 import { toISODate } from "@/lib/dates";
-import { roomIn } from "@/lib/groups/rooming";
+import { stayNames } from "@/lib/groups/hotel";
+import { roomIn, staysOf } from "@/lib/groups/rooming";
 import { twinNotes } from "@/lib/groups/twins";
 import { useNow } from "@/lib/hooks";
 import { formatMoney } from "@/lib/money";
@@ -17,21 +18,28 @@ import { Sheet } from "../ui/Sheet";
 import { cn } from "../ui/cn";
 import { reducedMotion } from "../ui/motion";
 import { LinkSheet } from "./Linking";
+import { TripLeaders } from "./leaders/LeadSheet";
+import { PaymentsSheet } from "./pay/PaymentsPage";
 import { PersonPay } from "./pay/PersonPay";
 import { useAskId } from "./people/AskSheet";
-import { BarAction, Face, Field, HeldUp, SheetTitle, dayWord, nameLine, useSentLog } from "./people/parts";
+import { BarAction, Face, Field, HeldUp, MenuLine, SheetTitle, nameLine, useSentLog, type SentLog } from "./people/parts";
 import { saveRecord, useLatest } from "./people/records";
-import { removeTraveller } from "./removal";
+import { paidByLeaver, removeTraveller } from "./removal";
 import { TravellerSafety } from "./safety/SafetyEntry";
+import { firstName } from "./kit";
 import { outgoing, sendInvite, useDevice, useDialCountries, useShares } from "./share";
 
-/** One traveller, held up like the card in the Vault: whether their photo ID came in, how to reach them, food, room and money. */
-export function TravellerPage({ memberId, onClose, asked }: { memberId: string; onClose: () => void; /** When they were last asked for their ID, shared with the list behind */ asked?: ReturnType<typeof useSentLog> }) {
+/**
+ * One traveller, held up like the card in the Vault: whether their photo ID came in, how to reach them, food, room
+ * and money. A tour leader has the same card without the ID and the money: they are the agency's own people.
+ */
+export function TravellerPage({ memberId, onClose, asked }: { memberId: string; onClose: () => void; /** When they were last asked for their ID, shared with the list behind */ asked?: SentLog }) {
   const data = useTripData();
   const { trip, docs } = data;
   const live = useLatest(trip);
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [open, setOpen] = useState<null | "leads" | "leaving" | "pay">(null);
   const stamp = useRef<HTMLParagraphElement>(null);
   const now = useNow(60_000);
   const device = useDevice();
@@ -57,7 +65,8 @@ export function TravellerPage({ memberId, onClose, asked }: { memberId: string; 
   // Only the trip's owner can take someone's access away; a name nobody has joined as can be taken off by a leader too
   const canRemove = !member.userId || data.isOwner;
   const tix = ticketsFor(member.id, docs);
-  const askedAt = log.at(member.id);
+  const said = log.of(member.id)?.how;
+  const paid = paidByLeaver(data, member);
   const twin = twinNotes(trip).get(member.id);
 
   const save = (patch: Partial<TravellerRecord>, name?: string) => saveRecord(live.current, member.id, patch, name);
@@ -78,9 +87,14 @@ export function TravellerPage({ memberId, onClose, asked }: { memberId: string; 
     );
   }
 
-  async function remove() {
-    if (await removeTraveller(data, member!)) onClose();
+  async function remove(asked = false) {
+    // Their money first: once they are off the list, what they paid is no longer in the payments
+    if (paid > 0 && !asked) return setOpen("leaving");
+    setOpen(null);
+    if (await removeTraveller(data, member!, { asked })) onClose();
   }
+
+  const hotels = stayNames(staysOf(trip));
 
   const facts: [string, ReactNode][] = [
     ["Mobile", rec.phone],
@@ -88,10 +102,10 @@ export function TravellerPage({ memberId, onClose, asked }: { memberId: string; 
     ["Emergency", rec.emergency],
     ...(rooms.length
       ? rooms.map(({ stay, room, mates }): [string, ReactNode] => [
-          rooms.length > 1 ? stay.hotel || "Room" : "Room",
+          rooms.length > 1 ? hotels.get(stay.id) || stay.hotel || "Room" : "Room",
           <>
             {room.no.trim() ? room.no : roomIn(stay, room)}
-            {mates.length > 0 && <small>with {nameLine(mates.map((x) => x.name))}</small>}
+            {(room.kind.trim() || mates.length > 0) && <small>{[room.kind.trim(), mates.length ? `with ${nameLine(mates.map((x) => x.name))}` : ""].filter(Boolean).join(", ")}</small>}
           </>,
         ])
       : (trip.stays ?? []).length
@@ -151,19 +165,19 @@ export function TravellerPage({ memberId, onClose, asked }: { memberId: string; 
               <div className="tv-card-top">
                 <div className="tv-band">
                   <div>
-                    <h2>Photo ID</h2>
+                    <h2>{isGuest ? "Photo ID" : "Tour leader"}</h2>
                     <small>{trip.name}</small>
                   </div>
                   {!rec.idReceived && isGuest && <span className="tv-miss">Missing</span>}
                 </div>
-                <div className={cn("tv-id", rec.idReceived && "tv-id-stamped")}>
+                <div className={cn("tv-id", isGuest && rec.idReceived && "tv-id-stamped")}>
                   <Face name={member.name} />
                   <div>
                     <strong>{member.name}</strong>
-                    <span className="tv-sub">{[member.userId ? (isGuest ? "In the app" : "Tour leader") : "Not joined yet", twin].filter(Boolean).join(", ")}</span>
+                    <span className="tv-sub">{[member.userId ? "In the app" : "Not joined yet", twin].filter(Boolean).join(", ")}</span>
                   </div>
                 </div>
-                {rec.idReceived && (
+                {isGuest && rec.idReceived && (
                   <p ref={stamp} className="tv-stamp">
                     RECEIVED
                   </p>
@@ -178,19 +192,35 @@ export function TravellerPage({ memberId, onClose, asked }: { memberId: string; 
                 </dl>
               </div>
               <div className="tv-card-foot">
-                {rec.idReceived ? (
+                {!isGuest ? (
+                  <PaperButton className="w-full" onClick={() => setOpen("leads")}>
+                    Who leads this trip
+                  </PaperButton>
+                ) : rec.idReceived ? (
                   <PaperButton className="w-full" onClick={() => void save({ idReceived: false })}>
                     Mark as missing
                   </PaperButton>
                 ) : (
-                  <div className="pp-acts">
-                    <PaperButton tone="gold" icon="check" onClick={() => void received()}>
-                      Received
-                    </PaperButton>
-                    <PaperButton icon="chat" onClick={() => void askId(member)} aria-label={askedAt ? `Asked ${dayWord(askedAt, now)}. Ask ${member.name} again` : `Ask ${member.name} for their photo ID`}>
-                      {askedAt ? "Asked" : "Ask"}
-                    </PaperButton>
-                  </div>
+                  <>
+                    <div className="pp-acts">
+                      <PaperButton tone="gold" icon="check" onClick={() => void received()}>
+                        Received
+                      </PaperButton>
+                      <PaperButton icon="chat" onClick={() => void askId(member)} aria-label={said ? `${log.words(member.id, now)}. Ask ${member.name} again` : `Ask ${member.name} for their photo ID`}>
+                        {said ? "Ask again" : "Ask"}
+                      </PaperButton>
+                    </div>
+                    {said && (
+                      <p className="tv-asked" role="status">
+                        {log.words(member.id, now)}.
+                        {said !== "sent" && (
+                          <button type="button" className="tv-lnk tv-said" onClick={() => log.mark(member.id, "sent")}>
+                            I sent it
+                          </button>
+                        )}
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             </section>
@@ -213,11 +243,28 @@ export function TravellerPage({ memberId, onClose, asked }: { memberId: string; 
                 On your list under another name? Link them
               </button>
             )}
-            <p className="tv-note">Only your agency and this trip&apos;s tour leaders can see this. Orbit notes that an ID came in; don&apos;t type ID numbers here.</p>
+            <p className="tv-note">Only your agency and this trip&apos;s tour leaders can see this.{isGuest && " Orbit notes that an ID came in; don\u2019t type ID numbers here."}</p>
           </div>
         </div>
       </HeldUp>
       {editing && <EditSheet name={member.name} rec={rec} noCode={!!rec.phone && !wa} onSave={save} onClose={() => setEditing(false)} />}
+      {open === "leads" && <TripLeaders onClose={() => setOpen(null)} />}
+      {open === "pay" && <PaymentsSheet onClose={() => setOpen(null)} />}
+      {open === "leaving" && (
+        <Sheet open onClose={() => setOpen(null)} title={<SheetTitle>Remove {firstName(member.name)}?</SheetTitle>}>
+          <p className="tv-p">
+            {member.name} has paid {fmt(paid)}. Once they are removed, your payments no longer count it. If you give it back, write it in Payments first.{member.userId ? " They lose access right away." : ""}
+          </p>
+          <PaperButton tone="navy" icon="wallet" className="w-full" onClick={() => setOpen("pay")}>
+            Open Payments
+          </PaperButton>
+          <div className="tv-menu">
+            <MenuLine icon="trash" red onClick={() => void remove(true)}>
+              Remove {firstName(member.name)} from this trip
+            </MenuLine>
+          </div>
+        </Sheet>
+      )}
       {linking && <LinkSheet joined={member} onClose={() => setLinking(false)} />}
     </>
   );

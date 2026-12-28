@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatMoney } from "../money";
 import type { TripPay } from "../types";
-import { askLine, howSummary, laterLine, planLine, recordLine, standingLine } from "./lines";
+import { askLine, howSummary, planLine, recordLine, restLine, standingLine } from "./lines";
 import { standing, stepsFor, withOwnPrice } from "./plan";
 import { payDate } from "./remind";
 
@@ -25,9 +25,15 @@ describe("a traveller's row on the payments list", () => {
   it("the headline is what is due now, and the rest comes after", () => {
     const s = at(TREK, "2027-01-05");
     expect(askLine(s, usd, date)).toBe("$300 due by Jan 10");
-    expect(laterLine(s, usd, date)).toBe("Then $1,150 by Mar 1");
-    expect(laterLine(at({ ...TREK, paid: { a: 30_000 } }, "2027-01-20"), usd, date)).toBe("");
+    expect(restLine(s, usd, date)).toBe("$1,150 by Mar 1");
+    expect(restLine(at({ ...TREK, paid: { a: 30_000 } }, "2027-01-20"), usd, date)).toBe("");
     expect(askLine(at({ ...TREK, paid: { a: 145_000 } }, "2027-01-20"), usd, date)).toBe("Paid in full");
+  });
+
+  it("with several steps to come, each amount goes with its own date", () => {
+    const steps: TripPay = { ...TREK, parts: [{ amount: 30_000, due: "2027-01-10" }, { amount: 50_000, due: "2027-02-01" }] };
+    expect(restLine(at(steps, "2027-01-05"), usd, date)).toBe("$500 by Feb 1, then $650 by Mar 1");
+    expect(restLine(at({ ...steps, due: null }, "2027-01-05"), usd, date)).toBe("$500 by Feb 1, then $650 later");
   });
 
   it("a free place has nothing to pay", () => {

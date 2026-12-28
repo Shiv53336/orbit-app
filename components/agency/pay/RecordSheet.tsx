@@ -2,11 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import { newId } from "@/lib/ids";
-import { amountNote, parseRupees } from "@/lib/money";
 import { findsPerson } from "@/lib/names";
 import { NOTE_MAX, REF_MAX, setRecordGone, standing, withRecord } from "@/lib/pay/plan";
 import { METHOD_LABEL } from "@/lib/pay/remind";
-import { METHOD_SHORT, amountText } from "@/lib/pay/view";
+import { METHOD_SHORT, amountText, isClient, roleNow, typedAmount, typedNote } from "@/lib/pay/view";
 import { recordOf } from "@/lib/people";
 import { PAY_METHODS, type Member, type PayMethod, type PayRecord, type TripPay } from "@/lib/types";
 import { PaperButton } from "../../paper";
@@ -50,11 +49,14 @@ export function RecordSheet({ who: initial, choices, edit, refund, onClose }: { 
   // Where they stand without the payment being edited, so "still due after this" is right
   const base = edit ? setRecordGone(pay, edit.id, true) : pay;
   const before = standing(base, who, today);
-  const owed = back ? before.over : before.ask || before.owes;
+  const owed = back ? (isClient(trip, who) ? before.over : before.paid) : before.ask || before.owes;
   const amount = typed ?? (owed ? amountText(owed, currency) : "");
-  const got = parseRupees(amount, currency) ?? 0;
-  const amountRead = typed != null ? amountNote(amount, currency) : null;
-  const quick = (back ? [...new Set([before.over, before.paid])] : [...new Set([before.ask, before.owes])]).filter((v) => v > 0 && v !== got);
+  // As it will be kept: half a yen typed is a whole one, whichever way the form is sent
+  const got = typedAmount(amount, currency) ?? 0;
+  const amountRead = typed != null ? typedNote(amount, currency) : null;
+  /** Someone who leads the trip now owes nothing: what they paid before can be corrected or given back */
+  const client = isClient(trip, who);
+  const quick = (back ? [...new Set([client ? before.over : 0, before.paid])] : client ? [...new Set([before.ask, before.owes])] : []).filter((v) => v > 0 && v !== got);
   // Nobody is given back more than they paid
   const tooMuchBack = back && got > before.paid;
   // UPI is offered where it is used: rupee trips, and a payment already marked that way
@@ -71,20 +73,18 @@ export function RecordSheet({ who: initial, choices, edit, refund, onClose }: { 
     }
     if (tooMuchBack) return;
     const record: PayRecord = { id: edit?.id ?? newId(), memberId: who, amount: back ? 0 : got, ...(back ? { refund: got } : {}), date: when || null, method, ref, note, by: edit?.by ?? user.id, at: edit?.at ?? Date.now() };
-    const next = withRecord(pay!, record);
-    void savePay(next);
+    const next = savePay((now) => withRecord(now, record));
     if (edit) {
       // Undo puts the payment back as it was
-      toast(back ? "Refund changed" : "Payment changed", { label: "Undo", run: () => void savePay(withRecord(next, edit)) });
+      toast(back ? "Refund changed" : "Payment changed", { label: "Undo", run: () => savePay((now) => withRecord(now, edit)) });
       onClose();
     } else setDone({ record: next.records![record.id], after: next });
   }
 
   function remove() {
     if (!edit || !m) return;
-    const next = setRecordGone(pay!, edit.id, true);
-    void savePay(next);
-    toast(edit.refund ? `Deleted the refund of ${fmt(edit.refund)} to ${first}` : `Deleted ${fmt(edit.amount)} from ${first}`, { label: "Undo", run: () => void savePay(setRecordGone(next, edit.id, false)) });
+    savePay((now) => setRecordGone(now, edit.id, true));
+    toast(edit.refund ? `Deleted the refund of ${fmt(edit.refund)} to ${first}` : `Deleted ${fmt(edit.amount)} from ${first}`, { label: "Undo", run: () => savePay((now) => setRecordGone(now, edit.id, false)) });
     onClose();
   }
 
@@ -100,7 +100,7 @@ export function RecordSheet({ who: initial, choices, edit, refund, onClose }: { 
           onClose();
           if (sent) return;
           const { amount: came, refund: went } = done.record;
-          toast(went ? `Refund of ${fmt(went)} to ${first} added` : `${fmt(came)} from ${first} added`, { label: "Undo", run: () => void savePay(setRecordGone(now, done.record.id, true)) });
+          toast(went ? `Refund of ${fmt(went)} to ${first} added` : `${fmt(came)} from ${first} added`, { label: "Undo", run: () => savePay((p) => setRecordGone(p, done.record.id, true)) });
         }}
       />
     );
@@ -110,6 +110,8 @@ export function RecordSheet({ who: initial, choices, edit, refund, onClose }: { 
   let means = "";
   if (m && back) {
     means = got ? `${first} will have paid ${fmt(before.paid - got)} after this.` : before.paid ? `${first} has paid ${fmt(before.paid)}.` : `${first} has paid nothing yet.`;
+  } else if (m && !client) {
+    means = `${first} ${roleNow(trip, m)}, so nothing more is due.`;
   } else if (m) {
     means = !got ? (before.owes ? `${first} still owes ${fmt(before.owes)}.` : `${first} has paid in full.`) : got >= before.owes ? `${first} will show as paid in full.` : `${fmt(before.owes - got)} will still be left.`;
   }
@@ -136,7 +138,7 @@ export function RecordSheet({ who: initial, choices, edit, refund, onClose }: { 
               <span className="py-err">{error}</span>
             ) : tooMuchBack ? (
               <span className="py-err">{`${first} has paid ${fmt(before.paid)}: a refund can't be more than that.`}</span>
-            ) : !back && m && got > before.owes ? (
+            ) : !back && m && client && got > before.owes ? (
               // More than is owed is nearly always a slip (an extra zero): said plainly before it is saved
               <span className="py-err">{`That is ${fmt(got - before.owes)} more than ${first} ${before.owes ? `still owes (${fmt(before.owes)})` : "owes"}. Check the amount: saved like this, it shows as overpaid.`}</span>
             ) : (

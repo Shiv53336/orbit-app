@@ -159,7 +159,9 @@ export function applyImport(
   stops: PickedStop[],
 ): { days: Day[]; startDate: string; added: number; skipped: number; firstDay: number | null } {
   const days: Day[] = trip.days.map((d) => ({ ...d, stops: [...d.stops] }));
-  for (let i = 0; i < plan.extraDays; i++) days.push({ title: "", stops: [] });
+  // Also for a stop that stands on a later day than the plan needs (moved there by hand): it gets its day, it isn't dropped
+  const last = Math.max(trip.days.length + plan.extraDays, ...stops.filter((s) => s.place.trim()).map((s) => Math.min(s.day, MAX_TRIP_DAYS)));
+  while (days.length < last) days.push({ title: "", stops: [] });
 
   draft.days.forEach((dd, i) => {
     const target = days[plan.targets[i] - 1];

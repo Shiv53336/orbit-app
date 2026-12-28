@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { fmtWeekdayMonthDay, parseISODate, tripEndISO } from "@/lib/dates";
+import { sightsLine } from "@/lib/newTrip";
 import { shareLabel } from "@/lib/share";
 import type { Trip } from "@/lib/types";
 import { Facts, PaperButton, Ticket } from "../../paper";
@@ -10,10 +11,8 @@ import { cn } from "../../ui/cn";
 import { reducedMotion } from "../../ui/motion";
 import { Stamps } from "./pieces";
 
-const many = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-
 /** The finished ticket: stamped, with the plan and the invite one tap away. */
-export function TripReady({ trip, places, pictures, sights, spread, onOpen, onHome, onCredits }: { trip: Trip; places: string[]; pictures: string[][]; sights: number; /** The sights are spread over the days, not waiting on day 1 */ spread: boolean; onOpen: () => void; onHome: () => void; onCredits?: () => void }) {
+export function TripReady({ trip, pictures, spread, onOpen, onHome, onCredits }: { trip: Trip; pictures: string[][]; /** Orbit spread the sights over the days; else they wait to be moved */ spread: boolean; onOpen: () => void; onHome: () => void; onCredits?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
@@ -25,21 +24,23 @@ export function TripReady({ trip, places, pictures, sights, spread, onOpen, onHo
     q(".nt-stamps")?.animate?.([{ transform: "none" }, { transform: "translateY(3px)" }, { transform: "none" }], { duration: 180, delay: 770 });
   }, []);
   const made = new Date(trip.createdAt);
-  const days = trip.days.length;
+  // Everything here is read from the trip as it was saved
+  const places = (trip.destinations ?? []).map((d) => d.name);
+  const sights = trip.days.reduce((n, d) => n + d.stops.length, 0);
   return (
     <div className="nt-ready" ref={box}>
       <div>
         <h2 id="nt-title" data-page-head tabIndex={-1}>
           Your trip is ready
         </h2>
-        <p>{!sights ? "Add stops whenever you like" : spread ? `${many(sights, "sight")} spread over ${many(days, "day")}` : `${many(sights, "sight")} on the plan, ready to move`}</p>
+        <p>{sightsLine(trip.days, spread)}</p>
         <Ticket
           label={trip.name}
           stub={
             <Facts
               items={[
-                { label: "Days", value: days },
-                { label: "Places", value: places.length || "None yet" },
+                { label: "Days", value: trip.days.length },
+                ...(places.length ? [{ label: "Places", value: places.length }] : []),
                 { label: "Sights", value: sights },
               ]}
             />
@@ -48,7 +49,7 @@ export function TripReady({ trip, places, pictures, sights, spread, onOpen, onHo
           <div className="nt-ready-head">
             <div>
               <h3>{trip.name}</h3>
-              <p className="pp-note">{places.join(", ")}</p>
+              {places.length > 0 && <p className="pp-note">{places.join(", ")}</p>}
             </div>
             <Stamps pictures={pictures} big>
               <svg className={cn("nt-postmark", (pictures.length > 2 || places.join(", ").length > 22 || trip.name.length > 28) && "nt-postmark-in")} viewBox="0 0 150 82" fill="none" stroke="currentColor" aria-hidden>

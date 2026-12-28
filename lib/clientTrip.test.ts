@@ -121,6 +121,12 @@ describe("dates of a new trip", () => {
     expect(monthGrid(2027, 1)[0]).toBe("2027-02-01");
   });
 
+  it("lays out a month from Sunday where the week starts there", () => {
+    expect(monthGrid(2026, 11, 7).slice(0, 3)).toEqual([null, null, "2026-12-01"]);
+    // 1 August 2027 is a Sunday
+    expect(monthGrid(2027, 7, 7)[0]).toBe("2027-08-01");
+  });
+
   it("offers this month, two before it and two years after", () => {
     const strip = monthStrip(NOW);
     expect(strip[0]).toEqual({ year: 2026, month: 9 });

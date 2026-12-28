@@ -2,17 +2,17 @@
 
 import { useMemo, useState } from "react";
 import { addDays, fmtSpan, fmtTime, parseISODate, toISODate } from "@/lib/dates";
-import { planEndDate, planImport, type ImportPlan } from "@/lib/import/apply";
+import { planEndDate } from "@/lib/import/apply";
 import { LIMITS, MODE_META, nameForPlan, type ImportDraft } from "@/lib/import/draft";
-import { alreadyThere, matchLines } from "@/lib/import/review";
+import { checkPlan, dayOf, matchLines } from "@/lib/import/review";
 import { haversineKm, ROAD_FACTOR } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
 import { getDistanceUnit, inUnit, unitWord } from "@/lib/units";
 import { usePlacePhotos } from "@/lib/usePlacePhotos";
 import type { LatLng, Trip } from "@/lib/types";
-import { Img, TripThumb } from "../../paper";
-import { PhotoCreditsSheet } from "../PhotoCredits";
+import { Img } from "../../paper";
+import { CreditedThumb, CreditsButton, photoCredit, useCredits } from "../../screens/newtrip/TripCredits";
 import { Icon } from "../../ui/Icon";
 import { Checkbox } from "../../ui/Toggle";
 import { cn } from "../../ui/cn";
@@ -21,7 +21,6 @@ import { SourcePaper, type LineMark } from "./SourcePaper";
 import { StopFixSheet } from "./StopFixSheet";
 
 const many = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-export const dayOf = (s: ReviewStop, plan: ImportPlan): number => s.onDay ?? plan.targets[s.dayIdx];
 
 /** In km or miles, as this phone shows distances everywhere else (lib/units.ts) */
 function fromBefore(a: LatLng, b: LatLng): string {
@@ -31,15 +30,7 @@ function fromBefore(a: LatLng, b: LatLng): string {
 
 /** The stops of a checked plan that go in, and the ones that are there already. */
 export function useChecked(trip: Trip, draft: ImportDraft, stops: ReviewStop[], moveStart: boolean) {
-  return useMemo(() => {
-    const plan = planImport(trip, draft, moveStart);
-    const ticked = stops.filter((s) => s.included && s.place.trim());
-    const there = alreadyThere(
-      trip.days,
-      ticked.map((s) => ({ key: s.key, day: dayOf(s, plan), time: s.time, place: s.place, placeEn: s.placeEn, coords: s.coords })),
-    );
-    return { plan, ticked, there, count: ticked.length - there.size };
-  }, [trip, draft, stops, moveStart]);
+  return useMemo(() => checkPlan(trip, draft, stops, moveStart), [trip, draft, stops, moveStart]);
 }
 
 /**
@@ -61,6 +52,7 @@ export function CheckStep({
   saveVault,
   onSaveVault,
   onReport,
+  onSettle,
 }: {
   trip: Trip;
   draft: ImportDraft;
@@ -78,14 +70,17 @@ export function CheckStep({
   saveVault: boolean | null;
   onSaveVault: (on: boolean) => void;
   onReport: () => void;
+  /** Something opened or closed under the finger (see useQuiet) */
+  onSettle: () => void;
 }) {
   const online = useOnline();
   const [whole, setWhole] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  const [credits, setCredits] = useState(false);
+  const [tripCredit, onCredit] = useCredits();
   const { plan, there } = checked;
-  const goes = (s: ReviewStop) => s.included && !there.has(s.key);
-  const asks = stops.filter((s) => goes(s) && askFor(s)).length;
+  const goes = (s: ReviewStop) => s.included && !!s.place.trim() && !there.has(s.key);
+  const wants = (s: ReviewStop) => (s.included && !there.has(s.key) ? askFor(s) : null);
+  const asks = stops.filter(wants).length;
   const looking = stops.some((s) => s.pin === "looking");
 
   // Which line of the plan each stop was read from
@@ -103,12 +98,23 @@ export function CheckStep({
   const photoOf = (s: ReviewStop): PlacePhoto | undefined => (s.coords ? photos[photoKey(s.placeEn || s.place, s.coords)] : undefined);
   const shownPhotos = [...new Map(stops.flatMap((s) => (photoOf(s) ? [[photoOf(s)!.source, photoOf(s)!] as const] : []))).values()];
 
-  const total = trip.days.length + plan.extraDays;
+  const total = Math.max(trip.days.length + plan.extraDays, ...stops.map((s) => dayOf(s, plan)));
   const dateOf = (n: number) => toISODate(addDays(parseISODate(plan.startDate), n - 1));
   const days = [...new Set([...draft.days.map((_, i) => plan.targets[i]), ...stops.map((s) => dayOf(s, plan))])].sort((a, b) => a - b);
   const long = source?.kind === "image" || lines.length > 5;
   const open = stops.find((s) => s.key === editing) ?? null;
   const change = (key: string, patch: Partial<ReviewStop>) => update(key, { seen: true, ...patch });
+
+  const openStop = (key: string) => {
+    setEditing(key);
+    // The second tap of a double tap would close it again
+    onSettle();
+  };
+  const closeStop = () => {
+    setEditing(null);
+    // The sheet's buttons lie right over "Add 5 stops"
+    onSettle();
+  };
 
   return (
     <>
@@ -156,6 +162,7 @@ export function CheckStep({
         const read = draft.days.find((_, i) => plan.targets[i] === n);
         const planned = trip.days[n - 1]?.stops.length ?? 0;
         const note = [read?.title, read?.stay ? `Stay: ${read.stay}` : "", planned ? `${many(planned, "stop")} there already` : ""].filter(Boolean).join(". ");
+        if (!list.length && !note) return null;
         let prev: ReviewStop | null = null;
         return (
           <section key={n} aria-label={`Day ${n}`}>
@@ -171,7 +178,8 @@ export function CheckStep({
                 {list.map((s) => {
                   const dup = there.has(s.key);
                   const on = goes(s);
-                  const ask = on ? askFor(s) : null;
+                  const ask = wants(s);
+                  const nameless = !s.place.trim();
                   const far = on && prev?.coords && s.coords ? fromBefore(prev.coords, s.coords) : "";
                   if (on && s.coords) prev = s;
                   const where = s.pin === "none" ? "Not on the map" : s.pin === "offline" ? "On the map once you're online" : "";
@@ -181,12 +189,12 @@ export function CheckStep({
                   const name = s.place || "Unnamed stop";
                   return (
                     <div key={s.key} className={cn("im-stop", !on && "im-off")}>
-                      <button type="button" role="checkbox" aria-checked={on} aria-disabled={dup || undefined} aria-label={dup ? `${name}, already in your plan` : `Add ${name}`} className="im-tick" onClick={() => !dup && update(s.key, { included: !s.included })}>
+                      <button type="button" role="checkbox" aria-checked={on} aria-disabled={dup || undefined} aria-label={dup ? `${name}, already in your plan` : `Add ${name}`} className="im-tick" onClick={() => (dup ? undefined : nameless ? openStop(s.key) : update(s.key, { included: !s.included }))}>
                         <i aria-hidden>
                           <Icon name="check" className="w-[15px] h-[15px]" strokeWidth={3} />
                         </i>
                       </button>
-                      <button type="button" className="im-open" onClick={() => (setEditing(s.key), update(s.key, { seen: true }))}>
+                      <button type="button" className="im-open" onClick={() => (openStop(s.key), update(s.key, { seen: true }))}>
                         <span className="im-pic" aria-hidden>
                           {s.mode === "stop" ? <Icon name="pin" className="w-5 h-5" strokeWidth={1.9} /> : MODE_META[s.mode].icon}
                           {photo && <Img sources={[photo.thumb]} />}
@@ -209,7 +217,7 @@ export function CheckStep({
 
       <div className="nt-box im-into">
         <div className="im-trip">
-          <TripThumb trip={trip} />
+          <CreditedThumb trip={trip} onCredit={onCredit} />
           <span className="min-w-0">
             <small>Goes into</small>
             <b>{newTrip ? `A new trip, ${nameForPlan(draft, plan.startDate)}` : trip.name}</b>
@@ -245,11 +253,7 @@ export function CheckStep({
             Report a problem
           </button>
         )}
-        {shownPhotos.length > 0 && (
-          <button type="button" className="nt-credits !m-0" onClick={() => setCredits(true)}>
-            Photo credits
-          </button>
-        )}
+        <CreditsButton credits={[...tripCredit, ...shownPhotos.map(photoCredit)]} className="!m-0" />
       </div>
 
       {open && (
@@ -263,12 +267,12 @@ export function CheckStep({
           onChange={(p) => change(open.key, p)}
           onLeaveOut={() => {
             update(open.key, { included: !open.included });
-            setEditing(null);
+            closeStop();
           }}
+          onDone={closeStop}
           onClose={() => setEditing(null)}
         />
       )}
-      {credits && <PhotoCreditsSheet photos={shownPhotos} onClose={() => setCredits(false)} />}
     </>
   );
 }

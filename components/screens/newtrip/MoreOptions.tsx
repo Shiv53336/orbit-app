@@ -17,6 +17,7 @@ export function MoreOptions({
   coming,
   onComing,
   agency,
+  onDone,
   onClose,
 }: {
   badge: BadgeDraft;
@@ -28,6 +29,8 @@ export function MoreOptions({
   coming: string[];
   onComing: (names: string[]) => void;
   agency?: TripAgency;
+  /** Closed with "Done", which lies right over the main button behind it */
+  onDone: () => void;
   onClose: () => void;
 }) {
   return (
@@ -36,7 +39,7 @@ export function MoreOptions({
       onClose={onClose}
       title={<span className="t-headline">More options</span>}
       footer={
-        <PaperButton tone="navy" className="w-full" onClick={onClose}>
+        <PaperButton tone="navy" className="w-full" onClick={onDone}>
           Done
         </PaperButton>
       }

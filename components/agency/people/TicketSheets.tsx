@@ -2,7 +2,7 @@
 
 /** Sending tickets that were kept back, and who has one: the two sheets behind the wallet. */
 import { useState } from "react";
-import { travellers } from "@/lib/agency";
+import { guests } from "@/lib/agency";
 import { lacking, type TicketSet } from "@/lib/groups/ticketSets";
 import { twinNotes } from "@/lib/groups/twins";
 import { recordOf } from "@/lib/people";
@@ -15,7 +15,7 @@ import { toast, toastError } from "../../ui/Toast";
 import { firstName } from "../kit";
 import { sendInvite, useDevice, useDialCountries } from "../share";
 import { FIRST_ROWS, Face, SheetTitle, SoftButton, many, nameLine } from "./parts";
-import { readersOf, sendDocs, useStopTimes } from "./tickets";
+import { quietNote, readerWords, readersOf, sendDocs, useStopTimes } from "./tickets";
 
 /** Who gets it now and who gets it later, said once before anything is sent. Each ticket can be kept back. */
 export function SendSheet({ sets, onClose }: { sets: TicketSet[]; onClose: () => void }) {
@@ -25,20 +25,31 @@ export function SendSheet({ sets, onClose }: { sets: TicketSet[]; onClose: () =>
   const [busy, setBusy] = useState(false);
   const going = sets.filter((s) => !kept.includes(s.id));
   const group = going.some((s) => s.who === "all");
-  const readers = group ? travellers(trip) : trip.members.filter((m) => going.some((s) => s.for.includes(m.id)));
+  const readers = group ? guests(trip) : trip.members.filter((m) => going.some((s) => s.for.includes(m.id)));
   const now = readers.filter((m) => m.userId).length;
   const later = readers.length - now;
   const it = going.length === 1 && going[0].docs.length === 1 ? "it" : "them";
-  const to = !readers.length ? "everyone" : readers.length === 1 ? firstName(readers[0].name) : many(readers.length, "traveller");
+  const to = !readers.length ? "everyone" : readers.length === 1 ? firstName(readers[0].name) : readerWords(readers, trip);
+  const quiet = quietNote(
+    going.flatMap((s) => s.docs),
+    trip,
+  );
 
   async function send() {
     setBusy(true);
     try {
-      await sendDocs(
+      const undo = await sendDocs(
         trip,
         going.flatMap((s) => s.docs),
       );
-      toast(readers.length ? `Sent to ${to}` : "Everyone who joins will get it");
+      toast(readers.length ? `Sent to ${to}` : "Everyone who joins will get it", {
+        label: "Undo",
+        run: () =>
+          void undo().then(
+            () => toast("Taken back. Only you can see them now."),
+            (e: Error) => toastError(e.message || "Couldn't take them all back"),
+          ),
+      });
       onClose();
     } catch (e) {
       toastError((e as Error).message || "Couldn't send. Try again.");
@@ -87,6 +98,7 @@ export function SendSheet({ sets, onClose }: { sets: TicketSet[]; onClose: () =>
                 : `Waits in Orbit until ${readers.length === 1 ? `${firstName(readers[0].name)} joins` : "they join"}.`}
         {going.length > 1 && group && going.some((s) => s.who !== "all") ? " A ticket for one traveller goes to them alone." : ""}
       </p>
+      {quiet && <p className="tv-tint">{quiet}</p>}
     </Sheet>
   );
 }
@@ -103,7 +115,6 @@ export function WhoHasSheet({ set, onAdd, onOpen, onClose }: { set: TicketSet; o
   const waiting = readers.filter((m) => !m.userId);
   const ok = readers.length - waiting.length;
   const each = set.who !== "all" ? [...readers].sort((a, b) => a.name.localeCompare(b.name)) : [];
-  const gone = set.for.length - readers.length;
   const row = (m: Member, sub: string, action: React.ReactNode) => (
     <div key={m.id} className="tv-row">
       <Face name={m.name} />
@@ -148,9 +159,8 @@ export function WhoHasSheet({ set, onAdd, onOpen, onClose }: { set: TicketSet; o
       )}
       <p className="tx-ok">
         {ok > 0 && <Icon name="check" className="w-5 h-5" strokeWidth={2.4} />}
-        {ok ? `${!none.length && !waiting.length && ok > 1 ? "All " : ""}${many(ok, "traveller")} can open it now` : "Nobody can open it yet"}
+        {ok ? `${!none.length && !waiting.length && ok > 1 ? "All " : ""}${readerWords(readers.filter((m) => m.userId), trip)} can open it now` : "Nobody can open it yet"}
       </p>
-      {gone > 0 && <p className="tv-tint">{`${many(gone, "ticket")} ${gone === 1 ? "is" : "are"} for someone no longer on the trip.`}</p>}
       {each.length > 1 && (
         <div>
           <p className="tv-label">Their own tickets</p>

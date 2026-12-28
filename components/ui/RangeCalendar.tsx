@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { MAX_TRIP_DAYS, addDays, parseISODate, spanDays, toISODate } from "@/lib/dates";
 import { calendarMonths, lastDay } from "@/lib/newTrip";
+import { cellsBefore, firstWeekday, weekdayNames } from "@/lib/week";
 import { cn } from "./cn";
 import "./range-calendar.css";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const monthKey = (y: number, m: number) => `${y}-${m}`;
 const longDay = (d: Date) => d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 
@@ -68,7 +68,9 @@ export function RangeCalendar({ from, to, onChange, steady }: DayRange & { onCha
     requestAnimationFrame(() => requestAnimationFrame(() => grid.current?.querySelector<HTMLElement>(`[data-day="${toISODate(next)}"]`)?.focus()));
   }
 
-  const lead = (new Date(view.y, view.m, 1).getDay() + 6) % 7;
+  // Weeks start on the day they start on where this phone is from
+  const weekStart = firstWeekday();
+  const lead = cellsBefore(view.y, view.m, weekStart);
   const count = new Date(view.y, view.m + 1, 0).getDate();
   const cells = steady ? 42 : lead + count;
   const range = to !== null && to > from;
@@ -101,7 +103,7 @@ export function RangeCalendar({ from, to, onChange, steady }: DayRange & { onCha
       >
         <h3 aria-live="polite">{monthName}</h3>
         <div ref={grid} className="rc-grid" role="group" aria-label={monthName} onKeyDown={onKey}>
-          {WEEKDAYS.map((w) => (
+          {weekdayNames(weekStart).map((w) => (
             <span key={w} aria-hidden>
               {w}
             </span>

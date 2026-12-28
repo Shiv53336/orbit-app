@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, type AnchorHTMLAttributes, type But
 import { fmtMonthDay, fmtSpan, tripEndISO } from "@/lib/dates";
 import { readJSON, writeJSON } from "@/lib/storage";
 import type { Trip } from "@/lib/types";
+import { markWords, nextMark, readMark, type Mark, type Went } from "@/lib/went";
 import { initialOf } from "../../ui/Avatar";
 import { Icon, type IconName } from "../../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../../ui/Sheet";
@@ -164,18 +165,33 @@ export function HoldEscape() {
 }
 
 /**
- * When this phone last sent someone a request ("Asked today"), so nobody is asked twice by accident. Only the
- * time is kept, on this phone; Orbit cannot see whether the message was really sent.
+ * When this phone last wrote to someone, so nobody is asked twice by accident. Only the time and how much is known
+ * about it are kept, on this phone: a chat that was opened is not a message that was sent (lib/went.ts).
  */
-export function useSentLog(tripId: string, what: "id" | "invite"): { at: (memberId: string) => number | undefined; mark: (memberId: string) => void } {
+export interface SentLog {
+  of: (memberId: string) => Mark | undefined;
+  /** What came of trying, or "sent" because the person says so. Nothing is kept for one that was closed or failed. */
+  mark: (memberId: string, went: Went) => void;
+  /** "Asked today", "Message opened today", or null */
+  words: (memberId: string, now: Date) => string | null;
+}
+
+export function useSentLog(tripId: string, what: "id" | "invite"): SentLog {
   const key = `orbit.v1.asked.${what}.${tripId}`;
-  const [log, setLog] = useState<Record<string, number>>(() => readJSON<Record<string, number>>(key, {}));
+  const [log, setLog] = useState<Record<string, unknown>>(() => readJSON<Record<string, unknown>>(key, {}));
+  const of = (id: string) => readMark(log[id]);
   return {
-    at: (id) => log[id],
-    mark: (id) => {
-      const next = { ...readJSON<Record<string, number>>(key, {}), [id]: Date.now() };
+    of,
+    mark: (id, went) => {
+      if (went === "closed" || went === "failed") return;
+      const kept = readJSON<Record<string, unknown>>(key, {});
+      const next = { ...kept, [id]: nextMark(readMark(kept[id]), went, Date.now()) };
       setLog(next);
       writeJSON(key, next);
+    },
+    words: (id, now) => {
+      const m = of(id);
+      return m ? markWords(m, dayWord(m.at, now)) : null;
     },
   };
 }

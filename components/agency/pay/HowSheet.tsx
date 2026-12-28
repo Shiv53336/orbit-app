@@ -68,7 +68,7 @@ export function TripHowSheet({ onClose }: { onClose: () => void }) {
       upi={currency === "INR" || !!tidyHow(how).upi}
       extra={owner ? { title: "Use this on my other trips too", description: "Trips that have no way to pay of their own will use it.", on: !hasHow(usual) } : undefined}
       onSave={(next, also) => {
-        void savePay({ ...pay, how: next });
+        savePay((now) => ({ ...now, how: next }));
         if (also) saveUsualHow(next);
         toast("Saved. Your reminders now carry it.");
       }}

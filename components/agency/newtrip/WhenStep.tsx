@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { clashes, lastDay, monthGrid, monthStrip } from "@/lib/clientTrip";
+import { firstWeekday, weekdayNames } from "@/lib/week";
 import { MAX_TRIP_DAYS, fmtSpan, parseISODate, toISODate, tripEndISO } from "@/lib/dates";
 import type { Trip } from "@/lib/types";
 import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 
-const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const say = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", o);
 
 /** Fewer or more, one at a time */
@@ -52,6 +52,8 @@ export function WhenStep({
   onDays: (n: number) => void;
 }) {
   const today = toISODate(now);
+  // The week starts where this phone's region starts it, as in the traveller's own New trip
+  const week = firstWeekday();
   const months = useMemo(() => {
     const list = monthStrip(now);
     // A date outside the strip (an old plan dated far ahead) still has its month there
@@ -87,12 +89,12 @@ export function WhenStep({
       <div className="ah-cal">
         <h3 aria-live="polite">{say(new Date(view.year, view.month, 1), { month: "long", year: "numeric" })}</h3>
         <div className="ah-days">
-          {WEEK.map((d) => (
+          {weekdayNames(week).map((d) => (
             <span key={d} aria-hidden>
               {d}
             </span>
           ))}
-          {monthGrid(view.year, view.month).map((iso, i) => {
+          {monthGrid(view.year, view.month, week).map((iso, i) => {
             if (!iso) return <span key={i} aria-hidden />;
             const first = iso === start;
             const last = iso === end;

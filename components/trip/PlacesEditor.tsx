@@ -3,9 +3,10 @@
 import { useRef, useState } from "react";
 import { toDestinations, type PlaceStay } from "@/lib/destinations";
 import { newId } from "@/lib/ids";
-import { daysWords, moveDay, placeCase, restay } from "@/lib/newTrip";
+import { daysWords, moveDay, placeCase, shareDays, sharedEvenly } from "@/lib/newTrip";
 import { photoKey } from "@/lib/placePhoto";
 import { usePlacePhotos } from "@/lib/usePlacePhotos";
+import { CreditsButton, photoCredit } from "../screens/newtrip/TripCredits";
 import { DaysStepper, PlaceThumb } from "../screens/newtrip/pieces";
 import { Icon } from "../ui/Icon";
 import { byNameHint, usePlaceSearch } from "./usePlaceSearch";
@@ -23,6 +24,8 @@ export function staysFit(stays: PlaceStay[], days: number): boolean {
 export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places" }: { stays: PlaceStay[]; onChange: (s: PlaceStay[]) => void; days: number; online: boolean; idPrefix?: string }) {
   const [q, setQ] = useState("");
   const field = useRef<HTMLInputElement>(null);
+  /** The days were set by a person: here, or before (they are too far apart to have been shared out) */
+  const [byHand, setByHand] = useState(() => !sharedEvenly(stays.map((s) => s.days)));
   const photos = useStayPhotos(stays, online);
   const near = [...stays].reverse().find((x) => x.coords)?.coords ?? null;
   const { hits: found, searching, slow, byName } = usePlaceSearch(q, near, online);
@@ -32,7 +35,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
   const offerByName = byName && !stays.some((x) => x.name.toLowerCase() === typed.toLowerCase());
 
   function add(name: string, coords: PlaceStay["coords"]) {
-    onChange(restay(stays, [...stays, { id: newId(), name: coords ? name : placeCase(name), coords, days: 1 }], days));
+    onChange(shareDays([...stays, { id: newId(), name: coords ? name : placeCase(name), coords, days: 1 }], days, byHand));
     setQ("");
     field.current?.focus();
   }
@@ -41,6 +44,8 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
     next.splice(i - 1, 0, ...next.splice(i, 1));
     onChange(next);
   };
+
+  const credits = [...photos, ...hits.map((h) => hitPhotos[photoKey(h.label, h.coords)])].flatMap((p) => (p ? [photoCredit(p)] : []));
 
   return (
     <div>
@@ -68,10 +73,10 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
                 aria-label={`Remove ${s.name}`}
                 onClick={() =>
                   onChange(
-                    restay(
-                      stays,
+                    shareDays(
                       stays.filter((x) => x.id !== s.id),
                       days,
+                      byHand,
                     ),
                   )
                 }
@@ -153,6 +158,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
                     less={stays[i].days > 1}
                     more={stays.some((s, j) => j !== i && s.days > 1)}
                     onChange={(by) => {
+                      setByHand(true);
                       const next = moveDay(
                         stays.map((s) => s.days),
                         i,
@@ -166,6 +172,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
             </ol>
           </>
         ))}
+      <CreditsButton credits={credits} />
     </div>
   );
 }
