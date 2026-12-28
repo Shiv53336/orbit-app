@@ -40,8 +40,3 @@ export function coverChanged(undo: CoverUndo) {
         .catch(() => toastError("Couldn't put the earlier cover back")),
   });
 }
-
-/* For Home's own cover sheet (screens/home/CoverSheet.tsx), which says by itself how it went and has no Undo of its own yet. */
-export const setCover = async (trip: Trip, picture: Blob): Promise<void> => void (await pictureCover(trip, picture));
-export const coverFrom = async (trip: Trip, photo: Photo): Promise<boolean> => !!(await photoCover(trip, photo));
-export const placeCover = async (trip: Trip): Promise<void> => void (await ownPlaceCover(trip));

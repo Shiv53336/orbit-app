@@ -49,7 +49,7 @@ export async function removeTraveller({ trip, expenses, payments }: { trip: Trip
       else toast(`Removed ${member.name}`, { label: "Undo", run: () => void repo().updateTrip(trip.id, putBack(trip, patch), { ...trip, ...patch }).catch((e: Error) => toastError(e.message || "Couldn't put them back")) });
     } else toast(`${member.name} was removed from ${trip.name}`);
     // They still have the old link, which would let them straight back in
-    if (member.userId && (trip.joinPolicy ?? "open") !== "approval") await resetInvite(trip, { title: "Reset the invite link too?", message: `${member.name} can join again with the old one. People already on the trip stay.` });
+    if (member.userId && (trip.joinPolicy ?? "open") !== "approval") await resetInvite(trip, { title: "Get a new code too?", message: `${member.name} can join again with the old one. People already on the trip stay.` });
     return !keepName;
   } catch (e) {
     toastError(`Couldn't remove ${member.name}: ${(e as Error).message}`);
