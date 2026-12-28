@@ -1,30 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
-import { dayProgress, fmtSpan, fmtTime, fmtTripRange, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { dayProgress, fmtSpan, fmtTime, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
 import type { Stop, StopChip } from "@/lib/types";
 import { takeHeldShared } from "@/lib/shareIn";
 import { saveScroll, savedScroll, useTripUI } from "@/lib/ui-state";
-import { getPrefs, subscribePrefs } from "@/lib/storage";
 import { FilterChip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
-import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
-import { Sheet } from "../ui/Sheet";
-import { travellers } from "@/lib/agency";
 import { cn } from "../ui/cn";
 import { setPageIcons } from "../ui/statusIcons";
 import { DayBars, HeroText, People, PlaceHero, RoundButton, StatusPill, useTripPicture } from "../paper";
-import { copyInvite } from "./actions";
 import { InviteScreen } from "./InviteScreen";
 import { useTripData } from "./TripContext";
+import { TripMenu } from "./info/TripMenu";
 import { TripInfoSheet } from "./TripInfoSheet";
 import { TrackSheet } from "./TrackSheet";
 import { TripPackSheet } from "./TripPackSheet";
-import { initialPack, packLine } from "@/lib/tripPack/machine";
-import { loadPack } from "@/lib/tripPack/records";
 import { VideoSheet } from "./VideoSheet";
 
 /** The dot beside a trip's status, the same on every screen: green live, gold coming up, grey done */
@@ -64,12 +58,11 @@ export function BackPill() {
  * `pill`, `heading` and `sub` ("Varanasi with family", "3 things left", "27 to 30 December").
  */
 export function TripHeader({ title, action, pill, heading, sub, bars = false, people = true, children }: { title: string; action?: ReactNode; pill?: ReactNode; heading?: ReactNode; sub?: ReactNode; bars?: boolean; people?: boolean; children?: ReactNode }) {
-  const { trip, isOwner, canEdit, openSettings, pendingRequests } = useTripData();
+  const { trip, pendingRequests } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [menu, setMenu] = useState(false);
   const [video, setVideo] = useState(false);
   const [inviting, setInviting] = useState(false);
-  const inviteCardGone = useSyncExternalStore(subscribePrefs, () => !!getPrefs().inviteCardDismissed?.[trip.id], () => false);
   const [info, setInfo] = useState(false);
   const [pack, setPack] = useState(false);
   const [track, setTrack] = useState(false);
@@ -82,12 +75,6 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
     if (shared) setTrackFile(shared);
     setTrack(true);
   }, [ui.trackOpen, setUI]);
-  const members = travellers(trip).length;
-
-  function run(fn: () => void) {
-    setMenu(false);
-    fn();
-  }
 
   // Asked for from another screen (Trip settings, the finished trip's card on Home)
   useEffect(() => {
@@ -155,44 +142,19 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
         </PlaceHero>
       {children}
 
-      <Sheet
+      <TripMenu
         open={menu}
         onClose={() => setMenu(false)}
-        title={
-          <>
-            <span className="block truncate">{trip.name}</span>
-            <span className="block t-label font-semibold text-muted mt-0.5">
-              {fmtTripRange(trip)} · {members} {members === 1 ? "member" : "members"}
-            </span>
-          </>
-        }
-      >
-        <div className="space-y-3 pb-1">
-          <MenuCard>
-            <MenuRow icon="pin" label="Trip info" sub={isOwner ? "Name, cover, dates, people" : "Dates, places, people"} onClick={() => run(() => setInfo(true))} />
-            {canEdit && (
-              <MenuRow
-                icon="file"
-                label="Import a plan"
-                sub="PDF, photo or WhatsApp text"
-                onClick={() =>
-                  run(() => {
-                    setUI({ importOpen: true });
-                    switchTab(trip.id, "itinerary");
-                  })
-                }
-              />
-            )}
-            <MenuRow icon="wifiOff" label="Trip pack" sub={packLine(loadPack(trip.id)?.state ?? initialPack())} onClick={() => run(() => setPack(true))} />
-            {(canEdit || trip.days.some((d) => d.track)) && <MenuRow icon="map" label="Trek track" sub={trip.days.some((d) => d.track) ? "The line your group follows, with heights" : "Add a GPX or KML file you recorded"} onClick={() => run(() => setTrack(true))} />}
-            <MenuRow icon="video" label="Make a trip video" tag="Reel" tone="gold" sub="Route and photos, short video" onClick={() => run(() => setVideo(true))} />
-            <InviteRow code={trip.code} onShare={() => run(() => setInviting(true))} onCopy={() => void copyInvite(trip)} />
-          </MenuCard>
-          <MenuCard>
-            <MenuRow icon="settings" label="Trip settings" sub={pendingRequests > 0 ? `${pendingRequests} join request${pendingRequests === 1 ? "" : "s"} waiting` : "Members, invite, files"} badge={pendingRequests} onClick={() => run(openSettings)} />
-          </MenuCard>
-        </div>
-      </Sheet>
+        onInvite={() => setInviting(true)}
+        onVideo={() => setVideo(true)}
+        onPack={() => setPack(true)}
+        onInfo={() => setInfo(true)}
+        onTrack={() => setTrack(true)}
+        onImport={() => {
+          setUI({ importOpen: true });
+          switchTab(trip.id, "itinerary");
+        }}
+      />
 
       {inviting && <InviteScreen trip={trip} onClose={() => setInviting(false)} />}
       {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}

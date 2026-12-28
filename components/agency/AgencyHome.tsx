@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { activityFor, type ActivityItem } from "@/lib/activity";
+import { activityFor } from "@/lib/activity";
+import type { FacedItem } from "@/lib/activityFaces";
 import { agencyTotals, agencyTrips, openAgencySetup, setHomeMode, tripAgency, type Agency } from "@/lib/agency";
 import { bookingTrips } from "@/lib/clientTrip";
 import { addDays, fmtTime, sortTripsByPhase, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
@@ -89,7 +90,10 @@ function useNews(trips: Trip[], live: Trip[], upcoming: Trip[], past: Trip[], ui
   }, [live, upcoming, past, now]);
   const items = useMemo(() => {
     const followed = new Set(feed.map((t) => t.id));
-    const asking = trips.filter((t) => !followed.has(t.id) && t.joinRequests?.length).flatMap((t) => activityFor(t, uid, { expenses: [], docs: [], photos: [], bookings: [] }, now.getTime()).filter((a) => a.request));
+    const asking = trips.filter((t) => !followed.has(t.id) && t.joinRequests?.length).flatMap((t) => {
+      const none = { expenses: [], docs: [], photos: [], bookings: [] };
+      return withFaces(activityFor(t, uid, none, now.getTime()), t, none).filter((a) => a.request);
+    });
     return [...activity, ...asking].sort((a, b) => b.at - a.at);
   }, [activity, feed, trips, uid, now]);
   return { items, feeds: <ActivityFeeds trips={feed} userId={uid} onChange={setActivity} /> };
