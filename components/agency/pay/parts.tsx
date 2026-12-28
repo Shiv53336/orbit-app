@@ -1,71 +1,199 @@
 "use client";
 
 /** Small pieces the payments screens share. */
-import { useMemo, type ReactNode } from "react";
+import "./pay.css";
+import { useMemo, useRef, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { amountChars, currencyMeta, parseRupees } from "@/lib/money";
 import { shareFiles } from "@/lib/native";
 import type { Standing, StepNow } from "@/lib/pay/plan";
+import { amountText, type Bottom } from "@/lib/pay/view";
 import { qrPath } from "@/lib/qr";
+import type { CurrencyCode, Member } from "@/lib/types";
+import { initialOf } from "../../ui/Avatar";
 import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
-import { Chip, initials, type ChipTone } from "../kit";
 
-export const SMALL = "press min-h-12 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold inline-flex items-center justify-center gap-1.5 shrink-0";
-export const TEXT_BTN = "press min-h-12 px-2 t-label font-bold text-orbit-600 dark:text-orbit-300";
-
-export function Avatar({ name }: { name: string }) {
-  return (
-    <span aria-hidden className="w-9 h-9 rounded-full flex items-center justify-center t-caption font-bold shrink-0 bg-orbit-100 text-orbit-600 dark:text-orbit-700">
-      {initials(name)}
-    </span>
-  );
+/** The amount shrinks with its length, so a trip in rupiah or riel stays on one line. */
+export function amountSize(text: string): "m" | "s" | undefined {
+  return text.length > 15 ? "s" : text.length > 11 ? "m" : undefined;
 }
 
-/** A coloured dot and a few words (the Payments legend) */
-export function Legend({ dot, children }: { dot: string; children: ReactNode }) {
+/** A person's initial on their own colour. Decoration: the name is always beside it. */
+export function Face({ member, small }: { member: Member; small?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-1.5 t-caption font-semibold text-muted">
-      <span aria-hidden className={cn("w-2 h-2 rounded-full shrink-0", dot)} />
-      {children}
+    <span className={cn("py-av", small && "py-av-s")} data-c={member.color} aria-hidden>
+      {initialOf(member.name)}
     </span>
   );
 }
 
 /** Said wherever a way to pay shows: the money never passes through Orbit. */
 export function NeverHolds({ children }: { children?: ReactNode }) {
+  return <p className="py-hint text-center">{children ?? "The money goes straight to you. Orbit never holds it."}</p>;
+}
+
+/** The one big amount about a traveller: "Left to pay", and how much. */
+export function Due({ bottom, fmt }: { bottom: Bottom; fmt: (n: number) => string }) {
+  const amount = fmt(bottom.amount);
   return (
-    <p className="flex items-start gap-2 t-label font-semibold text-muted">
-      <Icon name="shield" className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2} />
-      <span>{children ?? "The money goes straight to you. Orbit never holds it."}</span>
-    </p>
+    <div className="py-due">
+      <span>
+        {bottom.label}
+        {bottom.note && <small>{bottom.note}</small>}
+      </span>
+      <b data-size={amountSize(amount)} className={bottom.tone === "left" || bottom.tone === "back" ? "py-neg" : bottom.tone === "paid" ? "py-pos" : undefined}>
+        {amount}
+      </b>
+    </div>
   );
 }
 
-export function standingChip(s: Standing): { tone: ChipTone; text: string } {
-  return s.owes === 0 ? { tone: "ok", text: "Paid" } : s.late > 0 ? { tone: "bad", text: "Overdue" } : { tone: "warn", text: "To pay" };
+/** A labelled field of the payment sheets: the words above, the hint or what is wrong under it. */
+function Labelled({ id, label, note, helper, error, className, children }: { id: string; label: ReactNode; /** On the right of the label */ note?: ReactNode; helper?: ReactNode; error?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="py-lab">
+        <span>{label}</span>
+        {note && <small>{note}</small>}
+      </label>
+      {children}
+      {error ? (
+        <p id={`${id}-msg`} className="py-err" role="alert">
+          {error}
+        </p>
+      ) : (
+        helper && (
+          <p id={`${id}-msg`} className="py-hint">
+            {helper}
+          </p>
+        )
+      )}
+    </div>
+  );
 }
 
-const STEP_TONE: Record<StepNow["state"], ChipTone> = { paid: "ok", late: "bad", due: "warn", later: "navy" };
+interface FieldWords {
+  id: string;
+  label: ReactNode;
+  note?: ReactNode;
+  helper?: ReactNode;
+  error?: ReactNode;
+  wrap?: string;
+}
+
+export function Field({ id, label, note, helper, error, wrap, ...rest }: FieldWords & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <Labelled id={id} label={label} note={note} helper={helper} error={error} className={wrap}>
+      <input id={id} aria-invalid={error ? true : undefined} aria-describedby={error || helper ? `${id}-msg` : undefined} className="py-wf" {...rest} />
+    </Labelled>
+  );
+}
+
+export function Area({ id, label, note, helper, error, wrap, ...rest }: FieldWords & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <Labelled id={id} label={label} note={note} helper={helper} error={error} className={wrap}>
+      <textarea id={id} aria-invalid={error ? true : undefined} aria-describedby={error || helper ? `${id}-msg` : undefined} className="py-wf" {...rest} />
+    </Labelled>
+  );
+}
+
+/**
+ * The amount, as big as it is on the ticket. It is never changed while someone types in it: a figure typed after a
+ * change would land in the wrong place. Left alone, it reads with its thousands marked, as everywhere else.
+ */
+export function AmountInput({ id, label, value, onChange, currency, placeholder = "0", describedBy, invalid }: { id: string; /** Spoken: the field has no words over it */ label: string; value: string; onChange: (v: string) => void; currency: CurrencyCode; placeholder?: string; describedBy?: string; invalid?: boolean }) {
+  const fresh = useRef(false);
+  const { symbol, name } = currencyMeta(currency);
+  const text = value || placeholder;
+  // Digits are one ch wide, the marks between them about half
+  const width = [...text].reduce((n, c) => n + (/[.,\s]/.test(c) ? 0.5 : 1), 0.35);
+  return (
+    <label className="py-amt" data-size={amountSize(symbol + text)}>
+      <span aria-hidden>{symbol.trim()}</span>
+      <input
+        id={id}
+        inputMode="decimal"
+        autoComplete="off"
+        aria-label={`${label}, in ${name}`}
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
+        placeholder={placeholder}
+        value={value}
+        style={{ width: `${Math.max(2, width).toFixed(2)}ch` }}
+        // What was filled in is picked, so the first figure typed replaces it. The tap that gave the box its focus
+        // would put the cursor in the middle of it again: only that one tap picks it once more.
+        onFocus={(e) => {
+          fresh.current = true;
+          e.currentTarget.select();
+        }}
+        onClick={(e) => {
+          if (fresh.current) e.currentTarget.select();
+          fresh.current = false;
+        }}
+        onChange={(e) => {
+          fresh.current = false;
+          onChange(amountChars(e.target.value));
+        }}
+        onBlur={() => {
+          fresh.current = false;
+          const minor = parseRupees(value, currency);
+          const tidy = minor == null ? value : amountText(minor, currency);
+          if (tidy !== value) onChange(tidy);
+        }}
+      />
+    </label>
+  );
+}
+
+/** A search box over a long list of travellers. Also finds a person by their number. */
+export function FindBox({ value, onChange, className }: { value: string; onChange: (v: string) => void; className?: string }) {
+  return (
+    <label className={cn("py-find", className)}>
+      <Icon name="search" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+      <input type="search" inputMode="search" enterKeyHint="search" autoComplete="off" autoCorrect="off" spellCheck={false} aria-label="Find a traveller" placeholder="Find a traveller" value={value} onChange={(e) => onChange(e.target.value)} />
+      {value && (
+        <button type="button" onClick={() => onChange("")} aria-label="Clear the search">
+          <Icon name="x" className="w-[18px] h-[18px]" strokeWidth={2} />
+        </button>
+      )}
+    </label>
+  );
+}
+
+/** Keeps the sheet's main button in view while its fields scroll. */
+export function Foot({ children }: { children: ReactNode }) {
+  return <div className="py-stk">{children}</div>;
+}
+
+/** Where someone stands, in a word: "Paid", "Overdue", "To pay". */
+export function StateChip({ standing: s }: { standing: Standing }) {
+  const [tone, text] = s.owes === 0 ? ["ok", "Paid"] : s.late > 0 ? ["bad", "Overdue"] : ["due", "To pay"];
+  return (
+    <span className="py-state" data-tone={tone}>
+      {text}
+    </span>
+  );
+}
+
 const STEP_TEXT: Record<StepNow["state"], string> = { paid: "Paid", late: "Overdue", due: "Next", later: "Later" };
 
-/** The plan for one traveller, a row per step: what, how much, by when, and where it stands. */
+/** The plan for one traveller, a line per step: what, by when, how much, and where it stands. */
 export function StepList({ steps, fmt, date }: { steps: StepNow[]; fmt: (n: number) => string; date: (iso: string) => string }) {
   return (
-    <ul className="divide-y divide-line">
-      {steps.map((s, i) => (
-        <li key={i} className="py-2.5 flex items-center gap-3">
-          <span className="flex-1 min-w-0">
-            <span className="block t-body font-semibold text-ink">{s.label}</span>
-            <span className="block t-label text-muted tabular-nums">
-              {fmt(s.amount)}
-              {s.due ? ` by ${date(s.due)}` : ""}
-              {s.paid > 0 && s.left > 0 ? `, ${fmt(s.left)} left` : ""}
+    <ul className="py-lt">
+      {steps.map((s, i) => {
+        const more = [s.due ? `By ${date(s.due)}` : "", s.paid > 0 && s.left > 0 ? `${fmt(s.left)} left` : ""].filter(Boolean).join(", ");
+        return (
+          <li key={i}>
+            <span className="py-what">
+              {s.label}
+              {more && <small>{more}</small>}
             </span>
-          </span>
-          <Chip tone={STEP_TONE[s.state]} icon={s.state === "paid" ? "check" : undefined}>
-            {STEP_TEXT[s.state]}
-          </Chip>
-        </li>
-      ))}
+            <em className={s.state === "paid" ? "py-pos" : s.state === "late" ? "py-neg" : undefined}>{STEP_TEXT[s.state]}</em>
+            <b>{fmt(s.amount)}</b>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -77,7 +205,7 @@ export function PayQr({ url, label, className }: { url: string; label: string; c
   const { size, d } = useMemo(() => qrPath(url), [url]);
   const box = size + QR_QUIET * 2;
   return (
-    <svg viewBox={`${-QR_QUIET} ${-QR_QUIET} ${box} ${box}`} className={cn("w-[168px] h-[168px] block rounded-lg", className)} shapeRendering="crispEdges" role="img" aria-label={label}>
+    <svg viewBox={`${-QR_QUIET} ${-QR_QUIET} ${box} ${box}`} className={cn("py-qr", className)} shapeRendering="crispEdges" role="img" aria-label={label}>
       <rect x={-QR_QUIET} y={-QR_QUIET} width={box} height={box} fill="#fff" />
       <path d={d} fill="#0f172a" />
     </svg>

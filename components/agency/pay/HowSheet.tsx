@@ -7,12 +7,11 @@ import { BANK_MAX, LINK_MAX, hasHow, tidyHow, tidyLink } from "@/lib/pay/remind"
 import { repo } from "@/lib/repo";
 import type { PayHow, UserId } from "@/lib/types";
 import { isValidUpi } from "@/lib/upi";
-import { Button } from "../../ui/Button";
-import { TextArea, TextField } from "../../ui/Field";
+import { PaperButton } from "../../paper";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/Toast";
 import { SwitchRow } from "../../ui/Toggle";
-import { NeverHolds } from "./parts";
+import { Area, Field, Foot, NeverHolds } from "./parts";
 import { usePay } from "./usePay";
 
 /**
@@ -25,8 +24,8 @@ function HowForm({ title, value, upi, extra, onSave, onClose }: { title: string;
   const [link, setLink] = useState(saved.link);
   const [bank, setBank] = useState(saved.bank);
   const [also, setAlso] = useState(extra?.on ?? false);
-  const vpaError = vpa.trim() && !isValidUpi(vpa) ? "Use the format name@bank, like yourname@upi" : null;
-  const linkError = link.trim() && !tidyLink(link) ? "That is not a web address. It looks like pay.yourbank.com/yourname" : null;
+  const vpaError = vpa.trim() && !isValidUpi(vpa) ? "A UPI ID looks like yourname@bank" : null;
+  const linkError = link.trim() && !tidyLink(link) ? "A web address looks like pay.yourbank.com/yourname" : null;
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -36,28 +35,23 @@ function HowForm({ title, value, upi, extra, onSave, onClose }: { title: string;
   }
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      guard
-      title={title}
-      snapPoints={["half", "full"]}
-      initialSnap="full"
-      footer={
-        <Button type="submit" form="pay-how" size="lg" full disabled={!!vpaError || !!linkError}>
-          Save
-        </Button>
-      }
-    >
-      <form id="pay-how" onSubmit={submit} className="space-y-3.5">
-        <p className="t-label font-semibold text-muted">This goes under each payment reminder, so the traveller knows how to pay you. Fill in what you use.</p>
-        {upi && (
-          <TextField id="how-upi" label="Your UPI ID" value={vpa} onChange={(e) => setVpa(e.target.value)} placeholder="yourname@upi" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email" maxLength={120} error={vpaError} helper="Each reminder gets a pay link and QR for the exact amount, straight to this ID." />
+    <Sheet open onClose={onClose} guard title={title}>
+      <form id="pay-how" onSubmit={submit} noValidate>
+        <p className="py-hint py-hint-top">Each traveller sees this next to what they still owe, and it goes under your reminders. Fill in what you use.</p>
+        {upi && <Field id="how-upi" label="UPI ID" value={vpa} onChange={(e) => setVpa(e.target.value)} placeholder="yourname@bank" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email" maxLength={120} error={vpaError} helper="Each reminder gets a pay link and a code for the exact amount, straight to this ID." />}
+        <Field id="how-link" label="Your pay page" value={link} onChange={(e) => setLink(e.target.value)} placeholder="pay.yourbank.com/yourname" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" maxLength={LINK_MAX} error={linkError} helper="A web page of your own, from your bank or card provider. Travellers pay you there." />
+        <Area id="how-bank" label="Bank details, or anything else" rows={4} maxLength={BANK_MAX} value={bank} onChange={(e) => setBank(e.target.value)} placeholder={"Bank transfer to Your Agency Ltd\nAccount 0000 0000, sort code 00-00-00\nPut your name as the reference"} helper="Sent exactly as you write it." />
+        {extra && (
+          <div className="mt-4">
+            <SwitchRow id="how-also" title={extra.title} description={extra.description} checked={also} onChange={setAlso} />
+          </div>
         )}
-        <TextField id="how-link" label="Your payment link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="pay.yourbank.com/yourname" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" maxLength={LINK_MAX} error={linkError} helper="A pay page of your own, from your bank or card provider. Travellers pay you there." />
-        <TextArea id="how-bank" label="Bank details or other instructions" rows={4} maxLength={BANK_MAX} value={bank} onChange={(e) => setBank(e.target.value)} placeholder={"Bank transfer to Your Agency Ltd\nAccount 0000 0000, sort code 00-00-00\nPut your name as the reference"} helper="Sent exactly as you write it." />
-        {extra && <SwitchRow id="how-also" title={extra.title} description={extra.description} checked={also} onChange={setAlso} />}
-        <NeverHolds>Travellers pay you directly. Orbit never collects, holds or checks the money.</NeverHolds>
+        <NeverHolds>They pay you directly. Orbit never holds or checks the money.</NeverHolds>
+        <Foot>
+          <PaperButton type="submit" tone="navy" className="w-full" disabled={!!vpaError || !!linkError}>
+            Save
+          </PaperButton>
+        </Foot>
       </form>
     </Sheet>
   );
