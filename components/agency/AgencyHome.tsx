@@ -2,7 +2,8 @@
 
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { activityFor } from "@/lib/activity";
-import type { FacedItem } from "@/lib/activityFaces";
+import { withFaces, type FacedItem } from "@/lib/activityFaces";
+
 import { agencyTotals, agencyTrips, openAgencySetup, setHomeMode, tripAgency, type Agency } from "@/lib/agency";
 import { bookingTrips } from "@/lib/clientTrip";
 import { addDays, fmtTime, sortTripsByPhase, toISODate, tripEndISO, tripPhase } from "@/lib/dates";

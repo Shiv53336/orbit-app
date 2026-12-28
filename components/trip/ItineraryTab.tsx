@@ -12,6 +12,8 @@ import { reducedMotion } from "../ui/motion";
 import type { TicketHandle } from "../paper";
 import { ImportFlow } from "./ImportFlow";
 import { AgencyBanner } from "../agency/AgencyBanner";
+import { AgencyPill } from "../agency/see/parts";
+import { RateTicket, useRateAsk } from "../agency/see/RateTicket";
 import { InviteGroupCard } from "./InviteGroupCard";
 import { NotifyCard } from "./NotifyCard";
 import { AddButton, Segmented, TabBody, TripHeader } from "./parts";
@@ -123,6 +125,9 @@ export function ItineraryTab() {
   // With nothing planned there is nothing to put on a map or to note: only the days to fill, until the first stop is in
   const empty = !trip.days.some((d) => d.stops.length > 0);
   const bare = empty && !trip.agency;
+  // After an agency trip its clients are asked how it was, in place of "That was the trip"
+  const ask = useRateAsk();
+  const rate = phase.phase === "done" ? ask : null;
   const view: PlanView = !bare && (ui.planView === "map" || ui.planView === "notes") ? ui.planView : "plan";
   // A finished trip is something to look back on: no "Add" there
   const add = canEdit && phase.phase !== "done" ? <AddButton onClick={addStop} label="Add a stop" /> : undefined;
@@ -132,9 +137,10 @@ export function ItineraryTab() {
     <>
       <TabBody>
         {/* An empty plan has one thing to say, and its ticket says it: no "Starts in 96 days" over the name */}
-        <TripHeader title="Plan" action={add} bars={today !== null} pill={empty && phase.phase === "upcoming" ? null : undefined} />
+        {/* A client of an agency sees whose trip it is */}
+        <TripHeader title="Plan" action={add} bars={today !== null} pill={trip.agency && !canEdit ? <AgencyPill agency={trip.agency} /> : empty && phase.phase === "upcoming" ? null : undefined} />
         <div data-plan-ticket className="pl-ticket">
-          <PlanTicket acts={acts} ticket={ticket} />
+          {rate ? <RateTicket look={rate.look} flat={false} /> : <PlanTicket acts={acts} ticket={ticket} />}
         </div>
         {/* Days / Map / Notes stay pinned under the folded header bar (its height includes the status bar) */}
         {bare ? (
@@ -164,7 +170,7 @@ export function ItineraryTab() {
                   />
                 )}
                 {today !== null && <TodayMeetingPoint day={today} onMap={() => openMap(today)} />}
-                <AgencyBanner />
+                <AgencyBanner rateAbove={!!rate} />
                 {/* During the trip today's plan comes first */}
                 {today === null && <NotifyCard />}
               </div>
