@@ -133,6 +133,8 @@ export interface Standing {
   paid: number;
   /** Everything still to come from them */
   owes: number;
+  /** What came in beyond their price: money to give back, or a slip of the finger. 0 for most people. */
+  over: number;
   steps: StepNow[];
   /** Overdue: still unpaid although its date has passed */
   late: number;
@@ -174,7 +176,7 @@ export function standing(pay: Pick<TripPay, "price" | "due" | "parts" | "own" | 
   const ask = late > 0 ? late : (next?.left ?? 0);
   const askBy = late > 0 ? (lateSteps.find((s) => s.due)?.due ?? null) : (next?.due ?? null);
   const after = steps.find((s) => s.state === "later");
-  return { price, why: own?.why?.trim() ?? "", own: !!own, paid, owes, steps, late, ask, askBy, later: owes - ask, laterBy: after?.due ?? null };
+  return { price, why: own?.why?.trim() ?? "", own: !!own, paid, owes, over: Math.max(0, paid - price), steps, late, ask, askBy, later: owes - ask, laterBy: after?.due ?? null };
 }
 
 /** Which of the three reminders fits: something is overdue, something is due by a date, or it has no date. */
@@ -272,4 +274,13 @@ export function movePay(before: TripPay, fromId: string, toId: string): TripPay 
   // The organiser set the price for the name on their list: it follows the name
   if (own) next.own = { ...(pay.own ?? {}), [toId]: own, [fromId]: null };
   return next;
+}
+
+/**
+ * Has any money been written down on this trip? Once it has, the currency stays: switching it would turn
+ * every amount already recorded into the same number of another currency.
+ */
+export function hasPayments(pay: Pick<TripPay, "paid" | "records"> | null | undefined): boolean {
+  if (!pay) return false;
+  return Object.values(pay.records ?? {}).some((r) => r && !r.gone && whole(r.amount) > 0) || Object.values(pay.paid ?? {}).some((v) => whole(v) > 0);
 }

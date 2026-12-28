@@ -8,6 +8,8 @@ type FmtDate = (iso: string) => string;
 
 /** Where someone stands, for a row in a list: "$300 paid, $1,150 due Mar 1". */
 export function standingLine(s: Standing, fmt: Fmt, date: FmtDate): string {
+  // More than the price came in: said as that, never as plain "paid in full" (1,000 owed, 10,000 typed)
+  if (s.over > 0) return `${fmt(s.paid)} paid, ${fmt(s.over)} more than the price`;
   if (s.owes === 0) return s.price === 0 ? "Nothing to pay" : `Paid in full, ${fmt(s.paid)}`;
   const paid = s.paid ? `${fmt(s.paid)} paid` : "Nothing paid yet";
   if (s.late > 0) return `${paid}, ${fmt(s.late)} overdue${s.askBy ? ` since ${date(s.askBy)}` : ""}`;
@@ -16,6 +18,7 @@ export function standingLine(s: Standing, fmt: Fmt, date: FmtDate): string {
 
 /** The one thing that matters now: "$1,150 due by Mar 1", "$300 overdue since Jan 10", "Paid in full". */
 export function askLine(s: Standing, fmt: Fmt, date: FmtDate): string {
+  if (s.over > 0) return `Overpaid by ${fmt(s.over)}`;
   if (s.owes === 0) return s.price === 0 ? "Nothing to pay" : "Paid in full";
   if (s.late > 0) return `${fmt(s.late)} overdue${s.askBy ? ` since ${date(s.askBy)}` : ""}`;
   return `${fmt(s.ask)} due${s.askBy ? ` by ${date(s.askBy)}` : ""}`;

@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { amountNote, currencyMeta, currencyForLocale, formatMoney, paiseToInput, parseRupees } from "@/lib/money";
-import { MAX_PARTS, planParts, planProblem, stepLabels } from "@/lib/pay/plan";
+import { MAX_PARTS, hasPayments, planParts, planProblem, stepLabels } from "@/lib/pay/plan";
 import { CURRENCIES, type CurrencyCode, type PayPart, type TripPay } from "@/lib/types";
 import { Button } from "../../ui/Button";
 import { Select, TextField } from "../../ui/Field";
@@ -34,6 +34,7 @@ export function PlanPage({ onClose, onSaved }: { /** Back, without saving */ onC
   const [rows, setRows] = useState<Row[]>(saved.length ? saved.map((p) => ({ amount: paiseToInput(p.amount), due: p.due ?? "" })) : [{ amount: "", due: "" }]);
 
   const p = parseRupees(price, currency);
+  const locked = hasPayments(pay);
   const parts: PayPart[] = mode === "steps" ? rows.map((r) => ({ amount: parseRupees(r.amount, currency) ?? 0, due: r.due || null })) : [];
   const live = parts.filter((x) => x.amount > 0);
   const labels = stepLabels(mode === "steps" ? rows.length : 0);
@@ -67,7 +68,8 @@ export function PlanPage({ onClose, onSaved }: { /** Back, without saving */ onC
             <TextField id="pay-price" label="Price per person" required inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="e.g., 18500" autoFocus={!pay} helper={amountNote(price, currency) ?? "Someone with a different price? Set it on their own row."} />
           </div>
           <div className="w-28">
-            <Select id="pay-cur" label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value as CurrencyCode)}>
+            {/* Fixed once money is written down: another currency would re-read every amount recorded */}
+            <Select id="pay-cur" label="Currency" value={currency} disabled={locked} onChange={(e) => setCurrency(e.target.value as CurrencyCode)}>
               {CURRENCIES.map((c) => (
                 <option key={c} value={c}>
                   {c} {currencyMeta(c).symbol}
@@ -76,6 +78,7 @@ export function PlanPage({ onClose, onSaved }: { /** Back, without saving */ onC
             </Select>
           </div>
         </div>
+        {locked && <p className="t-label text-muted -mt-2">The currency stays as it is: payments are already recorded in it.</p>}
 
         <div className="space-y-2">
           <p id="pay-mode" className={EYEBROW}>

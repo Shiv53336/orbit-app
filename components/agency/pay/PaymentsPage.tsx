@@ -99,6 +99,11 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
             </p>
             <Progress value={state.received} total={total} fill={GOLD_BAR} height="h-1.5" className="mt-3.5" label={`${fmt(state.received)} of ${fmt(total)} received`} />
             {state.due > 0 && <p className="t-label font-semibold text-ink tabular-nums mt-3">{`${fmt(state.due)} still to come from ${owing.length} traveller${owing.length === 1 ? "" : "s"}${lateSum ? `, ${fmt(lateSum)} of it overdue` : ""}`}</p>}
+            {state.fromLeft.amount > 0 && (
+              <p className="t-label font-semibold text-gold-800 tabular-nums mt-3" role="status">
+                {`Also ${fmt(state.fromLeft.amount)} received from ${state.fromLeft.people} ${state.fromLeft.people === 1 ? "person" : "people"} no longer on this trip. It is not counted above: give it back, or keep it as you agreed.`}
+              </p>
+            )}
             <div className="flex flex-wrap gap-x-3.5 gap-y-1 mt-3">
               <Legend dot="bg-gold-500">{`${state.full.length} paid in full`}</Legend>
               {state.overdue.length > 0 && <Legend dot="bg-danger">{`${state.overdue.length} overdue`}</Legend>}

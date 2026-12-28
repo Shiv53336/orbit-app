@@ -172,7 +172,14 @@ export function RecordSheet({ who: initial, choices, edit, onClose }: { who: str
             ))}
           </div>
         )}
-        <p className="t-label text-muted">{m ? (got ? (got >= before.owes ? `${firstName(m.name)} will show as paid in full.` : `${fmt(before.owes - got)} will still be due after this.`) : before.owes ? `${m.name} still owes ${fmt(before.owes)}.` : `${m.name} has paid in full.`) : ""}</p>
+        {m && got > before.owes ? (
+          // More than is owed is nearly always a slip (an extra zero): said plainly before it is saved
+          <p className="t-label font-semibold text-gold-800" role="status">
+            That is {fmt(got - before.owes)} more than {firstName(m.name)} {before.owes ? `still owes (${fmt(before.owes)})` : "owes"}. Check the amount; saved like this, it shows as overpaid.
+          </p>
+        ) : (
+          <p className="t-label text-muted">{m ? (got ? (got >= before.owes ? `${firstName(m.name)} will show as paid in full.` : `${fmt(before.owes - got)} will still be due after this.`) : before.owes ? `${m.name} still owes ${fmt(before.owes)}.` : `${m.name} has paid in full.`) : ""}</p>
+        )}
 
         <TextField id="pay-when" label="Date received" type="date" max={today} value={when} onChange={(e) => setWhen(e.target.value)} helper={when && when !== today ? date(when) : undefined} />
 
