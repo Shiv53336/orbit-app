@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayForTimestamp, fmtDateRange, fmtTime, fmtTripRange, nextLongWeekend, sortStops, spanDays, stopStatuses, tripEndISO, tripPhase, tripStatusText } from "./dates";
+import { dayForTimestamp, dayProgress, fmtDateRange, fmtSpan, fmtTime, fmtTripRange, nextLongWeekend, sortStops, spanDays, stopStatuses, tripEndISO, tripPhase, tripStatusText } from "./dates";
 import type { Day } from "./types";
 
 const trip = { startDate: "2026-11-27", days: Array.from({ length: 10 }, () => ({ title: "", stops: [] })) as Day[] };
@@ -96,5 +96,22 @@ describe("tripStatusText", () => {
     expect(tripStatusText(trip, at("2026-12-22T10:00"))).toBe("Starts tomorrow");
     expect(tripStatusText(trip, at("2026-12-16T10:00"))).toBe("Starts in 7 days");
     expect(tripStatusText(trip, at("2027-01-02T10:00"))).toBe("Trip done");
+  });
+});
+
+describe("the words and bars on a trip's picture", () => {
+  it("says a stretch of days in words", () => {
+    // Tests have no phone to ask, so the US order
+    expect(fmtSpan("2026-12-27", "2026-12-30")).toBe("December 27 to 30");
+    expect(fmtSpan("2026-12-31", "2027-01-02")).toBe("Dec 31 to Jan 2");
+    expect(fmtSpan("2026-12-27", "2026-12-27")).toBe("December 27");
+  });
+
+  it("fills a bar per day: past days whole, today by the stops ticked off", () => {
+    const day = (...done: boolean[]) => ({ title: "", stops: done.map((d, i) => ({ id: `${i}`, time: "09:00", place: "x", note: "", done: d })) }) as Day;
+    const t = { startDate: "2026-12-27", days: [day(false), day(true, false, false, false), day(true), day()] };
+    expect(dayProgress(t, at("2026-12-28T10:00"))).toEqual([1, 0.25, 0, 0]);
+    expect(dayProgress(t, at("2026-12-20T10:00"))).toEqual([0, 0, 0, 0]);
+    expect(dayProgress(t, at("2027-01-05T10:00"))).toEqual([1, 1, 1, 1]);
   });
 });

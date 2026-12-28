@@ -100,12 +100,12 @@ export function ItineraryTab() {
   ];
   // An empty plan has its own buttons, and a finished trip is something to look back on: no "Add" there
   const hasStops = trip.days.some((d) => d.stops.length > 0);
-  const add = canEdit && hasStops && phase.phase !== "done" ? <AddButton onClick={addStop} label="Add a stop" tone="photo" /> : undefined;
+  const add = canEdit && hasStops && phase.phase !== "done" ? <AddButton onClick={addStop} label="Add a stop" /> : undefined;
 
   return (
     <>
-      <TabBody className="trip-fold-scroller">
-        <TripHeader title="Plan" variant="hero" action={add} short={today !== null} />
+      <TabBody>
+        <TripHeader title="Plan" action={add} bars={today !== null} />
         <div className="relative z-10 bg-warmbg min-h-[60vh] px-5 pt-3.5 pb-2">
           {/* Days / Map / Notes stay pinned under the folded header bar (its height includes the status bar) */}
           <div ref={tabsRef} className="sticky z-20 -mx-5 px-5 py-2 -my-2 bg-warmbg top-[calc(var(--safe-t)+60px)] scroll-mt-[calc(var(--safe-t)+60px)]">

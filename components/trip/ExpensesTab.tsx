@@ -129,8 +129,8 @@ export function ExpensesTab() {
 
   return (
     <>
-      <TripHeader title="Expenses" action={expenses.length || payments.length ? <AddButton onClick={() => setEdit("new")} label="Add expense" /> : undefined} />
       <TabBody bodyRef={body}>
+        <TripHeader title="Expenses" action={expenses.length || payments.length ? <AddButton onClick={() => setEdit("new")} label="Add expense" /> : undefined} />
         {expenses.length === 0 && payments.length === 0 ? (
           <div className="p-4">
             <ExpensesEmpty solo={solo} onAdd={() => setEdit("new")} onInvite={() => void shareInvite(trip)} />

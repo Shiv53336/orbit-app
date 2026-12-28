@@ -145,7 +145,7 @@ export function ManageTab() {
   return (
     <>
       <TabBody>
-        <TripHeader title="Manage" variant="hero" />
+        <TripHeader title="Manage" />
         <div className="relative z-10 bg-warmbg px-4 pt-4 space-y-3">
           {today && <RollCard now={now} place={going?.now?.place} onOpen={() => setTool("roll")} />}
           {today && (

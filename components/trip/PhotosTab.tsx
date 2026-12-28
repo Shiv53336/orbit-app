@@ -318,11 +318,10 @@ export function PhotosTab() {
 
   return (
     <>
-      {/* An empty album has its own big "Add photos" button, so the header's is left off there */}
-      <TripHeader title="Photos" action={photos.length > 0 ? <AddButton onClick={() => setUploadOpen(true)} label="Add photos" /> : undefined} />
-
       {/* In select mode the action bar sits over the bottom of the list: room for it too */}
       <TabBody bottom={selectMode ? "13rem" : "6rem"}>
+        {/* An empty album has its own big "Add photos" button, so the header's is left off there */}
+        <TripHeader title="Photos" action={photos.length > 0 ? <AddButton onClick={() => setUploadOpen(true)} label="Add photos" /> : undefined} />
         <div className="px-4 pt-2 space-y-4">
           {photos.length > 0 && (
             <div className="space-y-3">

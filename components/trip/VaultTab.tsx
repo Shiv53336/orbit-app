@@ -160,10 +160,10 @@ export function VaultTab() {
 
   return (
     <>
-      <TripHeader
-        title="Vault"
-        action={<AddButton onClick={() => setAdd({})} label="Add document" />}
-      >
+
+      <TabBody>
+        <TripHeader title="Vault" action={<AddButton onClick={() => setAdd({})} label="Add document" />} />
+        <div className="px-3.5 pt-3 space-y-3.5">
         {docs.length > 0 && (
         <div className="relative">
           <Icon name="search" className="w-4.5 h-4.5 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={2.2} />
@@ -182,10 +182,6 @@ export function VaultTab() {
           )}
         </div>
         )}
-      </TripHeader>
-
-      <TabBody>
-        <div className="px-3.5 pt-3 space-y-3.5">
           {/* Offline status means something once there's a document; the empty state below covers zero. */}
           {docs.length > 0 && (
             <section className="bg-card rounded-2xl p-3.5 border border-line shadow-xs space-y-2.5">

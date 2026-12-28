@@ -233,3 +233,26 @@ export function fmtCountdown(fromMin: number, toMin: number): string {
   if (h === 0) return `in ${m}m`;
   return m === 0 ? `in ${h}h` : `in ${h}h ${m}m`;
 }
+
+/**
+ * A stretch of days in words: "27 to 30 December", "31 Dec to 2 Jan", or one day, "27 December". The day and the
+ * month stand in the order the phone's language uses ("December 27 to 30").
+ */
+export function fmtSpan(startISO: string, endISO: string): string {
+  const a = parseISODate(startISO);
+  const b = parseISODate(endISO);
+  const sameMonth = a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
+  const { locale } = fmtStyle();
+  const word = (d: Date, month: "long" | "short") => d.toLocaleDateString(locale, { day: "numeric", month });
+  if (startISO === endISO) return word(a, "long");
+  if (!sameMonth) return `${word(a, "short")} to ${word(b, "short")}`;
+  return locale === "en-GB" ? `${a.getDate()} to ${word(b, "long")}` : `${word(a, "long")} to ${b.getDate()}`;
+}
+
+/** How far each day of the trip has got, 0 to 1: a day that is over is 1, today is the share of its stops ticked off. */
+export function dayProgress(trip: Pick<Trip, "startDate" | "days">, now: Date): number[] {
+  const phase = tripPhase(trip as Trip, now);
+  if (phase.phase === "done") return trip.days.map(() => 1);
+  if (phase.phase !== "live") return trip.days.map(() => 0);
+  return trip.days.map((d, i) => (i + 1 < phase.day ? 1 : i + 1 > phase.day || !d.stops.length ? 0 : d.stops.filter((s) => s.done).length / d.stops.length));
+}

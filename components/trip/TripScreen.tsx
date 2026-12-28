@@ -225,25 +225,21 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                   type="button"
                   onClick={() => switchTab(trip.id, t.key)}
                   aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "relative flex-1 min-w-0 min-h-16 flex flex-col items-center justify-center gap-1 transition",
-                    // Room for a row of labelled tabs: icon beside the word, the open tab filled, a hover for the rest
-                    "@2xl/trip:min-h-12 @2xl/trip:my-1.5 @2xl/trip:flex-row @2xl/trip:gap-2 @2xl/trip:rounded-xl",
-                    active ? "text-orbit-700 @2xl/trip:bg-orbit-50" : "text-muted hover:text-ink @2xl/trip:hover:bg-well",
-                  )}
+                  // Room for a row of labelled tabs on a wide window: icon beside the word, the open tab filled, a hover for the rest
+                  className={cn("pp-tb @2xl/trip:min-h-12 @2xl/trip:my-1.5 @2xl/trip:flex-row @2xl/trip:gap-2 @2xl/trip:rounded-xl", active ? "@2xl/trip:bg-orbit-50" : "hover:text-ink @2xl/trip:hover:bg-well")}
                 >
                   {/* The open tab is told by its colour and weight alone: no pill behind it */}
-                  <span className="relative w-10 h-6 flex items-center justify-center @2xl/trip:w-auto @2xl/trip:h-auto">
+                  <span className="relative w-full h-[22px] flex items-center justify-center @2xl/trip:w-auto @2xl/trip:h-auto">
                     <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.8} />
                     {badge?.count ? (
-                      <span className="absolute -top-1.5 -right-1 @2xl/trip:-top-2.5 @2xl/trip:-right-3.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gold-400 text-ongold t-caption font-bold flex items-center justify-center" aria-hidden>
+                      <span className="pp-tb-n" aria-hidden>
                         {badge.count}
                       </span>
                     ) : badge?.dot ? (
-                      <span className="absolute -top-0.5 right-0.5 @2xl/trip:-top-1 @2xl/trip:-right-1.5 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
+                      <span className="absolute -top-0.5 left-[calc(50%+8px)] w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
                     ) : null}
                   </span>
-                  <span className={cn("t-caption @2xl/trip:t-label", active ? "font-bold" : "font-medium")}>{t.label}</span>
+                  <span>{t.label}</span>
                   {badge && <span className="sr-only">, {badge.say}</span>}
                 </button>
               );

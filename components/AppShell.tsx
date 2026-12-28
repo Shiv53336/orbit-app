@@ -5,6 +5,7 @@ import { useMounted } from "@/lib/hooks";
 import type { ShellLayout } from "@/lib/desk";
 import { Desk } from "./desk/Desk";
 import "./desk/desk.css";
+import "./paper/paper.css";
 import { ConfirmHost } from "./ui/Confirm";
 import { OVERLAY_ROOT_ID } from "./ui/Sheet";
 import { ToastHost } from "./ui/Toast";

@@ -16,8 +16,8 @@ export function TodoTab() {
   const { canEdit } = useTripData();
   return (
     <>
-      <TripHeader title="To-do" action={<AddButton onClick={() => (canEdit ? setMenu(true) : setNewList((n) => n + 1))} label={canEdit ? "Add a booking or a checklist" : "Add a checklist"} />} />
       <TabBody>
+        <TripHeader title="To-do" action={<AddButton onClick={() => (canEdit ? setMenu(true) : setNewList((n) => n + 1))} label={canEdit ? "Add a booking or a checklist" : "Add a checklist"} />} />
         <div className="p-3.5 space-y-3.5">
           <PrepView addOpen={adding} onAddClose={() => setAdding(false)} newListAsk={newList} />
         </div>

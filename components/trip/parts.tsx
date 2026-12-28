@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
-import { fmtDateRange, fmtTime, fmtTripRange, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { dayProgress, fmtSpan, fmtTime, fmtTripRange, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
@@ -10,14 +10,13 @@ import { takeHeldShared } from "@/lib/shareIn";
 import { setStatusIcons } from "@/lib/native";
 import { saveScroll, savedScroll, useTripUI } from "@/lib/ui-state";
 import { getPrefs, subscribePrefs } from "@/lib/storage";
-import { Avatar } from "../ui/Avatar";
 import { FilterChip } from "../ui/Chip";
-import { TripCover } from "../ui/TripCover";
 import { Icon } from "../ui/Icon";
 import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
 import { travellers } from "@/lib/agency";
 import { cn } from "../ui/cn";
+import { DayBars, HeroText, People, PlaceHero, RoundButton, StatusPill, useTripPicture } from "../paper";
 import { copyInvite } from "./actions";
 import { InviteScreen } from "./InviteScreen";
 import { useTripData } from "./TripContext";
@@ -93,69 +92,13 @@ export function BackPill() {
 }
 
 /**
- * Under the trip name: the dates and where the trip stands. A tap opens Trip info, where the dates are changed.
- * `full`: under the Plan's big title there is room for the whole line ("Live · Day 2 of 4 · Dec 27 – Dec 30").
+ * The top of every tab, inside its scroll area (TabBody): a picture of the place with back, the tab's one
+ * action and ⋯ on it, and the tab's own words at its foot. The ticket that follows lies over the picture's
+ * lower edge. Once the words have scrolled away the bar turns navy and names the trip.
+ * On Plan the words are the trip's name, its dates and people and a bar per day; another tab passes its own
+ * `pill`, `heading` and `sub` ("Varanasi with family", "3 things left", "27 to 30 December").
  */
-function DateChip({ onOpen, full = false }: { onOpen: () => void; full?: boolean }) {
-  const { trip } = useTripData();
-  const online = useOnline();
-  const now = useNow(60_000);
-  const phase = tripPhase(trip, now);
-  const range = fmtDateRange(trip.startDate, tripEndISO(trip));
-  // Short enough to sit beside the tab's action on a phone; the full wording goes to screen readers
-  const text = full
-    ? phase.phase === "upcoming"
-      ? `${range} · ${phase.inDays === 1 ? "starts tomorrow" : `in ${phase.inDays} days`}`
-      : `${tripStatusText(trip, now)} · ${range}`
-    : phase.phase === "upcoming"
-      ? `${range} · ${phase.inDays === 1 ? "tomorrow" : `${phase.inDays}d`}`
-      : tripStatusText(trip, now);
-  const spoken =
-    phase.phase === "live"
-      ? `Live, day ${phase.day} of ${trip.days.length}, ${range}`
-      : phase.phase === "upcoming"
-        ? `${range}, starts ${phase.inDays === 1 ? "tomorrow" : `in ${phase.inDays} days`}`
-        : `${range}, completed`;
-  const inner = (
-    <>
-      <span className={cn("rounded-full shrink-0", full ? "w-[7px] h-[7px]" : "w-1.5 h-1.5", STATUS_DOT[phase.phase], full && phase.phase === "live" && "chip-pulse")} aria-hidden />
-      <span className="min-w-0 text-left" aria-hidden>
-        {/* With large text it wraps between the parts, never inside "Day 3 of 9" */}
-        {text.split(" · ").map((part, i) => (
-          <Fragment key={i}>
-            {i > 0 && " · "}
-            <span className="whitespace-nowrap">{part}</span>
-          </Fragment>
-        ))}
-      </span>
-      <span className="sr-only">{spoken}</span>
-      {!online && (
-        <span className="shrink-0 inline-flex items-center gap-1 text-gold-800">
-          · <Icon name="wifiOff" className="w-3.5 h-3.5" strokeWidth={2} /> Offline
-        </span>
-      )}
-      {!full && <Icon name="chevronDown" className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2.4} />}
-    </>
-  );
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={`${spoken}. Trip info`}
-      className={cn("max-w-full inline-flex items-center gap-1.5 t-label text-muted min-w-0 relative min-h-7 -my-1 hover:text-orbit-600 transition before:absolute before:-inset-y-2 before:inset-x-0 before:content-['']", !full && "font-semibold")}
-    >
-      {inner}
-    </button>
-  );
-}
-
-/**
- * The same slim header on every tab: back, the trip's name with its dates, the tab's one action,
- * and ⋯ for everything else about the trip (info and dates, import, video, invite, settings).
- * `hero` (Plan, Manage): a short strip of the trip's cover with the buttons on it, then the name on the page itself.
- * `short`: on a live trip the people and the Invite button step back, so today's plan is on the first screen.
- */
-export function TripHeader({ title, action, children, variant = "bar", short = false }: { title: string; action?: ReactNode; children?: ReactNode; variant?: "bar" | "hero"; short?: boolean }) {
+export function TripHeader({ title, action, pill, heading, sub, bars = false, people = true, children }: { title: string; action?: ReactNode; pill?: ReactNode; heading?: ReactNode; sub?: ReactNode; bars?: boolean; people?: boolean; children?: ReactNode }) {
   const { trip, isOwner, canEdit, openSettings, pendingRequests } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [menu, setMenu] = useState(false);
@@ -189,132 +132,62 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
     setUI({ infoOpen: false, videoOpen: false });
   }, [ui.infoOpen, ui.videoOpen, setUI]);
 
-  const hero = variant === "hero";
-  // The photo (and the navy bar that replaces it on scroll) runs under the status bar: white icons there
-  useEffect(() => setPageIcons(hero ? "photo" : "page"), [hero]);
-  // Three faces, then "+N": four or more overlapping initials get crowded
-  const faces = trip.members.slice(0, trip.members.length > 4 ? 3 : 4);
-  // Once the name has scrolled away, a slim navy bar keeps back, the name and the tab's action in reach
-  const heroRef = useRef<HTMLDivElement>(null);
+  const online = useOnline();
+  const now = useNow(60_000);
+  const phase = tripPhase(trip, now);
+  const picture = useTripPicture(trip, phase.phase === "live" ? phase.day : undefined);
+  // The picture (and the navy bar that replaces it on scroll) runs under the status bar: white icons there
+  useEffect(() => setPageIcons("photo"), []);
   const barRef = useRef<HTMLDivElement>(null);
-  const titleRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [compact, setCompact] = useState(false);
   useEffect(() => {
     const el = titleRef.current;
-    if (!hero || !el || typeof IntersectionObserver === "undefined") return;
-    // The bar takes over once the name has gone up under it (its height includes the status bar)
-    const barH = Math.round(barRef.current?.offsetHeight || 64);
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    // The bar takes over once the words have gone up under it (its height includes the status bar)
+    const barH = Math.round(barRef.current?.offsetHeight || 60);
     const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting), { root: el.closest("main"), rootMargin: `-${barH}px 0px 0px 0px` });
     io.observe(el);
     return () => io.disconnect();
-  }, [hero]);
-  // A 44 px tap area around a 36 px white disc: it reads on any cover photo, light or dark
-  const disc =
-    "relative w-11 h-11 rounded-full text-navy flex items-center justify-center shrink-0 press before:absolute before:inset-1 before:rounded-full before:bg-white before:shadow-[0_1px_3px_rgba(17,24,39,0.18)] before:content-[''] [&>svg]:relative";
+  }, []);
 
   return (
     <>
-    {hero && (
-      <div className="sticky top-0 z-30 h-0 overflow-visible">
-        <div
-          ref={barRef}
-          className={cn(
-            "fold-bar absolute inset-x-0 top-0 safe-top bg-hero/90 backdrop-blur-xl text-white transition duration-300 motion-reduce:transition-none",
-            compact ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-2 pointer-events-none",
-          )}
-          aria-hidden={!compact}
-          inert={!compact}
-        >
-          <div className="h-[60px] px-3 flex items-center gap-2.5">
-            <button type="button" onClick={() => navigate({ name: "hub" })} aria-label="Back to Home" className="w-11 h-11 rounded-full bg-white/15 border border-white/20 flex items-center justify-center shrink-0 press">
-              <Icon name="chevronLeft" className="w-[18px] h-[18px]" strokeWidth={2.4} />
-            </button>
-            <p className="fold-bar-title flex-1 min-w-0 t-body font-semibold leading-tight line-clamp-2 [overflow-wrap:anywhere]">{trip.name}</p>
-            {action}
-            <button type="button" onClick={() => setMenu(true)} aria-label="Trip menu" className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 text-white/90">
-              <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
-            </button>
-          </div>
-        </div>
+      <div ref={barRef} className={cn("pp-bar", compact && "pp-bar-on")}>
+        <RoundButton label="Back to Home" icon="chevronLeft" onClick={() => navigate({ name: "hub" })} />
+        <p className="pp-bar-title" aria-hidden>
+          {trip.name}
+        </p>
+        {action}
+        <RoundButton label={pendingRequests > 0 ? `Trip menu, ${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}` : "Trip menu"} icon="more" dot={pendingRequests > 0} onClick={() => setMenu(true)} />
       </div>
-    )}
-    <header className={cn("relative z-20 shrink-0", hero ? "" : "px-4 pt-[calc(var(--safe-t)+0.5rem)] pb-2.5 bg-warmbg space-y-2.5")}>
-      {hero ? (
-        <>
-          {/* A strip of the trip's cover with the buttons on it. The name sits below, on the page, where it is easy to read. */}
-          <div ref={heroRef} data-trip-hero={trip.id} className="relative overflow-hidden bg-hero h-[calc(var(--safe-t)+104px)]">
-            <TripCover trip={trip} className="absolute inset-0" />
-            {/* Behind the phone's own clock and battery, which are white here */}
-            <div className="absolute inset-x-0 top-0 h-[calc(var(--safe-t)+1.5rem)] bg-gradient-to-b from-orbit-900/45 to-transparent" aria-hidden />
-            <div className="absolute inset-x-0 top-0 px-3 pt-[calc(var(--safe-t)+0.625rem)] flex items-center gap-1">
-              <button type="button" onClick={() => navigate({ name: "hub" })} aria-label="Back to Home" className={disc}>
-                <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
-              </button>
-              <span className="flex-1" />
-              {action}
-              <button type="button" onClick={() => setMenu(true)} aria-label={pendingRequests > 0 ? `Trip menu — ${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}` : "Trip menu"} className={disc}>
-                <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
-                {pendingRequests > 0 && <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-white" aria-hidden />}
-              </button>
-            </div>
-          </div>
-          <div ref={titleRef} className="relative bg-warmbg px-5 pt-3.5">
-            {/* A long name shows whole (three lines at most) */}
-            <h1 className="t-display font-extrabold text-ink min-w-0">
-              <button type="button" onClick={() => setInfo(true)} aria-label={`Trip info for ${trip.name}`} className="max-w-full text-left">
-                <span className={cn(short ? "line-clamp-2" : "line-clamp-3", "[overflow-wrap:anywhere]")}>{trip.name}</span>
-              </button>
-              <span className="sr-only">{title}</span>
-            </h1>
-            <div className="mt-1">
-              <DateChip full onOpen={() => setInfo(true)} />
-            </div>
-            {/* Who's going. During the trip the plan matters more: Trip info has them */}
-            {!short && (
-              <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 t-label text-muted">
-                <button type="button" onClick={() => setInfo(true)} aria-label={`${members === 1 ? "1 traveller" : `${members} travellers`}. Trip info`} className="min-h-11 -my-2 inline-flex items-center gap-2 shrink-0">
-                  {/* 26 px faces overlapping by 6 px with a 2 px ring, so every initial shows whole; the rest as +N */}
-                  <span className="flex items-center [&>*+*]:-ml-[6px]" aria-hidden>
-                    {faces.map((m) => (
-                      <Avatar key={m.id} member={m} ring className="w-[26px] h-[26px] t-caption leading-none ring-warmbg" />
-                    ))}
-                    {members > faces.length && (
-                      <span className="w-[26px] h-[26px] rounded-full ring-2 ring-warmbg bg-well text-ink t-caption font-semibold leading-none flex items-center justify-center shrink-0 tabular-nums">
-                        +{members - faces.length}
-                      </span>
-                    )}
-                  </span>
-                  <span className="whitespace-nowrap">{members === 1 ? "1 traveller" : `${members} travellers`}</span>
+      <header className="shrink-0">
+        <PlaceHero picture={picture} small tripId={trip.id}>
+          <HeroText>
+            {pill !== null && (pill !== undefined ? <StatusPill>{pill}</StatusPill> : <StatusPill live={phase.phase === "live"}>{phase.phase === "live" ? tripStatusText(trip, now).replace(" · Day", ", day") : phase.phase === "upcoming" ? (phase.inDays === 1 ? "Starts tomorrow" : `Starts in ${phase.inDays} days`) : "Finished"}</StatusPill>)}
+            <h1 ref={titleRef} className="pp-hero-title mt-2">
+              {heading ?? (
+                <button type="button" onClick={() => setInfo(true)} aria-label={`Trip info for ${trip.name}`} className="max-w-full text-left">
+                  <span className="line-clamp-2">{trip.name}</span>
                 </button>
-                {/* While nobody else is in, the invite card under the header has the button */}
-                {(trip.memberUserIds.length > 1 || inviteCardGone) && (
-                  <button type="button" onClick={() => setInviting(true)} className="press min-h-9 pl-2.5 pr-3 rounded-full border border-control text-ink t-label font-semibold inline-flex items-center gap-1 relative before:absolute before:-inset-1 before:content-['']">
-                    <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.8} />
-                    Invite
-                  </button>
+              )}
+              <span className="sr-only"> {title}</span>
+            </h1>
+            <div className="pp-hero-sub">
+              <span>
+                {sub ?? fmtSpan(trip.startDate, tripEndISO(trip))}
+                {!online && (
+                  <span className="whitespace-nowrap">
+                    {" "}
+                    <Icon name="wifiOff" className="inline w-3.5 h-3.5 -mt-0.5" strokeWidth={2} /> Offline
+                  </span>
                 )}
-              </div>
-            )}
-          </div>
-        </>
-      ) : (
-      <div className="@container flex items-center gap-2">
-        <BackPill />
-        <div className="flex-1 min-w-0 flex flex-col items-start">
-          <h1 className="max-w-full t-title text-ink min-w-0">
-            <button type="button" onClick={() => setInfo(true)} aria-label={`Trip info for ${trip.name}`} className="relative max-w-full min-h-8 flex items-center text-left hover:text-orbit-700 transition before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']">
-              <span className="line-clamp-2 leading-tight [overflow-wrap:anywhere]">{trip.name}</span>
-            </button>
-            <span className="sr-only">{title}</span>
-          </h1>
-          <DateChip onOpen={() => setInfo(true)} />
-        </div>
-        {action && <div className="flex items-center gap-2 shrink-0">{action}</div>}
-        <IconButton onClick={() => setMenu(true)} label={pendingRequests > 0 ? `Trip menu — ${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}` : "Trip menu"} badge={pendingRequests > 0}>
-          <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
-        </IconButton>
-      </div>
-      )}
+              </span>
+              {people && <People trip={trip} onClick={() => setInfo(true)} />}
+            </div>
+            {bars && <DayBars done={dayProgress(trip, now)} />}
+          </HeroText>
+        </PlaceHero>
       {children}
 
       <Sheet
@@ -380,26 +253,12 @@ export function FilterPill({ active, onClick, children }: { active: boolean; onC
   );
 }
 
-/**
- * "+ Add", the one way to add something on every tab, always in the header beside ⋯. The full name of what
- * it adds goes to screen readers. `photo`: white, over the Plan's cover and its folded navy bar.
- */
-export function AddButton({ onClick, label, tone = "page" }: { onClick: () => void; label: string; tone?: "page" | "photo" }) {
+/** "+ Add", the one way to add something on every tab, always on the picture beside ⋯. The full name of what it adds goes to screen readers. */
+export function AddButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className={cn(
-        "relative shrink-0 min-h-11 px-3.5 rounded-full press t-label font-semibold transition flex items-center gap-1.5",
-        tone === "photo"
-          ? "text-navy before:absolute before:inset-x-0 before:inset-y-1 before:rounded-full before:bg-white before:shadow-[0_1px_3px_rgba(17,24,39,0.18)] before:content-[''] [&>*]:relative"
-          : "bg-orbit-600 hover:bg-primary-hover text-white shadow-sm shadow-orbit-600/20",
-      )}
-    >
-      <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />
-      {/* Where the header is tight (a narrow phone, large text) the button is just "+", so the trip's name has room */}
-      <span className={tone === "photo" ? "" : "hidden @min-[22rem]:inline"}>Add</span>
+    <button type="button" onClick={onClick} aria-label={label} className="pp-add">
+      <Icon name="plus" className="w-5 h-5" strokeWidth={1.9} />
+      <span>Add</span>
     </button>
   );
 }
