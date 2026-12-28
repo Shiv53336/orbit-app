@@ -1,3 +1,4 @@
+import { closingMin } from "./dayTimes";
 import type { Day, Stop } from "./types";
 
 /**
@@ -49,7 +50,7 @@ const sameOrder = (a: Stop[], b: Stop[]): boolean => {
 
 /** Stops that would now start after they close. */
 export function missedCutoffs(stops: Stop[]): Stop[] {
-  return stops.filter((s) => s.closesAt && toMin(s.time) > toMin(s.closesAt));
+  return stops.filter((s) => s.closesAt && toMin(s.time) > closingMin(s)!);
 }
 
 /**

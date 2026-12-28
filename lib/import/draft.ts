@@ -1,4 +1,4 @@
-import { MAX_TRIP_DAYS, fmtMonthDay, parseISODate } from "../dates";
+import { MAX_TRIP_DAYS, addDays, fmtMonthDay, parseISODate, toISODate } from "../dates";
 import type { ChipTone } from "../types";
 
 /**
@@ -138,6 +138,18 @@ export function normalizeDraft(raw: unknown): ImportDraft {
   const leftOut = before + (Array.isArray(r.days) ? Math.max(0, r.days.length - LIMITS.days) : 0);
   const days: DraftDay[] = [];
   let lastDay = 0;
+  // Stops a day listed after midnight (pastMidnight), waiting for the day they really fall on
+  let carry: { day: number; date: string | null; stops: DraftStop[] } | null = null;
+  const settle = (into?: { day: number; stops: DraftStop[] }) => {
+    if (!carry) return;
+    const c = carry;
+    carry = null;
+    if (into && into.day === c.day) return void into.stops.unshift(...c.stops);
+    // The plan has no such day: they get one of their own, or stay at the end of the last day when the trip is full
+    if (c.day <= MAX_TRIP_DAYS && days.length < LIMITS.days) return void days.push({ day: c.day, date: c.date, title: "", stay: "", stops: c.stops });
+    const last = days[days.length - 1];
+    c.stops.forEach((s, i) => last.stops.push({ ...s, note: `Next day ${s.time}. ${s.note}`.trim().slice(0, LIMITS.note), time: clockOf(LAST_MINUTE - 5 * (c.stops.length - 1 - i)), estimated: true }));
+  };
   for (const rd of rawDays) {
     if (!rd || typeof rd !== "object") continue;
     const d = rd as Record<string, unknown>;
@@ -163,14 +175,43 @@ export function normalizeDraft(raw: unknown): ImportDraft {
     const stayEn = str(d.stayEn, LIMITS.stay);
     if (!stops.length && !title && !stay) continue;
     const n = typeof d.day === "number" && Number.isInteger(d.day) && d.day > lastDay && d.day <= MAX_TRIP_DAYS ? d.day : lastDay + 1;
+    // A day ends at midnight in a trip. What this one lists after midnight (dinner 18:00, flight 23:30, arrival
+    // 01:15) belongs to the next day; sorted by clock time it came out first, before the dinner.
+    const late = stops.splice(pastMidnight(stops));
+    // "Midnight: rest" as the day's last line is how the day ends, not a stop on the next one
+    if (late.length === 1 && late[0].time === "00:00") stops.push({ ...late.pop()!, time: clockOf(LAST_MINUTE) });
+    settle({ day: n, stops });
+    const date = isoDate(d.date);
+    if (late.length) carry = { day: n + 1, date: date ? toISODate(addDays(parseISODate(date), 1)) : null, stops: late };
     lastDay = n;
     stops.sort((a, b) => minutesOfClock(a.time) - minutesOfClock(b.time));
-    days.push({ day: n, date: isoDate(d.date), title, stay, ...(titleEn ? { titleEn } : {}), ...(stayEn ? { stayEn } : {}), stops });
+    days.push({ day: n, date, title, stay, ...(titleEn ? { titleEn } : {}), ...(stayEn ? { stayEn } : {}), stops });
   }
+  settle();
   const language = str(r.language, 30);
   const translated = days.some((d) => d.titleEn || d.stops.some((s) => s.placeEn));
   const lang = translated && !/^english$/i.test(language) ? language || "Original" : "";
   return { title: str(r.title, LIMITS.title), ...(lang ? { language: lang } : {}), days, ...(leftOut ? { daysLeftOut: leftOut } : {}) };
+}
+
+const LAST_MINUTE = 23 * 60 + 59;
+const EVENING = 18 * 60;
+const SMALL_HOURS = 6 * 60;
+
+/**
+ * Where a day's stops, in the order the plan lists them, cross midnight: the first stop with a clock time of
+ * its own in the small hours that comes after one in the evening. Everything from there on is the next day.
+ * Returns the number of stops when the day doesn't cross.
+ */
+function pastMidnight(stops: DraftStop[]): number {
+  let latest = -1;
+  for (let i = 0; i < stops.length; i++) {
+    if (stops[i].estimated) continue;
+    const at = minutesOfClock(stops[i].time);
+    if (at < SMALL_HOURS && latest >= EVENING) return i;
+    latest = Math.max(latest, at);
+  }
+  return stops.length;
 }
 
 /** A day's title is kept whole; only a paragraph-long one is cut, at a word, with "…". */

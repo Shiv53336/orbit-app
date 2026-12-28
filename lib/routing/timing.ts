@@ -1,4 +1,5 @@
 import { fmtMinutes, minutesOf, sortStops } from "../dates";
+import { closingMin } from "../dayTimes";
 import { legBetween } from "../geo";
 import { ROUTER, type Router } from "../roads";
 import { hhmm } from "../stopTime";
@@ -207,7 +208,7 @@ export function suggestOrder(stops: TimingStop[], legs: TimingLeg[], now: DayTim
 
   const planned = now.stops.map((s) => s.plannedMin);
   const stay = now.stops.map((s) => s.stayMin);
-  const closes = stops.map((s) => (s.closesAt ? minutesOf(s.closesAt) : null));
+  const closes = stops.map((s) => closingMin(s));
   /** Minutes from stop i to stop j: the day's own leg where they are neighbours today (it may be the organiser's time), else the matrix */
   const travel = (i: number, j: number): number | null => {
     if (j === i + 1 && legs[i] && legs[i].minutes !== null) return Math.round(legs[i].minutes!);

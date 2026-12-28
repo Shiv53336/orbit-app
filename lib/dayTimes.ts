@@ -8,6 +8,20 @@ const toMin = (t: string) => {
   return (h || 0) * 60 + (m || 0);
 };
 
+/**
+ * When a stop closes, in minutes from the start of its day. A closing time in the small hours on a stop
+ * planned for the afternoon or evening is after midnight: dinner at 21:30 at a place open till 01:00 closes
+ * 25 hours into the day. Read as 1 am that same morning it was "missed" by 20 hours before anyone sat down.
+ */
+export function closingMin(stop: { time: string; closesAt?: string | null }): number | null {
+  if (!stop.closesAt) return null;
+  const closes = toMin(stop.closesAt);
+  const at = toMin(stop.time);
+  return closes < at && closes < SMALL_HOURS && at >= NOON ? closes + 24 * 60 : closes;
+}
+const SMALL_HOURS = 6 * 60;
+const NOON = 12 * 60;
+
 /** The last time a stop can have, and how far apart two stops are kept when they have to be squeezed */
 const LAST_SLOT = 23 * 60 + 55;
 const SQUEEZE = 5;

@@ -1,4 +1,4 @@
-import { clock, fitDay } from "./dayTimes";
+import { clock, closingMin, fitDay } from "./dayTimes";
 import { fmtDuration, fmtMinutes, minutesOf } from "./dates";
 import type { Stop } from "./types";
 
@@ -41,7 +41,7 @@ function checksFor(stops: Stop[], delay: number): CutoffCheck[] {
     .filter((s) => s.closesAt)
     .map((s) => {
       const eta = minutesOf(s.time) + delay;
-      const closes = minutesOf(s.closesAt!);
+      const closes = closingMin(s)!;
       return { stop: s, eta, closes, buffer: closes - eta };
     });
 }
@@ -250,7 +250,7 @@ export interface LateLine {
  */
 export function lateLine(next: Pick<Stop, "time" | "closesAt"> | undefined, place: string, driveMin: number | null, nowMin: number): LateLine | null {
   if (!next || driveMin === null) return null;
-  const due = next.closesAt ? minutesOf(next.closesAt) : minutesOf(next.time);
+  const due = closingMin(next) ?? minutesOf(next.time);
   const leaveBy = due - driveMin;
   if (leaveBy >= nowMin) return { tone: "ok", late: 0, text: `Leave by ${fmtMinutes(leaveBy)} for ${place}` };
   const eta = nowMin + driveMin;
@@ -266,7 +266,7 @@ const STAY_MAX = 3 * 60;
 /** A stop whose time has come but which is probably over: it has closed, or its time was hours ago. */
 export function probablyOver(stop: Pick<Stop, "time" | "closesAt" | "done">, nowMin: number): boolean {
   if (stop.done) return false;
-  if (stop.closesAt) return minutesOf(stop.closesAt) <= nowMin;
+  if (stop.closesAt) return closingMin(stop)! <= nowMin;
   return nowMin - minutesOf(stop.time) >= STAY_MAX;
 }
 
