@@ -1,0 +1,4690 @@
+{
+"lead": "Every screen of feat/premium-design, tested against the approved mockups, with your Tirth Yatra plan as the main trip. Repeats are merged, so one cause counts once.",
+"worst": [
+"MAP-8",
+"MAP-9",
+"PLN-4",
+"PLN-5",
+"IMP-17",
+"EXP-2",
+"AGL-1",
+"PHO-5",
+"LTE-1",
+"PRO-2",
+"AGT-1",
+"PRO-1"
+],
+"first": [
+"Start with the Map. Orbit asks a free place search too many questions at once, is refused after about eight, and never starts again. That one cause empties the map, the km on the Plan, the trip video and the Directions buttons.",
+"Then the import, because it feeds Plan, Notes, Photos and Home. It drops the km, the opening hours and the warnings that your PDF gives, and it makes the long day names.",
+"Then the pictures on the Plan: 30 of the 75 stops show the same temple tower."
+],
+"how": [
+"710 bugs were seen on the running app, 32 were proved by running the app's own code, and 84 were read in the code. Each bug says which.",
+"I built the app from your branch and ran it in a browser on GitHub at phone size: about 4,900 pictures of its screens, in light and dark, at normal text, 1.3 times and 2 times, and at 320, 360 and 412 px wide.",
+"Test trips: your nine-day plan with and without pins, very long names, Hindi, Arabic, Japanese and Hebrew names, no trips at all, a finished trip, an agency with 39 travellers and one of its travellers.",
+"Two people changing one trip, with and without signal, trips saved by an older version, and a trip of 60 days with 720 stops. That big trip stayed fast, and 9,000 random expense lists all added up right.",
+"The grey lower half of some map pictures comes from the test browser, not from Orbit.",
+"No code of yours was changed. The test files are on the branch test/redesign-qa-dec29 in your own repo. You can delete it."
+],
+"not": [
+"The AI that reads a PDF or a photo. It runs on your live server, so the import was tested with the reader inside the app and by reading the AI's instructions.",
+"Google sign-in, real payments, notifications and anything on the live server or with real users' data.",
+"Real phones. Everything here comes from a browser at phone size, so cameras, the gallery and battery use are not covered.",
+"The shared plan page and the full page of tour leaders were read in the code and have no picture.",
+"Early on I once tried to install a browser on my own cloud computer, which I'm not allowed to do. It was blocked and nothing was installed."
+],
+"need": [
+"A place search for the Map that is allowed to serve a launched app, paid or your own. The free one refused a single phone.",
+"A test copy of the Orbit server, so that sign-in, sharing, passes and the AI import can be tested without touching real trips.",
+"Your own phone for the 15-minute list."
+],
+"phone": [
+"Sign in with Google on a fresh install, then sign out and in again. Your trips should come back.",
+"Open the page that sells passes and see that Google Play shows its prices. Go as far as Google's own sheet, then close it without paying.",
+"Ask a friend to add an expense while your phone is locked. A notification should come, and a tap on it should open that expense.",
+"Allow location, drive ten minutes with the Map open, then lock the phone for a while. The dot should follow you and sharing should stop as promised.",
+"Say no to location, camera, photos and notifications in turn. Orbit should say what you miss and how to switch it on.",
+"Set Android's font size and display size to the largest, then open Plan, Expenses, To-do and Add a stop.",
+"Add an iPhone photo (HEIC) that someone sent you, and one very large panorama.",
+"Share a PDF from WhatsApp or Gmail to Orbit, and save a photo from Orbit to the gallery.",
+"Import the Tirth Yatra PDF with the AI. Compare the km, the opening hours and the three warnings with the PDF.",
+"Put two phones on one trip, both without signal. Change the same stop on both, then switch the signal on.",
+"Turn on TalkBack and add one expense with your eyes closed.",
+"Set the phone to a 24-hour clock and then to another country's time, and open today's plan."
+],
+"mock": {
+"title": "Where the app loses the mockups' richness",
+"intro": [
+"You are right about the content. The layouts are mostly there; what goes into them is poorer. The mockups use short names, one tip per stop and a picture chosen by hand for each place.",
+"In the app, day names are whole routes with arrows, notes are missing or cut, and pictures are picked by a single word in the name. Three pages were never rebuilt: Profile, the page that sells passes, and the shared plan."
+],
+"icons": [
+"The drawings themselves are fine: most came over, and at twice the size in the mockup. What was lost is the choice. One South Indian tower stands for 30 of your 75 stops, and every European city shares one town.",
+"Some never came over: the clay cup of lassi, kachori, the paan shop and most of the Kyoto set. A few are used too large and look blurry, such as the map pin on the card of your own stop."
+],
+"pics": [
+{
+"screen": "Home",
+"mf": "varanasi.jpg",
+"af": "river.jpg",
+"v": "The same picture. On a sharp phone it is stretched about 1.4 times, so edges are a little soft."
+},
+{
+"screen": "Home",
+"mf": "goa.jpg",
+"af": "coast.jpg",
+"v": "The same picture, sharp in the small card."
+},
+{
+"screen": "Home",
+"mf": "hampi.jpg",
+"af": "ruins.jpg",
+"v": "The same file. Fine in the small Memories card of the design, but blurry and cut at both sides as a full cover in the app."
+},
+{
+"screen": "Home",
+"mf": "hills.jpg",
+"af": "hills.jpg",
+"v": "The same picture."
+},
+{
+"screen": "Plan",
+"mf": "s-temple.jpg",
+"af": "p-temple.jpg",
+"v": "The golden temple is there and larger than in the design. But all South Indian temples get p-temple-4, 30 times in one plan."
+},
+{
+"screen": "Plan",
+"mf": "s-durga.jpg",
+"af": "p-temple-2.jpg",
+"v": "The same red temple, twice as large and sharper."
+},
+{
+"screen": "Plan",
+"mf": "s-stupa.jpg",
+"af": "p-stupa.jpg",
+"v": "The same drawing, sharper. The app also uses it for Sarnath Museum."
+},
+{
+"screen": "Plan",
+"mf": "s-fort.jpg",
+"af": "p-fort.jpg",
+"v": "The same drawing, sharper."
+},
+{
+"screen": "Plan",
+"mf": "s-lane.jpg",
+"af": "p-street.jpg",
+"v": "The same drawing, sharper."
+},
+{
+"screen": "Plan",
+"mf": "s-assi.jpg",
+"af": "p-ghat.jpg",
+"v": "The same drawing, sharper. All ghats share it."
+},
+{
+"screen": "Plan",
+"mf": "s-chaat.jpg",
+"af": "p-chaat.jpg",
+"v": "The same drawing, sharper."
+},
+{
+"screen": "Plan",
+"mf": "s-lassi.jpg",
+"af": "p-drink.jpg",
+"v": "Never brought over. The design has a clay cup of lassi, the app an iced orange drink."
+},
+{
+"screen": "Plan",
+"mf": "s-kachori.jpg",
+"af": "p-chaat.jpg",
+"v": "Never brought over. The app shows a plate of chaat for it."
+},
+{
+"screen": "Plan",
+"mf": "s-paan.jpg",
+"af": "p-market.jpg",
+"v": "Never brought over. The app shows bangles for a paan shop."
+},
+{
+"screen": "Plan",
+"mf": "s-own.jpg",
+"af": "own-stop.jpg",
+"v": "The same file. Sharp in the list, very blurry as the large card in Add a stop (about 4 times its size)."
+},
+{
+"screen": "Expenses",
+"mf": "s-thali.jpg",
+"af": "cost-food.jpg",
+"v": "The same file."
+},
+{
+"screen": "Expenses",
+"mf": "s-palace.jpg",
+"af": "cost-stay.jpg",
+"v": "The same file, but it was drawn for one palace hotel in Varanasi. As the sign for every hotel it says nothing; p-hotel.jpg (a bed) fits."
+},
+{
+"screen": "Expenses",
+"mf": "s-aarti.jpg",
+"af": "cost-tickets.jpg",
+"v": "The same file, drawn for aarti seats. As the sign for every ticket it is wrong; m-tkt.jpg fits."
+},
+{
+"screen": "Expenses",
+"mf": "s-silk.jpg",
+"af": "cost-other.jpg",
+"v": "The same file, drawn for a silk shop. In the app it stands for everything under Misc."
+},
+{
+"screen": "Expenses",
+"mf": "s-cab.jpg",
+"af": "cost-car.jpg",
+"v": "The same file."
+},
+{
+"screen": "Vault",
+"mf": "s-train.jpg",
+"af": "tix-train.jpg",
+"v": "The file is in the app and the agency sees it. The traveller's Vault shows a white line sign instead."
+},
+{
+"screen": "Vault",
+"mf": "s-boat.jpg",
+"af": "tix-boat.jpg",
+"v": "The file is in the app and the agency sees it. The traveller's Vault shows a white line sign instead."
+},
+{
+"screen": "Agency tickets",
+"mf": "s-temple.jpg",
+"af": "tix-temple.jpg",
+"v": "The same file. The app also puts it on mosques, churches and shrines."
+},
+{
+"screen": "Agency tickets",
+"mf": "s-museum.jpg",
+"af": "tix-museum.jpg",
+"v": "The same file. The app also puts it on parks and theme parks."
+},
+{
+"screen": "Agency tickets",
+"mf": "s-aarti.jpg",
+"af": "tix-show.jpg",
+"v": "The same file. The app also puts it on concerts and cinema."
+},
+{
+"screen": "Add a stop",
+"mf": "b-temple.jpg",
+"af": "p-temple.jpg",
+"v": "The large version was not brought over. The app stretches a 480 px square, or shows the city."
+},
+{
+"screen": "Add a stop",
+"mf": "b-durga.jpg",
+"af": "p-temple-2.jpg",
+"v": "The large version was not brought over."
+},
+{
+"screen": "Add a stop",
+"mf": "b-aarti.jpg",
+"af": "river.jpg",
+"v": "The large version was not brought over. The app shows the city cover."
+},
+{
+"screen": "New trip",
+"mf": "s-inari.jpg",
+"af": "p-shrine.jpg",
+"v": "One shrine drawing stands for every shrine; the tunnel of red gates did not come over."
+},
+{
+"screen": "New trip",
+"mf": "s-kinkaku.jpg",
+"af": "p-pagoda.jpg",
+"v": "The Golden Pavilion is shown as a pagoda."
+},
+{
+"screen": "New trip",
+"mf": "s-bamboo.jpg",
+"af": "p-bamboo.jpg",
+"v": "The app has its own bamboo drawing."
+},
+{
+"screen": "New trip",
+"mf": "s-gion.jpg",
+"af": "p-pagoda.jpg",
+"v": "The lantern street of Gion is shown as the pagoda again."
+},
+{
+"screen": "New trip",
+"mf": "s-market.jpg",
+"af": "p-market.jpg",
+"v": "Kyoto's market gets the Indian bangles."
+},
+{
+"screen": "New trip",
+"mf": "s-todaiji.jpg",
+"af": "p-pagoda.jpg",
+"v": "The great hall of Todai-ji is shown as the pagoda again."
+},
+{
+"screen": "New trip",
+"mf": "p-osaka.jpg",
+"af": "p-pagoda.jpg",
+"v": "Osaka Castle is shown as the pagoda again."
+},
+{
+"screen": "New trip",
+"mf": "s-dotonbori.jpg",
+"af": "p-city.jpg",
+"v": "A plain skyline in place of the canal with neon signs."
+},
+{
+"screen": "New trip",
+"mf": "s-tako.jpg",
+"af": "none",
+"v": "No drawing of its own; the app uses a general one."
+}
+],
+"screens": [
+{
+"screen": "Home",
+"mp": "cmp-t-home-m",
+"ap": "cmp-t-home-a",
+"ms": "A live trip to Varanasi with its own cover. The ticket says 'Next stop, in 40 min, Kashi Vishwanath Temple' with a tip below it: 'Phones not allowed inside'. Goa and Hampi follow as Coming up and Memories, each with its own picture.",
+"as": "The same layout and a fitting temple cover. The ticket says 'Here now, Kadapa — tea stop' with no tip below, and the page ends after the Today line because this account has one trip.",
+"lost": "The tip under the stop's name and a clean name; the layout itself is kept.",
+"why": "the words that go in",
+"fix": "Show the stop's note under its name on the ticket, and drop the dash from imported names.",
+"bugs": [
+"HOM-3",
+"HOM-17",
+"IMP-6"
+]
+},
+{
+"screen": "Plan",
+"mp": "cmp-t-plan-2-m",
+"ap": "cmp-t-plan-2-a",
+"ms": "Four days with short names ('Temples and Sarnath'), 3 to 5 stops a day, each with a note and a picture of its own, and the km between all stops. Each day card shows the day's highlight.",
+"as": "Nine days named as routes with arrows over 2 to 4 lines, up to 10 stops a day. 30 of the 75 stops show one and the same temple tower, and the day about three temples shows an office skyline.",
+"lost": "Variety: the mockup never repeats a picture in the list, the app repeats one 30 times. The short day names go too.",
+"why": "the wrong picture is chosen",
+"fix": "Draw drives as a road or a car, unknown stops as the map pin, and use more than one temple drawing on a trip. Then shorten the day names on import.",
+"bugs": [
+"PLN-37",
+"PLN-39",
+"PLN-36",
+"PLN-38",
+"PLN-7",
+"PLN-31",
+"PLN-61",
+"PLN-18",
+"PLN-25",
+"IMP-6"
+]
+},
+{
+"screen": "Map",
+"mp": "cmp-t-map-m",
+"ap": "cmp-t-map-a",
+"ms": "Five round pictures on one short day, each numbered, with the km written on the road between them and a card for the chosen stop.",
+"as": "Your plan on Tuesday: eight stops and none of them on the map. The one pin is left over from Monday, and nothing says that the rest are missing.",
+"lost": "The pins themselves, then their pictures, the km on the road and the full names.",
+"why": "the place search stops after about eight quick questions, so most stops never get a pin",
+"fix": "Ask the search one question at a time and carry on until all stops are done. Then keep whole names and write the km on the road.",
+"bugs": [
+"MAP-8",
+"MAP-6",
+"MAP-4",
+"MAP-2",
+"MAP-5"
+]
+},
+{
+"screen": "Expenses",
+"mp": "cmp-t-expenses-2-m",
+"ap": "cmp-t-expenses-2-a",
+"ms": "Six bills with six pictures of what was bought: kachori, boat, thali, aarti seats, a palace hotel, a cab.",
+"as": "The same layout. Each type has one fixed picture: a fuel pump, dark towers for the hotel, a thali, an oil lamp for the darshan ticket.",
+"lost": "The picture no longer says what was paid for; the hotel and the ticket are the hardest to guess.",
+"why": "the wrong picture is chosen",
+"fix": "Use the bed for Stay and the ticket for Tickets, then pick the picture from the words of the bill as the Plan does.",
+"bugs": [
+"EXP-39",
+"EXP-33",
+"EXP-5",
+"EXP-12"
+]
+},
+{
+"screen": "To-do",
+"mp": "cmp-t-tasks-m",
+"ap": "cmp-t-tasks-a",
+"ms": "Bookings with clear names and a date they are needed by ('Sugam darshan tickets, needed by 9:00 AM', 'Sarnath guide', 'Vande Bharat return'), each with its own picture. A face shows who does it, and Everyone / Just me sits above.",
+"as": "The same red card and lists. The urgent hotel room is drawn as a temple tower, most rows only say 'Whole trip', and nobody is named on a task.",
+"lost": "Who does it, by when, and a picture that matches the booking.",
+"why": "the layout was not built as drawn",
+"fix": "Add who does a task and the Just me view. Then let what was filed (Hotels) decide the picture.",
+"bugs": [
+"TOD-16",
+"TOD-7",
+"TOD-18"
+]
+},
+{
+"screen": "New trip",
+"mp": "cmp-t-new-m",
+"ap": "cmp-t-new-a",
+"ms": "Kyoto, Goa, Varanasi, Osaka, Hampi and Nara, each with its own picture and a different stamp. The next step has ten sights with ten pictures and 'About 2 hours'.",
+"as": "Six ideas with fine pictures that differ: Bali, Jaipur, Interlaken, Tulum, Luxor, Siem Reap. Once you pick, repeats begin: all European cities share one town, and four of ten Kyoto sights are the same pagoda.",
+"lost": "A picture of its own for well-known cities and sights outside India.",
+"why": "the picture was never brought over",
+"fix": "Draw covers for Paris, Rome and London first, then the Japanese sights of the mockup. Darken the top of bright covers.",
+"bugs": [
+"STP-25",
+"HOM-3",
+"PLN-9",
+"NEW-1",
+"NEW-4",
+"NEW-14"
+]
+},
+{
+"screen": "Photos",
+"mp": "cmp-t-photos-m",
+"ap": "cmp-t-photos-a",
+"ms": "A trip video on the ticket, then an album of taped prints with captions, day by day.",
+"as": "The same: the video ticket, the switch, taped prints per day. The day heading is the raw route with arrows.",
+"lost": "Very little; the day names are longer. The mockup's photos were chosen by hand, the app shows what people add.",
+"why": "the words that go in",
+"fix": "Use the short day name as the heading.",
+"bugs": [
+"PLN-18"
+]
+},
+{
+"screen": "Vault",
+"mp": "cmp-t-vault-m",
+"ap": "cmp-t-vault-a",
+"ms": "The ticket on top is the next one needed: 'Train to New Delhi, leaves 11:15 AM, coach C4, seats 21 to 24' and its number. Below is a wallet of papers, each with a drawing and its own colour.",
+"as": "'No ticket to show next' with a hint. The wallet is there and hotels, tickets and IDs differ in colour, but each paper has only a thin white line sign.",
+"lost": "The ticket's facts and the drawings, which made this the richest screen of the design.",
+"why": "Orbit does not keep the facts the design shows",
+"fix": "Add coach, seats and gate to a ticket and read them from the file. At once: use the drawings the agency already sees.",
+"bugs": [
+"VLT-10",
+"VLT-23",
+"VLT-26",
+"VLT-8",
+"VLT-5",
+"VLT-18"
+]
+},
+{
+"screen": "Add a stop",
+"mp": "cmp-t-addstop-m",
+"ap": "cmp-t-addstop-a",
+"ms": "Eight places nearby with eight different pictures and a line that makes you want to go ('Red temple by a pond'). The chosen place fills a large card with its own picture.",
+"as": "Eight cards in the same layout, but three show the same ghat and two the same stupa, one of them a museum. The line only says 'under 1 km from Kashi Vishwanath Temple'. (Taken in the dark theme.)",
+"lost": "One line about each place, and different pictures. The big card shows the city or a blurry pin instead of the place.",
+"why": "Orbit does not keep the facts the design shows",
+"fix": "Show what the place is known for in place of the distance to a stop, and let the word museum or silk choose the picture.",
+"bugs": [
+"STP-9",
+"STP-18",
+"STP-25",
+"STP-34",
+"STP-10",
+"STP-19"
+]
+},
+{
+"screen": "Trip info",
+"mp": "cmp-t-info-m",
+"ap": "cmp-t-info-a",
+"ms": "Invite code on the ticket, the people with name and role, details, sharing, Delete trip.",
+"as": "Nearly the same page, plus a 'UPI' tag beside people and a card 'Photos and files' whose rows do nothing.",
+"lost": "Nothing is missing; two extras make it busier than the design. There is no way to make one person look-only.",
+"why": "the layout was not built as drawn",
+"fix": "Remove the 'Photos and files' card and the 'UPI' tags.",
+"bugs": [
+"INF-27",
+"INF-18",
+"INF-15"
+]
+},
+{
+"screen": "Import a plan",
+"mp": "cmp-t-import-m",
+"ap": "cmp-t-import-a",
+"ms": "The same first page. Then a list of the stops found, each with a picture and round green ticks.",
+"as": "The first page matches, with a notice that Orbit's AI isn't available. On the check page, choices have the old square ticks and some pictures change once the plan is added.",
+"lost": "The first page loses nothing. What gets lost is in the plan itself: the km of the drives, clean notes and short day names.",
+"why": "the import leaves it out",
+"fix": "Keep the km the plan gives, and write short day names. This one step feeds Plan, Notes, Photos and Home.",
+"bugs": [
+"IMP-55",
+"IMP-53",
+"IMP-61",
+"IMP-6",
+"IMP-34",
+"IMP-62"
+]
+},
+{
+"screen": "Notifications",
+"mp": "cmp-t-alerts-m",
+"ap": "cmp-t-alerts-a",
+"ms": "'Leave by 8:40', a booking to make, someone who wants to join and an amount you owe, each with its own picture or face.",
+"as": "The same cards. The booking shows the trip's cover instead of a bed, and the news lines only say who added photos.",
+"lost": "The booking's own picture; the rest depends on what happens in the trip.",
+"why": "the wrong picture is chosen",
+"fix": "Give the booking the picture it has in To-do.",
+"bugs": [
+"AGM-21",
+"ALR-2"
+]
+},
+{
+"screen": "Profile",
+"mp": "cmp-t-prof-m",
+"ap": "cmp-t-prof-a",
+"ms": "A full page: a picture with your name, a ticket '3 trips, Hampi, Varanasi and Goa' with stamps and days away, a card for Orbit Pro, and Look with Light, Dark and Auto.",
+"as": "The old small sheet: e-mail, Light or Dark, two boxes for name and UPI ID, Save, a shopping bag for agencies, and Sign out.",
+"lost": "The whole design of the page: picture, ticket, stamps, Pro card, help.",
+"why": "the layout was not built as drawn",
+"fix": "Build the approved page; the trips and stamps it needs are already in the app.",
+"bugs": [
+"PRO-11",
+"PRO-9",
+"PRO-10",
+"PRO-12",
+"PRO-29"
+]
+},
+{
+"screen": "Orbit Pro",
+"mp": "cmp-t-pro-m",
+"ap": "cmp-t-pro-a",
+"ms": "'Pick your ticket' on navy: two paper tickets, Trip pass and Orbit Pro, with a tick on the chosen one, what each gives you, and one button.",
+"as": "The old page: a gold globe and two plain cards, Trip Pass and Orbit Pro, on a long page.",
+"lost": "The paper tickets and the clear choice between two things. This is the page that has to sell.",
+"why": "the layout was not built as drawn",
+"fix": "Build the two tickets, with one line under the button that says whether it renews.",
+"bugs": [
+"PRO-6",
+"PRO-7",
+"PRO-25",
+"PRO-19"
+]
+},
+{
+"screen": "Shared plan page",
+"mp": "cmp-t-link-m",
+"ap": "",
+"ms": "A big picture with 'View only', day buttons that stay on top, a drawing for each stop, the km between stops and the next stop marked.",
+"as": "The old plain list, always opened on day 1, without km. Read in the code: it needs the live server, so there is no picture.",
+"lost": "Pictures, km and today's day, on the one page that people without Orbit see first.",
+"why": "the layout was not built as drawn",
+"fix": "Reuse the app's own cover, day buttons and stop drawings there.",
+"bugs": [
+"INF-8",
+"INF-7",
+"INF-6",
+"INF-24",
+"INF-22"
+]
+},
+{
+"screen": "Agency: Home",
+"mp": "cmp-a-home-m",
+"ap": "cmp-a-home-a",
+"ms": "The live trip's cover, a ticket 'Bus up to Tirumala, in 1 h 40 min' with 'Meet in the hotel lobby at 9:45 AM', then what needs you today and coming trips with small covers.",
+"as": "The same layout, cover and rows. The ticket has the stop's name but no meeting line, and rupee rows carry a bank card in place of a wallet.",
+"lost": "The meeting line, and one icon for money.",
+"why": "Orbit does not keep the facts the design shows",
+"fix": "Show the day's meeting point or the stop's note under its name.",
+"bugs": [
+"AGH-5",
+"AGH-7",
+"AGM-20",
+"AGH-2"
+]
+},
+{
+"screen": "Agency: New client trip",
+"mp": "cmp-a-new-m",
+"ap": "cmp-a-new-a",
+"ms": "Import the itinerary, copy an earlier trip (six with six covers) or start blank, while a ticket on top fills in with a stamp. The dates step has 'I don't have dates yet', the last one the number of seats.",
+"as": "The same first step with three earlier trips. The last card is wide, and there is no choice for a trip without dates or for the number of seats.",
+"lost": "Trips without dates and the number of seats.",
+"why": "Orbit does not keep the facts the design shows",
+"fix": "Add the switch for no dates and the seats, since the ticket and Manage count on them.",
+"bugs": [
+"AGN-2",
+"AGN-4",
+"NEW-1"
+]
+},
+{
+"screen": "Agency: Manage",
+"mp": "cmp-a-manage-m",
+"ap": "cmp-a-manage-a",
+"ms": "The urgent card shows what is booked (a train), with 'Needed by 2 January' and 28 seats. Below are the group rows with drawings and a count each, such as '26 of 28'.",
+"as": "Very close: same ticket, red card, day line and drawings. The urgent boat shows paper tickets instead of a boat and no date it is needed by.",
+"lost": "The booking's own picture and its date.",
+"why": "the wrong picture is chosen",
+"fix": "Use the boat drawing the app already shows in To-do, and add the date it is needed by.",
+"bugs": [
+"AGM-21",
+"AGM-2",
+"AGM-20",
+"AGM-12"
+]
+},
+{
+"screen": "Agency: Payments",
+"mp": "cmp-a-pay-m",
+"ap": "cmp-a-pay-a",
+"ms": "The sum received in large figures, still due and paid in full on the ticket, people with coloured initials, and drawings for UPI, cash and bank.",
+"as": "The same, with an extra yellow note and a search box before the list.",
+"lost": "Almost nothing; the first names stand lower on the page. The colour of a person differs from Travellers.",
+"why": "the layout was not built as drawn",
+"fix": "Give each person one colour on all agency pages.",
+"bugs": [
+"AGT-9",
+"AGM-2"
+]
+},
+{
+"screen": "Agency: Travellers",
+"mp": "cmp-a-trav-m",
+"ap": "cmp-a-trav-a",
+"ms": "Missing papers and joined people on the ticket, named after the trip (Passports for Bali, Consent forms for a school), then the list with a Received button.",
+"as": "The same ticket and list. It always says 'Photo IDs', and two questions about who joined push the list off the screen.",
+"lost": "The right name of the paper for each trip.",
+"why": "the words that go in",
+"fix": "Let the agency choose ID card, passport or consent form.",
+"bugs": [
+"AGM-12",
+"AGT-9"
+]
+},
+{
+"screen": "Agency: Rooms",
+"mp": "cmp-a-rooms-m",
+"ap": "cmp-a-rooms-a",
+"ms": "A small hotel whose windows light up as rooms fill, people without a room, and rooms with key tags.",
+"as": "The same hotel with lit windows, the same buttons and lists, plus buttons for each bus.",
+"lost": "Nothing that matters. This is the best kept screen.",
+"why": "the layout was not built as drawn",
+"fix": "Nothing to fix first; keep it as the example for the others.",
+"bugs": []
+},
+{
+"screen": "Agency: Tickets",
+"mp": "cmp-a-tix-m",
+"ap": "cmp-a-tix-a",
+"ms": "Tickets for train, boat and temple in the group's wallet, each in its own colour with leaving time, coach and seats, and a list of who still lacks one.",
+"as": "Orange temple and blue train tickets with drawings, but each shows only a name and a number. Taxi, mosque and church tickets get the wrong drawing.",
+"lost": "The facts on the ticket: time, coach, gate, seats.",
+"why": "Orbit does not keep the facts the design shows",
+"fix": "Add those fields once; they fill this page and the traveller's Vault.",
+"bugs": [
+"AGR-1",
+"AGR-10",
+"VLT-8"
+]
+},
+{
+"screen": "Agency: Tour leaders",
+"mp": "cmp-a-lead-m",
+"ap": "cmp-a-lead-a",
+"ms": "A page with the number of leaders, a ticket 'Jaipur school trip has no leader' with the trip's cover, and each leader with the next trip.",
+"as": "The sheet that picks a leader for one trip: names with initials and a tick. The full page of leaders was read in the code but not pictured.",
+"lost": "Can't be said for the full page; the sheet is plain but clear.",
+"why": "the layout was not built as drawn",
+"fix": "Nothing here first. The payments, tickets and roll call pages need it more.",
+"bugs": []
+},
+{
+"screen": "Agency: Roll call",
+"mp": "cmp-a-roll-m",
+"ap": "cmp-a-roll-a",
+"ms": "A bus whose seats fill in colour as people come, above a grid of faces to tap.",
+"as": "With two buses it shows '0 of 39', a plain bar and two rows with the same bus drawing. The faces and the seats only come after picking a bus.",
+"lost": "The bus that fills up, which is the point of the screen; big groups never see it at first.",
+"why": "the layout was not built as drawn",
+"fix": "Draw the seats for each bus in the 'Bus by bus' rows.",
+"bugs": [
+"AGT-9"
+]
+},
+{
+"screen": "Agency: Feedback",
+"mp": "cmp-a-feed-m",
+"ap": "cmp-a-feed-a",
+"ms": "Stars and an average on the ticket, bars for stay, food and leader, and people's words as postcards with a stamp.",
+"as": "The same: stars, bars with drawings, postcards in handwriting.",
+"lost": "Little; past trips can't be compared side by side.",
+"why": "the layout was not built as drawn",
+"fix": "Add the scores of past trips next to each other.",
+"bugs": [
+"AGH-2"
+]
+},
+{
+"screen": "Agency: See it as a traveller",
+"mp": "cmp-a-see-m",
+"ap": "cmp-a-see-a",
+"ms": "One traveller's trip under the agency's name: pay, send your ID, sign the safety form, your room and tickets, each with a drawing and a button.",
+"as": "The same idea under a three-line notice. Room, ticket, leader and payment have drawings, but nobody is asked for the photo ID. The label slides under the Back button.",
+"lost": "The row that asks for the ID, so the agency waits for something nobody was told about.",
+"why": "Orbit does not keep the facts the design shows",
+"fix": "Add the ID row, and give the label room below the Back button.",
+"bugs": [
+"AGM-5",
+"INF-46"
+]
+},
+{
+"screen": "Agency: Agency setup",
+"mp": "cmp-a-agency-m",
+"ap": "cmp-a-agency-a",
+"ms": "A shop front with your sign and awning that opens when the name is in, a choice of logo colours and signs, and an example trip.",
+"as": "The same shop front, fields and example.",
+"lost": "Nothing in the look. The examples stay Indian in every country, in the design as well.",
+"why": "the words that go in",
+"fix": "Pick the example by the country of the phone.",
+"bugs": [
+"AGS-1"
+]
+}
+]
+},
+"map": {
+"title": "The app stopped after 6 of the 75 stops",
+"got": 6,
+"text": [
+"I followed all 75 stops of your plan. Six got a pin: five in the right place, and Mannanur 129 km off, beside Hyderabad. 66 were still waiting when the app gave up for good, and three are stops on the road with no place to find.",
+"The search itself is not the main trouble. Asked one question at a time, with the town and the state, the same service put 52 stops in the right place. In a run with a short break in the signal, 'Dinner, rest' was pinned in the Caribbean, 14,616 km away."
+],
+"pics": [
+[
+"cmp-t-map-m",
+"Mockup"
+],
+[
+"cmp-t-map-a",
+"App"
+]
+],
+"rows": [
+[
+"By the app itself",
+"5",
+"0",
+"1",
+"69"
+],
+[
+"One at a time, with town and state",
+"52",
+"11",
+"9",
+"3"
+],
+[
+"One at a time, with only the stop's own name",
+"3",
+"1",
+"15",
+"56"
+]
+],
+"note": "Right means within 8 km. Ten famous places abroad, from the Eiffel Tower to Table Mountain, were all found when asked one at a time.",
+"places": [
+[
+"1. Hyderabad",
+"Pin, right",
+"Right, one pin 18 km off"
+],
+[
+"2. Srisailam",
+"Pin, right",
+"Right"
+],
+[
+"3. Mahanandi",
+"No pin",
+"Right"
+],
+[
+"4. Srikalahasti",
+"No pin",
+"Right, one pin 119 km off"
+],
+[
+"5. Tirupati and Tirumala",
+"No pin",
+"Right, one pin 21 km off"
+],
+[
+"6. Srirangam",
+"No pin",
+"Right"
+],
+[
+"7. Thanjavur",
+"No pin",
+"Right"
+],
+[
+"8. Rameswaram",
+"No pin",
+"Right"
+],
+[
+"9. Kanyakumari",
+"No pin",
+"Right"
+],
+[
+"10. Thiruvananthapuram",
+"No pin",
+"Right"
+],
+[
+"11. Madurai",
+"No pin",
+"Right, one pin 140 km off"
+],
+[
+"12. Namakkal",
+"No pin",
+"24 km off"
+],
+[
+"13. Hosur",
+"No pin",
+"33 km off"
+],
+[
+"14. Bhoga Nandeeshwara and Adiyogi",
+"No pin",
+"Right, one pin 9 km off"
+],
+[
+"15. Lepakshi",
+"No pin",
+"Right"
+],
+[
+"16. Anantapur",
+"No pin",
+"95 km off"
+],
+[
+"17. Alampur",
+"No pin",
+"Right"
+]
+],
+"km": [
+[
+"Day 1",
+"325 km",
+"253 km",
+"299 km"
+],
+[
+"Day 2",
+"338 km",
+"none",
+"352 km"
+],
+[
+"Day 3",
+"369 km",
+"none",
+"426 km"
+],
+[
+"Day 4",
+"308 km",
+"none",
+"326 km"
+],
+[
+"Day 5",
+"308 km",
+"none",
+"307 km"
+],
+[
+"Day 6",
+"396 km",
+"none",
+"408 km"
+],
+[
+"Day 7",
+"380 km",
+"none",
+"440 km"
+],
+[
+"Day 8",
+"302 km",
+"none",
+"283 km"
+],
+[
+"Day 9",
+"386 km",
+"none",
+"411 km"
+],
+[
+"Whole trip",
+"3,112 km",
+"253 km",
+"3,252 km"
+]
+],
+"bugs": [
+"MAP-8",
+"MAP-6",
+"MAP-9",
+"MAP-5",
+"MAP-4",
+"MAP-10",
+"MAP-2",
+"MAP-11",
+"MAP-7",
+"MAP-1",
+"MAP-13",
+"MAP-41",
+"MAP-14"
+]
+},
+"ix": {
+"cmp-t-home-m": [
+0,
+480,
+1057
+],
+"cmp-t-home-a": [
+0,
+480,
+1039
+],
+"cmp-t-plan-2-m": [
+0,
+480,
+1057
+],
+"cmp-t-plan-2-a": [
+0,
+480,
+1039
+],
+"cmp-t-map-m": [
+0,
+480,
+1057
+],
+"cmp-t-map-a": [
+0,
+480,
+1039
+],
+"cmp-t-expenses-2-m": [
+0,
+480,
+1057
+],
+"cmp-t-expenses-2-a": [
+0,
+480,
+1039
+],
+"cmp-t-tasks-m": [
+1,
+480,
+1057
+],
+"cmp-t-tasks-a": [
+1,
+480,
+1039
+],
+"cmp-t-new-m": [
+1,
+480,
+1057
+],
+"cmp-t-new-a": [
+1,
+480,
+1039
+],
+"cmp-t-photos-m": [
+1,
+480,
+1057
+],
+"cmp-t-photos-a": [
+1,
+480,
+1039
+],
+"cmp-t-vault-m": [
+1,
+480,
+1057
+],
+"cmp-t-vault-a": [
+1,
+480,
+1039
+],
+"cmp-t-addstop-m": [
+2,
+480,
+1057
+],
+"cmp-t-addstop-a": [
+2,
+480,
+1039
+],
+"cmp-t-info-m": [
+2,
+480,
+1057
+],
+"cmp-t-info-a": [
+2,
+480,
+1039
+],
+"cmp-t-import-m": [
+2,
+480,
+1057
+],
+"cmp-t-import-a": [
+2,
+480,
+1039
+],
+"cmp-t-alerts-m": [
+2,
+480,
+1057
+],
+"cmp-t-alerts-a": [
+2,
+480,
+1039
+],
+"cmp-t-prof-m": [
+3,
+480,
+1057
+],
+"cmp-t-prof-a": [
+3,
+480,
+1039
+],
+"cmp-t-pro-m": [
+3,
+480,
+1057
+],
+"cmp-t-pro-a": [
+3,
+480,
+1039
+],
+"cmp-t-link-m": [
+3,
+480,
+1057
+],
+"cmp-a-home-m": [
+3,
+480,
+1057
+],
+"cmp-a-home-a": [
+3,
+480,
+1039
+],
+"cmp-a-new-m": [
+3,
+480,
+1057
+],
+"cmp-a-new-a": [
+4,
+480,
+1039
+],
+"cmp-a-manage-m": [
+4,
+480,
+1057
+],
+"cmp-a-manage-a": [
+4,
+480,
+1039
+],
+"cmp-a-pay-m": [
+4,
+480,
+1057
+],
+"cmp-a-pay-a": [
+4,
+480,
+1039
+],
+"cmp-a-trav-m": [
+4,
+480,
+1057
+],
+"cmp-a-trav-a": [
+4,
+480,
+1039
+],
+"cmp-a-rooms-m": [
+4,
+480,
+1057
+],
+"cmp-a-rooms-a": [
+5,
+480,
+1039
+],
+"cmp-a-tix-m": [
+5,
+480,
+1057
+],
+"cmp-a-tix-a": [
+5,
+480,
+1039
+],
+"cmp-a-lead-m": [
+5,
+480,
+1057
+],
+"cmp-a-lead-a": [
+5,
+480,
+1039
+],
+"cmp-a-roll-m": [
+5,
+480,
+1057
+],
+"cmp-a-roll-a": [
+5,
+480,
+1039
+],
+"cmp-a-feed-m": [
+5,
+480,
+1057
+],
+"cmp-a-feed-a": [
+6,
+480,
+1039
+],
+"cmp-a-see-m": [
+6,
+480,
+1057
+],
+"cmp-a-see-a": [
+6,
+480,
+1039
+],
+"cmp-a-agency-m": [
+6,
+480,
+1057
+],
+"cmp-a-agency-a": [
+6,
+480,
+1039
+],
+"map-1": [
+6,
+480,
+1039
+],
+"map-2": [
+6,
+480,
+1039
+],
+"map-4": [
+6,
+480,
+1039
+],
+"map-5": [
+7,
+480,
+1039
+],
+"map-6": [
+7,
+480,
+1039
+],
+"map-7": [
+7,
+480,
+1039
+],
+"map-8": [
+7,
+480,
+1039
+],
+"map-9": [
+7,
+480,
+1039
+],
+"map-10": [
+7,
+480,
+1039
+],
+"map-11": [
+7,
+480,
+1039
+],
+"map-12": [
+7,
+480,
+1039
+],
+"map-13": [
+8,
+480,
+1039
+],
+"map-14": [
+8,
+480,
+1039
+],
+"map-15": [
+8,
+480,
+1039
+],
+"map-17": [
+8,
+480,
+1039
+],
+"map-18": [
+8,
+480,
+1039
+],
+"map-19": [
+8,
+480,
+1039
+],
+"map-20": [
+8,
+480,
+1039
+],
+"map-21": [
+8,
+480,
+1039
+],
+"map-22": [
+9,
+480,
+1039
+],
+"map-23": [
+9,
+480,
+1039
+],
+"map-24": [
+9,
+480,
+1039
+],
+"map-25": [
+9,
+480,
+1039
+],
+"map-26": [
+9,
+480,
+1039
+],
+"map-27": [
+9,
+480,
+960
+],
+"map-28": [
+9,
+480,
+1039
+],
+"map-29": [
+9,
+480,
+1039
+],
+"map-30": [
+10,
+480,
+1039
+],
+"map-31": [
+10,
+480,
+1039
+],
+"map-32": [
+10,
+480,
+1039
+],
+"map-33": [
+10,
+480,
+1039
+],
+"map-34": [
+10,
+480,
+1039
+],
+"map-35": [
+10,
+480,
+1039
+],
+"map-36": [
+10,
+480,
+1039
+],
+"map-37": [
+10,
+480,
+1039
+],
+"map-38": [
+11,
+480,
+1039
+],
+"map-40": [
+11,
+480,
+1039
+],
+"map-41": [
+11,
+480,
+1039
+],
+"map-42": [
+11,
+480,
+1039
+],
+"map-43": [
+11,
+480,
+1039
+],
+"map-44": [
+11,
+480,
+1039
+],
+"map-45": [
+11,
+480,
+1040
+],
+"map-46": [
+11,
+480,
+1039
+],
+"map-47": [
+12,
+480,
+960
+],
+"map-48": [
+12,
+480,
+1039
+],
+"map-50": [
+12,
+480,
+1039
+],
+"map-51": [
+12,
+480,
+1040
+],
+"map-52": [
+12,
+480,
+1039
+],
+"map-55": [
+12,
+480,
+1039
+],
+"map-56": [
+12,
+480,
+1039
+],
+"map-57": [
+12,
+480,
+1039
+],
+"map-58": [
+13,
+480,
+1039
+],
+"map-59": [
+13,
+480,
+1040
+],
+"map-60": [
+13,
+480,
+1040
+],
+"map-61": [
+13,
+480,
+853
+],
+"map-62": [
+13,
+480,
+1039
+],
+"map-63": [
+13,
+480,
+1039
+],
+"map-64": [
+13,
+480,
+1039
+],
+"map-65": [
+13,
+480,
+1039
+],
+"map-66": [
+14,
+480,
+960
+],
+"map-67": [
+14,
+480,
+1039
+],
+"map-68": [
+14,
+480,
+853
+],
+"map-69": [
+14,
+480,
+1039
+],
+"map-71": [
+14,
+480,
+1039
+],
+"map-72": [
+14,
+480,
+1039
+],
+"map-73": [
+14,
+480,
+1039
+],
+"map-74": [
+14,
+480,
+1039
+],
+"map-75": [
+15,
+480,
+1040
+],
+"map-77": [
+15,
+480,
+1039
+],
+"map-78": [
+15,
+480,
+1039
+],
+"map-79": [
+15,
+480,
+1039
+],
+"map-80": [
+15,
+480,
+1039
+],
+"map-81": [
+15,
+480,
+1039
+],
+"map-82": [
+15,
+480,
+1039
+],
+"map-83": [
+15,
+480,
+1039
+],
+"map-84": [
+16,
+480,
+1039
+],
+"map-85": [
+16,
+480,
+1039
+],
+"map-86": [
+16,
+480,
+1039
+],
+"map-88": [
+16,
+480,
+1039
+],
+"map-90": [
+16,
+480,
+1039
+],
+"map-91": [
+16,
+480,
+1039
+],
+"map-92": [
+16,
+480,
+1040
+],
+"imp-2": [
+16,
+480,
+1039
+],
+"imp-3": [
+17,
+480,
+1039
+],
+"imp-7": [
+17,
+480,
+1039
+],
+"imp-8": [
+17,
+480,
+1039
+],
+"imp-9": [
+17,
+480,
+1039
+],
+"imp-10": [
+17,
+480,
+1039
+],
+"imp-11": [
+17,
+480,
+1039
+],
+"imp-12": [
+17,
+480,
+1039
+],
+"imp-13": [
+17,
+480,
+1039
+],
+"imp-14": [
+18,
+480,
+1039
+],
+"imp-15": [
+18,
+480,
+1039
+],
+"imp-16": [
+18,
+480,
+1039
+],
+"imp-17": [
+18,
+480,
+1039
+],
+"imp-19": [
+18,
+480,
+1039
+],
+"imp-20": [
+18,
+480,
+1039
+],
+"imp-21": [
+18,
+480,
+1039
+],
+"imp-25": [
+18,
+480,
+1039
+],
+"imp-27": [
+19,
+480,
+1039
+],
+"imp-28": [
+19,
+480,
+1039
+],
+"imp-29": [
+19,
+480,
+1039
+],
+"imp-30": [
+19,
+480,
+1039
+],
+"imp-31": [
+19,
+480,
+1039
+],
+"imp-32": [
+19,
+480,
+1040
+],
+"imp-33": [
+19,
+480,
+1039
+],
+"imp-41": [
+19,
+480,
+1039
+],
+"imp-42": [
+20,
+480,
+1039
+],
+"imp-43": [
+20,
+480,
+1039
+],
+"imp-44": [
+20,
+480,
+1039
+],
+"imp-45": [
+20,
+480,
+1039
+],
+"imp-46": [
+20,
+480,
+1039
+],
+"imp-49": [
+20,
+480,
+1039
+],
+"imp-52": [
+20,
+480,
+1039
+],
+"imp-54": [
+20,
+480,
+1039
+],
+"imp-56": [
+21,
+480,
+1039
+],
+"imp-57": [
+21,
+480,
+1039
+],
+"imp-58": [
+21,
+480,
+1039
+],
+"imp-59": [
+21,
+480,
+1039
+],
+"imp-61": [
+21,
+480,
+1039
+],
+"imp-63": [
+21,
+480,
+1039
+],
+"imp-64": [
+21,
+480,
+1039
+],
+"imp-65": [
+21,
+480,
+1039
+],
+"pln-1": [
+22,
+480,
+1039
+],
+"pln-2": [
+22,
+480,
+1039
+],
+"pln-3": [
+22,
+480,
+1039
+],
+"pln-4": [
+22,
+480,
+1039
+],
+"pln-5": [
+22,
+480,
+1039
+],
+"pln-6": [
+22,
+480,
+1039
+],
+"pln-7": [
+22,
+480,
+1039
+],
+"pln-8": [
+22,
+480,
+1039
+],
+"pln-9": [
+23,
+480,
+1039
+],
+"pln-10": [
+23,
+480,
+1039
+],
+"pln-11": [
+23,
+480,
+1039
+],
+"pln-12": [
+23,
+480,
+1039
+],
+"pln-13": [
+23,
+480,
+1039
+],
+"pln-14": [
+23,
+480,
+1039
+],
+"pln-15": [
+23,
+480,
+1040
+],
+"pln-16": [
+23,
+480,
+1039
+],
+"pln-17": [
+24,
+480,
+1040
+],
+"pln-18": [
+24,
+480,
+1039
+],
+"pln-19": [
+24,
+480,
+1039
+],
+"pln-20": [
+24,
+480,
+1039
+],
+"pln-21": [
+24,
+480,
+1039
+],
+"pln-22": [
+24,
+480,
+1039
+],
+"pln-23": [
+24,
+480,
+1039
+],
+"pln-24": [
+24,
+480,
+1039
+],
+"pln-25": [
+25,
+480,
+1039
+],
+"pln-26": [
+25,
+480,
+1039
+],
+"pln-27": [
+25,
+480,
+1039
+],
+"pln-28": [
+25,
+480,
+1039
+],
+"pln-29": [
+25,
+480,
+1039
+],
+"pln-30": [
+25,
+480,
+1039
+],
+"pln-31": [
+25,
+480,
+1039
+],
+"pln-32": [
+25,
+480,
+1039
+],
+"pln-33": [
+26,
+480,
+1039
+],
+"pln-34": [
+26,
+480,
+1040
+],
+"pln-35": [
+26,
+480,
+1039
+],
+"pln-36": [
+26,
+480,
+1039
+],
+"pln-37": [
+26,
+480,
+1039
+],
+"pln-38": [
+26,
+480,
+1039
+],
+"pln-39": [
+26,
+480,
+1039
+],
+"pln-40": [
+26,
+480,
+1039
+],
+"pln-41": [
+27,
+480,
+1039
+],
+"pln-42": [
+27,
+480,
+1039
+],
+"pln-43": [
+27,
+480,
+1039
+],
+"pln-44": [
+27,
+480,
+1039
+],
+"pln-45": [
+27,
+480,
+1039
+],
+"pln-46": [
+27,
+480,
+1039
+],
+"pln-47": [
+27,
+480,
+1039
+],
+"pln-48": [
+27,
+480,
+1039
+],
+"pln-49": [
+28,
+480,
+1039
+],
+"pln-50": [
+28,
+480,
+1039
+],
+"pln-51": [
+28,
+480,
+1039
+],
+"pln-52": [
+28,
+480,
+1040
+],
+"pln-53": [
+28,
+480,
+1040
+],
+"pln-54": [
+28,
+480,
+1040
+],
+"pln-55": [
+28,
+480,
+1039
+],
+"pln-56": [
+28,
+480,
+1039
+],
+"pln-57": [
+29,
+480,
+1040
+],
+"pln-58": [
+29,
+480,
+1039
+],
+"pln-59": [
+29,
+480,
+1040
+],
+"pln-60": [
+29,
+480,
+1039
+],
+"pln-61": [
+29,
+480,
+1039
+],
+"pln-62": [
+29,
+480,
+1039
+],
+"stp-1": [
+29,
+480,
+1039
+],
+"stp-2": [
+29,
+480,
+1039
+],
+"stp-4": [
+30,
+480,
+1039
+],
+"stp-5": [
+30,
+480,
+1039
+],
+"stp-6": [
+30,
+480,
+1039
+],
+"stp-7": [
+30,
+480,
+1040
+],
+"stp-8": [
+30,
+480,
+1039
+],
+"stp-9": [
+30,
+480,
+1039
+],
+"stp-10": [
+30,
+480,
+1039
+],
+"stp-11": [
+30,
+480,
+1039
+],
+"stp-12": [
+31,
+480,
+960
+],
+"stp-13": [
+31,
+480,
+1039
+],
+"stp-14": [
+31,
+480,
+1039
+],
+"stp-15": [
+31,
+480,
+1039
+],
+"stp-16": [
+31,
+480,
+1039
+],
+"stp-18": [
+31,
+480,
+1039
+],
+"stp-19": [
+31,
+480,
+1039
+],
+"stp-20": [
+31,
+480,
+1039
+],
+"stp-21": [
+32,
+480,
+1039
+],
+"stp-22": [
+32,
+480,
+1039
+],
+"stp-24": [
+32,
+480,
+1039
+],
+"stp-25": [
+32,
+480,
+1039
+],
+"stp-26": [
+32,
+480,
+1040
+],
+"stp-27": [
+32,
+480,
+1039
+],
+"stp-28": [
+32,
+480,
+1039
+],
+"stp-29": [
+32,
+480,
+1040
+],
+"stp-30": [
+33,
+480,
+1039
+],
+"stp-32": [
+33,
+480,
+1039
+],
+"stp-33": [
+33,
+480,
+1039
+],
+"stp-34": [
+33,
+480,
+1039
+],
+"stp-35": [
+33,
+480,
+1039
+],
+"lte-1": [
+33,
+480,
+1039
+],
+"lte-2": [
+33,
+480,
+1040
+],
+"lte-3": [
+33,
+480,
+1039
+],
+"lte-4": [
+34,
+480,
+1040
+],
+"lte-5": [
+34,
+480,
+1039
+],
+"lte-6": [
+34,
+480,
+1039
+],
+"lte-7": [
+34,
+480,
+1039
+],
+"lte-8": [
+34,
+480,
+1039
+],
+"lte-9": [
+34,
+480,
+1039
+],
+"lte-10": [
+34,
+480,
+1039
+],
+"lte-11": [
+34,
+480,
+1039
+],
+"lte-12": [
+35,
+480,
+1039
+],
+"lte-13": [
+35,
+480,
+1039
+],
+"lte-14": [
+35,
+480,
+1040
+],
+"lte-15": [
+35,
+480,
+1039
+],
+"not-1": [
+35,
+480,
+1039
+],
+"not-2": [
+35,
+480,
+1039
+],
+"not-3": [
+35,
+480,
+1039
+],
+"not-4": [
+35,
+480,
+1039
+],
+"not-5": [
+36,
+480,
+1040
+],
+"not-6": [
+36,
+480,
+1039
+],
+"hom-1": [
+36,
+480,
+1039
+],
+"hom-2": [
+36,
+480,
+1039
+],
+"hom-3": [
+36,
+480,
+1039
+],
+"hom-4": [
+36,
+480,
+1040
+],
+"hom-5": [
+36,
+480,
+1040
+],
+"hom-6": [
+36,
+480,
+1039
+],
+"hom-8": [
+37,
+480,
+1039
+],
+"hom-9": [
+37,
+480,
+1039
+],
+"hom-10": [
+37,
+480,
+1039
+],
+"hom-11": [
+37,
+480,
+1040
+],
+"hom-12": [
+37,
+480,
+1039
+],
+"hom-13": [
+37,
+480,
+1039
+],
+"hom-15": [
+37,
+480,
+1039
+],
+"hom-16": [
+37,
+480,
+1039
+],
+"hom-17": [
+38,
+480,
+1039
+],
+"hom-18": [
+38,
+480,
+1039
+],
+"hom-20": [
+38,
+480,
+1040
+],
+"hom-21": [
+38,
+480,
+1040
+],
+"hom-22": [
+38,
+480,
+1040
+],
+"hom-23": [
+38,
+480,
+1039
+],
+"hom-24": [
+38,
+480,
+1040
+],
+"hom-25": [
+38,
+480,
+1039
+],
+"hom-26": [
+39,
+480,
+1039
+],
+"hom-27": [
+39,
+480,
+1039
+],
+"hom-28": [
+39,
+480,
+1039
+],
+"hom-29": [
+39,
+480,
+1040
+],
+"hom-30": [
+39,
+480,
+1039
+],
+"hom-31": [
+39,
+480,
+1039
+],
+"hom-32": [
+39,
+480,
+1039
+],
+"hom-33": [
+39,
+480,
+1039
+],
+"sgn-1": [
+40,
+480,
+1039
+],
+"sgn-3": [
+40,
+480,
+1039
+],
+"sgn-4": [
+40,
+480,
+1039
+],
+"sgn-6": [
+40,
+480,
+1039
+],
+"sgn-8": [
+40,
+480,
+1040
+],
+"sgn-9": [
+40,
+480,
+1039
+],
+"sgn-10": [
+40,
+480,
+1040
+],
+"sgn-11": [
+40,
+480,
+1040
+],
+"new-1": [
+41,
+480,
+1040
+],
+"new-2": [
+41,
+480,
+1039
+],
+"new-3": [
+41,
+480,
+1039
+],
+"new-4": [
+41,
+480,
+1039
+],
+"new-5": [
+41,
+480,
+1039
+],
+"new-6": [
+41,
+480,
+1040
+],
+"new-7": [
+41,
+480,
+1040
+],
+"new-8": [
+41,
+480,
+1040
+],
+"new-9": [
+42,
+480,
+1039
+],
+"new-11": [
+42,
+480,
+1039
+],
+"new-12": [
+42,
+480,
+1039
+],
+"new-13": [
+42,
+480,
+1039
+],
+"new-14": [
+42,
+480,
+1039
+],
+"new-15": [
+42,
+480,
+1040
+],
+"new-16": [
+42,
+480,
+1039
+],
+"new-17": [
+42,
+480,
+960
+],
+"new-18": [
+43,
+480,
+1040
+],
+"new-19": [
+43,
+480,
+1040
+],
+"new-20": [
+43,
+480,
+1039
+],
+"jon-1": [
+43,
+480,
+1039
+],
+"jon-2": [
+43,
+480,
+1039
+],
+"jon-5": [
+43,
+480,
+1039
+],
+"jon-6": [
+43,
+480,
+1039
+],
+"jon-7": [
+43,
+480,
+1039
+],
+"jon-9": [
+44,
+480,
+1039
+],
+"jon-10": [
+44,
+480,
+1040
+],
+"jon-11": [
+44,
+480,
+1039
+],
+"jon-13": [
+44,
+480,
+1040
+],
+"jon-15": [
+44,
+480,
+1039
+],
+"jon-16": [
+44,
+480,
+1039
+],
+"jon-17": [
+44,
+480,
+1039
+],
+"jon-18": [
+44,
+480,
+1040
+],
+"jon-19": [
+45,
+480,
+1039
+],
+"jon-20": [
+45,
+480,
+1039
+],
+"tod-1": [
+45,
+480,
+1039
+],
+"tod-2": [
+45,
+480,
+1039
+],
+"tod-3": [
+45,
+480,
+1039
+],
+"tod-4": [
+45,
+480,
+1039
+],
+"tod-5": [
+45,
+480,
+1039
+],
+"tod-6": [
+45,
+480,
+1039
+],
+"tod-7": [
+46,
+480,
+1039
+],
+"tod-8": [
+46,
+480,
+1039
+],
+"tod-10": [
+46,
+480,
+1039
+],
+"tod-12": [
+46,
+480,
+1040
+],
+"tod-13": [
+46,
+480,
+1040
+],
+"tod-14": [
+46,
+480,
+1040
+],
+"tod-15": [
+46,
+480,
+1039
+],
+"tod-16": [
+46,
+480,
+1039
+],
+"tod-17": [
+47,
+480,
+1039
+],
+"tod-18": [
+47,
+480,
+1039
+],
+"tod-19": [
+47,
+480,
+1039
+],
+"tod-20": [
+47,
+480,
+1039
+],
+"tod-21": [
+47,
+480,
+1039
+],
+"tod-22": [
+47,
+480,
+1039
+],
+"tod-23": [
+47,
+480,
+1039
+],
+"tod-24": [
+47,
+480,
+1039
+],
+"tod-25": [
+48,
+480,
+1039
+],
+"tod-26": [
+48,
+480,
+1039
+],
+"tod-27": [
+48,
+480,
+1039
+],
+"tod-28": [
+48,
+480,
+1039
+],
+"tod-29": [
+48,
+480,
+1039
+],
+"tod-30": [
+48,
+480,
+1039
+],
+"tod-31": [
+48,
+480,
+1039
+],
+"tod-32": [
+48,
+480,
+1039
+],
+"tod-33": [
+49,
+480,
+1039
+],
+"tod-34": [
+49,
+480,
+1039
+],
+"tod-35": [
+49,
+480,
+1040
+],
+"tod-36": [
+49,
+480,
+1040
+],
+"tod-37": [
+49,
+480,
+1040
+],
+"tod-38": [
+49,
+480,
+1039
+],
+"tod-39": [
+49,
+480,
+1039
+],
+"pho-1": [
+49,
+480,
+1039
+],
+"pho-2": [
+50,
+480,
+1039
+],
+"pho-3": [
+50,
+480,
+1039
+],
+"pho-5": [
+50,
+480,
+1039
+],
+"pho-6": [
+50,
+480,
+1039
+],
+"pho-8": [
+50,
+480,
+1039
+],
+"pho-9": [
+50,
+480,
+1039
+],
+"pho-10": [
+50,
+480,
+1039
+],
+"pho-11": [
+50,
+480,
+1039
+],
+"pho-12": [
+51,
+480,
+1039
+],
+"pho-13": [
+51,
+480,
+1039
+],
+"pho-15": [
+51,
+480,
+1039
+],
+"pho-16": [
+51,
+480,
+1039
+],
+"pho-17": [
+51,
+480,
+1039
+],
+"pho-18": [
+51,
+480,
+1039
+],
+"pho-21": [
+51,
+480,
+1039
+],
+"pho-22": [
+51,
+480,
+1039
+],
+"pho-23": [
+52,
+480,
+1039
+],
+"pho-24": [
+52,
+480,
+1039
+],
+"pho-25": [
+52,
+480,
+1040
+],
+"pho-26": [
+52,
+900,
+415
+],
+"pho-27": [
+52,
+480,
+1040
+],
+"pho-28": [
+52,
+480,
+1039
+],
+"pho-29": [
+52,
+480,
+1039
+],
+"pho-30": [
+52,
+480,
+1039
+],
+"pho-31": [
+53,
+480,
+1039
+],
+"pho-33": [
+53,
+480,
+1039
+],
+"pho-34": [
+53,
+480,
+1039
+],
+"pho-36": [
+53,
+480,
+1039
+],
+"pho-38": [
+53,
+480,
+1039
+],
+"pho-39": [
+53,
+480,
+1039
+],
+"pho-40": [
+53,
+480,
+1039
+],
+"pho-41": [
+53,
+480,
+1039
+],
+"pho-43": [
+54,
+480,
+1039
+],
+"pho-44": [
+54,
+480,
+1039
+],
+"pho-45": [
+54,
+480,
+1039
+],
+"pho-46": [
+54,
+480,
+1040
+],
+"pho-47": [
+54,
+480,
+1039
+],
+"pho-48": [
+54,
+480,
+1040
+],
+"pho-49": [
+54,
+480,
+1040
+],
+"pho-50": [
+54,
+480,
+1040
+],
+"pho-51": [
+55,
+480,
+1039
+],
+"pho-54": [
+55,
+480,
+1040
+],
+"pho-55": [
+55,
+480,
+1039
+],
+"pho-56": [
+55,
+480,
+1040
+],
+"pho-57": [
+55,
+480,
+1039
+],
+"pho-58": [
+55,
+480,
+1040
+],
+"pho-59": [
+55,
+480,
+1039
+],
+"pho-62": [
+55,
+480,
+1039
+],
+"vid-1": [
+56,
+480,
+1039
+],
+"vid-2": [
+56,
+480,
+1039
+],
+"vid-3": [
+56,
+480,
+1039
+],
+"vid-4": [
+56,
+480,
+1039
+],
+"vid-5": [
+56,
+480,
+1039
+],
+"vid-6": [
+56,
+480,
+1039
+],
+"vid-8": [
+56,
+480,
+1039
+],
+"vid-9": [
+56,
+480,
+1039
+],
+"vid-10": [
+57,
+480,
+1040
+],
+"vid-11": [
+57,
+480,
+960
+],
+"vid-12": [
+57,
+480,
+1039
+],
+"vid-13": [
+57,
+480,
+1039
+],
+"vid-14": [
+57,
+480,
+1039
+],
+"vid-15": [
+57,
+480,
+1039
+],
+"vid-16": [
+57,
+480,
+1039
+],
+"vid-17": [
+57,
+480,
+1039
+],
+"vid-18": [
+58,
+480,
+1039
+],
+"vid-21": [
+58,
+480,
+1039
+],
+"vid-22": [
+58,
+480,
+1039
+],
+"vid-23": [
+58,
+480,
+1039
+],
+"vid-24": [
+58,
+480,
+1039
+],
+"vid-25": [
+58,
+480,
+1039
+],
+"vid-26": [
+58,
+480,
+1039
+],
+"vid-27": [
+58,
+480,
+1039
+],
+"vid-28": [
+59,
+480,
+1039
+],
+"vid-29": [
+59,
+480,
+960
+],
+"exp-1": [
+59,
+480,
+1039
+],
+"exp-2": [
+59,
+480,
+1039
+],
+"exp-3": [
+59,
+480,
+1039
+],
+"exp-4": [
+59,
+480,
+1338
+],
+"exp-5": [
+59,
+480,
+1039
+],
+"exp-6": [
+59,
+480,
+960
+],
+"exp-7": [
+60,
+480,
+1039
+],
+"exp-8": [
+60,
+480,
+1039
+],
+"exp-9": [
+60,
+480,
+1039
+],
+"exp-10": [
+60,
+480,
+1039
+],
+"exp-11": [
+60,
+480,
+1039
+],
+"exp-12": [
+60,
+480,
+1039
+],
+"exp-13": [
+60,
+480,
+1039
+],
+"exp-14": [
+60,
+480,
+1039
+],
+"exp-16": [
+61,
+480,
+1039
+],
+"exp-17": [
+61,
+480,
+1040
+],
+"exp-18": [
+61,
+480,
+1040
+],
+"exp-19": [
+61,
+480,
+1039
+],
+"exp-20": [
+61,
+480,
+1039
+],
+"exp-21": [
+61,
+480,
+1039
+],
+"exp-22": [
+61,
+480,
+1039
+],
+"exp-23": [
+61,
+480,
+1039
+],
+"exp-24": [
+62,
+480,
+1039
+],
+"exp-25": [
+62,
+480,
+1039
+],
+"exp-26": [
+62,
+480,
+1039
+],
+"exp-27": [
+62,
+480,
+1039
+],
+"exp-28": [
+62,
+480,
+1039
+],
+"exp-29": [
+62,
+480,
+1039
+],
+"exp-30": [
+62,
+480,
+1039
+],
+"exp-31": [
+62,
+480,
+1039
+],
+"exp-32": [
+63,
+480,
+1039
+],
+"exp-33": [
+63,
+480,
+1039
+],
+"exp-34": [
+63,
+480,
+1040
+],
+"exp-35": [
+63,
+480,
+1040
+],
+"exp-36": [
+63,
+480,
+1040
+],
+"exp-37": [
+63,
+480,
+1040
+],
+"exp-38": [
+63,
+480,
+613
+],
+"exp-39": [
+63,
+480,
+1039
+],
+"exp-40": [
+64,
+480,
+1039
+],
+"exp-41": [
+64,
+480,
+1039
+],
+"exp-43": [
+64,
+480,
+1039
+],
+"exp-44": [
+64,
+480,
+1039
+],
+"exp-45": [
+64,
+480,
+1039
+],
+"exp-46": [
+64,
+480,
+1039
+],
+"exp-47": [
+64,
+480,
+1040
+],
+"exp-48": [
+64,
+480,
+1039
+],
+"exp-49": [
+65,
+480,
+1039
+],
+"exp-50": [
+65,
+480,
+1039
+],
+"exp-51": [
+65,
+480,
+1039
+],
+"exp-52": [
+65,
+480,
+1039
+],
+"exp-53": [
+65,
+480,
+1039
+],
+"exp-54": [
+65,
+480,
+1039
+],
+"exp-55": [
+65,
+480,
+1189
+],
+"exp-56": [
+65,
+480,
+1039
+],
+"exp-57": [
+66,
+480,
+1039
+],
+"exp-58": [
+66,
+480,
+1039
+],
+"exp-59": [
+66,
+480,
+1039
+],
+"exp-60": [
+66,
+480,
+1039
+],
+"exp-62": [
+66,
+480,
+1039
+],
+"exp-63": [
+66,
+480,
+1039
+],
+"exp-64": [
+66,
+480,
+1039
+],
+"exp-65": [
+66,
+480,
+1039
+],
+"exp-66": [
+67,
+480,
+1189
+],
+"exp-67": [
+67,
+480,
+1039
+],
+"exp-68": [
+67,
+480,
+1039
+],
+"exp-69": [
+67,
+480,
+1039
+],
+"exp-70": [
+67,
+480,
+960
+],
+"exp-71": [
+67,
+480,
+1040
+],
+"exp-72": [
+67,
+480,
+1050
+],
+"exp-73": [
+67,
+480,
+960
+],
+"exp-74": [
+68,
+480,
+1039
+],
+"exp-75": [
+68,
+480,
+1039
+],
+"exp-76": [
+68,
+480,
+1189
+],
+"exp-77": [
+68,
+480,
+1040
+],
+"exp-78": [
+68,
+480,
+1039
+],
+"exp-79": [
+68,
+480,
+1039
+],
+"exp-80": [
+68,
+480,
+1189
+],
+"exp-81": [
+68,
+480,
+1039
+],
+"exp-82": [
+69,
+480,
+1039
+],
+"exp-83": [
+69,
+480,
+1039
+],
+"exp-84": [
+69,
+480,
+1039
+],
+"exp-85": [
+69,
+480,
+1039
+],
+"vlt-1": [
+69,
+480,
+1039
+],
+"vlt-2": [
+69,
+480,
+1039
+],
+"vlt-3": [
+69,
+480,
+1039
+],
+"vlt-4": [
+69,
+480,
+1039
+],
+"vlt-5": [
+70,
+480,
+1039
+],
+"vlt-6": [
+70,
+480,
+1039
+],
+"vlt-7": [
+70,
+480,
+1039
+],
+"vlt-8": [
+70,
+480,
+1039
+],
+"vlt-9": [
+70,
+480,
+1039
+],
+"vlt-10": [
+70,
+480,
+1039
+],
+"vlt-11": [
+70,
+480,
+1040
+],
+"vlt-12": [
+70,
+480,
+1040
+],
+"vlt-13": [
+71,
+480,
+1039
+],
+"vlt-15": [
+71,
+480,
+1039
+],
+"vlt-16": [
+71,
+480,
+1039
+],
+"vlt-17": [
+71,
+480,
+1039
+],
+"vlt-18": [
+71,
+480,
+1039
+],
+"vlt-19": [
+71,
+480,
+1039
+],
+"vlt-20": [
+71,
+480,
+1039
+],
+"vlt-21": [
+71,
+480,
+1040
+],
+"vlt-22": [
+72,
+480,
+1039
+],
+"vlt-23": [
+72,
+480,
+1039
+],
+"vlt-24": [
+72,
+480,
+1040
+],
+"vlt-25": [
+72,
+480,
+1039
+],
+"vlt-26": [
+72,
+480,
+1039
+],
+"vlt-27": [
+72,
+480,
+1040
+],
+"vlt-28": [
+72,
+480,
+1040
+],
+"inf-2": [
+72,
+480,
+1066
+],
+"inf-3": [
+73,
+480,
+1039
+],
+"inf-4": [
+73,
+480,
+1039
+],
+"inf-9": [
+73,
+480,
+1039
+],
+"inf-10": [
+73,
+480,
+1039
+],
+"inf-11": [
+73,
+480,
+1039
+],
+"inf-12": [
+73,
+480,
+1039
+],
+"inf-14": [
+73,
+480,
+1040
+],
+"inf-15": [
+73,
+480,
+1039
+],
+"inf-16": [
+74,
+480,
+1039
+],
+"inf-17": [
+74,
+480,
+1066
+],
+"inf-18": [
+74,
+480,
+960
+],
+"inf-19": [
+74,
+480,
+1039
+],
+"inf-20": [
+74,
+480,
+1039
+],
+"inf-21": [
+74,
+480,
+1039
+],
+"inf-25": [
+74,
+480,
+1039
+],
+"inf-26": [
+74,
+480,
+1040
+],
+"inf-27": [
+75,
+480,
+1039
+],
+"inf-28": [
+75,
+480,
+1039
+],
+"inf-29": [
+75,
+480,
+1039
+],
+"inf-30": [
+75,
+480,
+1039
+],
+"inf-32": [
+75,
+480,
+1039
+],
+"inf-33": [
+75,
+480,
+1039
+],
+"inf-34": [
+75,
+480,
+1039
+],
+"inf-35": [
+75,
+480,
+1039
+],
+"inf-36": [
+76,
+480,
+1039
+],
+"inf-38": [
+76,
+480,
+1039
+],
+"inf-39": [
+76,
+480,
+1039
+],
+"inf-40": [
+76,
+480,
+1039
+],
+"inf-41": [
+76,
+480,
+1066
+],
+"inf-42": [
+76,
+480,
+1040
+],
+"inf-43": [
+76,
+480,
+1039
+],
+"inf-44": [
+76,
+480,
+1039
+],
+"inf-46": [
+77,
+480,
+1039
+],
+"alr-1": [
+77,
+480,
+1039
+],
+"alr-3": [
+77,
+480,
+1039
+],
+"alr-4": [
+77,
+480,
+1039
+],
+"alr-5": [
+77,
+480,
+1039
+],
+"alr-6": [
+77,
+480,
+1039
+],
+"alr-7": [
+77,
+480,
+1039
+],
+"alr-9": [
+77,
+480,
+960
+],
+"alr-11": [
+78,
+480,
+1039
+],
+"alr-12": [
+78,
+480,
+1039
+],
+"alr-15": [
+78,
+480,
+1039
+],
+"alr-16": [
+78,
+480,
+1039
+],
+"alr-17": [
+78,
+480,
+1039
+],
+"alr-18": [
+78,
+480,
+1039
+],
+"alr-19": [
+78,
+480,
+1039
+],
+"pro-2": [
+78,
+480,
+1039
+],
+"pro-3": [
+79,
+480,
+1039
+],
+"pro-6": [
+79,
+480,
+1039
+],
+"pro-7": [
+79,
+480,
+1039
+],
+"pro-8": [
+79,
+480,
+1039
+],
+"pro-10": [
+79,
+480,
+1039
+],
+"pro-11": [
+79,
+480,
+1039
+],
+"pro-12": [
+79,
+480,
+1039
+],
+"pro-21": [
+79,
+480,
+1039
+],
+"pro-22": [
+80,
+480,
+960
+],
+"pro-23": [
+80,
+480,
+960
+],
+"pro-24": [
+80,
+480,
+1039
+],
+"pro-25": [
+80,
+480,
+1039
+],
+"pro-26": [
+80,
+480,
+1039
+],
+"pro-27": [
+80,
+480,
+1039
+],
+"pro-28": [
+80,
+480,
+1039
+],
+"pro-29": [
+80,
+480,
+1039
+],
+"pro-30": [
+81,
+480,
+1039
+],
+"all-1": [
+81,
+480,
+1039
+],
+"all-3": [
+81,
+480,
+1039
+],
+"all-6": [
+81,
+480,
+1040
+],
+"all-7": [
+81,
+480,
+1040
+],
+"all-8": [
+81,
+480,
+1040
+],
+"all-10": [
+81,
+480,
+1039
+],
+"all-11": [
+81,
+480,
+1039
+],
+"all-17": [
+82,
+480,
+1039
+],
+"all-18": [
+82,
+480,
+1039
+],
+"all-19": [
+82,
+480,
+1039
+],
+"all-21": [
+82,
+480,
+1039
+],
+"all-22": [
+82,
+480,
+1039
+],
+"all-25": [
+82,
+480,
+1039
+],
+"agh-1": [
+82,
+480,
+1039
+],
+"agh-2": [
+82,
+480,
+1039
+],
+"agh-3": [
+83,
+480,
+1040
+],
+"agh-4": [
+83,
+480,
+1040
+],
+"agh-5": [
+83,
+480,
+1039
+],
+"agh-6": [
+83,
+480,
+1039
+],
+"agh-7": [
+83,
+480,
+1039
+],
+"agh-8": [
+83,
+480,
+1039
+],
+"agh-9": [
+83,
+480,
+1039
+],
+"ags-1": [
+83,
+480,
+1039
+],
+"ags-2": [
+84,
+480,
+1039
+],
+"ags-3": [
+84,
+480,
+1039
+],
+"ags-4": [
+84,
+480,
+1039
+],
+"ags-5": [
+84,
+480,
+1039
+],
+"ags-6": [
+84,
+480,
+1039
+],
+"agn-1": [
+84,
+480,
+1039
+],
+"agn-2": [
+84,
+480,
+1039
+],
+"agn-3": [
+84,
+480,
+1040
+],
+"agn-4": [
+85,
+480,
+1039
+],
+"agn-5": [
+85,
+480,
+1039
+],
+"agm-1": [
+85,
+480,
+1039
+],
+"agm-2": [
+85,
+480,
+1039
+],
+"agm-3": [
+85,
+480,
+1039
+],
+"agm-4": [
+85,
+480,
+1039
+],
+"agm-5": [
+85,
+480,
+1039
+],
+"agm-6": [
+85,
+480,
+1039
+],
+"agm-7": [
+86,
+480,
+1039
+],
+"agm-8": [
+86,
+480,
+1039
+],
+"agm-9": [
+86,
+480,
+1039
+],
+"agm-10": [
+86,
+480,
+1039
+],
+"agm-11": [
+86,
+480,
+1039
+],
+"agm-12": [
+86,
+480,
+1039
+],
+"agm-13": [
+86,
+480,
+1039
+],
+"agm-14": [
+86,
+480,
+1039
+],
+"agm-15": [
+87,
+480,
+1039
+],
+"agm-16": [
+87,
+480,
+1039
+],
+"agm-17": [
+87,
+480,
+1039
+],
+"agm-18": [
+87,
+480,
+1040
+],
+"agm-19": [
+87,
+480,
+1040
+],
+"agm-20": [
+87,
+480,
+1039
+],
+"agm-21": [
+87,
+480,
+1039
+],
+"agm-22": [
+87,
+480,
+1040
+],
+"agm-23": [
+88,
+480,
+1039
+],
+"agm-24": [
+88,
+480,
+1039
+],
+"agt-2": [
+88,
+480,
+1039
+],
+"agt-3": [
+88,
+480,
+1039
+],
+"agt-4": [
+88,
+480,
+1039
+],
+"agt-5": [
+88,
+480,
+1039
+],
+"agt-6": [
+88,
+480,
+1039
+],
+"agt-7": [
+88,
+480,
+1039
+],
+"agt-8": [
+89,
+480,
+1039
+],
+"agt-9": [
+89,
+480,
+1039
+],
+"agt-10": [
+89,
+480,
+1039
+],
+"agt-11": [
+89,
+480,
+1039
+],
+"agp-1": [
+89,
+480,
+1040
+],
+"agp-2": [
+89,
+480,
+1039
+],
+"agp-3": [
+89,
+480,
+1040
+],
+"agp-4": [
+89,
+480,
+1039
+],
+"agp-5": [
+90,
+480,
+1039
+],
+"agp-6": [
+90,
+480,
+1039
+],
+"agp-7": [
+90,
+480,
+1039
+],
+"agp-9": [
+90,
+480,
+1039
+],
+"agp-11": [
+90,
+480,
+1039
+],
+"agp-12": [
+90,
+480,
+1039
+],
+"agr-1": [
+90,
+480,
+1039
+],
+"agr-2": [
+90,
+480,
+1039
+],
+"agr-3": [
+91,
+480,
+1039
+],
+"agr-4": [
+91,
+480,
+1039
+],
+"agr-6": [
+91,
+480,
+1040
+],
+"agr-7": [
+91,
+480,
+1039
+],
+"agr-8": [
+91,
+480,
+1039
+],
+"agr-9": [
+91,
+480,
+1040
+],
+"agr-10": [
+91,
+480,
+1039
+],
+"agc-1": [
+91,
+480,
+1040
+],
+"agc-2": [
+92,
+480,
+1039
+],
+"agc-3": [
+92,
+480,
+1039
+],
+"agf-1": [
+92,
+480,
+1039
+],
+"agf-2": [
+92,
+480,
+1039
+],
+"agf-3": [
+92,
+480,
+1039
+],
+"agf-4": [
+92,
+480,
+1039
+],
+"agf-6": [
+92,
+480,
+1039
+],
+"agf-7": [
+92,
+480,
+1039
+],
+"agf-8": [
+93,
+480,
+1039
+],
+"agf-9": [
+93,
+480,
+1039
+],
+"agf-10": [
+93,
+480,
+1039
+],
+"agf-11": [
+93,
+480,
+1039
+],
+"agf-12": [
+93,
+480,
+1039
+],
+"agf-13": [
+93,
+480,
+1039
+],
+"agf-14": [
+93,
+480,
+1039
+],
+"agf-15": [
+93,
+480,
+1040
+],
+"agf-16": [
+94,
+480,
+1039
+],
+"agl-1": [
+94,
+900,
+562
+],
+"agl-2": [
+94,
+900,
+562
+]
+}
+}

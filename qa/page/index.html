@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Orbit redesign bugs</title>
+<meta name="claude:search" content="A bug list for the Orbit travel app's premium redesign. Pick a screen, filter by how serious a bug is, look at the screenshot with the fault boxed in red, copy a bug, and mark it fixed. Also shows the approved mockups beside the app, a map pin report and a phone test checklist. Navy and gold, like a bug tracker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1628);--ink:light-dark(#14213d,#f2efe6);--soft:light-dark(#5b6478,#a9b2c6);--card:light-dark(#f7f5f0,#18233c);--line:light-dark(#e2ddd0,#2c3a59);--navy:#14213d;--gold:#e9c46a;--red:light-dark(#b3261e,#ff8a80);--mid:light-dark(#7a5a00,#f0cc74)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0 0 12px;letter-spacing:-.02em}h2{font-size:26px;line-height:1.15;margin:36px 0 10px;letter-spacing:-.01em}h3{font-size:18px;line-height:1.3;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}ul,ol{padding-left:22px;max-width:68ch}li{margin:6px 0}
+.wrap{max-width:1160px;margin:0 auto;padding:0 16px}
+header{background:var(--navy);color:#fff;padding:32px 0 28px}header p{color:#dfe3ee}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:4px;overflow-x:auto}nav a{flex:none;padding:12px 12px;min-height:46px;color:var(--soft);font-weight:700;text-decoration:none;border-bottom:3px solid transparent}nav a[aria-current]{color:var(--ink);border-color:var(--gold)}
+.nums{display:flex;flex-wrap:wrap;gap:8px 28px;margin:18px 0 0}.nums b{display:block;font-size:34px;line-height:1.1;color:var(--gold);font-weight:800}.nums span{color:#dfe3ee;font-size:15px}
+.pins{display:grid;grid-template-columns:repeat(15,1fr);gap:6px;max-width:520px;margin:12px 0}.pins i{aspect-ratio:1;border-radius:50%;border:2px solid var(--line)}.pins i.on{background:var(--gold);border-color:var(--gold)}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:12px;min-height:44px;padding:8px 14px;font-weight:700}button[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
+:root[data-theme=dark] button[aria-pressed=true]{background:var(--gold);color:#14213d}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button[aria-pressed=true]{background:var(--gold);color:#14213d}}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.tools{display:grid;gap:10px;padding:16px 0}.tools select,.tools input{width:100%;min-height:48px;font-size:16px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 12px}.row{display:flex;flex-wrap:wrap;gap:8px}
+#list{display:grid;gap:14px;padding-bottom:20px}
+article{background:var(--card);border-radius:18px;padding:16px;display:grid;gap:14px}article.done{opacity:.62}
+article .pic{padding:0;border:0;background:none;border-radius:14px;overflow:hidden;min-height:0;max-width:250px;line-height:0;position:relative}article .pic img{width:100%;height:auto;border-radius:14px;border:1px solid var(--line);background:var(--line)}
+.meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px;font-weight:700;color:var(--soft);margin:0 0 6px}.high{color:var(--red)}.medium{color:var(--mid)}
+article p{margin:0 0 8px}article p b{font-weight:700}.file{font:13px/1.4 ui-monospace,monospace;color:var(--soft);overflow-wrap:anywhere}
+@media(min-width:720px){article:has(.pic){grid-template-columns:minmax(0,1fr) 230px}article .pic{grid-column:2;grid-row:1}.tools{grid-template-columns:1fr 1fr}.tools .row{grid-column:1/-1}}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:620px}.pair figure{margin:0}.pair img{width:100%;height:auto;border-radius:14px;border:1px solid var(--line);display:block}figcaption{font-size:14px;color:var(--soft);font-weight:700;margin:4px 0}
+.cmp{border-top:1px solid var(--line);padding:22px 0}.cmp .pair button{all:unset;cursor:pointer;display:block}.cmp .pair button:focus-visible{outline:3px solid var(--gold)}
+@media(min-width:860px){.cmp{display:grid;grid-template-columns:1fr 1fr;gap:28px}}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:block;padding:8px 0;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:700}}
+dialog{border:0;border-radius:18px;padding:0;background:#000;max-width:min(96vw,560px);max-height:96vh}dialog.wide{max-width:96vw}dialog::backdrop{background:#000b}dialog img{display:block;width:100%;height:auto;max-height:86vh;object-fit:contain}dialog button{display:block;width:100%;border:0;border-radius:0}
+section[hidden],[hidden]{display:none!important}#note{position:fixed;left:16px;right:16px;bottom:16px;margin:auto;max-width:420px;background:var(--navy);color:#fff;border-radius:14px;padding:14px 16px;font-weight:600;z-index:9;border:1px solid #ffffff33}
+footer{padding:30px 0 60px;color:var(--soft);font-size:14px}
+</style></head><body>
+<header><div class="wrap"><h1 id="ttl">Orbit redesign bugs</h1><p id="lead">Loading the list…</p><div class="nums" id="nums"></div></div></header>
+<nav aria-label="Parts of this report"><div class="wrap"><a href="#start">Start here</a><a href="#mockups">Mockup and app</a><a href="#map">Map pins</a><a href="#bugs">All bugs</a><a href="#phone">Your phone test</a></div></nav>
+<main class="wrap">
+<section id="v-start"></section><section id="v-mockups" hidden></section><section id="v-map" hidden></section>
+<section id="v-bugs" hidden><div class="tools"><select id="scr" aria-label="Screen"></select><input id="q" type="search" placeholder="Search the bugs" aria-label="Search the bugs"><div class="row" id="chips"></div></div><p id="cnt" role="status"></p><div id="list"></div><p><button id="more" hidden>Show more</button></p></section>
+<section id="v-phone" hidden></section>
+</main>
+<footer><div class="wrap">Tested on 29 December 2026: branch feat/premium-design, commit 7b6a8db. Every person, expense and photo in the pictures is made up. Only the Tirth Yatra plan is yours.</div></footer>
+<dialog id="big"><button id="shut">Close</button><img alt=""></dialog><div id="note" role="status" hidden></div>
+<script type="module">
+{const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SEV={high:'High',medium:'Medium',low:'Low'},EV={seen:'Seen on the running app',ran:"Proved by running the app's code",code:'Read from the code'};
+let B=[],marks={},db=null,n=25;const F=Object.assign({s:'',q:'',v:'',open:false,abroad:false},(()=>{try{return JSON.parse(localStorage.getItem('orbit-bugs-filter'))||{}}catch{return{}}})());
+const keep=()=>{try{localStorage.setItem('orbit-bugs-filter',JSON.stringify(F))}catch{}};
+let nt;const say=t=>{$('note').textContent=t;$('note').hidden=false;clearTimeout(nt);nt=setTimeout(()=>$('note').hidden=true,2600)};
+const views=['start','mockups','map','bugs','phone'];const show=()=>{const h=views.includes(location.hash.slice(1))?location.hash.slice(1):'start';for(const v of views)$('v-'+v).hidden=v!==h;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))};
+addEventListener('hashchange',()=>{show();scrollTo(0,Math.min(scrollY,document.querySelector('nav').offsetTop))});
+const text=b=>`${b.k} (${SEV[b.v]}), ${b.s}: ${b.t}\nHow to see it: ${b.h}\nWhat is wrong: ${b.w}\nLikely file: ${b.f}`;
+const copy=(t,m)=>navigator.clipboard.writeText(t).then(()=>say(m),()=>say('Copying was refused here'));
+let IX={};const G={},group=g=>G[g]??=fetch('g/'+String(g).padStart(3,'0')+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}).catch(e=>{delete G[g];throw e});
+const src=p=>group(IX[p][0]).then(d=>'data:image/jpeg;base64,'+d[p]);
+const img=(p,a)=>{const [,w,h]=IX[p]||[0,412,892];return `<img data-l="${p}" width="${w}" height="${h}" alt="${esc(a)}">`};
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;const i=e.target;io.unobserve(i);src(i.dataset.l).then(u=>i.src=u,()=>i.alt='The picture did not load. Reload the page.')}),{rootMargin:'600px'});
+const lazy=r=>r.querySelectorAll('img[data-l]:not([src])').forEach(i=>io.observe(i));
+const pick=()=>B.filter(b=>(!F.s||b.s===F.s)&&(!F.v||b.v===F.v)&&(!F.open||!marks[b.k])&&(!F.abroad||b.a)&&(!F.q||(b.k+' '+b.t+' '+b.h+' '+b.w+' '+b.f+' '+b.s).toLowerCase().includes(F.q.toLowerCase())));
+const card=b=>{const m=marks[b.k];return `<article id="c-${b.k}" class="${m?'done':''}"><div><p class="meta"><span>${b.k}</span><span class="${b.v}">${SEV[b.v]}</span><span>${esc(b.s)}</span>${b.a?'<span>Hits users abroad</span>':''}</p><h3>${esc(b.t)}</h3><p><b>See it:</b> ${esc(b.h)}</p><p><b>Wrong:</b> ${esc(b.w)}</p>${b.m?`<p><b>In the mockup:</b> ${esc(b.m)}</p>`:''}<p class="file">${esc(b.f)}</p><p class="meta">${EV[b.e]}</p><div class="row"><button data-m="fixed" data-k="${b.k}" aria-pressed="${m==='fixed'}">Fixed</button><button data-m="no" data-k="${b.k}" aria-pressed="${m==='no'}">Not a bug</button><button data-c="${b.k}">Copy</button></div></div>${b.p?`<button class="pic" data-p="${b.p}" aria-label="Enlarge the picture of ${b.k}">${img(b.p,`Orbit screen for ${b.k}, with the fault boxed in red`)}</button>`:''}</article>`};
+const draw=()=>{const l=pick();$('list').innerHTML=l.slice(0,n).map(card).join('');lazy($('list'));const f=l.filter(b=>marks[b.k]).length;$('cnt').textContent=`${l.length} bugs${f?`, ${f} marked`:''}. Worst first within each screen.`;$('more').hidden=l.length<=n;$('chips').innerHTML=[['','All'],['high','High'],['medium','Medium'],['low','Low']].map(([v,t])=>`<button data-v="${v}" aria-pressed="${F.v===v}">${t}</button>`).join('')+`<button data-t="abroad" aria-pressed="${F.abroad}">Hits users abroad</button><button data-t="open" aria-pressed="${F.open}">Hide marked</button><button data-t="copy">Copy these</button>`};
+const boot=async()=>{const [b,r]=await Promise.all([fetch('bugs.json').then(x=>x.json()),fetch('report.json').then(x=>x.json())]);B=b;IX=r.ix;const c=v=>B.filter(x=>x.v===v).length;
+$('lead').textContent=r.lead;$('nums').innerHTML=`<div><b>${B.length}</b><span>different bugs</span></div><div><b>${c('high')}</b><span>high</span></div><div><b>${c('medium')}</b><span>medium</span></div><div><b>${c('low')}</b><span>low</span></div><div><b>${B.filter(x=>x.p).length}</b><span>with a picture</span></div>`;
+const S=[...new Set(B.map(x=>x.s))];$('scr').innerHTML=`<option value="">All screens (${B.length})</option>`+S.map(s=>`<option value="${esc(s)}">${esc(s)} (${B.filter(x=>x.s===s).length})</option>`).join('');$('scr').value=S.includes(F.s)?F.s:(F.s='');$('q').value=F.q;
+const lk=k=>{const b=B.find(x=>x.k===k);return b?`<li><a href="#bugs" data-j="${k}">${k}</a> ${esc(b.t)}</li>`:''};
+$('v-start').innerHTML=`<h2>The worst ones</h2><ul>${r.worst.map(lk).join('')}</ul><h2>Fix first</h2>${r.first.map(t=>`<p>${esc(t)}</p>`).join('')}<h2>Bugs by screen</h2><div class="scroll"><table><thead><tr><th>Screen</th><th>All</th><th>High</th><th>Medium</th></tr></thead><tbody>${S.map(s=>{const l=B.filter(x=>x.s===s);return `<tr><td><a href="#bugs" data-s="${esc(s)}">${esc(s)}</a></td><td>${l.length}</td><td>${l.filter(x=>x.v==='high').length}</td><td>${l.filter(x=>x.v==='medium').length}</td></tr>`}).join('')}</tbody></table></div><h2>How it was tested</h2><ul>${r.how.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><h2>What I could not test</h2><ul>${r.not.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><h2>Needs you</h2><ul>${r.need.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`;
+const im=(p,a)=>`<button data-p="${p}" aria-label="Enlarge: ${esc(a)}">${img(p,a)}</button>`;
+$('v-mockups').innerHTML=`<h2>${esc(r.mock.title)}</h2>${r.mock.intro.map(t=>`<p>${esc(t)}</p>`).join('')}<h2>Icons and pictures</h2>${r.mock.icons.map(t=>`<p>${esc(t)}</p>`).join('')}<table class="stack"><thead><tr><th>Screen</th><th>In the mockup</th><th>In the app</th><th>What I see</th></tr></thead><tbody>${r.mock.pics.map(p=>`<tr><td>${esc(p.screen)}</td><td>${esc(p.mf)}</td><td>${esc(p.af)}</td><td>${esc(p.v)}</td></tr>`).join('')}</tbody></table><h2>Screen by screen</h2>${r.mock.screens.map(s=>`<div class="cmp"><div class="pair"><figure>${im(s.mp,'Mockup of '+s.screen)}<figcaption>Mockup</figcaption></figure>${s.ap?`<figure>${im(s.ap,'App, '+s.screen)}<figcaption>App</figcaption></figure>`:''}</div><div><h3>${esc(s.screen)}</h3><p><b>Mockup:</b> ${esc(s.ms)}</p><p><b>App:</b> ${esc(s.as)}</p><p><b>Lost:</b> ${esc(s.lost)}</p><p><b>Why:</b> ${esc(s.why)}</p><p><b>Fix first:</b> ${esc(s.fix)}</p>${s.bugs.length?`<p>${s.bugs.map(k=>`<a href="#bugs" data-j="${k}">${k}</a>`).join(', ')}</p>`:''}</div></div>`).join('')}`;
+const M=r.map;$('v-map').innerHTML=`<h2>${esc(M.title)}</h2><div class="pins" role="img" aria-label="${M.got} of 75 stops got a pin">${Array.from({length:75},(_,i)=>`<i class="${i<M.got?'on':''}"></i>`).join('')}</div>${M.text.map(t=>`<p>${esc(t)}</p>`).join('')}<div class="pair">${M.pics.map(p=>`<figure>${im(p[0],p[1])}<figcaption>${esc(p[1])}</figcaption></figure>`).join('')}</div><h2>The 75 stops</h2><div class="scroll"><table><thead><tr><th>How the search was asked</th><th>Right</th><th>8 to 25 km off</th><th>Wrong</th><th>No pin</th></tr></thead><tbody>${M.rows.map(x=>`<tr>${x.map(y=>`<td>${esc(y)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p>${esc(M.note)}</p><h2>The plan's 17 numbered places</h2><div class="scroll"><table><thead><tr><th>Place</th><th>In the app</th><th>Asked slowly</th></tr></thead><tbody>${M.places.map(x=>`<tr>${x.map(y=>`<td>${esc(y)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><h2>Driving distance</h2><div class="scroll"><table><thead><tr><th>Day</th><th>Plan</th><th>App, as imported</th><th>App, every pin right</th></tr></thead><tbody>${M.km.map(x=>`<tr>${x.map(y=>`<td>${esc(y)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><h2>The map bugs to fix, in order</h2><ul>${M.bugs.map(lk).join('')}</ul>`;
+$('v-phone').innerHTML=`<h2>About 15 minutes on your own phone</h2><p>These need a real account, Google Play or a moving phone, so I could not do them.</p><ol>${r.phone.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>`;
+draw();lazy($('v-mockups'));lazy($('v-map'))};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-m],[data-c],[data-p],[data-v],[data-t],[data-j],[data-s]');if(!t)return;const d=t.dataset;
+if(d.m){const now=marks[d.k]===d.m?null:d.m;if(!db){say("Marks can't be saved in this view. Open the page signed in to Claude.");return}const old=marks[d.k];if(now)marks[d.k]=now;else delete marks[d.k];const c=$('c-'+d.k);if(c){c.outerHTML=card(B.find(b=>b.k===d.k));lazy($('list'))}(now?db.doc('marks/'+d.k).set({s:now,at:Date.now()}):db.doc('marks/'+d.k).delete()).catch(()=>{if(old)marks[d.k]=old;else delete marks[d.k];draw();say('That mark was not saved. Try again.')})}
+else if(d.c)copy(text(B.find(b=>b.k===d.c)),`${d.c} copied`);
+else if(d.p){const g=$('big').querySelector('img');g.removeAttribute('src');src(d.p).then(u=>g.src=u).catch(()=>{});g.onload=()=>$('big').classList.toggle('wide',g.naturalWidth>g.naturalHeight);$('big').showModal()}
+else if('v' in d){F.v=d.v;n=25;keep();draw()}
+else if(d.t==='copy'){const l=pick();copy(l.map(text).join('\n\n'),`${l.length} bugs copied`)}
+else if(d.t){F[d.t]=!F[d.t];n=25;keep();draw()}
+else if(d.j){Object.assign(F,{s:'',v:'',q:d.j,open:false,abroad:false});$('q').value=d.j;$('scr').value='';n=25;keep();draw()}
+else if(d.s){Object.assign(F,{s:d.s,v:'',q:'',open:false,abroad:false});$('q').value='';$('scr').value=d.s;n=25;keep();draw()}});
+$('shut').onclick=()=>$('big').close();$('big').onclick=e=>{if(e.target===$('big'))$('big').close()};
+$('scr').onchange=e=>{F.s=e.target.value;n=25;keep();draw()};$('q').oninput=e=>{F.q=e.target.value;n=25;keep();draw()};$('more').onclick=()=>{n+=25;draw()};
+show();boot().catch(()=>{$('lead').textContent='The list did not load. Reload the page.'});
+self.claude?.use?.('db').then(x=>{if(!x)return;db=x;db.collection('marks').onSnapshot(s=>{marks={};s.docs.forEach(d=>{const v=d.data()?.s;if(v==='fixed'||v==='no')marks[d.id]=v});if(B.length&&!$('v-bugs').contains(document.activeElement))draw();else if(B.length)B.forEach(b=>{const c=$('c-'+b.k);if(c)c.classList.toggle('done',!!marks[b.k])})},()=>{})}).catch(()=>{});
+}
+</script></body></html>
