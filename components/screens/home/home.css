@@ -1,0 +1,980 @@
+/*
+ * Home and Notifications: what these two screens add to the shared paper look (components/paper/paper.css).
+ * Sizes and colours are the approved design's. Colours are tokens, so the dark theme follows.
+ */
+.hm-scroll,
+.hm-page > div,
+.hm-head,
+.hm-rows {
+  /* The design's own reading weight and line height; everything on these screens inherits them */
+  font-weight: 500;
+  line-height: 1.45;
+}
+/* Under the phone's own status bar once the picture has scrolled away: paper, so the page never runs through the clock */
+.hm-cap {
+  position: absolute;
+  z-index: 6;
+  inset: 0 0 auto;
+  height: var(--safe-t);
+  background: var(--color-warmbg);
+  opacity: 0;
+  pointer-events: none;
+}
+.hm-cap-on {
+  opacity: 1;
+}
+
+/* ---------- On the picture ---------- */
+.hm-me {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 0 20px;
+}
+.hm-hi {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  font-weight: 700;
+  text-shadow: 0 1px 10px rgba(var(--pp-shade), 0.4);
+}
+.hm-hi small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #e6ecf7;
+}
+.hm-hi h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A tap anywhere on the picture opens the trip; the words over it let the tap through, their buttons don't */
+.hm-open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hm-text {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.hm-text button {
+  pointer-events: auto;
+}
+.hm-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.hm-title h2 {
+  flex: 1;
+  min-width: 0;
+}
+/* A long name reaches up into the bright part of the picture */
+.hm-title h2,
+.hm-places {
+  text-shadow: 0 1px 12px rgba(var(--pp-shade), 0.45);
+}
+.hm-title h2 button {
+  max-width: 100%;
+  min-height: 44px;
+  text-align: left;
+}
+/* The tails of y and g reach below a line this tight, where the two-line limit would cut them off */
+.hm-title .line-clamp-2 {
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+.hm-me .pp-round > span {
+  top: 11.5px;
+  right: 12.5px;
+  width: 6px;
+  height: 6px;
+}
+.hm-places {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  color: #dfe6f3;
+}
+.hm-places > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hm-text .pp-hero-sub {
+  margin-top: 0;
+}
+/* The dates, for the person who can change them: the words are small, the place to tap is not */
+.hm-tap {
+  position: relative;
+  text-align: left;
+}
+.hm-tap::before {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
+}
+.hm-none .pp-hero-img {
+  object-position: center 70%;
+}
+.hm-none .pp-hero-sub {
+  margin-top: 4px;
+}
+
+.pp-tk-title.hm-first {
+  margin-top: 0;
+}
+
+/* ---------- Today's stops, one dot each ---------- */
+.hm-route {
+  display: flex;
+  margin: 14px -20px 0;
+  padding: 2px 20px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.hm-route::-webkit-scrollbar {
+  display: none;
+}
+.hm-route span {
+  flex: 1 0 44px;
+  position: relative;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.hm-route span::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: -50%;
+  width: 100%;
+  height: 3px;
+  background: var(--hm-way);
+}
+.hm-route span:first-child::before {
+  display: none;
+}
+.hm-route .hm-d::before,
+.hm-route .hm-n::before {
+  background: var(--color-orbit-600);
+}
+.hm-route i {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  margin: 0 auto 6px;
+  border-radius: 50%;
+  background: var(--color-warmbg);
+  border: 2.5px solid var(--hm-ring);
+  color: #fff;
+  transition:
+    background 0.3s,
+    border-color 0.3s;
+}
+.hm-route .hm-d i {
+  background: var(--color-orbit-600);
+  border-color: var(--color-orbit-600);
+}
+.hm-route .hm-n i {
+  border: 6.5px solid var(--color-gold-400);
+  background: var(--color-navy);
+}
+.hm-route .hm-n {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+.hm-route svg {
+  opacity: 0;
+}
+.hm-route .hm-d svg {
+  opacity: 1;
+}
+:root {
+  --hm-way: #dcd6c8;
+  --hm-ring: #b9b2a2;
+  --hm-box: #a8a192;
+  --hm-chip: #f1ede2;
+  --hm-new: #fdf8e8;
+  --hm-red: linear-gradient(150deg, #b8392b, #8e2219);
+  --hm-red-ink: #8e2219;
+}
+.dark {
+  --hm-way: #2c3a5a;
+  --hm-ring: #5b6b8c;
+  --hm-box: #6f7f9f;
+  --hm-chip: #1a2540;
+  --hm-new: rgba(233, 196, 106, 0.09);
+}
+
+/* ---------- Before a trip ---------- */
+.hm-count {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.hm-count strong {
+  font-size: 3.875rem;
+  line-height: 0.95;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  color: var(--color-orbit-700);
+  font-variant-numeric: tabular-nums;
+}
+.hm-count span {
+  min-width: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 700;
+}
+.hm-count small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.hm-leg {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 15px;
+  text-align: left;
+}
+.hm-leg > span:last-child {
+  text-align: right;
+}
+.hm-leg small {
+  display: block;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.hm-leg b {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.45;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hm-leg i {
+  flex: 1;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--pp-dash) 0 6px, #0000 6px 12px);
+}
+.hm-todo {
+  margin-top: 6px;
+}
+.hm-todo li {
+  border-bottom: 1px solid var(--color-line);
+}
+.hm-todo li:last-child {
+  border: 0;
+}
+.hm-todo button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 53px;
+  padding: 8px 0;
+  text-align: left;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.hm-todo button > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hm-todo i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--hm-box);
+  color: #fff;
+}
+.hm-todo svg {
+  opacity: 0;
+}
+.hm-todo b {
+  flex: none;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--pp-warn-ink);
+}
+.hm-todo [aria-pressed="true"] {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+.hm-todo [aria-pressed="true"] i {
+  background: var(--color-paper-success);
+  border-color: var(--color-paper-success);
+}
+.hm-todo [aria-pressed="true"] svg {
+  opacity: 1;
+}
+.hm-todo [aria-pressed="true"] b {
+  display: none;
+}
+
+/* ---------- No trips yet ---------- */
+.hm-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  border-bottom: 1.5px solid var(--color-line);
+  color: var(--color-orbit-700);
+}
+.hm-field:focus-within {
+  border-color: var(--color-orbit-600);
+}
+.hm-field input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  padding: 0 2px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.hm-field input::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 600;
+  opacity: 1;
+}
+.hm-err {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  color: var(--pp-warn-ink);
+}
+.hm-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.hm-pick button {
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 22px;
+  background: var(--hm-chip);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.hm-pick button[aria-pressed="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+
+/* ---------- Rows with a line between them: ways to start, the trip's menu ---------- */
+.hm-rows > * {
+  border-bottom: 1px solid var(--color-line);
+}
+.hm-rows > *:last-child {
+  border: 0;
+}
+.hm-o {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 62px;
+  padding: 8px 0;
+  text-align: left;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--color-ink);
+}
+.hm-ways .hm-o {
+  min-height: 68px;
+}
+.hm-o:disabled {
+  opacity: 0.45;
+}
+.hm-o > span {
+  flex: 1;
+  min-width: 0;
+}
+.hm-o b {
+  display: block;
+  font-weight: 600;
+}
+.hm-ways .hm-o b {
+  font-weight: 700;
+}
+.hm-o small {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.hm-o > svg:first-child {
+  color: var(--color-orbit-600);
+}
+.hm-o > svg:last-child {
+  color: var(--color-control);
+}
+.hm-ways .hm-o > svg:last-child {
+  color: var(--color-orbit-600);
+}
+.dark :is(.hm-o > svg:first-child, .hm-ways .hm-o > svg:last-child, .hm-tiles svg, .hm-all, .hm-empty i) {
+  color: var(--color-orbit-300);
+}
+
+/* ---------- The trip's menu ---------- */
+.hm-head {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.hm-head .pp-thumb {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+}
+.hm-head b {
+  display: block;
+  font-size: 1.1875rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.hm-head small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-muted);
+}
+.hm-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.hm-tiles button {
+  min-height: 84px;
+  padding: 10px 4px 8px;
+  border-radius: 18px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 0.8125rem;
+  line-height: 1.15;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 5px 14px -9px rgba(20, 33, 61, 0.25);
+}
+.hm-tiles svg {
+  width: 23px;
+  height: 23px;
+  color: var(--color-orbit-600);
+}
+
+/* ---------- The trips lower on the page ---------- */
+.hm-mini-open {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  border-radius: 18px;
+}
+/* The dates on a small ticket can be tapped by the organiser: only the words, so the rest still opens the trip */
+.hm-mini .pp-mini-text {
+  z-index: 2;
+  pointer-events: none;
+}
+.hm-mini-dates {
+  position: relative;
+  display: inline-block;
+  pointer-events: auto;
+}
+.hm-mini-dates::before {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
+}
+.hm-mem > img {
+  object-position: center 40%;
+}
+/* Two lines at most: a third would stand on the bright part of the picture */
+.hm-mem b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hm-end {
+  display: block;
+  min-height: 44px;
+  margin: 14px auto 8px;
+  padding: 0 20px;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+  text-align: center;
+}
+.hm-pic.pp-thumb {
+  width: 76px;
+  height: 76px;
+  border-radius: 16px;
+}
+/* A white row that leads somewhere: the agency's trips, a trip waiting for its organiser */
+.hm-note {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 72px;
+  padding: 11px 14px;
+  text-align: left;
+}
+.hm-note > span {
+  min-width: 0;
+}
+.hm-note b {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.hm-note small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+.hm-wait {
+  height: 214px;
+  margin: -40px 16px 0;
+  padding: 22px 20px;
+  position: relative;
+  z-index: 2;
+}
+.hm-wait i {
+  display: block;
+  width: 38%;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--color-well);
+}
+.hm-wait i:nth-child(2) {
+  width: 78%;
+  height: 24px;
+  margin-top: 14px;
+}
+.hm-wait i:nth-child(3) {
+  width: 100%;
+  height: 50px;
+  margin-top: 66px;
+  border-radius: 15px;
+}
+.hm-still {
+  position: relative;
+  z-index: 2;
+  margin: -40px 16px 0;
+}
+
+/* ---------- Notifications ---------- */
+.hm-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  background: var(--color-well);
+}
+.hm-page > div {
+  flex: 1;
+  min-width: 0;
+  max-width: 40rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  background: var(--color-warmbg);
+  color: var(--color-ink);
+  outline: none;
+  animation: hm-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes hm-in {
+  from {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+}
+.hm-page .pp-bar {
+  margin-bottom: 0;
+}
+.hm-page .pp-bar h1 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  outline: none;
+}
+.hm-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin: 14px 20px 4px;
+}
+.hm-h h2 {
+  font-size: 1.125rem;
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+.hm-all {
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 0.90625rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.hm-card {
+  margin: 0 16px 11px;
+  padding: 13px;
+  border-radius: 22px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: 0 7px 18px -9px rgba(20, 33, 61, 0.25);
+}
+.hm-card .pp-btn {
+  min-height: 48px;
+}
+.hm-card-top {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  margin-bottom: 12px;
+  text-align: left;
+}
+.hm-card-top > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.hm-card-top .pp-thumb {
+  border-radius: 15px;
+}
+.hm-card-top b {
+  display: block;
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.hm-card-top small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.90625rem;
+  line-height: 1.35;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.hm-red {
+  background: var(--hm-red);
+  color: #fff;
+}
+.hm-red small {
+  color: #ffe1d9;
+}
+.hm-red .pp-btn-gold {
+  background: #fff;
+  color: var(--hm-red-ink);
+}
+.hm-red .pp-btn-line {
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #fff;
+}
+.hm-face {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 1.125rem;
+  font-weight: 700;
+  background: var(--color-orbit-500);
+  color: #fff;
+}
+.hm-list {
+  margin: 0 16px;
+  border-radius: 22px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -9px rgba(20, 33, 61, 0.2);
+  overflow: hidden;
+}
+.hm-list li {
+  border-bottom: 1px solid var(--color-line);
+}
+.hm-list li:last-child {
+  border: 0;
+}
+.hm-news {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 70px;
+  padding: 11px 14px;
+  text-align: left;
+  color: var(--color-ink);
+}
+.hm-news > span:nth-of-type(2) {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.96875rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.hm-news b {
+  font-weight: 700;
+}
+.hm-news small {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.hm-news strong {
+  flex: none;
+  font-size: 0.96875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hm-news .pp-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+}
+.hm-fresh {
+  background: var(--hm-new);
+}
+.hm-fresh::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--color-gold-500);
+}
+.hm-who {
+  position: relative;
+  flex: none;
+}
+.hm-who u {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-navy);
+  color: #fff;
+  border: 2px solid #fff;
+  text-decoration: none;
+}
+.hm-off {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 16px 2px;
+  padding: 12px 12px 12px 15px;
+  border-radius: 20px;
+  background: var(--pp-tint);
+  color: var(--pp-tint-ink);
+}
+.hm-off > svg {
+  color: var(--color-gold-800);
+}
+.hm-off > span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+  font-size: 0.9375rem;
+}
+.hm-off b {
+  display: block;
+  font-weight: 700;
+}
+.hm-off small {
+  font-size: 0.875rem;
+  color: var(--color-gold-800);
+}
+.hm-off button {
+  flex: none;
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: 15px;
+  background: var(--color-navy);
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.hm-empty {
+  padding: 54px 34px 20px;
+  text-align: center;
+}
+.hm-empty i {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 18px;
+  border-radius: 26px;
+  background: var(--color-card);
+  color: var(--color-orbit-600);
+  box-shadow: 0 10px 26px -10px rgba(20, 33, 61, 0.3);
+}
+.hm-empty h2 {
+  font-size: 1.5625rem;
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.hm-empty p {
+  margin-top: 7px;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+  text-wrap: balance;
+}
+
+/* ---------- A second trip that is live at the same time ---------- */
+.hm-also {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.hm-also .pp-pill {
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+.hm-also-name {
+  margin-top: 6px;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+.hm-also-name button {
+  position: relative;
+  text-align: left;
+}
+.hm-also-name button::before {
+  content: "";
+  position: absolute;
+  inset: -10px 0;
+}
+.hm-also-dates {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.hm-also .hm-also-menu {
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+
+/* ---------- What some people have between the ticket and the rest ---------- */
+/* Over the ticket's wide shadow, which would lie on them like dirt */
+.hm-notices,
+.hm-over {
+  position: relative;
+  z-index: 3;
+}
+.hm-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px 16px 0;
+}
+.hm-notices:empty {
+  display: none;
+}
+.hm-notices .pp-hd {
+  padding: 0 4px;
+}
+.hm-notices .pp-tk-title {
+  font-size: 1.125rem;
+}
+.hm-notices .pp-tk-flat,
+.hm-notices .hm-card {
+  margin: 0;
+}
+.hm-notices .hm-card + .hm-card {
+  margin-top: 11px;
+}
+.hm-pending {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-gold-800);
+}
+.hm-under {
+  margin: 12px -16px 0;
+}
+.hm-near.pp-blk {
+  padding-top: 14px;
+}
+.hm-prep + .pp-blk {
+  padding-top: 18px;
+}
+.hm-x {
+  position: absolute;
+  z-index: 3;
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--color-muted);
+}
