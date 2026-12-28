@@ -168,6 +168,27 @@
   background: var(--pp-tint);
   color: var(--color-gold-800);
 }
+/* A trip to several places: each with its days */
+.in-places,
+.in-places > span {
+  display: flex;
+}
+.in-places {
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+.in-places > span {
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+.in-places > span > span {
+  min-width: 0;
+}
+.in-row .in-places small {
+  flex: none;
+}
 .in-row-red,
 .in-row-red > svg:first-child,
 .dark .in-row-red > svg:first-child {
@@ -246,12 +267,12 @@ button.in-row:disabled {
   user-select: all;
 }
 /* Someone wants to join */
-.in-ask {
+.pp-card.in-ask {
   margin: 16px 16px 0;
   padding: 14px 14px 14px 14px;
   border-left: 5px solid var(--color-gold-500);
 }
-.in-ask + .in-ask {
+.in-ask + .pp-card.in-ask {
   margin-top: 12px;
 }
 .in-ask-who {
@@ -278,7 +299,7 @@ button.in-row:disabled {
   overflow-wrap: anywhere;
 }
 /* Leave or delete, alone at the end */
-.in-end {
+.pp-card.in-end {
   display: block;
   width: calc(100% - 32px);
   min-height: 54px;
@@ -608,6 +629,11 @@ button.in-row:disabled {
 .in-faces > * {
   margin-left: -8px;
   box-shadow: 0 0 0 3px var(--color-warmbg);
+}
+/* "+19" stands over the face after it, or its last digit is hidden */
+.in-faces > .in-more {
+  position: relative;
+  z-index: 1;
 }
 .in-face-in {
   animation: pop-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;

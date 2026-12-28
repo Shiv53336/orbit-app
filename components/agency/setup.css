@@ -240,6 +240,7 @@
 }
 .su-hint,
 .su-problem {
+  font-weight: 500;
   margin: 10px 4px 0;
   font-size: 0.875rem;
   line-height: 1.4;
@@ -264,6 +265,30 @@
 }
 
 /* ---------- Under the ticket ---------- */
+/* Something that did not reach the account or a trip */
+.su-unsaved {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 20px 16px 0;
+  padding: 12px 12px 12px 16px;
+  border-radius: 18px;
+  background: var(--pp-tint);
+  color: var(--pp-tint-ink);
+}
+.su-unsaved p {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.su-unsaved .pp-btn {
+  flex: none;
+  min-height: 44px;
+  background: var(--color-card);
+}
+
 .su-head {
   display: flex;
   align-items: center;
@@ -282,6 +307,7 @@
   letter-spacing: -0.01em;
 }
 .su-head span {
+  font-weight: 500;
   font-size: 0.875rem;
   color: var(--color-muted);
 }
@@ -354,6 +380,7 @@
   margin-bottom: -0.18em;
 }
 .su-seen > small {
+  font-weight: 500;
   font-size: 0.875rem;
   color: #e3e9f4;
 }
@@ -365,6 +392,7 @@
   padding: 0 16px;
   font-size: 0.8125rem;
   color: var(--color-muted);
+  font-weight: 500;
 }
 .su-remove {
   margin-top: 14px;
@@ -403,6 +431,7 @@
   font-weight: 700;
 }
 .su-next small {
+  font-weight: 500;
   display: block;
   font-size: 0.875rem;
   line-height: 1.45;
@@ -449,6 +478,7 @@
   min-width: 0;
 }
 .su-box small {
+  font-weight: 500;
   display: block;
   font-size: 0.875rem;
   color: var(--color-muted);

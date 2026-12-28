@@ -82,14 +82,14 @@ export async function copyWithToast(text: string, label = text) {
 /** The admin takes the invite link out of use (it was shared too widely, or someone was removed). */
 export async function resetInvite(trip: Pick<Trip, "id">, ask: { title?: string; message?: string } = {}) {
   const ok = await confirmAction({
-    title: ask.title ?? "Reset the invite link?",
-    message: ask.message ?? "The old link and code stop working. People already on the trip stay.",
-    confirmLabel: "Reset link",
+    title: ask.title ?? "Get a new code?",
+    message: ask.message ?? "The old code and link stop working. People already on the trip stay.",
+    confirmLabel: "Get a new code",
   });
   if (!ok) return;
   try {
     toast(`New invite code: ${await repo().resetInviteCode(trip.id)}`);
   } catch (e) {
-    toastError(`Couldn't reset the link: ${(e as Error).message}`);
+    toastError(`Couldn't get a new code: ${(e as Error).message}`);
   }
 }

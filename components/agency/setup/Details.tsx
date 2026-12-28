@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { agencyTrips, removeAgency, type Agency } from "@/lib/agency";
 import { payWays, samePick, type LogoPick } from "@/lib/agencySetup";
 import { sortTripsByPhase, tripPhase } from "@/lib/dates";
@@ -71,7 +71,7 @@ function DetailSheet({ field, value, onSave, onClose }: { field: DetailKey; valu
  * The agency's details, later on: each is a row that opens on its own and is saved at once, here and on every trip
  * that is under way or still to come.
  */
-export function Details({ user, agency, trips, pick, onPick, onSaveLogo, onSave, onHow }: { user: AppUser; agency: Agency; trips: Trip[] | null; /** The saved logo, or the one being tried in the sheet */ pick: LogoPick; onPick: (next: LogoPick | null) => void; onSaveLogo: (next: LogoPick) => void; onSave: (field: DetailKey, value: string) => void; onHow: () => void }) {
+export function Details({ user, agency, trips, pick, notice, onPick, onSaveLogo, onSave, onHow }: { user: AppUser; agency: Agency; trips: Trip[] | null; /** The saved logo, or the one being tried in the sheet */ pick: LogoPick; notice: ReactNode; onPick: (next: LogoPick | null) => void; onSaveLogo: (next: LogoPick) => void; onSave: (field: DetailKey, value: string) => void; onHow: () => void }) {
   const [field, setField] = useState<DetailKey | null>(null);
   const [logo, setLogo] = useState<LogoPick | null>(null);
   const now = new Date();
@@ -96,8 +96,8 @@ export function Details({ user, agency, trips, pick, onPick, onSaveLogo, onSave,
       danger: true,
     });
     if (!go) return;
-    await removeAgency(user.id, repo().kind === "firebase");
-    toast("Agency removed");
+    // When the account does not take it, that is said instead (OrbitApp)
+    if ((await removeAgency(user.id, repo().kind === "firebase")) !== "failed") toast("Agency removed");
   }
 
   return (
@@ -131,6 +131,7 @@ export function Details({ user, agency, trips, pick, onPick, onSaveLogo, onSave,
       >
         <ShopFront name={agency.name} pick={pick} open />
       </Ticket>
+      {notice}
 
       <section className="pp-card su-box" aria-labelledby="su-details">
         <h2 id="su-details">Details</h2>
