@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyExtras, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, splitByDefault, ticketsFor, tripsToRefresh, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
+import { asTravellerView, agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyExtras, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, splitByDefault, ticketsFor, tripsToRefresh, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
 import type { Member, Trip } from "./types";
 
 const m = (id: string, name: string, userId: string | null, role: Member["role"] = "member"): Member => ({ id, name, color: "indigo", userId, role });
@@ -177,6 +177,17 @@ describe("what a copied trip brings besides its plan", () => {
 
   it("a trip with none of these brings nothing", () => {
     expect(copyExtras({ startDate: "2027-01-10" } as Trip, "2027-03-10")).toEqual({});
+  });
+});
+
+describe("seeing a trip as a traveller", () => {
+  it("gives whoever runs the trip a client's rights: nothing to edit, no Manage", () => {
+    expect(asTravellerView(true, true, true)).toEqual({ runs: false, canEdit: false, preview: true });
+    expect(asTravellerView(true, true, false)).toEqual({ runs: true, canEdit: true, preview: false });
+  });
+  it("means nothing for someone who doesn't run the trip: a friend planning with friends keeps editing", () => {
+    expect(asTravellerView(false, true, true)).toEqual({ runs: false, canEdit: true, preview: false });
+    expect(asTravellerView(false, false, true)).toEqual({ runs: false, canEdit: false, preview: false });
   });
 });
 

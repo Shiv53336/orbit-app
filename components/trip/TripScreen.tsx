@@ -1,11 +1,12 @@
 "use client";
 
-import { canEditPlan, canManage, canSeeDoc } from "@/lib/agency";
+import { asTravellerView, canEditPlan, canManage, canSeeDoc } from "@/lib/agency";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useState, useEffect } from "react";
 import { tripPhase } from "@/lib/dates";
 import { useCollection, useStuck, useTrip } from "@/lib/hooks";
 import { navigate, switchTab } from "@/lib/router";
+import { patchTripUI, useTripUI } from "@/lib/ui-state";
 import { noteTrip } from "@/lib/photos";
 import { tabBadges } from "@/lib/tabBadges";
 import type { AppUser, TabKey } from "@/lib/types";
@@ -121,7 +122,12 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   }, [trip, allPhotos.length]);
   const me = trip?.members.find((m) => m.userId === user.id);
   // The agency owner and the tour leaders it names for this trip
-  const runsIt = !!trip && canManage(trip, user.id);
+  const [ui, setUI] = useTripUI(tripId);
+  // "See it as a traveller" (lib/agency.ts asTravellerView): the screens get a client's rights until it is turned off
+  const view = asTravellerView(!!trip && canManage(trip, user.id), !!trip && canEditPlan(trip, user.id), ui.asTraveller);
+  const runsIt = view.runs;
+  // Leaving the trip ends the preview
+  useEffect(() => () => patchTripUI(tripId, { asTraveller: false }), [tripId]);
   // Private docs belong to whoever added them, and an agency ticket for one traveller is for them alone: filtered here, before any screen sees them.
   const docs = useMemo(
     () => allDocs.filter((d) => (d.visibility !== "private" || d.createdBy === user.id) && !blocked.includes(d.createdBy) && canSeeDoc(d, me?.id ?? "", user.id, runsIt)),
@@ -130,7 +136,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
 
   // On an agency trip the bookings are the agency's own work list (which hotel is still to pay, what is
   // chased): its clients don't see it and can't change it. The security rules refuse their writes too.
-  const staff = !!trip && canEditPlan(trip, user.id);
+  const staff = view.canEdit;
   const bookings = useMemo(() => (staff ? allBookings : []), [staff, allBookings]);
 
   const openSettings = useCallback(() => setSettingsOpen(true), []);
@@ -145,7 +151,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
       user,
       me,
       isOwner,
-      canEdit: canEditPlan(trip, user.id),
+      canEdit: view.canEdit,
       photos,
       expenses,
       payments,
@@ -156,7 +162,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
       pendingRequests: isOwner ? (trip.joinRequests ?? []).length : 0,
       openSettings,
     };
-  }, [trip, user, me, photos, expenses, payments, docs, bookings, checklist, roadsBusy, openSettings]);
+  }, [trip, user, me, photos, expenses, payments, docs, bookings, checklist, roadsBusy, openSettings, view.canEdit]);
 
   if (trip === undefined) return <TripLoading stuck={stuck} onRetry={() => setAttempt((n) => n + 1)} />;
   // Isolation boundary: only members ever render a trip.
@@ -170,6 +176,21 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   return (
     <TripProvider value={data}>
       <div data-trip-frame className="flex-1 flex flex-col overflow-hidden relative min-h-0 bg-warmbg md:bg-well md:@container/trip has-[[data-share-dock]>*]:[--share-bar:7.5rem]">
+        {view.preview && (
+          <div role="status" className="shrink-0 bg-navy text-white px-4 pt-[max(0.5rem,var(--safe-t))] pb-2 flex items-center gap-3">
+            <p className="flex-1 min-w-0 t-label font-semibold">You are seeing this trip as your travellers do. Nothing can be changed here.</p>
+            <button
+              type="button"
+              className="shrink-0 min-h-11 px-3 rounded-xl bg-white/15 t-label font-bold"
+              onClick={() => {
+                setUI({ asTraveller: false });
+                switchTab(trip.id, "manage");
+              }}
+            >
+              Back to Manage
+            </button>
+          </div>
+        )}
         {/* Wide: a column; on Plan, when the map sits beside the days (desk/PlanAside), the two share a wider frame */}
         <div
           key={shown}

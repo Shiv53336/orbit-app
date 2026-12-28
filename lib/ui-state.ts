@@ -56,6 +56,11 @@ export interface TripUI {
   nearStop: string | null;
   /** Made by "Import a plan" on Home: the import gives this trip its name; closing it without one removes the trip */
   nameFromPlan: boolean;
+  /**
+   * "See it as a traveller": whoever runs an agency trip looks at it the way a client does, with nothing to
+   * edit, no Manage tab and no agency work list. Off again from the bar at the top, or when the trip is left.
+   */
+  asTraveller: boolean;
 }
 
 const DEFAULT_UI: TripUI = {
@@ -82,6 +87,7 @@ const DEFAULT_UI: TripUI = {
   trackOpen: false,
   nearStop: null,
   nameFromPlan: false,
+  asTraveller: false,
 };
 
 const state = new Map<string, TripUI>();

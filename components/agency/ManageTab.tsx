@@ -14,7 +14,7 @@ import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
 import { findsPerson } from "@/lib/names";
 import { EMPTY_RECORD, idsMissing, readPeople, recordOf } from "@/lib/people";
-import { useTripUI } from "@/lib/ui-state";
+import { patchTripUI, useTripUI } from "@/lib/ui-state";
 import { UPDATE_KINDS, type AppUser, type Member, type Trip, type UpdateKind } from "@/lib/types";
 import { DocSheet, type DocPreset } from "../trip/DocSheet";
 import { useTripData } from "../trip/TripContext";
@@ -282,7 +282,16 @@ export function ManageTab() {
                 onClick={() => setTool("pack")}
               />
               <LinkRow icon="star" title="Feedback" text={fb.answered ? `${fb.avg.overall.toFixed(1)} stars · ${fb.answered} of ${fb.total} answered` : "Travellers rate the trip on the last day"} onClick={() => setTool("feedback")} />
-              <LinkRow icon="device" title="See it as a traveller" text="What your clients see on this trip" onClick={() => switchTab(trip.id, "itinerary")} />
+              <LinkRow
+                icon="device"
+                title="See it as a traveller"
+                text="What your clients see on this trip"
+                onClick={() => {
+                  // The trip as a client gets it: no editing, no Manage, no agency work list (TripScreen)
+                  patchTripUI(trip.id, { asTraveller: true });
+                  switchTab(trip.id, "itinerary");
+                }}
+              />
             </div>
           </section>
         </div>

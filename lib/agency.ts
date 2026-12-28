@@ -420,6 +420,16 @@ export function canManage(trip: Pick<Trip, "agency">, uid: UserId): boolean {
   return !!trip.agency && (trip.agency.ownerId === uid || !!trip.agency.leaders?.includes(uid));
 }
 
+/**
+ * What someone running an agency trip may do while they look at it as a traveller ("See it as a traveller"):
+ * nothing a client could not. The link used to open the same editable Plan, which showed the agency nothing
+ * of what its clients get.
+ */
+export function asTravellerView(runs: boolean, canEdit: boolean, preview: boolean): { runs: boolean; canEdit: boolean; preview: boolean } {
+  const on = preview && runs;
+  return on ? { runs: false, canEdit: false, preview: true } : { runs, canEdit, preview: false };
+}
+
 /** Friends plan together; on an agency trip only the agency and its tour leaders change the plan (the security rules say the same). */
 export function canEditPlan(trip: Pick<Trip, "agency" | "ownerId">, uid: UserId): boolean {
   return !trip.agency || trip.ownerId === uid || canManage(trip, uid);
