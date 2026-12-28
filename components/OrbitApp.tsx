@@ -10,7 +10,7 @@ import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/router";
 import { applyThemeMode, getPrefs } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
-import { restoreAgency, useAgencyState } from "@/lib/agency";
+import { syncAgency, useAgencyState } from "@/lib/agency";
 import { startPush } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import type { AppUser } from "@/lib/types";
@@ -137,9 +137,19 @@ function Router() {
 function Home({ user }: { user: AppUser }) {
   const { agency, mode, setup } = useAgencyState(user.id);
   useEffect(() => {
-    // A new phone: bring the agency back from the account
-    if (repo().kind === "firebase") void restoreAgency(user.id);
     void startPush(user.id, (title, body) => toast(body ? `${title}: ${body}` : title));
+    if (repo().kind !== "firebase") return;
+    // A new phone brings the agency back from the account; and details changed on another device reach
+    // this one at start and when the app comes back to the front (at most once a minute)
+    let last = Date.now();
+    void syncAgency(user.id);
+    const onFront = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 60_000) return;
+      last = Date.now();
+      void syncAgency(user.id);
+    };
+    document.addEventListener("visibilitychange", onFront);
+    return () => document.removeEventListener("visibilitychange", onFront);
   }, [user.id]);
   if (setup) return <AgencySetup user={user} agency={agency} />;
   if (agency && mode === "agency") return <AgencyHome user={user} agency={agency} />;

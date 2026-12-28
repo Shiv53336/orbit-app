@@ -35,6 +35,10 @@ interface AgencyState {
   mode: HomeMode;
   /** The setup screen is open (first time, or editing) */
   setup: boolean;
+  /** When these details were last saved, on any device: the newer copy wins when two differ (syncAgency) */
+  at?: number;
+  /** Saved here but not on the account yet (it was offline): sent with the next sync */
+  unsent?: boolean;
 }
 
 const KEY = (uid: UserId) => `orbit.v1.agency.${uid}`;
@@ -48,7 +52,7 @@ function read(uid: UserId): AgencyState {
   let s = cache.get(uid);
   if (!s) {
     const saved = readJSON<Partial<AgencyState>>(KEY(uid), {});
-    s = { agency: saved.agency ?? null, mode: saved.mode === "agency" && saved.agency ? "agency" : "own", setup: false };
+    s = { agency: saved.agency ?? null, mode: saved.mode === "agency" && saved.agency ? "agency" : "own", setup: false, ...(saved.at ? { at: saved.at } : {}), ...(saved.unsent ? { unsent: true } : {}) };
     // Someone who tapped "Are you a travel agency?" before signing in lands on setup
     if (agencyIntent()) {
       if (s.agency) setAgencyIntent(false);
@@ -61,7 +65,7 @@ function read(uid: UserId): AgencyState {
 
 function write(uid: UserId, next: AgencyState) {
   cache.set(uid, next);
-  writeJSON(KEY(uid), { agency: next.agency, mode: next.mode });
+  writeJSON(KEY(uid), { agency: next.agency, mode: next.mode, ...(next.at ? { at: next.at } : {}), ...(next.unsent ? { unsent: true } : {}) });
   listeners.forEach((l) => l());
 }
 
@@ -108,17 +112,26 @@ export function setHomeMode(uid: UserId, mode: HomeMode) {
   write(uid, { ...s, mode: s.agency ? mode : "own" });
 }
 
+/** Sends this device's copy to the account. False when it could not be sent (offline): it stays marked unsent. */
+async function sendAgency(uid: UserId, agency: Agency, at: number): Promise<boolean> {
+  try {
+    const [{ doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
+    await setDoc(doc(firebaseDb(), "users", uid), { agency, agencyAt: at, updatedAt: Date.now() }, { merge: true });
+    const s = read(uid);
+    // Only if nothing newer was saved here while this was on its way
+    if (s.at === at) write(uid, { ...s, unsent: false });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Saves the agency on this phone and, with cloud sync, on the person's own account document. */
 export async function saveAgency(uid: UserId, agency: Agency, cloud: boolean): Promise<void> {
   setAgencyIntent(false);
-  write(uid, { agency, mode: "agency", setup: false });
-  if (!cloud) return;
-  try {
-    const [{ doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
-    await setDoc(doc(firebaseDb(), "users", uid), { agency, updatedAt: Date.now() }, { merge: true });
-  } catch {
-    /* offline: it stays on this phone and is sent again with the next edit */
-  }
+  const at = Date.now();
+  write(uid, { agency, mode: "agency", setup: false, at, unsent: cloud });
+  if (cloud) await sendAgency(uid, agency, at);
 }
 
 /**
@@ -129,28 +142,50 @@ export async function patchAgency(uid: UserId, patch: Partial<Agency>, cloud: bo
   const s = read(uid);
   if (!s.agency) return;
   const agency = { ...s.agency, ...patch };
-  write(uid, { ...s, agency });
-  if (!cloud) return;
-  try {
-    const [{ doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
-    await setDoc(doc(firebaseDb(), "users", uid), { agency, updatedAt: Date.now() }, { merge: true });
-  } catch {
-    /* offline: it stays on this phone and is sent again with the next edit */
-  }
+  const at = Date.now();
+  write(uid, { ...s, agency, at, unsent: cloud });
+  if (cloud) await sendAgency(uid, agency, at);
 }
 
-/** A new phone or a reinstall: bring the agency back from the account. */
-export async function restoreAgency(uid: UserId): Promise<void> {
-  if (read(uid).agency) return;
+/**
+ * Which copy of the agency's details stands when this device and the account differ: the one saved last.
+ * The device's copy used to be read from the account only once, on a new phone. Bank or UPI details changed
+ * on the laptop stayed old on the phone, and the phone's next save put the old ones back on the account.
+ *  - "remote": take the account's copy.  - "send": this device's copy is newer (or was never sent): send it.
+ * A copy from before times were kept counts as the oldest, so the account's copy wins over it.
+ */
+export function newerAgency(local: { agency: Agency | null; at?: number; unsent?: boolean }, remote: { agency?: Agency | null; at?: number } | null): "remote" | "send" | "keep" {
+  const theirs = remote?.agency?.name ? remote.agency : null;
+  if (!local.agency) return theirs ? "remote" : "keep";
+  if (!theirs) return "send";
+  if (JSON.stringify(theirs) === JSON.stringify(local.agency)) return local.unsent ? "send" : "keep";
+  const mine = local.at ?? 0;
+  const their = remote?.at ?? 0;
+  if (local.unsent && mine >= their) return "send";
+  return their >= mine ? "remote" : "send";
+}
+
+/** Brings this device and the account to the same agency details: on a new phone, at every start and when the app comes back to the front. */
+export async function syncAgency(uid: UserId): Promise<void> {
   try {
     const [{ doc, getDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
     const snap = await getDoc(doc(firebaseDb(), "users", uid));
-    const remote = snap.exists() ? (snap.data() as { agency?: Agency }).agency : undefined;
-    if (remote?.name) write(uid, { ...read(uid), agency: remote, mode: "agency", setup: false });
+    const data = snap.exists() ? (snap.data() as { agency?: Agency; agencyAt?: number }) : null;
+    const s = read(uid);
+    const pick = newerAgency(s, data ? { agency: data.agency, at: data.agencyAt } : null);
+    if (pick === "remote") write(uid, { ...s, agency: data!.agency!, mode: s.agency ? s.mode : "agency", setup: s.agency ? s.setup : false, at: data!.agencyAt ?? 0, unsent: false });
+    else if (pick === "send" && s.agency) {
+      const at = s.at ?? Date.now();
+      if (!s.at) write(uid, { ...s, at, unsent: true });
+      await sendAgency(uid, s.agency, at);
+    }
   } catch {
-    /* offline or not allowed: nothing to restore */
+    /* offline or not allowed: nothing to bring in now */
   }
 }
+
+/** @deprecated the old name: it only ran on a phone with no agency saved */
+export const restoreAgency = syncAgency;
 
 /** For tests */
 export function forgetAgencyCache() {
