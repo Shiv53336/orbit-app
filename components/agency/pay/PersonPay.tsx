@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import type { PayRow } from "@/lib/agency";
 import { amountNote, paiseToInput, parseRupees } from "@/lib/money";
-import { askLine, laterLine, recordLine } from "@/lib/pay/lines";
+import { recordAmount, askLine, laterLine, recordLine } from "@/lib/pay/lines";
 import { WHY_MAX, ownOf, recordsOf, standing, withOwnPrice } from "@/lib/pay/plan";
 import { receiptText } from "@/lib/pay/remind";
 import { recordOf } from "@/lib/people";
@@ -20,7 +20,8 @@ import { RecordSheet } from "./RecordSheet";
 import { RemindSheet } from "./RemindSheet";
 import { usePay } from "./usePay";
 
-const REASONS = ["Child", "Single room", "Discount"] as const;
+/** "Cancelled" makes their price what the organiser keeps: the rest of what they paid shows as to give back (lib/pay/lines.ts) */
+const REASONS = ["Child", "Single room", "Discount", "Cancelled"] as const;
 
 /** A price of their own for one traveller, with a short reason, or back to the trip's price. */
 function OwnPriceSheet({ member, onClose }: { member: Member; onClose: () => void }) {
@@ -81,6 +82,11 @@ function OwnPriceSheet({ member, onClose }: { member: Member; onClose: () => voi
             </button>
           ))}
         </div>
+        {/^cancel/i.test(why) && (
+          <p className="t-label font-semibold text-ink/80" role="status">
+            For someone who cancelled, the price is what you keep of their payment: 0 for a full refund. Whatever they paid above it shows as to give back; record the refund when you return it.
+          </p>
+        )}
         <TextField id="own-why" label="Or in your own words" maxLength={WHY_MAX} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Early booking" autoComplete="off" helper="The traveller sees this beside their price." />
       </form>
     </Sheet>
@@ -94,6 +100,7 @@ function OwnPriceSheet({ member, onClose }: { member: Member; onClose: () => voi
 export function PersonPay({ memberId, className }: { memberId: string; className?: string }) {
   const { trip, pay, today, fmt, date } = usePay();
   const [recording, setRecording] = useState(false);
+  const [refunding, setRefunding] = useState(false);
   const [editing, setEditing] = useState<PayRecord | null>(null);
   const [reminding, setReminding] = useState(false);
   const [pricing, setPricing] = useState(false);
@@ -145,19 +152,19 @@ export function PersonPay({ memberId, className }: { memberId: string; className
       )}
 
       <div className="border-t border-line pt-2.5">
-        <h3 className={EYEBROW}>Payments received</h3>
+        <h3 className={EYEBROW}>{records.some((r) => r.refund) ? "Payments and refunds" : "Payments received"}</h3>
         {records.length === 0 ? (
           <p className="t-label text-muted mt-1">None recorded yet.</p>
         ) : (
           <ul className="divide-y divide-line">
             {records.map((r) => (
               <li key={r.id} className="flex items-center gap-1">
-                <button type="button" onClick={() => setEditing(r)} aria-label={`Change the payment of ${fmt(r.amount)}${r.date ? ` on ${date(r.date)}` : ""}`} className="press flex-1 min-w-0 min-h-12 py-2 text-left">
-                  <span className="block t-body font-semibold text-ink tabular-nums">{fmt(r.amount)}</span>
+                <button type="button" onClick={() => setEditing(r)} aria-label={`Change the ${r.refund ? "refund" : "payment"} of ${fmt(r.refund || r.amount)}${r.date ? ` on ${date(r.date)}` : ""}`} className="press flex-1 min-w-0 min-h-12 py-2 text-left">
+                  <span className="block t-body font-semibold text-ink tabular-nums">{recordAmount(r, fmt)}</span>
                   <span className="block t-label text-muted break-words">{recordLine(r, date)}</span>
                   {r.note && <span className="block t-label text-muted italic break-words">{r.note}</span>}
                 </button>
-                <button type="button" onClick={() => void sendReceipt(r)} aria-label={`Send the receipt for ${fmt(r.amount)}`} className={cn(TEXT_BTN, "-mr-2 shrink-0")}>
+                <button type="button" onClick={() => void sendReceipt(r)} aria-label={`Send the receipt for ${fmt(r.refund || r.amount)}`} className={cn(TEXT_BTN, "-mr-2 shrink-0")}>
                   Receipt
                 </button>
               </li>
@@ -176,8 +183,15 @@ export function PersonPay({ memberId, className }: { memberId: string; className
           Record payment
         </Button>
       </div>
+      {/* Money to give back (an overpayment, a cancellation): one tap to write the refund down */}
+      {s.paid > 0 && (
+        <Button variant={s.over > 0 ? "primary" : "ghost"} size="md" full onClick={() => setRefunding(true)}>
+          {s.over > 0 ? `Record refund · ${fmt(s.over)} to give back` : "Record a refund"}
+        </Button>
+      )}
 
       {recording && <RecordSheet who={memberId} onClose={() => setRecording(false)} />}
+      {refunding && <RecordSheet who={memberId} refund onClose={() => setRefunding(false)} />}
       {editing && <RecordSheet who={memberId} edit={editing} onClose={() => setEditing(null)} />}
       {reminding && <RemindSheet rows={[row]} onClose={() => setReminding(false)} />}
       {pricing && <OwnPriceSheet member={member} onClose={() => setPricing(false)} />}

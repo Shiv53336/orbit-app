@@ -17,6 +17,9 @@ import { PersonPaySheet } from "./PersonPay";
 import { PlanPage } from "./PlanPage";
 import { RecordSheet } from "./RecordSheet";
 import { RemindSheet } from "./RemindSheet";
+import { toast, toastError } from "../../ui/Toast";
+import { saveFile } from "@/lib/native";
+import { payCsv } from "@/lib/pay/export";
 import { usePay } from "./usePay";
 
 /**
@@ -104,6 +107,20 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
                 {`Also ${fmt(state.fromLeft.amount)} received from ${state.fromLeft.people} ${state.fromLeft.people === 1 ? "person" : "people"} no longer on this trip. It is not counted above: give it back, or keep it as you agreed.`}
               </p>
             )}
+            <button
+              type="button"
+              className="mt-2 min-h-11 -ml-1 px-1 t-label font-bold text-orbit-600 dark:text-orbit-300 inline-flex items-center gap-1.5"
+              onClick={async () => {
+                // Every traveller's standing and every payment and refund, as a file a spreadsheet opens
+                const file = new Blob([payCsv(trip, today)], { type: "text/csv;charset=utf-8" });
+                const r = await saveFile(file, `${trip.name.replace(/[^\w]+/g, "-").slice(0, 40) || "trip"}-payments-${today}.csv`, `${trip.name}: payments`);
+                if (r === "failed") toastError("Couldn't save the file");
+                else if (r === "downloaded") toast("Payments saved as a file");
+              }}
+            >
+              <Icon name="download" className="w-4 h-4" strokeWidth={2.2} />
+              Export payments (CSV)
+            </button>
             <div className="flex flex-wrap gap-x-3.5 gap-y-1 mt-3">
               <Legend dot="bg-gold-500">{`${state.full.length} paid in full`}</Legend>
               {state.overdue.length > 0 && <Legend dot="bg-danger">{`${state.overdue.length} overdue`}</Legend>}

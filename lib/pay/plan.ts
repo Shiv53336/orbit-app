@@ -58,6 +58,15 @@ function caughtUp(pay: TripPay, memberId: string): TripPay {
   return extra ? { ...pay, records: { ...pay.records, [extra.id]: extra }, tallied: { ...pay.tallied, [memberId]: whole(pay.paid[memberId]) } } : pay;
 }
 
+/** What a record adds to what the traveller has paid: a payment adds, a refund takes away. */
+export function netOf(r: Pick<PayRecord, "amount" | "refund">): number {
+  return whole(r.amount) - whole(r.refund);
+}
+
+export function isRefund(r: Pick<PayRecord, "refund">): boolean {
+  return whole(r.refund) > 0;
+}
+
 /** Their payments, oldest first. Deleted ones are left out. */
 export function recordsOf(pay: Money, memberId: string): PayRecord[] {
   const extra = fromOldApp(pay, memberId);
@@ -73,9 +82,10 @@ export function paidIndex(pay: Pick<TripPay, "paid" | "records" | "tallied">): (
   const byRecords = new Map<string, number>();
   for (const r of Object.values(pay.records ?? {})) {
     if (!r) continue;
-    byRecords.set(r.memberId, (byRecords.get(r.memberId) ?? 0) + (r.gone ? 0 : whole(r.amount)));
+    // What came in, less what was given back
+    byRecords.set(r.memberId, (byRecords.get(r.memberId) ?? 0) + (r.gone ? 0 : netOf(r)));
   }
-  return (memberId) => (byRecords.has(memberId) ? byRecords.get(memberId)! + (fromOldApp(pay, memberId)?.amount ?? 0) : whole(pay.paid?.[memberId]));
+  return (memberId) => (byRecords.has(memberId) ? Math.max(0, byRecords.get(memberId)! + (fromOldApp(pay, memberId)?.amount ?? 0)) : whole(pay.paid?.[memberId]));
 }
 
 export function paidOf(pay: Pick<TripPay, "paid" | "records" | "tallied">, memberId: string): number {
@@ -232,7 +242,7 @@ export function withRecord(before: TripPay, record: PayRecord): TripPay {
   if (earlier > 0 && !hasRecords(pay, record.memberId)) records[earlierId(record.memberId)] = earlierRecord(record.memberId, earlier);
   // Every field is written, even when empty: the database merges a record field by field, so a reference that
   // was taken out in an edit has to be written as empty to go away
-  records[record.id] = { ...record, amount: whole(record.amount), ref: (record.ref ?? "").trim().slice(0, REF_MAX), note: (record.note ?? "").trim().slice(0, NOTE_MAX), gone: false };
+  records[record.id] = { ...record, amount: whole(record.amount), ...(whole(record.refund) > 0 ? { refund: whole(record.refund), amount: 0 } : { refund: 0 }), ref: (record.ref ?? "").trim().slice(0, REF_MAX), note: (record.note ?? "").trim().slice(0, NOTE_MAX), gone: false };
   return settled({ ...pay, records }, record.memberId);
 }
 
@@ -282,5 +292,5 @@ export function movePay(before: TripPay, fromId: string, toId: string): TripPay 
  */
 export function hasPayments(pay: Pick<TripPay, "paid" | "records"> | null | undefined): boolean {
   if (!pay) return false;
-  return Object.values(pay.records ?? {}).some((r) => r && !r.gone && whole(r.amount) > 0) || Object.values(pay.paid ?? {}).some((v) => whole(v) > 0);
+  return Object.values(pay.records ?? {}).some((r) => r && !r.gone && (whole(r.amount) > 0 || whole(r.refund) > 0)) || Object.values(pay.paid ?? {}).some((v) => whole(v) > 0);
 }

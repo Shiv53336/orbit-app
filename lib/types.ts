@@ -321,6 +321,11 @@ export interface PayRecord {
   memberId: string;
   /** In hundredths of the trip's currency */
   amount: number;
+  /**
+   * Money given back to the traveller (a cancellation, an overpayment), in hundredths. A refund is a record
+   * of its own with `amount` 0: an app from before refunds reads it as a payment of nothing, never as money in.
+   */
+  refund?: number;
   /** YYYY-MM-DD the money came in. null: an amount written down before dates were kept. */
   date: string | null;
   method: PayMethod;

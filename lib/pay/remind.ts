@@ -251,7 +251,14 @@ export const METHOD_LABEL: Record<PayMethod, string> = { cash: "Cash", bank: "Ba
 const METHOD_PHRASE: Record<PayMethod, string> = { cash: " in cash", bank: " by bank transfer", upi: " by UPI", card: " by card", other: "" };
 
 /** The receipt for one payment, to send to that traveller: what came in, what that makes, and what is left. `s` is where they stand after it. */
-export function receiptText(trip: Pick<Trip, "name" | "agency">, name: string, record: Pick<PayRecord, "amount" | "date" | "method" | "ref">, s: Standing, fmt: (minor: number) => string, today: string): string {
+export function receiptText(trip: Pick<Trip, "name" | "agency">, name: string, record: Pick<PayRecord, "amount" | "date" | "method" | "ref" | "refund">, s: Standing, fmt: (minor: number) => string, today: string): string {
+  if (record.refund) {
+    // Money given back: said as that, with what stands after it
+    const back = `Hi ${greetName(name)}, we have refunded ${fmt(record.refund)}${METHOD_PHRASE[record.method] ?? ""}${record.date ? ` on ${payDate(record.date, today)}` : ""} for ${trip.name}.`;
+    const ref = record.ref?.trim() ? `Reference: ${record.ref.trim()}` : "";
+    const now = s.over > 0 ? `Still to come back to you: ${fmt(s.over)}.` : s.owes > 0 ? `Paid so far: ${fmt(s.paid)} of ${fmt(s.price)}.` : s.paid > 0 ? `That leaves ${fmt(s.paid)} with us, as agreed.` : "Nothing is left to settle.";
+    return blocks([back, ref, now].filter(Boolean).join("\n"), signOff(trip));
+  }
   const got = `Hi ${greetName(name)}, we have received ${fmt(record.amount)}${METHOD_PHRASE[record.method] ?? ""}${record.date ? ` on ${payDate(record.date, today)}` : ""} for ${trip.name}. Thank you!`;
   const ref = record.ref?.trim() ? `Reference: ${record.ref.trim()}` : "";
   const sofar = `Paid so far: ${fmt(s.paid)} of ${fmt(s.price)}.`;

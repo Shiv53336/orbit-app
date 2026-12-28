@@ -6,7 +6,7 @@ import { copyText } from "@/lib/clipboard";
 import { toISODate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { isNative } from "@/lib/native";
-import { askLine, laterLine, recordLine } from "@/lib/pay/lines";
+import { recordAmount, askLine, laterLine, recordLine } from "@/lib/pay/lines";
 import { recordsOf, standing } from "@/lib/pay/plan";
 import { howToPay, payDate, tidyHow } from "@/lib/pay/remind";
 import { useTripData } from "../../trip/TripContext";
@@ -82,7 +82,7 @@ export function MyPayment() {
                   {records.map((r) => (
                     <li key={r.id} className="py-2 flex items-baseline justify-between gap-3">
                       <span className="min-w-0 t-label text-muted break-words">{recordLine(r, date)}</span>
-                      <span className="t-body font-semibold text-ink tabular-nums shrink-0">{fmt(r.amount)}</span>
+                      <span className="t-body font-semibold text-ink tabular-nums shrink-0">{recordAmount(r, fmt)}</span>
                     </li>
                   ))}
                 </ul>
