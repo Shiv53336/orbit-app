@@ -14,7 +14,7 @@ import { isRoadMode, legWay } from "@/lib/travel";
 import { inUnit, toKm, unitWord } from "@/lib/units";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { liveStop } from "@/lib/liveStop";
-import { hhmm, nudgeTime, suggestTime } from "@/lib/stopTime";
+import { clock, fitDay, nudgeTime, suggestTime } from "@/lib/stopTime";
 import { meetingPointsOn } from "@/lib/location/meetingPoint";
 import { hoursAndMinutes, legFromForm, minutesFrom } from "@/lib/stopTiming";
 import { dayInput, type DayTiming } from "@/lib/routing";
@@ -1212,7 +1212,9 @@ function CutoffSheet({ day, stops, liveLate, isToday, onClose }: { day: number; 
   async function shiftDay() {
     setBusy(true);
     const before = Object.fromEntries(plan.kept.map((k) => [k.stop.id, k.stop.time]));
-    const after = Object.fromEntries(plan.kept.map((k) => [k.stop.id, hhmm(k.eta)]));
+    // Stops pushed past the end of the day keep their order and stay apart (fitDay); they all became 23:45
+    const fitted = fitDay(plan.kept.map((k) => k.eta));
+    const after = Object.fromEntries(plan.kept.map((k, i) => [k.stop.id, clock(fitted[i])]));
     const skipped = plan.skipped.map((st) => ({ stop: st, links: linksOf(st.id, { docs, photos, expenses, bookings }) }));
     const moved = plan.moved;
     try {

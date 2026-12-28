@@ -1,3 +1,4 @@
+import { clock, fitDay } from "./stopTime";
 import { fmtDuration, fmtMinutes, minutesOf } from "./dates";
 import type { Stop } from "./types";
 
@@ -183,7 +184,9 @@ export function shiftPlan(stops: Stop[], delay: number, fixes: LateFix[], nextDa
     if (fix?.kind === "shorten") back += fix.minutes;
   }
   // The checks and wording of delayOutcome, on the shifted times
-  const shifted = kept.map((k) => ({ ...k.stop, time: `${String(Math.floor(Math.min(k.eta, 1439) / 60)).padStart(2, "0")}:${String(Math.min(k.eta, 1439) % 60).padStart(2, "0")}` }));
+  // The same times the shift will save (lib/stopTime.ts fitDay), so what is checked and shown is what is written
+  const fitted = fitDay(kept.map((k) => k.eta));
+  const shifted = kept.map((k, i) => ({ ...k.stop, time: clock(fitted[i]) }));
   const outcome = delayOutcome(shifted, 0, nextDayNumber);
   // delayOutcome saw the shifted times as the plan; say the real delay where its wording mentions one
   if (outcome.title === "No hard cutoffs") outcome.detail = `None of today's remaining stops has a closing time, so a ${fmtDuration(delay)} delay only pushes the day later.`;

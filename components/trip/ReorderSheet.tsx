@@ -6,6 +6,7 @@ import { currentTrip, moveStopToDay } from "@/lib/ops";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
 import { intoSlots, missedCutoffs, moveItem, timeSlots, withTimes } from "@/lib/reorder";
+import { distinctSlots } from "@/lib/stopTime";
 import type { Stop } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
@@ -26,7 +27,8 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
   const { trip, docs } = useTripData();
   const [en] = usePlanEnglish(trip);
   const original = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
-  const slots = useMemo(() => timeSlots(original), [original]);
+  // No two slots the same, or stops that share a time could not change places (lib/stopTime.ts distinctSlots)
+  const slots = useMemo(() => distinctSlots(timeSlots(original)), [original]);
   const [order, setOrder] = useState<Stop[]>(original);
   const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
