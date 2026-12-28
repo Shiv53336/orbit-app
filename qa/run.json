@@ -1,1 +1,49 @@
-{"phone":"","jobs":[{"name":"livepins","cmd":"node qa/livepins.mjs plain 4 ; node qa/burst.mjs"},{"name":"pins","cmd":"npx --no-install esbuild qa/pins.mjs --bundle --platform=node --format=esm --outfile=/tmp/pins.mjs && node /tmp/pins.mjs"},{"name":"repro-together","cmd":"node qa/repro.mjs together"},{"name":"repro-world","cmd":"node qa/repro.mjs world"}]}
+{
+"phone": "",
+"jobs": [
+{
+"name": "repro-home",
+"cmd": "node qa/repro.mjs home"
+},
+{
+"name": "repro-vault-import",
+"cmd": "node qa/repro.mjs vault-import"
+},
+{
+"name": "repro-plan",
+"cmd": "node qa/repro.mjs plan"
+},
+{
+"name": "repro-todo",
+"cmd": "node qa/repro.mjs todo"
+},
+{
+"name": "repro-map",
+"cmd": "node qa/repro.mjs map"
+},
+{
+"name": "repro-photos",
+"cmd": "node qa/repro.mjs photos"
+},
+{
+"name": "repro-expenses",
+"cmd": "node qa/repro.mjs expenses"
+},
+{
+"name": "repro-info",
+"cmd": "node qa/repro.mjs info"
+},
+{
+"name": "repro-agency",
+"cmd": "node qa/repro.mjs agency"
+},
+{
+"name": "repro-visual",
+"cmd": "node qa/repro.mjs visual"
+},
+{
+"name": "past",
+"cmd": "node qa/crawl.mjs past 412 892 1 light 11 '' 1"
+}
+]
+}
