@@ -184,7 +184,9 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
       <section className="rounded-3xl bg-hero text-white overflow-hidden shadow-lg shadow-orbit-700/20" aria-label={trip.name}>
         <div className="relative h-28" data-trip-photo={trip.id}>
           <TripCover trip={trip} className="absolute inset-0" />
-          <span className="absolute left-3.5 top-3 h-7 px-3 rounded-full bg-obsidian/75 backdrop-blur-md t-label font-semibold text-gold-400 flex items-center gap-1.5">
+          {/* The whole cover opens the trip, as people expect of a card. The title below is the same action for the keyboard and screen readers. */}
+          <button type="button" tabIndex={-1} aria-hidden onClick={() => open(trip)} className="absolute inset-0 w-full h-full" />
+          <span className="pointer-events-none absolute left-3.5 top-3 h-7 px-3 rounded-full bg-obsidian/75 backdrop-blur-md t-label font-semibold text-gold-400 flex items-center gap-1.5">
             <span className={cn("w-1.5 h-1.5 rounded-full", live ? "bg-success-bright" : "bg-gold-400")} aria-hidden />
             {chip}
           </span>
@@ -200,7 +202,11 @@ function HeroCard({ trip, now, user, onMenu, onDates }: { trip: Trip; now: Date;
         <div className="px-5 pt-3 pb-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="t-headline">{trip.name}</h2>
+              <h2 className="t-headline">
+                <button type="button" onClick={() => open(trip)} aria-label={`Open ${trip.name}`} className="text-left min-h-7 [overflow-wrap:anywhere]">
+                  {trip.name}
+                </button>
+              </h2>
               <DatesPill trip={trip} dark onEdit={trip.ownerId === user.id ? onDates : undefined} />
               {(trip.destinations?.length ?? 0) > 1 && (
                 <p className="mt-1.5 t-label font-semibold text-white/85 flex items-center gap-1.5 min-w-0">
