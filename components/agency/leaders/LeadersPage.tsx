@@ -18,7 +18,7 @@ import { LeadSheet } from "./LeadSheet";
 import { useSamePerson } from "./SamePerson";
 import { useDevice } from "../share";
 
-const HILLS: TripPicture = { sources: ["/art/hills.jpg"], photo: false, credit: null };
+const HILLS: TripPicture = { sources: ["/art/hills.jpg"], photo: false };
 const span = (t: Pick<Trip, "startDate" | "days">) => fmtSpan(t.startDate, tripEndISO(t));
 
 /**

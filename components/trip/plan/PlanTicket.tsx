@@ -16,12 +16,12 @@ import { fmtClimbTime } from "@/lib/track";
 import type { Stop, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
-import { useTripSpot } from "@/lib/usePlacePhotos";
+import { useTripSpot } from "@/lib/useTripSpot";
 import { Kick, PaperButton, paperBtn, Ticket, type TicketHandle } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { useTripData } from "../TripContext";
 import type { PlanActs } from "./acts";
-import { ownPhotos, StopPic, useStopPhotos } from "./StopPic";
+import { StopPic } from "./StopPic";
 
 /** "3 days ago", "2 months ago": how long the trip has been over */
 function ago(days: number): string {
@@ -38,7 +38,7 @@ const CLOSES_SOON = 60;
  * is left to look back on; with nothing planned yet, the two quick ways to fill the plan.
  */
 export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<TicketHandle> }) {
-  const { trip, docs, photos, canEdit } = useTripData();
+  const { trip, docs, canEdit } = useTripData();
   const [en] = usePlanEnglish(trip);
   const [, setUI] = useTripUI(trip.id);
   const unit = useDistanceUnit();
@@ -52,10 +52,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
   const firstDay = trip.days.findIndex((d) => d.stops.length > 0);
   const first = firstDay >= 0 ? sortStops(trip.days[firstDay].stops)[0] : null;
   const stop = live ? (live.stop ?? live.tomorrow) : phase.phase === "done" ? null : first;
-  const shown = useMemo(() => (stop ? [stop] : []), [stop]);
-  const photoOf = useStopPhotos(shown);
-  const own = useMemo(() => ownPhotos(photos), [photos]);
-  const pic = stop && <StopPic key={stop.id} stop={stop} photo={photoOf(stop)} own={own.get(stop.id)} className="pl-pic-tile pl-pic-big" />;
+  const pic = stop && <StopPic key={stop.id} stop={stop} className="pl-pic-tile pl-pic-big" />;
 
   // Nothing planned yet
   if (empty) {

@@ -1,57 +1,38 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { sceneFor, type CoverScene } from "@/lib/cover-scene";
-import { useBlobUrl, useOnline } from "@/lib/hooks";
-import type { PlacePhoto } from "@/lib/placePhoto";
-import { useTripPlace } from "@/lib/usePlacePhotos";
+import { chosenScene, sceneFor } from "@/lib/cover-scene";
+import { useBlobUrl } from "@/lib/hooks";
+import { sceneFile } from "@/lib/silhouette";
 import type { Trip } from "@/lib/types";
 import { cn } from "../ui/cn";
 
-/** Orbit's own drawings, for a trip whose place has no photo (or while offline). Made for this app: public/art. */
-const ART: Record<CoverScene, string> = { beach: "coast", hills: "hills", temple: "temple", ruins: "ruins", river: "river", road: "hills", city: "city", orbit: "island" };
-export const artFor = (trip: Pick<Trip, "name" | "days" | "badge">): string => `/art/${ART[sceneFor(trip)]}.jpg`;
+type PictureTrip = Pick<Trip, "name" | "days" | "badge" | "destinations">;
 
-/** The same Wikipedia photo, wide enough for the top of a phone screen. 960 is one of the sizes Wikimedia keeps ready. */
-export const widePhoto = (thumb: string, width = 960): string => thumb.replace(/\/\d+px-(?=[^/]+$)/, `/${width}px-`);
+/** Orbit's own drawing for a trip or a place (public/art, lib/silhouette.ts): the one its icon picks, else the place it goes to. */
+export const artFor = (trip: PictureTrip, day?: number): string => sceneFile(sceneFor(trip, day));
 
 export interface TripPicture {
   /** What to try, best first; the drawing is always last and is part of the app */
   sources: string[];
-  /** A photo, not a drawing: it is shown centred */
+  /** A photo somebody uploaded, not a drawing: it is shown centred */
   photo: boolean;
-  /** Who made the photo, when it comes from Wikipedia: every screen that shows it must offer this credit */
-  credit: PlacePhoto | null;
 }
 
-type PictureTrip = Pick<Trip, "name" | "days" | "badge" | "destinations">;
-
-/**
- * The drawing a person chose: every icon but the compass (which each trip starts with) and the camera has a drawing
- * of its own. "" while the trip has none of those.
- */
-const chosenArt = (badge: Trip["badge"]): string => (badge?.kind === "icon" && sceneFor({ name: "", days: [], badge }) !== "orbit" ? artFor({ name: "", days: [], badge }) : "");
-
 /** True when the picture on show is a drawing somebody picked: "back to the place" is then a change of its own. */
-export const isDrawnCover = (trip: Pick<Trip, "badge">): boolean => !!chosenArt(trip.badge);
+export const isDrawnCover = (trip: Pick<Trip, "badge">): boolean => !!chosenScene(trip.badge);
+
+/** The photo somebody chose from their phone or the trip. Covers were once made from a photo on Wikipedia too (those carry a credit): they show the drawing now. */
+export const ownCover = (badge: Trip["badge"]) => (badge?.kind === "photo" && !badge.credit ? badge : null);
 
 /**
- * The picture of a trip: a cover someone uploaded or a drawing someone chose, else a photo of the place it goes to
- * (on `day`, for a trip to several places), else one of Orbit's drawings.
+ * The picture of a trip: a cover somebody uploaded, else one of Orbit's drawings: the one that was chosen, or the one
+ * of the place it goes to (on `day`, for a trip to several places). There at once, with no signal too.
  */
 export function useTripPicture(trip: PictureTrip, day?: number): TripPicture {
-  const online = useOnline();
-  const badge = trip.badge?.kind === "photo" ? trip.badge : null;
-  const own = !!badge && !badge.credit;
-  const drawn = chosenArt(trip.badge);
-  const cover = useBlobUrl(badge?.blobKey ?? null);
-  const dest = trip.destinations?.find((d) => day && day >= d.fromDay && day <= d.toDay) ?? trip.destinations?.[0];
-  const place = useTripPlace(own || drawn ? "" : (dest?.name ?? trip.name), online);
-  const art = artFor(trip);
-  if (drawn) return { sources: [drawn], photo: false, credit: null };
-  if (own) return { sources: cover ? [cover, art] : [art], photo: !!cover, credit: null };
-  if (place) return { sources: [widePhoto(place.thumb), place.thumb, ...(cover ? [cover] : []), art], photo: true, credit: place };
-  return { sources: cover ? [cover, art] : [art], photo: !!cover, credit: null };
+  const cover = useBlobUrl(ownCover(trip.badge)?.blobKey ?? null);
+  const art = artFor(trip, day);
+  return { sources: cover ? [cover, art] : [art], photo: !!cover };
 }
 
 /** An image that moves on to the next source when one can't be loaded. */
@@ -63,7 +44,7 @@ export function Img({ sources, className, alt = "", eager }: { sources: string[]
   if (!src) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt} draggable={false} referrerPolicy="no-referrer" loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setAt((n) => (n < sources.length - 1 ? n + 1 : n))} className={className} />
+    <img src={src} alt={alt} draggable={false} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setAt((n) => (n < sources.length - 1 ? n + 1 : n))} className={className} />
   );
 }
 
@@ -77,13 +58,12 @@ export function PlaceHero({ picture, small, children, tripId, className }: { pic
   );
 }
 
-/** A small rounded picture beside a row. Pass the photo's address, or a trip for its own picture. */
+/** A small rounded picture of a trip beside a row. */
 export function TripThumb({ trip, className }: { trip: PictureTrip; className?: string }) {
   const pic = useTripPicture(trip);
-  // The small copy is enough here
   return (
     <span className={cn("pp-thumb", className)} aria-hidden>
-      <Img sources={pic.credit ? pic.sources.slice(1) : pic.sources} />
+      <Img sources={pic.sources} />
     </span>
   );
 }

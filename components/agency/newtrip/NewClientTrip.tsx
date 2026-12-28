@@ -5,7 +5,7 @@ import { copyExtras, openAgencySetup } from "@/lib/agency";
 import { PaymentRequired, useEntitlement } from "@/lib/billing";
 import { dateName, lastCurrency, lastDay, leftOut, newTripPay, planDays, planName, planStart, stopsOf, willSave } from "@/lib/clientTrip";
 import { fmtSpan, parseISODate, toISODate } from "@/lib/dates";
-import { useNow } from "@/lib/hooks";
+import { useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import type { ImportDraft } from "@/lib/import/draft";
 import { PdfReadError } from "@/lib/import/pdf";
@@ -13,6 +13,8 @@ import { matchPins } from "@/lib/import/pins";
 import { currencyForLocale, paiseToInput, parseRupees } from "@/lib/money";
 import { readPeople } from "@/lib/people";
 import { navigate } from "@/lib/router";
+import { knownScene } from "@/lib/silhouette";
+import { useNamedPlace } from "@/lib/useTripSpot";
 import type { AppUser, CurrencyCode, Day, Trip, TripAgency, TripPay } from "@/lib/types";
 import { DayBars, PaperButton, PaperPage, Ticket, useTripPicture } from "../../paper";
 import { PaywallSheet } from "../../screens/PaywallSheet";
@@ -21,7 +23,6 @@ import { reducedMotion } from "../../ui/motion";
 import { toast } from "../../ui/Toast";
 import "../home.css";
 import "./newtrip.css";
-import { PhotoCreditsLine, PictureCredits, usePicture } from "../home/credits";
 import { HILLS } from "../home/Hero";
 import { CheckStops, type CheckStop } from "./CheckStops";
 import { createClientTrip, type NewPlan } from "./createTrip";
@@ -75,15 +76,7 @@ function useSettled(value: string, ms = 700): string {
  * New client trip: three questions (the plan, the dates, the people) under a ticket that fills in as they are
  * answered, then the finished ticket with its stamp. Nothing is saved until "Create trip".
  */
-export function NewClientTrip(props: { user: AppUser; stamp: TripAgency; /** The agency's own trips: to copy from, and to see which dates are taken */ trips: Trip[]; start?: NewTripStart; onClose: () => void }) {
-  return (
-    <PictureCredits>
-      <Flow {...props} />
-    </PictureCredits>
-  );
-}
-
-function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stamp: TripAgency; trips: Trip[]; start?: NewTripStart; onClose: () => void }) {
+export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stamp: TripAgency; /** The agency's own trips: to copy from, and to see which dates are taken */ trips: Trip[]; start?: NewTripStart; onClose: () => void }) {
   const now = useNow(60_000);
   const today = toISODate(now);
   const first = trips.find((t) => t.id === start.copy);
@@ -133,12 +126,14 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
   const keep = useMemo(() => (plan?.src === "import" ? willSave(plan.draft, stops) : null), [plan, stops]);
   const stopCount = plan?.src === "import" ? (keep?.saved ?? 0) : plan?.src === "copy" ? plan.trip.days.reduce((n, d) => n + d.stops.length, 0) : 0;
   const looked = useSettled(name.trim());
-  // The new trip's own picture: the copied trip's, or the place it is named after (never a guess from two letters)
+  // Where a trip built by hand goes: its empty plan then opens with places to pick there (createTrip.ts)
+  useNamedPlace(plan?.src === "blank" ? looked : "", useOnline());
+  // The new trip's own picture: the copied trip's, the itinerary's, or the place it is named after
   const from = plan?.src === "copy" ? plan.trip : null;
-  const found = usePicture({ name: from ? from.name : plan ? looked : "", days: from?.days ?? NO_DAYS, badge: from?.badge?.kind === "icon" ? from.badge : undefined, destinations: from?.destinations });
   const draftDays = useMemo(() => (plan?.src === "import" ? plan.draft.days.map((d) => ({ title: d.title, stops: d.stops.map((s) => ({ id: "", time: s.time, place: s.place, note: s.note, done: false })) })) : NO_DAYS), [plan]);
-  const drawn = useTripPicture({ name: "", days: draftDays });
-  const picture = found.credit || from ? found : plan?.src === "import" ? drawn : null;
+  const drawn = useTripPicture({ name: from ? from.name : looked, days: from?.days ?? draftDays, badge: from?.badge?.kind === "icon" ? from.badge : undefined, destinations: from?.destinations });
+  // A name that says nothing about where it goes has no stamp yet
+  const picture = from || plan?.src === "import" || (plan && looked && knownScene({ name: looked })) ? drawn : null;
   const where = !plan ? "Your clients see this name" : plan.src === "copy" ? "Copied from an earlier trip" : plan.src === "import" || plan.src === "later" ? "From your itinerary" : "You build the days";
 
   /** The stamp comes down on the ticket, and the ticket gives a little */
@@ -500,7 +495,6 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
               note={priced.stepsDropped ? "The payment steps of the earlier trip don't fit this price, so they are left out." : ""}
             />
           )}
-          <PhotoCreditsLine />
         </div>
       </PaperPage>
       {importing && <ImportSheet start={importing} text={pasted} onText={setPasted} onRead={(s) => void read(s)} onClose={() => setImporting(null)} />}

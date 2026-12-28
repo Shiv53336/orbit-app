@@ -3,21 +3,19 @@
 import { useRef, useState } from "react";
 import type { PlaceHit } from "@/lib/geo";
 import { TRIP_IDEAS, countryOf } from "@/lib/newTrip";
-import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
-import { usePlacePhotos } from "@/lib/usePlacePhotos";
+import { placeScene, sceneFile } from "@/lib/silhouette";
 import type { LatLng } from "@/lib/types";
 import { byNameHint, usePlaceSearch } from "../../trip/usePlaceSearch";
-import { useStayPhotos } from "../../trip/useStayPhotos";
 import { Icon } from "../../ui/Icon";
 import { reducedMotion } from "../../ui/motion";
 import { cn } from "../../ui/cn";
 import type { TripPlace } from "./NewTripFlow";
-import { PicCard, PlaceThumb, placeSources } from "./pieces";
+import { PicCard, PlaceThumb } from "./pieces";
 
-/** Countries, states and islands: their middle is a wide area, so a photo of them may stand far from the pin */
+/** Countries, states and islands: their middle is a wide area, so the place people go to may stand far from the pin */
 const WIDE = /^(?:boundary:|place:(?:country|state|region|province|county|district|island|archipelago)$)/;
 
-const IDEA_STAYS = TRIP_IDEAS.map((i) => ({ name: i.name, coords: i.coords }));
+const artOf = (p: { name: string; coords: LatLng | null }) => sceneFile(placeScene(p));
 
 /**
  * Step 1: where. A search, the places picked so far in the order they are visited, and a few ideas with pictures
@@ -25,7 +23,7 @@ const IDEA_STAYS = TRIP_IDEAS.map((i) => ({ name: i.name, coords: i.coords }));
  */
 export function StepWhere({
   stays,
-  photos,
+  placed,
   arts,
   online,
   hint,
@@ -33,19 +31,19 @@ export function StepWhere({
   onRemove,
   onEarlier,
   onImport,
-  onCredits,
   onStartOver,
 }: {
   stays: TripPlace[];
-  photos: (PlacePhoto | null)[];
+  /** Which of them are on the map */
+  placed: boolean[];
+  /** Each one's drawing */
   arts: string[];
   online: boolean;
   hint?: string;
-  onAdd: (p: { name: string; coords: LatLng | null; detail?: string; wide?: boolean; art?: string }) => void;
+  onAdd: (p: { name: string; coords: LatLng | null; detail?: string; wide?: boolean }) => void;
   onRemove: (id: string) => void;
   onEarlier: (i: number) => void;
   onImport?: () => void;
-  onCredits: (photos: PlacePhoto[]) => void;
   /** Empties the form; missing while there is nothing to empty */
   onStartOver?: () => void;
 }) {
@@ -54,11 +52,7 @@ export function StepWhere({
   const route = useRef<HTMLHeadingElement>(null);
   const near = [...stays].reverse().find((s) => s.coords)?.coords ?? null;
   const { hits, searching, slow, byName } = usePlaceSearch(q, near, online);
-  // Pictures for the results once the search has settled, not for every letter
-  const settled = searching ? [] : hits.map((h) => ({ name: h.label, coords: h.coords }));
-  const hitPhotos = usePlacePhotos(settled, online);
   const ideas = !stays.length;
-  const ideaPhotos = useStayPhotos(ideas ? IDEA_STAYS : [], online);
   const typed = q.trim();
   const stayOf = (name: string, coords: LatLng | null) => stays.find((s) => s.name.toLowerCase() === name.toLowerCase() && (!coords || !s.coords || (Math.abs(s.coords.lat - coords.lat) < 0.5 && Math.abs(s.coords.lng - coords.lng) < 0.5)));
 
@@ -75,10 +69,6 @@ export function StepWhere({
   }
   const pickHit = (h: PlaceHit, byKey = false) => choose({ name: h.label, coords: h.coords, detail: h.detail || undefined, wide: WIDE.test(h.kind ?? "") }, byKey);
 
-  // `photos` is also the photo a name alone has found ("Goa with friends"), which is on the ticket
-  const named = (list: (PlacePhoto | null | undefined)[]) => list.filter((p, i): p is PlacePhoto => !!p && list.findIndex((x) => x?.source === p.source) === i);
-  const credits = named([...photos, ...ideaPhotos]);
-  const hitCredits = named([...photos, ...settled.map((h) => hitPhotos[photoKey(h.name, h.coords)])]);
   return (
     <>
       <label className="nt-search">
@@ -130,7 +120,7 @@ export function StepWhere({
                 const on = !!stayOf(h.label, h.coords);
                 return (
                   <button key={`${h.label}-${i}`} type="button" className="nt-hit" onClick={() => pickHit(h)}>
-                    <PlaceThumb photo={hitPhotos[photoKey(h.label, h.coords)]} />
+                    <PlaceThumb art={artOf({ name: h.label, coords: h.coords })} />
                     <span className="nt-grow">
                       <b>{h.label}</b>
                       {h.detail && <small>{h.detail}</small>}
@@ -150,11 +140,6 @@ export function StepWhere({
               )}
             </div>
           )}
-          {hitCredits.length > 0 && (
-            <button type="button" className="nt-credits" onClick={() => onCredits(hitCredits)}>
-              Photo credits
-            </button>
-          )}
         </div>
       ) : (
         <>
@@ -166,12 +151,12 @@ export function StepWhere({
               <ol className="nt-box">
                 {stays.map((s, i) => (
                   <li key={s.id} className="nt-row">
-                    <PlaceThumb photo={photos[i]} art={arts[i]} />
+                    <PlaceThumb art={arts[i]} />
                     <span className="nt-grow">
                       <b>
                         {i + 1}. {s.name}
                       </b>
-                      <small>{countryOf(s.detail) || (s.coords || photos[i]?.at ? "Added by you" : "Added by you, not on the map yet")}</small>
+                      <small>{countryOf(s.detail) || (placed[i] ? "Added by you" : "Added by you, not on the map yet")}</small>
                     </span>
                     {i > 0 && (
                       <button type="button" className="nt-icon" aria-label={`Move ${s.name} earlier`} onClick={() => onEarlier(i)}>
@@ -194,14 +179,14 @@ export function StepWhere({
                 Ideas to start with
               </h3>
               <div className="nt-cards">
-                {TRIP_IDEAS.map((idea, i) => (
+                {TRIP_IDEAS.map((idea) => (
                   <PicCard
                     key={idea.name}
-                    sources={placeSources(ideaPhotos[i], `/art/${idea.art}.jpg`)}
+                    sources={[artOf(idea)]}
                     title={idea.name}
                     sub={idea.country}
                     on={false}
-                    onToggle={() => choose({ name: idea.name, coords: idea.coords, detail: idea.country, art: idea.art, wide: idea.name === "Bali" })}
+                    onToggle={() => choose({ name: idea.name, coords: idea.coords, detail: idea.country, wide: idea.name === "Bali" })}
                   />
                 ))}
               </div>
@@ -218,18 +203,13 @@ export function StepWhere({
               <Icon name="chevronRight" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
             </button>
           )}
-          <div className="nt-foot">
-            {onStartOver && (
-              <button type="button" className="nt-credits" onClick={onStartOver}>
+          {onStartOver && (
+            <div className="nt-foot">
+              <button type="button" className="nt-under" onClick={onStartOver}>
                 Start over
               </button>
-            )}
-            {credits.length > 0 && (
-              <button type="button" className="nt-credits" onClick={() => onCredits(credits)}>
-                Photo credits
-              </button>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
     </>

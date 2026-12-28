@@ -400,15 +400,6 @@
 .mn-foot {
   padding: 8px 20px 0;
 }
-.mn-foot .mn-link {
-  min-height: 44px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--color-muted);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 /* ---------- People ---------- */
 .mn-av {
   flex: none;

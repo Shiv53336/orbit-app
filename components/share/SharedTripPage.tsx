@@ -5,9 +5,9 @@ import { addDays, fmtDateTime, fmtTime, fmtWeekdayMonthDay, parseISODate } from 
 import { PLAY_STORE_URL } from "@/lib/legal";
 import { readShareLink, sharedDates, type SharedDay, type SharedTrip } from "@/lib/shareLink";
 import { cachedShared, cacheShared, fetchShared } from "@/lib/shareView";
+import { sceneFile } from "@/lib/silhouette";
 import { buttonCls } from "../ui/Button";
 import { Icon, OrbitMark } from "../ui/Icon";
-import { sceneSvg } from "../ui/coverScene";
 
 /** Days shown before "N more days" */
 const FOLD = 3;
@@ -154,7 +154,8 @@ function Cover({ trip }: { trip: SharedTrip }) {
   const n = trip.days.length;
   return (
     <header className="rounded-3xl overflow-hidden bg-hero text-white animate-fade-up">
-      <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" className="block w-full h-36" aria-hidden dangerouslySetInnerHTML={{ __html: sceneSvg(trip.cover, "shared-sky") }} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={sceneFile(trip.cover)} alt="" className="block w-full h-36 object-cover" />
       <div className="px-5 pt-4 pb-5">
         <h1 className="t-hero [overflow-wrap:anywhere]">{trip.name}</h1>
         <p className="mt-1 t-body text-hero-muted">{[dates, n > 0 ? `${n} ${n === 1 ? "day" : "days"}` : ""].filter(Boolean).join(" · ")}</p>

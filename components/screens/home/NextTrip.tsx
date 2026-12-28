@@ -14,14 +14,12 @@ import { shareInvite } from "../../trip/actions";
 import { PersonPlus } from "../../trip/info/rows";
 import { Icon } from "../../ui/Icon";
 import { toastError } from "../../ui/Toast";
-import { creditFor, useReportCredit, type OnCredit } from "./Credits";
 import { TripHero } from "./TripHero";
 import { openTrip } from "./open";
 
 /** The next trip while nothing is live: the days until it, its dates, and the one step that helps it most. */
-export function NextTrip({ trip, now, user, greeting, onMenu, onDates, onCredit, children }: { trip: Trip; now: Date; user: AppUser; greeting: ReactNode; onMenu: () => void; onDates: () => void; onCredit?: OnCredit; children?: ReactNode }) {
+export function NextTrip({ trip, now, user, greeting, onMenu, onDates, children }: { trip: Trip; now: Date; user: AppUser; greeting: ReactNode; onMenu: () => void; onDates: () => void; children?: ReactNode }) {
   const picture = useTripPicture(trip);
-  useReportCredit(`hero-${trip.id}`, creditFor(trip, picture), onCredit);
   const phase = tripPhase(trip, now);
   const left = phase.phase === "upcoming" ? phase.inDays : 0;
   const total = trip.days.length;

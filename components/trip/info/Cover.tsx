@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useBlobUrl } from "@/lib/hooks";
 import type { Photo } from "@/lib/types";
-import { Img, isDrawnCover, paperBtn, useTripPicture } from "../../paper";
+import { Img, isDrawnCover, ownCover, paperBtn, useTripPicture } from "../../paper";
 import { OrbitEditorSheet } from "../../screens/NewOrbitSheet";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
@@ -23,15 +23,15 @@ function Choice({ photo, disabled, onPick }: { photo: Photo; disabled: boolean; 
 }
 
 /**
- * The trip's cover: the picture of the place, the photos the group loves most, or one from the phone. The drawn covers
+ * The trip's cover: the drawing of the place, the photos the group loves most, or one from the phone. The drawn covers
  * and the trip's icon and colour are one step further, in the editor a new trip uses.
  */
 export function CoverSheet({ onClose }: { onClose: () => void }) {
   const { trip, user, photos } = useTripData();
   const [busy, setBusy] = useState(false);
   const [icon, setIcon] = useState(false);
-  const own = trip.badge?.kind === "photo" && !trip.badge.credit;
-  // A drawing picked with an icon stands in front of the place's picture, so going back to the place is a change too
+  const own = !!ownCover(trip.badge);
+  // A drawing picked with an icon stands in front of the place's own, so going back to the place is a change too
   const drawn = isDrawnCover(trip);
   const now = useTripPicture(trip);
   const place = useTripPicture({ ...trip, badge: undefined });
@@ -64,8 +64,8 @@ export function CoverSheet({ onClose }: { onClose: () => void }) {
             </button>
           )}
           <button type="button" aria-pressed={!own && !drawn} disabled={busy} onClick={() => (own || drawn ? void use(() => ownPlaceCover(trip)) : onClose())}>
-            <Img sources={place.credit ? place.sources.slice(1) : place.sources} eager />
-            <span>{place.credit ? place.credit.title : "Orbit's drawing"}</span>
+            <Img sources={place.sources} eager />
+            <span>{trip.destinations?.[0]?.name || "The place"}</span>
           </button>
           {best.map((p) => (
             <Choice key={p.id} photo={p} disabled={busy} onPick={() => void use(() => photoCover(trip, p))} />

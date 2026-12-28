@@ -10,7 +10,6 @@ import { useNow } from "@/lib/hooks";
 import { greetName } from "@/lib/names";
 import { saveFile } from "@/lib/native";
 import { PaperButton, PaperPage, Ticket, useTripPicture } from "../paper";
-import { PhotoCreditsSheet } from "../trip/PhotoCredits";
 import { useTripData } from "../trip/TripContext";
 import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
@@ -47,7 +46,7 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
   const [before] = useState(replies);
   const words = useShowMore();
   const unhappy = useShowMore();
-  const [open, setOpen] = useState<null | "ask" | "menu" | "form" | "credits">(null);
+  const [open, setOpen] = useState<null | "ask" | "menu" | "form">(null);
   const [row, setRow] = useState<FeedbackKey | null>(null);
   const [reading, setReading] = useState<{ id: string; list: Answer[] } | null>(null);
 
@@ -235,15 +234,9 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
                 Run it again with new dates
               </Option>
             )}
-            {picture.credit && (
-              <Option icon="info" onClick={() => setOpen("credits")}>
-                Photo credits
-              </Option>
-            )}
           </div>
         </Sheet>
       )}
-      {open === "credits" && picture.credit && <PhotoCreditsSheet photos={[picture.credit]} onClose={() => setOpen(null)} />}
       {open === "form" && <FeedbackForm look onClose={() => setOpen(null)} />}
       {open === "ask" && <AskSheet waiting={waiting} noApp={noApp.length} asked={asked} onAsked={(id, how) => setAsked((x) => ({ ...x, [id]: how }))} onClose={() => setOpen(null)} />}
       {picked && !reading && (

@@ -5,7 +5,7 @@ import { HeroText, PaperButton, PaperHead, PlaceHero, Ticket } from "../../paper
 import { Icon } from "../../ui/Icon";
 import { HomeIcon } from "./icons";
 
-const HILLS = { sources: ["/art/hills.jpg"], photo: false, credit: null };
+const HILLS = { sources: ["/art/hills.jpg"], photo: false };
 /** Places to start from with one tap, from different parts of the world */
 const PICKS = ["Lisbon", "Bali", "Kyoto", "Goa"];
 

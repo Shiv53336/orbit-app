@@ -1,7 +1,6 @@
 "use client";
 
 import { STATUS_LABEL, bookingStatus, nextStatus } from "@/lib/bookings";
-import type { PlacePhoto } from "@/lib/placePhoto";
 import { dayBrief, dayLong, type StopAt } from "@/lib/soon";
 import { VAULT_STYLE } from "@/lib/theme";
 import type { Booking, BookingStatus, Trip } from "@/lib/types";
@@ -16,13 +15,13 @@ export function bookingLine(trip: Trip, b: Booking, at: StopAt | undefined, tick
 }
 
 /** One booking. The row opens it; the label on the right says where it stands and a tap moves it on. */
-export function BookingRow({ booking: b, at, tickets, photo, now, onOpen, onStatus }: { booking: Booking; at?: StopAt; tickets: number; photo?: PlacePhoto; now: Date; onOpen: () => void; onStatus: (s: BookingStatus) => void }) {
+export function BookingRow({ booking: b, at, tickets, art, now, onOpen, onStatus }: { booking: Booking; at?: StopAt; tickets: number; art: string | null; now: Date; onOpen: () => void; onStatus: (s: BookingStatus) => void }) {
   const { trip } = useTripData();
   const st = bookingStatus(b);
   return (
     <li className="td-tr" data-flip={b.id}>
       <button type="button" onClick={onOpen} className="td-main td-main-bk">
-        <Pic photo={photo} icon={VAULT_STYLE[b.category]?.icon ?? "ticket"} />
+        <Pic art={art} icon={VAULT_STYLE[b.category]?.icon ?? "ticket"} />
         <span>
           <b>{b.title}</b>
           <small>{bookingLine(trip, b, at, tickets, now)}</small>

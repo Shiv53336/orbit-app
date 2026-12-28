@@ -8,20 +8,19 @@ import { bookingStatus, statusPatch } from "@/lib/bookings";
 import { dayDate, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, todayIndex, toISODate } from "@/lib/dates";
 import { fmtKm, mapsPlaceUrl } from "@/lib/geo";
 import { oneLine } from "@/lib/homeTrip";
-import { useBlobUrl, useCollection, useLoadedCollection, useNow, useOnline } from "@/lib/hooks";
+import { useBlobUrl, useCollection, useLoadedCollection, useNow } from "@/lib/hooks";
 import { WIDE_MIN } from "@/lib/desk";
 import { isNative } from "@/lib/native";
 import { OWE_LATER_MS, oweItems, oweTime } from "@/lib/owe";
 import { usePlanEnglish } from "@/lib/planText";
-import { creditLine, photoKey } from "@/lib/placePhoto";
 import { askPush, pushState } from "@/lib/push";
 import { repo } from "@/lib/repo";
+import { aroundOf, stopArt } from "@/lib/stopArt";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { tripMinutes } from "@/lib/tripClock";
 import type { Booking, Stop, Trip, UserId } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
-import { usePlacePhotos } from "@/lib/usePlacePhotos";
-import { Img, PaperButton, RoundButton, TripThumb, paperBtn, useTripPicture } from "../paper";
+import { Img, PaperButton, RoundButton, TripThumb, paperBtn } from "../paper";
 import { isMinWidth } from "../desk/useMinWidth";
 import { Face } from "../trip/info/rows";
 import { Icon } from "../ui/Icon";
@@ -29,7 +28,6 @@ import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { useOverlayStatusIcons } from "../ui/statusIcons";
-import { CreditsLine, creditFor, useCredits, useReportCredit, type OnCredit } from "./home/Credits";
 import { JoinCard } from "./home/JoinCard";
 import { HomeIcon } from "./home/icons";
 import { leaveCard } from "./home/leave";
@@ -129,20 +127,13 @@ function useScreen(heading: RefObject<HTMLElement | null>, onClose: () => void) 
   }, [heading]);
 }
 
-/** A picture of the stop, as on the map; the trip's own picture while there is none. */
-function StopThumb({ stop, trip, onCredit }: { stop?: Stop; trip: Trip; onCredit: OnCredit }) {
-  const online = useOnline();
-  // "Ganga Aarti, Dashashwamedh Ghat" is looked up as "Ganga Aarti", like the Plan's day pictures
-  const name = stop ? stop.place.split(/\s[—–-]\s|,|\(/)[0].trim() : "";
-  const at = stop?.coords;
-  const places = useMemo(() => (at && name.length >= 3 ? [{ name, coords: at }] : []), [name, at]);
-  const photo = usePlacePhotos(places, online)[at ? photoKey(name, at) : ""];
-  const cover = useTripPicture(trip);
-  useReportCredit(`stop-${stop?.id ?? trip.id}`, photo ? { title: photo.title, text: creditLine(photo), url: photo.source } : creditFor(trip, cover), onCredit);
-  if (!photo) return <TripThumb trip={trip} />;
+/** The drawing of the stop, as on the map; the trip's own picture when there is no stop, or none that fits. */
+function StopThumb({ stop, trip }: { stop?: Stop; trip: Trip }) {
+  const art = stop && stopArt(stop, aroundOf(trip));
+  if (!art) return <TripThumb trip={trip} />;
   return (
     <span className="pp-thumb" aria-hidden>
-      <Img sources={[photo.thumb]} />
+      <Img sources={[art]} eager />
     </span>
   );
 }
@@ -165,7 +156,7 @@ function NeedCard({ picture, title, sub, trip, red, onOpen, children }: { pictur
 }
 
 /** What a live trip has to be on time for: where the group meets, or when to leave for the next stop, by the Plan's own rule. */
-function LeaveCard({ trip, now, many, go, onCredit }: { trip: Trip; now: Date; many: boolean; go: (fn: () => void) => void; onCredit: OnCredit }) {
+function LeaveCard({ trip, now, many, go }: { trip: Trip; now: Date; many: boolean; go: (fn: () => void) => void }) {
   const [en] = usePlanEnglish(trip);
   const unit = useDistanceUnit();
   const card = leaveCard(trip, now, en);
@@ -173,7 +164,7 @@ function LeaveCard({ trip, now, many, go, onCredit }: { trip: Trip; now: Date; m
   const far = card.leg && card.leg.km > 0 ? `, ${oneLine(`${fmtKm(card.leg.km, card.leg.estimated, unit)} away`)}` : "";
   const plan = () => go(() => openTrip(trip));
   return (
-    <NeedCard picture={<StopThumb stop={card.stop} trip={trip} onCredit={onCredit} />} title={card.title} sub={card.sub + far} trip={many ? trip.name : undefined} onOpen={plan}>
+    <NeedCard picture={<StopThumb stop={card.stop} trip={trip} />} title={card.title} sub={card.sub + far} trip={many ? trip.name : undefined} onOpen={plan}>
       <a href={mapsPlaceUrl(card.to)} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
         Navigate
       </a>
@@ -202,7 +193,7 @@ function OweCard({ item, trip, now, many, go }: { item: FacedItem; trip: Pick<Tr
 }
 
 /** An urgent booking that is still to make, with the time of the stop it is for. */
-function UrgentCard({ item, booking, trip, now, many, userId, go, onCredit }: { item: FacedItem; booking: Booking; trip: Trip; now: Date; many: boolean; userId: UserId; go: (fn: () => void) => void; onCredit: OnCredit }) {
+function UrgentCard({ item, booking, trip, now, many, userId, go }: { item: FacedItem; booking: Booking; trip: Trip; now: Date; many: boolean; userId: UserId; go: (fn: () => void) => void }) {
   const at = item.face.stop;
   const today = todayIndex(trip, now);
   const due = at && stillAhead(at, today, tripMinutes(trip, now)) ? `Needed by ${oneLine(fmtTime(at.stop.time))}${at.day === today ? "" : `, ${oneLine(fmtWeekdayMonthDay(dayDate(trip, at.day)).replace(",", ""))}`}` : "";
@@ -217,7 +208,7 @@ function UrgentCard({ item, booking, trip, now, many, userId, go, onCredit }: { 
     }
   }
   return (
-    <NeedCard red picture={<StopThumb stop={at?.stop} trip={trip} onCredit={onCredit} />} title={booking.title} sub={[was === "progress" ? "Booking in progress" : "Still to book", due].filter(Boolean).join(". ")} trip={many ? trip.name : undefined} onOpen={todo}>
+    <NeedCard red picture={<StopThumb stop={at?.stop} trip={trip} />} title={booking.title} sub={[was === "progress" ? "Booking in progress" : "Still to book", due].filter(Boolean).join(". ")} trip={many ? trip.name : undefined} onOpen={todo}>
       {/* An agency's clients see what is urgent; only the agency books it */}
       {canEditPlan(trip, userId) && (
         <PaperButton tone="gold" onClick={() => void book()}>
@@ -288,7 +279,6 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
   const [alerts, setAlerts] = useAlerts();
   const heading = useRef<HTMLHeadingElement>(null);
   useScreen(heading, onClose);
-  const [credits, onCredit] = useCredits();
   const { needs, news } = splitActivity(items);
   const live = trips.filter((t) => leaveCard(t, now, false));
   // One trip needs no name on every line
@@ -363,14 +353,14 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
                     <h2 id="hm-needs">Needs you</h2>
                   </div>
                   {live.map((t) => (
-                    <LeaveCard key={t.id} trip={t} now={now} many={many} go={go} onCredit={onCredit} />
+                    <LeaveCard key={t.id} trip={t} now={now} many={many} go={go} />
                   ))}
                   {needs.map((it) => {
                     const trip = trips.find((t) => t.id === it.tripId);
                     // Join requests are answered here, without a trip to Home
                     if (it.request) return <JoinCard key={it.id} trip={{ id: it.tripId, name: it.request.tripName }} request={{ userId: it.request.userId, name: it.request.name, requestedAt: it.at }} />;
                     if (trip && it.face.owe) return <OweCard key={it.id} item={it} trip={trip} now={now} many={many} go={go} />;
-                    return trip && it.face.booking ? <UrgentCard key={it.id} item={it} booking={it.face.booking} trip={trip} now={now} many={many} userId={userId} go={go} onCredit={onCredit} /> : null;
+                    return trip && it.face.booking ? <UrgentCard key={it.id} item={it} booking={it.face.booking} trip={trip} now={now} many={many} userId={userId} go={go} /> : null;
                   })}
                 </section>
               )}
@@ -397,7 +387,7 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
               ))}
             </>
           )}
-          <CreditsLine credits={credits} />
+          <div className="h-7" />
         </div>
       </div>
     </Overlay>

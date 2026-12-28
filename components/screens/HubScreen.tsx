@@ -24,7 +24,6 @@ import { ProfileSheet } from "./ProfileSheet";
 import { WrapUpCard } from "./WrapUpCard";
 import { AtTop } from "./home/AtTop";
 import { CoverSheet } from "./home/CoverSheet";
-import { CreditsLine, useCredits } from "./home/Credits";
 import { DatesEditor } from "./home/DatesEditor";
 import { AlsoLive, LiveTrip } from "./home/LiveTrip";
 import { NextTrip } from "./home/NextTrip";
@@ -42,7 +41,7 @@ function weekendDraft(now: Date, place: string): TripDraft {
 }
 
 /** The picture before there is a trip to show on it: plain navy, with the greeting already there */
-const NO_PICTURE = { sources: [], photo: false, credit: null };
+const NO_PICTURE = { sources: [], photo: false };
 
 export function HubScreen({ user }: { user: AppUser }) {
   const [attempt, setAttempt] = useState(0);
@@ -116,7 +115,6 @@ export function HubScreen({ user }: { user: AppUser }) {
   const wrapUp = !live.length ? past.find((t) => tripEndISO(t) >= toISODate(addDays(now, -30))) : undefined;
   const unread = activity.filter((a) => a.at > seenAt).length;
 
-  const [credits, onCredit] = useCredits();
   // The status bar: over the picture, or over the page once the picture has scrolled away under it
   const [scrolled, setScrolled] = useState(false);
   const page = useRef<HTMLDivElement>(null);
@@ -173,7 +171,7 @@ export function HubScreen({ user }: { user: AppUser }) {
       <WrapUpCard key={wrapUp.id} trip={wrapUp} user={user} onNext={(draft) => setCreating({ draft })} />
     </Notices>
   );
-  const common = { now, user, onCredit };
+  const common = { now, user };
   const cardActions = (t: Trip) => ({ onMenu: () => setMenuFor(t), onDates: () => setDatesFor(t) });
 
   return (
@@ -227,8 +225,8 @@ export function HubScreen({ user }: { user: AppUser }) {
             <OtherWays busy={importing} onImport={() => void importPlan()} onJoin={() => setJoining(true)} />
           </>
         )}
-        <Memories trips={past} now={now} onCredit={onCredit} />
-        <CreditsLine credits={credits} />
+        <Memories trips={past} now={now} />
+        <div className="h-7" />
       </div>
 
       {/* One thing to do here, and one quiet way in for the person who was sent a code. With no trip ahead the ticket and the rows above are those two ways. */}

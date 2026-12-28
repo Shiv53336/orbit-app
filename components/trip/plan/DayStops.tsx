@@ -7,7 +7,6 @@ import { mapsDirectionsUrl, type dayRoute, type LegInfo } from "@/lib/geo";
 import { closingTrouble, fixedStops, movable, movedOrder, newTimes, staying } from "@/lib/planOrder";
 import { oneLine } from "@/lib/homeTrip";
 import { stopNote, stopPlace } from "@/lib/planText";
-import type { PlacePhoto } from "@/lib/placePhoto";
 import { chipParts, chipToneFor, VAULT_STYLE } from "@/lib/theme";
 import { legMode, travelChip } from "@/lib/travel";
 import type { Stop, StopChip, TripDoc } from "@/lib/types";
@@ -32,8 +31,6 @@ export interface DayStopsProps {
   canEdit: boolean;
   sorting: boolean;
   docsByStop: Map<string, TripDoc[]>;
-  photoOf: (s: Stop) => PlacePhoto | null;
-  own: Map<string, string>;
   acts: PlanActs;
   /** Save a new order (new times by stop id), and say where the moved stop is now */
   onOrder: (day: number, moved: Stop, times: Record<string, string>) => void;
@@ -125,7 +122,7 @@ export function ClosingTrouble({ list, en, className }: { list: ReturnType<typeo
   );
 }
 
-function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsByStop, photoOf, own, acts, nextId, hold, grip }: DayStopsProps & { stop: Stop; next: Stop | undefined; hold: ReturnType<typeof useHold>; grip: ReactNode }) {
+function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsByStop, acts, nextId, hold, grip }: DayStopsProps & { stop: Stop; next: Stop | undefined; hold: ReturnType<typeof useHold>; grip: ReactNode }) {
   const place = stopPlace(stop, en);
   const note = stopNote(stop, en);
   const docs = docsByStop.get(stop.id) ?? NO_DOCS;
@@ -143,7 +140,7 @@ function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsBy
         <div className="pl-row">
           <button type="button" className="pl-sb select-none" onClick={() => hold.tap(stop)} {...(sorting ? {} : hold.on(stop))}>
             <span className="pl-im">
-              <StopPic stop={stop} photo={photoOf(stop)} own={own.get(stop.id)} />
+              <StopPic stop={stop} />
             </span>
             <span>
               <span className="pl-tm">{fmtTime(stop.time)}</span>

@@ -5,7 +5,6 @@ import { STATUS_LABEL, bookingStatus, statusPatch, ticketsOf } from "@/lib/booki
 import { useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { removeWithUndo } from "@/lib/ops";
-import type { PlacePhoto } from "@/lib/placePhoto";
 import { repo } from "@/lib/repo";
 import { whenShort, type StopAt } from "@/lib/soon";
 import { VAULT_STYLE } from "@/lib/theme";
@@ -22,7 +21,7 @@ import { Choice, Pic, SheetLine, SwitchLine } from "./bits";
 const STATUS_OPTIONS = BOOKING_STATUSES.map((k) => ({ key: k, label: STATUS_LABEL[k] }));
 
 /** One booking: where it stands, whether it is urgent, its tickets, and the way to edit or remove it. */
-export function BookingSheet({ booking: b, at, photo, onClose, onStatus, onAttach, onView, onEdit }: { booking: Booking; at?: StopAt; photo?: PlacePhoto; onClose: () => void; onStatus: (s: BookingStatus) => void; onAttach: () => void; onView: (d: TripDoc) => void; onEdit: () => void }) {
+export function BookingSheet({ booking: b, at, art, onClose, onStatus, onAttach, onView, onEdit }: { booking: Booking; at?: StopAt; art: string | null; onClose: () => void; onStatus: (s: BookingStatus) => void; onAttach: () => void; onView: (d: TripDoc) => void; onEdit: () => void }) {
   const { trip, docs } = useTripData();
   const now = useNow(60_000);
   const tickets = ticketsOf(b, docs);
@@ -39,7 +38,7 @@ export function BookingSheet({ booking: b, at, photo, onClose, onStatus, onAttac
   return (
     <Sheet open onClose={onClose} title="Booking">
       <div className="td-sh">
-        <Pic photo={photo} icon={VAULT_STYLE[b.category]?.icon ?? "ticket"} />
+        <Pic art={art} icon={VAULT_STYLE[b.category]?.icon ?? "ticket"} />
         <span>
           <b>{b.title}</b>
           {lines.map((l) => (

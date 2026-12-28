@@ -4,13 +4,11 @@ import { useRef, useState } from "react";
 import { toDestinations, type PlaceStay } from "@/lib/destinations";
 import { newId } from "@/lib/ids";
 import { daysWords, moveDay, placeCase, shareDays, sharedEvenly } from "@/lib/newTrip";
-import { photoKey } from "@/lib/placePhoto";
-import { usePlacePhotos } from "@/lib/usePlacePhotos";
-import { CreditsButton, photoCredit } from "../screens/newtrip/TripCredits";
+import { placeScene, sceneFile } from "@/lib/silhouette";
 import { DaysStepper, PlaceThumb } from "../screens/newtrip/pieces";
 import { Icon } from "../ui/Icon";
 import { byNameHint, usePlaceSearch } from "./usePlaceSearch";
-import { useStayPhotos } from "./useStayPhotos";
+import { useStaySpots } from "./useStaySpots";
 
 /** Stays that add up to the trip's length (or more places than days, which the form flags). */
 export function staysFit(stays: PlaceStay[], days: number): boolean {
@@ -19,18 +17,18 @@ export function staysFit(stays: PlaceStay[], days: number): boolean {
 
 /**
  * The places of a trip that exists, in order, each with its days (Trip info). Places are found with a search
- * while online; offline, or when nothing matches, a place can be added by name and its photo and pin come later.
+ * while online; offline, or when nothing matches, a place can be added by name and its pin comes later.
  */
 export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places" }: { stays: PlaceStay[]; onChange: (s: PlaceStay[]) => void; days: number; online: boolean; idPrefix?: string }) {
   const [q, setQ] = useState("");
   const field = useRef<HTMLInputElement>(null);
   /** The days were set by a person: here, or before (they are too far apart to have been shared out) */
   const [byHand, setByHand] = useState(() => !sharedEvenly(stays.map((s) => s.days)));
-  const photos = useStayPhotos(stays, online);
+  const spots = useStaySpots(stays, online);
+  const artOf = (name: string, coords: PlaceStay["coords"]) => sceneFile(placeScene({ name, coords }));
   const near = [...stays].reverse().find((x) => x.coords)?.coords ?? null;
   const { hits: found, searching, slow, byName } = usePlaceSearch(q, near, online);
   const hits = found.filter((h) => !stays.some((x) => x.name === h.label)).slice(0, 5);
-  const hitPhotos = usePlacePhotos(searching ? [] : hits.map((h) => ({ name: h.label, coords: h.coords })), online);
   const typed = q.trim();
   const offerByName = byName && !stays.some((x) => x.name.toLowerCase() === typed.toLowerCase());
 
@@ -45,20 +43,18 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
     onChange(next);
   };
 
-  const credits = [...photos, ...hits.map((h) => hitPhotos[photoKey(h.label, h.coords)])].flatMap((p) => (p ? [photoCredit(p)] : []));
-
   return (
     <div>
       {stays.length > 0 && (
         <ol className="nt-box" aria-label="Places, in order">
           {stays.map((s, i) => (
             <li key={s.id} className="nt-row">
-              <PlaceThumb photo={photos[i]} />
+              <PlaceThumb art={artOf(s.name, s.coords ?? spots[i]?.at)} />
               <span className="nt-grow">
                 <b>
                   {i + 1}. {s.name}
                 </b>
-                {!s.coords && !photos[i]?.at && <small>Not on the map yet</small>}
+                {!s.coords && !spots[i] && <small>Not on the map yet</small>}
               </span>
               {i > 0 && (
                 <button type="button" className="nt-icon" aria-label={`Move ${s.name} earlier`} onClick={() => earlier(i)}>
@@ -117,7 +113,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
         <div id={`${idPrefix}-hits`} className="nt-box mt-2.5">
           {hits.map((h, i) => (
             <button key={`${h.label}-${i}`} type="button" onClick={() => add(h.label, h.coords)} className="nt-hit">
-              <PlaceThumb photo={hitPhotos[photoKey(h.label, h.coords)]} />
+              <PlaceThumb art={artOf(h.label, h.coords)} />
               <span className="nt-grow">
                 <b>{h.label}</b>
                 {h.detail && <small>{h.detail}</small>}
@@ -147,7 +143,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
             <ol className="nt-box">
               {toDestinations(stays).map((d, i) => (
                 <li key={d.id} className="nt-row">
-                  <PlaceThumb photo={photos[i]} />
+                  <PlaceThumb art={artOf(d.name, d.coords ?? spots[i]?.at)} />
                   <span className="nt-grow">
                     <b>{d.name}</b>
                     <small>{daysWords(d.fromDay, d.toDay)}</small>
@@ -172,7 +168,6 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
             </ol>
           </>
         ))}
-      <CreditsButton credits={credits} />
     </div>
   );
 }

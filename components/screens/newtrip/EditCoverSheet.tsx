@@ -1,12 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useOnline } from "@/lib/hooks";
 import { same } from "@/lib/merge";
 import { defaultBadge } from "@/lib/migrate";
-import { creditLine } from "@/lib/placePhoto";
 import { swapCover } from "@/lib/tripCover";
-import { useTripPlace } from "@/lib/usePlacePhotos";
 import type { Photo, Trip, TripBadge } from "@/lib/types";
 import { Img, isDrawnCover, PaperButton, useTripPicture } from "../../paper";
 import { coverChanged } from "../../trip/photos/cover";
@@ -16,13 +13,10 @@ import { BadgeTile } from "../../ui/TripBadge";
 import { CoverFields, CoverPreview, themeOf, useBadgeDraft } from "./badge";
 import "./newtrip.css";
 
-/** The cover of a trip that exists: a photo, or an icon that picks one of Orbit's drawings. */
+/** The cover of a trip that exists: its place, a photo, or an icon that picks one of Orbit's drawings. */
 export function EditCoverSheet({ trip, photos, onClose }: { trip: Trip; photos: Photo[]; onClose: () => void }) {
   const current = trip.badge ?? defaultBadge(trip.theme);
-  const online = useOnline();
-  // A photo of the place it goes to: offered, never put on by itself
-  const place = useTripPlace(trip.destinations?.[0]?.name ?? trip.name, online);
-  const badge = useBadgeDraft({ start: current, place, auto: false });
+  const badge = useBadgeDraft({ start: current });
   const [busy, setBusy] = useState(false);
 
   async function save() {
@@ -44,26 +38,26 @@ export function EditCoverSheet({ trip, photos, onClose }: { trip: Trip; photos: 
       onClose={onClose}
       title={<span className="t-headline">Trip cover</span>}
       footer={
-        <PaperButton tone="navy" className="w-full" loading={busy} disabled={badge.unfinished} onClick={() => void save()}>
+        <PaperButton tone="navy" className="w-full" loading={busy} onClick={() => void save()}>
           Save cover
         </PaperButton>
       }
     >
       {badge.shown || badge.kept ? (
         <>
-          <CoverPreview badge={badge} name={trip.name} />
+          <CoverPreview badge={badge} of={trip} />
           <p className="t-label text-muted px-1">Everyone on the trip sees it on Home and in the trip.</p>
         </>
       ) : (
-        <IconCover trip={trip} badge={badge.unfinished ? current : { kind: "icon", icon: badge.icon, color: badge.color }} />
+        <IconCover trip={trip} badge={badge.badge} />
       )}
-      <CoverFields badge={badge} photos={photos} />
+      <CoverFields badge={badge} of={trip} photos={photos} />
     </Sheet>
   );
 }
 
 /**
- * What an icon gives: the picture everyone sees (its drawing; the place's picture for the two icons without one),
+ * What an icon gives: the picture everyone sees (its drawing; the place for the two icons without one),
  * and apart from it the icon on its colour, which only the people being invited see.
  */
 function IconCover({ trip, badge }: { trip: Trip; badge: TripBadge }) {
@@ -75,15 +69,10 @@ function IconCover({ trip, badge }: { trip: Trip; badge: TripBadge }) {
         <Img sources={seen.sources} eager />
         <div>
           <b className="truncate">{trip.name}</b>
-          {seen.credit && (
-            <a href={seen.credit.source} target="_blank" rel="noopener noreferrer" className="block relative underline underline-offset-2 [overflow-wrap:anywhere] before:absolute before:-inset-y-3 before:inset-x-0 before:content-['']">
-              {creditLine(seen.credit)}
-            </a>
-          )}
         </div>
       </div>
       <p className="t-label text-muted px-1">
-        {drawn ? "Everyone on the trip sees this drawing, on Home and in the trip." : `This icon has no drawing of its own, so everyone sees ${seen.credit ? "the picture of the place" : "the one Orbit picks"}, on Home and in the trip.`}
+        {drawn ? "Everyone on the trip sees this drawing, on Home and in the trip." : "Everyone on the trip sees Orbit's drawing of the place, on Home and in the trip."}
       </p>
       {badge.kind === "icon" && (
         <div className="pp-card flex items-center gap-3 p-3">

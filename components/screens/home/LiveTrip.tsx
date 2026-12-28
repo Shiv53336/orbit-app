@@ -13,7 +13,6 @@ import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { DayBars, Facts, Img, Kick, PaperButton, PaperHead, PaperRow, People, RoundButton, StatusPill, Ticket, paperBtn, useTripPicture, type TicketHandle } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { toast, toastError } from "../../ui/Toast";
-import { creditFor, useReportCredit, type OnCredit } from "./Credits";
 import { placesOf, PlacesLine, TripHero } from "./TripHero";
 import { openTrip } from "./open";
 
@@ -92,18 +91,16 @@ interface LiveProps {
   user: AppUser;
   onMenu: () => void;
   onDates: () => void;
-  onCredit?: OnCredit;
 }
 
 /** The trip happening now: its picture, the ticket for the next stop, and today as a row of dots. */
-export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, onCredit, children }: LiveProps & { greeting: ReactNode; /** What has to come before Today: a join request, the agency's trips */ children?: ReactNode }) {
+export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children }: LiveProps & { greeting: ReactNode; /** What has to come before Today: a join request, the agency's trips */ children?: ReactNode }) {
   const [en] = usePlanEnglish(trip);
   const unit = useDistanceUnit();
   const ticket = useRef<TicketHandle>(null);
   const { shown, markDone } = useTicks(trip, ticket, useCallback((s: Stop) => stopPlace(s, en), [en]));
   const today = todayView(shown, now);
   const picture = useTripPicture(trip, today?.day);
-  useReportCredit(`hero-${trip.id}`, creditFor(trip, picture), onCredit);
   if (!today) return null;
   const canEdit = canEditPlan(trip, user.id);
   const { stop, here, nowMin } = today.at;
@@ -219,14 +216,13 @@ function Route({ today }: { today: TodayView }) {
 }
 
 /** Another trip that is live at the same time: the same next stop and buttons, on a ticket with a small picture. */
-export function AlsoLive({ trip, now, user, onMenu, onDates, onCredit }: LiveProps) {
+export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
   const [en] = usePlanEnglish(trip);
   const unit = useDistanceUnit();
   const ticket = useRef<TicketHandle>(null);
   const { shown, markDone } = useTicks(trip, ticket, useCallback((s: Stop) => stopPlace(s, en), [en]));
   const today = todayView(shown, now);
   const picture = useTripPicture(trip, today?.day);
-  useReportCredit(`live-${trip.id}`, creditFor(trip, picture), onCredit);
   if (!today) return null;
   const canEdit = canEditPlan(trip, user.id);
   const { stop, here, nowMin } = today.at;
@@ -286,7 +282,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates, onCredit }: LivePro
         }
       >
         <button type="button" tabIndex={-1} aria-hidden onClick={() => openTrip(trip)} className="pp-tk-pic" data-trip-photo={trip.id}>
-          <Img sources={picture.credit ? picture.sources.slice(1) : picture.sources} className="w-full h-full object-cover" />
+          <Img sources={picture.sources} className="w-full h-full object-cover" />
         </button>
         <div className="min-w-0 flex-1">
           {stop ? (

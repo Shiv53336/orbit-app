@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react";
 import { bookingStatus } from "@/lib/bookings";
 import { useNow } from "@/lib/hooks";
-import type { PlacePhoto } from "@/lib/placePhoto";
 import type { StopAt } from "@/lib/soon";
 import { VAULT_STYLE } from "@/lib/theme";
 import { neededBy } from "@/lib/todo";
@@ -17,7 +16,7 @@ import { Pic } from "./bits";
  * An urgent booking: a red card right under the ticket. `stamped`: it has just been booked, so BOOKED is stamped on
  * it, it slides away, and `onGone` gets the room it took up. Undone meanwhile, the card is back at once.
  */
-export function UrgentCard({ booking: b, at, photo, stamped, onOpen, onBooked, onAttach, onGone }: { booking: Booking; at?: StopAt; photo?: PlacePhoto; stamped: boolean; onOpen: () => void; onBooked: () => void; onAttach: () => void; onGone: (height: number) => void }) {
+export function UrgentCard({ booking: b, at, art, stamped, onOpen, onBooked, onAttach, onGone }: { booking: Booking; at?: StopAt; art: string | null; stamped: boolean; onOpen: () => void; onBooked: () => void; onAttach: () => void; onGone: (height: number) => void }) {
   const { trip } = useTripData();
   const now = useNow(60_000);
   const card = useRef<HTMLElement>(null);
@@ -63,7 +62,7 @@ export function UrgentCard({ booking: b, at, photo, stamped, onOpen, onBooked, o
   return (
     <article ref={card} className="td-urg">
       <button type="button" onClick={onOpen} className="td-urg-hd">
-        <Pic photo={photo} icon={VAULT_STYLE[b.category]?.icon ?? "ticket"} />
+        <Pic art={art} icon={VAULT_STYLE[b.category]?.icon ?? "ticket"} />
         <span>
           <em>
             <Icon name="clock" className="w-4 h-4 shrink-0" strokeWidth={2.3} />

@@ -12,7 +12,7 @@ import { cn } from "../../ui/cn";
 import { useFlip } from "../../ui/motion";
 import { useTripData } from "../TripContext";
 import { CATEGORY_ORDER } from "./look";
-import { Picture, useNames, type useExpensePictures } from "./parts";
+import { Picture, useNames, type useExpenseArt } from "./parts";
 
 /** From this many expenses on, the types are offered over the list. Below it, a type is one tap away in Breakdown. */
 const FILTER_FROM = 7;
@@ -21,7 +21,7 @@ const FILTER_FROM = 7;
 const isLong = (title: string) => title.length > 36 || title.split(/\s+/).some((w) => w.length > 11);
 
 /** The expenses by day, the latest day first, each day with its own total. */
-export function ExpenseList({ cur, many, pictures, onOpen, onAll }: { cur: CurrencyCode; many: boolean; pictures: ReturnType<typeof useExpensePictures>; onOpen: (e: Expense) => void; onAll: () => void }) {
+export function ExpenseList({ cur, many, artOf, onOpen, onAll }: { cur: CurrencyCode; many: boolean; artOf: ReturnType<typeof useExpenseArt>; onOpen: (e: Expense) => void; onAll: () => void }) {
   const { trip, expenses } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   // With more than one currency, the list follows the card in front of the wallet
@@ -59,7 +59,7 @@ export function ExpenseList({ cur, many, pictures, onOpen, onAll }: { cur: Curre
       ) : (
         <div key={`${cur}-${filter}`} className="stagger">
           {groups.map((g) => (
-            <Day key={g.day ?? 0} group={g} cur={cur} pictures={pictures} onOpen={onOpen} style={{ "--i": Math.min(4, n++) } as CSSProperties} />
+            <Day key={g.day ?? 0} group={g} cur={cur} artOf={artOf} onOpen={onOpen} style={{ "--i": Math.min(4, n++) } as CSSProperties} />
           ))}
         </div>
       )}
@@ -67,7 +67,7 @@ export function ExpenseList({ cur, many, pictures, onOpen, onAll }: { cur: Curre
   );
 }
 
-function Day({ group: g, cur, pictures, onOpen, style }: { group: ReturnType<typeof byDay>[number]; cur: CurrencyCode; pictures: ReturnType<typeof useExpensePictures>; onOpen: (e: Expense) => void; style: CSSProperties }) {
+function Day({ group: g, cur, artOf, onOpen, style }: { group: ReturnType<typeof byDay>[number]; cur: CurrencyCode; artOf: ReturnType<typeof useExpenseArt>; onOpen: (e: Expense) => void; style: CSSProperties }) {
   const { trip, me } = useTripData();
   const names = useNames();
   // A new expense drops in and the rows under it make room on a spring (FLIP)
@@ -94,7 +94,7 @@ function Day({ group: g, cur, pictures, onOpen, style }: { group: ReturnType<typ
           const how = split.kind === "all" ? "" : split.kind === "subset" ? `, split between ${split.text}` : split.kind === "exact" ? ", split by amount" : ", split by shares";
           return (
             <button key={e.id} data-flip={e.id} type="button" onClick={() => onOpen(e)} className={cn("mn-ex", isLong(e.title) && "mn-ex-long")}>
-              <Picture category={e.category} photo={pictures.of(e)} className="mn-pic" />
+              <Picture category={e.category} art={artOf(e)} className="mn-pic" />
               <span>
                 <b>{e.title}</b>
                 <small>

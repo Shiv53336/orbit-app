@@ -1,8 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { sceneFor } from "@/lib/cover-scene";
 import { useBlobUrlState } from "@/lib/hooks";
 import { defaultBadge } from "@/lib/migrate";
+import { sceneFile } from "@/lib/silhouette";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
 import type { BadgeIcon, Trip, TripBadge } from "@/lib/types";
 import { cn } from "./cn";
@@ -107,7 +109,8 @@ export function BadgeTile({ badge, previewUrl, fallback, className = "w-12 h-12 
   );
 }
 
-/** The one trip badge, used everywhere a trip is shown: Home, Join, Requested, Welcome. */
+/** The one trip badge, for the people being invited: Join, Requested, Welcome. A cover once made from a photo on Wikipedia (it carries a credit) shows the drawing of the place. */
 export function TripBadgeTile({ trip, className }: { trip: Trip; className?: string }) {
+  if (trip.badge?.kind === "photo" && trip.badge.credit) return <BadgeTile badge={trip.badge} previewUrl={sceneFile(sceneFor(trip))} className={className} />;
   return <BadgeTile badge={trip.badge ?? defaultBadge(trip.theme)} fallback={defaultBadge(trip.theme)} className={className} />;
 }

@@ -19,7 +19,6 @@ import { andList as names } from "@/lib/crew";
 import "./home.css";
 import { AllTrips } from "./home/AllTrips";
 import { LeadersPage } from "./leaders/LeadersPage";
-import { PhotoCreditsLine, PictureCredits } from "./home/credits";
 import { AgencyBar, PlainHero, TripHero } from "./home/Hero";
 import { finishedLine, joinedLine, MiniTicket } from "./home/MiniTicket";
 import { Needs, openDoToday, useNeeds } from "./home/Needs";
@@ -198,7 +197,6 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
             </PaperRow>
           </div>
         )}
-        <PhotoCreditsLine />
         <div className="ah-foot" />
       </div>
 
@@ -283,9 +281,5 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
 export function AgencyHome({ user, agency }: { user: AppUser; agency: Agency }) {
   const desk = useMinWidth(DESK_MIN);
   if (desk) return null;
-  return (
-    <PictureCredits>
-      <AgencyHomePhone user={user} agency={agency} />
-    </PictureCredits>
-  );
+  return <AgencyHomePhone user={user} agency={agency} />;
 }

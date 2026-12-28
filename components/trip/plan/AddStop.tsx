@@ -1,31 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
+import { sceneFor } from "@/lib/cover-scene";
 import { dayDate, fmtTime, sortStops, tripPhase } from "@/lib/dates";
 import { bestTime, freeTimes, nearestTime, timeClash } from "@/lib/freeTime";
 import { dayRoute, fmtKm, nearestKnownCoords } from "@/lib/geo";
-import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { deleteStop, editStop, linksOf, restoreStop, saveStop } from "@/lib/ops";
-import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
 import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayDay, sayStop, weekdayOf } from "@/lib/planWords";
 import { repo } from "@/lib/repo";
+import { aroundOf, OWN_PIC, sightArt, stopArt } from "@/lib/stopArt";
 import { stopPatch } from "@/lib/stopEdit";
 import { edgeOfDay, nudgeTime, suggestTime } from "@/lib/stopTime";
 import { tripMinutes } from "@/lib/tripClock";
 import type { LatLng, Stop } from "@/lib/types";
-import { usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
-import { Img, PaperButton, widePhoto } from "../../paper";
+import { Img, PaperButton } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Sheet, useEscape } from "../../ui/Sheet";
 import { reducedMotion } from "../../ui/motion";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
-import { PhotoCreditsSheet } from "../PhotoCredits";
 import { useTripData } from "../TripContext";
 import { DEFAULT_TITLE } from "./acts";
-import { FindPlace, OWN_PIC, type FoundPlace } from "./FindPlace";
+import { FindPlace, type FoundPlace } from "./FindPlace";
 import { MoreFields, useMoreFields } from "./MoreFields";
 
 export interface AddStopProps {
@@ -177,7 +175,6 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
   const data = useTripData();
   const { trip, docs } = data;
   const [en] = usePlanEnglish(trip);
-  const online = useOnline();
   const more = useMoreFields(trip, stop, day, toDay, found);
   const [note, setNote] = useState(stop?.note ?? draft.current.note);
   const [open, setOpen] = useState(() => checkPin || timing || more.used);
@@ -195,7 +192,6 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
     if (t) setTyped(t);
     else setEdge(by);
   }
-  const [credits, setCredits] = useState(false);
   const [busy, setBusy] = useState(false);
   // One id for the page's whole life: a second tap saves the same stop again instead of adding another
   const [freshId] = useState(newId);
@@ -229,10 +225,12 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
   const extra = now.km - was.km;
   const kmLine = !now.known || (!more.coords && !was.known) ? "" : !more.coords || !was.known || !touched ? `${fmtKm(now.km, now.estimated)} in all` : extra < 1 ? `Still ${fmtKm(now.km, now.estimated)}` : `${fmtKm(extra, now.estimated)} more, ${fmtKm(now.km)} in all`;
 
-  // Its picture: the one it was picked with, else a photo looked up like the plan's own
-  const lookup: PhotoPlace[] = useMemo(() => (!found?.photo && more.coords && more.name.trim().length > 2 ? [{ name: stop ? stopPlace(stop, true) : (found?.name ?? more.name), coords: more.coords }] : []), [found, more.coords, more.name, stop]);
-  const looked = usePlacePhotos(lookup, online);
-  const photo: PlacePhoto | null = found?.photo ?? (lookup[0] ? (looked[photoKey(lookup[0].name, lookup[0].coords)] ?? null) : null);
+  // Its drawing, as wide as the page: what it is, else the scene of the place; the map with a pin when nothing fits
+  const called = stop && more.name === stop.place ? stopPlace(stop, true) : more.name;
+  const around = aroundOf(trip);
+  const art = stopArt({ place: called, coords: more.coords }, around)
+    ? sightArt({ name: called, about: found?.kind === "sight" ? found.about : "", coords: more.coords, around }, sceneFor({ ...trip, badge: undefined }, toDay))
+    : OWN_PIC;
 
   const following = list[list.findIndex((s) => s.id === id) + 1];
   /** Editing: just the fields that are different now */
@@ -310,7 +308,7 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
   return (
     <form id={formId} onSubmit={save} noValidate>
       <div className="pl-apk">
-        {photo ? <Img key={photo.thumb} sources={[widePhoto(photo.thumb), photo.thumb]} eager /> : found?.kind === "own" && <Img sources={[OWN_PIC]} eager />}
+        <Img sources={[art]} eager />
         <span>
           <b>{(stop && more.name === stop.place ? stopPlace(stop, en) : more.name) || "No name yet"}</b>
           {under && <small>{under}</small>}
@@ -419,18 +417,12 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
           <MoreFields f={more} stop={stop} day={day} toDay={toDay} checkPin={checkPin} near={nearby(toDay)?.at ?? nearestKnownCoords(trip.days, toDay - 1)} />
         </div>
       )}
-      {photo && (
-        <button type="button" className="pl-link" onClick={() => setCredits(true)}>
-          Photo credits
-        </button>
-      )}
       {stop && (
         <button type="button" onClick={() => void remove()} className="pl-o pl-o-red">
           <Icon name="trash" strokeWidth={1.9} />
           <span>Remove from plan</span>
         </button>
       )}
-      {credits && photo && <PhotoCreditsSheet photos={[photo]} onClose={() => setCredits(false)} />}
     </form>
   );
 }

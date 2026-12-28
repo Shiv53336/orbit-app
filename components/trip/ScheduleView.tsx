@@ -2,30 +2,27 @@
 
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { addDays, dayDate, fmtDuration, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, MAX_TRIP_DAYS, sortStops, toISODate, tripPhase } from "@/lib/dates";
+import { dayArt, markedStop } from "@/lib/dayPicture";
 import { destinationRange } from "@/lib/destinations";
-import { nearestKnownCoords } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
 import { lateSoFar } from "@/lib/lateDay";
 import { liveStop } from "@/lib/liveStop";
 import { meetingPointsOn } from "@/lib/location/meetingPoint";
 import { currentTrip, setTripDates } from "@/lib/ops";
-import { type PlacePhoto } from "@/lib/placePhoto";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayDay, weekdayOf } from "@/lib/planWords";
 import { takeTripOpening } from "@/lib/router";
 import { tripMinutes } from "@/lib/tripClock";
 import type { Destination, Stop, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
-import { dayPhotoPlaces, markedStop, useDayPhotos } from "@/lib/usePlacePhotos";
+import { artFor } from "../paper";
 import { Icon } from "../ui/Icon";
 import { reducedMotion } from "../ui/motion";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { useDayFits } from "./DayFit";
-import { PhotoCreditsSheet } from "./PhotoCredits";
 import type { PlanActs } from "./plan/acts";
 import { DayCard, type DayCardProps } from "./plan/DayCard";
-import { ownPhotos, useStopPhotos } from "./plan/StopPic";
 import { saveOrder } from "./plan/StopActions";
 import { useTripData } from "./TripContext";
 
@@ -57,13 +54,11 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
     for (const d of docs) if (d.stopId) m.set(d.stopId, [...(m.get(d.stopId) ?? []), d]);
     return m;
   }, [docs]);
-  // A photo of each day's own place for its card, and one for every stop of the open days
-  const dayPlaces = useMemo(
-    () => trip.days.map((d, i) => dayPhotoPlaces(sortStops(d.stops).map((s) => ({ place: stopPlace(s, true), coords: s.coords, marked: markedStop(s, docsByStop.get(s.id)) })), nearestKnownCoords(trip.days, i))),
-    [trip.days, docsByStop],
+  // The drawing on each day's card: what the day is planned around, else the place it is in
+  const dayArts = useMemo(
+    () => trip.days.map((d, i) => (d.stops.length ? (dayArt(sortStops(d.stops).map((s) => ({ ...s, marked: markedStop(s, docsByStop.get(s.id)) }))) ?? artFor({ ...trip, badge: undefined }, i + 1)) : null)),
+    [trip, docsByStop],
   );
-  const dayPhotos = useDayPhotos(dayPlaces, online);
-  const [credits, setCredits] = useState(false);
 
   // A trip to several places: each day says where it is, and each place's first day offers places to see there
   const stays = useMemo(() => {
@@ -99,30 +94,16 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
     },
   }));
 
-  const openStops = useMemo(() => trip.days.flatMap((d, i) => ((only !== null ? only === i + 1 : opened.includes(i + 1)) ? d.stops : [])), [trip.days, opened, only]);
-  const photoOf = useStopPhotos(openStops);
-  const photoSigs = useMemo(() => trip.days.map((d) => d.stops.map((s) => photoOf(s)?.thumb ?? "").join("|")), [trip.days, photoOf]);
-  const own = useMemo(() => ownPhotos(photos), [photos]);
-  /** For a day whose place has no photo: one the group took that day, oldest first */
-  const dayOwn = useMemo(() => {
-    const out: (string | null)[] = trip.days.map(() => null);
+  /** The days the group has photos of: "Photos from this day" stands on their cards */
+  const dayPhotos = useMemo(() => {
     const has = trip.days.map(() => false);
-    const dayOfStop = new Map<string, number>();
-    trip.days.forEach((d, i) => d.stops.forEach((s) => dayOfStop.set(s.id, i)));
-    for (const p of [...photos].sort((x, y) => (x.takenAt ?? x.uploadedAt) - (y.takenAt ?? y.uploadedAt))) {
+    const dayOfStop = new Map(trip.days.flatMap((d, i) => d.stops.map((s) => [s.id, i] as const)));
+    for (const p of photos) {
       const i = p.stopId && dayOfStop.has(p.stopId) ? dayOfStop.get(p.stopId)! : p.day ? p.day - 1 : -1;
-      if (i < 0 || i >= out.length) continue;
-      has[i] = true;
-      out[i] ??= p.thumbKey;
+      if (i >= 0 && i < has.length) has[i] = true;
     }
-    return out.map((thumb, i) => ({ thumb, has: has[i] }));
+    return has;
   }, [trip.days, photos]);
-  /** The Wikipedia photos on screen, once each, for the credits */
-  const credited = useMemo(() => {
-    const by = new Map<string, PlacePhoto>();
-    for (const p of [...dayPhotos, ...openStops.map(photoOf)]) if (p) by.set(p.source, p);
-    return [...by.values()];
-  }, [dayPhotos, openStops, photoOf]);
 
   // Each day's content as text, so a day card draws again only when its own day changed
   const daySigs = useMemo(() => trip.days.map((d) => JSON.stringify(d)), [trip.days]);
@@ -264,7 +245,6 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
           const isToday = n === today;
           const st = stayOf(n);
           const date = dayDate(trip, n);
-          const place = dayPhotos[n - 1];
           return (
             <DayCard
               key={n}
@@ -290,13 +270,9 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
               shiftNote={isToday ? shiftNote(n) : null}
               stay={st}
               stayKey={st ? `${st.d.id}:${st.d.name}:${st.range.from}-${st.range.to}:${st.d.coords?.lat ?? ""}` : ""}
-              photo={place?.thumb ?? null}
-              ownPhoto={dayOwn[n - 1].thumb}
-              hasPhotos={dayOwn[n - 1].has}
+              art={dayArts[n - 1]}
+              hasPhotos={dayPhotos[n - 1]}
               docsByStop={docsByStop}
-              photoOf={photoOf}
-              photoSig={photoSigs[n - 1]}
-              own={own}
               acts={acts}
               list={cardActs}
             />
@@ -316,17 +292,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
           </button>
         </div>
       )}
-      {((canEdit && anyLeft && showAllToggle) || credited.length > 0) && (
-        <div className="pl-foot">
-          {canEdit && anyLeft && showAllToggle && openAll}
-          {credited.length > 0 && (
-            <button type="button" className="pl-link" onClick={() => setCredits(true)}>
-              Photo credits
-            </button>
-          )}
-        </div>
-      )}
-      {credits && <PhotoCreditsSheet photos={credited} onClose={() => setCredits(false)} />}
+      {canEdit && anyLeft && showAllToggle && <div className="pl-foot">{openAll}</div>}
     </>
   );
 });

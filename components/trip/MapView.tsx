@@ -26,21 +26,19 @@ import { PaperButton, paperBtn } from "../paper";
 import { canManage } from "@/lib/agency";
 import { buildMarkers } from "@/lib/mapMarkers";
 import { patchStop } from "@/lib/ops";
-import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
 import { dayStay, dayTitle, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { dayLine } from "@/lib/roads";
 import { switchTab } from "@/lib/router";
+import { stopArt } from "@/lib/stopArt";
 import { dayColor } from "@/lib/theme";
 import { useTripUI } from "@/lib/ui-state";
 import { inUnit, setDistanceUnit, unitWord, type DistanceUnit } from "@/lib/units";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
-import { usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
 import { IconButton } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { PhotoCreditsSheet } from "./PhotoCredits";
 import { DayFitBanner, DayFitSheet, useDayFits } from "./DayFit";
 import { DayNumbers } from "./DayNumbers";
 import { DEFAULT_TITLE } from "./plan/acts";
@@ -91,31 +89,18 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const focus = ui.mapDay !== null && trip.days[ui.mapDay - 1] ? ui.mapDay : null;
 
   const sortedDays = useMemo(() => trip.days.map((d) => ({ ...d, stops: sortStops(d.stops) })), [trip.days]);
-  // A photo of each place for its marker, looked up by the stop's English name near its pin
-  const online = useOnline();
-  const [credits, setCredits] = useState(false);
-  const photoPlaces: PhotoPlace[] = useMemo(() => sortedDays.flatMap((d) => d.stops.filter((s) => s.coords).map((s) => ({ name: stopPlace(s, true), coords: s.coords! }))), [sortedDays]);
-  const placePhotos = usePlacePhotos(photoPlaces, online);
   const mapDays: MapDay[] = useMemo(
     () =>
       sortedDays.map((d, i) => ({
         day: i + 1,
         color: dayColor(i + 1),
-        points: d.stops.filter((s) => s.coords).map((s) => ({ id: s.id, name: shortPlace(stopPlace(s, en)), coords: s.coords!, photo: placePhotos[photoKey(stopPlace(s, true), s.coords!)] })),
+        points: d.stops.filter((s) => s.coords).map((s) => ({ id: s.id, name: shortPlace(stopPlace(s, en)), coords: s.coords!, art: stopArt(s) ?? undefined })),
         line: dayLine(d.stops),
         // The organiser's own track stands in for the router's line where it goes (lib/dayNumbers.ts)
         legs: dayLines(d),
       })),
-    [sortedDays, en, placePhotos],
+    [sortedDays, en],
   );
-  // The photos that are on a marker, once each, for the credits list
-  const shownPhotos = useMemo(() => {
-    const { pins, dots, stops } = buildMarkers(mapDays, focus);
-    const bySource = new Map<string, PlacePhoto>();
-    for (const m of [...pins, ...dots, ...stops]) if (m.photo) bySource.set(m.photo.source, m.photo);
-    return [...bySource.values()];
-  }, [mapDays, focus]);
-
   const total = tripTotals(trip);
   const dayNow = focus !== null ? dayTotals(sortedDays[focus - 1]) : null;
   const shownStops = focus !== null ? sortedDays[focus - 1].stops.length : total.stops;
@@ -369,7 +354,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
           </div>
         )}
       </div>
-      {(whereRow || seenHere || dayRow || (focus !== null && fits[focus - 1]) || shownPhotos.length > 0) && (
+      {(whereRow || seenHere || dayRow || (focus !== null && fits[focus - 1])) && (
         <div className="pp-card overflow-hidden divide-y divide-line">
           {!full && whereRow}
           {seenHere && <p className="px-4 py-3 pl-p !text-ink">{seen!.line}</p>}
@@ -380,13 +365,6 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
             </div>
           )}
           {!full && numbers(false)}
-          {shownPhotos.length > 0 && (
-            <button type="button" onClick={() => setCredits(true)} className="w-full min-h-12 px-4 flex items-center gap-2 text-left t-label text-muted">
-              <Icon name="camera" className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
-              <span className="flex-1 min-w-0">Place photos from Wikimedia Commons</span>
-              <span className="font-bold text-orbit-600 shrink-0">Credits</span>
-            </button>
-          )}
         </div>
       )}
       {meets.map((p) => (
@@ -417,7 +395,6 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         />
       )}
       {meetEdit && <MeetingPointSheet day={meetEdit === "new" ? (focus ?? today ?? 1) : meetEdit.day} point={meetEdit === "new" ? null : meetEdit} onClose={() => setMeetEdit(null)} />}
-      {credits && <PhotoCreditsSheet photos={shownPhotos} onClose={() => setCredits(false)} />}
 
       {full && (
         <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} opener={() => expand.current} footer={nearId ? undefined : <div className="divide-y divide-line">{whereRow}{numbers(true)}{chips(true)}{dayRow}</div>}>

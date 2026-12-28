@@ -2,7 +2,7 @@ import { addDays, spanDays, toISODate } from "@/lib/dates";
 import type { ArrangeMode } from "@/lib/arrange";
 import { newId } from "@/lib/ids";
 import { placeCase } from "@/lib/newTrip";
-import type { Sight } from "@/lib/placePhoto";
+import type { Sight } from "@/lib/wikiPlaces";
 import type { DayRange } from "../../ui/RangeCalendar";
 import type { TripDraft } from "../NewOrbitSheet";
 import type { BadgeChoice } from "./badge";

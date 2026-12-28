@@ -21,7 +21,7 @@ import { cn } from "../../ui/cn";
 import { Chips } from "../parts";
 import { useTripData } from "../TripContext";
 import { DEFAULT_TITLE, type PlanActs } from "./acts";
-import { LineIcon, ownPhotos, StopPic, useStopPhotos } from "./StopPic";
+import { LineIcon, StopPic } from "./StopPic";
 
 /** Saves a day's new order onto the trip as it is now; the toast says where the stop went, and Undo puts the times back. */
 export async function saveOrder(tripId: string, day: number, times: Record<string, string>, say: string) {
@@ -42,9 +42,6 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   const [more, setMore] = useState(false);
   /** "15 min later" would be tomorrow: said here, and nothing is changed */
   const [edge, setEdge] = useState(false);
-  const one = useMemo(() => [stop], [stop]);
-  const photoOf = useStopPhotos(one);
-  const own = useMemo(() => ownPhotos(photos).get(stop.id), [photos, stop.id]);
   const name = stopPlace(stop, en);
   const note = stopNote(stop, en);
   const stops = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
@@ -142,7 +139,7 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
     <Sheet open onClose={onClose} title={heading}>
       <div>
         <div className="pl-who">
-          <StopPic stop={stop} photo={photoOf(stop)} own={own} className="pl-pic-tile pl-pic-big" />
+          <StopPic stop={stop} className="pl-pic-tile pl-pic-big" />
           <span>
             <b>{name}</b>
             <small>

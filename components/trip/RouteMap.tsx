@@ -5,8 +5,7 @@ import type { Map as MLMap, Marker, ScaleControl } from "maplibre-gl";
 import { useOnline } from "@/lib/hooks";
 import type { SavedMap } from "@/lib/tripPack/mapSource";
 import { useSavedMap } from "@/lib/tripPack/useSavedMap";
-import { PIN_PHOTO_PX, buildMarkers, pickLabels, pickPhotoMarkers, scaleBar, type Box, type DayStop, type MapDay, type Pin, type StopDot } from "@/lib/mapMarkers";
-import type { PlacePhoto } from "@/lib/placePhoto";
+import { PIN_ART_PX, buildMarkers, pickLabels, pickArtMarkers, scaleBar, type Box, type DayStop, type MapDay, type Pin, type StopDot } from "@/lib/mapMarkers";
 import type { MapExtras } from "@/lib/mapExtras";
 import type { LatLng } from "@/lib/types";
 import type { DistanceUnit } from "@/lib/units";
@@ -234,18 +233,17 @@ function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, extras,
         });
       }
     }
-    // Markers that carry a photo, most important first: the picked day's stops or the night stays, then the dots
-    const withPhoto: { marker: Marker; node: HTMLElement; coords: LatLng; pin: boolean }[] = [];
-    /** A round photo inside the marker. Hidden until `orbit-show-photo` is set; if it fails to load, the plain marker stays. */
-    const addPhoto = (node: HTMLElement, photo: PlacePhoto, ring: string, badge?: string) => {
+    // Markers that carry a drawing, most important first: the picked day's stops or the night stays, then the dots
+    const withArt: { marker: Marker; node: HTMLElement; coords: LatLng; pin: boolean }[] = [];
+    /** A round drawing inside the marker. Hidden until `orbit-show-photo` is set; if it fails to load, the plain marker stays. */
+    const addArt = (node: HTMLElement, art: string, ring: string, badge?: string) => {
       const wrap = document.createElement("span");
       wrap.className = badge ? "orbit-pin-photo" : "orbit-pin-photo orbit-pin-photo-sm";
       wrap.style.borderColor = ring;
       const img = document.createElement("img");
       img.alt = "";
       img.decoding = "async";
-      img.referrerPolicy = "no-referrer";
-      img.src = photo.thumb;
+      img.src = art;
       img.addEventListener("error", () => {
         node.dataset.photo = "broken";
         node.classList.remove("orbit-show-photo");
@@ -274,7 +272,7 @@ function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, extras,
       });
       return node;
     };
-    const dotMarkers: typeof withPhoto = [];
+    const dotMarkers: typeof withArt = [];
     /** Markers that carry a name under them (a night stay on a short trip, every stop of the picked day) */
     const named: { node: HTMLElement; label: HTMLElement }[] = [];
     for (const d of dots) {
@@ -287,8 +285,8 @@ function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, extras,
       markers.current.push(marker);
       if (focus === null) {
         bounds.extend(lngLat(d.coords));
-        if (d.photo) {
-          addPhoto(node, d.photo, d.color);
+        if (d.art) {
+          addArt(node, d.art, d.color);
           dotMarkers.push({ marker, node, coords: d.coords, pin: false });
         }
       }
@@ -311,9 +309,9 @@ function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, extras,
       markers.current.push(marker);
       if (focus === null) {
         bounds.extend(lngLat(p.coords));
-        if (p.photo) {
-          addPhoto(node, p.photo, p.color, String(p.num));
-          withPhoto.push({ marker, node, coords: p.coords, pin: true });
+        if (p.art) {
+          addArt(node, p.art, p.color, String(p.num));
+          withArt.push({ marker, node, coords: p.coords, pin: true });
         }
       }
     }
@@ -333,19 +331,19 @@ function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, extras,
       const marker = new ml.Marker({ element: node, anchor: "top", offset: [0, -14] }).setLngLat(lngLat(s.coords)).addTo(map);
       markers.current.push(marker);
       bounds.extend(lngLat(s.coords));
-      if (s.photo) {
-        addPhoto(node, s.photo, s.color, s.label);
-        withPhoto.push({ marker, node, coords: s.coords, pin: true });
+      if (s.art) {
+        addArt(node, s.art, s.color, s.label);
+        withArt.push({ marker, node, coords: s.coords, pin: true });
       }
     }
-    withPhoto.push(...dotMarkers);
+    withArt.push(...dotMarkers);
     const declutter = () => {
-      // Photos that would overlap fall back to their plain marker until the map is zoomed in
-      const live = withPhoto.filter((m) => m.node.dataset.photo !== "broken");
-      const show = pickPhotoMarkers(live.map((m) => map.project([m.coords.lng, m.coords.lat])));
+      // Drawings that would overlap fall back to their plain marker until the map is zoomed in
+      const live = withArt.filter((m) => m.node.dataset.photo !== "broken");
+      const show = pickArtMarkers(live.map((m) => map.project([m.coords.lng, m.coords.lat])));
       live.forEach((m, i) => {
         m.node.classList.toggle("orbit-show-photo", show[i]);
-        if (m.pin) m.marker.setOffset([0, show[i] ? -PIN_PHOTO_PX / 2 : m.node.querySelector(".orbit-pin-num") ? -14 : -12]);
+        if (m.pin) m.marker.setOffset([0, show[i] ? -PIN_ART_PX / 2 : m.node.querySelector(".orbit-pin-num") ? -14 : -12]);
       });
       // A name that would cover another name or another stop's number waits until there is room; a tap still gives it
       if (named.length) {
@@ -358,7 +356,7 @@ function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, extras,
     map.on("moveend", declutter);
     map.on("zoomend", declutter);
     markSelected(cb.current.selected);
-    // Fit the route once per view (a day picked, a stop moved), not each time a photo arrives: the person may have zoomed.
+    // Fit the route once per view (a day picked, a stop moved), not each time the plan is saved: the person may have zoomed.
     // Room for the buttons (top and right) and the names under the pins, no more, so the route fills the box
     const view = `${focus}|${bounds.isEmpty() ? "" : bounds.toArray().flat().map((n) => n.toFixed(4)).join(",")}`;
     if (!bounds.isEmpty() && view !== fitted.current) {

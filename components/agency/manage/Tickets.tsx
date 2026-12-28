@@ -11,9 +11,7 @@ import { meetingFor, noteLine } from "@/lib/manage";
 import { fmtWait } from "@/lib/location/meetingPoint";
 import { ROLL_FRESH_MS } from "@/lib/people";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
-import { photoKey } from "@/lib/placePhoto";
-import { useOnline } from "@/lib/hooks";
-import { usePlacePhotos } from "@/lib/usePlacePhotos";
+import { aroundOf, stopArt } from "@/lib/stopArt";
 import type { Stop, Trip } from "@/lib/types";
 import { Img, Kick, PaperButton, Ticket, TripThumb } from "../../paper";
 import { useTripData } from "../../trip/TripContext";
@@ -91,16 +89,11 @@ export function JoinTicket({ onRemind, onAdd, onUpdate }: { /** Each one who has
   );
 }
 
-/** A photo of the stop when there is one, a drawing of the bus when it is a ride, else the trip's own picture */
+/** Orbit's drawing of the stop (a tour's own ride is its bus), else the trip's own picture */
 function StopPicture({ trip, stop }: { trip: Trip; stop: Stop | null }) {
-  const online = useOnline();
-  const place = stop?.coords ? { name: stop.place.split(/\s[—–-]\s|,|\(/)[0].trim(), coords: stop.coords } : null;
-  const photos = usePlacePhotos(place ? [place] : [], online);
-  const photo = place ? photos[photoKey(place.name, place.coords)] : undefined;
   if (stop && /\b(bus|coach|cab|taxi|jeep|van|transfer|drive)\b/i.test(stop.place)) return <Pic src={drawing("m-bus")} />;
-  if (stop && /\btrain\b/i.test(stop.place)) return <Pic src={drawing("s-train")} />;
-  if (photo) return <Pic src={photo.thumb} />;
-  return <TripThumb trip={trip} className="pp-tk-pic" />;
+  const art = stop && stopArt(stop, aroundOf(trip));
+  return art ? <Pic src={art} /> : <TripThumb trip={trip} className="pp-tk-pic" />;
 }
 const Pic = ({ src }: { src: string }) => (
   <span className="pp-thumb pp-tk-pic" aria-hidden>

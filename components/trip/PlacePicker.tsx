@@ -2,27 +2,26 @@
 
 import { useMemo, useState } from "react";
 import { addPlaces, type ArrangeMode } from "@/lib/arrange";
-import type { PlacePhoto, Sight } from "@/lib/placePhoto";
 import { daysWords } from "@/lib/newTrip";
 import { repo } from "@/lib/repo";
+import { placeScene } from "@/lib/silhouette";
 import type { LatLng, Trip } from "@/lib/types";
-import { PaperButton, artFor } from "../paper";
+import type { Sight } from "@/lib/wikiPlaces";
+import { PaperButton } from "../paper";
 import { SightCards } from "../screens/newtrip/StepSee";
 import { TwoWays, WaitingCards } from "../screens/newtrip/pieces";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
-import { PhotoCreditsSheet } from "./PhotoCredits";
 import { useSights } from "./useSights";
 
 /**
- * "Pick your places": well-known places around the trip's destination, each with a photo, to tick and add as
+ * "Pick your places": well-known places around the trip's destination, each with its drawing, to tick and add as
  * stops, and who puts them on the days: Orbit, or the person by hand from the first day. Opened from an empty plan.
  */
-export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place: PlacePhoto & { at: LatLng }; range?: { from: number; to: number }; onClose: () => void }) {
+export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place: { title: string; at: LatLng }; range?: { from: number; to: number }; onClose: () => void }) {
   const { list: sights, failed, retry } = useSights(place.title, place.at);
   const [picked, setPicked] = useState<Sight[]>([]);
   const [mode, setMode] = useState<ArrangeMode>("spread");
-  const [credits, setCredits] = useState(false);
   const [busy, setBusy] = useState(false);
 
   /** Places already on the plan show as added (matched by name) */
@@ -100,10 +99,7 @@ export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place
         {!!sights?.length && (
           <>
             <div>
-              <SightCards list={sights} picked={picked.map((s) => s.title)} onToggle={toggle} art={artFor({ name: place.title, days: [] })} inPlan={(s) => inPlan.has(s.title.toLowerCase())} />
-              <button type="button" onClick={() => setCredits(true)} className="nt-credits">
-                Photo credits
-              </button>
+              <SightCards list={sights} picked={picked.map((s) => s.title)} onToggle={toggle} scene={placeScene({ name: place.title, coords: place.at })} inPlan={(s) => inPlan.has(s.title.toLowerCase())} />
             </div>
             {dayCount > 1 && (
               <div>
@@ -122,7 +118,6 @@ export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place
           </>
         )}
       </Sheet>
-      {credits && sights && <PhotoCreditsSheet photos={sights.map((s) => s.photo)} onClose={() => setCredits(false)} />}
     </>
   );
 }

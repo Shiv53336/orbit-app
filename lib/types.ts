@@ -166,7 +166,7 @@ export type TripBadge =
       kind: "photo";
       blobKey: string;
       bytes: number;
-      /** Who to credit when the photo came from Wikipedia (lib/placePhoto.ts): the line to show and the page it links to */
+      /** Only on covers saved before 2027 from a photo on Wikipedia: they are not shown any more, the drawing of the place is (components/paper ownCover) */
       credit?: { text: string; url: string };
     };
 

@@ -20,7 +20,6 @@ import { JoinRequests, Travellers } from "./info/People";
 import { InfoRow, PersonPlus, SheetTitle, SwitchLine } from "./info/rows";
 import { ViewLink } from "./info/ViewLink";
 import { InviteScreen } from "./InviteScreen";
-import { PhotoCreditsSheet } from "./PhotoCredits";
 import { albumLine } from "./photos/AlbumStatus";
 import { useShareLink } from "./ShareLinkCard";
 import { useTripData } from "./TripContext";
@@ -39,13 +38,11 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
   const [cover, setCover] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [ending, setEnding] = useState(false);
-  const [credits, setCredits] = useState(false);
   const [reporting, setReporting] = useState(false);
 
   const owner = trip.members.find((m) => m.role === "owner");
   const runs = trip.agency?.name || (owner ? greetName(owner.name) : "The organiser");
   const asks = (trip.joinPolicy ?? "open") === "approval";
-  const own = trip.badge?.kind === "photo" ? trip.badge.credit : undefined;
 
   async function setAsks(on: boolean) {
     try {
@@ -148,28 +145,17 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
         <button type="button" onClick={() => setEnding(true)} className="in-end pp-card">
           {isOwner ? "Delete trip" : "Leave trip"}
         </button>
-        <div className="in-foot">
-          {!isOwner && (
+        {!isOwner && (
+          <div className="in-foot">
             <button type="button" onClick={() => setReporting(true)}>
               Report this trip
             </button>
-          )}
-          {picture.credit && (
-            <button type="button" onClick={() => setCredits(true)}>
-              Cover photo credit
-            </button>
-          )}
-          {!picture.credit && own && (
-            <a href={own.url} target="_blank" rel="noopener noreferrer">
-              Cover photo. {own.text}
-            </a>
-          )}
-        </div>
+          </div>
+        )}
       </PaperPage>
 
       {cover && <CoverSheet onClose={() => setCover(false)} />}
       {inviting && <InviteScreen trip={trip} onClose={() => setInviting(false)} />}
-      {credits && picture.credit && <PhotoCreditsSheet photos={[picture.credit]} onClose={() => setCredits(false)} />}
       {reporting && <ReportSheet target={{ kind: "trip", tripId: trip.id, targetId: "", targetUserId: owner?.userId ?? null, targetName: owner?.name, summary: trip.name, title: "Report this trip" }} onClose={() => setReporting(false)} />}
       <Sheet open={ending} onClose={() => setEnding(false)} title={<SheetTitle>{isOwner ? "Delete this trip?" : "Leave this trip?"}</SheetTitle>}>
         <p className="in-ask-p">

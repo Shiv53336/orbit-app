@@ -557,15 +557,6 @@
 .hm-mem-long::before {
   inset: 8% 0 0;
 }
-.hm-end {
-  display: block;
-  min-height: 44px;
-  margin: 14px auto 8px;
-  padding: 0 20px;
-  font-size: 0.8125rem;
-  color: var(--color-muted);
-  text-align: center;
-}
 .hm-pic.pp-thumb {
   width: 76px;
   height: 76px;

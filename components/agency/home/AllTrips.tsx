@@ -5,10 +5,9 @@ import { departureRows, filterRows, type DepartureRow } from "@/lib/desk";
 import { fmtSpan } from "@/lib/dates";
 import { navigate } from "@/lib/router";
 import type { Trip } from "@/lib/types";
-import { Img } from "../../paper";
+import { Img, useTripPicture } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
-import { usePicture } from "./credits";
 import { finishedLine, joinedLine } from "./MiniTicket";
 
 const PARTS: { phase: DepartureRow["phase"]; title: string }[] = [
@@ -18,10 +17,10 @@ const PARTS: { phase: DepartureRow["phase"]; title: string }[] = [
 ];
 
 function Thumb({ trip }: { trip: Trip }) {
-  const picture = usePicture(trip);
+  const picture = useTripPicture(trip);
   return (
     <span className="pp-thumb" aria-hidden>
-      <Img sources={picture.credit ? picture.sources.slice(1) : picture.sources} />
+      <Img sources={picture.sources} />
     </span>
   );
 }

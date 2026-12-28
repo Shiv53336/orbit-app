@@ -1,52 +1,44 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildMarkers, pickPhotoMarkers, type MapDay } from "./mapMarkers";
+import { buildMarkers, pickArtMarkers, type MapDay } from "./mapMarkers";
 import { addPlaces, arrangePlaces, nearestOrder, slotTime } from "./arrange";
-import { MAX_SIGHTS, cachedPhoto, creditLine, fetchPlacePhoto, fetchSights, forgetPlacePhotos, photoKey, photoQueries, pickPage, placePhoto, plainText, rankSights, rememberPhoto, showsThePlace, type PlacePhoto } from "./placePhoto";
+import { MAX_SIGHTS, cachedPlace, fetchPlace, fetchSights, findPlace, forgetPlaces, pickPage, placeKey, placeQueries, plainText, rankSights, rememberPlace, type WikiPlace } from "./wikiPlaces";
 
 const VARANASI = { lat: 25.3176, lng: 82.9739 };
-const page = (title: string, lat: number | null, lon: number | null, index = 1, image = true) => ({
-  title,
-  index,
-  ...(image ? { thumbnail: { source: `https://upload.wikimedia.org/thumb/${title}.jpg` }, pageimage: `${title}.jpg` } : {}),
-  ...(lat === null ? {} : { coordinates: [{ lat, lon: lon! }] }),
-});
+const page = (title: string, lat: number | null, lon: number | null, index = 1) => ({ title, index, ...(lat === null ? {} : { coordinates: [{ lat, lon: lon! }] }) });
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-/** The file-credits reply. Wikipedia sends titles with spaces even when asked with underscores. */
-const info = (artist: string, license: string, file = "File:Kashi Vishwanath Temple.jpg", url = "https://commons.wikimedia.org/wiki/File:Kashi.jpg") => ({
-  query: { pages: [{ title: file.replace(/_/g, " "), imageinfo: [{ descriptionurl: url, extmetadata: { Artist: { value: artist }, LicenseShortName: { value: license } } }] }] },
-});
-const photo: PlacePhoto = { title: "Assi Ghat", thumb: "https://upload.wikimedia.org/a.jpg", author: "Jane Doe", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File:A.jpg" };
+const ghat: WikiPlace = { title: "Assi Ghat", at: { lat: 25.2886, lng: 83.0061 } };
+/** No request may ask Wikipedia for a picture, or who made it */
+const askedForPictures = (calls: unknown[][]) => calls.some(([url]) => /pageimages|imageinfo|pithumb|pilicense|commons|upload\.wikimedia/.test(String(url)));
 
 describe("what to search for", () => {
   it("tries the name as written, then its parts without activity words", () => {
-    expect(photoQueries("Kashi Vishwanath Darshan (Gate 4)")).toEqual(["Kashi Vishwanath Darshan", "Kashi Vishwanath"]);
-    expect(photoQueries("Night stay · Mahanandi")).toEqual(["Night stay · Mahanandi", "Mahanandi"]);
-    expect(photoQueries("Goa with friends 2027")).toEqual(["Goa with friends 2027", "Goa"]);
-    expect(photoQueries("Tirupati → Srirangam")).toEqual(["Tirupati → Srirangam", "Tirupati", "Srirangam"]);
-    expect(photoQueries("Varanasi")).toEqual(["Varanasi"]);
+    expect(placeQueries("Kashi Vishwanath Darshan (Gate 4)")).toEqual(["Kashi Vishwanath Darshan", "Kashi Vishwanath"]);
+    expect(placeQueries("Night stay · Mahanandi")).toEqual(["Night stay · Mahanandi", "Mahanandi"]);
+    expect(placeQueries("Goa with friends 2027")).toEqual(["Goa with friends 2027", "Goa"]);
+    expect(placeQueries("Tirupati → Srirangam")).toEqual(["Tirupati → Srirangam", "Tirupati", "Srirangam"]);
+    expect(placeQueries("Varanasi")).toEqual(["Varanasi"]);
   });
 
   it("has nothing to search for when the name is only an activity", () => {
-    expect(photoQueries("Lunch")).toEqual(["Lunch"]);
-    expect(photoQueries("  ")).toEqual([]);
-    expect(photoQueries("Go")).toEqual([]);
+    expect(placeQueries("Lunch")).toEqual(["Lunch"]);
+    expect(placeQueries("  ")).toEqual([]);
+    expect(placeQueries("Go")).toEqual([]);
   });
 });
 
 describe("choosing the article", () => {
-  it("takes the best-ranked place that has a free photo", () => {
+  it("takes the best-ranked article that is a place", () => {
     const pages = [page("Lunch", null, null, 1), page("Varanasi", 25.31, 82.97, 3), page("Kashi Vishwanath Temple", 25.3109, 83.0107, 2)];
     expect(pickPage(pages)?.title).toBe("Kashi Vishwanath Temple");
   });
 
-  it("skips articles with no coordinates or no photo", () => {
+  it("skips articles with no coordinates", () => {
     expect(pickPage([page("Lunch", null, null)])).toBeNull();
-    expect(pickPage([page("Sarnath", 25.38, 83.02, 1, false)])).toBeNull();
     expect(pickPage([])).toBeNull();
   });
 
   it("for a stop, only accepts a place near the stop's pin", () => {
-    // "Hanuman Temple" matched a temple in another city: not this stop's photo
+    // "Hanuman Temple" matched a temple in another city: not this one
     const far = page("Hanuman Temple, Connaught Place", 28.63, 77.21, 1);
     const near = page("Sankat Mochan Hanuman Temple", 25.2816, 82.9996, 2);
     expect(pickPage([far, near], VARANASI)?.title).toBe("Sankat Mochan Hanuman Temple");
@@ -55,136 +47,125 @@ describe("choosing the article", () => {
   });
 });
 
-describe("credits", () => {
-  it("turns Commons metadata into plain text", () => {
-    expect(plainText('<a href="//commons.wikimedia.org/wiki/User:Jane" title="User:Jane">Jane&nbsp;Doe</a>')).toBe("Jane Doe");
-    expect(plainText("<script>alert(1)</script>Ravi &amp; Co")).toBe("Ravi & Co");
+describe("the line about a place", () => {
+  it("is plain text, however it was written", () => {
+    expect(plainText('<a href="//x" title="y">Hindu&nbsp;temple</a>')).toBe("Hindu temple");
+    expect(plainText("<script>alert(1)</script>Fort &amp; museum")).toBe("Fort & museum");
     expect(plainText(undefined)).toBe("");
     expect(plainText("x".repeat(200)).length).toBe(80);
-  });
-
-  it("writes the credit line", () => {
-    expect(creditLine(photo)).toBe("Photo: Jane Doe · CC BY-SA 4.0 · Wikimedia Commons");
-    expect(creditLine({ author: "", license: "Public domain" })).toBe("Photo: Wikimedia Commons · Public domain");
-    expect(creditLine({ author: "", license: "" })).toBe("Photo: Wikimedia Commons");
   });
 });
 
 describe("looking a place up", () => {
-  it("searches Wikipedia for free lead images and returns the photo with its credit", async () => {
-    const f = vi
-      .fn()
-      .mockResolvedValueOnce(reply({ query: { pages: [page("Kashi Vishwanath Temple", 25.3109, 83.0107)] } }))
-      .mockResolvedValueOnce(reply(info('<a href="x">Jane Doe</a>', "CC BY-SA 4.0")));
+  it("asks Wikipedia where it is, and never for a picture", async () => {
+    const f = vi.fn().mockResolvedValueOnce(reply({ query: { pages: [page("Kashi Vishwanath Temple", 25.3109, 83.0107)] } }));
     vi.stubGlobal("fetch", f);
-    const got = await fetchPlacePhoto("Kashi Vishwanath Darshan", VARANASI);
-    expect(got).toEqual({ title: "Kashi Vishwanath Temple", thumb: "https://upload.wikimedia.org/thumb/Kashi Vishwanath Temple.jpg", author: "Jane Doe", license: "CC BY-SA 4.0", source: "https://commons.wikimedia.org/wiki/File:Kashi.jpg", at: { lat: 25.3109, lng: 83.0107 } });
+    expect(await fetchPlace("Kashi Vishwanath Darshan", VARANASI)).toEqual({ title: "Kashi Vishwanath Temple", at: { lat: 25.3109, lng: 83.0107 } });
+    expect(f).toHaveBeenCalledTimes(1);
     const first = new URL(f.mock.calls[0][0] as string);
     expect(first.origin + first.pathname).toBe("https://en.wikipedia.org/w/api.php");
-    expect(Object.fromEntries(first.searchParams)).toMatchObject({ origin: "*", generator: "search", gsrsearch: "Kashi Vishwanath Darshan", prop: "pageimages|coordinates", pilicense: "free", pithumbsize: "320" });
-    const second = new URL(f.mock.calls[1][0] as string);
-    expect(second.searchParams.get("titles")).toBe("File:Kashi Vishwanath Temple.jpg");
-    expect(second.searchParams.get("iiprop")).toBe("extmetadata|url");
+    expect(Object.fromEntries(first.searchParams)).toMatchObject({ origin: "*", generator: "search", gsrsearch: "Kashi Vishwanath Darshan", prop: "coordinates" });
+    expect(askedForPictures(f.mock.calls)).toBe(false);
   });
 
   it("tries the simpler name when the full one finds no place", async () => {
     const f = vi
       .fn()
       .mockResolvedValueOnce(reply({ query: { pages: [page("Darshan (film)", null, null)] } }))
-      .mockResolvedValueOnce(reply({ query: { pages: [page("Kashi Vishwanath Temple", 25.3109, 83.0107)] } }))
-      .mockResolvedValueOnce(reply(info("Jane", "CC BY 2.0")));
+      .mockResolvedValueOnce(reply({ query: { pages: [page("Kashi Vishwanath Temple", 25.3109, 83.0107)] } }));
     vi.stubGlobal("fetch", f);
-    expect((await fetchPlacePhoto("Kashi Vishwanath Darshan", VARANASI))?.title).toBe("Kashi Vishwanath Temple");
+    expect((await fetchPlace("Kashi Vishwanath Darshan", VARANASI))?.title).toBe("Kashi Vishwanath Temple");
     expect(new URL(f.mock.calls[1][0] as string).searchParams.get("gsrsearch")).toBe("Kashi Vishwanath");
   });
 
   it("returns nothing when no article fits", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => reply({ batchcomplete: true })));
-    expect(await fetchPlacePhoto("Lunch", VARANASI)).toBeNull();
-  });
-
-  it("still shows the photo when its credit can't be read, linking to the file page", async () => {
-    const f = vi
-      .fn()
-      .mockResolvedValueOnce(reply({ query: { pages: [page("Assi Ghat", 25.2886, 83.0061)] } }))
-      .mockResolvedValueOnce(reply({}, 500));
-    vi.stubGlobal("fetch", f);
-    expect(await fetchPlacePhoto("Assi Ghat", VARANASI)).toMatchObject({ title: "Assi Ghat", author: "", license: "", source: "https://commons.wikimedia.org/wiki/File%3AAssi_Ghat.jpg" });
+    expect(await fetchPlace("Lunch", VARANASI)).toBeNull();
   });
 
   it("fails when Wikipedia can't be reached, so the miss isn't remembered", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => reply({}, 503)));
-    await expect(fetchPlacePhoto("Assi Ghat", VARANASI)).rejects.toThrow("Wikipedia 503");
+    await expect(fetchPlace("Assi Ghat", VARANASI)).rejects.toThrow("Wikipedia 503");
   });
 });
 
-describe("remembering photos on the phone", () => {
-  beforeEach(() => forgetPlacePhotos());
+describe("remembering places on the phone", () => {
+  beforeEach(() => forgetPlaces());
   afterEach(() => vi.unstubAllGlobals());
   const DAY = 86_400_000;
 
   it("keys a place by its name and roughly where it is", () => {
-    expect(photoKey("  Assi  Ghat ", VARANASI)).toBe("assi ghat@25.32,82.97");
-    expect(photoKey("Varanasi")).toBe("varanasi@");
+    expect(placeKey("  Assi  Ghat ", VARANASI)).toBe("assi ghat@25.32,82.97");
+    expect(placeKey("Varanasi")).toBe("varanasi@");
   });
 
-  it("keeps a photo for 30 days and a miss for 7", () => {
-    rememberPhoto("a", photo, 0);
-    rememberPhoto("b", null, 0);
-    expect(cachedPhoto("a", 29 * DAY)).toEqual(photo);
-    expect(cachedPhoto("a", 31 * DAY)).toBeUndefined();
-    expect(cachedPhoto("b", 6 * DAY)).toBeNull();
-    expect(cachedPhoto("b", 8 * DAY)).toBeUndefined();
-    expect(cachedPhoto("never asked")).toBeUndefined();
+  it("keeps a place for 30 days and a miss for 7", () => {
+    rememberPlace("a", ghat, 0);
+    rememberPlace("b", null, 0);
+    expect(cachedPlace("a", 29 * DAY)).toEqual(ghat);
+    expect(cachedPlace("a", 31 * DAY)).toBeUndefined();
+    expect(cachedPlace("b", 6 * DAY)).toBeNull();
+    expect(cachedPlace("b", 8 * DAY)).toBeUndefined();
+    expect(cachedPlace("never asked")).toBeUndefined();
   });
 
   it("asks Wikipedia once per place, and again only after a failure", async () => {
-    const f = vi.fn(async () => reply({}, 503));
-    vi.stubGlobal("fetch", f);
-    await expect(placePhoto("Assi Ghat", VARANASI)).rejects.toThrow();
-    expect(cachedPhoto(photoKey("Assi Ghat", VARANASI))).toBeUndefined();
+    vi.stubGlobal("fetch", vi.fn(async () => reply({}, 503)));
+    await expect(findPlace("Assi Ghat", VARANASI)).rejects.toThrow();
+    expect(cachedPlace(placeKey("Assi Ghat", VARANASI))).toBeUndefined();
 
-    const ok = vi
-      .fn()
-      .mockResolvedValueOnce(reply({ query: { pages: [page("Assi Ghat", 25.2886, 83.0061)] } }))
-      .mockResolvedValueOnce(reply(info("Jane", "CC BY 2.0", "File:Assi Ghat.jpg")));
+    const ok = vi.fn().mockResolvedValueOnce(reply({ query: { pages: [page("Assi Ghat", 25.2886, 83.0061)] } }));
     vi.stubGlobal("fetch", ok);
-    const [a, b] = await Promise.all([placePhoto("Assi Ghat", VARANASI), placePhoto("assi ghat", VARANASI)]);
-    expect(a?.title).toBe("Assi Ghat");
+    const [a, b] = await Promise.all([findPlace("Assi Ghat", VARANASI), findPlace("assi ghat", VARANASI)]);
+    expect(a).toEqual(ghat);
     expect(b).toBe(a);
-    expect(ok).toHaveBeenCalledTimes(2);
-    await placePhoto("Assi Ghat", VARANASI);
-    expect(ok).toHaveBeenCalledTimes(2);
+    await findPlace("Assi Ghat", VARANASI);
+    expect(ok).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps where a place is from the answers saved with photos, and drops the photos", async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+    const now = Date.now();
+    const old = { title: "Assi Ghat", thumb: "https://upload.wikimedia.org/a.jpg", author: "Jane", license: "CC BY 2.0", source: "https://commons.wikimedia.org/wiki/File:A.jpg" };
+    kept.set("orbit.placePhotos.v2", JSON.stringify({ "assi ghat@": { p: { ...old, at: ghat.at }, at: now }, "nowhere@": { p: null, at: now }, "no pin@": { p: old, at: now } }));
+    vi.resetModules();
+    const fresh = await import("./wikiPlaces");
+    expect(fresh.cachedPlace("assi ghat@")).toEqual(ghat);
+    expect(fresh.cachedPlace("nowhere@")).toBeUndefined();
+    expect(fresh.cachedPlace("no pin@")).toBeUndefined();
+    expect([...kept.keys()]).toEqual(["orbit.places.v1"]);
+    expect([...kept.values()].join()).not.toContain("wikimedia");
   });
 });
 
-describe("photo markers on the map", () => {
+describe("markers with a drawing on the map", () => {
   const days: MapDay[] = [
-    { day: 1, color: "#111", points: [{ id: "a", name: "Assi Ghat", coords: { lat: 25.2886, lng: 83.0061 }, photo }, { id: "h1", name: "Hotel", coords: VARANASI }] },
-    { day: 2, color: "#222", points: [{ id: "s", name: "Sarnath", coords: { lat: 25.3811, lng: 83.0214 } }, { id: "h2", name: "Hotel", coords: VARANASI, photo: { ...photo, title: "Varanasi" } }] },
+    { day: 1, color: "#111", points: [{ id: "a", name: "Assi Ghat", coords: { lat: 25.2886, lng: 83.0061 }, art: "/art/p-ghat.jpg" }, { id: "h1", name: "Hotel", coords: VARANASI }] },
+    { day: 2, color: "#222", points: [{ id: "s", name: "Meet Ravi", coords: { lat: 25.3811, lng: 83.0214 } }, { id: "h2", name: "Hotel", coords: VARANASI, art: "/art/p-hotel.jpg" }] },
   ];
 
-  it("carries each place's photo onto its pin or dot", () => {
+  it("carries each stop's drawing onto its pin or dot", () => {
     const { pins, dots } = buildMarkers(days);
-    // Two nights in one place share a pin; it takes the photo from whichever night has one
+    // Two nights in one place share a pin; it takes the drawing from whichever night has one
     expect(pins).toHaveLength(1);
-    expect(pins[0]).toMatchObject({ num: 1, days: [1, 2], photo: { title: "Varanasi" } });
-    expect(dots.map((d) => [d.name, d.photo?.title])).toEqual([["Assi Ghat", "Assi Ghat"], ["Sarnath", undefined]]);
+    expect(pins[0]).toMatchObject({ num: 1, days: [1, 2], art: "/art/p-hotel.jpg" });
+    expect(dots.map((d) => [d.name, d.art])).toEqual([["Assi Ghat", "/art/p-ghat.jpg"], ["Meet Ravi", undefined]]);
   });
 
-  it("shows only one photo where several would overlap, most important first", () => {
+  it("shows only one drawing where several would overlap, most important first", () => {
     const at = (x: number, y: number) => ({ x, y });
-    expect(pickPhotoMarkers([at(100, 100), at(120, 110), at(300, 100), at(310, 140), at(100, 60)])).toEqual([true, false, true, false, false]);
-    expect(pickPhotoMarkers([at(0, 0), at(46, 0)])).toEqual([true, true]);
-    expect(pickPhotoMarkers([])).toEqual([]);
+    expect(pickArtMarkers([at(100, 100), at(120, 110), at(300, 100), at(310, 140), at(100, 60)])).toEqual([true, false, true, false, false]);
+    expect(pickArtMarkers([at(0, 0), at(46, 0)])).toEqual([true, true]);
+    expect(pickArtMarkers([])).toEqual([]);
   });
 });
 
 describe("places to see near a destination", () => {
   afterEach(() => vi.unstubAllGlobals());
-  const sight = (pageid: number, title: string, description: string, views: number | null, index: number, image = true) => ({
+  const sight = (pageid: number, title: string, description: string, views: number | null, index: number) => ({
     pageid,
-    ...page(title, 25.3 + pageid / 1000, 83, index, image),
+    ...page(title, 25.3 + pageid / 1000, 83, index),
     description,
     ...(views === null ? {} : { pageviews: { "2026-12-06": views, "2026-12-07": null } }),
   });
@@ -198,10 +179,11 @@ describe("places to see near a destination", () => {
       sight(5, "Banaras Hindu University", "Public university in Varanasi", 8000, 5),
       sight(6, "Varanasi district", "District of Uttar Pradesh", 2000, 6),
       sight(7, "Ramnagar Fort", "Fort in Varanasi", 700, 7),
-      sight(8, "Bharat Mata Mandir", "Temple", 50, 8, false),
+      sight(8, "Bharat Mata Mandir", "Temple", 50, 8),
       sight(9, "List of ghats in Varanasi", "Wikimedia list article", 900, 9),
+      sight(10, "2010 Varanasi bombing", "Terrorist attack in India", 950, 10),
     ];
-    expect(rankSights(pages, "Varanasi").map((p) => p.title)).toEqual(["Kashi Vishwanath Temple", "Ramnagar Fort", "Assi Ghat"]);
+    expect(rankSights(pages, "Varanasi").map((p) => p.title)).toEqual(["Kashi Vishwanath Temple", "Ramnagar Fort", "Assi Ghat", "Bharat Mata Mandir"]);
   });
 
   it("keeps the nearest first when Wikipedia sends no read counts, and caps the list", () => {
@@ -211,46 +193,33 @@ describe("places to see near a destination", () => {
     expect(got[0].title).toBe("Temple 40");
   });
 
-  it("merges the nearest places with the well-known ones further out, and credits every photo in one request", async () => {
+  it("merges the nearest places with the well-known ones further out, each with a line about it", async () => {
     const calls: Record<string, string>[] = [];
     const f = vi.fn(async (url: string) => {
       const q = Object.fromEntries(new URL(url).searchParams);
       calls.push(q);
-      if (q.titles) return reply({ query: { pages: [{ title: "File:Assi Ghat.jpg", imageinfo: [{ descriptionurl: "https://commons.wikimedia.org/wiki/File:Assi_Ghat.jpg", extmetadata: { Artist: { value: "<b>Ravi</b>" }, LicenseShortName: { value: "CC BY 2.0" } } }] }] } });
       if (q.generator === "search") return reply({ query: { pages: [{ ...sight(7, "Ramnagar Fort", "Fort in Varanasi", null, 1), pageviews: { d: 900 } }, { ...sight(3, "Kashi Vishwanath Temple", "Hindu temple in Varanasi", null, 2), pageviews: { d: 5000 } }] } });
-      // Nearest: photos and coordinates first, read counts in a second part
+      // Nearest: names and coordinates first, read counts in a second part
       if (q.pvipcontinue) return reply({ query: { pages: [{ pageid: 2, pageviews: { d: 300 } }, { pageid: 3, pageviews: { d: 5000 } }] } });
       return reply({ continue: { pvipcontinue: "x", continue: "||" }, query: { pages: [sight(2, "Assi Ghat", "Ghat in Varanasi", null, 2), sight(3, "Kashi Vishwanath Temple", "Hindu temple in Varanasi", null, 3)] } });
     });
     vi.stubGlobal("fetch", f);
     const got = await fetchSights(VARANASI, "Varanasi");
     expect(got.map((s) => s.title)).toEqual(["Kashi Vishwanath Temple", "Ramnagar Fort", "Assi Ghat"]);
-    expect(got[2]).toMatchObject({ about: "Ghat in Varanasi", at: { lat: 25.302, lng: 83 }, photo: { author: "Ravi", license: "CC BY 2.0", source: "https://commons.wikimedia.org/wiki/File:Assi_Ghat.jpg" } });
-    // No credit came back for this one: its Commons page is the source
-    expect(got[0].photo).toMatchObject({ author: "", source: "https://commons.wikimedia.org/wiki/File%3AKashi_Vishwanath_Temple.jpg" });
-    expect(calls.find((q) => q.generator === "geosearch")).toMatchObject({ ggscoord: "25.3176|82.9739", ggsradius: "10000", pilicense: "free" });
-    expect(calls.find((q) => q.generator === "search")).toMatchObject({ gsrsearch: "nearcoord:20km,25.3176,82.9739", gsrsort: "incoming_links_desc", pilicense: "free" });
-    expect(calls.filter((q) => q.titles).map((q) => q.titles)).toEqual(["File:Kashi Vishwanath Temple.jpg|File:Ramnagar Fort.jpg|File:Assi Ghat.jpg"]);
+    expect(got[2]).toEqual({ title: "Assi Ghat", about: "Ghat in Varanasi", at: { lat: 25.302, lng: 83 } });
+    expect(calls.find((q) => q.generator === "geosearch")).toMatchObject({ ggscoord: "25.3176|82.9739", ggsradius: "10000" });
+    expect(calls.find((q) => q.generator === "search")).toMatchObject({ gsrsearch: "nearcoord:20km,25.3176,82.9739", gsrsort: "incoming_links_desc" });
+    expect(askedForPictures(f.mock.calls)).toBe(false);
   });
 
   it("still lists what is close by when the wider search fails", async () => {
     const f = vi.fn(async (url: string) => {
       const q = Object.fromEntries(new URL(url).searchParams);
-      if (q.titles) return reply({ query: { pages: [] } });
       if (q.generator === "search") return reply({ error: { code: "internal" } }, 500);
       return reply({ query: { pages: [sight(2, "Assi Ghat", "Ghat in Varanasi", 300, 2)] } });
     });
     vi.stubGlobal("fetch", f);
     expect((await fetchSights(VARANASI, "Varanasi")).map((s) => s.title)).toEqual(["Assi Ghat"]);
-  });
-
-  it("leaves out places whose only picture is a map, a logo or a collage", () => {
-    const pic = (id: number, title: string, file: string) => ({ ...sight(id, title, "Landmark", 100 - id, id), pageimage: file });
-    const pages = [pic(1, "Charminar", "Charminar Hyderabad 1.jpg"), pic(2, "Old City", "Hyderabad montage 2.png"), pic(3, "Musi River", "India Telangana location map.svg"), pic(4, "Some Club", "Club logo.png"), pic(5, "Golconda", "Golconda Fort 005.jpg")];
-    expect(rankSights(pages, "Hyderabad").map((p) => p.title)).toEqual(["Charminar", "Golconda"]);
-    expect(showsThePlace("Flag of Telangana.png")).toBe(false);
-    expect(showsThePlace("Map of Hyderabad.jpg")).toBe(false);
-    expect(showsThePlace("Hussain Sagar lake.jpg")).toBe(true);
   });
 });
 
@@ -296,17 +265,15 @@ describe("turning picked places into a plan", () => {
   });
 });
 
-describe("a photo for a stop with no pin", () => {
-  it("is taken only from a place near where the day is, and has its own cache entry", () => {
-    const page = (title: string, lat: number, lon: number, index: number) => ({ title, index, pageimage: `${title}.jpg`, thumbnail: { source: `https://upload.wikimedia.org/${title}.jpg` }, coordinates: [{ lat, lon }] });
+describe("a place of the same name somewhere else", () => {
+  it("is left out when it is known roughly where to look, and has its own answer", () => {
     const pages = [page("Mall Road, Shimla", 31.1, 77.17, 1), page("Mall Road, Pune", 18.5, 73.88, 2)];
     const PUNE = { lat: 18.52, lng: 73.85 };
     // By name alone the first result wins, wherever it is
     expect(pickPage(pages)?.title).toBe("Mall Road, Shimla");
     expect(pickPage(pages, PUNE, 150)?.title).toBe("Mall Road, Pune");
     expect(pickPage([pages[0]], PUNE, 150)).toBeNull();
-    expect(photoKey("Mall Road", PUNE, 150)).not.toBe(photoKey("Mall Road", PUNE));
-    expect(photoKey("Mall Road", PUNE)).toBe("mall road@18.52,73.85");
+    expect(placeKey("Mall Road", PUNE, 150)).not.toBe(placeKey("Mall Road", PUNE));
+    expect(placeKey("Mall Road", PUNE)).toBe("mall road@18.52,73.85");
   });
 });
-

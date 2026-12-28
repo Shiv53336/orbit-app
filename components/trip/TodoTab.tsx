@@ -6,6 +6,7 @@ import { tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { repo } from "@/lib/repo";
+import { aroundOf, filedArt } from "@/lib/stopArt";
 import { guessCategory, isUrgent, todoCount, todoHeading } from "@/lib/todo";
 import type { Booking, BookingStatus, ChecklistItem, TripDoc, VaultCategory } from "@/lib/types";
 import { PaperHead } from "../paper";
@@ -15,10 +16,8 @@ import { toast } from "../ui/Toast";
 import { DocSheet, type DocPreset } from "./DocSheet";
 import { DocViewer } from "./DocViewer";
 import { AddButton, TabBody, TripHeader, useStopIndex } from "./parts";
-import { PhotoCreditsSheet } from "./PhotoCredits";
 import { parsePick } from "./StopPicker";
 import { AddSheet } from "./todo/AddSheet";
-import { useStopPhotos } from "./todo/bits";
 import { BookingRow } from "./todo/BookingRow";
 import { BookingForm, BookingSheet, type BookingDraft } from "./todo/BookingSheets";
 import { GroupCard } from "./todo/GroupCard";
@@ -58,7 +57,6 @@ export function TodoTab() {
   const [attach, setAttach] = useState<DocPreset | null>(null);
   const [viewDoc, setViewDoc] = useState<TripDoc | null>(null);
   const [editDoc, setEditDoc] = useState<TripDoc | null>(null);
-  const [credits, setCredits] = useState(false);
   /** An urgent booking that was just booked: its red card stays for the stamp, and only then does everything else count it */
   const [stamp, setStamp] = useState<{ id: string; undone?: boolean } | null>(null);
   const stamped = stamp?.id;
@@ -88,7 +86,8 @@ export function TodoTab() {
     return [...g.entries()];
   }, [checklist]);
   const count = todoCount(bookings, checklist);
-  const photos = useStopPhotos(sorted.map((b) => b.stopId), stops);
+  const around = aroundOf(trip);
+  const artOf = (b: Booking) => filedArt(b, b.stopId ? stops.get(b.stopId)?.stop : null, around);
 
   const list = useRef<HTMLUListElement>(null);
   useFlip(list, [rows.map((b) => b.id).join("|")]);
@@ -175,7 +174,7 @@ export function TodoTab() {
             key={b.id}
             booking={b}
             at={b.stopId ? stops.get(b.stopId) : undefined}
-            photo={photos.of(b.stopId)}
+            art={artOf(b)}
             stamped={b.id === stamped && !stamp?.undone}
             onOpen={() => setOpenId(b.id)}
             onBooked={() => setStatus(b, "booked")}
@@ -193,7 +192,7 @@ export function TodoTab() {
               {rows.length ? (
                 <ul ref={list}>
                   {rows.map((b) => (
-                    <BookingRow key={b.id} booking={b} at={b.stopId ? stops.get(b.stopId) : undefined} tickets={ticketsOf(b, docs).length} photo={photos.of(b.stopId)} now={now} onOpen={() => setOpenId(b.id)} onStatus={(s) => setStatus(b, s)} />
+                    <BookingRow key={b.id} booking={b} at={b.stopId ? stops.get(b.stopId) : undefined} tickets={ticketsOf(b, docs).length} art={artOf(b)} now={now} onOpen={() => setOpenId(b.id)} onStatus={(s) => setStatus(b, s)} />
                   ))}
                 </ul>
               ) : (
@@ -220,11 +219,6 @@ export function TodoTab() {
               </div>
             </>
           )}
-          {photos.shown.length > 0 && (
-            <button type="button" onClick={() => setCredits(true)} className="td-credits">
-              Photo credits
-            </button>
-          )}
         </div>
       </TabBody>
 
@@ -244,7 +238,7 @@ export function TodoTab() {
         <BookingSheet
           booking={open}
           at={open.stopId ? stops.get(open.stopId) : undefined}
-          photo={photos.of(open.stopId)}
+          art={artOf(open)}
           onClose={() => setOpenId(null)}
           onStatus={(s) => setStatus(open, s)}
           onAttach={() => {
@@ -274,7 +268,6 @@ export function TodoTab() {
         />
       )}
       {editDoc && <DocSheet doc={editDoc} onClose={() => setEditDoc(null)} />}
-      {credits && <PhotoCreditsSheet photos={photos.shown} onClose={() => setCredits(false)} />}
     </>
   );
 }

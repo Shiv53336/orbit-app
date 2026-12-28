@@ -5,7 +5,7 @@ import { cn } from "../../ui/cn";
 export function Stamp({ picture }: { picture: TripPicture | null }) {
   return (
     <span className={cn("ah-stamp", !picture && "ah-stamp-none")} aria-hidden>
-      <i>{picture && <Img sources={picture.credit ? picture.sources.slice(1) : picture.sources} eager />}</i>
+      <i>{picture && <Img sources={picture.sources} eager />}</i>
     </span>
   );
 }

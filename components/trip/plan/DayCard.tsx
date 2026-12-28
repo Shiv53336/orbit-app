@@ -5,14 +5,12 @@ import { sortStops } from "@/lib/dates";
 import { dayTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm } from "@/lib/geo";
 import type { DayTiming } from "@/lib/routing";
-import { useBlobUrl } from "@/lib/hooks";
 import { dayTitle, stopPlace } from "@/lib/planText";
-import type { PlacePhoto } from "@/lib/placePhoto";
 import { lastRide } from "@/lib/planWords";
 import { fmtClimbTime } from "@/lib/track";
 import type { Day, Destination, LatLng, Stop, TripDoc } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
-import { useTripPlace } from "@/lib/usePlacePhotos";
+import { useNamedPlace } from "@/lib/useTripSpot";
 import { Icon } from "../../ui/Icon";
 import { RollingNumber } from "../../ui/SlidingTabs";
 import { cn } from "../../ui/cn";
@@ -60,30 +58,20 @@ export interface DayCardProps {
   /** A trip to several places: where this day is */
   stay?: { d: Destination; range: { from: number; to: number } };
   stayKey: string;
-  /** The picture on the right: the day's place, else a photo the group took that day */
-  photo: string | null;
-  ownPhoto: string | null;
+  /** The drawing on the right: what the day is planned around */
+  art: string | null;
   hasPhotos: boolean;
   docsByStop: Map<string, TripDoc[]>;
-  photoOf: (s: Stop) => PlacePhoto | null;
-  /** Which stops have a photo now, as text: `photoOf` is a new function on every render */
-  photoSig: string;
-  own: Map<string, string>;
   acts: PlanActs;
   list: { toggle: (day: number) => void; only: (day: number) => void; sort: (day: number) => void; order: DayStopsProps["onOrder"] };
 }
 
-/** The place fading in from the white of the card. A photo that can't be loaded (offline, removed) leaves the card plain. */
-function DayPic({ photo, own }: { photo: string | null; own: string | null }) {
-  const [broken, setBroken] = useState<string | null>(null);
-  const web = photo && broken !== photo ? photo : null;
-  const mine = useBlobUrl(web ? null : own);
-  const src = web ?? mine;
-  if (!src) return null;
+/** The day's drawing fading in from the white of the card */
+function DayPic({ art }: { art: string }) {
   return (
     <span className="pl-dp" aria-hidden>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" draggable={false} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => web && setBroken(web)} />
+      <img src={art} alt="" draggable={false} decoding="async" />
     </span>
   );
 }
@@ -190,7 +178,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
             <Icon name="plus" className="w-5 h-5" strokeWidth={1.9} />
           </span>
         ) : (
-          <DayPic photo={p.photo} own={p.ownPhoto} />
+          p.art && <DayPic art={p.art} />
         )}
       </div>
 
@@ -215,8 +203,6 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
                       canEdit={canEdit}
                       sorting={sorting}
                       docsByStop={p.docsByStop}
-                      photoOf={p.photoOf}
-                      own={p.own}
                       acts={acts}
                       onOrder={list.order}
                     />
@@ -275,8 +261,8 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
 
 /** A card draws again only when something it shows has changed */
 function same(a: DayCardProps, b: DayCardProps): boolean {
-  const keys: (keyof DayCardProps)[] = ["dayNum", "sig", "wd", "dn", "date", "state", "last", "open", "only", "sorting", "en", "online", "canEdit", "nowMin", "nextId", "meet", "late", "shiftNote", "stayKey", "photo", "ownPhoto", "hasPhotos", "docsByStop", "own", "acts", "list"];
-  return keys.every((k) => a[k] === b[k]) && a.fit?.headline === b.fit?.headline && a.fit?.detail === b.fit?.detail && (!b.open || a.photoSig === b.photoSig);
+  const keys: (keyof DayCardProps)[] = ["dayNum", "sig", "wd", "dn", "date", "state", "last", "open", "only", "sorting", "en", "online", "canEdit", "nowMin", "nextId", "meet", "late", "shiftNote", "stayKey", "art", "hasPhotos", "docsByStop", "acts", "list"];
+  return keys.every((k) => a[k] === b[k]) && a.fit?.headline === b.fit?.headline && a.fit?.detail === b.fit?.detail;
 }
 
 /**
@@ -284,7 +270,7 @@ function same(a: DayCardProps, b: DayCardProps): boolean {
  * it's looked up by name here, and the button shows once it's found.
  */
 function PickNear({ name, at, online, onPick }: { name: string; at: LatLng | null; online: boolean; onPick: (at: LatLng) => void }) {
-  const found = useTripPlace(name, online && !at);
+  const found = useNamedPlace(name, online && !at);
   const where = at ?? found?.at ?? null;
   if (!where) return null;
   return (

@@ -5,27 +5,24 @@ import { dayDate, sortStops } from "@/lib/dates";
 import { cachedPlaces, fmtKm, haversineKm, searchPlaces, type PlaceHit } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { readMapLink } from "@/lib/mapLink";
-import { fetchSights, type PlacePhoto, type Sight } from "@/lib/placePhoto";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayStop, weekdayOf } from "@/lib/planWords";
+import { placeScene } from "@/lib/silhouette";
+import { aroundOf, OWN_PIC, placeArt, sightArt, stopArt } from "@/lib/stopArt";
 import type { LatLng, Stop } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
+import { fetchSights, type Sight } from "@/lib/wikiPlaces";
 import { Img } from "../../paper";
 import { Icon } from "../../ui/Icon";
-import { PhotoCreditsSheet } from "../PhotoCredits";
 import { useTripData } from "../TripContext";
 
-/** What was picked: a well-known place with its photo, a place from the map search, or just a name */
+/** What was picked: a well-known place, a place from the map search, or just a name */
 export interface FoundPlace {
   kind: "sight" | "map" | "own";
   name: string;
   coords: LatLng | null;
   about: string;
-  photo: PlacePhoto | null;
 }
-
-/** The small map with a pin that stands for a stop of the group's own, drawn for this app */
-export const OWN_PIC = "/art/own-stop.jpg";
 
 /** Lists already fetched this session, so the page opens at once the second time */
 const seen = new Map<string, Sight[]>();
@@ -33,7 +30,7 @@ const spotKey = (at: LatLng) => `${at.lat.toFixed(2)},${at.lng.toFixed(2)}`;
 /** Pictures shown before anything is typed */
 const SHOWN = 8;
 
-/** The first step of Add a stop: places near the day's stops with their photos, a search, or any name at all. */
+/** The first step of Add a stop: places near the day's stops, a search, or any name at all. */
 export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { day: number; query: string; onQuery: (q: string) => void; near: { title: string; at: LatLng } | null; onPick: (p: FoundPlace) => void; onSeveral?: (day: number, near: { title: string; at: LatLng }) => void }) {
   const { trip } = useTripData();
   const [en] = usePlanEnglish(trip);
@@ -44,7 +41,7 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
   /** What to look for: the words typed, or the name inside a pasted link */
   const words = link ? (link.coords ? "" : link.name) : q;
 
-  // Well-known places around the day (Wikipedia, with a photo each)
+  // Well-known places around the day (Wikipedia, with a line about each)
   const key = near ? spotKey(near.at) : "";
   const [sights, setSights] = useState<{ key: string; list: Sight[] | "failed" } | null>(key && seen.has(key) ? { key, list: seen.get(key)! } : null);
   useEffect(() => {
@@ -103,13 +100,13 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
   const searching = online && words.length >= 3 && hits?.q !== words;
   const found = cards.length + rows.length;
   const weekday = weekdayOf(dayDate(trip, day), "long");
-  const [credits, setCredits] = useState(false);
+  // A card's drawing: what the sight is, else the scene of the place it is in
+  const scene = near ? placeScene({ name: near.title, coords: near.at }) : undefined;
+  const here = near?.at ?? aroundOf(trip);
 
   const own = (name: string, sub: string, coords: LatLng | null = null) => (
-    <button type="button" className="pl-own" onClick={() => onPick({ kind: "own", name: name.slice(0, 90), coords, about: "", photo: null })}>
-      <span className="pl-pic pl-pic-tile" aria-hidden>
-        <Img sources={[OWN_PIC]} />
-      </span>
+    <button type="button" className="pl-own" onClick={() => onPick({ kind: "own", name: name.slice(0, 90), coords, about: "" })}>
+      <Tile art={stopArt({ place: name, coords }, here) ?? OWN_PIC} />
       <span>
         <b>{name}</b>
         <small>{sub}</small>
@@ -162,9 +159,8 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
       {cards.length > 0 && !(link && !words) && (
         <div className="pl-g2">
           {cards.map((s) => (
-            <button key={s.title} type="button" className="pl-pk" onClick={() => onPick({ kind: "sight", name: s.title, coords: s.at, about: s.about, photo: s.photo })}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={s.photo.thumb} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+            <button key={s.title} type="button" className="pl-pk" onClick={() => onPick({ kind: "sight", name: s.title, coords: s.at, about: s.about })}>
+              <Img sources={[sightArt({ name: s.title, about: s.about, coords: s.at }, scene)]} />
               <span>
                 <b>{s.title}</b>
                 <small>{from(s.at) || s.about}</small>
@@ -174,8 +170,8 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
         </div>
       )}
       {rows.map((h, i) => (
-        <button key={i} type="button" className="pl-own" onClick={() => onPick({ kind: "map", name: h.label, coords: h.coords, about: h.detail, photo: null })}>
-          <PinTile />
+        <button key={i} type="button" className="pl-own" onClick={() => onPick({ kind: "map", name: h.label, coords: h.coords, about: h.detail })}>
+          <Tile art={placeArt({ name: h.label, coords: h.coords, category: h.kind })} />
           <span>
             <b>{h.label}</b>
             <small>{[h.detail, from(h.coords)].filter(Boolean).join(", ")}</small>
@@ -189,7 +185,7 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
       {!q && (
         <>
           <p className="pl-hint">Not a place? Type anything, like “Tea with cousins”.</p>
-          {!online && <p className="pl-hint">You&apos;re offline. Places with photos show here once you have a connection.</p>}
+          {!online && <p className="pl-hint">You&apos;re offline. Well-known places show here once you have a connection.</p>}
           {near && online && onSeveral && (
             <button type="button" className="pl-own" onClick={() => onSeveral(day, near)}>
               <span className="pl-pic pl-pic-tile" aria-hidden>
@@ -204,20 +200,14 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
           )}
         </>
       )}
-      {cards.length > 0 && !(link && !words) && (
-        <button type="button" className="pl-link mt-2 mx-1" onClick={() => setCredits(true)}>
-          Photo credits
-        </button>
-      )}
-      {credits && <PhotoCreditsSheet photos={cards.map((c) => c.photo)} onClose={() => setCredits(false)} />}
     </div>
   );
 }
 
-function PinTile() {
+function Tile({ art }: { art: string }) {
   return (
     <span className="pl-pic pl-pic-tile" aria-hidden>
-      <Icon name="pin" strokeWidth={1.8} />
+      <Img sources={[art]} eager />
     </span>
   );
 }

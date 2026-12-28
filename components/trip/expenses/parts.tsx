@@ -3,11 +3,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { memberNow } from "@/lib/money";
 import { shortNames } from "@/lib/moneyView";
-import { useOnline } from "@/lib/hooks";
-import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
-import { stopPlace } from "@/lib/planText";
+import { aroundOf, stopArt } from "@/lib/stopArt";
 import type { Expense, Member } from "@/lib/types";
-import { dayPhotoPlaces, usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
 import { Img } from "../../paper";
 import { initialOf } from "../../ui/Avatar";
 import { cn } from "../../ui/cn";
@@ -47,44 +44,24 @@ export function useNames() {
   }, [trip.members, me.id]);
 }
 
-/**
- * The picture beside each expense: a photo of the stop it was for, else the drawing for its type. The photos
- * are the ones the map and the Plan already look up (by the stop's English name, near its pin).
- */
-export function useExpensePictures(expenses: Expense[]): { of: (e: Expense) => PlacePhoto | null; photos: PlacePhoto[] } {
+/** The picture beside an expense: the drawing of the stop it was for, else null (then the one for its type stands there). */
+export function useExpenseArt(): (e: Expense) => string | null {
+  const { trip } = useTripData();
   const stops = useStopIndex();
-  const online = useOnline();
-  const places = useMemo(() => {
-    const out = new Map<string, PhotoPlace>();
-    for (const e of expenses) {
-      const stop = e.stopId ? stops.get(e.stopId)?.stop : undefined;
-      const [p] = stop?.coords ? dayPhotoPlaces([{ place: stopPlace(stop, true), coords: stop.coords }]) : [];
-      if (p?.coords) out.set(e.id, { name: p.name, coords: p.coords });
-    }
-    return out;
-  }, [expenses, stops]);
-  const wanted = useMemo(() => [...places.values()], [places]);
-  const found = usePlacePhotos(wanted, online);
   return useMemo(() => {
-    const of = (e: Expense) => {
-      const p = places.get(e.id);
-      return (p && found[photoKey(p.name, p.coords)]) ?? null;
+    const around = aroundOf(trip);
+    return (e) => {
+      const stop = e.stopId ? stops.get(e.stopId)?.stop : undefined;
+      return stop ? stopArt(stop, around) : null;
     };
-    const bySource = new Map<string, PlacePhoto>();
-    for (const e of expenses) {
-      const p = of(e);
-      if (p) bySource.set(p.source, p);
-    }
-    return { of, photos: [...bySource.values()] };
-  }, [places, found, expenses]);
+  }, [trip, stops]);
 }
 
 /** The square picture of an expense or of a type of expense. */
-export function Picture({ category, photo, className }: { category: Expense["category"]; photo?: PlacePhoto | null; className?: string }) {
-  const art = CATEGORY_ART[category] ?? CATEGORY_ART.Misc;
+export function Picture({ category, art, className }: { category: Expense["category"]; art?: string | null; className?: string }) {
   return (
     <span className={cn("pp-thumb", className)} aria-hidden>
-      <Img sources={photo ? [photo.thumb, art] : [art]} />
+      <Img sources={[art ?? CATEGORY_ART[category] ?? CATEGORY_ART.Misc]} />
     </span>
   );
 }

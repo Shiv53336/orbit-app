@@ -7,13 +7,11 @@ import { spanOf } from "@/lib/homeTrip";
 import type { AppUser, Trip } from "@/lib/types";
 import { Img, PaperHead, PaperRow, useTripPicture } from "../../paper";
 import { cn } from "../../ui/cn";
-import { creditFor, useReportCredit, type OnCredit } from "./Credits";
 import { openTrip } from "./open";
 
 /** A trip that is coming up: a small ticket lying on its side. All of it opens the trip; the organiser can tap the dates to change them. */
-function MiniTicket({ trip, now, user, onDates, onCredit }: { trip: Trip; now: Date; user: AppUser; onDates: (t: Trip) => void; onCredit?: OnCredit }) {
+function MiniTicket({ trip, now, user, onDates }: { trip: Trip; now: Date; user: AppUser; onDates: (t: Trip) => void }) {
   const picture = useTripPicture(trip);
-  useReportCredit(`mini-${trip.id}`, creditFor(trip, picture), onCredit);
   const phase = tripPhase(trip, now);
   const span = spanOf(trip, now);
   const owner = trip.ownerId === user.id;
@@ -22,7 +20,7 @@ function MiniTicket({ trip, now, user, onDates, onCredit }: { trip: Trip; now: D
       <div className="pp-mini hm-mini">
         <button type="button" onClick={() => openTrip(trip)} aria-label={`Open ${trip.name}`} className="hm-mini-open" />
         <span className="pp-mini-pic" data-trip-photo={trip.id} aria-hidden>
-          <Img sources={picture.credit ? picture.sources.slice(1) : picture.sources} />
+          <Img sources={picture.sources} />
         </span>
         <span className="pp-mini-text">
           <b>{trip.name}</b>
@@ -42,7 +40,7 @@ function MiniTicket({ trip, now, user, onDates, onCredit }: { trip: Trip; now: D
   );
 }
 
-export function ComingUp({ title, trips, ...rest }: { title: string; trips: Trip[]; now: Date; user: AppUser; onDates: (t: Trip) => void; onCredit?: OnCredit }) {
+export function ComingUp({ title, trips, ...rest }: { title: string; trips: Trip[]; now: Date; user: AppUser; onDates: (t: Trip) => void }) {
   if (!trips.length) return null;
   return (
     <section className="pp-blk hm-near" aria-labelledby="hm-coming">
@@ -57,9 +55,8 @@ export function ComingUp({ title, trips, ...rest }: { title: string; trips: Trip
 }
 
 /** A finished trip: its picture with the name on it */
-function Memory({ trip, now, onCredit }: { trip: Trip; now: Date; onCredit?: OnCredit }) {
+function Memory({ trip, now }: { trip: Trip; now: Date }) {
   const picture = useTripPicture(trip);
-  useReportCredit(`mem-${trip.id}`, creditFor(trip, picture), onCredit);
   return (
     <li>
       <button type="button" onClick={() => openTrip(trip)} className={cn("pp-mem hm-mem", trip.name.length > 28 && "hm-mem-long")} data-trip-photo={trip.id}>
@@ -78,7 +75,7 @@ const RECENT = 3;
 /** Opened once, the list stays open while the app is: somebody back from an old trip wants to go on where they were */
 let allOpen = false;
 
-export function Memories({ trips, ...rest }: { trips: Trip[]; now: Date; onCredit?: OnCredit }) {
+export function Memories({ trips, ...rest }: { trips: Trip[]; now: Date }) {
   const [all, setAll] = useState(allOpen);
   const list = useRef<HTMLUListElement>(null);
   function showAll() {

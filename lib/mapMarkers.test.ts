@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMarkers, pickLabels, pickPhotoMarkers, scaleBar, type MapDay } from "./mapMarkers";
+import { buildMarkers, pickLabels, pickArtMarkers, scaleBar, type MapDay } from "./mapMarkers";
 
 const at = (lat: number, lng: number) => ({ lat, lng });
 const day = (n: number, points: [string, number, number][]): MapDay => ({ day: n, color: `#00000${n}`, points: points.map(([id, lat, lng]) => ({ id, name: `Stop ${id}`, coords: at(lat, lng) })) });
@@ -70,7 +70,7 @@ describe("name labels that would cover each other", () => {
   });
 
   it("photo markers too close together fall back to the plain marker", () => {
-    expect(pickPhotoMarkers([{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 100, y: 0 }])).toEqual([true, false, true]);
+    expect(pickArtMarkers([{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 100, y: 0 }])).toEqual([true, false, true]);
   });
 });
 

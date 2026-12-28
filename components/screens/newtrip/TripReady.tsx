@@ -12,7 +12,7 @@ import { reducedMotion } from "../../ui/motion";
 import { Stamps } from "./pieces";
 
 /** The finished ticket: stamped, with the plan and the invite one tap away. */
-export function TripReady({ trip, pictures, spread, onOpen, onHome, onCredits }: { trip: Trip; pictures: string[][]; /** Orbit spread the sights over the days; else they wait to be moved */ spread: boolean; onOpen: () => void; onHome: () => void; onCredits?: () => void }) {
+export function TripReady({ trip, pictures, spread, onOpen, onHome }: { trip: Trip; pictures: string[][]; /** Orbit spread the sights over the days; else they wait to be moved */ spread: boolean; onOpen: () => void; onHome: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
@@ -96,11 +96,6 @@ export function TripReady({ trip, pictures, spread, onOpen, onHome, onCredits }:
           Go to Home
         </button>
       </div>
-      {onCredits && (
-        <button type="button" className="nt-credits" onClick={onCredits}>
-          Photo credits
-        </button>
-      )}
     </div>
   );
 }
