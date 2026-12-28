@@ -189,6 +189,11 @@ function fitPlace(place: string, note: string): [string, string] {
 }
 
 /** `estimated`: stops whose time is a guess. `noTime`: stops the plan gave no time for, left without one. */
+/** A reply that reads as a plan: at least one stop. An empty one doesn't count as an import. */
+export function hasStops(draft: Pick<ImportDraft, "days"> | null | undefined): boolean {
+  return !!draft?.days?.some((d) => d.stops?.length > 0);
+}
+
 export function draftStats(draft: ImportDraft): { days: number; stops: number; legs: number; estimated: number; noTime: number } {
   const all = draft.days.flatMap((d) => d.stops);
   return { days: draft.days.length, stops: all.length, legs: all.filter((s) => s.mode !== "stop").length, estimated: all.filter((s) => s.estimated && !s.noTime).length, noTime: all.filter((s) => s.noTime).length };

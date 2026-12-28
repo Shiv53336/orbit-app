@@ -21,6 +21,8 @@ export interface ExtractInput {
 }
 
 export const MAX_TEXT = 60_000;
+/** Longer text than MAX_TEXT is read up to there (the prompt cuts it); past this it is refused as not a plan at all. */
+export const MAX_TEXT_SENT = 400_000;
 export const MAX_IMAGES = 12;
 export const MAX_IMAGE_B64 = 700_000;
 /** All pages together, under the 10 MB callable request limit */
@@ -69,13 +71,16 @@ export const DRAFT_SCHEMA = {
 };
 
 export function buildPrompt(input: ExtractInput): string {
+  // A plan that gives no year is put nearest to the trip's start (or today). "On or after" sent it a year out
+  // whenever its first day fell just before that date: an import from Home starts its trip a week from today
+  // as a stand-in, so a plan for the coming days landed next year.
   const ref = input.startDate || input.today || "";
   return [
     "You turn travel itineraries (travel-agent PDFs, booking confirmations, WhatsApp plans, screenshots) into a day-by-day schedule for a group-trip app.",
     input.tripName ? `The group's trip is called "${input.tripName}".` : "",
     "Rules:",
     "- One entry per trip day, in order. Use the document's own day numbers when it has them.",
-    `- date: the day's date as YYYY-MM-DD when the document gives one${ref ? `; if the year is missing, pick the year that puts the trip on or after ${ref}` : ""}. Otherwise null.`,
+    `- date: the day's date as YYYY-MM-DD when the document gives one${ref ? `; if the year is missing, pick the year that puts the trip's first day nearest to ${ref}` : ""}. Otherwise null.`,
     "- stops: every visit, activity, meal stop, check-in and travel leg, in time order. time is 24-hour HH:mm. When the document gives no time (or only 'morning'/'evening'), estimate a sensible time and set estimated to true.",
     "- place: short, e.g. 'Kashi Vishwanath Darshan' or 'IndiGo 6E-412 Pune → Varanasi'. Keep flight/train numbers and coach/seat info in place or note.",
     "- Write place, note, title and stay in the document's own language and script, spelled exactly as printed. When page images are attached, copy names from the pages: the extracted text of Indian-script PDFs often drops vowel signs and splits words.",
@@ -133,9 +138,11 @@ export function responseText(data: unknown): string {
 export function validateInput(body: unknown): ExtractInput | string {
   if (!body || typeof body !== "object") return "Send JSON";
   const b = body as Record<string, unknown>;
-  const text = typeof b.text === "string" ? b.text.trim() : "";
+  const whole = typeof b.text === "string" ? b.text.trim() : "";
   const images = Array.isArray(b.images) ? b.images : [];
-  if (text.length > MAX_TEXT) return "Text is too long";
+  if (whole.length > MAX_TEXT_SENT) return "Text is too long";
+  // A long plan is read as far as the AI takes it, not turned away: its first 60,000 characters hold the days
+  const text = whole.slice(0, MAX_TEXT);
   if (images.length > MAX_IMAGES) return `At most ${MAX_IMAGES} pages`;
   if (images.some((i) => typeof i !== "string" || i.length > MAX_IMAGE_B64 || !/^[A-Za-z0-9+/=]+$/.test(i))) return "Pages must be base64 JPEGs under 500 KB";
   if ((images as string[]).reduce((n, i) => n + i.length, 0) > MAX_IMAGES_TOTAL_B64) return "The pages are too large together";

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Day } from "../types";
 import { applyImport, legEnds, planEndDate, planImport, type PickedStop } from "./apply";
-import { normalizeDraft, type ImportDraft } from "./draft";
-import { buildGeminiRequest, buildPrompt, parseModelJson, responseText, validateInput } from "./gemini";
+import { hasStops, normalizeDraft, type ImportDraft } from "./draft";
+import { MAX_TEXT_SENT, buildGeminiRequest, buildPrompt, parseModelJson, responseText, validateInput } from "./gemini";
 import { itemsToLines } from "./pdf";
 import { fallbackQuery } from "./pins";
 import { AiError, aiErrorFrom } from "./aiErrors";
@@ -116,14 +116,16 @@ describe("Gemini request", () => {
       generationConfig: { responseFormat: { text: { mimeType: string; schema: { required: string[] } } } };
     };
     const prompt = body.contents[0].parts[0].text as string;
-    expect(prompt).toContain("on or after 2026-12-18");
+    expect(prompt).toContain("nearest to 2026-12-18");
     expect(prompt).toContain('"Kashi"');
     expect(prompt).toContain("Day 1 …");
     expect(prompt).toContain("attached as images");
     expect(body.contents[0].parts[1]).toEqual({ inlineData: { mimeType: "image/jpeg", data: "QUJD" } });
     expect(body.generationConfig.responseFormat.text.mimeType).toBe("application/json");
     expect(body.generationConfig.responseFormat.text.schema.required).toEqual(["title", "language", "days"]);
-    expect(buildPrompt({ text: "x" })).not.toContain("on or after");
+    expect(buildPrompt({ text: "x" })).not.toContain("nearest to");
+    // Never "on or after": a plan for 2 Jan read on 28 Dec, on a trip that stands in at 4 Jan, belongs to this January
+    expect(buildPrompt({ text: "x", startDate: "2027-01-04", today: "2026-12-28" })).not.toContain("on or after");
     // Map searches stay in English for plans in other languages, and durations aren't times
     expect(prompt).toMatch(/mapQuery: always in English/);
     expect(prompt).toContain("४ ता. ५० मि.");
@@ -139,7 +141,7 @@ describe("Gemini request", () => {
   it("validates what the app sends", () => {
     expect(validateInput({})).toBe("Nothing to read");
     expect(validateInput({ images: ["not base64!"] })).toMatch(/base64/);
-    expect(validateInput({ text: "x".repeat(60_001) })).toBe("Text is too long");
+    expect(validateInput({ text: "x".repeat(MAX_TEXT_SENT + 1) })).toBe("Text is too long");
     expect(validateInput({ text: " plan ", startDate: "bad", today: "2026-12-05" })).toEqual({ text: "plan", images: undefined, startDate: undefined, today: "2026-12-05", tripName: undefined });
   });
 });
@@ -269,3 +271,21 @@ describe("which end of a flight or train the pin is on", () => {
     expect(legEnds([pick("09:30", "Bus to Varanasi", "bus", PUNE_AIRPORT), pick("23:00", "Hotel", "stop", VARANASI)]).size).toBe(0);
   });
 });
+
+describe("what counts as an AI import", () => {
+  it("long text is read up to the limit, not refused; only something far too long to be a plan is", () => {
+    const long = validateInput({ text: "Day 1 " + "x".repeat(70_000) });
+    expect(typeof long).toBe("object");
+    expect((long as { text: string }).text.length).toBe(60_000);
+    expect(validateInput({ text: "x".repeat(400_001) })).toBe("Text is too long");
+    expect(validateInput({})).toBe("Nothing to read");
+  });
+
+  it("a reply with no stops is not a plan", () => {
+    expect(hasStops({ days: [] })).toBe(false);
+    expect(hasStops({ days: [{ day: 1, date: null, title: "", stay: "", stops: [] }] })).toBe(false);
+    expect(hasStops(null)).toBe(false);
+    expect(hasStops(draft(["2026-12-18"]))).toBe(true);
+  });
+});
+
