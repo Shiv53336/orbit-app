@@ -1,6 +1,6 @@
 import { dayColor } from "../theme";
 import type { LatLng } from "../types";
-import { fmtWhole, getDistanceUnit } from "../units";
+import { fmtWhole, getDistanceUnit, inUnit } from "../units";
 import type { Segment, Story, VideoDay, VideoPhoto } from "./story";
 
 /**
@@ -796,8 +796,8 @@ export class VideoRenderer {
     const c = ease(prog(u, 0.8, 2.0));
     const hours = st.totals.minutes / 60;
     const tiles = [
-      [fmtWhole(st.totals.km * c, this.unit), "DISTANCE"],
-      [`${(hours * c).toFixed(hours * c >= 10 ? 0 : 1).replace(/\.0$/, "")}h`, "ON THE ROAD"],
+      [st.totals.km < 10 ? `${inUnit(st.totals.km * c, this.unit)} ${this.unit}` : fmtWhole(st.totals.km * c, this.unit), "DISTANCE"],
+      [hours < 1 ? `${Math.round(st.totals.minutes * c)} min` : `${(hours * c).toFixed(hours * c >= 10 ? 0 : 1).replace(/\.0$/, "")} h`, "ON THE ROAD"],
       [String(Math.round(st.totals.stops * c)), "STOPS"],
       [String(Math.round(st.totals.photos * c)), "PHOTOS"],
     ];
