@@ -72,6 +72,7 @@ export async function uploadOne(trip: Trip, uploader: Member, file: File): Promi
     day,
     stopId: day === null ? null : stopForPhoto(trip, day, exif.takenAt, exif.gps),
     uploaderMemberId: uploader.id,
+    ...(uploader.userId ? { uploaderUid: uploader.userId } : {}),
     takenAt: exif.takenAt,
     gps: exif.gps,
     uploadedAt: Date.now(),

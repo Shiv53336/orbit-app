@@ -7,6 +7,7 @@ import { STATUS_LABEL, bookingStatus, statusPatch, ticketTitles } from "@/lib/bo
 import { newId } from "@/lib/ids";
 import { formatBytes } from "@/lib/money";
 import { dayOfStop, deleteDoc } from "@/lib/ops";
+import { mayDeleteDoc } from "@/lib/whose";
 import { repo } from "@/lib/repo";
 import { BOOKING_STATUSES, type BookingStatus, type DocFile, type DocVisibility, type TripDoc, type VaultCategory } from "@/lib/types";
 import { Icon } from "../ui/Icon";
@@ -58,6 +59,8 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
   const forBooking = preset?.bookingId ? bookings.find((b) => b.id === preset.bookingId) : undefined;
   const [mark, setMark] = useState<BookingStatus>(() => (forBooking && bookingStatus(forBooking) !== "open" ? bookingStatus(forBooking) : "booked"));
   const mine = !doc || doc.createdBy === user.id;
+  // Deleting a shared document is for the person who added it and whoever runs the trip (lib/whose.ts)
+  const mayDelete = !!doc && (doc.visibility === "private" || mayDeleteDoc(trip, user.id, doc));
 
   async function discardBlob(f: DocFile | null | undefined) {
     if (!f) return;
@@ -67,7 +70,8 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
 
   function pickCategory(c: VaultCategory) {
     setCategory(c);
-    if (c === "Personal IDs" && visibility !== "private") {
+    // Only its owner can take a document private: for anyone else that would remove it from the group
+    if (c === "Personal IDs" && visibility !== "private" && mine) {
       setVisibility("private");
       toast("Switched to Private (only you) for personal IDs");
     }
@@ -133,7 +137,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
   }
 
   async function remove() {
-    if (!doc) return;
+    if (!doc || !mayDelete) return;
     const undo = await deleteDoc(trip, doc, bookings);
     toast(`Removed “${doc.title}”`, { label: "Undo", run: () => void undo() });
     onClose();
@@ -284,7 +288,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
           </div>
         )}
 
-        {doc && (
+        {doc && mayDelete && (
           <button type="button" onClick={remove} className="w-full py-2 t-label font-semibold text-danger">
             Delete document
           </button>

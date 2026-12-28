@@ -9,6 +9,7 @@ import { useBlobUrl, useOnline, usePendingUploads } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { saveFiles, shareFiles, type NamedBlob } from "@/lib/native";
 import { deletePhoto, dismissQueue, enqueueUploads, photoName, setQueuePaused, tagPhotos, toggleFavorite, useUploadQueue } from "@/lib/photos";
+import { mayDeletePhoto } from "@/lib/whose";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
 import type { Member, Photo } from "@/lib/types";
@@ -788,7 +789,7 @@ function Lightbox({
   }
 
   async function remove() {
-    if (!photo) return;
+    if (!photo || !mayDeletePhoto(trip, user.id, photo)) return;
     const target = next ?? prev;
     const undo = await deletePhoto(photo);
     toast("Photo deleted", { label: "Undo", run: () => void undo() });
@@ -804,9 +805,14 @@ function Lightbox({
             <Icon name="x" className="w-5 h-5" />
           </button>
           <span className="min-w-0 px-3 py-1.5 rounded-2xl bg-white/10 text-white/90 t-caption font-semibold text-center text-balance">{pill}</span>
-          <button type="button" onClick={remove} aria-label="Delete photo" className="press w-11 h-11 rounded-full bg-white/10 hover:bg-danger-solid flex items-center justify-center transition-colors shrink-0">
-            <Icon name="trash" className="w-[18px] h-[18px]" />
-          </button>
+          {/* Only the person who added it, or whoever runs the trip (lib/whose.ts) */}
+          {mayDeletePhoto(trip, user.id, photo) ? (
+            <button type="button" onClick={remove} aria-label="Delete photo" className="press w-11 h-11 rounded-full bg-white/10 hover:bg-danger-solid flex items-center justify-center transition-colors shrink-0">
+              <Icon name="trash" className="w-[18px] h-[18px]" />
+            </button>
+          ) : (
+            <span className="w-11 shrink-0" aria-hidden />
+          )}
         </div>
 
         <div className="relative flex-1 min-h-0 flex items-center justify-center my-4">

@@ -221,10 +221,29 @@ service cloud.firestore {
 
       // Photos: a trip takes only as many as its plan has room for. Older app versions don't know about
       // limits; what they send (no `v`) goes through until the old-app date.
+      // A photo is deleted by the person who added it or by whoever runs the trip, not by any member (lib/whose.ts).
+      // uploaderUid says whose it is, so nobody may change it, or add a photo under someone else's account
+      // (whoever runs the trip may put back one they removed). Photos from before it was kept have none and
+      // stay as they were: the app still hides Delete on them, by the uploader's row in the trip.
       match /photos/{photoId} {
-        allow read, update, delete: if isMember(tripId);
+        allow read: if isMember(tripId);
+        allow update: if isMember(tripId)
+          && request.resource.data.get('uploaderUid', null) == resource.data.get('uploaderUid', null);
+        allow delete: if isMember(tripId)
+          && (resource.data.get('uploaderUid', null) == null || resource.data.uploaderUid == request.auth.uid || runs(tripDoc(tripId).data));
         allow create: if isMember(tripId)
+          && (request.resource.data.get('uploaderUid', request.auth.uid) == request.auth.uid || runs(tripDoc(tripId).data))
           && (roomForPhoto(tripId, tripDoc(tripId).data) || (oldAppsAllowed() && !('v' in request.resource.data)));
+      }
+
+      // Shared Vault documents: everyone reads, adds and edits; the person who added one, or whoever runs the
+      // trip, deletes it. createdBy can't be changed, or anyone could make a document theirs first.
+      match /docs/{docId} {
+        allow read, create: if isMember(tripId);
+        allow update: if isMember(tripId)
+          && request.resource.data.get('createdBy', null) == resource.data.get('createdBy', null);
+        allow delete: if isMember(tripId)
+          && (resource.data.get('createdBy', null) == null || resource.data.createdBy == request.auth.uid || runs(tripDoc(tripId).data));
       }
 
       // The server's photo count, and how much has been downloaded (it only grows)
@@ -275,7 +294,7 @@ service cloud.firestore {
       }
 
       match /{collection}/{itemId} {
-        allow read, write: if collection in ['expenses', 'payments', 'docs', 'bookings', 'checklist', 'polls', 'pollNotes', 'ideas'] && isMember(tripId);
+        allow read, write: if collection in ['expenses', 'payments', 'bookings', 'checklist', 'polls', 'pollNotes', 'ideas'] && isMember(tripId);
       }
     }
 

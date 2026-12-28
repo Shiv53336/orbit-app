@@ -449,6 +449,8 @@ export interface Photo {
   /** The itinerary stop it was taken at (EXIF GPS / time), when known */
   stopId?: string | null;
   uploaderMemberId: string;
+  /** The uploader's account. Only they and whoever runs the trip may delete the photo (lib/whose.ts, security rules). Older photos have none. */
+  uploaderUid?: UserId;
   /** EXIF DateTimeOriginal in ms, null when the file had none */
   takenAt: number | null;
   /** EXIF GPS, when the camera recorded it */

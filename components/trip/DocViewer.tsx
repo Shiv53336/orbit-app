@@ -7,6 +7,7 @@ import { useBlobUrl } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { isNative, saveFile, shareFiles } from "@/lib/native";
 import { deleteDoc } from "@/lib/ops";
+import { mayDeleteDoc } from "@/lib/whose";
 import { repo } from "@/lib/repo";
 import { canShareText, shareLabel } from "@/lib/share";
 import { VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";
@@ -124,7 +125,10 @@ export function DocViewer({
     if ((await saveFile(blob, d.file.name, d.title)) === "failed") toastError("Couldn't open this file");
   }
 
+  // A shared document: the person who added it, or whoever runs the trip. A private one is only ever its owner's.
+  const mayDelete = isPrivate || mayDeleteDoc(trip, user.id, d);
   async function remove() {
+    if (!mayDelete) return;
     const undo = await deleteDoc(trip, d, bookings);
     toast(`Removed “${d.title}”`, { label: "Undo", run: () => void undo() });
     onClose();
@@ -248,7 +252,7 @@ export function DocViewer({
               </div>
             </div>
           )}
-          <div className={cn("grid gap-1.5", onOpenStop ? "grid-cols-4" : "grid-cols-3")}>
+          <div className={cn("grid gap-1.5", ["grid-cols-2", "grid-cols-3", "grid-cols-4"][(onOpenStop ? 1 : 0) + (mayDelete ? 1 : 0)])}>
             <button type="button" disabled={!d.code} onClick={() => copyWithToast(d.code)} className="py-2 px-1 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-45 text-white t-label font-semibold transition truncate">
               Copy ref
             </button>
@@ -262,9 +266,11 @@ export function DocViewer({
               {/* With no share sheet (a laptop browser) the file is saved, or the details are copied */}
               {shareLabel("Share", d.file ? "Save" : "Copy all")}
             </button>
-            <button type="button" onClick={remove} className="py-2 px-1 rounded-xl bg-danger-bright/25 hover:bg-danger-bright/40 text-danger-bright t-label font-semibold transition truncate">
-              Delete
-            </button>
+            {mayDelete && (
+              <button type="button" onClick={remove} className="py-2 px-1 rounded-xl bg-danger-bright/25 hover:bg-danger-bright/40 text-danger-bright t-label font-semibold transition truncate">
+                Delete
+              </button>
+            )}
           </div>
           {d.createdBy !== user.id && (
             <button type="button" onClick={() => setReporting(true)} className="w-full min-h-9 t-label font-semibold text-white/80 underline underline-offset-2 inline-flex items-center justify-center gap-1.5">

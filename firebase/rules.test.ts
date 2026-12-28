@@ -357,6 +357,53 @@ describe("photo limits", () => {
   });
 });
 
+describe("deleting what someone else added", () => {
+  const admin = (fn: (f: Firestore) => Promise<unknown>) => env.withSecurityRulesDisabled(async (c) => void (await fn(c.firestore() as unknown as Firestore)));
+  beforeEach(() =>
+    admin(async (f) => {
+      await setDoc(doc(f, "trips/t"), trip({ terms: 2 }));
+      await setDoc(doc(f, "trips/t/meta/photos"), { count: 3 });
+      for (const id of ["p1", "p2", "p3"]) await setDoc(doc(f, `trips/t/photos/${id}`), { id, v: 2, uploaderMemberId: "m2", uploaderUid: "asha" });
+      await setDoc(doc(f, "trips/t/photos/old"), { id: "old", uploaderMemberId: "m2" });
+      for (const id of ["d1", "d2", "d3"]) await setDoc(doc(f, `trips/t/docs/${id}`), { id, tripId: "t", title: "Train ticket", createdBy: "asha" });
+      await setDoc(doc(f, "trips/a/docs/d1"), { id: "d1", tripId: "a", title: "Voucher", createdBy: "asha" });
+    }),
+  );
+
+  it("a photo: its uploader and the trip's owner can, another member can't", async () => {
+    await assertFails(deleteDoc(doc(db("ravi"), "trips/t/photos/p1")));
+    await assertSucceeds(deleteDoc(doc(db("asha"), "trips/t/photos/p1")));
+    await assertSucceeds(deleteDoc(doc(db("owner"), "trips/t/photos/p2")));
+    await assertFails(deleteDoc(doc(db("stranger"), "trips/t/photos/p3")));
+  });
+
+  it("nobody can make a photo theirs, or add one under another person's account; likes still work", async () => {
+    await assertFails(updateDoc(doc(db("ravi"), "trips/t/photos/p1"), { uploaderUid: "ravi" }));
+    await assertFails(updateDoc(doc(db("ravi"), "trips/t/photos/old"), { uploaderUid: "ravi" }));
+    await assertSucceeds(updateDoc(doc(db("ravi"), "trips/t/photos/p1"), { favBy: ["ravi"], caption: "Sunset" }));
+    await assertFails(setDoc(doc(db("ravi"), "trips/t/photos/new1"), { id: "new1", v: 2, uploaderUid: "asha" }));
+    await assertSucceeds(setDoc(doc(db("ravi"), "trips/t/photos/new2"), { id: "new2", v: 2, uploaderUid: "ravi" }));
+    // The owner removed asha's photo and taps Undo: it goes back as hers
+    await assertSucceeds(deleteDoc(doc(db("owner"), "trips/t/photos/p3")));
+    await assertSucceeds(setDoc(doc(db("owner"), "trips/t/photos/p3"), { id: "p3", v: 2, uploaderUid: "asha" }));
+  });
+
+  it("a document: the person who added it and the trip's owner can, another member can't, and can't take it over", async () => {
+    await assertFails(deleteDoc(doc(db("ravi"), "trips/t/docs/d1")));
+    await assertFails(updateDoc(doc(db("ravi"), "trips/t/docs/d1"), { createdBy: "ravi" }));
+    await assertSucceeds(updateDoc(doc(db("ravi"), "trips/t/docs/d1"), { title: "Train ticket, coach B2" }));
+    await assertSucceeds(getDoc(doc(db("ravi"), "trips/t/docs/d1")));
+    await assertSucceeds(setDoc(doc(db("ravi"), "trips/t/docs/mine"), { id: "mine", tripId: "t", title: "Hotel", createdBy: "ravi" }));
+    await assertSucceeds(deleteDoc(doc(db("asha"), "trips/t/docs/d1")));
+    await assertSucceeds(deleteDoc(doc(db("owner"), "trips/t/docs/d2")));
+    await assertFails(deleteDoc(doc(db("stranger"), "trips/t/docs/d3")));
+  });
+
+  it("on an agency trip a tour leader can remove a client's document", async () => {
+    await assertSucceeds(deleteDoc(doc(db("ravi"), "trips/a/docs/d1")));
+  });
+});
+
 describe("after the date older apps stop working", () => {
   let late: RulesTestEnvironment;
   beforeAll(async () => {
