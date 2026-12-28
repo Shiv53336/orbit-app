@@ -43,7 +43,15 @@ interface AgencyState {
   at?: number;
   /** Saved here but not on the account yet (it was offline): sent with the next sync */
   unsent?: boolean;
+  /** The account did not take the last copy, though there was a connection. Forgotten when the app closes: the next start tries again. */
+  failed?: boolean;
 }
+
+/** How a save got on: on the account, still on its way (no signal, a slow one), or not taken. On this phone it is saved in every case. */
+export type AgencySaved = "saved" | "waiting" | "failed";
+
+/** Fired when the account did not take the agency's details, or their removal (`detail.removed`): OrbitApp says so. Orbit goes on trying. */
+export const AGENCY_SAVE_FAILED = "orbit:agency-save-failed";
 
 const KEY = (uid: UserId) => `orbit.v1.agency.${uid}`;
 const INTENT_KEY = "orbit.v1.agencyIntent";
@@ -125,39 +133,86 @@ export function setHomeMode(uid: UserId, mode: HomeMode) {
   write(uid, { ...s, mode: s.agency ? mode : "own" });
 }
 
-/** Sends this device's copy to the account. False when it could not be sent (offline): it stays marked unsent. */
-async function sendAgency(uid: UserId, agency: Agency, at: number): Promise<boolean> {
+/** The details as they are now, for a change that starts from them outside a screen's own draw */
+export const agencyNow = (uid: UserId): Agency | null => read(uid).agency;
+
+/** Which save each person was told about, so a retry that fails too does not say it again */
+const told = new Map<UserId, number>();
+/** Tried again after this long, three times; then at the next start, or when the app comes back to the front (syncAgency) */
+const RETRY_MS = [20_000, 60_000, 180_000];
+const tries = new Map<UserId, { at: number; n: number }>();
+
+function tryLater(uid: UserId, at: number) {
+  const n = tries.get(uid)?.at === at ? tries.get(uid)!.n : 0;
+  if (n >= RETRY_MS.length) return;
+  tries.set(uid, { at, n: n + 1 });
+  setTimeout(() => {
+    // Saved meanwhile, or changed again (that save has its own tries)
+    if (read(uid).unsent && read(uid).at === at) void sendAgency(uid, read(uid).agency, at);
+  }, RETRY_MS[n]);
+}
+
+/** Sends this device's copy to the account; null is an agency that was removed. What was not sent stays marked unsent. */
+async function sendAgency(uid: UserId, agency: Agency | null, at: number): Promise<AgencySaved> {
   try {
     const [{ doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
-    await setDoc(doc(firebaseDb(), "users", uid), { agency, agencyAt: at, agencyRemoved: false, updatedAt: Date.now() }, { merge: true });
+    await setDoc(doc(firebaseDb(), "users", uid), { agency, agencyAt: at, agencyRemoved: !agency, updatedAt: Date.now() }, { merge: true });
     const s = read(uid);
     // Only if nothing newer was saved here while this was on its way
-    if (s.at === at) write(uid, { ...s, unsent: false });
-    return true;
+    if (s.at === at) write(uid, { ...s, unsent: false, failed: false });
+    return "saved";
   } catch {
-    return false;
+    const s = read(uid);
+    // Something newer is on its way and holds this change too: how that one gets on is what counts
+    if (s.at !== at) return "waiting";
+    tryLater(uid, at);
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return "waiting";
+    write(uid, { ...s, unsent: true, failed: true });
+    if (told.get(uid) !== at) {
+      told.set(uid, at);
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(AGENCY_SAVE_FAILED, { detail: { removed: !agency } }));
+    }
+    return "failed";
   }
 }
 
+/** The database answers only once it has a connection. The screen waits a moment for a refusal, and no longer. */
+function answer(sending: Promise<AgencySaved>): Promise<AgencySaved> {
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  return Promise.race([sending, new Promise<AgencySaved>((r) => setTimeout(() => r("waiting"), offline ? 0 : 1000))]);
+}
+
+/** "Try again": sends what the account did not take. Says so again when it still doesn't. */
+export async function resendAgency(uid: UserId): Promise<AgencySaved> {
+  const s = read(uid);
+  if (!s.unsent || !s.at) return "saved";
+  told.delete(uid);
+  tries.delete(uid);
+  return answer(sendAgency(uid, s.agency, s.at));
+}
+
+/** When this save was made. Later than the one before it even in the same instant, or on a clock behind the other device's: the newer copy wins. */
+const stamp = (uid: UserId): number => Math.max(Date.now(), (read(uid).at ?? 0) + 1);
+
 /** Saves the agency on this phone and, with cloud sync, on the person's own account document. */
-export async function saveAgency(uid: UserId, agency: Agency, cloud: boolean): Promise<void> {
+export async function saveAgency(uid: UserId, agency: Agency, cloud: boolean): Promise<AgencySaved> {
   setAgencyIntent(false);
-  const at = Date.now();
+  const at = stamp(uid);
   write(uid, { agency, mode: "agency", setup: false, at, unsent: cloud });
-  if (cloud) await sendAgency(uid, agency, at);
+  return cloud ? answer(sendAgency(uid, agency, at)) : "saved";
 }
 
 /**
  * Changes some of the agency's settings (how travellers pay, the reminder wording) from wherever the person is:
  * unlike saveAgency it does not move them to agency home or close the setup screen.
  */
-export async function patchAgency(uid: UserId, patch: Partial<Agency>, cloud: boolean): Promise<void> {
+export async function patchAgency(uid: UserId, patch: Partial<Agency>, cloud: boolean): Promise<AgencySaved> {
   const s = read(uid);
-  if (!s.agency) return;
+  if (!s.agency) return "saved";
   const agency = { ...s.agency, ...patch };
-  const at = Date.now();
-  write(uid, { ...s, agency, at, unsent: cloud });
-  if (cloud) await sendAgency(uid, agency, at);
+  const at = stamp(uid);
+  write(uid, { ...s, agency, at, unsent: cloud, failed: false });
+  return cloud ? answer(sendAgency(uid, agency, at)) : "saved";
 }
 
 /**
@@ -165,17 +220,12 @@ export async function patchAgency(uid: UserId, patch: Partial<Agency>, cloud: bo
  * devices. Client trips already made stay as they are, with the agency's name on them. There was no way
  * back out once "Are you a travel agency?" had been filled in, even by mistake.
  */
-export async function removeAgency(uid: UserId, cloud: boolean): Promise<void> {
-  const at = Date.now();
+export async function removeAgency(uid: UserId, cloud: boolean): Promise<AgencySaved> {
+  const at = stamp(uid);
   setAgencyIntent(false);
-  write(uid, { agency: null, mode: "own", setup: false, at });
-  if (!cloud) return;
-  try {
-    const [{ doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
-    await setDoc(doc(firebaseDb(), "users", uid), { agency: null, agencyAt: at, agencyRemoved: true, updatedAt: at }, { merge: true });
-  } catch {
-    /* offline: gone on this phone; another device still has it until this one is online at a save */
-  }
+  // With no signal it is gone on this phone, and on the account (and the other devices) once this one is online
+  write(uid, { agency: null, mode: "own", setup: false, at, unsent: cloud });
+  return cloud ? answer(sendAgency(uid, null, at)) : "saved";
 }
 
 /**
@@ -189,7 +239,11 @@ export function newerAgency(local: { agency: Agency | null; at?: number; unsent?
   const theirs = remote?.agency?.name ? remote.agency : null;
   // Removed on another device, later than anything saved here: it goes here too, instead of being sent back
   if (remote?.removed && !theirs) return local.agency && (remote.at ?? 0) >= (local.at ?? 0) ? "gone" : local.agency ? "send" : "keep";
-  if (!local.agency) return theirs ? "remote" : "keep";
+  if (!local.agency) {
+    // Removed here, and the account has not heard of it yet: it must not come back from there
+    if (theirs && local.unsent && (local.at ?? 0) >= (remote?.at ?? 0)) return "send";
+    return theirs ? "remote" : "keep";
+  }
   if (!theirs) return "send";
   if (JSON.stringify(theirs) === JSON.stringify(local.agency)) return local.unsent ? "send" : "keep";
   const mine = local.at ?? 0;
@@ -207,8 +261,8 @@ export async function syncAgency(uid: UserId): Promise<void> {
     const s = read(uid);
     const pick = newerAgency(s, data ? { agency: data.agency, at: data.agencyAt, removed: !!data.agencyRemoved } : null);
     if (pick === "gone") write(uid, { agency: null, mode: "own", setup: false, at: data!.agencyAt ?? 0 });
-    else if (pick === "remote") write(uid, { ...s, agency: data!.agency!, mode: s.agency ? s.mode : "agency", setup: s.agency ? s.setup : false, at: data!.agencyAt ?? 0, unsent: false });
-    else if (pick === "send" && s.agency) {
+    else if (pick === "remote") write(uid, { ...s, agency: data!.agency!, mode: s.agency ? s.mode : "agency", setup: s.agency ? s.setup : false, at: data!.agencyAt ?? 0, unsent: false, failed: false });
+    else if (pick === "send") {
       const at = s.at ?? Date.now();
       if (!s.at) write(uid, { ...s, at, unsent: true });
       await sendAgency(uid, s.agency, at);
@@ -534,6 +588,11 @@ export interface PayState {
    * is either owed back or kept.
    */
   fromLeft: { amount: number; people: number };
+  /**
+   * People on the trip who have paid and are not clients any more: made a tour leader, or picked to be one. They owe
+   * nothing now, but their money came in, so it stays part of `received` and is shown with their name.
+   */
+  leading: { member: Member; paid: number }[];
 }
 
 /**
@@ -541,7 +600,7 @@ export interface PayState {
  * Each traveller's price, plan and payments are worked out in lib/pay/plan.ts, so every screen agrees.
  */
 export function payState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "pay">, today: string): PayState {
-  const out: PayState = { received: 0, due: 0, overdue: [], pending: [], full: [], fromLeft: { amount: 0, people: 0 } };
+  const out: PayState = { received: 0, due: 0, overdue: [], pending: [], full: [], fromLeft: { amount: 0, people: 0 }, leading: [] };
   const pay = trip.pay;
   if (!pay) return out;
   const paid = paidIndex(pay);
@@ -550,7 +609,15 @@ export function payState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "pa
     const amount = here.has(id) ? 0 : paid(id);
     if (amount > 0) out.fromLeft = { amount: out.fromLeft.amount + amount, people: out.fromLeft.people + 1 };
   }
-  for (const member of guests(trip)) {
+  const clients = guests(trip);
+  for (const member of trip.members) {
+    const amount = clients.includes(member) ? 0 : paid(member.id);
+    if (amount > 0) {
+      out.leading.push({ member, paid: amount });
+      out.received += amount;
+    }
+  }
+  for (const member of clients) {
     const row: PayRow = { member, ...standing(pay, member.id, today, paid(member.id)) };
     out.received += row.paid;
     out.due += row.owes;

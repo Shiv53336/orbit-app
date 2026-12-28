@@ -5,17 +5,18 @@
  * still have beds; filling room by room, families together in one tap, the next hotel started from the last one,
  * and the list for the hotel. A room type that says how many it holds (Twin, Triple, Quad) takes no more than that.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { guests, stayState, travellers } from "@/lib/agency";
 import { mapsPlaceUrl } from "@/lib/geo";
 import { groupsOf } from "@/lib/groups/groups";
-import { wantsPeople } from "@/lib/groups/hotel";
-import { carryRooms, overfull, placeFamilies, roomCapacity, roomName, splitFamilies, staysOf, unplacedBlocks } from "@/lib/groups/rooming";
+import { familyNews, stayNames, wantsPeople } from "@/lib/groups/hotel";
+import { carryRooms, overfull, placeFamilies, roomCapacity, roomName, staysOf, unplacedBlocks } from "@/lib/groups/rooming";
 import { twinNotes } from "@/lib/groups/twins";
 import { newId } from "@/lib/ids";
 import { findsPerson } from "@/lib/names";
 import { LONG_LIST } from "@/lib/people";
 import { repo } from "@/lib/repo";
+import { stepOf, type Step } from "@/lib/takeBack";
 import type { Room, Stay } from "@/lib/types";
 import { useTripData } from "../../trip/TripContext";
 import { PageAction, PaperButton, PaperPage, Ticket } from "../../paper";
@@ -25,7 +26,7 @@ import { cn } from "../../ui/cn";
 import { SearchBox } from "../People";
 import { firstName } from "../kit";
 import { FIRST_ROWS, Face, MenuLine, SheetTitle, SoftButton, datesOf, many, nameLine, people } from "../people/parts";
-import { useLatest } from "../people/records";
+import { undoing, useLatest } from "../people/records";
 import { RoomList } from "../people/RoomList";
 import { HotelFront, KeyTag, freeWords, roomLine } from "../people/RoomParts";
 import { FillSheet, HotelEdit, HotelForm, ListFilter, PersonRoomSheet, RoomForm, RoomSheet, type RoomsCtx } from "../people/RoomSheets";
@@ -56,12 +57,19 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
   const name = (id: string) => all.find((m) => m.id === id)?.name ?? "";
   const close = () => setOpen(null);
 
-  /** Saves the rooms. With `say` it also says so, and Undo puts them back as they were. */
-  function save(next: Stay[], say?: string) {
+  /** What was done while the room by room sheet was open: one Undo for all of it when it closes */
+  const filled = useRef<Step[]>([]);
+  const names = useMemo(() => stayNames(stays), [stays]);
+
+  /** Saves the rooms. With `say` it also says so, and Undo takes back this one change: a person placed since keeps their bed. */
+  function save(next: Stay[], say?: string): Step {
     const was = live.current;
-    const failed = (e: Error) => toastError(e.message || "Couldn't save the rooms");
-    void repo().updateTrip(was.id, { stays: next }, was).catch(failed);
-    if (say) toast(say, { label: "Undo", run: () => void repo().updateTrip(was.id, { stays: was.stays ?? [] }, { ...was, stays: next }).catch(failed) });
+    const step = stepOf(was, { stays: next });
+    void repo()
+      .updateTrip(was.id, { stays: next }, was)
+      .catch((e: Error) => toastError(e.message || "Couldn't save the rooms"));
+    if (say) toast(say, { label: "Undo", run: undoing(was.id, [step]) });
+    return step;
   }
   const setRooms = (rooms: Room[], say: string) => save(stays.map((s) => (s.id === stay!.id ? { ...s, rooms } : s)), say);
 
@@ -83,19 +91,14 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
   const ctx: RoomsCtx | null = stay ? { trip, stays, stay, all, unplaced: left, staff: st?.staff ?? [], families, lists, twins } : null;
   /** The last hotel before this one that has people in its rooms: an empty hotel can start from it */
   const before = stay && !stay.rooms.length ? [...stays.slice(0, stays.indexOf(stay))].reverse().find((s) => s.rooms.some((r) => r.members.length)) : undefined;
-  const waiting = families.filter((f) => f.members.length > 1 && f.members.some((id) => left.some((m) => m.id === id)));
   const over = stay ? overfull(stay) : [];
-  const split = stay ? splitFamilies(stay, families).filter((s) => s.rooms.length > 1) : [];
+  const { apart, can, cannot } = useMemo(() => familyNews(stays, stay?.id ?? "", families), [stays, stay?.id, families]);
 
-  /** Every family with no room yet takes the smallest room that holds all of them; says who is left and why. */
+  /** Each family that can be put in one room is; the button is there only when at least one can (familyNews). */
   function together() {
     if (!stay) return;
-    const out = placeFamilies(stays, stay.id, families);
-    const notPut = out.left.map((f) => f.name);
-    const said = out.placed.length ? `${many(out.placed.length, "family", "families")} roomed together` : "";
-    if (out.placed.length) save(out.stays, notPut.length ? undefined : said);
-    if (notPut.length) toastError(`${said ? `${said}. ` : ""}No empty room is big enough for ${nameLine(notPut)}. Add rooms, then try again.`);
-    else if (!said) toast("Every family already shares a room");
+    const { stays: next, placed } = placeFamilies(stays, stay.id, families);
+    if (placed.length) save(next, placed.length === 1 ? `${placed[0].name} is in one room` : `${placed.length} families have a room each`);
   }
 
   const blocks = unplacedBlocks(
@@ -140,7 +143,7 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
                     {shares ? "Invite" : "Copy invite"}
                   </PaperButton>
                 ) : !stay.rooms.length && before ? (
-                  <PaperButton tone="gold" icon="copy" onClick={() => setRooms(carryRooms(before, all, newId), `Rooms copied from ${before.hotel}`)}>
+                  <PaperButton tone="gold" icon="copy" onClick={() => setRooms(carryRooms(before, all, newId), `Rooms copied from ${names.get(before.id)}`)}>
                     Copy the rooms
                   </PaperButton>
                 ) : settled ? (
@@ -169,7 +172,7 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
               <div>
                 <h2 className="tv-h">{!total ? `${many(stay.rooms.length, "room")} ready` : settled ? "Everyone has a room" : left.length === 1 ? "1 person needs a room" : `${left.length} people need a room`}</h2>
                 <p className="pp-note">
-                  {!total ? "Names show here as people join." : settled ? `${people(st!.heads)} in ${many(stay.rooms.filter((r) => r.members.length).length, "room")}` : !stay.rooms.length ? (before ? `Start from ${before.hotel}, or add its rooms` : "This hotel has no rooms yet") : left.length === total ? "Nobody is placed yet" : `${total - left.length} of ${total} have one`}
+                  {!total ? "Names show here as people join." : settled ? `${people(st!.heads)} in ${many(stay.rooms.filter((r) => r.members.length).length, "room")}` : !stay.rooms.length ? (before ? `Start from ${names.get(before.id)}, or add its rooms` : "This hotel has no rooms yet") : left.length === total ? "Nobody is placed yet" : `${total - left.length} of ${total} have one`}
                 </p>
               </div>
               <HotelFront rooms={stay.rooms} />
@@ -183,7 +186,7 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
               <div className="tv-pick px-4 pt-[18px]" role="group" aria-label="Which hotel">
                 {stays.map((s) => (
                   <button key={s.id} type="button" aria-pressed={s.id === stay.id} onClick={() => openStay(s.id)}>
-                    {s.hotel}
+                    {names.get(s.id)}
                   </button>
                 ))}
               </div>
@@ -208,14 +211,14 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
               )
             )}
 
-            {(over.length > 0 || split.length > 0) && (
+            {(over.length > 0 || apart.length > 0) && (
               <div className="tv-tint mx-4 mt-2.5 space-y-1" role="status">
                 {over.map((r) => (
                   <p key={r.id}>
                     {roomName(r, stay.rooms.indexOf(r))} has {people(r.members.length)}; a {r.kind.trim()} holds {roomCapacity(r.kind)}.
                   </p>
                 ))}
-                {split.map((s) => (
+                {apart.map((s) => (
                   <p key={s.family.id}>
                     {s.family.name} is not together: {[...s.rooms.map((r) => roomName(r, stay.rooms.indexOf(r))), ...(s.unplaced ? [`${s.unplaced} with no room`] : [])].join(", ")}.
                   </p>
@@ -223,14 +226,15 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
               </div>
             )}
 
-            {showing === "left" && waiting.length > 0 && stay.rooms.length > 0 && (
+            {can.length > 0 && (
               <div className="tv-tint mx-4 mt-2.5 flex items-center gap-3">
-                <p className="flex-1 min-w-0">{waiting.length === 1 ? `${waiting[0].name} can share a room.` : `${waiting.length} families can share a room each.`}</p>
-                <SoftButton solid onClick={together} aria-label={waiting.length === 1 ? `Put ${waiting[0].name} in one room` : `Put ${waiting.length} families in a room each`}>
+                <p className="flex-1 min-w-0">{can.length === 1 ? `${can[0].name} can share a room.` : `${can.length} families can share a room each.`}</p>
+                <SoftButton solid onClick={together} aria-label={can.length === 1 ? `Put ${can[0].name} in one room` : `Put ${can.length} families in a room each`}>
                   Room together
                 </SoftButton>
               </div>
             )}
+            {showing === "left" && cannot.length > 0 && <p className="tv-tint mx-4 mt-2.5">{`No empty room is big enough for ${nameLine(cannot.map((f) => f.name))}.`}</p>}
 
             {long && (
               <div className="px-4 pt-2.5">
@@ -244,7 +248,7 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
             )}
 
             {count > 0 ? (
-              <div className={cn("pp-card tv-box", showing === "left" && !long && !lists.length && !waiting.length && !over.length && !split.length && "mt-1.5")}>
+              <div className={cn("pp-card tv-box", showing === "left" && !long && !lists.length && !can.length && !cannot.length && !over.length && !apart.length && "mt-1.5")}>
                 {showing === "left"
                   ? queue.slice(0, cut).map(({ m, family }) => (
                       <div key={m.id} className="tv-row">
@@ -336,12 +340,16 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
           key={open.room ?? "next"}
           ctx={ctx}
           start={open.room}
-          onSave={(next) => save(next)}
+          onSave={(next) => void filled.current.push(save(next))}
           onDone={(changed) => {
             close();
-            if (changed) toast(left.length ? `${people(left.length)} still ${left.length === 1 ? "needs" : "need"} a room` : "Everyone has a room");
+            const steps = filled.current.splice(0);
+            if (changed) toast(left.length ? `${people(left.length)} still ${left.length === 1 ? "needs" : "need"} a room` : "Everyone has a room", { label: "Undo", run: undoing(trip.id, steps) });
           }}
-          onAddRoom={() => setOpen({ is: "form", id: null })}
+          onAddRoom={() => {
+            filled.current = [];
+            setOpen({ is: "form", id: null });
+          }}
         />
       )}
       {ctx && open?.is === "person" && <PersonRoomSheet key={open.id} ctx={ctx} memberId={open.id} onSave={save} onClose={close} onAddRoom={() => setOpen({ is: "form", id: null })} />}

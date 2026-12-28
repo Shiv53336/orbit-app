@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { useOverlayStatusIcons } from "../../trip/parts";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../../ui/Sheet";
 import { cn } from "../../ui/cn";
@@ -11,7 +11,7 @@ import { cn } from "../../ui/cn";
  * back to what opened it, and Escape (Android's Back too) is `onBack`. Sheets opened from it stack on top.
  * On a wide window it is a page in the middle (components/desk/desk.css).
  */
-export function FullPage({ labelledBy, onBack, children, className }: { labelledBy: string; onBack: () => void; children: ReactNode; className?: string }) {
+export function FullPage({ labelledBy, onBack, onClickCapture, children, className }: { labelledBy: string; onBack: () => void; /** See useQuiet */ onClickCapture?: (e: MouseEvent) => void; children: ReactNode; className?: string }) {
   const page = useRef<HTMLDivElement>(null);
   useEscape(true, onBack);
   // White status bar icons: the picture and the navy bar are dark in both themes
@@ -40,7 +40,7 @@ export function FullPage({ labelledBy, onBack, children, className }: { labelled
   }, []);
   return (
     <Overlay>
-      <div ref={page} role="dialog" aria-modal="true" aria-labelledby={labelledBy} className={cn("nt-page animate-fade-up motion-reduce:animate-none", className)}>
+      <div ref={page} role="dialog" aria-modal="true" aria-labelledby={labelledBy} onClickCapture={onClickCapture} className={cn("nt-page animate-fade-up motion-reduce:animate-none", className)}>
         {children}
       </div>
     </Overlay>

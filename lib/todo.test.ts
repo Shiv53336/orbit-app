@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { forgetDateStyle } from "./dates";
-import { guessCategory, isUrgent, neededBy, punchMarks, todoCount, todoHeading } from "./todo";
+import { guessCategory, isUrgent, neededBy, percentDone, punchMarks, todoCount, todoHeading } from "./todo";
 import type { Stop, Trip } from "./types";
 
 const stop = (id: string, time: string, extra: Partial<Stop> = {}): Stop => ({ id, time, place: id, note: "", ...extra });
@@ -33,6 +33,15 @@ describe("to-do list", () => {
     expect(isUrgent({ tag: "Urgent", booked: false, status: "progress" })).toBe(true);
     expect(isUrgent({ tag: "Urgent", booked: true })).toBe(false);
     expect(isUrgent({ tag: "Book Early", booked: false })).toBe(false);
+  });
+
+  it("rounds the percent, and says 100 only when everything is done", () => {
+    expect(percentDone({ total: 9, done: 4 })).toBe(44);
+    expect(percentDone({ total: 3, done: 2 })).toBe(67);
+    expect(percentDone({ total: 300, done: 299 })).toBe(99);
+    expect(percentDone({ total: 300, done: 1 })).toBe(1);
+    expect(percentDone({ total: 3, done: 3 })).toBe(100);
+    expect(percentDone({ total: 0, done: 0 })).toBe(0);
   });
 
   it("says how much is left", () => {

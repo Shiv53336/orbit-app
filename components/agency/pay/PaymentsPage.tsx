@@ -7,7 +7,7 @@ import { saveFile } from "@/lib/native";
 import { payCsv } from "@/lib/pay/export";
 import { howSummary, planLine } from "@/lib/pay/lines";
 import { stepsFor } from "@/lib/pay/plan";
-import { owingGroups, owingLine, paidLine, payTotals } from "@/lib/pay/view";
+import { leadingLine, owingGroups, owingLine, paidLine, payTotals } from "@/lib/pay/view";
 import { recordOf } from "@/lib/people";
 import { PageAction, PaperButton, PaperPage, People, Ticket } from "../../paper";
 import { Icon, type IconName } from "../../ui/Icon";
@@ -85,7 +85,8 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
             r.over > 0 ? (
               <small className="py-neg">{fmt(r.over)} over</small>
             ) : (
-              <small className="py-pos">{r.price === 0 ? "Free" : /^cancel/i.test(r.why) ? "Kept" : "Paid"}</small>
+              // Someone who cancelled and has everything back is not a free place: there is nothing left to settle
+              <small className={/^cancel/i.test(r.why) ? undefined : "py-pos"}>{/^cancel/i.test(r.why) ? (r.paid ? "Kept" : "Settled") : r.price === 0 ? "Free" : "Paid"}</small>
             )
           ) : (
             <small className={r.late > 0 && r.late === r.owes ? "py-neg" : undefined}>{r.late > 0 && r.late === r.owes ? "overdue" : "to pay"}</small>
@@ -99,9 +100,9 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
   function lists(): ReactNode {
     const groups = finding
       ? // A name is looked for in both lists, whichever is open
-        [...owingGroups({ overdue: state.overdue.filter(has), pending: state.pending.filter(has) }, day).map((g) => ({ ...g, paid: false })), { title: "Paid in full", late: false, rows: full.filter(has), left: 0, paid: true }]
+        [...owingGroups({ overdue: state.overdue.filter(has), pending: state.pending.filter(has) }, day).map((g) => ({ ...g, paid: false })), { title: "Paid in full", late: false, rows: full.filter(has), sum: 0, paid: true }]
       : onPaid
-        ? [{ title: "Paid in full", late: false, rows: full, left: 0, paid: true }]
+        ? [{ title: "Paid in full", late: false, rows: full, sum: 0, paid: true }]
         : owingGroups(state, day).map((g) => ({ ...g, paid: false }));
     let room = limit;
     const shown = groups.filter((g) => g.rows.length).map((g) => {
@@ -117,7 +118,7 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
         <section key={g.title} aria-label={g.title}>
           <div className="py-gh">
             <h2 className={g.late ? "py-neg" : undefined}>{g.title}</h2>
-            <b>{fmt(g.paid ? g.rows.reduce((n, r) => n + r.paid, 0) : g.left)}</b>
+            <b>{fmt(g.paid ? g.rows.reduce((n, r) => n + r.paid, 0) : g.sum)}</b>
           </div>
           <div className="pp-card py-box">
             {g.shown.map((r) => row(r, g.paid))}
@@ -140,8 +141,6 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
     <>
       <PaperPage
         title="Payments"
-        // Its ticket and bar keep to their own layers, so a sheet lies over them also when nothing moves
-        className="isolate"
         backLabel="Back to the trip"
         onClose={onClose}
         trip={trip}
@@ -228,7 +227,7 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
                 </dd>
                 <dd className="py-sub">
                   from {people(owing.length)}
-                  {total.late > 0 && <b className="py-neg">{total.late === state.due ? "all overdue" : `${fmt(total.late)} overdue`}</b>}
+                  {total.late > 0 && <b className="py-neg">{total.late === state.due ? "all overdue" : `${state.overdue.length} overdue, ${fmt(total.late)}`}</b>}
                 </dd>
               </div>
               <div>
@@ -249,6 +248,18 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
           <p className="py-note" role="status">
             {`Also ${fmt(state.fromLeft.amount)} received from ${people(state.fromLeft.people)} no longer on this trip. It is not counted above: give it back, or keep it as you agreed.`}
           </p>
+        )}
+
+        {state.leading.length > 0 && (
+          <div className="py-note py-note-list">
+            {state.leading.map((r) => (
+              <button key={r.member.id} type="button" onClick={() => setOpen({ kind: "person", id: r.member.id })}>
+                <span>{leadingLine(trip, r.member, r.paid, fmt)}</span>
+                <Icon name="chevronRight" className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
+              </button>
+            ))}
+            <p>This is counted above. Keep it as you agreed, or give it back.</p>
+          </div>
         )}
 
         {pay && all.length > 0 && (

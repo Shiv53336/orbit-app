@@ -34,6 +34,7 @@ export function StepWhere({
   onEarlier,
   onImport,
   onCredits,
+  onStartOver,
 }: {
   stays: TripPlace[];
   photos: (PlacePhoto | null)[];
@@ -45,6 +46,8 @@ export function StepWhere({
   onEarlier: (i: number) => void;
   onImport?: () => void;
   onCredits: (photos: PlacePhoto[]) => void;
+  /** Empties the form; missing while there is nothing to empty */
+  onStartOver?: () => void;
 }) {
   const [q, setQ] = useState("");
   const field = useRef<HTMLInputElement>(null);
@@ -72,7 +75,10 @@ export function StepWhere({
   }
   const pickHit = (h: PlaceHit, byKey = false) => choose({ name: h.label, coords: h.coords, detail: h.detail || undefined, wide: WIDE.test(h.kind ?? "") }, byKey);
 
-  const credits = [...(ideas ? ideaPhotos : photos)].filter((p): p is PlacePhoto => !!p);
+  // `photos` is also the photo a name alone has found ("Goa with friends"), which is on the ticket
+  const named = (list: (PlacePhoto | null | undefined)[]) => list.filter((p, i): p is PlacePhoto => !!p && list.findIndex((x) => x?.source === p.source) === i);
+  const credits = named([...photos, ...ideaPhotos]);
+  const hitCredits = named([...photos, ...settled.map((h) => hitPhotos[photoKey(h.name, h.coords)])]);
   return (
     <>
       <label className="nt-search">
@@ -144,6 +150,11 @@ export function StepWhere({
               )}
             </div>
           )}
+          {hitCredits.length > 0 && (
+            <button type="button" className="nt-credits" onClick={() => onCredits(hitCredits)}>
+              Photo credits
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -207,11 +218,18 @@ export function StepWhere({
               <Icon name="chevronRight" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
             </button>
           )}
-          {credits.length > 0 && (
-            <button type="button" className="nt-credits" onClick={() => onCredits(credits)}>
-              Photo credits
-            </button>
-          )}
+          <div className="nt-foot">
+            {onStartOver && (
+              <button type="button" className="nt-credits" onClick={onStartOver}>
+                Start over
+              </button>
+            )}
+            {credits.length > 0 && (
+              <button type="button" className="nt-credits" onClick={() => onCredits(credits)}>
+                Photo credits
+              </button>
+            )}
+          </div>
         </>
       )}
     </>

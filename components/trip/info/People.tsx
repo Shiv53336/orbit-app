@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { canEditPlan, canManage, fmtAgo, travellers } from "@/lib/agency";
+import { canEditPlan, canManage, fmtAgo, guests } from "@/lib/agency";
+import { leadsOf } from "@/lib/crew";
 import { useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { greetName, NAME_MAX } from "@/lib/names";
@@ -55,7 +56,7 @@ function Ask({ trip, ask }: { trip: Trip; ask: JoinRequest }) {
         <span>
           <b>{ask.name} wants to join</b>
           <small>Used your code {ago === "Just now" ? "just now" : ago === "Yesterday" ? "yesterday" : / ago$/.test(ago) ? ago : `on ${ago}`}</small>
-          {ask.email && <small>{ask.email}</small>}
+          <small>{ask.email ?? "Profile on this device"}</small>
         </span>
       </div>
       <div className="pp-acts">
@@ -74,6 +75,8 @@ function Ask({ trip, ask }: { trip: Trip; ask: JoinRequest }) {
 export function roleOf(trip: Trip, m: Member, hidden: boolean): string {
   if (hidden) return "Hidden by you";
   if (m.role === "owner") return "Runs the trip";
+  // Picked by the agency to lead, but not a leader yet
+  if (trip.agency?.toLead?.some((x) => x.member === m.id) && !(m.userId && canManage(trip, m.userId))) return m.userId ? "Picked as tour leader" : "Tour leader, not joined yet";
   if (!m.userId) return "Not joined yet";
   if (trip.agency && canManage(trip, m.userId)) return "Tour leader";
   return canEditPlan(trip, m.userId) ? "Can edit" : "Can look at the plan";
@@ -92,7 +95,10 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
   const [adding, setAdding] = useState(false);
   const [report, setReport] = useState<ReportTarget | null>(null);
 
-  const n = travellers(trip).length;
+  // One count everywhere: on an agency trip its clients, with the leaders beside them and not among them
+  const n = trip.agency ? guests(trip).length : trip.members.length;
+  const leaders = leadsOf(trip).length;
+  const people = `${n} ${n === 1 ? "traveller" : "travellers"}`;
   // You first, then as the list stands
   const list = [...trip.members].sort((a, b) => Number(b.id === me.id) - Number(a.id === me.id));
   const shown = all || list.length <= SHOWN + 1 ? list : list.slice(0, SHOWN);
@@ -120,7 +126,7 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
       await repo().removeMember(trip.id, m.userId);
       toast(`${m.name} was removed from ${trip.name}`);
       // They still have the old link, which would let them straight back in
-      if ((trip.joinPolicy ?? "open") !== "approval") await resetInvite(trip, { title: "Reset the invite link too?", message: `${m.name} can join again with the old one. People already on the trip stay.` });
+      if ((trip.joinPolicy ?? "open") !== "approval") await resetInvite(trip, { title: "Get a new code too?", message: `${m.name} can join again with the old one. People already on the trip stay.` });
     } catch (e) {
       toastError(`Couldn't remove ${m.name}: ${(e as Error).message}`);
     }
@@ -135,7 +141,7 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
   return (
     <section aria-labelledby="in-people">
       <h2 id="in-people" className="in-head">
-        {n} {n === 1 ? "traveller" : "travellers"}
+        {people}
       </h2>
       <div className="in-box pp-card">
         {shown.map((m) => {
@@ -143,7 +149,7 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
           const can = m.id !== me.id && (!!m.userId || isOwner);
           return <InfoRow key={m.id} face={<Face member={m} />} title={m.id === me.id ? "You" : m.name} sub={roleOf(trip, m, hidden(m))} tag={m.upiId ? "UPI" : undefined} onClick={can ? () => setOne(m) : undefined} />;
         })}
-        {shown.length < list.length && <InfoRow face={<FaceSign icon="users" />} title={`See all ${list.length}`} sub={`${list.length - shown.length} more`} onClick={() => setAll(true)} />}
+        {shown.length < list.length && <InfoRow face={<FaceSign icon="users" />} title={trip.agency ? "See everyone" : `See all ${list.length}`} sub={trip.agency ? `${people}${leaders ? `, ${leaders} tour ${leaders === 1 ? "leader" : "leaders"}` : ""}` : `${list.length - shown.length} more`} onClick={() => setAll(true)} />}
         {/* An agency's list is kept by the people who run the trip; the server refuses anyone else's change to it */}
         {canEditPlan(trip, user.id) && <InfoRow face={<FaceSign icon="plus" />} title="Add a name" sub="Someone who doesn't use Orbit" onClick={() => setAdding(true)} />}
       </div>

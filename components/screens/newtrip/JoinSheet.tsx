@@ -8,12 +8,13 @@ import { setOutcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
 import { codeFromInput, navigate } from "@/lib/router";
 import type { AppUser, Trip } from "@/lib/types";
-import { PaperButton, TripThumb } from "../../paper";
+import { PaperButton } from "../../paper";
 import { Avatar } from "../../ui/Avatar";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
+import { CreditedThumb, CreditsButton, useCredits } from "./TripCredits";
 import "./newtrip.css";
 
 /** Join by invite code or a pasted WhatsApp invite link. */
@@ -23,6 +24,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
   const [found, setFound] = useState<Trip | null>(null);
   const [claim, setClaim] = useState("new");
   const [busy, setBusy] = useState(false);
+  const [credits, onCredit] = useCredits();
 
   function openTrip(t: Trip) {
     onClose();
@@ -116,7 +118,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
       <Sheet open onClose={onClose} title={<span className="t-headline">Join {found.name}</span>}>
         <div className="space-y-4">
           <div className="nt-box flex items-center gap-3 p-3 !pr-4">
-            <TripThumb trip={found} />
+            <CreditedThumb trip={found} onCredit={onCredit} />
             <span className="min-w-0 flex-1 border-0">
               <span className="block t-title [overflow-wrap:anywhere]">{found.name}</span>
               <span className="block t-label text-muted">
@@ -161,6 +163,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
               {locked ? "Ask to join" : "Join trip"}
             </PaperButton>
           </div>
+          <CreditsButton credits={credits} className="!mt-0" />
         </div>
       </Sheet>
     );

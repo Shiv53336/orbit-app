@@ -13,10 +13,12 @@ import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
 import { useListSearch } from "../People";
-import { outgoing, send, useDevice, useDialCountries, useShares } from "../share";
+import { deliver, outgoing, useDevice, useDialCountries, useShares } from "../share";
 
-/** Member id → what happened when they were asked from here */
-export type Asked = Record<string, "opened" | "copied">;
+/** Member id → what is known about the message to them: "sent" only when the phone said so */
+export type Asked = Record<string, "sent" | "opened" | "copied">;
+
+const HOW = { sent: "Sent", opened: "Opened", copied: "Copied" } as const;
 
 /**
  * Ask the travellers who have not answered: a message each, in their own chat, or one message for the whole group.
@@ -34,8 +36,9 @@ export function AskSheet({ waiting, noApp, asked, onAsked, onClose }: { waiting:
   const outFor = (m: Member) => outgoing(recordOf(trip, m.id).phone, askText(trip, m.name), countries, device);
 
   async function askOne(m: Member) {
-    const r = await send(outFor(m), { title, text: askText(trip, m.name) });
+    const r = await deliver(outFor(m), { title, text: askText(trip, m.name) });
     if (r === "failed") return toastError("Couldn't copy the message");
+    if (r === "closed") return;
     onAsked(m.id, r);
     if (r === "copied") toast(`Message for ${m.name} copied: paste it in your chat with them`);
   }
@@ -79,7 +82,7 @@ export function AskSheet({ waiting, noApp, asked, onAsked, onClose }: { waiting:
                   <small>No answer yet</small>
                 </span>
                 <button type="button" onClick={() => void askOne(m)} aria-label={`${did ? "Ask again" : copy ? "Copy the message for" : "Ask"} ${m.name}`} className={cn("fb-send", did && "fb-send-gone")}>
-                  {did === "copied" ? "Copied" : did ? "Sent" : copy ? "Copy" : "Send"}
+                  {did ? HOW[did] : copy ? "Copy" : "Send"}
                 </button>
               </li>
             );

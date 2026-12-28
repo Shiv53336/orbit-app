@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Room } from "../types";
-import { after, bedsIn, bedsLine, countsFor, hasSpaceFor, kindForBeds, nextRoom, nextRoomNo, planStay, roomsFrom, stayWhen, wantsPeople, windowColumns } from "./hotel";
+import type { Room, Stay, SubGroup } from "../types";
+import { after, bedsIn, bedsLine, countsFor, familyNews, hasSpaceFor, kindForBeds, nextRoom, nextRoomNo, planStay, roomsFrom, stayNames, stayWhen, wantsPeople, windowColumns } from "./hotel";
+import { placeFamilies } from "./rooming";
 
 const R = (id: string, kind: string, members: string[] = [], no = id): Room => ({ id, no, kind, members });
 let n = 0;
@@ -79,4 +80,36 @@ it("draws the windows in rows that fill up", () => {
   expect(windowColumns(16)).toBe(4);
   expect(windowColumns(24)).toBe(5);
   expect(windowColumns(0)).toBe(4);
+});
+
+describe("two stays at one hotel", () => {
+  const S = (id: string, hotel: string, when: string) => ({ id, hotel, when });
+  it("are told apart by their nights, or by which one it is", () => {
+    expect([...stayNames([S("a", "Ganges View", "5 nights"), S("b", "ganges view ", "1 night, 12 January"), S("c", "Bliss", "2 nights")]).values()]).toEqual(["Ganges View, 5 nights", "ganges view, 1 night, 12 January", "Bliss"]);
+    expect([...stayNames([S("a", "Ganges View", ""), S("b", "Ganges View", "1 night")]).values()]).toEqual(["Ganges View, stay 1", "Ganges View, 1 night"]);
+    expect([...stayNames([S("a", "Ganges View", "1 night"), S("b", "Ganges View", "1 night")]).values()]).toEqual(["Ganges View, stay 1", "Ganges View, stay 2"]);
+  });
+});
+
+describe("families that are not in one room", () => {
+  const F = (id: string, members: string[]): SubGroup => ({ id, name: id, kind: "family", members });
+  const stay = (rooms: Room[]): Stay[] => [{ id: "s", hotel: "H", when: "", rooms }];
+  const kale = F("Kale", ["1", "2", "3"]);
+  it("half placed in a full room: said, and nothing is promised", () => {
+    const n = familyNews(stay([R("301", "Triple", ["1", "x", "y"]), R("302", "Triple")]), "s", [kale]);
+    expect(n.apart).toMatchObject([{ family: { name: "Kale" }, unplaced: 2, rooms: [{ id: "301" }] }]);
+    expect([n.can, n.cannot]).toEqual([[], []]);
+  });
+  it("half placed with beds left there: can be put together", () => {
+    const n = familyNews(stay([R("301", "Quad", ["1", "x"])]), "s", [kale]);
+    expect(n.can.map((f) => f.name)).toEqual(["Kale"]);
+  });
+  it("nobody placed: only when a room is big enough, and two families do not count on the same room", () => {
+    expect(familyNews(stay([R("1", "Twin")]), "s", [kale])).toMatchObject({ apart: [], can: [], cannot: [{ name: "Kale" }] });
+    const rooms = stay([R("1", "Triple"), R("2", "Twin")]);
+    const n = familyNews(rooms, "s", [kale, F("Shah", ["4", "5", "6"])]);
+    expect([n.can.length, n.cannot.length]).toEqual([1, 1]);
+    expect(placeFamilies(rooms, "s", [kale, F("Shah", ["4", "5", "6"])]).placed).toEqual(n.can);
+    expect(familyNews(stay([]), "s", [kale]).cannot).toEqual([]);
+  });
 });

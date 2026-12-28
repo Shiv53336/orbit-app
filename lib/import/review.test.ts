@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyImport, planImport, type PickedStop } from "./apply";
 import { parseItineraryText } from "./parse";
-import { alreadyThere, isDayLine, matchLines, type ReviewItem } from "./review";
+import { alreadyThere, checkPlan, dayOf, isDayLine, matchLines, type CheckedStop, type ReviewItem } from "./review";
 import type { Stop } from "../types";
 
 const TEXT = `Varanasi plan
@@ -65,5 +65,53 @@ describe("alreadyThere", () => {
     expect([...there]).toEqual(["a", "b", "e"]);
     expect(r.skipped).toBe(there.size);
     expect(r.added).toBe(items.length - there.size);
+  });
+});
+
+describe("checkPlan", () => {
+  const day = (n: number, date: string | null, ...places: string[]) => ({ day: n, date, title: "", stay: "", stops: places.map((place) => ({ time: "09:00", place, note: "", mode: "stop" as const, estimated: false, mapQuery: place })) });
+  const read = (draft: { days: ReturnType<typeof day>[] }): CheckedStop[] => draft.days.flatMap((d, dayIdx) => d.stops.map((s, i) => ({ ...s, key: `${dayIdx}-${i}`, dayIdx, included: true, coords: null })));
+  /** What the page says goes in, and what is really saved */
+  const both = (trip: { startDate: string; days: { title: string; stops: Stop[] }[] }, draft: { title: string; days: ReturnType<typeof day>[] }, stops: CheckedStop[], moveStart: boolean) => {
+    const c = checkPlan(trip, draft, stops, moveStart);
+    const saved = applyImport(
+      trip,
+      draft,
+      c.plan,
+      c.ticked.map((s) => ({ ...s, day: dayOf(s, c.plan), note: "", mode: "stop", estimated: false })),
+    );
+    return { ...c, saved };
+  };
+  const empty = { startDate: "2027-01-22", days: [{ title: "", stops: [] }, { title: "", stops: [] }] };
+  // Three days with a gap: the 27th and 28th of February, then the 2nd of March
+  const draft = { title: "", days: [day(1, "2027-02-27", "Fort"), day(2, "2027-02-28", "Lake"), day(3, "2027-03-02", "Zoo")] };
+
+  it("keeps a stop that was moved to a later day when the plan's dates are switched off", () => {
+    const stops = read(draft).map((s) => (s.place === "Fort" ? { ...s, onDay: 4 } : s));
+    const on = both(empty, draft, stops, true);
+    expect([on.plan.extraDays, on.count, on.saved.added]).toEqual([2, 3, 3]);
+    const off = both(empty, draft, stops, false);
+    expect([off.plan.extraDays, off.count, off.saved.added]).toEqual([2, 3, 3]);
+    expect(off.saved.days.map((d) => d.stops.map((s) => s.place))).toEqual([[], ["Lake"], ["Zoo"], ["Fort"]]);
+    // Left out again: the trip doesn't grow for it
+    const out = both(empty, draft, stops.map((s) => (s.onDay ? { ...s, included: false } : s)), false);
+    expect([out.plan.extraDays, out.count, out.saved.added, out.saved.days.length]).toEqual([1, 2, 2, 3]);
+  });
+  it("says what is saved for every place a stop can be moved to", () => {
+    const busy = { startDate: "2027-02-27", days: [{ title: "", stops: [{ id: "o", time: "09:00", place: "Lake", note: "" }] }, { title: "", stops: [] }] };
+    for (const trip of [empty, busy])
+      for (const moveStart of [true, false])
+        for (const to of [1, 2, 3, 4, 7, 60])
+          for (const i of [0, 1, 2]) {
+            const r = both(trip, draft, read(draft).map((s, k) => (k === i ? { ...s, onDay: to } : s)), moveStart);
+            expect(r.saved.added).toBe(r.count);
+            expect(r.saved.skipped).toBe(r.there.size);
+            expect(r.saved.days).toHaveLength(trip.days.length + r.plan.extraDays);
+          }
+  });
+  it("leaves out a stop whose name was cleared", () => {
+    const stops = read(draft).map((s) => (s.place === "Lake" ? { ...s, place: " " } : s));
+    const r = both(empty, draft, stops, true);
+    expect([r.count, r.saved.added]).toEqual([2, 2]);
   });
 });

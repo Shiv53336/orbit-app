@@ -12,6 +12,7 @@ import { sendWay, whatsappUrl, type Device, type SendWay } from "@/lib/people";
 import { deviceRegion, dialCountries } from "@/lib/phone";
 import { canShareText, thisDevice } from "@/lib/share";
 import type { Trip } from "@/lib/types";
+import { shareSheet, type Went } from "@/lib/went";
 import { inviteSent, inviteShare } from "../trip/actions";
 
 const never = () => () => undefined;
@@ -47,30 +48,39 @@ export function outgoing(phone: string, text: string, countries: string[], devic
   return { way: way === "share" && !canShareText() ? "copy" : way, url };
 }
 
+/** Opens the person's WhatsApp chat. False: the browser refused to. */
+function openChat(url: string): boolean {
+  if (isNative()) {
+    // The app hands the link to Android, which opens WhatsApp
+    window.open(url, "_blank", "noopener");
+    return true;
+  }
+  const tab = window.open(url, "_blank");
+  if (!tab) return false;
+  try {
+    tab.opener = null;
+  } catch {
+    /* already cut off */
+  }
+  return true;
+}
+
 /**
  * Sends it that way. "opened": the WhatsApp chat or the share sheet came up. "copied": the text is on the
- * clipboard to paste. A chat the browser refused to open falls back to a copy.
+ * clipboard to paste. A chat the browser refused to open falls back to a copy. It does not say whether the
+ * message went out: a screen that says "Sent" uses `deliver`.
  */
 export async function send(out: Outgoing, data: { title: string; text: string }): Promise<"opened" | "copied" | "failed"> {
-  if (out.way === "whatsapp" && out.url) {
-    if (isNative()) {
-      // The app hands the link to Android, which opens WhatsApp
-      window.open(out.url, "_blank", "noopener");
-      return "opened";
-    }
-    const tab = window.open(out.url, "_blank");
-    if (tab) {
-      try {
-        tab.opener = null;
-      } catch {
-        /* already cut off */
-      }
-      return "opened";
-    }
-  }
+  const r = await deliver(out, data);
+  return r === "sent" || r === "closed" ? "opened" : r;
+}
+
+/** Sends it that way and says how much is known: "sent" only when the share sheet reports it, "closed" when nothing was chosen. */
+export async function deliver(out: Outgoing, data: { title: string; text: string }): Promise<Went> {
+  if (out.way === "whatsapp" && out.url && openChat(out.url)) return "opened";
   if (out.way === "share") {
-    const r = await shareOrCopy(data);
-    return r === "shared" ? "opened" : r;
+    const r = await shareSheet(data);
+    if (r !== "failed") return r;
   }
   return (await copyText(data.text)) ? "copied" : "failed";
 }
@@ -87,8 +97,10 @@ export async function shareOut(device: Device, data: { title: string; text: stri
  * The trip's invite, to one traveller when `phone` is theirs and its country is known (their WhatsApp chat
  * opens with the invite in it), else the share sheet, or a copy where this device does not share.
  */
-export async function sendInvite(trip: Pick<Trip, "id" | "name" | "code" | "agency" | "ownerId" | "memberUserIds">, device: Device, phone = "", countries: string[] = []) {
+export async function sendInvite(trip: Pick<Trip, "id" | "name" | "code" | "agency" | "ownerId" | "memberUserIds">, device: Device, phone = "", countries: string[] = []): Promise<Went> {
   const { title, text, code } = await inviteShare(trip);
-  const r = await send(outgoing(phone, text, countries, device), { title, text });
-  inviteSent(r === "opened" ? "shared" : r, code);
+  const r = await deliver(outgoing(phone, text, countries, device), { title, text });
+  // Closed without choosing anyone: there is nothing to say or to count
+  if (r !== "closed") inviteSent(r === "opened" || r === "sent" ? "shared" : r, code);
+  return r;
 }

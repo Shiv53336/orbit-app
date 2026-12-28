@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { openAgencySetup, patchAgency, saveAgency, tripsToRefresh, type Agency } from "@/lib/agency";
+import { agencyNow, openAgencySetup, saveAgency, type Agency } from "@/lib/agency";
+import { changeDetails, sayDetails, showOnTrips } from "@/lib/agencyDetails";
 import { needsNoPicture, readLogo, type LogoPick } from "@/lib/agencySetup";
 import { useMyTrips } from "@/lib/hooks";
 import { callableProblem } from "@/lib/phone";
 import { repo } from "@/lib/repo";
 import { parseHash } from "@/lib/router";
-import type { AppUser, Trip } from "@/lib/types";
+import type { AppUser } from "@/lib/types";
 import { PaperButton, PaperPage, Ticket, type TripPicture } from "../paper";
 import { cn } from "../ui/cn";
 import { confirmAction } from "../ui/Confirm";
@@ -18,6 +19,7 @@ import { AgencyHowSheet } from "./pay/HowSheet";
 import { Details, Seen } from "./setup/Details";
 import { CodeFix, DETAILS, Field, nameProblem, type DetailKey } from "./setup/fields";
 import { LogoPicker } from "./setup/Logo";
+import { NotSaved } from "./setup/NotSaved";
 import { logoToSave, textWidth } from "./setup/logoImage";
 import { Opened } from "./setup/Opened";
 import { ShopFront } from "./setup/ShopFront";
@@ -39,15 +41,7 @@ const BLANK: Draft = { name: "", city: "", phone: "", pick: { kind: "initials", 
 const ONE_LINE = 12;
 
 const cloud = () => repo().kind === "firebase";
-const many = (n: number) => `${n} trip${n === 1 ? "" : "s"}`;
-
-/** The agency's name, number and logo on its trips that are coming up or under way; finished ones keep theirs. */
-function refreshTrips(trips: Trip[], uid: string, agency: Agency): { count: number; undo: () => void } {
-  const stale = tripsToRefresh(trips, uid, agency, new Date());
-  const write = (trip: Trip, next: Trip["agency"]) => void repo().updateTrip(trip.id, { agency: next }, trip).catch(() => undefined);
-  for (const s of stale) write(s.trip, s.agency);
-  return { count: stale.length, undo: () => stale.forEach((s) => write({ ...s.trip, agency: s.agency }, s.trip.agency)) };
-}
+const offline = () => cloud() && navigator.onLine === false;
 
 /**
  * The agency's own page: a small shop with its name over the door. The first time, the shop fills in while its
@@ -63,10 +57,14 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
   const page = useRef<HTMLDivElement>(null);
   const phone = useRef<HTMLInputElement>(null);
   const trips = useMyTrips(user.id);
-  const latest = useRef({ agency, trips });
+  const latestTrips = useRef(trips);
   useLayoutEffect(() => {
-    latest.current = { agency, trips };
+    latestTrips.current = trips;
   });
+  /** Changes still being sent: only after them is a trip with other details one that did not take them */
+  const [sending, setSending] = useState(0);
+  /** The latest change: an earlier one that took longer does not put its words over it */
+  const last = useRef<object | null>(null);
 
   // Leaving for a trip (the first one, or "As a traveller") closes this page, so Home is there on the way back
   const isAgency = !!agency;
@@ -113,12 +111,14 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
       const next: Agency = { name, city: draft.city.trim(), phone: draft.phone.trim(), logo: await logoToSave(draft.pick, name), createdAt: Date.now() };
       // Saved on this phone at once; the account's copy follows when it can (lib/agency.ts). Saving closes this
       // page, and here it stays open to show the shop
-      void saveAgency(user.id, next, cloud());
+      const saving = saveAgency(user.id, next, cloud());
       openAgencySetup(user.id, true);
       // Someone who was an agency before has trips from then
-      refreshTrips(latest.current.trips ?? [], user.id, next);
+      const onTrips = showOnTrips(repo(), latestTrips.current ?? [], user.id, next).saved;
       setOpened(true);
-      window.setTimeout(() => toast(`${name} is open`), reducedMotion() ? 0 : 900);
+      // Said once the shutter is up; not over the note that it could not be saved to the account
+      window.setTimeout(() => void saving.then((account) => account !== "failed" && toast(`${name} is open`)), reducedMotion() ? 0 : 900);
+      void watch(onTrips);
     } catch {
       toastError("Couldn't open your agency. Try again.");
     } finally {
@@ -126,50 +126,66 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
     }
   }
 
-  /** Saves a change here and on the trips, with an Undo for both. What is set elsewhere (pay, reminder wording) is kept. */
-  function save(patch: Partial<Agency>, say: (trips: number) => string) {
-    const was = latest.current.agency;
-    if (!was) return;
-    const back = Object.fromEntries(Object.keys(patch).map((k) => [k, was[k as keyof Agency] ?? null])) as Partial<Agency>;
-    const next = { ...was, ...patch };
-    void patchAgency(user.id, patch, cloud());
-    const { count, undo } = refreshTrips(latest.current.trips ?? [], user.id, next);
-    toast(say(count), {
-      label: "Undo",
-      run: () => {
-        void patchAgency(user.id, back, cloud());
-        undo();
-      },
-    });
+  async function watch<T>(saved: Promise<T>): Promise<T> {
+    setSending((n) => n + 1);
+    try {
+      return await saved;
+    } finally {
+      setSending((n) => n - 1);
+    }
+  }
+  /** Saves a change here, on the account and on the trips. It shows at once; the words come when it is known where it got to. */
+  async function save(patch: Partial<Agency>, done = "Saved") {
+    const change = changeDetails(repo(), latestTrips.current ?? [], user.id, patch);
+    if (!change) return;
+    last.current = change;
+    const say = sayDetails(await watch(change.saved), done, offline());
+    if (!say || (last.current !== change && !say.problem)) return;
+    if (say.problem) toastError(say.text);
+    else
+      toast(say.text, {
+        label: "Undo",
+        run: () => {
+          void watch(change.undo()).then((back) => {
+            const said = sayDetails(back, "Changed back", offline());
+            if (said?.problem) toastError(said.text);
+          });
+        },
+      });
   }
   async function saveDetail(field: DetailKey, value: string) {
     const patch: Partial<Agency> = { [field]: value };
     // Initials drawn into a picture follow the new name
-    const pick = readLogo(agency?.logo);
-    if (field === "name" && pick.kind === "initials" && (agency?.logo || !needsNoPicture(pick, value))) patch.logo = await logoToSave(pick, value).catch(() => null);
-    save(patch, (n) => (!value ? `${DETAILS[field].label} removed` : n ? `Saved, and changed on ${many(n)}` : "Saved"));
+    const logo = agencyNow(user.id)?.logo;
+    const pick = readLogo(logo);
+    if (field === "name" && pick.kind === "initials" && (logo || !needsNoPicture(pick, value))) patch.logo = await logoToSave(pick, value).catch(() => null);
+    await save(patch, value ? "Saved" : `${DETAILS[field].label} removed`);
   }
   async function saveLogo(pick: LogoPick) {
     try {
-      const logo = await logoToSave(pick, latest.current.agency?.name ?? "");
-      save({ logo }, (n) => (n ? `Your logo is on ${many(n)} now` : "Logo saved"));
+      const logo = await logoToSave(pick, agencyNow(user.id)?.name ?? "");
+      // The page shows it from here on, so what was tried can go
+      const saved = save({ logo }, "Logo saved");
+      setTrying(null);
+      await saved;
     } catch {
+      setTrying(null);
       toastError("Couldn't save that logo. Try again.");
     }
-    setTrying(null);
   }
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const pick = trying ?? readLogo(agency?.logo);
   const picture = agency && opened ? CITY : HILLS;
+  const notice = agency && <NotSaved user={user} agency={agency} trips={trips} sending={sending > 0} watch={watch} />;
 
   if (!ready) return null;
   return (
     <PaperPage
       title={agency ? "Agency details" : "Set up your agency"}
       onClose={() => void leave()}
-      // It takes Home's place, so it does not slide in over it. "isolate": sheets then lie over the ticket
-      className="!animate-none isolate"
+      // It takes Home's place, so it does not slide in over it
+      className="!animate-none"
       picture={picture}
       pill={!agency ? "Takes 1 minute" : opened ? "You are open" : "Your agency"}
       heading={agency ? <span className={cn("su-name", textWidth(agency.name) > ONE_LINE && "su-name-long")}>{agency.name}</span> : "Set up your agency"}
@@ -220,9 +236,9 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
             <Seen trip={null} name={draft.name} pick={draft.pick} />
           </>
         ) : opened ? (
-          <Opened user={user} agency={agency} trips={trips} pick={pick} onHow={() => setHowOpen(true)} />
+          <Opened user={user} agency={agency} trips={trips} pick={pick} notice={notice} onHow={() => setHowOpen(true)} />
         ) : (
-          <Details user={user} agency={agency} trips={trips} pick={pick} onPick={setTrying} onSaveLogo={(p) => void saveLogo(p)} onSave={(f, v) => void saveDetail(f, v)} onHow={() => setHowOpen(true)} />
+          <Details user={user} agency={agency} trips={trips} pick={pick} notice={notice} onPick={setTrying} onSaveLogo={(p) => void saveLogo(p)} onSave={(f, v) => void saveDetail(f, v)} onHow={() => setHowOpen(true)} />
         )}
       </div>
       {howOpen && agency && <AgencyHowSheet uid={user.id} agency={agency} onClose={() => setHowOpen(false)} />}

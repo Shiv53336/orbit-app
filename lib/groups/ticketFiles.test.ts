@@ -3,60 +3,92 @@ import type { Member } from "../types";
 import { fileWords, matchFiles } from "./ticketFiles";
 
 const P = (names: string[]): Member[] => names.map((name, i) => ({ id: `m${i}`, name, color: "indigo", userId: null, role: "member" }));
-const who = (file: string, names: string[]) => {
+const who = (file: string, names: string[], known: string[] = []) => {
   const people = P(names);
-  const r = matchFiles([file], people)[0];
+  const r = matchFiles([file], people, known)[0];
   return { is: people.find((m) => m.id === r.memberId)?.name ?? null, maybe: r.maybe.map((id) => people.find((m) => m.id === id)!.name) };
 };
+const LIST = ["Asha Kulkarni", "Asha Patil", "Rohan Patil", "Dr. Henry Whitfield"];
 
-describe("whose ticket a file is, from its name alone", () => {
-  const LIST = ["Asha Kulkarni", "Asha Patil", "Rohan Patil", "Dr. Henry Whitfield"];
-
+describe("sure: the whole name, side by side, and nobody else it could be", () => {
   it("reads the words of a file name, however they are joined", () => {
-    expect([...fileWords("AshaKulkarni_S5-14.pdf")]).toEqual(["asha", "kulkarni", "s", "5", "14"]);
-    expect([...fileWords("TICKET-ASHA KULKARNI.PDF")]).toEqual(["ticket", "asha", "kulkarni"]);
+    expect(fileWords("AshaKulkarni_S5-14.pdf")).toEqual(["asha", "kulkarni", "s5", "14"]);
+    expect(fileWords("TICKET-ASHA KULKARNI.PDF")).toEqual(["ticket", "asha", "kulkarni"]);
   });
-
-  it("takes a file when the whole name is in it, in any order and any capitals", () => {
-    for (const f of ["Asha_Kulkarni.pdf", "KULKARNI-ASHA-MRS.pdf", "ticket (3) asha kulkarni S5 14.pdf", "AshaKulkarni1.jpg", "4521889107_Kulkarni Asha.png"]) expect(who(f, LIST).is, f).toBe("Asha Kulkarni");
+  it("any capitals, seats, numbers and ticket words around it", () => {
+    for (const f of ["Asha_Kulkarni.pdf", "Mrs ASHA KULKARNI.pdf", "ticket (3) asha kulkarni S5 14.pdf", "AshaKulkarni1.jpg", "4521889107_Asha Kulkarni.png", "Asha Kulkarni return.pdf"]) expect(who(f, LIST).is, f).toBe("Asha Kulkarni");
     expect(who("henry whitfield boarding pass.pdf", LIST).is).toBe("Dr. Henry Whitfield");
-  });
-
-  it("never picks from part of a name: it says who it may be", () => {
-    expect(who("asha.pdf", LIST)).toEqual({ is: null, maybe: ["Asha Kulkarni", "Asha Patil"] });
-    expect(who("rohan-ticket.pdf", LIST)).toEqual({ is: null, maybe: ["Rohan Patil"] });
-    expect(who("IMG_20270108.jpg", LIST)).toEqual({ is: null, maybe: [] });
-    // Words inside other words do not count
-    expect(who("ashapatilsomething.pdf", LIST)).toEqual({ is: null, maybe: [] });
-  });
-
-  it("two people with the same name are never told apart by a guess", () => {
-    expect(who("Asha Patil.pdf", ["Asha Patil", "asha patil", "Ravi Shah"])).toEqual({ is: null, maybe: ["Asha Patil", "asha patil"] });
-  });
-
-  it("two people named in one file: neither is picked", () => {
-    expect(who("Ravi Shah booked by Asha Patil Kulkarni.pdf", ["Ravi Shah", "Asha Patil Kulkarni", "Rohan Mehta"])).toEqual({ is: null, maybe: ["Asha Patil Kulkarni", "Ravi Shah"] });
-    expect(who("Ravi Shah, Asha Patil.pdf", ["Ravi Shah", "Asha Patil"]).is).toBeNull();
-  });
-
-  it("the longer name wins when a shorter one is inside it", () => {
-    expect(who("Asha Patil Kulkarni.pdf", ["Asha Patil", "Asha Patil Kulkarni"]).is).toBe("Asha Patil Kulkarni");
-    expect(who("Asha Patil.pdf", ["Asha Patil", "Asha Patil Kulkarni"]).is).toBe("Asha Patil");
-  });
-
-  it("a parent's name after bin or binti may be left out, and names in other scripts work", () => {
-    expect(who("Nur Aisyah.pdf", ["Nur Aisyah binti Mohd Zul", "Hafiz bin Rahman"]).is).toBe("Nur Aisyah binti Mohd Zul");
+    expect(who("Priya_Sen_Return.pdf", ["Priya Sen", "Priya Sengupta"]).is).toBe("Priya Sen");
+    expect(who("Rohan_Patil_S5.pdf", ["S Patil", "Asha Patil", "Rohan Patil"]).is).toBe("Rohan Patil");
+    expect(who("Jo-Ann Smith.pdf", ["Jo Ann Smith", "Ravi Shah"]).is).toBe("Jo Ann Smith");
+    expect(who("Ronald McDonald.pdf", ["Ronald McDonald"]).is).toBe("Ronald McDonald");
+    expect(who("RONALD MCDONALD.pdf", ["Ronald McDonald"]).is).toBe("Ronald McDonald");
     expect(who("आशा_कुलकर्णी.pdf", ["आशा कुलकर्णी", "रवि शाह"]).is).toBe("आशा कुलकर्णी");
   });
-
-  it("someone with one name is matched only when nobody else has that word", () => {
-    expect(who("Sukarno-ferry.pdf", ["Sukarno", "Ravi Shah"]).is).toBe("Sukarno");
-    expect(who("Ravi.pdf", ["Ravi", "Ravi Shah"])).toEqual({ is: null, maybe: ["Ravi", "Ravi Shah"] });
+  it("a place of the trip, or a word most of the files share, is not somebody's name", () => {
+    expect(who("Asha Kulkarni Varanasi.pdf", LIST).is).toBeNull();
+    expect(who("Asha Kulkarni Varanasi.pdf", LIST, ["Train to Varanasi"]).is).toBe("Asha Kulkarni");
+    const people = P(LIST);
+    expect(matchFiles(["Rajdhani Asha Kulkarni.pdf", "Rajdhani Asha Patil.pdf", "Rajdhani Rohan Patil.pdf"], people).map((r) => r.memberId)).toEqual(["m0", "m1", "m2"]);
   });
-
   it("keeps the order of the files, for a big group", () => {
-    const names = Array.from({ length: 150 }, (_, i) => `Person${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} Family${String.fromCharCode(97 + (i % 26))}`);
+    const names = Array.from({ length: 150 }, (_, i) => `Person${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))} Family${String.fromCharCode(97 + (i % 26))}`.toLowerCase());
     const people = P(names);
     expect(matchFiles(names.map((n) => `${n}.pdf`).reverse(), people).map((r) => r.memberId)).toEqual(people.map((m) => m.id).reverse());
+  });
+});
+
+/** The cases a checker found: each of them was given to somebody, and could have been a stranger */
+describe("in doubt it asks", () => {
+  const asks = (file: string, names: string[], likely?: string[]) => {
+    const r = who(file, names);
+    expect(r.is, `${file} for ${names.join(", ")}`).toBeNull();
+    if (likely) expect(r.maybe, file).toEqual(likely);
+  };
+  it("two people with one name: the number Orbit put after the second is never looked for in the file", () => {
+    const TWO = ["Asha Patil", "Asha Patil 2", "Rohan Shah"];
+    for (const f of ["Asha_Patil_S5_seat_2.pdf", "Asha Patil coach 2 seat 14.pdf", "AshaPatil_B2_31.pdf", "Asha Patil (2).pdf", "2 Asha Patil.pdf", "Asha Patil.pdf"]) asks(f, TWO, ["Asha Patil", "Asha Patil 2"]);
+    asks("Asha Patil.pdf", ["Asha Patil", "asha  PATIL"]);
+    // The first one has left the trip: it may be her ticket
+    asks("Asha Patil.pdf", ["Asha Patil 2", "Rohan Shah"], ["Asha Patil 2"]);
+    expect(who("Rohan Shah.pdf", TWO).is).toBe("Rohan Shah");
+  });
+  it("another traveller's words are in the file too", () => {
+    asks("Asha Ravi Kale.pdf", ["Ravi Kale", "Asha R Kale"], ["Ravi Kale", "Asha R Kale"]);
+    asks("Asha Ravi Kale.pdf", ["Ravi Kale", "Asha Kale"]);
+    asks("Ravi & Asha Kale.pdf", ["Ravi Kale", "Asha Kale"]);
+    asks("Ravi Shah booked by Asha Patil Kulkarni.pdf", ["Ravi Shah", "Asha Patil Kulkarni"], ["Asha Patil Kulkarni", "Ravi Shah"]);
+  });
+  it("a word that may be a name nobody on the list has, spelled another way", () => {
+    asks("Asha Ravi Kale.pdf", ["Ravi Kale", "Aasha Kale"]);
+    asks("Asha Ravi Kale.pdf", ["Ravi Kale", "Meera Shah"], ["Ravi Kale"]);
+  });
+  it("a longer name on the list holds the same words, or a shorter one does", () => {
+    asks("Asha_Kulkarni.pdf", ["Asha Kulkarni", "Asha Patil Kulkarni"], ["Asha Kulkarni", "Asha Patil Kulkarni"]);
+    asks("Asha Patil Kulkarni.pdf", ["Asha Patil", "Asha Patil Kulkarni"], ["Asha Patil Kulkarni", "Asha Patil"]);
+    asks("Asha_Kulkarni_S5.pdf", ["Asha Patil Kulkarni", "Rohan Shah"], ["Asha Patil Kulkarni"]);
+    asks("Ravi Kale.pdf", ["Ravi Kale", "R Kale"], ["Ravi Kale", "R Kale"]);
+    expect(who("Ravi Kale.pdf", ["Ravi Kale", "A Kale"]).is).toBe("Ravi Kale");
+  });
+  it("a coach letter is not an initial, and an initial is not a name", () => {
+    asks("Kale_A1_22.pdf", ["A Kale", "Ravi Kale", "Sunita Kale"], ["A Kale", "Ravi Kale", "Sunita Kale"]);
+    asks("Patil_S5_14.pdf", ["S Patil", "Asha Patil", "Rohan Patil"]);
+    asks("Patil S 5.pdf", ["S Patil", "Asha Patil"]);
+    asks("A Kale.pdf", ["A Kale", "Ravi Kale"]);
+    asks("A_Kale_S5.pdf", ["Asha Kale", "Ajay Kale"]);
+  });
+  it("part of a name, the words turned round, or a name with nothing between it", () => {
+    asks("asha.pdf", LIST, ["Asha Kulkarni", "Asha Patil"]);
+    asks("KULKARNI ASHA.pdf", LIST, ["Asha Kulkarni"]);
+    asks("Kumar Ajay.pdf", ["Ajay Kumar", "Ravi Shah"], ["Ajay Kumar"]);
+    asks("ashakale.pdf", ["Ravi Shah", "Asha Kale"], ["Asha Kale"]);
+    asks("Nur Aisyah.pdf", ["Nur Aisyah binti Mohd Zul", "Hafiz bin Rahman"], ["Nur Aisyah binti Mohd Zul"]);
+    asks("IMG_20270108.jpg", LIST, []);
+  });
+  it("one word is never enough", () => {
+    asks("Goa entry.pdf", ["Goa", "Meera Shah"], ["Goa"]);
+    asks("Sai darshan.pdf", ["Sai", "Darshan Shah"]);
+    asks("Train ticket Asha.pdf", ["Asha", "Asha Kale"]);
+    asks("Sukarno-ferry.pdf", ["Sukarno", "Ravi Shah"], ["Sukarno"]);
   });
 });

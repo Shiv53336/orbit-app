@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/caveat";
 import "./globals.css";
+// The shared paper look, before any screen's own stylesheet, so a screen's rules win over it
+import "@/components/paper/paper.css";
 
 export const metadata: Metadata = {
   title: "Orbit — Every trip, its own private world",

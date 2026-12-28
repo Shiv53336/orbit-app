@@ -1,10 +1,9 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { LOGO_COLOURS, LOGO_KINDS, LOGO_MARKS, logoInitials, type LogoPick } from "@/lib/agencySetup";
 import { cn } from "../../ui/cn";
 import { Icon } from "../../ui/Icon";
-import { toastError } from "../../ui/Toast";
 import { photoLogo } from "./logoImage";
 
 /** The logo as it will look, drawn live from what is picked. Its size comes from the class. */
@@ -27,16 +26,22 @@ export function LogoTile({ pick, name, className }: { pick: LogoPick; name: stri
 }
 
 /** Picks the logo: a photo of their own, or initials or a drawing in a colour. The colour is also the shop's. */
-export function LogoPicker({ pick, name, onPick }: { pick: LogoPick; name: string; onPick: (next: LogoPick) => void }) {
+export function LogoPicker({ pick, name, onPick: use }: { pick: LogoPick; name: string; onPick: (next: LogoPick) => void }) {
   const file = useRef<HTMLInputElement>(null);
+  const [unread, setUnread] = useState(false);
   const own = pick.kind === "photo";
 
+  function onPick(next: LogoPick) {
+    setUnread(false);
+    use(next);
+  }
   async function read(f: File | undefined) {
     if (!f) return;
+    setUnread(false);
     try {
       onPick({ kind: "photo", colour: pick.colour, src: await photoLogo(f) });
     } catch {
-      toastError("Couldn't read that image");
+      setUnread(true);
     }
   }
 
@@ -68,6 +73,11 @@ export function LogoPicker({ pick, name, onPick }: { pick: LogoPick; name: strin
           }}
         />
       </div>
+      {unread && (
+        <p role="alert" className="su-problem">
+          Couldn&apos;t read that picture. Try another one, or pick a logo below.
+        </p>
+      )}
       <div className="su-kinds" role="group" aria-label="Pick a logo">
         {LOGO_KINDS.map((kind) => (
           <button key={kind} type="button" aria-pressed={pick.kind === kind} aria-label={kind === "initials" ? "Your initials" : LOGO_MARKS[kind].name} onClick={() => onPick({ kind, colour: pick.colour })}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Member, Trip, TripDoc } from "../types";
-import { forEveryone, lacking, ticketKind, ticketSets, titleWithoutName } from "./ticketSets";
+import { alertsFor, forEveryone, lacking, ticketKind, ticketSets, titleWithoutName } from "./ticketSets";
 
 const M = (id: string, name: string, userId: string | null = null): Member => ({ id, name, color: "indigo", userId, role: "member" });
 const trip = {
@@ -52,6 +52,24 @@ describe("one card for what belongs together", () => {
     expect(titleWithoutName("Asha's birthday show", "Asha Patil")).toBe("Asha's birthday show");
     expect(titleWithoutName("Patil Asha: flight", "Asha Patil")).toBe("Flight");
     expect(titleWithoutName("Asha Patil", "Asha Patil")).toBe("Asha Patil");
+    expect(titleWithoutName("Train tickets for Asha Patil", "Asha Patil")).toBe("Train tickets");
+    expect(titleWithoutName("Asha Patil's train ticket to Goa", "Asha Patil")).toBe("Train ticket to Goa");
+    expect(titleWithoutName("Ticket for: Asha Patil", "Asha Patil")).toBe("Ticket");
+  });
+});
+
+describe("a ticket for someone who has left the trip", () => {
+  it("stands alone, and is never part of what the others get", () => {
+    const out = sets([D("1", { title: "Pass", forMemberId: "a" }), D("2", { title: "Pass", forMemberId: "b" }), D("3", { title: "Pass", forMemberId: "left" }), D("4", { title: "Meera Iyer, flight", forMemberId: "left2", visibility: "private" })]);
+    expect(out.map((s) => [s.title, s.who, s.for.length, s.sent, s.gone])).toEqual([
+      ["Pass", "each", 2, true, false],
+      ["Pass", "one", 1, true, true],
+      ["Meera Iyer, flight", "one", 1, false, true],
+    ]);
+  });
+  it("someone linked to their account since is not gone", () => {
+    const linked = { ...trip, members: trip.members.map((m) => (m.id === "c" ? { ...m, was: ["old"] } : m)) } as Trip;
+    expect(ticketSets([D("1", { title: "Flight", forMemberId: "old" })], linked, "agent")[0]).toMatchObject({ for: ["c"], gone: false });
   });
 });
 
@@ -73,4 +91,15 @@ describe("who has none", () => {
 
 it("picks a picture from the title's own words", () => {
   expect([ticketKind("Vande Bharat Express"), ticketKind("Flight to Bali"), ticketKind("Sunrise boat ride"), ticketKind("Special entry darshan"), ticketKind("Fort entry"), ticketKind("PNR 88"), ticketKind("Businessmen")]).toEqual(["train", "flight", "boat", "temple", "museum", "ticket", "ticket"]);
+});
+
+describe("many alerts at once", () => {
+  const M = (id: string, userId: string | null) => ({ id, name: id, color: "indigo", userId, role: "member" }) as Trip["members"][number];
+  it("one for each person who has joined, and how many go without", () => {
+    const members = [...Array.from({ length: 34 }, (_, i) => M(`m${i}`, `u${i}`)), M("x", null)];
+    const docs = members.flatMap((m) => [D(`${m.id}-1`, { forMemberId: m.id }), D(`${m.id}-2`, { forMemberId: m.id })]);
+    const out = alertsFor([...docs, D("all")], members);
+    expect([out.tell.length, out.tell[0].length, out.quiet]).toEqual([30, 2, 4]);
+    expect(alertsFor(docs.slice(0, 4), members)).toMatchObject({ quiet: 0 });
+  });
 });

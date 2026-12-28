@@ -66,12 +66,18 @@ export function MyPayment() {
         <Sheet open onClose={() => setOpen(false)} title={paid ? "Your payment" : `Pay ${agency}`}>
           <div>
             <Due bottom={bottom} fmt={fmt} />
-            {s.own && (
-              <p className="py-hint">{`Your price: ${fmt(s.price)}${s.why ? `, ${s.why.toLowerCase()}` : ""}`}</p>
-            )}
+            <ul className="py-lt mt-1.5">
+              <li>
+                <span className="py-what">
+                  {s.own ? "Your price" : "Trip price"}
+                  {s.why && <small>{s.why}</small>}
+                </span>
+                <b>{fmt(s.price)}</b>
+              </li>
+            </ul>
 
             {s.steps.length > 1 && (
-              <section aria-label="When to pay" className="mt-2 border-t border-line">
+              <section aria-label="When to pay" className="border-t border-line">
                 <StepList steps={s.steps} fmt={fmt} date={day} />
               </section>
             )}
@@ -117,9 +123,10 @@ export function MyPayment() {
               ))}
 
             <section aria-labelledby="mine-paid">
-              <h3 id="mine-paid" className="py-lab mt-1.5">
-                Paid so far
-              </h3>
+              <div className="py-lab mt-1.5">
+                <h3 id="mine-paid">Paid so far</h3>
+                {s.over === 0 && s.price > 0 && <small className="tabular-nums">{`${fmt(s.paid)} of ${fmt(s.price)} paid`}</small>}
+              </div>
               {records.length === 0 ? (
                 <p className="py-none">{s.paid ? `${fmt(s.paid)}, recorded by ${agency}` : `Nothing yet. ${agency} adds what you pay.`}</p>
               ) : (
