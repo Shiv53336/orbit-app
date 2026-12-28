@@ -269,3 +269,13 @@ export function probablyOver(stop: Pick<Stop, "time" | "closesAt" | "done">, now
   if (stop.closesAt) return minutesOf(stop.closesAt) <= nowMin;
   return nowMin - minutesOf(stop.time) >= STAY_MAX;
 }
+
+/**
+ * Today's stops as Running late should see them: a stop whose time has come and which the group has most
+ * likely already left (probablyOver) counts as done, ticked or not. Few groups tick every stop. At 3 pm an
+ * unticked 09:00 temple was still "ahead": it was shifted with the rest, raised a missed-closing warning and
+ * sent the group a notification about a place they had left hours ago.
+ */
+export function aheadNow(stops: Stop[], nowMin: number): Stop[] {
+  return stops.map((s) => (minutesOf(s.time) <= nowMin && probablyOver(s, nowMin) ? { ...s, done: true } : s));
+}

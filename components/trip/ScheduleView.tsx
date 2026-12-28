@@ -2,7 +2,7 @@
 
 import { notifyTrip } from "@/lib/push";
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { lateLine, latestSafeExit, liveDelay, probablyOver, ruleSuggestions, shiftPlan, type LateFix, type LateSuggestion, type Level } from "@/lib/cutoff";
+import { aheadNow, lateLine, latestSafeExit, liveDelay, probablyOver, ruleSuggestions, shiftPlan, type LateFix, type LateSuggestion, type Level } from "@/lib/cutoff";
 import { aiLateAdvice } from "@/lib/late/ai";
 import { openUnlock } from "@/lib/paywall";
 import { tripHasPro } from "@/lib/plans";
@@ -476,7 +476,14 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
         />
       )}
       {cutoffDay !== null && (
-        <CutoffSheet day={cutoffDay} stops={cutoffStops} isToday={cutoffDay === today} liveLate={cutoffDay === today ? lateBy(cutoffStops, nowMin, en) : 0} onClose={() => setCutoffDay(null)} />
+        <CutoffSheet
+          day={cutoffDay}
+          // Today, a stop the group has clearly left is not shifted or checked, even if nobody ticked it (lib/cutoff.ts aheadNow)
+          stops={cutoffDay === today ? aheadNow(cutoffStops, nowMin) : cutoffStops}
+          isToday={cutoffDay === today}
+          liveLate={cutoffDay === today ? lateBy(aheadNow(cutoffStops, nowMin), nowMin, en) : 0}
+          onClose={() => setCutoffDay(null)}
+        />
       )}
       {viewDoc && (
         <DocViewer
