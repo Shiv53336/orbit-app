@@ -1,1 +1,1 @@
-{"phone":"","jobs":[{"name":"livepins","cmd":"node qa/livepins.mjs plain 8"},{"name":"livepins-blip","cmd":"node qa/livepins.mjs blip 5"},{"name":"repro-lead","cmd":"node qa/repro.mjs lead"}]}
+{"phone":"","jobs":[{"name":"livepins","cmd":"node qa/livepins.mjs plain 4 ; node qa/burst.mjs"},{"name":"pins","cmd":"npx --no-install esbuild qa/pins.mjs --bundle --platform=node --format=esm --outfile=/tmp/pins.mjs && node /tmp/pins.mjs"},{"name":"repro-together","cmd":"node qa/repro.mjs together"},{"name":"repro-world","cmd":"node qa/repro.mjs world"}]}
