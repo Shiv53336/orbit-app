@@ -1,0 +1,741 @@
+/*
+ * Import a plan: choose, read, check. Rows and cards are the paper family's (components/paper, and the
+ * nt- pieces in components/screens/newtrip/newtrip.css); only what this screen has of its own is here.
+ */
+:root {
+  --im-paper: #fffefa;
+  --im-rule: #cfdcea;
+  --im-pen: #2b3450;
+  --im-chat: #e3f3df;
+  --im-chat-ink: #111827;
+  --im-clear: #a9d9b0;
+  --im-check: #ffe07a;
+  --im-out: #d5cfbf;
+  --im-gold: #6a5000;
+  --im-track: #e4decf;
+  --im-soft: #eef1f7;
+}
+.dark {
+  --im-paper: #16203a;
+  --im-rule: #2b3a5c;
+  --im-pen: #dbe4f3;
+  --im-chat: #17332f;
+  --im-chat-ink: #e6f1ea;
+  --im-clear: #2f6b4d;
+  --im-check: #7a5f1c;
+  --im-out: #35415d;
+  --im-gold: #e9c46a;
+  --im-track: #26324d;
+  --im-soft: #1e2a47;
+}
+.pp-bar.im-bar {
+  margin-bottom: 0;
+}
+.im-body {
+  padding: 18px 16px 26px;
+}
+.im-h {
+  margin: 0 4px;
+  font-size: clamp(1.4375rem, 6.6vw, 1.6875rem);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  outline: none;
+}
+.im-sub {
+  margin: 7px 4px 0;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.im-sub b {
+  color: var(--im-gold);
+  font-weight: 700;
+}
+.im-mid {
+  text-align: center;
+}
+
+/* From a scribbled page to a list with pictures */
+.im-how {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  margin: 20px 0 22px;
+}
+.im-how > svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: #a89a72;
+}
+.im-how > i {
+  display: block;
+  width: 118px;
+  height: 136px;
+  padding: 13px 12px;
+  border-radius: 5px;
+  background: var(--im-paper);
+  box-shadow: 0 10px 22px -8px rgba(20, 33, 61, 0.35);
+  font-style: normal;
+}
+.im-how > i:first-child {
+  rotate: -4deg;
+  font-size: 1.0625rem;
+  line-height: 1.42;
+  color: var(--im-pen);
+  background:
+    repeating-linear-gradient(#0000 0 23px, var(--im-rule) 23px 24px) 0 9px,
+    var(--im-paper);
+}
+.im-how > i:last-child {
+  rotate: 2deg;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.im-how u {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+.im-how u img {
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.im-how u::after {
+  content: "";
+  flex: 1;
+  height: 22px;
+  background:
+    linear-gradient(var(--color-orbit-600), var(--color-orbit-600)) 0 2px / 60% 5px no-repeat,
+    linear-gradient(var(--im-out), var(--im-out)) 0 13px / 100% 5px no-repeat;
+}
+
+/* A row that leads on: "Photo or screenshot" */
+.im-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 64px;
+  padding: 9px 14px 9px 16px;
+  text-align: left;
+}
+.im-row > svg:first-child {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  margin: 0 1.5px;
+  color: var(--color-orbit-600);
+}
+.dark .im-row > svg:first-child {
+  color: var(--color-orbit-300);
+}
+.im-row > svg:last-child {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  color: #9a937f;
+}
+.im-row > span {
+  flex: 1;
+  min-width: 0;
+}
+.im-row b {
+  display: block;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.im-row small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+.im-tell {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--pp-tint);
+  color: var(--pp-tint-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.im-tell > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* Paste or type */
+.im-text {
+  display: block;
+  width: 100%;
+  height: 190px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 18px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: 500;
+  resize: none;
+}
+.im-text::placeholder {
+  color: var(--color-placeholder);
+  opacity: 1;
+}
+.im-text:focus,
+.im-text:focus-visible {
+  outline: 2px solid var(--color-gold-400);
+  outline-offset: 2px;
+}
+
+/* Reading */
+.im-reading {
+  padding-top: 6px;
+}
+.im-prog {
+  width: 200px;
+  height: 8px;
+  margin: 22px auto 0;
+  border-radius: 4px;
+  background: var(--im-track);
+  overflow: hidden;
+}
+.im-prog > i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--color-gold-400);
+  transform-origin: 0 0;
+  transition: transform 0.6s cubic-bezier(0.3, 0.6, 0.5, 1);
+}
+.im-reading .im-paper {
+  max-width: 330px;
+  margin: 22px auto 0;
+  text-align: left;
+}
+/* A soft light goes down the page while it is being read */
+.im-reading .im-paper::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 64px;
+  background: linear-gradient(rgba(233, 196, 106, 0), rgba(233, 196, 106, 0.32), rgba(233, 196, 106, 0));
+  animation: im-scan 2.2s ease-in-out infinite alternate;
+}
+@keyframes im-scan {
+  from {
+    transform: translateY(-40px);
+  }
+  to {
+    transform: translateY(260px);
+  }
+}
+
+/* The plan as it came in, with the lines Orbit understood marked */
+.im-paper {
+  position: relative;
+  margin-top: 16px;
+  padding: 15px 17px 13px;
+  border-radius: 6px;
+  background: var(--im-paper);
+  box-shadow: 0 9px 22px -9px rgba(20, 33, 61, 0.35);
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  overflow: hidden;
+}
+.im-paper p {
+  overflow-wrap: anywhere;
+  min-height: 1.7em;
+}
+.im-paper p > b {
+  font-weight: 800;
+}
+.im-paper mark {
+  margin: 0 -4px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: inherit;
+  --k: var(--im-clear);
+  background: linear-gradient(var(--k), var(--k)) no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: im-mark 0.26s ease-out calc(var(--i, 0) * 0.09s) both;
+}
+.im-paper mark.im-q {
+  --k: var(--im-check);
+}
+.im-paper mark.im-s {
+  --k: var(--im-out);
+  color: var(--color-muted);
+}
+@keyframes im-mark {
+  from {
+    background-size: 0 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+.im-chat {
+  padding: 13px 15px;
+  border-radius: 4px 18px 18px 18px;
+  background: var(--im-chat);
+  color: var(--im-chat-ink);
+}
+.im-cut {
+  max-height: 150px;
+}
+.im-cut::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 66px;
+  background: linear-gradient(rgba(255, 255, 255, 0), var(--im-paper) 78%);
+}
+.im-chat.im-cut::after {
+  background: linear-gradient(rgba(255, 255, 255, 0), var(--im-chat) 78%);
+}
+/* A photo of a page is shown as it is, laid down a little crooked */
+.im-photo {
+  padding: 8px;
+  rotate: -0.7deg;
+}
+.im-photo img {
+  display: block;
+  width: 100%;
+  border-radius: 3px;
+}
+.im-photo img + img {
+  margin-top: 8px;
+}
+.im-reading .im-photo {
+  max-height: 320px;
+}
+.im-photo.im-cut {
+  max-height: 190px;
+}
+/* A PDF with nothing to show but its name */
+.im-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.im-file > svg {
+  flex: none;
+  color: var(--pp-warn);
+}
+.im-file b {
+  overflow-wrap: anywhere;
+}
+.im-lines {
+  height: 96px;
+  margin-top: 10px;
+  background: repeating-linear-gradient(var(--im-track) 0 7px, #0000 7px 20px) 0 6px;
+  opacity: 0.8;
+}
+
+/* Clear, Check, Left out */
+.im-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0 4px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.im-key span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.im-key span::before {
+  content: "";
+  width: 18px;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--k);
+}
+.im-paper + .im-key {
+  margin-top: 16px;
+}
+
+/* A day of the plan, and its stops */
+.im-day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 9px;
+  margin: 22px 4px 9px;
+  font-size: 1.125rem;
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+.im-day small {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-muted);
+}
+.im-daynote {
+  margin: -5px 4px 9px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.im-stop {
+  display: flex;
+  align-items: center;
+}
+.im-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 64px;
+}
+.im-tick > i {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  border: 2px solid var(--color-control);
+  color: transparent;
+}
+.im-tick[aria-checked="true"] > i {
+  background: var(--color-paper-success);
+  border-color: var(--color-paper-success);
+  color: #fff;
+}
+.im-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 74px;
+  padding: 10px 13px 10px 0;
+  text-align: left;
+}
+.im-pic {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--color-orbit-50);
+  color: var(--color-orbit-600);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.dark .im-pic {
+  color: var(--color-orbit-300);
+}
+.im-pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.im-open > span:not(.im-pic) {
+  flex: 1;
+  min-width: 0;
+}
+.im-open em {
+  display: block;
+  font-style: normal;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--color-orbit-600);
+  font-variant-numeric: tabular-nums;
+}
+.dark .im-open em {
+  color: var(--color-orbit-300);
+}
+.im-open b {
+  display: block;
+  font-size: 0.96875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.im-open small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.im-open small.im-ask {
+  color: var(--im-gold);
+  font-weight: 600;
+}
+.im-open small.im-ask::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #e0b13c;
+}
+.im-open > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: #9a937f;
+}
+.im-off :is(b, em) {
+  color: var(--color-muted);
+  font-weight: 600;
+}
+.im-off .im-pic {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+/* Where it all goes */
+.im-into {
+  margin-top: 20px;
+}
+.im-trip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px 11px 11px;
+}
+.im-trip .pp-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+}
+.im-trip small,
+.im-opt small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+.im-trip b,
+.im-opt b {
+  display: block;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.im-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 16px 10px 14px;
+  cursor: pointer;
+}
+.im-opt > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Changing one stop */
+.im-days {
+  display: flex;
+  gap: 8px;
+  margin: 0 -20px;
+  padding: 2px 20px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.im-days::-webkit-scrollbar {
+  display: none;
+}
+.im-days button {
+  flex: 1 0 66px;
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 17px;
+  background: var(--color-card);
+  box-shadow: 0 5px 14px -9px rgba(20, 33, 61, 0.25);
+  font-size: 0.875rem;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.im-days b {
+  font-size: 1.3125rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+}
+.im-days [aria-pressed="true"] {
+  background: var(--color-orbit-600);
+  color: #dfe6f3;
+}
+.im-days [aria-pressed="true"] b {
+  color: #fff;
+}
+.im-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 22px;
+  background: var(--color-card);
+  box-shadow: 0 7px 18px -10px rgba(20, 33, 61, 0.25);
+}
+.im-time > button {
+  flex: none;
+  min-width: 68px;
+  min-height: 50px;
+  border-radius: 15px;
+  background: var(--im-soft);
+  color: var(--color-orbit-600);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.dark .im-time > button {
+  color: var(--color-orbit-300);
+}
+/* The phone's own clock opens from the big time: the field lies over it */
+.im-clock {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 50px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  font-size: clamp(1.625rem, 7.7vw, 1.9375rem);
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.im-clock:focus-within {
+  outline: 2px solid var(--color-orbit-600);
+}
+.im-clock input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.im-field {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.im-field input {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 5px;
+  padding: 0 14px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 15px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.im-field input::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+  opacity: 1;
+}
+.im-field input:focus,
+.im-field input:focus-visible {
+  outline: 2px solid var(--color-gold-400);
+  outline-offset: 2px;
+}
+.im-kinds {
+  display: flex;
+  gap: 8px;
+  margin: 5px -20px 0;
+  padding: 0 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.im-kinds::-webkit-scrollbar {
+  display: none;
+}
+.im-kinds button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  background: var(--color-card);
+  color: var(--color-muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.im-kinds [aria-checked="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* It can't be read */
+.im-blur {
+  width: 92px;
+  height: 112px;
+  margin: 26px auto 20px;
+  border-radius: 8px;
+  background:
+    repeating-linear-gradient(#0000 0 15px, #c9cfd8 15px 20px) 14px 16px / 64px 76px no-repeat,
+    #fffefa;
+  box-shadow: 0 10px 24px -8px rgba(20, 33, 61, 0.35);
+  rotate: -4deg;
+  filter: blur(1.6px);
+}
+.im-lock {
+  width: 64px;
+  height: 64px;
+  margin: 26px auto 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  background: var(--pp-tint);
+  color: var(--pp-tint-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .im-paper mark,
+  .im-reading .im-paper::before {
+    animation: none;
+  }
+  .im-reading .im-paper::before {
+    content: none;
+  }
+  .im-prog > i {
+    transition: none;
+  }
+}

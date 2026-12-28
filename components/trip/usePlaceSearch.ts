@@ -1,0 +1,84 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { cachedPlaces, searchPlaces, type PlaceHit } from "@/lib/geo";
+import type { LatLng } from "@/lib/types";
+
+/** More rows than this are no help on a phone */
+const MAX_HITS = 6;
+
+export interface PlaceSearch {
+  hits: PlaceHit[];
+  searching: boolean;
+  /** Taking long (slow network): offer adding the place by name meanwhile */
+  slow: boolean;
+  /** Offer to add what was typed as it is: offline, slow, or not on the map under exactly that name */
+  byName: boolean;
+}
+
+/**
+ * Finds towns, regions and countries while somebody types (New trip, and the places in Trip info). Nothing is
+ * searched offline: there a place is added by its name, and its photo and pin come later.
+ */
+export function usePlaceSearch(q: string, near: LatLng | null, online: boolean): PlaceSearch {
+  const [hits, setHits] = useState<PlaceHit[]>([]);
+  const [searched, setSearched] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    const text = q.trim();
+    setSlow(false);
+    if (!online || text.length < 2) {
+      setHits([]);
+      setSearched("");
+      setSearching(false);
+      return;
+    }
+    // Already looked up this session: show it at once
+    const known = cachedPlaces(text, near, { towns: true });
+    if (known) {
+      setHits(known.slice(0, MAX_HITS));
+      setSearched(text);
+      setSearching(false);
+      return;
+    }
+    // While the new answer is on its way, keep the earlier ones that still match what's typed
+    const lower = text.toLowerCase();
+    setHits((prev) => prev.filter((h) => h.label.toLowerCase().includes(lower)));
+    setSearching(true);
+    const ctrl = new AbortController();
+    const slowTimer = setTimeout(() => setSlow(true), 3000);
+    const t = setTimeout(() => {
+      searchPlaces(text, near, ctrl.signal, { towns: true })
+        .then((res) => {
+          if (!ctrl.signal.aborted) setHits(res.slice(0, MAX_HITS));
+        })
+        .catch(() => {
+          if (!ctrl.signal.aborted) setHits([]);
+        })
+        .finally(() => {
+          if (ctrl.signal.aborted) return;
+          setSearched(text);
+          setSearching(false);
+          clearTimeout(slowTimer);
+        });
+    }, 250);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(slowTimer);
+      ctrl.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, online]);
+
+  const typed = q.trim();
+  const exact = hits.some((h) => h.label.toLowerCase() === typed.toLowerCase());
+  return { hits, searching: searching && typed.length >= 2, slow, byName: typed.length >= 2 && !exact && (!online || slow || searched === typed) };
+}
+
+/** What the "add it by name" row says under the name, so nobody wonders where the pin is. */
+export function byNameHint(online: boolean, searching: boolean): string {
+  if (!online) return "You're offline. Its photo and pin come later";
+  return searching ? "Add it by name now. Its pin comes later" : "Not found on the map. Add it by name";
+}

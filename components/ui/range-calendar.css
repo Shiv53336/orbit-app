@@ -1,0 +1,118 @@
+/* The calendar for a trip's first and last day (RangeCalendar.tsx): months in a row, one month below them. */
+.rc {
+  --rc-in: #e4ebf8;
+  --rc-off: #a19b8b;
+}
+.dark .rc {
+  --rc-in: rgba(106, 135, 189, 0.24);
+  --rc-off: #5b6b8c;
+}
+.rc-chips {
+  display: flex;
+  gap: 8px;
+  /* Out to the edges of the page or sheet it is on, so months slide off the side */
+  margin: 0 calc(-1 * var(--rc-bleed, 16px));
+  padding: 0 var(--rc-bleed, 16px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.rc-chips::-webkit-scrollbar {
+  display: none;
+}
+.rc-chips button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 17px;
+  border-radius: 22px;
+  background: var(--color-card);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.rc-chips button[aria-pressed="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+  font-weight: 700;
+}
+.rc-card {
+  margin-top: 12px;
+  padding: 13px 10px 12px;
+  border-radius: 22px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+  touch-action: pan-y;
+}
+.rc-card h3 {
+  padding: 2px 8px 8px;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+.rc-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.rc-grid > span {
+  padding: 4px 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--color-muted);
+  text-align: center;
+}
+.rc-grid > .rc-none {
+  height: 44px;
+  padding: 0;
+}
+.rc-grid button {
+  position: relative;
+  height: 44px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--color-ink);
+}
+.rc-grid .rc-past {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.rc-grid button:disabled {
+  color: var(--rc-off);
+  font-weight: 500;
+}
+.rc-grid .rc-today {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+  text-decoration-color: var(--color-gold-500);
+}
+.rc-grid .rc-in {
+  background: var(--rc-in);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.rc-grid .rc-end {
+  z-index: 0;
+  color: #fff;
+  font-weight: 800;
+}
+.rc-grid .rc-end::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 1px 0;
+  margin: auto;
+  max-width: 44px;
+  border-radius: 15px;
+  background: var(--color-orbit-600);
+}
+.rc-grid .rc-from {
+  background: linear-gradient(90deg, #0000 50%, var(--rc-in) 0);
+}
+.rc-grid .rc-to {
+  background: linear-gradient(90deg, var(--rc-in) 50%, #0000 0);
+}
