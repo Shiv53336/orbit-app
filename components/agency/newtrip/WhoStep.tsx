@@ -1,0 +1,115 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState } from "react";
+import { namesRead, namesSkipped } from "@/lib/clientTrip";
+import { amountChars, amountNote, currencyMeta, formatMoney, parseRupees } from "@/lib/money";
+import type { PastedPerson, SkippedPerson } from "@/lib/people";
+import { CURRENCIES, type CurrencyCode } from "@/lib/types";
+import { cn } from "../../ui/cn";
+
+const LISTED = 12;
+
+/** Question 3: who is on the list, and what each of them pays. Both can be left for later. */
+export function WhoStep({
+  names,
+  onNames,
+  people,
+  skipped,
+  price,
+  onPrice,
+  currency,
+  onCurrency,
+  note,
+}: {
+  names: string;
+  onNames: (text: string) => void;
+  people: PastedPerson[];
+  skipped: SkippedPerson[];
+  price: string;
+  onPrice: (text: string) => void;
+  currency: CurrencyCode;
+  onCurrency: (c: CurrencyCode) => void;
+  /** What a copied payment plan does with this price */
+  note: string;
+}) {
+  const [typing, setTyping] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
+  // The words in the box change as it takes focus ("₹18,500" to "18500"): all of it is picked, so typing replaces it
+  useLayoutEffect(() => {
+    if (typing) box.current?.select();
+  }, [typing]);
+  const amount = parseRupees(price, currency);
+  const read = namesRead(people);
+  const left = namesSkipped(skipped);
+  const wrong = amountNote(price, currency);
+  return (
+    <>
+      <h2>The group</h2>
+      <div className="ah-box">
+        <div className="ah-line">
+          <span>
+            <b>Travellers</b>
+            <small>From your list below</small>
+          </span>
+          <span className={cn("ah-tally", !people.length && "ah-tally-none")}>{people.length || "None yet"}</span>
+        </div>
+        <div className="ah-line">
+          <span>
+            <label htmlFor="ah-price">Price each</label>
+            <small>Each sees their own</small>
+          </span>
+          <input
+            ref={box}
+            id="ah-price"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="Optional"
+            aria-describedby="ah-price-note"
+            // As money once it is typed, as plain figures while it is being changed
+            value={!typing && amount ? formatMoney(amount, currency) : price}
+            onFocus={() => setTyping(true)}
+            onBlur={() => setTyping(false)}
+            onChange={(e) => onPrice(amountChars(e.target.value))}
+          />
+        </div>
+      </div>
+      {price.trim() && (
+        <label className="ah-money">
+          <span>In</span>
+          <select value={currency} onChange={(e) => onCurrency(e.target.value as CurrencyCode)} aria-label="Currency">
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {currencyMeta(c).name} ({c})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div id="ah-price-note" role="status">
+        {(wrong || note) && <p className="ah-hint">{[wrong, note].filter(Boolean).join(". ")}</p>}
+      </div>
+
+      <h2 id="ah-names">Their names</h2>
+      <textarea className="ah-names" aria-labelledby="ah-names" aria-describedby="ah-names-note" placeholder="Paste your list here, one name on each line" autoComplete="off" value={names} onChange={(e) => onNames(e.target.value)} />
+      <div id="ah-names-note" role="status">
+        {read ? (
+          <>
+            <p className="ah-hint">{read}. Only your agency and the tour leader see the numbers.</p>
+            {/* By name, so a line read wrongly is seen before the trip is made */}
+            <p className="ah-hint">
+              <b>On the list:</b> {people.slice(0, LISTED).map((p) => p.name).join(", ")}
+              {people.length > LISTED && ` and ${people.length - LISTED} more`}
+            </p>
+          </>
+        ) : (
+          <p className="ah-hint">Or leave it empty. Names appear when people join.</p>
+        )}
+        {left && (
+          <p className="ah-hint">
+            <b>Left out:</b> {left}. Add a mobile number to tell two people with the same name apart.
+          </p>
+        )}
+      </div>
+    </>
+  );
+}

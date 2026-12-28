@@ -1,0 +1,825 @@
+/*
+ * New client trip: a ticket at the top that fills in while three questions are answered, then the finished
+ * ticket with its stamp and postmark. The picture, ticket, bar, buttons and dock are components/paper.
+ */
+
+/* ---------- The page ---------- */
+.ah-new .pp-hero {
+  height: clamp(176px, 28dvh, 214px);
+}
+.ah-new .pp-hero-text {
+  padding-bottom: 56px;
+}
+.ah-new .pp-hero-title {
+  font-size: clamp(1.5rem, 6.9vw, 1.75rem);
+}
+/* The bar says what this is from the start: there is no longer title to scroll away */
+.ah-new .pp-bar-title {
+  opacity: 1;
+}
+.ah-new .pp-hero-img:not(.pp-hero-photo) {
+  object-position: center 58%;
+}
+.ah-step {
+  flex: none;
+  padding: 0 10px;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+/* ---------- The ticket that fills in ---------- */
+.pp-tk.ah-ntk {
+  z-index: 4;
+}
+.ah-ntk .pp-tk-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 98px;
+  padding: 14px 16px 14px 20px;
+}
+.ah-ntk .pp-tk-top > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.ah-ntk .pp-tk-stub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  padding: 12px 20px 13px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.ah-ntk .pp-tk-stub b {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.ah-ntk input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: -6px 0 -4px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  color: var(--color-ink);
+}
+.ah-ntk input::placeholder {
+  color: var(--color-control);
+  opacity: 1;
+}
+.ah-ntk input:focus {
+  background: repeating-linear-gradient(90deg, var(--color-orbit-600) 0 4px, #0000 4px 7px) 0 calc(100% - 6px) / 100% 1.5px no-repeat;
+}
+.ah-ntk p {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+
+/* ---------- A postage stamp: a white border with bites along its edge. Paper in both themes. ---------- */
+.ah-stamps {
+  flex: none;
+  position: relative;
+  display: flex;
+}
+.ah-stamp {
+  flex: none;
+  width: 56px;
+  height: 64px;
+  rotate: 5deg;
+  filter: drop-shadow(0 2px 3px rgba(20, 33, 61, 0.3));
+}
+.ah-stamp > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 5px;
+  background: var(--color-paper);
+  -webkit-mask:
+    linear-gradient(#000 0 0) 50% / calc(100% - 6px) calc(100% - 6px) no-repeat,
+    radial-gradient(circle 2.3px, #0000 94%, #000) -3.5px -3.5px / 7px 7px;
+  mask:
+    linear-gradient(#000 0 0) 50% / calc(100% - 6px) calc(100% - 6px) no-repeat,
+    radial-gradient(circle 2.3px, #0000 94%, #000) -3.5px -3.5px / 7px 7px;
+}
+.ah-stamp img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ah-stamp-none {
+  rotate: 4deg;
+}
+.ah-stamp-none > i {
+  background: var(--color-paper-well);
+}
+.ah-stamp-none > i::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 1.5px dashed #b9b2a2;
+}
+
+/* ---------- The questions ---------- */
+.ah-nbody {
+  padding: 0 16px 20px;
+}
+.ah-nbody h2 {
+  margin: 22px 4px 10px;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.ah-hint {
+  margin: 10px 4px 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.ah-hint b {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.ah-link {
+  min-height: 44px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+  text-align: left;
+}
+
+/* 1. The plan */
+.ah-imq,
+.ah-blank {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  border-radius: 20px;
+  color: var(--color-ink);
+}
+.ah-imq {
+  min-height: 76px;
+  margin-top: 20px;
+  padding: 12px 14px 12px 16px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+}
+.ah-imq > svg,
+.ah-blank > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--color-orbit-600);
+}
+.ah-imq > svg:first-child {
+  width: 26px;
+  height: 26px;
+}
+.ah-imq > svg:last-child {
+  color: var(--color-control);
+}
+.ah-imq span,
+.ah-blank span {
+  flex: 1;
+  min-width: 0;
+}
+.ah-imq b,
+.ah-blank b {
+  display: block;
+  line-height: 1.3;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ah-imq b {
+  font-size: 1rem;
+}
+.ah-blank b {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.ah-imq small,
+.ah-blank small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--color-muted);
+}
+.ah-imq em,
+.ah-imq-stop {
+  flex: none;
+  font-style: normal;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.ah-imq-stop {
+  min-height: 44px;
+  padding: 0 4px;
+}
+.ah-on {
+  box-shadow:
+    0 0 0 3px var(--color-gold-400),
+    0 8px 18px -8px rgba(20, 33, 61, 0.25);
+}
+.ah-on > svg:first-child {
+  color: var(--color-success);
+}
+/* While it reads, only the page icon breathes */
+@keyframes ah-breathe {
+  to {
+    opacity: 0.35;
+  }
+}
+.ah-reading > svg:first-child {
+  animation: ah-breathe 0.7s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ah-reading > svg:first-child {
+    animation: none;
+  }
+}
+.ah-blank {
+  gap: 13px;
+  margin-top: 22px;
+  padding: 14px;
+  border: 1.5px dashed #bdb6a5;
+}
+.dark .ah-blank {
+  border-color: var(--pp-edge);
+}
+.ah-blank.ah-on,
+.dark .ah-blank.ah-on {
+  border-color: transparent;
+  background: var(--color-card);
+}
+.ah-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+.ah-pick {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 126px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--color-navy);
+  color: #fff;
+  text-align: left;
+  box-shadow: 0 7px 16px -9px rgba(20, 33, 61, 0.4);
+}
+.ah-grid > .ah-pick:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.ah-pick img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ah-pick::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 34% 0 0;
+  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.94) 82%);
+}
+.ah-pick span {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-width: 0;
+  padding: 0 13px 11px;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  color: #e6ecf7;
+}
+.ah-pick b {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.ah-pick em {
+  font-style: normal;
+}
+.ah-pick i {
+  position: absolute;
+  z-index: 2;
+  top: 9px;
+  right: 9px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: rgba(var(--pp-shade), 0.45);
+  box-shadow: inset 0 0 0 2px #fff;
+  color: transparent;
+}
+.ah-pick i svg {
+  width: 17px;
+  height: 17px;
+}
+.ah-pick[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 3px var(--color-gold-400),
+    0 8px 18px -8px rgba(20, 33, 61, 0.5);
+}
+.ah-pick[aria-pressed="true"] i {
+  background: var(--color-gold-400);
+  box-shadow: none;
+  color: var(--color-ongold);
+}
+
+/* 2. The dates */
+.ah-months {
+  display: flex;
+  gap: 8px;
+  margin: 20px -16px 12px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ah-months::-webkit-scrollbar {
+  display: none;
+}
+.ah-months button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 17px;
+  border-radius: 22px;
+  background: var(--color-card);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+/* A wider gap before this month: the ones gone by stay out of sight until someone looks for them */
+.ah-months .ah-this {
+  margin-left: 8px;
+}
+.ah-months [aria-pressed="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+  font-weight: 700;
+}
+.ah-cal {
+  padding: 13px 10px 12px;
+  border-radius: 22px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+}
+.ah-cal h3 {
+  padding: 2px 8px 8px;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.ah-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.ah-days span {
+  padding: 4px 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-muted);
+}
+.ah-days button {
+  position: relative;
+  z-index: 0;
+  height: 44px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* Gone by: still there to tap, for a trip already under way */
+.ah-days .ah-gone {
+  font-weight: 500;
+  color: var(--color-control);
+}
+.ah-days .ah-in {
+  background: var(--color-orbit-50);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.ah-days .ah-end-day {
+  color: #fff;
+  font-weight: 800;
+}
+.ah-days .ah-end-day::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 1px 0;
+  margin: auto;
+  max-width: 44px;
+  border-radius: 15px;
+  background: var(--color-orbit-600);
+}
+.ah-days .ah-first {
+  background: linear-gradient(90deg, #0000 50%, var(--color-orbit-50) 0);
+}
+.ah-days .ah-last {
+  background: linear-gradient(90deg, var(--color-orbit-50) 50%, #0000 0);
+}
+/* "Kashi yatra runs then too" */
+.ah-clash {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 13px 16px;
+  border-radius: 18px;
+  background: var(--pp-tint);
+  color: var(--pp-tint-ink);
+}
+.ah-clash svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+}
+.ah-clash b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ah-clash small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+/* 3. The group. Rows in a white box, as everywhere. */
+.ah-box {
+  border-radius: 22px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+  overflow: hidden;
+}
+.ah-nbody .ah-box.ah-apart {
+  margin-top: 14px;
+}
+.ah-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 70px;
+  padding: 12px 12px 12px 16px;
+  border-bottom: 1px solid var(--color-line);
+}
+.ah-line:last-child {
+  border-bottom: 0;
+}
+.ah-line > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.ah-line b,
+.ah-line label {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+.ah-line small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.ah-stepper {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ah-stepper b {
+  min-width: 34px;
+  text-align: center;
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+}
+.ah-stepper button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--color-well);
+  color: var(--color-ink);
+}
+.ah-stepper button:disabled {
+  opacity: 0.35;
+}
+.ah-stepper svg {
+  width: 20px;
+  height: 20px;
+}
+.ah-tally {
+  flex: none;
+  padding-right: 6px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ah-tally-none {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.ah-line input {
+  flex: none;
+  width: 118px;
+  height: 46px;
+  padding: 0 13px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 14px;
+  background: var(--color-card);
+  font-weight: 700;
+  text-align: right;
+  color: var(--color-ink);
+}
+.ah-line input::placeholder {
+  color: var(--color-placeholder);
+}
+.ah-line input:focus,
+.ah-names:focus {
+  outline: 2px solid var(--color-orbit-600);
+  outline-offset: -1px;
+}
+.ah-money {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 4px 0;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.ah-money select {
+  min-height: 44px;
+  max-width: 60%;
+  padding: 0 4px;
+  background: none;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.ah-money option {
+  color: var(--color-ink);
+  background: var(--color-card);
+}
+.ah-names {
+  display: block;
+  width: 100%;
+  min-height: 128px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-ink);
+  resize: none;
+}
+.ah-names::placeholder {
+  color: var(--color-placeholder);
+}
+
+/* ---------- The bar with Next, and what is still missing above it ---------- */
+.ah-dock {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ah-dock p {
+  flex: 1 0 100%;
+  margin: 0 4px 2px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--pp-warn-ink);
+}
+.ah-dock .ah-back {
+  flex: none;
+  width: 52px;
+  padding: 0;
+}
+.ah-problem {
+  margin-top: 12px;
+  padding: 13px 16px 6px;
+  border-radius: 18px;
+  background: var(--color-danger-tint);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--pp-warn-ink);
+}
+.ah-problem p:only-child {
+  padding-bottom: 7px;
+}
+.ah-problem .ah-link {
+  width: 100%;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- The finished ticket ---------- */
+.ah-ready {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+  padding: calc(16px + var(--safe-t)) 16px max(18px, var(--safe-b));
+  color: #fff;
+  background: radial-gradient(120% 60% at 50% 30%, color-mix(in srgb, var(--color-orbit-500) 58%, var(--color-navy)), var(--color-navy) 70%);
+}
+.ah-ready > div {
+  width: 100%;
+  margin: auto 0;
+}
+.ah-ready h1 {
+  font-size: 1.875rem;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-align: center;
+  outline: 0;
+}
+.ah-ready h1 + p {
+  margin: 6px 0 24px;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: #d5deef;
+}
+.ah-ready .pp-tk {
+  margin: 0;
+}
+.ah-ready .pp-tk::before {
+  box-shadow: 0 26px 50px 4px rgba(0, 0, 0, 0.45);
+}
+.ah-ready .pp-tk-top {
+  padding: 20px 20px 18px;
+}
+.ah-ready .pp-tk-stub {
+  padding: 15px 20px 17px;
+}
+.ah-ready .pp-facts {
+  margin: 0;
+}
+.ah-ready-name {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 92px;
+}
+.ah-ready-name > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.ah-ready h2 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.ah-ready .ah-stamp {
+  width: 74px;
+  height: 88px;
+}
+.ah-postmark {
+  position: absolute;
+  left: -70px;
+  top: 27px;
+  width: 150px;
+  height: 82px;
+  rotate: -11deg;
+  opacity: 0.88;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  color: #26345c;
+}
+.dark .ah-postmark {
+  mix-blend-mode: normal;
+  color: var(--color-orbit-300);
+}
+.ah-ready .pp-acts {
+  margin-top: 22px;
+}
+.ah-ready .pp-btn-line {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+.ah-home {
+  display: block;
+  margin: 8px auto 0;
+  min-height: 46px;
+  padding: 0 20px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #d5deef;
+}
+
+/* ---------- Checking the stops that were read ---------- */
+.ah-stop {
+  border-bottom: 1px solid var(--color-line);
+}
+.ah-stop:last-child {
+  border-bottom: 0;
+}
+.ah-stop-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+}
+.ah-stop-pick {
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 9px 0 9px 14px;
+  text-align: left;
+}
+.ah-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  border: 2px solid var(--color-control);
+  color: transparent;
+}
+.ah-tick svg {
+  width: 17px;
+  height: 17px;
+}
+[aria-checked="true"] > .ah-tick {
+  border-color: var(--color-success);
+  background: var(--color-success);
+  color: var(--color-card);
+}
+.ah-stop-pick > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.ah-stop-pick b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ah-stop-pick small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+[aria-checked="false"] > span:last-child {
+  opacity: 0.62;
+}
+.ah-stop-edit {
+  display: grid;
+  gap: 9px;
+  padding: 2px 14px 14px 55px;
+}
+.dark :is(.ah-link, .ah-imq > svg:first-child, .ah-imq em, .ah-imq-stop, .ah-blank > svg, .ah-money select) {
+  color: var(--color-orbit-300);
+}
+.dark .ah-on > svg:first-child {
+  color: var(--color-success);
+}
