@@ -1,7 +1,7 @@
 import { linkMember } from "./members";
 import { CURRENCIES } from "./types";
 import { describe, expect, it } from "vitest";
-import { coinOf, stillOwed, MAX_AMOUNT_MINOR, amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, settlementId, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
+import { sampleOwed, coinOf, stillOwed, MAX_AMOUNT_MINOR, amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, settlementId, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
 import type { Expense, Member, Payment } from "./types";
 
 const members: Member[] = ["shiv", "aarav", "rohan", "priya"].map((id, i) => ({
@@ -434,6 +434,16 @@ describe("small amounts", () => {
     // With real payments to come, or nothing owed, there is nothing extra to say
     expect(stillOwed({ a: 5000, b: -5000 }, [{ from: "b", to: "a", amountPaise: 5000 }])).toEqual([]);
     expect(stillOwed({ a: 20, b: -20 }, [])).toEqual([]);
+  });
+});
+
+describe("the sample on the first screen", () => {
+  it("is in the visitor's own money, a small round sum", () => {
+    expect(sampleOwed("en-IN")).toBe("₹800");
+    expect(sampleOwed("en-US")).toBe("$20");
+    expect(sampleOwed("ja-JP")).toBe("¥2,000");
+    expect(sampleOwed("en-GB")).toBe("£20");
+    expect(sampleOwed(undefined)).toBe("₹800");
   });
 });
 

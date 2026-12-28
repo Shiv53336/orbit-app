@@ -1,6 +1,7 @@
 "use client";
 
 import { setAgencyIntent } from "@/lib/agency";
+import { sampleOwed } from "@/lib/money";
 import { track } from "@/lib/analytics";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
@@ -604,6 +605,10 @@ function LegalLine({ lead }: { lead: string }) {
 
 /** Three tilted cards that show what a trip in Orbit looks like: the day's plan, the photos, the money. */
 function Postcards() {
+  // The sample debt is in the visitor's own money (lib/money.ts sampleOwed). Set after the page is up, so the
+  // page made ahead of time and the one on the phone start out the same.
+  const [owed, setOwed] = useState("₹800");
+  useEffect(() => setOwed(sampleOwed(typeof navigator === "undefined" ? undefined : navigator.language)), []);
   // In the page flow (not fixed positions), so larger text makes the cards taller instead of overlapping the headline.
   const card = "relative bg-card rounded-2xl shadow-[0_8px_24px_rgba(17,24,39,0.10)] p-4";
   return (
@@ -637,7 +642,7 @@ function Postcards() {
         <span className="w-9 h-9 rounded-full bg-gold-400 text-ongold t-body font-semibold flex items-center justify-center shrink-0">A</span>
         <span className="flex-1 min-w-0">
           <span className="block t-body font-semibold text-ink">Asha paid for fuel</span>
-          <span className="block t-label text-muted">You owe ₹800</span>
+          <span className="block t-label text-muted">You owe {owed}</span>
         </span>
         <span className="t-label font-semibold text-orbit-600">Pay</span>
       </div>

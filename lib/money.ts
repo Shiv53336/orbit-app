@@ -546,6 +546,16 @@ export function stillOwed(balances: Record<string, number>, transfers: Transfer[
     .sort((a, b) => b.amountPaise - a.amountPaise);
 }
 
+/**
+ * "You owe …" on the first screen, in the money of whoever is looking: a small, round fuel share. The sample
+ * said ₹800 to everyone, which told a visitor from anywhere else that the app was not made for them.
+ */
+export function sampleOwed(locale: string | undefined): string {
+  const cur = currencyForLocale(locale);
+  const round: Partial<Record<string, number>> = { INR: 800, JPY: 2000, KRW: 20000, IDR: 150000, VND: 250000, THB: 400, PHP: 600, LKR: 3000, NPR: 1500, PKR: 3000, BDT: 1200, HUF: 4000, CLP: 10000, COP: 40000, ISK: 2000, AED: 40, SAR: 40, MYR: 50, ZAR: 200, MXN: 200, TRY: 400, EGP: 500, KES: 1500, NGN: 15000, TZS: 25000 };
+  return formatMoney((round[cur] ?? 20) * 100, cur);
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
