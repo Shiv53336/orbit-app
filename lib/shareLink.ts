@@ -1,6 +1,7 @@
-import { sceneFor, type CoverScene } from "./cover-scene";
+import { sceneFor } from "./cover-scene";
 import { addDays, fmtDateRange, parseISODate, toISODate } from "./dates";
 import { SITE_URL } from "./legal";
+import { placeScene, SCENES, type Scene } from "./silhouette";
 import type { Trip, UserId } from "./types";
 
 /**
@@ -39,8 +40,8 @@ export interface SharedTrip {
   name: string;
   /** "YYYY-MM-DD" of Day 1 */
   startDate: string;
-  /** Which drawn cover to show. The trip's cover photo is never shared: it may show people. */
-  cover: CoverScene;
+  /** Which of Orbit's drawings to show. The trip's cover photo is never shared: it may show people. */
+  cover: Scene;
   /** Who shared it: the agency on a client trip, otherwise the organiser's first name */
   by: string;
   /** Set on a client trip. No phone number and no city. */
@@ -79,7 +80,6 @@ const MAX_STOPS = 80;
 /** An agency logo is a small square data URL (about 5 KB). Anything else is left out. */
 const LOGO = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_LOGO = 60_000;
-const COVERS: CoverScene[] = ["beach", "hills", "temple", "ruins", "river", "road", "city", "orbit"];
 
 const text = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const clock = (v: unknown): string => (typeof v === "string" && /^\d{1,2}:\d{2}$/.test(v.trim()) ? v.trim() : "");
@@ -107,7 +107,7 @@ export function sharedView(t: Trip, now: number = Date.now()): SharedTrip {
     v: SHARE_VERSION,
     name: text(t.name, 120) || "Trip",
     startDate: /^\d{4}-\d{2}-\d{2}$/.test(t.startDate) ? t.startDate : "",
-    cover: sceneFor({ name: t.name, days: t.days, badge: t.badge }),
+    cover: sceneFor({ name: t.name, days: t.days, badge: t.badge, destinations: t.destinations }),
     by: sharedBy(t),
     ...(agencyName ? { agency: { name: agencyName, ...(logo ? { logo } : {}) } } : {}),
     days: (t.days ?? []).slice(0, MAX_DAYS).map((d) => {
@@ -131,6 +131,15 @@ export function sameShared(a: SharedTrip, b: SharedTrip): boolean {
 }
 
 /**
+ * The drawing a copy asks for. A copy made before there was one for every kind of place may say "beach", or "orbit"
+ * for a trip nothing was known about; that one is worked out again from what the copy shows.
+ */
+function coverOf(v: unknown, name: string, days: SharedDay[]): Scene {
+  if (SCENES.includes(v as Scene)) return v as Scene;
+  return v === "beach" ? "coast" : placeScene({ name, days: days.map((d) => d.title) });
+}
+
+/**
  * Reads a copy that came over the network or out of storage. Takes only the shared fields, so
  * the page can't show anything else even if the record held more. null: not a copy this app can show.
  */
@@ -143,28 +152,29 @@ export function parseShared(raw: unknown): SharedTrip | null {
   const a = r.agency && typeof r.agency === "object" ? (r.agency as Record<string, unknown>) : null;
   const agencyName = text(a?.name, 80);
   const logo = logoOf(a?.logo);
+  const days = r.days.slice(0, MAX_DAYS).map((d): SharedDay => {
+    const day = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
+    const stay = text(day.stay, 160);
+    return {
+      title: text(day.title, 160),
+      ...(stay ? { stay } : {}),
+      stops: (Array.isArray(day.stops) ? day.stops : [])
+        .slice(0, MAX_STOPS)
+        .map((s) => {
+          const stop = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
+          return { time: clock(stop.time), place: text(stop.place, 160) };
+        })
+        .filter((s) => s.place),
+    };
+  });
   return {
     v: SHARE_VERSION,
     name,
     startDate: typeof r.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.startDate) ? r.startDate : "",
-    cover: COVERS.includes(r.cover as CoverScene) ? (r.cover as CoverScene) : "orbit",
+    cover: coverOf(r.cover, name, days),
     by: text(r.by, 80),
     ...(agencyName ? { agency: { name: agencyName, ...(logo ? { logo } : {}) } } : {}),
-    days: r.days.slice(0, MAX_DAYS).map((d) => {
-      const day = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
-      const stay = text(day.stay, 160);
-      return {
-        title: text(day.title, 160),
-        ...(stay ? { stay } : {}),
-        stops: (Array.isArray(day.stops) ? day.stops : [])
-          .slice(0, MAX_STOPS)
-          .map((s) => {
-            const stop = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
-            return { time: clock(stop.time), place: text(stop.place, 160) };
-          })
-          .filter((s) => s.place),
-      };
-    }),
+    days,
     updatedAt: typeof r.updatedAt === "number" && Number.isFinite(r.updatedAt) ? r.updatedAt : 0,
   };
 }

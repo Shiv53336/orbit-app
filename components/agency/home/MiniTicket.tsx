@@ -5,10 +5,9 @@ import { feedbackSummary, payState } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
 import { fmtSpan, toISODate, tripEndISO } from "@/lib/dates";
 import type { Trip } from "@/lib/types";
-import { Img } from "../../paper";
+import { Img, useTripPicture } from "../../paper";
 import { Icon, type IconName } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
-import { usePicture } from "./credits";
 
 /** "26 of 28 joined": the line under a coming trip */
 export function joinedLine(trip: Trip): string {
@@ -28,13 +27,12 @@ export function finishedLine(trip: Trip, now: Date): string {
 
 /** A trip as a small ticket lying on its side. `act`: one more thing to tap on its right. */
 export function MiniTicket({ trip, day, line, live, act, onOpen }: { trip: Trip; /** Today's day of the trip, for a trip to several places */ day?: number; line: ReactNode; live?: boolean; act?: { icon: IconName; label: string; onClick: () => void }; onOpen: () => void }) {
-  const picture = usePicture(trip, day);
+  const picture = useTripPicture(trip, day);
   return (
     <div className={cn("ah-mini", act && "ah-mini-act")}>
       <button type="button" onClick={onOpen} className="pp-mini">
         <span className="pp-mini-pic" aria-hidden>
-          {/* The small copy is enough here */}
-          <Img sources={picture.credit ? picture.sources.slice(1) : picture.sources} />
+          <Img sources={picture.sources} />
         </span>
         <span className="pp-mini-text">
           <b>

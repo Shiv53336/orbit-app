@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ArrangeMode } from "@/lib/arrange";
 import { ownSights, shortAbout } from "@/lib/newTrip";
-import type { PlacePhoto, Sight } from "@/lib/placePhoto";
+import type { Scene } from "@/lib/silhouette";
+import { sightArt } from "@/lib/stopArt";
 import type { LatLng } from "@/lib/types";
+import type { Sight } from "@/lib/wikiPlaces";
 import { useSights } from "../../trip/useSights";
 import { PaperButton } from "../../paper";
-import { PicCard, TwoWays, WaitingCards, placeSources } from "./pieces";
+import { PicCard, TwoWays, WaitingCards } from "./pieces";
 
 /** Sights shown before "Show all": three rows, so a second place is not a long way down */
 const FIRST = 6;
@@ -16,20 +18,21 @@ export interface SeePlace {
   id: string;
   name: string;
   at: LatLng | null;
-  art: string;
+  /** The place's own drawing: it stands for the sights no other one fits */
+  scene: Scene;
   /** "Days 1 to 2", in a trip to several places */
   days?: string;
 }
 
 /** Sights to tick, with a way to see the rest of a long list. Ticked ones always show. */
-export function SightCards({ list, picked, onToggle, art, inPlan }: { list: Sight[]; picked: string[]; onToggle: (s: Sight) => void; art: string; inPlan?: (s: Sight) => boolean }) {
+export function SightCards({ list, picked, onToggle, scene, inPlan }: { list: Sight[]; picked: string[]; onToggle: (s: Sight) => void; /** The scene of the place they are in */ scene: Scene; inPlan?: (s: Sight) => boolean }) {
   const [all, setAll] = useState(false);
   const shown = all ? list : list.filter((s, i) => i < FIRST || picked.includes(s.title));
   return (
     <>
       <div className="nt-cards">
         {shown.map((s) => (
-          <PicCard key={s.title} sources={placeSources(s.photo, art)} title={s.title} sub={shortAbout(s.about)} on={picked.includes(s.title)} inPlan={inPlan?.(s)} onToggle={() => onToggle(s)} />
+          <PicCard key={s.title} sources={[sightArt({ name: s.title, about: s.about, coords: s.at }, scene)]} title={s.title} sub={shortAbout(s.about)} on={picked.includes(s.title)} inPlan={inPlan?.(s)} onToggle={() => onToggle(s)} />
         ))}
       </div>
       {list.length > shown.length && (
@@ -57,7 +60,7 @@ function PlaceSights({ place, own, online, picked, onToggle, onList }: { place: 
         {place.days && <small>{place.days}</small>}
       </h3>
       {list?.length ? (
-        <SightCards list={list} picked={picked} onToggle={onToggle} art={place.art} />
+        <SightCards list={list} picked={picked} onToggle={onToggle} scene={place.scene} />
       ) : list ? (
         <p className="nt-note !mt-0">No well-known places found near {place.name}. Add your own stops on the plan.</p>
       ) : !online ? (
@@ -90,9 +93,7 @@ export function StepSee({
   mode,
   onMode,
   days,
-  placePhotos,
   onSeen,
-  onCredits,
   more,
 }: {
   places: SeePlace[];
@@ -102,17 +103,14 @@ export function StepSee({
   mode: ArrangeMode;
   onMode: (m: ArrangeMode) => void;
   days: number;
-  placePhotos: PlacePhoto[];
   /** The answer about sights has come, whatever it was */
   onSeen: () => void;
-  onCredits: (photos: PlacePhoto[]) => void;
   /** The row that leads to "More options" */
   more: ReactNode;
 }) {
   const [lists, setLists] = useState<Record<string, Sight[]>>({});
   const own = useMemo(() => ownSights(places, lists), [places, lists]);
   const sights = places.flatMap((p) => own[p.id] ?? []);
-  const credits = [...placePhotos, ...sights.map((s) => s.photo)];
   return (
     <>
       {places.map((p) => (
@@ -130,11 +128,6 @@ export function StepSee({
         />
       ))}
       {!places.length && <p className="nt-note !mt-5">Add a place in the first step and its sights show here. You can also add your own stops on the plan.</p>}
-      {credits.length > 0 && (
-        <button type="button" className="nt-credits" onClick={() => onCredits(credits)}>
-          Photo credits
-        </button>
-      )}
       {sights.length > 0 && days > 1 && (
         <>
           <h3 className="nt-h">Who plans the days?</h3>

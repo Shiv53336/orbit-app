@@ -4,12 +4,11 @@ import { useEffect, type ReactNode } from "react";
 import { agencyInitials, type Agency } from "@/lib/agency";
 import { dateStyle, dayProgress, fmtSpan, toISODate, tripEndISO, tripPhase, tripStatusText } from "@/lib/dates";
 import type { Trip } from "@/lib/types";
-import { DayBars, HeroText, People, PlaceHero, RoundButton, StatusPill, type TripPicture } from "../../paper";
+import { DayBars, HeroText, People, PlaceHero, RoundButton, StatusPill, useTripPicture, type TripPicture } from "../../paper";
 import { resetTripStatusIcons, setPageIcons } from "../../ui/statusIcons";
-import { usePicture } from "./credits";
 
 /** Orbit's own drawing for a Home with no trip to show */
-export const HILLS: TripPicture = { sources: ["/art/hills.jpg"], photo: false, credit: null };
+export const HILLS: TripPicture = { sources: ["/art/hills.jpg"], photo: false };
 
 /** The date and the agency's name, what is new, and the agency itself: over the picture on every version of Home. */
 export function AgencyBar({ agency, now, news, onNews, onAgency }: { agency: Agency; now: Date; /** How many notifications are new; null leaves the bell out */ news: number | null; onNews: () => void; onAgency: () => void }) {
@@ -44,7 +43,7 @@ export function AgencyBar({ agency, now, news, onNews, onAgency }: { agency: Age
 export function TripHero({ trip, now, bar, onOpen, onMenu }: { trip: Trip; now: Date; bar: ReactNode; onOpen: () => void; onMenu: () => void }) {
   const phase = tripPhase(trip, now);
   const live = phase.phase === "live";
-  const picture = usePicture(trip, live ? phase.day : undefined);
+  const picture = useTripPicture(trip, live ? phase.day : undefined);
   const days = trip.days.length;
   return (
     <PlaceHero picture={picture} tripId={trip.id}>

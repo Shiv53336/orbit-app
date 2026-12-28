@@ -6,19 +6,20 @@ import { planEndDate } from "@/lib/import/apply";
 import { LIMITS, MODE_META, nameForPlan, type ImportDraft } from "@/lib/import/draft";
 import { checkPlan, dayOf, matchLines } from "@/lib/import/review";
 import { haversineKm, ROAD_FACTOR } from "@/lib/geo";
-import { useOnline } from "@/lib/hooks";
-import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
+import { kindFile, type StopKind } from "@/lib/silhouette";
+import { aroundOf, OWN_PIC, stopArt } from "@/lib/stopArt";
 import { getDistanceUnit, inUnit, unitWord } from "@/lib/units";
-import { usePlacePhotos } from "@/lib/usePlacePhotos";
 import type { LatLng, Trip } from "@/lib/types";
-import { Img } from "../../paper";
-import { CreditedThumb, CreditsButton, photoCredit, useCredits } from "../../screens/newtrip/TripCredits";
+import { Img, TripThumb } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Checkbox } from "../../ui/Toggle";
 import { cn } from "../../ui/cn";
 import { askFor, MAX_LINES, type ReviewStop, type Source } from "./model";
 import { SourcePaper, type LineMark } from "./SourcePaper";
 import { StopFixSheet } from "./StopFixSheet";
+
+/** How the plan says the group gets there, as a drawing */
+const WAYS: Record<Exclude<ReviewStop["mode"], "stop">, StopKind> = { flight: "flight", train: "train", bus: "bus", car: "car", cab: "car", boat: "ship", walk: "trek" };
 
 const many = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
@@ -73,10 +74,8 @@ export function CheckStep({
   /** Something opened or closed under the finger (see useQuiet) */
   onSettle: () => void;
 }) {
-  const online = useOnline();
   const [whole, setWhole] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
-  const [tripCredit, onCredit] = useCredits();
   const { plan, there } = checked;
   const goes = (s: ReviewStop) => s.included && !!s.place.trim() && !there.has(s.key);
   const wants = (s: ReviewStop) => (s.included && !there.has(s.key) ? askFor(s) : null);
@@ -92,11 +91,9 @@ export function CheckStep({
   });
   const said = new Map(fromLine.flatMap((k, i) => (k ? [[k, lines[i].trim().replace(/^[\s\-–•*·]+/, "").replace(/\*+$/, "")] as const] : [])));
 
-  // Photos of the places that have a pin, as everywhere else in the app
-  const sights = stops.filter((s) => s.mode === "stop" && s.coords).map((s) => ({ name: s.placeEn || s.place, coords: s.coords! }));
-  const photos = usePlacePhotos(sights, online && !looking);
-  const photoOf = (s: ReviewStop): PlacePhoto | undefined => (s.coords ? photos[photoKey(s.placeEn || s.place, s.coords)] : undefined);
-  const shownPhotos = [...new Map(stops.flatMap((s) => (photoOf(s) ? [[photoOf(s)!.source, photoOf(s)!] as const] : []))).values()];
+  // Each stop's drawing, as everywhere else in the app
+  const around = stops.find((s) => s.coords)?.coords ?? aroundOf(trip);
+  const artOf = (s: ReviewStop) => (s.mode === "stop" ? (stopArt(s, around) ?? OWN_PIC) : kindFile(WAYS[s.mode]));
 
   const total = Math.max(trip.days.length + plan.extraDays, ...stops.map((s) => dayOf(s, plan)));
   const dateOf = (n: number) => toISODate(addDays(parseISODate(plan.startDate), n - 1));
@@ -185,8 +182,7 @@ export function CheckStep({
                   const where = s.pin === "none" ? "Not on the map" : s.pin === "offline" ? "On the map once you're online" : "";
                   const raw = said.get(s.key);
                   const about = [s.mode !== "stop" ? MODE_META[s.mode].label : "", s.note, far].filter(Boolean).join(". ");
-                  const photo = photoOf(s);
-                  const name = s.place || "Unnamed stop";
+                                  const name = s.place || "Unnamed stop";
                   return (
                     <div key={s.key} className={cn("im-stop", !on && "im-off")}>
                       <button type="button" role="checkbox" aria-checked={on} aria-disabled={dup || undefined} aria-label={dup ? `${name}, already in your plan` : `Add ${name}`} className="im-tick" onClick={() => (dup ? undefined : nameless ? openStop(s.key) : update(s.key, { included: !s.included }))}>
@@ -196,8 +192,7 @@ export function CheckStep({
                       </button>
                       <button type="button" className="im-open" onClick={() => (openStop(s.key), update(s.key, { seen: true }))}>
                         <span className="im-pic" aria-hidden>
-                          {s.mode === "stop" ? <Icon name="pin" className="w-5 h-5" strokeWidth={1.9} /> : MODE_META[s.mode].icon}
-                          {photo && <Img sources={[photo.thumb]} />}
+                          <Img sources={[artOf(s)]} eager />
                         </span>
                         <span>
                           {!dup && <em>{s.noTime ? "No time" : fmtTime(s.time)}</em>}
@@ -217,7 +212,7 @@ export function CheckStep({
 
       <div className="nt-box im-into">
         <div className="im-trip">
-          <CreditedThumb trip={trip} onCredit={onCredit} />
+          <TripThumb trip={trip} />
           <span className="min-w-0">
             <small>Goes into</small>
             <b>{newTrip ? `A new trip, ${nameForPlan(draft, plan.startDate)}` : trip.name}</b>
@@ -247,14 +242,13 @@ export function CheckStep({
           </label>
         )}
       </div>
-      <div className="flex justify-center flex-wrap gap-x-2 mt-2">
-        {byAi && (
-          <button type="button" className="nt-credits !m-0" onClick={onReport}>
+      {byAi && (
+        <div className="flex justify-center mt-2">
+          <button type="button" className="nt-under !m-0" onClick={onReport}>
             Report a problem
           </button>
-        )}
-        <CreditsButton credits={[...tripCredit, ...shownPhotos.map(photoCredit)]} className="!m-0" />
-      </div>
+        </div>
+      )}
 
       {open && (
         <StopFixSheet

@@ -8,7 +8,7 @@ import { newId } from "@/lib/ids";
 import { setTripDates } from "@/lib/ops";
 import { repo } from "@/lib/repo";
 import type { Trip } from "@/lib/types";
-import { useTripPlace } from "@/lib/usePlacePhotos";
+import { useNamedPlace } from "@/lib/useTripSpot";
 import { PaperButton } from "../../paper";
 import { DateRangeSheet } from "../../ui/DateRangeSheet";
 import { Sheet } from "../../ui/Sheet";
@@ -35,7 +35,7 @@ export function Details() {
   const days = trip.days.length;
   const saved = trip.destinations ?? [];
   // A trip to one place is often only named after it
-  const found = useTripPlace(trip.name, online && saved.length < 2);
+  const found = useNamedPlace(trip.name, online && saved.length < 2);
   // Several places: everyone sees which days belong to which
   const where =
     saved.length > 1 ? (

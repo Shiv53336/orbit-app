@@ -10,7 +10,7 @@ import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { switchTab } from "@/lib/router";
 import type { LatLng, Stop, TripDoc } from "@/lib/types";
 import { saveScroll, useTripUI } from "@/lib/ui-state";
-import { useTripSpot } from "@/lib/usePlacePhotos";
+import { useTripSpot } from "@/lib/useTripSpot";
 import type { TicketHandle } from "../../paper";
 import { toast, toastError } from "../../ui/Toast";
 import { DayFitSheet } from "../DayFit";
@@ -168,7 +168,7 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
   else if (open?.kind === "fit")
     sheet = <DayFitSheet key={open.day} trip={trip} day={open.day} en={en} onClose={() => setOpen((o) => (o === open ? null : o))} onEditStop={(stop) => setOpen({ kind: "edit", stop, day: open.day, timing: true })} />;
   else if (open?.kind === "late") sheet = <LateSheet key={open.day} day={open.day} onClose={close} />;
-  else if (open?.kind === "pick") sheet = <PlacePicker key={open.title} trip={trip} place={{ title: open.title, thumb: "", author: "", license: "", source: "", at: open.at }} range={open.range} onClose={close} />;
+  else if (open?.kind === "pick") sheet = <PlacePicker key={open.title} trip={trip} place={{ title: open.title, at: open.at }} range={open.range} onClose={close} />;
   else if (open?.kind === "doc") sheet = <DocViewer doc={open.doc} onClose={() => setOpen((o) => (o === open ? null : o))} onEdit={(doc) => setOpen({ kind: "docEdit", doc })} />;
   else if (open?.kind === "docEdit") sheet = <DocSheet doc={open.doc} onClose={close} />;
 

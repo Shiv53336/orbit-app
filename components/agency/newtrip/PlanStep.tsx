@@ -5,17 +5,16 @@ import { copyCards } from "@/lib/clientTrip";
 import { departureRows, filterRows } from "@/lib/desk";
 import { LONG_LIST } from "@/lib/people";
 import type { Trip } from "@/lib/types";
-import { Img } from "../../paper";
+import { Img, useTripPicture } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
-import { usePicture } from "../home/credits";
 import { ReadingRow, type Reading } from "./ReadingRow";
 
 /** Earlier trips shown before "Show all" */
 const FIRST = 6;
 
 function Earlier({ trip, card, on, onPick }: { trip: Trip; card?: { when: string; what: string }; on: boolean; onPick: () => void }) {
-  const picture = usePicture(trip);
+  const picture = useTripPicture(trip);
   return (
     <button type="button" aria-pressed={on} onClick={onPick} className="ah-pick">
       <Img sources={picture.sources} />

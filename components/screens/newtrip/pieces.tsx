@@ -1,16 +1,10 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Img, widePhoto } from "../../paper";
-import type { PlacePhoto } from "@/lib/placePhoto";
+import { Img } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 import "./newtrip.css";
-
-/** What to show for a place, best first: its photo at two sizes, then one of Orbit's drawings, which is part of the app. */
-export function placeSources(photo: PlacePhoto | null | undefined, art: string, width = 500): string[] {
-  return photo ? [widePhoto(photo.thumb, width), photo.thumb, art] : [art];
-}
 
 /** The picture behind the question. A new place's picture fades in over the old one. */
 export function StepPicture({ sources }: { sources: string[] }) {
@@ -24,8 +18,6 @@ export function StepPicture({ sources }: { sources: string[] }) {
     <div className="nt-pics" aria-hidden>
       {layers.map((l, i) => (
         <div key={l.key} className={cn("nt-pic", i > 0 && "nt-pic-new")}>
-          {/* The small copy is on the phone already: it stands in while the big one loads */}
-          {l.sources.length > 1 && <Img sources={l.sources.slice(1)} eager />}
           <Img sources={l.sources} eager />
         </div>
       ))}
@@ -56,13 +48,11 @@ export function Stamps({ pictures, big, children }: { pictures: string[][]; big?
   );
 }
 
-/** A place's small picture in a row, or a pin while there is none. */
-export function PlaceThumb({ photo, art }: { photo?: PlacePhoto | null; art?: string }) {
-  const sources = photo ? [photo.thumb, ...(art ? [art] : [])] : art ? [art] : [];
+/** A place's drawing in a row. */
+export function PlaceThumb({ art }: { art: string }) {
   return (
     <span className="nt-thumb" aria-hidden>
-      <Icon name="pin" className="w-5 h-5" strokeWidth={1.9} />
-      {sources.length > 0 && <Img sources={sources} />}
+      <Img sources={[art]} eager />
     </span>
   );
 }

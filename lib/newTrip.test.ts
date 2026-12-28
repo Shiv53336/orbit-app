@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TRIP_IDEAS, autoTripName, calendarMonths, countryOf, daysWithSights, daysWords, lastDay, moveDay, ownSights, placeCase, shareDays, sharedEvenly, shortAbout, sightsLine } from "./newTrip";
+import { placeScene } from "./silhouette";
 import type { PlaceStay } from "./destinations";
 
 const stay = (name: string, days: number): PlaceStay => ({ id: name.toLowerCase(), name, coords: null, days });
@@ -165,7 +166,7 @@ describe("sightsLine", () => {
 describe("ideas", () => {
   it("are places all over the world, each with its own drawing", () => {
     expect(new Set(TRIP_IDEAS.map((i) => i.country)).size).toBe(TRIP_IDEAS.length);
-    expect(new Set(TRIP_IDEAS.map((i) => i.art)).size).toBe(TRIP_IDEAS.length);
+    expect(TRIP_IDEAS.map((i) => placeScene(i))).toEqual(["island", "palace", "snow", "coast", "desert", "ruins"]);
     for (const i of TRIP_IDEAS) expect(Math.abs(i.coords.lat) <= 90 && Math.abs(i.coords.lng) <= 180).toBe(true);
     expect(countryOf("Kyoto Prefecture, Japan")).toBe("Japan");
     expect(countryOf(undefined)).toBe("");

@@ -25,9 +25,9 @@ import { Opened } from "./setup/Opened";
 import { ShopFront } from "./setup/ShopFront";
 import "./setup.css";
 
-const drawing = (name: string): TripPicture => ({ sources: [`/art/${name}.jpg`], photo: false, credit: null });
+const drawing = (name: string): TripPicture => ({ sources: [`/art/${name}.jpg`], photo: false });
 const HILLS = drawing("hills");
-const CITY = drawing("city");
+const PALACE = drawing("palace");
 
 interface Draft {
   name: string;
@@ -79,7 +79,7 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
   );
   // The next picture is ready before the shutter goes up
   useEffect(() => {
-    if (!isAgency) new Image().src = CITY.sources[0];
+    if (!isAgency) new Image().src = PALACE.sources[0];
   }, [isAgency]);
   // Just opened: back to the top, and a screen reader hears the new heading
   useEffect(() => {
@@ -176,7 +176,7 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const pick = trying ?? readLogo(agency?.logo);
-  const picture = agency && opened ? CITY : HILLS;
+  const picture = agency && opened ? PALACE : HILLS;
   const notice = agency && <NotSaved user={user} agency={agency} trips={trips} sending={sending > 0} watch={watch} />;
 
   if (!ready) return null;

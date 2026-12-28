@@ -8,20 +8,19 @@ import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { initialPack, packLine } from "@/lib/tripPack/machine";
 import { loadPack } from "@/lib/tripPack/records";
 import type { AppUser, Trip } from "@/lib/types";
-import { TripThumb, useTripPicture } from "../../paper";
+import { TripThumb } from "../../paper";
 import { InviteScreen } from "../../trip/InviteScreen";
 import { useShareLink } from "../../trip/ShareLinkCard";
 import { OptRow, PersonPlus, SheetTitle } from "../../trip/info/rows";
 import { ViewLink } from "../../trip/info/ViewLink";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
-import { CreditRow, creditFor } from "./Credits";
 import { openTrip } from "./open";
 
 /**
  * ⋯ on a trip on Home: the menu the trip itself has on every tab (trip/info/TripMenu.tsx), made of the same parts.
  * Inviting and the view-only link work right here; what needs the trip's own screens opens the trip with it open.
- * Below them, what Home had before: tomorrow's start, the dates, the cover, and who made the photo.
+ * Below them, what Home had before: tomorrow's start, the dates and the cover.
  */
 export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip: Trip; now: Date; user: AppUser; onClose: () => void; onCover: () => void; onDates: () => void }) {
   const [view, setView] = useState<"menu" | "invite" | "share">("menu");
@@ -31,8 +30,6 @@ export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip:
   const canEdit = canEditPlan(trip, user.id);
   const asks = owner ? (trip.joinRequests ?? []).length : 0;
   const phase = tripPhase(trip, now);
-  const picture = useTripPicture(trip, phase.phase === "live" ? phase.day : undefined);
-  const credit = creditFor(trip, picture);
   const tomorrow = phase.phase === "live" ? liveStop(trip, now)?.tomorrow : null;
   const n = travellers(trip).length;
   const span = fmtSpan(trip.startDate, tripEndISO(trip));
@@ -98,7 +95,6 @@ export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip:
         {tomorrow && phase.phase === "live" && <OptRow icon="clock" title="Tomorrow" sub={`${fmtTime(tomorrow.time)}, ${stopPlace(tomorrow, en)}`} chevron onClick={run(() => openTrip(trip, { day: phase.day + 1 }))} />}
         {owner && <OptRow icon="calendar" title="Change dates" sub={`${span}, ${trip.days.length} ${trip.days.length === 1 ? "day" : "days"}`} chevron onClick={run(onDates)} />}
         {owner && <OptRow icon="image" title="Change cover" sub="The place, a photo or a drawing" chevron onClick={run(onCover)} />}
-        {credit && <CreditRow credit={credit} title="Photo credit" />}
       </div>
     </Sheet>
   );

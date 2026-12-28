@@ -4,20 +4,17 @@ import { useMemo, useState } from "react";
 import { sortStops } from "@/lib/dates";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { Icon } from "../../ui/Icon";
-import { PhotoCreditsSheet } from "../PhotoCredits";
 import { StopPickerSheet } from "../StopPicker";
 import { useTripData } from "../TripContext";
 import type { Stop } from "@/lib/types";
-import type { PlacePhoto } from "@/lib/placePhoto";
 import type { PlanActs } from "./acts";
-import { ownPhotos, StopPic, useStopPhotos } from "./StopPic";
+import { StopPic } from "./StopPic";
 
 /** The Plan's Notes: every stop's note on a card of its own, day by day. A tap opens the stop. */
 export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop, day: number) => void }) {
-  const { trip, photos, canEdit } = useTripData();
+  const { trip, canEdit } = useTripData();
   const [en] = usePlanEnglish(trip);
   const [picking, setPicking] = useState(false);
-  const [credits, setCredits] = useState(false);
   const notes = useMemo(
     () =>
       trip.days.flatMap((d, i) =>
@@ -27,9 +24,6 @@ export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop
       ),
     [trip.days],
   );
-  const photoOf = useStopPhotos(useMemo(() => notes.map((n) => n.s), [notes]));
-  const own = useMemo(() => ownPhotos(photos), [photos]);
-  const shown = [...new Map(notes.map((n) => photoOf(n.s)).filter((p): p is PlacePhoto => !!p).map((p) => [p.source, p])).values()];
   const hasStops = trip.days.some((d) => d.stops.length > 0);
   return (
     <>
@@ -44,7 +38,7 @@ export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop
       </div>
       {notes.map(({ s, day }) => (
         <button key={s.id} type="button" data-note={s.id} className="pl-nt" onClick={() => acts.openStop(s, day)}>
-          <StopPic stop={s} photo={photoOf(s)} own={own.get(s.id)} className="pl-pic-tile" />
+          <StopPic stop={s} className="pl-pic-tile" />
           <span>
             <b>{stopNote(s, en)}</b>
             <small>
@@ -60,14 +54,6 @@ export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop
           <p className="pl-p mt-1">Notes you add to a stop, like what to carry or a dress code, show up here.</p>
         </div>
       )}
-      {shown.length > 0 && (
-        <div className="pl-foot">
-          <button type="button" className="pl-link" onClick={() => setCredits(true)}>
-            Photo credits
-          </button>
-        </div>
-      )}
-      {credits && <PhotoCreditsSheet photos={shown} onClose={() => setCredits(false)} />}
       {picking && (
         <StopPickerSheet
           trip={trip}

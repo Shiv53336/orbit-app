@@ -106,7 +106,7 @@ describe("share function", () => {
       v: 1,
       name: "Goa Trip",
       startDate: "2026-12-20",
-      cover: "beach",
+      cover: "coast",
       by: "Shiv",
       days: [{ title: "Arrive", stay: "Palolem", stops: [{ time: "10:00", place: "Airport" }] }],
       updatedAt: 1000,

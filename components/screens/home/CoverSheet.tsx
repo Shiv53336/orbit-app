@@ -1,24 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { DRAWN_COVERS } from "@/lib/cover-scene";
 import { useBlobUrl, useCollection } from "@/lib/hooks";
 import { defaultBadge } from "@/lib/migrate";
 import { swapCover } from "@/lib/tripCover";
 import type { BadgeIcon, Photo, Trip } from "@/lib/types";
-import { artFor, Img, isDrawnCover, paperBtn, useTripPicture } from "../../paper";
+import { artFor, Img, isDrawnCover, ownCover, paperBtn, useTripPicture } from "../../paper";
 import { SheetTitle } from "../../trip/info/rows";
 import { coverChanged, ownPlaceCover, photoCover, pictureCover, type CoverUndo } from "../../trip/photos/cover";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 
-/** The icons that have a drawing of their own, one for each drawing (components/paper/Picture.tsx shows it) */
-const DRAWINGS: { icon: BadgeIcon; label: string }[] = [
-  { icon: "waves", label: "Coast" },
-  { icon: "mountain", label: "Mountains" },
-  { icon: "temple", label: "Temple" },
-  { icon: "plane", label: "City" },
-];
 const artOf = (icon: BadgeIcon) => artFor({ name: "", days: [], badge: { kind: "icon", icon, color: "indigo" } });
 
 /** One of Orbit's drawings becomes the trip's picture for everyone. */
@@ -38,16 +32,15 @@ function Choice({ photo, disabled, onPick }: { photo: Photo; disabled: boolean; 
 }
 
 /**
- * The trip's cover, from its menu on Home: the picture of the place, the photos the group loves most, one from the
+ * The trip's cover, from its menu on Home: the drawing of the place, the photos the group loves most, one from the
  * phone, or one of Orbit's drawings. Only what changes the picture is offered; a tap shows it at once.
  */
 export function CoverSheet({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const photos = useCollection(trip.id, "photos");
   const [busy, setBusy] = useState(false);
-  const own = trip.badge?.kind === "photo" && !trip.badge.credit;
+  const own = !!ownCover(trip.badge);
   const now = useTripPicture(trip);
   const place = useTripPicture({ ...trip, badge: undefined });
-  // An icon picked elsewhere ("Car", "Tent") shares its drawing with one of these
   const drawn = isDrawnCover(trip) ? now.sources[0] : null;
   const best = useMemo(() => [...photos].sort((a, b) => (b.favBy?.length ?? 0) - (a.favBy?.length ?? 0) || b.uploadedAt - a.uploadedAt).slice(0, own ? 4 : 5), [photos, own]);
 
@@ -77,8 +70,8 @@ export function CoverSheet({ trip, onClose }: { trip: Trip; onClose: () => void 
           </button>
         )}
         <button type="button" aria-pressed={!own && !drawn} disabled={busy} onClick={() => (own || drawn ? void use(() => ownPlaceCover(trip)) : onClose())}>
-          <Img sources={place.credit ? place.sources.slice(1) : place.sources} eager />
-          <span>{place.credit ? place.credit.title : "Picked by Orbit"}</span>
+          <Img sources={place.sources} eager />
+          <span>{trip.destinations?.[0]?.name || "The place"}</span>
         </button>
         {best.map((p) => (
           <Choice key={p.id} photo={p} disabled={busy} onPick={() => void use(() => photoCover(trip, p))} />
@@ -100,7 +93,7 @@ export function CoverSheet({ trip, onClose }: { trip: Trip; onClose: () => void 
       </label>
       <h3 className="hm-sub">Orbit&apos;s drawings</h3>
       <div className="in-covers hm-covers pb-1">
-        {DRAWINGS.map((d) => (
+        {DRAWN_COVERS.map((d) => (
           <button key={d.icon} type="button" aria-pressed={drawn === artOf(d.icon)} disabled={busy} onClick={() => (drawn === artOf(d.icon) ? onClose() : void use(() => drawnCover(trip, d.icon)))}>
             <Img sources={[artOf(d.icon)]} eager />
             <span>{d.label}</span>

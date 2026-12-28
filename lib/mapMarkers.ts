@@ -1,5 +1,4 @@
 import { haversineKm } from "./geo";
-import type { PlacePhoto } from "./placePhoto";
 import type { LatLng } from "./types";
 import { KM_PER_MILE, type DistanceUnit } from "./units";
 
@@ -13,8 +12,8 @@ export interface MapPoint {
   id: string;
   name: string;
   coords: LatLng;
-  /** A picture of the place, shown as its marker on the live map */
-  photo?: PlacePhoto;
+  /** Orbit's drawing of the stop, shown as its marker on the live map; missing for a stop no drawing fits */
+  art?: string;
 }
 
 export interface MapDay {
@@ -35,7 +34,7 @@ export interface Pin {
   coords: LatLng;
   days: number[];
   color: string;
-  photo?: PlacePhoto;
+  art?: string;
 }
 
 export interface StopDot {
@@ -44,7 +43,7 @@ export interface StopDot {
   coords: LatLng;
   day: number;
   color: string;
-  photo?: PlacePhoto;
+  art?: string;
 }
 
 /** A stop of the picked day: its place in the day's order (two visits to one spot share a marker). */
@@ -58,23 +57,23 @@ export interface DayStop {
   coords: LatLng;
   day: number;
   color: string;
-  photo?: PlacePhoto;
+  art?: string;
 }
 
 /** Two stops of one day closer than this are one marker (the hotel in the morning and again at night) */
 export const SAME_SPOT_KM = 0.05;
 
-/** Width of a night-stay photo marker (see .orbit-pin-photo in globals.css) */
-export const PIN_PHOTO_PX = 44;
-/** Photo markers closer than this on screen would sit on top of each other */
-export const PHOTO_GAP_PX = 46;
+/** Width of a night-stay marker with its drawing (see .orbit-pin-photo in globals.css) */
+export const PIN_ART_PX = 44;
+/** Markers with a drawing closer than this on screen would sit on top of each other */
+export const ART_GAP_PX = 46;
 
 /**
- * Which markers may show their photo, given where they are on screen, in order of
+ * Which markers may show their drawing, given where they are on screen, in order of
  * importance. A marker too close to one already showing keeps its plain dot, so
- * no stop ever disappears; zooming in spreads them out and brings the photos back.
+ * no stop ever disappears; zooming in spreads them out and brings the drawings back.
  */
-export function pickPhotoMarkers(points: { x: number; y: number }[], gap = PHOTO_GAP_PX): boolean[] {
+export function pickArtMarkers(points: { x: number; y: number }[], gap = ART_GAP_PX): boolean[] {
   const shown: { x: number; y: number }[] = [];
   return points.map((p) => {
     if (shown.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < gap)) return false;
@@ -100,14 +99,14 @@ export function buildMarkers(days: MapDay[], focus: number | null = null): { pin
     const same = pins.find((x) => haversineKm(x.coords, last.coords) < 1);
     if (same) {
       same.days.push(d.day);
-      same.photo ??= last.photo;
-    } else pins.push({ num: d.day, id: last.id, name: last.name, coords: last.coords, days: [d.day], color: d.color, photo: last.photo });
+      same.art ??= last.art;
+    } else pins.push({ num: d.day, id: last.id, name: last.name, coords: last.coords, days: [d.day], color: d.color, art: last.art });
   }
   for (const d of days) {
     d.points.slice(0, -1).forEach((p) => {
       if (pins.some((x) => haversineKm(x.coords, p.coords) < 1)) return; // the morning after a night stay
       if (dots.some((x) => haversineKm(x.coords, p.coords) < 1)) return;
-      dots.push({ id: p.id, name: p.name, coords: p.coords, day: d.day, color: d.color, photo: p.photo });
+      dots.push({ id: p.id, name: p.name, coords: p.coords, day: d.day, color: d.color, art: p.art });
     });
   }
   const picked = focus === null ? undefined : days.find((d) => d.day === focus);
@@ -119,8 +118,8 @@ export function buildMarkers(days: MapDay[], focus: number | null = null): { pin
     if (here) {
       here.nums.push(i + 1);
       here.ids.push(p.id);
-      here.photo ??= p.photo;
-    } else stops.push({ nums: [i + 1], label: "", ids: [p.id], name: p.name, coords: p.coords, day: picked.day, color: picked.color, photo: p.photo });
+      here.art ??= p.art;
+    } else stops.push({ nums: [i + 1], label: "", ids: [p.id], name: p.name, coords: p.coords, day: picked.day, color: picked.color, art: p.art });
   });
   for (const x of stops) x.label = x.nums.length > 2 ? `${x.nums[0]}·${x.nums[1]}+` : x.nums.join("·");
   const clear = (c: LatLng) => !stops.some((x) => haversineKm(x.coords, c) < 1);

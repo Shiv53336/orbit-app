@@ -5,12 +5,12 @@ import { PaperButton } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { SwitchRow } from "../../ui/Toggle";
-import { CoverFields, CoverPreview, type BadgeDraft } from "./badge";
+import { CoverFields, CoverPreview, type BadgeDraft, type CoverOf } from "./badge";
 
 /** What most people leave as it is: the cover, who may join, and who from the last trip comes along again. */
 export function MoreOptions({
   badge,
-  name,
+  of,
   approve,
   onApprove,
   group,
@@ -21,7 +21,8 @@ export function MoreOptions({
   onClose,
 }: {
   badge: BadgeDraft;
-  name: string;
+  /** The trip being made, for its drawing */
+  of: CoverOf;
   approve: boolean;
   onApprove: (on: boolean) => void;
   /** The last trip's group, all on the list to start with */
@@ -45,8 +46,8 @@ export function MoreOptions({
       }
     >
       <h3 className="nt-h !mt-0">Cover</h3>
-      <CoverPreview badge={badge} name={name} />
-      <CoverFields badge={badge} />
+      <CoverPreview badge={badge} of={of} />
+      <CoverFields badge={badge} of={of} />
       {group.length > 0 && (
         <>
           <h3 className="nt-h">Already on the list</h3>

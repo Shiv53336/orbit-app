@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { computeLedger, currencyOf, formatMoney, tripCurrencies, type Transfer } from "@/lib/money";
 import type { CurrencyCode, Expense } from "@/lib/types";
 import { useTripUI, type ExpenseView } from "@/lib/ui-state";
-import { PaperRow, useTripPicture } from "../paper";
+import { PaperRow } from "../paper";
 import { RollingNumber } from "../ui/SlidingTabs";
 import { shareInvite } from "./actions";
 import { BalanceTicket } from "./expenses/BalanceTicket";
@@ -20,9 +20,8 @@ import { UpiSheet, type UpiTarget } from "./expenses/UpiSheet";
 import { ViewSwitch } from "./expenses/ViewSwitch";
 import { len } from "./expenses/look";
 import "./expenses/money.css";
-import { useExpensePictures } from "./expenses/parts";
+import { useExpenseArt } from "./expenses/parts";
 import { AddButton, TabBody, TripHeader } from "./parts";
-import { PhotoCreditsSheet } from "./PhotoCredits";
 import { useTripData } from "./TripContext";
 
 const VIEWS: { key: ExpenseView; label: string }[] = [
@@ -50,7 +49,6 @@ export function ExpensesTab() {
   const [detail, setDetail] = useState<Expense | null>(null);
   const [upi, setUpi] = useState<UpiTarget | null>(null);
   const [summary, setSummary] = useState(false);
-  const [credits, setCredits] = useState(false);
   /** The bill is open, on one of my payments when it was opened from there */
   const [bill, setBill] = useState<{ first: { transfer: Transfer; currency: CurrencyCode } | null } | null>(null);
   // "See the bill" in Notifications
@@ -75,9 +73,7 @@ export function ExpensesTab() {
   const none = !expenses.length && !payments.length;
   // Just one person on the trip: there's nothing to split yet, so it shows what was spent
   const solo = trip.members.length === 1;
-  const pictures = useExpensePictures(expenses);
-  const cover = useTripPicture(trip).credit;
-  const credited = cover ? [cover, ...pictures.photos.filter((p) => p.source !== cover.source)] : pictures.photos;
+  const artOf = useExpenseArt();
   const total = formatMoney(ledger.totalPaise, cur);
 
   const bar = useRef<HTMLDivElement>(null);
@@ -126,7 +122,7 @@ export function ExpensesTab() {
             {many && <CurrencyWallet cards={cards} value={cur} onChange={(c) => setUI({ expCurrency: c })} />}
             <ViewSwitch options={VIEWS} value={ui.expView} onChange={setView} label="Expenses view" barRef={bar} />
             <div key={ui.expView} className="animate-fade-up [animation-duration:0.18s]">
-              {ui.expView === "expenses" && <ExpenseList cur={cur} many={many} pictures={pictures} onOpen={setDetail} onAll={() => setUI({ expCategory: "All" })} />}
+              {ui.expView === "expenses" && <ExpenseList cur={cur} many={many} artOf={artOf} onOpen={setDetail} onAll={() => setUI({ expCategory: "All" })} />}
               {ui.expView === "balances" && <Balances ledger={ledger} cur={cur} onSettle={(t) => setBill({ first: { transfer: t, currency: cur } })} onCollect={(t) => setUpi({ transfer: t, mode: "collect" })} onShare={() => setSummary(true)} />}
               {ui.expView === "breakdown" && (
                 <Breakdown
@@ -139,14 +135,7 @@ export function ExpensesTab() {
                 />
               )}
             </div>
-            <div className="mn-foot">
-              {ui.expView === "expenses" && <PaperRow onClick={() => setSummary(true)}>Share summary</PaperRow>}
-              {credited.length > 0 && ui.expView === "expenses" && (
-                <button type="button" onClick={() => setCredits(true)} className="mn-link">
-                  Photo credits
-                </button>
-              )}
-            </div>
+            <div className="mn-foot">{ui.expView === "expenses" && <PaperRow onClick={() => setSummary(true)}>Share summary</PaperRow>}</div>
           </>
         )}
       </TabBody>
@@ -166,7 +155,7 @@ export function ExpensesTab() {
       {detail && (
         <ExpenseDetail
           expense={detail}
-          photo={pictures.of(detail)}
+          art={artOf(detail)}
           onClose={() => setDetail(null)}
           onEdit={(e) => {
             setDetail(null);
@@ -190,7 +179,6 @@ export function ExpensesTab() {
       {/* After the bill, so it opens over it */}
       {upi && <UpiSheet target={upi} quiet={!!bill} onClose={() => setUpi(null)} />}
       {summary && <SummarySheet currencies={currencies} onClose={() => setSummary(false)} />}
-      {credits && <PhotoCreditsSheet photos={credited} onClose={() => setCredits(false)} />}
     </>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { artFor, PaperButton } from "../../paper";
+import { kindFile } from "@/lib/silhouette";
+import { PaperButton } from "../../paper";
 import { Icon, type IconName } from "../../ui/Icon";
 import type { Source, Trouble } from "./model";
 import { SourcePaper } from "./SourcePaper";
@@ -28,7 +29,7 @@ export const pickPdf = (pick: PickFiles) => pick(PDF);
 
 /** The start: bring a photo, a PDF or a message. */
 export function PickStep({ online, ai, freeImports, error, onFiles, onPaste, onSample }: { online: boolean; ai: boolean; /** How many AI imports a free trip gets; null: no limit to speak of */ freeImports: number | null; error: string | null; onFiles: PickFiles; onPaste: () => void; onSample: () => void }) {
-  const art = ["Kashi", "beach", "hills"].map((name) => artFor({ name, days: [] }));
+  const art = (["fort", "river", "lake"] as const).map(kindFile);
   return (
     <>
       <h2 id="im-title" data-page-head tabIndex={-1} className="im-h">

@@ -7,7 +7,6 @@ import { currencyOf, expenseShares, formatBytes, formatMoney, splitLabel } from 
 import { editLines, removalEntry } from "@/lib/moneyTrace";
 import { dayLabel } from "@/lib/moneyView";
 import { deleteExpense } from "@/lib/ops";
-import { creditLine, type PlacePhoto } from "@/lib/placePhoto";
 import { repo } from "@/lib/repo";
 import { expenseCategoryLabel } from "@/lib/theme";
 import type { Expense } from "@/lib/types";
@@ -21,7 +20,7 @@ import { len } from "./look";
 import { Picture, SheetTitle, useNames } from "./parts";
 
 /** One expense: what it was, each person's part, the receipt, and who added or changed it. */
-export function ExpenseDetail({ expense, photo, onClose, onEdit }: { expense: Expense; photo: PlacePhoto | null; onClose: () => void; onEdit: (e: Expense) => void }) {
+export function ExpenseDetail({ expense, art, onClose, onEdit }: { expense: Expense; art: string | null; onClose: () => void; onEdit: (e: Expense) => void }) {
   const { trip, user, expenses } = useTripData();
   const names = useNames();
   const stops = useStopIndex();
@@ -67,7 +66,7 @@ export function ExpenseDetail({ expense, photo, onClose, onEdit }: { expense: Ex
       }
     >
       <div className="mn-sh">
-        <Picture category={e.category} photo={photo} />
+        <Picture category={e.category} art={art} />
         <div>
           <b>{e.title}</b>
           <small>
@@ -129,11 +128,6 @@ export function ExpenseDetail({ expense, photo, onClose, onEdit }: { expense: Ex
             {h.text}, {fmtDateTime(h.at)}
           </p>
         ))}
-        {photo && (
-          <a href={photo.source} target="_blank" rel="noopener noreferrer" className="mn-small underline underline-offset-2 min-h-11 flex items-center">
-            {creditLine(photo)}
-          </a>
-        )}
       </div>
     </Sheet>
   );

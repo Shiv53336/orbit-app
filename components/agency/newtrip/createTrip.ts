@@ -4,13 +4,12 @@ import { reserveTrip, tripMade } from "@/lib/billing";
 import { daysFromPlan, type ReadStop } from "@/lib/clientTrip";
 import { newId } from "@/lib/ids";
 import type { ImportDraft } from "@/lib/import/draft";
-import { squareCover } from "@/lib/image";
 import { EMPTY_RECORD, type PastedPerson } from "@/lib/people";
-import { cachedPhoto, creditLine, photoKey } from "@/lib/placePhoto";
 import { repo } from "@/lib/repo";
 import type { TripPatch } from "@/lib/repo/types";
-import type { AppUser, CollectionMap, CollectionName, Trip, TripAgency, TripBadge, TripPay } from "@/lib/types";
+import type { AppUser, CollectionMap, CollectionName, Trip, TripAgency, TripPay } from "@/lib/types";
 import { patchTripUI } from "@/lib/ui-state";
+import { cachedPlace, placeKey } from "@/lib/wikiPlaces";
 import type { PlanSource } from "./readPlan";
 import { canReadNow, keepForTrip, keepPdf, readWaiting } from "./waiting";
 
@@ -47,21 +46,6 @@ function readOnce<K extends CollectionName>(tripId: string, name: K): Promise<{ 
     // seconds it used to count as empty, and the copy went out without its bookings with no word of it
     setTimeout(() => finish([], true), 20_000);
   });
-}
-
-/** The trip's cover: the photo of the place it is named after, as a small square people see on the invite. Null when there is none in time. */
-async function placeCover(name: string): Promise<TripBadge | null> {
-  const photo = cachedPhoto(photoKey(name));
-  if (!photo) return null;
-  const make = async (): Promise<TripBadge | null> => {
-    const res = await fetch(photo.thumb, { referrerPolicy: "no-referrer" });
-    if (!res.ok) return null;
-    const blob = await squareCover(await res.blob());
-    const blobKey = `badge-${newId()}`;
-    await repo().putBlob(blobKey, blob);
-    return { kind: "photo", blobKey, bytes: blob.size, credit: { text: creditLine(photo), url: photo.source } };
-  };
-  return Promise.race([make().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
 }
 
 const lines = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -101,12 +85,11 @@ export async function createClientTrip(user: AppUser, stamp: TripAgency, input: 
   let created: Trip;
   if (plan.src === "copy") {
     const from = plan.trip;
-    created = await repo().createTrip({ ...base, dayCount: copied!.days.length, days: copied!.days, theme: from.theme, badge: from.badge?.kind === "icon" ? from.badge : ((await placeCover(name)) ?? undefined), destinations: from.destinations }, user);
+    created = await repo().createTrip({ ...base, dayCount: copied!.days.length, days: copied!.days, theme: from.theme, badge: from.badge?.kind === "icon" ? from.badge : undefined, destinations: from.destinations }, user);
   } else {
-    const badge = (await placeCover(name)) ?? ({ kind: "icon", icon: "compass", color: "indigo" } as const);
     // Days still to be read from an itinerary have no title yet: the usual "Arrival" would stay where the plan has none
     const days = plan.src === "import" ? daysFromPlan(plan.draft, plan.stops, input.startDate) : plan.src === "later" ? Array.from({ length: plan.days }, () => ({ title: "", stops: [] })) : undefined;
-    created = await repo().createTrip({ ...base, dayCount: days?.length ?? (plan.src === "import" ? 1 : plan.days), ...(days ? { days } : {}), theme: "orbit", badge }, user);
+    created = await repo().createTrip({ ...base, dayCount: days?.length ?? (plan.src === "import" ? 1 : plan.days), ...(days ? { days } : {}), theme: "orbit", badge: { kind: "icon", icon: "compass", color: "indigo" } }, user);
   }
   tripMade(user.id, true);
   track("trip_created", { plan: slot.plan ?? "none", places: created.destinations?.length || 1, days: created.days.length, ...(plan.src === "import" ? { via: "import" } : {}) });
@@ -145,6 +128,6 @@ export async function createClientTrip(user: AppUser, stamp: TripAgency, input: 
       if (canReadNow()) void readWaiting(created.id, user);
     }, "The itinerary could not be kept on this phone. Import it again on the trip's Plan.");
   // Named after a place: its empty plan opens with places to pick there
-  if (plan.src === "blank" && cachedPhoto(photoKey(created.name))?.at) patchTripUI(created.id, { pickPlaces: true });
+  if (plan.src === "blank" && cachedPlace(placeKey(created.name))) patchTripUI(created.id, { pickPlaces: true });
   return { trip: created, notes };
 }

@@ -602,18 +602,6 @@ button.ph-print:active {
   margin: 14px 16px 0;
   overflow: hidden;
 }
-.ph-credit {
-  display: block;
-  min-height: 44px;
-  margin: 10px auto 0;
-  padding: 0 14px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--color-muted);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 /* ---------- Picking several ---------- */
 .ph-pickbar {
   position: absolute;

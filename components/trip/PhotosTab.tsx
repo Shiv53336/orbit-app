@@ -17,13 +17,12 @@ import { viewMorph } from "@/lib/router";
 import type { Photo } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { buildStory, videoDays } from "@/lib/video/story";
-import { PaperButton, Ticket, useTripPicture } from "../paper";
+import { PaperButton, Ticket } from "../paper";
 import { Icon } from "../ui/Icon";
 import { toast, toastError } from "../ui/Toast";
 import { reducedMotion } from "../ui/motion";
 import { Face, InfoRow } from "./info/rows";
 import { AddButton, TabBody, TripHeader, useStopIndex } from "./parts";
-import { PhotoCreditsSheet } from "./PhotoCredits";
 import { AlbumStatus, albumUrgent, CloudNote, many, NeedsDay, QueueCard, WaitingCard } from "./photos/AlbumStatus";
 import { AddPhotosSheet, FindSheet, MoveSheet } from "./photos/PhotoSheets";
 import { shortPlace, type PlaceTile } from "./photos/PlaceTiles";
@@ -112,7 +111,6 @@ export function PhotosTab() {
   const [moving, setMoving] = useState<string[] | null>(null);
   const [open, setOpen] = useState<{ id: string; list: string[] } | null>(null);
   const [video, setVideo] = useState(false);
-  const [credits, setCredits] = useState(false);
   const [query, setQuery] = useState("");
   const page = useRef<HTMLElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
@@ -347,9 +345,7 @@ export function PhotosTab() {
     requestAnimationFrame(() => document.querySelector(`[data-photo-id="${id}"]`)?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" }));
   }
 
-  // The picture at the top may be someone's photo from Wikipedia: its credit stands at the end of the page
   const phase = tripPhase(trip, now);
-  const { credit } = useTripPicture(trip, phase.phase === "live" ? phase.day : undefined);
   const sharp = repo().kind !== "firebase" || freeData();
   const locale = dateStyle().locale;
   const none = photos.length === 0;
@@ -532,11 +528,6 @@ export function PhotosTab() {
             )}
           </>
         )}
-        {credit && (
-          <button type="button" onClick={() => setCredits(true)} className="ph-credit">
-            Cover photo credit
-          </button>
-        )}
       </TabBody>
 
       {picking && (
@@ -581,7 +572,6 @@ export function PhotosTab() {
       {finding && <FindSheet query={query} onQuery={setQuery} tiles={tiles} total={found.length} found={all.length} onClose={() => setFinding(false)} />}
       {adding && <AddPhotosSheet onAdded={() => show("album")} onClose={() => setAdding(false)} />}
       {video && <VideoSheet onClose={() => setVideo(false)} />}
-      {credits && credit && <PhotoCreditsSheet photos={[credit]} onClose={() => setCredits(false)} />}
       {open && <Viewer startId={open.id} list={open.list} onShow={(id) => setOpen((o) => (o && o.id !== id ? { ...o, id } : o))} onClose={closePhoto} onMove={(id) => setMoving([id])} onShare={(p) => void share([p])} onSave={(p) => void save([p], photoName(p))} />}
       {moving && (
         <MoveSheet

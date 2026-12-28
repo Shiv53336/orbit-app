@@ -9,22 +9,21 @@ import type { Day, LatLng } from "./types";
 /** A trip's name is at most this long everywhere (the form, Trip info, an import) */
 export const MAX_TRIP_NAME = 60;
 
-/** A place somebody can start from. Its photo comes from Wikipedia; `art` is Orbit's own drawing for when there is none. */
+/** A place somebody can start from. Its drawing is the one the place has everywhere (lib/silhouette.ts). */
 export interface TripIdea {
   name: string;
   country: string;
   coords: LatLng;
-  art: "city" | "coast" | "hills" | "island" | "river" | "ruins" | "temple";
 }
 
 /** "Ideas to start with": one place in each part of the world and of each kind. Not a ranking, so nothing is said about how popular they are. */
 export const TRIP_IDEAS: TripIdea[] = [
-  { name: "Bali", country: "Indonesia", coords: { lat: -8.4095, lng: 115.1889 }, art: "island" },
-  { name: "Jaipur", country: "India", coords: { lat: 26.9124, lng: 75.7873 }, art: "city" },
-  { name: "Interlaken", country: "Switzerland", coords: { lat: 46.6863, lng: 7.8632 }, art: "hills" },
-  { name: "Tulum", country: "Mexico", coords: { lat: 20.2114, lng: -87.4654 }, art: "coast" },
-  { name: "Luxor", country: "Egypt", coords: { lat: 25.6872, lng: 32.6396 }, art: "river" },
-  { name: "Siem Reap", country: "Cambodia", coords: { lat: 13.3633, lng: 103.8564 }, art: "temple" },
+  { name: "Bali", country: "Indonesia", coords: { lat: -8.4095, lng: 115.1889 } },
+  { name: "Jaipur", country: "India", coords: { lat: 26.9124, lng: 75.7873 } },
+  { name: "Interlaken", country: "Switzerland", coords: { lat: 46.6863, lng: 7.8632 } },
+  { name: "Tulum", country: "Mexico", coords: { lat: 20.2114, lng: -87.4654 } },
+  { name: "Luxor", country: "Egypt", coords: { lat: 25.6872, lng: 32.6396 } },
+  { name: "Siem Reap", country: "Cambodia", coords: { lat: 13.3633, lng: 103.8564 } },
 ];
 
 /** A place typed in small letters gets its capitals: "new delhi" → "New Delhi". Anything with a capital of its own is left alone. */

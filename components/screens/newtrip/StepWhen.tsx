@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { spanDays } from "@/lib/dates";
 import { toDestinations } from "@/lib/destinations";
 import { daysWords } from "@/lib/newTrip";
-import type { PlacePhoto } from "@/lib/placePhoto";
 import { LengthChips, RangeCalendar, type DayRange } from "../../ui/RangeCalendar";
 import type { TripPlace } from "./NewTripFlow";
 import { DaysStepper, PlaceThumb } from "./pieces";
@@ -15,25 +14,20 @@ export function StepWhen({
   onRange,
   note,
   stays,
-  photos,
   arts,
   onDays,
-  onCredits,
   more,
 }: {
   range: DayRange;
   onRange: (r: DayRange) => void;
   note: string;
   stays: TripPlace[];
-  photos: (PlacePhoto | null)[];
   arts: string[];
   onDays: (i: number, by: 1 | -1) => void;
-  onCredits: (photos: PlacePhoto[]) => void;
   /** The row that leads to "More options", when this is the last step */
   more?: ReactNode;
 }) {
   const days = range.to ? spanDays(range.from, range.to) : 0;
-  const credits = photos.filter((p): p is PlacePhoto => !!p);
   return (
     <>
       <div className="mt-5">
@@ -51,7 +45,7 @@ export function StepWhen({
           <ol className="nt-box">
             {toDestinations(stays).map((d, i) => (
               <li key={d.id} className="nt-row">
-                <PlaceThumb photo={photos[i]} art={arts[i]} />
+                <PlaceThumb art={arts[i]} />
                 <span className="nt-grow">
                   <b>{d.name}</b>
                   <small>{daysWords(d.fromDay, d.toDay)}</small>
@@ -61,11 +55,6 @@ export function StepWhen({
             ))}
           </ol>
         </>
-      )}
-      {credits.length > 0 && (
-        <button type="button" className="nt-credits" onClick={() => onCredits(credits)}>
-          Photo credits
-        </button>
       )}
       {more}
     </>

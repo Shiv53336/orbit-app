@@ -1,11 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import type { LogoPick } from "@/lib/agencySetup";
 import { addDays, fmtSpan, toISODate, tripEndISO } from "@/lib/dates";
 import type { Trip } from "@/lib/types";
 import { Img, useTripPicture } from "../../paper";
-import { PhotoCreditsSheet } from "../../trip/PhotoCredits";
 import { LogoTile } from "./Logo";
 
 function Card({ sources, trip, when, name, pick }: { sources: string[]; trip: string; when: string; name: string; pick: LogoPick }) {
@@ -24,18 +22,7 @@ function Card({ sources, trip, when, name, pick }: { sources: string[]; trip: st
 
 function Real({ trip, name, pick }: { trip: Trip; name: string; pick: LogoPick }) {
   const picture = useTripPicture(trip);
-  const [credits, setCredits] = useState(false);
-  return (
-    <>
-      <Card sources={picture.sources} trip={trip.name} when={fmtSpan(trip.startDate, tripEndISO(trip))} name={name} pick={pick} />
-      {picture.credit && (
-        <button type="button" className="su-credit" onClick={() => setCredits(true)}>
-          Photo credits
-        </button>
-      )}
-      {credits && picture.credit && <PhotoCreditsSheet photos={[picture.credit]} onClose={() => setCredits(false)} />}
-    </>
-  );
+  return <Card sources={picture.sources} trip={trip.name} when={fmtSpan(trip.startDate, tripEndISO(trip))} name={name} pick={pick} />;
 }
 
 /** How a traveller sees the agency on a trip: one of its own trips, or an example while it has none coming up. */

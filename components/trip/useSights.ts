@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchSights, type Sight } from "@/lib/placePhoto";
 import type { LatLng } from "@/lib/types";
+import { fetchSights, type Sight } from "@/lib/wikiPlaces";
 
 /** Lists already fetched this session, so coming back to a place is instant */
 const seen = new Map<string, Sight[]>();
@@ -14,7 +14,7 @@ export interface Sights {
   retry: () => void;
 }
 
-/** Well-known places around a destination, each with a photo and its credit. `at` null: not known yet, so nothing is looked up. */
+/** Well-known places around a destination, each with a line about it. `at` null: not known yet, so nothing is looked up. */
 export function useSights(title: string, at: LatLng | null, online = true): Sights {
   const key = at ? `${title}@${at.lat.toFixed(2)},${at.lng.toFixed(2)}` : "";
   // The answer is kept with the place it is for: another place never shows this one's sights while its own are on the way

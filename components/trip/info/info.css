@@ -671,18 +671,6 @@ button.in-row:disabled {
   }
 }
 
-/* Who made a place's photo */
-.in-credit img {
-  flex: none;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  object-fit: cover;
-  background: var(--color-well);
-}
-li:not(:last-child) > .in-credit {
-  border-bottom: 1px solid var(--color-line);
-}
 /* A switch in a card of its own */
 .pp-card.in-switch {
   border-bottom: 0;

@@ -9,15 +9,15 @@ import { toDestinations, type PlaceStay } from "@/lib/destinations";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { MAX_TRIP_NAME, autoTripName, daysWithSights, daysWords, moveDay, placeCase, shareDays } from "@/lib/newTrip";
-import { cachedPhoto, photoKey, rememberPhoto, type PlacePhoto, type Sight } from "@/lib/placePhoto";
 import { repo } from "@/lib/repo";
 import { defaultDays } from "@/lib/repo/local";
 import { navigate } from "@/lib/router";
+import { placeScene, sceneFile } from "@/lib/silhouette";
 import type { AppUser, Trip, TripAgency } from "@/lib/types";
 import { patchTripUI } from "@/lib/ui-state";
-import { PaperButton, RoundButton, Ticket, artFor } from "../../paper";
-import { PhotoCreditsSheet } from "../../trip/PhotoCredits";
-import { useStayPhotos } from "../../trip/useStayPhotos";
+import { cachedPlace, placeKey, type Sight } from "@/lib/wikiPlaces";
+import { artFor, PaperButton, RoundButton, Ticket } from "../../paper";
+import { useStaySpots } from "../../trip/useStaySpots";
 import type { DayRange } from "../../ui/RangeCalendar";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
@@ -32,7 +32,7 @@ import { StepWhere } from "./StepWhere";
 import { TripReady } from "./TripReady";
 import { themeOf, useBadgeDraft } from "./badge";
 import { blankTrip, forgetTrip, hasWork, keepTrip, keptKey, keptTrip, sameStart, type TripInMaking } from "./kept";
-import { MoreRow, Stamps, StepPicture, placeSources } from "./pieces";
+import { MoreRow, Stamps, StepPicture } from "./pieces";
 import { useQuiet } from "./useQuiet";
 import "./newtrip.css";
 
@@ -42,14 +42,11 @@ export interface TripPlace extends PlaceStay {
   detail?: string;
   /** A country, a state or an island */
   wide?: boolean;
-  /** Orbit's drawing for it, when one was chosen by hand (the ideas) */
-  art?: string;
 }
 
 export type Step = "where" | "when" | "see";
 const ASK: Record<Step, string> = { where: "Where are you going?", when: "When are you going?", see: "What do you want to see?" };
 const many = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const artOf = (p: Pick<TripPlace, "name" | "art">) => (p.art ? `/art/${p.art}.jpg` : artFor({ name: p.name, days: [] }));
 
 /**
  * A new trip, in three steps over a picture of the place: where, when, what to see. The ticket on top fills in
@@ -98,8 +95,11 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
     return () => clearTimeout(t);
   }, [typed, stays.length]);
   const looked = useMemo(() => (stays.length ? stays : named ? [{ name: named }] : []), [stays, named]);
-  const photos = useStayPhotos(looked, online);
-  const main: PlacePhoto | null = photos[0] ?? null;
+  /** Where the places are that came without a pin, and the place a name alone may stand for */
+  const spots = useStaySpots(looked, online);
+  const main = stays.length ? null : (spots[0] ?? null);
+  /** Each place's scene: the one its trip will show */
+  const scenes = stays.map((s, i) => placeScene({ name: s.name, coords: s.coords ?? spots[i]?.at }));
 
   // ---- When ----
   const suggested = range.from === blank.range.from && range.to === blank.range.to;
@@ -120,26 +120,21 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   /** The sights were shown here (or there are none), so an empty plan needn't open the same list again */
   const seenSights = useRef(false);
   const places: SeePlace[] = stays.length
-    ? toDestinations(stays).map((d, i) => ({ id: d.id, name: d.name, at: (stays[i].wide ? photos[i]?.at : null) ?? stays[i].coords ?? photos[i]?.at ?? null, art: artOf(stays[i]), days: stays.length > 1 ? daysWords(d.fromDay, d.toDay) : undefined }))
-    : main?.at
-      ? [{ id: "name", name: main.title, at: main.at, art: artOf({ name: main.title }) }]
+    ? toDestinations(stays).map((d, i) => ({ id: d.id, name: d.name, at: (stays[i].wide ? spots[i]?.at : null) ?? stays[i].coords ?? spots[i]?.at ?? null, scene: scenes[i], days: stays.length > 1 ? daysWords(d.fromDay, d.toDay) : undefined }))
+    : main
+      ? [{ id: "name", name: main.title, at: main.at, scene: placeScene({ name: name || main.title, coords: main.at }) }]
       : [];
   /** Ticked sights of the places that are on the route now */
   const sights = places.reduce((n, p) => n + (picked[p.id]?.length ?? 0), 0);
 
   // ---- More options ----
-  const badge = useBadgeDraft({ start: null, icon: draft?.icon, color: draft?.color, place: main, auto: true, before: start.badge });
+  const badge = useBadgeDraft({ start: null, icon: draft?.icon, color: draft?.color, before: start.badge });
   /** null: as every trip of this kind starts */
   const [approveSet, setApprove] = useState<boolean | null>(start.approve);
   const approve = approveSet ?? !!agency;
   const group = useMemo(() => draft?.travelers ?? [], [draft?.travelers]);
   const [coming, setComing] = useState(start.coming);
   const [more, setMore] = useState(false);
-  const [credits, showCredits] = useState<PlacePhoto[] | null>(null);
-  const setCredits = (list: PlacePhoto[] | null) => {
-    showCredits(list);
-    if (list) hush();
-  };
   const [paywall, setPaywall] = useState(false);
   const entitlement = useEntitlement(user.id);
 
@@ -204,7 +199,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
 
   // ---- The ticket ----
   const ticket = useRef<HTMLDivElement>(null);
-  const pictures = stays.length ? stays.map((s, i) => placeSources(photos[i], artOf(s))) : main ? [placeSources(main, artOf({ name: main.title }))] : [];
+  const pictures = places.map((p) => [sceneFile(p.scene)]);
   /** A place was added: its stamp comes down on the ticket, and the ticket gives a little */
   const count = useRef(stays.length);
   useLayoutEffect(() => {
@@ -308,8 +303,8 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
       }
       const cover = await badge.store();
       const n = range.to ? days : 1;
-      // A place added by its name gets the pin its photo came with
-      const pinned: PlaceStay[] = stays.map((s, i) => ({ id: s.id, name: s.name, coords: s.coords ?? photos[i]?.at ?? null, days: s.days }));
+      // A place added by its name gets the pin that was found for it
+      const pinned: PlaceStay[] = stays.map((s, i) => ({ id: s.id, name: s.name, coords: s.coords ?? spots[i]?.at ?? null, days: s.days }));
       // One place too: the trip's picture is of the place, whatever the trip is called, on everyone's phone
       const destinations = pinned.length ? toDestinations(pinned) : undefined;
       const several = pinned.length > 1;
@@ -343,7 +338,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
         return openPlan(trip);
       }
       // No list of sights could be shown (no signal): the plan offers it once there is one
-      if (!several && !sights && !seenSights.current && (pinned.length || cachedPhoto(photoKey(trip.name))?.at)) patchTripUI(trip.id, { pickPlaces: true });
+      if (!several && !sights && !seenSights.current && (pinned.length || cachedPlace(placeKey(trip.name)))) patchTripUI(trip.id, { pickPlaces: true });
       hush(600);
       setMade(trip);
     } catch (err) {
@@ -360,7 +355,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   const onSeen = useCallback(() => {
     seenSights.current = true;
   }, []);
-  const moreLine = [badge.kept || badge.shown ? "Cover photo" : "Cover icon", group.length ? `${many(coming.length, "traveller")} on the list` : "", approve ? "you approve who joins" : "who can join"].filter(Boolean).join(", ");
+  const moreLine = ["Cover", group.length ? `${many(coming.length, "traveller")} on the list` : "", approve ? "you approve who joins" : "who can join"].filter(Boolean).join(", ");
   const moreRow = (
     <MoreRow
       line={moreLine}
@@ -371,18 +366,15 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
       }}
     />
   );
-  // Only a name so far: the photo it found is on show, but no place is chosen yet
-  const where = stays.map((s) => s.name).join(", ") || (main ? `With a photo of ${main.title}` : "Your trip starts with a place");
+  // Only a name so far: the place it may stand for is drawn, but none is chosen yet
+  const where = stays.map((s) => s.name).join(", ") || (main ? `With a picture of ${main.title}` : "Your trip starts with a place");
 
-  if (made) {
-    const all = photos.filter((p): p is PlacePhoto => !!p);
+  if (made)
     return (
       <FullPage labelledBy="nt-title" onBack={onClose} onClickCapture={onClickCapture}>
-        <TripReady trip={made} pictures={pictures.length ? pictures : [["/art/hills.jpg"]]} spread={mode === "spread"} onOpen={() => openPlan(made)} onHome={onClose} onCredits={all.length ? () => setCredits(all) : undefined} />
-        {credits && <PhotoCreditsSheet photos={credits} onClose={() => setCredits(null)} />}
+        <TripReady trip={made} pictures={pictures.length ? pictures : [[artFor(made)]]} spread={mode === "spread"} onOpen={() => openPlan(made)} onHome={onClose} />
       </FullPage>
     );
-  }
 
   return (
     <FullPage labelledBy="nt-title" onBack={back} onClickCapture={onClickCapture}>
@@ -395,7 +387,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
           </span>
         </div>
         <div className="pp-hero nt-hero">
-          <StepPicture sources={pictures[0] ? [...(main ? placeSources(main, "", 960).slice(0, 1) : []), ...pictures[0]] : ["/art/hills.jpg"]} />
+          <StepPicture sources={pictures[0] ?? ["/art/hills.jpg"]} />
           <div className="pp-hero-text">
             <h2 id="nt-title" data-page-head tabIndex={-1} className="nt-ask">
               {ASK[step]}
@@ -427,15 +419,14 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
           </Ticket>
         </div>
         <div className="nt-body">
-          {step === "where" && <StepWhere stays={stays} photos={photos} arts={stays.map(artOf)} online={online} hint={draft?.hint} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onCredits={setCredits} onStartOver={work ? startOver : undefined} />}
+          {step === "where" && <StepWhere stays={stays} placed={stays.map((s, i) => !!(s.coords || spots[i]))} arts={scenes.map(sceneFile)} online={online} hint={draft?.hint} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onStartOver={work ? startOver : undefined} />}
           {step === "when" && (
             <StepWhen
               range={range}
               onRange={changeRange}
               note={!range.to ? "Now tap the last day." : `${suggested ? `${draft?.datesHint ?? "Suggested dates: tap to change them."} ` : ""}Not sure yet? You can change the dates any time.`}
               stays={stays}
-              photos={photos}
-              arts={stays.map(artOf)}
+              arts={scenes.map(sceneFile)}
               onDays={(i, by) => {
                 setDaysByHand(true);
                 setStays((list) => {
@@ -447,12 +438,11 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
                   return list.map((s, j) => ({ ...s, days: d[j] }));
                 });
               }}
-              onCredits={setCredits}
               more={at === steps.length - 1 ? moreRow : undefined}
             />
           )}
           {step === "see" && (
-            <StepSee places={places} online={online} picked={picked} onToggle={toggleSight} mode={mode} onMode={setMode} days={days} placePhotos={photos.filter((p): p is PlacePhoto => !!p)} onSeen={onSeen} onCredits={setCredits} more={moreRow} />
+            <StepSee places={places} online={online} picked={picked} onToggle={toggleSight} mode={mode} onMode={setMode} days={days} onSeen={onSeen} more={moreRow} />
           )}
         </div>
       </div>
@@ -467,8 +457,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
           {busy ? "Creating your trip" : at === steps.length - 1 ? (thenImport ? "Create and import" : "Create trip") : step === "where" ? "Next: dates" : "Next: sights"}
         </PaperButton>
       </div>
-      {more && <MoreOptions badge={badge} name={name || "My trip"} approve={approve} onApprove={setApprove} group={group} coming={coming} onComing={setComing} agency={agency} onDone={moreDone} onClose={() => setMore(false)} />}
-      {credits && <PhotoCreditsSheet photos={credits} onClose={() => setCredits(null)} />}
+      {more && <MoreOptions badge={badge} of={{ name: name.trim() || "My trip", days: [], destinations: toDestinations(stays.map((s, i) => ({ ...s, coords: s.coords ?? spots[i]?.at ?? null }))) }} approve={approve} onApprove={setApprove} group={group} coming={coming} onComing={setComing} agency={agency} onDone={moreDone} onClose={() => setMore(false)} />}
       {paywall && (
         <PaywallSheet
           user={user}

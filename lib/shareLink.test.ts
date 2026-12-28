@@ -112,7 +112,7 @@ describe("what a view-only link shares", () => {
       v: 1,
       name: "Everest Base Camp trek",
       startDate: "2027-03-14",
-      cover: "hills",
+      cover: "snow",
       by: "Sample Himal Treks",
       agency: { name: "Sample Himal Treks", logo: LOGO },
       days: [
@@ -163,7 +163,7 @@ describe("what a view-only link shares", () => {
 
   it("opens an old trip that has no agency, badge or stays", () => {
     const old = { id: "t", name: "Goa", code: "ORB-GOA", startDate: "2026-12-20", days: [{ title: "Arrive", stops: [] }], theme: "orbit", ownerId: "o", memberUserIds: ["o"], members: [], createdAt: 1, updatedAt: 1 } as Trip;
-    expect(sharedView(old, 1)).toEqual({ v: 1, name: "Goa", startDate: "2026-12-20", cover: "beach", by: "the organiser", days: [{ title: "Arrive", stops: [] }], updatedAt: 1 });
+    expect(sharedView(old, 1)).toEqual({ v: 1, name: "Goa", startDate: "2026-12-20", cover: "coast", by: "the organiser", days: [{ title: "Arrive", stops: [] }], updatedAt: 1 });
   });
 
   it("only changes when something shared changes", () => {
@@ -199,7 +199,7 @@ describe("reading a copy", () => {
       v: 1,
       name: "Odd",
       startDate: "",
-      cover: "orbit",
+      cover: "hills",
       by: "",
       days: [
         { title: "", stops: [] },
@@ -207,6 +207,13 @@ describe("reading a copy", () => {
       ],
       updatedAt: 0,
     });
+  });
+
+  it("still reads the covers of copies made when there were eight drawings", () => {
+    const cover = (v: string, name = "Trip") => parseShared({ v: 1, name, days: [], cover: v })?.cover;
+    expect(["beach", "hills", "temple", "ruins", "river", "road", "city"].map((v) => cover(v))).toEqual(["coast", "hills", "temple", "ruins", "river", "road", "city"]);
+    // "orbit" was a trip nothing was known about: its name may say more now
+    expect([cover("orbit"), cover("orbit", "Kyoto in spring"), cover("mosque")]).toEqual(["hills", "pagoda", "mosque"]);
   });
 
   it("reads Firestore's REST answer", () => {
@@ -230,7 +237,7 @@ describe("reading a copy", () => {
       v: 1,
       name: "Goa",
       startDate: "2026-12-20",
-      cover: "beach",
+      cover: "coast",
       by: "Shiv",
       days: [
         { title: "Arrive", stay: "Palolem", stops: [{ time: "10:00", place: "Airport" }] },
