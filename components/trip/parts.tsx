@@ -7,7 +7,6 @@ import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
 import type { Stop, StopChip } from "@/lib/types";
 import { takeHeldShared } from "@/lib/shareIn";
-import { setStatusIcons } from "@/lib/native";
 import { saveScroll, savedScroll, useTripUI } from "@/lib/ui-state";
 import { getPrefs, subscribePrefs } from "@/lib/storage";
 import { FilterChip } from "../ui/Chip";
@@ -16,6 +15,7 @@ import { InviteRow, MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
 import { travellers } from "@/lib/agency";
 import { cn } from "../ui/cn";
+import { setPageIcons } from "../ui/statusIcons";
 import { DayBars, HeroText, People, PlaceHero, RoundButton, StatusPill, useTripPicture } from "../paper";
 import { copyInvite } from "./actions";
 import { InviteScreen } from "./InviteScreen";
@@ -27,43 +27,8 @@ import { initialPack, packLine } from "@/lib/tripPack/machine";
 import { loadPack } from "@/lib/tripPack/records";
 import { VideoSheet } from "./VideoSheet";
 
-/**
- * Status-bar icons on the trip screens (edge to edge on Android): white over the photo header and its navy
- * bar, and over full-screen dark viewers; otherwise dark on the light page, white on the dark theme.
- */
-const isDarkTheme = () => typeof document !== "undefined" && document.documentElement.classList.contains("dark");
-let pageIcons: "light" | "dark" | null = null;
-const overlays: ("light" | "dark")[] = [];
-function applyIcons() {
-  const top = overlays[overlays.length - 1] ?? pageIcons;
-  setStatusIcons(top ?? (isDarkTheme() ? "light" : "dark"));
-}
 /** The dot beside a trip's status, the same on every screen: green live, gold coming up, grey done */
 export const STATUS_DOT = { live: "bg-success", upcoming: "bg-gold-500", done: "bg-muted" } as const;
-/** The trip page's own header: "photo" (hero) or "page" (the light bar) */
-function setPageIcons(kind: "photo" | "page") {
-  pageIcons = kind === "photo" ? "light" : isDarkTheme() ? "light" : "dark";
-  applyIcons();
-}
-/** Leaving the trip: back to the app's default icons */
-export function resetTripStatusIcons() {
-  pageIcons = null;
-  overlays.length = 0;
-  setStatusIcons(isDarkTheme() ? "light" : "dark");
-}
-/** A full-screen viewer over the trip: its own icons while it's open, the page's again after */
-export function useOverlayStatusIcons(icons: "light" | "dark") {
-  useEffect(() => {
-    overlays.push(icons);
-    applyIcons();
-    return () => {
-      const i = overlays.lastIndexOf(icons);
-      if (i >= 0) overlays.splice(i, 1);
-      applyIcons();
-    };
-  }, [icons]);
-}
-
 /** The quiet white card of the trip page: rounded, a faint shadow, a border only in dark mode */
 export const SOFT_CARD = "bg-card rounded-card shadow-[0_1px_2px_rgba(20,33,61,0.04),0_4px_14px_-6px_rgba(20,33,61,0.10)] dark:border dark:border-line";
 
@@ -241,6 +206,8 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
     </>
   );
 }
+
+export { resetTripStatusIcons, useOverlayStatusIcons } from "../ui/statusIcons";
 
 // The one two/three-way toggle, also used inside sheets (see components/ui/Segmented).
 export { Segmented } from "../ui/Segmented";

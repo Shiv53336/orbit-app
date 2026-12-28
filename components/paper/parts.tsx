@@ -116,3 +116,13 @@ export function People({ trip, onClick }: { trip: Trip; onClick?: () => void }) 
     </button>
   );
 }
+
+/** The white button on the picture beside the menu: "+ Add", "Update", "Help". */
+export function PageAction({ icon = "plus", children, label, onClick }: { icon?: IconName; children: ReactNode; label?: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} className="pp-add">
+      <Icon name={icon} className="w-5 h-5" strokeWidth={1.9} />
+      <span>{children}</span>
+    </button>
+  );
+}
