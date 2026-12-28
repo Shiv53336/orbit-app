@@ -7,6 +7,7 @@ import { STATUS_LABEL, bookingStatus, statusPatch, ticketTitles } from "@/lib/bo
 import { newId } from "@/lib/ids";
 import { formatBytes } from "@/lib/money";
 import { dayOfStop, deleteDoc } from "@/lib/ops";
+import { seenBy, whoRuns } from "@/lib/papers";
 import { mayDeleteDoc } from "@/lib/whose";
 import { repo } from "@/lib/repo";
 import { BOOKING_STATUSES, type BookingStatus, type DocFile, type DocVisibility, type TripDoc, type VaultCategory } from "@/lib/types";
@@ -216,7 +217,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
             <Icon name="chevronRight" className="w-5 h-5 text-muted" strokeWidth={1.9} />
           </button>
         </div>
-        <p className="td-hint">{who ? "Only they and you see these in the app." : "Opens with no signal. Each file can be up to 25 MB, and you can choose several at once."}</p>
+        <p className="td-hint">{who ? `Only ${seenBy(trip, "they")} see these in the app.` : "Opens with no signal. Each file can be up to 25 MB, and you can choose several at once."}</p>
       </Sheet>
     );
 
@@ -329,12 +330,13 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
             <p className="td-lab">Who can see it</p>
             <div className="pp-tabs" role="group" aria-label="Who can see it">
               <button type="button" aria-pressed={visibility === "shared"} onClick={() => setVisibility("shared")}>
-                {who ? `${who.trim().split(/\s+/)[0]} and you` : "Everyone"}
+                {who ? who.trim().split(/\s+/)[0] : "Everyone"}
               </button>
               <button type="button" aria-pressed={visibility === "private"} onClick={() => setVisibility("private")}>
                 Only you
               </button>
             </div>
+            {who && visibility === "shared" && <p className="td-hint mt-2">{whoRuns(trip).replace(/^t/, "T")} can see it too.</p>}
           </div>
         )}
 

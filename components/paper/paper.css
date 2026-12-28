@@ -1,6 +1,6 @@
 /*
  * Orbit's paper look: a big picture of the place, and a paper ticket lying over its lower edge.
- * Shared by every screen (components/paper). Loaded by components/AppShell.tsx.
+ * Shared by every screen (components/paper). Loaded by app/layout.tsx, before every screen's own stylesheet.
  * Colours are the tokens in app/globals.css, so the dark theme follows; the few paper-only ones are here.
  * A screen's own rules go in a stylesheet beside that screen, not here.
  */

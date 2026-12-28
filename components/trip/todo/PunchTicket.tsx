@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
-import { punchMarks } from "@/lib/todo";
+import { percentDone, punchMarks } from "@/lib/todo";
 import { PaperButton, Ticket } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
@@ -43,7 +43,7 @@ export function PunchTicket({ total, done, urgent, mine }: { total: number; done
   }, [done, mine]);
 
   const all = done === total;
-  const pct = Math.floor((done / total) * 100);
+  const pct = percentDone({ total, done });
   return (
     <Ticket
       label="How far along"

@@ -105,11 +105,37 @@ describe("a number without its country code", () => {
     expect(withCountryCode("91 90000 20001", "IN")).toBe("+91 90000 20001");
   });
 
+  it("a landline is written as it is called from abroad", () => {
+    expect(withCountryCode("020 7946 0958", "GB")).toBe("+44 20 7946 0958");
+    expect(withCountryCode("(0)20 7946 0958", "GB")).toBe("+44 20 7946 0958");
+    // Italy keeps its 0
+    expect(withCountryCode("06 6982 1234", "IT")).toBe("+39 06 6982 1234");
+    expect(withCountryCode("391 234 5678", "IT")).toBe("+39 391 234 5678");
+    expect(withCountryCode("39 06 6982 1234", "IT")).toBe("+39 06 6982 1234");
+    // Russia dials 8 in front at home; 84 is Vietnam
+    expect(withCountryCode("8 495 123-45-67", "RU")).toBe("+7 495 123-45-67");
+    expect(withCountryCode("8 (912) 345-67-89", "RU")).toBe("+7 912 345-67-89");
+    expect(withCountryCode("7 912 345-67-89", "RU")).toBe("+7 912 345-67-89");
+    expect(withCountryCode("8 495 123-45-67", null)).toBeNull();
+    expect(withCountryCode("8 495 123-45-67", "IN")).toBeNull();
+    expect(withCountryCode("020 2612 3456", "IN")).toBe("+91 20 2612 3456");
+    expect(withCountryCode("03-1234-5678", "JP")).toBe("+81 3-1234-5678");
+    expect(withCountryCode("1 415 555 0135", "US")).toBe("+1 415 555 0135");
+    expect(withCountryCode("020 7946 0958", "US")).toBeNull();
+  });
+
+  it("half a number is not taken for a whole one", () => {
+    expect(withCountryCode("90000 2000", "IN")).toBeNull();
+    expect(withCountryCode("020 7946", "GB")).toBeNull();
+    expect(withCountryCode("8 495 123", "RU")).toBeNull();
+  });
+
   it("is left alone when the code is there, or can't be told", () => {
     expect(withCountryCode("+91 90000 20001", "IN")).toBeNull();
     expect(withCountryCode("0091 90000 20001", "IN")).toBeNull();
     expect(withCountryCode("12345", "IN")).toBeNull();
     expect(withCountryCode("90000 20001", null)).toBeNull();
+    expect(withCountryCode("447700900456", null)).toBe("+447700900456");
     expect(withCountryCode("", "IN")).toBeNull();
   });
 });

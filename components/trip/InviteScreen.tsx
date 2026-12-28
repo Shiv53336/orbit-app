@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { track } from "@/lib/analytics";
+import { guestsJoined } from "@/lib/crew";
 import { fmtSpan, tripEndISO } from "@/lib/dates";
 import { greetName } from "@/lib/names";
 import { qrPath } from "@/lib/qr";
@@ -62,7 +63,8 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
   }, [cells]);
 
   // Who's in. Anyone new since the screen opened gets the "joined" moment.
-  const joined = trip.members.filter((m) => m.userId);
+  // On an agency trip the agency itself isn't one of them.
+  const joined = trip.members.filter((m) => m.userId && m.userId !== trip.agency?.ownerId);
   const seen = useRef(new Set(joined.map((m) => m.id)));
   const [queue, setQueue] = useState<Member[]>([]);
   const [shown, setShown] = useState<Member[]>(joined);
@@ -118,7 +120,9 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
     };
   }, [arriving]);
 
-  const people = shown.length;
+  // An agency's clients are counted as everywhere else, the leaders not among them; friends are simply "in"
+  const clients = trip.agency ? guestsJoined(trip) : null;
+  const count = clients ? `${clients.joined} of ${clients.total} ${clients.total === 1 ? "traveller" : "travellers"} joined` : shown.length <= 1 ? "Just you so far" : `${shown.length} in the trip`;
   const shares = canShareText();
   // A big group's faces would fill the page: the first ones, and how many more
   const faces = shown.length > 9 ? shown.slice(-8) : shown;
@@ -183,12 +187,12 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
 
           <div className="in-in">
             <div ref={row} className="in-faces" role="img" aria-label={`In the trip: ${shown.map((m) => m.name).join(", ")}`}>
-              {faces.length < shown.length && <Face member={{ name: `+${shown.length - faces.length}`, color: "indigo" }} text={`+${shown.length - faces.length}`} />}
+              {faces.length < shown.length && <Face member={{ name: `+${shown.length - faces.length}`, color: "indigo" }} text={`+${shown.length - faces.length}`} className="in-more" />}
               {faces.map((m) => (
                 <Face key={m.id} member={m} className="in-face-in" />
               ))}
             </div>
-            <p>{people <= 1 ? "Just you so far" : `${people} in the trip`}</p>
+            <p>{count}</p>
           </div>
           {arriving && (
             <div ref={face} className="in-av in-arrive" aria-hidden>

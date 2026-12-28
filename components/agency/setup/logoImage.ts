@@ -1,4 +1,4 @@
-import { LOGO_COLOURS, LOGO_MARKS, logoInitials, needsNoPicture, noteLogo, type LogoPick } from "@/lib/agencySetup";
+import { LOGO_COLOURS, LOGO_MARKS, logoInitials, needsNoPicture, noteLogo, readLogo, type LogoPick } from "@/lib/agencySetup";
 
 /** Each logo is saved at this size: small enough to travel with every trip */
 const SIZE = 128;
@@ -48,7 +48,8 @@ function draw(kind: Exclude<LogoPick["kind"], "photo">, colour: number, name: st
 
 /** What to save for a pick (Agency.logo). null: initials in navy, which every screen shows for an agency without a logo. */
 export async function logoToSave(pick: LogoPick, name: string): Promise<string | null> {
-  if (pick.kind === "photo") return pick.colour ? noteLogo(pick.src, pick) : pick.src;
+  // Navy is noted too when the photo was saved with another colour before
+  if (pick.kind === "photo") return readLogo(pick.src).colour === pick.colour ? pick.src : noteLogo(pick.src, pick);
   if (needsNoPicture(pick, name)) return null;
   // The typeface may still be on its way on a slow first start
   if (pick.kind === "initials") await document.fonts?.load(appFont(800, 46), logoInitials(name)).catch(() => undefined);

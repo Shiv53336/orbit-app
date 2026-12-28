@@ -23,7 +23,7 @@ import { Face, OptRow, SheetTitle, useOverPage } from "../info/rows";
 import { useStopIndex } from "../parts";
 import { useTripData } from "../TripContext";
 import { many } from "./AlbumStatus";
-import { coverFrom } from "./cover";
+import { coverChanged, photoCover } from "./cover";
 import { useZoom } from "./useZoom";
 
 /** One photo in the strip, in its own shape: the small copy first, the full one over it when it is here. */
@@ -168,7 +168,8 @@ export function Viewer({ startId, list, onShow, onClose, onMove, onShare, onSave
   async function makeCover() {
     if (!photo) return;
     try {
-      if (await coverFrom(trip, photo)) toast("This is the trip cover now");
+      const undo = await photoCover(trip, photo);
+      if (undo) coverChanged(undo);
       else toast("This photo isn't on this phone yet. Try again with signal.");
     } catch {
       toastError("Couldn't use this photo as the cover");

@@ -9,7 +9,7 @@
  */
 import { agencyInitials } from "./agency";
 import { tidyHow } from "./pay/remind";
-import { dialCountries, hasCountryCode, intlNumber } from "./phone";
+import { abroadNumber, countryOfNumber, hasCountryCode, intlNumber } from "./phone";
 import type { PayHow } from "./types";
 
 export interface LogoColour {
@@ -155,20 +155,20 @@ export function fitSign(name: string, width: (text: string) => number, room: num
 }
 
 /**
- * The same number with its country code, when the phone's own country makes it plain ("90000 20001" on a phone in
- * India is "+91 90000 20001"), for one tap. null when the code is there already or can't be told.
+ * The same number with its country code, for one tap: as it is dialled in the country this phone is in ("90000 20001"
+ * in India is "+91 90000 20001"), or a full number that only lost its plus. null when the code is there already or can't
+ * be told.
  */
 export function withCountryCode(phone: string, region: string | null): string | null {
   const typed = phone.trim();
   if (!typed || hasCountryCode(typed)) return null;
-  const full = intlNumber(typed, dialCountries({ region }));
-  if (!full) return null;
+  const home = abroadNumber(typed, region);
+  if (home) return home;
   const digits = typed.replace(/\D/g, "");
-  // Spaced as it was typed, without brackets
-  const spaced = typed.replace(/[().]/g, " ").replace(/\s+/g, " ").replace(/^\D+/, "");
-  if (digits === full) return `+${spaced}`;
-  const national = digits.replace(/^0/, "");
-  return `+${full.slice(0, full.length - national.length)} ${spaced.replace(/^0\D*/, "")}`;
+  // "8 495 123-45-67" is a Russian number at home, and Vietnam's code is 84: a first group that is no code says which
+  const first = typed.match(/\d+/)?.[0] ?? "";
+  if (first !== digits && !countryOfNumber(`+${first}`)) return null;
+  return intlNumber(typed) === digits ? `+${typed.replace(/^\D+/, "")}` : null;
 }
 
 /** How travellers pay the agency, one short line for each way it has given. Empty when it has given none. */
