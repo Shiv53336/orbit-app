@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import type { Member, Trip, TripDoc } from "../types";
+import { forEveryone, lacking, ticketKind, ticketSets, titleWithoutName } from "./ticketSets";
+
+const M = (id: string, name: string, userId: string | null = null): Member => ({ id, name, color: "indigo", userId, role: "member" });
+const trip = {
+  ownerId: "agent",
+  agency: { ownerId: "agent", name: "SH", leaders: ["lead"] },
+  members: [M("own", "Shiv Rao", "agent"), M("l", "Mahesh Gokhale", "lead"), M("a", "Asha Kulkarni", "ua"), M("b", "Ravi Shah", "ub"), M("c", "Asha Patil"), M("d", "Rohan Patil")],
+} as unknown as Trip;
+let at = 0;
+const D = (id: string, x: Partial<TripDoc> = {}): TripDoc => ({ id, tripId: "t", title: id, category: "Tickets & Darshan", stopId: null, day: null, code: "", details: "", file: { blobKey: `doc-t-${id}-1`, name: `${id}.pdf`, mime: "application/pdf", bytes: 1 }, visibility: "shared", createdAt: ++at, createdBy: "agent", ...x });
+const sets = (docs: TripDoc[], uid = "agent") => ticketSets(docs, trip, uid);
+
+describe("what is on the Tickets page", () => {
+  it("a private paper of the agency's is never offered to be sent, a private ticket is", () => {
+    const out = sets([D("train", { visibility: "private" }), D("invoice", { visibility: "private", category: "Other" }), D("voucher", { visibility: "private", category: "Hotels & Stays" }), D("id", { visibility: "private", category: "Personal IDs" }), D("shared id", { category: "Personal IDs" })]);
+    expect(out.map((s) => [s.title, s.sent])).toEqual([["train", false]]);
+  });
+  it("leaves out someone else's private ticket, what a traveller added, and an empty note", () => {
+    expect(sets([D("x", { visibility: "private", createdBy: "lead" }), D("mine", { createdBy: "ua" }), D("note", { file: null })])).toEqual([]);
+    expect(sets([D("lead's", { createdBy: "lead" }), D("ref", { file: null, code: "PNR 1" })])).toHaveLength(2);
+  });
+});
+
+describe("one card for what belongs together", () => {
+  it("the files of one upload are one ticket; two tickets that share a name are not", () => {
+    const out = sets([D("1", { title: "Train tickets 1/2" }), D("2", { title: "Train tickets 2/2" }), D("3", { title: "Entry" }), D("4", { title: "Entry" })]);
+    expect(out.map((s) => [s.title, s.docs.length, s.who])).toEqual([
+      ["Train tickets", 2, "all"],
+      ["Entry", 1, "all"],
+      ["Entry", 1, "all"],
+    ]);
+  });
+  it("a pass for each person is one card, whether the name is in the title or not", () => {
+    const out = sets([D("1", { title: "Asha Kulkarni, train ticket", forMemberId: "a", stopId: "s1" }), D("2", { title: "Train ticket", forMemberId: "b", stopId: "s1" }), D("3", { title: "train ticket - Rohan Patil", forMemberId: "d", stopId: "s1" })]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ title: "Train ticket", who: "each", for: ["a", "b", "d"], sent: true });
+  });
+  it("another stop, or not sent yet, is another card; one person's ticket is theirs", () => {
+    const out = sets([D("1", { title: "Pass", forMemberId: "a", stopId: "s1" }), D("2", { title: "Pass", forMemberId: "b", stopId: "s2" }), D("3", { title: "Pass", forMemberId: "c", stopId: "s1", visibility: "private" })]);
+    expect(out.map((s) => [s.who, s.sent])).toEqual([
+      ["one", true],
+      ["one", true],
+      ["one", false],
+    ]);
+  });
+  it("two files for one person stay that person's ticket", () => {
+    expect(sets([D("1", { title: "Flight", forMemberId: "a" }), D("2", { title: "Flight", forMemberId: "a" })])[0]).toMatchObject({ who: "one", for: ["a"] });
+  });
+  it("a name in a title is dropped only when all of it is there", () => {
+    expect(titleWithoutName("Asha's birthday show", "Asha Patil")).toBe("Asha's birthday show");
+    expect(titleWithoutName("Patil Asha: flight", "Asha Patil")).toBe("Flight");
+    expect(titleWithoutName("Asha Patil", "Asha Patil")).toBe("Asha Patil");
+  });
+});
+
+describe("who has none", () => {
+  const each = (ids: string[], sent = true) => ({ who: "each" as const, for: ids, sent });
+  it("is said once at least half have theirs, and never about tour leaders", () => {
+    expect(lacking(each(["a", "b", "c"]), trip)).toEqual(["d"]);
+    expect(lacking(each(["a", "b"]), trip)).toEqual(["c", "d"]);
+    expect(lacking(each(["a", "b", "c", "d"]), trip)).toEqual([]);
+    expect(lacking({ who: "one", for: ["a"], sent: true }, trip)).toEqual([]);
+    expect(lacking(each(["a", "b", "c"], false), trip)).toEqual([]);
+  });
+  it("everyone has it: a group ticket, or a pass for each", () => {
+    expect(forEveryone({ who: "all", for: [] }, trip)).toBe(true);
+    expect(forEveryone(each(["a", "b", "c", "d"]), trip)).toBe(true);
+    expect(forEveryone(each(["a", "b", "c"]), trip)).toBe(false);
+  });
+});
+
+it("picks a picture from the title's own words", () => {
+  expect([ticketKind("Vande Bharat Express"), ticketKind("Flight to Bali"), ticketKind("Sunrise boat ride"), ticketKind("Special entry darshan"), ticketKind("Fort entry"), ticketKind("PNR 88"), ticketKind("Businessmen")]).toEqual(["train", "flight", "boat", "temple", "museum", "ticket", "ticket"]);
+});
