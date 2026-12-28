@@ -178,7 +178,7 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
     const all = sortStops(trip.days[open.day - 1]?.stops ?? []);
     // Today, a stop the group has clearly left is not shifted or checked, even if nobody ticked it (lib/cutoff.ts aheadNow)
     const stops = isToday ? aheadNow(all, nowMin) : all;
-    sheet = <LateSheet key={open.day} day={open.day} stops={stops} isToday={isToday} liveLate={isToday ? lateBy(stops, nowMin, en) : 0} onTime={isToday ? leaveSentence(trip, new Date(), en) : null} onClose={close} />;
+    sheet = <LateSheet key={open.day} day={open.day} stops={stops} nowMin={isToday ? nowMin : null} liveLate={isToday ? lateBy(stops, nowMin, en) : 0} onTime={isToday ? leaveSentence(trip, new Date(), en) : null} onClose={close} />;
   } else if (open?.kind === "pick") sheet = <PlacePicker key={open.title} trip={trip} place={{ title: open.title, thumb: "", author: "", license: "", source: "", at: open.at }} range={open.range} onClose={close} />;
   else if (open?.kind === "doc") sheet = <DocViewer doc={open.doc} onClose={() => setOpen((o) => (o === open ? null : o))} onEdit={(doc) => setOpen({ kind: "docEdit", doc })} />;
   else if (open?.kind === "docEdit") sheet = <DocSheet doc={open.doc} onClose={close} />;
