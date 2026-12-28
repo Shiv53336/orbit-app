@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { agencyTrips, openAgencySetup, type Agency } from "@/lib/agency";
 import { payWays, type LogoPick } from "@/lib/agencySetup";
 import { currencyForLocale } from "@/lib/money";
@@ -25,8 +25,10 @@ function Next({ icon, title, text, onClick }: { icon: IconName; title: string; t
 }
 
 /** Right after "Open my agency": the shutter is up, and what an agency usually does next. */
-export function Opened({ user, agency, trips, pick, onHow }: { user: AppUser; agency: Agency; trips: Trip[] | null; pick: LogoPick; onHow: () => void }) {
-  const newTrip = useNewTrip(user, agency, agencyTrips(trips ?? [], user.id));
+export function Opened({ user, agency, trips, pick, notice, onHow }: { user: AppUser; agency: Agency; trips: Trip[] | null; pick: LogoPick; notice: ReactNode; onHow: () => void }) {
+  // The person's own trips are not the agency's
+  const mine = agencyTrips(trips ?? [], user.id);
+  const newTrip = useNewTrip(user, agency, mine);
   const { start } = newTrip;
   const [leaders, setLeaders] = useState(false);
   const ways = payWays(agency.how);
@@ -38,7 +40,7 @@ export function Opened({ user, agency, trips, pick, onHow }: { user: AppUser; ag
         stub={
           <div className="pp-acts su-acts">
             <PaperButton tone="gold" icon="plus" onClick={start}>
-              {trips?.length ? "New trip" : "First trip"}
+              {mine.length ? "New trip" : "First trip"}
             </PaperButton>
             <PaperButton onClick={() => openAgencySetup(user.id, false)}>Look around</PaperButton>
           </div>
@@ -46,6 +48,7 @@ export function Opened({ user, agency, trips, pick, onHow }: { user: AppUser; ag
       >
         <ShopFront name={agency.name} pick={pick} open opening />
       </Ticket>
+      {notice}
       <section className="pp-blk" style={{ paddingTop: 22 }}>
         <PaperHead title="Next, when you are ready" />
         <div className="su-next">
