@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newerAgency, type Agency } from "./agency";
+import { INTENT_FOR_MS, intentStands, newerAgency, type Agency } from "./agency";
 
 const a = (over: Partial<Agency> = {}): Agency => ({ name: "Sahyadri Tours", city: "Pune", phone: "+919822011111", createdAt: 1, ...over }) as Agency;
 const oldUpi = a({ how: { upiId: "old@upi" } } as Partial<Agency>);
@@ -32,3 +32,22 @@ describe("agency details on two devices", () => {
     expect(newerAgency({ agency: newUpi, at: 5, unsent: true }, { agency: newUpi, at: 5 })).toBe("send");
   });
 });
+
+describe("leaving the agency side", () => {
+  it("an agency removed on one device goes on the others, and is not sent back from them", () => {
+    expect(newerAgency({ agency: newUpi, at: 100 }, { agency: null, at: 200, removed: true })).toBe("gone");
+    // Set up again here after the removal: this copy is newer, and it is sent
+    expect(newerAgency({ agency: newUpi, at: 300, unsent: true }, { agency: null, at: 200, removed: true })).toBe("send");
+    expect(newerAgency({ agency: null, at: 200 }, { agency: null, at: 200, removed: true })).toBe("keep");
+  });
+
+  it("'I'm a travel agency', tapped before a sign-in that never happened, does not wait for the next person", () => {
+    const now = 1_800_000_000_000;
+    expect(intentStands(String(now - 60_000), now)).toBe(true);
+    expect(intentStands(String(now - INTENT_FOR_MS - 1), now)).toBe(false);
+    // As older versions stored it, with no time: let go
+    expect(intentStands("1", now)).toBe(false);
+    expect(intentStands(null, now)).toBe(false);
+  });
+});
+

@@ -1,12 +1,13 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { openAgencySetup, saveAgency, type Agency } from "@/lib/agency";
+import { openAgencySetup, removeAgency, saveAgency, type Agency } from "@/lib/agency";
 import { squareCover } from "@/lib/image";
 import { howSummary } from "@/lib/pay/lines";
 import { repo } from "@/lib/repo";
 import type { AppUser } from "@/lib/types";
 import { Button } from "../ui/Button";
+import { confirmAction } from "../ui/Confirm";
 import { Icon } from "../ui/Icon";
 import { toast, toastError } from "../ui/Toast";
 import { TripCover } from "../ui/TripCover";
@@ -132,6 +133,25 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
             </div>
           </div>
         </div>
+        {agency && (
+          <button
+            type="button"
+            className="w-full min-h-11 t-label font-semibold text-danger"
+            onClick={async () => {
+              const go = await confirmAction({
+                title: `Remove ${agency.name}?`,
+                message: "You stop being an agency on Orbit: the agency home and these details go. Client trips you already made stay as they are, with the agency's name on them. You can set an agency up again later.",
+                confirmLabel: "Remove agency",
+                danger: true,
+              });
+              if (!go) return;
+              await removeAgency(user.id, repo().kind === "firebase");
+              toast("Agency removed");
+            }}
+          >
+            Remove this agency
+          </button>
+        )}
       </form>
 
       {howOpen && agency && <AgencyHowSheet uid={user.id} agency={agency} onClose={() => setHowOpen(false)} />}

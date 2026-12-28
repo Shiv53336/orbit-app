@@ -84,9 +84,18 @@ export function useAgencyState(uid: UserId): AgencyState {
   );
 }
 
+/** The choice is for the sign-in it was made for: it lapses after this long, whatever happened to that sign-in */
+export const INTENT_FOR_MS = 15 * 60_000;
+
+/** Whether a stored choice still counts. "1" is how older versions wrote it, with no time: it is let go. */
+export function intentStands(stored: string | null, now: number): boolean {
+  const at = Number(stored);
+  return Number.isFinite(at) && at > 1 && now - at >= 0 && now - at < INTENT_FOR_MS;
+}
+
 export function agencyIntent(): boolean {
   try {
-    return localStorage.getItem(INTENT_KEY) === "1";
+    return intentStands(localStorage.getItem(INTENT_KEY), Date.now());
   } catch {
     return false;
   }
@@ -95,7 +104,7 @@ export function agencyIntent(): boolean {
 /** Remembered across sign-in: the welcome screen's agency row was tapped. */
 export function setAgencyIntent(on: boolean) {
   try {
-    if (on) localStorage.setItem(INTENT_KEY, "1");
+    if (on) localStorage.setItem(INTENT_KEY, String(Date.now()));
     else localStorage.removeItem(INTENT_KEY);
   } catch {
     /* private mode: setup can still be opened from the profile */
@@ -116,7 +125,7 @@ export function setHomeMode(uid: UserId, mode: HomeMode) {
 async function sendAgency(uid: UserId, agency: Agency, at: number): Promise<boolean> {
   try {
     const [{ doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
-    await setDoc(doc(firebaseDb(), "users", uid), { agency, agencyAt: at, updatedAt: Date.now() }, { merge: true });
+    await setDoc(doc(firebaseDb(), "users", uid), { agency, agencyAt: at, agencyRemoved: false, updatedAt: Date.now() }, { merge: true });
     const s = read(uid);
     // Only if nothing newer was saved here while this was on its way
     if (s.at === at) write(uid, { ...s, unsent: false });
@@ -148,14 +157,34 @@ export async function patchAgency(uid: UserId, patch: Partial<Agency>, cloud: bo
 }
 
 /**
+ * Stops being an agency on Orbit: the agency home and its details go, here and on the person's other
+ * devices. Client trips already made stay as they are, with the agency's name on them. There was no way
+ * back out once "Are you a travel agency?" had been filled in, even by mistake.
+ */
+export async function removeAgency(uid: UserId, cloud: boolean): Promise<void> {
+  const at = Date.now();
+  setAgencyIntent(false);
+  write(uid, { agency: null, mode: "own", setup: false, at });
+  if (!cloud) return;
+  try {
+    const [{ doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
+    await setDoc(doc(firebaseDb(), "users", uid), { agency: null, agencyAt: at, agencyRemoved: true, updatedAt: at }, { merge: true });
+  } catch {
+    /* offline: gone on this phone; another device still has it until this one is online at a save */
+  }
+}
+
+/**
  * Which copy of the agency's details stands when this device and the account differ: the one saved last.
  * The device's copy used to be read from the account only once, on a new phone. Bank or UPI details changed
  * on the laptop stayed old on the phone, and the phone's next save put the old ones back on the account.
  *  - "remote": take the account's copy.  - "send": this device's copy is newer (or was never sent): send it.
  * A copy from before times were kept counts as the oldest, so the account's copy wins over it.
  */
-export function newerAgency(local: { agency: Agency | null; at?: number; unsent?: boolean }, remote: { agency?: Agency | null; at?: number } | null): "remote" | "send" | "keep" {
+export function newerAgency(local: { agency: Agency | null; at?: number; unsent?: boolean }, remote: { agency?: Agency | null; at?: number; removed?: boolean } | null): "remote" | "send" | "keep" | "gone" {
   const theirs = remote?.agency?.name ? remote.agency : null;
+  // Removed on another device, later than anything saved here: it goes here too, instead of being sent back
+  if (remote?.removed && !theirs) return local.agency && (remote.at ?? 0) >= (local.at ?? 0) ? "gone" : local.agency ? "send" : "keep";
   if (!local.agency) return theirs ? "remote" : "keep";
   if (!theirs) return "send";
   if (JSON.stringify(theirs) === JSON.stringify(local.agency)) return local.unsent ? "send" : "keep";
@@ -170,10 +199,11 @@ export async function syncAgency(uid: UserId): Promise<void> {
   try {
     const [{ doc, getDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
     const snap = await getDoc(doc(firebaseDb(), "users", uid));
-    const data = snap.exists() ? (snap.data() as { agency?: Agency; agencyAt?: number }) : null;
+    const data = snap.exists() ? (snap.data() as { agency?: Agency | null; agencyAt?: number; agencyRemoved?: boolean }) : null;
     const s = read(uid);
-    const pick = newerAgency(s, data ? { agency: data.agency, at: data.agencyAt } : null);
-    if (pick === "remote") write(uid, { ...s, agency: data!.agency!, mode: s.agency ? s.mode : "agency", setup: s.agency ? s.setup : false, at: data!.agencyAt ?? 0, unsent: false });
+    const pick = newerAgency(s, data ? { agency: data.agency, at: data.agencyAt, removed: !!data.agencyRemoved } : null);
+    if (pick === "gone") write(uid, { agency: null, mode: "own", setup: false, at: data!.agencyAt ?? 0 });
+    else if (pick === "remote") write(uid, { ...s, agency: data!.agency!, mode: s.agency ? s.mode : "agency", setup: s.agency ? s.setup : false, at: data!.agencyAt ?? 0, unsent: false });
     else if (pick === "send" && s.agency) {
       const at = s.at ?? Date.now();
       if (!s.at) write(uid, { ...s, at, unsent: true });

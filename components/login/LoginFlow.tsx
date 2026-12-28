@@ -132,6 +132,9 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
       onSignedIn(u);
     } catch (err) {
       const msg = (err as Error).message || "Couldn't sign in with Google";
+      // Sign-in did not happen: "I'm a travel agency" is forgotten, or the next person to sign in on this phone
+      // would land on the agency set-up. Not when the browser is only going over to Google's page and back.
+      if (!/redirect/i.test(msg)) setAgencyIntent(false);
       if (!/cancel/i.test(msg)) toast(msg);
     } finally {
       setBusy(false);
