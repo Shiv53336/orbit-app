@@ -32,6 +32,12 @@ describe("which country a number is from", () => {
     expect(intlNumber("9801234568", ["NP", "GB"])).toBe("9779801234568");
   });
 
+  it("a Russian number typed with its 8 at home: a mobile gets 7, a landline is nobody's in Vietnam", () => {
+    expect(intlNumber("8 912 345-67-89", ["RU"])).toBe("79123456789");
+    expect(intlNumber("8 495 123-45-67", ["RU"])).toBeNull();
+    expect(deviceRegion("Europe/Moscow", "ru-RU")).toBe("RU");
+  });
+
   it("reads a full number that lost its plus", () => {
     expect(intlNumber("60192007992", ["MY"])).toBe("60192007992");
     expect(intlNumber("1-415-555-0135", ["US"])).toBe("14155550135");
