@@ -402,6 +402,25 @@ describe("deleting what someone else added", () => {
   it("on an agency trip a tour leader can remove a client's document", async () => {
     await assertSucceeds(deleteDoc(doc(db("ravi"), "trips/a/docs/d1")));
   });
+
+  it("on an agency trip a client can't change the agency's bookings or someone else's ticket", async () => {
+    await admin(async (f) => {
+      await setDoc(doc(f, "trips/a/bookings/b1"), { id: "b1", tripId: "a", title: "Book hotel", status: "open" });
+      await setDoc(doc(f, "trips/a/docs/agencys"), { id: "agencys", tripId: "a", title: "Bus pass", createdBy: "owner" });
+      await setDoc(doc(f, "trips/t/bookings/b1"), { id: "b1", tripId: "t", title: "Book hotel", status: "open" });
+    });
+    // asha is a client on trip a; ravi is its tour leader
+    await assertFails(updateDoc(doc(db("asha"), "trips/a/bookings/b1"), { status: "booked" }));
+    await assertFails(deleteDoc(doc(db("asha"), "trips/a/bookings/b1")));
+    await assertFails(setDoc(doc(db("asha"), "trips/a/bookings/b2"), { id: "b2", tripId: "a", title: "Mine" }));
+    await assertSucceeds(updateDoc(doc(db("ravi"), "trips/a/bookings/b1"), { status: "booked" }));
+    await assertSucceeds(updateDoc(doc(db("owner"), "trips/a/bookings/b1"), { status: "open" }));
+    await assertFails(updateDoc(doc(db("asha"), "trips/a/docs/agencys"), { title: "Changed" }));
+    await assertSucceeds(updateDoc(doc(db("asha"), "trips/a/docs/d1"), { title: "My voucher" }));
+    await assertSucceeds(updateDoc(doc(db("ravi"), "trips/a/docs/agencys"), { title: "Bus pass, seat 4" }));
+    // Friends plan together: on their trip anyone moves a booking on
+    await assertSucceeds(updateDoc(doc(db("asha"), "trips/t/bookings/b1"), { status: "booked" }));
+  });
 });
 
 describe("after the date older apps stop working", () => {

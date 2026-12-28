@@ -55,7 +55,8 @@ const CHECKLIST_STARTERS: { group: string; items: string[] }[] = [
 ];
 
 export function PrepView({ addOpen = false, onAddClose, newListAsk = 0 }: { addOpen?: boolean; onAddClose?: () => void; /** Bumped by the header's Add › Checklist */ newListAsk?: number }) {
-  const { trip, user, bookings, checklist, docs } = useTripData();
+  // canEdit is false only for an agency's clients: bookings are the agency's, so they get the checklists alone
+  const { trip, user, bookings, checklist, docs, canEdit } = useTripData();
   const stops = useStopIndex();
   const [bookingEdit, setBookingEdit] = useState<Booking | BookingDraft | null>(null);
   const [attach, setAttach] = useState<DocPreset | null>(null);
@@ -172,9 +173,13 @@ export function PrepView({ addOpen = false, onAddClose, newListAsk = 0 }: { addO
         <div className="bg-card rounded-3xl border border-line shadow-xs px-5 pt-5 pb-5 text-center">
           <TodoArt />
           <h2 className="mt-3 t-headline text-ink">Bookings and packing, ready</h2>
-          <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px]">Track stays, tickets and shared checklists for the whole group.</p>
-          <p className="t-label font-semibold text-muted mt-4 mb-2">Bookings</p>
-          <div className="flex flex-wrap justify-center gap-2">{bookingStarters}</div>
+          <p className="t-body text-muted mt-1.5 mx-auto max-w-[290px]">{canEdit ? "Track stays, tickets and shared checklists for the whole group." : "Shared checklists for the whole group."}</p>
+          {canEdit && (
+            <>
+              <p className="t-label font-semibold text-muted mt-4 mb-2">Bookings</p>
+              <div className="flex flex-wrap justify-center gap-2">{bookingStarters}</div>
+            </>
+          )}
           <p className="t-label font-semibold text-muted mt-4 mb-2">Checklists</p>
           <div className="flex flex-wrap justify-center gap-2">
             {checklistStarters}
@@ -201,7 +206,7 @@ export function PrepView({ addOpen = false, onAddClose, newListAsk = 0 }: { addO
         </div>
       )}
 
-      {total > 0 && (
+      {total > 0 && canEdit && (
         <div className="space-y-2.5">
           <SectionLabel
             right={

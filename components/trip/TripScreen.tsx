@@ -101,7 +101,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const expenses = useCollection(tripId, "expenses");
   const payments = useCollection(tripId, "payments");
   const allDocs = useCollection(tripId, "docs");
-  const bookings = useCollection(tripId, "bookings");
+  const allBookings = useCollection(tripId, "bookings");
   const checklist = useCollection(tripId, "checklist");
   const roadsBusy = useRoadRoutes(trip && canEditPlan(trip, user.id) ? trip : null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -124,6 +124,11 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     () => allDocs.filter((d) => (d.visibility !== "private" || d.createdBy === user.id) && !blocked.includes(d.createdBy) && canSeeDoc(d, me?.id ?? "", user.id, runsIt)),
     [allDocs, user.id, blocked, me?.id, runsIt],
   );
+
+  // On an agency trip the bookings are the agency's own work list (which hotel is still to pay, what is
+  // chased): its clients don't see it and can't change it. The security rules refuse their writes too.
+  const staff = !!trip && canEditPlan(trip, user.id);
+  const bookings = useMemo(() => (staff ? allBookings : []), [staff, allBookings]);
 
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   // The trip's headers set the status-bar icons; leaving the trip puts the app's own back

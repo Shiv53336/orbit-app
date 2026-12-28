@@ -156,11 +156,12 @@ export function deleteDoc(trip: Trip, doc: TripDoc, bookings: Booking[]) {
   const linked = bookings.filter((b) => b.docId === doc.id).map((b) => b.id);
   return removeWithUndo(trip.id, "docs", doc, {
     blobs: doc.file ? [doc.file.blobKey] : [],
+    // Best effort: on an agency trip the bookings are the agency's, and a client removing their own document can't touch them
     unlink: async () => {
-      for (const id of linked) await repo().update(trip.id, "bookings", id, { docId: null });
+      for (const id of linked) await repo().update(trip.id, "bookings", id, { docId: null }).catch(() => undefined);
     },
     relink: async () => {
-      for (const id of linked) await repo().update(trip.id, "bookings", id, { docId: doc.id });
+      for (const id of linked) await repo().update(trip.id, "bookings", id, { docId: doc.id }).catch(() => undefined);
     },
   });
 }

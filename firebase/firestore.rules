@@ -240,10 +240,19 @@ service cloud.firestore {
       // trip, deletes it. createdBy can't be changed, or anyone could make a document theirs first.
       match /docs/{docId} {
         allow read, create: if isMember(tripId);
+        // On an agency trip a ticket is changed only by the person who added it or by the agency
         allow update: if isMember(tripId)
-          && request.resource.data.get('createdBy', null) == resource.data.get('createdBy', null);
+          && request.resource.data.get('createdBy', null) == resource.data.get('createdBy', null)
+          && (tripDoc(tripId).data.get('agency', null) == null || resource.data.get('createdBy', null) == request.auth.uid || runs(tripDoc(tripId).data));
         allow delete: if isMember(tripId)
           && (resource.data.get('createdBy', null) == null || resource.data.createdBy == request.auth.uid || runs(tripDoc(tripId).data));
+      }
+
+      // Bookings: the group's own list on a friends trip. On an agency trip they are the agency's work list,
+      // and only the people who run the trip change them.
+      match /bookings/{itemId} {
+        allow read: if isMember(tripId);
+        allow write: if isMember(tripId) && (tripDoc(tripId).data.get('agency', null) == null || runs(tripDoc(tripId).data));
       }
 
       // The server's photo count, and how much has been downloaded (it only grows)
@@ -294,7 +303,7 @@ service cloud.firestore {
       }
 
       match /{collection}/{itemId} {
-        allow read, write: if collection in ['expenses', 'payments', 'bookings', 'checklist', 'polls', 'pollNotes', 'ideas'] && isMember(tripId);
+        allow read, write: if collection in ['expenses', 'payments', 'checklist', 'polls', 'pollNotes', 'ideas'] && isMember(tripId);
       }
     }
 
