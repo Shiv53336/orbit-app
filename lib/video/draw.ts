@@ -61,6 +61,12 @@ function hash(i: number, j: number, k: number): number {
   return v - Math.floor(v);
 }
 
+/** The app's navy and gold (components/paper) */
+const NAVY = "#14213D";
+const GOLD = "#E9C46A";
+/** The trip's own picture among the images: behind the first and the last card */
+export const COVER_KEY = "trip-cover";
+
 export class VideoRenderer {
   readonly story: Story;
   private images: Map<string, Img>;
@@ -342,7 +348,7 @@ export class VideoRenderer {
         if (p && s) {
           const [x, y] = tr(p);
           const a = easeOut(prog(u, 0.2, 0.6));
-          this.card(ctx, clamp(x - 110, 14, VW - 236), y + 26 + (1 - a) * 10, a, first ? `START • ${fmtClock(minutesOf(s.time))}` : `ARRIVED • ${fmtClock(minutesOf(s.time))}`, s.name, first ? "#4F46E5" : "#EA580C");
+          this.card(ctx, clamp(x - 110, 14, VW - 236), y + 26 + (1 - a) * 10, a, first ? `START • ${fmtClock(minutesOf(s.time))}` : `ARRIVED • ${fmtClock(minutesOf(s.time))}`, s.name, first ? "#1F3B73" : "#8A5A0B");
           if (!first) status = "Arrived ✓";
         }
       }
@@ -472,29 +478,14 @@ export class VideoRenderer {
   private drawTitle(ctx: Ctx, u: number, alpha: number) {
     const st = this.story;
     ctx.globalAlpha = alpha;
-    const g = ctx.createRadialGradient(VW * 0.3, VH * 0.2, 10, VW * 0.4, VH * 0.4, VH);
-    g.addColorStop(0, "#6366F1");
-    g.addColorStop(0.35, "#4338CA");
-    g.addColorStop(1, "#1E1B4B");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, VW, VH);
-    ctx.strokeStyle = "rgba(255,255,255,0.13)";
-    ctx.lineWidth = 1.5;
-    for (const [r, i] of [
-      [260, 1],
-      [380, 2],
-      [500, 3],
-    ]) {
-      ctx.beginPath();
-      ctx.arc(VW / 2, VH * 0.46, r * (0.9 + 0.1 * easeOut(prog(u, 0, 0.9)) + u * 0.012 * i), 0, Math.PI * 2);
-      ctx.stroke();
-    }
+    // The trip's own picture, drifting slowly, under the words
+    this.backdrop(ctx, 640, 1.02 + u * 0.012, 0.12);
     this.logo(ctx, 36, 46, easeOut(prog(u, 0, 0.6)));
     const items: [number, () => void][] = [
       [
         0.1,
         () => {
-          ctx.fillStyle = "#C7D2FE";
+          ctx.fillStyle = GOLD;
           ctx.font = `800 13px ${this.font}`;
           ctx.textAlign = "left";
           spaced(ctx, (st.scope === "trip" ? "TRIP VIDEO" : st.tripName).toUpperCase(), 36, 344, 2);
@@ -521,7 +512,7 @@ export class VideoRenderer {
       [
         0.65,
         () => {
-          const chips = [st.scope === "trip" ? `${st.totals.days} days` : st.days[0]?.date ?? "", `🚗 ${fmtWhole(st.totals.km, this.unit, "en-IN")}`, `👥 ${st.members.length} traveler${st.members.length === 1 ? "" : "s"}`].filter(Boolean);
+          const chips = [st.scope === "trip" ? `${st.totals.days} day${st.totals.days === 1 ? "" : "s"}` : st.days[0]?.date ?? "", st.totals.km >= 1 ? `🚗 ${fmtWhole(st.totals.km, this.unit, "en-IN")}` : "", `👥 ${st.members.length} traveller${st.members.length === 1 ? "" : "s"}`].filter(Boolean);
           let x = 36;
           ctx.font = `700 13px ${this.font}`;
           for (const c of chips) {
@@ -547,13 +538,36 @@ export class VideoRenderer {
     ctx.globalAlpha = 1;
   }
 
+  /** The trip's picture over the top `h` of the frame, fading into navy; navy alone while there is none. `shade` darkens it for the words on it. */
+  private backdrop(ctx: Ctx, h: number, zoom: number, shade: number) {
+    ctx.fillStyle = NAVY;
+    ctx.fillRect(0, 0, VW, VH);
+    const img = this.images.get(COVER_KEY);
+    if (!img) return;
+    const s = Math.max(VW / img.width, h / img.height) * zoom;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, VW, h);
+    ctx.clip();
+    ctx.drawImage(img, (VW - img.width * s) / 2, (h - img.height * s) / 2, img.width * s, img.height * s);
+    ctx.fillStyle = `rgba(20,33,61,${shade})`;
+    ctx.fillRect(0, 0, VW, h);
+    const g = ctx.createLinearGradient(0, h * 0.25, 0, h);
+    g.addColorStop(0, "rgba(20,33,61,0)");
+    g.addColorStop(0.45, "rgba(20,33,61,0.72)");
+    g.addColorStop(1, NAVY);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, h * 0.25, VW, h * 0.75 + 1);
+    ctx.restore();
+  }
+
   private logo(ctx: Ctx, x: number, y: number, a: number) {
     ctx.save();
     ctx.globalAlpha *= a;
     roundRect(ctx, x, y, 26, 26, 9);
     ctx.fillStyle = "#FFFFFF";
     ctx.fill();
-    ctx.fillStyle = "#4F46E5";
+    ctx.fillStyle = NAVY;
     ctx.font = `900 15px ${this.font}`;
     ctx.textAlign = "center";
     ctx.fillText("O", x + 13, y + 18.5);
@@ -606,8 +620,8 @@ export class VideoRenderer {
     const len = seg.t1 - seg.t0;
     const a = easeOut(prog(u, 0, 0.35)) * (1 - prog(u, len - 0.35, len));
     const bg = ctx.createLinearGradient(0, 0, 0, VH);
-    bg.addColorStop(0, "rgba(30,27,75,0.96)");
-    bg.addColorStop(1, "rgba(15,23,42,0.97)");
+    bg.addColorStop(0, "rgba(20,33,61,0.96)");
+    bg.addColorStop(1, "rgba(11,19,40,0.97)");
     ctx.globalAlpha = a;
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, VW, VH);
@@ -621,15 +635,16 @@ export class VideoRenderer {
     ctx.font = `800 12px ${this.font}`;
     const cw = ctx.measureText(chip).width + 24;
     roundRect(ctx, 36, 62, cw, 28, 14);
-    ctx.fillStyle = "#F97316";
+    ctx.fillStyle = GOLD;
     ctx.fill();
-    ctx.fillStyle = "#FFFFFF";
+    ctx.fillStyle = NAVY;
     ctx.textAlign = "left";
     ctx.fillText(chip, 48, 81);
+    ctx.fillStyle = "#FFFFFF";
     const size = fitSize(ctx, stop.name, VW - 72, 44, 900, this.font, 24);
     ctx.font = `900 ${size}px ${this.font}`;
     ctx.fillText(ellipsize(ctx, stop.name, VW - 72), 36, 140);
-    ctx.fillStyle = "#C7D2FE";
+    ctx.fillStyle = GOLD;
     ctx.font = `600 15px ${this.font}`;
     ctx.fillText(`Day ${g.day.n} • ${stop.photos.length} photo${stop.photos.length === 1 ? "" : "s"}`, 36, 168);
     ctx.restore();
@@ -718,18 +733,13 @@ export class VideoRenderer {
   private drawEnd(ctx: Ctx, u: number, alpha: number) {
     const st = this.story;
     ctx.globalAlpha = alpha;
-    const g = ctx.createRadialGradient(VW * 0.7, VH * 0.15, 10, VW * 0.6, VH * 0.4, VH);
-    g.addColorStop(0, "#6366F1");
-    g.addColorStop(0.38, "#4338CA");
-    g.addColorStop(1, "#1E1B4B");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, VW, VH);
+    this.backdrop(ctx, 560, 1.02, 0.5);
     this.logo(ctx, 36, 46, 1);
     const top = easeOut(prog(u, 0.2, 0.8));
     ctx.save();
     ctx.globalAlpha = alpha * top;
     ctx.translate(0, (1 - top) * 18);
-    ctx.fillStyle = "#C7D2FE";
+    ctx.fillStyle = GOLD;
     ctx.font = `800 13px ${this.font}`;
     ctx.textAlign = "left";
     spaced(ctx, st.scope === "trip" ? "TRIP RECAP" : `DAY ${st.days[0]?.n ?? ""} RECAP`, 36, 132, 2);
@@ -768,7 +778,7 @@ export class VideoRenderer {
       const last = lastG?.pts[lastG.pts.length - 1];
       for (const [p, c] of [
         [first, "#60A5FA"],
-        [last, "#F97316"],
+        [last, GOLD],
       ] as const) {
         if (!p) continue;
         ctx.beginPath();
@@ -820,7 +830,7 @@ export class VideoRenderer {
       const x = 36 + 17 + i * 26;
       ctx.beginPath();
       ctx.arc(x, 830, 18, 0, Math.PI * 2);
-      ctx.fillStyle = "#312E81";
+      ctx.fillStyle = NAVY;
       ctx.fill();
       ctx.beginPath();
       ctx.arc(x, 830, 16, 0, Math.PI * 2);
@@ -831,7 +841,7 @@ export class VideoRenderer {
       ctx.textAlign = "center";
       ctx.fillText(m.initial, x, 835);
     });
-    ctx.fillStyle = "#C7D2FE";
+    ctx.fillStyle = GOLD;
     ctx.font = `700 13px ${this.font}`;
     ctx.textAlign = "right";
     if (this.mark) ctx.fillText("Made with Orbit", VW - 36, 835);

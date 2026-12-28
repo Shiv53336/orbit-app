@@ -1,6 +1,6 @@
 "use client";
 
-import { VH, VW, VideoRenderer } from "./draw";
+import { COVER_KEY, VH, VW, VideoRenderer } from "./draw";
 import type { Story } from "./story";
 
 /**
@@ -16,9 +16,15 @@ export const FPS = 30;
 type Img = ImageBitmap;
 
 /** The photos a story shows, decoded once and scaled for 1080p cards. */
-export async function loadImages(story: Story, getBlob: (key: string) => Promise<Blob | undefined>): Promise<Map<string, Img>> {
+export async function loadImages(story: Story, getBlob: (key: string) => Promise<Blob | undefined>, /** Address of the trip's drawing */ cover?: string): Promise<Map<string, Img>> {
   const out = new Map<string, Img>();
   const keys = [...new Set(story.days.flatMap((d) => d.stops.flatMap((s) => s.photos.map((p) => p.blobKey))))];
+  if (cover)
+    try {
+      out.set(COVER_KEY, await createImageBitmap(await (await fetch(cover)).blob()));
+    } catch {
+      /* the cards are plain navy then */
+    }
   await Promise.all(
     keys.map(async (key) => {
       try {

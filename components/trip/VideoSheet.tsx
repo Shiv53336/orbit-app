@@ -15,7 +15,7 @@ import { appFont, encodeVideo, fontsReady, loadImages } from "@/lib/video/encode
 import { buildStory, videoDays } from "@/lib/video/story";
 import { fmtWhole } from "@/lib/units";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
-import { PaperButton, RoundButton } from "../paper";
+import { PaperButton, RoundButton, artFor } from "../paper";
 import { Overlay, useEscape } from "../ui/Sheet";
 import { cn } from "../ui/cn";
 import { reducedMotion } from "../ui/motion";
@@ -58,15 +58,17 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
   const straight = story?.days.some((d) => !d.roads && d.stops.filter((s) => s.coords).length > 1) ?? false;
   const pinned = story?.days.some((d) => d.stops.some((s) => s.coords)) ?? false;
 
+  // The trip's own drawing, behind the first and the last card
+  const cover = artFor(trip);
   // decode the photos the story shows
   useEffect(() => {
     if (!story) return;
     let alive = true;
-    void loadImages(story, (k) => repo().getBlob(k)).then((m) => alive && setImages(m));
+    void loadImages(story, (k) => repo().getBlob(k), cover).then((m) => alive && setImages(m));
     return () => {
       alive = false;
     };
-  }, [story]);
+  }, [story, cover]);
 
   // ---------- The room there is: the video fills it, and shrinks to what the controls under it leave
   const box = useRef<HTMLDivElement>(null);
