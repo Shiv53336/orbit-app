@@ -365,7 +365,7 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
               }}
             />
           </MenuCard>
-          <p className="t-label text-muted mt-3 px-1">Changes to the name or logo show on new trips. Trips you already made keep what they had.</p>
+          <p className="t-label text-muted mt-3 px-1">Changes to the name, number or logo show on new trips and on trips still to come or under way. Finished trips keep what they had.</p>
         </Sheet>
       )}
     </section>

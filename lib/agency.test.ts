@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, splitByDefault, ticketsFor, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
+import { agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, splitByDefault, ticketsFor, tripsToRefresh, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
 import type { Member, Trip } from "./types";
 
 const m = (id: string, name: string, userId: string | null, role: Member["role"] = "member"): Member => ({ id, name, color: "indigo", userId, role });
@@ -137,6 +137,22 @@ describe("who a new expense starts split between", () => {
   it("on a friends trip: everyone", () => {
     const trip = { ownerId: "asha", members: [m("m1", "asha"), m("m2", "ravi"), m("m3", null)] } as unknown as Trip;
     expect([...splitByDefault(trip)].sort()).toEqual(["m1", "m2", "m3"]);
+  });
+});
+
+describe("changing the agency's details", () => {
+  const now = new Date(2027, 0, 10, 12);
+  const t = (id: string, startDate: string, agency: object | undefined) => ({ id, startDate, days: [{ title: "", stops: [] }, { title: "", stops: [] }], agency }) as unknown as Trip;
+  const was = { ownerId: "ag", name: "Shree Yatra", phone: "+919822011111", leaders: ["lead"] };
+  const next = { name: "Shree Yatra Travels", city: "Pune", phone: "+919822099999", createdAt: 1 } as never;
+
+  it("reaches the trips still to come or under way, keeps their tour leaders, and leaves finished trips as they were", () => {
+    const trips = [t("soon", "2027-02-01", was), t("live", "2027-01-10", was), t("over", "2026-12-01", was), t("mine", "2027-02-01", undefined), t("theirs", "2027-02-01", { ...was, ownerId: "other" })];
+    const out = tripsToRefresh(trips, "ag", next, now);
+    expect(out.map((o) => o.trip.id)).toEqual(["soon", "live"]);
+    expect(out[0].agency).toEqual({ ownerId: "ag", name: "Shree Yatra Travels", city: "Pune", phone: "+919822099999", leaders: ["lead"] });
+    // Nothing changed: nothing to save
+    expect(tripsToRefresh([t("soon", "2027-02-01", out[0].agency)], "ag", next, now)).toEqual([]);
   });
 });
 

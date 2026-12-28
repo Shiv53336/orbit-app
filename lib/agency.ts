@@ -231,6 +231,24 @@ export function tripAgency(agency: Agency, ownerId: UserId): TripAgency {
   return { ownerId, name: agency.name, ...(agency.city ? { city: agency.city } : {}), ...(agency.phone ? { phone: agency.phone } : {}), ...(agency.logo ? { logo: agency.logo } : {}) };
 }
 
+/**
+ * The agency's trips that should show its details as they are now: every client trip that has not finished.
+ * A trip kept the name, number and logo it was made with, so a changed phone number left travellers on a
+ * running trip calling the old one. Trips that are over keep what they had: they are a record.
+ * Each entry is the trip with the `agency` to save on it (its tour leaders untouched).
+ */
+export function tripsToRefresh<T extends Pick<Trip, "agency" | "startDate" | "days">>(trips: T[], uid: UserId, agency: Agency, now: Date): { trip: T; agency: TripAgency }[] {
+  const out: { trip: T; agency: TripAgency }[] = [];
+  for (const trip of trips) {
+    if (!isAgencyOwner(trip, uid) || tripPhase(trip, now).phase === "done") continue;
+    const was = trip.agency!;
+    const next: TripAgency = { ...tripAgency(agency, uid), ...(was.leaders ? { leaders: was.leaders } : {}) };
+    const same = was.name === next.name && (was.city ?? "") === (next.city ?? "") && (was.phone ?? "") === (next.phone ?? "") && (was.logo ?? null) === (next.logo ?? null);
+    if (!same) out.push({ trip, agency: next });
+  }
+  return out;
+}
+
 export function isAgencyOwner(trip: Pick<Trip, "agency">, uid: UserId): boolean {
   return !!trip.agency && trip.agency.ownerId === uid;
 }

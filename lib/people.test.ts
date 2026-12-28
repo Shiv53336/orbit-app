@@ -188,3 +188,15 @@ describe("a pasted list never loses a person unseen", () => {
   });
 });
 
+
+describe("the number travellers call", () => {
+  it("needs its country code, or it rings nothing from abroad", async () => {
+    const { callableProblem } = await import("./phone");
+    expect(callableProblem("98220 11111")).toMatch(/country code/);
+    expect(callableProblem("+91 98220 11111")).toBeNull();
+    expect(callableProblem("0044 7700 900123")).toBeNull();
+    expect(callableProblem("+91 12")).toMatch(/too short/);
+    // Left empty is allowed: an agency may give none
+    expect(callableProblem("  ")).toBeNull();
+  });
+});

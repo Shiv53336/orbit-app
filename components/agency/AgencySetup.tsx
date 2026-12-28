@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { openAgencySetup, removeAgency, saveAgency, type Agency } from "@/lib/agency";
+import { openAgencySetup, removeAgency, saveAgency, tripsToRefresh, type Agency } from "@/lib/agency";
+import { useMyTrips } from "@/lib/hooks";
+import { callableProblem } from "@/lib/phone";
 import { squareCover } from "@/lib/image";
 import { howSummary } from "@/lib/pay/lines";
 import { repo } from "@/lib/repo";
@@ -38,7 +40,10 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
   const [busy, setBusy] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
-  const valid = name.trim().length >= 2;
+  const phoneProblem = callableProblem(phone);
+  const valid = name.trim().length >= 2 && !phoneProblem;
+  // The agency's client trips, so a change here reaches the ones still running (lib/agency.ts tripsToRefresh)
+  const trips = useMyTrips(user.id);
 
   async function pickLogo(f: File | undefined) {
     if (!f) return;
@@ -55,8 +60,12 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
     setBusy(true);
     try {
       // What is set elsewhere (how travellers pay, the reminder wording) is kept
-      await saveAgency(user.id, { ...agency, name: name.trim(), city: city.trim(), phone: phone.trim(), logo, createdAt: agency?.createdAt ?? Date.now() }, repo().kind === "firebase");
-      toast(agency ? "Agency details saved" : `${name.trim()} is set up`);
+      const next = { ...agency, name: name.trim(), city: city.trim(), phone: phone.trim(), logo, createdAt: agency?.createdAt ?? Date.now() };
+      await saveAgency(user.id, next, repo().kind === "firebase");
+      // Trips that are coming up or under way show the new name, number and logo; finished ones keep theirs
+      const stale = tripsToRefresh(trips ?? [], user.id, next, new Date());
+      await Promise.all(stale.map((s) => repo().updateTrip(s.trip.id, { agency: s.agency }, s.trip).catch(() => undefined)));
+      toast(agency ? (stale.length ? `Agency details saved, and updated on ${stale.length} trip${stale.length === 1 ? "" : "s"}` : "Agency details saved") : `${name.trim()} is set up`);
     } finally {
       setBusy(false);
     }
@@ -111,7 +120,7 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
           onChange={(e) => setPhone(e.target.value)}
           placeholder="With country code"
           autoComplete="tel"
-          helper="Clients can call this number from their trip."
+          helper={phoneProblem ?? "Clients can call this number from their trip."}
         />
 
         {agency && (

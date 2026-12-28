@@ -162,3 +162,17 @@ export function intlNumber(phone: string, countries: string[] = []): string | nu
   }
   return null;
 }
+
+/**
+ * What is wrong with a number that travellers are to call, or null. It has to be dialled from abroad, so it
+ * needs its country code: "98220 11111" rings nothing from a phone on a foreign network.
+ */
+export function callableProblem(phone: string): string | null {
+  const p = phone.trim();
+  if (!p) return null;
+  const digits = p.replace(/\D/g, "");
+  if (!hasCountryCode(p)) return "Start with the country code, like +91 98220 11111, so travellers abroad can call it";
+  if (digits.length < 8 || digits.length > 17) return "Check the number: it looks too short or too long";
+  return null;
+}
+
