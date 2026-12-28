@@ -1,6 +1,7 @@
 "use client";
 
-import { guests, joinedCount } from "@/lib/agency";
+import { guests } from "@/lib/agency";
+import { guestsJoined } from "@/lib/crew";
 import { longDuration } from "@/lib/clientTrip";
 import { fmtTime, fmtWeekdayMonthDay, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase } from "@/lib/dates";
 import { liveStop } from "@/lib/liveStop";
@@ -76,7 +77,7 @@ export function CountdownTicket({ trip, now, onRemind, onOpen }: { trip: Trip; n
   const shares = useShares();
   const phase = tripPhase(trip, now);
   const days = phase.phase === "upcoming" ? phase.inDays : 0;
-  const { joined, total } = joinedCount(trip);
+  const { joined, total } = guestsJoined(trip);
   const out = total - joined;
   return (
     <Ticket

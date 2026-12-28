@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { travellers } from "@/lib/agency";
+import { guests, travellers } from "@/lib/agency";
 import type { Trip } from "@/lib/types";
 import { initialOf } from "../ui/Avatar";
 import { Icon, type IconName } from "../ui/Icon";
@@ -92,7 +92,8 @@ export function Dock({ children }: { children: ReactNode }) {
 
 /** Who is going, as initials on the picture: up to four, then "+3". */
 export function People({ trip, onClick }: { trip: Trip; onClick?: () => void }) {
-  const all = travellers(trip);
+  // On an agency trip the group is its clients: the leaders go along, but are not counted among them
+  const all = trip.agency ? guests(trip) : travellers(trip);
   const shown = all.length <= 4 ? all : all.slice(0, 3);
   const more = all.length - shown.length;
   const say = `${all.length} ${all.length === 1 ? "traveller" : "travellers"}`;
