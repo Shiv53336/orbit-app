@@ -109,7 +109,7 @@ export function linkMember(trip: Pick<Trip, "members" | "people" | "pay" | "stay
       return { ...s, rooms: s.rooms.map((r) => ({ ...r, members: swap(placed ? r.members.filter((id) => id !== joinedId) : r.members) })) };
     });
   }
-  if (trip.rollCall?.here.includes(listedId)) out.rollCall = { ...trip.rollCall, here: swap(trip.rollCall.here) };
+  if (trip.rollCall?.here.includes(listedId) || trip.rollCall?.away?.includes(listedId)) out.rollCall = { ...trip.rollCall, here: swap(trip.rollCall.here), ...(trip.rollCall.away ? { away: swap(trip.rollCall.away) } : {}) };
   // Their bus and family follow too
   if (trip.groups?.some((g) => g.members.includes(listedId))) out.groups = trip.groups.map((g) => (g.members.includes(listedId) ? { ...g, members: swap(g.members.filter((id) => id !== joinedId)) } : g));
   return out;

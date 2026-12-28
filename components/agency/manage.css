@@ -1,0 +1,1246 @@
+/*
+ * Manage, Tour leaders and Roll call: the agency's own screens, on top of the shared paper look
+ * (components/paper/paper.css). Class names start with mg-. Colours are the tokens in app/globals.css and
+ * paper.css, so the dark theme follows; the few colours only these screens use are named here.
+ */
+:root {
+  --mg-warn: #fbf0cf;
+  --mg-warn-ink: #6b4e00;
+  --mg-info: #e2eaf8;
+  --mg-info-ink: #1f3a68;
+  --mg-good: #dff0e6;
+  --mg-good-ink: #17573c;
+  --mg-bad: #fbe3df;
+  --mg-bad-ink: #8e2219;
+  --mg-soft: #eef1f7;
+  --mg-chip: #f1ede2;
+  --mg-chev: #9a937f;
+  --mg-track: #ece7da;
+  --mg-seat: #ece5d5;
+  --mg-seat-edge: #cfc6b1;
+  --mg-red: #a3261b;
+  --mg-node: #b9b2a2;
+  --mg-rail: #dcd6c8;
+}
+.dark {
+  --mg-warn: rgba(233, 196, 106, 0.18);
+  --mg-warn-ink: #f0dfae;
+  --mg-info: rgba(106, 135, 189, 0.26);
+  --mg-info-ink: #c3d1ea;
+  --mg-good: rgba(111, 211, 165, 0.16);
+  --mg-good-ink: #8fe0b9;
+  --mg-bad: rgba(224, 102, 94, 0.2);
+  --mg-bad-ink: #ffb4ae;
+  --mg-soft: #22304f;
+  --mg-chip: #22304f;
+  --mg-chev: #8b97ad;
+  --mg-track: #2b3857;
+  --mg-seat: #2b3857;
+  --mg-seat-edge: #4a5878;
+  --mg-red: #ffb4ae;
+  --mg-node: #5b6b8c;
+  --mg-rail: #33415f;
+}
+
+/* ---------- The ticket at the top ---------- */
+.mg-join {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mg-join > div:first-child,
+.mg-side > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.mg-join .pp-tk-title,
+.mg-side .pp-tk-title {
+  margin-top: 0;
+}
+.mg-join .pp-note {
+  margin-top: 1px;
+}
+/* How many have joined, as a ring */
+.mg-ring {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+  background: radial-gradient(circle, var(--color-card) 62%, #0000 63%), conic-gradient(var(--color-gold-400) var(--v), var(--mg-track) 0);
+}
+.mg-side {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.mg-side .pp-tk-title {
+  text-wrap: balance;
+}
+.mg-pic84 {
+  flex: none;
+  width: 84px;
+  height: 84px;
+  border-radius: 20px;
+  overflow: hidden;
+  position: relative;
+  background: var(--color-well);
+}
+.mg-pic84 > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mg-okring {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-paper-success);
+  color: #fff;
+}
+.mg-next .pp-tk-pic {
+  width: 76px;
+  height: 76px;
+  border-radius: 16px;
+}
+.mg-next .pp-note {
+  text-wrap: pretty;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* What was last sent to the group */
+.mg-last {
+  margin: 16px 16px 0;
+  padding: 13px 16px 14px;
+  border-radius: 18px;
+  background: var(--mg-warn);
+  color: var(--color-ink);
+}
+.mg-last small {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--mg-warn-ink);
+}
+.mg-last p {
+  margin-top: 2px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* A card that asks one thing: a leader who joined, people who ask to join */
+.mg-ask {
+  margin: 14px 16px 0;
+  padding: 15px;
+  border-radius: 22px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+}
+.mg-ask.mx-0 {
+  margin: 0 0 12px;
+}
+.mg-ask > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mg-ask p {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+.mg-ask p b {
+  display: block;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.mg-ask p small {
+  display: block;
+  margin-top: 1px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.mg-ask .pp-acts {
+  margin-top: 13px;
+}
+
+/* ---------- One urgent booking ---------- */
+.mg-urg {
+  position: relative;
+  margin: 14px 16px 0;
+  padding: 15px;
+  border-radius: 22px;
+  background: linear-gradient(160deg, #b93f35, #8e2219);
+  color: #fff;
+  box-shadow: 0 14px 26px -12px rgba(142, 34, 25, 0.65);
+  overflow: hidden;
+}
+.mg-urg-h {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  text-align: left;
+}
+.mg-urg-h img {
+  flex: none;
+  width: 62px;
+  height: 62px;
+  border-radius: 16px;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+.mg-urg-h > span {
+  flex: 1;
+  min-width: 0;
+}
+.mg-urg em {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-style: normal;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #ffe3a6;
+}
+.mg-urg b {
+  display: block;
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.mg-urg small {
+  display: block;
+  font-size: 0.875rem;
+  color: #ffe4e0;
+}
+.mg-urg .pp-acts {
+  margin-top: 13px;
+}
+.mg-urg .pp-btn {
+  min-height: 48px;
+  padding: 6px 8px;
+}
+.mg-urg-w {
+  background: #fff;
+  color: #8e2219;
+}
+.mg-urg-g {
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  color: #fff;
+}
+.mg-urg .pp-btn:disabled {
+  opacity: 0.6;
+}
+.mg-urg-more {
+  width: 100%;
+  min-height: 44px;
+  margin: 6px 0 -8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: center;
+  color: #ffe4e0;
+}
+.mg-stamp {
+  position: absolute;
+  right: 16px;
+  top: 20px;
+  padding: 5px 15px 6px;
+  border: 4px solid #fff;
+  border-radius: 12px;
+  background: rgba(142, 34, 25, 0.88);
+  color: #fff;
+  font-size: 1.5625rem;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  transform: rotate(-9deg);
+}
+
+/* ---------- Cards of rows ---------- */
+.mg-box {
+  margin: 14px 16px 0;
+  overflow: hidden;
+}
+.mg-box-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 4px 12px 4px 16px;
+}
+.mg-box-h h2 {
+  flex: 1;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.mg-box-h > span {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.mg-box-h + * {
+  border-top: 1px solid var(--color-line);
+}
+.mg-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 76px;
+  padding: 9px 14px 9px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-line);
+}
+.mg-box > :last-child {
+  border-bottom: 0;
+}
+.mg-row-pic {
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  overflow: hidden;
+  background: var(--color-well);
+}
+.mg-row-pic > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mg-row-t {
+  flex: 1;
+  min-width: 0;
+}
+.mg-row-t b {
+  display: block;
+  font-size: 0.96875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.mg-row-t b.mg-t {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.mg-row-t small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.mg-row-t small.mg-sorry {
+  color: var(--mg-warn-ink);
+  font-weight: 600;
+}
+.mg-chev {
+  flex: none;
+  color: var(--mg-chev);
+}
+.mg-pill {
+  flex: none;
+  max-width: 48%;
+  padding: 5px 11px;
+  border-radius: 12px;
+  font-size: 0.84375rem;
+  line-height: 1.35;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.mg-warn {
+  background: var(--mg-warn);
+  color: var(--mg-warn-ink);
+}
+.mg-info {
+  background: var(--mg-info);
+  color: var(--mg-info-ink);
+}
+.mg-good {
+  background: var(--mg-good);
+  color: var(--mg-good-ink);
+}
+.mg-bad {
+  background: var(--mg-bad);
+  color: var(--mg-bad-ink);
+}
+/* "Call" and the like, at the end of a row */
+.mg-do {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 15px;
+  border-radius: 14px;
+  background: var(--mg-soft);
+  color: var(--color-orbit-600);
+  font-size: 0.90625rem;
+  font-weight: 700;
+}
+.dark .mg-do {
+  color: var(--color-orbit-700);
+}
+.mg-do-round {
+  width: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.mg-do-ok,
+.dark .mg-do-ok {
+  background: var(--mg-good);
+  color: var(--mg-good-ink);
+}
+.mg-do-navy,
+.dark .mg-do-navy {
+  min-width: 76px;
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+.mg-do-red,
+.dark .mg-do-red {
+  min-width: 76px;
+  background: #a3261b;
+  color: #fff;
+}
+
+/* The app's other tools, quietly, one line each */
+.mg-more .mg-box {
+  margin-top: 10px;
+}
+.mg-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 14px 8px 16px;
+  text-align: left;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  border-bottom: 1px solid var(--color-line);
+}
+.mg-line > svg {
+  flex: none;
+  color: var(--color-orbit-600);
+}
+.dark .mg-line > svg {
+  color: var(--color-orbit-300);
+}
+.mg-line > span {
+  flex: 1;
+  min-width: 0;
+}
+.mg-line > small {
+  flex: none;
+  max-width: 52%;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: right;
+  color: var(--color-muted);
+}
+.mg-line > .mg-pill {
+  margin: -2px 0;
+}
+.mg-line-red,
+.mg-line-red > svg,
+.dark .mg-line-red > svg {
+  color: var(--mg-red);
+}
+/* The safety file's own row (safety/SafetyEntry.tsx draws it) takes the same shape */
+.mg-line-wrap {
+  border-bottom: 1px solid var(--color-line);
+}
+.mg-line-wrap > button {
+  min-height: 54px;
+  padding: 8px 14px 8px 16px;
+  gap: 14px;
+}
+.mg-line-wrap > button > span:first-child {
+  width: 20px;
+  height: 20px;
+  background: none;
+  color: var(--color-orbit-600);
+}
+.dark .mg-line-wrap > button > span:first-child {
+  color: var(--color-orbit-300);
+}
+.mg-line-wrap > button > span:nth-child(2) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mg-line-wrap > button > span:nth-child(2) > span:last-child {
+  flex: 1;
+  font-size: 0.875rem;
+  text-align: right;
+}
+.mg-line-wrap > button > svg {
+  display: none;
+}
+.mg-foot {
+  padding: 22px 28px 4px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--color-muted);
+}
+
+/* ---------- Today, stop by stop ---------- */
+.mg-route {
+  display: flex;
+  width: 100%;
+  margin-top: 14px;
+  padding: 2px 0 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mg-route::-webkit-scrollbar {
+  display: none;
+}
+.mg-route li {
+  flex: 1 0 58px;
+  position: relative;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mg-route li::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: -50%;
+  width: 100%;
+  height: 3px;
+  background: var(--mg-rail);
+}
+.mg-route li:first-child::before {
+  display: none;
+}
+.mg-route li.mg-d::before,
+.mg-route li.mg-n::before {
+  background: var(--color-orbit-600);
+}
+.mg-route i {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  margin: 0 auto 6px;
+  border-radius: 50%;
+  background: var(--color-warmbg);
+  border: 2.5px solid var(--mg-node);
+  color: #fff;
+}
+.mg-route .mg-d i {
+  background: var(--color-orbit-600);
+  border-color: var(--color-orbit-600);
+}
+.mg-route .mg-n i {
+  border: 6.5px solid var(--color-gold-400);
+  background: var(--color-navy);
+}
+.mg-route .mg-n {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+/* ---------- A person's initial ---------- */
+.mg-face {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-style: normal;
+}
+.mg-face-big {
+  width: 46px;
+  height: 46px;
+  font-size: 1.0625rem;
+}
+.mg-h0 {
+  background: #3f5a8c;
+}
+.mg-h1 {
+  background: #8d3a4d;
+}
+.mg-h2 {
+  background: #1d6b4a;
+}
+.mg-h3 {
+  background: #9a5a14;
+}
+.mg-h4 {
+  background: #6a4a8c;
+}
+
+/* ---------- In sheets ---------- */
+.mg-t {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.mg-say {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.mg-hint {
+  padding: 0 4px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+.mg-err {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--mg-red);
+}
+.mg-list {
+  overflow: hidden;
+  border-radius: 20px;
+}
+.mg-p {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 66px;
+  padding: 9px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-line);
+}
+.mg-list > :last-child,
+.mg-box > ul > li:last-child {
+  border-bottom: 0;
+}
+.mg-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  border: 2px solid var(--color-control);
+  color: transparent;
+}
+[aria-checked="true"] > .mg-check {
+  background: var(--color-paper-success);
+  border-color: var(--color-paper-success);
+  color: #fff;
+}
+.mg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mg-chips button {
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 22px;
+  background: var(--mg-chip);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.mg-chips button[aria-pressed="true"],
+.mg-chips button[aria-checked="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+.mg-text {
+  display: block;
+  width: 100%;
+  min-height: 128px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-ink);
+  resize: none;
+}
+.mg-text:focus,
+.mg-field:focus {
+  outline: 2px solid var(--color-orbit-600);
+  outline-offset: -1px;
+}
+.mg-text::placeholder,
+.mg-field::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+}
+.mg-lab {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.mg-field {
+  width: 100%;
+  height: 54px;
+  padding: 0 16px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 16px;
+  background: var(--color-card);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.mg-o {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: left;
+  border-bottom: 1px solid var(--color-line);
+}
+.mg-o:last-child {
+  border: 0;
+}
+.mg-o small {
+  margin-left: auto;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.mg-o-red {
+  color: var(--mg-red);
+}
+/* A sheet's last buttons: they stay in reach at the bottom while a long list scrolls under them */
+.mg-end {
+  position: sticky;
+  z-index: 2;
+  bottom: calc(-1 * max(1.25rem, var(--safe-b)));
+  margin: 0 -20px calc(-1 * max(1.25rem, var(--safe-b)));
+  padding: 14px 20px max(1.25rem, var(--safe-b));
+  background: linear-gradient(transparent, var(--color-warmbg) 14px);
+}
+/* How late: three choices, then what each stop becomes */
+.mg-how {
+  display: flex;
+  gap: 8px;
+}
+.mg-how button {
+  flex: 1;
+  min-width: 0;
+  min-height: 50px;
+  border-radius: 15px;
+  background: var(--color-card);
+  border: 1.5px solid var(--pp-edge);
+  text-align: center;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.mg-how button[aria-pressed="true"] {
+  background: var(--color-orbit-600);
+  border-color: var(--color-orbit-600);
+  color: #fff;
+}
+.mg-times > li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.mg-times > li:last-child {
+  border: 0;
+}
+.mg-times p {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 0.875rem;
+}
+.mg-times span {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.mg-times s {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mg-times b {
+  min-width: 68px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mg-times small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--mg-red);
+}
+
+/* ---------- Tour leaders ---------- */
+.mg-tabs {
+  position: sticky;
+  z-index: 3;
+  top: calc(60px + var(--safe-t));
+  padding: 18px 16px 8px;
+  background: var(--color-warmbg);
+}
+.mg-tabs button {
+  min-height: 44px;
+}
+.mg-tabs + .mg-box {
+  margin-top: 6px;
+}
+/* A leader's badge, on a dark ground */
+.mg-badge {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-obsidian);
+  color: #fff;
+}
+.mg-badge-top {
+  flex: none;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  padding: max(10px, var(--safe-t)) 12px 6px 20px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.mg-badge-top h1 {
+  flex: 1;
+  min-width: 0;
+}
+.mg-badge-mid {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 18px 10px;
+  scrollbar-width: none;
+}
+.mg-card {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  margin: auto;
+  color: var(--color-paper-ink);
+}
+.mg-card-top {
+  position: relative;
+  padding-bottom: 12px;
+  border-radius: 22px 22px 0 0;
+  background: #fff;
+}
+.mg-lan {
+  position: absolute;
+  left: 50%;
+  top: -150px;
+  width: 26px;
+  height: 158px;
+  margin-left: -13px;
+  background: linear-gradient(90deg, #c69a3b, #e9c46a 40%, #c69a3b);
+  clip-path: polygon(0 0, 100% 0, 72% 100%, 28% 100%);
+}
+.mg-slot {
+  position: absolute;
+  left: 50%;
+  top: 7px;
+  width: 44px;
+  height: 8px;
+  margin-left: -22px;
+  border-radius: 4px;
+  background: var(--color-obsidian);
+}
+.mg-card-band {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 24px 16px 14px;
+  border-radius: 22px 22px 0 0;
+  background: #1f3a68;
+  color: #fff;
+}
+.mg-card-band h2 {
+  font-size: 1.1875rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.mg-card-band small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.mg-card-who {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 18px 6px;
+}
+.mg-card-who > i {
+  flex: none;
+  width: 84px;
+  height: 102px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 2.5rem;
+  font-weight: 800;
+  font-style: normal;
+  color: #fff;
+}
+.mg-card-who > div {
+  min-width: 0;
+}
+.mg-card-who b {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.mg-card-who small {
+  font-size: 0.875rem;
+  color: var(--color-paper-muted);
+}
+.mg-card dl {
+  margin-top: 12px;
+  padding: 0 18px;
+}
+.mg-card dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 7px 0;
+  border-top: 1px solid #e6e2d8;
+}
+.mg-card dt {
+  flex: none;
+  font-size: 0.875rem;
+  color: var(--color-paper-muted);
+}
+.mg-card dd {
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.mg-card dd small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #6b4e00;
+}
+.mg-card dd.mg-none {
+  font-weight: 500;
+  color: var(--color-paper-muted);
+}
+.mg-card-foot {
+  position: relative;
+  padding: 14px 18px 15px;
+  border-radius: 0 0 22px 22px;
+  background: #fff;
+}
+.mg-card-foot::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: -1px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, #c9c3b4 0 6px, #0000 6px 12px);
+}
+.mg-card-foot::after {
+  content: "";
+  position: absolute;
+  inset: -9px -9px auto;
+  height: 18px;
+  background: radial-gradient(circle 9px at 9px 9px, var(--color-obsidian) 98%, #0000), radial-gradient(circle 9px at calc(100% - 9px) 9px, var(--color-obsidian) 98%, #0000);
+  pointer-events: none;
+}
+.mg-badge-foot {
+  flex: none;
+  padding: 4px 16px max(12px, var(--safe-b));
+}
+.mg-badge-foot > p {
+  padding: 0 8px 6px;
+  text-align: center;
+  font-size: 0.875rem;
+  color: #c3cde0;
+}
+.mg-badge-foot > div {
+  display: flex;
+  max-width: 430px;
+  margin: 0 auto;
+}
+.mg-badge-foot > div > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #dfe6f3;
+}
+@media (max-height: 680px) {
+  .mg-card-who {
+    padding: 12px 18px 2px;
+  }
+  .mg-card-who > i {
+    width: 68px;
+    height: 80px;
+    font-size: 2rem;
+  }
+  .mg-card dl > div {
+    padding: 5px 0;
+  }
+}
+
+/* ---------- Roll call ---------- */
+.mg-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+}
+.mg-count p {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.mg-count p > b {
+  margin-right: 3px;
+  font-size: 1.875rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.mg-count p > b.mg-sm {
+  font-size: 1.375rem;
+}
+.mg-bus {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 136px;
+  margin-top: 8px;
+  overflow: visible;
+}
+.mg-roll .pp-tk-top {
+  overflow: hidden;
+}
+.mg-bar {
+  height: 10px;
+  margin-top: 14px;
+  border-radius: 5px;
+  background: var(--mg-track);
+  overflow: hidden;
+}
+.mg-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--color-gold-400);
+  transform-origin: 0 50%;
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mg-bar-ok > i {
+  background: var(--color-success);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mg-sit {
+    animation: mg-sit 0.32s cubic-bezier(0.2, 1.4, 0.4, 1);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mg-bar > i {
+    transition: none;
+  }
+}
+@keyframes mg-sit {
+  0% {
+    transform: scale(0.3);
+  }
+}
+.mg-who {
+  display: flex;
+  gap: 8px;
+  padding: 16px 16px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mg-who::-webkit-scrollbar {
+  display: none;
+}
+.mg-who button {
+  flex: none;
+}
+.mg-sec {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 14px 20px 2px;
+  color: var(--color-ink);
+}
+.mg-sec h2 {
+  font-size: 1.125rem;
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.mg-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 6px;
+  padding: 4px 12px 0;
+}
+.mg-grid button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 88px;
+  padding: 8px 2px;
+  border-radius: 16px;
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.mg-grid button:active {
+  background: var(--mg-track);
+}
+.mg-grid .mg-face {
+  width: 50px;
+  height: 50px;
+  margin-bottom: 5px;
+  font-size: 1.125rem;
+}
+.mg-grid button[aria-pressed="false"] .mg-face {
+  background: var(--color-card);
+  color: var(--color-muted);
+  box-shadow: inset 0 0 0 2px var(--mg-seat-edge);
+}
+.mg-grid button[aria-pressed="true"] {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+.mg-grid u {
+  position: absolute;
+  left: calc(50% + 9px);
+  top: 40px;
+  display: none;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--color-paper-success);
+  color: #fff;
+  box-shadow: 0 0 0 2.5px var(--color-warmbg);
+  text-decoration: none;
+}
+.mg-grid button[aria-pressed="true"] u {
+  display: grid;
+}
+.mg-grid span {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* A hundred people: only what is near the screen is drawn */
+.mg-grid-long button {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 88px;
+}
+@media (max-width: 380px) {
+  .mg-who {
+    gap: 6px;
+  }
+  .mg-who.mg-chips button {
+    padding: 0 12px;
+  }
+}
+/* Wide windows: more to a row, the same sizes */
+@media (min-width: 768px) {
+  .mg-grid {
+    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  }
+}
+.mg-field-area {
+  height: auto;
+  padding: 12px 16px;
+  line-height: 1.45;
+  resize: vertical;
+}
+/* A small phone: "Running late" and "Mark booked" keep to one line */
+@media (max-width: 380px) {
+  .mg-next .pp-btn {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+}

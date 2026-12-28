@@ -83,12 +83,14 @@ function mergeCounted(a: RollCall["counted"], t: RollCall["counted"]): RollCall[
 }
 
 /** One count out of mine and the server's. `base`: the ticks I started from (none when I began this count myself). */
-function joined(base: string[], a: RollCall, t: RollCall): RollCall {
+function joined(base: string[], a: RollCall, t: RollCall, baseAway: string[] = []): RollCall {
   const first = (t.started ?? Infinity) <= (a.started ?? Infinity) ? t : a;
   const last = a.at >= t.at ? a : t;
   const counted = mergeCounted(a.counted, t.counted);
+  const away = mergeIds(baseAway, a.away ?? [], t.away ?? []);
+  const off = new Set(away);
   // Anything else kept on the record (by another part of the app) stays: mine over theirs
-  return { ...t, ...a, label: first.label, here: mergeIds(base, a.here, t.here), at: last.at, by: last.by, ...(first.started != null ? { started: first.started } : {}), ...(counted ? { counted } : {}) };
+  return { ...t, ...a, label: first.label, here: mergeIds(base, a.here, t.here).filter((id) => !off.has(id)), at: last.at, by: last.by, ...(a.away || t.away ? { away } : {}), ...(first.started != null ? { started: first.started } : {}), ...(counted ? { counted } : {}) };
 }
 
 /**
@@ -106,9 +108,9 @@ export function mergeRollCall(before: Roll, after: Roll, theirs: Roll): Roll {
   if (!after || !theirs) return after;
   const mineNew = !before || !sameCount(before, after);
   const theirsNew = !before || !sameCount(before, theirs);
-  if (!mineNew && !theirsNew) return { ...joined(before!.here, after, theirs), label: pick(before!.label, after.label, theirs.label) };
+  if (!mineNew && !theirsNew) return { ...joined(before!.here, after, theirs, before!.away), label: pick(before!.label, after.label, theirs.label) };
   if (mineNew && !theirsNew) return after;
-  if (twins(after, theirs)) return joined(mineNew ? [] : before!.here, after, theirs);
+  if (twins(after, theirs)) return joined(mineNew ? [] : before!.here, after, theirs, mineNew ? [] : before!.away);
   if (after.started == null || theirs.started == null) return after;
   return theirs.started > after.started ? theirs : after;
 }

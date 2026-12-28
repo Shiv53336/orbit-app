@@ -215,3 +215,24 @@ describe("two organisers setting up groups at once", () => {
     expect(mergeField("groups", undefined, mine, undefined)).toEqual(mine);
   });
 });
+
+describe("two phones, people who are not coming", () => {
+  const T = 1_800_000_000_000;
+  const base = { label: "Lobby", here: ["a"], at: T, by: "u1", started: T };
+  it("one marks someone as not coming while the other ticks people: both stay", () => {
+    const mine = { ...base, away: ["x"], at: T + 10 };
+    const theirs = { ...base, here: ["a", "b"], by: "u2", at: T + 20 };
+    expect(mergeRollCall(base, mine, theirs)).toMatchObject({ here: ["a", "b"], away: ["x"], by: "u2" });
+    expect(mergeRollCall(base, theirs, mine)).toMatchObject({ here: ["a", "b"], away: ["x"] });
+  });
+  it("nobody is here and not coming at once, and coming after all is kept", () => {
+    expect(mergeRollCall(base, { ...base, away: ["b"], at: T + 5 }, { ...base, here: ["a", "b"], at: T + 9 })).toMatchObject({ here: ["a"], away: ["b"] });
+    const off = { ...base, away: ["b"] };
+    expect(mergeRollCall(off, { ...off, away: [], at: T + 5 }, { ...off, here: ["a", "c"], at: T + 9 })).toMatchObject({ here: ["a", "c"], away: [] });
+  });
+  it("a new count after everyone left starts from nobody", () => {
+    const left = { ...base, left: T + 100 };
+    const next = { label: "Temple", here: ["c"], at: T + 60 * 60_000, by: "u1", started: T + 60 * 60_000 };
+    expect(mergeRollCall(left, next, left)).toEqual(next);
+  });
+});

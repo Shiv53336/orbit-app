@@ -47,24 +47,27 @@ export function keepRoll(history: RollEntry[], roll: RollCall, trip: TripRoll, i
   const all = guests(trip);
   const present = new Set(roll.here);
   const here = all.filter((m) => present.has(m.id)).map((m) => m.id);
-  const missing = all.filter((m) => !present.has(m.id)).map((m) => m.id);
+  const off = new Set(roll.away ?? []);
+  const missing = all.filter((m) => !present.has(m.id) && !off.has(m.id)).map((m) => m.id);
+  const away = all.filter((m) => !present.has(m.id) && off.has(m.id)).map((m) => m.id);
   const names = Object.fromEntries(all.map((m) => [m.id, m.name]));
   const nameOf = (uid: UserId) => trip.members.find((m) => m.userId === uid)?.name ?? "";
   // On a trip counted bus by bus, each bus leader counts their own: all of them counted this roll call
   const buses = Object.entries(roll.counted ?? {}).sort((a, b) => a[1].at - b[1].at);
   const uids = [...buses.map(([, c]) => c.by), roll.by].filter((uid, i, all) => all.indexOf(uid) === i);
   const byGroup = buses.map(([gid, c]) => ({ name: trip.groups?.find((g) => g.id === gid)?.name ?? "Not on a bus", by: nameOf(c.by), at: c.at }));
-  const extra = { ...(typeof roll.started === "number" ? { count: roll.started } : {}), ...(byGroup.length ? { byGroup } : {}) };
+  const extra = { ...(typeof roll.started === "number" ? { count: roll.started } : {}), ...(byGroup.length ? { byGroup } : {}), };
   const last = newest(history);
   // A count older than what is already kept adds nothing
   if (last && roll.at < last.at) return null;
   const prev = carriesOn(last, roll);
+  const notComing = away.length || prev?.away ? { away } : {};
   const counted = [...(prev?.counted ?? []), ...uids.filter((uid) => !prev?.counted.some((c) => c.uid === uid)).map((uid) => ({ uid, name: nameOf(uid) }))];
   // Two leaders' phones that both begin keeping the same count write the same entry, not two
   const fresh = () => (typeof roll.started === "number" && !history.some((e) => e.id === `c${roll.started}`) ? `c${roll.started}` : id());
   const next: RollEntry = prev
-    ? { ...prev, label: roll.label, at: Math.max(prev.at, roll.at), counted, here, missing, names: { ...prev.names, ...names }, ...extra }
-    : { id: fresh(), label: roll.label, startedAt: roll.at, at: roll.at, counted, here, missing, names, ...extra };
+    ? { ...prev, label: roll.label, at: Math.max(prev.at, roll.at), counted, here, missing, names: { ...prev.names, ...names }, ...extra, ...notComing }
+    : { id: fresh(), label: roll.label, startedAt: roll.at, at: roll.at, counted, here, missing, names, ...extra, ...notComing };
   return prev && same(prev, next) ? null : next;
 }
 
@@ -84,6 +87,7 @@ export function parseRoll(raw: unknown): RollEntry | null {
     counted: Array.isArray(r.counted) ? r.counted.filter((c) => c && typeof c.uid === "string").map((c) => ({ uid: c.uid, name: typeof c.name === "string" ? c.name : "" })) : [],
     here: ids(r.here),
     missing: ids(r.missing),
+    ...(Array.isArray(r.away) && r.away.length ? { away: ids(r.away) } : {}),
     names,
     ...(typeof r.count === "number" ? { count: r.count } : {}),
     ...(Array.isArray(r.byGroup) ? { byGroup: r.byGroup.filter((g) => g && typeof g.name === "string" && typeof g.at === "number").map((g) => ({ name: g.name, by: typeof g.by === "string" ? g.by : "", at: g.at })) } : {}),
@@ -115,10 +119,10 @@ export function nameIn(entry: Pick<RollEntry, "names">, memberId: string): strin
   return entry.names[memberId] || "Someone no longer on the list";
 }
 
-/** "36 of 36 here" or "34 of 36 here, 2 missing" */
-export function rollLine(e: Pick<RollEntry, "here" | "missing">): string {
+/** "36 of 36 here", "34 of 36 here, 2 missing" or "35 of 35 here, 1 not coming" */
+export function rollLine(e: Pick<RollEntry, "here" | "missing" | "away">): string {
   const total = e.here.length + e.missing.length;
-  return `${e.here.length} of ${total} here${e.missing.length ? `, ${e.missing.length} missing` : ""}`;
+  return `${e.here.length} of ${total} here${e.missing.length ? `, ${e.missing.length} missing` : ""}${e.away?.length ? `, ${e.away.length} not coming` : ""}`;
 }
 
 /** Who counted, by name: "Ravi Deshmukh and Asha Kulkarni" */

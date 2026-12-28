@@ -190,7 +190,7 @@ function rollHtml(e: RollEntry, f: FileFormat): string {
 ${who ? `<p class="small">Counted by ${esc(who)}.</p>` : ""}
 ${countedByGroup(e) ? `<p class="small">By bus: ${esc(countedByGroup(e))}.</p>` : ""}
 ${e.legacy ? `<p class="small muted">This is the latest count on the trip record. It was not kept as its own entry.</p>` : ""}
-<dl><dt>Missing</dt><dd${e.missing.length ? ' class="yes"' : ""}>${list(e.missing)}</dd><dt>Here</dt><dd>${list(e.here)}</dd></dl>
+<dl><dt>Missing</dt><dd${e.missing.length ? ' class="yes"' : ""}>${list(e.missing)}</dd>${e.away?.length ? `<dt>Not coming</dt><dd>${list(e.away)}</dd>` : ""}<dt>Here</dt><dd>${list(e.here)}</dd></dl>
 </section>`;
 }
 

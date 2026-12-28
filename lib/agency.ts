@@ -12,6 +12,7 @@ import { newId } from "./ids";
 import { paidIndex, standing, type Standing } from "./pay/plan";
 import { readJSON, writeJSON } from "./storage";
 import type { Wording } from "./pay/remind";
+import type { CrewLeader } from "./crew";
 import type { Booking, Member, PayHow, Room, Stay, Stop, Trip, TripAgency, TripDoc, TripUpdate, UpdateKind, UserId } from "./types";
 
 export interface Agency {
@@ -24,6 +25,8 @@ export interface Agency {
   how?: PayHow;
   /** The agency's own wording for payment reminders (lib/pay/remind.ts) */
   wording?: Wording;
+  /** The agency's tour leaders, on one list for all its trips (lib/crew.ts). Only the agency's own account can read it. */
+  crew?: CrewLeader[];
   createdAt: number;
 }
 
@@ -242,7 +245,7 @@ export function tripsToRefresh<T extends Pick<Trip, "agency" | "startDate" | "da
   for (const trip of trips) {
     if (!isAgencyOwner(trip, uid) || tripPhase(trip, now).phase === "done") continue;
     const was = trip.agency!;
-    const next: TripAgency = { ...tripAgency(agency, uid), ...(was.leaders ? { leaders: was.leaders } : {}) };
+    const next: TripAgency = { ...tripAgency(agency, uid), ...(was.leaders ? { leaders: was.leaders } : {}), ...(was.toLead ? { toLead: was.toLead } : {}) };
     const same = was.name === next.name && (was.city ?? "") === (next.city ?? "") && (was.phone ?? "") === (next.phone ?? "") && (was.logo ?? null) === (next.logo ?? null);
     if (!same) out.push({ trip, agency: next });
   }
@@ -435,10 +438,15 @@ export function canEditPlan(trip: Pick<Trip, "agency" | "ownerId">, uid: UserId)
   return !trip.agency || trip.ownerId === uid || canManage(trip, uid);
 }
 
-/** The paying clients: travellers without the tour leaders, who are the agency's own people. Used for the count, payments and feedback. */
+/**
+ * The paying clients: travellers without the tour leaders, who are the agency's own people. Used for the count,
+ * payments and feedback. Someone picked to lead who has not joined yet (toLead) is not a client either: naming a
+ * leader must not add a traveller who owes the price of the trip.
+ */
 export function guests(trip: Pick<Trip, "members" | "agency" | "ownerId">): Member[] {
   const staff = trip.agency?.leaders ?? [];
-  return travellers(trip).filter((m) => !m.userId || !staff.includes(m.userId));
+  const asked = new Set((trip.agency?.toLead ?? []).map((x) => x.member));
+  return travellers(trip).filter((m) => !asked.has(m.id) && (!m.userId || !staff.includes(m.userId)));
 }
 
 /**
@@ -452,7 +460,8 @@ export function splitByDefault(trip: Pick<Trip, "members" | "agency" | "ownerId"
 }
 
 export function rollCallState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "rollCall">): { here: Member[]; missing: Member[]; total: number } {
-  const all = guests(trip);
+  const away = new Set(trip.rollCall?.away ?? []);
+  const all = guests(trip).filter((m) => !away.has(m.id));
   const ticked = new Set(trip.rollCall?.here ?? []);
   return { here: all.filter((m) => ticked.has(m.id)), missing: all.filter((m) => !ticked.has(m.id)), total: all.length };
 }

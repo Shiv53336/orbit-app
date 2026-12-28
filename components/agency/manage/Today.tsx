@@ -1,0 +1,45 @@
+"use client";
+
+import { useMemo } from "react";
+import { fmtTime, sortStops } from "@/lib/dates";
+import { fmtWait } from "@/lib/location/meetingPoint";
+import { stopPlace, usePlanEnglish } from "@/lib/planText";
+import type { Stop } from "@/lib/types";
+import { useTripData } from "../../trip/TripContext";
+import { Icon } from "../../ui/Icon";
+import { cn } from "../../ui/cn";
+
+/** "7:30" for "7:30 AM": under a dot there is room for the hour only, and the day reads from left to right */
+const short = (t: string) => fmtTime(t).replace(/\s?[AP]M$/, "");
+
+/** The day's stops as a line of dots: ticked off, the next one, still to come. */
+export function TodayRoute({ day, next }: { day: number; next: Stop | null }) {
+  const { trip } = useTripData();
+  const [en] = usePlanEnglish(trip);
+  const stops = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
+  if (!stops.length) return null;
+  const done = stops.filter((s) => s.done).length;
+  const late = trip.lastShift?.day === day ? trip.lastShift.minutes : 0;
+  return (
+    <section aria-label="Today" className="pp-blk" style={{ paddingTop: 22 }}>
+      <div className="pp-hd">
+        <h2>Today</h2>
+        <span>
+          {done} of {stops.length} done{late > 0 ? `, ${fmtWait(late)} late` : ""}
+        </span>
+      </div>
+      <ol className="mg-route" tabIndex={stops.length > 6 ? 0 : undefined} aria-label="Today's stops">
+        {stops.map((s) => (
+          <li key={s.id} className={cn(s.done ? "mg-d" : s.id === next?.id && "mg-n")} aria-current={s.id === next?.id ? "step" : undefined}>
+            <i aria-hidden>{s.done && <Icon name="check" className="w-[13px] h-[13px]" strokeWidth={3} />}</i>
+            {s.time ? short(s.time) : "Any"}
+            <span className="sr-only">
+              , {stopPlace(s, en)}
+              {s.done ? ", done" : ""}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}

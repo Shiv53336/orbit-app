@@ -1,0 +1,102 @@
+/**
+ * Where each part of a client trip stands, in the few words of a row on the Manage tab: two or three words, and a
+ * short label for what is left ("6 missing") or that it is done. No label means there is nothing to say yet.
+ *
+ * Pure: no storage and no browser APIs.
+ */
+import { guests, payState, stayState, ticketsFor } from "./agency";
+import { andList, leadsOf, type CrewLeader } from "./crew";
+import { greetName } from "./names";
+import { idsMissing } from "./people";
+import type { Day, Stay, Trip, TripContact, TripDoc } from "./types";
+
+export interface Stand {
+  text: string;
+  pill?: string;
+  /** warn: something is left. bad: it is late. good: nothing left. info: a first step to take. */
+  tone?: "warn" | "bad" | "good" | "info";
+}
+
+type People = Pick<Trip, "members" | "agency" | "ownerId">;
+const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+
+/** `fmt` writes an amount in the trip's currency; `today` is YYYY-MM-DD. */
+export function payStand(trip: People & Pick<Trip, "pay">, today: string, fmt: (minor: number) => string): Stand {
+  if (!trip.pay) return { text: "No price set" };
+  const s = payState(trip, today);
+  const payers = s.full.length + s.pending.length + s.overdue.length;
+  if (!payers) return { text: trip.pay.price ? `${fmt(trip.pay.price)} each` : "No price set" };
+  const late = s.overdue.reduce((n, r) => n + r.late, 0);
+  const text = `${s.full.length} of ${payers} paid`;
+  if (late > 0) return { text: `${text}, ${fmt(late)} late`, pill: `${fmt(s.due)} due`, tone: "bad" };
+  return s.due > 0 ? { text, pill: `${fmt(s.due)} due`, tone: "warn" } : { text, pill: "All paid", tone: "good" };
+}
+
+export function idStand(trip: People & Pick<Trip, "people">): Stand {
+  const all = guests(trip).length;
+  const missing = idsMissing(trip).length;
+  if (!all) return { text: "Asked when people join" };
+  return { text: `${all - missing} of ${all} in`, ...(missing ? { pill: `${missing} missing`, tone: "warn" as const } : { pill: "All in", tone: "good" as const }) };
+}
+
+/** The hotel that has the most people still without a room speaks for all of them. */
+export function roomStand(trip: People & Pick<Trip, "stays">): Stand {
+  const stays = trip.stays ?? [];
+  if (!stays.length) return { text: "No hotel yet" };
+  const worst = stays.map((s) => stayState(trip, s)).sort((a, b) => b.unplaced.length - a.unplaced.length)[0];
+  const rooms = stays[0].rooms.length;
+  if (!worst.total) return { text: rooms ? `${many(rooms, "room")} ready` : "No rooms yet" };
+  if (!worst.placed) return { text: "Nobody placed yet", pill: "To start", tone: "info" };
+  return { text: `${worst.placed} of ${worst.total} placed`, ...(worst.unplaced.length ? { pill: `${worst.unplaced.length} left`, tone: "warn" as const } : { pill: "Done", tone: "good" as const }) };
+}
+
+/** `soon`: the trip starts within days, so tickets nobody has yet are something to do. */
+export function ticketStand(trip: People, docs: Pick<TripDoc, "forMemberId" | "visibility" | "file" | "category">[], soon: boolean): Stand {
+  const all = guests(trip);
+  const tickets = docs.filter((d) => d.visibility !== "private" && !!d.file && (d.forMemberId || d.category === "Tickets & Darshan"));
+  if (!tickets.length) return { text: "Nothing shared yet", ...(soon && all.length ? { pill: "To share", tone: "info" as const } : {}) };
+  // One ticket for the whole group is everyone's
+  if (tickets.some((d) => !d.forMemberId)) return { text: "Everyone has theirs", pill: "Shared", tone: "good" };
+  const without = all.filter((m) => !ticketsFor(m.id, tickets).own).length;
+  return without ? { text: `${many(without, "person", "people")} without one`, pill: `${without} missing`, tone: "warn" } : { text: "Everyone has theirs", pill: "Shared", tone: "good" };
+}
+
+export function leadStand(trip: Parameters<typeof leadsOf>[0], crew?: CrewLeader[]): Stand & { title: string } {
+  const leads = leadsOf(trip, crew);
+  const title = leads.length > 1 ? "Tour leaders" : "Tour leader";
+  if (!leads.length) return { title, text: "Nobody yet", pill: "To choose", tone: "info" };
+  const waiting = leads.filter((l) => l.state === "waiting").length;
+  const names = andList(leads.map((l) => greetName(l.name)));
+  const confirm = leads.length - waiting - leads.filter((l) => l.state === "leads").length;
+  return {
+    title,
+    text: waiting === leads.length ? `Waiting for ${names} to join` : names,
+    ...(confirm ? { pill: "To confirm", tone: "info" as const } : waiting ? { pill: waiting === leads.length ? "Invited" : `${waiting} invited`, tone: "warn" as const } : {}),
+  };
+}
+
+/** Where the group sleeps on a day, and how many rooms it has there. null when the plan and the rooming list name no hotel. */
+export function tonight(trip: Pick<Trip, "stays">, day: Pick<Day, "stay"> | undefined): { hotel: string; rooms: number; stay: Stay | null } | null {
+  const named = day?.stay?.trim() ?? "";
+  const stays = trip.stays ?? [];
+  const same = (a: string, b: string) => !!a && !!b && (a.toLowerCase().includes(b.toLowerCase()) || b.toLowerCase().includes(a.toLowerCase()));
+  const stay = stays.find((s) => same(s.hotel, named)) ?? null;
+  if (!named) return null;
+  return { hotel: named, rooms: stay?.rooms.filter((r) => r.members.length).length ?? 0, stay };
+}
+
+const DRIVES = /\b(driver|bus|coach|cab|taxi|jeep|van|car|chauffeur)\b/i;
+
+/** The driver among the trip's contacts: who the leader rings most on the day. */
+export function driverOf(contacts: TripContact[] | undefined): TripContact | null {
+  return (contacts ?? []).find((c) => !!c.phone && (DRIVES.test(c.name) || DRIVES.test(c.note))) ?? null;
+}
+
+/**
+ * The first line of a stop's note, for a place with room for one line. Once the day has been moved ("Running late"),
+ * a time written in the note is an old one ("Meet in the lobby at 9:45"): better nothing than the wrong time.
+ */
+export function noteLine(trip: Pick<Trip, "lastShift">, day: number, note: string): string {
+  const line = note.split("\n")[0].trim();
+  return trip.lastShift?.day === day && /\d{1,2}[:.]\d{2}|\d\s?[ap]\.?m\b/i.test(line) ? "" : line;
+}
