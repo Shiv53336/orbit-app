@@ -1,7 +1,7 @@
 import { linkMember } from "./members";
 import { CURRENCIES } from "./types";
 import { describe, expect, it } from "vitest";
-import { amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, settlementId, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
+import { MAX_AMOUNT_MINOR, amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, settlementId, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
 import type { Expense, Member, Payment } from "./types";
 
 const members: Member[] = ["shiv", "aarav", "rohan", "priya"].map((id, i) => ({
@@ -370,5 +370,18 @@ describe("a settle-up tapped on two phones", () => {
     expect(settlementId({ from: "shiv", to: "asha" }, "INR", [pay("x", "rohan", "asha"), pay("y", "shiv", "asha", "USD")])).toBe(base);
     expect(settlementId({ from: "shiv", to: "asha" }, "USD" as never, [])).not.toBe(base);
     expect(settlementId({ from: "shiv", to: "rohan" }, "INR", [])).not.toBe(base);
+  });
+});
+
+describe("an amount too large to be meant", () => {
+  it("is refused with a reason, instead of saved", () => {
+    expect(readAmount("99,99,99,99,999")).toBeNull();
+    expect(amountNote("99,99,99,99,999")).toMatch(/more than Orbit can keep/);
+    expect(parseRupees("9999999999999")).toBeNull();
+  });
+  it("up to 100 crore still goes through, and ordinary amounts are untouched", () => {
+    expect(readAmount("1,00,00,00,000")?.minor).toBe(MAX_AMOUNT_MINOR);
+    expect(readAmount("1450.50")?.minor).toBe(145050);
+    expect(amountNote("1450.50")).toBeNull();
   });
 });

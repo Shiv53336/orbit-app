@@ -114,6 +114,12 @@ export function currencyMeta(currency: CurrencyCode | string): { symbol: string;
   return (CURRENCY_META as Record<string, (typeof CURRENCY_META)[CurrencyCode]>)[currency] ?? { symbol: `${currency} `, decimals: 2, locale: "en-US", name: currency };
 }
 
+/**
+ * The largest single amount Orbit takes: 100 crore (a billion) of the currency. No trip expense is near it, a
+ * slip of the finger (₹99,99,99,99,999) is far past it, and sums of amounts this size stay exact.
+ */
+export const MAX_AMOUNT_MINOR = 1_000_000_000_00;
+
 /** A typed amount as Orbit understood it. */
 export interface TypedAmount {
   /** The amount ×100 */
@@ -188,7 +194,7 @@ export function readAmount(input: string, currency: CurrencyCode = "INR"): Typed
   whole = whole.replace(/[.,]/g, "");
   if (whole.length > 12) return null;
   const minor = Number(whole) * 100 + Number((frac + "00").slice(0, 2));
-  if (!(minor > 0)) return null;
+  if (!(minor > 0) || minor > MAX_AMOUNT_MINOR) return null;
   if (frac && Number(frac) > 0 && currencyMeta(currency).decimals === 0) check = true;
   return { minor, check };
 }
@@ -210,8 +216,15 @@ export function parseRupees(input: string, currency: CurrencyCode = "INR"): numb
 export function amountNote(input: string, currency: CurrencyCode = "INR"): string | null {
   if (!input.trim()) return null;
   const r = readAmount(input, currency);
+  if (!r && tooLarge(input)) return `That's more than Orbit can keep: the most is ${formatMoney(MAX_AMOUNT_MINOR, currency)}`;
   if (!r) return /\d/.test(input) ? "Type the amount in figures only, like 1450.50" : null;
   return r.check ? `Read as ${formatMoney(r.minor, currency)}` : null;
+}
+
+/** Only digits and marks, with more whole digits than the largest amount has. */
+function tooLarge(input: string): boolean {
+  const digits = asciiDigits(input).replace(/[.,](\d{1,2})$/, "").replace(/\D/g, "").replace(/^0+/, "");
+  return /^[\d.,\s'’]+$/.test(asciiDigits(input).trim()) && digits.length > String(MAX_AMOUNT_MINOR / 100).length - 1 && Number(digits) * 100 > MAX_AMOUNT_MINOR;
 }
 
 /** What an amount box keeps as it is typed: digits (any script) and the two marks. Signs and letters are dropped. */
