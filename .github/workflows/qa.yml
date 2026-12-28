@@ -75,6 +75,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          disk-size: 3500M
+          emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: false
           script: bash ${{ needs.plan.outputs.phone }} android/app/build/outputs/apk/debug/app-debug.apk
