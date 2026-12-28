@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { KINDS, kindFile, knownScene, placeScene, SCENES, sceneFile, sightScene, stopKind, type Scene, type StopKind } from "./silhouette";
-import { aroundOf, filedArt, OWN_PIC, stopArt } from "./stopArt";
+import { OWN_PIC, aroundOf, filedArt, sightCard, stopArt } from "./stopArt";
 
 const VARANASI = { lat: 25.31, lng: 83.01 };
 const PARIS = { lat: 48.86, lng: 2.35 };
@@ -39,7 +39,8 @@ describe("placeScene: the big scene of a place", () => {
       coast: ["Goa", "Maldives", "Phuket", "Santorini", "Côte d'Azur", "Fort Kochi"],
       island: ["Bali", "Ubud"],
       temple: ["Tirupati", "Madurai", "Rameswaram"],
-      ruins: ["Hampi", "Petra", "Roman Forum", "Machu Picchu", "Athens"],
+      ruins: ["Hampi", "Angkor Wat", "Chichen Itza"],
+      columns: ["Roman Forum", "Athens", "Pompeii", "Ephesus"],
       hills: ["Munnar", "Coorg"],
       palace: ["Jaipur", "Jodhpur"],
       city: ["New York", "Tokyo", "Singapore", "Dubai", "Mumbai", "Sydney", "São Paulo"],
@@ -78,7 +79,7 @@ describe("placeScene: the big scene of a place", () => {
   it("draws a temple the way they are built there", () => {
     expect(placeScene({ name: "The old temple", coords: KYOTO })).toBe("pagoda");
     expect(placeScene({ name: "The old temple", coords: { lat: 12, lng: 79.5 } })).toBe("temple");
-    expect(placeScene({ name: "The old temple", coords: { lat: 37.6, lng: 22.9 } })).toBe("ruins");
+    expect(placeScene({ name: "The old temple", coords: { lat: 37.6, lng: 22.9 } })).toBe("columns");
   });
 
   it("goes by the map when the words say nothing: a known place close by, else the kind of land", () => {
@@ -141,7 +142,7 @@ describe("stopKind: the small picture of a stop", () => {
   it("knows sights whose names say nothing, or something else", () => {
     kinds(PARIS, { tower: ["Eiffel Tower"], church: ["Notre-Dame", "Sacré-Cœur"], museum: ["Louvre", "Palace of Versailles"], street: ["Champs-Élysées"], bridge: ["Pont Neuf"], monument: ["Arc de Triomphe"], park: ["Villa Borghese"] });
     kinds(KYOTO, { shrine: ["Fushimi Inari", "Yasaka Shrine"], bamboo: ["Arashiyama Bamboo Grove"], pagoda: ["Kinkaku-ji", "Nijo Castle"] });
-    kinds(null, { mosque: ["Taj Mahal"], temple: ["Golden Temple"], "temple-4": ["Meenakshi Amman Temple"], ruins: ["Colosseum", "Temple of Zeus"], beach: ["Marine Drive"] });
+    kinds(null, { mosque: ["Taj Mahal"], temple: ["Golden Temple"], "temple-4": ["Meenakshi Amman Temple"], columns: ["Colosseum", "Temple of Zeus"], ruins: ["Angkor Wat"], beach: ["Marine Drive"] });
   });
 
   it("draws an Indian plate, palace or stage only where there is one", () => {
@@ -157,7 +158,7 @@ describe("stopKind: the small picture of a stop", () => {
     expect(stopKind({ name: "Alte Pinakothek", about: "Art museum in Munich, Germany" })).toBe("museum");
     expect(stopKind({ name: "Charbagh", about: "Railway station in Lucknow" })).toBe("train");
     expect(stopKind({ name: "Tulsi Manas", about: "Hindu temple in Varanasi, India", coords: VARANASI })).toMatch(/^temple/);
-    expect(stopKind({ name: "Karnak", about: "Ancient Egyptian temple complex" })).toBe("ruins");
+    expect(stopKind({ name: "Karnak", about: "Ancient Egyptian temple complex" })).toBe("columns");
   });
 
   it("shares the temple pictures out by name, always the same for the same one", () => {
@@ -214,5 +215,13 @@ describe("a stop's file", () => {
     expect(aroundOf({ days: [], destinations: [d(PARIS, "a")] })).toEqual(PARIS);
     expect(aroundOf({ days: [], destinations: [d(PARIS, "a"), d(KYOTO, "b")] })).toBeNull();
     expect(aroundOf({ days: [{ title: "", stops: [{ id: "s", time: "", place: "Louvre", note: "", coords: PARIS }] }] })).toEqual(PARIS);
+  });
+});
+
+describe("sightCard", () => {
+  it("shows each sight as what it is, and a sight nothing fits as the place it is in", () => {
+    expect(sightCard({ name: "Kashi Vishwanath Temple", about: "Hindu temple in Varanasi" }, "river")).toBe("/art/p-temple.jpg");
+    expect(sightCard({ name: "Ramnagar Fort", about: "Fort in Varanasi" }, "river")).toBe("/art/p-fort.jpg");
+    expect(sightCard({ name: "Meet Ravi" }, "river")).toBe("/art/river.jpg");
   });
 });

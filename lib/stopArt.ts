@@ -1,7 +1,15 @@
-import { kindFile, sceneFile, sightScene, stopKind, type Scene, type StopInput } from "./silhouette";
+import {
+  kindFile,
+  sceneFile,
+  sightScene,
+  stopKind,
+  type Scene,
+  type StopInput,
+} from "./silhouette";
 import type { LatLng, Stop, Trip } from "./types";
 
-type Drawn = Pick<Stop, "place"> & Partial<Pick<Stop, "placeEn" | "coords" | "leg">>;
+type Drawn = Pick<Stop, "place"> &
+  Partial<Pick<Stop, "placeEn" | "coords" | "leg">>;
 
 /** The map with a pin: a stop of the group's own that no drawing fits */
 export const OWN_PIC = kindFile("own-stop");
@@ -10,10 +18,16 @@ export const OWN_PIC = kindFile("own-stop");
  * Where a trip is, for a stop that has no pin yet: a dinner in Japan is not served on an Indian plate. Null on a trip
  * to several places, where it could be any of them.
  */
-export function aroundOf(trip: Pick<Trip, "days" | "destinations">): LatLng | null {
+export function aroundOf(
+  trip: Pick<Trip, "days" | "destinations">,
+): LatLng | null {
   const list = trip.destinations ?? [];
   if (list.length > 1) return null;
-  return list[0]?.coords ?? trip.days.flatMap((d) => d.stops).find((s) => s.coords)?.coords ?? null;
+  return (
+    list[0]?.coords ??
+    trip.days.flatMap((d) => d.stops).find((s) => s.coords)?.coords ??
+    null
+  );
 }
 
 /** A sight's or a search result's small picture; `about` is the line under its name */
@@ -22,21 +36,43 @@ export const placeArt = (place: StopInput): string => kindFile(stopKind(place));
 /** A stop's small picture, from its English name; null when no drawing fits (then OWN_PIC stands for it) */
 export function stopArt(stop: Drawn, around?: LatLng | null): string | null {
   // A flight, train or boat the import knew for what it is
-  if (stop.leg) return kindFile(stop.leg.mode === "boat" ? "ship" : stop.leg.mode);
-  const kind = stopKind({ name: stop.placeEn || stop.place, coords: stop.coords, around });
+  if (stop.leg)
+    return kindFile(stop.leg.mode === "boat" ? "ship" : stop.leg.mode);
+  const kind = stopKind({
+    name: stop.placeEn || stop.place,
+    coords: stop.coords,
+    around,
+  });
   return kind === "own-stop" ? null : kindFile(kind);
 }
 
-/** The big scene for one sight, on a card or a header too wide for the small pictures */
-export const sightArt = (sight: StopInput, place?: Scene): string => sceneFile(sightScene(sight, place));
+/** A sight on a card: what it is (its own temple, fort or ghat), else the scene of the place it is in */
+export function sightCard(sight: StopInput, place?: Scene): string {
+  const kind = stopKind(sight);
+  return kind === "own-stop"
+    ? sceneFile(sightScene(sight, place))
+    : kindFile(kind);
+}
+
+/** The big scene for one sight, for a header too wide for the small pictures */
+export const sightArt = (sight: StopInput, place?: Scene): string =>
+  sceneFile(sightScene(sight, place));
 
 /**
  * The picture beside a booking or an expense: the stop it is for, else what its own name or the kind it was filed as
  * says. Null when neither does: the row keeps the sign of its kind.
  */
-export function filedArt(filed: { title: string; category?: string }, stop: Drawn | null | undefined, around?: LatLng | null): string | null {
+export function filedArt(
+  filed: { title: string; category?: string },
+  stop: Drawn | null | undefined,
+  around?: LatLng | null,
+): string | null {
   const place = stop && stopArt(stop, around);
   if (place) return place;
-  const kind = stopKind({ name: filed.title, category: filed.category, around: stop?.coords ?? around });
+  const kind = stopKind({
+    name: filed.title,
+    category: filed.category,
+    around: stop?.coords ?? around,
+  });
   return kind === "own-stop" ? null : kindFile(kind);
 }

@@ -10,12 +10,12 @@ import type { LatLng } from "./types";
  */
 
 /** The big scenes, /art/<scene>.jpg */
-export const SCENES = ["river", "coast", "island", "temple", "ruins", "hills", "palace", "city", "oldtown", "pagoda", "mosque", "desert", "snow", "lake", "forest", "road"] as const;
+export const SCENES = ["river", "coast", "island", "temple", "ruins", "columns", "hills", "palace", "city", "oldtown", "pagoda", "mosque", "desert", "snow", "lake", "forest", "road"] as const;
 export type Scene = (typeof SCENES)[number];
 
 /** The small square pictures, /art/p-<kind>.jpg. "own-stop" is the map with a pin, for a stop nothing fits. */
 export const KINDS = [
-  "temple", "temple-2", "temple-3", "temple-4", "stupa", "shrine", "church", "mosque", "pagoda", "fort", "palace", "ruins", "monument", "museum", "tower", "bridge", "street", "market", "market-2",
+  "temple", "temple-2", "temple-3", "temple-4", "stupa", "shrine", "church", "mosque", "pagoda", "fort", "palace", "ruins", "columns", "monument", "museum", "tower", "bridge", "street", "market", "market-2",
   "park", "beach", "island", "lake", "waterfall", "river", "ghat", "mountain", "snow", "desert", "forest", "bamboo", "cave", "view", "trek", "city",
   "cafe", "food", "thali", "chaat", "drink", "night", "show", "hotel", "train", "bus", "flight", "car", "ship",
 ] as const;
@@ -85,6 +85,7 @@ const PLACES: Record<Scene, string> = {
     istanbul@41.01,28.98; ankara@39.93,32.86; bursa@40.18,29.07; konya@37.87,32.48; agra|taj mahal@27.18,78.01; fatehpur sikri@27.09,77.66; cairo@30.04,31.24; marrakech|marrakesh@31.63,-7.99; fez|fes@34.03,-5; casablanca@33.57,-7.59; rabat@34.02,-6.84; meknes@33.9,-5.55; tunis@36.81,10.18; algiers@36.75,3.06; jerusalem@31.78,35.23; amman@31.95,35.93; damascus@33.51,36.28; beirut@33.89,35.5; baghdad@33.31,44.37; isfahan|esfahan@32.65,51.67; shiraz@29.59,52.58; tehran@35.69,51.39; yazd@31.9,54.36; samarkand@39.65,66.96; bukhara@39.77,64.42; khiva@41.38,60.36; tashkent@41.3,69.24; muscat@23.59,58.38; jeddah@21.49,39.19; mecca|makkah@21.39,39.86; medina|madinah@24.52,39.57; lahore@31.55,74.34; sharjah@25.35,55.39;
     turkey|turkiye; morocco; iran; iraq; uzbekistan; tunisia; algeria; oman; pakistan; lebanon; syria; umrah|hajj`,
   desert: `
+    petra@30.33,35.44; abu simbel@22.34,31.63; jordan;
     jaisalmer@26.91,70.91; bikaner@28.02,73.31; rann of kutch|great rann|kutch|kachchh|dhordo@23.83,69.6; thar@26.6,70.5; dubai desert|desert safari@24.9,55.6; wadi rum@29.58,35.42; sahara|merzouga@31.1,-4.01; zagora@30.33,-5.84; siwa@29.2,25.52; luxor@25.69,32.64; aswan@24.09,32.9; giza@29.98,31.13; namib|sossusvlei@-24.73,15.29; atacama|san pedro de atacama@-22.91,-68.2; gobi@43.5,104; uluru|ayers rock@-25.34,131.04; alice springs@-23.7,133.88; death valley@36.51,-117.08; dunhuang@40.14,94.66;
     egypt; saudi arabia; namibia; mongolia; libya; sudan; mauritania; niger`,
   snow: `
@@ -93,6 +94,7 @@ const PLACES: Record<Scene, string> = {
     iceland|reykjavik@64.15,-21.94; tromso@69.65,18.96; lofoten@68.2,14.4; lapland|rovaniemi@66.5,25.73; svalbard@78.22,15.65; greenland@64.18,-51.72; patagonia|torres del paine@-50.94,-73.41; el chalten@-49.33,-72.89; el calafate@-50.34,-72.27; ushuaia@-54.8,-68.3; antarctica; hokkaido|sapporo@43.06,141.35; niseko@42.8,140.69; hakuba@36.7,137.86; kazbegi|gudauri@42.66,44.64; tibet|lhasa@29.65,91.13;
     nepal; himalaya|himalayas; alps|swiss alps|french alps; switzerland; chile`,
   hills: `
+    machu picchu|sacred valley|ollantaytambo@-13.16,-72.55; peru;
     munnar@10.09,77.06; vagamon@9.69,76.91; ponmudi@8.76,77.12; wayanad@11.69,76.13; coorg|kodagu|madikeri@12.42,75.74; chikmagalur|chikkamagaluru|chikkamagalur@13.32,75.77; sakleshpur@12.94,75.78; agumbe@13.5,75.09; ooty|udhagamandalam|nilgiris@11.41,76.7; coonoor@11.35,76.8; kodaikanal@10.24,77.49; yercaud@11.78,78.21; yelagiri@12.58,78.64; araku|araku valley@18.33,82.88;
     darjeeling@27.04,88.27; kalimpong@27.06,88.47; gangtok|sikkim@27.34,88.61; pelling@27.3,88.24; shimla@31.1,77.17; kufri@31.1,77.27; kasauli@30.9,76.97; kasol@32.01,77.31; dharamshala|dharamsala|mcleodganj|mcleod ganj|triund@32.22,76.32; dalhousie@32.54,75.97; khajjiar@32.55,76.06; bir billing@32.04,76.72; tirthan|tirthan valley@31.64,77.35; mussoorie@30.46,78.07; dehradun@30.32,78.03; ranikhet@29.64,79.43; mukteshwar@29.47,79.65; almora@29.6,79.66; kausani@29.84,79.6; lansdowne@29.84,78.68; chopta@30.49,79.17;
     mahabaleshwar@17.92,73.66; panchgani@17.92,73.8; lonavala|khandala@18.75,73.41; matheran@18.99,73.27; igatpuri@19.7,73.56; saputara@20.58,73.75; pachmarhi@22.47,78.43; mount abu@24.59,72.71; shillong@25.57,91.88; cherrapunji|sohra@25.28,91.73; ziro@27.59,93.83; kohima@25.67,94.11; nuwara eliya@6.95,80.79; =ella@6.87,81.05; kandy@7.29,80.63; cameron highlands@4.47,101.38; sapa@22.34,103.84; ha giang@22.82,104.98; da lat|dalat@11.94,108.46; guilin|yangshuo@24.78,110.5; zhangjiajie@29.12,110.48;
@@ -114,8 +116,11 @@ const PLACES: Record<Scene, string> = {
     ashtavinayak; jyotirlinga|jyotirlingas; tamil nadu; andhra pradesh; telangana; odisha|orissa; south india`,
   ruins: `
     hampi@15.34,76.46; badami|pattadakal|aihole@15.92,75.68; ajanta@20.55,75.7; ellora@20.03,75.18; =aurangabad|chhatrapati sambhajinagar@19.88,75.34; khajuraho@24.83,79.92; mandu@22.33,75.4; sanchi@23.48,77.74; nalanda|rajgir@25.14,85.44; konark@19.89,86.09; mahabalipuram|mamallapuram@12.62,80.19; bidar@17.91,77.52; bijapur|vijayapura@16.83,75.71; gandikota@14.81,78.28; warangal@17.97,79.59; orchha@25.35,78.64; dholavira@23.89,70.21;
-    petra@30.33,35.44; jerash@32.27,35.89; roman forum|forum romanum|colosseum@41.89,12.49; pompeii@40.75,14.49; athens|acropolis@37.98,23.73; delphi@38.48,22.5; olympia@37.64,21.62; mycenae@37.73,22.76; ephesus|selcuk@37.94,27.34; pamukkale@37.92,29.12; baalbek@34.01,36.2; persepolis@29.93,52.89; machu picchu|sacred valley|ollantaytambo@-13.16,-72.55; chichen itza@20.68,-88.57; teotihuacan@19.69,-98.84; tikal@17.22,-89.62; palenque@17.48,-92.05; angkor|angkor wat|siem reap@13.36,103.86; ayutthaya@14.35,100.57; sukhothai@17.01,99.82; borobudur|prambanan|yogyakarta@-7.8,110.36; sigiriya|dambulla@7.96,80.76; anuradhapura@8.31,80.4; polonnaruwa@7.94,81; stonehenge@51.18,-1.83; lalibela@12.03,39.05; abu simbel@22.34,31.63;
-    greece; cambodia; peru; jordan; mexico; guatemala; karnataka`,
+    chichen itza@20.68,-88.57; teotihuacan@19.69,-98.84; tikal@17.22,-89.62; palenque@17.48,-92.05; angkor|angkor wat|siem reap@13.36,103.86; ayutthaya@14.35,100.57; sukhothai@17.01,99.82; borobudur|prambanan|yogyakarta@-7.8,110.36; sigiriya|dambulla@7.96,80.76; anuradhapura@8.31,80.4; polonnaruwa@7.94,81; lalibela@12.03,39.05;
+    cambodia; mexico; guatemala; karnataka`,
+  columns: `
+    jerash@32.27,35.89; roman forum|forum romanum|colosseum@41.89,12.49; pompeii@40.75,14.49; athens|acropolis@37.98,23.73; delphi@38.48,22.5; olympia@37.64,21.62; mycenae@37.73,22.76; ephesus|selcuk@37.94,27.34; pamukkale@37.92,29.12; baalbek@34.01,36.2; persepolis@29.93,52.89;
+    greece`,
   coast: `
     goa|north goa|south goa|panaji|panjim|baga|calangute|candolim|anjuna|vagator|morjim|arambol|mandrem|colva|palolem@15.5,73.83; gokarna@14.55,74.32; karwar@14.81,74.13; murudeshwar@14.09,74.48; mangalore|mangaluru@12.91,74.86; kovalam|trivandrum|thiruvananthapuram@8.52,76.94; varkala@8.74,76.71; kollam@8.89,76.61; kochi|cochin|fort kochi|fort cochin@9.97,76.24; kozhikode|calicut@11.26,75.78; kannur@11.87,75.37; bekal@12.39,75.03; kanyakumari@8.09,77.54; pondicherry|puducherry|pondy|auroville@11.93,79.83; vizag|visakhapatnam@17.69,83.22; gopalpur@19.26,84.9; digha|mandarmani@21.63,87.51;
     alibaug|alibag@18.64,72.87; kashid|murud@18.38,72.92; diveagar|shrivardhan@18.17,72.99; dapoli@17.76,73.19; ganpatipule|ratnagiri@17.15,73.27; tarkarli|malvan|sindhudurg@16.02,73.49; daman@20.4,72.83; =diu@20.71,70.99; andaman|andamans|andaman islands|port blair|havelock|neil island@11.97,92.99; lakshadweep|agatti@10.86,72.19; maldives|=male@4.18,73.51; galle|mirissa|unawatuna|bentota|hikkaduwa@6.03,80.22; arugam bay@6.84,81.83; trincomalee@8.59,81.22;
@@ -132,6 +137,7 @@ const PLACES: Record<Scene, string> = {
     masai mara|maasai mara@-1.49,35.14; serengeti@-2.33,34.83; ngorongoro@-3.24,35.49; amboseli@-2.65,37.26; tsavo@-2.98,38.47; nairobi@-1.29,36.82; arusha@-3.39,36.68; bwindi@-1.05,29.66; kruger@-23.99,31.55; okavango|chobe|maun@-19.98,23.42; victoria falls@-17.93,25.83; amazon|manaus@-3.12,-60.02; iquitos@-3.75,-73.25; monteverde@10.31,-84.81; la fortuna|arenal@10.47,-84.64; manuel antonio@9.39,-84.14; borneo|kota kinabalu|sabah@5.98,116.07; kuching|sarawak@1.55,110.34; taman negara@4.7,102.47; khao sok@8.91,98.53; yellowstone@44.43,-110.59; yosemite@37.87,-119.54; sequoia|redwood|redwoods@36.49,-118.57; olympic national park@47.8,-123.6; great smoky mountains|smoky mountains@35.61,-83.49; black forest@48.3,8.15; yakushima@30.34,130.51;
     kenya; tanzania; uganda; south africa; botswana; zambia; zimbabwe; madagascar; costa rica; sweden; tasmania`,
   road: `
+    stonehenge@51.18,-1.83;
     road trip|roadtrip; route 66; great ocean road@-38.68,143.39; pacific coast highway|big sur@36.27,-121.81; north coast 500; ring road; wild atlantic way; tuscany|toscana@43.35,11.02; provence@43.95,5.8; cotswolds@51.83,-1.83; napa|napa valley@38.5,-122.27; ireland; punjab`,
 };
 
@@ -329,9 +335,10 @@ const LAND_WORDS: [RegExp, (at: LatLng | null) => Scene][] = [
   [/\b(?:ghats?|ganga|aarti|rivers?|riverside|rafting|riverfront)\b/, (at) => (!at || inAny(at, SOUTH_ASIA) ? "river" : "lake")],
   [
     /\b(?:temples?|mandir|darshan|yatra|jyotirlingas?|pilgrimage|devasthanam|kovil|gopuram|balaji|shrines?)\b/,
-    (at) => (at && !inAny(at, SOUTH_ASIA) ? (inAny(at, EAST_ASIA) || inAny(at, JAPAN) ? "pagoda" : inAny(at, ANCIENT) ? "ruins" : "temple") : "temple"),
+    (at) => (at && !inAny(at, SOUTH_ASIA) ? (inAny(at, EAST_ASIA) || inAny(at, JAPAN) ? "pagoda" : inAny(at, ANCIENT) ? "columns" : "temple") : "temple"),
   ],
-  [/\b(?:ruins?|ruined|archaeological|archaeology|ancient|pyramids?|heritage site|rock cut)\b/, () => "ruins"],
+  [/\b(?:greek|roman|acropolis|forum|amphitheat(?:re|er))\b/, () => "columns"],
+  [/\b(?:ruins?|ruined|archaeological|archaeology|ancient|pyramids?|heritage site|rock cut)\b/, (at) => (at && inAny(at, ANCIENT) ? "columns" : "ruins")],
   [/\b(?:palaces?|forts?|fortress|maharaja|haveli|havelis|royal)\b/, (at) => (!at || inAny(at, SOUTH_ASIA) ? "palace" : "oldtown")],
   [/\b(?:road trip|roadtrip|bike trip|bike ride|motorbike|motorcycle|circuit|road|drive|ride)\b/, () => "road"],
   [/\b(?:church|churches|basilica|abbey|vineyards?)\b/, () => "oldtown"],
@@ -385,7 +392,11 @@ const SIGHTS: [Sort, string][] = [
   ["pagoda", "sensoji|senso ji|kinkakuji|kinkaku ji|ginkakuji|ginkaku ji|kiyomizudera|kiyomizu dera|todaiji|todai ji|forbidden city|temple of heaven|temple of literature|doi suthep|himeji castle|osaka castle|matsumoto castle"],
   ["island", "tanah lot|uluwatu temple|ulun danu|besakih"],
   ["mosque", "taj mahal|hagia sophia|blue mosque|humayun s tomb|humayuns tomb|bibi ka maqbara|dome of the rock|haji ali"],
-  ["ruins", "colosseum|roman forum|forum romanum|acropolis|parthenon|stonehenge|angkor wat|angkor thom|bayon|machu picchu|petra|pompeii|ephesus|chichen itza|karnak|abu simbel|sphinx|great sphinx|giza|hierapolis"],
+  ["columns", "colosseum|roman forum|forum romanum|acropolis|parthenon|pantheon|pompeii|ephesus|karnak|hierapolis|baalbek|temple of zeus|temple of poseidon"],
+  ["ruins", "angkor wat|angkor thom|bayon|chichen itza"],
+  ["desert", "petra|abu simbel|sphinx|great sphinx|giza"],
+  ["mountain", "machu picchu"],
+  ["monument", "stonehenge"],
   ["tower", "eiffel tower|tour eiffel|tokyo tower|tokyo skytree|skytree|cn tower|space needle|big ben|burj khalifa|leaning tower|qutub minar|qutb minar|empire state building|petronas|the shard|taipei 101"],
   ["bridge", "bandra worli sea link|ponte vecchio|ram jhula|lakshman jhula|laxman jhula|rialto"],
   ["monument", "india gate|gateway of india|charminar|arc de triomphe|brandenburg gate|statue of liberty|christ the redeemer|mount rushmore|trevi|jallianwala bagh|lotus temple|victoria memorial|jantar mantar|statue of unity"],
@@ -520,7 +531,8 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
     case "holy": {
       if (/\b(?:sikh|gurdwara|gurudwara)\b/.test(text)) return "temple";
       if (/\bjain\b/.test(text)) return "temple-3";
-      if (/\b(?:egyptian|greek|roman|mayan|maya|aztec|khmer|ancient temple|zeus|apollo|athena|poseidon|artemis|hera|hathor|horus|isis)\b/.test(text) || (at && !southAsia && inAny(at, ANCIENT))) return "ruins";
+      if (/\b(?:mayan|maya|aztec|khmer)\b/.test(text)) return "ruins";
+      if (/\b(?:egyptian|greek|roman|ancient temple|zeus|apollo|athena|poseidon|artemis|hera|hathor|horus|isis)\b/.test(text) || (at && !southAsia && inAny(at, ANCIENT))) return "columns";
       if (at && inAny(at, BALI)) return "island";
       if (/\b(?:zen|shinto)\b/.test(text) || (at && !southAsia && (inAny(at, EAST_ASIA) || inAny(at, JAPAN)))) return "pagoda";
       if (at && /\b(?:buddhist|tibetan|burmese)\b/.test(text)) return "stupa";
@@ -557,13 +569,15 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
       return at && southAsia ? "stupa" : "pagoda";
     case "stupa":
       return at && inAny(at, JAPAN) ? "pagoda" : "stupa";
+    case "ruins":
+      return at && inAny(at, ANCIENT) ? "columns" : "ruins";
     default:
       return sort;
   }
 }
 
 /** The small picture that goes with a scene, for a stop that is known only by where it is */
-const SMALL: Record<Scene, StopKind> = { river: "river", coast: "beach", island: "island", temple: "temple-4", ruins: "ruins", hills: "mountain", palace: "palace", city: "city", oldtown: "street", pagoda: "pagoda", mosque: "mosque", desert: "desert", snow: "snow", lake: "lake", forest: "forest", road: "view" };
+const SMALL: Record<Scene, StopKind> = { river: "river", coast: "beach", island: "island", temple: "temple-4", ruins: "ruins", columns: "columns", hills: "mountain", palace: "palace", city: "city", oldtown: "street", pagoda: "pagoda", mosque: "mosque", desert: "desert", snow: "snow", lake: "lake", forest: "forest", road: "view" };
 
 /** What something was filed as, when its name says nothing */
 const FILED: Record<string, StopKind> = { "hotels & stays": "hotel", stay: "hotel", "car & road": "car", "car/parking": "car", "fuel & fastag": "car", food: "food" };
@@ -625,7 +639,7 @@ function workOut({ name, about = "", coords = null, around = null, category = ""
 
 /** The scene that is true for a kind of stop anywhere its small picture is */
 const BIG: Partial<Record<StopKind, Scene>> = {
-  temple: "temple", "temple-2": "temple", "temple-3": "temple", "temple-4": "temple", church: "oldtown", mosque: "mosque", pagoda: "pagoda", shrine: "pagoda", palace: "palace", ruins: "ruins", beach: "coast", island: "island", lake: "lake",
+  temple: "temple", "temple-2": "temple", "temple-3": "temple", "temple-4": "temple", church: "oldtown", mosque: "mosque", pagoda: "pagoda", shrine: "pagoda", palace: "palace", ruins: "ruins", columns: "columns", beach: "coast", island: "island", lake: "lake",
   mountain: "hills", trek: "hills", snow: "snow", desert: "desert", forest: "forest", bamboo: "forest", city: "city",
 };
 

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ArrangeMode } from "@/lib/arrange";
 import { ownSights, shortAbout } from "@/lib/newTrip";
 import type { Scene } from "@/lib/silhouette";
-import { sightArt } from "@/lib/stopArt";
+import { sightCard } from "@/lib/stopArt";
 import type { LatLng } from "@/lib/types";
 import type { Sight } from "@/lib/wikiPlaces";
 import { useSights } from "../../trip/useSights";
@@ -32,7 +32,7 @@ export function SightCards({ list, picked, onToggle, scene, inPlan }: { list: Si
     <>
       <div className="nt-cards">
         {shown.map((s) => (
-          <PicCard key={s.title} sources={[sightArt({ name: s.title, about: s.about, coords: s.at }, scene)]} title={s.title} sub={shortAbout(s.about)} on={picked.includes(s.title)} inPlan={inPlan?.(s)} onToggle={() => onToggle(s)} />
+          <PicCard key={s.title} sources={[sightCard({ name: s.title, about: s.about, coords: s.at }, scene)]} title={s.title} sub={shortAbout(s.about)} on={picked.includes(s.title)} inPlan={inPlan?.(s)} onToggle={() => onToggle(s)} />
         ))}
       </div>
       {list.length > shown.length && (

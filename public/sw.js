@@ -4,10 +4,10 @@
 const VERSION = "orbit-v0-3";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 
-/* The small drawings of stops (lib/silhouette.ts KINDS, about 450 KB): a stop typed with no signal has its picture too.
+/* The small drawings of stops (lib/silhouette.ts KINDS, about 900 KB): a stop typed with no signal has its picture too.
    The big scenes are kept as they are seen. */
 const KINDS =
-  "temple temple-2 temple-3 temple-4 stupa shrine church mosque pagoda fort palace ruins monument museum tower bridge street market market-2 park beach island lake waterfall river ghat mountain snow desert forest bamboo cave view trek city cafe food thali chaat drink night show hotel train bus flight car ship";
+  "temple temple-2 temple-3 temple-4 stupa shrine church mosque pagoda fort palace ruins columns monument museum tower bridge street market market-2 park beach island lake waterfall river ghat mountain snow desert forest bamboo cave view trek city cafe food thali chaat drink night show hotel train bus flight car ship";
 const ART = ["/art/own-stop.jpg", ...KINDS.split(" ").map((k) => `/art/p-${k}.jpg`)];
 
 self.addEventListener("install", (event) => {

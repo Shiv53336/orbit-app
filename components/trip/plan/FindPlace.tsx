@@ -8,7 +8,7 @@ import { readMapLink } from "@/lib/mapLink";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayStop, weekdayOf } from "@/lib/planWords";
 import { placeScene } from "@/lib/silhouette";
-import { aroundOf, OWN_PIC, placeArt, sightArt, stopArt } from "@/lib/stopArt";
+import { aroundOf, OWN_PIC, placeArt, sightCard, stopArt } from "@/lib/stopArt";
 import type { LatLng, Stop } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { fetchSights, type Sight } from "@/lib/wikiPlaces";
@@ -160,7 +160,7 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
         <div className="pl-g2">
           {cards.map((s) => (
             <button key={s.title} type="button" className="pl-pk" onClick={() => onPick({ kind: "sight", name: s.title, coords: s.at, about: s.about })}>
-              <Img sources={[sightArt({ name: s.title, about: s.about, coords: s.at }, scene)]} />
+              <Img sources={[sightCard({ name: s.title, about: s.about, coords: s.at }, scene)]} />
               <span>
                 <b>{s.title}</b>
                 <small>{from(s.at) || s.about}</small>
