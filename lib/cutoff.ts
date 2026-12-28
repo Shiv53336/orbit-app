@@ -2,6 +2,7 @@ import { clock, closesTooSoon, closingMin, fitDay, lastArrival, visitMin } from 
 import { fmtDuration, fmtMinutes, minutesOf } from "./dates";
 import { dueAt, isRide, keepsTime, RIDES } from "./fixedTime";
 import { legBetween } from "./geo";
+import type { LateFix, LateSuggestion } from "./late/fix";
 import { isRoadMode, legMode, travelChip } from "./travel";
 import type { Stop } from "./types";
 
@@ -170,17 +171,7 @@ export function liveDelay(stops: Stop[], nowMin: number): number {
 
 // ---------------- Running late: shift the day, with fixes ----------------
 
-/**
- * A change that wins back time when the group is late. skip: drop a stop today ·
- * move: put a stop on another day (same time) · shorten: spend less time at a stop.
- * `minutes` is the time it frees for the stops after it.
- */
-export type LateFix =
-  | { kind: "skip"; stopId: string; minutes: number }
-  | { kind: "move"; stopId: string; toDay: number; minutes: number }
-  | { kind: "shorten"; stopId: string; minutes: number };
-
-export type LateSuggestion = LateFix & { id: string; title: string; why: string };
+export type { LateFix, LateSuggestion };
 
 export interface ShiftedStop {
   stop: Stop;
@@ -359,7 +350,7 @@ export function lateChoices(stops: Stop[], late: number, nowMin: number, round: 
   const own = [late, over <= WAIT_MAX ? over : 0].filter(can);
   const all = [...new Set([...own, ...round.filter(can)])];
   // Room for four on a phone: the round ones give way, the longest first
-  while (all.length > 4) all.splice(all.findLastIndex((m) => !own.includes(m)), 1);
+  while (all.length > 4) all.splice(all.lastIndexOf(all.filter((m) => !own.includes(m)).at(-1) ?? all[all.length - 1]), 1);
   return all.sort((a, b) => a - b);
 }
 

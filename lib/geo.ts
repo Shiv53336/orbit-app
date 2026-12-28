@@ -4,6 +4,9 @@ import { legKind } from "./routing/kinds";
 import { OFF_ROAD, isRoadMode, legMode, type TravelMode } from "./travel";
 import type { Day, LatLng, Leg, Stop, Trip } from "./types";
 import { fmtDistance, getDistanceUnit, type DistanceUnit } from "./units";
+import { haversineKm } from "./haversine";
+
+export { haversineKm };
 
 /**
  * Route maths for the itinerary. Legs the group typed in win; then the road
@@ -16,14 +19,6 @@ import { fmtDistance, getDistanceUnit, type DistanceUnit } from "./units";
 export const ROAD_FACTOR = 1.3;
 export const AVG_KMH = 45;
 
-export function haversineKm(a: LatLng, b: LatLng): number {
-  const R = 6371;
-  const rad = (d: number) => (d * Math.PI) / 180;
-  const dLat = rad(b.lat - a.lat);
-  const dLng = rad(b.lng - a.lng);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
-}
 
 export interface LegInfo extends Leg {
   estimated: boolean;

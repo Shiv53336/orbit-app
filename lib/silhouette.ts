@@ -1,4 +1,4 @@
-import { haversineKm } from "./geo";
+import { haversineKm } from "./haversine"; // not from geo.ts: the server reads this file too (lib/shareLink.ts), and geo.ts brings the screens along
 import type { LatLng } from "./types";
 
 /**
