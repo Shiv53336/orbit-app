@@ -99,15 +99,18 @@ export function ItineraryTab() {
   }
   /** Bring a day, or one stop of it lit up for a moment, into view once it is drawn and unfolded */
   function bring(day: number, stopId?: string) {
+    const what = stopId ? `[data-stop="${CSS.escape(stopId)}"]` : `[data-day="${day}"]`;
+    bringTo(() => (planList.current?.open(day), document.querySelector<HTMLElement>(what)), !!stopId);
+  }
+  function bringTo(look: () => HTMLElement | null, light: boolean) {
     let tries = 0;
     const find = () => {
-      planList.current?.open(day);
-      const row = document.querySelector<HTMLElement>(stopId ? `[data-stop="${CSS.escape(stopId)}"]` : `[data-day="${day}"]`);
+      const row = look();
       if (!row) return void (tries++ < 25 && setTimeout(find, 80));
       // The day card may still be unfolding: wait for it to settle before scrolling
       setTimeout(() => {
-        row.scrollIntoView({ block: stopId ? "center" : "start", behavior: smooth() });
-        if (!stopId) return;
+        row.scrollIntoView({ block: light ? "center" : "start", behavior: smooth() });
+        if (!light) return;
         row.classList.add("stop-flash");
         setTimeout(() => row.classList.remove("stop-flash"), 2600);
       }, 320);
@@ -125,6 +128,11 @@ export function ItineraryTab() {
     setUI({ planView: "plan", ...(typeof at === "number" && at !== day ? { day: "all" as const } : {}) });
     bring(day, stopId);
   }
+  /** A stop was added or changed: shown where the person was. From Notes that is its note, not its day. */
+  function saved(day: number, stopId: string) {
+    if (getTripUI(trip.id).planView !== "notes") return reveal(day, stopId);
+    bringTo(() => document.querySelector<HTMLElement>(`[data-note="${CSS.escape(stopId)}"]`), true);
+  }
   /** The header's "Add": a stop today, the picked day, or Day 1; from another tab it opens on the plan */
   function addStop() {
     setUI({ planView: "plan", addStopDay: today ?? (typeof ui.day === "number" ? ui.day : 1) });
@@ -140,7 +148,7 @@ export function ItineraryTab() {
   const view: PlanView = !bare && (ui.planView === "map" || ui.planView === "notes") ? ui.planView : "plan";
   // A finished trip is something to look back on: no "Add" there
   const add = canEdit && phase.phase !== "done" ? <AddButton onClick={addStop} label="Add a stop" /> : undefined;
-  const { acts, sheets, addNote } = usePlanSheets({ ticket, reveal, onMap: openMap, onImport: () => setImporting({}) });
+  const { acts, sheets, addNote } = usePlanSheets({ ticket, reveal, saved, onMap: openMap, onImport: () => setImporting({}) });
 
   return (
     <>

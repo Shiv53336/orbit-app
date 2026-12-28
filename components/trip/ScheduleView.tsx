@@ -1,10 +1,11 @@
 "use client";
 
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { addDays, dayDate, fmtDuration, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, MAX_TRIP_DAYS, sortStops, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
+import { addDays, dayDate, fmtDuration, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, MAX_TRIP_DAYS, sortStops, toISODate, tripPhase } from "@/lib/dates";
 import { destinationRange } from "@/lib/destinations";
 import { nearestKnownCoords } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
+import { lateSoFar } from "@/lib/lateDay";
 import { liveStop } from "@/lib/liveStop";
 import { meetingPointsOn } from "@/lib/location/meetingPoint";
 import { currentTrip, setTripDates } from "@/lib/ops";
@@ -15,7 +16,7 @@ import { takeTripOpening } from "@/lib/router";
 import { tripMinutes } from "@/lib/tripClock";
 import type { Destination, Stop, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
-import { dayPhotoPlaces, useDayPhotos } from "@/lib/usePlacePhotos";
+import { dayPhotoPlaces, markedStop, useDayPhotos } from "@/lib/usePlacePhotos";
 import { Icon } from "../ui/Icon";
 import { reducedMotion } from "../ui/motion";
 import { toast } from "../ui/Toast";
@@ -51,8 +52,16 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
   const phase = tripPhase(trip, now);
   const today = phase.phase === "live" ? phase.day : null;
 
+  const docsByStop = useMemo(() => {
+    const m = new Map<string, TripDoc[]>();
+    for (const d of docs) if (d.stopId) m.set(d.stopId, [...(m.get(d.stopId) ?? []), d]);
+    return m;
+  }, [docs]);
   // A photo of each day's own place for its card, and one for every stop of the open days
-  const dayPlaces = useMemo(() => trip.days.map((d, i) => dayPhotoPlaces(sortStops(d.stops).map((s) => ({ place: stopPlace(s, true), coords: s.coords })), nearestKnownCoords(trip.days, i))), [trip.days]);
+  const dayPlaces = useMemo(
+    () => trip.days.map((d, i) => dayPhotoPlaces(sortStops(d.stops).map((s) => ({ place: stopPlace(s, true), coords: s.coords, marked: markedStop(s, docsByStop.get(s.id)) })), nearestKnownCoords(trip.days, i))),
+    [trip.days, docsByStop],
+  );
   const dayPhotos = useDayPhotos(dayPlaces, online);
   const [credits, setCredits] = useState(false);
 
@@ -115,11 +124,6 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
     return [...by.values()];
   }, [dayPhotos, openStops, photoOf]);
 
-  const docsByStop = useMemo(() => {
-    const m = new Map<string, TripDoc[]>();
-    for (const d of docs) if (d.stopId) m.set(d.stopId, [...(m.get(d.stopId) ?? []), d]);
-    return m;
-  }, [docs]);
   // Each day's content as text, so a day card draws again only when its own day changed
   const daySigs = useMemo(() => trip.days.map((d) => JSON.stringify(d)), [trip.days]);
   // The time where the trip is, not on this phone (lib/tripClock.ts)
@@ -150,7 +154,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
       setTimeout(() => list.current?.scrollIntoView({ block: "nearest", behavior: smooth() }), 30);
     },
     sort: (n: number) => setSorting(sorting === n ? null : n),
-    order: (n: number, moved: Stop, times: Record<string, string>) => void saveOrder(trip.id, n, trip.days[n - 1].stops, times, `${stopPlace(moved, en)} is now at ${fmtTime(moved.time)}`),
+    order: (n: number, moved: Stop, times: Record<string, string>) => void saveOrder(trip.id, n, times, `${stopPlace(moved, en)} is now at ${fmtTime(moved.time)}`),
   };
   const latest = useRef(run);
   latest.current = run;
@@ -181,16 +185,17 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
 
   /** One more day at the end; Undo takes it off again, as long as nothing was put on it */
   async function addDay() {
-    const start = trip.startDate;
-    const end = toISODate(addDays(dayDate(trip, total), 1));
-    const refused = await setTripDates(trip, start, end, { photos, expenses, docs });
+    const fresh = (await currentTrip(trip.id)) ?? trip;
+    const n = fresh.days.length;
+    const refused = await setTripDates(fresh, fresh.startDate, toISODate(addDays(dayDate(fresh, n), 1)), { photos, expenses, docs });
     if (refused) return toast(refused);
-    toast(`${sayDay(dayDate(trip, total + 1))} added`, {
+    toast(`${sayDay(dayDate(fresh, n + 1))} added`, {
       label: "Undo",
       run: async () => {
         const t = await currentTrip(trip.id);
-        if (!t) return;
-        const no = await setTripDates(t, start, tripEndISO(trip), { photos, expenses, docs });
+        // One day fewer than now, from the trip's own start: both may have changed since
+        if (!t || t.days.length <= n) return;
+        const no = await setTripDates(t, t.startDate, toISODate(addDays(dayDate(t, t.days.length), -1)), { photos, expenses, docs });
         if (no) toast(no);
       },
     });
@@ -281,6 +286,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
               nextId={isToday ? nextId : null}
               fit={fits[n - 1]}
               meet={isToday ? null : meetLine(n)}
+              late={isToday ? lateSoFar(trip, n) : 0}
               shiftNote={isToday ? shiftNote(n) : null}
               stay={st}
               stayKey={st ? `${st.d.id}:${st.d.name}:${st.range.from}-${st.range.to}:${st.d.coords?.lat ?? ""}` : ""}

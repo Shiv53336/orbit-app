@@ -6,14 +6,15 @@ import { bestTime, freeTimes, nearestTime, timeClash } from "@/lib/freeTime";
 import { dayRoute, fmtKm, nearestKnownCoords } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
-import { currentTrip, deleteStop, linksOf, restoreStop, saveStop } from "@/lib/ops";
+import { deleteStop, editStop, linksOf, restoreStop, saveStop } from "@/lib/ops";
 import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
-import { dayTitle, keptEnglish, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
+import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayDay, sayStop, weekdayOf } from "@/lib/planWords";
 import { repo } from "@/lib/repo";
-import { nudgeTime, suggestTime } from "@/lib/stopTime";
+import { stopPatch } from "@/lib/stopEdit";
+import { edgeOfDay, nudgeTime, suggestTime } from "@/lib/stopTime";
 import { tripMinutes } from "@/lib/tripClock";
-import type { LatLng, Stop, Trip } from "@/lib/types";
+import type { LatLng, Stop } from "@/lib/types";
 import { usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
 import { Img, PaperButton, widePhoto } from "../../paper";
 import { Icon } from "../../ui/Icon";
@@ -24,7 +25,7 @@ import { cn } from "../../ui/cn";
 import { PhotoCreditsSheet } from "../PhotoCredits";
 import { useTripData } from "../TripContext";
 import { DEFAULT_TITLE } from "./acts";
-import { FindPlace, type FoundPlace } from "./FindPlace";
+import { FindPlace, OWN_PIC, type FoundPlace } from "./FindPlace";
 import { MoreFields, useMoreFields } from "./MoreFields";
 
 export interface AddStopProps {
@@ -46,6 +47,19 @@ export interface AddStopProps {
   onClose: () => void;
 }
 
+/** What the page's foot needs to know of the step in it */
+interface Foot {
+  label: string;
+  busy: boolean;
+  /** Something would be lost by closing now */
+  dirty: boolean;
+}
+/** Kept while another place is picked instead: the note, and a time set by hand */
+interface Draft {
+  note: string;
+  time: string | null;
+}
+
 /** Android Back and the bar's arrow do what Escape does: a page on top closes first, and typed words are asked about */
 const pressEscape = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 
@@ -60,16 +74,20 @@ export function AddStop(props: AddStopProps) {
   const [picked, setPicked] = useState<FoundPlace | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const formId = useId();
-  const [foot, setFoot] = useState<{ label: string; busy: boolean } | null>(null);
+  const [foot, setFoot] = useState<Foot | null>(null);
   const step2 = !!stop || !!picked;
-  // The note stays when another place is picked instead
-  const noteDraft = useRef("");
+  const draft = useRef<Draft>({ note: "", time: null });
+  /** Back at the search with a note or a time still kept: closing asks about those too */
+  const [kept, setKept] = useState(false);
   function pick(p: FoundPlace | null) {
     // "Discard what you typed?" is open: Back answers it first, as it does on every sheet
     const keep = !p && titleRef.current?.closest(".sheet-panel")?.querySelector<HTMLElement>('[role="alertdialog"] button');
     if (keep) return keep.click();
     setPicked(p);
-    if (!p) setFoot(null);
+    if (!p) {
+      setFoot(null);
+      setKept(!!draft.current.note.trim() || draft.current.time !== null);
+    }
     // The button that was tapped is gone: start again from the top of the page
     requestAnimationFrame(() => {
       titleRef.current?.focus({ preventScroll: true });
@@ -82,7 +100,8 @@ export function AddStop(props: AddStopProps) {
     <Sheet
       open
       // Typing in the search is not work to lose; from the second step on, closing asks first
-      guard={step2}
+      guard={step2 || kept}
+      dirty={step2 ? foot?.dirty : kept}
       onClose={props.onClose}
       label={say}
       headerExtra={
@@ -106,7 +125,7 @@ export function AddStop(props: AddStopProps) {
       {!stop && picked && <BackToSearch onBack={() => pick(null)} />}
       <DayTabs day={day} onDay={setDay} />
       {step2 ? (
-        <Place key={stop?.id ?? "new"} {...props} toDay={day} setDay={setDay} place={picked} formId={formId} noteDraft={noteDraft} onChange={() => pick(null)} onFoot={setFoot} />
+        <Place key={stop?.id ?? "new"} {...props} toDay={day} setDay={setDay} place={picked} formId={formId} draft={draft} onChange={() => pick(null)} onFoot={setFoot} />
       ) : (
         <FindPlace day={day} query={query} onQuery={setQuery} near={props.nearby(day)} onPick={pick} onSeveral={props.onPickSeveral} />
       )}
@@ -154,15 +173,28 @@ function DayTabs({ day, onDay }: { day: number; onDay: (n: number) => void }) {
 }
 
 /** The second step: the place, a time that fits, the day with it in, a note, and the rest under More. */
-function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timing = false, toNote = false, nearby, formId, noteDraft, onChange, onFoot, onSaved, onClose }: AddStopProps & { toDay: number; setDay: (n: number) => void; place: FoundPlace | null; formId: string; noteDraft: RefObject<string>; onChange: () => void; onFoot: (f: { label: string; busy: boolean }) => void }) {
+function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timing = false, toNote = false, nearby, formId, draft, onChange, onFoot, onSaved, onClose }: AddStopProps & { toDay: number; setDay: (n: number) => void; place: FoundPlace | null; formId: string; draft: RefObject<Draft>; onChange: () => void; onFoot: (f: Foot) => void }) {
   const data = useTripData();
   const { trip, docs } = data;
   const [en] = usePlanEnglish(trip);
   const online = useOnline();
   const more = useMoreFields(trip, stop, day, toDay, found);
-  const [note, setNote] = useState(stop?.note ?? noteDraft.current);
+  const [note, setNote] = useState(stop?.note ?? draft.current.note);
   const [open, setOpen] = useState(() => checkPin || timing || more.used);
-  const [typed, setTyped] = useState<string | null>(stop?.time ?? null);
+  /** The time picked by hand; null: the best free one */
+  const [typed, setTypedTime] = useState<string | null>(stop?.time ?? draft.current.time);
+  /** Which end of the day −15 or +15 ran into, to say so instead of moving the stop somewhere else */
+  const [edge, setEdge] = useState(0);
+  function setTyped(t: string | null) {
+    setTypedTime(t);
+    setEdge(0);
+    if (!stop) draft.current.time = t;
+  }
+  function nudge(by: number) {
+    const t = nudgeTime(time, by);
+    if (t) setTyped(t);
+    else setEdge(by);
+  }
   const [credits, setCredits] = useState(false);
   const [busy, setBusy] = useState(false);
   // One id for the page's whole life: a second tap saves the same stop again instead of adding another
@@ -202,8 +234,12 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
   const looked = usePlacePhotos(lookup, online);
   const photo: PlacePhoto | null = found?.photo ?? (lookup[0] ? (looked[photoKey(lookup[0].name, lookup[0].coords)] ?? null) : null);
 
+  const following = list[list.findIndex((s) => s.id === id) + 1];
+  /** Editing: just the fields that are different now */
+  const patch = stop && stopPatch(stop, { ...more.toForm(), note, time, newNext: toDay !== day || following?.id !== more.nextStop?.id });
+  const dirty = more.changed || (patch ? toDay !== day || Object.keys(patch).length > 0 : typed !== null || !!note.trim());
   const label = stop ? "Save changes" : clash || full ? "Add anyway" : `Add to ${weekday}`;
-  useEffect(() => onFoot({ label, busy }), [label, busy, onFoot]);
+  useEffect(() => onFoot({ label, busy, dirty }), [label, busy, dirty, onFoot]);
 
   const noteBox = useRef<HTMLInputElement>(null);
   const moreBox = useRef<HTMLDivElement>(null);
@@ -234,35 +270,30 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
       setOpen(true);
       return toastError("Give the stop a name.");
     }
+    // Saved with nothing changed: there is nothing to write, to tell or to undo
+    if (stop && !dirty) return onClose();
     setBusy(true);
-    const following = list[list.findIndex((s) => s.id === id) + 1];
-    const next: Stop = { id, time, place: name, note: note.trim(), ...keptEnglish(stop, name, note.trim()), done: stop?.done ?? false, coords: more.coords, ...more.toSave(stop && toDay !== day ? null : following?.id) };
+    const ticket = docs.find((d) => d.id === more.attach);
+    let undoStop: () => Promise<void>;
     try {
-      await saveStop(trip, toDay, next);
+      if (stop && patch) undoStop = await editStop(trip.id, stop, day, patch, toDay !== day ? toDay : null, docs);
+      else {
+        await saveStop(trip, toDay, { id, time, place: name, note: note.trim(), done: false, coords: more.coords, ...more.toNew() });
+        undoStop = () => deleteStop(trip, id, { docs: [], photos: [], expenses: [], bookings: [] });
+      }
       onSaved(toDay, id);
+      if (ticket) await repo().update(trip.id, "docs", ticket.id, { stopId: id, day: toDay });
     } catch (err) {
       setBusy(false);
       return toastError(`Couldn't save: ${(err as Error).message}`);
     }
-    if (stop && toDay !== day) for (const d of docs) if (d.stopId === stop.id) await repo().update(trip.id, "docs", d.id, { day: toDay });
-    if (more.attach) {
-      const d = docs.find((x) => x.id === more.attach);
-      if (d) await repo().update(trip.id, "docs", d.id, { stopId: id, day: toDay });
-    }
     onClose();
+    const undo = async () => {
+      await undoStop();
+      // The ticket goes back to the stop and the day it had
+      if (ticket) await repo().update(trip.id, "docs", ticket.id, { stopId: ticket.stopId ?? null, day: ticket.day ?? null });
+    };
     toast(stop ? (toDay !== day ? `${name} moved to ${weekday}` : `${name} updated`) : `${name} added to ${weekday}`, { label: "Undo", run: () => void undo() });
-  }
-
-  async function undo() {
-    const t = await currentTrip(trip.id);
-    if (!t) return;
-    if (!stop) return void (await deleteStop(t, id, { docs: more.attach ? docs.filter((d) => d.id === more.attach).map((d) => ({ ...d, stopId: id })) : [], photos: [], expenses: [], bookings: [] }));
-    await putBack(t, day, stop);
-    if (toDay !== day) for (const d of docs) if (d.stopId === stop.id) await repo().update(trip.id, "docs", d.id, { day });
-    if (more.attach) {
-      const d = docs.find((x) => x.id === more.attach);
-      if (d) await repo().update(trip.id, "docs", d.id, { stopId: d.stopId ?? null, day: d.day ?? null });
-    }
   }
 
   async function remove() {
@@ -279,7 +310,7 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
   return (
     <form id={formId} onSubmit={save} noValidate>
       <div className="pl-apk">
-        {photo && <Img key={photo.thumb} sources={[widePhoto(photo.thumb), photo.thumb]} eager />}
+        {photo ? <Img key={photo.thumb} sources={[widePhoto(photo.thumb), photo.thumb]} eager /> : found?.kind === "own" && <Img sources={[OWN_PIC]} eager />}
         <span>
           <b>{(stop && more.name === stop.place ? stopPlace(stop, en) : more.name) || "No name yet"}</b>
           {under && <small>{under}</small>}
@@ -293,20 +324,25 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
 
       <div className="pl-box pl-whn">
         <div className="pl-r1">
-          <button type="button" onClick={() => setTyped(nudgeTime(time, -15))} aria-label="15 minutes earlier">
+          <button type="button" onClick={() => nudge(-15)} aria-label="15 minutes earlier">
             −15
           </button>
           <span className="pl-big">
             <b aria-hidden>{fmtTime(time)}</b>
             <input type="time" required value={time} onChange={(e) => e.target.value && setTyped(e.target.value)} aria-label="Time" />
           </span>
-          <button type="button" onClick={() => setTyped(nudgeTime(time, 15))} aria-label="15 minutes later">
+          <button type="button" onClick={() => nudge(15)} aria-label="15 minutes later">
             +15
           </button>
         </div>
         <span className="sr-only" aria-live="polite">
           {fmtTime(time)}
         </span>
+        {edge !== 0 && (
+          <p role="alert" className="pl-p !text-gold-800 text-center mt-1.5">
+            {edgeOfDay(edge)}
+          </p>
+        )}
         {touched && times.length > 0 && (
           <div ref={chips} className="pl-wch no-scrollbar relative" role="group" aria-label="Free times">
             {times.map((f) => (
@@ -367,7 +403,7 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
 
       <input ref={noteBox} className="pl-wf mt-3.5" maxLength={140} value={note} onChange={(e) => {
           setNote(e.target.value);
-          if (!stop) noteDraft.current = e.target.value;
+          if (!stop) draft.current.note = e.target.value;
         }} autoComplete="off" placeholder="Note for the group (optional)" aria-label="Note for the group" />
       {en && stop?.noteEn && note === stop.note && <p className="pl-hint !mt-1.5">{stopNote(stop, en)}</p>}
 
@@ -397,14 +433,4 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
       {credits && photo && <PhotoCreditsSheet photos={[photo]} onClose={() => setCredits(false)} />}
     </form>
   );
-}
-
-/** Undo of an edit: the stop exactly as it was, on the day it was (saveStop would keep the new timing) */
-async function putBack(trip: Trip, day: number, stop: Stop) {
-  const days = trip.days.map((d, i) => {
-    const others = d.stops.filter((s) => s.id !== stop.id);
-    if (i !== day - 1) return others.length === d.stops.length ? d : { ...d, stops: others };
-    return { ...d, stops: sortStops([...others, stop]) };
-  });
-  await repo().updateTrip(trip.id, { days }, trip);
 }

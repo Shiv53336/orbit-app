@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { withUpdate } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
-import { TIGHT_MIN, aheadNow } from "@/lib/cutoff";
+import { aheadNow, atRisk } from "@/lib/cutoff";
 import { fmtMinutes, fmtTime, minutesOf, sortStops } from "@/lib/dates";
 import { lateChoices, latePlan, laterPoints, lateSoFar } from "@/lib/lateDay";
 import { lateWords } from "@/lib/manage";
@@ -49,7 +49,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
   const [busy, setBusy] = useState(false);
   const by = picked && options.includes(picked) ? picked : ([late, 30].find((m) => options.includes(m)) ?? options[0] ?? 0);
   const plan = by ? latePlan(stops, by, nowMin) : null;
-  const closed = new Map(plan?.checks.filter((c) => c.buffer < TIGHT_MIN).map((c) => [c.stop.id, c]));
+  const closed = new Map(plan?.checks.filter(atRisk).map((c) => [c.stop.id, c]));
   const { joined, total } = guestsJoined(trip);
   const next = plan?.moved[0];
   const all = lateSoFar(trip, day) + by;

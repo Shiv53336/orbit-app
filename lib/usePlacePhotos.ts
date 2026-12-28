@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AROUND_KM, cachedPhoto, photoKey, placePhoto, type PlacePhoto } from "./placePhoto";
-import type { LatLng } from "./types";
+import type { LatLng, Stop, Trip, TripDoc } from "./types";
 
 export interface PhotoPlace {
   name: string;
@@ -84,6 +84,17 @@ export function useTripPlace(name: string, online: boolean): (PlacePhoto & { at:
   return found?.at ? { ...found, at: found.at } : null;
 }
 
+/**
+ * Where a trip goes, to look for sights while its days have no pins. A trip has a name of its own ("Mum's 60th"),
+ * so the place it was made for counts first, and only a trip without one is looked up by its name.
+ */
+export function useTripSpot(trip: Pick<Trip, "name" | "destinations">, online: boolean): { title: string; at: LatLng } | null {
+  const first = trip.destinations?.[0];
+  const found = useTripPlace(first?.name ?? trip.name, online && !first?.coords);
+  if (first?.coords) return { title: first.name, at: first.coords };
+  return found ? { title: first?.name ?? found.title, at: found.at } : null;
+}
+
 /** Words that mark a stop as travel, a meal or a bed, not what the day is about */
 const NOT_A_SIGHT = /\b(hotel|resort|lodge|homestay|hostel|inn|stay|check[- ]?in|check[- ]?out|depart|departure|arrival|arrive|airport|station|flight|train|bus|cab|taxi|drive|drop|pick[- ]?up|breakfast|lunch|dinner|tea|coffee|halt|rest|shopping)\b/i;
 
@@ -97,15 +108,17 @@ export interface DayPlace {
 /**
  * The places that can stand for a day, best first: its sights in the order they are visited,
  * then (only when they have a pin, so a common word can't match some other place) the rest.
+ * Of either kind the `marked` ones come first: a stop with a ticket or a closing time is what the day is planned
+ * around, more than a lane walked on the way there. Nothing beyond that is guessed.
  * At most three, so a day costs three lookups at worst.
  */
-export function dayPhotoPlaces(stops: { place: string; coords?: LatLng | null }[], around?: LatLng | null): DayPlace[] {
+export function dayPhotoPlaces(stops: { place: string; coords?: LatLng | null; marked?: boolean }[], around?: LatLng | null): DayPlace[] {
   // A sight with no pin was looked up by its name alone, so "Fort" or "Mall Road" got the photo of whichever
   // place of that name Wikipedia lists first, anywhere in the world. It is now checked against where the day
   // is: one of the day's own pins, or `around` (the trip's nearest pin) when the day has none.
   const here = stops.find((s) => s.coords)?.coords ?? around ?? null;
   // "Kashi Vishwanath Temple - morning darshan" is looked up as "Kashi Vishwanath Temple"
-  const named = stops
+  const named = [...stops.filter((s) => s.marked), ...stops.filter((s) => !s.marked)]
     .map((s): DayPlace => ({ name: s.place.split(/\s[—–-]\s|,|\(/)[0].trim(), ...(s.coords ? { coords: s.coords } : here ? { coords: here, withinKm: AROUND_KM } : { coords: null }) }))
     .filter((p) => p.name.length >= 3);
   const sights = named.filter((p) => !NOT_A_SIGHT.test(p.name));
@@ -114,6 +127,9 @@ export function dayPhotoPlaces(stops: { place: string; coords?: LatLng | null }[
   const seen = new Set<string>();
   return [...sights, ...others].filter((p) => !seen.has(p.name.toLowerCase()) && !!seen.add(p.name.toLowerCase())).slice(0, 3);
 }
+
+/** What a day is planned around: the stop closes at some time, or has a ticket in the Vault. A hotel's voucher says nothing about the day. */
+export const markedStop = (stop: Pick<Stop, "closesAt">, docs: Pick<TripDoc, "category">[] = []): boolean => !!stop.closesAt || docs.some((d) => d.category === "Tickets & Darshan");
 
 /** What the cache already says for one day: its photo, null when there is none, undefined when a lookup is still due. */
 function cachedDayPhoto(places: DayPlace[]): PlacePhoto | null | undefined {

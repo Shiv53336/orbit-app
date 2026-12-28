@@ -9,14 +9,19 @@ describe("lateLine", () => {
     expect(lateLine(next, "Srirangam", 405, at(12))).toEqual({ tone: "ok", late: 0, text: "Leave by 1:45 PM for Srirangam" });
   });
   it("says how late you'd be when there isn't", () => {
-    expect(lateLine(next, "Srirangam", 405, at(15, 42))).toEqual({ tone: "late", late: 117, text: "Leave now: Srirangam around 10:27 PM, 1h 57m late" });
+    expect(lateLine(next, "Srirangam", 405, at(15, 42))).toEqual({ tone: "late", late: 117, text: "Leave now: Srirangam around 10:27 PM, 1 h 57 min late" });
   });
   it("goes by the closing time when there is one", () => {
-    expect(lateLine({ time: "16:00", closesAt: "18:00" }, "the temple", 60, at(16, 30))?.text).toBe("Leave by 5:00 PM for the temple");
-    expect(lateLine({ time: "16:00", closesAt: "18:00" }, "the temple", 60, at(17, 30))?.text).toBe("Leave now: the temple around 6:30 PM, after it closes");
+    // An hour there before 6:00 PM: the last moment to arrive is 5:00 PM, an hour behind the plan
+    const temple = { time: "16:00", closesAt: "18:00" };
+    expect(lateLine(temple, "the temple", 60, at(15, 30))).toEqual({ tone: "ok", late: 30, text: "Leave by 4:00 PM for the temple" });
+    expect(lateLine(temple, "the temple", 60, at(16, 30))?.text).toBe("Leave now: the temple around 5:30 PM, and it closes at 6:00 PM");
+    expect(lateLine(temple, "the temple", 60, at(17, 30))?.text).toBe("Leave now: the temple around 6:30 PM, after it closes");
+    // Half an hour is enough there
+    expect(lateLine({ ...temple, stayMin: 30 }, "the temple", 60, at(16, 30))?.text).toBe("Leave by 4:30 PM for the temple");
   });
   it("never gives a clock time for tomorrow, and nothing without a drive", () => {
-    expect(lateLine({ time: "22:00" }, "the hotel", 240, at(21))?.text).toBe("Leave now: the hotel after midnight, 3h late");
+    expect(lateLine({ time: "22:00" }, "the hotel", 240, at(21))?.text).toBe("Leave now: the hotel after midnight, 3 h late");
     expect(lateLine(next, "Srirangam", null, at(12))).toBeNull();
     expect(lateLine(undefined, "", 10, at(12))).toBeNull();
   });

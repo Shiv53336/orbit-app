@@ -22,6 +22,27 @@ export function closingMin(stop: { time: string; closesAt?: string | null }): nu
 const SMALL_HOURS = 6 * 60;
 const NOON = 12 * 60;
 
+/** How long Orbit assumes a stop lasts when nothing says otherwise. */
+export const DEFAULT_VISIT_MIN = 60;
+
+/** How long the group stays at a stop: the organiser's own length, else about an hour. */
+export const visitMin = (stop: { stayMin?: number | null }): number => stop.stayMin || DEFAULT_VISIT_MIN;
+
+/**
+ * True when a group that gets to a stop at `at` (minutes of the day) is not done there before it closes. The one rule
+ * for closing times: Running late, Add and Edit stop, the reorder and "Leave by" all ask this.
+ */
+export function closesTooSoon(stop: { time: string; closesAt?: string | null; stayMin?: number | null }, at: number = toMin(stop.time)): boolean {
+  const closes = closingMin(stop);
+  return closes !== null && at + visitMin(stop) > closes;
+}
+
+/** The last moment to get to a stop: in time to be done before it closes, and never earlier than it is planned. */
+export function lastArrival(stop: { time: string; closesAt?: string | null; stayMin?: number | null }): number {
+  const closes = closingMin(stop);
+  return closes === null ? toMin(stop.time) : Math.max(toMin(stop.time), closes - visitMin(stop));
+}
+
 /** The last time a stop can have, and how far apart two stops are kept when they have to be squeezed */
 const LAST_SLOT = 23 * 60 + 55;
 const SQUEEZE = 5;

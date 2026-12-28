@@ -1,38 +1,34 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { latestSafeExit, ruleSuggestions, shiftPlan, TIGHT_MIN, type LateFix, type LateSuggestion } from "@/lib/cutoff";
-import { dayDate, fmtMinutes, minutesOf, sortStops } from "@/lib/dates";
+import { atRisk, latestSafeExit, ruleSuggestions, shiftPlan, worstFirst, type LateFix, type LateSuggestion } from "@/lib/cutoff";
+import { dayDate, fmtDuration, fmtMinutes, minutesOf, sortStops } from "@/lib/dates";
 import { clock, fitDay } from "@/lib/dayTimes";
+import { oneLine } from "@/lib/homeTrip";
 import { aiLateAdvice } from "@/lib/late/ai";
 import { lateSoFar } from "@/lib/lateDay";
 import { travellers } from "@/lib/agency";
-import { currentTrip, deleteStop, linksOf, moveStopToDay, restoreStop } from "@/lib/ops";
+import { currentTrip, deleteStop, linksOf, moveStopToDay, restoreStop, setTimes, undoAll } from "@/lib/ops";
 import { openUnlock } from "@/lib/paywall";
 import { dayStay, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayDay } from "@/lib/planWords";
 import { tripHasPro } from "@/lib/plans";
 import { notifyTrip } from "@/lib/push";
-import { withTimes } from "@/lib/reorder";
 import { repo } from "@/lib/repo";
-import { fmtClimbTime } from "@/lib/track";
 import type { Stop } from "@/lib/types";
 import { PaperButton } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
-import { toast } from "../../ui/Toast";
+import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
 import { useTripData } from "../TripContext";
-
-/** "1 hour", "30 min", "1 h 30 min" */
-const say = (min: number) => (min === 60 ? "1 hour" : fmtClimbTime(min));
 
 /**
  * "How late are you?" Pick how late the group is; Orbit shows each stop's new time, checks every closing time and
  * suggests fixes (Gemini when it's available, its own rules otherwise). On the day itself one tap shifts the rest
  * of the day for everyone, with Undo. Other days get a read-only preview.
  */
-export function LateSheet({ day, stops, liveLate, onTime, isToday, onClose }: { day: number; stops: Stop[]; liveLate: number; /** "Leave by 10:55 AM for Sarnath", while the group is on time */ onTime: string | null; isToday: boolean; onClose: () => void }) {
+export function LateSheet({ day, stops, liveLate, onTime, isToday, onClose }: { day: number; stops: Stop[]; liveLate: number; /** "Leave by 10:55 AM for Sarnath.", while the group is on time (late.ts leaveSentence) */ onTime: string | null; isToday: boolean; onClose: () => void }) {
   const { trip, user, docs, photos, expenses, bookings } = useTripData();
   const [en] = usePlanEnglish(trip);
   // What the clock says comes first; the plain steps follow
@@ -85,13 +81,13 @@ export function LateSheet({ day, stops, liveLate, onTime, isToday, onClose }: { 
   // The times that will be saved: stops pushed past the end of the day keep their order and stay apart (fitDay)
   const fitted = fitDay(plan.kept.map((k) => k.eta));
   const checks = new Map(plan.outcome.checks.map((c) => [c.stop.id, c]));
-  const worst = [...plan.outcome.checks].sort((a, b) => a.buffer - b.buffer)[0];
-  const risk = worst && worst.buffer < TIGHT_MIN ? worst : null;
+  // The stop that has it worst, and the one the first suggestion is about
+  const risk = worstFirst(plan.outcome.checks)[0] ?? null;
   const exit = isToday ? null : latestSafeExit(stops);
   const last = plan.outcome.last;
   /** The last words: when to leave, and when the group is at its bed for the night */
   const foot = [
-    onTime ? `${onTime}.` : exit ? `Latest safe exit: leave ${nameOf(stops.find((s) => !s.done)!)} by ${fmtMinutes(exit.minutes)}, and nothing closes on you.` : "",
+    onTime ?? (exit ? `Be at ${nameOf(stops.find((s) => !s.done)!)} by ${fmtMinutes(exit.minutes)} at the latest, and nothing closes on you.` : ""),
     last && stay ? `You reach ${stay} after ${fmtMinutes(minutesOf(last.stop.time))}.` : "",
     stops.every((s) => !s.closesAt) ? "Tip: add a closing time to a stop with a last entry or a last boat, and Orbit warns you before you miss it." : "",
   ]
@@ -102,7 +98,7 @@ export function LateSheet({ day, stops, liveLate, onTime, isToday, onClose }: { 
     .map((s) => {
       const k = plan.kept.findIndex((x) => x.stop.id === s.id);
       const c = checks.get(s.id);
-      return { s, to: k >= 0 ? fitted[k] : null, away: plan.moved.find((m) => m.stop.id === s.id)?.toDay ?? null, c: c && c.buffer < TIGHT_MIN ? c : null };
+      return { s, to: k >= 0 ? fitted[k] : null, away: plan.moved.find((m) => m.stop.id === s.id)?.toDay ?? null, c: c && atRisk(c) ? c : null };
     });
 
   function toggle(id: string) {
@@ -112,32 +108,32 @@ export function LateSheet({ day, stops, liveLate, onTime, isToday, onClose }: { 
   /** Writes the shifted times, skips and moves; Undo puts every stop back where it was. */
   async function shiftDay() {
     setBusy(true);
-    const before = Object.fromEntries(plan.kept.map((k) => [k.stop.id, k.stop.time]));
     const after = Object.fromEntries(plan.kept.map((k, i) => [k.stop.id, clock(fitted[i])]));
     const skipped = plan.skipped.map((st) => ({ stop: st, links: linksOf(st.id, { docs, photos, expenses, bookings }) }));
-    const moved = plan.moved;
     try {
-      const fresh = await currentTrip(trip.id);
-      if (!fresh) return;
-      const shift = { by: user.id, day, minutes: delay, total: lateSoFar(fresh, day) + delay, stops: plan.kept.length + moved.length + skipped.length, at: Date.now() };
-      await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, after), lastShift: shift }, fresh);
+      // What the day was moved by before counts too: 30 minutes and then 15 more is 45
+      const was = (await currentTrip(trip.id))?.lastShift ?? null;
+      const shift = { by: user.id, day, minutes: delay, total: lateSoFar({ lastShift: was }, day) + delay, stops: plan.kept.length + plan.moved.length + skipped.length, at: Date.now() };
+      const undo = [await setTimes(trip.id, day, after, { lastShift: shift })];
       notifyTrip(trip.id, "shift");
-      for (const m of moved) await moveStopToDay(trip.id, m.stop.id, m.toDay, docs);
+      for (const m of plan.moved) undo.push(await moveStopToDay(trip.id, m.stop.id, m.toDay, docs));
       for (const sk of skipped) {
-        const now = await currentTrip(trip.id);
-        if (now) await deleteStop(now, sk.stop.id, { docs, photos, expenses, bookings });
+        await deleteStop(trip, sk.stop.id, { docs, photos, expenses, bookings });
+        undo.push(() => restoreStop(trip.id, day, sk.stop, sk.links));
       }
       onClose();
       const people = travellers(trip).length;
-      toast(people > 1 ? `Plan updated for all ${people} of you` : `Today moved by ${say(delay)}`, {
+      toast(people > 1 ? `Plan updated for all ${people} of you` : `Today moved by ${fmtDuration(delay)}`, {
         label: "Undo",
         run: async () => {
+          await undoAll(undo)();
+          // How late the day already was before this
           const now = await currentTrip(trip.id);
-          if (now) await repo().updateTrip(trip.id, { days: withTimes(now.days, day, before), lastShift: now.lastShift?.at === shift.at ? null : (now.lastShift ?? null) }, now);
-          for (const m of moved) await moveStopToDay(trip.id, m.stop.id, day, docs);
-          for (const sk of skipped) await restoreStop(trip.id, day, sk.stop, sk.links);
+          if (now?.lastShift?.at === shift.at) await repo().updateTrip(trip.id, { lastShift: was }, now);
         },
       });
+    } catch (e) {
+      toastError(`Couldn't save: ${(e as Error).message}`);
     } finally {
       setBusy(false);
     }
@@ -168,7 +164,7 @@ export function LateSheet({ day, stops, liveLate, onTime, isToday, onClose }: { 
         <div className="pl-lc" role="group" aria-label="How late">
           {options.map((m) => (
             <button key={m} type="button" onClick={() => setDelay(m)} aria-pressed={delay === m}>
-              {say(m)}
+              {fmtDuration(m)}
             </button>
           ))}
         </div>
@@ -177,7 +173,7 @@ export function LateSheet({ day, stops, liveLate, onTime, isToday, onClose }: { 
           {!risk && <p className="pl-fine">Everything still fits.</p>}
           {risk && (
             <p className="pl-p !mt-2 !text-ink font-semibold">
-              {risk.buffer < 0 ? `${nameOf(risk.stop)} will be closed.` : `${nameOf(risk.stop)} gets tight.`} It closes at {fmtMinutes(risk.closes)}, and you get there around {fmtMinutes(risk.eta)}.
+              {risk.buffer < 0 ? `${nameOf(risk.stop)} will be closed.` : `${nameOf(risk.stop)} gets tight.`} It closes at {oneLine(fmtMinutes(risk.closes))}, and you get there around {oneLine(fmtMinutes(risk.eta))}.
             </p>
           )}
         </div>

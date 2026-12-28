@@ -1,7 +1,6 @@
 import { legBetween } from "./geo";
-import { closingMin, clock } from "./dayTimes";
+import { closesTooSoon, closingMin, clock, visitMin as stayOf } from "./dayTimes";
 import { fmtTime, sortStops } from "./dates";
-import { DEFAULT_VISIT_MIN } from "./stopTime";
 import { leavingBy, sayStop } from "./planWords";
 import type { LatLng, Stop } from "./types";
 
@@ -47,8 +46,6 @@ export interface DayNow {
   /** The last day of the trip: nothing fits after the train home */
   lastDay?: boolean;
 }
-
-const stayOf = (s: { stayMin?: number | null }) => s.stayMin || DEFAULT_VISIT_MIN;
 
 /** The way between two spots, without anything typed for another pair of stops */
 function way(a: LatLng | null | undefined, b: LatLng | null | undefined): { km: number; min: number } | null {
@@ -112,8 +109,8 @@ export function timeClash(dayStops: Stop[], time: string, place: NewPlace, { now
   const a = stops.filter((s) => toMin(s.time) <= at).pop();
   const b = stops.find((s) => toMin(s.time) > at);
   if (nowMin !== null && at < nowMin) return { text: "That time has already passed." };
-  const closes = place.closesAt ? closingMin({ time, closesAt: place.closesAt }) : null;
-  if (closes !== null && at + stay > closes) return { text: closes <= at ? `It closes at ${fmtTime(place.closesAt!)}, before you get there.` : `It closes at ${fmtTime(place.closesAt!)}, before you'd be done.` };
+  const there = { time, closesAt: place.closesAt, stayMin: place.stayMin };
+  if (closesTooSoon(there)) return { text: closingMin(there)! < at ? `It closes at ${fmtTime(place.closesAt!)}, before you get there.` : `It closes at ${fmtTime(place.closesAt!)}, before you'd be done.` };
   if (a && lastDay && !b) {
     const by = leavingBy(a);
     if (by) return { text: `Your ${by} leaves at ${fmtTime(a.time)}, before this.`, stopId: a.id };

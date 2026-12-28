@@ -21,9 +21,19 @@ describe("time for a new stop", () => {
   it("is never in the past on the day itself", () => {
     expect(suggestTime([stop("08:00")], null, 16 * 60 + 5).time).toBe("16:15");
   });
+  it("never suggests a time before the day's last stop", () => {
+    expect(suggestTime([stop("23:10")]).time).toBe("23:45");
+    expect(suggestTime([stop("23:50")]).time).toBe("23:50");
+  });
   it("nudges within the day", () => {
     expect(nudgeTime("10:00", 15)).toBe("10:15");
-    expect(nudgeTime("00:10", -15)).toBe("00:00");
-    expect(nudgeTime("23:40", 30)).toBe("23:45");
+    expect(nudgeTime("23:40", 15)).toBe("23:55");
+    expect(nudgeTime("00:15", -15)).toBe("00:00");
+  });
+  it("never moves a stop back when it is pushed past midnight", () => {
+    expect(nudgeTime("23:50", 15)).toBeNull();
+    expect(nudgeTime("23:45", 15)).toBeNull();
+    expect(nudgeTime("23:40", 30)).toBeNull();
+    expect(nudgeTime("00:10", -15)).toBeNull();
   });
 });

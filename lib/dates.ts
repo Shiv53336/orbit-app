@@ -179,12 +179,14 @@ export function fmtMinutes(total: number): string {
   return fmtTime(hhmm) + (days > 0 ? ` (+${days})` : "");
 }
 
+/** "30 min", "1 hour", "2 h 30 min": how Running late says how long, in its buttons, its reasons and its messages. */
 export function fmtDuration(min: number): string {
   const m = Math.max(0, Math.round(min));
   const h = Math.floor(m / 60);
   const r = m % 60;
-  if (!h) return `${r}m`;
-  return r ? `${h}h ${r}m` : `${h}h`;
+  if (m === 60) return "1 hour";
+  if (!h) return `${r} min`;
+  return r ? `${h} h ${r} min` : `${h} h`;
 }
 
 export function fmtDateTime(ts: number): string {

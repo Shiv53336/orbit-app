@@ -582,6 +582,12 @@
   width: 20px;
   height: 20px;
 }
+/* A fixed time instead of a grip: it can't be dragged, so it doesn't look as if it could */
+.pl-lock {
+  touch-action: auto;
+  cursor: default;
+  color: var(--color-muted);
+}
 .pl-up {
   z-index: 3;
   box-shadow: 0 12px 28px -8px rgba(20, 33, 61, 0.4);

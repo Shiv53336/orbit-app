@@ -2,7 +2,9 @@
 
 import { MAX_TRIP_DAYS, sortStops, spanDays } from "./dates";
 import { forgetBlobUrl } from "./hooks";
+import { withTimes } from "./reorder";
 import { repo } from "./repo";
+import type { TripPatch } from "./repo/types";
 import type { Booking, CollectionMap, CollectionName, Day, Expense, Photo, Stop, Trip, TripDoc } from "./types";
 
 /** Writes that touch more than one record, kept in one place so every screen does them the same way. */
@@ -11,6 +13,21 @@ export function dayOfStop(trip: Pick<Trip, "days">, stopId: string | null): numb
   if (!stopId) return null;
   const i = trip.days.findIndex((d) => d.stops.some((s) => s.id === stopId));
   return i >= 0 ? i + 1 : null;
+}
+
+/** Where a stop is on the trip: its day (1 = the first) and the stop itself, or null when it is not there */
+export function findStop(trip: Pick<Trip, "days">, stopId: string): { day: number; stop: Stop } | null {
+  const day = dayOfStop(trip, stopId);
+  return day ? { day, stop: trip.days[day - 1].stops.find((s) => s.id === stopId)! } : null;
+}
+
+/** The days with `stop` on `day` exactly as given, and nowhere else. An undo uses this: withStop below keeps newer timing. */
+export function putStop(days: Day[], day: number, stop: Stop): Day[] {
+  return days.map((d, i) => {
+    const others = d.stops.filter((s) => s.id !== stop.id);
+    if (i !== day - 1) return others.length === d.stops.length ? d : { ...d, stops: others };
+    return { ...d, stops: sortStops([...others, stop]) };
+  });
 }
 
 /** The days with `stop` placed on `day`: added, updated in place, or moved there from another day. */
@@ -30,11 +47,7 @@ export function withStop(days: Day[], day: number, stop: Stop): Day[] {
     if (stop.road === undefined && before.road) kept.road = before.road;
     if (Object.keys(kept).length) stop = { ...stop, ...kept };
   }
-  return days.map((d, i) => {
-    const others = d.stops.filter((s) => s.id !== stop.id);
-    if (i !== day - 1) return others.length === d.stops.length ? d : { ...d, stops: others };
-    return { ...d, stops: sortStops([...others, stop]) };
-  });
+  return putStop(days, day, stop);
 }
 
 /** The trip's days at a new length: kept from the start, with empty days added at the end. */
@@ -69,18 +82,65 @@ export async function setTripDates(trip: Trip, start: string, end: string, refs:
   return null;
 }
 
+/**
+ * The trip as last saved, for a write that starts from a copy some screen has been showing. That copy can be older
+ * than what was saved meanwhile (a second tick while the ticket tears, someone else's change), and writing from it
+ * would take those back.
+ */
+const latest = async (trip: Trip): Promise<Trip> => (await currentTrip(trip.id)) ?? trip;
+
 export async function saveStop(trip: Trip, day: number, stop: Stop) {
-  await repo().updateTrip(trip.id, { days: withStop(trip.days, day, stop) }, trip);
+  const now = await latest(trip);
+  await repo().updateTrip(now.id, { days: withStop(now.days, day, stop) }, now);
 }
 
 export async function patchStop(trip: Trip, stopId: string, patch: Partial<Stop>) {
-  const days = trip.days.map((d) => (d.stops.some((s) => s.id === stopId) ? { ...d, stops: d.stops.map((s) => (s.id === stopId ? { ...s, ...patch } : s)) } : d));
-  await repo().updateTrip(trip.id, { days }, trip);
+  const now = await latest(trip);
+  const days = now.days.map((d) => (d.stops.some((s) => s.id === stopId) ? { ...d, stops: d.stops.map((s) => (s.id === stopId ? { ...s, ...patch } : s)) } : d));
+  await repo().updateTrip(now.id, { days }, now);
+}
+
+type StopUndo = () => Promise<void>;
+
+/** Moves a stop's tickets to `day` with it; returns the way back, each to the day it had. */
+async function moveDocs(tripId: string, stopId: string, day: number, docs: TripDoc[]): Promise<StopUndo> {
+  const moved = docs.filter((d) => d.stopId === stopId && d.day !== day);
+  for (const d of moved) await repo().update(tripId, "docs", d.id, { day });
+  return async () => {
+    for (const d of moved) await repo().update(tripId, "docs", d.id, { day: d.day ?? null });
+  };
+}
+
+/** The values `patch` replaces on `stop`, to put back later. A field the stop did not have comes back as undefined, which takes it off again. */
+const replaced = (stop: Stop, patch: Partial<Stop>): Partial<Stop> => Object.fromEntries((Object.keys(patch) as (keyof Stop)[]).map((k) => [k, stop[k]])) as Partial<Stop>;
+
+/**
+ * Changes some fields of a stop, and its day when `toDay` is given, on the trip as it is now. `shown` is the stop as
+ * the page had it: it is put back if someone removed it meanwhile, so what was typed is not lost. Returns the undo,
+ * which puts back these fields and this day and nothing else.
+ */
+export async function editStop(tripId: string, shown: Stop, fromDay: number, patch: Partial<Stop>, toDay: number | null, docs: TripDoc[]): Promise<StopUndo> {
+  const trip = await currentTrip(tripId);
+  if (!trip) throw new Error("This trip isn't here any more.");
+  const at = findStop(trip, shown.id) ?? { day: Math.min(fromDay, trip.days.length), stop: shown };
+  // A day that was taken off the trip meanwhile can't hold it
+  const day = toDay && trip.days[toDay - 1] ? toDay : at.day;
+  await repo().updateTrip(tripId, { days: putStop(trip.days, day, { ...at.stop, ...patch }) }, trip);
+  const docsBack = day === at.day ? null : await moveDocs(tripId, shown.id, day, docs);
+  const before = replaced(at.stop, patch);
+  return async () => {
+    const now = await currentTrip(tripId);
+    const cur = now && findStop(now, shown.id);
+    if (!now || !cur) return;
+    await repo().updateTrip(tripId, { days: putStop(now.days, day !== at.day && now.days[at.day - 1] ? at.day : cur.day, { ...cur.stop, ...before }) }, now);
+    await docsBack?.();
+  };
 }
 
 /** Removes a stop and unhooks everything that pointed at it (tickets, photos, expenses and bookings keep their day). */
 export async function deleteStop(trip: Trip, stopId: string, refs: { docs: TripDoc[]; photos: Photo[]; expenses: Expense[]; bookings: Booking[] }) {
-  await repo().updateTrip(trip.id, { days: trip.days.map((d) => ({ ...d, stops: d.stops.filter((s) => s.id !== stopId) })) }, trip);
+  const now = await latest(trip);
+  await repo().updateTrip(now.id, { days: now.days.map((d) => (d.stops.some((s) => s.id === stopId) ? { ...d, stops: d.stops.filter((s) => s.id !== stopId) } : d)) }, now);
   for (const d of refs.docs) if (d.stopId === stopId) await repo().update(trip.id, "docs", d.id, { stopId: null });
   for (const p of refs.photos) if (p.stopId === stopId) await repo().update(trip.id, "photos", p.id, { stopId: null });
   for (const e of refs.expenses) if (e.stopId === stopId) await repo().update(trip.id, "expenses", e.id, { stopId: null });
@@ -209,23 +269,52 @@ export async function restoreStop(tripId: string, day: number, stop: Stop, links
   const trip = await currentTrip(tripId);
   if (!trip || !trip.days[day - 1]) return;
   await saveStop(trip, day, stop);
-  for (const id of links.docs) await repo().update(tripId, "docs", id, { stopId: stop.id, day });
+  // Their day was never touched, so only the link comes back
+  for (const id of links.docs) await repo().update(tripId, "docs", id, { stopId: stop.id });
   for (const id of links.photos) await repo().update(tripId, "photos", id, { stopId: stop.id });
   for (const id of links.expenses) await repo().update(tripId, "expenses", id, { stopId: stop.id });
   for (const id of links.bookings) await repo().update(tripId, "bookings", id, { stopId: stop.id });
 }
 
 /**
- * Moves a stop to another day at the same time. A typed drive time is dropped (the next stop is a
- * different one there) and its tickets follow it to the new day.
+ * Moves a stop to another day at the same time, and its tickets with it. A typed way on that names its next stop
+ * stays (it counts for nothing while another stop follows, and again when the old one does); one from before that
+ * can't tell, so it goes. Returns the undo: the day, the typed km and minutes, and each ticket's own day.
  */
-export async function moveStopToDay(tripId: string, stopId: string, toDay: number, docs: TripDoc[]) {
+export async function moveStopToDay(tripId: string, stopId: string, toDay: number, docs: TripDoc[]): Promise<StopUndo> {
   const trip = await currentTrip(tripId);
-  const stop = trip?.days.flatMap((d) => d.stops).find((s) => s.id === stopId);
-  if (!trip || !stop || !trip.days[toDay - 1]) return;
-  await saveStop(trip, toDay, { ...stop, legOverride: null });
-  for (const d of docs) if (d.stopId === stopId) await repo().update(tripId, "docs", d.id, { day: toDay });
+  const at = trip && findStop(trip, stopId);
+  if (!trip || !at || !trip.days[toDay - 1] || at.day === toDay) return async () => undefined;
+  const patch: Partial<Stop> = {};
+  if (at.stop.legOverride && !at.stop.legOverride.toStopId) patch.legOverride = null;
+  if (at.stop.legTime && !at.stop.legTime.toStopId) patch.legTime = null;
+  return editStop(tripId, at.stop, at.day, patch, toDay, docs);
 }
+
+/**
+ * Gives stops of one day new times (a new order, Running late), with anything else that belongs to the same change in
+ * `also`. Returns the undo: each stop's own time, and the typed way on a new order made it let go of.
+ */
+export async function setTimes(tripId: string, day: number, times: Record<string, string>, also: TripPatch = {}): Promise<StopUndo> {
+  const trip = await currentTrip(tripId);
+  if (!trip) throw new Error("This trip isn't here any more.");
+  const days = withTimes(trip.days, day, times);
+  const before = new Map<string, Partial<Stop>>();
+  trip.days[day - 1]?.stops.forEach((s, i) => {
+    const n = days[day - 1].stops[i];
+    if (n !== s) before.set(s.id, n.legOverride === s.legOverride ? { time: s.time } : { time: s.time, legOverride: s.legOverride });
+  });
+  await repo().updateTrip(tripId, { ...also, days }, trip);
+  return async () => {
+    const now = await currentTrip(tripId);
+    if (now) await repo().updateTrip(tripId, { days: now.days.map((d) => (d.stops.some((s) => before.has(s.id)) ? { ...d, stops: sortStops(d.stops.map((s) => (before.has(s.id) ? { ...s, ...before.get(s.id) } : s))) } : d)) }, now);
+  };
+}
+
+/** Undo for several changes, the last one first, each on the trip as the one before left it. */
+export const undoAll = (list: StopUndo[]): StopUndo => async () => {
+  for (const undo of [...list].reverse()) await undo();
+};
 
 /** Sets one stop's fields on the trip as it is now. */
 export async function patchStopNow(tripId: string, stopId: string, patch: Partial<Stop>) {

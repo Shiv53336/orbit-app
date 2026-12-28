@@ -28,7 +28,7 @@ describe("the times typed in the stop form", () => {
 
   it("a time alone keeps the map's distance; with km it replaces both", () => {
     expect(legFromForm(null, 40, "b")).toEqual({ legOverride: null, legTime: { minutes: 40, toStopId: "b" } });
-    expect(legFromForm(12.4, 40, "b")).toEqual({ legOverride: { km: 12, minutes: 40, toStopId: "b" }, legTime: null });
+    expect(legFromForm(12.4, 40, "b")).toEqual({ legOverride: { km: 12.4, minutes: 40, toStopId: "b" }, legTime: null });
   });
 
   it("nothing is kept without a time or a next stop", () => {

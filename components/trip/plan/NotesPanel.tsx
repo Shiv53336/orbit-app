@@ -43,7 +43,7 @@ export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop
         )}
       </div>
       {notes.map(({ s, day }) => (
-        <button key={s.id} type="button" className="pl-nt" onClick={() => acts.openStop(s, day)}>
+        <button key={s.id} type="button" data-note={s.id} className="pl-nt" onClick={() => acts.openStop(s, day)}>
           <StopPic stop={s} photo={photoOf(s)} own={own.get(s.id)} className="pl-pic-tile" />
           <span>
             <b>{stopNote(s, en)}</b>

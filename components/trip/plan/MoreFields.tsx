@@ -7,8 +7,8 @@ import { useOnline } from "@/lib/hooks";
 import { linkDoc } from "@/lib/ops";
 import { dayInput } from "@/lib/routing";
 import { hoursAndMinutes, legFromForm, minutesFrom } from "@/lib/stopTiming";
-import { chipToneFor } from "@/lib/theme";
-import type { LatLng, Stop, StopChip, Trip } from "@/lib/types";
+import { chipsToText, textToChips, type StopForm } from "@/lib/stopEdit";
+import type { LatLng, Stop, Trip } from "@/lib/types";
 import { inUnit, toKm, unitWord } from "@/lib/units";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { Icon } from "../../ui/Icon";
@@ -18,17 +18,6 @@ import { PinDrop } from "../PinDrop";
 import { shortPlace } from "../placeName";
 import { useTripData } from "../TripContext";
 import type { FoundPlace } from "./FindPlace";
-
-const chipsToText = (chips: StopChip[] | undefined) => (chips ?? []).map((c) => c.text).join(", ");
-
-function textToChips(text: string): StopChip[] {
-  return text
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .slice(0, 6)
-    .map((t) => ({ text: t.slice(0, 32), tone: chipToneFor(t) }));
-}
 
 const digits = (v: string, max: number) => v.replace(/\D/g, "").slice(0, max);
 
@@ -45,7 +34,8 @@ export function useMoreFields(trip: Trip, stop: Stop | null, day: number, toDay:
   const isLast = !stop || !nextStop;
   const typedLeg = stop?.legOverride && nextStop && (!stop.legOverride.toStopId || stop.legOverride.toStopId === nextStop.id) ? stop.legOverride : null;
   // The distance is typed in this device's unit (km or miles) and saved in km
-  const [legKm, setLegKm] = useState(typedLeg ? String(Math.round(inUnit(typedLeg.km, unit))) : "");
+  const kmStart = typedLeg ? String(Math.round(inUnit(typedLeg.km, unit))) : "";
+  const [legKm, setLegKm] = useState(kmStart);
   // The organiser's own time for the way there wins over the time typed with the km (lib/geo.ts legBetween)
   const ownLeg = stop?.legTime && nextStop && (!stop.legTime.toStopId || stop.legTime.toStopId === nextStop.id) ? stop.legTime : null;
   const legStart = hoursAndMinutes(ownLeg?.minutes ?? typedLeg?.minutes);
@@ -59,23 +49,25 @@ export function useMoreFields(trip: Trip, stop: Stop | null, day: number, toDay:
   const [fixed, setFixed] = useState(fixedAlready);
   const [attach, setAttach] = useState("");
   const linked = stop ? docs.filter((d) => d.stopId === stop.id) : [];
+  const stayMin = minutesFrom(stayH, stayM);
+  /** The way on, when one of its boxes was changed. It is to the stop named over them, which may be another day's by now. */
+  function leg(): StopForm["leg"] {
+    if (legKm === kmStart && legH === legStart.h && legM === legStart.m) return null;
+    // Left as it was: keep the saved km exactly (miles and back again would drift)
+    const km = typedLeg && legKm === kmStart ? typedLeg.km : Math.round(toKm(Number(legKm), unit) * 10) / 10;
+    return legFromForm(legKm ? km : null, minutesFrom(legH, legM), toDay === day ? nextStop?.id : null);
+  }
   return {
     ...{ name, setName, coords, setCoords, tags, setTags, closesAt, setClosesAt, legKm, setLegKm, legH, setLegH, legM, setLegM, stayH, setStayH, stayM, setStayM, fixed, setFixed, attach, setAttach, nextStop, isLast, linked, unit },
-    stayMin: minutesFrom(stayH, stayM),
+    stayMin,
     /** Something under More is already filled in for this stop */
     used: !!stop && !!(stop.chips?.length || stop.closesAt || typedLeg || ownLeg || stop.stayMin || stop.fixedTime || linked.length),
-    /** These fields as they are saved. `nextId`: the stop that now follows, or null when this one changed days (the way on is a different one there) */
-    toSave: (nextId: string | null | undefined): Partial<Stop> => {
-      // Left as it was: keep the saved km exactly (miles and back again would drift)
-      const km = typedLeg && legKm === String(Math.round(inUnit(typedLeg.km, unit))) ? typedLeg.km : toKm(Number(legKm), unit);
-      return {
-        chips: textToChips(tags),
-        closesAt: closesAt || null,
-        ...legFromForm(legKm ? km : null, minutesFrom(legH, legM), stop && toDay !== day ? null : nextId),
-        stayMin: minutesFrom(stayH, stayM),
-        ...(fixed !== fixedAlready || stop?.fixedTime !== undefined ? { fixedTime: fixed } : {}),
-      };
-    },
+    /** Something here was changed, by typing or by a tap */
+    changed: !!attach || (!stop && (name !== (found?.name ?? "") || coords !== (found?.coords ?? null) || fixed || !!tags || !!closesAt || stayMin !== null)),
+    /** These fields for lib/stopEdit.ts, which saves only what was changed */
+    toForm: (): Pick<StopForm, "name" | "coords" | "tags" | "closesAt" | "stayMin" | "fixed" | "fixedAlready" | "leg"> => ({ name, coords, tags, closesAt, stayMin, fixed, fixedAlready, leg: stop ? leg() : null }),
+    /** The same for a stop that is new */
+    toNew: (): Partial<Stop> => ({ chips: textToChips(tags), closesAt: closesAt || null, stayMin, ...(fixed ? { fixedTime: true } : {}) }),
   };
 }
 

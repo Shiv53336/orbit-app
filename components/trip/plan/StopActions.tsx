@@ -4,21 +4,19 @@ import { useMemo, useState } from "react";
 import { canManage } from "@/lib/agency";
 import { dayDate, fmtTime, sortStops } from "@/lib/dates";
 import { mapsPlaceUrl } from "@/lib/geo";
-import { currentTrip, deleteStop, linksOf, moveStopToDay, patchStop, patchStopNow, restoreStop } from "@/lib/ops";
-import { movable, movedOrder, newTimes, stepTime } from "@/lib/planOrder";
+import { deleteStop, linksOf, moveStopToDay, patchStopNow, restoreStop, setTimes } from "@/lib/ops";
+import { fixedStops, step } from "@/lib/planOrder";
 import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayDay } from "@/lib/planWords";
-import { repo } from "@/lib/repo";
-import { withTimes } from "@/lib/reorder";
 import { switchTab } from "@/lib/router";
-import { nudgeTime } from "@/lib/stopTime";
+import { edgeOfDay, nudgeTime } from "@/lib/stopTime";
 import { VAULT_STYLE } from "@/lib/theme";
 import type { Stop } from "@/lib/types";
 import { saveScroll, useTripUI } from "@/lib/ui-state";
 import { PaperButton, paperBtn } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
-import { toast } from "../../ui/Toast";
+import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
 import { Chips } from "../parts";
 import { useTripData } from "../TripContext";
@@ -26,18 +24,13 @@ import { DEFAULT_TITLE, type PlanActs } from "./acts";
 import { LineIcon, ownPhotos, StopPic, useStopPhotos } from "./StopPic";
 
 /** Saves a day's new order onto the trip as it is now; the toast says where the stop went, and Undo puts the times back. */
-export async function saveOrder(tripId: string, day: number, before: Stop[], times: Record<string, string>, say: string) {
-  const was = Object.fromEntries(before.filter((s) => times[s.id]).map((s) => [s.id, s.time]));
-  const fresh = await currentTrip(tripId);
-  if (!fresh) return;
-  await repo().updateTrip(tripId, { days: withTimes(fresh.days, day, times) }, fresh);
-  toast(say, {
-    label: "Undo",
-    run: async () => {
-      const now = await currentTrip(tripId);
-      if (now) await repo().updateTrip(tripId, { days: withTimes(now.days, day, was) }, now);
-    },
-  });
+export async function saveOrder(tripId: string, day: number, times: Record<string, string>, say: string) {
+  try {
+    const undo = await setTimes(tripId, day, times);
+    toast(say, { label: "Undo", run: () => void undo() });
+  } catch (e) {
+    toastError(`Couldn't save: ${(e as Error).message}`);
+  }
 }
 
 /** A stop's own sheet: go there, mark it done, move it, change it. Every change can be undone. */
@@ -47,6 +40,8 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   const [, setUI] = useTripUI(trip.id);
   const [moving, setMoving] = useState(false);
   const [more, setMore] = useState(false);
+  /** "15 min later" would be tomorrow: said here, and nothing is changed */
+  const [edge, setEdge] = useState(false);
   const one = useMemo(() => [stop], [stop]);
   const photoOf = useStopPhotos(one);
   const own = useMemo(() => ownPhotos(photos).get(stop.id), [photos, stop.id]);
@@ -58,26 +53,24 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   const said = !!stop.closesAt && note.includes(fmtTime(stop.closesAt).replace(/\s?[AP]M$/, ""));
   const chips = (stop.chips ?? []).filter((c) => !(stop.closesAt && /^(?:⏰\s*)?closes\b/i.test(c.text)));
 
-  function step(by: -1 | 1) {
-    const at = movable(stops).findIndex((s) => s.id === stop.id);
-    const next = movedOrder(stops, stop.id, at + by);
+  function change(to: NonNullable<ReturnType<typeof step>>) {
     onClose();
-    const times = newTimes(stops, next);
-    if (times[stop.id]) void saveOrder(trip.id, day, stops, times, `${name} is now at ${fmtTime(times[stop.id])}`);
+    void saveOrder(trip.id, day, to.times, `${name} is now at ${fmtTime(to.time)}`);
   }
 
   async function later(by: number) {
     const before = stop.time;
     const t = nudgeTime(stop.time, by);
+    if (!t) return setEdge(true);
     onClose();
-    await patchStop(trip, stop.id, { time: t });
+    await patchStopNow(trip.id, stop.id, { time: t });
     toast(`${name} is now at ${fmtTime(t)}`, { label: "Undo", run: () => void patchStopNow(trip.id, stop.id, { time: before }) });
   }
 
   async function moveTo(n: number) {
     onClose();
-    await moveStopToDay(trip.id, stop.id, n, docs);
-    toast(`${name} moved to Day ${n}`, { label: "Undo", run: () => void moveStopToDay(trip.id, stop.id, day, docs) });
+    const undo = await moveStopToDay(trip.id, stop.id, n, docs);
+    toast(`${name} moved to Day ${n}`, { label: "Undo", run: () => void undo() });
   }
 
   async function remove() {
@@ -132,8 +125,10 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
       </Sheet>
     );
 
-  const up = canEdit ? stepTime(stops, stop.id, -1) : null;
-  const down = canEdit ? stepTime(stops, stop.id, 1) : null;
+  // The label and the change are one and the same (lib/planOrder.ts step), so it always does what it says
+  const up = canEdit ? step(stops, stop.id, -1) : null;
+  const down = canEdit ? step(stops, stop.id, 1) : null;
+  const fixed = canEdit && !stop.done && fixedStops(stops).has(stop.id);
   // The agency and its leaders have no Expenses tab
   const canSpend = !canManage(trip, user.id);
   const rest = (
@@ -189,16 +184,27 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
           />
         ))}
         {up && (
-          <button type="button" className="pl-o" onClick={() => step(-1)}>
+          <button type="button" className="pl-o" onClick={() => change(up)}>
             <LineIcon name="up" />
-            <span>Move earlier, to {fmtTime(up)}</span>
+            <span>Move earlier, to {fmtTime(up.time)}</span>
           </button>
         )}
         {down && (
-          <button type="button" className="pl-o" onClick={() => step(1)}>
+          <button type="button" className="pl-o" onClick={() => change(down)}>
             <LineIcon name="down" />
-            <span>Move later, to {fmtTime(down)}</span>
+            <span>Move later, to {fmtTime(down.time)}</span>
           </button>
+        )}
+        {fixed && (
+          <Row
+            icon="lock"
+            label="Fixed time"
+            sub={`It stays at ${fmtTime(stop.time)} when the day gets a new order`}
+            onClick={() => {
+              onClose();
+              acts.editStop(stop, day, { timing: true });
+            }}
+          />
         )}
         {canEdit && (
           <button
@@ -232,6 +238,11 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
                     30 min later
                   </button>
                 </div>
+                {edge && (
+                  <p role="alert" className="pl-wrn !mt-0 mb-2.5">
+                    <span>{edgeOfDay(1)}</span>
+                  </p>
+                )}
               </>
             )}
             <button type="button" className="pl-o pl-o-red" onClick={() => void remove()}>
