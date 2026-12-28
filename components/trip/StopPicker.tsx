@@ -1,12 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { dayDate, fmtMonthDay, fmtTime, sortStops } from "@/lib/dates";
+import { dayDate, fmtTime, sortStops } from "@/lib/dates";
+import { sayDay } from "@/lib/planWords";
 import type { Trip } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { cn } from "../ui/cn";
 import { useTripData } from "./TripContext";
+import "./plan.css";
 
 /**
  * Value of a stop pick: "" = the general option, a stop id, or "d:<n>" for a
@@ -32,15 +34,17 @@ export function parsePick(trip: Trip, pick: StopPick): { stopId: string | null; 
 export function pickLabel(trip: Trip, pick: StopPick, generalLabel: string): string {
   const { stopId, day } = parsePick(trip, pick);
   if (!day) return generalLabel;
-  if (!stopId) return `Day ${day} — whole day`;
+  if (!stopId) return `Day ${day}, whole day`;
   const stop = trip.days[day - 1].stops.find((s) => s.id === stopId)!;
-  return `Day ${day} · ${stop.place} (${fmtTime(stop.time)})`;
+  return `Day ${day}, ${stop.place} (${fmtTime(stop.time)})`;
 }
 
 interface PickerOptions {
   generalLabel?: string;
   allowDays?: boolean;
   title?: string;
+  /** Only a stop will do: leave the general option out */
+  noGeneral?: boolean;
 }
 
 /** The form row: shows the current pick, opens the picker sheet. */
@@ -54,13 +58,13 @@ export function StopPickerField({ id, value, onChange, generalLabel = "Whole tri
         id={id}
         type="button"
         onClick={() => setOpen(true)}
-        className="w-full min-h-11 px-3.5 py-2.5 rounded-xl bg-well border border-control hover:border-orbit-400 t-body font-semibold text-ink flex items-center justify-between gap-2 transition text-left"
+        className="pl-wf flex items-center justify-between gap-2 text-left"
       >
-        <span className="flex items-center gap-2 min-w-0">
-          <Icon name="link" className={cn("w-4 h-4 shrink-0", linked ? "text-orbit-600" : "text-muted")} />
+        <span className="flex items-center gap-2.5 min-w-0">
+          <Icon name="link" className={cn("w-5 h-5 shrink-0", linked ? "text-orbit-600" : "text-muted")} strokeWidth={1.9} />
           <span className="truncate">{pickLabel(trip, value, generalLabel)}</span>
         </span>
-        <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" />
+        <Icon name="chevronRight" className="w-5 h-5 text-muted shrink-0" strokeWidth={1.9} />
       </button>
       {open && <StopPickerSheet trip={trip} value={value} onPick={onChange} onClose={() => setOpen(false)} generalLabel={generalLabel} allowDays={allowDays} title={title} />}
     </>
@@ -69,8 +73,8 @@ export function StopPickerField({ id, value, onChange, generalLabel = "Whole tri
 
 function Check() {
   return (
-    <span className="w-5 h-5 rounded-full bg-orbit-600 text-white flex items-center justify-center shrink-0" aria-hidden>
-      <Icon name="check" className="w-3 h-3" strokeWidth={3} />
+    <span className="pl-tick pl-tick-on" aria-hidden>
+      <Icon name="check" strokeWidth={3} />
     </span>
   );
 }
@@ -84,6 +88,7 @@ export function StopPickerSheet({
   generalLabel = "Whole trip",
   allowDays = false,
   title = "Link to a Plan stop",
+  noGeneral = false,
 }: PickerOptions & { trip: Trip; value: StopPick; onPick: (v: StopPick) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
@@ -92,7 +97,7 @@ export function StopPickerSheet({
     () =>
       trip.days.map((d, i) => {
         const n = i + 1;
-        const header = `Day ${n} · ${fmtMonthDay(dayDate(trip, n))}`;
+        const header = `Day ${n}, ${sayDay(dayDate(trip, n))}`;
         // "day 2" / "nov 29" finds the whole day; anything else matches stop names.
         const dayHit = !query || header.toLowerCase().includes(query);
         const stops = sortStops(d.stops).filter((s) => dayHit || s.place.toLowerCase().includes(query));
@@ -101,66 +106,52 @@ export function StopPickerSheet({
     [trip, query, allowDays],
   );
   const visible = groups.filter((g) => g.stops.length || g.showDay);
-  const showGeneral = !query || generalLabel.toLowerCase().includes(query);
+  const showGeneral = !noGeneral && (!query || generalLabel.toLowerCase().includes(query));
 
   function pick(v: StopPick) {
     onPick(v);
     onClose();
   }
 
-  const rowCls = (sel: boolean) => cn("w-full px-3.5 py-3 flex items-center justify-between gap-2.5 text-left transition", sel ? "bg-orbit-50/80" : "hover:bg-well");
-
   return (
     <Sheet
       open
       onClose={onClose}
       title={
-        <span>
-          <span className="block">{title}</span>
-          <span className="block t-label font-semibold text-muted mt-0.5">
-            {trip.name} · {trip.days.length} {trip.days.length === 1 ? "Day" : "Days"}
-          </span>
+        <span className="pl-sht">
+          {title}
+          <small>
+            {trip.name}, {trip.days.length} {trip.days.length === 1 ? "day" : "days"}
+          </small>
         </span>
       }
       headerExtra={
-        <label className="relative block">
+        <label className="pl-srch !mt-0">
           <span className="sr-only">Search stop or day</span>
-          <Icon name="search" className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search stop or day..."
-            className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-well border border-control text-base font-medium text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-500 transition"
-          />
+          <Icon name="search" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Stop or day" autoComplete="off" />
         </label>
       }
     >
-      <div className="space-y-3 -mx-1 pb-2">
+      <div className="pb-2">
         {showGeneral && (
-          <button
-            type="button"
-            onClick={() => pick("")}
-            aria-pressed={value === ""}
-            className={cn(
-              "w-full px-3.5 py-3 rounded-2xl border flex items-center justify-between gap-2 transition",
-              value === "" ? "bg-orbit-50/90 border-orbit-500 text-orbit-700" : "bg-well border-line text-ink hover:border-orbit-300",
-            )}
-          >
-            <span className="t-body font-semibold truncate">{generalLabel}</span>
-            {value === "" ? <Check /> : <span className="w-5 h-5 rounded-full border-2 border-line shrink-0" aria-hidden />}
+          <button type="button" onClick={() => pick("")} aria-pressed={value === ""} className="pl-o !border-b-0">
+            <span>{generalLabel}</span>
+            {value === "" ? <Check /> : <span className="pl-tick" aria-hidden />}
           </button>
         )}
 
         {visible.map((g) => (
-          <div key={g.n} className="space-y-1.5">
-            <div className="sticky -top-2 z-10 py-1 bg-card">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-well t-label font-semibold text-muted">{g.header}</span>
-            </div>
-            <div className="divide-y divide-line rounded-2xl border border-line overflow-hidden bg-card">
+          <div key={g.n}>
+            <h3 className="pl-lab sticky -top-2 z-10 pt-3 pb-1.5 !mx-0 !mb-0" style={{ background: "var(--color-warmbg)" }}>
+              {g.header}
+            </h3>
+            <div className="pp-card overflow-hidden px-4">
               {g.showDay && (
-                <button type="button" onClick={() => pick(dayPick(g.n))} aria-pressed={value === dayPick(g.n)} className={rowCls(value === dayPick(g.n))}>
-                  <span className={cn("t-body truncate flex-1", value === dayPick(g.n) ? "text-orbit-700 font-semibold" : "text-ink font-semibold")}>
-                    Whole day{g.title ? <span className="text-muted font-medium"> — {g.title}</span> : null}
+                <button type="button" onClick={() => pick(dayPick(g.n))} aria-pressed={value === dayPick(g.n)} className="pl-o">
+                  <span>
+                    Whole day
+                    {g.title ? <small>{g.title}</small> : null}
                   </span>
                   {value === dayPick(g.n) && <Check />}
                 </button>
@@ -168,12 +159,12 @@ export function StopPickerSheet({
               {g.stops.map((s) => {
                 const sel = value === s.id;
                 return (
-                  <button key={s.id} type="button" onClick={() => pick(s.id)} aria-pressed={sel} className={rowCls(sel)}>
-                    <span className={cn("t-body truncate flex-1", sel ? "text-orbit-700 font-semibold" : "text-ink font-semibold")}>{s.place}</span>
-                    <span className="flex items-center gap-2 shrink-0">
-                      <span className="px-2 py-0.5 rounded-md bg-well t-label font-semibold text-muted tabular-nums">{fmtTime(s.time)}</span>
-                      {sel && <Check />}
+                  <button key={s.id} type="button" onClick={() => pick(s.id)} aria-pressed={sel} className="pl-o">
+                    <span>
+                      {s.place}
+                      <small className="tabular-nums">{fmtTime(s.time)}</small>
                     </span>
+                    {sel && <Check />}
                   </button>
                 );
               })}
@@ -181,7 +172,7 @@ export function StopPickerSheet({
           </div>
         ))}
 
-        {!showGeneral && visible.length === 0 && <p className="t-label text-muted text-center py-6">No matching stops found.</p>}
+        {!showGeneral && visible.length === 0 && <p className="pl-p text-center py-6">{noGeneral && !query ? "No stops yet." : "No matching stops found."}</p>}
       </div>
     </Sheet>
   );

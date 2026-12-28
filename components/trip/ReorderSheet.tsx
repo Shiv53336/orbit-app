@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { dayDate, fmtTime, fmtWeekdayMonthDay, sortStops } from "@/lib/dates";
+import { dayDate, fmtTime, sortStops } from "@/lib/dates";
+import { sayDay, weekdayOf } from "@/lib/planWords";
 import { currentTrip, moveStopToDay } from "@/lib/ops";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
@@ -9,15 +10,15 @@ import { intoSlots, missedCutoffs, moveItem, timeSlots, withTimes } from "@/lib/
 import { distinctSlots } from "@/lib/stopTime";
 import type { Stop } from "@/lib/types";
 import { Icon } from "../ui/Icon";
-import { buttonCls } from "../ui/Button";
+import { PaperButton } from "../paper";
 import { Sheet } from "../ui/Sheet";
 import { toast } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { primaryBtn } from "../ui/form";
+import { LineIcon } from "./plan/StopPic";
 import { useTripData } from "./TripContext";
 
 /** Each row is this tall, so a drag can tell which row the finger is over. */
-const ROW = 64;
+const ROW = 68;
 
 /**
  * Reorder one day: drag a stop by its handle (or use the arrows). The day keeps its times
@@ -103,33 +104,34 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
       open
       onClose={onClose}
       title={
-        <span>
-          <span className="block">Reorder Day {day}</span>
-          <span className="block t-label font-semibold text-muted mt-0.5">{fmtWeekdayMonthDay(dayDate(trip, day))}</span>
+        <span className="pl-sht">
+          Move several stops
+          <small>{sayDay(dayDate(trip, day))}</small>
         </span>
       }
       footer={
         selected.length > 0 ? (
           <div className="space-y-2">
-            <p className="t-label text-ink">
+            <p className="pl-p !text-ink font-bold">
               Move {selected.length} {selected.length === 1 ? "stop" : "stops"} to
             </p>
-            <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1">
+            <div className="pl-ady no-scrollbar !-mx-5 !px-5 !pb-1" style={{ "--pl-n": Math.min(4.5, Math.max(3, otherDays.length)) } as React.CSSProperties}>
               {otherDays.map((n) => (
-                <button key={n} type="button" disabled={busy} onClick={() => void moveSelected(n)} className={buttonCls({ variant: "primary", size: "md", className: "shrink-0" })}>
-                  Day {n}
+                <button key={n} type="button" disabled={busy} onClick={() => void moveSelected(n)} aria-label={`Day ${n}, ${sayDay(dayDate(trip, n))}`}>
+                  {weekdayOf(dayDate(trip, n))}
+                  <b>{dayDate(trip, n).getDate()}</b>
                 </button>
               ))}
             </div>
           </div>
         ) : (
-          <button type="button" onClick={() => void save()} disabled={busy} className={primaryBtn}>
-            {busy ? "Saving…" : changed ? "Save new order" : "Done"}
-          </button>
+          <PaperButton tone="navy" className="w-full" onClick={() => void save()} loading={busy}>
+            {changed ? "Save new order" : "Close"}
+          </PaperButton>
         )
       }
     >
-      <p className="t-label text-muted -mt-1">Drag a stop by its handle, or use the arrows. The day keeps its times; the stops move between them.</p>
+      <p className="pl-p -mt-1">{otherDays.length ? "Tick stops to put them on another day together. " : ""}To change the order, drag a stop by its grip or use the arrows: the day keeps its times.</p>
       <div onPointerMove={onMove} onPointerUp={drop} onPointerCancel={() => setDrag(null)} className={cn("relative", drag && "touch-none select-none")} role="list" aria-label={`Stops on Day ${day}`}>
         {placed.map((s, i) => {
           const isDragged = drag ? shown[i]?.id === order[drag.from]?.id : false;
@@ -148,26 +150,21 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
                 onClick={() => setSelected(sel ? selected.filter((x) => x !== s.id) : [...selected, s.id])}
                 aria-pressed={sel}
                 aria-label={`Select ${name}`}
-                className="w-10 h-11 flex items-center justify-center shrink-0"
+                className="w-11 h-11 -ml-2 flex items-center justify-center shrink-0"
               >
                 <span className={cn("w-6 h-6 rounded-md flex items-center justify-center", sel ? "bg-orbit-600 text-white" : "border-2 border-control bg-card")}>
                   {sel && <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} />}
                 </span>
               </button>
-              <span className="w-[62px] shrink-0 t-label font-semibold text-orbit-600">{fmtTime(s.time)}</span>
               <span className="flex-1 min-w-0">
-                <span className="block t-body font-semibold text-ink truncate">{name}</span>
-                {s.closesAt && (
-                  <span className={cn("block t-label truncate", missed ? "font-semibold text-danger" : "font-medium text-muted")}>
-                    Closes {fmtTime(s.closesAt)}
-                    {missed ? " · would be missed" : ""}
-                  </span>
-                )}
+                <span className="pl-tm">{fmtTime(s.time)}</span>
+                <span className="block t-body !leading-tight font-bold text-ink line-clamp-2">{name}</span>
+                {s.closesAt && missed && <span className="block t-label truncate font-semibold text-danger">Closes {fmtTime(s.closesAt)}, would be missed</span>}
               </span>
-              <button type="button" disabled={i === 0} onClick={() => setOrder(moveItem(order, i, i - 1))} aria-label={`Move ${name} up`} className="w-9 h-11 flex items-center justify-center text-orbit-700 disabled:opacity-45 shrink-0">
+              <button type="button" disabled={i === 0} onClick={() => setOrder(moveItem(order, i, i - 1))} aria-label={`Move ${name} up`} className="w-11 h-11 -mx-0.5 flex items-center justify-center text-orbit-700 disabled:opacity-45 shrink-0">
                 <Icon name="chevronDown" className="w-[18px] h-[18px] rotate-180" strokeWidth={2.4} />
               </button>
-              <button type="button" disabled={i === placed.length - 1} onClick={() => setOrder(moveItem(order, i, i + 1))} aria-label={`Move ${name} down`} className="w-9 h-11 flex items-center justify-center text-orbit-700 disabled:opacity-45 shrink-0">
+              <button type="button" disabled={i === placed.length - 1} onClick={() => setOrder(moveItem(order, i, i + 1))} aria-label={`Move ${name} down`} className="w-11 h-11 -mx-0.5 flex items-center justify-center text-orbit-700 disabled:opacity-45 shrink-0">
                 <Icon name="chevronDown" className="w-[18px] h-[18px]" strokeWidth={2.4} />
               </button>
               <span
@@ -178,22 +175,17 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
                 aria-hidden
                 className="w-10 h-12 flex items-center justify-center text-muted cursor-grab touch-none shrink-0"
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-                  <circle cx="9" cy="6" r="1.6" />
-                  <circle cx="15" cy="6" r="1.6" />
-                  <circle cx="9" cy="12" r="1.6" />
-                  <circle cx="15" cy="12" r="1.6" />
-                  <circle cx="9" cy="18" r="1.6" />
-                  <circle cx="15" cy="18" r="1.6" />
-                </svg>
+                <LineIcon name="grip" className="w-5 h-5" />
               </span>
             </div>
           );
         })}
       </div>
       {misses.length > 0 && (
-        <p role="alert" className="rounded-xl bg-gold-50 border border-gold-200 p-3 t-label font-semibold text-gold-800">
+        <p role="alert" className="pl-wrn">
+          <span>
           {misses.map((m) => `${stopPlace(m, en)} would be at ${fmtTime(m.time)}, after it closes at ${fmtTime(m.closesAt!)}.`).join(" ")} Move it earlier, or to another day.
+          </span>
         </p>
       )}
     </Sheet>

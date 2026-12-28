@@ -1,0 +1,287 @@
+"use client";
+
+import { useState } from "react";
+import { fmtTime, sortStops } from "@/lib/dates";
+import { mapsPlaceUrl, nearestKnownCoords, searchPlaces, type PlaceHit } from "@/lib/geo";
+import { useOnline } from "@/lib/hooks";
+import { linkDoc } from "@/lib/ops";
+import { dayInput } from "@/lib/routing";
+import { hoursAndMinutes, legFromForm, minutesFrom } from "@/lib/stopTiming";
+import { chipToneFor } from "@/lib/theme";
+import type { LatLng, Stop, StopChip, Trip } from "@/lib/types";
+import { inUnit, toKm, unitWord } from "@/lib/units";
+import { useDistanceUnit } from "@/lib/useDistanceUnit";
+import { Icon } from "../../ui/Icon";
+import { SwitchRow } from "../../ui/Toggle";
+import { cn } from "../../ui/cn";
+import { PinDrop } from "../PinDrop";
+import { shortPlace } from "../placeName";
+import { useTripData } from "../TripContext";
+import type { FoundPlace } from "./FindPlace";
+
+const chipsToText = (chips: StopChip[] | undefined) => (chips ?? []).map((c) => c.text).join(", ");
+
+function textToChips(text: string): StopChip[] {
+  return text
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .slice(0, 6)
+    .map((t) => ({ text: t.slice(0, 32), tone: chipToneFor(t) }));
+}
+
+const digits = (v: string, max: number) => v.replace(/\D/g, "").slice(0, max);
+
+/** The fields under "More", kept here so closing More loses nothing */
+export function useMoreFields(trip: Trip, stop: Stop | null, day: number, toDay: number, found: FoundPlace | null) {
+  const { docs } = useTripData();
+  const unit = useDistanceUnit();
+  const [name, setName] = useState(stop?.place ?? found?.name ?? "");
+  const [coords, setCoords] = useState<LatLng | null>(stop ? (stop.coords ?? null) : (found?.coords ?? null));
+  const [tags, setTags] = useState(chipsToText(stop?.chips));
+  const [closesAt, setClosesAt] = useState(stop?.closesAt ?? "");
+  const sortedDay = sortStops(trip.days[day - 1]?.stops ?? []);
+  const nextStop = stop ? sortedDay[sortedDay.findIndex((s) => s.id === stop.id) + 1] : undefined;
+  const isLast = !stop || !nextStop;
+  const typedLeg = stop?.legOverride && nextStop && (!stop.legOverride.toStopId || stop.legOverride.toStopId === nextStop.id) ? stop.legOverride : null;
+  // The distance is typed in this device's unit (km or miles) and saved in km
+  const [legKm, setLegKm] = useState(typedLeg ? String(Math.round(inUnit(typedLeg.km, unit))) : "");
+  // The organiser's own time for the way there wins over the time typed with the km (lib/geo.ts legBetween)
+  const ownLeg = stop?.legTime && nextStop && (!stop.legTime.toStopId || stop.legTime.toStopId === nextStop.id) ? stop.legTime : null;
+  const legStart = hoursAndMinutes(ownLeg?.minutes ?? typedLeg?.minutes);
+  const [legH, setLegH] = useState(legStart.h);
+  const [legM, setLegM] = useState(legStart.m);
+  const stayStart = hoursAndMinutes(stop?.stayMin);
+  const [stayH, setStayH] = useState(stayStart.h);
+  const [stayM, setStayM] = useState(stayStart.m);
+  // A flight, train or boat keeps its time unless the organiser says otherwise (lib/routing/timing.ts dayInput)
+  const fixedAlready = stop ? !!dayInput(sortedDay).stops.find((s) => s.id === stop.id)?.fixed : false;
+  const [fixed, setFixed] = useState(fixedAlready);
+  const [attach, setAttach] = useState("");
+  const linked = stop ? docs.filter((d) => d.stopId === stop.id) : [];
+  return {
+    ...{ name, setName, coords, setCoords, tags, setTags, closesAt, setClosesAt, legKm, setLegKm, legH, setLegH, legM, setLegM, stayH, setStayH, stayM, setStayM, fixed, setFixed, attach, setAttach, nextStop, isLast, linked, unit },
+    stayMin: minutesFrom(stayH, stayM),
+    /** Something under More is already filled in for this stop */
+    used: !!stop && !!(stop.chips?.length || stop.closesAt || typedLeg || ownLeg || stop.stayMin || stop.fixedTime || linked.length),
+    /** These fields as they are saved. `nextId`: the stop that now follows, or null when this one changed days (the way on is a different one there) */
+    toSave: (nextId: string | null | undefined): Partial<Stop> => {
+      // Left as it was: keep the saved km exactly (miles and back again would drift)
+      const km = typedLeg && legKm === String(Math.round(inUnit(typedLeg.km, unit))) ? typedLeg.km : toKm(Number(legKm), unit);
+      return {
+        chips: textToChips(tags),
+        closesAt: closesAt || null,
+        ...legFromForm(legKm ? km : null, minutesFrom(legH, legM), stop && toDay !== day ? null : nextId),
+        stayMin: minutesFrom(stayH, stayM),
+        ...(fixed !== fixedAlready || stop?.fixedTime !== undefined ? { fixedTime: fixed } : {}),
+      };
+    },
+  };
+}
+
+/** What most stops do without: another name, its pin by hand, how long, the way on, a closing time, tags and tickets. */
+export function MoreFields({ f, stop, toDay, checkPin, near }: { f: ReturnType<typeof useMoreFields>; stop: Stop | null; day: number; toDay: number; checkPin: boolean; near: LatLng | null }) {
+  const { trip, docs } = useTripData();
+  const online = useOnline();
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<PlaceHit[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  /** Placing or moving the pin by hand on a map (PinDrop), for a place the search can't find */
+  const [dropping, setDropping] = useState(false);
+  const attachable = docs.filter((d) => d.stopId !== stop?.id);
+
+  async function find() {
+    const q = (query || f.name).trim();
+    if (!q) return;
+    setSearching(true);
+    setProblem(null);
+    try {
+      const res = await searchPlaces(q, nearestKnownCoords(trip.days, toDay - 1));
+      setHits(res);
+      if (!res.length) setProblem("Nothing found. Try a town close by, or paste its coordinates, like 16.07, 78.86.");
+    } catch {
+      setHits(null);
+      setProblem(online ? "The place search can't be reached right now. Paste its coordinates (lat, lng) instead." : "You're offline. Paste its coordinates (lat, lng) from your maps app instead.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  return (
+    <div className="pl-fields">
+      {dropping && (
+        <PinDrop
+          title={f.name.trim() || "This stop"}
+          tripId={trip.id}
+          start={f.coords}
+          near={near}
+          others={sortStops(trip.days[toDay - 1]?.stops ?? [])
+            .filter((s) => s.coords && s.id !== stop?.id)
+            .map((s) => ({ name: shortPlace(s.place), coords: s.coords! }))}
+          onPick={(c) => {
+            f.setCoords(c);
+            setHits(null);
+            setProblem(null);
+            setDropping(false);
+          }}
+          onClose={() => setDropping(false)}
+        />
+      )}
+      <div>
+        <label className="pl-lab" htmlFor="stop-place">
+          Stop name
+        </label>
+        <input id="stop-place" required maxLength={90} value={f.name} onChange={(e) => f.setName(e.target.value)} autoComplete="off" className="pl-wf" />
+      </div>
+
+      <div data-pin className="scroll-mt-4">
+        <span className="pl-lab">On the map</span>
+        {checkPin && <p className="pl-p !text-gold-800 mx-1 mb-2">The distance to this stop doesn&apos;t fit the times in the plan, so its pin is probably in the wrong place. Find it again, or paste its coordinates.</p>}
+        <div className="flex items-center justify-between gap-2 mx-1 min-h-11">
+          {f.coords ? (
+            <>
+              <a href={mapsPlaceUrl({ place: f.name, coords: f.coords })} target="_blank" rel="noopener noreferrer" className="pl-link min-w-0">
+                <Icon name="pin" className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+                <span className="truncate">
+                  {f.coords.lat.toFixed(4)}, {f.coords.lng.toFixed(4)}
+                </span>
+              </a>
+              <button type="button" onClick={() => f.setCoords(null)} className="pl-link !text-danger shrink-0">
+                Clear the pin
+              </button>
+            </>
+          ) : (
+            <span className="pl-p">Not on the map yet</span>
+          )}
+        </div>
+        <div className="flex items-stretch gap-2">
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              void find();
+            }}
+            placeholder={f.name ? `Find “${f.name.slice(0, 24)}”` : "Find a place"}
+            aria-label="Find on the map"
+            className="pl-wf flex-1 min-w-0"
+          />
+          <button type="button" onClick={() => void find()} disabled={searching || !(query || f.name).trim()} className="pl-soft !min-h-[54px] !px-5 disabled:opacity-45">
+            {searching ? "…" : "Find"}
+          </button>
+        </div>
+        {problem && (
+          <p role="alert" className="pl-p !text-gold-800 mx-1 mt-2">
+            {problem}
+          </p>
+        )}
+        {hits?.map((h, i) => (
+          <button
+            key={i}
+            type="button"
+            className="pl-own"
+            onClick={() => {
+              f.setCoords(h.coords);
+              setHits(null);
+              setQuery("");
+              if (!f.name.trim()) f.setName(h.label);
+            }}
+          >
+            <span className="pl-pic pl-pic-tile" aria-hidden>
+              <Icon name="pin" strokeWidth={1.8} />
+            </span>
+            <span>
+              <b>{h.label}</b>
+              <small>{h.detail}</small>
+            </span>
+          </button>
+        ))}
+        {/* For a lodge, a trailhead or a camp the search doesn't know: put the pin there by hand */}
+        <button type="button" onClick={() => setDropping(true)} className="pp-btn pp-btn-line w-full mt-2">
+          <Icon name="map" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+          {f.coords ? "Move the pin on the map" : "Place the pin on the map"}
+        </button>
+      </div>
+
+      <div data-timing className="scroll-mt-4 flex flex-col gap-4">
+        <div>
+          <span className="pl-lab">How long you stay</span>
+          <div className="grid grid-cols-2 gap-2">
+            <Num label="Stay, hours" word="hours" value={f.stayH} onChange={(v) => f.setStayH(digits(v, 2))} />
+            <Num label="Stay, minutes" word="min" value={f.stayM} onChange={(v) => f.setStayM(digits(v, 2))} />
+          </div>
+        </div>
+        {!f.isLast && (
+          <div>
+            <span className="pl-lab">Travel to {f.nextStop ? shortPlace(f.nextStop.place) : "the next stop"}</span>
+            <div className="grid grid-cols-3 gap-2">
+              <Num label="Travel, hours" word="hours" value={f.legH} onChange={(v) => f.setLegH(digits(v, 2))} />
+              <Num label="Travel, minutes" word="min" value={f.legM} onChange={(v) => f.setLegM(digits(v, 2))} />
+              <Num label={f.unit === "mi" ? "Miles" : "Kilometres"} word={unitWord(f.unit)} value={f.legKm} onChange={(v) => f.setLegKm(digits(v, 5))} />
+            </div>
+            <p className="pl-p mx-1 mt-1.5">Your own time replaces Orbit&apos;s. Leave {unitWord(f.unit)} empty to keep the distance from the map.</p>
+          </div>
+        )}
+        <SwitchRow id="stop-fixed" title="Fixed time" description="A booking, a train or a flight. A new order keeps this stop at its time." checked={f.fixed} onChange={f.setFixed} />
+      </div>
+
+      <div>
+        <label className="pl-lab" htmlFor="stop-closes">
+          Closes at
+        </label>
+        <div className="flex items-stretch gap-2">
+          <input id="stop-closes" type="time" value={f.closesAt} onChange={(e) => f.setClosesAt(e.target.value)} className="pl-wf flex-1" aria-describedby="stop-closes-say" />
+          {f.closesAt && (
+            <button type="button" className="pl-soft !min-h-[54px]" onClick={() => f.setClosesAt("")}>
+              Clear
+            </button>
+          )}
+        </div>
+        <p id="stop-closes-say" className="pl-p mx-1 mt-1.5">
+          {f.closesAt ? `Orbit warns the group before ${fmtTime(f.closesAt)}.` : "The last entry, or the last boat. Orbit warns you before you miss it."}
+        </p>
+      </div>
+
+      <div>
+        <label className="pl-lab" htmlFor="stop-tags">
+          Things to know, with a comma between
+        </label>
+        <input id="stop-tags" maxLength={160} value={f.tags} onChange={(e) => f.setTags(e.target.value)} placeholder="Entry ticket, Dress code" className="pl-wf" />
+      </div>
+
+      <div>
+        <span className="pl-lab">Tickets for this stop</span>
+        {f.linked.map((d) => (
+          <div key={d.id} className="pl-o">
+            <Icon name="ticket" strokeWidth={1.9} />
+            <span>{d.title}</span>
+            <button type="button" onClick={() => void linkDoc(trip, d, null)} aria-label={`Unlink ${d.title}`} className="pl-link">
+              Unlink
+            </button>
+          </div>
+        ))}
+        {attachable.length > 0 ? (
+          <span className="relative block">
+            <select value={f.attach} onChange={(e) => f.setAttach(e.target.value)} aria-label="Attach a ticket from the Vault" className={cn("pl-wf", !f.attach && "!text-muted")}>
+              <option value="">{f.linked.length ? "Add another from the Vault" : "Add one from the Vault"}</option>
+              {attachable.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.title}
+                </option>
+              ))}
+            </select>
+            <Icon name="chevronDown" className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted pointer-events-none" strokeWidth={1.9} />
+          </span>
+        ) : (
+          !f.linked.length && <p className="pl-p mx-1">Add tickets in the Vault, then link them here.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Num({ label, word, value, onChange }: { label: string; word: string; value: string; onChange: (v: string) => void }) {
+  return <input aria-label={label} inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value)} placeholder={word} className="pl-wf" />;
+}

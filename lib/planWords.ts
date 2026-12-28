@@ -1,0 +1,70 @@
+import { fmtSpan, fmtTime, toISODate } from "./dates";
+import { shortPlace } from "../components/trip/placeName";
+import type { IconName } from "../components/ui/Icon";
+import type { Stop } from "./types";
+
+/** Short words for the Plan: a day in full, a stop as people say it, and the picture that stands for it. */
+
+/** "Mon 28 December": the weekday, then the day and month in the order the phone uses (lib/dates.ts fmtSpan) */
+export function sayDay(d: Date): string {
+  const iso = toISODate(d);
+  return `${weekdayOf(d)} ${fmtSpan(iso, iso)}`;
+}
+
+/** "Mon", or "Monday" */
+export const weekdayOf = (d: Date, form: "short" | "long" = "short"): string => d.toLocaleDateString("en-US", { weekday: form });
+
+const MEAL = /\b(breakfast|brunch|lunch|dinner)\b/i;
+
+/**
+ * A stop as it is said in a sentence: "lunch" for "Lunch at Kashi Chat Bhandar", "Sarnath" for "Sarnath, Dhamek
+ * Stupa", "BrijRama Palace" for "Check in at BrijRama Palace". A plain name that is not too long stays whole.
+ */
+export function sayStop(place: string): string {
+  const meal = MEAL.exec(place);
+  if (meal) return meal[1].toLowerCase();
+  const base = place.split(/\s[—–-]\s|,|\(/)[0].trim();
+  const short = shortPlace(place);
+  return base.length <= 34 && base.toLowerCase().startsWith(short.toLowerCase()) ? base : short;
+}
+
+/** What a stop that leaves for somewhere else is: "train" for "Train home". Null for any other stop. */
+const LEAVES: [RegExp, string][] = [
+  [/^(?:[\p{L}'’]+\s+){0,2}(?:flight|fly)\b/iu, "flight"],
+  [/^(?:[\p{L}'’]+\s+){0,2}train\b/iu, "train"],
+  [/^(?:[\p{L}'’]+\s+){0,2}bus\b/iu, "bus"],
+  [/^(?:[\p{L}'’]+\s+){0,2}(?:ferry|boat)\s+(?:to|home|back)\b/iu, "boat"],
+];
+export function leavingBy(stop: Pick<Stop, "place" | "placeEn" | "leg">): string | null {
+  if (stop.leg?.at === "from") return stop.leg.mode;
+  const name = (stop.placeEn || stop.place).trim();
+  // "Train museum" and "Bus stand tea" are places, not departures
+  if (/\b(?:museum|stand|station|stop|ride)\b/i.test(name)) return null;
+  return LEAVES.find(([re]) => re.test(name))?.[1] ?? null;
+}
+
+/** "train at 11:15 AM" for the last day of a trip that ends with a journey, else null. `stops` in time order. */
+export function lastRide(stops: Stop[]): string | null {
+  const last = stops[stops.length - 1];
+  const by = last && leavingBy(last);
+  return by ? `${by} at ${fmtTime(last.time)}` : null;
+}
+
+/** The plain drawing for a stop with no photo, from what its name says it is. */
+const ICONS: [RegExp, IconName][] = [
+  [/\b(hotel|resort|lodge|homestay|hostel|inn|guest ?house|check[\s-]?in|check[\s-]?out|night stay|camp|tent)\b/i, "bed"],
+  [/\b(breakfast|brunch|lunch|dinner|restaurant|dhaba|food|snacks?|street food|thali|bhandar)\b/i, "utensils"],
+  [/\b(coffee|caf[eé]|tea|chai|lassi|juice|bar|pub)\b/i, "coffee"],
+  [/\b(trek|hike|walk|climb|summit|peak|trail|pass)\b/i, "flag"],
+  [/\b(petrol|diesel|fuel|gas station|charging)\b/i, "fuel"],
+  [/\b(car|cab|taxi|bus|drive|drop|pick[\s-]?up|toll|parking|jeep|scooter|bike)\b/i, "car"],
+  [/\b(flight|fly|train|airport|station|ferry|depart|departure|arrive|arrival)\b/i, "navigate"],
+  [/\b(shop|shops|shopping|market|bazaar|mall|souvenirs?)\b/i, "bag"],
+  [/\b(sunrise|sunset|beach)\b/i, "sun"],
+  [/\b(museum|show|concert|park|zoo|gallery)\b/i, "ticket"],
+  [/\b(view ?point|photo|lookout)\b/i, "camera"],
+];
+export function stopIcon(stop: Pick<Stop, "place" | "placeEn">): IconName {
+  const name = stop.placeEn || stop.place;
+  return ICONS.find(([re]) => re.test(name))?.[1] ?? "pin";
+}

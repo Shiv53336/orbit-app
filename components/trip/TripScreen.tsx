@@ -12,6 +12,7 @@ import { tabBadges } from "@/lib/tabBadges";
 import type { AppUser, TabKey } from "@/lib/types";
 import { Icon, type IconName } from "../ui/Icon";
 import { Unreachable } from "../ui/Unreachable";
+import { PaperButton, RoundButton, Ticket } from "../paper";
 import { cn } from "../ui/cn";
 import { seesPositions } from "@/lib/location/consent";
 import { SharingMarker } from "../location/ShareLocation";
@@ -49,14 +50,10 @@ const TABS: { key: TabKey; label: string; icon: IconName }[] = [
 function Unavailable() {
   return (
     <div className={cn("flex-1 flex flex-col items-center justify-center p-8 text-center gap-3 bg-warmbg", WIDE_COLUMN)}>
-      <div className="w-12 h-12 rounded-2xl bg-well text-muted flex items-center justify-center">
-        <Icon name="lock" className="w-5 h-5" />
-      </div>
-      <h2 className="t-title text-ink">This trip isn&apos;t available</h2>
-      <p className="t-label text-muted max-w-[260px]">It was deleted, or you&apos;re not a member. Trips are private — join with the invite code to see one.</p>
-      <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} className="mt-2 px-4 py-2.5 rounded-2xl bg-orbit-600 text-white t-label">
-        Back to Home
-      </button>
+      <Ticket flat className="w-full max-w-sm !mx-0 !mt-0 text-left" label="This trip isn't available" stub={<PaperButton tone="gold" className="w-full" onClick={() => navigate({ name: "hub" }, { replace: true })}>Back to Home</PaperButton>}>
+        <h2 className="pp-tk-title !mt-0">This trip isn&apos;t available</h2>
+        <p className="pp-note">It was deleted, or you&apos;re not a member. Trips are private: join with the invite code to see one.</p>
+      </Ticket>
     </div>
   );
 }
@@ -65,32 +62,35 @@ function Unavailable() {
 function TripLoading({ stuck, onRetry }: { stuck: boolean; onRetry: () => void }) {
   return (
     <div className={cn("flex-1 flex flex-col bg-warmbg", WIDE_COLUMN)} role="status" aria-label="Loading the trip">
-      <div className="px-4 pt-[calc(var(--safe-t)+0.625rem)] pb-3 border-b border-line space-y-3">
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} aria-label="Back to Home" className="w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0">
-            <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
-          </button>
-          <div className="flex-1 flex flex-col items-center gap-1.5">
-            <div className="h-4 w-36 rounded-full bg-well animate-pulse" />
-            <div className="h-3 w-24 rounded-full bg-well animate-pulse" />
-          </div>
-          <div className="w-11 h-11 shrink-0" />
+      {/* The page as it will be: the picture, the ticket over it, the days */}
+      <div className="pp-hero pp-hero-sm">
+        <div className="px-3 pt-2">
+          <RoundButton label="Back to Home" icon="chevronLeft" onClick={() => navigate({ name: "hub" }, { replace: true })} />
         </div>
-        <div className="h-7 w-24 rounded-lg bg-well animate-pulse" />
+        <div className="pp-hero-text space-y-2.5">
+          <div className="h-7 w-52 rounded-lg bg-white/15 animate-pulse" />
+          <div className="h-4 w-32 rounded-lg bg-white/15 animate-pulse" />
+        </div>
       </div>
-      <div className="p-3.5 space-y-3.5">
-        <div className="h-12 rounded-full bg-card border border-line animate-pulse" />
-        {stuck ? (
+      {stuck ? (
+        <div className="relative z-[2] -mt-10 mx-4">
           <Unreachable title="Can't reach this trip" onRetry={onRetry} />
-        ) : (
-          <>
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-[88px] rounded-2xl bg-card border border-line animate-pulse" />
-            ))}
-            <p className="text-center t-label text-muted pt-1">Loading your trip…</p>
-          </>
-        )}
-      </div>
+        </div>
+      ) : (
+        <Ticket>
+          <div className="h-[76px] flex items-center gap-3.5">
+            <span className="w-[76px] h-[76px] rounded-2xl bg-well animate-pulse" />
+            <p className="t-body text-muted">Loading your trip…</p>
+          </div>
+        </Ticket>
+      )}
+      {!stuck && (
+        <div className="px-4 pt-6 space-y-2.5" aria-hidden>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="pp-card h-[94px] animate-pulse" />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
