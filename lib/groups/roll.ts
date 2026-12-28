@@ -19,6 +19,8 @@ export interface GroupRoll {
   here: Member[];
   missing: Member[];
   total: number;
+  /** Not coming this time: in no count */
+  away: Member[];
   /** Who last ticked someone in this group, and when; null before anyone has */
   counted: { by: UserId; at: number } | null;
 }
@@ -28,6 +30,7 @@ export interface RollByGroup {
   here: number;
   total: number;
   missing: Member[];
+  away: Member[];
 }
 
 /** The id the travellers on no bus are counted under (RollCall.counted) */
@@ -35,22 +38,28 @@ export const NO_GROUP = "none";
 
 /**
  * The head count bus by bus, in the organiser's order, then the travellers on no bus (when there are any).
- * Counts the paying travellers, like the roll call always has: tour leaders are not counted.
+ * Counts the paying travellers, like the roll call always has: tour leaders are not counted, and neither is
+ * someone who is not coming this time.
  */
 export function rollByGroup(trip: RollTrip): RollByGroup {
   const all = guests(trip);
   const byId = new Map(all.map((m) => [m.id, m]));
   const ticked = new Set(trip.rollCall?.here ?? []);
+  const off = new Set(trip.rollCall?.away ?? []);
   const taken = new Set<string>();
-  const part = (group: SubGroup | null, name: string, people: Member[]): GroupRoll => ({
-    group,
-    name,
-    leader: group ? leaderOf(trip, group) : null,
-    here: people.filter((m) => ticked.has(m.id)),
-    missing: people.filter((m) => !ticked.has(m.id)),
-    total: people.length,
-    counted: trip.rollCall?.counted?.[group?.id ?? NO_GROUP] ?? null,
-  });
+  const part = (group: SubGroup | null, name: string, everyone: Member[]): GroupRoll => {
+    const people = everyone.filter((m) => !off.has(m.id));
+    return {
+      group,
+      name,
+      leader: group ? leaderOf(trip, group) : null,
+      here: people.filter((m) => ticked.has(m.id)),
+      missing: people.filter((m) => !ticked.has(m.id)),
+      total: people.length,
+      away: everyone.filter((m) => off.has(m.id)),
+      counted: trip.rollCall?.counted?.[group?.id ?? NO_GROUP] ?? null,
+    };
+  };
   const groups: GroupRoll[] = [];
   for (const g of groupsOf(trip, "bus")) {
     const people = g.members.flatMap((id) => (taken.has(id) ? [] : (byId.get(id) ?? [])));
@@ -60,7 +69,7 @@ export function rollByGroup(trip: RollTrip): RollByGroup {
   const rest = all.filter((m) => !taken.has(m.id));
   if (rest.length || !groups.length) groups.push(part(null, groups.length ? "Not on a bus" : "Everyone", rest));
   const here = groups.reduce((n, g) => n + g.here.length, 0);
-  return { groups, here, total: all.length, missing: groups.flatMap((g) => g.missing) };
+  return { groups, here, total: groups.reduce((n, g) => n + g.total, 0), missing: groups.flatMap((g) => g.missing), away: groups.flatMap((g) => g.away) };
 }
 
 /** Whether this trip counts by bus at all */
@@ -117,6 +126,21 @@ export function tickAll(here: string[], people: Member[]): string[] {
 export function untickAll(here: string[], people: Member[]): string[] {
   const out = new Set(people.map((m) => m.id));
   return here.filter((id) => !out.has(id));
+}
+
+/** "Not coming": they leave the count, and a tick they had goes with them. */
+export function setAway(current: RollCall, ids: string[], on: boolean): RollCall {
+  const picked = new Set(ids);
+  const rest = (current.away ?? []).filter((id) => !picked.has(id));
+  return { ...current, here: on ? current.here.filter((id) => !picked.has(id)) : current.here, away: on ? [...rest, ...ids] : rest };
+}
+
+/**
+ * Whether a roll call opened now carries on the last count. Not once the group has moved on from it, and not
+ * after a while (`keepMs`): then it begins from nobody.
+ */
+export function carriesOn(roll: RollCall | null | undefined, now: number, keepMs: number): boolean {
+  return !!roll && !roll.left && now - roll.at <= keepMs;
 }
 
 export function toggleTick(here: string[], memberId: string): string[] {

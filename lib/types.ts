@@ -204,6 +204,13 @@ export interface TripAgency {
   logo?: string | null;
   /** Tour leaders: travellers on this trip who also get the Manage tab */
   leaders?: UserId[];
+  /**
+   * Picked by the agency to lead this trip, but not a leader yet: they have not joined, or the agency has not
+   * said "yes, that is them" to the account that did (lib/crew.ts). `id` is the person on the agency's own list
+   * of leaders, `member` their row on this trip, `added` that the row was made for this. It gives no rights at
+   * all: it only keeps them out of the count of travellers who pay and are counted at roll call.
+   */
+  toLead?: { id: string; member: string; added?: boolean }[];
 }
 
 /** The latest head count. `here` holds member ids, so it works for travellers who never joined the app. */
@@ -216,6 +223,10 @@ export interface RollCall {
   started?: number;
   /** Group id → who last counted that group, and when (a bus leader counting their own bus) */
   counted?: Record<string, { by: UserId; at: number }>;
+  /** Not coming this time (resting at the hotel): neither here nor missing. Member ids. */
+  away?: string[];
+  /** When everyone was here and the group moved on. The next roll call then begins from nobody. */
+  left?: number;
 }
 
 /**

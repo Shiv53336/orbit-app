@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rollCallState } from "../agency";
 import type { Trip } from "../types";
 import { sampleTrip } from "./sample";
-import { NO_GROUP, countsByGroup, groupStatus, myGroups, rollByGroup, rollSummary, tickAll, toggleTick, untickAll, withTicks } from "./roll";
+import { NO_GROUP, carriesOn, countsByGroup, groupStatus, myGroups, rollByGroup, rollSummary, setAway, tickAll, toggleTick, untickAll, withTicks } from "./roll";
 
 const NOW = 1_800_000_000_000;
 /** The Umrah group from the brief: 84 travellers in two buses, each with its own leader */
@@ -101,4 +101,28 @@ describe("roll call by bus", () => {
     // A count from an older app has no start time and is not given one half-way through
     expect(withTicks({ label: "Bus", here: [], at: 1, by: "x" }, ["a"], { label: "Bus", by: "x", at: 2 })).toEqual({ label: "Bus", here: ["a"], at: 2, by: "x" });
   });
+});
+
+describe("people who are not coming", () => {
+  it("are neither here nor missing, and come back when they do", () => {
+    const t = umrah(80);
+    const roll = rollByGroup(t);
+    const off = roll.missing[0].id;
+    const ticked = t.rollCall!.here[0];
+    const rec = setAway(t.rollCall!, [off, ticked], true);
+    expect(rec.here).not.toContain(ticked);
+    const next = rollByGroup({ ...t, rollCall: rec });
+    expect([next.here, next.total, next.missing.length, next.away.length]).toEqual([79, 82, 3, 2]);
+    expect(rollCallState({ ...t, rollCall: rec })).toMatchObject({ total: 82 });
+    const back = rollByGroup({ ...t, rollCall: setAway(rec, [off], false) });
+    expect([back.total, back.missing.length, back.away.length]).toEqual([83, 4, 1]);
+  });
+});
+
+it("a count is carried on for a while, and not after the group has moved on", () => {
+  const roll = withTicks(null, ["a"], { label: "Lobby", by: "u", at: 1000 });
+  expect(carriesOn(roll, 1500, 1000)).toBe(true);
+  expect(carriesOn(roll, 2500, 1000)).toBe(false);
+  expect(carriesOn({ ...roll, left: 1200 }, 1500, 1000)).toBe(false);
+  expect(carriesOn(null, 1500, 1000)).toBe(false);
 });

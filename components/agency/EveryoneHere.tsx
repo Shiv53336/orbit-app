@@ -22,13 +22,12 @@ import { MeetingPointSheet } from "../trip/MeetingPoint";
 import { shortPlace } from "../trip/placeName";
 import { RouteMap } from "../trip/RouteMap";
 import { useTripData } from "../trip/TripContext";
-import { Button, buttonCls } from "../ui/Button";
 import { confirmAction } from "../ui/Confirm";
-import { Icon } from "../ui/Icon";
 import { Segmented } from "../ui/Segmented";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { AgencyPage, CARD, LinkRow, initials } from "./kit";
+import { PaperButton, PaperPage, Ticket } from "../paper";
+import { Call, Face } from "./manage/bits";
 
 /** The first words of each group, and the dot beside it: the same colours as on the map */
 const GROUPS: { key: RollStatus; label: string; dot: string }[] = [
@@ -62,10 +61,25 @@ export function EveryoneHere({ onClose, onRollCall }: { onClose: () => void; /**
   const stop = useMemo(() => liveStop(trip, now)?.stop ?? null, [trip, now]);
   const target = useMemo<{ name: string; coords: LatLng } | null>(() => (point ? { name: point.name, coords: point.coords } : stop?.coords ? { name: shortPlace(stopPlace(stop, en)), coords: stop.coords } : null), [point, stop, en]);
   const members = useMemo(() => lookedFor(trip), [trip]);
-  const roll = useMemo(() => (target ? rollCall({ members, positions, target: target.coords, at: target.name, now: now.getTime(), leavesAt: point ? leavesAtMs(trip, point) : null, unit }) : null), [target, members, positions, now, point, trip, unit]);
+  const roll = useMemo(
+    () => (target ? rollCall({ members, positions, target: target.coords, at: target.name, now: now.getTime(), leavesAt: point ? leavesAtMs(trip, point) : null, unit }) : null),
+    [target, members, positions, now, point, trip, unit],
+  );
   const marks = useMemo(() => (roll && target ? rollMarks(roll, target) : []), [roll, target]);
   // The map frames everyone when the page opens and when someone starts or stops sharing, not at every step they take
-  const everyone = useMemo<MapView | null>(() => (marks.length ? { key: marks.map((m) => m.id).sort().join(), points: marks.map((m) => m.coords) } : null), [marks]);
+  const everyone = useMemo<MapView | null>(
+    () =>
+      marks.length
+        ? {
+            key: marks
+              .map((m) => m.id)
+              .sort()
+              .join(),
+            points: marks.map((m) => m.coords),
+          }
+        : null,
+    [marks],
+  );
   const extras: MapExtras = useMemo(() => ({ marks, view: view ?? everyone }), [marks, view, everyone]);
   const said = point ? countdown(trip, point, now.getTime(), "The group") : null;
   const manages = canManage(trip, user.id);
@@ -93,120 +107,132 @@ export function EveryoneHere({ onClose, onRollCall }: { onClose: () => void; /**
     }
   }
 
+  const running = live !== null && !!target && !!roll;
+  const remindable = !!point && manages && !!roll && roll.counts.here < roll.total;
   return (
-    <AgencyPage title="Is everyone here?" onClose={onClose}>
-      <div className="space-y-3">
-        {live === null ? (
-          <p className={cn(CARD, "p-4 t-body text-muted")}>Travellers can share where they are on the days of the trip.</p>
-        ) : !target || !roll ? (
-          <section className={cn(CARD, "p-4 space-y-3")}>
-            <p className="t-body text-ink">Set today&apos;s meeting point first. The map shows who has reached it.</p>
-          </section>
-        ) : (
-          <>
-            <div className={cn(CARD, "overflow-hidden")}>
-              <div className="relative h-[300px]">
-                <RouteMap days={NO_DAYS} focus={null} selected={null} onSelect={() => undefined} unit={unit} tripId={trip.id} extras={extras} />
-              </div>
-              <div className="p-4 border-t border-line space-y-1">
-                <h2 className="t-title font-bold text-ink" aria-live="polite">
-                  {roll.headline}
-                </h2>
-                {said && <p className="t-label text-muted">{said.line}</p>}
-                {!point && <p className="t-label text-muted">There is no meeting point for now, so this counts round the next stop.</p>}
-                {refused && <p className="t-label font-semibold text-danger">Orbit can&apos;t get the positions. Check that this phone&apos;s date and time are right.</p>}
-              </div>
-              {(point && manages) || onRollCall ? (
-                <div className="px-4 pb-4 flex flex-wrap gap-2">
-                  {point && manages && roll.counts.here < roll.total && (
-                    <Button variant="accent" size="md" icon="bell" className="flex-1 min-w-36 min-h-12 whitespace-nowrap" onClick={() => void remind()}>
-                      Remind the group
-                    </Button>
-                  )}
-                  {onRollCall && (
-                    <Button variant="secondary" size="md" icon="check" className="flex-1 min-w-36 min-h-12 whitespace-nowrap" onClick={onRollCall}>
-                      Count heads
-                    </Button>
-                  )}
-                </div>
-              ) : null}
-            </div>
-            {GROUPS.map((g) => {
-              const rows = roll.rows.filter((r) => r.status === g.key);
-              if (!rows.length) return null;
-              return (
-                <section key={g.key} aria-label={`${g.label}, ${rows.length}`} className={cn(CARD, "px-4 pt-3 pb-1")}>
-                  <h3 className="t-label font-semibold text-muted flex items-center gap-2">
-                    <span aria-hidden className={cn("w-2.5 h-2.5 rounded-full", g.dot)} />
-                    {g.label}, {rows.length}
-                  </h3>
-                  <ul className="divide-y divide-line">
-                    {rows.map((r) => (
-                      <Person key={r.memberId} row={r} phone={recordOf(trip, r.memberId).phone || undefined} onMap={r.dot ? () => setView({ key: `${r.memberId}-${Date.now()}`, points: [r.dot!, target.coords] }) : undefined} />
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
-            <p className="t-label text-muted px-1">{roll.note}</p>
-          </>
-        )}
-        {live !== null && (
-          <>
-            {!point && (
-              <Button variant="secondary" size="md" full icon="flag" className="min-h-12" onClick={() => setSetting(true)}>
+    <PaperPage
+      title="Who is here"
+      backLabel="Back to the trip"
+      onClose={onClose}
+      trip={trip}
+      pill={trip.name}
+      heading={running ? <span aria-live="polite">{roll.headline}</span> : "Who is here?"}
+      sub={said?.line ?? (target ? "Round the next stop" : "The people who share where they are")}
+    >
+      {!running ? (
+        <Ticket
+          label="Who is here"
+          stub={
+            live !== null ? (
+              <PaperButton tone="gold" icon="flag" className="w-full" onClick={() => setSetting(true)}>
                 Set today&apos;s meeting point
-              </Button>
-            )}
-            <section aria-label="Your own position" className="space-y-2 pt-1">
-              <div className="flex items-center gap-3 px-1">
-                <p className="flex-1 min-w-0 t-label font-semibold text-ink">This phone is</p>
-                <Segmented
-                  label="This phone is"
-                  className="w-56 shrink-0"
-                  options={[
-                    { key: "leader", label: "With me" },
-                    { key: "bus", label: "On the bus" },
-                  ]}
-                  value={bus}
-                  onChange={setBus}
-                />
+              </PaperButton>
+            ) : undefined
+          }
+        >
+          <h2 className="pp-tk-title mt-0">{live === null ? "Not on yet" : "Where do you meet?"}</h2>
+          <p className="pp-note">{live === null ? "Travellers can share where they are on the days of the trip." : "Set today's meeting point first. The map shows who has reached it."}</p>
+        </Ticket>
+      ) : (
+        <Ticket
+          label="The map"
+          stub={
+            remindable || onRollCall ? (
+              <div className="pp-acts">
+                {remindable && (
+                  <PaperButton tone="gold" icon="bell" onClick={() => void remind()}>
+                    Remind the group
+                  </PaperButton>
+                )}
+                {onRollCall && (
+                  <PaperButton icon="check" onClick={onRollCall}>
+                    Count heads
+                  </PaperButton>
+                )}
               </div>
-              <ShareLocationCard trip={trip} uid={user.id} audience="group" kind={bus} />
-            </section>
-            <p className="t-label text-muted px-1 flex gap-2">
-              <Icon name="shield" className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2} />
-              Only the people who run this trip see this page. Each traveller chose to share, and it stops at midnight.
-            </p>
-            {positions.length > 0 && (
-              <Button variant="dangerSoft" size="md" full className="min-h-12" loading={ending} onClick={() => void end()}>
-                End sharing for today
-              </Button>
+            ) : undefined
+          }
+        >
+          <div className="relative h-[270px] -mx-2 -mt-1 rounded-2xl overflow-hidden">
+            <RouteMap days={NO_DAYS} focus={null} selected={null} onSelect={() => undefined} unit={unit} tripId={trip.id} extras={extras} />
+          </div>
+          {!point && <p className="pp-note mt-3">There is no meeting point for now, so this counts round the next stop.</p>}
+          {refused && <p className="mg-err mt-3">Orbit can&apos;t get the positions. Check that this phone&apos;s date and time are right.</p>}
+        </Ticket>
+      )}
+      {running && (
+        <>
+          {GROUPS.map((g) => {
+            const rows = roll.rows.filter((r) => r.status === g.key);
+            if (!rows.length) return null;
+            return (
+              <section key={g.key} aria-label={`${g.label}, ${rows.length}`} className="pp-card mg-box">
+                <div className="mg-box-h">
+                  <span aria-hidden className={cn("w-2.5 h-2.5 rounded-full", g.dot)} />
+                  <h2>{g.label}</h2>
+                  <span>{rows.length}</span>
+                </div>
+                <ul>
+                  {rows.map((r) => (
+                    <Person key={r.memberId} row={r} phone={recordOf(trip, r.memberId).phone} onMap={r.dot ? () => setView({ key: `${r.memberId}-${Date.now()}`, points: [r.dot!, target.coords] }) : undefined} />
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+          <p className="mg-hint px-5 pt-3">{roll.note}</p>
+        </>
+      )}
+      {live !== null && (
+        <>
+          <section aria-label="Your own position" className="px-4 pt-5 space-y-2.5">
+            {running && !point && (
+              <PaperButton className="w-full" icon="flag" onClick={() => setSetting(true)}>
+                Set today&apos;s meeting point
+              </PaperButton>
             )}
-          </>
-        )}
-      </div>
+            <div className="flex items-center gap-3 px-1">
+              <p className="flex-1 min-w-0 t-body font-semibold text-ink">This phone is</p>
+              <Segmented
+                label="This phone is"
+                className="w-56 shrink-0"
+                options={[
+                  { key: "leader", label: "With me" },
+                  { key: "bus", label: "On the bus" },
+                ]}
+                value={bus}
+                onChange={setBus}
+              />
+            </div>
+            <ShareLocationCard trip={trip} uid={user.id} audience="group" kind={bus} />
+            {positions.length > 0 && (
+              <PaperButton className="w-full" loading={ending} onClick={() => void end()}>
+                End sharing for today
+              </PaperButton>
+            )}
+          </section>
+          <p className="mg-foot">Only the people who run this trip see this page. Each traveller chose to share, and it stops at midnight.</p>
+        </>
+      )}
       {setting && live !== null && <MeetingPointSheet day={live} point={null} onClose={() => setSetting(false)} />}
-    </AgencyPage>
+    </PaperPage>
   );
 }
 const NO_DAYS: never[] = [];
 
-function Person({ row, phone, onMap }: { row: RollRow; phone?: string; onMap?: () => void }) {
+function Person({ row, phone, onMap }: { row: RollRow; phone: string; onMap?: () => void }) {
   const words = (
     <>
-      <span aria-hidden className="w-10 h-10 rounded-full bg-orbit-100 text-orbit-700 t-label font-bold flex items-center justify-center shrink-0">
-        {initials(row.name)}
-      </span>
-      <span className="flex-1 min-w-0">
-        <span className="block t-body font-semibold text-ink break-words">{row.name}</span>
-        <span className="block t-label text-muted">{row.line}</span>
-        {row.late && <span className="block t-label font-semibold text-danger">Can&apos;t walk back before the group leaves</span>}
+      <Face name={row.name} />
+      <span className="mg-row-t">
+        <b>{row.name}</b>
+        <small>{row.line}</small>
+        {row.late && <small className="mg-sorry">Can&apos;t walk back before the group leaves</small>}
       </span>
     </>
   );
   return (
-    <li className="py-2 flex items-center gap-3">
+    <li className="mg-p">
       {onMap ? (
         <button type="button" onClick={onMap} className="flex-1 min-w-0 min-h-12 flex items-center gap-3 text-left">
           {words}
@@ -215,31 +241,7 @@ function Person({ row, phone, onMap }: { row: RollRow; phone?: string; onMap?: (
       ) : (
         <div className="flex-1 min-w-0 min-h-12 flex items-center gap-3">{words}</div>
       )}
-      {phone && row.status !== "here" && (
-        <a href={`tel:${phone}`} aria-label={`Call ${row.name}`} className={buttonCls({ variant: "secondary", size: "md", className: "min-h-12 shrink-0 gap-1.5" })}>
-          <Icon name="phone" className="w-4 h-4" strokeWidth={2.2} />
-          Call
-        </a>
-      )}
+      {row.status !== "here" && <Call phone={phone} who={row.name} />}
     </li>
-  );
-}
-
-/** The one way in from the Manage tab, on the days of the trip. */
-export function EveryoneHereRow({ onRollCall }: { onRollCall: () => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className={cn(CARD, "overflow-hidden")}>
-      <LinkRow icon="map" title="See who is here on a map" text="Shows the travellers who share where they are" onClick={() => setOpen(true)} />
-      {open && (
-        <EveryoneHere
-          onClose={() => setOpen(false)}
-          onRollCall={() => {
-            setOpen(false);
-            onRollCall();
-          }}
-        />
-      )}
-    </div>
   );
 }

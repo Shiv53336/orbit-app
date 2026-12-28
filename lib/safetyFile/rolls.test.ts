@@ -37,6 +37,17 @@ describe("keeping every roll call", () => {
     });
   });
 
+  it("someone marked not coming is kept as that, not as missing", () => {
+    const first: RollCall = { ...roll("Base village", ["m-asha", "m-james"], T0), away: ["m-kid"] };
+    const [e] = play([first]);
+    expect([e.missing, e.away]).toEqual([["m-meera"], ["m-kid"]]);
+    expect(rollLine(e)).toBe("2 of 3 here, 1 missing, 1 not coming");
+    expect(parseRoll(JSON.parse(JSON.stringify(e)))).toEqual(e);
+    // They come after all, in the same count
+    const [later] = play([first, { ...roll("Base village", ["m-asha", "m-james", "m-kid"], T0 + 60_000), away: [] }]);
+    expect([later.here, later.missing, later.away]).toEqual([["m-asha", "m-james", "m-kid"], ["m-meera"], []]);
+  });
+
   it("taps in one count are one roll call, with its first and last time", () => {
     const h = play([roll("Base village", ["m-asha"], T0), roll("Base village", ["m-asha", "m-james"], T0 + 60_000), roll("Base village", ["m-asha", "m-james", "m-meera", "m-kid"], T0 + 120_000)]);
     expect(h).toHaveLength(1);
