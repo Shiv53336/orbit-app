@@ -1,6 +1,7 @@
-import type { Day, LatLng } from "../types";
-import { sameStop } from "./apply";
-import { minutesOfClock, parseClock } from "./draft";
+import { MAX_TRIP_DAYS } from "../dates";
+import type { Day, LatLng, Trip } from "../types";
+import { planImport, sameStop, type ImportPlan } from "./apply";
+import { minutesOfClock, parseClock, type ImportDraft } from "./draft";
 
 /** What "Check the plan" shows about the stops that were read, before anything is saved. No screens here. */
 
@@ -84,4 +85,37 @@ export function alreadyThere(days: Pick<Day, "stops">[], items: ReviewItem[]): S
     else added.push(s);
   }
   return out;
+}
+
+export interface CheckedStop {
+  key: string;
+  /** Its day in the plan that was read (index into draft.days) */
+  dayIdx: number;
+  /** Moved by hand to this day of the trip */
+  onDay?: number;
+  included: boolean;
+  time: string;
+  place: string;
+  placeEn?: string;
+  coords: LatLng | null;
+}
+
+/** The trip's day a stop goes on */
+export const dayOf = (s: Pick<CheckedStop, "onDay" | "dayIdx">, plan: ImportPlan): number => s.onDay ?? plan.targets[s.dayIdx];
+
+/**
+ * What a plan comes to with everything set as it is on "Check the plan": the days it needs, the stops that go in and
+ * the ones that are there already. A stop needs a name to go in. A stop moved by hand keeps its day: when the trip is
+ * shorter (the plan's own dates were switched off after the move), the trip gets that day, and the page says so.
+ */
+export function checkPlan<T extends CheckedStop>(trip: Pick<Trip, "startDate" | "days">, draft: ImportDraft, stops: T[], moveStart: boolean): { plan: ImportPlan; ticked: T[]; there: Set<string>; count: number } {
+  const read = planImport(trip, draft, moveStart);
+  const ticked = stops.filter((s) => s.included && s.place.trim());
+  const last = Math.max(trip.days.length + read.extraDays, ...ticked.map((s) => Math.min(dayOf(s, read), MAX_TRIP_DAYS)));
+  const plan = { ...read, extraDays: last - trip.days.length };
+  const there = alreadyThere(
+    trip.days,
+    ticked.map((s) => ({ key: s.key, day: dayOf(s, plan), time: s.time, place: s.place, placeEn: s.placeEn, coords: s.coords })),
+  );
+  return { plan, ticked, there, count: ticked.length - there.size };
 }

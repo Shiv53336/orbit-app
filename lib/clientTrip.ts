@@ -11,6 +11,7 @@ import { nameForPlan, type ImportDraft } from "./import/draft";
 import { planProblem } from "./pay/plan";
 import type { DoToday, PastedPerson, SkippedPerson } from "./people";
 import type { Booking, CurrencyCode, Day, Trip, TripPay } from "./types";
+import { cellsBefore } from "./week";
 
 /** "40 min", "2 h", "1 h 40 min": a stretch of time as a person would say it on a ticket. */
 export function longDuration(minutes: number): string {
@@ -133,9 +134,9 @@ export function clashes(trips: Trip[], startISO: string, days: number, now: Date
   return trips.filter((t) => tripPhase(t, now).phase !== "done" && t.startDate <= end && tripEndISO(t) >= startISO).sort((a, b) => a.startDate.localeCompare(b.startDate));
 }
 
-/** A month's days for a calendar whose week starts on Monday: null before the 1st. */
-export function monthGrid(year: number, month: number): (string | null)[] {
-  const lead = (new Date(year, month, 1).getDay() + 6) % 7;
+/** A month's days for a calendar whose week starts on `first` (1 is Monday, 7 Sunday): null before the 1st. */
+export function monthGrid(year: number, month: number, first = 1): (string | null)[] {
+  const lead = cellsBefore(year, month, first);
   const count = new Date(year, month + 1, 0).getDate();
   return [...Array.from({ length: lead }, () => null), ...Array.from({ length: count }, (_, i) => toISODate(new Date(year, month, i + 1)))];
 }

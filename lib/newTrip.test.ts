@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TRIP_IDEAS, autoTripName, calendarMonths, countryOf, daysWithSights, daysWords, lastDay, moveDay, ownSights, placeCase, restay, shortAbout, stretchStays } from "./newTrip";
+import { TRIP_IDEAS, autoTripName, calendarMonths, countryOf, daysWithSights, daysWords, lastDay, moveDay, ownSights, placeCase, shareDays, sharedEvenly, shortAbout, sightsLine } from "./newTrip";
 import type { PlaceStay } from "./destinations";
 
 const stay = (name: string, days: number): PlaceStay => ({ id: name.toLowerCase(), name, coords: null, days });
@@ -52,18 +52,31 @@ describe("days in each place", () => {
       expect(Math.min(...days)).toBeGreaterThan(0);
     }
   });
-  it("shares evenly until somebody changes it", () => {
+  it("shares evenly while nobody has set the days, whatever was done to the places", () => {
     const one = [stay("Kyoto", 5)];
-    expect(ds(restay(one, [...one, stay("Nara", 1)], 5))).toEqual([3, 2]);
-    // Changed by hand: kept as far as it fits
-    const two = [stay("Kyoto", 4), stay("Nara", 1)];
-    expect(ds(restay(two, [...two, stay("Osaka", 1)], 5))).toEqual([3, 1, 1]);
+    expect(ds(shareDays([...one, stay("Nara", 1)], 5, false))).toEqual([3, 2]);
+    // Added, moved up, one taken out: the odd days used to pile up on one place (1, 3, 1 days became 1 and 4)
+    expect(ds(shareDays([stay("Nara", 1), stay("Kyoto", 2), stay("Kobe", 1)], 4, false))).toEqual([2, 1, 1]);
+    expect(ds(shareDays([stay("Nara", 1), stay("Kobe", 4)], 6, false))).toEqual([3, 3]);
+    // More places than days, then enough days for them
+    expect(ds(shareDays([stay("A", 1), stay("B", 1), stay("C", 1)], 2, false))).toEqual([1, 1, 1]);
+    expect(ds(shareDays([stay("A", 1), stay("B", 1), stay("C", 1)], 9, false))).toEqual([3, 3, 3]);
   });
-  it("follows new dates", () => {
-    expect(ds(stretchStays([stay("Kyoto", 2), stay("Nara", 2)], 4, 8))).toEqual([4, 4]);
-    expect(ds(stretchStays([stay("Kyoto", 3), stay("Nara", 1)], 4, 6))).toEqual([3, 3]);
-    const same = [stay("Kyoto", 2), stay("Nara", 2)];
-    expect(stretchStays(same, 4, 4)).toBe(same);
+  it("keeps what a person set as far as it fits", () => {
+    expect(ds(shareDays([stay("Kyoto", 4), stay("Nara", 1), stay("Osaka", 1)], 5, true))).toEqual([3, 1, 1]);
+    expect(ds(shareDays([stay("Kyoto", 3), stay("Nara", 1)], 6, true))).toEqual([3, 3]);
+    const same = [stay("Kyoto", 3), stay("Nara", 1)];
+    expect(shareDays(same, 4, true)).toBe(same);
+  });
+  it("is never more than a day apart and always adds up when shared evenly", () => {
+    for (let n = 1; n <= 7; n++)
+      for (let total = n; total <= 60; total++) {
+        const days = ds(shareDays(Array.from({ length: n }, (_, i) => stay(`P${i}`, 1 + ((i * 5) % 4))), total, false));
+        expect(days.reduce((a, b) => a + b, 0)).toBe(total);
+        expect(sharedEvenly(days)).toBe(true);
+      }
+    expect(sharedEvenly([1, 3])).toBe(false);
+    expect(sharedEvenly([])).toBe(true);
   });
   it("says which days they are", () => {
     expect(daysWords(1, 1)).toBe("Day 1");
@@ -133,6 +146,19 @@ describe("ownSights", () => {
     const places = [{ id: "a", at: { lat: 0, lng: 0 } }, { id: "b", at: { lat: 1, lng: 0 } }];
     expect(Object.keys(ownSights(places, { a: [at("x", 0.9)] }))).toEqual(["a"]);
     expect(ownSights(places, { a: [at("x", 0.9)] }).a).toHaveLength(1);
+  });
+});
+
+describe("sightsLine", () => {
+  const plan = (...n: number[]) => n.map((k) => ({ stops: Array.from({ length: k }, (_, i) => ({ id: `${i}`, time: "09:00", place: "x", note: "" })) }));
+  it("says where the sights are, as they were saved", () => {
+    expect(sightsLine(plan(0, 0), true)).toBe("Add stops whenever you like");
+    expect(sightsLine(plan(1, 0, 0, 0), true)).toBe("1 sight on day 1");
+    expect(sightsLine(plan(0, 0, 1), true)).toBe("1 sight on day 3");
+    expect(sightsLine(plan(3, 0), false)).toBe("3 sights on day 1");
+    expect(sightsLine(plan(2, 1), true)).toBe("3 sights spread over 2 days");
+    expect(sightsLine(plan(2, 1, 0, 1), true)).toBe("4 sights spread over 3 of 4 days");
+    expect(sightsLine(plan(2, 0, 1, 0, 1), false)).toBe("4 sights on days 1, 3 and 5");
   });
 });
 
