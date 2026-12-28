@@ -5,7 +5,8 @@ import { withUpdate } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
 import { aheadNow, atRisk } from "@/lib/cutoff";
 import { fmtMinutes, fmtTime, minutesOf, sortStops } from "@/lib/dates";
-import { lateChoices, latePlan, laterPoints, lateSoFar } from "@/lib/lateDay";
+import { oneLine } from "@/lib/homeTrip";
+import { lateChoices, latePlan, laterPoints, lateSoFar, trainNext } from "@/lib/lateDay";
 import { lateWords } from "@/lib/manage";
 import { currentTrip } from "@/lib/ops";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -13,7 +14,7 @@ import { notifyTrip } from "@/lib/push";
 import { withTimes } from "@/lib/reorder";
 import { repo } from "@/lib/repo";
 import { tripMinutes } from "@/lib/tripClock";
-import type { Day, MeetingPoint } from "@/lib/types";
+import type { Day, MeetingPoint, Stop } from "@/lib/types";
 import { PaperButton } from "../../paper";
 import { lateBy } from "../../trip/plan/late";
 import { useTripData } from "../../trip/TripContext";
@@ -53,6 +54,8 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
   const { joined, total } = guestsJoined(trip);
   const next = plan?.moved[0];
   const all = lateSoFar(trip, day) + by;
+  const train = trainNext(stops, nowMin);
+  const when = (s: Stop) => `${stopPlace(s, en)} at ${oneLine(fmtTime(s.time))}`;
 
   async function send() {
     if (!plan || !next) return;
@@ -69,7 +72,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
       const times = Object.fromEntries(plan.moved.map((x) => [x.stop.id, x.time]));
       const at = Date.now();
       // The bus leaves later too: a meeting point still ahead today keeps in step with the plan
-      const leaves = laterPoints(fresh.meetingPoints, day, by, nowMin);
+      const leaves = laterPoints(fresh.meetingPoints, day, by, nowMin, plan.hold);
       const left = Object.fromEntries((fresh.meetingPoints ?? []).map((p) => [p.id, p.leavesAt ?? ""]));
       const points = Object.keys(leaves).length > 0;
       const sum = lateSoFar(fresh, day) + by;
@@ -119,7 +122,10 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
     <Sheet open onClose={onClose} title={<SheetTitle>How late is the group?</SheetTitle>}>
       {plan ? (
         <div className="space-y-3">
-          <p className="mg-say">{all > by ? `The rest of today moves too. With the last change that makes ${lateWords(all)}.` : "The rest of today moves too."}</p>
+          <p className="mg-say">
+            {plan.hold ? `${stopPlace(plan.hold, en)} keeps its time. What comes before it moves.` : "The rest of today moves too."}
+            {all > by && ` With the last change that makes ${lateWords(all)}.`}
+          </p>
           <div className="mg-how" role="group" aria-label="How late">
             {options.map((m) => (
               <button key={m} type="button" aria-pressed={by === m} onClick={() => setPicked(m)} className="press">
@@ -127,6 +133,11 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
               </button>
             ))}
           </div>
+          {plan.missed && (
+            <p role="alert" className="mg-say !text-danger font-semibold">
+              You may miss {when(plan.missed.stop)}. Skip a stop before it, on the Plan.
+            </p>
+          )}
           <ul className="mg-times" aria-live="polite">
             {plan.at && (
               <li>
@@ -136,15 +147,16 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
                 </p>
               </li>
             )}
-            {plan.moved.map(({ stop, time }) => {
+            {plan.rows.map(({ stop, time, fixed }) => {
               const c = closed.get(stop.id);
               return (
                 <li key={stop.id}>
                   <p>
                     <span>{stopPlace(stop, en)}</span>
-                    <s aria-label={`was ${fmtTime(stop.time)}`}>{fmtTime(stop.time)}</s>
+                    {time !== stop.time && <s aria-label={`was ${fmtTime(stop.time)}`}>{fmtTime(stop.time)}</s>}
                     <b>{fmtTime(time)}</b>
                   </p>
+                  {fixed && <small className="!text-muted">Fixed time</small>}
                   {c && <small>{c.buffer < 0 ? `Closed by then: it shuts at ${fmtMinutes(c.closes)}` : `Tight: it shuts at ${fmtMinutes(c.closes)}`}</small>}
                 </li>
               );
@@ -159,7 +171,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
         </div>
       ) : (
         <div className="space-y-4">
-          <p className="mg-say">{stops.some((s) => !s.done && s.time) ? "It is too late in the day to move the rest of the plan." : "There is nothing left on today's plan to move."} You can still tell everyone.</p>
+          <p className="mg-say">{train ? `${when(train)} keeps its time, and so does the day after it, so there is nothing to move.` : stops.some((s) => !s.done && s.time) ? "It is too late in the day to move the rest of the plan." : "There is nothing left on today's plan to move."} You can still tell everyone.</p>
           <PaperButton tone="navy" className="w-full" onClick={onMessage}>
             Send a message
           </PaperButton>
