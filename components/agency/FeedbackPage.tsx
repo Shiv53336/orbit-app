@@ -1,10 +1,11 @@
 "use client";
 
 /** What travellers said after the trip, for the agency and its tour leaders. The form a traveller fills in is in ./feedback/FeedbackForm. */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { feedbackOpen, feedbackSummary, type FeedbackKey } from "@/lib/agency";
 import { fmtSpan, tripEndISO, tripPhase } from "@/lib/dates";
 import { answersOf, bestReview, feedbackCsv, lastAnswerDay, leadersOf, LOW, type Answer } from "@/lib/feedback";
+import { keepReply, readReplies, replied } from "@/lib/feedbackReplies";
 import { useNow } from "@/lib/hooks";
 import { greetName } from "@/lib/names";
 import { saveFile } from "@/lib/native";
@@ -23,7 +24,7 @@ import { StarRow } from "./feedback/stars";
 
 export { FeedbackForm };
 
-/** Postcards and unhappy travellers shown before "Show more" */
+/** How many postcards, and how many unhappy travellers, are shown before "Show more" */
 const FIRST = 3;
 /** A question scoring under this is the one to look at first, and its bar says so */
 const WEAK = 4.3;
@@ -41,7 +42,11 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
   const s = useMemo(() => feedbackSummary(trip), [trip]);
   const { list, waiting, noApp } = useMemo(() => answersOf(trip), [trip]);
   const [asked, setAsked] = useState<Asked>({});
-  const [all, setAll] = useState(false);
+  const [replies, setReplies] = useState(() => readReplies(trip.id));
+  /** Who had been written to when the page opened: they go last, and nobody moves while the page is open */
+  const [before] = useState(replies);
+  const words = useShowMore();
+  const unhappy = useShowMore();
   const [open, setOpen] = useState<null | "ask" | "menu" | "form" | "credits">(null);
   const [row, setRow] = useState<FeedbackKey | null>(null);
   const [reading, setReading] = useState<{ id: string; list: Answer[] } | null>(null);
@@ -53,7 +58,7 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
   const last = lastAnswerDay(trip);
   const canAsk = taking && waiting.length > 0;
   const said = list.filter((a) => a.f.text.trim());
-  const sad = list.filter((a) => a.f.overall <= LOW).sort((a, b) => a.f.overall - b.f.overall || b.f.at - a.f.at);
+  const sad = list.filter((a) => a.f.overall <= LOW).sort((a, b) => Number(replied(before, a.member.id, a.f)) - Number(replied(before, b.member.id, b.f)) || a.f.overall - b.f.overall || b.f.at - a.f.at);
   const best = bestReview(list);
   const leaders = leadersOf(trip);
   const rows = ROWS.map((r) => ({ ...r, ...(r.key === "leader" && leaders.length === 1 ? { label: greetName(leaders[0].name), note: "Tour leader" } : { note: "" }), avg: s.avg[r.key] }));
@@ -62,6 +67,8 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
 
   /** Before and Next go through what people wrote; someone who only gave stars is read on their own */
   const read = (a: Answer) => setReading({ id: a.member.id, list: a.f.text.trim() ? said : [a] });
+  /** From the unhappy ones they go through all of those, with words or without */
+  const readSad = (a: Answer) => (sad.length > 1 ? setReading({ id: a.member.id, list: sad }) : read(a));
 
   async function save() {
     setOpen(null);
@@ -108,7 +115,7 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
             {over
               ? `They could answer until ${fmtSpan(last, last)}.`
               : taking
-                ? `They were asked on ${fmtSpan(end, end)}, and can answer until ${fmtSpan(last, last)}.`
+                ? `They ${phase === "done" ? `were asked on ${fmtSpan(end, end)}` : "are asked from today"}, and can answer until ${fmtSpan(last, last)}.`
                 : `${waiting.length === 0 ? "Travellers are" : noApp.length ? `The ${waiting.length} in the app ${waiting.length === 1 ? "is" : "are"}` : waiting.length === 1 ? "Your traveller is" : `All ${waiting.length} travellers are`} asked on ${fmtSpan(end, end)}, the last day.`}
           </p>
         </Ticket>
@@ -143,19 +150,31 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
             </div>
           </Ticket>
 
-          {(all ? sad : sad.slice(0, FIRST)).map((a) => (
-            <div key={a.member.id} className="fb-sad">
-              <span>
-                <b>{a.who} was not happy</b>
-                <small>
-                  {a.f.overall} star{a.f.overall === 1 ? "" : "s"}
-                </small>
-              </span>
-              <button type="button" className="fb-soft" onClick={() => read(a)} aria-label={`Read ${a.who}'s answer`}>
-                Read it
-              </button>
-            </div>
-          ))}
+          {sad.length > 0 && (
+            <section ref={unhappy.box} aria-label="Not happy">
+              {(unhappy.all ? sad : sad.slice(0, FIRST)).map((a) => {
+                const done = replied(replies, a.member.id, a.f);
+                return (
+                  <div key={a.member.id} className={cn("fb-sad", done && "fb-sad-ok")}>
+                    <span>
+                      <b>{done ? `You replied to ${a.who}` : `${a.who} was not happy`}</b>
+                      <small>
+                        {a.f.overall} star{a.f.overall === 1 ? "" : "s"}
+                      </small>
+                    </span>
+                    <button type="button" className="fb-soft" onClick={() => readSad(a)} aria-label={`Read ${a.who}'s answer`}>
+                      Read it
+                    </button>
+                  </div>
+                );
+              })}
+              {!unhappy.all && sad.length > FIRST && (
+                <button type="button" className="fb-more" onClick={unhappy.show} aria-label={`Show ${sad.length - FIRST} more who were not happy`}>
+                  Show {sad.length - FIRST} more
+                </button>
+              )}
+            </section>
+          )}
 
           <section aria-label="What they rated" className="pp-card fb-box">
             {rows.map((r) => (
@@ -180,21 +199,21 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
           </section>
 
           {said.length > 0 && (
-            <section aria-labelledby="fb-said">
+            <section ref={words.box} aria-labelledby="fb-said">
               <div className="fb-sec">
                 <h2 id="fb-said">In their words</h2>
               </div>
               <div className="fb-cards">
-                {(all ? said : said.slice(0, FIRST)).map((a) => (
+                {(words.all ? said : said.slice(0, FIRST)).map((a) => (
                   <Postcard key={a.member.id} answer={a} picture={picture} onOpen={() => read(a)} />
                 ))}
               </div>
+              {!words.all && said.length > FIRST && (
+                <button type="button" className="fb-more" onClick={words.show} aria-label={`Show ${said.length - FIRST} more postcards`}>
+                  Show {said.length - FIRST} more
+                </button>
+              )}
             </section>
-          )}
-          {!all && (said.length > FIRST || sad.length > FIRST) && (
-            <button type="button" className="fb-more" onClick={() => setAll(true)}>
-              {said.length > FIRST ? `Show ${said.length - FIRST} more` : "Show everyone"}
-            </button>
           )}
         </>
       )}
@@ -230,9 +249,32 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
       {picked && !reading && (
         <RowSheet title={`${picked.label}, ${picked.avg.toFixed(1)}`} field={picked.key} list={list} picture={picture} onOpen={(a) => setReading({ id: a.member.id, list: said })} onClose={() => setRow(null)} />
       )}
-      {reading && <PostcardView start={reading.id} list={reading.list} picture={picture} onClose={() => setReading(null)} />}
+      {reading && <PostcardView start={reading.id} list={reading.list.flatMap((x) => list.find((y) => y.member.id === x.member.id) ?? [])} picture={picture} replied={(a) => replied(replies, a.member.id, a.f)} onReplied={(a) => setReplies(keepReply(trip.id, a.member.id, Date.now()))} onClose={() => setReading(null)} />}
     </PaperPage>
   );
+}
+
+/**
+ * "Show 19 more": the rest comes in under what is there, so nothing on the screen moves, and the keyboard goes on
+ * from the first new one (the button it was on is gone).
+ */
+function useShowMore() {
+  const [all, setAll] = useState(false);
+  const box = useRef<HTMLElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!all || !asked.current) return;
+    asked.current = false;
+    box.current?.querySelectorAll<HTMLElement>("button")[FIRST]?.focus({ preventScroll: true });
+  }, [all]);
+  return {
+    all,
+    box,
+    show: () => {
+      asked.current = true;
+      setAll(true);
+    },
+  };
 }
 
 /** Not in ui/Icon yet: an eye, for "see what they see" */

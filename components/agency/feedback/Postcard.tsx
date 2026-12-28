@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { shareOrCopy } from "@/lib/clipboard";
 import { fmtSpan, toISODate } from "@/lib/dates";
-import { hasLow, LOW, mayWeText, publicName, replyText, reviewText, type Answer } from "@/lib/feedback";
+import { hasLow, leadersOf, LOW, mayWeText, publicName, replyText, reviewText, type Answer } from "@/lib/feedback";
+import { greetName } from "@/lib/names";
 import { recordOf } from "@/lib/people";
 import type { Trip } from "@/lib/types";
 import { Img, PaperButton, Facts, RoundButton, type TripPicture } from "../../paper";
@@ -46,10 +47,12 @@ function useWriteTo(trip: Trip) {
   const outFor = (a: Answer, text: string) => outgoing(recordOf(trip, a.member.id).phone, text, countries, device);
   return {
     wayFor: (a: Answer) => outFor(a, "").way,
-    write: async (a: Answer, text: string) => {
+    /** True when it went out, or is ready to paste */
+    write: async (a: Answer, text: string): Promise<boolean> => {
       const r = await send(outFor(a, text), { title: `${trip.name}: your feedback`, text });
       if (r === "copied") toast(`Message copied: paste it in your chat with ${a.who}`);
       if (r === "failed") toastError("Couldn't copy the message");
+      return r !== "failed";
     },
   };
 }
@@ -57,9 +60,9 @@ function useWriteTo(trip: Trip) {
 /**
  * One traveller's answer held up over a dark page: their words, every score, and what to do about it. An unhappy
  * traveller gets a reply; words worth showing can be shared, with a first name only and after asking them.
- * `list`: the answers Before and Next go through.
+ * `list`: the answers Before and Next go through. `replied`: who was written back to; `onReplied`: one more was.
  */
-export function PostcardView({ start, list, picture, onClose }: { start: string; list: Answer[]; picture: TripPicture; onClose: () => void }) {
+export function PostcardView({ start, list, picture, replied, onReplied, onClose }: { start: string; list: Answer[]; picture: TripPicture; replied: (a: Answer) => boolean; onReplied: (a: Answer) => void; onClose: () => void }) {
   const { trip } = useTripData();
   const [id, setId] = useState(start);
   const [sharing, setSharing] = useState(false);
@@ -105,6 +108,12 @@ export function PostcardView({ start, list, picture, onClose }: { start: string;
     setId(list[(at + by + list.length) % list.length].member.id);
     if (hold.current) hold.current.scrollTop = 0;
   };
+  const reply = async () => {
+    if (await write(a, replyText(trip, a))) onReplied(a);
+  };
+  const done = replied(a);
+  // One tour leader goes by name, as on the page behind
+  const leaders = leadersOf(trip);
   const chat: { icon: IconName; label: string } = way === "whatsapp" ? { icon: "chat", label: "WhatsApp" } : way === "share" ? { icon: "chat", label: "Message" } : { icon: "copy", label: "Copy a reply" };
 
   return (
@@ -143,14 +152,14 @@ export function PostcardView({ start, list, picture, onClose }: { start: string;
               </div>
             </div>
             <div className="fb-held-foot">
-              <Facts items={([["Stay", f.stay], ["Food", f.food], ["Tour leader", f.leader]] as const).map(([label, n]) => ({ label, value: n ? `${n} of 5` : "No rating" }))} />
+              <Facts items={([["Stay", f.stay], ["Food", f.food], [leaders.length === 1 ? greetName(leaders[0].name) : "Tour leader", f.leader]] as [string, number][]).map(([label, n]) => ({ label, value: n ? `${n} of 5` : "No rating" }))} />
               {showable ? (
                 <PaperButton tone="gold" icon={shares ? "share" : "copy"} onClick={() => setSharing(true)}>
                   {shares ? "Share this review" : "Copy this review"}
                 </PaperButton>
               ) : (
-                <PaperButton tone={f.overall <= LOW ? "gold" : "line"} icon="chat" onClick={() => void write(a, replyText(trip, a))}>
-                  Reply to {a.who}
+                <PaperButton tone={f.overall <= LOW && !done ? "gold" : "line"} icon={done ? "check" : "chat"} onClick={() => void reply()}>
+                  {done ? "You replied to" : "Reply to"} {a.who}
                 </PaperButton>
               )}
             </div>
@@ -165,7 +174,7 @@ export function PostcardView({ start, list, picture, onClose }: { start: string;
                 Before
               </button>
             )}
-            <button type="button" onClick={() => void write(a, replyText(trip, a))} aria-label={`${chat.label === "Copy a reply" ? "Copy a reply for" : `${chat.label} to`} ${a.who}`}>
+            <button type="button" onClick={() => void reply()} aria-label={`${chat.label === "Copy a reply" ? "Copy a reply for" : `${chat.label} to`} ${a.who}`}>
               <Icon name={chat.icon} className="w-5 h-5" strokeWidth={1.9} />
               {chat.label}
             </button>
@@ -195,7 +204,7 @@ function ShareSheet({ answer, shares, onAsk, onClose }: { answer: Answer; shares
     <Sheet
       open
       onClose={onClose}
-      title={`Did ${answer.who} say yes?`}
+      title={<span className="[overflow-wrap:anywhere]">Did {answer.who} say yes?</span>}
       footer={
         <div className="pp-acts">
           <PaperButton tone="line" onClick={onAsk}>

@@ -4,6 +4,7 @@
  */
 .see {
   color: var(--color-ink);
+  font-weight: 500;
 }
 .see .pp-tk {
   margin-left: 0;
@@ -94,6 +95,10 @@
   min-height: 68px;
   padding: 11px 14px 11px 12px;
 }
+button.see-row {
+  width: 100%;
+  text-align: left;
+}
 .see-row > :first-child {
   flex: none;
   width: 46px;
@@ -137,6 +142,39 @@
 .dark .see-do {
   color: var(--color-orbit-300);
 }
+.see-go,
+.dark .see-go {
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+.see-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--color-paper-success);
+  color: #fff;
+}
+/* "See it as a traveller": whose screen this is */
+.see-as {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+}
+.see-as p {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.see-as b {
+  font-weight: 700;
+}
 /* The payment and the safety form bring their own card (pay/MyPayment, safety/SafetyEntry): in here each is a row */
 .see .see-slot > * {
   margin: 0;
@@ -174,6 +212,7 @@
 }
 .see-sec span {
   font-size: 0.875rem;
+  font-weight: 500;
   color: var(--color-muted);
 }
 .see-kn + .see-kn {
@@ -269,4 +308,28 @@ ul.see-say li + li {
   .see-kn > button svg {
     transition: none;
   }
+}
+
+/* ---------- "See it as": picking a traveller ---------- */
+.see-kn > .see-who {
+  justify-content: flex-start;
+  min-height: 62px;
+  padding: 9px 14px 9px 12px;
+}
+.see-who > :first-child {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.see-kn > .see-who span {
+  padding: 0;
+}
+.see-now {
+  flex: none;
+  padding: 5px 11px;
+  border-radius: 12px;
+  background: var(--color-success-tint);
+  color: var(--color-success);
+  font-size: 0.84375rem;
+  font-weight: 700;
 }
