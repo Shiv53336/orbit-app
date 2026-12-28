@@ -92,7 +92,7 @@ export function PaperPage({
   }, []);
   return (
     <Overlay>
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("absolute inset-0 bg-warmbg text-ink flex flex-col animate-drawer motion-reduce:animate-none", className)}>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("absolute inset-0 isolate bg-warmbg text-ink flex flex-col animate-drawer motion-reduce:animate-none", className)}>
         <div data-paper-scroll className={cn("flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar", dock ? "pb-6" : "pb-[max(2rem,var(--safe-b))]")}>
           <div ref={bar} className={cn("pp-bar", gone && "pp-bar-on")}>
             <RoundButton label={backLabel} icon="chevronLeft" onClick={onClose} />

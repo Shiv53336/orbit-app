@@ -16,7 +16,7 @@ import { ownOf, paidOf, priceOf, recordsOf } from "./plan";
 export function ownPay(pay: TripPay, memberId: string): TripPay {
   const own = ownOf(pay, memberId);
   const records: Record<string, PayRecord> = {};
-  for (const r of recordsOf(pay, memberId)) records[r.id] = { id: r.id, memberId, amount: r.amount, date: r.date, method: r.method, ...(r.ref ? { ref: r.ref } : {}), at: r.at };
+  for (const r of recordsOf(pay, memberId)) records[r.id] = { id: r.id, memberId, amount: r.amount, ...(r.refund ? { refund: r.refund } : {}), date: r.date, method: r.method, ...(r.ref ? { ref: r.ref } : {}), at: r.at };
   const paid = paidOf(pay, memberId);
   return {
     price: priceOf(pay, memberId),

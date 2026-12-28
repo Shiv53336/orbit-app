@@ -33,6 +33,13 @@ describe("a traveller's own copy of the payments", () => {
     expect(standing(mine, "jw", "2027-01-20")).toEqual(standing(PAY, "jw", "2027-01-20"));
   });
 
+  it("holds money given back, so a refunded traveller does not look fully paid", () => {
+    const back = withRecord(PAY, rec("r4", "jw", 0, { refund: 10_000 }));
+    const mine = ownPay(back, "jw");
+    expect(mine.records!.r4.refund).toBe(10_000);
+    expect(standing(mine, "jw", "2027-01-20")).toEqual(standing(back, "jw", "2027-01-20"));
+  });
+
   it("holds nobody else's amounts, and none of the organiser's notes", () => {
     const text = JSON.stringify(ownPay(PAY, "jw"));
     expect(text).not.toContain("ob");

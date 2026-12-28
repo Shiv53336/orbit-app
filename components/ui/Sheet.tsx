@@ -573,7 +573,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
             {snap.handle ? <div className={cn(title != null && "mb-1.5")}>{snap.handle}</div> : <div className={cn("mx-auto h-1 w-9 rounded-full bg-control/70 md:hidden", title != null && "mb-2.5")} aria-hidden />}
             {title != null && (
               <div className="flex items-center justify-between gap-3">
-                <h2 id={titleId} tabIndex={-1} className="t-title text-ink min-w-0 outline-none">
+                <h2 id={titleId} tabIndex={-1} className="t-headline text-ink min-w-0 outline-none">
                   {title}
                 </h2>
                 <CloseButton onClick={askClose} />

@@ -16,7 +16,7 @@ import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import type { AppUser, Trip } from "@/lib/types";
 import { useMinWidth } from "../desk/useMinWidth";
 import { Dock, PaperButton, PaperHead, PaperRow, Ticket } from "../paper";
-import { ActivityFeeds, NotificationsSheet } from "../screens/Notifications";
+import { ActivityFeeds, NotificationsScreen } from "../screens/Notifications";
 import { Icon, type IconName } from "../ui/Icon";
 import { MenuCard, MenuRow } from "../ui/MenuRow";
 import { Sheet } from "../ui/Sheet";
@@ -82,7 +82,7 @@ function liveLine(trip: Trip, now: Date): string {
  * on any trip, since an agency approves who joins.
  */
 function useNews(trips: Trip[], live: Trip[], upcoming: Trip[], past: Trip[], uid: string, now: Date) {
-  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [activity, setActivity] = useState<FacedItem[]>([]);
   const feed = useMemo(() => {
     const since = toISODate(addDays(now, -30));
     return [...live.slice(0, 3), ...upcoming.slice(0, 2), ...past.filter((t) => tripEndISO(t) >= since).slice(0, 1)].slice(0, 5);
@@ -240,7 +240,7 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
 
       {feeds}
       {newTrip.sheets}
-      {news && <NotificationsSheet items={items} userId={user.id} seenAt={news.seenAt} onClose={() => setNews(null)} />}
+      {news && <NotificationsScreen items={items} trips={trips} now={now} userId={user.id} seenAt={news.seenAt} onSeen={(at) => setNews({ seenAt: at })} onClose={() => setNews(null)} />}
       {tripMenu && top && <TripMenu trip={top} onCopy={() => newTrip.copy(top.id)} onClose={() => setTripMenu(false)} />}
       {everyTrip && (
         <AllTrips
