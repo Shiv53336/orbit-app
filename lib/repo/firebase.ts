@@ -5,6 +5,8 @@ import {
   doc,
   getDocFromCache,
   getDocs,
+  arrayRemove,
+  arrayUnion,
   increment,
   onSnapshot,
   query,
@@ -879,6 +881,11 @@ export class FirebaseRepository implements Repository {
       return;
     }
     await saved(updateDoc(doc(this.db(), "trips", tripId, name, id), clean(patch) as Record<string, unknown>));
+  }
+
+  async setLike(tripId: string, photoId: string, userId: string, on: boolean): Promise<void> {
+    // The server adds or removes this one id, whatever the list is by then
+    await saved(updateDoc(doc(this.db(), "trips", tripId, "photos", photoId), { favBy: on ? arrayUnion(userId) : arrayRemove(userId) }));
   }
 
   async remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void> {

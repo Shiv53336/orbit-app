@@ -300,6 +300,15 @@ export class LocalRepository implements Repository {
     this.writeCollection(tripId, name, (col) => (col[id] ? { ...col, [id]: { ...col[id], ...patch } } : col));
   }
 
+  async setLike(tripId: string, photoId: string, userId: string, on: boolean): Promise<void> {
+    this.writeCollection(tripId, "photos", (col) => {
+      const p = col[photoId];
+      if (!p) return col;
+      const rest = (p.favBy ?? []).filter((u) => u !== userId);
+      return { ...col, [photoId]: { ...p, favBy: on ? [...rest, userId] : rest } };
+    });
+  }
+
   async remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void> {
     this.writeCollection(tripId, name, (col) => {
       const next = { ...col };

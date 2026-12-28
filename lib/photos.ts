@@ -258,10 +258,10 @@ export function useUploadQueue(): QueueState {
 // ---------- edits ----------
 
 export async function toggleFavorite(photo: Photo, userId: UserId) {
-  const favBy = photo.favBy ?? [];
-  const next = favBy.includes(userId) ? favBy.filter((u) => u !== userId) : [...favBy, userId];
-  await repo().update(photo.tripId, "photos", photo.id, { favBy: next });
-  return next.includes(userId);
+  // Only this person's own like is sent, never the list as this phone last saw it (repo setLike)
+  const on = !(photo.favBy ?? []).includes(userId);
+  await repo().setLike(photo.tripId, photo.id, userId, on);
+  return on;
 }
 
 export async function tagPhotos(tripId: string, ids: string[], day: number | null, stopId: string | null) {

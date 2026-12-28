@@ -91,6 +91,11 @@ export interface Repository {
   add<K extends CollectionName>(tripId: string, name: K, item: CollectionMap[K]): Promise<void>;
   update<K extends CollectionName>(tripId: string, name: K, id: string, patch: Partial<CollectionMap[K]>): Promise<void>;
   remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void>;
+  /**
+   * One person's like on a photo, added or taken away on its own. Writing the whole list of likers back
+   * lost a like whenever two people tapped at the same moment: the second write was made from a stale list.
+   */
+  setLike(tripId: string, photoId: string, userId: string, on: boolean): Promise<void>;
 
   /**
    * Saves a photo / file. opts.private: a private vault file (only its owner may read it).
