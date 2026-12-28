@@ -9,6 +9,7 @@
  * what "Do today" lists). Nothing is estimated here.
  */
 import { joinedCount, payState, travellers } from "./agency";
+import { andList } from "./crew";
 import { parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
 import { payTotals } from "./pay/view";
 import type { DoToday } from "./people";
@@ -90,7 +91,9 @@ export interface DepartureRow {
   pay: DeparturePay | null;
   /** What needs doing on this trip, most pressing first: the trip's own lines from "Do today" */
   attention: DepartureAttention[];
-  /** The tour leader the agency named, if one has joined */
+  /** The tour leaders who have joined, by name */
+  leaders: string[];
+  /** The same in a few words: "Mahesh Gokhale and Rohini Sathe", "Mahesh Gokhale +2"; null while there is none */
   leader: string | null;
   /** Lower-case text the search box looks in: the trip, its places and its travellers */
   haystack: string;
@@ -116,7 +119,7 @@ export function departureRows(trips: Trip[], now: Date, todo: Pick<DoToday, "key
     const attention: DepartureAttention[] = todo.filter((d) => d.trip.id === trip.id).map((d) => ({ key: d.key, kind: d.kind, text: d.title, urgent: d.urgent }));
     // A trip nobody is on yet has nothing else to chase
     if (total === 0 && phase !== "done") attention.push({ key: `${trip.id}:empty`, kind: "empty", text: "No travellers yet", urgent: false });
-    const leader = trip.members.find((m) => m.userId && trip.agency?.leaders?.includes(m.userId))?.name ?? null;
+    const leaders = trip.members.filter((m) => m.userId && trip.agency?.leaders?.includes(m.userId)).map((m) => m.name);
     const places = (trip.destinations ?? []).map((d) => d.name);
     return {
       id: trip.id,
@@ -130,7 +133,8 @@ export function departureRows(trips: Trip[], now: Date, todo: Pick<DoToday, "key
       total,
       pay: trip.pay && state ? { received: state.received, total: payTotals(state).price, currency: trip.pay.currency, overdue: state.overdue.length } : null,
       attention,
-      leader,
+      leaders,
+      leader: !leaders.length ? null : leaders.length > 2 ? `${leaders[0]} +${leaders.length - 1}` : andList(leaders),
       haystack: [trip.name, ...places, ...travellers(trip).map((m) => m.name)].join("\n").toLowerCase(),
     };
   });

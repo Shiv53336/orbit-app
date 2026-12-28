@@ -5,7 +5,7 @@
  * one a leader once the owner has said who joined. The rules themselves are in lib/crew.ts.
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { patchAgency, useAgencyState } from "@/lib/agency";
+import { agencyNow, patchAgency, useAgencyState } from "@/lib/agency";
 import { andList, confirmLeader, crewOf, dropLeader, makeLeader, mendLeads, notLeader, pickLeader, tripsToLead, withPicks, type CrewLeader, type LeadPatch, type TripLead } from "@/lib/crew";
 import { fmtSpan, tripEndISO } from "@/lib/dates";
 import { useMyTrips, useNow } from "@/lib/hooks";
@@ -31,8 +31,8 @@ export interface Crew {
   /** Trips still to be led, soonest first */
   trips: Trip[];
   loading: boolean;
-  /** Saves the list with the agency's details, on this phone and on the account. False when this phone has no agency details to save it with; it says so unless `quiet`. */
-  saveCrew: (next: CrewLeader[], quiet?: boolean) => boolean;
+  /** Saves the list with the agency's details, on this phone and on the account. False when this phone has no agency details to save it with; it says so unless `quiet`. A function gets the saved list as it is at that moment. */
+  saveCrew: (next: CrewLeader[] | ((now: CrewLeader[]) => CrewLeader[]), quiet?: boolean) => boolean;
 }
 
 /** The agency's list, with whoever leads `trips` already. Only for the agency's own account: a tour leader has no list to read. */
@@ -41,8 +41,8 @@ export function useCrewOf(user: Pick<AppUser, "id">, trips: Trip[], loading = fa
   const crew = useMemo(() => crewOf(agency?.crew, trips, user.id), [agency?.crew, trips, user.id]);
   const known = !!agency;
   const saveCrew = useCallback(
-    (next: CrewLeader[], quiet = false) => {
-      if (known) void patchAgency(user.id, { crew: next }, repo().kind === "firebase");
+    (next: CrewLeader[] | ((now: CrewLeader[]) => CrewLeader[]), quiet = false) => {
+      if (known) void patchAgency(user.id, { crew: typeof next === "function" ? next(agencyNow(user.id)?.crew ?? []) : next }, repo().kind === "firebase");
       else if (!quiet) toastError("Not saved. Your agency details are not on this phone yet: open Home with a signal, or set them up there, then try again.");
       return known;
     },
@@ -80,12 +80,22 @@ export function useMendLeads(trip: Trip, crew: CrewLeader[]): void {
 /** Whether a tap sends the invite (their chat, or the share sheet), or can only copy it to paste */
 export const canSend = (trip: Trip, phone: string, device: Device): boolean => outgoing(phone, "", tripDialCountries(trip), device).way !== "copy";
 
-/** The invite with one line in front that says why it comes, in their own chat when their number says where it is from. */
-export async function inviteLeader(trip: Trip, leader: Pick<CrewLeader, "name" | "phone">, device: Device): Promise<void> {
+/** What was just saved, said at the bottom with its Undo */
+export interface Told {
+  say: string;
+  undo?: { label: string; run: () => void };
+}
+
+/**
+ * The invite with one line in front that says why it comes, in their own chat when their number says where it is from.
+ * `saved`: it goes out with the same tap that saved the leader. Where it can only be copied, one note says both, so
+ * the Undo of the first is not covered by the second.
+ */
+export async function inviteLeader(trip: Trip, leader: Pick<CrewLeader, "name" | "phone">, device: Device, saved?: Told): Promise<void> {
   const { title, text, code } = await inviteShare(trip);
   const words = `${firstName(leader.name)}, you are the tour leader for ${trip.name}, ${fmtSpan(trip.startDate, tripEndISO(trip))}. Please join the trip in Orbit first.\n\n${text}`;
   const r = await send(outgoing(leader.phone, words, tripDialCountries(trip), device), { title, text: words });
-  inviteSent(r === "opened" ? "shared" : r, code);
+  inviteSent(r === "opened" ? "shared" : r, code, saved);
 }
 
 const fail = (e: unknown) => toastError((e as Error)?.message || "Couldn't save the tour leaders");
@@ -117,7 +127,7 @@ interface SaveLeads {
 }
 
 /** Saves who leads a trip. Returns the leaders who still need the invite, and the agency's list as it is now. */
-export async function saveLeads(trip: Trip, picked: CrewLeader[], dropped: TripLead[], { off = "stay", same = {}, crewing }: SaveLeads): Promise<{ invite: CrewLeader[]; trip: Trip; crew: CrewLeader[] } | null> {
+export async function saveLeads(trip: Trip, picked: CrewLeader[], dropped: TripLead[], { off = "stay", same = {}, crewing }: SaveLeads): Promise<{ invite: CrewLeader[]; trip: Trip; crew: CrewLeader[]; told?: Told } | null> {
   const { patch, after } = together(trip, [...dropped.map((d) => (t: Trip) => dropLeader(t, d)), ...picked.map((l) => (t: Trip) => pickLeader(t, l, same[l.id]))]);
   const gone = off === "leave" ? dropped.filter((d) => d.state === "leads" && d.uid && d.uid !== trip.ownerId) : [];
   try {
@@ -134,6 +144,7 @@ export async function saveLeads(trip: Trip, picked: CrewLeader[], dropped: TripL
   const waiting = picked.filter(
     (l) => after.agency?.toLead?.some((x) => x.id === l.id) && !trip.agency?.toLead?.some((x) => x.id === l.id) && !after.members.some((m) => m.userId && m.id === after.agency?.toLead?.find((x) => x.id === l.id)?.member),
   );
+  let told: Told | undefined;
   if (Object.keys(patch).length) {
     const leading = (after.agency?.leaders ?? []).flatMap((uid) => after.members.find((m) => m.userId === uid)?.name ?? []).map(firstName);
     const asked = (after.agency?.toLead ?? []).flatMap((x) => after.members.find((m) => m.id === x.member)?.name ?? []).map(firstName);
@@ -142,20 +153,18 @@ export async function saveLeads(trip: Trip, picked: CrewLeader[], dropped: TripL
         .filter(Boolean)
         .join(". ") || `${trip.name} has no leader`;
     // Someone taken off the trip lost their access: that can't be put back with a tap, they need the invite again
-    toast(
-      say,
-      gone.length
-        ? undefined
-        : {
-            label: "Undo",
-            run: () => {
-              void repo().updateTrip(trip.id, before(trip, patch), after).catch(fail);
-              crewing.saveCrew(withPicks(crewing.crew, trip), true);
-            },
-          },
-    );
+    told = { say };
+    if (!gone.length)
+      told.undo = {
+        label: "Undo",
+        run: () => {
+          void repo().updateTrip(trip.id, before(trip, patch), after).catch(fail);
+          crewing.saveCrew(withPicks(crewing.crew, trip), true);
+        },
+      };
+    toast(say, told.undo);
   }
-  return { invite: waiting, trip: after, crew };
+  return { invite: waiting, trip: after, crew, told };
 }
 
 /** A leader who joined, off the trip altogether: their access first, then their name on the list. */
@@ -261,13 +270,17 @@ export async function promote(trip: Trip, member: Member, crew: CrewLeader[], sa
   try {
     await repo().updateTrip(trip.id, patch, trip);
     const uid = member.userId;
-    if (!crew.some((l) => l.uid === uid)) saveCrew([...crew, { id: `u-${uid}`, name: member.name, phone, uid, at: Date.now() }], true);
+    const added = !crew.some((l) => l.uid === uid);
+    if (added) saveCrew([...crew, { id: `u-${uid}`, name: member.name, phone, uid, at: Date.now() }], true);
     toast(`${firstName(member.name)} leads ${trip.name}`, {
       label: "Undo",
-      run: () =>
+      run: () => {
         void repo()
           .updateTrip(trip.id, { agency: trip.agency }, { ...trip, ...patch })
-          .catch(fail),
+          .catch(fail);
+        // Off the agency's own list again too, when this put them there
+        if (added) saveCrew((now) => now.filter((l) => l.uid !== uid), true);
+      },
     });
   } catch (e) {
     fail(e);

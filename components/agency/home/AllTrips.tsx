@@ -94,7 +94,7 @@ export function AllTrips({ trips, now, onCopy, onClose }: { trips: Trip[]; now: 
                           {fmtSpan(r.startISO, r.endISO)}
                         </small>
                         <em>{done ? finishedLine(trip, now) : `${joinedLine(trip)}${paidPart(r)}`}</em>
-                        {!done && <small>{r.leader ? `Leader: ${r.leader}` : "No leader yet"}</small>}
+                        {!done && <small>{r.leader ? `${r.leaders.length > 1 ? "Leaders" : "Leader"}: ${r.leader}` : "No leader yet"}</small>}
                         {!done && !!r.pay?.overdue && <em className="ah-late">{`${r.pay.overdue} overdue`}</em>}
                       </div>
                       {done && (

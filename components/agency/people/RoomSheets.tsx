@@ -330,11 +330,13 @@ export function RoomSheet({ ctx, roomId, onMove, onFill, onEdit, onRemove, onClo
 }
 
 /** A room's number and beds: a new room, or one that is there. A type of its own ("Suite") can be typed. */
-export function RoomForm({ stay, room, onSave, onClose }: { stay: Stay; room: Room | null; onSave: (patch: Pick<Room, "no" | "kind">, again: boolean) => void; onClose: () => void }) {
+export function RoomForm({ stay, room, onSave, onClose }: { stay: Stay; room: Room | null; /** `again`: the sheet stays for another room, and gets the way to take this one back */ onSave: (patch: Pick<Room, "no" | "kind">, again: boolean) => (() => void) | void; onClose: () => void }) {
   const [no, setNo] = useState(room ? room.no : nextRoomNo(stay.rooms));
   const [kind, setKind] = useState(room?.kind ?? "Twin");
   const [typing, setTyping] = useState(!!room && ![1, 2, 3, 4].includes(roomCapacity(room.kind) ?? 0));
   const [bad, setBad] = useState<{ no?: string; kind?: string }>({});
+  /** The room just added while the sheet stays open: said here, where it covers nothing */
+  const [added, setAdded] = useState<{ no: string; undo: () => void } | null>(null);
   const cap = roomCapacity(kind);
 
   function save(again: boolean) {
@@ -345,8 +347,10 @@ export function RoomForm({ stay, room, onSave, onClose }: { stay: Stay; room: Ro
     if (n && stay.rooms.some((r) => r.id !== room?.id && r.no.trim().toLowerCase() === n.toLowerCase())) return setBad({ no: `Room ${n} is already here.` });
     if (cap != null && inside > cap) return setBad({ kind: `${countPeople(inside)} sleep here. Move someone first.` });
     setBad({});
-    onSave({ no: n, kind: kind.trim() }, again);
-    if (again) setNo(nextRoomNo([...stay.rooms, { no: n }]));
+    const undo = onSave({ no: n, kind: kind.trim() }, again);
+    if (!again) return;
+    setAdded(undo ? { no: n, undo } : null);
+    setNo(nextRoomNo([...stay.rooms, { no: n }]));
   }
 
   return (
@@ -371,7 +375,26 @@ export function RoomForm({ stay, room, onSave, onClose }: { stay: Stay; room: Ro
           save(false);
         }}
       >
-        <Field id="rm-no" label="Room number" maxLength={12} value={no} onChange={(e) => (setNo(e.target.value), setBad({}))} placeholder="201" error={bad.no} help={!room && stay.rooms.length ? `${many(stay.rooms.length, "room")} so far.` : undefined} autoFocus={!room} />
+        <div>
+          <div role="status">
+            {added && (
+              <p key={added.no} className="tv-tint rm-added">
+                <span>Room {added.no} added</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    added.undo();
+                    setNo(added.no);
+                    setAdded(null);
+                  }}
+                >
+                  Undo
+                </button>
+              </p>
+            )}
+          </div>
+          <Field id="rm-no" label="Room number" maxLength={12} value={no} onChange={(e) => (setNo(e.target.value), setBad({}))} placeholder="201" error={bad.no} help={!room && stay.rooms.length ? `${many(stay.rooms.length, "room")} so far.` : undefined} autoFocus={!room} />
+        </div>
         <div>
           <p className="tv-label" id="rm-beds">
             Beds

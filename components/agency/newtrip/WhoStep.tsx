@@ -19,6 +19,7 @@ export function WhoStep({
   onPrice,
   currency,
   onCurrency,
+  payBy,
   note,
 }: {
   names: string;
@@ -29,6 +30,8 @@ export function WhoStep({
   onPrice: (text: string) => void;
   currency: CurrencyCode;
   onCurrency: (c: CurrencyCode) => void;
+  /** Asked when the pay date a copy brought along has gone; null: nothing to ask */
+  payBy: { value: string; today: string; gone: string; hint: string; onChange: (iso: string) => void } | null;
   /** What a copied payment plan does with this price */
   note: string;
 }) {
@@ -72,6 +75,15 @@ export function WhoStep({
             onChange={(e) => onPrice(amountChars(e.target.value))}
           />
         </div>
+        {payBy && (
+          <div className="ah-line">
+            <span>
+              <label htmlFor="ah-pay-by">Pay by</label>
+              <small>{payBy.gone}</small>
+            </span>
+            <input id="ah-pay-by" type="date" min={payBy.today} value={payBy.value} aria-describedby="ah-price-note" onChange={(e) => payBy.onChange(e.target.value)} />
+          </div>
+        )}
       </div>
       {price.trim() && (
         <label className="ah-money">
@@ -87,6 +99,7 @@ export function WhoStep({
       )}
       <div id="ah-price-note" role="status">
         {(wrong || note) && <p className="ah-hint">{[wrong, note].filter(Boolean).join(". ")}</p>}
+        {payBy && <p className="ah-hint">{payBy.hint}</p>}
       </div>
 
       <h2 id="ah-names">Their names</h2>

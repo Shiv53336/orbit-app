@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent } from "react";
+import { andList } from "@/lib/crew";
 import { joinedText, nextRowIndex, paidText, shortRange, type DepartureRow } from "@/lib/desk";
 import { formatMoney } from "@/lib/money";
 import { Icon } from "../ui/Icon";
@@ -134,7 +135,18 @@ export function DeparturesTable({ rows, openId, onOpen, onCopy, label }: { rows:
                 <Attention row={row} />
               </span>
               <span role="cell" className={cn(WIDE_UP, "min-w-0 t-body [overflow-wrap:anywhere]", row.leader ? "text-ink" : "text-muted")}>
-                {row.phase === "done" && !row.leader ? "" : (row.leader ?? "No leader yet")}
+                {row.leaders.length > 2 ? (
+                  <>
+                    <span aria-hidden title={andList(row.leaders)}>
+                      {row.leader}
+                    </span>
+                    <span className="sr-only">{andList(row.leaders)}</span>
+                  </>
+                ) : row.phase === "done" && !row.leader ? (
+                  ""
+                ) : (
+                  (row.leader ?? "No leader yet")
+                )}
               </span>
             </div>
           );

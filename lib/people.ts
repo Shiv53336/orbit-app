@@ -225,11 +225,15 @@ export function doToday(trips: Trip[], now: Date, fmt: (minor: number, trip: Tri
       if (missing.length) out.push({ key: `${trip.id}:roll`, kind: "roll", trip, title: `${missing.length} not here yet`, text: `${trip.name}, ${trip.rollCall.label}`, action: "Open", urgent: true });
     }
     const pay = payState(trip, toISODate(now));
-    if (pay.overdue.length) out.push({ key: `${trip.id}:pay`, kind: "pay", trip, title: `${fmt(pay.overdue.reduce((n, r) => n + r.late, 0), trip)} overdue`, text: `${trip.name}, ${people(pay.overdue.length)}`, action: "Remind", urgent: false });
-    // Not late yet: what each person's next step asks for, when its date is within two weeks
+    const late = pay.overdue.reduce((n, r) => n + r.late, 0);
+    // Not late yet: every step whose date is within two weeks, also of someone who is late with an earlier one
     const until = toISODate(addDays(now, DUE_DAYS));
-    const near = pay.pending.filter((r) => r.askBy && r.askBy <= until && r.ask > 0);
-    if (near.length) out.push({ key: `${trip.id}:due`, kind: "due", trip, title: `${fmt(near.reduce((n, r) => n + r.ask, 0), trip)} still to come in`, text: `${trip.name}, from ${near.length} ${near.length === 1 ? "person" : "people"}`, action: "Remind", urgent: false });
+    const near = [...pay.overdue, ...pay.pending].map((r) => [...(r.late > 0 ? [] : [{ amount: r.ask, due: r.askBy }]), ...r.rest].reduce((n, s) => (s.due && s.due <= until ? n + s.amount : n), 0)).filter((n) => n > 0);
+    const soon = near.reduce((n, x) => n + x, 0);
+    // Together the lines are what Payments calls "Still due". When more is asked for later, they say they are a part of it
+    const part = late + soon < pay.due ? `, of ${fmt(pay.due, trip)} still to come in` : "";
+    if (late) out.push({ key: `${trip.id}:pay`, kind: "pay", trip, title: `${fmt(late, trip)} overdue`, text: `${trip.name}, ${people(pay.overdue.length)}${soon ? "" : part}`, action: "Remind", urgent: false });
+    if (soon) out.push({ key: `${trip.id}:due`, kind: "due", trip, title: `${fmt(soon, trip)} ${part ? "due soon" : "still to come in"}`, text: `${trip.name}, from ${near.length} ${near.length === 1 ? "person" : "people"}${part}`, action: "Remind", urgent: false });
     if (p.phase === "upcoming" && p.inDays <= ID_DAYS) {
       const soon = p.inDays === 1 ? "leaves tomorrow" : `leaves in ${p.inDays} days`;
       const ids = idsMissing(trip);

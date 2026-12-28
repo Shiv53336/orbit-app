@@ -166,8 +166,22 @@ describe("money that is still to come in", () => {
     expect(lines({ pay: { ...pay, paid: { b: 500, c: 500 } } })).toEqual([]);
   });
 
+  it("adds up to what Payments calls still due, or says it is a part of it", () => {
+    const texts = (over: Partial<Trip>) => doToday([trip({ startDate: "2027-03-01", ...over })], now, String).map((d) => `${d.title}. ${d.text}`);
+    const steps = (first: string, last: string) => ({ ...pay, paid: {}, parts: [{ amount: 100, due: first }], due: last });
+    // Two people, 500 each: 100 of it late, the balance in the next two weeks. 200 and 800 are the whole 1,000
+    expect(texts({ pay: steps("2026-12-20", "2027-01-08") })).toEqual(["200 overdue. Kashi, 2 travellers", "800 still to come in. Kashi, from 2 people"]);
+    // The balance is far off: what is late, and what is near, are said to be a part
+    expect(texts({ pay: steps("2026-12-20", "2027-02-20") })).toEqual(["200 overdue. Kashi, 2 travellers, of 1000 still to come in"]);
+    expect(texts({ pay: steps("2027-01-02", "2027-02-20") })).toEqual(["200 due soon. Kashi, from 2 people, of 1000 still to come in"]);
+    // Both steps within two weeks: all of it
+    expect(texts({ pay: steps("2027-01-02", "2027-01-09") })).toEqual(["1000 still to come in. Kashi, from 2 people"]);
+    // One late with the first step, one who paid it; the balance is near for both
+    expect(texts({ pay: { ...steps("2026-12-20", "2027-01-08"), paid: { b: 100 } } })).toEqual(["100 overdue. Kashi, 1 traveller", "800 still to come in. Kashi, from 2 people"]);
+  });
+
   it("asks only for the step whose date is near, and overdue money keeps its own line", () => {
-    expect(lines({ pay: { ...pay, due: "2027-02-20", parts: [{ amount: 100, due: "2027-01-02" }], paid: {} } })).toEqual([["due", "200 still to come in", "from 2 people"]]);
+    expect(lines({ pay: { ...pay, due: "2027-02-20", parts: [{ amount: 100, due: "2027-01-02" }], paid: {} } })).toEqual([["due", "200 due soon", "from 2 people, of 1000 still to come in"]]);
     expect(lines({ pay: { ...pay, due: "2026-12-20" } })).toEqual([["pay", "800 overdue", "2 travellers"]]);
   });
 });

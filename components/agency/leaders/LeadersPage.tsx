@@ -10,7 +10,7 @@ import { PageAction, PaperButton, PaperPage, Ticket, TripThumb, type TripPicture
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { Chev, Face, Glyph, SheetEnd, SheetTitle, Tick, drawing, many } from "../manage/bits";
-import { LEADER_CAN, canSend, firstName, inviteLeader, saveLeads, useCrew } from "./actions";
+import { LEADER_CAN, canSend, firstName, inviteLeader, saveLeads, useCrew, type Told } from "./actions";
 import { ConfirmButtons, askWho, whoCame } from "./ConfirmLeader";
 import { LeaderBadge } from "./LeaderBadge";
 import { LeaderForm } from "./LeaderForm";
@@ -324,17 +324,20 @@ function TripsSheet({ leader, crewing, onClose }: { leader: CrewLeader; crewing:
     if (!people) return;
     setBusy(true);
     const invites: { trip: Trip }[] = [];
+    let told: Told | undefined;
     let list = crew;
     for (const t of [...add, ...drop]) {
       const lead = leadOn(t, leader, crew);
       const done = await saveLeads(t, add.includes(t) ? [leader] : [], !add.includes(t) && lead ? [lead] : [], { off: leave, same: people[t.id], crewing: { ...crewing, crew: list } });
       if (done) list = done.crew;
       if (done?.invite.length) invites.push({ trip: done.trip });
+      // The note that is on the screen, with its Undo: a copied invite is said in it, not over it
+      told = done?.told ?? told;
     }
     setBusy(false);
     if (invites.length === 1) {
       onClose();
-      await inviteLeader(invites[0].trip, leader, device);
+      await inviteLeader(invites[0].trip, leader, device, told);
     } else if (invites.length) setAsked(invites);
     else onClose();
   }

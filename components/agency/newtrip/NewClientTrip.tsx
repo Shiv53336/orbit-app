@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { copyExtras, openAgencySetup } from "@/lib/agency";
 import { PaymentRequired, useEntitlement } from "@/lib/billing";
-import { dateName, lastCurrency, lastDay, leftOut, newTripPay, planDays, planName, planStart, stopsOf, willSave } from "@/lib/clientTrip";
+import { dateName, lastCurrency, lastDay, leftOut, newTripPay, payDatesAhead, payDatesNote, planDays, planName, planStart, stopsOf, willSave } from "@/lib/clientTrip";
 import { fmtSpan, parseISODate, toISODate } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import type { ImportDraft } from "@/lib/import/draft";
 import { PdfReadError } from "@/lib/import/pdf";
 import { matchPins } from "@/lib/import/pins";
+import { planProblem } from "@/lib/pay/plan";
 import { currencyForLocale, paiseToInput, parseRupees } from "@/lib/money";
 import { readPeople } from "@/lib/people";
 import { navigate } from "@/lib/router";
@@ -100,6 +101,8 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
   const usual = useMemo(() => lastCurrency(trips) ?? currencyForLocale(typeof navigator === "undefined" ? undefined : navigator.language), [trips]);
   const [currency, setCurrency] = useState<CurrencyCode>(first?.pay?.currency ?? usual);
   const [price, setPrice] = useState(first?.pay ? paiseToInput(first.pay.price) : "");
+  /** Pay by, asked only when the date a copy brought along has gone */
+  const [payBy, setPayBy] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [paywall, setPaywall] = useState(false);
@@ -170,6 +173,7 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
     setProblem(null);
     setError("");
     setPlan({ src: "copy", trip: t });
+    setPayBy("");
     if (!own) setName(t.name.slice(0, NAME_MAX));
     if (t.pay) {
       setCurrency(t.pay.currency);
@@ -286,8 +290,16 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
 
   const amount = parseRupees(price, currency);
   // A copy brings the earlier trip's payment plan with its dates moved, and none of what people paid
-  const copiedPay = useMemo(() => (from && startDate ? (copyExtras(from, startDate).pay ?? null) : null), [from, startDate]);
-  const priced = newTripPay(amount, currency, copiedPay);
+  const copiedPay = useMemo(() => {
+    const pay = from && startDate ? copyExtras(from, startDate).pay : null;
+    return pay ? payDatesAhead(pay, today) : null;
+  }, [from, startDate, today]);
+  // The date for the whole price had gone: the agency picks another here, or leaves it out
+  const askPayBy = !!amount && !!copiedPay?.last;
+  const priced = newTripPay(amount, currency, copiedPay && (askPayBy && payBy ? { ...copiedPay.pay, due: payBy } : copiedPay.pay));
+  const stepsKept = !!priced.pay?.parts?.length;
+  /** Why the picked date can't be used, or "" */
+  const payByWrong = askPayBy && payBy ? (payBy < today ? "That day has gone. Pick a later one, or leave it empty." : (planProblem(amount, copiedPay!.pay.parts ?? [], payBy) && !planProblem(amount, copiedPay!.pay.parts ?? [], null) && currency === copiedPay!.pay.currency ? "Each date has to come after the one before it." : "")) : "";
 
   function next() {
     if (step === "plan") {
@@ -300,6 +312,7 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
     if (step === "when") return startDate ? go("who") : missing("Tap the first day.");
     if (!name.trim()) return missing("Give the trip a name.", nameBox.current);
     if (price.trim() && !amount) return missing("Check the price, or leave it empty.");
+    if (payByWrong) return missing(payByWrong);
     void create();
   }
 
@@ -321,7 +334,9 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
               : { src: "blank", days };
       const { trip, notes } = await createClientTrip(user, stamp, { name, startDate, plan: make, people, pay: priced.pay });
       run.current?.abort();
-      setMade({ trip, pay: priced.pay, plan, notes });
+      // Dates that had gone and were not picked again: said on the ticket too, before anyone waits for a reminder
+      const undated = priced.pay && copiedPay ? payDatesNote(askPayBy && !payBy, stepsKept ? copiedPay.steps : 0) : "";
+      setMade({ trip, pay: priced.pay, plan, notes: undated ? [...notes, undated] : notes });
     } catch (e) {
       if (e instanceof PaymentRequired) setPaywall(true);
       else setError((e as Error).message || "Orbit couldn't make that trip. Try again.");
@@ -497,7 +512,27 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
                 setCurrency(c);
                 setTouched(true);
               }}
-              note={priced.stepsDropped ? "The payment steps of the earlier trip don't fit this price, so they are left out." : ""}
+              payBy={
+                askPayBy
+                  ? {
+                      value: payBy,
+                      today,
+                      gone: `${fmtSpan(copiedPay!.last!, copiedPay!.last!)} has gone`,
+                      hint: payByWrong || (payBy ? `After ${fmtSpan(payBy, payBy)}, whoever still owes shows as overdue.` : "Nobody shows as overdue without a date."),
+                      onChange: (iso) => {
+                        setPayBy(iso);
+                        setTouched(true);
+                        setError("");
+                      },
+                    }
+                  : null
+              }
+              note={[
+                priced.stepsDropped && !payByWrong ? "The payment steps of the earlier trip don't fit this price, so they are left out." : "",
+                stepsKept && copiedPay?.steps ? `${copiedPay.steps === 1 ? "The date of 1 payment step has" : `The dates of ${copiedPay.steps} payment steps have`} gone, so ${copiedPay.steps === 1 ? "it is" : "they are"} left out. You can set ${copiedPay.steps === 1 ? "it" : "them"} in Payments.` : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
             />
           )}
           <PhotoCreditsLine />

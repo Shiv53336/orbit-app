@@ -378,9 +378,14 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
           onClose={close}
           onSave={(patch, again) => {
             const old = stay.rooms.find((r) => r.id === open.id);
+            // The sheet stays open for the next room and says it itself: a note at the bottom would lie over its buttons
+            if (!old && again) {
+              const step = save(stays.map((s) => (s.id === stay.id ? { ...s, rooms: [...s.rooms, { id: newId(), ...patch, members: [] }] } : s)));
+              return undoing(trip.id, [step]);
+            }
             if (old) setRooms(stay.rooms.map((r) => (r.id === old.id ? { ...r, ...patch } : r)), `${patch.no ? `Room ${patch.no}` : "Room"} saved`);
             else setRooms([...stay.rooms, { id: newId(), ...patch, members: [] }], `Room ${patch.no} added`);
-            if (!again) close();
+            close();
           }}
         />
       )}

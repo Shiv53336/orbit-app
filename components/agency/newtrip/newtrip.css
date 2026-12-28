@@ -568,6 +568,11 @@
   text-align: right;
   color: var(--color-ink);
 }
+.ah-line input[type="date"] {
+  width: 160px;
+  padding: 0 10px 0 13px;
+  text-align: left;
+}
 .ah-line input::placeholder {
   color: var(--color-placeholder);
 }
