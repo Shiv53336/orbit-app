@@ -1,0 +1,1045 @@
+/*
+ * The Photos tab: the album as pages of taped prints, all photos in a grid, and one photo at a time.
+ * The prints are paper, so they stay light in the dark theme, as a printed photo would.
+ */
+:root {
+  --ph-paper: #fffefa;
+  --ph-ink: #2b3450;
+  --ph-heart: #b4443c;
+  --ph-tape: rgba(240, 217, 160, 0.72);
+  --ph-film: #2a2a30;
+  --ph-blank: #ece6d8;
+  --ph-blank-ink: #8d8570;
+  --ph-loved: #ff8f86;
+}
+.dark {
+  --ph-paper: #f1ede2;
+  --ph-blank: #ddd6c6;
+}
+
+/* "8 photos" is the biggest thing on the picture */
+.ph-count {
+  font-size: 2.125rem;
+  letter-spacing: -0.035em;
+}
+
+/* ---------- The ticket: the trip video ---------- */
+.pp-tk.ph-ticket {
+  z-index: 4;
+}
+.ph-ticket .pp-tk-top {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 15px 18px 15px 15px;
+}
+.ph-ticket-t {
+  flex: 1;
+  min-width: 0;
+}
+.ph-ticket h2 {
+  font-size: 1.1875rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.ph-ticket .pp-note {
+  margin-top: 2px;
+}
+.ph-poster {
+  flex: none;
+  position: relative;
+  width: 88px;
+  height: 74px;
+  border-radius: 15px;
+  overflow: hidden;
+  background: var(--color-navy);
+}
+.ph-poster img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ph-poster i {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--color-navy);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+.ph-poster svg {
+  width: 18px;
+  height: 18px;
+  margin-left: 3px;
+  fill: currentColor;
+}
+.ph-wide-btn {
+  width: 100%;
+}
+
+/* Album, All, Loved: stays under the navy bar while the page scrolls */
+.ph-tabs {
+  position: sticky;
+  z-index: 3;
+  top: calc(60px + var(--safe-t));
+  padding: 18px 16px 8px;
+  background: var(--color-warmbg);
+}
+/* What needs a word before the photos: adding, waiting, photos without a day */
+.ph-says {
+  display: grid;
+  gap: 12px;
+  padding: 8px 16px 6px;
+}
+
+.ph-says:empty {
+  display: none;
+}
+
+/* ---------- A page of the album ---------- */
+.ph-day {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 22px 20px 12px;
+}
+.ph-date {
+  flex: none;
+  min-width: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.ph-date b {
+  font-size: 1.6875rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.ph-day h2,
+.ph-head {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.125rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+.ph-head {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px 20px 2px;
+}
+/* How many, and the way to save them all */
+.ph-day-n {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  margin: -8px 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ph-day-n::before {
+  content: "";
+  position: absolute;
+  inset: 0 -14px;
+}
+.ph-page {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 14px;
+  padding: 4px 20px 6px;
+  align-items: center;
+}
+.ph-page-loved {
+  padding-top: 12px;
+}
+.ph-print {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 9px 9px 0;
+  background: var(--ph-paper);
+  border-radius: 3px;
+  box-shadow:
+    0 1px 1px rgba(20, 33, 61, 0.18),
+    0 9px 20px -8px rgba(20, 33, 61, 0.42);
+  rotate: var(--r, 0deg);
+  text-align: left;
+  transition: scale 0.15s;
+}
+button.ph-print:active {
+  scale: 0.98;
+}
+.ph-print-wide {
+  grid-column: 1 / -1;
+}
+/* A tall photo alone in its row keeps its shape without filling the whole screen */
+.ph-print-tall {
+  width: 72%;
+  justify-self: center;
+}
+.ph-print::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: -11px;
+  left: 50%;
+  width: 74px;
+  height: 22px;
+  margin-left: -37px;
+  rotate: var(--t, -3deg);
+  background: var(--ph-tape);
+  clip-path: polygon(0 0, 3% 14%, 0 28%, 3% 42%, 0 57%, 3% 71%, 0 85%, 3% 100%, 97% 100%, 100% 85%, 97% 71%, 100% 57%, 97% 42%, 100% 28%, 97% 14%, 100% 0);
+}
+.ph-pic {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--a, 1);
+  overflow: hidden;
+}
+/* Not developed yet: dark until the photo is read. Taken away then, or it would show as a hairline round a tilted photo */
+.ph-film {
+  position: absolute;
+  inset: 0;
+  background: var(--ph-film);
+}
+.ph-pic img,
+.ph-cell img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* The photo's file isn't on this phone and can't be fetched now */
+.ph-gone {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--ph-blank);
+  color: var(--ph-blank-ink);
+}
+.ph-gone svg {
+  width: 30px;
+  height: 30px;
+}
+.ph-cap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 4px 2px 5px;
+  color: var(--ph-ink);
+}
+.ph-cap .pp-hand {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.25rem;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.ph-lv {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.875rem;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--ph-heart);
+  font-variant-numeric: tabular-nums;
+}
+.ph-lv svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.ph-print:focus-visible,
+.ph-cell:focus-visible {
+  outline: 3px solid var(--color-gold-500);
+  outline-offset: 2px;
+}
+/* Picked in select mode, and the tick */
+.ph-print[aria-pressed="true"],
+.ph-cell[aria-pressed="true"] {
+  outline: 3px solid var(--color-gold-400);
+  outline-offset: 2px;
+}
+.ph-tick {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(14, 26, 52, 0.45);
+  box-shadow: inset 0 0 0 2px #fff;
+  color: transparent;
+}
+[aria-pressed="true"] .ph-tick {
+  background: var(--color-gold-400);
+  box-shadow: none;
+  color: var(--color-ongold);
+}
+.ph-burst {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  pointer-events: none;
+}
+.ph-burst svg {
+  width: 56px;
+  height: 56px;
+  fill: currentColor;
+}
+/* Empty prints, before the first photo */
+.ph-ghost {
+  padding-top: 34px;
+  pointer-events: none;
+}
+.ph-ghost .ph-print {
+  box-shadow:
+    0 1px 1px rgba(20, 33, 61, 0.12),
+    0 9px 20px -10px rgba(20, 33, 61, 0.25);
+}
+.ph-ghost .ph-pic {
+  background: var(--ph-blank);
+}
+.ph-ghost .ph-cap {
+  min-height: 40px;
+}
+
+/* ---------- All photos ---------- */
+.ph-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px 14px;
+}
+.ph-who-list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  margin-left: -16px;
+  padding-left: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* More people than fit fade out under the two buttons */
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), #0000);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 22px), #0000);
+}
+.ph-who-list::-webkit-scrollbar {
+  display: none;
+}
+.ph-who-list button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px 0 7px;
+  border-radius: 22px;
+  background: var(--color-card);
+  color: var(--color-muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.ph-who-list button:first-child {
+  padding-left: 16px;
+}
+.ph-who-list button[aria-pressed="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+  font-weight: 700;
+}
+.ph-tool {
+  flex: none;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+.ph-tool[aria-pressed="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+.ph-tool-dot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--color-gold-400);
+  box-shadow: 0 0 0 2px var(--color-warmbg);
+}
+.ph-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 12px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.ph-on .pp-quiet {
+  padding: 0 10px 0 14px;
+  max-width: 100%;
+}
+.ph-on .pp-quiet span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ph-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 16px;
+}
+.ph-cell {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--ph-blank);
+}
+.ph-cell .ph-lv {
+  position: absolute;
+  z-index: 1;
+  left: 7px;
+  bottom: 7px;
+  padding: 4px 7px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.94);
+}
+.ph-none {
+  padding: 24px 32px 8px;
+  text-align: center;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.ph-none b {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+
+/* ---------- Cards that say something ---------- */
+.ph-say {
+  padding: 14px 15px;
+  border-radius: 20px;
+}
+.ph-say-gold {
+  border-left: 5px solid var(--color-gold-500);
+  padding-left: 13px;
+}
+.ph-say b,
+.ph-roll b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.ph-say p,
+.ph-roll small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.ph-roll .ph-warn {
+  color: var(--pp-warn-ink);
+  font-weight: 600;
+}
+.ph-say .pp-btn,
+.ph-say .pp-acts {
+  margin-top: 12px;
+}
+.ph-say > .pp-btn {
+  width: 100%;
+}
+.ph-say-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ph-say-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.ph-say-row > button {
+  margin-top: 0;
+}
+.ph-strip-s {
+  display: flex;
+  gap: 8px;
+  margin: 12px -15px 0 0;
+  padding-right: 15px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ph-strip-s::-webkit-scrollbar {
+  display: none;
+}
+.ph-strip-s button {
+  flex: none;
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--ph-blank);
+}
+.ph-strip-s img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ph-strip-s [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 3px var(--color-gold-400);
+}
+.ph-strip-s [aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 4px var(--color-gold-400);
+}
+.ph-bar {
+  display: block;
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 4px;
+  background: var(--color-well);
+  overflow: hidden;
+}
+.ph-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--color-gold-400);
+  transform-origin: 0 0;
+  transition: transform 0.3s;
+}
+.ph-roll {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 26px 16px 0;
+  padding: 14px 15px;
+  border-radius: 20px;
+}
+.ph-says .ph-roll {
+  margin: 0;
+}
+.ph-roll > div {
+  flex: 1;
+  min-width: 0;
+}
+.ph-link {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.dark .ph-link {
+  color: var(--color-orbit-300);
+}
+.ph-tools {
+  margin: 14px 16px 0;
+  overflow: hidden;
+}
+.ph-credit {
+  display: block;
+  min-height: 44px;
+  margin: 10px auto 0;
+  padding: 0 14px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Picking several ---------- */
+.ph-pickbar {
+  position: absolute;
+  z-index: 30;
+  left: 12px;
+  right: 12px;
+  bottom: calc(4.75rem + var(--safe-b) + var(--share-bar, 0rem));
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 6px 12px 12px;
+  border-radius: 20px;
+  background: var(--color-navy);
+  color: #fff;
+  box-shadow: 0 12px 30px -8px rgba(11, 18, 32, 0.6);
+}
+.dark .ph-pickbar {
+  background: var(--color-hero);
+}
+.ph-pickbar-t {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ph-pickbar-t b {
+  flex: 1;
+  min-width: 0;
+  padding-left: 6px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.ph-pickbar-t button {
+  min-width: 48px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-gold-400);
+}
+.ph-pickbar .pp-btn {
+  padding: 6px 8px;
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+
+/* ---------- One photo at a time ---------- */
+.ph-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--safe-t);
+  color: #fff;
+}
+.ph-view header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 6px 20px;
+}
+.ph-view header p {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ph-view header button:disabled {
+  opacity: 0.35;
+}
+.ph-strip {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  /* A finger swipes to the next photo; two fingers are ours, to zoom */
+  touch-action: pan-x;
+  overscroll-behavior: contain;
+}
+.ph-strip::-webkit-scrollbar {
+  display: none;
+}
+.ph-strip-zoomed {
+  overflow-x: hidden;
+  touch-action: none;
+}
+.ph-slide {
+  flex: 0 0 100%;
+  height: 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  padding: 6px 14px;
+  overflow: hidden;
+}
+.ph-strip-zoomed .ph-slide {
+  overflow: visible;
+}
+.ph-slide-in {
+  container-type: size;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.ph-full {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--a, 1));
+  max-width: 100%;
+  aspect-ratio: var(--a, 1);
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  transform-origin: 50% 50%;
+}
+.ph-full img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.ph-full p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 0.9375rem;
+  color: #c3cde0;
+}
+.ph-about {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px 8px;
+}
+.ph-about > div {
+  flex: 1;
+  min-width: 0;
+}
+.ph-about button {
+  display: block;
+  position: relative;
+  max-width: 100%;
+  text-align: left;
+  font-size: 1.0625rem;
+  line-height: 1.3;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ph-about button::before {
+  content: "";
+  position: absolute;
+  inset: -11px -8px;
+}
+.ph-about button em {
+  font-style: normal;
+  color: #c3cde0;
+}
+.ph-about small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #c3cde0;
+}
+.ph-about input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 600;
+  outline: none;
+}
+.ph-about input:focus {
+  border-color: var(--color-gold-400);
+}
+.ph-acts {
+  flex: none;
+  display: flex;
+  padding: 6px 10px max(14px, var(--safe-b));
+}
+.ph-acts button {
+  flex: 1;
+  min-width: 0;
+  min-height: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #dfe6f3;
+}
+.ph-acts svg {
+  width: 22px;
+  height: 22px;
+}
+.ph-acts .ph-loved {
+  color: var(--ph-loved);
+}
+.ph-acts .ph-loved svg {
+  fill: currentColor;
+}
+/* On a wide window the words stay under the photo instead of at the far edges */
+@media (min-width: 48rem) {
+  .ph-about,
+  .ph-acts {
+    width: 100%;
+    max-width: 40rem;
+    margin-inline: auto;
+  }
+  .ph-page {
+    gap: 26px 20px;
+    padding-inline: 32px;
+  }
+}
+
+/* ---------- Sheets ---------- */
+.ph-sub {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.ph-field {
+  position: relative;
+}
+.ph-field svg {
+  position: absolute;
+  left: 15px;
+  top: 17px;
+  width: 20px;
+  height: 20px;
+  color: var(--color-muted);
+}
+.ph-field .in-field {
+  padding-left: 45px;
+}
+.ph-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ph-days button {
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 22px;
+  background: var(--color-card);
+  color: var(--color-muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.ph-days button[aria-pressed="true"],
+.ph-days button[aria-checked="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+  font-weight: 700;
+}
+.ph-days button:disabled {
+  opacity: 0.45;
+}
+.ph-tiles {
+  display: flex;
+  align-items: stretch;
+  gap: 9px;
+  margin: 0 -20px;
+  padding: 3px 20px 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ph-tiles::-webkit-scrollbar {
+  display: none;
+}
+.ph-tile {
+  flex: none;
+  width: 104px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--color-card);
+  text-align: center;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  color: var(--color-muted);
+}
+.ph-tile-pic {
+  position: relative;
+  flex: none;
+  display: block;
+  height: 62px;
+  background: var(--ph-blank);
+  overflow: hidden;
+}
+.ph-tile-pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ph-tile > span:last-child {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 7px 6px 8px;
+}
+.ph-tile b {
+  font-weight: 700;
+  color: var(--color-ink);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.ph-tile[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--color-gold-400);
+}
+.ph-tile-all .ph-tile-pic {
+  display: grid;
+  place-items: center;
+  background: var(--color-navy);
+  color: #fff;
+}
+/* ---------- The trip video ---------- */
+.ph-video {
+  display: grid;
+  gap: 14px;
+}
+.ph-stage {
+  margin: 0 auto;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--color-navy);
+  box-shadow: 0 14px 30px -12px rgba(20, 33, 61, 0.5);
+}
+.ph-stage canvas,
+.ph-stage video {
+  display: block;
+}
+.ph-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 5px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ph-facts svg:not(:first-child) {
+  margin-left: 9px;
+}
+/* The parts of the trip on one line, however many days there are */
+.ph-parts {
+  min-width: 0;
+  margin: 0 -20px;
+  padding: 0 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ph-parts::-webkit-scrollbar {
+  display: none;
+}
+.ph-parts .ph-days {
+  flex-wrap: nowrap;
+  width: max-content;
+  min-width: 100%;
+}
+.ph-making {
+  text-align: center;
+}
+.ph-making b {
+  display: block;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.ph-making .in-p {
+  margin-top: 6px;
+}
+
+/* "Move to a stop": the plan, a card per day */
+.ph-plan {
+  display: grid;
+  gap: 16px;
+}
+.ph-one {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.ph-one > span:first-child {
+  position: relative;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--ph-blank);
+}
+.ph-one img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ph-one b {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ph-one small {
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-print,
+  .ph-bar i {
+    transition: none;
+  }
+}

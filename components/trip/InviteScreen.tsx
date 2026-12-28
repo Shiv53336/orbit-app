@@ -1,31 +1,32 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { track } from "@/lib/analytics";
+import { fmtSpan, tripEndISO } from "@/lib/dates";
+import { greetName } from "@/lib/names";
 import { qrPath } from "@/lib/qr";
-import { fmtTripRange } from "@/lib/dates";
 import { inviteLink } from "@/lib/router";
 import { canShareText, shareLabel } from "@/lib/share";
 import type { Member, Trip } from "@/lib/types";
-import { Avatar } from "../ui/Avatar";
-import { Icon } from "../ui/Icon";
-import { Overlay, Sheet, useEscape } from "../ui/Sheet";
+import { PaperButton, PaperPage, Ticket } from "../paper";
+import { Sheet } from "../ui/Sheet";
 import { cn } from "../ui/cn";
+import { reducedMotion } from "../ui/motion";
 import { copyInvite, sharedCode, shareInvite } from "./actions";
-import { ShareLinkCard, useShareLink } from "./ShareLinkCard";
+import { Face, InfoRow, SheetTitle, useOverPage } from "./info/rows";
+import { ViewLink } from "./info/ViewLink";
+import { useShareLink } from "./ShareLinkCard";
 
 /**
- * "Ask your group to scan": the trip's invite link as a QR code that builds
- * itself from a cloud of dots, with the Orbit O in the middle. While it's open,
- * anyone who joins pops into the centre of the code ("Asha joined") and drops
- * into the row of faces below. Share link and the code sit at the bottom; under them, the people
- * who run the trip get the view-only link ("See the plan, no sign-in").
+ * "Ask your group to scan": the trip's invite link as a QR code on a ticket, which builds itself from a cloud
+ * of dots with the Orbit O in the middle. While it's open, anyone who joins pops into the centre of the code
+ * ("Asha joined") and drops into the row of faces below. The people who run the trip also get the view-only
+ * link here ("See the plan, no sign-in").
  */
 export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   // The view-only link, for the people who run the trip: its own sheet over this screen
   const plan = useShareLink(trip);
   const [planOpen, setPlanOpen] = useState(false);
-  useEscape(true, onClose);
   useEffect(() => track("invite_opened"), []);
   const [code, setCode] = useState(trip.code);
   useEffect(() => {
@@ -73,130 +74,140 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [joined.map((m) => m.id).join()]);
 
-  const screen = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const qrBox = useRef<HTMLDivElement>(null);
-  const stack = useRef<HTMLDivElement>(null);
-  const [arriving, setArriving] = useState<{ m: Member; x: number; y: number; small: boolean } | null>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const face = useRef<HTMLDivElement>(null);
+  const [arriving, setArriving] = useState<Member | null>(null);
   const [heading, setHeading] = useState("Ask your group to scan");
+  useOverPage(stage, false);
   useEffect(() => {
     if (arriving || !queue.length) return;
     const [m, ...rest] = queue;
-    const base = screen.current?.getBoundingClientRect();
-    const box = qrBox.current?.getBoundingClientRect();
-    if (!base || !box) return;
     setQueue(rest);
-    setHeading(`${m.name.split(/\s+/)[0]} joined`);
-    setArriving({ m, x: box.left - base.left + box.width / 2 - 28, y: box.top - base.top + box.height / 2 - 28, small: false });
+    setHeading(`${greetName(m.name)} joined`);
+    setArriving(m);
   }, [queue, arriving]);
-  // Their face rests in the code for a moment, then drops into the row
-  const arrivingId = arriving?.m.id;
+  // Their face rests in the code for a moment, then drops into the row. With reduced motion it is in the row at once.
   useEffect(() => {
-    if (!arrivingId) return;
-    const t1 = setTimeout(() => {
-      const base = screen.current?.getBoundingClientRect();
-      const row = stack.current?.getBoundingClientRect();
-      if (base && row) setArriving((a) => a && { ...a, x: row.right - base.left - 6, y: row.top - base.top, small: true });
-    }, 1100);
-    const t2 = setTimeout(() => {
-      setArriving((a) => {
-        if (a) setShown((s) => (s.some((x) => x.id === a.m.id) ? s : [...s, a.m]));
-        return null;
-      });
-    }, 1850);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
+    if (!arriving) return;
+    const land = () => {
+      setShown((s) => (s.some((x) => x.id === arriving.id) ? s : [...s, arriving]));
+      setArriving(null);
     };
-  }, [arrivingId]);
+    const base = stage.current?.getBoundingClientRect();
+    const from = qrBox.current?.getBoundingClientRect();
+    const to = row.current?.getBoundingClientRect();
+    if (reducedMotion() || !base || !from || !to || !face.current?.animate) return land();
+    const a = `translate(${from.left - base.left + from.width / 2 - 28}px, ${from.top - base.top + from.height / 2 - 28}px)`;
+    const b = `translate(${to.right - base.left - 34}px, ${to.bottom - base.top - 48}px) scale(.71)`;
+    const run = face.current.animate(
+      [
+        { transform: `${a} scale(.4)`, opacity: 0 },
+        { transform: `${a} scale(1.08)`, opacity: 1, offset: 0.14 },
+        { transform: a, opacity: 1, offset: 0.2 },
+        { transform: a, opacity: 1, offset: 0.62, easing: "cubic-bezier(.5,0,.2,1)" },
+        { transform: b, opacity: 1 },
+      ],
+      { duration: 1850, fill: "forwards" },
+    );
+    run.onfinish = land;
+    return () => {
+      run.onfinish = null;
+      run.cancel();
+    };
+  }, [arriving]);
 
-  const count = shown.length;
+  const people = shown.length;
   const shares = canShareText();
+  // A big group's faces would fill the page: the first ones, and how many more
+  const faces = shown.length > 9 ? shown.slice(-8) : shown;
 
   return (
-    <Overlay>
-      <div ref={screen} role="dialog" aria-modal="true" aria-labelledby="iv-head" className="iv-screen">
-        <button type="button" onClick={onClose} aria-label="Close" className="iv-close">
-          <Icon name="x" className="w-[18px] h-[18px]" strokeWidth={2.4} />
-        </button>
-        <div className="iv-chip">
-          <i aria-hidden />
-          <span className="truncate">
-            {trip.name} · {fmtTripRange(trip)}
-          </span>
-        </div>
-        <div className="iv-head">
-          <h2 id="iv-head" key={heading} aria-live="polite">
+    <>
+      <PaperPage
+        title={trip.name}
+        onClose={onClose}
+        backLabel="Close the invite"
+        trip={trip}
+        pill={`${trip.name}, ${fmtSpan(trip.startDate, tripEndISO(trip))}`}
+        heading={
+          <span key={heading} aria-live="polite" className="block animate-fade-up motion-reduce:animate-none">
             {heading}
-          </h2>
-          <p>Their phone camera opens the trip in Orbit</p>
-        </div>
-
-        <div ref={qrBox} className="iv-qr" role="img" aria-label={`QR code for ${inviteLink(code)}`}>
-          <svg viewBox={`0 0 ${n} ${n}`} aria-hidden>
-            {cells.map((q) => (
-              <rect
-                key={`${q.r}-${q.c}`}
-                x={q.c}
-                y={q.r}
-                width={1.04}
-                height={1.04}
-                style={built ? { transitionDelay: `${q.delay}s` } : { transform: `translate(${q.dx}px, ${q.dy}px) scale(.6)`, opacity: 0, transition: "none" }}
-              />
-            ))}
-          </svg>
-          <span className={cn("iv-badge", built && !arriving && "iv-on")} aria-hidden>
-            <svg viewBox="0 0 40 40">
-              <path d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93" fill="none" stroke="#E9C46A" strokeWidth="3.84" strokeLinecap="round" />
-              <circle cx="20" cy="20" r="10.17" fill="#E9C46A" />
-              <circle cx="29.04" cy="4.34" r="3.39" fill="#1F3A68" />
-            </svg>
           </span>
-        </div>
-
-        <div ref={stack} className="iv-stack" aria-label={shown.map((m) => m.name).join(", ")}>
-          {shown.map((m) => (
-            <Avatar key={m.id} member={m} className="w-10 h-10 t-label iv-face-in" />
-          ))}
-        </div>
-        <p className="iv-count">{count <= 1 ? "Just you so far" : `${count} in the trip`}</p>
-
-        {arriving && (
-          <span className={cn("iv-arrive", arriving.small && "iv-small")} style={{ left: arriving.x, top: arriving.y }} aria-hidden>
-            <Avatar member={arriving.m} className="w-full h-full text-[inherit]" />
-          </span>
-        )}
-
-        <div className="iv-foot">
-          {/* A laptop browser with no share sheet can only copy the invite: say so */}
-          <p>{shares ? "Or send the link on WhatsApp" : "Or copy the invite and send it yourself"}</p>
-          <div className="flex gap-2">
-            <button type="button" onClick={() => void shareInvite(trip, { planLinkId: plan.state?.id })} className="iv-btn iv-primary flex-1">
-              <Icon name={shares ? "share" : "copy"} className="w-[18px] h-[18px]" strokeWidth={2.2} />
-              {shareLabel("Share invite link", "Copy the invite", shares)}
-            </button>
-            <button type="button" onClick={() => void copyInvite(trip)} aria-label={`Copy invite code ${code}`} className="iv-btn iv-code">
-              {code}
-              <Icon name="copy" className="w-3.5 h-3.5" strokeWidth={2.3} />
-            </button>
-          </div>
-          {plan.allowed && (
-            <button type="button" onClick={() => setPlanOpen(true)} className="iv-btn iv-plan">
-              <Icon name="link" className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
-              <span className="min-w-0 flex-1 text-left">
-                See the plan, no sign-in
-                <small>{plan.state ? "View-only link is on" : "Share a view-only link"}</small>
+        }
+        sub="Their phone camera opens the trip in Orbit"
+        className="in-invite"
+      >
+        <div ref={stage} className="relative">
+          <Ticket
+            label="Invite to the trip"
+            stub={
+              <div className="pp-acts">
+                {/* A laptop browser with no share sheet can only copy the invite: the button says so */}
+                <PaperButton tone="gold" icon={shares ? "share" : "copy"} onClick={() => void shareInvite(trip, { planLinkId: plan.state?.id })}>
+                  {shareLabel("Share invite", "Copy invite", shares)}
+                </PaperButton>
+                <PaperButton icon="copy" onClick={() => void copyInvite(trip)}>
+                  Copy code
+                </PaperButton>
+              </div>
+            }
+          >
+            <div ref={qrBox} className="in-qr" role="img" aria-label={`QR code for ${inviteLink(code)}`}>
+              <svg viewBox={`0 0 ${n} ${n}`} aria-hidden>
+                {cells.map((q) => (
+                  <rect
+                    key={`${q.r}-${q.c}`}
+                    x={q.c}
+                    y={q.r}
+                    width={1.04}
+                    height={1.04}
+                    style={built ? { transitionDelay: `${q.delay}s` } : { transform: `translate(${q.dx}px, ${q.dy}px) scale(.6)`, opacity: 0, transition: "none" }}
+                  />
+                ))}
+              </svg>
+              <span className={cn("in-qr-o", built && !arriving && "in-qr-on")} aria-hidden>
+                <svg viewBox="0 0 40 40">
+                  <path d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93" fill="none" stroke="#E9C46A" strokeWidth="3.84" strokeLinecap="round" />
+                  <circle cx="20" cy="20" r="10.17" fill="#E9C46A" />
+                  <circle cx="29.04" cy="4.34" r="3.39" fill="#1F3A68" />
+                </svg>
               </span>
-              <Icon name="chevronRight" className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-            </button>
+            </div>
+            <p className="in-code" style={{ "--n": code.length } as CSSProperties}>
+              {code}
+            </p>
+            <p className="pp-note">They scan this, or type the code in Orbit.</p>
+          </Ticket>
+
+          <div className="in-in">
+            <div ref={row} className="in-faces" role="img" aria-label={`In the trip: ${shown.map((m) => m.name).join(", ")}`}>
+              {faces.length < shown.length && <Face member={{ name: `+${shown.length - faces.length}`, color: "indigo" }} text={`+${shown.length - faces.length}`} />}
+              {faces.map((m) => (
+                <Face key={m.id} member={m} className="in-face-in" />
+              ))}
+            </div>
+            <p>{people <= 1 ? "Just you so far" : `${people} in the trip`}</p>
+          </div>
+          {arriving && (
+            <div ref={face} className="in-av in-arrive" aria-hidden>
+              <Face member={arriving} className="absolute inset-0 !w-full !h-full" />
+            </div>
           )}
         </div>
-      </div>
-      <Sheet open={planOpen} onClose={() => setPlanOpen(false)} title="See the plan, no sign-in">
-        <div className="space-y-3">
-          <p className="t-label text-muted">The invite lets people join the trip. This link only shows them the plan.</p>
-          <ShareLinkCard trip={trip} id="invite-share" />
+        {plan.allowed && (
+          <div className="in-box pp-card mt-4">
+            <InfoRow icon="link" title="See the plan, no sign-in" sub={plan.state ? "The view-only link is on" : "Share a view-only link"} onClick={() => setPlanOpen(true)} />
+          </div>
+        )}
+      </PaperPage>
+      <Sheet open={planOpen} onClose={() => setPlanOpen(false)} title={<SheetTitle>See the plan, no sign-in</SheetTitle>}>
+        <p className="in-p">The invite lets people join the trip. This link only shows them the plan.</p>
+        <div className="pp-card in-sheet-box">
+          <ViewLink trip={trip} />
         </div>
       </Sheet>
-    </Overlay>
+    </>
   );
 }
