@@ -42,4 +42,19 @@ describe("leg sanity check", () => {
     // Still caught by distance alone when the pin is plainly wrong
     expect(legLooksWrong({ ...hyd, time: "09:00", ...guessed }, { ...srisailam, time: "10:00", ...guessed }, 900)).toBe(true);
   });
+
+  it("a stop with no pin in the middle doesn't take the day's km with it", () => {
+    const lunch = { ...stop("lunch", "06:45", 0, 0, "Breakfast on the way"), coords: undefined };
+    const whole = dayRoute([hyd, mannanurTs, srisailam]).km;
+    const gap = dayRoute([hyd, lunch as never, srisailam]);
+    // Hyderabad to Srisailam is still counted, once, as an estimate with no time
+    expect(gap.km).toBeGreaterThan(150);
+    expect(gap.km).toBeLessThanOrEqual(whole);
+    expect([gap.estimated, gap.known, gap.travelMinutes]).toEqual([true, true, 0]);
+    expect(gap.legs).toEqual([null, null]);
+    // Unpinned at the start or the end: nothing to bridge, the pinned part is counted as before
+    expect(dayRoute([lunch as never, hyd, mannanurTs]).km).toBe(dayRoute([hyd, mannanurTs]).km);
+    // Two unpinned in a row are bridged once, not twice
+    expect(dayRoute([hyd, lunch as never, { ...(lunch as object), id: "tea" } as never, srisailam]).km).toBe(gap.km);
+  });
 });

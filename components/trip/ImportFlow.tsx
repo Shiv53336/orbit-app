@@ -37,6 +37,11 @@ import { useTripData } from "./TripContext";
  */
 
 type Source = { kind: "pdf"; file: Blob; name: string; doc?: TripDoc } | { kind: "image"; file: Blob; name: string } | { kind: "text"; text: string };
+/** How long the pin search may run: about 2.5 s a stop (three are looked up at a time), from 20 s up to 2 minutes. */
+export function pinSearchMs(stops: number): number {
+  return Math.min(120_000, Math.max(20_000, stops * 2500));
+}
+
 type Reader = "ai" | "offline";
 type PinState = "looking" | "found" | "none" | "offline";
 
@@ -198,7 +203,8 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
       setStep("review");
 
       if (navigator.onLine) {
-        const cap = setTimeout(() => ctrl.abort(), 20_000);
+        // Long enough for the plan's size: 20 seconds cut a 40-stop plan off with most of its pins still to find
+        const cap = setTimeout(() => ctrl.abort(), pinSearchMs(review.length));
         await matchPins(
           review.map((s) => ({ key: s.key, query: s.mapQuery, place: s.placeEn || s.place })),
           nearestKnownCoords(trip.days, trip.days.length),

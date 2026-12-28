@@ -198,6 +198,24 @@ export function dayRoute(stops: Stop[]): DayRoute {
       known = true;
     }
   }
+  // A stop with no pin has no leg to it or from it, and the day lost both: a 200 km day with one unpinned stop
+  // in the middle showed about 5 km. The distance is still there between the pinned stops on either side of it,
+  // so that hop is counted once, as an estimate with no time (the stop in between is somewhere along it).
+  let from = -1;
+  stops.forEach((s, i) => {
+    if (!s.coords) return;
+    if (from >= 0 && i - from > 1 && legs.slice(from, i).every((l) => l === null)) {
+      const across = legBetween(stops[from], s);
+      if (across && !across.suspect) {
+        km += across.km;
+        minutes += across.minutes;
+        if (across.km >= 1) timeUnknown = aboutUnknown = true;
+        estimated = true;
+        known = true;
+      }
+    }
+    from = i;
+  });
   return { legs, km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect };
 }
 
