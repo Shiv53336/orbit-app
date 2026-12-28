@@ -17,6 +17,7 @@ import { navigate } from "@/lib/router";
 import type { AppUser, CurrencyCode, Day, Trip, TripAgency, TripPay } from "@/lib/types";
 import { DayBars, PaperButton, PaperPage, Ticket, useTripPicture } from "../../paper";
 import { PaywallSheet } from "../../screens/PaywallSheet";
+import { useQuiet } from "../../screens/newtrip/useQuiet";
 import { confirmAction } from "../../ui/Confirm";
 import { reducedMotion } from "../../ui/motion";
 import { toast } from "../../ui/Toast";
@@ -120,6 +121,7 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
   const [keepPdf, setKeepPdf] = useState(true);
   const [checking, setChecking] = useState(false);
   const run = useRef<AbortController | null>(null);
+  const { settle, onClickCapture } = useQuiet();
   useEffect(() => () => run.current?.abort(), []);
 
   const entitlement = useEntitlement(user.id);
@@ -215,6 +217,7 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
     run.current?.abort();
     const ctrl = new AbortController();
     run.current = ctrl;
+    settle();
     setImporting(null);
     setError("");
     setProblem(null);
@@ -271,6 +274,7 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
 
   const body = useRef<HTMLDivElement>(null);
   function go(to: Step) {
+    settle();
     setError("");
     setStep(to);
     requestAnimationFrame(() => {
@@ -386,7 +390,8 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
   const said = plan?.src === "import" ? planStart(plan.draft, today).said : null;
   const dateHint = said ? `Your itinerary says ${fmtSpan(said.from, said.to)}${said.to.slice(0, 4) === today.slice(0, 4) ? "" : ` ${said.to.slice(0, 4)}`}.` : plan?.src === "later" ? (plan.days === null ? "Orbit fills in the days when it reads your itinerary, right after the trip is made." : "The stops are filled in when Orbit reads your itinerary.") : "";
   return (
-    <>
+    // No box of its own: it only hears the taps on the page and its sheets, which are drawn elsewhere
+    <div className="contents" onClickCapture={onClickCapture}>
       <PaperPage
         className="ah-page ah-new"
         title="New client trip"
@@ -548,7 +553,11 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
           keepPdf={plan.pdf ? keepPdf : null}
           onKeepPdf={setKeepPdf}
           update={(key, p) => setStops((all) => all.map((s) => (s.key === key ? { ...s, ...p } : s)))}
-          onClose={() => setChecking(false)}
+          onClose={() => {
+            // Its "Done" lay right over "Next"
+            settle();
+            setChecking(false);
+          }}
         />
       )}
       {paywall && (
@@ -565,6 +574,6 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
           }}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -93,7 +93,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
   const fileInput = useRef<HTMLInputElement>(null);
   const run = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const { hush, onClickCapture } = useQuiet();
+  const { settle, onClickCapture } = useQuiet();
   const checked = useChecked(trip, draft, stops, moveStart);
 
   useEffect(() => () => run.current?.abort(), []);
@@ -109,7 +109,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
     if (shown.current === step) return;
     shown.current = step;
     // "Read it" and "Add 5 stops" stand in the same spot: a double tap must not add a plan nobody has looked at
-    hush(step === "review" ? 700 : 350);
+    settle();
     scroller.current?.scrollTo({ top: 0 });
     if (step !== "paste") scroller.current?.querySelector<HTMLElement>("[data-page-head]")?.focus({ preventScroll: true });
   }, [step]);
@@ -454,7 +454,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
               saveVault={source?.kind === "pdf" && !source.doc ? saveVault : null}
               onSaveVault={setSaveVault}
               onReport={() => setReporting(true)}
-              onSettle={hush}
+              onSettle={settle}
             />
           )}
         </div>
