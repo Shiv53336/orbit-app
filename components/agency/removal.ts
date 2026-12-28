@@ -6,21 +6,29 @@
  * group's shared expenses still need the name.
  */
 import { formatMoney } from "@/lib/money";
-import { putBack, withoutMember } from "@/lib/members";
+import { withoutMember } from "@/lib/members";
 import { paidOf } from "@/lib/pay/plan";
+import { currentTrip } from "@/lib/ops";
 import { repo } from "@/lib/repo";
+import { stepOf } from "@/lib/takeBack";
 import type { Expense, Member, Payment, Trip } from "@/lib/types";
 import { resetInvite } from "../trip/actions";
 import { confirmAction } from "../ui/Confirm";
 import { toast, toastError } from "../ui/Toast";
+import { undoing } from "./people/records";
 
 /** Shared expenses are split by name: taking the name away would change what everyone else owes. */
 export function inExpenses(id: string, expenses: Expense[], payments: Payment[]): boolean {
   return expenses.some((e) => e.paidBy === id || e.splitAmong.includes(id)) || payments.some((p) => p.from === id || p.to === id);
 }
 
-/** Resolves true when the name is off the list. */
-export async function removeTraveller({ trip, expenses, payments }: { trip: Trip; expenses: Expense[]; payments: Payment[] }, member: Member): Promise<boolean> {
+/** What they paid, when removing them would take it out of the payments; 0 when the name stays for the shared expenses. */
+export function paidByLeaver({ trip, expenses, payments }: { trip: Trip; expenses: Expense[]; payments: Payment[] }, member: Member): number {
+  return trip.pay && !inExpenses(member.id, expenses, payments) ? paidOf(trip.pay, member.id) : 0;
+}
+
+/** Resolves true when the name is off the list. `asked`: the screen has asked already, and said what happens to the money. */
+export async function removeTraveller({ trip, expenses, payments }: { trip: Trip; expenses: Expense[]; payments: Payment[] }, member: Member, { asked = false } = {}): Promise<boolean> {
   const keepName = inExpenses(member.id, expenses, payments);
   if (keepName && !member.userId) {
     toast(`${member.name} is in the group's shared expenses, so the name stays on the list`);
@@ -29,7 +37,7 @@ export async function removeTraveller({ trip, expenses, payments }: { trip: Trip
   const paid = trip.pay ? paidOf(trip.pay, member.id) : 0;
   const money = paid > 0 ? ` The ${formatMoney(paid, trip.pay!.currency)} they paid is no longer counted in your payments.` : "";
   // Someone who never joined and paid nothing comes off at once: Undo is there
-  if (member.userId || money) {
+  if (!asked && (member.userId || money)) {
     const ok = await confirmAction({
       title: `Remove ${member.name} from this trip?`,
       message: keepName
@@ -43,10 +51,12 @@ export async function removeTraveller({ trip, expenses, payments }: { trip: Trip
   try {
     if (member.userId) await repo().removeMember(trip.id, member.userId);
     if (!keepName) {
-      const patch = withoutMember(trip, member.id);
-      await repo().updateTrip(trip.id, patch, trip);
+      // Off the trip as it is now: a room given to someone else while this was open must stay theirs
+      const now = (await currentTrip(trip.id)) ?? trip;
+      const patch = withoutMember(now, member.id);
+      await repo().updateTrip(trip.id, patch, now);
       if (member.userId) toast(`${member.name} was removed from ${trip.name}`);
-      else toast(`Removed ${member.name}`, { label: "Undo", run: () => void repo().updateTrip(trip.id, putBack(trip, patch), { ...trip, ...patch }).catch((e: Error) => toastError(e.message || "Couldn't put them back")) });
+      else toast(`Removed ${member.name}`, { label: "Undo", run: undoing(trip.id, [stepOf(now, patch)]) });
     } else toast(`${member.name} was removed from ${trip.name}`);
     // They still have the old link, which would let them straight back in
     if (member.userId && (trip.joinPolicy ?? "open") !== "approval") await resetInvite(trip, { title: "Get a new code too?", message: `${member.name} can join again with the old one. People already on the trip stay.` });
