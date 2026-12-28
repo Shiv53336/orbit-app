@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { guests, travellers } from "@/lib/agency";
+import { guests } from "@/lib/agency";
 import { bookingStatus, needsTicket, ticketsOf } from "@/lib/bookings";
+import { guestsJoined } from "@/lib/crew";
 import { forEveryone, lacking, ticketKind, ticketSets, type TicketSet } from "@/lib/groups/ticketSets";
 import { switchTab } from "@/lib/router";
 import type { TripDoc } from "@/lib/types";
@@ -20,7 +21,7 @@ import { HeldTicket } from "./people/HeldTicket";
 import { OneEach } from "./people/OneEach";
 import { SendSheet, WhoHasSheet } from "./people/TicketSheets";
 import { HoldEscape, MenuLine, SheetTitle, SoftButton, datesOf, many } from "./people/parts";
-import { kindArt, readersOf, useStopTimes } from "./people/tickets";
+import { kindArt, readerWords, readersOf, useStopTimes } from "./people/tickets";
 
 /** Tickets the wallet shows before "Show the rest" */
 const FIRST = 8;
@@ -39,44 +40,48 @@ export function TicketsSheet({ onClose }: { onClose: () => void; onPick?: (prese
   /** The ticket held up, by the id of one of its documents: it stays up while it is sent or changed */
   const [held, setHeld] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
-  const all = travellers(trip);
+  const { joined, total } = guestsJoined(trip);
   const sets = useMemo(() => ticketSets(docs, trip, user.id), [docs, trip, user.id]);
   const sorted = [...sets].sort((a, b) => Number(a.sent) - Number(b.sent) || when(a.stopId).sort.localeCompare(when(b.stopId).sort) || a.docs[0].createdAt - b.docs[0].createdAt);
-  const unsent = sorted.filter((s) => !s.sent);
+  /** For someone who has left the trip: nobody gets these until they are given to someone else */
+  const left = sorted.filter((s) => s.gone);
+  const unsent = sorted.filter((s) => !s.sent && !s.gone);
   const short = sorted.filter((s) => lacking(s, trip).length);
   const none = !sets.length;
   const byDoc = (id: string | null) => (id ? (sets.find((s) => s.docs.some((d) => d.id === id)) ?? null) : null);
   const heldSet = byDoc(held);
-  const joined = all.filter((m) => m.userId).length;
   // Bookings that have no ticket here: booked already, or still to book. Optional ones are not chased.
   const waiting = bookings.filter((b) => b.category === "Tickets & Darshan" && b.tag !== "Optional" && !ticketsOf(b, docs).length && (needsTicket(b, docs) || bookingStatus(b) !== "booked"));
 
   const close = () => setOpen(null);
   const add = (about: DocPreset = {}) => () => setOpen({ is: "add", about });
   const shown = whole ? sorted : sorted.slice(0, FIRST);
-  /** Which cards take the other colour of their kind, because the card before has the first one */
+  /** Which cards take the other colour of their kind: every second one, so that two trains are not the same card */
   const other = new Set<string>();
-  shown.forEach((s, i) => {
-    const before = shown[i - 1];
-    if (before && ticketKind(before.title) === ticketKind(s.title) && !other.has(before.id)) other.add(s.id);
-  });
+  const seen = new Map<string, number>();
+  for (const s of sorted) {
+    const kind = ticketKind(s.title);
+    const n = seen.get(kind) ?? 0;
+    if (n % 2) other.add(s.id);
+    seen.set(kind, n + 1);
+  }
 
   function label(s: TicketSet): { text: string; className?: string; lock?: boolean } {
     const no = lacking(s, trip).length;
+    if (s.gone) return { text: "Left the trip", className: "tx-few" };
     if (!s.sent) return { text: "Not sent", className: "tx-not" };
     if (no) return { text: `${no} missing`, className: "tx-few" };
-    if (s.who === "one") {
-      const who = readersOf(s, trip)[0];
-      return { text: who ? firstName(who.name) : "Left the trip", lock: true };
-    }
-    return { text: forEveryone(s, trip) ? "Everyone" : many(s.for.length, "person", "people") };
+    if (s.who === "one") return { text: firstName(readersOf(s, trip)[0]?.name ?? ""), lock: true };
+    return { text: forEveryone(s, trip) ? "Everyone" : many(readersOf(s, trip).length, "person", "people") };
   }
 
   const lost = short.length ? lacking(short[0], trip) : [];
   const lostName = trip.members.find((m) => m.id === lost[0])?.name ?? "";
   /** A ticket some have and most do not: then nobody can say that everyone has theirs */
   const partly = sets.find((s) => s.who === "each" && !forEveryone(s, trip));
+  const have = partly ? guests(trip).filter((m) => partly.for.includes(m.id)).length : 0;
   const everyone = !partly && sets.some((s) => forEveryone(s, trip));
+  const getters = trip.members.filter((m) => sets.some((s) => s.for.includes(m.id)));
   const files = sets.length === 1 ? "1 ticket" : sets.length === 2 ? "Both tickets" : `All ${sets.length} tickets`;
 
   return (
@@ -98,7 +103,7 @@ export function TicketsSheet({ onClose }: { onClose: () => void; onPick?: (prese
           live
           label="Tickets so far"
           stub={
-            none || (!unsent.length && !short.length) ? (
+            none || (!unsent.length && !short.length && !left.length) ? (
               <PaperButton tone="gold" icon="plus" className="w-full" onClick={add()}>
                 {none ? "Add the first one" : "Add ticket"}
               </PaperButton>
@@ -108,9 +113,13 @@ export function TicketsSheet({ onClose }: { onClose: () => void; onPick?: (prese
                   <PaperButton tone="gold" icon="send" onClick={() => setOpen({ is: "send", ids: unsent.map((s) => s.id) })}>
                     Send {unsent.length === 1 ? "it" : unsent.length}
                   </PaperButton>
-                ) : (
+                ) : short.length ? (
                   <PaperButton tone="gold" onClick={() => setOpen({ is: "who", id: short[0].id })}>
                     Add {lost.length === 1 ? "it" : lost.length}
+                  </PaperButton>
+                ) : (
+                  <PaperButton tone="gold" onClick={() => setHeld(left[0].id)}>
+                    {left.length === 1 ? "Open it" : "Open the first"}
                   </PaperButton>
                 )}
                 <PaperButton icon="plus" onClick={add()}>
@@ -141,6 +150,14 @@ export function TicketsSheet({ onClose }: { onClose: () => void; onPick?: (prese
               </div>
               <Pic src={kindArt(short[0].title)} />
             </div>
+          ) : left.length ? (
+            <div className="tv-side">
+              <div>
+                <h2 className="tv-h">{left.length === 1 ? "One ticket has no traveller" : `${left.length} tickets have no traveller`}</h2>
+                <p className="pp-note">{left.length === 1 ? "The one it was for has left. Give it to someone else, or remove it." : "The ones they were for have left. Give them to someone else, or remove them."}</p>
+              </div>
+              <Pic src={kindArt(left[0].title)} />
+            </div>
           ) : (
             <div className="tv-sq">
               <i aria-hidden>
@@ -150,13 +167,13 @@ export function TicketsSheet({ onClose }: { onClose: () => void; onPick?: (prese
                 <h2 className="tv-h">{everyone ? "Everyone has theirs" : `${many(sets.length, "ticket")} shared`}</h2>
                 <p className="pp-note">
                   {partly
-                    ? `${partly.title}: ${partly.for.length} of ${many(guests(trip).length, "traveller")} have one.`
+                    ? `${partly.title}: ${have} of ${many(total, "traveller")} ${have === 1 ? "has" : "have"} one.`
                     : !everyone
-                    ? `For ${sets.length === 1 && sets[0].who === "one" ? `${readersOf(sets[0], trip)[0]?.name ?? "one person"} only` : many(new Set(sets.flatMap((s) => s.for)).size, "traveller")}, ready with no internet.`
-                    : joined === all.length
+                    ? `For ${sets.length === 1 && sets[0].who === "one" ? `${readersOf(sets[0], trip)[0]?.name ?? "one person"} only` : readerWords(getters, trip)}, ready with no internet.`
+                    : joined === total
                       ? `${files}, ready with no internet.`
                       : joined
-                        ? `${files}. ${joined} can open ${sets.length === 1 ? "it" : "them"} now, ${all.length - joined} when they join.`
+                        ? `${files}. ${joined} can open ${sets.length === 1 ? "it" : "them"} now, ${total - joined} when they join.`
                         : `${files}. They can open ${sets.length === 1 ? "it" : "them"} when they join.`}
                 </p>
               </div>
@@ -206,7 +223,7 @@ export function TicketsSheet({ onClose }: { onClose: () => void; onPick?: (prese
             </>
           ) : (
             <>
-              <h2 className="tx-head">{!unsent.length ? "In their Vault" : unsent.length === sets.length ? "Ready to send" : "All tickets"}</h2>
+              <h2 className="tx-head">{!unsent.length && !left.length ? "In their Vault" : unsent.length === sets.length ? "Ready to send" : "All tickets"}</h2>
               <div className="tx-wal">
                 {shown.map((s) => {
                   const tag = label(s);
@@ -230,9 +247,9 @@ export function TicketsSheet({ onClose }: { onClose: () => void; onPick?: (prese
                 <div className="tx-pocket">
                   <b>
                     <Icon name={unsent.length ? "lock" : "check"} className="w-[18px] h-[18px]" strokeWidth={2.2} />
-                    {!unsent.length ? "In each traveller's Vault" : unsent.length === sets.length ? "Not sent yet" : `${unsent.length} not sent yet`}
+                    {!unsent.length ? (left.length === sets.length ? "Nobody has them now" : "In each traveller's Vault") : unsent.length === sets.length ? "Not sent yet" : `${unsent.length} not sent yet`}
                   </b>
-                  <span>{unsent.length ? `Only you can see ${unsent.length === 1 ? "it" : "them"}` : "Opens with no internet"}</span>
+                  <span>{unsent.length ? `Only you can see ${unsent.length === 1 ? "it" : "them"}` : left.length === sets.length ? "" : "Opens with no internet"}</span>
                 </div>
               </div>
               {shown.length < sorted.length && (

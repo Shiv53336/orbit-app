@@ -4,7 +4,9 @@ import { useMemo, useState, type FormEvent } from "react";
 import { newId } from "@/lib/ids";
 import { nextColor } from "@/lib/members";
 import { EMPTY_RECORD, readPeople } from "@/lib/people";
+import { currentTrip } from "@/lib/ops";
 import { repo } from "@/lib/repo";
+import { stepOf } from "@/lib/takeBack";
 import type { Member } from "@/lib/types";
 import { useTripData } from "../../trip/TripContext";
 import { PaperButton } from "../../paper";
@@ -12,6 +14,7 @@ import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { sendInvite, useDevice, useShares } from "../share";
 import { SheetTitle, many } from "./parts";
+import { undoing } from "./records";
 
 /** Names typed or pasted from the agency's list: they are on the trip at once and join with the invite. */
 export function AddPeople({ onClose }: { onClose: () => void }) {
@@ -36,23 +39,18 @@ export function AddPeople({ onClose }: { onClose: () => void }) {
     if (!fresh.length) return;
     setBusy(true);
     try {
-      const members: Member[] = [...trip.members];
-      const people = { ...trip.people };
+      // Onto the trip as it is now: someone may have joined while the names were typed
+      const now = (await currentTrip(trip.id)) ?? trip;
+      const members: Member[] = [...now.members];
+      const people = { ...now.people };
       for (const p of fresh) {
         const id = newId();
         members.push({ id, name: p.name, color: nextColor(members), userId: null, role: "member" });
         if (p.phone) people[id] = { ...EMPTY_RECORD, phone: p.phone };
       }
       const patch = { members, ...(phones ? { people } : {}) };
-      await repo().updateTrip(trip.id, patch, trip);
-      const back = { members: trip.members, ...(phones ? { people: trip.people ?? {} } : {}) };
-      toast(`Added ${fresh.length === 1 ? fresh[0].name : many(fresh.length, "traveller")}`, {
-        label: "Undo",
-        run: () =>
-          void repo()
-            .updateTrip(trip.id, back, { ...trip, ...patch })
-            .catch((err: Error) => toastError(err.message || "Couldn't undo that")),
-      });
+      await repo().updateTrip(trip.id, patch, now);
+      toast(`Added ${fresh.length === 1 ? fresh[0].name : many(fresh.length, "traveller")}`, { label: "Undo", run: undoing(trip.id, [stepOf(now, patch)]) });
       onClose();
     } catch (err) {
       toastError((err as Error).message || "Couldn't add those names");
