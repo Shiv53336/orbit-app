@@ -23,7 +23,12 @@ export interface PriceText {
 /** Signs that name one currency. "$", "¥" and "Rs" are shared by several, so they aren't here. */
 const SURE_SIGNS: Record<string, CurrencyCode> = { "₹": "INR", "€": "EUR", "£": "GBP", "฿": "THB", RM: "MYR", "S$": "SGD", "A$": "AUD", "AU$": "AUD", "US$": "USD", "रू": "NPR", "රු": "LKR" };
 /** Signs several currencies share, and which of Orbit's they can be. The phone's region settles it. */
-const SHARED_SIGNS: Record<string, CurrencyCode[]> = { $: ["USD", "AUD", "SGD"], "¥": ["JPY"], RS: ["INR", "NPR", "LKR"], "₨": ["INR", "NPR", "LKR"] };
+const SHARED_SIGNS: Record<string, CurrencyCode[]> = {
+  $: ["USD", "AUD", "SGD", "CAD", "NZD", "HKD", "TWD", "MXN", "ARS", "CLP", "COP"],
+  "¥": ["JPY", "CNY"],
+  RS: ["INR", "NPR", "LKR", "PKR", "MUR"],
+  "₨": ["INR", "NPR", "LKR", "PKR", "MUR"],
+};
 
 /** The sign or code beside the number, without spaces and dots: "₹", "Rs", "NPR", "US$". */
 function signOf(p: Pick<PriceText, "prefix" | "suffix">): string {

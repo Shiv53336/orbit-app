@@ -20,7 +20,9 @@ describe("reading a store price", () => {
     for (const s of ["Rs 1,400.00", "Rs. 450", "LKRs 1,500.00", "NPRs 1,200", "MURs 450.00", "PKR 1,400.00", "SLRs. 1,500"]) expect(read(s).currency, s).not.toBe("INR");
     expect(read("NPRs 1,200").currency).toBe("NPR");
     expect(read("LKR 1,500.00").currency).toBe("LKR");
-    expect(read("MURs 450.00").currency).toBeNull();
+    // A three-letter code is taken as the code, for every currency Orbit has; one it doesn't have stays unknown
+    expect(read("MURs 450.00").currency).toBe("MUR");
+    expect(read("SCRs 450.00").currency).toBeNull();
     expect(read("RM 9.90").currency).toBe("MYR");
     expect(read("24,99 €").currency).toBe("EUR");
     expect(read("A$7.99").currency).toBe("AUD");
@@ -31,13 +33,17 @@ describe("reading a store price", () => {
     expect(priceCurrency(read("Rs 1,400.00"), "en-IN")).toBe("INR");
     expect(priceCurrency(read("Rs 1,400.00"), "ne-NP")).toBe("NPR");
     expect(priceCurrency(read("Rs 1,400.00"), "si-LK")).toBe("LKR");
-    // Pakistan and Mauritius: Orbit has no such currency, so nothing is booked (it used to be booked as INR)
-    expect(priceCurrency(read("Rs 1,400.00"), "ur-PK")).toBeNull();
-    expect(priceCurrency(read("Rs 450.00"), "en-MU")).toBeNull();
-    expect(priceCurrency(read("MURs 450.00"), "en-IN")).toBeNull();
+    // Pakistan and Mauritius write "Rs" too, and Orbit has both currencies now
+    expect(priceCurrency(read("Rs 1,400.00"), "ur-PK")).toBe("PKR");
+    expect(priceCurrency(read("Rs 450.00"), "en-MU")).toBe("MUR");
+    // Rupees in a country that doesn't use them, and a code Orbit has no currency for: not booked
+    expect(priceCurrency(read("Rs 450.00"), "en-SC")).toBeNull();
+    expect(priceCurrency(read("SCRs 450.00"), "en-IN")).toBeNull();
+    expect(priceCurrency(read("$4.99"), "en-CA")).toBe("CAD");
+    expect(priceCurrency(read("¥30"), "zh-CN")).toBe("CNY");
     expect(priceCurrency(read("$4.99"), "en-US")).toBe("USD");
     expect(priceCurrency(read("$4.99"), "en-AU")).toBe("AUD");
-    expect(priceCurrency(read("$4.99"), "en-CA")).toBeNull();
+    expect(priceCurrency(read("$4.99"), "en-KW")).toBeNull();
     expect(priceCurrency(read("$4.99"), "en-IN")).toBeNull();
     expect(priceCurrency(read("₹799"), "en-US")).toBe("INR");
     expect(priceCurrency(read("24,99 €"), "en-US")).toBe("EUR");
