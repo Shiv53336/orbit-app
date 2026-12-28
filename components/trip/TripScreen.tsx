@@ -215,15 +215,6 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
 
         <nav aria-label="Trip sections" className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[var(--safe-b)] md:static md:order-first md:shrink-0 md:border-t-0 md:border-b md:pb-0">
           <div className={cn("relative flex items-stretch px-1", WIDE_COLUMN, "@2xl/trip:px-2 @2xl/trip:gap-1")}>
-            {/* One pill that slides to the open tab */}
-            <span
-              aria-hidden
-              className="absolute top-0 bottom-0 left-1 flex flex-col items-center justify-center gap-1 pointer-events-none transition-transform duration-500 [transition-timing-function:var(--ease-spring)] motion-reduce:transition-none @2xl/trip:hidden"
-              style={{ width: `calc((100% - 0.5rem) / ${tabs.length})`, transform: `translateX(${Math.max(0, tabs.findIndex((t) => t.key === shown)) * 100}%)` }}
-            >
-              <span className="w-14 h-8 rounded-full bg-orbit-50" />
-              <span className="t-label invisible">.</span>
-            </span>
             {tabs.map((t) => {
               const active = t.key === shown;
               // One nudge per thing: a missing ticket is listed in the Vault, without a second number on the bar
@@ -241,17 +232,18 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                     active ? "text-orbit-700 @2xl/trip:bg-orbit-50" : "text-muted hover:text-ink @2xl/trip:hover:bg-well",
                   )}
                 >
-                  <span className="relative w-14 h-8 rounded-full flex items-center justify-center @2xl/trip:w-auto @2xl/trip:h-auto">
-                    <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.9} />
+                  {/* The open tab is told by its colour and weight alone: no pill behind it */}
+                  <span className="relative w-10 h-6 flex items-center justify-center @2xl/trip:w-auto @2xl/trip:h-auto">
+                    <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.8} />
                     {badge?.count ? (
-                      <span className="absolute -top-1 right-1.5 @2xl/trip:-top-2.5 @2xl/trip:-right-3.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-label font-semibold flex items-center justify-center" aria-hidden>
+                      <span className="absolute -top-1.5 -right-1 @2xl/trip:-top-2.5 @2xl/trip:-right-3.5 min-w-[18px] h-[18px] px-1 rounded-full bg-gold-400 text-ongold t-caption font-bold flex items-center justify-center" aria-hidden>
                         {badge.count}
                       </span>
                     ) : badge?.dot ? (
-                      <span className="absolute top-0 right-2.5 @2xl/trip:-top-1 @2xl/trip:-right-1.5 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
+                      <span className="absolute -top-0.5 right-0.5 @2xl/trip:-top-1 @2xl/trip:-right-1.5 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
                     ) : null}
                   </span>
-                  <span className={cn("t-label", active ? "font-semibold" : "font-medium")}>{t.label}</span>
+                  <span className={cn("t-caption @2xl/trip:t-label", active ? "font-bold" : "font-medium")}>{t.label}</span>
                   {badge && <span className="sr-only">, {badge.say}</span>}
                 </button>
               );

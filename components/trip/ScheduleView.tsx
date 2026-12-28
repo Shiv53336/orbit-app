@@ -48,7 +48,7 @@ import { PinDrop } from "./PinDrop";
 import { PlacePicker } from "./PlacePicker";
 import { ReorderSheet } from "./ReorderSheet";
 import { dayStay, dayTitle, editedDay, keptEnglish, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
-import { Chips, PanelHead, pinsToCheck, SOFT_CARD, stopChips } from "./parts";
+import { Chips, PanelHead, pinsToCheck, stopChips } from "./parts";
 import { useTripData } from "./TripContext";
 import { SwipeDone } from "./SwipeDone";
 import { RollingNumber } from "../ui/SlidingTabs";
@@ -160,7 +160,9 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
   // On a live trip the days gone by fold into one row, so today is at the top
   const [pastOpen, setPastOpen] = useState(false);
   const past = today && only === null ? today - 1 : 0;
-  const shown = only !== null ? [only] : trip.days.map((_, i) => i + 1).filter((n) => pastOpen || n > past);
+  // One or two days gone by stay in the list as closed cards; more than that fold into one row, so today stays near the top
+  const foldPast = past > 2;
+  const shown = only !== null ? [only] : trip.days.map((_, i) => i + 1).filter((n) => !foldPast || pastOpen || n > past);
   /** Which day cards are open: today's to start with, then whatever the person opens or folds ("Open all" opens every day) */
   const [openList, setOpenList] = useState<number[] | null>(null);
   // Opened from its card on Home: the day cards rise in one after another (lib/router viewMorph)
@@ -205,10 +207,10 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
     setOpenList([...opened, dayNum]);
     setTimeout(() => list.current?.querySelector(`[data-day="${dayNum}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 400);
   }
-  /** The date bubble on the timeline: "Dec" over "18" */
-  function tileOf(n: number): { mo: string; dn: string } {
+  /** The date on a day card: "SUN" over "27" */
+  function tileOf(n: number): { wd: string; dn: string } {
     const d = dayDate(trip, n);
-    return { mo: d.toLocaleDateString("en-US", { month: "short" }), dn: String(d.getDate()) };
+    return { wd: d.toLocaleDateString("en-US", { weekday: "short" }), dn: String(d.getDate()) };
   }
 
   const opened = openList ?? (today ? [today] : []);
@@ -322,14 +324,13 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
       <PanelHead title={only !== null ? `Day ${only}` : "Trip plan"} className="-mb-1.5">
         <span className="flex items-center gap-0.5 -mr-1.5 shrink-0">
           {!empty && canEdit && (
-            <button type="button" onClick={onImport} className="min-h-11 px-1.5 t-caption font-semibold text-orbit-600 dark:text-orbit-300 inline-flex items-center gap-1">
-              <Icon name="download" className="w-3.5 h-3.5" strokeWidth={2.2} />
-              Import
+            <button type="button" onClick={onImport} className="min-h-11 px-1.5 t-label font-semibold text-orbit-600 dark:text-orbit-300">
+              Import a plan
             </button>
           )}
           {!empty && canEdit && total > 1 && <span aria-hidden className="w-px h-3 bg-line" />}
           {only !== null ? (
-            <button type="button" onClick={() => pickDay(null)} className="min-h-11 px-1.5 t-caption font-semibold text-orbit-600 dark:text-orbit-300">
+            <button type="button" onClick={() => pickDay(null)} className="min-h-11 px-1.5 t-label font-semibold text-orbit-600 dark:text-orbit-300">
               Show all days
             </button>
           ) : (
@@ -337,7 +338,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
               <button type="button" onClick={() => {
                   setOpenList(allOpen ? [] : trip.days.map((_, i) => i + 1));
                   if (!allOpen) setPastOpen(true);
-                }} className="min-h-11 px-1.5 t-caption font-semibold text-orbit-600 dark:text-orbit-300">
+                }} className="min-h-11 px-1.5 t-label font-semibold text-orbit-600 dark:text-orbit-300">
                 {allOpen ? "Close all" : "Open all"}
               </button>
             )
@@ -346,7 +347,7 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
       </PanelHead>
 
       {stays.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4" role="group" aria-label="Places on this trip">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5" role="group" aria-label="Places on this trip">
           {stays.map(({ d, range }) => (
             <button
               key={d.id}
@@ -364,10 +365,9 @@ export function ScheduleView({ onMap, onImport }: { onMap: (day: number) => void
         </div>
       )}
 
-      {/* The days on a thin timeline: a date bubble for each, then its card */}
-      <div ref={list} className={cn("relative space-y-2.5", rise && "trip-rise")}>
-        {shown.length > 1 && <span aria-hidden className="absolute left-[19px] top-6 bottom-6 w-px bg-line" />}
-        {past > 0 && (
+      {/* The days, a card each: the date on the left, a coloured edge for where the day stands */}
+      <div ref={list} className={cn("relative space-y-3", rise && "trip-rise")}>
+        {foldPast && (
           <button
             type="button"
             onClick={() => setPastOpen((o) => !o)}
@@ -517,7 +517,7 @@ interface DayActions {
   /** A leg whose km can't be right: open the next stop's editor at its map pin */
   checkPin: (stop: Stop, day: number) => void;
   toggle: (day: number) => void;
-  /** The date bubble: show only that day (or all days again) */
+  /** The date on a day card: show only that day (or all days again) */
   only: (day: number) => void;
   editDay: (day: number) => void;
   map: (day: number) => void;
@@ -546,14 +546,11 @@ function NowCard({ stop, here, nowMin, day, en, docs, acts, canEdit }: { stop: S
   const rest = restDocs.length + restChips.length + (note ? 1 : 0);
   const good = here && !over;
   return (
-    <section aria-label={here ? "Here now" : "Next stop"} className={cn("bg-card rounded-card p-4 ring-[1.5px]", good ? "ring-success" : "ring-gold-400")}>
+    <section aria-label={here ? "Here now" : "Next stop"} className="bg-card rounded-card p-4 shadow-lift dark:border dark:border-line">
       <div className="flex items-center gap-2">
-        <span className={cn("inline-flex items-center gap-1 min-h-6 px-2 rounded-full t-caption font-semibold", good ? "bg-success-tint text-success" : "bg-gold-50 text-gold-800")}>
-          <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden />
-          {over ? "Done with this stop?" : here ? "Here now" : `Next, ${fmtCountdown(nowMin, minutesOf(stop.time))}`}
-        </span>
-        <span className="t-label font-semibold text-muted tabular-nums whitespace-nowrap">{fmtTime(stop.time)}</span>
-        <button type="button" onClick={() => acts.stopActions(stop, day)} aria-label={`Actions for ${place}`} className="ml-auto w-11 h-11 -my-2.5 -mr-2.5 rounded-full text-muted hover:text-ink flex items-center justify-center">
+        <span className={cn("t-overline", good ? "text-success" : "text-gold-800")}>{over ? "Done with this stop?" : here ? "Here now" : `Next · ${fmtCountdown(nowMin, minutesOf(stop.time))}`}</span>
+        <span className="ml-auto t-label text-muted whitespace-nowrap">{fmtTime(stop.time)}</span>
+        <button type="button" onClick={() => acts.stopActions(stop, day)} aria-label={`Actions for ${place}`} className="w-11 h-11 -my-3 -mr-3 -ml-1 rounded-full text-muted hover:text-ink flex items-center justify-center">
           <Icon name="more" className="w-4 h-4" strokeWidth={2.6} />
         </button>
       </div>
@@ -588,32 +585,37 @@ function NowCard({ stop, here, nowMin, day, en, docs, acts, canEdit }: { stop: S
           ))}
         </div>
       )}
-      <div className="mt-2 flex flex-wrap gap-2">
+      {/* One gold button: the thing to do now. It is Navigate, until the stop looks over; then it is "Yes, done". */}
+      <div className={cn("mt-3 flex flex-wrap gap-2.5", over && "flex-row-reverse")}>
+        <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={cn("press min-h-11 rounded-xl t-body inline-flex items-center justify-center gap-2 whitespace-nowrap", over ? QUIET_ACTION : MAIN_ACTION)}>
+          <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2} />
+          Navigate
+        </a>
         {canEdit && (
-          <button type="button" onClick={() => acts.toggleDone(stop)} aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`} className={cn("press flex-1 min-h-12 px-3 rounded-xl t-body font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap", over ? "bg-orbit-600 text-white" : "bg-well text-ink")}>
-            <Icon name="check" className="w-4 h-4" strokeWidth={2.6} />
+          <button type="button" onClick={() => acts.toggleDone(stop)} aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`} className={cn("press min-h-11 rounded-xl t-body inline-flex items-center justify-center gap-2 whitespace-nowrap", over ? MAIN_ACTION : QUIET_ACTION)}>
             {over ? "Yes, done" : "Mark done"}
           </button>
         )}
-        <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={cn("press flex-1 min-h-12 px-3 rounded-xl t-body font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap", over ? "bg-well text-ink" : "bg-orbit-600 text-white")}>
-          <Icon name="navigate" className="w-4 h-4" strokeWidth={2.4} />
-          Navigate
-        </a>
       </div>
     </section>
   );
 }
 
+/** The gold button of a card, and the outlined one beside it */
+const MAIN_ACTION = "flex-1 px-3 bg-gold-400 text-ongold font-bold";
+const QUIET_ACTION = "px-4 border border-control text-ink hover:bg-well transition";
+
 type DayStatus = "done" | "live" | "upcoming";
 
 /**
- * Today stands out in navy, days gone by step back in grey, days ahead are plain. Red is left for what
- * needs attention (a closing time missed, "No phones", deleting), so a finished trip doesn't look like errors.
+ * A coloured edge says where a day stands: green for today, gold for the days ahead, grey for days gone by.
+ * Red is left for what needs attention (a closing time missed, "No phones", deleting), so a finished trip
+ * doesn't look like errors.
  */
-const DAY_LOOK: Record<DayStatus, { tile: string; text: string; word: string }> = {
-  upcoming: { tile: "bg-card text-ink shadow-[inset_0_0_0_1px_var(--color-line)]", text: "text-muted", word: "Coming up" },
-  live: { tile: "bg-navy text-white dark:bg-orbit-600", text: "text-success", word: "Today" },
-  done: { tile: "bg-well text-muted", text: "text-muted", word: "Done" },
+const DAY_LOOK: Record<DayStatus, { edge: string; weekday: string; word: string }> = {
+  upcoming: { edge: "bg-gold-400", weekday: "text-muted", word: "Coming up" },
+  live: { edge: "bg-success", weekday: "text-success", word: "Today" },
+  done: { edge: "bg-control", weekday: "text-muted", word: "Done" },
 };
 
 /** The dashed line that joins a day's stops, behind the dots */
@@ -629,8 +631,8 @@ interface DayCardProps {
   /** The day's content as text: cards compare this rather than the object, which every sync replaces */
   sig: string;
   date: string;
-  /** The date bubble: month and day of the month */
-  tile: { mo: string; dn: string };
+  /** The date on the card: weekday and day of the month */
+  tile: { wd: string; dn: string };
   /** Today only: "1 of 4 stops done" */
   progress: string | null;
   isToday: boolean;
@@ -761,46 +763,34 @@ const DayCard = memo(
     const lateRow = isToday && doneCount < stops.length ? "today" : exit && status !== "done" ? "exit" : null;
     const line = isToday && live ? dayLateLine(stops, route.legs, live.nowMin, en) : null;
     return (
-      <section data-day={dayNum} aria-labelledby={`day-h-${dayNum}`} className="relative grid grid-cols-[40px_minmax(0,1fr)] gap-2.5 scroll-mt-20">
-        {/* The date bubble on the timeline: a tap shows just this day (or every day again) */}
-        <button
-          type="button"
-          onClick={() => acts.only(dayNum)}
-          aria-pressed={forced}
-          aria-label={forced ? "Show all days" : `Show only Day ${dayNum}, ${date}`}
-          className="relative z-[1] mt-3 w-10 h-11 -my-0.5 flex items-start justify-center press"
-        >
-          <span aria-hidden className={cn("w-10 h-10 rounded-full ring-4 ring-warmbg flex flex-col items-center justify-center tabular-nums", look.tile, forced && "outline-2 outline-offset-1 outline-current")}>
-            <span className="t-caption font-semibold leading-none opacity-80">{tile.mo}</span>
-            <span className="t-label font-bold leading-none mt-0.5">{tile.dn}</span>
-          </span>
-        </button>
-        <div className={cn("relative isolate overflow-hidden", SOFT_CARD)}>
-          <button
-            type="button"
-            onClick={() => acts.toggle(dayNum)}
-            aria-expanded={open}
-            aria-controls={`day-b-${dayNum}`}
-            className="w-full min-h-[68px] text-left pl-3.5 pr-2 py-2 grid grid-cols-[minmax(0,1fr)_64px] gap-3 items-center rounded-card"
-          >
-            <span className="min-w-0">
-              <h2 id={`day-h-${dayNum}`} className={cn("t-body font-semibold text-pretty [overflow-wrap:anywhere]", status === "done" ? "text-ink/80" : "text-ink")}>
-                <span className="sr-only">
-                  Day {dayNum}, {date}
-                  {isToday ? ", today" : status === "done" ? ", done" : ""}
-                  {": "}
-                </span>
-                {heading}
-              </h2>
-              <span className="mt-0.5 flex items-start gap-1.5 min-w-0 t-caption text-muted">
-                {status === "live" && (
-                  <span aria-hidden className={cn("shrink-0 inline-flex items-center gap-1 font-semibold", look.text)}>
-                    <span className="w-1.5 h-1.5 rounded-full bg-current chip-pulse" />
-                    {look.word}
+      <section data-day={dayNum} aria-labelledby={`day-h-${dayNum}`} className="relative scroll-mt-20">
+        <div className={cn("relative isolate overflow-hidden bg-card rounded-card dark:border dark:border-line", status === "live" && "shadow-lift")}>
+          <span aria-hidden className={cn("absolute left-0 inset-y-0 w-1", look.edge)} />
+          <div className="relative grid grid-cols-[40px_minmax(0,1fr)] gap-3.5 items-center pl-[18px] pr-3.5 py-3 min-h-[68px]">
+            {/* The date: a tap shows just this day (or every day again) */}
+            <button
+              type="button"
+              onClick={() => acts.only(dayNum)}
+              aria-pressed={forced}
+              aria-label={forced ? "Show all days" : `Show only Day ${dayNum}, ${date}`}
+              className={cn("relative z-[1] w-10 min-h-11 rounded-xl flex flex-col items-center justify-center press tabular-nums", forced && "bg-well")}
+            >
+              <span aria-hidden className={cn("t-overline leading-none", look.weekday)}>{tile.wd}</span>
+              <span aria-hidden className={cn("t-display font-extrabold leading-none mt-1", status === "done" ? "text-ink/70" : "text-ink")}>{tile.dn}</span>
+            </button>
+            {/* The rest of the header opens and closes the day; its tap area covers the whole row */}
+            <button type="button" onClick={() => acts.toggle(dayNum)} aria-expanded={open} aria-controls={`day-b-${dayNum}`} className="min-w-0 text-left grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-center after:absolute after:inset-0 after:content-['']">
+              <span className="min-w-0">
+                <h2 id={`day-h-${dayNum}`} className={cn(status === "live" ? "t-title" : "t-body font-semibold", "text-pretty [overflow-wrap:anywhere]", status === "done" ? "text-ink/80" : "text-ink")}>
+                  <span className="sr-only">
+                    Day {dayNum}, {date}
+                    {isToday ? ", today" : status === "done" ? ", done" : ""}
+                    {": "}
                   </span>
-                )}
-                {status === "done" && <Icon name="check" className={cn("w-3 h-3 shrink-0", look.text)} strokeWidth={3} />}
-                <span className="min-w-0">
+                  {heading}
+                </h2>
+                <span className="mt-0.5 block min-w-0 t-label text-muted">
+                  {status === "done" && stops.length > 0 && <span aria-hidden>Done · </span>}
                   {isToday && progress && route.known ? (
                     <>
                       {progress} · <RollingNumber value={Math.round(kmLeft)} format={(n) => fmtKm(Math.round(n), route.estimated, unit)} /> left
@@ -815,46 +805,50 @@ const DayCard = memo(
                     </>
                   )}
                 </span>
+                {stay && (
+                  <span className="mt-0.5 t-caption font-semibold text-orbit-600 flex items-center gap-1 min-w-0">
+                    <Icon name="pin" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{stay.d.name}</span>
+                  </span>
+                )}
+                {meet && (
+                  <span className="t-caption font-semibold text-gold-800 mt-0.5 flex items-center gap-1 min-w-0">
+                    <Icon name="flag" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{meet}</span>
+                  </span>
+                )}
+                {fit && !open && (
+                  <span className="t-caption font-semibold text-danger mt-0.5 flex items-center gap-1 min-w-0">
+                    <Icon name="timer" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
+                    <span className="min-w-0">{fit.headline}</span>
+                  </span>
+                )}
+                {shiftNote && (
+                  <span className="t-caption font-semibold text-gold-800 mt-0.5 flex items-center gap-1 min-w-0">
+                    <Icon name="timer" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
+                    <span className="min-w-0">{shiftNote}</span>
+                  </span>
+                )}
               </span>
-              {stay && (
-                <span className="mt-0.5 t-caption font-semibold text-orbit-600 flex items-center gap-1 min-w-0">
-                  <Icon name="pin" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{stay.d.name}</span>
-                </span>
-              )}
-              {meet && (
-                <span className="t-caption font-semibold text-gold-800 mt-0.5 flex items-center gap-1 min-w-0">
-                  <Icon name="flag" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{meet}</span>
-                </span>
-              )}
-              {fit && !open && (
-                <span className="t-caption font-semibold text-danger mt-0.5 flex items-center gap-1 min-w-0">
-                  <Icon name="timer" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
-                  <span className="min-w-0">{fit.headline}</span>
-                </span>
-              )}
-              {shiftNote && (
-                <span className="t-caption font-semibold text-gold-800 mt-0.5 flex items-center gap-1 min-w-0">
-                  <Icon name="timer" className="w-3 h-3 shrink-0" strokeWidth={2.2} />
-                  <span className="min-w-0">{shiftNote}</span>
-                </span>
-              )}
-            </span>
-            <DayThumb thumbKey={thumbKey} placeThumb={placeThumb} title={`${data.title} ${data.stops.map((s) => s.place).join(" ")}`} />
-          </button>
+              {/* A photo of the day when there is one; otherwise just the arrow */}
+              <span className="flex items-center gap-2 shrink-0">
+                {(thumbKey || placeThumb) && <DayThumb thumbKey={thumbKey} placeThumb={placeThumb} title={`${data.title} ${data.stops.map((s) => s.place).join(" ")}`} />}
+                <Icon name="chevronDown" className={cn("w-[18px] h-[18px] text-control transition-transform", open ? "rotate-180" : "-rotate-90")} strokeWidth={2} />
+              </span>
+            </button>
+          </div>
 
           <div id={`day-b-${dayNum}`} className="fold" data-open={open} inert={!open}>
             <div className="fold-in">
               {seen && <div>
                 {canEdit && offerPick && stay && <PickNear name={stay.d.name} at={stay.d.coords ?? null} online={online} onPick={(at) => acts.pick({ title: stay.d.name, at, range: stay.range })} />}
 
-                <div className="px-3 pb-3">
-                  <div aria-hidden className="mx-0.5 mb-2 border-t border-line/70" />
+                <div className="pl-[18px] pr-3.5 pb-3">
+                  <div aria-hidden className="-mr-3.5 mb-2 border-t border-line" />
                   {fit && <DayFitBanner fit={fit} onOpen={() => acts.fit(dayNum)} className="mb-2" />}
                   {stops.length > 0 && (
                     <ol className="relative pt-0.5">
-                      <span aria-hidden className="absolute left-[53px] top-4 bottom-5 w-0.5" style={DASHED} />
+                      <span aria-hidden className="absolute left-[61px] top-4 bottom-5 w-0.5" style={DASHED} />
                       {stops.map((stop, idx) => {
                         const leg = route.legs[idx];
                         const next = stops[idx + 1];
@@ -891,23 +885,19 @@ const DayCard = memo(
                           ) : null;
                         const name = (
                           <button type="button" onClick={() => acts.tapStop(stop, dayNum)} {...acts.longPress(stop, dayNum)} className="relative block w-full text-left select-none before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']">
-                            <span className={cn("t-label font-semibold text-pretty [overflow-wrap:anywhere]", stop.done ? "text-ink/65" : "text-ink")}>{place}</span>
-                            {note && <span className="block t-caption text-muted line-clamp-2">{note}</span>}
+                            <span className={cn("t-body font-semibold text-pretty [overflow-wrap:anywhere]", stop.done ? "text-muted" : "text-ink")}>{place}</span>
+                            {note && <span className="block t-label text-muted line-clamp-2">{note}</span>}
                           </button>
                         );
                         return (
                           <li key={stop.id} data-stop={stop.id} className="relative scroll-mt-28">
                             {/* On the live day a stop can be swiped right to mark it done (the dot does the same) */}
                             <SwipeDone enabled={canEdit && isToday && !stop.done} hint={isToday && stop.id === firstOpenId} onDone={() => acts.toggleDone(stop)}>
-                            <div className="grid grid-cols-[44px_20px_minmax(0,1fr)_28px] items-start py-1">
-                              <span
-                                className={cn(
-                                  "mt-px py-1 rounded-lg flex flex-col items-center justify-center whitespace-nowrap tabular-nums",
-                                  "bg-well text-ink",
-                                )}
-                              >
-                                <span className="t-caption font-bold leading-none">{time.hm}</span>
-                                {time.ap && <span className="t-caption font-semibold leading-none mt-0.5 opacity-60">{time.ap}</span>}
+                            <div className="grid grid-cols-[52px_20px_minmax(0,1fr)_28px] items-start py-1.5">
+                              {/* The time as plain figures, set against the line of dots */}
+                              <span className={cn("pr-2.5 flex flex-col items-end whitespace-nowrap tabular-nums", stop.done ? "text-muted" : "text-ink")}>
+                                <span className="t-label font-semibold">{time.hm}</span>
+                                {time.ap && <span className="t-caption leading-none text-muted">{time.ap}</span>}
                               </span>
                               <button
                                 type="button"
@@ -918,11 +908,11 @@ const DayCard = memo(
                                 className="relative z-[1] w-11 h-11 -mx-3 -mt-2.5 flex items-center justify-center"
                               >
                                 {stop.done ? (
-                                  <span className="w-4 h-4 rounded-full bg-orbit-600 text-white flex items-center justify-center animate-pop">
+                                  <span className="w-[18px] h-[18px] rounded-full bg-success text-white dark:text-orbit-900 flex items-center justify-center animate-pop">
                                     <Icon name="check" className="w-2.5 h-2.5" strokeWidth={3.6} />
                                   </span>
                                 ) : (
-                                  <span className="w-3 h-3 rounded-full bg-card border-[2.5px] border-orbit-700" />
+                                  <span className="w-[18px] h-[18px] rounded-full bg-card border-2 border-control" />
                                 )}
                               </button>
                               <div className="min-w-0 pl-2">
@@ -948,7 +938,7 @@ const DayCard = memo(
                             {showLeg && next && (
                               // The way to the next stop, on one small line: how ("Car") and how far, tapping opens directions.
                               // A km that can't be right for the times asks to check the next stop's pin instead.
-                              <div className="pl-[72px] py-0.5 flex items-center gap-1.5 min-w-0">
+                              <div className="pl-[80px] py-0.5 flex items-center gap-1.5 min-w-0">
                                 {leg?.suspect && canEdit ? (
                                   <>
                                     {mode && (
@@ -1047,7 +1037,7 @@ const DayCard = memo(
     a.fit?.detail === b.fit?.detail &&
     a.meet === b.meet &&
     a.date === b.date &&
-    a.tile.mo === b.tile.mo &&
+    a.tile.wd === b.tile.wd &&
     a.progress === b.progress &&
     a.tile.dn === b.tile.dn &&
     a.isToday === b.isToday &&

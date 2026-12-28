@@ -1127,26 +1127,11 @@
   }
 }
 
-/* ---- Trip header fold (qa-trip, components/trip): as the Plan page scrolls, the cover photo moves at half speed,
-   the big title fades and shrinks, and the navy bar with the small title fades in. Driven by the page's own
-   scroll timeline; parts.tsx has a JS fallback where scroll timelines aren't supported. Off under reduced motion. ---- */
+/* ---- Trip header fold (components/trip/parts.tsx TripHeader): as the Plan page scrolls and the trip's name goes
+   up, the navy bar with the small name fades in. Driven by the page's own scroll timeline; where scroll timelines
+   aren't supported the bar simply appears (parts.tsx toggles it). Off under reduced motion. ---- */
 .trip-fold-scroller {
   scroll-timeline: --trip-fold block;
-  --fold-cut: 0px;
-}
-/* A live trip's cover is 80 px shorter, so the bar takes over that much sooner */
-.trip-fold-live {
-  --fold-cut: 80px;
-}
-/* A short name fits on one line, so the live cover is lower still */
-.trip-fold-low {
-  --fold-cut: calc(116px - var(--safe-t));
-}
-@keyframes trip-fold-photo {
-  to { transform: translateY(116px); }
-}
-@keyframes trip-fold-title {
-  to { opacity: 0; transform: translateY(-24px) scale(0.86); }
 }
 @keyframes trip-fold-bar {
   from { opacity: 0; }
@@ -1158,28 +1143,17 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: scroll()) {
-    .trip-fold-scroller .fold-photo {
-      animation: trip-fold-photo linear both;
-      animation-timeline: --trip-fold;
-      animation-range: 0 232px;
-    }
-    .trip-fold-scroller .fold-title {
-      transform-origin: left bottom;
-      animation: trip-fold-title linear both;
-      animation-timeline: --trip-fold;
-      animation-range: 0 170px;
-    }
     .trip-fold-scroller .fold-bar {
       translate: none;
       transition: none;
       animation: trip-fold-bar linear both;
       animation-timeline: --trip-fold;
-      animation-range: calc(150px - var(--fold-cut) - var(--safe-t)) calc(190px - var(--fold-cut) - var(--safe-t));
+      animation-range: 48px 88px;
     }
     .trip-fold-scroller .fold-bar-title {
       animation: trip-fold-bar-title linear both;
       animation-timeline: --trip-fold;
-      animation-range: calc(165px - var(--fold-cut) - var(--safe-t)) calc(200px - var(--fold-cut) - var(--safe-t));
+      animation-range: 64px 100px;
     }
   }
 }

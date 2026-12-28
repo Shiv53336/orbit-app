@@ -92,15 +92,24 @@ export function BackPill() {
   );
 }
 
-/** Under the trip name: the dates and where the trip stands. A tap opens Trip info, where the dates are changed. */
-function DateChip({ onOpen }: { onOpen: () => void }) {
+/**
+ * Under the trip name: the dates and where the trip stands. A tap opens Trip info, where the dates are changed.
+ * `full`: under the Plan's big title there is room for the whole line ("Live · Day 2 of 4 · Dec 27 – Dec 30").
+ */
+function DateChip({ onOpen, full = false }: { onOpen: () => void; full?: boolean }) {
   const { trip } = useTripData();
   const online = useOnline();
   const now = useNow(60_000);
   const phase = tripPhase(trip, now);
   const range = fmtDateRange(trip.startDate, tripEndISO(trip));
   // Short enough to sit beside the tab's action on a phone; the full wording goes to screen readers
-  const text = phase.phase === "upcoming" ? `${range} · ${phase.inDays === 1 ? "tomorrow" : `${phase.inDays}d`}` : tripStatusText(trip, now);
+  const text = full
+    ? phase.phase === "upcoming"
+      ? `${range} · ${phase.inDays === 1 ? "starts tomorrow" : `in ${phase.inDays} days`}`
+      : `${tripStatusText(trip, now)} · ${range}`
+    : phase.phase === "upcoming"
+      ? `${range} · ${phase.inDays === 1 ? "tomorrow" : `${phase.inDays}d`}`
+      : tripStatusText(trip, now);
   const spoken =
     phase.phase === "live"
       ? `Live, day ${phase.day} of ${trip.days.length}, ${range}`
@@ -109,7 +118,7 @@ function DateChip({ onOpen }: { onOpen: () => void }) {
         : `${range}, completed`;
   const inner = (
     <>
-      <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", STATUS_DOT[phase.phase])} aria-hidden />
+      <span className={cn("rounded-full shrink-0", full ? "w-[7px] h-[7px]" : "w-1.5 h-1.5", STATUS_DOT[phase.phase], full && phase.phase === "live" && "chip-pulse")} aria-hidden />
       <span className="min-w-0 text-left" aria-hidden>
         {/* With large text it wraps between the parts, never inside "Day 3 of 9" */}
         {text.split(" · ").map((part, i) => (
@@ -125,7 +134,7 @@ function DateChip({ onOpen }: { onOpen: () => void }) {
           · <Icon name="wifiOff" className="w-3.5 h-3.5" strokeWidth={2} /> Offline
         </span>
       )}
-      <Icon name="chevronDown" className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2.4} />
+      {!full && <Icon name="chevronDown" className="w-3.5 h-3.5 shrink-0 opacity-70" strokeWidth={2.4} />}
     </>
   );
   return (
@@ -133,7 +142,7 @@ function DateChip({ onOpen }: { onOpen: () => void }) {
       type="button"
       onClick={onOpen}
       aria-label={`${spoken}. Trip info`}
-      className="max-w-full inline-flex items-center gap-1.5 t-label font-semibold text-muted min-w-0 relative min-h-7 -my-1 hover:text-orbit-600 transition before:absolute before:-inset-y-2 before:inset-x-0 before:content-['']"
+      className={cn("max-w-full inline-flex items-center gap-1.5 t-label text-muted min-w-0 relative min-h-7 -my-1 hover:text-orbit-600 transition before:absolute before:-inset-y-2 before:inset-x-0 before:content-['']", !full && "font-semibold")}
     >
       {inner}
     </button>
@@ -143,11 +152,11 @@ function DateChip({ onOpen }: { onOpen: () => void }) {
 /**
  * The same slim header on every tab: back, the trip's name with its dates, the tab's one action,
  * and ⋯ for everything else about the trip (info and dates, import, video, invite, settings).
- * `short`: on a live trip the cover steps back, so today's plan is on the first screen.
+ * `hero` (Plan, Manage): a short strip of the trip's cover with the buttons on it, then the name on the page itself.
+ * `short`: on a live trip the people and the Invite button step back, so today's plan is on the first screen.
  */
 export function TripHeader({ title, action, children, variant = "bar", short = false }: { title: string; action?: ReactNode; children?: ReactNode; variant?: "bar" | "hero"; short?: boolean }) {
   const { trip, isOwner, canEdit, openSettings, pendingRequests } = useTripData();
-  const now = useNow(60_000);
   const [ui, setUI] = useTripUI(trip.id);
   const [menu, setMenu] = useState(false);
   const [video, setVideo] = useState(false);
@@ -183,57 +192,25 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
   const hero = variant === "hero";
   // The photo (and the navy bar that replaces it on scroll) runs under the status bar: white icons there
   useEffect(() => setPageIcons(hero ? "photo" : "page"), [hero]);
-  const phase = tripPhase(trip, now);
-  const phaseText = tripStatusText(trip, now);
   // Three faces, then "+N": four or more overlapping initials get crowded
   const faces = trip.members.slice(0, trip.members.length > 4 ? 3 : 4);
-  // Once the photo header has scrolled away, a slim navy bar keeps back, the name and the day in reach
+  // Once the name has scrolled away, a slim navy bar keeps back, the name and the tab's action in reach
   const heroRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
-  const photoRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
   useEffect(() => {
-    const el = heroRef.current;
+    const el = titleRef.current;
     if (!hero || !el || typeof IntersectionObserver === "undefined") return;
-    // The bar takes over once the photo has gone up under it (its height includes the status bar)
+    // The bar takes over once the name has gone up under it (its height includes the status bar)
     const barH = Math.round(barRef.current?.offsetHeight || 64);
-    // 40 px early, so the bar is there by the time the chip tabs pin under it
-    const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting), { root: el.closest("main"), rootMargin: `-${barH + 40}px 0px 0px 0px` });
+    const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting), { root: el.closest("main"), rootMargin: `-${barH}px 0px 0px 0px` });
     io.observe(el);
     return () => io.disconnect();
   }, [hero]);
-  // The header folds as the page scrolls: the photo moves at half speed, the big title fades and shrinks.
-  // Done in CSS with a scroll timeline (globals.css, "Trip header fold"); this is the fallback for WebViews without one.
-  useEffect(() => {
-    if (!hero || typeof window === "undefined" || window.CSS?.supports?.("animation-timeline: scroll()")) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const main = heroRef.current?.closest("main");
-    if (!main) return;
-    let ticking = false;
-    const update = () => {
-      ticking = false;
-      const y = Math.max(0, main.scrollTop);
-      const p = Math.min(1, y / 170);
-      if (photoRef.current) photoRef.current.style.transform = `translateY(${Math.min(y, 232) * 0.5}px)`;
-      if (titleRef.current) {
-        titleRef.current.style.opacity = String(1 - p);
-        titleRef.current.style.transform = `translateY(${-p * 24}px) scale(${1 - p * 0.14})`;
-      }
-    };
-    const onScroll = () => {
-      if (!ticking) {
-        ticking = true;
-        requestAnimationFrame(update);
-      }
-    };
-    main.addEventListener("scroll", onScroll, { passive: true });
-    update();
-    return () => main.removeEventListener("scroll", onScroll);
-  }, [hero]);
-  // A 44 px tap area around a smaller round glass button, like the photo header's own buttons should look
-  const glass =
-    "relative w-11 h-11 rounded-full text-white flex items-center justify-center shrink-0 press before:absolute before:inset-[3px] before:rounded-full before:bg-white/20 before:backdrop-blur-md before:border before:border-white/25 before:content-[''] [&>svg]:relative";
+  // A 44 px tap area around a 36 px white disc: it reads on any cover photo, light or dark
+  const disc =
+    "relative w-11 h-11 rounded-full text-navy flex items-center justify-center shrink-0 press before:absolute before:inset-1 before:rounded-full before:bg-white before:shadow-[0_1px_3px_rgba(17,24,39,0.18)] before:content-[''] [&>svg]:relative";
 
   return (
     <>
@@ -263,67 +240,63 @@ export function TripHeader({ title, action, children, variant = "bar", short = f
     )}
     <header className={cn("relative z-20 shrink-0", hero ? "" : "px-4 pt-[calc(var(--safe-t)+0.5rem)] pb-2.5 bg-warmbg space-y-2.5")}>
       {hero ? (
-        // The photo header: the trip's cover, slowly drifting, with the name and who's going on top
-        <div ref={heroRef} data-trip-hero={trip.id} className={cn("relative overflow-hidden bg-hero", !short ? "h-[292px]" : trip.name.length > 22 ? "h-[212px]" : "h-[calc(var(--safe-t)+176px)]")}>
-          {/* The photo moves at half the page's speed as it scrolls (parallax) */}
-          <div ref={photoRef} className="fold-photo absolute inset-0">
-            <TripCover trip={trip} className="absolute inset-x-0 -top-5 bottom-0 ken-burns" />
+        <>
+          {/* A strip of the trip's cover with the buttons on it. The name sits below, on the page, where it is easy to read. */}
+          <div ref={heroRef} data-trip-hero={trip.id} className="relative overflow-hidden bg-hero h-[calc(var(--safe-t)+104px)]">
+            <TripCover trip={trip} className="absolute inset-0" />
+            {/* Behind the phone's own clock and battery, which are white here */}
+            <div className="absolute inset-x-0 top-0 h-[calc(var(--safe-t)+1.5rem)] bg-gradient-to-b from-orbit-900/45 to-transparent" aria-hidden />
+            <div className="absolute inset-x-0 top-0 px-3 pt-[calc(var(--safe-t)+0.625rem)] flex items-center gap-1">
+              <button type="button" onClick={() => navigate({ name: "hub" })} aria-label="Back to Home" className={disc}>
+                <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
+              </button>
+              <span className="flex-1" />
+              {action}
+              <button type="button" onClick={() => setMenu(true)} aria-label={pendingRequests > 0 ? `Trip menu — ${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}` : "Trip menu"} className={disc}>
+                <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
+                {pendingRequests > 0 && <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-white" aria-hidden />}
+              </button>
+            </div>
           </div>
-          <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-orbit-900/40 to-transparent" aria-hidden />
-          <div className="absolute inset-x-0 bottom-0 h-[64%] bg-gradient-to-t from-orbit-900/80 via-orbit-900/35 to-transparent" aria-hidden />
-          <div className="absolute inset-x-0 top-0 px-3 pt-[calc(var(--safe-t)+0.625rem)] flex items-center gap-1">
-            <button type="button" onClick={() => navigate({ name: "hub" })} aria-label="Back to Home" className={glass}>
-              <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
-            </button>
-            <span className="flex-1" />
-            {action}
-            <button type="button" onClick={() => setMenu(true)} aria-label={pendingRequests > 0 ? `Trip menu — ${pendingRequests} join request${pendingRequests === 1 ? "" : "s"}` : "Trip menu"} className={cn(glass, "relative")}>
-              <Icon name="more" className="w-5 h-5" strokeWidth={2.6} />
-              {pendingRequests > 0 && <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-orbit-700" aria-hidden />}
-            </button>
-          </div>
-          <div ref={titleRef} className="fold-title absolute inset-x-5 bottom-12">
-            <span className="inline-flex items-center gap-1.5 min-h-6 px-2.5 rounded-full bg-card/90 dark:bg-surface/90 backdrop-blur-md text-ink t-caption font-semibold">
-              <span className={cn("w-1.5 h-1.5 rounded-full", STATUS_DOT[phase.phase], phase.phase === "live" && "chip-pulse")} aria-hidden />
-              {phaseText}
-            </span>
-            {/* A long name steps down a size so it shows whole (three lines at most) */}
-            <h1 className={cn(short || trip.name.length > 24 ? "t-display" : "t-hero", "text-white min-w-0 mt-2 mb-1.5 [text-shadow:0_2px_20px_rgba(0,0,0,0.25)]")}>
+          <div ref={titleRef} className="relative bg-warmbg px-5 pt-3.5">
+            {/* A long name shows whole (three lines at most) */}
+            <h1 className="t-display font-extrabold text-ink min-w-0">
               <button type="button" onClick={() => setInfo(true)} aria-label={`Trip info for ${trip.name}`} className="max-w-full text-left">
                 <span className={cn(short ? "line-clamp-2" : "line-clamp-3", "[overflow-wrap:anywhere]")}>{trip.name}</span>
               </button>
               <span className="sr-only">{title}</span>
             </h1>
-            {/* The dates, then who's going. Nothing is cut: with large text the people wrap under the dates. During the trip the plan matters more: Trip info has them */}
-            {!short && <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 t-caption font-medium text-white/90">
-              <button type="button" onClick={() => setInfo(true)} aria-label={`${fmtTripRange(trip)}. Trip info`} className="min-h-11 -my-3 inline-flex items-center gap-1.5 whitespace-nowrap">
-                <Icon name="calendar" className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
-                <span>{fmtDateRange(trip.startDate, tripEndISO(trip))}</span>
-              </button>
-              <span className="flex items-center gap-2 shrink-0 pl-2.5 border-l border-white/35">
-                {/* 26 px faces overlapping by 6 px with a 2 px ring, so every initial shows whole; the rest as +N */}
-                <span className="flex items-center [&>*+*]:-ml-[6px]" aria-hidden>
-                  {faces.map((m) => (
-                    <Avatar key={m.id} member={m} ring className="w-[26px] h-[26px] t-caption leading-none" />
-                  ))}
-                  {members > faces.length && (
-                    <span className="w-[26px] h-[26px] rounded-full ring-2 ring-white bg-orbit-900/70 backdrop-blur-md text-white t-caption font-semibold leading-none flex items-center justify-center shrink-0 tabular-nums">
-                      +{members - faces.length}
-                    </span>
-                  )}
-                </span>
-                <span className="whitespace-nowrap">{members === 1 ? "1 traveller" : `${members} travellers`}</span>
-              </span>
-              {/* While nobody else is in, the invite card under the header has the button */}
-              {(trip.memberUserIds.length > 1 || inviteCardGone) && (
-                <button type="button" onClick={() => setInviting(true)} className="press min-h-9 -my-1.5 pl-2.5 pr-3 rounded-full bg-white text-navy t-label font-semibold inline-flex items-center gap-1 relative before:absolute before:-inset-1 before:content-['']">
-                  <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.8} />
-                  Invite
+            <div className="mt-1">
+              <DateChip full onOpen={() => setInfo(true)} />
+            </div>
+            {/* Who's going. During the trip the plan matters more: Trip info has them */}
+            {!short && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0 t-label text-muted">
+                <button type="button" onClick={() => setInfo(true)} aria-label={`${members === 1 ? "1 traveller" : `${members} travellers`}. Trip info`} className="min-h-11 -my-2 inline-flex items-center gap-2 shrink-0">
+                  {/* 26 px faces overlapping by 6 px with a 2 px ring, so every initial shows whole; the rest as +N */}
+                  <span className="flex items-center [&>*+*]:-ml-[6px]" aria-hidden>
+                    {faces.map((m) => (
+                      <Avatar key={m.id} member={m} ring className="w-[26px] h-[26px] t-caption leading-none ring-warmbg" />
+                    ))}
+                    {members > faces.length && (
+                      <span className="w-[26px] h-[26px] rounded-full ring-2 ring-warmbg bg-well text-ink t-caption font-semibold leading-none flex items-center justify-center shrink-0 tabular-nums">
+                        +{members - faces.length}
+                      </span>
+                    )}
+                  </span>
+                  <span className="whitespace-nowrap">{members === 1 ? "1 traveller" : `${members} travellers`}</span>
                 </button>
-              )}
-            </div>}
+                {/* While nobody else is in, the invite card under the header has the button */}
+                {(trip.memberUserIds.length > 1 || inviteCardGone) && (
+                  <button type="button" onClick={() => setInviting(true)} className="press min-h-9 pl-2.5 pr-3 rounded-full border border-control text-ink t-label font-semibold inline-flex items-center gap-1 relative before:absolute before:-inset-1 before:content-['']">
+                    <Icon name="plus" className="w-3.5 h-3.5" strokeWidth={2.8} />
+                    Invite
+                  </button>
+                )}
+              </div>
+            )}
           </div>
-        </div>
+        </>
       ) : (
       <div className="@container flex items-center gap-2">
         <BackPill />
@@ -419,7 +392,9 @@ export function AddButton({ onClick, label, tone = "page" }: { onClick: () => vo
       aria-label={label}
       className={cn(
         "relative shrink-0 min-h-11 px-3.5 rounded-full press t-label font-semibold transition flex items-center gap-1.5",
-        tone === "photo" ? "bg-white text-hero" : "bg-orbit-600 hover:bg-primary-hover text-white shadow-sm shadow-orbit-600/20",
+        tone === "photo"
+          ? "text-navy before:absolute before:inset-x-0 before:inset-y-1 before:rounded-full before:bg-white before:shadow-[0_1px_3px_rgba(17,24,39,0.18)] before:content-[''] [&>*]:relative"
+          : "bg-orbit-600 hover:bg-primary-hover text-white shadow-sm shadow-orbit-600/20",
       )}
     >
       <Icon name="plus" className="w-4 h-4" strokeWidth={2.6} />

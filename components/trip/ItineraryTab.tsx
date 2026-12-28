@@ -94,9 +94,9 @@ export function ItineraryTab() {
   // Photos live only in the bottom bar's Photos section; a stale "photos" view falls back to the days
   const view: PlanView = ui.planView === "map" || ui.planView === "notes" ? ui.planView : "plan";
   const tabs: SlidingTab<PlanView>[] = [
-    { key: "plan", label: "Days", icon: "calendar" },
-    { key: "map", label: "Map", icon: "pin" },
-    { key: "notes", label: "Notes", icon: "file" },
+    { key: "plan", label: "Days" },
+    { key: "map", label: "Map" },
+    { key: "notes", label: "Notes" },
   ];
   // An empty plan has its own buttons, and a finished trip is something to look back on: no "Add" there
   const hasStops = trip.days.some((d) => d.stops.length > 0);
@@ -104,12 +104,12 @@ export function ItineraryTab() {
 
   return (
     <>
-      <TabBody className={cn("trip-fold-scroller", today !== null && "trip-fold-live", today !== null && trip.name.length <= 22 && "trip-fold-low")}>
+      <TabBody className="trip-fold-scroller">
         <TripHeader title="Plan" variant="hero" action={add} short={today !== null} />
-        <div className="relative z-20 -mt-8 rounded-t-[32px] bg-warmbg min-h-[60vh] px-4 pt-4 pb-2">
-          {/* The chip tabs stay pinned under the folded header bar (its height includes the status bar) */}
-          <div ref={tabsRef} className="sticky z-20 -mx-4 px-4 py-2 -my-2 bg-warmbg top-[calc(var(--safe-t)+60px)] scroll-mt-[calc(var(--safe-t)+60px)]">
-            <SlidingTabs tabs={tabs} value={view} onChange={(v) => setUI({ planView: v })} label="Trip page" tone="chips" idPrefix="tp" />
+        <div className="relative z-10 bg-warmbg min-h-[60vh] px-5 pt-3.5 pb-2">
+          {/* Days / Map / Notes stay pinned under the folded header bar (its height includes the status bar) */}
+          <div ref={tabsRef} className="sticky z-20 -mx-5 px-5 py-2 -my-2 bg-warmbg top-[calc(var(--safe-t)+60px)] scroll-mt-[calc(var(--safe-t)+60px)]">
+            <SlidingTabs tabs={tabs} value={view} onChange={(v) => setUI({ planView: v })} label="Trip page" tone="card" idPrefix="tp" />
           </div>
 
           <div key={view} id={`tp-panel-${view}`} role="tabpanel" aria-labelledby={`tp-tab-${view}`} className="pt-4 space-y-3 animate-fade-up [animation-duration:0.22s]">
@@ -175,20 +175,18 @@ function NotesPanel() {
   return (
     <>
       {head}
-      <div className="space-y-2.5 stagger">
+      {/* A plain list: which day, the stop, what to remember about it */}
+      <ul className="-mt-1">
         {notes.map(({ s, n }, i) => (
-          <article key={s.id} className={cn("px-3.5 py-3", SOFT_CARD)} style={{ ["--i" as string]: i }}>
-            <div className="flex items-center justify-between gap-2">
-              <p className="t-caption font-medium text-muted">
-                {fmtWeekdayMonthDay(dayDate(trip, n))}
-              </p>
-              <span className="shrink-0 px-2 py-0.5 rounded-full bg-orbit-50 dark:bg-surface text-orbit-600 dark:text-orbit-300 t-caption font-semibold">Day {n}</span>
-            </div>
-            <h3 className="t-label font-semibold text-ink mt-1">{stopPlace(s, en)}</h3>
-            <p className="t-caption text-muted mt-0.5 whitespace-pre-line">{stopNote(s, en)}</p>
-          </article>
+          <li key={s.id} className={cn("py-3", i > 0 && "border-t border-line")}>
+            <p className="t-caption text-muted">
+              Day {n} · {fmtWeekdayMonthDay(dayDate(trip, n))}
+            </p>
+            <h3 className="mt-0.5 t-body font-semibold text-ink [overflow-wrap:anywhere]">{stopPlace(s, en)}</h3>
+            <p className="t-label text-muted whitespace-pre-line">{stopNote(s, en)}</p>
+          </li>
         ))}
-      </div>
+      </ul>
     </>
   );
 }
