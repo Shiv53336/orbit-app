@@ -96,7 +96,8 @@ export function MyPayment() {
                   <>
                     {onPhone ? (
                       <a href={how.upiUrl} className={buttonCls({ variant: "primary", size: "lg", full: true })}>
-                        {`Pay ${fmt(s.ask)} with UPI`}
+                        {/* It opens the person's own UPI app: said so, since Orbit takes no payment itself */}
+                        {`Open your UPI app: ${fmt(s.ask)}`}
                         <Icon name="external" className="w-4 h-4" />
                       </a>
                     ) : (
@@ -111,6 +112,8 @@ export function MyPayment() {
                         Copy
                       </button>
                     </p>
+                    {/* The same caution the pay page gets: the ID is what the organiser typed, and nobody checked it */}
+                    <p className="t-label text-muted">{`This UPI ID is the one ${agency} entered; Orbit has not checked it. Make sure the name your UPI app shows is theirs before you pay.`}</p>
                   </>
                 )}
                 {link && (
