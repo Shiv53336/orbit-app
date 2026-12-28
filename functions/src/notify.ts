@@ -13,13 +13,15 @@ import { pushTo } from "./push";
  *   {tripId, kind: "shift"}                someone moved the rest of a day (Running late)
  *   {tripId, kind: "expense", id}          a new expense
  *   {tripId, kind: "doc", id, count?}      a new shared file or ticket (count: how many were added together)
+ *   {tripId, kind: "payment", id}          a settle-up marked as paid: told to the two people it is between
+ *   {tripId, kind: "photos", id, count?}   photos added together (id: the last of them)
  *
  * The caller must be on the trip, and the words come from what is stored (lib/notify.ts),
  * never from the request. Phones register their address in users/{uid}.pushTokens.
  */
 
 const sends = makeLimiter(40, 10 * 60_000);
-const COLLECTION: Partial<Record<NotifyKind, string>> = { expense: "expenses", doc: "docs" };
+const COLLECTION: Partial<Record<NotifyKind, string>> = { expense: "expenses", doc: "docs", payment: "payments", photos: "photos" };
 
 export const notify = onCall({ region: "asia-south1", memory: "256MiB", timeoutSeconds: 30, maxInstances: 5 }, async (req) => {
   const uid = req.auth?.uid;
@@ -49,7 +51,7 @@ export const notify = onCall({ region: "asia-south1", memory: "256MiB", timeoutS
     });
     if (!item) console.warn(`notify: nothing sent, ${kind} ${id} of trip ${tripId} never arrived`);
   }
-  const count = Math.min(10, Math.max(1, Math.floor(Number(data.count) || 1)));
+  const count = Math.min(kind === "photos" ? 500 : 10, Math.max(1, Math.floor(Number(data.count) || 1)));
   const msg = buildPush(kind, trip, uid, Date.now(), item, count);
   if (!msg) {
     // Said in the log, so "notifications don't come" can be told apart from "there was nobody to tell"

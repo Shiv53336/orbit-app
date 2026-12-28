@@ -33,7 +33,7 @@ import {
   settlementId,
 } from "@/lib/money";
 import { isNative } from "@/lib/native";
-import { dayOfStop, deleteExpense, removeWithUndo } from "@/lib/ops";
+import { UNDO_MS, dayOfStop, deleteExpense, removeWithUndo } from "@/lib/ops";
 import { qrPath } from "@/lib/qr";
 import { repo } from "@/lib/repo";
 import { CATEGORY_STYLE, expenseCategoryLabel } from "@/lib/theme";
@@ -68,6 +68,14 @@ const VIEWS: { key: ExpenseView; label: string }[] = [
 ];
 
 type UpiTarget = { transfer: Transfer; mode: "pay" | "collect" };
+
+/**
+ * A settle-up is told to the two people it is between, once the Undo has gone: the server sends nothing for a
+ * payment that was taken back (lib/notify.ts).
+ */
+function tellPaid(tripId: string, paymentId: string) {
+  setTimeout(() => notifyTrip(tripId, "payment", { id: paymentId }), UNDO_MS + 1500);
+}
 
 export function ExpensesTab() {
   const { trip, me, expenses, payments } = useTripData();
@@ -360,6 +368,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
     // The same id on the payer's and the receiver's phone, so both tapping records it once (lib/money.ts settlementId)
     const id = settlementId(t, cur, payments);
     await repo().add(trip.id, "payments", { id, tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, currency: cur, createdAt: Date.now(), createdBy: user.id });
+    tellPaid(trip.id, id);
     toast(`Settled ${fm(t.amountPaise)} (${memberName(trip, t.from)} → ${memberName(trip, t.to)})`, { label: "Undo", run: () => void repo().remove(trip.id, "payments", id) });
   }
 
@@ -1314,6 +1323,7 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
   async function settle() {
     const id = settlementId(t, "INR", payments);
     await repo().add(trip.id, "payments", { id, tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, createdAt: Date.now(), createdBy: user.id });
+    tellPaid(trip.id, id);
     toast(`Settled ${formatINR(t.amountPaise)} (${payer} → ${payee?.name ?? "member"})`, { label: "Undo", run: () => void repo().remove(trip.id, "payments", id) });
     onClose();
   }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { askPush, pushState } from "@/lib/push";
+import { pushCardHidden, pushCardNotNow } from "@/lib/pushAsk";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -23,14 +24,15 @@ export function useCanAskPush(): [boolean, () => void] {
 
 /**
  * On the Plan once someone else is on the trip: why notifications help, before Android's own question.
- * Only "Turn on" brings that question up; "Not now" hides this, and the bell on Home keeps the choice.
+ * Only "Turn on" brings that question up; "Not now" hides this for a week (three times at most, lib/pushAsk.ts),
+ * and the bell on Home keeps the choice.
  */
 export function NotifyCard() {
   const { trip, user } = useTripData();
   const [can, answered] = useCanAskPush();
   const dismissed = useSyncExternalStore(
     subscribePrefs,
-    () => !!getPrefs().pushCardDismissed,
+    () => pushCardHidden(getPrefs(), Date.now()),
     () => true,
   );
   const other = trip.members.find((m) => m.userId && m.userId !== user.id);
@@ -44,7 +46,7 @@ export function NotifyCard() {
         <p className="t-body text-ink min-w-0">Know when {other.name.split(" ")[0]} changes the plan or adds an expense?</p>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Button variant="secondary" onClick={() => setPrefs({ pushCardDismissed: true })}>
+        <Button variant="secondary" onClick={() => setPrefs(pushCardNotNow(getPrefs(), Date.now()))}>
           Not now
         </Button>
         <Button

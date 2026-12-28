@@ -199,6 +199,9 @@ function setQ(patch: Partial<QueueState>) {
   qListeners.forEach((l) => l());
 }
 
+/** Photos shared since the last notification went out */
+let batch: { tripId: string; last: string; count: number } | null = null;
+
 async function pump() {
   if (qs.running) return;
   setQ({ running: true });
@@ -206,6 +209,8 @@ async function pump() {
     const job = pending.shift()!;
     try {
       const p = await uploadOne(job.trip, job.uploader, job.file);
+      // Shared with the group now (not waiting for signal or room): it counts for the batch's one notification
+      if (!waitingPhotos().some((w) => w.id === p.id)) batch = { tripId: p.tripId, last: p.id, count: (batch?.tripId === p.tripId ? batch.count : 0) + 1 };
       setQ({
         done: qs.done + 1,
         untagged: qs.untagged + (p.day === null ? 1 : 0),
@@ -216,6 +221,12 @@ async function pump() {
     }
   }
   setQ({ running: false });
+  if (!pending.length && batch) {
+    // The others hear once per batch, not once per photo. Loaded here: lib/push pulls in the router.
+    const told = batch;
+    batch = null;
+    void import("./push").then((m) => m.notifyTrip(told.tripId, "photos", { id: told.last, count: told.count })).catch(() => undefined);
+  }
   if (!pending.length && qs.total > 0) {
     setQ({
       finished: { added: qs.done - qs.failed, failed: qs.failed, untagged: qs.untagged, noRoom: qs.noRoom },

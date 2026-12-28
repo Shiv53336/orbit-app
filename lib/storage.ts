@@ -47,6 +47,8 @@ export interface Prefs {
   inviteCardDismissed?: Record<string, boolean>;
   /** "Not now" on the notifications card */
   pushCardDismissed?: boolean;
+  /** "Not now" on the notifications card: when it may show again, and how often it was said (lib/pushAsk.ts) */
+  pushCardLater?: { until: number; times: number };
   /** "Keep" on the card that offers to remove the demo trips of older versions */
   keepDemoTrips?: boolean;
   /** Finished trips (by id): how far this person is with the card on Home */

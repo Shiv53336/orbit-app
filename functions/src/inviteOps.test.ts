@@ -155,11 +155,12 @@ describe("invite function", () => {
 
   it("joins an open trip with the code, claiming a traveller slot", async () => {
     expect(await errCode(ops.join("u2", {}, "t1", "ORB-WRONG1", null))).toBe("not-found");
-    await ops.join("u2", {}, "t1", "ORB-GOA7K2M", "m2");
+    // Says that they really came in now, so the others are told once: a repeated call announces nothing
+    expect(await ops.join("u2", {}, "t1", "ORB-GOA7K2M", "m2")).toEqual({ tripId: "t1", joined: true });
     const t = get<Trip>("trips/t1")!;
     expect(t.memberUserIds).toEqual(["owner", "u2"]);
     expect(t.members[1]).toMatchObject({ id: "m2", userId: "u2", upiId: "ravi@upi" });
-    await ops.join("u2", {}, "t1", "ORB-GOA7K2M", null);
+    expect(await ops.join("u2", {}, "t1", "ORB-GOA7K2M", null)).toEqual({ tripId: "t1" });
     expect(get<Trip>("trips/t1")!.members).toHaveLength(2);
   });
 
@@ -199,12 +200,12 @@ describe("invite function", () => {
     expect(rec.trip.joinRequests?.map((r) => r.userId)).toEqual(["u2"]);
 
     expect(await errCode(ops.decide("u2", "t1", "u2", true))).toBe("permission-denied");
-    await ops.decide("owner", "t1", "u2", false);
+    expect(await ops.decide("owner", "t1", "u2", false)).toEqual({ ok: true });
     expect(get<Trip>("trips/t1")!.joinRequests).toEqual([]);
     expect(get<JoinRequestRecord>("users/u2/joinRequests/t1")!.status).toBe("declined");
 
     await ops.request("u2", {}, "t1", "ORB-GOA7K2M");
-    await ops.decide("owner", "t1", "u2", true);
+    expect(await ops.decide("owner", "t1", "u2", true)).toEqual({ ok: true, approved: true });
     const t = get<Trip>("trips/t1")!;
     expect(t.memberUserIds).toEqual(["owner", "u2"]);
     expect(t.members.find((m) => m.userId === "u2")).toMatchObject({ id: "m2", name: "Ravi" });
