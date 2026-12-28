@@ -130,11 +130,11 @@ export function VaultTab() {
   return (
     <>
       <TabBody>
-        <TripHeader title="Vault" pill={trip.name} heading={<span className="td-big">{heading}</span>} sub={sub} people={false} action={<AddButton onClick={() => setAdd({})} label="Add a paper" />} />
+        <TripHeader title="Vault" bar="Vault" pill={trip.name} heading={<span className="td-big">{heading}</span>} sub={sub} people={false} action={<AddButton onClick={() => setAdd({})} label="Add a paper" />} />
         {!n ? (
           <QuietTicket title="Keep your papers close" note="Tickets, hotel bookings and IDs, ready to show even with no signal." action="Add the first one" onAdd={() => setAdd({})} />
         ) : next ? (
-          <NextPaperTicket next={next} now={now} onShow={setView} />
+          <NextPaperTicket key={next.doc.id} next={next} now={now} here={isHere(next.doc)} onShow={setView} />
         ) : linkedSome ? (
           <QuietTicket title="No tickets left to show" note="Your other papers are below." action="Add a ticket" onAdd={() => setAdd({})} />
         ) : (

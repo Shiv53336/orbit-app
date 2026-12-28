@@ -40,35 +40,65 @@
 }
 
 /* ---------- The ticket ---------- */
-.vt-ticket .pp-facts dd {
-  overflow-wrap: anywhere;
+/* Side by side in equal parts while each fits on one line; the ones that don't go under the others. A time or a number is never cut in two. */
+:is(.vt-ticket, .vt-foot) .pp-facts {
+  flex-wrap: wrap;
+  row-gap: 9px;
 }
-/* The number is the longest of the facts. On a small phone each takes the room its words need, so a PNR stays on one line. */
-.vt-ticket .pp-facts > div {
-  flex: 1 1 auto;
+:is(.vt-ticket, .vt-foot) .pp-facts > div {
+  flex: 1 1 25%;
+  min-width: fit-content;
 }
-@media (min-width: 381px) {
-  .vt-ticket .pp-facts > div {
-    flex: 1;
-  }
-  .vt-ticket .pp-facts > div:last-child:not(:first-child) {
-    flex: 1.25;
-  }
+/* Only a number longer than the whole line has to break */
+:is(.vt-ticket, .vt-foot) .pp-facts dd {
+  overflow-wrap: break-word;
+}
+/* "Copy number" on one line on a small phone */
+.vt-ticket .pp-btn {
+  padding-inline: 8px;
 }
 /* Within the hour the paper itself is on the ticket: a tap shows it full screen */
 .vt-now {
   display: block;
-  width: min(172px, 46vw);
-  aspect-ratio: 1;
-  margin: 14px auto 2px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--color-paper);
+  margin: 14px auto 0;
+  text-align: center;
 }
 .vt-now img {
-  width: 100%;
-  height: 100%;
+  width: min(172px, 46vw);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 12px;
+  background: var(--color-paper);
   object-fit: contain;
+}
+.vt-now .vt-now-tall {
+  object-fit: cover;
+  object-position: 50% 40%;
+}
+:is(.vt-now, .vt-now-code) small {
+  display: block;
+  padding-top: 7px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-orbit-600);
+}
+.dark :is(.vt-now, .vt-now-code) small {
+  color: var(--color-orbit-300);
+}
+/* The file has not come to this phone: said before the traveller stands at the gate */
+.vt-gone {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--pp-tint);
+  color: var(--pp-tint-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
 }
 .vt-now-code {
   display: block;
@@ -80,7 +110,7 @@
   font-weight: 800;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .vt-now-long {
   font-size: 1.375rem;
@@ -124,6 +154,10 @@
 }
 .vt-miss-red small {
   color: var(--pp-warn-ink);
+}
+.vt-miss .vt-miss-for {
+  font-weight: 500;
+  color: var(--color-muted);
 }
 .vt-miss button {
   flex: none;
@@ -293,6 +327,7 @@
 .vt-card small {
   display: block;
   font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.55;
   opacity: 0.92;
   overflow-wrap: anywhere;
@@ -407,6 +442,7 @@
 }
 .vt-pocket span {
   font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.4;
   color: #c9d4ea;
 }
@@ -441,6 +477,9 @@
 .vt-v header h2 {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 1rem;
   line-height: 1.4;
   font-weight: 700;
@@ -469,6 +508,7 @@
   flex: none;
   margin: 0 18px 4px;
   font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.4;
   text-align: center;
   color: var(--color-paper-muted);
@@ -529,43 +569,65 @@
   font-weight: 600;
   opacity: 0.95;
 }
-/* The ticket itself: as large as fits, and a tap makes it bigger still */
+/*
+ * The ticket itself, for a scanner: the paper comes closer to the edges of the screen and the picture takes its whole
+ * width, however tall that makes it (the paper scrolls). It keeps a white edge, which a scanner needs around a code.
+ */
+.vt-scroll-pic {
+  padding-inline: 10px;
+}
+.vt-scroll-pic .vt-paper {
+  max-width: 440px;
+}
+.vt-hint {
+  padding: 8px 6px 7px;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--color-paper-muted);
+}
 .vt-shot {
   position: relative;
   display: block;
-  margin: 14px auto 9px;
-  max-width: calc(100% - 32px);
+  width: calc(100% - 12px);
+  margin: 0 6px 10px;
 }
 .vt-shot img {
   display: block;
-  margin: 0 auto;
-  max-width: 100%;
-  max-height: clamp(190px, 38dvh, 460px);
+  width: 100%;
+  height: auto;
   border-radius: 10px;
-  object-fit: contain;
 }
-.vt-old :is(.vt-shot img, .vt-pages img) {
+.vt-old .vt-shot img {
   opacity: 0.35;
 }
 .vt-pages {
   display: grid;
   gap: 10px;
-  padding: 14px 16px 6px;
+  padding: 0 6px 8px;
 }
 .vt-pages .vt-shot {
   width: 100%;
-  max-width: none;
   margin: 0;
 }
 .vt-pages img {
-  width: 100%;
-  max-height: none;
   border: 1px solid var(--color-paper-line);
+}
+.vt-rest {
+  display: grid;
+  gap: 8px;
+  padding: 4px 12px 6px;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-paper-muted);
 }
 .vt-num {
   padding: 0 16px 1px;
   text-align: center;
   font-size: 0.9375rem;
+  font-weight: 500;
   color: var(--color-paper-muted);
 }
 .vt-num b {
@@ -574,7 +636,7 @@
   font-size: 1.125rem;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .vt-code {
   padding: 20px 16px 8px;
@@ -584,7 +646,7 @@
   font-weight: 800;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .vt-code-long {
   font-size: 1.375rem;
@@ -593,6 +655,7 @@
   padding: 0 16px;
   text-align: center;
   font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.5;
   color: var(--color-paper-muted);
 }
@@ -640,9 +703,6 @@
 .vt-foot .pp-facts dt {
   color: var(--color-paper-muted);
 }
-.vt-foot .pp-facts dd {
-  overflow-wrap: anywhere;
-}
 .vt-notes {
   font-size: 0.9375rem;
   line-height: 1.45;
@@ -653,7 +713,7 @@
 .vt-foot > * + * {
   margin-top: 12px;
 }
-.vt-foot .pp-btn-line {
+:is(.vt-foot, .vt-rest) .pp-btn-line {
   border-color: #cfc9ba;
   color: var(--color-paper-ink);
 }
@@ -664,6 +724,7 @@
   gap: 6px;
   padding: 16px 16px 0;
   font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.45;
   color: var(--color-paper-muted);
   text-align: center;
@@ -682,6 +743,10 @@
   line-height: 1.45;
   letter-spacing: 0.06em;
   rotate: -11deg;
+}
+/* Clear of the line over the picture */
+.vt-scroll-pic .vt-stamp {
+  top: 126px;
 }
 .vt-acts {
   flex: none;
@@ -771,7 +836,31 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* A tablet or a laptop has the room for a wide ticket to be larger still; a tall one keeps to the height of the window */
+@media (min-width: 768px) {
+  .vt-scroll-pic .vt-paper {
+    max-width: 640px;
+  }
+  .vt-shot img {
+    max-height: 90dvh;
+    object-fit: contain;
+  }
+}
 @media (max-height: 680px) {
+  .vt-v header {
+    padding-block: 5px 3px;
+  }
+  .vt-scroll {
+    padding-block: 2px 4px;
+  }
+  .vt-acts .td-sw,
+  .vt-who {
+    min-height: 48px;
+  }
+  .vt-tools > * {
+    min-height: 50px;
+    gap: 2px;
+  }
   .vt-band {
     padding: 9px 14px;
   }
@@ -779,17 +868,14 @@
     width: 46px;
     height: 46px;
   }
-  .vt-shot {
-    margin: 11px auto 7px;
-  }
-  .vt-shot img {
-    max-height: 32dvh;
-  }
   .vt-foot {
     padding: 12px 18px 13px;
   }
   .vt-stamp {
     top: 80px;
+  }
+  .vt-scroll-pic .vt-stamp {
+    top: 108px;
   }
 }
 
@@ -811,7 +897,12 @@
   min-height: 100%;
   display: grid;
   place-items: center;
-  padding: calc(var(--safe-t) + 8px) 8px calc(var(--safe-b) + 8px);
+  /* Room at the top, so a code in the corner of a page can be moved out from under Close */
+  padding: calc(var(--safe-t) + 62px) 8px calc(var(--safe-b) + 8px);
+}
+.vt-big-pan span {
+  display: grid;
+  place-content: center;
 }
 .vt-big-pan img {
   display: block;
@@ -854,6 +945,7 @@
 .vt-file small {
   display: block;
   font-size: 0.875rem;
+  font-weight: 500;
   color: var(--color-muted);
 }
 .vt-file .vt-im {

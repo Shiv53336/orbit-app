@@ -15,7 +15,7 @@ import { Pic } from "./bits";
 
 /**
  * An urgent booking: a red card right under the ticket. `stamped`: it has just been booked, so BOOKED is stamped on
- * it, it slides away, and `onGone` gets the room it took up.
+ * it, it slides away, and `onGone` gets the room it took up. Undone meanwhile, the card is back at once.
  */
 export function UrgentCard({ booking: b, at, photo, stamped, onOpen, onBooked, onAttach, onGone }: { booking: Booking; at?: StopAt; photo?: PlacePhoto; stamped: boolean; onOpen: () => void; onBooked: () => void; onAttach: () => void; onGone: (height: number) => void }) {
   const { trip } = useTripData();
@@ -29,10 +29,7 @@ export function UrgentCard({ booking: b, at, photo, stamped, onOpen, onBooked, o
     let alive = true;
     let leave: Animation | undefined;
     const done = () => {
-      if (!alive) return;
-      gone.current((card.current?.offsetHeight ?? 0) + 14);
-      // Undone while it was leaving: the same card is still here, so it shows again
-      requestAnimationFrame(() => leave?.cancel());
+      if (alive) gone.current((card.current?.offsetHeight ?? 0) + 14);
     };
     void (async () => {
       try {
@@ -49,6 +46,7 @@ export function UrgentCard({ booking: b, at, photo, stamped, onOpen, onBooked, o
         { duration: 240, easing: "cubic-bezier(.5,0,.9,.5)" },
       ).finished;
       await new Promise((r) => setTimeout(r, 480));
+      if (!alive) return;
       leave = card.current?.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(30px)" }], { duration: 200, easing: "ease-in", fill: "forwards" });
       await leave?.finished;
     })()
@@ -56,6 +54,7 @@ export function UrgentCard({ booking: b, at, photo, stamped, onOpen, onBooked, o
       .finally(done);
     return () => {
       alive = false;
+      leave?.cancel();
     };
   }, [stamped]);
 
