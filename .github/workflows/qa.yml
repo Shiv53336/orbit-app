@@ -12,10 +12,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.r.outputs.jobs }}
+      phone: ${{ steps.r.outputs.phone }}
     steps:
       - uses: actions/checkout@v7
       - id: r
-        run: echo "jobs=$(jq -c . qa/run.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "jobs=$(jq -c .jobs qa/run.json)" >> "$GITHUB_OUTPUT"
+          echo "phone=$(jq -r '.phone // ""' qa/run.json)" >> "$GITHUB_OUTPUT"
   run:
     needs: plan
     if: needs.plan.outputs.jobs != '[]'
@@ -40,3 +43,35 @@ jobs:
       - run: sudo apt-get install -y -q fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null
         if: ${{ !startsWith(matrix.job.name, 'pins') }}
       - run: ${{ matrix.job.cmd }}
+  phone:
+    needs: plan
+    if: needs.plan.outputs.phone != ''
+    name: phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      NEXT_PUBLIC_AUTH_PROVIDER: device
+      NEXT_PUBLIC_REPO_PROVIDER: local
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci --no-audit --no-fund && npm i --no-save --no-audit --no-fund playwright@1.66.1
+      - run: sed -i 's/webContentsDebuggingEnabled: false/webContentsDebuggingEnabled: true/' capacitor.config.ts && npm run build:android
+      - run: cd android && ./gradlew assembleDebug -q
+      - run: sudo apt-get install -y -q imagemagick > /dev/null; echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: bash ${{ needs.plan.outputs.phone }} android/app/build/outputs/apk/debug/app-debug.apk

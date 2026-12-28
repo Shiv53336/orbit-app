@@ -1,1 +1,1 @@
-[{"name":"pins","cmd":"npx --no-install esbuild qa/pins.mjs --bundle --platform=node --format=esm --outfile=/tmp/pins.mjs && node /tmp/pins.mjs"}]
+{"phone":"qa/emu.sh","jobs":[]}
