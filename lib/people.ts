@@ -233,7 +233,7 @@ export function doToday(trips: Trip[], now: Date, fmt: (minor: number, trip: Tri
     if (p.phase === "upcoming" && p.inDays <= ID_DAYS) {
       const soon = p.inDays === 1 ? "leaves tomorrow" : `leaves in ${p.inDays} days`;
       const ids = idsMissing(trip);
-      if (ids.length) out.push({ key: `${trip.id}:ids`, kind: "ids", trip, title: `${ids.length} ID${ids.length === 1 ? "" : "s"} missing`, text: `${trip.name} ${soon}`, action: "Ask", urgent: false });
+      if (ids.length) out.push({ key: `${trip.id}:ids`, kind: "ids", trip, title: `${ids.length} photo ID${ids.length === 1 ? "" : "s"} missing`, text: `${trip.name} ${soon}`, action: "Ask", urgent: false });
       const out2 = guests(trip).filter((m) => !m.userId).length;
       if (out2 && p.inDays <= 7) out.push({ key: `${trip.id}:join`, kind: "join", trip, title: `${out2} haven't joined`, text: `${trip.name} ${soon}`, action: "Invite", urgent: false });
     }

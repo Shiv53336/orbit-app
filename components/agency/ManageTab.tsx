@@ -220,7 +220,7 @@ function Manage({ crew }: { crew: Crew | null }) {
               <span>{total ? many(total, "traveller") : "No names yet"}</span>
             </div>
             <PicRow pic="m-pay" title="Payments" stand={pay} onClick={() => setTool("pay")} />
-            <PicRow pic="m-id" title="ID cards" stand={ids} onClick={() => setPeople("ids")} />
+            <PicRow pic="m-id" title="Photo IDs" stand={ids} onClick={() => setPeople("ids")} />
             <PicRow pic="m-room" title="Rooms" stand={rooms} onClick={() => setTool("rooms")} />
             <PicRow pic="m-tkt" title="Tickets" stand={tickets} onClick={() => setTool("tickets")} />
             <PicRow pic="m-lead" title={lead.title} stand={lead} onClick={() => setTool("leads")} />
@@ -236,7 +236,7 @@ function Manage({ crew }: { crew: Crew | null }) {
             {day > 0 && (
               <>
                 <Line icon="wallet" title="Payments" stand={pay} onClick={() => setTool("pay")} />
-                <Line icon="idCard" title="ID cards" stand={ids} onClick={() => setPeople("ids")} />
+                <Line icon="idCard" title="Photo IDs" stand={ids} onClick={() => setPeople("ids")} />
                 <Line icon="ticket" title="Tickets" stand={tickets} onClick={() => setTool("tickets")} />
                 <Line glyph="flag" title={lead.title} stand={lead} onClick={() => setTool("leads")} />
               </>

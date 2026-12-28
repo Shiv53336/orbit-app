@@ -146,7 +146,7 @@ describe("traveller records", () => {
     const live = trip({ id: "l", startDate: "2026-12-25", rollCall: { label: "Bus", here: ["b"], at: now.getTime() - 60_000, by: "agent" } });
     expect(doToday([trip({ people }), live], now, String).map((d) => [d.kind, d.title])).toEqual([
       ["roll", "1 not here yet"],
-      ["ids", "1 ID missing"],
+      ["ids", "1 photo ID missing"],
     ]);
   });
 });

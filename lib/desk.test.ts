@@ -94,7 +94,7 @@ describe("the departures table", () => {
     const rows = departureRows([a, b], NOW, todo);
     expect(rows[0].attention.map((x) => [x.kind, x.text])).toEqual([
       ["pay", "$12,600 overdue"],
-      ["ids", "3 IDs missing"],
+      ["ids", "3 photo IDs missing"],
     ]);
     expect(rows[1].attention).toEqual([]);
   });
