@@ -114,6 +114,39 @@ function isPlaceholderTitle(d: Day): boolean {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
+const minutes = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
+/** The words of a place that carry meaning: "Visit the Amber Fort (morning)" and "Amber Fort" share them */
+const FILLER = new Set(["the", "a", "an", "at", "to", "of", "in", "and", "visit", "tour", "trip", "morning", "evening", "afternoon", "night", "check", "arrive", "arrival", "depart", "departure", "transfer"]);
+const words = (s: string) => new Set(norm(s).split(" ").filter((w) => w.length > 1 && !FILLER.has(w)));
+
+/**
+ * Is a stop already on the day the one being imported? Importing a plan again (a corrected PDF, the same
+ * message twice) used to add a stop a second time as soon as its time had been edited or the reader worded
+ * it a little differently, since only "same time and same name" counted. The same place is now any of:
+ *  - the same name, at whatever time (the organiser moved it);
+ *  - pins within 150 m of each other, within two hours;
+ *  - the same time, with names that are mostly the same words ("Amber Fort" and "Visit Amber Fort").
+ */
+export function sameStop(old: Pick<Stop, "time" | "place" | "placeEn" | "coords">, incoming: Pick<PickedStop, "time" | "place" | "placeEn" | "coords">): boolean {
+  const names = (x: { place: string; placeEn?: string }) => [x.place, x.placeEn ?? ""].map(norm).filter(Boolean);
+  if (names(old).some((a) => names(incoming).includes(a))) return true;
+  const apart = Math.abs(minutes(old.time) - minutes(incoming.time));
+  if (old.coords && incoming.coords && haversineKm(old.coords, incoming.coords) <= 0.15 && apart <= 120) return true;
+  if (apart !== 0) return false;
+  return [old.place, old.placeEn ?? ""].some((a) =>
+    [incoming.place, incoming.placeEn ?? ""].some((b) => {
+      const A = words(a);
+      const B = words(b);
+      if (!A.size || !B.size) return false;
+      const shared = [...A].filter((w) => B.has(w)).length;
+      return shared / Math.min(A.size, B.size) >= 0.75 && shared >= 1 && Math.min(A.size, B.size) >= 1 && shared / Math.max(A.size, B.size) >= 0.5;
+    }),
+  );
+}
+
 /**
  * Writes the picked stops into the trip's days (sorted by time), fills empty day
  * titles and stays from the PDF, adds days at the end when the PDF runs longer,
@@ -147,10 +180,18 @@ export function applyImport(
   let skipped = 0;
   let firstDay: number | null = null;
   const legs = legEnds(stops);
+  // What was on each day before this import. Each of those stops answers for one imported stop only, so a
+  // plan that goes to the hotel twice a day still gets both; two lines of this import are the same stop only
+  // when they have the same time and name, as before.
+  const before = new Map(days.map((d, i) => [i, new Set(d.stops.map((x) => x.id))]));
+  const matched = new Set<string>();
   for (const [at, s] of stops.entries()) {
     const target = days[s.day - 1];
     if (!target || !s.place.trim()) continue;
-    if (target.stops.some((x) => x.time === s.time && norm(x.place) === norm(s.place))) {
+    const was = before.get(s.day - 1);
+    const old = target.stops.find((x) => was?.has(x.id) && !matched.has(x.id) && sameStop(x, s));
+    if (old) matched.add(old.id);
+    if (old || target.stops.some((x) => !was?.has(x.id) && x.time === s.time && norm(x.place) === norm(s.place))) {
       skipped++;
       continue;
     }

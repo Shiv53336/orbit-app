@@ -84,6 +84,47 @@ describe("a stop imported without a pin", () => {
   });
 });
 
+describe("importing a plan again", () => {
+  const d: ImportDraft = { title: "", days: [{ day: 1, date: null, title: "Jaipur", stay: "", stops: [] }] };
+  const pick = (place: string, time: string, extra: Partial<PickedStop> = {}): PickedStop => ({ day: 1, time, place, note: "", mode: "stop", estimated: false, coords: null, ...extra });
+  const AMBER = { lat: 26.9855, lng: 75.8513 };
+  const first = [pick("Hotel", "08:00"), pick("Amber Fort", "09:30", { coords: AMBER }), pick("Lunch at LMB", "13:00"), pick("Hotel", "21:00")];
+  const start = { startDate: "2026-12-27", days: emptyDays(1) };
+  const once = applyImport(start, d, planImport(start, d), first);
+  const trip = { startDate: "2026-12-27", days: once.days };
+  const again = (picks: PickedStop[], days = trip.days) => applyImport({ ...trip, days }, d, planImport({ ...trip, days }, d), picks);
+
+  it("the first import keeps both visits to the hotel", () => {
+    expect(once.days[0].stops.map((s) => `${s.time} ${s.place}`)).toEqual(["08:00 Hotel", "09:30 Amber Fort", "13:00 Lunch at LMB", "21:00 Hotel"]);
+  });
+
+  it("adds nothing when the same plan comes in a second time", () => {
+    const r = again(first);
+    expect(r.added).toBe(0);
+    expect(r.skipped).toBe(4);
+    expect(r.days[0].stops).toHaveLength(4);
+  });
+
+  it("a stop whose time the organiser changed is still the same stop", () => {
+    const moved = trip.days.map((day) => ({ ...day, stops: day.stops.map((s) => (s.place === "Amber Fort" ? { ...s, time: "10:15" } : s)) }));
+    const r = again(first, moved);
+    expect(r.added).toBe(0);
+    expect(r.days[0].stops.filter((s) => s.place === "Amber Fort")).toHaveLength(1);
+  });
+
+  it("so is one the reader words a little differently, by its pin or by its time", () => {
+    const r = again([pick("Visit the Amber Fort (morning)", "09:45", { coords: { lat: 26.9857, lng: 75.8515 } }), pick("Lunch — LMB", "13:00")]);
+    expect(r.added).toBe(0);
+    expect(r.days[0].stops).toHaveLength(4);
+  });
+
+  it("a stop that really is new is added, also at a time something else has", () => {
+    const r = again([...first, pick("City Palace", "13:00"), pick("Jal Mahal photo stop", "17:00")]);
+    expect(r.added).toBe(2);
+    expect(r.days[0].stops.map((s) => s.place)).toEqual(expect.arrayContaining(["City Palace", "Jal Mahal photo stop"]));
+  });
+});
+
 describe("a stop the plan gave no time for", () => {
   it("lands under the stop it followed and says its clock is not from the plan", () => {
     const d: ImportDraft = { title: "", days: [{ day: 1, date: null, title: "Madinah", stay: "", stops: [] }] };
