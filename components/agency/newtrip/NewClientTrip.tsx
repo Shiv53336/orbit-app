@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { copyExtras } from "@/lib/agency";
 import { PaymentRequired, useEntitlement } from "@/lib/billing";
-import { lastCurrency, lastDay, newTripPay, planDays, planName, planStart } from "@/lib/clientTrip";
+import { dateName, lastCurrency, lastDay, leftOut, newTripPay, planDays, planName, planStart, stopsOf, willSave } from "@/lib/clientTrip";
 import { fmtSpan, parseISODate, toISODate } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -13,7 +13,6 @@ import { matchPins } from "@/lib/import/pins";
 import { currencyForLocale, paiseToInput, parseRupees } from "@/lib/money";
 import { readPeople } from "@/lib/people";
 import { navigate } from "@/lib/router";
-import type { SharedIn } from "@/lib/shareIn";
 import type { AppUser, CurrencyCode, Day, Trip, TripAgency, TripPay } from "@/lib/types";
 import { DayBars, PaperButton, PaperPage, Ticket, useTripPicture } from "../../paper";
 import { PaywallSheet } from "../../screens/PaywallSheet";
@@ -28,7 +27,7 @@ import { CheckStops, type CheckStop } from "./CheckStops";
 import { createClientTrip, type NewPlan } from "./createTrip";
 import { ImportSheet, sampleSource } from "./ImportSheet";
 import { PlanStep } from "./PlanStep";
-import { asShared, pinSearchMs, readPlan, ReadProblem, type PlanSource } from "./readPlan";
+import { pinSearchMs, readPlan, ReadProblem, type PlanSource } from "./readPlan";
 import type { Reading } from "./ReadingRow";
 import { ReadyTicket } from "./ReadyTicket";
 import { Stamp } from "./Stamp";
@@ -51,7 +50,8 @@ type Plan =
   | { src: "import"; label: string; draft: ImportDraft; byAi: boolean; pdf: File | null; /** Its text, to read again with the trip's own AI imports */ source: PlanSource; aiProblem: string }
   | { src: "copy"; trip: Trip }
   | { src: "blank" }
-  | { src: "later"; label: string; shared: SharedIn };
+  /** It waits for the trip. `days`: how long the trip is until then; "ask": the agency says; null: nothing is known yet */
+  | { src: "later"; source: PlanSource; days: number | "ask" | null };
 
 const NAME_MAX = 60;
 const NO_DAYS: Day[] = [];
@@ -103,12 +103,16 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [paywall, setPaywall] = useState(false);
-  const [made, setMade] = useState<{ trip: Trip; pay: TripPay | null; plan: Plan } | null>(null);
+  const [made, setMade] = useState<{ trip: Trip; pay: TripPay | null; plan: Plan; notes: string[] } | null>(null);
+  /** A date, a length or a price was chosen here: work that is asked about before it goes */
+  const [touched, setTouched] = useState(false);
 
   // Reading an itinerary
-  const [importing, setImporting] = useState(start.how === "import");
+  const [importing, setImporting] = useState<"ways" | "paste" | null>(start.how === "import" ? "ways" : null);
+  /** The pasted text stays until the page is closed: after a failed read, a Cancel, or the sheet pulled down */
+  const [pasted, setPasted] = useState("");
   const [reading, setReading] = useState<Reading | null>(null);
-  const [problem, setProblem] = useState<{ text: string; later: PlanSource | null } | null>(null);
+  const [problem, setProblem] = useState<{ text: string; later: PlanSource | null; /** It was pasted text, which can be put right */ pasted: boolean } | null>(null);
   const [stops, setStops] = useState<CheckStop[]>([]);
   const [keepPdf, setKeepPdf] = useState(true);
   const [checking, setChecking] = useState(false);
@@ -122,9 +126,12 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
 
   /* ---------- What the ticket shows ---------- */
 
-  const count = plan?.src === "import" ? planDays(plan.draft).count : plan?.src === "copy" ? plan.trip.days.length : plan ? days : 0;
+  const asks = plan?.src === "blank" || (plan?.src === "later" && plan.days === "ask");
+  const count = asks ? days : plan?.src === "import" ? planDays(plan.draft).count : plan?.src === "copy" ? plan.trip.days.length : plan?.src === "later" && typeof plan.days === "number" ? plan.days : 0;
   const picked = stops.filter((s) => s.included);
-  const stopCount = plan?.src === "import" ? picked.length : plan?.src === "copy" ? plan.trip.days.reduce((n, d) => n + d.stops.length, 0) : 0;
+  // What the trip will really hold: never a stop that is left out when it is saved
+  const keep = useMemo(() => (plan?.src === "import" ? willSave(plan.draft, stops) : null), [plan, stops]);
+  const stopCount = plan?.src === "import" ? (keep?.saved ?? 0) : plan?.src === "copy" ? plan.trip.days.reduce((n, d) => n + d.stops.length, 0) : 0;
   const looked = useSettled(name.trim());
   // The new trip's own picture: the copied trip's, or the place it is named after (never a guess from two letters)
   const from = plan?.src === "copy" ? plan.trip : null;
@@ -204,7 +211,7 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
     run.current?.abort();
     const ctrl = new AbortController();
     run.current = ctrl;
-    setImporting(false);
+    setImporting(null);
     setError("");
     setProblem(null);
     if (plan?.src !== "copy") setPlan(null);
@@ -213,7 +220,7 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
       const got = await readPlan(source, { signal: ctrl.signal, onDetail: (detail) => !ctrl.signal.aborted && setReading({ label: source.name, detail }) });
       if (ctrl.signal.aborted) return;
       const online = navigator.onLine;
-      const list: CheckStop[] = got.draft.days.flatMap((d, dayIdx) => d.stops.map((s) => ({ ...s, dayIdx, coords: null, key: newId(), included: true, looking: online })));
+      const list: CheckStop[] = stopsOf(got.draft).map((s) => ({ ...s, key: newId(), included: true, looking: online }));
       const said = planStart(got.draft, today);
       setStops(list);
       setPlan({ src: "import", label: source.name, draft: got.draft, byAi: got.by === "ai", pdf: source.kind === "pdf" ? source.file : null, source, aiProblem: got.aiProblem ?? "" });
@@ -225,12 +232,14 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
         setView(monthOf(said.start));
       }
       setReading(null);
-      if (got.aiProblem) toast(`${got.aiProblem}. Orbit read it on this device instead.`);
+      if (got.aiProblem) toast(`${got.aiProblem} Orbit read it on this device instead.`);
       if (online) void findPins(list, ctrl);
     } catch (e) {
       if (ctrl.signal.aborted) return;
       setReading(null);
-      setProblem({ text: (e as Error).message || "Orbit couldn't read that file.", later: (e instanceof ReadProblem && e.later) || (e instanceof PdfReadError && e.code === "load") ? source : null });
+      // No AI reads left for a plan without a trip: it is read as soon as there is one, with nothing to press for it
+      if (e instanceof ReadProblem && e.full) return readLater(source, null);
+      setProblem({ text: (e as Error).message || "Orbit couldn't read that file.", later: (e instanceof ReadProblem && e.later) || (e instanceof PdfReadError && e.code === "load") ? source : null, pasted: source.kind === "text" && source.text === pasted });
     }
   }
   // "Try a sample itinerary" on Home
@@ -242,13 +251,17 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Keeps the file and reads it on the trip itself, where there are more AI imports in a day */
-  function readLater(source: PlanSource) {
+  /** Keeps the itinerary with the trip that is made, where there are more AI reads in a day (waiting.ts) */
+  function readLater(source: PlanSource, length: number | "ask" | null) {
     setProblem(null);
     setError("");
     setStops([]);
-    setPlan({ src: "later", label: source.name, shared: asShared(source) });
+    setPlan({ src: "later", source, days: length });
+    if (plan?.src === "copy") setPrice("");
+    // The copied trip's name goes with its plan; what the phone's reader found in this itinerary stays
+    if (!own && length !== planLength) setName((source.kind === "text" && source.title) || "");
   }
+  const planLength = plan?.src === "import" ? planDays(plan.draft).count : undefined;
 
   /* ---------- Going on, and going back ---------- */
 
@@ -280,7 +293,7 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
     if (step === "plan") {
       if (reading) return missing("Orbit is still reading your itinerary.");
       if (!plan) return missing(trips.length ? "Import a plan, copy a trip or start from blank." : "Import a plan or start from blank.");
-      if (plan.src === "import" && !picked.length) return missing("Every stop is left out. Keep at least one, or start from blank.");
+      if (plan.src === "import" && !keep?.saved) return missing("Every stop is left out. Keep at least one, or start from blank.");
       if (!name.trim()) return missing("Give the trip a name.", nameBox.current);
       return go("when");
     }
@@ -290,8 +303,11 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
     void create();
   }
 
+  // One trip is made at a time, and the page shows it as soon as it is there: a second tap makes no second trip
+  const making = useRef(false);
   async function create() {
-    if (!plan || !startDate) return;
+    if (!plan || !startDate || making.current || made) return;
+    making.current = true;
     setError("");
     setBusy(true);
     try {
@@ -301,15 +317,16 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
           : plan.src === "copy"
             ? plan
             : plan.src === "later"
-              ? { ...plan, days }
+              ? { ...plan, days: Math.max(1, count) }
               : { src: "blank", days };
-      const trip = await createClientTrip(user, stamp, { name, startDate, plan: make, people, pay: priced.pay });
+      const { trip, notes } = await createClientTrip(user, stamp, { name, startDate, plan: make, people, pay: priced.pay });
       run.current?.abort();
-      setMade({ trip, pay: priced.pay, plan });
+      setMade({ trip, pay: priced.pay, plan, notes });
     } catch (e) {
       if (e instanceof PaymentRequired) setPaywall(true);
       else setError((e as Error).message || "Orbit couldn't make that trip. Try again.");
     } finally {
+      making.current = false;
       setBusy(false);
     }
   }
@@ -317,8 +334,8 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
   async function back() {
     const i = STEPS.indexOf(step);
     if (i > 0) return go(STEPS[i - 1]);
-    // An itinerary, a typed name or a list of people is work: asked about once before it goes
-    if (plan?.src === "import" || plan?.src === "later" || names.trim() || (own && name.trim())) {
+    // An itinerary, a name, dates, people or a price is work: asked about once before it goes
+    if (reading || plan?.src === "import" || plan?.src === "later" || pasted.trim() || names.trim() || (own && name.trim()) || touched) {
       const leave = await confirmAction({ title: "Leave this trip?", message: "It is not made yet. What you filled in will be gone.", confirmLabel: "Leave" });
       if (!leave) return;
     }
@@ -332,6 +349,8 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
       <ReadyTicket
         trip={made.trip}
         pay={made.pay}
+        notes={made.notes}
+        uid={user.id}
         onOpen={() => {
           onClose();
           navigate({ name: "trip", tripId: made.trip.id, tab });
@@ -348,7 +367,7 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
 
   const at = STEPS.indexOf(step);
   const said = plan?.src === "import" ? planStart(plan.draft, today).said : null;
-  const dateHint = said ? `Your itinerary says ${fmtSpan(said.from, said.to)}.` : plan?.src === "later" ? "The days are filled in when Orbit reads your itinerary." : "";
+  const dateHint = said ? `Your itinerary says ${fmtSpan(said.from, said.to)}${said.to.slice(0, 4) === today.slice(0, 4) ? "" : ` ${said.to.slice(0, 4)}`}.` : plan?.src === "later" ? (plan.days === null ? "Orbit fills in the days when it reads your itinerary, right after the trip is made." : "The stops are filled in when Orbit reads your itinerary.") : "";
   return (
     <>
       <PaperPage
@@ -381,7 +400,7 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
             label="The trip so far"
             stub={
               <>
-                <b>{startDate && count ? fmtSpan(startDate, lastDay(startDate, count)) : "No dates yet"}</b>
+                <b>{startDate && plan ? fmtSpan(startDate, lastDay(startDate, count)) : "No dates yet"}</b>
                 {count > 0 && <span>{plural(count, "day")}</span>}
                 {step === "who" && people.length > 0 ? <span>{plural(people.length, "traveller")}</span> : stopCount > 0 && <span>{plural(stopCount, "stop")}</span>}
               </>
@@ -416,18 +435,21 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
               trips={trips}
               read={
                 plan?.src === "import"
-                  ? { label: plan.label, found: `${plural(count, "day")} and ${plural(picked.length, "stop")} ${picked.length === stops.length ? "found" : "kept"}` }
+                  ? { label: plan.label, found: [`${plural(count, "day")} and ${plural(stopCount, "stop")} ${picked.length === stops.length ? "found" : "kept"}`, leftOut(keep?.twice.size ?? 0, keep?.unnamed.size ?? 0)].filter(Boolean).join(", ") }
                   : plan?.src === "later"
-                    ? { label: plan.label, found: "Orbit reads it when you open the trip" }
+                    ? { label: plan.source.name, found: plan.days === null ? "Orbit reads it as soon as the trip is made" : "Orbit reads it after the trip is made" }
                     : null
               }
               reading={reading}
               problem={problem?.text ?? ""}
               copy={plan?.src === "copy" ? plan.trip.id : null}
               blank={blank}
-              onImport={() => setImporting(true)}
+              now={now}
+              onImport={() => setImporting("ways")}
               onCancel={stopReading}
-              onLater={problem?.later ? () => readLater(problem.later!) : plan?.src === "import" && plan.aiProblem ? () => readLater(plan.source) : null}
+              onLater={problem?.later ? () => readLater(problem.later!, "ask") : plan?.src === "import" && plan.aiProblem ? () => readLater(plan.source, count) : null}
+              onText={problem?.pasted ? () => setImporting("paste") : null}
+              note={plan?.src === "later" && plan.days === null ? "The AI reads for plans without a trip are used up for today. Give the trip a name and go on: Orbit reads this one into it, and you can check every stop there." : ""}
               onCheck={plan?.src === "import" ? { label: `Check the ${plural(stops.length, "stop")}`, run: () => setChecking(true) } : null}
               onCopy={pickCopy}
               onBlank={pickBlank}
@@ -438,16 +460,22 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
               now={now}
               start={startDate}
               days={Math.max(1, count)}
-              askDays={blank || plan?.src === "later"}
+              askDays={asks}
               hint={dateHint}
               view={view}
               trips={trips}
               onView={setView}
               onStart={(iso) => {
+                // A name that only says when the trip starts goes along with the new day
+                if (!own && startDate && name === dateName(startDate)) setName(dateName(iso));
                 setStartDate(iso);
+                setTouched(true);
                 setError("");
               }}
-              onDays={setDays}
+              onDays={(n) => {
+                setDays(n);
+                setTouched(true);
+              }}
             />
           )}
           {step === "who" && (
@@ -458,22 +486,27 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
               skipped={skipped}
               price={price}
               onPrice={(p) => {
+                if (p !== price) setTouched(true);
                 setPrice(p);
                 setError("");
               }}
               currency={currency}
-              onCurrency={setCurrency}
+              onCurrency={(c) => {
+                setCurrency(c);
+                setTouched(true);
+              }}
               note={priced.stepsDropped ? "The payment steps of the earlier trip don't fit this price, so they are left out." : ""}
             />
           )}
           <PhotoCreditsLine />
         </div>
       </PaperPage>
-      {importing && <ImportSheet onRead={(s) => void read(s)} onClose={() => setImporting(false)} />}
-      {checking && plan?.src === "import" && (
+      {importing && <ImportSheet start={importing} text={pasted} onText={setPasted} onRead={(s) => void read(s)} onClose={() => setImporting(null)} />}
+      {checking && plan?.src === "import" && keep && (
         <CheckStops
           draft={plan.draft}
           stops={stops}
+          keep={keep}
           byAi={plan.byAi}
           keepPdf={plan.pdf ? keepPdf : null}
           onKeepPdf={setKeepPdf}

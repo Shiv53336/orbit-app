@@ -5,7 +5,7 @@ import { hasStops, normalizeDraft, type ImportDraft } from "./draft";
 import { MAX_TEXT_SENT, buildGeminiRequest, buildPrompt, parseModelJson, responseText, validateInput } from "./gemini";
 import { itemsToLines } from "./pdf";
 import { fallbackQuery } from "./pins";
-import { AiError, aiErrorFrom } from "./aiErrors";
+import { AiError, aiErrorFrom, plainProblem } from "./aiErrors";
 import { istDay, rateLimited, resetRateLimit, runImport, takeSlot } from "./server";
 
 const emptyDays = (n: number): Day[] => Array.from({ length: n }, () => ({ title: "", stops: [] }));
@@ -270,6 +270,8 @@ describe("import function", () => {
     const fe = (code: string, message = "", details?: unknown) => Object.assign(new Error(message), { code: `functions/${code}`, details });
     expect(aiErrorFrom(fe("failed-precondition", "x", { code: "not_configured" }))).toMatchObject({ code: "off", sticky: true });
     expect(aiErrorFrom(fe("not-found", "NOT FOUND"))).toMatchObject({ code: "off", sticky: true });
+    // The trip was made a moment ago and isn't on the server yet: the AI itself is fine
+    expect(aiErrorFrom(fe("not-found", "That trip doesn't exist anymore"))).toMatchObject({ code: "network", sticky: false });
     expect(aiErrorFrom(fe("unavailable", "AI reading is paused for now", { code: "paused" }))).toMatchObject({ code: "off", sticky: true });
     expect(aiErrorFrom(fe("unauthenticated", "Sign in"))).toMatchObject({ code: "off", sticky: false });
     expect(aiErrorFrom(fe("resource-exhausted", "You've used today's 25 AI imports"))).toMatchObject({ code: "busy", message: "You've used today's 25 AI imports" });
@@ -278,6 +280,10 @@ describe("import function", () => {
     expect(failed).toBeInstanceOf(AiError);
     expect(failed).toMatchObject({ code: "failed", message: "Text is too long" });
     expect(aiErrorFrom(fe("internal", "internal")).message).toBe("The AI couldn't read this file");
+  });
+  it("are said in plain sentences, without a reader that could not help", () => {
+    expect(plainProblem("The AI took too long — try a shorter file")).toBe("The AI took too long. Try a shorter file.");
+    expect(plainProblem("You've used today's 3 AI imports — the offline reader still works")).toBe("You've used today's 3 AI imports.");
   });
 });
 

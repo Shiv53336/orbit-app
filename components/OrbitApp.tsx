@@ -17,6 +17,7 @@ import { repo } from "@/lib/repo";
 import type { AppUser } from "@/lib/types";
 import { AgencyHome } from "./agency/AgencyHome";
 import { AgencySetup } from "./agency/AgencySetup";
+import { NewClientTripHost } from "./agency/newtrip/open";
 import { AppShell } from "./AppShell";
 import { ShareInSheet } from "./ShareInSheet";
 import { JoinInviteScreen } from "./login/JoinInviteScreen";
@@ -130,6 +131,8 @@ function Router() {
       )}
       {/* A PDF, screenshot or text shared to Orbit from another app (Android) */}
       <ShareInSheet user={user} />
+      {/* New client trip, whichever screen opened it: it stays when a tablet is turned and Home becomes the desk */}
+      <NewClientTripHost user={user} />
     </>
   );
 }

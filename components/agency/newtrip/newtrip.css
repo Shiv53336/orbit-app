@@ -297,8 +297,8 @@
   content: "";
   position: absolute;
   z-index: 1;
-  inset: 34% 0 0;
-  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.94) 82%);
+  inset: 16% 0 0;
+  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.92) 74%);
 }
 .ah-pick span {
   position: relative;
@@ -320,6 +320,10 @@
 }
 .ah-pick em {
   font-style: normal;
+}
+.ah-pick small {
+  display: block;
+  font-size: inherit;
 }
 .ah-pick i {
   position: absolute;
@@ -743,6 +747,19 @@
 .ah-ready .pp-btn-line {
   border-color: rgba(255, 255, 255, 0.4);
   color: #fff;
+}
+/* What is still going on with the itinerary, and what could not be saved */
+.ah-ready-note {
+  margin-top: 14px;
+  padding: 12px 15px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.ah-ready-note + .pp-acts {
+  margin-top: 16px;
 }
 .ah-home {
   display: block;

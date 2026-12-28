@@ -3,9 +3,10 @@
  * itinerary becomes the days of a new trip, which dates clash with a trip already planned, and what a price
  * typed on a new trip does to a payment plan that came along with a copy.
  */
-import { needsAttention } from "./agency";
-import { MAX_TRIP_DAYS, addDays, diffDays, parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
+import { guests, needsAttention } from "./agency";
+import { MAX_TRIP_DAYS, addDays, diffDays, fmtMonthDay, fmtSpan, parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
 import { applyImport, planImport, type PickedStop } from "./import/apply";
+import { alreadyThere } from "./import/review";
 import { draftStartDate } from "./import/parse";
 import { nameForPlan, type ImportDraft } from "./import/draft";
 import { planProblem } from "./pay/plan";
@@ -25,18 +26,6 @@ export function longDuration(minutes: number): string {
 // Needs you today
 // ---------------------------------------------------------------------------
 
-/** One line of "Needs you today": the app's own "Do today" lines, and bookings marked urgent that are still open. */
-export interface HomeNeed {
-  key: string;
-  kind: DoToday["kind"] | "book";
-  trip: Trip;
-  title: string;
-  text: string;
-  /** What tapping it does, for screen readers: "Remind", "Ask", "Book" */
-  action: string;
-  urgent: boolean;
-}
-
 /** Urgent bookings are asked about for the trip that is on and for trips this close, as IDs are (lib/people.ts) */
 export const NEED_DAYS = 30;
 
@@ -52,18 +41,24 @@ export function bookingTrips(trips: Trip[], now: Date, max = 8): Trip[] {
 
 /**
  * Everything that needs the agency today, most pressing first: someone missing from a roll call, then bookings
- * that can't wait, then money, IDs and people who haven't joined. `todo` is lib/people.ts doToday, unchanged, so
- * the phone and the desk never disagree; `bookings` holds each trip's own, once they have loaded.
+ * that can't wait, then money, IDs and people who haven't joined. `todo` is lib/people.ts doToday, unchanged, and
+ * the phone and the desk both show this list; `bookings` holds each trip's own, once they have loaded.
  */
-export function homeNeeds(todo: DoToday[], trips: Trip[], bookings: Record<string, Booking[] | undefined>, now: Date): HomeNeed[] {
-  const urgent: HomeNeed[] = [];
+export function homeNeeds(todo: DoToday[], trips: Trip[], bookings: Record<string, Booking[] | undefined>, now: Date): DoToday[] {
+  const urgent: DoToday[] = [];
   for (const trip of bookingTrips(trips, now)) {
     const found = needsAttention(trip, bookings[trip.id] ?? [], []).find((a) => a.key === "urgent");
     if (!found) continue;
     const one = found.title.startsWith("1 ");
-    urgent.push({ key: `${trip.id}:book`, kind: "book", trip, title: one ? `Book: ${found.text}` : found.title, text: one ? trip.name : `${trip.name}: ${found.text}`, action: "Book", urgent: true });
+    urgent.push({ key: `${trip.id}:book`, kind: "book", trip, title: one ? `Book: ${found.text}` : found.title, text: one ? trip.name : `${trip.name}: ${found.text}`, action: "Open", urgent: true });
   }
   return [...todo.filter((d) => d.kind === "roll"), ...urgent, ...todo.filter((d) => d.kind !== "roll")];
+}
+
+/** A line's button for screen readers: what it does and what about. A booking's title already says "Book:". */
+export function needLabel(n: Pick<DoToday, "kind" | "action" | "title" | "text">): string {
+  const about = `${n.title}, ${n.text}`;
+  return n.kind === "book" && about.startsWith("Book: ") ? `${n.action} the booking: ${about.slice(6)}` : `${n.action}: ${about}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -88,19 +83,51 @@ export function planDays(draft: ImportDraft): { targets: number[]; count: number
 /** A stop as the reader found it, with the index of its day in the draft and the map pin found so far. */
 export type ReadStop = Omit<PickedStop, "day"> & { dayIdx: number };
 
-/** The new trip's days: every stop of the plan on its day, counted from the first day the agency picked. */
-export function daysFromPlan(draft: ImportDraft, stops: ReadStop[], startISO: string): Day[] {
-  const { targets, count } = planDays(draft);
-  const blank = { startDate: startISO, days: Array.from({ length: Math.max(1, count) }, (): Day => ({ title: "", stops: [] })) };
+/**
+ * The stops of a plan put on the trip's days, the plan's first day on day 1 whatever date it had, with days added
+ * at the end when it runs longer. A stop without a name, or one that is there already, is not added (applyImport).
+ */
+export function addPlan(trip: Pick<Trip, "startDate" | "days">, draft: ImportDraft, stops: ReadStop[]): { days: Day[]; added: number; skipped: number } {
+  const { targets } = planDays(draft);
   // The plan's own dates are left out: the agency has just said when the trip starts
   const flat: ImportDraft = { ...draft, days: draft.days.map((d, i) => ({ ...d, date: null, day: targets[i] })) };
-  const plan = planImport(blank, flat);
   return applyImport(
-    blank,
+    trip,
     flat,
-    plan,
+    planImport(trip, flat),
     stops.map(({ dayIdx, ...s }) => ({ ...s, day: targets[dayIdx] })),
-  ).days;
+  );
+}
+
+/** The new trip's days: every stop of the plan on its day, counted from the first day the agency picked. */
+export function daysFromPlan(draft: ImportDraft, stops: ReadStop[], startISO: string): Day[] {
+  const { count } = planDays(draft);
+  return addPlan({ startDate: startISO, days: Array.from({ length: Math.max(1, count) }, (): Day => ({ title: "", stops: [] })) }, draft, stops).days;
+}
+
+/** The read stops of a draft, each with the index of its day and no map pin yet. */
+export const stopsOf = (draft: ImportDraft): ReadStop[] => draft.days.flatMap((d, dayIdx) => d.stops.map((s) => ({ ...s, dayIdx, coords: null })));
+
+/**
+ * What the new trip will really hold of the stops that are kept: how many are saved, and the ones that are not,
+ * because the plan has them twice at the same time or they have no name. The ticket counts with this, so it never
+ * promises a stop that daysFromPlan leaves out.
+ */
+export function willSave<S extends ReadStop & { key: string; included: boolean }>(draft: ImportDraft, stops: S[]): { saved: number; twice: Set<string>; unnamed: Set<string> } {
+  const { targets } = planDays(draft);
+  const kept = stops.filter((s) => s.included);
+  const named = kept.filter((s) => s.place.trim());
+  const twice = alreadyThere(
+    [],
+    named.map((s) => ({ key: s.key, day: targets[s.dayIdx], time: s.time, place: s.place, placeEn: s.placeEn, coords: s.coords })),
+  );
+  return { saved: named.length - twice.size, twice, unnamed: new Set(kept.filter((s) => !s.place.trim()).map((s) => s.key)) };
+}
+
+/** "2 written twice and 1 without a name left out", or "" when every stop is saved. */
+export function leftOut(twice: number, unnamed: number): string {
+  const parts = [twice ? `${twice} written twice` : "", unnamed ? `${unnamed} without a name` : ""].filter(Boolean);
+  return parts.length ? `${parts.join(" and ")} left out` : "";
 }
 
 /** The plan's own first day, when it is still to come. An itinerary from an earlier year picks nothing. */
@@ -115,7 +142,34 @@ export function planStart(draft: ImportDraft, todayISO: string): { start: string
 export function planName(draft: ImportDraft, startISO: string | null): string {
   const at = startISO ?? "2000-01-01";
   const name = nameForPlan(draft, at);
-  return !startISO && name === nameForPlan({ title: "", days: [] }, at) ? "" : name;
+  return !startISO && name === dateName(at) ? "" : name;
+}
+
+/** The name a trip gets when the plan has none, from its first day: it follows when another day is picked. */
+export const dateName = (startISO: string): string => nameForPlan({ title: "", days: [] }, startISO);
+
+/**
+ * What a card of "Or copy an earlier trip" says under the name: its dates, and how much is in its plan. Two trips
+ * with one name differ in their dates; when those are the same too, in who was on them, and at last in the day
+ * they were made.
+ */
+export function copyCards(trips: Pick<Trip, "id" | "name" | "startDate" | "days" | "members" | "agency" | "ownerId" | "createdAt">[], now: Date): Map<string, { when: string; what: string }> {
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const cards = trips.map((t) => {
+    const end = tripEndISO(t);
+    const year = end.slice(0, 4);
+    const stops = t.days.reduce((n, d) => n + d.stops.length, 0);
+    return { t, when: `${fmtSpan(t.startDate, end)}${year === String(now.getFullYear()) ? "" : ` ${year}`}`, what: `${plural(t.days.length, "day")}, ${stops ? plural(stops, "stop") : "no stops yet"}` };
+  });
+  const tell = (more: (t: (typeof cards)[number]["t"]) => string) => {
+    const seen = new Map<string, number>();
+    const key = (c: (typeof cards)[number]) => [c.t.name.trim().toLowerCase(), c.when, c.what].join("|");
+    for (const c of cards) seen.set(key(c), (seen.get(key(c)) ?? 0) + 1);
+    for (const [c, twin] of cards.map((c) => [c, seen.get(key(c))! > 1] as const)) if (twin) c.what += `, ${more(c.t)}`;
+  };
+  tell((t) => plural(guests(t).length, "traveller"));
+  tell((t) => `made ${fmtMonthDay(new Date(t.createdAt))}`);
+  return new Map(cards.map(({ t, when, what }) => [t.id, { when, what }]));
 }
 
 // ---------------------------------------------------------------------------

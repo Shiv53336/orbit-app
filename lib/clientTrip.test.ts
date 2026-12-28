@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { copyExtras } from "./agency";
-import { bookingTrips, clashes, daysFromPlan, homeNeeds, lastCurrency, longDuration, monthGrid, monthStrip, namesRead, namesSkipped, newTripPay, planDays, planName, planStart, type ReadStop } from "./clientTrip";
+import { addPlan, bookingTrips, clashes, copyCards, dateName, daysFromPlan, homeNeeds, lastCurrency, leftOut, longDuration, monthGrid, monthStrip, namesRead, namesSkipped, needLabel, newTripPay, planDays, planName, planStart, stopsOf, willSave, type ReadStop } from "./clientTrip";
 import type { ImportDraft } from "./import/draft";
 import { doToday, readPeople } from "./people";
 import type { Booking, Member, Trip, TripPay } from "./types";
@@ -51,6 +51,12 @@ describe("needs you today", () => {
     expect(list.filter((n) => n.kind !== "book")).toEqual(todo);
   });
 
+  it("is read out without saying Book twice", () => {
+    expect(needLabel({ kind: "book", action: "Open", title: "Book: Return train", text: "Kashi" })).toBe("Open the booking: Return train, Kashi");
+    expect(needLabel({ kind: "book", action: "Open", title: "2 urgent bookings", text: "Kashi: Train, Hotel" })).toBe("Open: 2 urgent bookings, Kashi: Train, Hotel");
+    expect(needLabel({ kind: "pay", action: "Remind", title: "₹500 overdue", text: "Kashi, 1 traveller" })).toBe("Remind: ₹500 overdue, Kashi, 1 traveller");
+  });
+
   it("counts several urgent bookings on a trip as one line, and forgets booked ones", () => {
     const two = homeNeeds([], [soon], { Kashi: [booking("Train", "Urgent"), booking("Hotel", "Urgent"), booking("Bus", "Urgent", "booked")] }, NOW);
     expect(two).toHaveLength(1);
@@ -86,6 +92,31 @@ describe("an itinerary becomes a trip", () => {
     // A stop with no pin yet keeps what to search for
     expect(days[1].stops[0]).toMatchObject({ pinQuery: "Vittala Temple" });
     expect(days[0].stops[1].coords).toEqual({ lat: 15.3, lng: 76.4 });
+  });
+
+  it("counts only the stops that will be saved, and says what is left out", () => {
+    const draft: ImportDraft = { title: "", days: [day(1, null, ""), day(2, null, "")] };
+    const row = (key: string, dayIdx: number, time: string, place: string, included = true) => ({ ...stop(dayIdx, time, place), key, included });
+    const stops = [row("a", 0, "09:00", "Red Fort"), row("b", 0, "09:00", "Red fort "), row("c", 0, "13:00", "Red Fort"), row("d", 1, "09:00", "Red Fort"), row("e", 1, "10:00", "  "), row("f", 1, "11:00", "India Gate", false)];
+    const { saved, twice, unnamed } = willSave(draft, stops);
+    expect([saved, [...twice], [...unnamed]]).toEqual([3, ["b"], ["e"]]);
+    // The same number the trip gets
+    const days = daysFromPlan(draft, stops.filter((s) => s.included).map(({ key: _k, included: _i, ...s }) => s), "2027-02-04");
+    expect(days.flatMap((d) => d.stops)).toHaveLength(saved);
+    expect(leftOut(1, 1)).toBe("1 written twice and 1 without a name left out");
+    expect(leftOut(2, 0)).toBe("2 written twice left out");
+    expect(leftOut(0, 0)).toBe("");
+  });
+
+  it("is read into a trip that exists already: added at the end, by day number, over nothing that is there", () => {
+    const draft: ImportDraft = { title: "", days: [{ ...day(1, "2024-01-05", "Old Goa"), stops: [] }, { ...day(2, "2024-01-06", "Beach"), stops: [] }] };
+    const mine = { id: "s1", time: "07:00", place: "Tea at the station", note: "", done: false };
+    const base = { startDate: "2027-02-04", days: [{ title: "", stops: [mine] }] } as unknown as Trip;
+    const r = addPlan(base, draft, [stop(0, "09:00", "Basilica"), stop(1, "10:00", "Calangute"), stop(1, "10:00", "Calangute")]);
+    expect([r.added, r.skipped]).toEqual([2, 1]);
+    expect(r.days.map((d) => d.stops.map((s) => s.place))).toEqual([["Tea at the station", "Basilica"], ["Calangute"]]);
+    expect(base.days).toHaveLength(1);
+    expect(stopsOf({ title: "", days: [{ ...day(1, null, ""), stops: [{ ...stop(0, "09:00", "Basilica"), mapQuery: "Basilica" }] }] })).toMatchObject([{ dayIdx: 0, place: "Basilica", coords: null }]);
   });
 
   it("names the trip after the plan, and never after a date nobody picked", () => {
@@ -178,5 +209,30 @@ describe("people and price", () => {
     const pay = (currency: TripPay["currency"]) => ({ price: 100, currency, paid: {} });
     expect(lastCurrency([trip("a", "2027-01-01", 1, { createdAt: 5, pay: pay("EUR") }), trip("b", "2027-01-01", 1, { createdAt: 9, pay: pay("THB") }), trip("c", "2027-01-01", 1, { createdAt: 12 })])).toBe("THB");
     expect(lastCurrency([trip("c", "2027-01-01", 1)])).toBeNull();
+  });
+});
+
+describe("copying an earlier trip", () => {
+  const a = trip("a", "2026-12-24", 6, { name: "Kashi yatra" });
+  it("says when it was and what is in its plan", () => {
+    const stops = [{ title: "", stops: [{ id: "1" }, { id: "2" }] }, { title: "", stops: [] }] as unknown as Trip["days"];
+    const cards = copyCards([{ ...a, startDate: "2026-11-10", days: stops }, trip("b", "2027-03-08", 6)], NOW);
+    expect(cards.get("a")).toEqual({ when: expect.stringMatching(/Nov/), what: "2 days, 2 stops" });
+    expect(cards.get("a")!.when).not.toMatch(/2026/);
+    expect(cards.get("b")).toEqual({ when: expect.stringMatching(/March.*2027$/), what: "6 days, no stops yet" });
+  });
+
+  it("tells two trips with one name apart, also when their dates are the same", () => {
+    const line = (list: Trip[]) => [...copyCards(list, NOW).values()].map((c) => `${c.when} ${c.what}`);
+    const [x, y] = line([a, { ...a, id: "b", startDate: "2027-03-08" }]);
+    expect(x).not.toBe(y);
+    expect(line([a, { ...a, id: "b", members: a.members.slice(0, 2) }]).map((l) => l.replace(/^.*yet, /, ""))).toEqual(["2 travellers", "1 traveller"]);
+    const made = line([{ ...a, createdAt: new Date(2026, 10, 3).getTime() }, { ...a, id: "b", createdAt: new Date(2026, 10, 9).getTime() }]);
+    expect(made[0]).not.toBe(made[1]);
+  });
+
+  it("gives a plan with no name of its own one that says when it starts", () => {
+    expect(planName({ title: "", days: [] }, "2027-02-05")).toBe(dateName("2027-02-05"));
+    expect(dateName("2027-02-05")).not.toBe(dateName("2027-02-06"));
   });
 });

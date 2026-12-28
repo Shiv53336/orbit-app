@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fmtMonthDay, tripEndISO } from "@/lib/dates";
+import { useTrip, useWaitingPlan } from "@/lib/hooks";
 import { formatMoney } from "@/lib/money";
 import type { Trip, TripPay } from "@/lib/types";
+import { planCalled, startOf, type WaitingNow } from "@/lib/waitingPlan";
 import { Facts, PaperButton, Ticket, useTripPicture } from "../../paper";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../../ui/Sheet";
 import { reducedMotion } from "../../ui/motion";
@@ -11,6 +13,7 @@ import { useOverlayStatusIcons } from "../../ui/statusIcons";
 import { FromTo } from "../home/TodayTicket";
 import { sendInvite, useDevice, useShares } from "../share";
 import { Stamp } from "./Stamp";
+import { sayHere } from "./waiting";
 
 /** The round mark a post office prints over a stamp, with the day the trip was made */
 function Postmark({ at }: { at: Date }) {
@@ -33,8 +36,26 @@ function Postmark({ at }: { at: Date }) {
   );
 }
 
+/** What the itinerary that came with the trip is doing: being read into it, read, or still waiting */
+function ItineraryNote({ plan }: { plan: WaitingNow }) {
+  const called = planCalled(plan);
+  if (plan.reading) return <>Orbit is reading {called} into the trip. You can go on, it keeps reading.</>;
+  return (
+    <>
+      {plan.problem ? `Orbit could not read ${called} yet. ${plan.problem} ` : `${plan.kind === "text" ? startOf(called) : called} is kept on this phone. `}
+      It waits on the trip&apos;s Plan, where you can read it.
+    </>
+  );
+}
+
 /** The trip is made: its ticket is stamped, and one gold button sends the invite. */
-export function ReadyTicket({ trip, pay, onOpen, onHome }: { trip: Trip; pay: TripPay | null; onOpen: () => void; onHome: () => void }) {
+export function ReadyTicket({ trip: made, pay, notes, uid, onOpen, onHome }: { trip: Trip; pay: TripPay | null; /** What could not be saved with the trip, in plain words */ notes: string[]; uid: string; onOpen: () => void; onHome: () => void }) {
+  // Its days fill in here while the itinerary is read
+  const trip = useTrip(made.id) ?? made;
+  const waiting = useWaitingPlan(made.id, uid);
+  const [came] = useState(waiting && { called: planCalled(waiting), pdf: waiting.kind === "pdf" });
+  // It says here what became of the itinerary, so no message at the bottom repeats it
+  useEffect(() => sayHere(made.id), [made.id]);
   useEscape(true, onHome);
   useOverlayStatusIcons("light");
   const picture = useTripPicture(trip);
@@ -79,7 +100,8 @@ export function ReadyTicket({ trip, pay, onOpen, onHome }: { trip: Trip; pay: Tr
             stub={
               <Facts
                 items={[
-                  { label: "Days", value: trip.days.length },
+                  // One day stands for a length nobody knows yet
+                  { label: "Days", value: waiting && !stops && trip.days.length === 1 ? (waiting.reading ? "Reading" : "Not read") : trip.days.length },
                   { label: "Travellers", value: people || "None yet" },
                   pay ? { label: "Price each", value: formatMoney(pay.price, pay.currency) } : { label: "Stops", value: stops || "None yet" },
                 ]}
@@ -98,6 +120,18 @@ export function ReadyTicket({ trip, pay, onOpen, onHome }: { trip: Trip; pay: Tr
             </div>
             <FromTo start={trip.startDate} end={tripEndISO(trip)} />
           </Ticket>
+          {came && (
+            <p role="status" className="ah-ready-note">
+              {waiting ? <ItineraryNote plan={waiting} /> : `${stops} stop${stops === 1 ? "" : "s"} from ${came.called} ${stops === 1 ? "is" : "are"} in the plan. Check them before you share the invite.${came.pdf ? " The PDF goes in the trip's Vault, where everyone on the trip can open it." : ""}`}
+            </p>
+          )}
+          {notes.length > 0 && (
+            <div role="alert" className="ah-ready-note">
+              {notes.map((n) => (
+                <p key={n}>{n}</p>
+              ))}
+            </div>
+          )}
           <div className="pp-acts">
             <PaperButton tone="gold" icon={shares ? "users" : "copy"} onClick={() => void sendInvite(trip, device)}>
               {shares ? "Invite travellers" : "Copy invite"}

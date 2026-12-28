@@ -33,8 +33,16 @@ describe("share to Orbit", () => {
   });
 
   it("hands the item over once, between picking the trip and its import opening", () => {
-    holdShared({ text: "plan", label: "plan" });
-    expect(takeHeldShared()?.text).toBe("plan");
-    expect(takeHeldShared()).toBeNull();
+    holdShared("t1", { text: "plan", label: "plan" });
+    expect(takeHeldShared("t1")?.text).toBe("plan");
+    expect(takeHeldShared("t1")).toBeNull();
+  });
+
+  it("never opens one trip's file in another", () => {
+    holdShared("t1", { text: "north", label: "north" });
+    holdShared("t2", { text: "south", label: "south" });
+    expect(takeHeldShared("t3")).toBeNull();
+    expect(takeHeldShared("t1")?.text).toBe("north");
+    expect(takeHeldShared("t2")?.text).toBe("south");
   });
 });

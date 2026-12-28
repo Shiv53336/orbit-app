@@ -22,12 +22,11 @@ Evening: Kashi Chaat Bhandar`;
 export const sampleSource = (): PlanSource => ({ kind: "text", text: SAMPLE, name: "Sample itinerary", title: "Varanasi in two days" });
 
 /** Where the itinerary is: a file, a photo, or text to paste. */
-export function ImportSheet({ onRead, onClose }: { onRead: (src: PlanSource) => void; onClose: () => void }) {
+export function ImportSheet({ start, text, onText: setText, onRead, onClose }: { /** Straight to the text box, to put a pasted plan right */ start: "ways" | "paste"; /** Kept by the page, so it is still here after a failed read or a Cancel */ text: string; onText: (text: string) => void; onRead: (src: PlanSource) => void; onClose: () => void }) {
   const online = useOnline();
   const ai = aiConfigured() && online;
   const file = useRef<HTMLInputElement>(null);
-  const [pasting, setPasting] = useState(false);
-  const [text, setText] = useState("");
+  const [pasting, setPasting] = useState(start === "paste");
   const [problem, setProblem] = useState("");
 
   async function take(f: File | undefined) {
@@ -103,7 +102,7 @@ export function ImportSheet({ onRead, onClose }: { onRead: (src: PlanSource) => 
             <Icon name="chat" strokeWidth={1.9} />
             <span>
               <b>Paste text</b>
-              <small>From WhatsApp, an email or your notes</small>
+              <small>{text.trim() ? "The text you pasted is still here" : "From WhatsApp, an email or your notes"}</small>
             </span>
             <Icon name="chevronRight" strokeWidth={1.9} />
           </button>

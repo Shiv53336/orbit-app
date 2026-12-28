@@ -27,6 +27,7 @@ import { Call, Line, PicRow, drawing, many } from "./manage/bits";
 import { HelpSheet, helpLine } from "./manage/HelpSheet";
 import { InviteSheet } from "./manage/InviteSheet";
 import { LateSheet } from "./manage/LateSheet";
+import { WaitingCard } from "./newtrip/WaitingCard";
 import { DoneTicket, JoinTicket, LiveTicket } from "./manage/Tickets";
 import { TodayRoute } from "./manage/Today";
 import { UrgentCard } from "./manage/UrgentCard";
@@ -156,6 +157,7 @@ function Manage({ crew }: { crew: Crew | null }) {
           </section>
         )}
 
+        <WaitingCard />
         {crew && <ConfirmLeaders trip={trip} crew={crew} docs={docs} />}
         {asking > 0 && (
           <section className="mg-ask" aria-label="Requests to join">
