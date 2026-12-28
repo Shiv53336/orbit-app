@@ -135,6 +135,30 @@ it("does not join changes when someone else's edit arrived in between", () => {
   expect(joinChanges(one, two)).toBeNull();
 });
 
+describe("two people moving the same traveller to different rooms", () => {
+  const stay = (r1: string[], r2: string[], r3: string[]) => [
+    { id: "s", hotel: "Makkah", when: "", rooms: [{ id: "r1", no: "201", kind: "Twin", members: r1 }, { id: "r2", no: "202", kind: "Twin", members: r2 }, { id: "r3", no: "203", kind: "Twin", members: r3 }] },
+  ];
+  const where = (stays: unknown, who: string) => (stays as ReturnType<typeof stay>)[0].rooms.filter((r) => r.members.includes(who)).map((r) => r.no);
+
+  it("the traveller ends up in one room, the one chosen by whoever saves now", () => {
+    const before = stay(["p", "q"], [], []);
+    // I move p to 202; meanwhile (or while I was offline) someone moved p to 203
+    const out = mergeField("stays", before, stay(["q"], ["p"], []), stay(["q"], [], ["p"]));
+    expect(where(out, "p")).toEqual(["202"]);
+    expect(where(out, "q")).toEqual(["201"]);
+  });
+
+  it("other people's moves made meanwhile are kept", () => {
+    const before = stay(["p", "q"], ["x"], []);
+    const out = mergeField("stays", before, stay(["q"], ["x", "p"], []), stay(["p"], ["x"], ["q"]));
+    // I moved p to 202, they moved q to 203: both stand, and nobody is listed twice
+    expect(where(out, "p")).toEqual(["202"]);
+    expect(where(out, "q")).toEqual(["203"]);
+    expect(where(out, "x")).toEqual(["202"]);
+  });
+});
+
 describe("two people working on the rooming list", () => {
   it("both keep whom they placed in the same room", () => {
     const stay = (members: string[], no = "201") => [{ id: "s", hotel: "Makkah", when: "", rooms: [{ id: "r", no, kind: "Quad", members }] }];

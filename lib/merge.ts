@@ -1,6 +1,6 @@
 import { sortStops } from "./dates";
 import { mergeGroups, mergeRollCall } from "./groups/sync";
-import type { Day, Stop, SubGroup, Trip, TripUpdate } from "./types";
+import type { Day, Stay, Stop, SubGroup, Trip, TripUpdate } from "./types";
 
 /**
  * Three-way merge for a trip document, so two people (or a phone that was offline for hours) can
@@ -129,6 +129,32 @@ export function mergeDays(before: Day[], after: Day[], theirs: Day[]): Day[] {
   });
 }
 
+/**
+ * One room per traveller in each stay. Rooms merge person by person, so when two of the staff (or one who
+ * was offline) move the same traveller to different rooms, both moves were kept and the hotel's rooming
+ * list showed that person twice. Whoever saves now wins for the people they moved; anyone else found in two
+ * rooms keeps the first.
+ */
+function oneRoomEach(before: Stay[], after: Stay[], merged: Stay[]): Stay[] {
+  const roomOf = (stay: Stay | undefined) => new Map((stay?.rooms ?? []).flatMap((r) => (r.members ?? []).map((m) => [m, r.id] as const)));
+  return merged.map((stay) => {
+    const was = roomOf(before.find((s) => s.id === stay.id));
+    const mine = roomOf(after.find((s) => s.id === stay.id));
+    const rooms = new Set(stay.rooms.map((r) => r.id));
+    const place = new Map<string, string>();
+    let twice = false;
+    for (const r of stay.rooms) {
+      for (const m of r.members ?? []) {
+        if (!place.has(m)) place.set(m, r.id);
+        else twice = true;
+      }
+    }
+    if (!twice) return stay;
+    for (const [m, room] of mine) if (was.get(m) !== room && rooms.has(room)) place.set(m, room);
+    return { ...stay, rooms: stay.rooms.map((r) => ({ ...r, members: [...new Set(r.members)].filter((m) => place.get(m) === r.id) })) };
+  });
+}
+
 type Pay = NonNullable<Trip["pay"]>;
 type Roll = NonNullable<Trip["rollCall"]>;
 type Agency = NonNullable<Trip["agency"]>;
@@ -143,8 +169,9 @@ export function mergeField<K extends keyof Trip>(key: K, before: Trip[K], after:
         return theirs ? mergeDays((before ?? []) as Day[], (after ?? []) as Day[], theirs as Day[]) : after;
       case "memberUserIds":
         return mergeSet((before ?? []) as string[], (after ?? []) as string[], (theirs ?? []) as string[]);
-      case "members":
       case "stays":
+        return oneRoomEach((before ?? []) as Stay[], (after ?? []) as Stay[], mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]) as unknown as Stay[]);
+      case "members":
       case "contacts":
       case "info":
       case "meetingPoints":
