@@ -194,7 +194,8 @@ export function DeskChrome({ user, agency, trips, openId }: { user: AppUser; age
                     if (query) setQuery("");
                     else e.currentTarget.blur();
                   }}
-                  placeholder="Search trips and travellers"
+                  // Short enough for the box beside an open trip; the label says it in full
+                  placeholder="Trip or traveller"
                   className={cn(fieldCls, "min-h-12 pl-10 bg-card")}
                 />
               </label>

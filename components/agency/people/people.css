@@ -922,6 +922,28 @@
 .rm-pool button:disabled {
   opacity: 0.45;
 }
+/* "Room 401 added", in the sheet that stays open for the next room */
+.rm-added {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 2px 4px 2px 15px;
+  background: var(--tv-ok);
+  color: var(--tv-ok-ink);
+}
+.rm-added span {
+  flex: 1;
+  min-width: 0;
+}
+.rm-added button {
+  flex: none;
+  min-width: 60px;
+  min-height: 44px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 /* 1, 2, 3, 4 beds */
 .rm-num {
   display: flex;

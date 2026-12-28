@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { copyExtras } from "./agency";
-import { addPlan, bookingTrips, clashes, copyCards, dateName, daysFromPlan, homeNeeds, lastCurrency, leftOut, longDuration, monthGrid, monthStrip, namesRead, namesSkipped, needLabel, newTripPay, planDays, planName, planStart, stopsOf, willSave, type ReadStop } from "./clientTrip";
+import { addPlan, bookingTrips, clashes, copyCards, dateName, daysFromPlan, homeNeeds, lastCurrency, leftOut, longDuration, monthGrid, monthStrip, namesRead, namesSkipped, needLabel, newTripPay, payDatesAhead, payDatesNote, planDays, planName, planStart, stopsOf, willSave, type ReadStop } from "./clientTrip";
 import type { ImportDraft } from "./import/draft";
 import { doToday, readPeople } from "./people";
 import type { Booking, Member, Trip, TripPay } from "./types";
@@ -209,6 +209,28 @@ describe("people and price", () => {
     expect(low.pay).not.toHaveProperty("parts");
     expect(newTripPay(1000000, "USD", old).stepsDropped).toBe(true);
     expect(newTripPay(900000, "INR", old).pay?.parts).toHaveLength(1);
+  });
+
+  it("a pay date that has gone is not copied, so nobody is overdue on the first day", () => {
+    const was: TripPay = { price: 1850000, currency: "INR", due: "2027-01-01", parts: [{ amount: 500000, due: "2026-12-10" }, { amount: 200000, due: "2026-12-20" }], paid: {} };
+    // The trip is moved from 8 January to 31 December, eight days earlier
+    const moved = copyExtras({ startDate: "2027-01-08", pay: was }, "2026-12-31").pay!;
+    expect(moved.due).toBe("2026-12-24");
+    const ahead = payDatesAhead(moved, "2026-12-28");
+    expect(ahead).toMatchObject({ last: "2026-12-24", steps: 2, pay: { due: null, parts: [{ amount: 500000, due: null }, { amount: 200000, due: null }] } });
+    const { pay } = newTripPay(1850000, "INR", ahead.pay);
+    const made = trip("new", "2026-12-31", 6, { pay });
+    expect(doToday([made], NOW, String).filter((d) => d.kind === "pay" || d.kind === "due")).toEqual([]);
+    // Only what has gone is dropped: today still counts, and so does every later date
+    expect(payDatesAhead({ ...was, due: "2026-12-28" }, "2026-12-28")).toMatchObject({ last: null, steps: 2, pay: { due: "2026-12-28" } });
+    expect(payDatesAhead({ price: 5, currency: "INR", due: "2027-02-01", paid: {} }, "2026-12-28")).toEqual({ last: null, steps: 0, pay: { price: 5, currency: "INR", due: "2027-02-01", paid: {} } });
+  });
+
+  it("says on the ticket which pay dates are missing", () => {
+    expect(payDatesNote(false, 0)).toBe("");
+    expect(payDatesNote(true, 0)).toBe("The price has no pay date: the earlier trip's would have gone already. Set it in Payments.");
+    expect(payDatesNote(false, 1)).toBe("1 payment step has no pay date: the earlier trip's would have gone already. Set it in Payments.");
+    expect(payDatesNote(true, 2)).toBe("2 payment steps and the balance have no pay date: the earlier trip's would have gone already. Set them in Payments.");
   });
 
   it("starts in the currency of the newest priced trip", () => {

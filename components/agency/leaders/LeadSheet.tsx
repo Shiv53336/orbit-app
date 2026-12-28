@@ -60,7 +60,7 @@ export function LeadSheet({ trip, user, crew: { crew, trips, saveCrew }, onAll, 
     const need = done.invite.filter((l) => l.id !== self.id);
     if (need.length === 1) {
       onClose();
-      await inviteLeader(done.trip, need[0], device);
+      await inviteLeader(done.trip, need[0], device, done.told);
     } else if (need.length) {
       setSending(need);
       setStep("send");

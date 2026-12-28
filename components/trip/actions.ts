@@ -55,11 +55,12 @@ export async function inviteShare(trip: Invitable, planLinkId?: string | null): 
   return { title: `Join ${trip.name} on Orbit`, text: withPlanLink(inviteMessage(trip.name, code, inviteLink(code), trip.agency?.name), linkId, code), code };
 }
 
-/** Says how sending the invite went, and counts it. */
-export function inviteSent(result: "shared" | "copied" | "failed", code: string) {
+/** Says how sending the invite went, and counts it. `saved`: what the same tap has just saved, said along with it so its Undo stays. */
+export function inviteSent(result: "shared" | "copied" | "failed", code: string, saved?: { say: string; undo?: { label: string; run: () => void } }) {
   if (result !== "failed") track("invite_sent", { via: result });
-  if (result === "copied") toast("Invite copied: paste it in your chat");
-  if (result === "failed") toast(`Invite code: ${code}`);
+  const first = saved ? `${saved.say}. ` : "";
+  if (result === "copied") toast(`${first}Invite copied: paste it in your chat`, saved?.undo);
+  if (result === "failed") toast(`${first}Invite code: ${code}`, saved?.undo);
 }
 
 /**

@@ -237,6 +237,30 @@ export function newTripPay(price: number | null, currency: CurrencyCode, copied?
   return { pay: { ...rest, price, currency, paid: {}, ...(keep && parts.length ? { parts } : {}) }, stepsDropped: !keep && parts.length > 0 };
 }
 
+/**
+ * A copied payment plan without the dates that have gone already: they were moved along with the trip, and one that
+ * lands before today would make everyone overdue on the day the trip is made. `last`: the date for the whole price,
+ * or for the balance, that was dropped; `steps`: how many steps before it lost theirs.
+ */
+export function payDatesAhead(copied: TripPay, todayISO: string): { pay: TripPay; last: string | null; steps: number } {
+  const gone = (iso: string | null | undefined): iso is string => !!iso && iso < todayISO;
+  const last = gone(copied.due) ? copied.due : null;
+  const steps = (copied.parts ?? []).filter((p) => gone(p.due)).length;
+  return {
+    pay: { ...copied, due: last ? null : (copied.due ?? null), ...(copied.parts ? { parts: copied.parts.map((p) => (gone(p.due) ? { ...p, due: null } : p)) } : {}) },
+    last,
+    steps,
+  };
+}
+
+/** What the finished ticket says about dates a copy had to leave out; "" when it kept them all. */
+export function payDatesNote(last: boolean, steps: number): string {
+  if (!last && !steps) return "";
+  const what = [steps ? `${steps} payment step${steps === 1 ? "" : "s"}` : "", last ? (steps ? "the balance" : "the price") : ""].filter(Boolean).join(" and ");
+  const one = last ? !steps : steps === 1;
+  return `${what[0].toUpperCase()}${what.slice(1)} ${one ? "has" : "have"} no pay date: the earlier trip's would have gone already. Set ${one ? "it" : "them"} in Payments.`;
+}
+
 /** The money the agency's trips were last priced in, newest trip first; null when none has a price. */
 export function lastCurrency(trips: Pick<Trip, "pay" | "createdAt">[]): CurrencyCode | null {
   return [...trips].filter((t) => t.pay?.price).sort((a, b) => b.createdAt - a.createdAt)[0]?.pay?.currency ?? null;

@@ -39,6 +39,11 @@
   position: relative;
   z-index: 4;
 }
+/* On the narrowest phones "See the map" still stands on one line */
+.pl-ticket .pp-acts > .pp-btn {
+  gap: 7px;
+  padding-inline: 8px;
+}
 /* Plain words on paper are medium, not regular */
 .pl-ticket,
 .pl-page,

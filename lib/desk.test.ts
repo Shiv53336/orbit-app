@@ -112,6 +112,13 @@ describe("the departures table", () => {
     expect(row.leader).toBe("Joseph Mollel");
   });
 
+  it("names every tour leader, and shortens a long list without losing anyone", () => {
+    const lead = (uids: string[]) => departureRows([trip({ members: [m("m0", "Office", "agent", "owner"), m("m1", "Asha", "u1"), m("m2", "Baraka", "u2"), m("m3", "Joseph Mollel", "u3")], agency: { ...AGENCY, leaders: uids } })], NOW)[0];
+    expect(lead(["u1", "u3"])).toMatchObject({ leader: "Asha and Joseph Mollel", leaders: ["Asha", "Joseph Mollel"] });
+    expect(lead(["u1", "u2", "u3"])).toMatchObject({ leader: "Asha +2", leaders: ["Asha", "Baraka", "Joseph Mollel"] });
+    expect(lead([])).toMatchObject({ leader: null, leaders: [] });
+  });
+
   it("sorts trips into the desk's two sections", () => {
     expect([sectionOf("live"), sectionOf("upcoming"), sectionOf("done")]).toEqual(["departures", "departures", "finished"]);
   });
