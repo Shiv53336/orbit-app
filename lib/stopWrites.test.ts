@@ -18,6 +18,10 @@ vi.mock("./repo", () => ({
       const before = Object.fromEntries(Object.keys(patch).map((k) => [k, base[k as keyof Trip]]));
       store.trip = { ...store.trip, ...applyChange({ before, after: patch } as never, store.trip) };
     },
+    listen: (_t: string, _name: string, cb: (l: TripDoc[]) => void) => {
+      cb([...store.docs.values()]);
+      return () => undefined;
+    },
     update: async (_t: string, _name: string, id: string, patch: Partial<TripDoc>) => void store.docs.set(id, { ...store.docs.get(id)!, ...patch }),
   }),
 }));
@@ -100,6 +104,32 @@ describe.each([["a store that replaces", false], ["a store that merges", true]])
     expect(at("a")!.stop.legOverride).toBeNull();
     await undo();
     expect(at("a")).toMatchObject({ day: 1, stop: { legOverride: { km: 9, minutes: 20 } } });
+  });
+
+  it("an undo leaves alone what someone else has changed since", async () => {
+    // Running late moves b and c, somebody gives c a time of their own, then Undo
+    const late = await setTimes("t", 1, { b: "11:30", c: "13:30" });
+    await patchStop(store.trip, "c", { time: "16:30" });
+    await late();
+    expect([at("b")!.stop.time, at("c")!.stop.time]).toEqual(["11:00", "16:30"]);
+    // An edit of two fields: the one typed again meanwhile stays
+    const edit = await editStop("t", at("b")!.stop, 1, { time: "12:00", note: "Mine" }, null, docs());
+    await patchStop(store.trip, "b", { note: "Theirs" });
+    await edit();
+    expect(at("b")!.stop).toMatchObject({ time: "11:00", note: "Theirs" });
+    // Moved to day 2, and by someone else back to day 1 with its ticket: Undo has nothing to move
+    const move = await moveStopToDay("t", "a", 2, docs());
+    await editStop("t", at("a")!.stop, 2, { time: "09:45" }, 1, docs());
+    await move();
+    expect([at("a")!.day, at("a")!.stop.time, store.docs.get("k")!.day]).toEqual([1, "09:45", 1]);
+  });
+
+  it("a removed stop comes back without a ticket that has gone to another stop since", async () => {
+    const gone = at("b")!.stop;
+    await deleteStop(store.trip, "b", { docs: docs(), photos: [], expenses: [], bookings: [] });
+    store.docs.set("free", { ...store.docs.get("free")!, stopId: "c" });
+    await restoreStop("t", 1, gone, { docs: ["free"], photos: [], expenses: [], bookings: [] });
+    expect([at("b")?.day, store.docs.get("free")!.stopId]).toEqual([1, "c"]);
   });
 
   it("puts back a stop that was removed while it was being edited, with what was typed", async () => {

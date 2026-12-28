@@ -8,6 +8,7 @@ import { dayStay, dayTitle, editedDay, stopPlace, usePlanEnglish } from "@/lib/p
 import { sayDay } from "@/lib/planWords";
 import { currentTrip } from "@/lib/ops";
 import { repo } from "@/lib/repo";
+import { tripMinutes } from "@/lib/tripClock";
 import type { Day } from "@/lib/types";
 import { PaperButton } from "../../paper";
 import { Icon, type IconName } from "../../ui/Icon";
@@ -32,7 +33,9 @@ export function DayMenu({ day, acts, onMoveMany, onClose }: { day: number; acts:
   const open = stops.filter((s) => !s.done);
   const title = dayTitle(d, en);
   const stay = dayStay(d, en);
-  const exit = over ? null : latestSafeExit(stops);
+  const safe = over ? null : latestSafeExit(stops);
+  // Today a time that has passed helps nobody: Running late goes by the clock
+  const exit = safe && isToday && safe.minutes <= tripMinutes(trip, now) ? null : safe;
   const go = (fn: () => void) => () => {
     onClose();
     fn();

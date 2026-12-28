@@ -1,8 +1,9 @@
-import { lateLine, liveDelay, type LateLine } from "@/lib/cutoff";
-import { fmtTime, minutesOf } from "@/lib/dates";
+import { lateLine, liveDelay, wayTo, type LateLine, type ShiftPlan } from "@/lib/cutoff";
+import { fmtDuration, fmtTime, minutesOf } from "@/lib/dates";
 import { lastArrival } from "@/lib/dayTimes";
 import { dayRoute } from "@/lib/geo";
-import { asksEarlier, todayView } from "@/lib/homeTrip";
+import { dueAt, keepsTime } from "@/lib/fixedTime";
+import { asksEarlier, oneLine, todayView } from "@/lib/homeTrip";
 import { currentMeetingPoint, meetingPointsOn } from "@/lib/location/meetingPoint";
 import { stopNote, stopPlace } from "@/lib/planText";
 import type { MeetingPoint, Stop, Trip } from "@/lib/types";
@@ -28,7 +29,27 @@ export function headingTo(stops: Stop[], legs: Legs, nowMin: number): { next: St
 
 export function dayLateLine(stops: Stop[], legs: Legs, nowMin: number, en: boolean): LateLine | null {
   const go = headingTo(stops, legs, nowMin);
-  return go ? lateLine(go.next, shortPlace(stopPlace(go.next, en)), go.drive, nowMin) : null;
+  if (!go) return null;
+  const place = shortPlace(stopPlace(go.next, en));
+  if (keepsTime(go.next)) {
+    // A train goes at its time, and its own words may want the group there before that. The way is to the station.
+    const drive = wayTo(stops[stops.indexOf(go.next) - 1], go.next);
+    const eta = nowMin + (drive ?? 0);
+    if (eta > dueAt(go.next)) return { tone: "late", late: Math.max(0, eta - minutesOf(go.next.time)), text: `Leave now: ${place} at ${fmtTime(go.next.time)}` };
+    return lateLine(go.next, place, drive, nowMin);
+  }
+  return lateLine(go.next, place, go.drive, nowMin);
+}
+
+/**
+ * What both late sheets say about the train ahead: that it may be missed, or, when nobody knows how long the way to
+ * the station takes, how much time there is for it. Null when it fits, or when there is none.
+ */
+export function trainWords({ missed, unsure }: Pick<ShiftPlan, "missed" | "unsure">, nameOf: (s: Stop) => string, skip = "Skip a stop before it."): { bad: boolean; text: string } | null {
+  const at = (s: Stop) => `${nameOf(s)} at ${oneLine(fmtTime(s.time))}`;
+  if (missed) return { bad: true, text: `You may miss ${at(missed.stop)}. ${missed.before ? skip : "Leave now."}` };
+  if (!unsure) return null;
+  return { bad: false, text: `${nameOf(unsure.stop)} is at ${oneLine(fmtTime(unsure.stop.time))}. ${unsure.left >= 5 ? `You have about ${oneLine(fmtDuration(unsure.left))} to get there. ` : ""}Leave in good time.` };
 }
 
 /** How late the group is now: behind the plan at the next stop, or behind once the drive is counted. Rounded up to 5 min. */
@@ -68,19 +89,20 @@ export function leaveFor(trip: Trip, now: Date, en: boolean): Leave | null {
   if (meet?.leavesAt && (!next || minutesOf(meet.leavesAt) < minutesOf(next.time))) return { kind: "meet", point: meet, next };
   if (!go || !next) return null;
   const line = dayLateLine(stops, legs, nowMin, en);
-  if (!line) return null;
-  if (line.tone === "late") return { kind: "late", next, line };
+  // Nobody knows how long the way to the station takes: what the organiser wrote about the train still counts
+  if (!line && !keepsTime(next)) return null;
+  if (line?.tone === "late") return { kind: "late", next, line };
 
   const at = minutesOf(next.time);
   const due = lastArrival(next);
   const points = meetingPointsOn(trip, today.day).filter((p) => p.leavesAt);
   const between = (from: number, to: number) => points.find((p) => minutesOf(p.leavesAt!) >= from && minutesOf(p.leavesAt!) <= to) ?? null;
   // The group meets no later than the last moment to leave ("Leave by 9:55 AM" with a bus at 9:40)
-  const meets = between(at, due - (go.drive ?? 0));
+  const meets = between(at, due - (keepsTime(next) ? 0 : (go.drive ?? 0)));
   // or it has already left from where it met. headingTo's next stop is always the one right after where the group is.
   const left = between(minutesOf(stops[stops.indexOf(next) - 1].time), at - 1);
   if (meets || left || asksEarlier(next, due)) return { kind: "words", next, note: stopNote(next, en), meets, left };
-  return { kind: "by", next, line };
+  return line && { kind: "by", next, line };
 }
 
 /** The same in one sentence, for the foot of "Running late?"; null when the group is late already, which the sheet says itself. */

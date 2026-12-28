@@ -182,6 +182,11 @@
   margin-top: 0;
 }
 /* The dates, for the person who can change them: the words are small, the place to tap is not */
+/* "Closes 11:00 AM", as the Plan's ticket says it */
+.hm-shut {
+  font-weight: 700;
+  color: var(--pp-warn-ink);
+}
 .hm-tap {
   position: relative;
   text-align: left;

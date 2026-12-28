@@ -1,8 +1,8 @@
 import { clock, closesTooSoon, closingMin, fitDay, lastArrival, visitMin } from "./dayTimes";
 import { fmtDuration, fmtMinutes, minutesOf } from "./dates";
-import { dueAt, keepsTime } from "./fixedTime";
+import { dueAt, isRide, keepsTime, RIDES } from "./fixedTime";
 import { legBetween } from "./geo";
-import { isRoadMode, legMode } from "./travel";
+import { isRoadMode, legMode, travelChip } from "./travel";
 import type { Stop } from "./types";
 
 /**
@@ -64,13 +64,28 @@ function checksFor(stops: Stop[], delay: number): CutoffCheck[] {
     });
 }
 
-/** When a group that gets to `last` at `at` is at the fixed stop after it: its stay there, then the way, when that is known. */
-function reachFixed(last: Stop, at: number, fixed: Stop, lessStay = 0): number {
-  // "Train to Agra" with a pin in Agra: what is between the two pins is the ride, not the way to the station
-  const mode = legMode(last, fixed);
-  const leg = isRoadMode(mode) || mode === "walk" ? legBetween(last, fixed) : null;
-  return at + Math.max(0, visitMin(last) - lessStay) + (leg && !leg.suspect ? leg.minutes : 0);
+/** A pin farther than this from the stop before is where the train goes, not where it leaves from */
+const TO_STATION_KM = 60;
+
+/**
+ * Minutes from one stop to the next by road or on foot; null when the plan can't say. For a train or a flight this is
+ * the way to where it leaves from: "Train to Agra" pinned in Agra tells how long the ride is, not how far the station is.
+ */
+export function wayTo(from: Stop, to: Stop): number | null {
+  if (to.leg?.at === "to") return null;
+  if (isRide(to)) {
+    // Its name, and its tag on the stop before, say how the group travels after the station
+    const tagged = travelChip(from.chips);
+    const leg = legBetween({ ...from, chips: tagged && RIDES.includes(tagged.mode) ? [] : from.chips }, { ...to, place: "", placeEn: undefined });
+    return leg && !leg.suspect && (to.leg || leg.km <= TO_STATION_KM) ? leg.minutes : null;
+  }
+  const mode = legMode(from, to);
+  const leg = isRoadMode(mode) || mode === "walk" ? legBetween(from, to) : null;
+  return leg && !leg.suspect ? leg.minutes : null;
 }
+
+/** When a group that gets to `last` at `at` is at the fixed stop after it: its stay there, then the way, when that is known. */
+const reachFixed = (last: Stop, at: number, fixed: Stop, lessStay = 0): number => at + Math.max(0, visitMin(last) - lessStay) + (wayTo(last, fixed) ?? 0);
 
 /**
  * The latest the group can be at the first remaining stop and still be done everywhere before it closes, and be in
@@ -182,10 +197,16 @@ export interface ShiftPlan {
   skipped: Stop[];
   moved: { stop: Stop; toDay: number }[];
   outcome: DelayOutcome;
+  /** Today: the stop the group is at. Its time has come, and it keeps it. */
+  at: Stop | null;
+  /** The delay asked for is less than how late the group is already: the times start from the clock instead */
+  raised: boolean;
   /** The fixed stop still ahead: what comes before it moves, and from there on the day runs as planned */
   hold: Stop | null;
-  /** The group may not be there in time: `before` is the last stop on the way to it */
-  missed: { stop: Stop; before: Stop } | null;
+  /** The group may not be there in time: `before` is the last stop on the way to it, null when it is on its way already */
+  missed: { stop: Stop; before: Stop | null } | null;
+  /** Nobody knows how long the way to `hold` takes, so it can't be said to fit: the minutes there are for it */
+  unsure: { stop: Stop; left: number } | null;
 }
 
 /** Time a stop takes up before the next one (its visit and the drive on), 15 min – 3 h; an hour for the day's last. */
@@ -204,22 +225,47 @@ const BEFORE_FIXED = 5;
 /**
  * Today's stops after the group is `delay` minutes late and the chosen fixes are applied:
  * each remaining stop moves by the delay, less the time won back by fixes before it.
+ *
  * A train does not wait: it keeps its time, and so does the rest of the day after it. The stops before it still move,
- * but never to its time or past it. `nowMin` (today only): a train whose time has come is behind the group, and holds
- * nothing after it.
+ * but never to its time or past it.
+ *
+ * With `nowMin` (today) nobody is ever told a time that has passed. A stop whose time has come is where the group is,
+ * or where it is still going: it moves only when the delay puts it in the future (at 10:47, "1 hour late" makes a
+ * 10:00 bus 11:00, but "15 min late" is about what comes after it), and what comes after is no earlier than now and
+ * the way there. `stops` is the whole day, ticked stops too: they say where the group is.
  */
 export function shiftPlan(stops: Stop[], delay: number, fixes: LateFix[], nextDayNumber: number | null, nowMin: number | null = null): ShiftPlan {
-  let back = 0;
+  const come = nowMin === null ? -1 : stops.reduce((at, s, i) => (minutesOf(s.time) <= nowMin ? i : at), -1);
+  const here = come >= 0 && !stops[come].done ? stops[come] : null;
+  if (nowMin !== null && here && !keepsTime(here) && !fixes.some((f) => f.stopId === here.id && f.kind !== "shorten")) {
+    const onTheWay = come > 0 ? (wayTo(stops[come - 1], here) ?? 0) : 0;
+    if (minutesOf(here.time) + delay >= nowMin + onTheWay) {
+      const plan = shifted(stops, delay, fixes, nextDayNumber, nowMin, come, false);
+      // Squeezed in before a train or the end of the day it may land in the past after all
+      if (plan.kept.every((k) => k.stays || k.eta >= nowMin)) return plan;
+    }
+  }
+  return shifted(stops, delay, fixes, nextDayNumber, nowMin, come, true);
+}
+
+/** `come`: the last stop whose time has come, -1 for none. `stands`: the group is there, so it keeps its time. */
+function shifted(stops: Stop[], delay: number, fixes: LateFix[], nextDayNumber: number | null, nowMin: number | null, come: number, stands: boolean): ShiftPlan {
   const kept: ShiftedStop[] = [];
   const skipped: Stop[] = [];
   const moved: { stop: Stop; toDay: number }[] = [];
-  const rest = remaining(stops);
-  // What the group has left by train is behind it, ticked or not
-  const gone = nowMin === null ? -1 : rest.reduce((at, s, i) => (keepsTime(s) && minutesOf(s.time) <= nowMin ? i : at), -1);
+  let back = 0;
+  let raised = false;
+  let at: Stop | null = null;
   let hold: Stop | null = null;
   let missed: ShiftPlan["missed"] = null;
+  let unsure: ShiftPlan["unsure"] = null;
   let before: { stop: Stop; eta: number; lessStay: number } | null = null;
-  rest.forEach((s, i) => {
+  /** Where the group is, or was last */
+  let from: Stop | null = come >= 0 ? stops[come] : null;
+  stops.forEach((s, i) => {
+    if (s.done) return void (i > come && (from = s));
+    // What nobody ticked before the stop the group is at is behind it
+    if (i < come) return;
     const fix = fixes.find((f) => f.stopId === s.id);
     if (fix?.kind === "skip" || fix?.kind === "move") {
       if (fix.kind === "skip") skipped.push(s);
@@ -229,16 +275,37 @@ export function shiftPlan(stops: Stop[], delay: number, fixes: LateFix[], nextDa
     }
     const planned = minutesOf(s.time);
     const fixed = keepsTime(s);
-    if (hold || fixed || i <= gone) {
-      if (!hold && i > gone) {
+    if (i === come && stands) {
+      at = s;
+      kept.push({ stop: s, eta: planned, fixed, stays: true });
+      return;
+    }
+    if (hold || fixed) {
+      if (!hold) {
         hold = s;
-        // As planned it was the organiser's to judge; only a delay makes it a risk
-        if (before && before.eta > minutesOf(before.stop.time) && reachFixed(before.stop, before.eta, s, before.lessStay) > dueAt(s)) missed = { stop: s, before: before.stop };
+        const due = dueAt(s);
+        if (before) {
+          // As planned it was the organiser's to judge; only a delay makes it a risk
+          if (before.eta > minutesOf(before.stop.time) && reachFixed(before.stop, before.eta, s, before.lessStay) > due) missed = { stop: s, before: before.stop };
+          else if (wayTo(before.stop, s) === null) unsure = { stop: s, left: due - reachFixed(before.stop, before.eta, s, before.lessStay) };
+        } else if (nowMin !== null) {
+          const way = from && wayTo(from, s);
+          if (nowMin + (way ?? 0) > due) missed = { stop: s, before: null };
+          else if (way === null) unsure = { stop: s, left: due - nowMin };
+        }
       }
       kept.push({ stop: s, eta: planned, fixed, stays: true });
       return;
     }
-    const eta = planned + Math.max(0, delay - back);
+    let eta = planned + Math.max(0, delay - back);
+    if (nowMin !== null && !before && i > come) {
+      const soonest = nowMin + (from ? (wayTo(from, s) ?? 0) : 0);
+      if (soonest > eta) {
+        raised = true;
+        eta = soonest;
+        back = delay - (eta - planned);
+      }
+    }
     kept.push({ stop: s, eta, fixed, stays: false });
     before = { stop: s, eta, lessStay: fix?.kind === "shorten" ? fix.minutes : 0 };
     if (fix?.kind === "shorten") back += fix.minutes;
@@ -255,15 +322,52 @@ export function shiftPlan(stops: Stop[], delay: number, fixes: LateFix[], nextDa
     fitDay(free.map((k) => k.eta)).forEach((eta, i) => (free[i].eta = eta));
   }
   // The checks and wording of delayOutcome, on the shifted times: what is checked and shown is what is written
-  const shifted = kept.map((k) => ({ ...k.stop, time: clock(k.eta) }));
-  const outcome = delayOutcome(shifted, 0, nextDayNumber);
+  const outcome = delayOutcome(
+    kept.filter((k) => k.stop !== at).map((k) => ({ ...k.stop, time: clock(k.eta) })),
+    0,
+    nextDayNumber,
+  );
   // delayOutcome saw the shifted times as the plan; say the real delay where its wording mentions one
   if (outcome.title === "No hard cutoffs") outcome.detail = `None of today's remaining stops has a closing time, so a ${fmtDuration(delay)} delay only pushes the day later.`;
-  return { kept, skipped, moved, outcome, hold, missed };
+  return { kept, skipped, moved, outcome, at, raised, hold, missed, unsure };
 }
 
+/** A new time that has gone by while the sheet was open */
+export const timePassed = (plan: Pick<ShiftPlan, "kept">, nowMin: number): boolean => plan.kept.some((k) => !k.stays && k.eta < nowMin);
+
+/** The minutes to choose from */
+const ROUND = [15, 30, 60, 90];
+/** Nobody waits longer than this for a stop to begin: after that its time has come and the group is there */
+const WAIT_MAX = 90;
+
+/** Whether the day can move by this much: something moves, nothing starts in the past or before its time, and it still fits before midnight. */
+export function canShift(plan: ShiftPlan): boolean {
+  const free = plan.kept.filter((k) => !k.stays);
+  const later = free.filter((k) => k.eta > minutesOf(k.stop.time));
+  // Right before a train a stop may have nowhere to go; anywhere else, one that can't move later means the day is too full
+  return !plan.raised && later.length > 0 && (!!plan.hold || later.length === free.length);
+}
+
+/**
+ * The delays to offer, the shortest first: how late the group is now (`late`), how long the stop it waits for is
+ * overdue, and round ones. Never less than how late it really is, and none the day has no room for.
+ */
+export function lateChoices(stops: Stop[], late: number, nowMin: number, round: number[] = ROUND): number[] {
+  const come = stops.filter((s) => minutesOf(s.time) <= nowMin).at(-1);
+  const over = come && !come.done && !keepsTime(come) ? Math.ceil((nowMin - minutesOf(come.time)) / 5) * 5 : 0;
+  const can = (m: number) => m > 0 && m >= late && canShift(shiftPlan(stops, m, [], null, nowMin));
+  const own = [late, over <= WAIT_MAX ? over : 0].filter(can);
+  const all = [...new Set([...own, ...round.filter(can)])];
+  // Room for four on a phone: the round ones give way, the longest first
+  while (all.length > 4) all.splice(all.findLastIndex((m) => !own.includes(m)), 1);
+  return all.sort((a, b) => a - b);
+}
+
+/** The one chosen to start with: how late the group is, else half an hour, else the first there is */
+export const firstChoice = (options: number[], late: number): number => [late, 30].find((m) => options.includes(m)) ?? options[0] ?? 0;
+
 /** What Running late names over the list, and what its first suggestion is about */
-export type LateRisk = { kind: "closing"; check: CutoffCheck } | { kind: "fixed"; stop: Stop; before: Stop };
+export type LateRisk = { kind: "closing"; check: CutoffCheck } | { kind: "fixed"; stop: Stop; before: Stop | null };
 
 /** The worst closing time, or a train the group may miss: with both, the one that comes first in the day. */
 export function firstRisk({ outcome, missed }: Pick<ShiftPlan, "outcome" | "missed">): LateRisk | null {
@@ -292,7 +396,7 @@ function skipsBefore(fixed: Stop, stops: Stop[], delay: number, nowMin: number |
   const out: (LateSuggestion & { kind: "skip" })[] = [];
   for (let i = 0; i < 2; i++) {
     const { missed } = shiftPlan(stops, delay, out, null, nowMin);
-    if (!missed) break;
+    if (!missed?.before) break;
     const minutes = freedMinutes(stops, missed.before.id);
     out.push({ id: `skip-${missed.before.id}`, kind: "skip", stopId: missed.before.id, minutes, title: `Skip ${missed.before.place}`, why: `Wins back about ${fmtDuration(minutes)} before ${fixed.place} at ${fmtMinutes(minutesOf(fixed.time))}.` });
   }
@@ -301,8 +405,8 @@ function skipsBefore(fixed: Stop, stops: Stop[], delay: number, nowMin: number |
 
 function fixesFor(risk: CutoffCheck, stops: Stop[], { kept }: ShiftPlan, nextDayNumber: number | null): LateSuggestion[] {
   const at = kept.findIndex((k) => k.stop.id === risk.stop.id);
-  // After a train the day runs as planned, so time won back before it is no help there
-  const before = kept[at].stays ? [] : kept.slice(0, at).flatMap((k) => (k.stays ? [] : [k.stop]));
+  // After a train the day runs as planned, so time won back before it is no help there. Nobody spends less time at a train.
+  const before = kept[at].stays ? [] : kept.slice(0, at).flatMap((k) => (k.stays || isRide(k.stop) ? [] : [k.stop]));
   const missed = risk.buffer < 0;
   const move: LateSuggestion | null = nextDayNumber && !kept[at].fixed
     ? {
@@ -367,6 +471,20 @@ export function probablyOver(stop: Pick<Stop, "time" | "closesAt" | "done">, now
   if (stop.done) return false;
   if (stop.closesAt) return closingMin(stop)! <= nowMin;
   return nowMin - minutesOf(stop.time) >= STAY_MAX;
+}
+
+/** No more than this left at a stop the group is at, and its closing time is worth saying */
+const CLOSES_SOON = 60;
+
+/**
+ * What a ticket says about the stop the group is at or goes to next, on Home and on the Plan alike. `over`: it has
+ * most likely moved on, so the ticket asks. `closes`: the closing time is worth a line.
+ */
+export function ticketSays(stop: Pick<Stop, "time" | "closesAt" | "stayMin" | "done">, here: boolean, nowMin: number, canEdit: boolean): { over: boolean; closes: boolean; kick: string } {
+  const over = canEdit && here && probablyOver(stop, nowMin);
+  const closing = closingMin(stop);
+  const closes = closing !== null && !over && (nowMin < minutesOf(stop.time) ? closesTooSoon(stop) : closing - nowMin <= CLOSES_SOON);
+  return { over, closes, kick: over ? "Done with this stop?" : here ? "Here now" : "Next stop" };
 }
 
 /**

@@ -6,7 +6,7 @@ import { bestTime, freeTimes, nearestTime, timeClash } from "@/lib/freeTime";
 import { dayRoute, fmtKm, nearestKnownCoords } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
-import { deleteStop, editStop, linksOf, restoreStop, saveStop } from "@/lib/ops";
+import { currentDocs, deleteStop, editStop, linksOf, restoreStop, saveStop, stillSo } from "@/lib/ops";
 import { photoKey, type PlacePhoto } from "@/lib/placePhoto";
 import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayDay, sayStop, weekdayOf } from "@/lib/planWords";
@@ -290,8 +290,8 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
     onClose();
     const undo = async () => {
       await undoStop();
-      // The ticket goes back to the stop and the day it had
-      if (ticket) await repo().update(trip.id, "docs", ticket.id, { stopId: ticket.stopId ?? null, day: ticket.day ?? null });
+      // The ticket goes back to the stop and the day it had, unless someone has put it elsewhere since
+      if (ticket && stillSo(await currentDocs(trip.id), ticket.id, { stopId: id })) await repo().update(trip.id, "docs", ticket.id, { stopId: ticket.stopId ?? null, day: ticket.day ?? null });
     };
     toast(stop ? (toDay !== day ? `${name} moved to ${weekday}` : `${name} updated`) : `${name} added to ${weekday}`, { label: "Undo", run: () => void undo() });
   }
