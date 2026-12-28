@@ -168,6 +168,32 @@ export function billText(bill: Bill, trip: string, whose: string): string {
   return out.join("\n");
 }
 
+/** A friendly word to someone who still owes you, for WhatsApp or any chat. `upiId` only where UPI can carry the money. */
+export function remindText(d: Pick<BillDue, "who" | "amount" | "currency" | "transfer">, me: string, trip: string, upiId?: string | null): string {
+  const amount = formatMoney(d.amount, d.currency);
+  // Dozens of people are asked together: each one's own amount is in Orbit
+  const ask = d.transfer ? `Hi ${d.who}, your part of the costs of ${trip} is still open: ${amount} to ${me}.` : `Hi everyone, ${d.who} still have a part of the costs of ${trip} open, ${amount} in all to ${me}. Your own amount is in Orbit, under Expenses.`;
+  return upiId ? `${ask}\nUPI ID: ${upiId}` : ask;
+}
+
+/* ---------- Saving an edit ---------- */
+
+type Editable = Pick<Expense, "title" | "amountPaise" | "currency" | "category" | "paidBy" | "splitMode" | "splitAmong" | "exactShares" | "shareUnits" | "day" | "stopId">;
+
+/** What belongs together: an amount and how it is split only make sense as one, and so do a day and its stop */
+const TOGETHER: (keyof Editable)[][] = [["title"], ["category"], ["paidBy"], ["day", "stopId"], ["amountPaise", "currency", "splitMode", "splitAmong", "exactShares", "shareUnits"]];
+
+/**
+ * An edit on top of the expense as it was last saved, not as it was when the form opened: what this person left
+ * as it was keeps whatever someone else has made of it meanwhile.
+ */
+export function onLatest<T extends Editable>(opened: Expense, typed: T, latest: Expense): T {
+  const out = { ...typed };
+  const sameIn = (a: Editable, b: Editable, k: keyof Editable) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null);
+  for (const keys of TOGETHER) if (keys.every((k) => sameIn(typed, opened, k)) && !keys.every((k) => sameIn(latest, opened, k))) for (const k of keys) Object.assign(out, { [k]: latest[k] ?? null });
+  return out;
+}
+
 /* ---------- The list ---------- */
 
 /** The expenses by day, the latest day first; those outside the trip's days last. In a day, the newest first. */

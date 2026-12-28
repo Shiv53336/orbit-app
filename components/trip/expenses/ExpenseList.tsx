@@ -8,6 +8,7 @@ import { expenseCategoryLabel } from "@/lib/theme";
 import type { CurrencyCode, Expense } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { Icon } from "../../ui/Icon";
+import { cn } from "../../ui/cn";
 import { useFlip } from "../../ui/motion";
 import { useTripData } from "../TripContext";
 import { CATEGORY_ORDER } from "./look";
@@ -15,6 +16,9 @@ import { Picture, useNames, type useExpensePictures } from "./parts";
 
 /** From this many expenses on, the types are offered over the list. Below it, a type is one tap away in Breakdown. */
 const FILTER_FROM = 7;
+
+/** Too long to stand beside its amount on a small phone: every name is shown whole */
+const isLong = (title: string) => title.length > 36 || title.split(/\s+/).some((w) => w.length > 13);
 
 /** The expenses by day, the latest day first, each day with its own total. */
 export function ExpenseList({ cur, many, pictures, onOpen, onAll }: { cur: CurrencyCode; many: boolean; pictures: ReturnType<typeof useExpensePictures>; onOpen: (e: Expense) => void; onAll: () => void }) {
@@ -75,7 +79,7 @@ function Day({ group: g, cur, pictures, onOpen, style }: { group: ReturnType<typ
       <div className="mn-gh">
         <h3>
           {g.day ? dayLabel(dayDate(trip, g.day)) : "Outside the trip days"}
-          {g.day && <span className="sr-only">, day {g.day}</span>}
+          {g.day && <span className="sr-only">{[`, day ${g.day}`, trip.days[g.day - 1]?.title].filter(Boolean).join(", ")}</span>}
         </h3>
         <b>{formatMoney(g.total, cur)}</b>
       </div>
@@ -89,7 +93,7 @@ function Day({ group: g, cur, pictures, onOpen, style }: { group: ReturnType<typ
           // Between everyone is the usual way and says nothing; anything else is told
           const how = split.kind === "all" ? "" : split.kind === "subset" ? `, split between ${split.text}` : split.kind === "exact" ? ", split by amount" : ", split by shares";
           return (
-            <button key={e.id} data-flip={e.id} type="button" onClick={() => onOpen(e)} className="mn-ex">
+            <button key={e.id} data-flip={e.id} type="button" onClick={() => onOpen(e)} className={cn("mn-ex", isLong(e.title) && "mn-ex-long")}>
               <Picture category={e.category} photo={pictures.of(e)} className="mn-pic" />
               <span>
                 <b>{e.title}</b>

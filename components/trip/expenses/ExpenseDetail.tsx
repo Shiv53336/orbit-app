@@ -16,6 +16,7 @@ import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/Toast";
 import { useStopIndex } from "../parts";
 import { useTripData } from "../TripContext";
+import { holdTaps } from "./holdTaps";
 import { len } from "./look";
 import { Picture, SheetTitle, useNames } from "./parts";
 
@@ -34,6 +35,7 @@ export function ExpenseDetail({ expense, photo, onClose, onEdit }: { expense: Ex
   const outside = trip.members.filter((m) => !(m.id in shares));
 
   async function remove() {
+    holdTaps();
     const undo = await deleteExpense(trip, e);
     // Written at once, so closing the app can't skip it; Undo writes that it was put back
     void repo().add(trip.id, "moneyLog", removalEntry(newId(), user.id, Date.now(), { expense: e })).catch(() => undefined);
