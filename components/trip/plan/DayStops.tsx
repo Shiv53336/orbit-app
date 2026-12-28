@@ -5,6 +5,7 @@ import { closingAlert } from "@/lib/cutoff";
 import { fmtTime } from "@/lib/dates";
 import { mapsDirectionsUrl, type dayRoute, type LegInfo } from "@/lib/geo";
 import { closingTrouble, fixedStops, movable, movedOrder, newTimes, staying } from "@/lib/planOrder";
+import { oneLine } from "@/lib/homeTrip";
 import { stopNote, stopPlace } from "@/lib/planText";
 import type { PlacePhoto } from "@/lib/placePhoto";
 import { chipParts, chipToneFor, VAULT_STYLE } from "@/lib/theme";
@@ -114,10 +115,11 @@ function Lock({ time }: { time: string }) {
 /** What a new order breaks at places that close, for a day's own list and for "Move several stops" */
 export function ClosingTrouble({ list, en, className }: { list: ReturnType<typeof closingTrouble>; en: boolean; className?: string }) {
   if (!list.length) return null;
+  const at = (time: string) => oneLine(fmtTime(time));
   return (
     <p role="alert" className={cn("pl-wrn", className)}>
       <span>
-        {list.map(({ stop, missed }) => `${stopPlace(stop, en)} would be at ${fmtTime(stop.time)}${missed ? `, after it closes at ${fmtTime(stop.closesAt!)}` : `. It closes at ${fmtTime(stop.closesAt!)}, before you'd be done`}.`).join(" ")} Move it earlier, or to another day.
+        {list.map(({ stop, missed }) => `${stopPlace(stop, en)} would be at ${at(stop.time)}${missed ? `, after it closes at ${at(stop.closesAt!)}` : `. It closes at ${at(stop.closesAt!)}, before you'd be done`}.`).join(" ")} Move {list.length > 1 ? "them" : "it"} earlier, or to another day.
       </span>
     </p>
   );

@@ -211,4 +211,12 @@ describe("running late: shift the day", () => {
     expect(s.some((x) => x.kind === "skip" && x.stopId === "lunch")).toBe(true);
     expect(ruleSuggestions(day, 0, 3)).toEqual([]);
   });
+
+  it("helps the stop that has it worst first, then the others", async () => {
+    const { ruleSuggestions } = await import("./cutoff");
+    // 90 minutes late: half an hour is left at the temple, and Sarnath closes as the group gets there
+    const two = [stop("temple", "09:00", { closesAt: "11:00" }), stop("lunch", "13:00"), stop("sarnath", "15:30", { closesAt: "17:00" })];
+    expect(ruleSuggestions(two, 90, 3).map((x) => x.id)).toEqual(["skip-lunch", "move-sarnath", "move-temple"]);
+    expect(ruleSuggestions(two, 60, 3).map((x) => x.id)).toEqual(["skip-lunch", "move-sarnath"]);
+  });
 });

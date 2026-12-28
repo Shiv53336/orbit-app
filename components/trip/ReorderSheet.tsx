@@ -155,7 +155,7 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
               <span className="flex-1 min-w-0">
                 <span className="pl-tm">{fmtTime(s.time)}</span>
                 <span className="block t-body !leading-tight font-bold text-ink line-clamp-2">{name}</span>
-                {problem && <span className="block t-label truncate font-semibold text-danger">Closes {fmtTime(s.closesAt!)}, {problem.missed ? "missed" : "tight"}</span>}
+                {problem && <span className="block t-label truncate font-semibold text-danger">{problem.missed ? "Closed by then" : "Closes too soon"}</span>}
                 {stays.has(s.id) && !problem && <span className="block t-label truncate font-medium text-muted">Fixed time</span>}
               </span>
               {at < 0 ? (

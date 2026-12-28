@@ -307,7 +307,7 @@ export async function setTimes(tripId: string, day: number, times: Record<string
   await repo().updateTrip(tripId, { ...also, days }, trip);
   return async () => {
     const now = await currentTrip(tripId);
-    if (now) await repo().updateTrip(tripId, { days: now.days.map((d) => (d.stops.some((s) => before.has(s.id)) ? { ...d, stops: d.stops.map((s) => (before.has(s.id) ? { ...s, ...before.get(s.id) } : s)) } : d)) }, now);
+    if (now) await repo().updateTrip(tripId, { days: now.days.map((d) => (d.stops.some((s) => before.has(s.id)) ? { ...d, stops: sortStops(d.stops.map((s) => (before.has(s.id) ? { ...s, ...before.get(s.id) } : s))) } : d)) }, now);
   };
 }
 

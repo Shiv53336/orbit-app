@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { addShift, atRisk, latestSafeExit, ruleSuggestions, shiftPlan, type LateFix, type LateSuggestion } from "@/lib/cutoff";
+import { addShift, atRisk, latestSafeExit, ruleSuggestions, shiftPlan, worstFirst, type LateFix, type LateSuggestion } from "@/lib/cutoff";
 import { dayDate, fmtDuration, fmtMinutes, minutesOf, sortStops } from "@/lib/dates";
 import { clock, fitDay } from "@/lib/dayTimes";
+import { oneLine } from "@/lib/homeTrip";
 import { aiLateAdvice } from "@/lib/late/ai";
 import { travellers } from "@/lib/agency";
 import { currentTrip, deleteStop, linksOf, moveStopToDay, restoreStop, setTimes, undoAll } from "@/lib/ops";
@@ -79,8 +80,8 @@ export function LateSheet({ day, stops, liveLate, onTime, isToday, onClose }: { 
   // The times that will be saved: stops pushed past the end of the day keep their order and stay apart (fitDay)
   const fitted = fitDay(plan.kept.map((k) => k.eta));
   const checks = new Map(plan.outcome.checks.map((c) => [c.stop.id, c]));
-  // The stop that has it worst: closed by then before closed too soon
-  const risk = plan.outcome.checks.filter(atRisk).sort((a, b) => Number(a.buffer >= 0) - Number(b.buffer >= 0) || a.spare - b.spare)[0] ?? null;
+  // The stop that has it worst, and the one the first suggestion is about
+  const risk = worstFirst(plan.outcome.checks)[0] ?? null;
   const exit = isToday ? null : latestSafeExit(stops);
   const last = plan.outcome.last;
   /** The last words: when to leave, and when the group is at its bed for the night */
@@ -170,7 +171,7 @@ export function LateSheet({ day, stops, liveLate, onTime, isToday, onClose }: { 
           {!risk && <p className="pl-fine">Everything still fits.</p>}
           {risk && (
             <p className="pl-p !mt-2 !text-ink font-semibold">
-              {risk.buffer < 0 ? `${nameOf(risk.stop)} will be closed.` : `${nameOf(risk.stop)} gets tight.`} It closes at {fmtMinutes(risk.closes)}, and you get there around {fmtMinutes(risk.eta)}.
+              {risk.buffer < 0 ? `${nameOf(risk.stop)} will be closed.` : `${nameOf(risk.stop)} gets tight.`} It closes at {oneLine(fmtMinutes(risk.closes))}, and you get there around {oneLine(fmtMinutes(risk.eta))}.
             </p>
           )}
         </div>

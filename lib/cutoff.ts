@@ -32,6 +32,9 @@ export function closingAlert(stop: Pick<Stop, "time" | "closesAt" | "stayMin" | 
   return nowMin !== null && nowMin >= minutesOf(stop.time) ? closes - nowMin < 30 : closesTooSoon(stop);
 }
 
+/** The closing times that need a warning, the worst first: closed by then, then the least time to be done. */
+export const worstFirst = (checks: CutoffCheck[]): CutoffCheck[] => checks.filter(atRisk).sort((a, b) => Number(a.buffer >= 0) - Number(b.buffer >= 0) || a.spare - b.spare);
+
 export type Level = "green" | "amber" | "red";
 
 export interface DelayOutcome {
@@ -208,15 +211,17 @@ export function shiftPlan(stops: Stop[], delay: number, fixes: LateFix[], nextDa
 /**
  * Orbit's own suggestions when a closing time is tight or missed (no AI, works offline):
  * move the stop at risk to the next day, skip the halt that frees the most time before it,
- * or spend 30 minutes less at the stop just before it. At most three.
+ * or spend 30 minutes less at the stop just before it. At most three, for the worst stop first: it is the one
+ * Running late names over them.
  */
 export function ruleSuggestions(stops: Stop[], delay: number, nextDayNumber: number | null): LateSuggestion[] {
-  const plan = shiftPlan(stops, delay, [], nextDayNumber);
-  const risk = plan.outcome.checks.filter(atRisk).sort((a, b) => a.eta - b.eta)[0];
-  if (!risk) return [];
+  const all = worstFirst(checksFor(stops, delay)).flatMap((risk) => fixesFor(risk, stops, nextDayNumber));
+  return all.filter((x, i) => all.findIndex((y) => y.id === x.id) === i).slice(0, 3);
+}
+
+function fixesFor(risk: CutoffCheck, stops: Stop[], nextDayNumber: number | null): LateSuggestion[] {
   const rest = remaining(stops);
   const before = rest.filter((s) => minutesOf(s.time) < minutesOf(risk.stop.time) && s.id !== risk.stop.id);
-  const out: LateSuggestion[] = [];
   const missed = risk.buffer < 0;
   const move: LateSuggestion | null = nextDayNumber
     ? {
@@ -245,8 +250,7 @@ export function ruleSuggestions(stops: Stop[], delay: number, nextDayNumber: num
     lastBefore && lastBefore.id !== halt?.id
       ? { id: `shorten-${lastBefore.id}`, kind: "shorten", stopId: lastBefore.id, minutes: 30, title: `Spend 30 min less at ${lastBefore.place}`, why: `Gives ${risk.stop.place} 30 more minutes.` }
       : null;
-  for (const s of missed ? [move, skip, shorten] : [skip, shorten, move]) if (s) out.push(s);
-  return out.slice(0, 3);
+  return (missed ? [move, skip, shorten] : [skip, shorten, move]).filter((s) => s !== null);
 }
 
 export interface LateLine {

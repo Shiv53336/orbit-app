@@ -2,7 +2,7 @@
 
 import { useMemo, type Ref } from "react";
 import { minutesOf, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
-import { closingMin } from "@/lib/dayTimes";
+import { closesTooSoon, closingMin } from "@/lib/dayTimes";
 import { probablyOver } from "@/lib/cutoff";
 import { tripTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm, mapsPlaceUrl } from "@/lib/geo";
@@ -29,7 +29,7 @@ function ago(days: number): string {
   return `${n} ${w}${n === 1 ? "" : "s"} ago`;
 }
 
-/** Less than this left before a place closes, and the ticket says so */
+/** The group is there: no more than this left before the place closes, and the ticket says so. Ahead of a stop it is the rule every closing time has (lib/dayTimes.ts). */
 const CLOSES_SOON = 60;
 
 /**
@@ -229,7 +229,7 @@ function LiveTicket({ stop, day, here, nowMin, en, pic, far, docs, acts, canEdit
   // One thing that can't wait stays in view: the booking to show at the gate, a closing time close by, a rule ("No phones")
   const pass = docs.find((d) => d.code) ?? docs[0];
   const closes = stop.closesAt ? closingMin(stop) : null;
-  const closing = closes !== null && !over && closes - Math.max(nowMin, at) <= CLOSES_SOON;
+  const closing = closes !== null && !over && (nowMin < at ? closesTooSoon(stop) : closes - nowMin <= CLOSES_SOON);
   const rule = (stop.chips ?? []).find((c) => (c.tone ?? chipToneFor(c.text)) === "rose");
   const go = (
     <a key="go" href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={paperBtn(over ? "line" : "gold")}>
