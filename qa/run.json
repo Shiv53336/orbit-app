@@ -1,1 +1,1 @@
-{"phone":"qa/emu.sh","jobs":[]}
+{"phone":"","jobs":[{"name":"repro-visual","cmd":"node qa/repro.mjs visual"}]}
