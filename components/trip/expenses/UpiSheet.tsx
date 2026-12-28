@@ -80,7 +80,7 @@ function AddUpiId({ onSaved }: { onSaved: (vpa: string) => void }) {
 }
 
 /** Pay a person by UPI, or show them your code to scan. For rupees only. */
-export function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void }) {
+export function UpiSheet({ target, quiet, onClose }: { target: UpiTarget; /** Opened from the bill, which shows itself that it is paid and has the Undo */ quiet?: boolean; onClose: () => void }) {
   const { trip, user, me } = useTripData();
   const names = useNames();
   const markPaid = useSettle();
@@ -97,8 +97,7 @@ export function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () =
 
   async function settle() {
     setBusy(true);
-    // Paying starts from the bill, which shows it is paid and has the Undo
-    await markPaid(t, "INR", mode === "pay");
+    await markPaid(t, "INR", quiet);
     onClose();
   }
 
