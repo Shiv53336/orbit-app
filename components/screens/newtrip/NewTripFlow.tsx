@@ -73,9 +73,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<Trip | null>(null);
-  const { hush, onClickCapture } = useQuiet();
-  /** "Create trip" can't be the second half of a tap on "Next": it asks for one of its own */
-  const createFrom = useRef(0);
+  const { hush, settle, onClickCapture } = useQuiet();
   const scroller = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
@@ -248,8 +246,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
     if (to === "when") setDated(true);
     setStep(to);
     // The same button is another one now: the second tap of a double tap is not for it
-    hush();
-    createFrom.current = performance.now() + 700;
+    settle();
   }
   // Each step starts at its top, with its question read out
   const shown = useRef(step);
@@ -263,7 +260,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   function moreDone() {
     setMore(false);
     // That button lay right over "Create trip"
-    hush();
+    settle();
   }
 
   function back() {
@@ -282,7 +279,6 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
       if (stays.length > (range.to ? days : 1)) return setError(`${many(stays.length, "place")} need at least ${stays.length} days.`);
       if (steps.length > 2) return go("see");
     }
-    if (performance.now() < createFrom.current) return;
     void create();
   }
 
