@@ -100,7 +100,7 @@ export function ReadyTicket({ trip, pay, onOpen, onHome }: { trip: Trip; pay: Tr
           </Ticket>
           <div className="pp-acts">
             <PaperButton tone="gold" icon={shares ? "users" : "copy"} onClick={() => void sendInvite(trip, device)}>
-              {shares ? "Invite travellers" : "Copy the invite"}
+              {shares ? "Invite travellers" : "Copy invite"}
             </PaperButton>
             <PaperButton onClick={onOpen}>Open trip</PaperButton>
           </div>

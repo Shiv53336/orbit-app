@@ -339,6 +339,8 @@ function Flow({ user, stamp, trips, start = {}, onClose }: { user: AppUser; stam
         onHome={() => {
           onClose();
           navigate({ name: "hub" });
+          // Home may have been scrolled when this began: the new trip is near its top
+          document.querySelector("[data-agency-home]")?.scrollTo({ top: 0 });
         }}
       />
     );

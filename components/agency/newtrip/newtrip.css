@@ -735,6 +735,11 @@
 .ah-ready .pp-acts {
   margin-top: 22px;
 }
+/* On the narrowest phones "Invite travellers" still stands on one line */
+.ah-ready .pp-btn {
+  gap: 7px;
+  padding-inline: 8px;
+}
 .ah-ready .pp-btn-line {
   border-color: rgba(255, 255, 255, 0.4);
   color: #fff;

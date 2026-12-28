@@ -85,7 +85,7 @@ export function CountdownTicket({ trip, now, onRemind, onOpen }: { trip: Trip; n
         <div className="pp-acts">
           {total === 0 ? (
             <PaperButton tone="gold" icon={shares ? "share" : "copy"} onClick={() => void sendInvite(trip, device)}>
-              {shares ? "Invite travellers" : "Copy the invite"}
+              {shares ? "Invite" : "Copy invite"}
             </PaperButton>
           ) : (
             out > 0 && (

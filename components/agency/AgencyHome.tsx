@@ -137,7 +137,7 @@ function AgencyHomePhone({ user, agency }: { user: AppUser; agency: Agency }) {
 
   return (
     <section className="ah-page relative flex-1 min-h-0 flex flex-col overflow-hidden bg-warmbg text-ink">
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar">
+      <div data-agency-home className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar">
         {loading ? (
           <>
             <PlainHero bar={bar} title={stuck ? "Your client trips" : "Opening your trips"} sub={stuck ? "Orbit can't load them now." : "One moment."} />
