@@ -300,6 +300,11 @@ export class LocalRepository implements Repository {
     this.writeCollection(tripId, name, (col) => (col[id] ? { ...col, [id]: { ...col[id], ...patch } } : col));
   }
 
+  /** Everything lives on this phone: there is no server to wait for. */
+  async allSaved(): Promise<boolean> {
+    return true;
+  }
+
   async setLike(tripId: string, photoId: string, userId: string, on: boolean): Promise<void> {
     this.writeCollection(tripId, "photos", (col) => {
       const p = col[photoId];

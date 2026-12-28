@@ -111,6 +111,11 @@ export interface Repository {
   deleteBlob(key: string): Promise<void>;
   /** Files saved on this phone that haven't reached the cloud yet (always 0 without cloud sync). */
   onPendingUploads(cb: (pending: PendingFiles) => void): Unsubscribe;
+  /**
+   * Has everything saved on this phone reached the server? Asked before signing out, when the phone's copy
+   * is cleared: false while a photo, a file or an edit is still waiting to go up (anyone's, on a shared phone).
+   */
+  allSaved(timeoutMs?: number): Promise<boolean>;
   /** Adds a photo's record, and says what the server answered. */
   sharePhoto(photo: Photo): Promise<ShareAnswer>;
   /** Counts downloads of originals, which cost money, for the trip. */

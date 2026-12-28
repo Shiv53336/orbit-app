@@ -136,3 +136,13 @@ describe("what a person is told before deleting an account they have paid on", (
   });
 });
 
+
+describe("signing out on a phone", () => {
+  it("clears the phone's copy for a cloud account once everything is uploaded, and never while something is waiting", async () => {
+    const { signOutClears } = await import("./wipe");
+    expect(signOutClears(true, true)).toBe(true);
+    expect(signOutClears(true, false)).toBe(false);
+    // A profile that lives only on the phone has nowhere else to be
+    expect(signOutClears(false, true)).toBe(false);
+  });
+});

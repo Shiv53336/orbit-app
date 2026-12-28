@@ -106,6 +106,11 @@ export class CloudBlobs {
     this.tell();
   }
 
+  /** How many files are waiting on this phone in all, whoever they belong to. */
+  waitingAll(): number {
+    return this.queue.length;
+  }
+
   /** Files still waiting to upload from this phone. */
   onPending(cb: (pending: PendingFiles) => void): () => void {
     this.listeners.add(cb);

@@ -40,3 +40,13 @@ export async function wipeLocalData(opts: { firestore: boolean }): Promise<void>
     /* localStorage blocked. */
   }
 }
+
+/**
+ * Does signing out clear this phone's copy? Yes for an account kept in the cloud once everything has been
+ * uploaded: nothing is lost, and a shared or borrowed phone keeps no trips, photos or vault files of the
+ * person who left. A profile that lives only on the phone, or one with changes still waiting, keeps its data.
+ */
+export function signOutClears(cloud: boolean, allSaved: boolean): boolean {
+  return cloud && allSaved;
+}
+

@@ -160,6 +160,12 @@ export class FirebaseRepository implements Repository {
     setInterval(() => this.writes.waiting() && send(), 30_000);
   }
 
+  async allSaved(timeoutMs = 3000): Promise<boolean> {
+    if (this.writes.waiting() || this.blobs.waitingAll() > 0) return false;
+    // Edits Firestore still holds for the server: given a moment to go, then counted as not saved
+    return Promise.race([waitForPendingWrites(this.db()).then(() => true, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), timeoutMs))]);
+  }
+
   /** Merges one change into the trip as it is on the server now. Needs a connection: TripWrites keeps it until there is one. */
   private async commitTrip(tripId: string, merge: (server: Trip) => Partial<Trip>): Promise<void> {
     const db = this.db();

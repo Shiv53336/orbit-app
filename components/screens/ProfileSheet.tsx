@@ -5,6 +5,8 @@ import { stopPush } from "@/lib/push";
 import { openAgencySetup, setHomeMode, useAgencyState } from "@/lib/agency";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
+import { confirmAction } from "../ui/Confirm";
+import { signOutClears, wipeLocalData } from "@/lib/wipe";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { isNative } from "@/lib/native";
 import { repo } from "@/lib/repo";
@@ -127,9 +129,27 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
       <button
         type="button"
         onClick={async () => {
+          // Signing out clears this phone's copy of the trips, photos and vault files, so the next person to use
+          // it doesn't find them. Not while something is still waiting to upload: that would lose it.
+          const cloud = auth().provider === "google";
+          const saved = !cloud || (await repo().allSaved().catch(() => false));
+          if (!saved) {
+            const go = await confirmAction({
+              title: "Some changes haven't uploaded yet",
+              message: "Photos, files or edits made on this phone are still waiting for a connection. If you sign out now they stay on this phone, with your trips, until you sign in here again. Everything already uploaded is safe.",
+              confirmLabel: "Sign out anyway",
+            });
+            if (!go) return;
+          }
           onClose();
           await stopPush(user.id);
           await auth().signOut();
+          if (signOutClears(cloud, saved)) {
+            await wipeLocalData({ firestore: true });
+            // The local database was closed to clear it: start afresh at the sign-in screen
+            window.location.reload();
+            return;
+          }
           toast("Signed out");
         }}
         className="w-full min-h-12 rounded-2xl bg-card border border-line text-ink hover:text-danger hover:border-danger-line t-body font-semibold inline-flex items-center justify-center gap-2 transition"
