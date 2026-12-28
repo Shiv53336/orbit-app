@@ -39,7 +39,7 @@ const SMALLEST = 0.93;
 /** After the printing ends, the pay buttons stand where the machine was: they take no tap for this long */
 const SETTLE_IN = 600;
 /** Skipped with a tap on the paper, the finger is somewhere else: just until the buttons have faded in */
-const SETTLE_IN_PAPER = 400;
+const SETTLE_IN_AWAY = 400;
 
 const transferKey = (t: Transfer | null, currency: CurrencyCode) => `${currency}:${t ? `${t.from}:${t.to}` : "crowd"}`;
 const keyOf = (d: BillDue) => transferKey(d.transfer, d.currency);
@@ -212,7 +212,7 @@ export function BillScreen({
   }, [covered, lastKey, last, lastWords, focusNext]);
 
   function skip(e: MouseEvent) {
-    settleIn.current = (e.target as Element).closest(".mn-out") ? SETTLE_IN_PAPER : SETTLE_IN;
+    settleIn.current = (e.target as Element).closest(".mn-front") ? SETTLE_IN : SETTLE_IN_AWAY;
     done(true);
   }
 

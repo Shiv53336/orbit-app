@@ -273,7 +273,7 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
   const even = new Set(unitRows.map(([, n]) => n)).size <= 1;
   // Whole coins may leave some people one paisa more than others: "about" then, never a rounded figure as if it were exact
   const each = Object.values(unitShares);
-  const eachText = each.length ? `${Math.min(...each) === Math.max(...each) ? "" : "about "}${fm(Math.min(...each))} each` : "";
+  const eachText = each.length && Math.min(...each) > 0 ? `${Math.min(...each) === Math.max(...each) ? "" : "about "}${fm(Math.min(...each))} each` : "";
   const splitTitle = mode === "exact" ? "Split by exact amounts" : !totalUnits ? "Split between" : even ? `Split between ${unitRows.length}${eachText ? `, ${eachText}` : ""}` : `Split by shares, ${totalUnits} in all`;
   const cta = busy ? "Saving" : unusual && bigOk === paise ? `Tap again to save ${fm(paise)}` : `${expense ? "Save" : "Add"} ${paise ? fm(paise) : "expense"}`;
   const grouped = trip.members.length > 8;

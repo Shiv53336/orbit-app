@@ -18,7 +18,7 @@ import { Picture, useNames, type useExpensePictures } from "./parts";
 const FILTER_FROM = 7;
 
 /** Too long to stand beside its amount on a small phone: every name is shown whole */
-const isLong = (title: string) => title.length > 36 || title.split(/\s+/).some((w) => w.length > 13);
+const isLong = (title: string) => title.length > 36 || title.split(/\s+/).some((w) => w.length > 11);
 
 /** The expenses by day, the latest day first, each day with its own total. */
 export function ExpenseList({ cur, many, pictures, onOpen, onAll }: { cur: CurrencyCode; many: boolean; pictures: ReturnType<typeof useExpensePictures>; onOpen: (e: Expense) => void; onAll: () => void }) {
