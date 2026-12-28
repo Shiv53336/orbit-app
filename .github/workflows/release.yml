@@ -42,9 +42,9 @@ on:
         type: boolean
         default: true
       hosting:
-        description: "Also deploy the web app to Firebase Hosting"
+        description: "Deploy the web pages to Firebase Hosting (privacy, terms, delete account, join and share links)"
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write
@@ -208,7 +208,10 @@ jobs:
 
       - name: Deploy the web app to Firebase Hosting
         id: hosting
-        if: steps.earlier.outputs.built != 'true' && env.HAS_FIREBASE == 'true' && github.event_name == 'workflow_dispatch' && inputs.hosting
+        # Part of every release, like the backend: the privacy, terms, delete-account, join and share pages are
+        # what Google Play and invite links point at, and they went stale when this ran only on a manual run
+        # with the box ticked. A manual run can still untick it.
+        if: steps.earlier.outputs.built != 'true' && env.HAS_FIREBASE == 'true' && (github.event_name != 'workflow_dispatch' || inputs.hosting)
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
         run: |
