@@ -1,256 +1,353 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
-import { payState, ticketsFor, travellers } from "@/lib/agency";
+import { useMemo, useRef, useState } from "react";
+import { payState, travellers } from "@/lib/agency";
 import { toISODate } from "@/lib/dates";
+import { namesCsv } from "@/lib/groups/nameList";
+import { twinNotes } from "@/lib/groups/twins";
 import { useNow } from "@/lib/hooks";
-import { newId } from "@/lib/ids";
-import { nextColor } from "@/lib/members";
 import { formatMoney } from "@/lib/money";
-import { repo } from "@/lib/repo";
 import { findsPerson } from "@/lib/names";
-import { EMPTY_RECORD, idsMissing, readPeople, recordOf } from "@/lib/people";
-import { type Member } from "@/lib/types";
+import { saveFile } from "@/lib/native";
+import { idsMissing, recordOf } from "@/lib/people";
+import type { Member } from "@/lib/types";
 import { useTripData } from "../trip/TripContext";
-import { Button } from "../ui/Button";
-import { TextArea } from "../ui/Field";
+import { PageAction, PaperButton, PaperPage, People, Ticket } from "../paper";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { AgencyPage, DOCK_BTN, CARD, TopAction, initials } from "./kit";
+import { reducedMotion, useFlip } from "../ui/motion";
 import { LinkHints } from "./Linking";
-import { useListSearch } from "./People";
+import { SearchBox } from "./People";
+import { AddPeople } from "./people/AddPeople";
+import { AskSheet } from "./people/AskSheet";
+import { FIRST_ROWS, Face, MenuLine, SheetTitle, SoftButton, datesOf, dayWord, many, useSentLog } from "./people/parts";
+import { saveRecord, useLatest } from "./people/records";
 import { outgoing, sendInvite, useDevice, useDialCountries, useShares } from "./share";
 import { TravellerPage } from "./TravellerPage";
 
 export type Show = "all" | "in" | "out" | "owes" | "ids";
+/** Part of the list, from the menu or from the screen that opened this one */
+type Only = Extract<Show, "in" | "out" | "owes">;
+type Open = null | "add" | "ask" | "invite" | "menu" | "only";
 
-/** Names pasted from the agency's list: they are on the trip at once and join with the invite. */
-function AddPeopleSheet({ onClose }: { onClose: () => void }) {
-  const { trip } = useTripData();
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const read = useMemo(
-    () =>
-      readPeople(
-        text,
-        trip.members.map((m) => m.name),
-      ),
-    [text, trip.members],
-  );
-  const fresh = read.people;
-
-  async function add(e: FormEvent) {
-    e.preventDefault();
-    if (!fresh.length) return;
-    setBusy(true);
-    try {
-      const members: Member[] = [...trip.members];
-      const people = { ...trip.people };
-      for (const p of fresh) {
-        const id = newId();
-        members.push({ id, name: p.name, color: nextColor(members), userId: null, role: "member" });
-        if (p.phone) people[id] = { ...EMPTY_RECORD, phone: p.phone };
-      }
-      await repo().updateTrip(trip.id, { members, ...(fresh.some((p) => p.phone) ? { people } : {}) }, trip);
-      toast(`Added ${fresh.length} traveller${fresh.length === 1 ? "" : "s"}`);
-      onClose();
-    } catch (err) {
-      toastError((err as Error).message || "Couldn't add those names");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Add travellers"
-      footer={
-        <Button type="submit" form="add-names" size="lg" full disabled={!fresh.length} loading={busy}>
-          {fresh.length ? `Add ${fresh.length} traveller${fresh.length === 1 ? "" : "s"}` : "Add travellers"}
-        </Button>
-      }
-    >
-      <form id="add-names" onSubmit={add} className="space-y-3">
-        <p className="t-label font-semibold text-muted">They are on your list straight away. Each one joins the app with the invite and takes their name.</p>
-        <TextArea
-          id="names"
-          label="Names and mobile numbers, one person on each line"
-          rows={7}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={"Paste from your list or sheet:\nSunita Kale, 98220 11111\nVikram Nair"}
-          helper={fresh.length ? `${fresh.length} new name${fresh.length === 1 ? "" : "s"} found, ${fresh.filter((p) => p.phone).length} with a mobile number.` : "Only your agency and the tour leader see the numbers."}
-          autoFocus
-        />
-        {/* What was read, by name, so a line read wrongly is seen before it is added; and everyone left out, with the reason */}
-        {fresh.length > 0 && (
-          <p className="t-label text-ink/80">
-            <span className="font-semibold text-ink">Will add: </span>
-            {fresh
-              .slice(0, 12)
-              .map((p) => p.name)
-              .join(", ")}
-            {fresh.length > 12 ? ` and ${fresh.length - 12} more` : ""}
-          </p>
-        )}
-        {read.skipped.length > 0 && (
-          <p className="t-label text-ink/80" role="status">
-            <span className="font-semibold text-ink">Left out: </span>
-            {read.skipped.map((s) => `${s.name} (${s.why === "on_trip" ? "already on the trip" : "twice in this list"})`).join(", ")}. Add a mobile number to tell two people with the same name apart.
-          </p>
-        )}
-      </form>
-    </Sheet>
-  );
-}
-
-/** Everyone on the agency's list: who is in the app, who still needs the invite, who still owes, and what tickets each has. */
+/** Everyone on the agency's list: whose photo ID has come in, who is in the app, and one page for each of them. */
 export function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }) {
-  const { trip, docs } = useTripData();
-  const [show, setShow] = useState<Show>(start);
-  const [viewing, setViewing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const now = useNow(60_000);
+  const { trip } = useTripData();
+  const live = useLatest(trip);
   const device = useDevice();
   const shares = useShares();
   const countries = useDialCountries(trip);
-  const all = travellers(trip);
-  const search = useListSearch(all.length, `Search ${all.length} travellers by name or number`);
+  const now = useNow(60_000);
+  const asked = useSentLog(trip.id, "id");
+  const invited = useSentLog(trip.id, "invite");
+  const [only, setOnly] = useState<Only | null>(start === "in" || start === "out" || start === "owes" ? start : null);
+  const [tab, setTab] = useState<"miss" | "every">(only ? "every" : "miss");
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open>(null);
+  const [whole, setWhole] = useState(false);
+  const [query, setQuery] = useState("");
+  /** IDs just ticked off, while their rows slide away */
+  const [going, setGoing] = useState<string[]>([]);
+  const box = useRef<HTMLDivElement>(null);
+
+  const all = useMemo(() => travellers(trip), [trip]);
+  const missing = useMemo(() => idsMissing(trip), [trip]);
+  const twins = useMemo(() => twinNotes(trip, all), [trip, all]);
+  const joined = all.filter((m) => m.userId).length;
   const out = all.filter((m) => !m.userId);
-  const inn = all.filter((m) => m.userId);
-  const pay = useMemo(() => (trip.pay ? payState(trip, toISODate(now)) : null), [trip, now]);
-  const fmt = (n: number) => formatMoney(n, trip.pay?.currency ?? "INR");
-  const owing = new Map<string, { owes: number; late: boolean }>();
-  for (const r of pay?.overdue ?? []) owing.set(r.member.id, { owes: r.owes, late: true });
-  for (const r of pay?.pending ?? []) owing.set(r.member.id, { owes: r.owes, late: false });
-  const paid = new Set(pay?.full.map((r) => r.member.id) ?? []);
   const staff = trip.agency?.leaders ?? [];
+  const leads = (m: Member) => !!m.userId && staff.includes(m.userId);
+  const noId = new Set(missing.map((m) => m.id));
+  const pay = useMemo(() => (trip.pay ? payState(trip, toISODate(now)) : null), [trip, now]);
+  const owing = useMemo(() => new Map([...(pay?.overdue ?? []), ...(pay?.pending ?? [])].map((r) => [r.member.id, r])), [pay]);
+  const fmt = (n: number) => formatMoney(n, trip.pay?.currency ?? "INR");
 
-  const noId = new Set(idsMissing(trip).map((m) => m.id));
-  const group = show === "ids" ? all.filter((m) => noId.has(m.id)) : show === "in" ? inn : show === "out" ? out : show === "owes" ? all.filter((m) => owing.has(m.id)) : all;
-  const list = search.query ? group.filter((m) => findsPerson(search.query, m.name, recordOf(trip, m.id).phone)) : group;
+  const none = all.length === 0;
+  const every = !none && missing.length === 0;
+  const showing = every ? "every" : tab;
+  const group: Record<Only, { label: string; list: Member[]; empty: string }> = {
+    out: { label: "Not joined yet", list: out, empty: "Everyone has joined." },
+    in: { label: "Joined", list: all.filter((m) => m.userId), empty: "Nobody has joined yet." },
+    owes: { label: "Still to pay", list: all.filter((m) => owing.has(m.id)), empty: "Nobody owes anything." },
+  };
+  const from = only ? group[only].list : all;
+  const list = useMemo(() => {
+    if (showing === "miss") return missing;
+    return [...from].sort((a, b) => a.name.localeCompare(b.name)).filter((m) => findsPerson(query, m.name, recordOf(trip, m.id).phone));
+  }, [showing, missing, from, query, trip]);
+  const rows = whole || (showing === "every" && query) ? list : list.slice(0, FIRST_ROWS);
+  useFlip(box, [rows.map((m) => m.id).join()], `${showing}|${only}|${query}|${whole}`);
 
-  /** Where their money stands, in a word on the right: green, red when overdue, gold while due */
-  const payNote = (m: Member) => {
-    if (!pay) return null;
-    const o = owing.get(m.id);
-    if (o) return <span className={cn("t-caption font-bold tabular-nums", o.late ? "text-danger" : "text-gold-800")}>{o.late ? "Overdue" : `${fmt(o.owes)} due`}</span>;
-    if (paid.has(m.id)) return <span className="t-caption font-bold text-success">Paid</span>;
-    return null;
+  function go(next: "miss" | "every") {
+    setTab(next);
+    setWhole(false);
+    setQuery("");
+    setOnly(null);
+  }
+
+  /** Ticked off in the list: the row says so, slides away, and can be put back. */
+  function received(m: Member) {
+    if (going.includes(m.id)) return;
+    const save = () => {
+      setGoing((g) => g.filter((id) => id !== m.id));
+      void saveRecord(live.current, m.id, { idReceived: true });
+      toast(`${m.name}: photo ID is in`, { label: "Undo", run: () => void saveRecord(live.current, m.id, { idReceived: false }) });
+    };
+    if (reducedMotion()) return save();
+    setGoing((g) => [...g, m.id]);
+    setTimeout(save, 520);
+  }
+
+  async function saveList() {
+    const r = await saveFile(new Blob([namesCsv(trip)], { type: "text/csv;charset=utf-8" }), `${trip.name.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 40) || "trip"}-travellers.csv`, `${trip.name}: travellers`);
+    if (r === "failed") toastError("Couldn't save the list");
+    else if (r === "downloaded") toast("List saved. Names only.");
+  }
+
+  const pick = (what: Open) => () => setOpen(what);
+  const show = (o: Only | null) => () => {
+    setOnly(o);
+    setTab("every");
+    setWhole(false);
+    setQuery("");
+    setOpen(null);
   };
 
-  const filters: { key: Show; label: string; n: number }[] = [
-    { key: "all", label: "All", n: all.length },
-    { key: "in", label: "Joined", n: inn.length },
-    { key: "out", label: "Not joined", n: out.length },
-    ...(pay ? [{ key: "owes" as const, label: "Still owes", n: owing.size }] : []),
-    { key: "ids", label: "ID missing", n: noId.size },
-  ];
+  /** What stands under a name in the full list */
+  function under(m: Member): string {
+    const phone = recordOf(trip, m.id).phone;
+    const twin = twins.get(m.id);
+    return [m.userId ? "Joined" : only === "out" && invited.at(m.id) ? `Asked ${dayWord(invited.at(m.id)!, now)}` : "Not joined yet", leads(m) ? "tour leader" : "", twin ?? (/\d{3}/.test(query) ? phone : "")].filter(Boolean).join(", ");
+  }
 
   return (
     <>
-      <AgencyPage
+      <PaperPage
+        className="tv-page"
         title="Travellers"
         backLabel="Back to Manage"
         onClose={onClose}
-        action={<TopAction label="Add" aria="Add travellers" onClick={() => setAdding(true)} />}
-        dock={
-          <button type="button" onClick={() => void sendInvite(trip, device)} className={DOCK_BTN}>
-            <Icon name={shares ? "share" : "copy"} className="w-[18px] h-[18px]" strokeWidth={2.2} />
-            {shares ? "Share the invite on WhatsApp" : "Copy the invite"}
-          </button>
-        }
+        trip={trip}
+        pill={<span className="truncate max-w-[70vw]">{trip.name}</span>}
+        heading={none ? "Nobody yet" : many(all.length, "traveller")}
+        sub={datesOf(trip)}
+        side={none ? undefined : <People trip={trip} />}
+        action={none ? undefined : <PageAction label="Add travellers" onClick={pick("add")}>Add</PageAction>}
+        onMenu={pick("menu")}
+        menuLabel="More for travellers"
       >
-        <p className="t-label font-semibold text-muted mt-0.5 mb-2.5 truncate">
-          {trip.name} · {all.length === 0 ? "no travellers yet" : `${all.length} on the list, ${inn.length} joined`}
-        </p>
-        <div role="group" aria-label="Which travellers" className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 py-0.5 mb-3">
-          {filters.map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              aria-pressed={show === f.key}
-              aria-label={`${f.label}, ${f.n}`}
-              onClick={() => setShow(f.key)}
-              className={cn("press shrink-0 min-h-11 px-[13px] rounded-full border t-label font-bold transition-colors duration-200 motion-reduce:transition-none", show === f.key ? "bg-navy border-navy text-white dark:bg-orbit-600 dark:border-orbit-600" : "bg-card border-line text-muted")}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <LinkHints />
-        {search.box && <div className="mb-3">{search.box}</div>}
-        {all.length === 0 ? (
-          <div className={cn(CARD, "p-4 text-center space-y-1")}>
-            <p className="t-title text-ink">No travellers yet</p>
-            <p className="t-label text-muted">Add their names from your list, or share the invite and they appear here as they join.</p>
-          </div>
-        ) : list.length === 0 ? (
-          <div className={cn(CARD, "px-4 py-3")}>
-            <p className="t-body font-semibold text-ink">{search.query && group.length ? "No one by that name here" : show === "owes" ? "Nobody owes anything" : show === "out" ? "Everyone has joined" : show === "ids" ? "Every ID has come in" : "Nobody here yet"}</p>
-          </div>
-        ) : (
-          <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")} key={show}>
-            {list.map((m, i) => {
-              const t = ticketsFor(m.id, docs);
-              const tix = t.own + t.shared;
-              const phone = recordOf(trip, m.id).phone;
-              // Their own WhatsApp chat when the number says where it is from; else the share sheet, or a copy on a computer
-              const way = m.userId ? null : outgoing(phone, "", countries, device).way;
-              return (
-                <div key={m.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="relative min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3">
-                  <span aria-hidden className={cn("w-9 h-9 rounded-full flex items-center justify-center t-caption font-bold shrink-0", m.userId ? "bg-orbit-100 text-orbit-600 dark:text-orbit-700" : "bg-well text-muted")}>
-                    {initials(m.name)}
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
-                      {/* The whole row opens their record; Remind sits on top of it */}
-                      <button type="button" onClick={() => setViewing(m.id)} className="text-left t-body font-semibold text-ink break-words min-w-0 after:absolute after:inset-0 after:content-['']">
-                        {m.name}
-                      </button>
-                      {m.userId && staff.includes(m.userId) && <span className="shrink-0 px-[7px] rounded-full bg-gold-50 text-gold-800 t-caption font-bold">Tour leader</span>}
-                    </span>
-                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5">
-                      <span className="inline-flex items-center gap-1.5 t-caption font-medium text-muted">
-                        <span aria-hidden className={cn("w-1.5 h-1.5 rounded-full shrink-0", m.userId ? "bg-success" : "bg-gold-500")} />
-                        {m.userId ? "Joined" : "Not joined yet"}
-                      </span>
-                      {m.userId && tix > 0 && (
-                        <span className="inline-flex items-center gap-1 t-caption font-medium text-muted" aria-label={`${tix} ticket${tix === 1 ? "" : "s"}`}>
-                          <Icon name="ticket" className="w-3.5 h-3.5" strokeWidth={2} />
-                          {tix}
-                        </span>
-                      )}
-                      {phone && (
-                        <span className="inline-flex items-center gap-1 t-caption font-medium text-muted tabular-nums">
-                          <Icon name="phone" className="w-3 h-3" strokeWidth={2} />
-                          {phone}
-                        </span>
-                      )}
-                      {!m.userId && payNote(m)}
-                    </span>
-                  </span>
-                  {m.userId ? (
-                    <span className="shrink-0 text-right">{payNote(m)}</span>
-                  ) : (
-                    <span className="relative z-[1] flex items-center gap-1 shrink-0">
-                      <button type="button" onClick={() => void sendInvite(trip, device, phone, countries)} aria-label={way === "copy" ? `Copy the invite for ${m.name}` : `Send ${m.name} the invite`} className="press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold">
-                        {way === "copy" ? "Copy invite" : "Remind"}
-                      </button>
-                    </span>
-                  )}
+        <Ticket
+          live
+          label="Where the group stands"
+          stub={
+            <div className="pp-acts">
+              {none ? (
+                <PaperButton tone="gold" icon={shares ? "chat" : "copy"} onClick={() => void sendInvite(trip, device)}>
+                  {shares ? "Send invite" : "Copy invite"}
+                </PaperButton>
+              ) : every ? (
+                <PaperButton tone="gold" icon="download" onClick={() => void saveList()}>
+                  Save the list
+                </PaperButton>
+              ) : (
+                <PaperButton tone="gold" icon="chat" onClick={pick("ask")} aria-label={`Ask ${many(missing.length, "person", "people")} for their photo ID`}>
+                  Ask {missing.length}
+                </PaperButton>
+              )}
+              <PaperButton icon="plus" onClick={pick("add")}>
+                {none ? "Add names" : "Add traveller"}
+              </PaperButton>
+            </div>
+          }
+        >
+          {none ? (
+            <>
+              <h2 className="tv-h">Who is coming?</h2>
+              <p className="pp-note">Send the invite and people add themselves, or add their names here.</p>
+            </>
+          ) : every ? (
+            <div className="tv-sq">
+              <i aria-hidden>
+                <Icon name="check" className="w-7 h-7" strokeWidth={2.6} />
+              </i>
+              <div>
+                <h2 className="tv-h">Every photo ID is in</h2>
+                <p className="pp-note">{joined < all.length ? `${joined} of ${all.length} have joined.` : all.length === 1 ? "They have joined." : `All ${all.length} travellers have joined.`}</p>
+              </div>
+            </div>
+          ) : (
+            <dl className="tv-two">
+              <div>
+                <dt>Photo IDs</dt>
+                <dd>
+                  <b className="tv-neg">{missing.length}</b>
+                  <small>still missing</small>
+                </dd>
+              </div>
+              <div>
+                <dt>Joined</dt>
+                <dd>
+                  <b className={joined ? "tv-pos" : "tv-nil"}>{joined}</b>
+                  <small>of {many(all.length, "traveller")}</small>
+                </dd>
+              </div>
+            </dl>
+          )}
+        </Ticket>
+
+        {!none && (
+          <div>
+            <div className="tv-hints">
+              <LinkHints />
+            </div>
+            {!every && (
+              <div className="tv-tabs">
+                <div role="group" aria-label="Which travellers" className="pp-tabs">
+                  <button type="button" aria-pressed={showing === "miss"} onClick={() => go("miss")}>
+                    Missing, {missing.length}
+                  </button>
+                  <button type="button" aria-pressed={showing === "every"} onClick={() => go("every")}>
+                    Everyone, {all.length}
+                  </button>
                 </div>
-              );
-            })}
+              </div>
+            )}
+            {showing === "miss" && (
+              <p className="tv-line pt-2">Tap Received when it comes in</p>
+            )}
+            {showing === "every" && all.length > FIRST_ROWS && (
+              <div className={cn("px-4", every ? "pt-5" : "pt-2")}>
+                <SearchBox value={query} onChange={setQuery} label={`Find one of ${all.length} travellers by name or number`} placeholder="Find a traveller" />
+              </div>
+            )}
+            {showing === "every" && only && (
+              <div className="tv-line pt-2">
+                <span>
+                  {group[only].label}, {group[only].list.length}
+                </span>
+                <button type="button" onClick={show(null)} className="min-h-11 px-1 font-bold text-orbit-600">
+                  Show everyone
+                </button>
+              </div>
+            )}
+            {rows.length > 0 ? (
+              <div ref={box} className={cn("pp-card tv-box", showing === "every" && !only && "mt-3.5", every && !query && all.length <= FIRST_ROWS && "mt-5")}>
+                {rows.map((m) =>
+                  showing === "miss" ? (
+                    <div key={m.id} data-flip={m.id} className={cn("tv-row", going.includes(m.id) && "tv-gone [transition-delay:0.3s]")}>
+                      <button type="button" onClick={() => setViewing(m.id)} className="tv-who">
+                        <Face name={m.name} />
+                        <span>
+                          <b className="tv-name">{m.name}</b>
+                          <span className="tv-sub">{[asked.at(m.id) ? `Asked ${dayWord(asked.at(m.id)!, now)}` : m.userId ? "Not asked yet" : "Not joined yet", twins.get(m.id)].filter(Boolean).join(", ")}</span>
+                        </span>
+                      </button>
+                      <SoftButton ok={going.includes(m.id)} onClick={() => received(m)} aria-label={`Photo ID of ${m.name} received`}>
+                        {going.includes(m.id) ? "In" : "Received"}
+                      </SoftButton>
+                    </div>
+                  ) : only === "out" ? (
+                    <div key={m.id} data-flip={m.id} className="tv-row">
+                      <button type="button" onClick={() => setViewing(m.id)} className="tv-who">
+                        <Face name={m.name} />
+                        <span>
+                          <b className="tv-name">{m.name}</b>
+                          <span className="tv-sub">{under(m)}</span>
+                        </span>
+                      </button>
+                      <InviteButton m={m} way={outgoing(recordOf(trip, m.id).phone, "", countries, device).way} onSend={() => void sendInvite(trip, device, recordOf(trip, m.id).phone, countries).then(() => invited.mark(m.id))} />
+                    </div>
+                  ) : (
+                    <button key={m.id} data-flip={m.id} type="button" onClick={() => setViewing(m.id)} className="tv-ex">
+                      <Face name={m.name} large />
+                      <span>
+                        <b className="tv-name">{m.name}</b>
+                        <span className="tv-sub">{under(m)}</span>
+                      </span>
+                      {only === "owes" ? (
+                        <span className={cn("tv-end", owing.get(m.id)?.late ? "tv-neg" : "text-gold-800")}>
+                          {fmt(owing.get(m.id)?.owes ?? 0)}
+                          <br />
+                          {owing.get(m.id)?.late ? "overdue" : "to pay"}
+                        </span>
+                      ) : (
+                        !leads(m) && <span className={cn("tv-end", noId.has(m.id) ? "tv-neg" : "tv-pos")}>{noId.has(m.id) ? "ID missing" : "ID in"}</span>
+                      )}
+                    </button>
+                  ),
+                )}
+                {rows.length < list.length && (
+                  <button type="button" onClick={() => setWhole(true)} className="tv-more">
+                    Show {list.length - rows.length} more
+                  </button>
+                )}
+              </div>
+            ) : (
+              <p className="tv-line pt-4">{query ? "Nobody here by that name." : only ? group[only].empty : "Nobody here yet."}</p>
+            )}
           </div>
         )}
-      </AgencyPage>
-      {viewing && <TravellerPage memberId={viewing} onClose={() => setViewing(null)} />}
-      {adding && <AddPeopleSheet onClose={() => setAdding(false)} />}
+        <p className="tv-foot">Only your agency and its tour leaders see this. Orbit never keeps the photo ID itself, only that it came in.</p>
+      </PaperPage>
+
+      {viewing && <TravellerPage memberId={viewing} onClose={() => setViewing(null)} asked={asked} />}
+      {open === "add" && <AddPeople onClose={pick(null)} />}
+      {open === "ask" && <AskSheet what="id" list={missing} log={asked} onClose={pick(null)} />}
+      {open === "invite" && <AskSheet what="invite" list={out} log={invited} onClose={pick(null)} />}
+      {open === "menu" && (
+        <Sheet open onClose={pick(null)} title={<SheetTitle>Travellers</SheetTitle>}>
+          <div className="tv-menu">
+            <MenuLine icon={shares ? "chat" : "copy"} onClick={() => (setOpen(null), void sendInvite(trip, device))}>
+              {shares ? "Send the invite again" : "Copy the invite"}
+            </MenuLine>
+            {out.length > 0 && (
+              <MenuLine icon="users" onClick={pick("invite")} note={`${out.length} not joined yet`}>
+                Remind who has not joined
+              </MenuLine>
+            )}
+            {!none && (
+              <MenuLine icon="download" onClick={() => (setOpen(null), void saveList())} note="Names only, for a hotel or a bus">
+                Save the list
+              </MenuLine>
+            )}
+            {!none && (
+              <MenuLine icon="search" onClick={pick("only")} note={`Joined, not joined${pay ? ", still to pay" : ""}`}>
+                Show only some
+              </MenuLine>
+            )}
+          </div>
+        </Sheet>
+      )}
+      {open === "only" && (
+        <Sheet open onClose={pick(null)} title={<SheetTitle>Show only</SheetTitle>}>
+          <div className="tv-menu">
+            <MenuLine icon="users" onClick={show(null)}>
+              Everyone, {all.length}
+            </MenuLine>
+            {!every && (
+              <MenuLine icon="idCard" onClick={() => (go("miss"), setOpen(null))}>
+                Photo ID missing, {missing.length}
+              </MenuLine>
+            )}
+            {(["in", "out", ...(pay ? (["owes"] as const) : [])] as const).map((k) => (
+              <MenuLine key={k} icon={k === "in" ? "check" : k === "out" ? "clock" : "wallet"} onClick={show(k)}>
+                {group[k].label}, {group[k].list.length}
+              </MenuLine>
+            ))}
+          </div>
+        </Sheet>
+      )}
     </>
+  );
+}
+
+/** Their own chat when the number says where it is from; else the share sheet, or a copy on a computer: the word says which. */
+function InviteButton({ m, way, onSend }: { m: Member; way: "whatsapp" | "share" | "copy"; onSend: () => void }) {
+  return (
+    <SoftButton onClick={onSend} aria-label={way === "copy" ? `Copy the invite for ${m.name}` : `Send ${m.name} the invite`}>
+      {way === "copy" ? "Copy invite" : "Remind"}
+    </SoftButton>
   );
 }
