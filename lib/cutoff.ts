@@ -1,4 +1,4 @@
-import { clock, fitDay } from "./stopTime";
+import { clock, fitDay } from "./dayTimes";
 import { fmtDuration, fmtMinutes, minutesOf } from "./dates";
 import type { Stop } from "./types";
 
