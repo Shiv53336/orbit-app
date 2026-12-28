@@ -1,5 +1,6 @@
 "use client";
 
+import { freeName, safeName, zipOneByOne, type LazyFile, type NamedBlob } from "./zipStream";
 import { Capacitor } from "@capacitor/core";
 
 /** True inside the Android/iOS app (Capacitor), false in a browser or installed PWA. */
@@ -58,14 +59,7 @@ export async function saveFile(blob: Blob, fileName: string, title?: string): Pr
   }
 }
 
-export interface NamedBlob {
-  blob: Blob;
-  name: string;
-}
-
-function safeName(name: string) {
-  return name.replace(/[^\w.\-]+/g, "_") || "orbit-file";
-}
+export type { LazyFile, NamedBlob } from "./zipStream";
 
 async function zipBlobs(files: NamedBlob[]): Promise<Blob> {
   const { zip } = await import("fflate");
@@ -109,6 +103,47 @@ export async function saveFiles(files: NamedBlob[], zipName: string, title: stri
     return await saveFile(await zipBlobs(files), zipName.endsWith(".zip") ? zipName : `${zipName}.zip`, title);
   } catch {
     return "failed";
+  }
+}
+
+/**
+ * saveFiles for many or large files (an album's originals): each one is loaded only when its turn comes and
+ * let go once it is written, so the phone never holds the whole album in memory (lib/zipStream.ts).
+ * `saved` is how many files went in.
+ */
+export async function saveFilesOneByOne(files: LazyFile[], zipName: string, title: string): Promise<{ result: "shared" | "downloaded" | "cancelled" | "failed"; saved: number }> {
+  if (!files.length) return { result: "failed", saved: 0 };
+  if (isNative()) {
+    let saved = 0;
+    try {
+      const [{ Filesystem, Directory }, { Share }] = await Promise.all([import("@capacitor/filesystem"), import("@capacitor/share")]);
+      const uris: string[] = [];
+      const used = new Set<string>();
+      const stamp = Date.now();
+      for (const f of files) {
+        const got = await f.load();
+        if (!got) continue;
+        const { uri } = await Filesystem.writeFile({ path: `shared/${stamp}/${freeName(got.name, used)}`, data: await blobToBase64(got.blob), directory: Directory.Cache, recursive: true });
+        uris.push(uri);
+        saved++;
+      }
+      if (!uris.length) return { result: "failed", saved: 0 };
+      await Share.share({ title, files: uris, dialogTitle: title });
+      return { result: "shared", saved };
+    } catch (err) {
+      return { result: isCancel(err) ? "cancelled" : "failed", saved };
+    }
+  }
+  try {
+    if (files.length === 1) {
+      const got = await files[0].load();
+      return got ? { result: await saveFile(got.blob, got.name, title), saved: 1 } : { result: "failed", saved: 0 };
+    }
+    const { zip, count } = await zipOneByOne(files);
+    if (!count) return { result: "failed", saved: 0 };
+    return { result: await saveFile(zip, zipName.endsWith(".zip") ? zipName : `${zipName}.zip`, title), saved: count };
+  } catch {
+    return { result: "failed", saved: 0 };
   }
 }
 

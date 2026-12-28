@@ -7,7 +7,7 @@ import { dayDate, fmtDateTime, fmtMonthDay, fmtTime, minutesOf, sortStops } from
 import { track } from "@/lib/analytics";
 import { useBlobUrl, useOnline, usePendingUploads } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
-import { saveFiles, shareFiles, type NamedBlob } from "@/lib/native";
+import { shareFiles, type NamedBlob, saveFilesOneByOne } from "@/lib/native";
 import { deletePhoto, dismissQueue, enqueueUploads, photoName, setQueuePaused, tagPhotos, toggleFavorite, useUploadQueue } from "@/lib/photos";
 import { mayDeletePhoto } from "@/lib/whose";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -43,25 +43,16 @@ const byCapture = (a: Photo, b: Photo) => (a.takenAt ?? a.uploadedAt) - (b.taken
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * The photos' files. `original` gets each untouched original, which only a download does: they're big.
- * One that hasn't reached the cloud yet comes as the copy on screen; `small` says how many did.
+ * The copies of these photos that everyone browses, for sharing: small, and already on the phone.
+ * A download takes the untouched originals instead, one at a time (see download()).
  */
-async function blobsOf(photos: Photo[], original = false): Promise<{ files: NamedBlob[]; small: number }> {
+async function blobsOf(photos: Photo[]): Promise<{ files: NamedBlob[] }> {
   const files: NamedBlob[] = [];
-  let small = 0;
-  let bytes = 0;
   for (const p of photos) {
-    const full = original && p.originalKey ? await repo().getBlob(p.originalKey, { once: true }) : undefined;
-    if (full) bytes += full.size;
-    else if (original && p.originalKey) small++;
-    const blob = full ?? (await repo().getBlob(p.blobKey));
-    if (blob) files.push({ blob, name: photoName(p, !!full) });
+    const blob = await repo().getBlob(p.blobKey);
+    if (blob) files.push({ blob, name: photoName(p) });
   }
-  if (original && files.length) {
-    void repo().countDownload(photos[0].tripId, files.length, bytes);
-    track("photos_downloaded", { photos: files.length, mb: Math.round(bytes / 1048576) });
-  }
-  return { files, small };
+  return { files };
 }
 
 interface Group {
@@ -253,8 +244,26 @@ export function PhotosTab() {
   async function download(list: Photo[], name: string) {
     if (!list.length) return;
     toast(`Preparing ${plural(list.length, "photo")}…`);
-    const { files, small } = await blobsOf(list, true);
-    const r = await saveFiles(files, name, `${trip.name} photos`);
+    // One original at a time: loaded, written, let go. All of them at once ran a phone out of memory.
+    let small = 0;
+    let bytes = 0;
+    const { result: r, saved } = await saveFilesOneByOne(
+      list.map((p) => ({
+        load: async () => {
+          const full = p.originalKey ? await repo().getBlob(p.originalKey, { once: true }) : undefined;
+          if (full) bytes += full.size;
+          else if (p.originalKey) small++;
+          const blob = full ?? (await repo().getBlob(p.blobKey));
+          return blob ? { blob, name: photoName(p, !!full) } : undefined;
+        },
+      })),
+      name,
+      `${trip.name} photos`,
+    );
+    if (saved && r !== "failed") {
+      void repo().countDownload(list[0].tripId, saved, bytes);
+      track("photos_downloaded", { photos: saved, mb: Math.round(bytes / 1048576) });
+    }
     if (small && r !== "failed") toast(`${small === list.length && small === 1 ? "Its original hasn't" : `${plural(small, "original")} ${small === 1 ? "hasn't" : "haven't"}`} been uploaded yet, so you got a smaller copy`);
     else if (r === "downloaded") toast(list.length > 1 ? `Downloaded ${list.length} photos (.zip)` : "Photo downloaded");
     if (r === "failed") toastError("Couldn't save the photos");
