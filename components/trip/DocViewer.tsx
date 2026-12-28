@@ -1,26 +1,34 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { travellers } from "@/lib/agency";
 import { shareOrCopy } from "@/lib/clipboard";
 import { fmtTime } from "@/lib/dates";
-import { useBlobUrl } from "@/lib/hooks";
+import { mapsPlaceUrl } from "@/lib/geo";
+import { useBlobUrlState, useNow } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { isNative, saveFile, shareFiles } from "@/lib/native";
 import { deleteDoc } from "@/lib/ops";
+import { codeName, isUsed, maskCode, paperKind, paperWhen, stayDays } from "@/lib/papers";
 import { mayDeleteDoc } from "@/lib/whose";
 import { repo } from "@/lib/repo";
 import { canShareText, shareLabel } from "@/lib/share";
-import { VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";
+import { dayShort } from "@/lib/soon";
+import { vaultCategoryLabel } from "@/lib/theme";
 import type { TripDoc } from "@/lib/types";
-import { Icon } from "../ui/Icon";
-import { buttonCls } from "../ui/Button";
-import { Overlay } from "../ui/Sheet";
+import { Facts, PaperButton, RoundButton, paperBtn } from "../paper";
+import { Icon, type IconName } from "../ui/Icon";
+import { Overlay, useEscape } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { copyWithToast } from "./actions";
 import { useOverlayStatusIcons, useStopIndex } from "./parts";
+import { shortPlace } from "./placeName";
 import { ReportSheet } from "../safety/ReportSheet";
+import "./todo/todo.css";
 import { useTripData } from "./TripContext";
+import { BigPicture, PaperIcon, usePdfPages } from "./vault/pictures";
+import "./vault/vault.css";
 
 type WakeLockSentinelLike = { release: () => Promise<void> };
 
@@ -46,9 +54,20 @@ function useWakeLock(on: boolean) {
   }, [on]);
 }
 
+/** A private number is covered again after this long, so it isn't left on the screen */
+const SHOWN_MS = 10_000;
+
+/** "Asha, Rohan and Meera"; past four, "Asha, Rohan and 5 more". */
+function names(list: string[]): string {
+  if (list.length < 2) return list[0] ?? "";
+  const shown = list.length > 4 ? [...list.slice(0, 2), `${list.length - 2} more`] : list;
+  return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+}
+
 /**
- * Gate-ready viewer: the ticket full screen, "Boost" flips to a white,
- * max-contrast page and keeps the screen awake for the scanner.
+ * One paper, held up to show at a gate or a front desk: its picture or its pages as large as they fit, its number, and
+ * when it is for. "Bright" turns the whole screen white and keeps it awake for a scanner. A tap on the picture shows
+ * it alone, to go closer.
  */
 export function DocViewer({
   doc,
@@ -64,26 +83,43 @@ export function DocViewer({
   /** PDFs: read the plan into the itinerary */
   onImport?: (doc: TripDoc) => void;
 }) {
-  const { trip, docs, bookings, user } = useTripData();
+  const { trip, me, docs, bookings, user } = useTripData();
   const live = docs.find((d) => d.id === doc.id) ?? null;
   const d = live ?? doc;
   const stops = useStopIndex();
+  const now = useNow(60_000);
   const linked = d.stopId ? stops.get(d.stopId) : undefined;
-  const fileUrl = useBlobUrl(d.file?.blobKey);
+  const { url: fileUrl, missing } = useBlobUrlState(d.file?.blobKey);
+  const isImage = !!d.file?.mime.startsWith("image/");
+  const isPdf = d.file?.mime === "application/pdf";
+  const pdf = usePdfPages(isPdf && fileUrl ? d.file!.blobKey : null);
   const [boost, setBoost] = useState(false);
   // White icons over the dark viewer, dark ones while the screen is turned white for a scanner
   useOverlayStatusIcons(boost ? "dark" : "light");
+  const [big, setBig] = useState<{ src: string; alt: string } | null>(null);
   const [warn, setWarn] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const isImage = d.file?.mime.startsWith("image/");
   const isPrivate = d.visibility === "private";
   useWakeLock(boost);
+  useEscape(true, onClose);
 
+  // A private number stays covered until its owner asks for it
+  const [shown, setShown] = useState(false);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !reporting && onClose(); // the report sheet handles Escape / back itself
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, reporting]);
+    if (!shown) return;
+    const t = setTimeout(() => setShown(false), SHOWN_MS);
+    return () => clearTimeout(t);
+  }, [shown]);
+
+  // Focus comes in, so a screen reader starts here, and goes back to what opened it
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const from = document.activeElement;
+    box.current?.focus({ preventScroll: true });
+    return () => {
+      if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
+    };
+  }, []);
 
   useEffect(() => {
     if (!live) onClose();
@@ -134,151 +170,203 @@ export function DocViewer({
     onClose();
   }
 
-  const style = VAULT_STYLE[d.category] ?? VAULT_STYLE["Tickets & Darshan"];
-  const band = isPrivate ? "bg-violet-600" : style.band;
-  const holder = isPrivate ? `${user.name} (private — only you)` : trip.members.map((m) => m.name).join(", ");
+  // Whoever added it says who can see it: everyone, or for an agency's ticket the one traveller it is for
+  const forOne = d.forMemberId ? (trip.members.find((m) => m.id === d.forMemberId)?.name ?? "one traveller") : null;
+  const mine = d.createdBy === user.id;
+  const others = travellers(trip).filter((m) => m.id !== me.id).map((m) => m.name.trim().split(/\s+/)[0]);
+  async function setShared(on: boolean) {
+    const visibility = on ? "shared" : "private";
+    await repo().update(trip.id, "docs", d.id, { visibility });
+    toast(on ? `${forOne ?? "Everyone on the trip"} can see it` : "Only you can see it", { label: "Undo", run: () => void repo().update(trip.id, "docs", d.id, { visibility: d.visibility }) });
+  }
+
+  const kind = paperKind(d);
+  const used = isUsed(trip, d, linked, now);
+  const stay = stayDays(trip, d, linked);
+  const when = paperWhen(trip, d, linked, now);
+  const under = when || (isPrivate ? "Only you can open it" : d.category === "Other" ? "" : vaultCategoryLabel(d.category));
+  const what = codeName(d);
+  const code = isPrivate && !shown ? maskCode(d.code) : d.code;
+  // The picture says the most; with none, the number is what gets shown
+  const pictured = (isImage && !!fileUrl) || pdf.pages.length > 0;
+  const say = used ? "This one has been used" : d.category === "Hotels & Stays" ? (pictured ? "Show this at the front desk" : d.code ? "Read this out at the front desk" : "") : d.category === "Tickets & Darshan" && (pictured || d.code) ? "Show this at the gate" : "";
+  const facts = stay
+    ? [
+        { label: "In", value: dayShort(trip, stay.from, now) },
+        { label: "Out", value: dayShort(trip, stay.to, now) },
+        { label: "Nights", value: stay.to - stay.from },
+      ]
+    : linked
+      ? [...(linked.stop.time ? [{ label: "Time", value: fmtTime(linked.stop.time) }] : []), { label: "For", value: shortPlace(linked.stop.place) }]
+      : [];
+  const openPdf = isPdf && !!fileUrl;
+  const otherFile = !!d.file && !isImage && !isPdf && !!fileUrl;
+  const directions = d.category === "Hotels & Stays" && linked?.stop.coords ? mapsPlaceUrl(linked.stop) : null;
+  const foot = facts.length > 0 || !!d.details || (isPrivate && !!d.code) || openPdf || otherFile || !!directions;
+
+  const tools: { icon: IconName; label: string; run: () => void; off?: boolean }[] = [
+    { icon: "copy", label: "Copy", run: () => void copyWithToast(d.code, isPrivate ? `the ${what}` : d.code), off: !d.code },
+    // With no share sheet (a laptop browser) the file is saved, or the details are copied
+    { icon: "share", label: shareLabel("Share", d.file ? "Save" : "Copy all"), run: () => void share() },
+    ...(onOpenStop ? [{ icon: "link" as const, label: "Stop", run: () => onOpenStop(d) }] : []),
+    ...(onEdit && mine ? [{ icon: "pencil" as const, label: "Edit", run: () => onEdit(d) }] : []),
+    ...(mayDelete ? [{ icon: "trash" as const, label: "Delete", run: () => void remove() }] : []),
+  ];
 
   return (
     <Overlay>
-      <div role="dialog" aria-modal="true" aria-label={d.title} className={cn("absolute inset-0 flex flex-col justify-between p-4 pt-[calc(var(--safe-t)+1rem)] animate-fade-up [animation-duration:0.15s] transition-colors", boost ? "bg-white" : "bg-obsidian/[0.97]")}>
-        <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between gap-2">
-            <button type="button" onClick={onClose} aria-label="Close" className={cn("w-11 h-11 rounded-full flex items-center justify-center transition shrink-0", boost ? "bg-paper-well text-paper-ink" : "bg-white/15 hover:bg-white/25 text-white")}>
-              <Icon name="x" className="w-5 h-5" />
-            </button>
-            <p className={cn("t-label font-semibold truncate flex-1 text-center", boost ? "text-paper-ink" : "text-white")}>{d.title}</p>
-            {onEdit && d.createdBy === user.id ? (
-              <button type="button" onClick={() => onEdit(d)} aria-label="Edit document" className={cn("w-11 h-11 rounded-full flex items-center justify-center shrink-0", boost ? "bg-paper-well text-paper-ink" : "bg-white/15 text-white")}>
-                <Icon name="pencil" className="w-3.5 h-3.5" />
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setBoost((b) => !b)}
-              aria-pressed={boost}
-              className={cn("min-h-11 px-3.5 rounded-full t-label font-semibold shrink-0 transition inline-flex items-center gap-1.5", boost ? "bg-gold-400 text-ongold shadow-sm" : "bg-gold-400/30 text-gold-400 border border-gold-400/50")}
-            >
-              <Icon name="sun" className="w-4 h-4" />
-              {boost ? "Gate mode" : "Boost"}
-            </button>
-          </div>
-          {boost && <div className="rounded-xl py-1.5 px-3 bg-gold-100 text-gold-800 border border-gold-200 t-label font-semibold text-center">Max contrast · screen stays on · turn brightness up for the scanner</div>}
-        </div>
+      <div ref={box} role="dialog" aria-modal="true" aria-label={`${d.title}, ${kind.name}`} tabIndex={-1} className={cn("vt-v outline-none", boost && "vt-v-on")}>
+        <header>
+          <h2>{kind.name}</h2>
+          <button type="button" onClick={() => setBoost((b) => !b)} aria-pressed={boost} aria-label="Bright screen, for a scanner" className="vt-bright">
+            <Icon name="sun" className="w-5 h-5" strokeWidth={1.9} />
+            Bright
+          </button>
+          <RoundButton label="Close" icon="x" onClick={onClose} />
+        </header>
+        {boost && (
+          <p role="status" className="vt-tip">
+            Turn the brightness up. The screen stays on.
+          </p>
+        )}
 
-        <div className="flex-1 min-h-0 flex items-center justify-center py-3 overflow-y-auto no-scrollbar">
-          {isImage && fileUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={fileUrl} alt={d.title} className="max-w-full max-h-full rounded-2xl object-contain bg-paper shadow-2xl" />
-          ) : (
-            <div className="w-full rounded-2xl overflow-hidden shadow-2xl border border-white/20 bg-white">
-              <div className={cn("px-5 py-4 text-white", band)}>
-                <p className="t-label font-semibold text-white/80">
-                  <Icon name={style.icon} className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                  {vaultCategoryLabel(d.category)}
-                  {d.file ? ` · ${d.file.mime === "application/pdf" ? "PDF" : "File"}` : ""}
-                </p>
-                <p className="t-title mt-1">{d.title}</p>
-              </div>
-              <div className="p-5 space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="min-w-0">
-                    <p className="t-label font-semibold text-paper-muted">Booking ref / ID</p>
-                    <p className="t-title text-paper-ink break-words">{d.code || "—"}</p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="t-label font-semibold text-paper-muted">Linked stop</p>
-                    <p className="t-label font-semibold text-paper-ink">{linked ? `Day ${linked.day} · ${linked.stop.place}` : "Whole trip"}</p>
-                    {linked && <p className="t-label text-paper-muted">{fmtTime(linked.stop.time)}</p>}
-                  </div>
-                </div>
-                {d.details && (
-                  <div>
-                    <p className="t-label font-semibold text-paper-muted">Schedule / details</p>
-                    <p className="t-label font-semibold text-paper-ink whitespace-pre-line">{d.details}</p>
-                  </div>
-                )}
+        <div className="vt-scroll no-scrollbar">
+          <article className={cn("vt-paper", used && "vt-old")}>
+            <div className={cn("vt-top", !foot && "vt-only")}>
+              <div data-paper={d.category} className={cn("vt-band", d.category === "Personal IDs" && "vt-light")}>
+                {/* Its own picture is right below, so here it is only what kind of paper it is */}
+                <PaperIcon doc={{ ...d, file: null }} />
                 <div>
-                  <p className="t-label font-semibold text-paper-muted">{isPrivate ? "Holder" : "Travelers"}</p>
-                  <p className="t-label font-semibold text-paper-ink">{holder}</p>
+                  <h3>{d.title}</h3>
+                  {under && <small>{under}</small>}
                 </div>
-                {d.file && (
-                  <button type="button" onClick={openFile} className={buttonCls({ variant: "primary", size: "md", full: true })}>
-                    <Icon name="external" className="w-3.5 h-3.5" /> Open {d.file.mime === "application/pdf" ? "PDF" : "file"} · {formatBytes(d.file.bytes)}
-                  </button>
-                )}
-                {d.file?.mime === "application/pdf" && onImport && (
-                  <button type="button" onClick={() => onImport(d)} className="w-full py-2.5 rounded-xl bg-orbit-50 hover:bg-orbit-100 text-orbit-700 border border-orbit-200 t-label font-semibold flex items-center justify-center gap-1.5">
-                    <Icon name="sparkles" className="w-4 h-4" />
-                    Import to itinerary
-                  </button>
-                )}
-                {/* Only said once the file is really on this phone (its local copy has loaded): a traveller at a gate with no signal relies on it */}
-                {!d.file || fileUrl ? (
-                  <p className="pt-3 border-t border-dashed border-paper-line t-label font-semibold text-paper-success flex items-center justify-center gap-1.5">
-                    <Icon name="cloudCheck" className="w-4 h-4" />
-                    Saved on this device · opens with no signal
+              </div>
+
+              {isImage && fileUrl && (
+                <button type="button" onClick={() => setBig({ src: fileUrl, alt: d.title })} aria-label={`${d.title}. Tap to see it larger`} className="vt-shot">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={fileUrl} alt="" draggable={false} />
+                </button>
+              )}
+              {pdf.pages.length > 0 && (
+                <div className="vt-pages">
+                  {pdf.pages.map((src, i) => (
+                    <button key={i} type="button" onClick={() => setBig({ src, alt: `${d.title}, page ${i + 1}` })} aria-label={`Page ${i + 1} of ${pdf.pages.length}. Tap to see it larger`} className="vt-shot">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={src} alt="" draggable={false} />
+                    </button>
+                  ))}
+                </div>
+              )}
+              {pdf.reading && (
+                <p role="status" className="vt-say vt-first">
+                  Opening the pages
+                </p>
+              )}
+
+              {d.code &&
+                (pictured ? (
+                  <p className="vt-num">
+                    {what === "PNR" ? "PNR" : "Number"}
+                    <b aria-live="polite">{code}</b>
                   </p>
                 ) : (
-                  <p role="status" className="pt-3 border-t border-dashed border-paper-line t-label font-semibold text-paper-muted flex items-center justify-center gap-1.5">
-                    Not on this phone yet · stay connected until it is saved
+                  <p className={cn("vt-code", d.code.length > 16 && "vt-code-long")} aria-live="polite">
+                    {code}
                   </p>
+                ))}
+              {say && <p className={cn("vt-say", !d.code && !pictured && "vt-first")}>{say}</p>}
+              {/* Only said once it is known: a traveller at a gate with no signal relies on it */}
+              {missing && (
+                <p role="status" className="vt-here">
+                  <Icon name="alert" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+                  The file is not on this phone yet. Connect to the internet to save it.
+                </p>
+              )}
+              {!d.code && !d.file && !d.details && <p className="vt-say vt-first">Nothing is saved on it yet.{mine ? " Edit it to add a file or a number." : ""}</p>}
+              {used && (
+                <div className="vt-stamp" aria-hidden>
+                  USED
+                </div>
+              )}
+            </div>
+
+            {foot && (
+              <div className="vt-foot">
+                {facts.length > 0 && <Facts items={facts} />}
+                {d.details && <p className="vt-notes">{d.details}</p>}
+                {isPrivate && d.code && (
+                  <PaperButton tone={shown ? "line" : "gold"} onClick={() => setShown((x) => !x)} className="w-full">
+                    {shown ? "Hide number" : "Show number"}
+                  </PaperButton>
+                )}
+                {(openPdf || otherFile) && (
+                  <PaperButton tone="line" icon="external" onClick={() => void openFile()} className="w-full">
+                    Open {isPdf ? "PDF" : "file"}, {formatBytes(d.file!.bytes)}
+                  </PaperButton>
+                )}
+                {isPdf && onImport && (
+                  <PaperButton tone="line" icon="sparkles" onClick={() => onImport(d)} className="w-full">
+                    Read it into the plan
+                  </PaperButton>
+                )}
+                {directions && (
+                  <a href={directions} target="_blank" rel="noopener noreferrer" className={paperBtn("line", "w-full")}>
+                    <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+                    Directions
+                  </a>
                 )}
               </div>
-            </div>
-          )}
+            )}
+          </article>
         </div>
 
-        <div className={cn("rounded-2xl p-2.5 space-y-2 mb-[var(--safe-b)]", boost ? "bg-hero" : "bg-hero/90 border border-white/15")}>
-          {isImage && (d.code || linked) && (
-            <p className="t-label font-semibold text-white/90 text-center truncate px-1">
-              {d.code && <span className="tracking-wider">{d.code}</span>}
-              {d.code && linked && " · "}
-              {linked && `Day ${linked.day} · ${linked.stop.place}`}
-            </p>
-          )}
-          {warn && (
-            <div className="rounded-xl p-2.5 bg-violet-600/90 text-white t-label flex items-center justify-between gap-2">
-              <span className="font-semibold inline-flex items-center gap-1.5">
-                <Icon name="lock" className="w-3.5 h-3.5" />
-                Private document — share anyway?
-              </span>
-              <div className="flex gap-1.5 shrink-0">
-                <button type="button" onClick={() => setWarn(false)} className="min-h-10 px-3 rounded-lg bg-white/20 t-label font-semibold">
-                  Cancel
-                </button>
-                <button type="button" onClick={() => share(true)} className="min-h-10 px-3 rounded-lg bg-white text-violet-900 t-label font-semibold">
-                  Share
-                </button>
+        <div className="vt-acts">
+          <div className="mx-auto max-w-[400px]">
+            {warn && (
+              <div role="alertdialog" aria-label="This one is private" className="vt-ask">
+                Only you can see this one. Share it anyway?
+                <div className="pp-acts">
+                  <PaperButton tone="line" autoFocus onClick={() => setWarn(false)}>
+                    Cancel
+                  </PaperButton>
+                  <PaperButton tone="gold" onClick={() => void share(true)}>
+                    Share
+                  </PaperButton>
+                </div>
               </div>
-            </div>
-          )}
-          <div className={cn("grid gap-1.5", ["grid-cols-2", "grid-cols-3", "grid-cols-4"][(onOpenStop ? 1 : 0) + (mayDelete ? 1 : 0)])}>
-            <button type="button" disabled={!d.code} onClick={() => copyWithToast(d.code)} className="py-2 px-1 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-45 text-white t-label font-semibold transition truncate">
-              Copy ref
-            </button>
-            {onOpenStop && (
-              <button type="button" onClick={() => onOpenStop(d)} className="py-2 px-1 rounded-xl bg-white/15 hover:bg-white/25 text-white t-label font-semibold transition truncate">
-                <Icon name="link" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                Stop
-              </button>
             )}
-            <button type="button" onClick={() => share()} className="py-2 px-1 rounded-xl bg-orbit-600 hover:bg-orbit-500 text-white t-label font-semibold transition truncate">
-              {/* With no share sheet (a laptop browser) the file is saved, or the details are copied */}
-              {shareLabel("Share", d.file ? "Save" : "Copy all")}
-            </button>
-            {mayDelete && (
-              <button type="button" onClick={remove} className="py-2 px-1 rounded-xl bg-danger-bright/25 hover:bg-danger-bright/40 text-danger-bright t-label font-semibold transition truncate">
-                Delete
+            {mine ? (
+              <button type="button" role="switch" aria-checked={!isPrivate} onClick={() => void setShared(isPrivate)} className="td-sw">
+                <span>
+                  {forOne ?? "Everyone on the trip"} can see it
+                  <small>{isPrivate ? "Only you, for now" : forOne ? "Only them and you" : others.length ? names(others) : "Nobody else is on the trip yet"}</small>
+                </span>
+                <i aria-hidden />
+              </button>
+            ) : (
+              <p className="vt-who">
+                {forOne ? `Only ${d.forMemberId === me.id ? "you" : forOne} and the organiser can see it` : "Everyone on the trip can see it"}
+                <small>Added by {trip.members.find((m) => m.userId === d.createdBy)?.name ?? "someone who left the trip"}</small>
+              </p>
+            )}
+            <div className="vt-tools">
+              {tools.map((t) => (
+                <button key={t.icon} type="button" onClick={t.run} disabled={t.off}>
+                  <Icon name={t.icon} className="w-5 h-5" strokeWidth={1.9} />
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {!mine && (
+              <button type="button" onClick={() => setReporting(true)} className="vt-report">
+                <Icon name="flag" className="w-4 h-4" />
+                Report this document
               </button>
             )}
           </div>
-          {d.createdBy !== user.id && (
-            <button type="button" onClick={() => setReporting(true)} className="w-full min-h-9 t-label font-semibold text-white/80 underline underline-offset-2 inline-flex items-center justify-center gap-1.5">
-              <Icon name="flag" className="w-3.5 h-3.5" />
-              Report this document
-            </button>
-          )}
         </div>
+        {big && <BigPicture src={big.src} alt={big.alt} onClose={() => setBig(null)} />}
       </div>
       {reporting && (
         <ReportSheet

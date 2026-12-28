@@ -1,7 +1,7 @@
 "use client";
 
 import { notifyTrip } from "@/lib/push";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { forgetBlobUrl } from "@/lib/hooks";
 import { STATUS_LABEL, bookingStatus, statusPatch, ticketTitles } from "@/lib/bookings";
 import { newId } from "@/lib/ids";
@@ -10,15 +10,16 @@ import { dayOfStop, deleteDoc } from "@/lib/ops";
 import { mayDeleteDoc } from "@/lib/whose";
 import { repo } from "@/lib/repo";
 import { BOOKING_STATUSES, type BookingStatus, type DocFile, type DocVisibility, type TripDoc, type VaultCategory } from "@/lib/types";
-import { Icon } from "../ui/Icon";
+import { paperBtn } from "../paper";
+import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
-import { Segmented } from "../ui/Segmented";
-import { cn } from "../ui/cn";
-import { inputCls, labelCls, primaryBtn } from "../ui/form";
 import { VaultCategoryField } from "./CategoryPicker";
 import { StopPickerField } from "./StopPicker";
+import { Choice } from "./todo/bits";
+import "./todo/todo.css";
 import { useTripData } from "./TripContext";
+import "./vault/vault.css";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
@@ -33,12 +34,29 @@ export interface DocPreset {
   forName?: string;
 }
 
-export function fileKind(f: Pick<DocFile, "mime"> | null | undefined, category?: VaultCategory): "PDF" | "IMG" | "ID" | "REF" {
-  if (category === "Personal IDs") return "ID";
-  if (!f) return "REF";
-  if (f.mime === "application/pdf") return "PDF";
-  if (f.mime.startsWith("image/")) return "IMG";
-  return "PDF";
+/** Where a new paper comes from. `take` opens the camera; the others can bring several files at once. */
+const SOURCES: { icon: IconName; label: string; accept: string; take?: boolean }[] = [
+  { icon: "camera", label: "Take a photo", accept: "image/*", take: true },
+  { icon: "image", label: "Choose a photo or screenshot", accept: "image/*" },
+  { icon: "file", label: "Choose a PDF", accept: "application/pdf" },
+];
+
+/** A file just picked, as a small picture of itself. */
+function FileThumb({ file, mime }: { file?: File; mime: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file || !file.type.startsWith("image/")) return;
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  return (
+    <span className="vt-im" aria-hidden>
+      <Icon name={mime.startsWith("image/") ? "image" : "file"} className="w-6 h-6" strokeWidth={1.8} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {url && <img src={url} alt="" />}
+    </span>
+  );
 }
 
 export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | null; preset?: DocPreset; onClose: () => void; onSaved?: (doc: TripDoc) => void }) {
@@ -53,6 +71,9 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const newFile = newFiles[0] ?? null;
   const [dropFile, setDropFile] = useState(false);
+  // A new paper starts with where it comes from; "Type it in" (or a file) moves on to the details
+  const [typing, setTyping] = useState(false);
+  const picking = !doc && !typing && !newFiles.length;
   const [busy, setBusy] = useState(false);
   const currentFile = dropFile ? null : doc?.file ?? null;
   // Attaching a ticket never decides by itself that the booking is done: the person says where it stands
@@ -73,7 +94,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
     // Only its owner can take a document private: for anyone else that would remove it from the group
     if (c === "Personal IDs" && visibility !== "private" && mine) {
       setVisibility("private");
-      toast("Switched to Private (only you) for personal IDs");
+      toast("Set to Only you, as it is an ID");
     }
   }
 
@@ -127,7 +148,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
         const open = bookings.find((b) => b.stopId === stopId && !b.docId && b.category === category);
         if (open) await repo().update(trip.id, "bookings", open.id, { docId: id });
       }
-      toast(doc ? "Document updated" : count > 1 ? `Added ${count} documents · saved for offline` : `Added “${saved.title}” · saved for offline`);
+      toast(doc ? "Paper saved" : count > 1 ? `${count} papers saved in the Vault` : `${saved.title} saved in the Vault`);
       onSaved?.(saved);
       onClose();
     } catch (err) {
@@ -155,7 +176,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
     const picked = Array.from(list ?? []);
     if (!picked.length) return;
     const ok = picked.filter((f) => f.size <= MAX_FILE_BYTES);
-    if (ok.length < picked.length) toast(picked.length === 1 ? `That file is ${formatBytes(picked[0].size)} — keep vault files under 25 MB` : `${picked.length - ok.length} of those files are over 25 MB and were left out`);
+    if (ok.length < picked.length) toast(picked.length === 1 ? `That file is ${formatBytes(picked[0].size)}. Keep each file under 25 MB` : `${picked.length - ok.length} of those files are over 25 MB and were left out`);
     if (!ok.length) return;
     // An existing document holds one file; a new one can take several
     setNewFiles((cur) => (doc ? [ok[0]] : [...cur, ...ok].slice(0, 10)));
@@ -163,135 +184,164 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
     if (!title.trim()) setTitle(ok[0].name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "));
   }
 
+  // An agency's ticket for one traveller: that traveller and the agency see it, or for now the agency alone
+  const who = preset?.forName ?? trip.members.find((m) => m.id === doc?.forMemberId)?.name;
+  const source = (x: (typeof SOURCES)[number]) => (
+    <label key={x.label} className="td-o">
+      <input
+        type="file"
+        accept={x.accept}
+        capture={x.take ? "environment" : undefined}
+        multiple={!doc && !x.take}
+        className="sr-only"
+        onChange={(e) => {
+          pickFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <Icon name={x.icon} className="w-5 h-5 text-orbit-600" strokeWidth={1.9} />
+      <span>{x.label}</span>
+      <Icon name="chevronRight" className="w-5 h-5 text-muted" strokeWidth={1.9} />
+    </label>
+  );
+
+  if (picking)
+    return (
+      <Sheet open onClose={onClose} title={who ? `Tickets for ${who}` : preset?.bookingId && preset.title ? `Ticket for ${preset.title}` : "Add to the Vault"}>
+        <div>
+          {SOURCES.map(source)}
+          <button type="button" onClick={() => setTyping(true)} className="td-o">
+            <Icon name="pencil" className="w-5 h-5 text-orbit-600" strokeWidth={1.9} />
+            <span>Type in the number</span>
+            <Icon name="chevronRight" className="w-5 h-5 text-muted" strokeWidth={1.9} />
+          </button>
+        </div>
+        <p className="td-hint">{who ? "Only they and you see these in the app." : "Opens with no signal. Each file can be up to 25 MB, and you can choose several at once."}</p>
+      </Sheet>
+    );
+
   return (
     <Sheet
       open
       guard
       onClose={onClose}
-      title={
-        <span>
-          <span className="block">{doc ? "Edit document" : preset?.forName ? `Tickets for ${preset.forName}` : "Add a document"}</span>
-          <span className="block t-label text-muted mt-0.5">{preset?.forName ? "Only they and you see these in the app" : "Opens without signal · links to your plan"}</span>
-        </span>
-      }
+      title={doc ? "Edit this paper" : who ? `Tickets for ${who}` : "Check the details"}
       footer={
-        <button type="submit" form="doc-form" disabled={busy || !title.trim()} className={primaryBtn}>
-          {busy ? "Saving…" : doc ? "Save changes" : "Save to the Vault"}
+        <button type="submit" form="doc-form" disabled={busy || !title.trim()} aria-busy={busy || undefined} className={paperBtn("navy", "w-full")}>
+          {busy ? "Saving" : doc ? "Save" : "Put in the Vault"}
         </button>
       }
     >
-      <form id="doc-form" onSubmit={save} className="space-y-3.5">
+      <form id="doc-form" onSubmit={save} className="space-y-3">
         {shown.length > 0 && (
-          <div className="space-y-2">
-            {shown.map((f) => {
-              const kind = fileKind({ mime: f.mime });
-              return (
-                <div key={`${f.name}-${f.at}`} className="rounded-2xl px-3.5 py-2.5 bg-success-tint border border-success-line flex items-center justify-between gap-2 animate-fade-up [animation-duration:0.15s]">
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <span className={cn("w-8 h-8 rounded-xl text-white t-label font-semibold flex items-center justify-center shrink-0", kind === "IMG" ? "bg-sky-500" : "bg-danger-solid")}>{kind === "IMG" ? "IMG" : "PDF"}</span>
-                    <span className="min-w-0">
-                      <span className="block t-label font-semibold text-ink truncate">{f.name}</span>
-                      <span className="block t-label font-semibold text-success">
-                        {formatBytes(f.bytes)} · {f.fresh ? "Saved offline" : "Saved on this device"}
-                      </span>
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (f.fresh) setNewFiles((cur) => cur.filter((_, i) => i !== f.at));
-                      else setDropFile(true);
-                    }}
-                    aria-label={`Remove ${f.name}`}
-                    className="min-h-11 -my-2 t-label font-semibold text-muted hover:text-danger px-1.5 shrink-0"
-                  >
-                    Remove
-                  </button>
-                </div>
-              );
-            })}
-            {newFiles.length > 1 && <p className="t-label text-muted px-1">Each file is saved as its own document, named “{title.trim() || "…"} 1/{newFiles.length}” and so on.</p>}
+          <div className="vt-files">
+            {shown.map((f) => (
+              <div key={`${f.name}-${f.at}`} className="vt-file">
+                <FileThumb file={f.fresh ? newFiles[f.at] : undefined} mime={f.mime} />
+                <span>
+                  <b>{f.name}</b>
+                  <small>{formatBytes(f.bytes)}</small>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (f.fresh) {
+                      // The last one taken off a new paper: stay on its details, where another can be added
+                      setTyping(true);
+                      setNewFiles((cur) => cur.filter((_, i) => i !== f.at));
+                    } else setDropFile(true);
+                  }}
+                  aria-label={`Remove ${f.name}`}
+                >
+                  <Icon name="x" className="w-5 h-5" strokeWidth={1.9} />
+                </button>
+              </div>
+            ))}
+            {newFiles.length > 1 && (
+              <p className="td-hint">
+                Each file is its own paper, named “{title.trim() || "…"} 1/{newFiles.length}” and so on.
+              </p>
+            )}
           </div>
         )}
-        {(shown.length === 0 || (!doc && newFiles.length > 0 && newFiles.length < 10)) && (
-          <label className={cn("w-full px-4 rounded-2xl border-2 border-dashed border-orbit-300 bg-orbit-50/50 hover:bg-orbit-50 text-orbit-600 t-label font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition", shown.length ? "min-h-11" : "py-3")}>
-            <input type="file" accept="application/pdf,image/*" multiple={!doc} className="sr-only" onChange={(e) => { pickFiles(e.target.files); e.target.value = ""; }} />
-            <Icon name="plus" className="w-4 h-4" strokeWidth={2.5} />
-            <span>{shown.length ? "Add another file" : doc ? "Upload PDF or Image from Device" : "Upload PDFs or Images from Device"}</span>
+        {(shown.length === 0 || (!doc && newFiles.length < 10)) && (
+          <label className="td-o">
+            <input
+              type="file"
+              accept="application/pdf,image/*"
+              multiple={!doc}
+              className="sr-only"
+              onChange={(e) => {
+                pickFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <Icon name="plus" className="w-5 h-5 text-orbit-600" strokeWidth={1.9} />
+            <span>{shown.length ? "Add another file" : "Add a photo or PDF"}</span>
           </label>
         )}
 
         {forBooking && (
-          <div className="bg-well rounded-2xl p-3 border border-line space-y-2">
-            <div>
-              <span className="block t-label font-semibold text-ink">Is “{forBooking.title}” fully booked now?</span>
-              <span className="block t-label text-muted">Pick In progress if more tickets are still to come.</span>
-            </div>
-            <Segmented options={BOOKING_STATUSES.map((k) => ({ key: k, label: STATUS_LABEL[k] }))} value={mark} onChange={setMark} />
+          <div>
+            <p className="td-lab">Is “{forBooking.title}” fully booked now?</p>
+            <Choice label="Where this booking stands" options={BOOKING_STATUSES.map((k) => ({ key: k, label: STATUS_LABEL[k] }))} value={mark} onChange={setMark} />
+            <p className="td-hint mt-2">Pick In progress if more tickets are still to come.</p>
           </div>
         )}
 
         <div>
-          <label className={labelCls} htmlFor="doc-title">
-            Document Title
+          <label className="td-lab" htmlFor="doc-title">
+            Name
           </label>
-          <input id="doc-title" required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Rameshwaram Daiwik Hotel" className={inputCls} />
+          <input id="doc-title" required maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Train home" className="td-wf" />
         </div>
-        <div className="grid grid-cols-[1.15fr_0.85fr] gap-2.5">
-          <div className="min-w-0">
-            <label className={labelCls} htmlFor="doc-cat">
-              Category
-            </label>
+        <div>
+          <label className="td-lab" htmlFor="doc-ref">
+            Booking number or PNR
+          </label>
+          <input id="doc-ref" maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} placeholder="8412 556 203" autoCapitalize="off" autoCorrect="off" spellCheck={false} className="td-wf" />
+        </div>
+        <div>
+          <label className="td-lab" htmlFor="doc-stop">
+            For which stop
+          </label>
+          <div className="td-pick">
+            <StopPickerField id="doc-stop" value={stopId} onChange={setStopId} title="Which stop is it for?" />
+          </div>
+        </div>
+        <div>
+          <label className="td-lab" htmlFor="doc-cat">
+            Kind of paper
+          </label>
+          <div className="td-pick">
             <VaultCategoryField id="doc-cat" value={category} onChange={pickCategory} />
           </div>
-          <div className="min-w-0">
-            <label className={labelCls} htmlFor="doc-ref">
-              Booking Ref / PNR
-            </label>
-            <input id="doc-ref" maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g., TTD-8841" autoCapitalize="off" autoCorrect="off" spellCheck={false} className={cn(inputCls, "px-3")} />
-          </div>
         </div>
         <div>
-          <label className={labelCls} htmlFor="doc-stop">
-            Link to a day or stop
+          <label className="td-lab" htmlFor="doc-notes">
+            Details
           </label>
-          <StopPickerField id="doc-stop" value={stopId} onChange={setStopId} />
-        </div>
-        <div>
-          <label className={labelCls} htmlFor="doc-notes">
-            Details (slot, rooms, seats, validity)
-          </label>
-          <textarea id="doc-notes" rows={2} maxLength={400} value={details} onChange={(e) => setDetails(e.target.value)} placeholder="e.g., 9:00 AM slot · 4 devotees" className={cn(inputCls, "resize-none")} />
+          <textarea id="doc-notes" rows={2} maxLength={400} value={details} onChange={(e) => setDetails(e.target.value)} placeholder="Coach C4, seats 21 to 24" className="td-wf" />
         </div>
 
         {mine && (
-          <div className="bg-well rounded-2xl p-3 border border-line space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="t-label font-semibold text-ink">Visibility</span>
-              <span className="t-label text-muted">{visibility === "private" ? "Only visible on your account" : "Visible to everyone on the trip"}</span>
+          <div>
+            <p className="td-lab">Who can see it</p>
+            <div className="pp-tabs" role="group" aria-label="Who can see it">
+              <button type="button" aria-pressed={visibility === "shared"} onClick={() => setVisibility("shared")}>
+                {who ? `${who.trim().split(/\s+/)[0]} and you` : "Everyone"}
+              </button>
+              <button type="button" aria-pressed={visibility === "private"} onClick={() => setVisibility("private")}>
+                Only you
+              </button>
             </div>
-            <Segmented
-              options={[
-                { key: "shared", label: "Shared with group" },
-                {
-                  key: "private",
-                  label: (
-                    <>
-                      <Icon name="lock" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                      Private (only you)
-                    </>
-                  ),
-                },
-              ]}
-              value={visibility}
-              onChange={setVisibility}
-            />
           </div>
         )}
 
         {doc && mayDelete && (
-          <button type="button" onClick={remove} className="w-full py-2 t-label font-semibold text-danger">
-            Delete document
+          <button type="button" onClick={remove} className="td-o td-o-red">
+            <Icon name="trash" className="w-5 h-5" strokeWidth={1.9} />
+            <span>Delete this paper</span>
           </button>
         )}
       </form>
