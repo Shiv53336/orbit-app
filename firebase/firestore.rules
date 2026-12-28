@@ -139,7 +139,7 @@ service cloud.firestore {
         && (resource.data.get('terms', null) == null || resource.data.get('agency', null) != null || !('agency' in changed()))
         && joined().size() == 0
         && (resource.data.ownerId == request.auth.uid || left().hasOnly([request.auth.uid]))
-        && (!changed().hasAny(['joinPolicy', 'joinRequests']) || resource.data.ownerId == request.auth.uid)
+        && (!changed().hasAny(['joinPolicy', 'joinRequests', 'removed']) || resource.data.ownerId == request.auth.uid)
         && (!changed().hasAny(['agency', 'pay', 'updates', 'stays', 'contacts', 'info', 'rollCall', 'groups']) || runs(resource.data))
         && (resource.data.get('agency', null) == null || !('agency' in changed()) || sameAgency())
         && (resource.data.get('agency', null) != null || resource.data.ownerId == request.auth.uid || !('members' in changed()) || othersRowsKept())

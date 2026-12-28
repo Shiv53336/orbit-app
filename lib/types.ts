@@ -389,6 +389,11 @@ export interface Trip {
   members: Member[];
   /** Defaults to "open" when missing (trips created before approvals existed) */
   joinPolicy?: JoinPolicy;
+  /**
+   * Accounts the admin removed from the trip. The invite code alone no longer lets them back in: they can
+   * ask, and the admin approves, as on an approval-only trip. Cleared for a person once they are approved.
+   */
+  removed?: UserId[];
   /** Pending requests for approval-only trips */
   joinRequests?: JoinRequest[];
   /**

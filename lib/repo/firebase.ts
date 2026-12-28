@@ -674,7 +674,8 @@ export class FirebaseRepository implements Repository {
       const found = (await tx.get(ref)).data() as Trip | undefined;
       if (!found) return;
       if (found.ownerId !== currentUid()) throw new Error("Only the trip's admin can remove members");
-      tx.update(ref, { ...withoutMemberAccess(found, userId), updatedAt: Date.now() });
+      // Remembered on the trip, so the old invite link doesn't let them straight back in (the server checks it)
+      tx.update(ref, { ...withoutMemberAccess(found, userId), removed: [...new Set([...(found.removed ?? []), userId])], updatedAt: Date.now() });
     });
   }
 

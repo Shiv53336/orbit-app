@@ -51,7 +51,8 @@ export function previewTrip(t: Trip, viewer: UserId): Trip {
     members: t.members
       .filter((m) => !t.agency || member || m.role === "owner" || m.userId === viewer)
       .map((m) => ({ id: m.id, name: m.name, color: m.color, role: m.role, userId: m.userId === viewer ? viewer : m.userId ? JOINED : null })),
-    joinPolicy: t.joinPolicy ?? "open",
+    // Someone the admin removed is shown the trip as approval-only, so their app offers "Request access"
+    joinPolicy: (t.removed ?? []).includes(viewer) ? "approval" : (t.joinPolicy ?? "open"),
     joinRequests: own,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,

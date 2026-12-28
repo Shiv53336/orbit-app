@@ -213,6 +213,35 @@ describe("invite function", () => {
     expect(await ops.request("u2", {}, "t1", "ORB-GOA7K2M")).toEqual({ status: "member" });
   });
 
+  it("someone the admin removed can't walk back in with the old code: they ask, and approval lets them in again", async () => {
+    put("trips/t1", trip({ removed: ["u2"] }));
+    // Their app is shown an approval-only trip, and a plain join is refused
+    expect((await ops.lookup("u2", "ORB-GOA7K2M")).trip?.joinPolicy).toBe("approval");
+    expect(await errCode(ops.join("u2", {}, "t1", "ORB-GOA7K2M", null))).toBe("failed-precondition");
+    expect(get<Trip>("trips/t1")!.memberUserIds).toEqual(["owner"]);
+    // Anyone else still joins the open trip with the same code
+    put("users/u3", { name: "Meera" });
+    await ops.join("u3", {}, "t1", "ORB-GOA7K2M", null);
+    expect(get<Trip>("trips/t1")!.memberUserIds).toEqual(["owner", "u3"]);
+    // Asking and being approved brings them back, and takes them off the list
+    expect(await ops.request("u2", {}, "t1", "ORB-GOA7K2M")).toEqual({ status: "pending" });
+    await ops.decide("owner", "t1", "u2", true);
+    const t = get<Trip>("trips/t1")!;
+    expect(t.memberUserIds).toEqual(["owner", "u3", "u2"]);
+    expect(t.removed).toEqual([]);
+  });
+
+  it("a join request carries the address the sign-in proved, never one typed into the profile", async () => {
+    put("trips/t1", trip({ joinPolicy: "approval" }));
+    put("users/u2", { name: "Ravi", email: "the.owner@agency.com" });
+    await ops.request("u2", { email: "ravi@e.com", email_verified: true }, "t1", "ORB-GOA7K2M");
+    expect(get<Trip>("trips/t1")!.joinRequests).toMatchObject([{ userId: "u2", email: "ravi@e.com" }]);
+    // No proven address: none is shown, rather than the profile's
+    put("trips/t1", trip({ joinPolicy: "approval" }));
+    await ops.request("u2", { email: "ravi@e.com", email_verified: false }, "t1", "ORB-GOA7K2M");
+    expect(get<Trip>("trips/t1")!.joinRequests).toMatchObject([{ userId: "u2", email: null }]);
+  });
+
   it("lets the requester withdraw", async () => {
     put("trips/t1", trip({ joinPolicy: "approval" }));
     await ops.request("u2", {}, "t1", "ORB-GOA7K2M");

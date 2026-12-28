@@ -99,6 +99,11 @@ describe("a trip", () => {
     // The owner still manages everyone
     await assertSucceeds(updateDoc(T("owner"), { members: [m1, { ...m3, name: "Ravi P" }], updatedAt: 7 }));
   });
+  it("who was removed is the owner's list: a member can't clear it to let someone back in", async () => {
+    await assertSucceeds(updateDoc(T("owner"), { memberUserIds: ["owner", "asha"], removed: ["ravi"], updatedAt: 2 }));
+    await assertFails(updateDoc(T("asha"), { removed: [], updatedAt: 3 }));
+    await assertFails(updateDoc(T("asha"), { removed: ["ravi", "owner"], updatedAt: 3 }));
+  });
   it("nobody reads or writes the count of invite codes someone has tried", async () => {
     await assertFails(getDoc(doc(db("asha"), "rateLimits/lookup_x")));
     await assertFails(setDoc(doc(db("asha"), "rateLimits/lookup_x"), { start: 0, count: 0 }));

@@ -49,7 +49,9 @@ export function inviteOps(db: Firestore) {
     const snap = await db.collection("users").doc(uid).get();
     const d = (snap.data() ?? {}) as { name?: unknown; email?: unknown; upiId?: unknown };
     const tokenName = typeof token.name === "string" ? token.name : "";
-    const email = typeof d.email === "string" ? d.email : typeof token.email === "string" ? token.email : null;
+    // The address the admin sees on a join request is the one the sign-in proved. The profile's own field can be
+    // written by its user, so anyone could ask to join as someone else's address.
+    const email = typeof token.email === "string" && token.email && token.email_verified !== false ? token.email : null;
     const name = (typeof d.name === "string" && d.name.trim()) || tokenName.trim() || (email ? email.split("@")[0] : "Traveller");
     return { id: uid, name: name.slice(0, NAME_MAX), email, upiId: typeof d.upiId === "string" ? d.upiId : null };
   }
@@ -155,6 +157,8 @@ export function inviteOps(db: Firestore) {
       const t = snap.data() as Trip;
       if (t.memberUserIds.includes(uid)) return;
       if ((t.joinPolicy ?? "open") === "approval") throw new InviteError("failed-precondition", "This trip needs the admin's approval to join");
+      // Someone the admin removed still has the old link: it lets them ask, not walk back in
+      if ((t.removed ?? []).includes(uid)) throw new InviteError("failed-precondition", "The admin removed you from this trip. Ask to join again and they can let you back in.");
       const next = withoutRequest(addMember(t, me, claim), uid);
       tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], updatedAt: Date.now() });
     });
@@ -190,7 +194,9 @@ export function inviteOps(db: Firestore) {
       if (!req) return;
       const now = Date.now();
       const next = withoutRequest(approve ? addMember(t, { id: req.userId, name: req.name, upiId: req.upiId ?? null }, null) : t, userId);
-      tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], updatedAt: now });
+      // Approved: if the admin had removed them before, that is over
+      const removed = approve && t.removed?.includes(userId) ? { removed: t.removed.filter((id) => id !== userId) } : {};
+      tx.update(snap.ref, { members: next.members, memberUserIds: next.memberUserIds, joinRequests: next.joinRequests ?? [], ...removed, updatedAt: now });
       tx.set(requestRef(userId, tripId), { tripId, status: approve ? "approved" : "declined", trip: previewTrip(next, userId), updatedAt: now }, { merge: true });
     });
     if (approve) await handOverTickets(tripId, userId);
