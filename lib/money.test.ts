@@ -1,7 +1,7 @@
 import { linkMember } from "./members";
 import { CURRENCIES } from "./types";
 import { describe, expect, it } from "vitest";
-import { MAX_AMOUNT_MINOR, amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, settlementId, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
+import { coinOf, stillOwed, MAX_AMOUNT_MINOR, amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, settlementId, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
 import type { Expense, Member, Payment } from "./types";
 
 const members: Member[] = ["shiv", "aarav", "rohan", "priya"].map((id, i) => ({
@@ -403,6 +403,37 @@ describe("a minus typed in an amount box", () => {
     expect(amountChars("1,450.50")).toBe("1,450.50");
     expect(amountNote("500/-", "INR")).toBeNull();
     expect(readAmount("500/-")?.minor).toBe(50000);
+  });
+});
+
+describe("small amounts", () => {
+  const M = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: `M${i}`, color: "indigo" as const, userId: null, role: "member" as const }));
+
+  it("a currency with no smaller coin is split in whole units: 1,000 yen between three is 334, 333, 333", () => {
+    expect(coinOf("JPY")).toBe(100);
+    expect(coinOf("INR")).toBe(1);
+    expect(coinOf(undefined)).toBe(1);
+    expect(splitShares(100000, ["a", "b", "c"], coinOf("JPY"))).toEqual({ a: 33400, b: 33300, c: 33300 });
+    expect(splitByUnits(100000, [["a", 2], ["b", 1]], coinOf("JPY"))).toEqual({ a: 66700, b: 33300 });
+    const shares = expenseShares({ id: "e", tripId: "t", title: "Ramen", amountPaise: 100000, currency: "JPY", category: "Food", paidBy: "m0", splitAmong: ["m0", "m1", "m2"], day: 1, createdAt: 1, createdBy: "u" } as never, M(3));
+    expect(Object.values(shares)).toEqual([33400, 33300, 33300]);
+    expect(Object.values(shares).map((v) => formatMoney(v, "JPY"))).toEqual(["¥334", "¥333", "¥333"]);
+    // Rupees are split to the paisa, as before
+    expect(splitShares(1000, ["a", "b", "c"])).toEqual({ a: 334, b: 333, c: 333 });
+  });
+
+  it("86 people on a ₹40 bill: nobody owes enough to pay, but the payer is not 'settled up'", () => {
+    const members = M(86);
+    const bill = { id: "e", tripId: "t", title: "Chai", amountPaise: 4000, category: "Food", paidBy: "m0", splitAmong: members.map((m) => m.id), day: 1, createdAt: 1, createdBy: "u" } as never;
+    const ledger = computeLedger(members, [bill], []);
+    expect(ledger.transfers).toEqual([]);
+    const owed = stillOwed(ledger.balances, ledger.transfers);
+    expect(owed).toHaveLength(1);
+    expect(owed[0].id).toBe("m0");
+    expect(owed[0].amountPaise).toBeGreaterThan(3900);
+    // With real payments to come, or nothing owed, there is nothing extra to say
+    expect(stillOwed({ a: 5000, b: -5000 }, [{ from: "b", to: "a", amountPaise: 5000 }])).toEqual([]);
+    expect(stillOwed({ a: 20, b: -20 }, [])).toEqual([]);
   });
 });
 

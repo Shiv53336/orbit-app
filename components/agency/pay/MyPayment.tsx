@@ -1,5 +1,6 @@
 "use client";
 
+import { NO_UPI_APP, openUpi } from "@/lib/upi";
 import { useState } from "react";
 import { canManage } from "@/lib/agency";
 import { copyText } from "@/lib/clipboard";
@@ -95,7 +96,14 @@ export function MyPayment() {
                 {how.upiUrl && how.upiId && (
                   <>
                     {onPhone ? (
-                      <a href={how.upiUrl} className={buttonCls({ variant: "primary", size: "lg", full: true })}>
+                      <a
+                        href={how.upiUrl}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openUpi(how.upiUrl!, () => toast(NO_UPI_APP));
+                        }}
+                        className={buttonCls({ variant: "primary", size: "lg", full: true })}
+                      >
                         {/* It opens the person's own UPI app: said so, since Orbit takes no payment itself */}
                         {`Open your UPI app: ${fmt(s.ask)}`}
                         <Icon name="external" className="w-4 h-4" />

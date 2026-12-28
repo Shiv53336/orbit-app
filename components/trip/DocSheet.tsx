@@ -83,7 +83,8 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
     try {
       const base = {
         category,
-        code: code.trim().toUpperCase(),
+        // Kept as it was typed: a reference like "aB3-xK9" is not the same booking in capitals
+        code: code.trim(),
         stopId: stopId || null,
         day: stopId ? dayOfStop(trip, stopId) : doc?.stopId ? null : doc?.day ?? null,
         details: details.trim(),
@@ -247,7 +248,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
             <label className={labelCls} htmlFor="doc-ref">
               Booking Ref / PNR
             </label>
-            <input id="doc-ref" maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g., TTD-8841" autoCapitalize="characters" className={cn(inputCls, "uppercase placeholder:normal-case px-3")} />
+            <input id="doc-ref" maxLength={40} value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g., TTD-8841" autoCapitalize="off" autoCorrect="off" spellCheck={false} className={cn(inputCls, "px-3")} />
           </div>
         </div>
         <div>

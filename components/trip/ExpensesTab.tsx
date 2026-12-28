@@ -14,6 +14,8 @@ import { useBlobUrl, useCollection } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { compressReceipt } from "@/lib/image";
 import {
+  coinOf,
+  stillOwed,
   amountChars,
   amountNote,
   computeLedger,
@@ -40,7 +42,7 @@ import { repo } from "@/lib/repo";
 import { CATEGORY_STYLE, expenseCategoryLabel } from "@/lib/theme";
 import { CURRENCIES, EXPENSE_CATEGORIES, type CurrencyCode, type DocFile, type Expense, type ExpenseCategory, type Member, type SplitMode } from "@/lib/types";
 import { useTripUI, type ExpenseView } from "@/lib/ui-state";
-import { isValidUpi, normalizeUpi, upiPayUrl } from "@/lib/upi";
+import { NO_UPI_APP, openUpi, isValidUpi, normalizeUpi, upiPayUrl } from "@/lib/upi";
 import { Avatar } from "../ui/Avatar";
 import { Icon, type IconName } from "../ui/Icon";
 import { buttonCls } from "../ui/Button";
@@ -364,6 +366,7 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
   // Expenses and settle-ups taken out of this currency's books, newest first (lib/moneyTrace.ts)
   const moneyLog = useCollection(trip.id, "moneyLog");
   const removed = removals(moneyLog).filter((l) => (l.currency ?? "INR") === cur);
+  const owed = stillOwed(ledger.balances, ledger.transfers);
   const fm = (minor: number) => formatMoney(minor, cur);
   // UPI moves rupees only; other currencies settle any way the group likes, then "Mark paid".
   const upi = cur === "INR";
@@ -401,7 +404,15 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
       {plan.collections.map((c) => (
         <CollectOnBus key={c.to} c={c} cur={cur} lines={names} onLines={() => setNames((v) => !v)} />
       ))}
-      {ledger.transfers.length === 0 ? (
+      {ledger.transfers.length === 0 && owed.length > 0 ? (
+        // No single debt is worth a payment, but together they are: said as it is, not as "settled up"
+        <div className="bg-card border border-line rounded-card p-[18px] text-center">
+          <p className="t-body font-semibold text-ink">Only small change is left</p>
+          <p className="t-label font-semibold text-muted mt-0.5">
+            {owed.map((o) => `${o.id === me.id ? "You are" : `${memberName(trip, o.id)} is`} still owed ${fm(o.amountPaise)}`).join(". ")}, in shares too small to pay one by one. Round it up between you.
+          </p>
+        </div>
+      ) : ledger.transfers.length === 0 ? (
         <div className="bg-success-tint border border-success-line rounded-card p-[18px] text-center">
           <p className="t-body font-semibold text-success flex items-center justify-center gap-2">
             <Icon name="check" className="w-[18px] h-[18px]" strokeWidth={2.8} />
@@ -739,7 +750,7 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
   const remaining = paise - exactSum;
   const unitRows = trip.members.map((m) => [m.id, units[m.id] ?? 0] as [string, number]).filter(([, n]) => n > 0);
   const totalUnits = unitRows.reduce((s, [, n]) => s + n, 0);
-  const unitShares = paise && totalUnits ? splitByUnits(paise, unitRows) : {};
+  const unitShares = paise && totalUnits ? splitByUnits(paise, unitRows, coinOf(currency)) : {};
   const valid = paise > 0 && (mode === "exact" ? remaining === 0 && exactSum > 0 : totalUnits > 0);
 
   function setUnit(id: string, n: number) {
@@ -1417,7 +1428,15 @@ function UpiSheet({ target, onClose }: { target: UpiTarget; onClose: () => void 
             </span>
           </div>
           {mode === "pay" && onPhone && (
-            <a href={url} className={buttonCls({ variant: "primary", size: "lg", full: true })}>
+            <a
+              href={url}
+              onClick={(e) => {
+                e.preventDefault();
+                // Says so when no UPI app took the link (lib/upi.ts)
+                openUpi(url, () => toast(NO_UPI_APP));
+              }}
+              className={buttonCls({ variant: "primary", size: "lg", full: true })}
+            >
               Open UPI app (GPay / PhonePe / Paytm)
               <Icon name="external" className="w-4 h-4" />
             </a>

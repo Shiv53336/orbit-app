@@ -272,17 +272,29 @@ export function tripCurrencies(expenses: Pick<Expense, "currency">[], payments: 
   return [...count.entries()].sort((a, b) => b[1] - a[1] || (a[0] === "INR" ? -1 : b[0] === "INR" ? 1 : 0)).map(([c]) => c);
 }
 
-/** Equal split in integer paise; the leftover paise go to the first members so totals stay exact. */
-export function splitShares(amountPaise: number, memberIds: string[]): Record<string, number> {
+/**
+ * The smallest amount a currency is paid in, in the hundredths every amount is kept in: 1 for rupees or
+ * dollars, 100 for yen or won, which have no smaller coin. Shares are cut to it: ¥1,000 between three was
+ * 333.33 each, shown as ¥333 three times, a yen short of the bill.
+ */
+export function coinOf(currency: CurrencyCode | string | undefined): number {
+  return currencyMeta((currency ?? "INR") as CurrencyCode).decimals === 0 ? 100 : 1;
+}
+
+/** Equal split in whole coins (`coin`, see coinOf); the leftover goes to the first members so totals stay exact. */
+export function splitShares(amountPaise: number, memberIds: string[], coin = 1): Record<string, number> {
   const out: Record<string, number> = {};
   const n = memberIds.length;
   if (n === 0) return out;
-  const base = Math.floor(amountPaise / n);
-  let remainder = amountPaise - base * n;
+  const whole = Math.floor(amountPaise / coin);
+  const base = Math.floor(whole / n);
+  let remainder = whole - base * n;
   for (const id of memberIds) {
-    out[id] = base + (remainder > 0 ? 1 : 0);
+    out[id] = (base + (remainder > 0 ? 1 : 0)) * coin;
     if (remainder > 0) remainder--;
   }
+  // An amount that is not a whole number of coins (it should not happen) keeps its odd part with the first member
+  if (amountPaise % coin) out[memberIds[0]] += amountPaise % coin;
   return out;
 }
 
@@ -334,18 +346,22 @@ function shareUnitsOf(expense: Expense, valid: Set<string>): [string, number][] 
  * Weighted split in integer paise: everyone gets floor(amount × theirShares / totalShares),
  * then the leftover paise go to the biggest remainders so the parts add up exactly.
  */
-export function splitByUnits(amountPaise: number, units: [string, number][]): Record<string, number> {
+export function splitByUnits(amountPaise: number, units: [string, number][], coin = 1): Record<string, number> {
   const total = units.reduce((s, [, n]) => s + n, 0);
   const out: Record<string, number> = {};
   if (!total) return out;
+  // Worked out in whole coins of the currency (coinOf), then put back into hundredths
+  const whole = Math.floor(amountPaise / coin);
   const rows = units.map(([id, n], i) => {
-    const exact = (amountPaise * n) / total;
+    const exact = (whole * n) / total;
     out[id] = Math.floor(exact);
     return { id, frac: exact - Math.floor(exact), i };
   });
-  let left = amountPaise - Object.values(out).reduce((s, v) => s + v, 0);
+  let left = whole - Object.values(out).reduce((s, v) => s + v, 0);
   rows.sort((a, b) => b.frac - a.frac || a.i - b.i);
   for (let k = 0; left > 0; k = (k + 1) % rows.length, left--) out[rows[k].id] += 1;
+  for (const id of Object.keys(out)) out[id] *= coin;
+  if (amountPaise % coin && rows[0]) out[rows[0].id] += amountPaise % coin;
   return out;
 }
 
@@ -374,7 +390,7 @@ export function expenseShares(expense: Expense, members: Member[]): Record<strin
   const valid = new Set(members.map((m) => m.id));
   if (expense.splitMode === "shares") {
     const units = shareUnitsOf(expense, valid);
-    if (units.length) return splitByUnits(expense.amountPaise, units);
+    if (units.length) return splitByUnits(expense.amountPaise, units, coinOf(expense.currency));
   }
   if (expense.splitMode === "exact" && expense.exactShares) {
     const out: Record<string, number> = {};
@@ -393,7 +409,7 @@ export function expenseShares(expense: Expense, members: Member[]): Record<strin
       return out;
     }
   }
-  return splitShares(expense.amountPaise, effectiveSplit(expense, members));
+  return splitShares(expense.amountPaise, effectiveSplit(expense, members), coinOf(expense.currency));
 }
 
 export type SplitLabel = { kind: "all" | "subset" | "exact" | "shares"; text: string };
@@ -514,6 +530,20 @@ export function simplifyDebts(balances: Record<string, number>, minPaise = 50): 
     if (creditors[j].amt < minPaise) j++;
   }
   return out;
+}
+
+/**
+ * Who is still out of pocket when no payment is suggested. Debts under the smallest payment worth making
+ * are left out of "who pays whom", but many of them add up: 86 people each owing 47 paise leave the payer
+ * ₹39.53 short, and the screen said "Everyone is settled up". These are the people still owed a real amount.
+ */
+export function stillOwed(balances: Record<string, number>, transfers: Transfer[], minPaise = 50): { id: string; amountPaise: number }[] {
+  const coming = new Map<string, number>();
+  for (const t of transfers) coming.set(t.to, (coming.get(t.to) ?? 0) + t.amountPaise);
+  return Object.entries(balances)
+    .map(([id, b]) => ({ id, amountPaise: Math.round(b - (coming.get(id) ?? 0)) }))
+    .filter((x) => x.amountPaise >= minPaise)
+    .sort((a, b) => b.amountPaise - a.amountPaise);
 }
 
 export function formatBytes(bytes: number): string {
