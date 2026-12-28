@@ -1,0 +1,115 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { departureRows, filterRows, type DepartureRow } from "@/lib/desk";
+import { fmtSpan } from "@/lib/dates";
+import { navigate } from "@/lib/router";
+import type { Trip } from "@/lib/types";
+import { Img } from "../../paper";
+import { Icon } from "../../ui/Icon";
+import { Sheet } from "../../ui/Sheet";
+import { usePicture } from "./credits";
+import { finishedLine, joinedLine } from "./MiniTicket";
+
+const PARTS: { phase: DepartureRow["phase"]; title: string }[] = [
+  { phase: "live", title: "On now" },
+  { phase: "upcoming", title: "Coming up" },
+  { phase: "done", title: "Finished" },
+];
+
+function Thumb({ trip }: { trip: Trip }) {
+  const picture = usePicture(trip);
+  return (
+    <span className="pp-thumb" aria-hidden>
+      <Img sources={picture.credit ? picture.sources.slice(1) : picture.sources} />
+    </span>
+  );
+}
+
+/** How much of the money has come in: "75% paid" */
+function paidPart(row: DepartureRow): string {
+  if (!row.pay || !row.pay.total) return "";
+  return row.pay.received >= row.pay.total ? ", all paid" : `, ${Math.floor((row.pay.received / row.pay.total) * 100)}% paid`;
+}
+
+/**
+ * Every trip of the agency with what its card on Home leaves out: when it leaves, its leader, how much is paid.
+ * The box finds a trip by its name, its places or anyone on it, as the search on a laptop does (lib/desk.ts).
+ */
+export function AllTrips({ trips, now, onCopy, onClose }: { trips: Trip[]; now: Date; onCopy: (id: string) => void; onClose: () => void }) {
+  const [query, setQuery] = useState("");
+  const rows = useMemo(() => departureRows(trips, now), [trips, now]);
+  const byId = useMemo(() => new Map(trips.map((t) => [t.id, t])), [trips]);
+  const shown = filterRows(rows, query);
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="All your trips"
+      snapPoints={["half", "full"]}
+      initialSnap="full"
+      headerExtra={
+        <label className="ah-find">
+          <Icon name="search" className="w-5 h-5 shrink-0" strokeWidth={2} />
+          <span className="sr-only">Search trips and travellers</span>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="A trip, a place or a traveller" enterKeyHint="search" />
+        </label>
+      }
+    >
+      <div className="space-y-5 pb-2">
+        {shown.length === 0 && (
+          <p role="status" className="t-body text-muted">
+            No trip or traveller matches. Check the spelling, or clear the search to see every trip.
+          </p>
+        )}
+        {PARTS.map(({ phase, title }) => {
+          const list = shown.filter((r) => r.phase === phase);
+          if (!list.length) return null;
+          return (
+            <section key={phase} aria-label={title}>
+              <div className="pp-hd mb-2 px-1">
+                <h3 className="t-title">{title}</h3>
+                <span>{list.length}</span>
+              </div>
+              <div className="pp-card overflow-hidden">
+                {list.map((r) => {
+                  const trip = byId.get(r.id)!;
+                  const done = r.phase === "done";
+                  return (
+                    <div key={r.id} className="ah-row">
+                      <Thumb trip={trip} />
+                      <div className="ah-row-text">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            navigate({ name: "trip", tripId: r.id, tab: "manage" });
+                          }}
+                          className="ah-row-open"
+                        >
+                          {r.name}
+                        </button>
+                        <small>
+                          {done ? "" : `${r.status}, `}
+                          {fmtSpan(r.startISO, r.endISO)}
+                        </small>
+                        <em>{done ? finishedLine(trip, now) : `${joinedLine(trip)}${paidPart(r)}`}</em>
+                        {!done && <small>{r.leader ? `Leader: ${r.leader}` : "No leader yet"}</small>}
+                        {!done && !!r.pay?.overdue && <em className="ah-late">{`${r.pay.overdue} overdue`}</em>}
+                      </div>
+                      {done && (
+                        <button type="button" onClick={() => onCopy(r.id)} aria-label={`Copy ${r.name} as a new trip`} title="Copy as a new trip" className="ah-mini-do">
+                          <Icon name="copy" strokeWidth={1.9} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </Sheet>
+  );
+}

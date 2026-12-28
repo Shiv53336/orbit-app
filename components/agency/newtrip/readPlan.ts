@@ -1,0 +1,103 @@
+import { track } from "@/lib/analytics";
+import { addDays, toISODate } from "@/lib/dates";
+import { aiConfigured, aiExtract, type AiError } from "@/lib/import/ai";
+import { hasStops, type ImportDraft } from "@/lib/import/draft";
+import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
+import { parseItineraryText } from "@/lib/import/parse";
+import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
+import { formatBytes } from "@/lib/money";
+import type { SharedIn } from "@/lib/shareIn";
+
+/**
+ * Reads an itinerary before its trip exists, with the same readers as "Import a plan" on a trip
+ * (components/trip/ImportFlow.tsx): Orbit AI through the server, and the reader on the phone when that is
+ * offline, not set up or used up for the day.
+ */
+export type PlanSource = { kind: "pdf" | "image"; file: File; name: string } | { kind: "text"; text: string; name: string; /** What to call the trip when the text itself doesn't say */ title?: string };
+
+export interface PlanRead {
+  draft: ImportDraft;
+  by: "ai" | "offline";
+  /** The AI could not read it and the phone's own reader did: what the AI said */
+  aiProblem?: string;
+}
+
+/**
+ * Nothing could be read. `later`: the same file can go to the trip's own import once the trip exists. It has more
+ * AI imports in a day, may be online by then, and can keep a PDF nobody could read in the Vault.
+ */
+export class ReadProblem extends Error {
+  constructor(
+    message: string,
+    readonly later: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** How long the search for map pins may run: about 2.5 s a stop, from 20 s up to 2 minutes (as on a trip's own import) */
+export const pinSearchMs = (stops: number): number => Math.min(120_000, Math.max(20_000, stops * 2500));
+
+const MAX_FILE = 25 * 1024 * 1024;
+
+/** The picked file as something to read, or what is wrong with it. */
+export async function sourceOf(file: File): Promise<PlanSource> {
+  if (file.size > MAX_FILE) throw new ReadProblem(`That file is ${formatBytes(file.size)}. The limit is 25 MB.`, false);
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) return { kind: "pdf", file, name: file.name };
+  if (file.type.startsWith("image/")) return { kind: "image", file, name: file.name || "Photo" };
+  if (file.type.startsWith("text/") || /\.txt$/i.test(file.name)) return { kind: "text", text: await file.text(), name: file.name };
+  throw new ReadProblem("Pick a PDF, a photo or a .txt file.", false);
+}
+
+/** The source as the trip's own import takes it, for reading it after the trip is made (lib/shareIn.ts). */
+export function asShared(src: PlanSource): SharedIn {
+  return src.kind === "text" ? { text: src.text, label: src.name } : { file: src.file, label: src.name };
+}
+
+export async function readPlan(src: PlanSource, opts: { signal: AbortSignal; onDetail: (text: string) => void }): Promise<PlanRead> {
+  const { signal, onDetail } = opts;
+  const useAi = aiConfigured() && navigator.onLine;
+  // Dates written without a year are read as the coming ones
+  const today = toISODate(new Date());
+  let text = "";
+  let images: string[] = [];
+  let scanned = false;
+  if (src.kind === "text") text = src.text;
+  else if (src.kind === "pdf") {
+    const r = await readPdfText(src.file);
+    text = r.text;
+    scanned = !r.hasText;
+    // Scanned pages, or an Indian-script PDF whose text layer can't be trusted for spelling
+    const indic = !scanned && needsPageImages(text);
+    if ((scanned || indic) && useAi) images = await renderPdfPages(src.file, indic ? MAX_IMAGES : 6, indic ? 1000 : 1100, MAX_IMAGES_TOTAL_B64, (n, of) => onDetail(`Preparing page ${n} of ${of}`));
+    onDetail(images.length > 4 ? "Long plans can take up to 2 minutes" : "");
+  } else {
+    scanned = true;
+    if (useAi) images = [await imageToJpeg(src.file)];
+  }
+  signal.throwIfAborted();
+
+  let draft: ImportDraft | null = null;
+  let aiProblem = "";
+  if (useAi && (text || images.length)) {
+    try {
+      draft = await aiExtract(images.length ? { images, text: text || undefined } : { text }, { startDate: today, tripName: "" }, signal);
+      track("ai_import_used", { plan: "none" });
+    } catch (e) {
+      signal.throwIfAborted();
+      aiProblem = (e as AiError).message;
+    }
+  }
+  signal.throwIfAborted();
+  if (hasStops(draft)) return { draft: draft!, by: "ai" };
+  if (text) {
+    const local = parseItineraryText(text, today, { end: toISODate(addDays(new Date(), 365)) });
+    if (hasStops(local)) return { draft: local, by: "offline", ...(aiProblem ? { aiProblem } : {}) };
+  }
+
+  const what = src.kind === "text" ? "this text" : src.kind === "image" ? "this photo" : "this PDF";
+  const many = src.kind === "image" ? "Photos" : "Scanned PDFs";
+  if (scanned && !useAi) throw new ReadProblem(navigator.onLine ? `${many} need Orbit AI, which isn't connected yet.` : `${many} need internet to read.`, src.kind === "pdf" || !navigator.onLine);
+  if (!navigator.onLine) throw new ReadProblem(`Orbit couldn't find days and times in ${what} offline. Reading with AI needs internet.`, true);
+  throw new ReadProblem(aiProblem || `Orbit couldn't find days and times in ${what}. Try pasting the plan as text, one stop on each line, like "07:15 AM - Flight to Varanasi".`, src.kind === "pdf" || !!aiProblem);
+}
