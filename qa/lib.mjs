@@ -1,3 +1,4 @@
+import { writeSync as wr } from "node:fs";
 import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import crypto from "node:crypto";
 import { chromium } from "playwright";
 import { WORLDS, NOW } from "./worlds.mjs";
@@ -21,7 +22,8 @@ export function serve(z = 1) {
   }).listen(0, () => r({ url: `http://localhost:${s.address().port}/`, close: () => s.close() })); });
 }
 export const launch = () => chromium.launch({ args: ["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--disable-dev-shm-usage"] });
-export const b64 = (kind, id, buf) => { const s = buf.toString("base64"); const n = Math.ceil(s.length / 7600); for (let i = 0; i < n; i++) console.log(`@@${kind}|${id}|${i}|${n}|${s.slice(i * 7600, (i + 1) * 7600)}`); };
+const put = (l) => { let b = Buffer.from(l); while (b.length) { try { b = b.subarray(wr(1, b)); } catch (e) { if (e.code !== "EAGAIN") throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5); } } };
+export const b64 = (kind, id, buf) => { const s = buf.toString("base64"); const n = Math.ceil(s.length / 7600); for (let i = 0; i < n; i++) put(`@@${kind}|${id}|${i}|${n}|${s.slice(i * 7600, (i + 1) * 7600)}\n`); };
 export const out = (kind, o) => b64("J", kind, Buffer.from(JSON.stringify(o)));
 /** One phone with a world on it. */
 export async function phone(browser, base, { world, w = 412, h = 892, dark = false, dpr = 1.5, tz = "Asia/Kolkata", locale = "en-IN", bar = 28, nav = 24, perms = [], offline = false, reduce = true, now = NOW, patch }) {

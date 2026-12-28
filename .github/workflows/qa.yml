@@ -63,9 +63,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: npm ci --no-audit --no-fund && npm i --no-save --no-audit --no-fund playwright@1.66.1
-      - run: sed -i 's/webContentsDebuggingEnabled: false/webContentsDebuggingEnabled: true/' capacitor.config.ts && npm run build:android
+      - run: |
+          sed -i 's/webContentsDebuggingEnabled: false/webContentsDebuggingEnabled: true/' capacitor.config.ts && npm run build:android
       - run: cd android && ./gradlew assembleDebug -q
-      - run: sudo apt-get install -y -q imagemagick > /dev/null; echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - run: |
+          sudo apt-get install -y -q imagemagick > /dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
