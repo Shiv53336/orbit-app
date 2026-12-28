@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deletionWarnings, planDeparture } from "./account";
+import { RECENT_SIGN_IN_MS, signedInRecently, wantsFreshSignIn, deletionWarnings, planDeparture } from "./account";
 import type { Member, Trip } from "./types";
 
 const member = (id: string, userId: string | null, role: Member["role"] = "member", upiId: string | null = null): Member => ({ id, name: id.toUpperCase(), color: "indigo", userId, role, upiId });
@@ -146,3 +146,23 @@ describe("signing out on a phone", () => {
     expect(signOutClears(false, true)).toBe(false);
   });
 });
+
+describe("deleting an account needs a sign-in made just now", () => {
+  const now = 1_800_000_000_000;
+  it("a session opened weeks ago is not enough; one from a few minutes ago is", () => {
+    expect(signedInRecently((now - 2 * 60_000) / 1000, now)).toBe(true);
+    expect(signedInRecently((now - RECENT_SIGN_IN_MS - 1000) / 1000, now)).toBe(false);
+    expect(signedInRecently((now - 30 * 86_400_000) / 1000, now)).toBe(false);
+    // No time on the session, or a nonsense one: refused
+    expect(signedInRecently(undefined, now)).toBe(false);
+    expect(signedInRecently("soon", now)).toBe(false);
+    expect(signedInRecently((now + 3_600_000) / 1000, now)).toBe(false);
+  });
+  it("the app tells that refusal apart from any other, so it can sign the person in again and retry", () => {
+    expect(wantsFreshSignIn({ code: "functions/failed-precondition", details: { reason: "recent-login" } })).toBe(true);
+    expect(wantsFreshSignIn({ code: "functions/failed-precondition" })).toBe(false);
+    expect(wantsFreshSignIn(new Error("offline"))).toBe(false);
+    expect(wantsFreshSignIn(null)).toBe(false);
+  });
+});
+

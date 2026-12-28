@@ -11,7 +11,7 @@ import {
   type User as FirebaseUser,
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { DELETE_CONFIRMATION } from "./account";
+import { wantsFreshSignIn, DELETE_CONFIRMATION } from "./account";
 import { checkTestLink, cleanEmail, EmailLinkError, looksLikeEmail, parseEmailLink, problemFromCode, returnUrl, TEST_API_KEY, TEST_LINK_MS, type TestLink } from "./authEmail";
 import { callFunction } from "./cloud";
 import { firebaseAuth, firebaseDb } from "./firebase";
@@ -375,7 +375,19 @@ class FirebaseAuth implements AuthService {
 
   async deleteAccount() {
     if (!this.user) throw new Error("Not signed in");
-    await callFunction("deleteAccount", { confirm: DELETE_CONFIRMATION }, 300_000);
+    try {
+      await callFunction("deleteAccount", { confirm: DELETE_CONFIRMATION }, 300_000);
+    } catch (e) {
+      if (!wantsFreshSignIn(e)) throw e;
+      // The server wants a sign-in made just now: the same account signs in again, then it is asked once more
+      const uid = this.user.id;
+      const withGoogle = firebaseAuth().currentUser?.providerData.some((p) => p.providerId === "google.com");
+      if (!withGoogle) throw new Error("For your safety, sign out, sign in again, and then delete your account within 15 minutes.");
+      await this.signIn();
+      if (firebaseAuth().currentUser?.uid !== uid) throw new Error("That is a different account. Sign in with the account you want to delete.");
+      await firebaseAuth().currentUser?.getIdToken(true);
+      await callFunction("deleteAccount", { confirm: DELETE_CONFIRMATION }, 300_000);
+    }
     await this.signOut();
     await wipeLocalData({ firestore: true });
     finishDeletion();

@@ -43,7 +43,7 @@ jobs:
           if [ "$CONFIRM" != "promote" ]; then echo "::error::Type promote in the confirm box to run this."; exit 1; fi
           if [ "$FROM" = "$TO" ]; then echo "::error::From and to are the same track."; exit 1; fi
 
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@3ff19f5e2baf30647122352b96108b1fbe250c64 # v1.299.0, pinned: the Play key is used later in this job
         with:
           ruby-version: "3.3"
 

@@ -266,7 +266,7 @@ jobs:
         id: play
         if: steps.earlier.outputs.built != 'true' && env.AAB != '' && env.HAS_PLAY == 'true'
         continue-on-error: true
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@eb49699984a39f23558439581660aa6f088acfd6 # v1, pinned: this step holds the Play key, and a tag can be moved
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.minionlabs.orbit
@@ -278,7 +278,7 @@ jobs:
 
       - name: Upload to Google Play as a draft
         if: steps.earlier.outputs.built != 'true' && steps.play.outcome == 'failure'
-        uses: r0adkll/upload-google-play@v1
+        uses: r0adkll/upload-google-play@eb49699984a39f23558439581660aa6f088acfd6 # v1, pinned: this step holds the Play key, and a tag can be moved
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.minionlabs.orbit

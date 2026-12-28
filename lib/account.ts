@@ -66,3 +66,23 @@ export function deletionWarnings(ent: { proUntil?: number; passCredits?: number;
 
 /** Google Play's own page for cancelling a subscription. */
 export const PLAY_SUBSCRIPTIONS_URL = "https://play.google.com/store/account/subscriptions";
+
+/**
+ * Deleting an account asks for a sign-in made in the last few minutes. A phone left unlocked, or a session
+ * opened weeks ago, was enough to erase everything by typing one word; the person holding the phone now has
+ * to be able to sign in as its owner.
+ */
+export const RECENT_SIGN_IN_MS = 15 * 60_000;
+export const RECENT_SIGN_IN_REASON = "recent-login";
+
+/** `authTimeSec` is the sign-in time the server reads from the session (seconds). */
+export function signedInRecently(authTimeSec: unknown, now: number): boolean {
+  const at = Number(authTimeSec) * 1000;
+  return Number.isFinite(at) && at > 0 && now - at < RECENT_SIGN_IN_MS && at - now < 5 * 60_000;
+}
+
+/** Whether a refused deletion only wants a fresh sign-in. */
+export function wantsFreshSignIn(err: unknown): boolean {
+  return (err as { details?: { reason?: string } } | null)?.details?.reason === RECENT_SIGN_IN_REASON;
+}
+
