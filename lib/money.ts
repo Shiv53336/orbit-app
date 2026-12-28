@@ -216,6 +216,7 @@ export function parseRupees(input: string, currency: CurrencyCode = "INR"): numb
 export function amountNote(input: string, currency: CurrencyCode = "INR"): string | null {
   if (!input.trim()) return null;
   const r = readAmount(input, currency);
+  if (!r && isNegative(asciiDigits(input))) return "An amount can't be less than zero";
   if (!r && tooLarge(input)) return `That's more than Orbit can keep: the most is ${formatMoney(MAX_AMOUNT_MINOR, currency)}`;
   if (!r) return /\d/.test(input) ? "Type the amount in figures only, like 1450.50" : null;
   return r.check ? `Read as ${formatMoney(r.minor, currency)}` : null;
@@ -227,10 +228,21 @@ function tooLarge(input: string): boolean {
   return /^[\d.,\s'’]+$/.test(asciiDigits(input).trim()) && digits.length > String(MAX_AMOUNT_MINOR / 100).length - 1 && Number(digits) * 100 > MAX_AMOUNT_MINOR;
 }
 
-/** What an amount box keeps as it is typed: digits (any script) and the two marks. Signs and letters are dropped. */
+/**
+ * What an amount box keeps as it is typed: digits (any script) and the two marks; letters are dropped.
+ * A minus typed in front stays, so the form can refuse it and say why. Dropped silently, -50 was saved as 50.
+ */
 export function amountChars(typed: string): string {
-  return asciiDigits(typed).replace(/[^\d.,]/g, "").slice(0, 18);
+  const s = asciiDigits(typed);
+  // Kept from the first keystroke: the minus is typed before any digit
+  return (MINUS_FIRST.test(s) ? "-" : "") + s.replace(/[^\d.,]/g, "").slice(0, 18);
 }
+
+/** Typed with a minus in front (a hyphen or the real minus sign), before or after a currency sign. */
+function isNegative(input: string): boolean {
+  return MINUS_FIRST.test(input) && /\d/.test(input);
+}
+const MINUS_FIRST = /^[\s\p{L}\p{Sc}.]*[-\u2212\u2013]/u;
 
 export function paiseToInput(paise: number): string {
   return paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2);

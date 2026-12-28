@@ -385,3 +385,24 @@ describe("an amount too large to be meant", () => {
     expect(amountNote("1450.50")).toBeNull();
   });
 });
+
+describe("a minus typed in an amount box", () => {
+  it("stays in the box and is refused with the reason, instead of -50 being saved as 50", () => {
+    expect(amountChars("-")).toBe("-");
+    expect(amountChars("-50")).toBe("-50");
+    expect(amountChars("\u221250.25")).toBe("-50.25");
+    expect(amountChars("₹-1,450")).toBe("-1,450");
+    expect(readAmount("-50")).toBeNull();
+    expect(parseRupees(amountChars("-50"))).toBeNull();
+    expect(amountNote("-50", "INR")).toBe("An amount can't be less than zero");
+    expect(amountNote("-", "INR")).toBeNull();
+  });
+  it("a hyphen that isn't in front changes nothing", () => {
+    expect(amountChars("50-")).toBe("50");
+    expect(amountChars("1-450")).toBe("1450");
+    expect(amountChars("1,450.50")).toBe("1,450.50");
+    expect(amountNote("500/-", "INR")).toBeNull();
+    expect(readAmount("500/-")?.minor).toBe(50000);
+  });
+});
+
