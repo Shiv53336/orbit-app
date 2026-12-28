@@ -29,6 +29,7 @@ export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip:
   const link = useShareLink(trip);
   const owner = trip.ownerId === user.id;
   const canEdit = canEditPlan(trip, user.id);
+  const asks = owner ? (trip.joinRequests ?? []).length : 0;
   const phase = tripPhase(trip, now);
   const picture = useTripPicture(trip, phase.phase === "live" ? phase.day : undefined);
   const credit = creditFor(trip, picture);
@@ -90,7 +91,7 @@ export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip:
         </button>
       </div>
       <div className="in-opts">
-        <OptRow icon="pencil" title="Trip info" sub={owner ? "Name, dates, people and sharing" : "Dates, places and people"} chevron onClick={run(() => openTrip(trip, { infoOpen: true }))} />
+        <OptRow icon="pencil" title="Trip info" sub={asks ? `${asks} ${asks === 1 ? "person wants" : "people want"} to join` : owner ? "Name, dates, people and sharing" : "Dates, places and people"} tag={asks || undefined} chevron onClick={run(() => openTrip(trip, { infoOpen: true }))} />
         {canEdit && <OptRow icon="file" title="Import a plan" sub="From a PDF, photo or message" chevron onClick={run(() => openTrip(trip, { importOpen: true }))} />}
         {(canEdit || track) && <OptRow icon="map" title={track ? "Trek track" : "Add a trek track"} sub={track ? "The line your group follows, with heights" : "A route you recorded on a trek"} chevron onClick={run(() => openTrip(trip, { trackOpen: true }))} />}
         {!saved && pack.phase !== "idle" && <OptRow icon="wifiOff" title="Trip pack" sub={packLine(pack)} chevron onClick={run(() => openTrip(trip, { packOpen: true }))} />}

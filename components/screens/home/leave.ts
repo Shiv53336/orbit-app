@@ -60,9 +60,17 @@ export function leaveCard(trip: Trip, now: Date, en: boolean): LeaveCard | null 
   const card = { stop: next, leg, to: next };
   if (line.tone === "late") return { ...card, leg: null, title: "Leave now", sub: capital(oneLineTimes(line.text.replace(/^Leave now: /, ""))) };
   const due = closingMin(next) ?? at;
-  // The group has already left from where it met: when to leave was the organiser's to say
-  const left = meetingPointsOn(trip, today.day).find((p) => p.leavesAt && minutesOf(p.leavesAt) < at && minutesOf(p.leavesAt) >= minutesOf(stops[index - 1].time));
-  if (left || asksEarlier(next, due)) return { ...card, title: `${shortPlace(place)} at ${time}`, sub: stopNote(next, en) || (left ? `The group left ${left.name} at ${oneLine(fmtTime(left.leavesAt!))}` : `Booked for ${time}`) };
+  const point = (from: number, to: number) => meetingPointsOn(trip, today.day).find((p) => p.leavesAt && minutesOf(p.leavesAt) >= from && minutesOf(p.leavesAt) < to);
+  // The group meets before the last moment to leave ("Leave by 10:55 AM" with a bus at 9:40), or it has already left
+  // from where it met: when to leave is the organiser's to say then
+  const meets = point(at, due - (go.drive ?? 0));
+  const left = point(minutesOf(stops[index - 1].time), at);
+  if (meets || left || asksEarlier(next, due)) {
+    const note = meets ? "" : stopNote(next, en);
+    const group = meets ? `The group leaves ${meets.name} at ${oneLine(fmtTime(meets.leavesAt!))}` : left ? `The group left ${left.name} at ${oneLine(fmtTime(left.leavesAt!))}` : "";
+    // "The group leaves Hotel lobby at 9:40 AM, 3 km away" would be about the lobby
+    return { ...card, leg: !note && group ? null : leg, title: `${shortPlace(place)} at ${time}`, sub: note || group || `Booked for ${time}` };
+  }
   return {
     ...card,
     leg: next.closesAt ? null : leg,

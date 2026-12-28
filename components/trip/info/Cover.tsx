@@ -85,7 +85,7 @@ export function CoverSheet({ onClose }: { onClose: () => void }) {
           Choose from your phone
         </label>
         <div className="in-opts">
-          <OptRow icon="sparkles" title="Icon, colour and drawn covers" sub="A drawing for the trip, and its small badge in lists" chevron onClick={() => setIcon(true)} />
+          <OptRow icon="sparkles" title="Icon, colour and drawn covers" sub="The icon picks the drawing. Its colour shows on the invite" chevron onClick={() => setIcon(true)} />
         </div>
       </Sheet>
       {icon && (

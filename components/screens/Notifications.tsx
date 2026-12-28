@@ -117,11 +117,12 @@ function useScreen(heading: RefObject<HTMLElement | null>, onClose: () => void) 
       // Not a sheet opened from here, and not the note with Undo
       if (isMinWidth(WIDE_MIN) && !t.closest(`#${OVERLAY_ROOT_ID}, [role="status"], [role="alertdialog"]`)) close.current();
     };
-    // The click that opened this is still on its way up
-    const timer = setTimeout(() => document.addEventListener("click", onClick));
+    // On the way down (capture): "Mark all read" and "Undo" are gone from the page by the time the click comes back up,
+    // and would look like a click beside it. The click that opened this is still on its way, hence the wait.
+    const timer = setTimeout(() => document.addEventListener("click", onClick, true));
     return () => {
       clearTimeout(timer);
-      document.removeEventListener("click", onClick);
+      document.removeEventListener("click", onClick, true);
       behind.forEach((el) => el.removeAttribute("inert"));
       if (opener instanceof HTMLElement) requestAnimationFrame(() => opener.isConnected && document.activeElement === document.body && opener.focus({ preventScroll: true }));
     };
@@ -290,14 +291,14 @@ export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen,
   const [credits, onCredit] = useCredits();
   const { needs, news } = splitActivity(items);
   const live = trips.filter((t) => leaveCard(t, now, false));
-  // A card that was answered goes, and the button that was pressed with it: the keyboard goes on from the top
-  useEffect(() => {
-    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
-  }, [needs.length]);
   // One trip needs no name on every line
   const many = new Set([...items.map((i) => i.tripId), ...live.map((t) => t.id)]).size > 1;
   const groups = byDay(news, now);
   const unread = news.some((n) => n.at > seenAt);
+  // A card that was answered goes, and "Mark all read" too, with the button that was pressed: the keyboard goes on from the top
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+  }, [needs.length, unread]);
   const today = toISODate(now);
   const go = (fn: () => void) => {
     onClose();

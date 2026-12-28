@@ -40,10 +40,10 @@ export function AtTop({ trips, user, waiting, agency }: { trips: Trip[]; user: A
         {(waiting.length > 0 || agency) && (
           <div>
             {waiting.length > 0 && (
-              <button type="button" aria-label={waits} onClick={() => (waiting.length === 1 ? setOutcome({ kind: "requested", tripId: waiting[0].id }) : setSheet("waiting"))}>
+              <button type="button" className={agency ? "shrink-0" : undefined} aria-label={waits} onClick={() => (waiting.length === 1 ? setOutcome({ kind: "requested", tripId: waiting[0].id }) : setSheet("waiting"))}>
                 <Icon name="lock" strokeWidth={2} />
-                {/* Beside the agency there is room for the trip's name only */}
-                <span>{agency && waiting.length === 1 ? waiting[0].name : waits}</span>
+                {/* Beside the agency there is no room for the trip's name: what the button is about comes first */}
+                <span>{agency ? "Waiting to join" : waits}</span>
                 {!agency && <Icon name="chevronRight" strokeWidth={2} />}
               </button>
             )}

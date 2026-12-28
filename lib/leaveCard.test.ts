@@ -43,6 +43,9 @@ describe("the leave card in Notifications", () => {
     const card = leaveCard(trip(stops, { leavesAt: "08:15" }), now(8), false)!;
     expect([card.title, card.sub, card.to.place]).toEqual(["The group leaves at 8:15 AM", "In 15 min, from Gate 2", "Gate 2"]);
     expect(leaveCard(trip(stops, { leavesAt: "07:15" }), now(8), false)!.title).not.toMatch(/Leave by/);
+    // The temple closes at 11:00, but the bus leaves at 9:40: no "Leave by 10:50"
+    const shut = leaveCard(trip([boat, stop("temple", "09:00", { ...at(25.4), closesAt: "11:00" })], { leavesAt: "09:40" }), now(8), false)!;
+    expect([plain(shut.title), plain(shut.sub)]).toEqual(["Temple at 9:00 AM", "The group leaves Gate 2 at 9:40 AM"]);
     // This evening's bus says nothing about this morning
     expect(leaveCard(trip(stops, { leavesAt: "17:30" }), now(8), false)!.title).toMatch(/^Leave by/);
   });
