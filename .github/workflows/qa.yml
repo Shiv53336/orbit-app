@@ -40,7 +40,7 @@ jobs:
       - run: npm run preview:local
       - run: npm i --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps chromium
         if: ${{ !startsWith(matrix.job.name, 'pins') }}
-      - run: sudo apt-get install -y -q fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null
+      - run: sudo timeout 150 apt-get install -y -q fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null || true
         if: ${{ !startsWith(matrix.job.name, 'pins') }}
       - run: ${{ matrix.job.cmd }}
   phone:
@@ -68,6 +68,8 @@ jobs:
       - run: cd android && ./gradlew assembleDebug -q
       - run: |
           sudo apt-get install -y -q imagemagick > /dev/null
+          # Room for the emulator on GitHub's own throwaway machine (its preinstalled .NET, Haskell, CodeQL and NDK are not used here)
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk; df -h / | tail -1
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:

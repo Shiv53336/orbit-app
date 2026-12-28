@@ -1,1 +1,1 @@
-{"phone": "", "jobs": [{"name": "mock", "cmd": "node qa/mock.mjs"}, {"name": "re-fix-homeinfo", "cmd": "node qa/repro.mjs fix-homeinfo"}, {"name": "re-fix-photostodo", "cmd": "node qa/repro.mjs fix-photostodo"}, {"name": "re-fix-importagency", "cmd": "node qa/repro.mjs fix-importagency"}, {"name": "re-fix-map", "cmd": "node qa/repro.mjs fix-map"}, {"name": "re-again", "cmd": "node qa/repro.mjs again"}]}
+{"phone":"qa/emu.sh","jobs":[]}
