@@ -3,10 +3,10 @@
 /** Small pieces the payments screens share. */
 import "./pay.css";
 import { useMemo, useRef, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
-import { amountChars, currencyMeta, parseRupees } from "@/lib/money";
+import { amountChars, currencyMeta } from "@/lib/money";
 import { shareFiles } from "@/lib/native";
 import type { Standing, StepNow } from "@/lib/pay/plan";
-import { amountText, type Bottom } from "@/lib/pay/view";
+import { amountText, typedAmount, type Bottom } from "@/lib/pay/view";
 import { qrPath } from "@/lib/qr";
 import type { CurrencyCode, Member } from "@/lib/types";
 import { initialOf } from "../../ui/Avatar";
@@ -37,13 +37,14 @@ export function Due({ bottom, fmt }: { bottom: Bottom; fmt: (n: number) => strin
   const amount = fmt(bottom.amount);
   return (
     <div className="py-due">
-      <span>
-        {bottom.label}
-        {bottom.note && <small>{bottom.note}</small>}
-      </span>
-      <b data-size={amountSize(amount)} className={bottom.tone === "left" || bottom.tone === "back" ? "py-neg" : bottom.tone === "paid" ? "py-pos" : undefined}>
-        {amount}
-      </b>
+      <div>
+        <span>{bottom.label}</span>
+        <b data-size={amountSize(amount)} className={bottom.tone === "left" || bottom.tone === "back" ? "py-neg" : bottom.tone === "paid" ? "py-pos" : undefined}>
+          {amount}
+        </b>
+      </div>
+      {/* Under both: with several steps to come it is a sentence, too long for a column beside the amount */}
+      {bottom.note && <p>{bottom.note}</p>}
     </div>
   );
 }
@@ -136,7 +137,7 @@ export function AmountInput({ id, label, value, onChange, currency, placeholder 
         }}
         onBlur={() => {
           fresh.current = false;
-          const minor = parseRupees(value, currency);
+          const minor = typedAmount(value, currency);
           const tidy = minor == null ? value : amountText(minor, currency);
           if (tidy !== value) onChange(tidy);
         }}
@@ -167,7 +168,8 @@ export function Foot({ children }: { children: ReactNode }) {
 
 /** Where someone stands, in a word: "Paid", "Overdue", "To pay". */
 export function StateChip({ standing: s }: { standing: Standing }) {
-  const [tone, text] = s.owes === 0 ? ["ok", "Paid"] : s.late > 0 ? ["bad", "Overdue"] : ["due", "To pay"];
+  const [tone, text] =
+    s.over > 0 ? ["bad", "To give back"] : /^cancel/i.test(s.why) && s.owes === 0 ? ["due", "Cancelled"] : s.price === 0 ? ["ok", "Free place"] : s.owes === 0 ? ["ok", "Paid"] : s.late > 0 ? ["bad", "Overdue"] : ["due", "To pay"];
   return (
     <span className="py-state" data-tone={tone}>
       {text}

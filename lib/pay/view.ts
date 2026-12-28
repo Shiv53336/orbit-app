@@ -3,11 +3,13 @@
  * on the ticket and the lines on the paper. Every amount comes from lib/pay/plan.ts and is only added up or put
  * into words here. Pure: `today` is passed in as YYYY-MM-DD and `fmt` formats an amount in the trip's currency.
  */
-import type { PayRow, PayState } from "../agency";
+import { guests, type PayRow, type PayState } from "../agency";
 import { diffDays, fmtMonthDay, fmtSpan, parseISODate, tripEndISO } from "../dates";
-import { currencyMeta, formatMoney } from "../money";
+import { asciiDigits } from "../digits";
+import { amountNote, currencyMeta, formatMoney, parseRupees } from "../money";
+import { greetName } from "../names";
 import type { CurrencyCode, Member, PayMethod, PayRecord, Trip, TripPay } from "../types";
-import { recordAmount } from "./lines";
+import { recordAmount, restLine } from "./lines";
 import { isRefund, netOf, paidOf, recordsOf, standing, type Standing } from "./plan";
 import { METHOD_LABEL } from "./remind";
 
@@ -35,6 +37,25 @@ export function amountText(minor: number, currency: CurrencyCode): string {
   return formatMoney(minor, currency).slice(currencyMeta(currency).symbol.length);
 }
 
+/** A typed amount as it is kept. A currency without decimals has no half yen: it is the nearest whole one, as every screen shows it. */
+export function typedAmount(text: string, currency: CurrencyCode): number | null {
+  const minor = parseRupees(text, currency);
+  return minor == null || currencyMeta(currency).decimals > 0 ? minor : Math.round(minor / 100) * 100 || null;
+}
+
+/** "0", "0.00", "₹0": nothing, typed as a number. */
+export function typedZero(text: string): boolean {
+  return /^[.,]?0[0.,]*$/.test(asciiDigits(text).replace(/[^\d.,]/g, ""));
+}
+
+/** What the box understood, or what is wrong with it: null when there is nothing to say. `zero`: the answer to a 0. */
+export function typedNote(text: string, currency: CurrencyCode, zero = "Enter an amount above 0"): string | null {
+  if (!text.trim()) return null;
+  const said = amountNote(text, currency);
+  if (typedAmount(text, currency) != null) return said;
+  return typedZero(text) || parseRupees(text, currency) != null ? zero : (said ?? "Type the amount in figures only, like 1450.50");
+}
+
 /** The method in one word, under its picture and in the list. */
 export const METHOD_SHORT: Record<PayMethod, string> = { ...METHOD_LABEL, bank: "Bank" };
 
@@ -52,18 +73,21 @@ export interface PayTotals {
   late: number;
 }
 
-/** The sums the payments page shows beside what came in and what is still due. received + due - over = price, always. */
-export function payTotals(state: Pick<PayState, "overdue" | "pending" | "full">): PayTotals {
+/**
+ * The sums the payments page shows beside what came in and what is still due. received + due - over = price, always:
+ * for someone who leads the trip now, the price is what they had paid.
+ */
+export function payTotals(state: Pick<PayState, "overdue" | "pending" | "full" | "leading">): PayTotals {
   const all = [...state.overdue, ...state.pending, ...state.full];
-  return { price: sum(all.map((r) => r.price)), over: sum(all.map((r) => r.over)), overPeople: all.filter((r) => r.over > 0).length, late: sum(all.map((r) => r.late)) };
+  return { price: sum(all.map((r) => r.price)) + sum(state.leading.map((r) => r.paid)), over: sum(all.map((r) => r.over)), overPeople: all.filter((r) => r.over > 0).length, late: sum(all.map((r) => r.late)) };
 }
 
 export interface PayGroup {
   title: string;
   late: boolean;
   rows: PayRow[];
-  /** Everything these people still owe: the sum of the amounts in their rows */
-  left: number;
+  /** The amount beside the title, and what the title says it is: what is overdue, what is due by that date, or all that is still to pay */
+  sum: number;
 }
 
 /** Who still owes, in groups under one line each: overdue first. The date is in the line when it is the same for all of them. */
@@ -73,7 +97,7 @@ export function owingGroups(state: Pick<PayState, "overdue" | "pending">, day: F
     const by = new Set(rows.map((r) => r.askBy));
     const one = by.size === 1 ? rows[0].askBy : null;
     const title = late ? (one ? `Overdue since ${day(one)}` : "Overdue") : one ? `Due by ${day(one)}` : by.size === 1 ? "No due date" : "Still to pay";
-    return [{ title, late, rows, left: sum(rows.map((r) => r.owes)) }];
+    return [{ title, late, rows, sum: sum(rows.map((r) => (late ? r.late : one ? r.ask : r.owes))) }];
   };
   return [...make(state.overdue, true), ...make(state.pending, false)];
 }
@@ -101,6 +125,29 @@ export function paidLine(pay: TripPay, s: Standing, memberId: string, fmt: Fmt, 
 // One traveller
 // ---------------------------------------------------------------------------
 
+type PeopleOf = Pick<Trip, "members" | "agency" | "ownerId">;
+
+/** Someone who has a price to pay. Not the agency, nor its tour leaders: they may have paid before they were made one. */
+export function isClient(trip: PeopleOf, memberId: string): boolean {
+  return guests(trip).some((m) => m.id === memberId);
+}
+
+/** Who someone who is no client is on this trip now: "leads this trip now". */
+export function roleNow(trip: PeopleOf, member: Pick<Member, "id" | "userId">): string {
+  if (member.userId && member.userId === (trip.agency?.ownerId ?? trip.ownerId)) return "runs this trip";
+  return member.userId && trip.agency?.leaders?.includes(member.userId) ? "leads this trip now" : "is picked to lead this trip";
+}
+
+/** Their line on the page: "Mahesh leads this trip now, paid ₹18,500". */
+export function leadingLine(trip: PeopleOf, member: Pick<Member, "id" | "name" | "userId">, paid: number, fmt: Fmt): string {
+  return `${greetName(member.name)} ${roleNow(trip, member)}, paid ${fmt(paid)}`;
+}
+
+/** What is left on the account of someone who leads the trip now: nothing. What came in stands. */
+export function leadingBottom(trip: PeopleOf, member: Pick<Member, "id" | "name" | "userId">, paid: number): Bottom {
+  return { label: "Paid", amount: paid, tone: "plain", note: `${greetName(member.name)} ${roleNow(trip, member)}, so nothing more is due` };
+}
+
 export interface Bottom {
   label: string;
   amount: number;
@@ -117,7 +164,7 @@ export function bottomLine(s: Standing, fmt: Fmt, day: FmtDate): Bottom {
     if (cancelled(s)) return { label: "Cancelled", amount: s.paid, tone: "plain", note: s.paid ? "Kept, as agreed" : "Nothing to settle" };
     return s.price === 0 ? { label: "Nothing to pay", amount: 0, tone: "plain", note: "" } : { label: "Paid in full", amount: s.paid, tone: "paid", note: "" };
   }
-  const then = s.later > 0 ? `, then ${fmt(s.later)}${s.laterBy ? ` by ${day(s.laterBy)}` : ""}` : "";
+  const then = s.rest.length ? `, then ${restLine(s, fmt, day)}` : "";
   let note = "";
   if (s.late > 0) note = `${s.late < s.owes ? `${fmt(s.late)} overdue` : "Overdue"}${s.askBy ? ` since ${day(s.askBy)}` : ""}${then}`;
   else if (s.ask < s.owes) note = `${fmt(s.ask)} due${s.askBy ? ` by ${day(s.askBy)}` : " now"}${then}`;
@@ -156,7 +203,8 @@ export interface ReceiptLine {
 export interface Receipt {
   /** "Kashi yatra, 8 to 13 January" */
   trip: string;
-  price: ReceiptLine;
+  /** null: they have no price to pay (a tour leader) */
+  price: ReceiptLine | null;
   payments: ReceiptLine[];
   bottom: Bottom;
   /** The day the last payment came in, for the PAID stamp. null: no stamp (something is left, or nothing was to pay). */
@@ -165,11 +213,13 @@ export interface Receipt {
 }
 
 /** Everything printed on one traveller's receipt. `recordId`: the payment it is for, when there are several. */
-export function receiptOf(trip: Pick<Trip, "name" | "startDate" | "days">, pay: TripPay, member: Pick<Member, "id">, recordId: string | null, fmt: Fmt, today: string): Receipt {
+export function receiptOf(trip: Pick<Trip, "name" | "startDate" | "days"> & PeopleOf, pay: TripPay, member: Pick<Member, "id" | "name" | "userId">, recordId: string | null, fmt: Fmt, today: string): Receipt {
   const day = (iso: string) => payDay(iso, today);
   const s = standing(pay, member.id, today);
   const records = recordsOf(pay, member.id);
-  const bottom = bottomLine(s, fmt, day);
+  // Someone who leads the trip now has no price: the paper has what came in and nothing to pay
+  const client = isClient(trip, member.id);
+  const bottom = client ? bottomLine(s, fmt, day) : { ...leadingBottom(trip, member, s.paid), note: "" };
   const stamped = bottom.tone === "paid";
   // An amount from before payments were kept one by one has no record: the paper still has to add up
   const loose = paidOf(pay, member.id) - sum(records.map(netOf));
@@ -181,7 +231,7 @@ export function receiptOf(trip: Pick<Trip, "name" | "startDate" | "days">, pay: 
   });
   return {
     trip: [trip.name, trip.startDate && trip.days.length ? fmtSpan(trip.startDate, tripEndISO(trip)) : ""].filter(Boolean).join(", "),
-    price: { label: s.own ? (s.why ? `Price, ${s.why.toLowerCase()}` : "Your price") : "Trip price", amount: fmt(s.price) },
+    price: !client ? null : { label: s.own ? (s.why ? `Price, ${s.why.toLowerCase()}` : "Your price") : "Trip price", amount: fmt(s.price) },
     payments: [...(loose > 0 ? [{ label: "Recorded earlier", amount: fmt(loose) }] : []), ...records.map(line)],
     bottom,
     stamped,

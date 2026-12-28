@@ -8,6 +8,7 @@ import { currencyMeta } from "../money";
 import type { Trip } from "../types";
 import { METHOD_LABEL } from "./remind";
 import { isRefund, paidIndex, recordsOf, standing } from "./plan";
+import { roleNow } from "./view";
 
 /** A cell: quoted when it needs to be, and never read as a formula by a spreadsheet. */
 export function csvCell(value: string | number): string {
@@ -30,16 +31,24 @@ export function payCsv(trip: Pick<Trip, "name" | "members" | "agency" | "ownerId
   if (!pay) return "";
   const cur = pay.currency ?? "INR";
   const paid = paidIndex(pay);
-  const people = guests(trip).map((m) => ({ id: m.id, name: m.name }));
+  const people: { id: string; name: string; now?: string }[] = guests(trip).map((m) => ({ id: m.id, name: m.name }));
+  // Someone who paid and leads the trip now owes nothing, but what they paid is still in the books
+  for (const m of trip.members) if (!people.some((p) => p.id === m.id) && (paid(m.id) > 0 || recordsOf(pay, m.id).length)) people.push({ id: m.id, name: m.name, now: roleNow(trip, m) });
   // Someone removed after paying is still in the books
   const here = new Set(trip.members.flatMap((m) => [m.id, ...(m.was ?? [])]));
-  const leftIds = [...new Set(Object.values(pay.records ?? {}).map((r) => r?.memberId).filter((id): id is string => !!id && !here.has(id)))];
+  const recorded = Object.values(pay.records ?? {}).map((r) => r?.memberId);
+  // Also money an older app wrote down with no record of its own, as on the page
+  const leftIds = [...new Set([...recorded, ...Object.keys(pay.paid ?? {}).filter((id) => paid(id) > 0)])].filter((id): id is string => !!id && !here.has(id));
   leftIds.forEach((id, i) => people.push({ id, name: `No longer on the trip${leftIds.length > 1 ? ` (${i + 1})` : ""}` }));
 
   const lines: string[] = [row([`${trip.name}: payments`, `as of ${today}`, `amounts in ${cur}`]), "", row(["Traveller", "Price", "Paid", "Still to pay", "To give back", "Note"])];
   for (const p of people) {
     const s = standing(pay, p.id, today, paid(p.id));
     const gone = !here.has(p.id);
+    if (p.now) {
+      lines.push(row([p.name, "", plain(s.paid, cur), "", "", p.now[0].toUpperCase() + p.now.slice(1)]));
+      continue;
+    }
     lines.push(row([p.name, gone ? "" : plain(s.price, cur), plain(s.paid, cur), gone ? "" : plain(s.owes, cur), gone ? plain(s.paid, cur) : plain(s.over, cur), s.why]));
   }
   lines.push("", row(["Traveller", "Date", "What", "Amount", "How", "Reference", "Note"]));

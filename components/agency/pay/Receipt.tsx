@@ -5,7 +5,7 @@ import { copyText } from "@/lib/clipboard";
 import { agencyInitials } from "@/lib/agency";
 import { standing, recordsOf } from "@/lib/pay/plan";
 import { receiptText } from "@/lib/pay/remind";
-import { receiptOf, stampDay } from "@/lib/pay/view";
+import { isClient, receiptOf, stampDay } from "@/lib/pay/view";
 import { recordOf } from "@/lib/people";
 import type { Member, TripPay } from "@/lib/types";
 import { PaperButton, RoundButton } from "../../paper";
@@ -36,12 +36,14 @@ export function Receipt({ member, pay, recordId, onClose }: { member: Member; pa
   const countries = useDialCountries(trip);
   const agency = trip.agency;
   const first = firstName(member.name);
-  const text = record ? receiptText(trip, member.name, record, standing(pay, member.id, today), fmt, today) : "";
+  const text = record ? receiptText(trip, member.name, record, standing(pay, member.id, today), fmt, today, isClient(trip, member.id)) : "";
   const out = outgoing(recordOf(trip, member.id).phone, text, countries, device);
 
   const titleId = useId();
   const root = useRef<HTMLDivElement>(null);
   const { busy, print, skip } = usePrinter(root);
+  /** The message in place of the paper: what the gold button sends can be read before it goes */
+  const [reading, setReading] = useState(false);
   useEscape(true, () => onClose());
   useOverlayStatusIcons("light");
   useAlone(root);
@@ -60,13 +62,20 @@ export function Receipt({ member, pay, recordId, onClose }: { member: Member; pa
           <h1 id={titleId} tabIndex={-1} className="outline-none">
             Receipt
           </h1>
-          <button type="button" className="py-again" onClick={print}>
-            Print again
-          </button>
+          {!reading && (
+            <button type="button" className="py-again" onClick={print}>
+              Print again
+            </button>
+          )}
           <RoundButton label="Close" icon="x" onClick={() => onClose()} />
         </header>
         <div className="py-out">
-          <article className="py-pap" aria-label={`Receipt for ${member.name}`}>
+          {reading && (
+            <section className="py-msg" aria-label={`Message to ${member.name}`}>
+              {text}
+            </section>
+          )}
+          <article className="py-pap" aria-label={`Receipt for ${member.name}`} hidden={reading}>
             <div className="py-logo" aria-hidden>
               {agency?.logo ? <AgencyLogo name={agency.name} logo={agency.logo} className="w-full h-full rounded-none" /> : agencyInitials(agency?.name || trip.name)}
             </div>
@@ -78,11 +87,13 @@ export function Receipt({ member, pay, recordId, onClose }: { member: Member; pa
               <i aria-hidden />
               <b>{member.name}</b>
             </div>
-            <div className="py-ln">
-              <span>{paper.price.label}</span>
-              <i aria-hidden />
-              <b>{paper.price.amount}</b>
-            </div>
+            {paper.price && (
+              <div className="py-ln">
+                <span>{paper.price.label}</span>
+                <i aria-hidden />
+                <b>{paper.price.amount}</b>
+              </div>
+            )}
             <div className="py-cut" />
             {paper.payments.length === 0 && (
               <div className="py-ln">
@@ -127,10 +138,15 @@ export function Receipt({ member, pay, recordId, onClose }: { member: Member; pa
             <PaperButton onClick={() => onClose()}>Done</PaperButton>
           </div>
           <p>
-            Orbit never touches the money.
-            {record && out.way !== "copy" && (
+            {!reading && "Orbit never touches the money."}
+            {record && (
+              <button type="button" className="py-link" onClick={() => setReading((v) => !v)}>
+                {reading ? "See the paper" : "Read the message"}
+              </button>
+            )}
+            {reading && out.way !== "copy" && (
               <button type="button" className="py-link" onClick={() => void go(true)}>
-                Copy the words
+                Copy it
               </button>
             )}
           </p>
