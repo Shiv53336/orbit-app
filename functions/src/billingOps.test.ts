@@ -1,6 +1,6 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { beforeEach, describe, expect, it } from "vitest";
-import { accountTag, PRODUCTS } from "../../lib/plans";
+import { TERMS, accountTag, PRODUCTS } from "../../lib/plans";
 import { BillingError, billingOps, tokenHash } from "./billingOps";
 import type { PlayApi, ProductPurchase, SubscriptionPurchase } from "./play";
 
@@ -161,6 +161,30 @@ describe("a purchase with no account on it", () => {
     await expect(later.verifyPurchase("u3", PRODUCTS.tripPass, "tagged")).rejects.toThrow(/another Orbit account/);
     await later.verifyPurchase("u2", PRODUCTS.tripPass, "tagged");
     expect(ent("u2")).toMatchObject({ passCredits: 1 });
+  });
+});
+
+describe("an agency trying out its free client trip", () => {
+  it("gets it back when the trip is deleted the same day before anyone joined; a paid one, or a shared one, is not returned", async () => {
+    const first = await ops.claimTrip("ag", "a1", { terms: TERMS, agency: true });
+    expect(first).toMatchObject({ plan: "pass", big: true });
+    expect(ent("ag")).toMatchObject({ agencyTripUsed: true });
+    db.store.set("trips/a1", { ownerId: "ag", memberUserIds: ["ag"], plan: "pass" });
+    await ops.returnFreeTrip("ag", "a1");
+    expect(ent("ag")).toMatchObject({ agencyTripUsed: false });
+    expect(db.store.has("trips/a1")).toBe(false);
+    expect(db.store.has("tripSlots/a1")).toBe(false);
+
+    // Used again; this time a traveller joined before it was deleted
+    await ops.claimTrip("ag", "a2", { terms: TERMS, agency: true });
+    db.store.set("trips/a2", { ownerId: "ag", memberUserIds: ["ag", "client"], plan: "pass" });
+    await expect(ops.returnFreeTrip("ag", "a2")).rejects.toThrow(/can't be swapped/);
+    // The next one is paid for with a Big Group Pass: deleting it gives no free trip
+    db.store.set("entitlements/ag", { ...ent("ag"), bigCredits: 1 });
+    await ops.claimTrip("ag", "a3", { terms: TERMS, agency: true });
+    db.store.set("trips/a3", { ownerId: "ag", memberUserIds: ["ag"], plan: "pass" });
+    await expect(ops.returnFreeTrip("ag", "a3")).rejects.toThrow(/can't be swapped/);
+    expect(ent("ag")).toMatchObject({ agencyTripUsed: true, bigCredits: 0 });
   });
 });
 

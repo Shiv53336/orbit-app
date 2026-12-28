@@ -630,7 +630,8 @@ export class FirebaseRepository implements Repository {
     }
 
     // A free trip made today and never shared was a try-out: the server deletes it and gives the free trip back
-    const tryOut = trip?.plan === "free" && trip.memberUserIds.length === 1 && Date.now() - trip.createdAt < FREE_TRIP_RETURN_MS;
+    // (an agency's free client trip counts as one too: the server knows whether this trip was that)
+    const tryOut = !!trip && (trip.plan === "free" || !!trip.agency) && trip.memberUserIds.length === 1 && Date.now() - trip.createdAt < FREE_TRIP_RETURN_MS;
     const returned = tryOut ? await callFunction("billing", { op: "returnFreeTrip", tripId }).then(() => true, () => false) : false;
     if (!returned) await deleteDoc(doc(db, "trips", tripId));
     this.raw.delete(tripId);

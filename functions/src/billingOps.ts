@@ -130,7 +130,9 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
           const d = decideNewTrip(ent.data() as Entitlement | undefined, !!opts.agency, now());
           if (!d.ok) throw new BillingError("failed-precondition", "Your free client trip is used. Each new one needs a Big Group Pass.", "payment-required");
           const given: TripGrant = { ...grant(d.plan, d.next), terms: TERMS, ...(d.big ? { big: true } : {}) };
-          tx.set(slotRef(tripId), { uid, ...given, agency: !!opts.agency, at: now() });
+          // Whether this one used up the agency's free client trip: a try-out deleted the same day gives it back
+          const freeOne = !!opts.agency && !(ent.data() as Entitlement | undefined)?.agencyTripUsed && !!d.next.agencyTripUsed;
+          tx.set(slotRef(tripId), { uid, ...given, agency: !!opts.agency, ...(freeOne ? { freeOne } : {}), at: now() });
           tx.set(entRef(uid), { ...d.next, updatedAt: now() }, { merge: true });
           return given;
         }
@@ -151,13 +153,17 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
       return db.runTransaction(async (tx) => {
         const slot = await tx.get(slotRef(tripId));
         const snap = await tx.get(tripRef(tripId));
-        const s = slot.data() as { uid: string; plan: TripPlan; at: number } | undefined;
+        const s = slot.data() as { uid: string; plan: TripPlan; at: number; freeOne?: boolean } | undefined;
         const trip = snap.data() as TripLike | undefined;
-        const ok = s?.uid === uid && s.plan === "free" && !(s as TripGrant).terms && now() - s.at < FREE_TRIP_RETURN_MS && (!trip || (trip.ownerId === uid && trip.memberUserIds?.length === 1));
-        if (!ok) throw new BillingError("failed-precondition", "This trip can't be swapped for a new free one");
+        const tryOut = s?.uid === uid && now() - s.at < FREE_TRIP_RETURN_MS && (!trip || (trip.ownerId === uid && trip.memberUserIds?.length === 1));
+        const ownFree = tryOut && s!.plan === "free" && !(s as TripGrant).terms;
+        // An agency's free client trip, made to try things out and deleted the same day before anyone joined:
+        // it comes back too. It used to be gone for good after one test.
+        const agencyFree = tryOut && !!s!.freeOne;
+        if (!ownFree && !agencyFree) throw new BillingError("failed-precondition", "This trip can't be swapped for a new free one");
         tx.delete(slotRef(tripId));
         if (snap.exists) tx.delete(tripRef(tripId));
-        tx.set(entRef(uid), { freeTripUsed: false, updatedAt: now() }, { merge: true });
+        tx.set(entRef(uid), { ...(agencyFree ? { agencyTripUsed: false } : { freeTripUsed: false }), updatedAt: now() }, { merge: true });
         return { returned: true as const };
       });
     },
