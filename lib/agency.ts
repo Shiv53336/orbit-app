@@ -7,7 +7,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { bookingStatus } from "./bookings";
-import { tripPhase } from "./dates";
+import { addDays, diffDays, parseISODate, toISODate, tripPhase } from "./dates";
 import { newId } from "./ids";
 import { paidIndex, standing, type Standing } from "./pay/plan";
 import { readJSON, writeJSON } from "./storage";
@@ -372,6 +372,27 @@ export function fmtAgo(at: number, now: number): string {
  * A copy of an earlier trip's plan for new dates: the same stops with nothing ticked off.
  * Stops get new ids; `ids` maps old to new so bookings and checklist links can follow.
  */
+/**
+ * What a copied trip takes from the earlier one besides its plan: the price and its instalments (dates moved
+ * by as many days as the trip itself), the contacts, the hotels with their rooms empty, and the "Good to
+ * know" notes. A copy used to bring the plan, bookings and checklists only, and all of this was typed again
+ * for every departure. Nothing about people comes along: no payments, own prices or room lists.
+ */
+export function copyExtras(src: Pick<Trip, "startDate" | "pay" | "contacts" | "stays" | "info">, newStart: string): Partial<Pick<Trip, "pay" | "contacts" | "stays" | "info">> {
+  const shift = diffDays(parseISODate(newStart), parseISODate(src.startDate));
+  const move = (iso: string | null | undefined) => (iso ? toISODate(addDays(parseISODate(iso), shift)) : null);
+  const out: Partial<Pick<Trip, "pay" | "contacts" | "stays" | "info">> = {};
+  if (src.pay) {
+    const { paid: _paid, own: _own, records: _records, tallied: _tallied, ...plan } = src.pay;
+    out.pay = { ...plan, due: move(plan.due), ...(plan.parts ? { parts: plan.parts.map((p) => ({ ...p, due: move(p.due) })) } : {}), paid: {} };
+  }
+  if (src.contacts?.length) out.contacts = src.contacts.map((c) => ({ ...c, id: newId() }));
+  // The nights are the earlier trip's: left for the organiser to fill in
+  if (src.stays?.length) out.stays = src.stays.map((s) => ({ ...s, id: newId(), when: "", rooms: s.rooms.map((r) => ({ ...r, id: newId(), members: [] })) }));
+  if (src.info?.length) out.info = src.info.map((i) => ({ ...i, id: newId() }));
+  return out;
+}
+
 export function copyPlan(days: Trip["days"]): { days: Trip["days"]; ids: Map<string, string> } {
   const ids = new Map<string, string>();
   const copy = days.map((d) => ({

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { copyPlan } from "@/lib/agency";
+import { copyExtras, copyPlan } from "@/lib/agency";
 import { PaymentRequired, reserveTrip, tripMade, useEntitlement } from "@/lib/billing";
 import { fmtDateRange, toISODate, tripEndISO } from "@/lib/dates";
 import { newId } from "@/lib/ids";
@@ -18,19 +18,21 @@ import { cn } from "../ui/cn";
 import { AgencyInput, EYEBROW } from "./kit";
 
 /** Reads a trip's list once (the lists are live subscriptions everywhere else). */
-function readOnce<K extends CollectionName>(tripId: string, name: K): Promise<CollectionMap[K][]> {
+function readOnce<K extends CollectionName>(tripId: string, name: K): Promise<{ items: CollectionMap[K][]; late: boolean }> {
   return new Promise((resolve) => {
     let done = false;
     let off: (() => void) | undefined;
-    const finish = (items: CollectionMap[K][]) => {
+    const finish = (items: CollectionMap[K][], late = false) => {
       if (done) return;
       done = true;
-      resolve(items);
+      resolve({ items, late });
       // The first answer can arrive before listen() returns
       setTimeout(() => off?.(), 0);
     };
-    off = repo().listen(tripId, name, finish);
-    setTimeout(() => finish([]), 6000);
+    off = repo().listen(tripId, name, (items) => finish(items));
+    // A slow connection gets time, and a list that never came is said to be missing (`late`): after six
+    // seconds it used to count as empty, and the copy went out without its bookings with no word of it
+    setTimeout(() => finish([], true), 20_000);
   });
 }
 
@@ -68,7 +70,12 @@ export function CopyTripSheet({ user, stamp, trips, from: initial, onClose }: { 
       );
       tripMade(user.id, true);
       if (src.planLanguage) await repo().updateTrip(created.id, { planLanguage: src.planLanguage }, created);
-      const [bookings, checklist] = await Promise.all([readOnce(src.id, "bookings"), readOnce(src.id, "checklist")]);
+      // The price plan, contacts, hotels and notes come along too (lib/agency.ts copyExtras)
+      const extras = copyExtras(src, start);
+      if (Object.keys(extras).length) await repo().updateTrip(created.id, extras, created).catch(() => toastError("The price, contacts and hotels could not be copied. Add them on the new trip."));
+      const [b, c] = await Promise.all([readOnce(src.id, "bookings"), readOnce(src.id, "checklist")]);
+      const [bookings, checklist] = [b.items, c.items];
+      if (b.late || c.late) toastError(`${b.late && c.late ? "The bookings and checklists" : b.late ? "The bookings" : "The checklists"} of ${src.name} could not be loaded, so they were not copied. Check your connection and add them on the new trip.`);
       const now = Date.now();
       await Promise.all([
         ...bookings.map((b, i) => repo().add(created.id, "bookings", { ...b, id: newId(), tripId: created.id, stopId: b.stopId ? (ids.get(b.stopId) ?? null) : null, booked: false, status: "open", docId: null, createdAt: now + i, createdBy: user.id })),

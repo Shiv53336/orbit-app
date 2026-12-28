@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, splitByDefault, ticketsFor, tripsToRefresh, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
+import { agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyExtras, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, splitByDefault, ticketsFor, tripsToRefresh, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
 import type { Member, Trip } from "./types";
 
 const m = (id: string, name: string, userId: string | null, role: Member["role"] = "member"): Member => ({ id, name, color: "indigo", userId, role });
@@ -153,6 +153,30 @@ describe("changing the agency's details", () => {
     expect(out[0].agency).toEqual({ ownerId: "ag", name: "Shree Yatra Travels", city: "Pune", phone: "+919822099999", leaders: ["lead"] });
     // Nothing changed: nothing to save
     expect(tripsToRefresh([t("soon", "2027-02-01", out[0].agency)], "ag", next, now)).toEqual([]);
+  });
+});
+
+describe("what a copied trip brings besides its plan", () => {
+  const src = {
+    startDate: "2027-01-10",
+    pay: { price: 1850000, currency: "INR", due: "2027-01-05", parts: [{ amount: 500000, due: "2026-12-20" }], how: { upi: "agency@upi" }, paid: { m1: 500000 }, own: { m1: { price: 900000, why: "Child" } }, records: { r1: { id: "r1", memberId: "m1", amount: 500000, date: "2026-12-18", method: "upi", at: 1 } }, tallied: { m1: 500000 } },
+    contacts: [{ id: "c1", name: "Driver Raju", note: "MH12 AB 1234", phone: "+919822011111" }],
+    stays: [{ id: "s1", hotel: "Hotel Ganges View", when: "Jan 10 – 12", rooms: [{ id: "r1", no: "201", kind: "Twin", members: ["m1", "m2"] }] }],
+    info: [{ id: "i1", title: "Dress code", text: "Covered shoulders at the temples" }],
+  } as unknown as Trip;
+
+  it("the price and its instalments move with the dates; no payment, own price or room list comes along", () => {
+    const out = copyExtras(src, "2027-03-10");
+    // 59 days later
+    expect(out.pay).toEqual({ price: 1850000, currency: "INR", due: "2027-03-05", parts: [{ amount: 500000, due: "2027-02-17" }], how: { upi: "agency@upi" }, paid: {} });
+    expect(out.contacts).toMatchObject([{ name: "Driver Raju", phone: "+919822011111" }]);
+    expect(out.contacts![0].id).not.toBe("c1");
+    expect(out.stays).toMatchObject([{ hotel: "Hotel Ganges View", when: "", rooms: [{ no: "201", kind: "Twin", members: [] }] }]);
+    expect(out.info).toMatchObject([{ title: "Dress code", text: "Covered shoulders at the temples" }]);
+  });
+
+  it("a trip with none of these brings nothing", () => {
+    expect(copyExtras({ startDate: "2027-01-10" } as Trip, "2027-03-10")).toEqual({});
   });
 });
 
