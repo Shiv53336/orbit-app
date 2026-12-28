@@ -8,6 +8,8 @@ name: Release
 #   4. uploads the bundle to Google Play, closed testing by default (needs PLAY_SERVICE_ACCOUNT_JSON),
 #      with the "What's new" text from distribution/whatsnew/
 # A step that fails stops everything after it, so Play never gets an app whose backend did not deploy.
+# That includes a backend that was never asked to deploy: a missing FIREBASE_SERVICE_ACCOUNT_JSON secret or an
+# unticked "Deploy Firebase" box stops the release too, on every track except internal.
 # Publishing a release on GitHub or pushing a v* tag starts the same run.
 #
 # Repo secrets (never in git):
@@ -36,7 +38,7 @@ on:
         required: false
         default: alpha
       firebase:
-        description: "Deploy Firebase functions and rules"
+        description: "Deploy Firebase functions and rules (required for every track except internal)"
         type: boolean
         default: true
       hosting:
@@ -217,9 +219,23 @@ jobs:
           rm -rf out && cp -r web-out out
           npx -y firebase-tools@15 deploy --only hosting --project "$FIREBASE_PROJECT" --non-interactive
 
-      - name: No Firebase deploy
-        if: steps.earlier.outputs.built != 'true' && env.HAS_FIREBASE != 'true' && (github.event_name != 'workflow_dispatch' || inputs.firebase)
-        run: echo "::warning title=Firebase not deployed::Add the FIREBASE_SERVICE_ACCOUNT_JSON secret to deploy functions and rules with each release. Until then run npm run deploy:firebase by hand."
+      # The app and its backend go out together. Without the backend the app turns paid plans off and makes
+      # trips with no plan, and the rules and functions this version expects are not there. So a release that
+      # would reach testers or users stops here when the backend was not deployed: before the tag, the GitHub
+      # Release and Google Play. Only the internal track (the team's own phones) may go without it.
+      - name: Stop when the backend was not deployed
+        if: steps.earlier.outputs.built != 'true' && steps.firebase.outcome != 'success' && env.PLAY_TRACK != 'internal'
+        run: |
+          if [ "$HAS_FIREBASE" != "true" ]; then
+            echo "::error title=Release stopped, Firebase not deployed::Add the FIREBASE_SERVICE_ACCOUNT_JSON secret, then run the release again. Functions and rules must deploy with every release to the $PLAY_TRACK track."
+          else
+            echo "::error title=Release stopped, Firebase not deployed::'Deploy Firebase functions and rules' was unticked. Tick it, or choose the internal track: a release to the $PLAY_TRACK track always deploys the backend."
+          fi
+          exit 1
+
+      - name: No Firebase deploy (internal track only)
+        if: steps.earlier.outputs.built != 'true' && steps.firebase.outcome != 'success' && env.PLAY_TRACK == 'internal'
+        run: echo "::warning title=Firebase not deployed::This internal build went out without deploying functions and rules. Run npm run deploy:firebase by hand if it needs them."
 
       - name: Publish GitHub Release
         if: steps.earlier.outputs.built != 'true'
