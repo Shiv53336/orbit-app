@@ -20,7 +20,7 @@ export const RoundButton = forwardRef<HTMLButtonElement, Omit<ButtonHTMLAttribut
   return (
     <button ref={ref} type={type} aria-label={label} className={cn("pp-round", white && "pp-round-white t-body font-bold", className)} {...rest}>
       {icon ? <Icon name={icon} className="w-5 h-5" strokeWidth={1.9} /> : children}
-      {dot && <span className="absolute top-2.5 right-[11px] w-[9px] h-[9px] rounded-full bg-gold-400 ring-[1.5px] ring-navy" aria-hidden />}
+      {dot && <span className="pp-new" aria-hidden />}
     </button>
   );
 });

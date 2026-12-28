@@ -60,9 +60,9 @@ export function ToastHost() {
   return (
     <div className="absolute bottom-[calc(max(var(--safe-b),1.5rem)+4.5rem)] inset-x-0 z-[80] flex justify-center px-4 pointer-events-none" role="status" aria-live="polite">
       {t && (
-        <div key={t.id} role={t.error ? "alert" : undefined} className="pointer-events-auto max-w-full bg-stone-900 dark:bg-card dark:border dark:border-line text-white dark:text-ink t-label pl-4 pr-1.5 py-1.5 rounded-2xl shadow-xl animate-toast flex items-center gap-2">
+        <div key={t.id} role={t.error ? "alert" : undefined} className="pp-toast pointer-events-auto animate-toast">
           {t.error && <Icon name="x" className="w-4 h-4 shrink-0 text-danger-bright" strokeWidth={2.6} />}
-          <span className="py-1 pr-1 leading-snug">{t.msg}</span>
+          <span>{t.msg}</span>
           {t.action && (
             <button
               type="button"
@@ -70,7 +70,7 @@ export function ToastHost() {
                 t.action?.run();
                 dismiss();
               }}
-              className="min-h-11 px-3.5 rounded-full bg-white/15 hover:bg-white/25 dark:bg-orbit-50 text-orbit-200 dark:text-orbit-700 font-semibold shrink-0"
+              className="pp-toast-act"
             >
               {t.action.label}
             </button>

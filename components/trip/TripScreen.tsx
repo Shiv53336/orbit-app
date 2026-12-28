@@ -39,11 +39,11 @@ const WIDE_COLUMN = "md:w-full md:max-w-[40rem] md:mx-auto";
 const MANAGE: { key: TabKey; label: string; icon: IconName } = { key: "manage", label: "Manage", icon: "users" };
 
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
-  { key: "itinerary", label: "Plan", icon: "calendar" },
-  { key: "todo", label: "To-do", icon: "check" },
-  { key: "photos", label: "Photos", icon: "image" },
-  { key: "expenses", label: "Expenses", icon: "card" },
-  { key: "vault", label: "Vault", icon: "vault" },
+  { key: "itinerary", label: "Plan", icon: "tabPlan" },
+  { key: "todo", label: "To-do", icon: "tabTodo" },
+  { key: "photos", label: "Photos", icon: "tabPhotos" },
+  { key: "expenses", label: "Expenses", icon: "tabMoney" },
+  { key: "vault", label: "Vault", icon: "tabVault" },
 ];
 
 function Unavailable() {
@@ -230,7 +230,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                 >
                   {/* The open tab is told by its colour and weight alone: no pill behind it */}
                   <span className="relative w-full h-[22px] flex items-center justify-center @2xl/trip:w-auto @2xl/trip:h-auto">
-                    <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.8} />
+                    <Icon name={t.icon} className="w-5 h-5" strokeWidth={active ? 2.2 : 1.9} />
                     {badge?.count ? (
                       <span className="pp-tb-n" aria-hidden>
                         {badge.count}

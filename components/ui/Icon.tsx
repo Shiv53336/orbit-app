@@ -425,6 +425,12 @@ const PATHS: Record<string, ReactNode> = {
       <rect x="2" y="6" width="14" height="12" rx="2" />
     </>
   ),
+  // The trip's tabs at the foot of the screen
+  tabPlan: <path d="M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1M4 10h16M8 3v4M16 3v4" />,
+  tabTodo: <path d="M4 6.5 5.5 8 8 5M4 13l1.5 1.5L8 11.5M12 7h8M12 13.5h8M4 19.5h16" />,
+  tabPhotos: <path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M4 16l4.5-4.5L13 16l3-3 4 4M15.5 9h.01" />,
+  tabMoney: <path d="M5 6h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h10M16 12.5h.01" />,
+  tabVault: <path d="M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1M8 11V8a4 4 0 0 1 8 0v3" />,
 };
 
 export type IconName = keyof typeof PATHS;

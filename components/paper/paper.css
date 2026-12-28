@@ -72,6 +72,11 @@
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
+/* Kept to two lines: a little room below, or the tails of y and g are cut off */
+.pp-hero-title .line-clamp-2 {
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
 .pp-hero-sub {
   display: flex;
   align-items: center;
@@ -82,6 +87,7 @@
   font-size: 0.875rem;
   line-height: 1.4;
   color: #dfe6f3;
+  font-weight: 500;
 }
 /* The people going, as overlapping initials */
 .pp-ppl {
@@ -132,6 +138,17 @@
 .pp-round-white {
   background: #fff;
   color: var(--color-paper-ink);
+}
+/* Something new */
+.pp-new {
+  position: absolute;
+  top: 10px;
+  right: 11px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-gold-400);
+  border: 1.5px solid var(--color-navy);
 }
 .pp-pill {
   display: inline-flex;
@@ -294,6 +311,7 @@
   gap: 10px;
   font-size: 0.875rem;
   color: var(--color-muted);
+  font-weight: 500;
 }
 .pp-tint {
   flex: none;
@@ -322,6 +340,7 @@
   line-height: 1.45;
   color: var(--color-muted);
   overflow-wrap: anywhere;
+  font-weight: 500;
 }
 /* Time, distance, stop: three facts in a row */
 .pp-facts {
@@ -336,6 +355,7 @@
 .pp-facts dt {
   font-size: 0.8125rem;
   color: var(--color-muted);
+  font-weight: 500;
 }
 .pp-facts dd {
   font-size: 1rem;
@@ -472,6 +492,7 @@
 .pp-hd > span {
   font-size: 0.875rem;
   color: var(--color-muted);
+  font-weight: 500;
 }
 .pp-row {
   display: flex;
@@ -661,4 +682,38 @@
 /* Links and buttons in navy read on the dark ground in the light blue, as everywhere else */
 .dark :is(.pp-row, .pp-btn-text, .pp-mini-text em) {
   color: var(--color-orbit-300);
+}
+
+/* ---------- The note at the bottom ("Kashi Vishwanath Temple done", Undo) ---------- */
+.pp-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 28rem;
+  min-height: 52px;
+  padding: 6px 8px 6px 18px;
+  border-radius: 16px;
+  background: var(--color-navy);
+  color: #fff;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  font-weight: 600;
+  box-shadow: 0 12px 30px -8px rgba(11, 18, 32, 0.6);
+}
+.dark .pp-toast {
+  background: #26386a;
+}
+.pp-toast > span {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.pp-toast-act {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--color-gold-400);
+  font-weight: 700;
 }
