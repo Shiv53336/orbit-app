@@ -1,6 +1,6 @@
 import { clock, closesTooSoon, closingMin, fitDay, lastArrival, visitMin } from "./dayTimes";
 import { fmtDuration, fmtMinutes, minutesOf } from "./dates";
-import type { Stop, Trip } from "./types";
+import type { Stop } from "./types";
 
 /**
  * "Running late?" cutoff guard. Every stop with a closing time (temple gate,
@@ -297,14 +297,3 @@ export function probablyOver(stop: Pick<Stop, "time" | "closesAt" | "done">, now
 export function aheadNow(stops: Stop[], nowMin: number): Stop[] {
   return stops.map((s) => (minutesOf(s.time) <= nowMin && probablyOver(s, nowMin) ? { ...s, done: true } : s));
 }
-
-export type TripShift = NonNullable<Trip["lastShift"]>;
-
-/** How late a day runs: every "Running late" of that day added up. 0 on any other day. */
-export const lateOn = (trip: Pick<Trip, "lastShift">, day: number): number => (trip.lastShift?.day === day ? Math.max(0, trip.lastShift.total ?? trip.lastShift.minutes) : 0);
-
-/** The shift to save, with what was already late that day counted in, so 30 minutes and then 15 more reads "45 min late". */
-export const addShift = (trip: Pick<Trip, "lastShift">, shift: Omit<TripShift, "total">): TripShift => {
-  const before = lateOn(trip, shift.day);
-  return before ? { ...shift, total: before + shift.minutes } : shift;
-};

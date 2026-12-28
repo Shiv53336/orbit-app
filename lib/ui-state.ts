@@ -23,6 +23,8 @@ export interface TripUI {
   manageOpen: "roll" | "pay" | "people" | "ids" | null;
   /** The trip menu's "Import a plan": the Plan tab opens the import, then clears this */
   importOpen: boolean;
+  /** "Read it now" on the itinerary that waits for this trip (lib/waitingPlan.ts): the Plan tab opens the import on it, then clears this */
+  readWaiting: boolean;
   /** A new trip named after a place: the Plan tab opens "Pick your places" once, then clears this */
   pickPlaces: boolean;
   /** Route map focus; null = whole trip */
@@ -71,6 +73,7 @@ const DEFAULT_UI: TripUI = {
   day: null,
   manageOpen: null,
   importOpen: false,
+  readWaiting: false,
   pickPlaces: false,
   mapDay: null,
   photoView: "day-stop",

@@ -10,6 +10,7 @@
  */
 import { joinedCount, payState, travellers } from "./agency";
 import { parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
+import { payTotals } from "./pay/view";
 import type { DoToday } from "./people";
 import type { CurrencyCode, Trip } from "./types";
 
@@ -127,7 +128,7 @@ export function departureRows(trips: Trip[], now: Date, todo: Pick<DoToday, "key
       days: trip.days.length,
       joined,
       total,
-      pay: trip.pay && state ? { received: state.received, total: state.received + state.due, currency: trip.pay.currency, overdue: state.overdue.length } : null,
+      pay: trip.pay && state ? { received: state.received, total: payTotals(state).price, currency: trip.pay.currency, overdue: state.overdue.length } : null,
       attention,
       leader,
       haystack: [trip.name, ...places, ...travellers(trip).map((m) => m.name)].join("\n").toLowerCase(),

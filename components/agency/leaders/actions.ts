@@ -4,9 +4,9 @@
  * What the Tour leaders screens do: keep the agency's list, put leaders on trips, send them the invite, and make
  * one a leader once the owner has said who joined. The rules themselves are in lib/crew.ts.
  */
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { patchAgency, useAgencyState } from "@/lib/agency";
-import { andList, confirmLeader, crewOf, dropLeader, makeLeader, pickLeader, tripsToLead, type CrewLeader, type LeadPatch, type TripLead } from "@/lib/crew";
+import { andList, confirmLeader, crewOf, dropLeader, makeLeader, mendLeads, notLeader, pickLeader, tripsToLead, withPicks, type CrewLeader, type LeadPatch, type TripLead } from "@/lib/crew";
 import { fmtSpan, tripEndISO } from "@/lib/dates";
 import { useMyTrips, useNow } from "@/lib/hooks";
 import { withoutMember } from "@/lib/members";
@@ -22,21 +22,32 @@ import { outgoing, send } from "../share";
 
 export const firstName = greetName;
 
+/** What "Make leader" gives, in the words that stand next to every tap that gives it */
+export const LEADER_CAN = "A leader can do roll call, send updates, share tickets and change the plan, and sees payments and phone numbers.";
+
 export interface Crew {
   /** The agency's leaders, the saved ones and whoever leads a trip already */
   crew: CrewLeader[];
   /** Trips still to be led, soonest first */
   trips: Trip[];
   loading: boolean;
-  /** Saves the list with the agency's details, on this phone and on the account */
-  saveCrew: (next: CrewLeader[]) => void;
+  /** Saves the list with the agency's details, on this phone and on the account. False when this phone has no agency details to save it with; it says so unless `quiet`. */
+  saveCrew: (next: CrewLeader[], quiet?: boolean) => boolean;
 }
 
 /** The agency's list, with whoever leads `trips` already. Only for the agency's own account: a tour leader has no list to read. */
 export function useCrewOf(user: Pick<AppUser, "id">, trips: Trip[], loading = false): Crew {
   const { agency } = useAgencyState(user.id);
   const crew = useMemo(() => crewOf(agency?.crew, trips, user.id), [agency?.crew, trips, user.id]);
-  const saveCrew = useCallback((next: CrewLeader[]) => void patchAgency(user.id, { crew: next }, repo().kind === "firebase"), [user.id]);
+  const known = !!agency;
+  const saveCrew = useCallback(
+    (next: CrewLeader[], quiet = false) => {
+      if (known) void patchAgency(user.id, { crew: next }, repo().kind === "firebase");
+      else if (!quiet) toastError("Not saved. Your agency details are not on this phone yet: open Home with a signal, or set them up there, then try again.");
+      return known;
+    },
+    [user.id, known],
+  );
   return useMemo(() => ({ crew, trips, loading, saveCrew }), [crew, trips, loading, saveCrew]);
 }
 
@@ -49,6 +60,21 @@ export function useCrew(user: Pick<AppUser, "id">): Crew {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const trips = useMemo(() => tripsToLead(all ?? [], user.id, now), [all, user.id, dayKey]);
   return useCrewOf(user, trips, all === null);
+}
+
+/** Puts back a picked leader that an older app dropped from this trip (lib/crew.ts mendLeads), once per state of the trip. */
+export function useMendLeads(trip: Trip, crew: CrewLeader[]): void {
+  const tried = useRef("");
+  useEffect(() => {
+    const patch = mendLeads(trip, crew);
+    const key = JSON.stringify(patch?.agency?.toLead ?? "");
+    if (!patch || tried.current === key) return;
+    tried.current = key;
+    // With no signal it waits like any other change; refused, the trip simply stays as it is
+    void repo()
+      .updateTrip(trip.id, patch, trip)
+      .catch(() => undefined);
+  }, [trip, crew]);
 }
 
 /** Whether a tap sends the invite (their chat, or the share sheet), or can only copy it to paste */
@@ -81,12 +107,18 @@ function together(trip: Trip, steps: ((t: Trip) => LeadPatch)[]): { patch: LeadP
   return { patch, after };
 }
 
-/**
- * Saves who leads a trip. `off`: what becomes of someone who joined and no longer leads it: they leave the trip,
- * or stay on it as a traveller. Returns the leaders who still need the invite.
- */
-export async function saveLeads(trip: Trip, picked: CrewLeader[], dropped: TripLead[], off: "leave" | "stay" = "stay"): Promise<{ invite: CrewLeader[]; trip: Trip } | null> {
-  const { patch, after } = together(trip, [...dropped.map((d) => (t: Trip) => dropLeader(t, d)), ...picked.map((l) => (t: Trip) => pickLeader(t, l))]);
+interface SaveLeads {
+  /** What becomes of someone who joined and no longer leads the trip: they leave it, or stay on it as a traveller */
+  off?: "leave" | "stay";
+  /** Leader id → who on this trip the agency said they are ("Is this the same person?") */
+  same?: Record<string, string>;
+  /** The agency's list, which remembers who was picked. `added`: it has a new leader on it, so it is saved either way. */
+  crewing: Pick<Crew, "crew" | "saveCrew"> & { added?: boolean };
+}
+
+/** Saves who leads a trip. Returns the leaders who still need the invite, and the agency's list as it is now. */
+export async function saveLeads(trip: Trip, picked: CrewLeader[], dropped: TripLead[], { off = "stay", same = {}, crewing }: SaveLeads): Promise<{ invite: CrewLeader[]; trip: Trip; crew: CrewLeader[] } | null> {
+  const { patch, after } = together(trip, [...dropped.map((d) => (t: Trip) => dropLeader(t, d)), ...picked.map((l) => (t: Trip) => pickLeader(t, l, same[l.id]))]);
   const gone = off === "leave" ? dropped.filter((d) => d.state === "leads" && d.uid && d.uid !== trip.ownerId) : [];
   try {
     if (Object.keys(patch).length) await repo().updateTrip(trip.id, patch, trip);
@@ -95,6 +127,10 @@ export async function saveLeads(trip: Trip, picked: CrewLeader[], dropped: TripL
     fail(e);
     return null;
   }
+  // An account the agency has just named is known from now on: the next trip needs no guess
+  const named = (l: CrewLeader) => trip.members.find((m) => m.id === same[l.id])?.userId;
+  const crew = withPicks(crewing.crew.some((l) => named(l)) ? crewing.crew.map((l) => ({ ...l, ...(named(l) ? { uid: named(l)! } : {}) })) : crewing.crew, after);
+  if (crewing.added || crew !== crewing.crew) crewing.saveCrew(crew, true);
   const waiting = picked.filter(
     (l) => after.agency?.toLead?.some((x) => x.id === l.id) && !trip.agency?.toLead?.some((x) => x.id === l.id) && !after.members.some((m) => m.userId && m.id === after.agency?.toLead?.find((x) => x.id === l.id)?.member),
   );
@@ -106,9 +142,20 @@ export async function saveLeads(trip: Trip, picked: CrewLeader[], dropped: TripL
         .filter(Boolean)
         .join(". ") || `${trip.name} has no leader`;
     // Someone taken off the trip lost their access: that can't be put back with a tap, they need the invite again
-    toast(say, gone.length ? undefined : { label: "Undo", run: () => void repo().updateTrip(trip.id, before(trip, patch), after).catch(fail) });
+    toast(
+      say,
+      gone.length
+        ? undefined
+        : {
+            label: "Undo",
+            run: () => {
+              void repo().updateTrip(trip.id, before(trip, patch), after).catch(fail);
+              crewing.saveCrew(withPicks(crewing.crew, trip), true);
+            },
+          },
+    );
   }
-  return { invite: waiting, trip: after };
+  return { invite: waiting, trip: after, crew };
 }
 
 /** A leader who joined, off the trip altogether: their access first, then their name on the list. */
@@ -170,12 +217,39 @@ export async function sayYes(trip: Trip, lead: TripLead, crew: CrewLeader[], sav
     }
     // From now on their account is known: the next trip needs no guess
     const uid = account.userId;
-    saveCrew(crew.map((l) => (l.id === lead.crew ? { ...l, uid } : l)));
+    saveCrew(
+      withPicks(
+        crew.map((l) => (l.id === lead.crew ? { ...l, uid } : l)),
+        { ...now, ...patch },
+      ),
+      true,
+    );
     toast(`${firstName(lead.name)} leads ${trip.name}`);
     return true;
   } catch (e) {
     fail(e);
     return false;
+  }
+}
+
+/** "Someone else": they stay a traveller, or go on asking to join, and are not asked about again on this trip. */
+export async function sayNo(trip: Trip, lead: TripLead, crew: CrewLeader[], saveCrew: Crew["saveCrew"]): Promise<void> {
+  const uid = lead.account?.userId ?? lead.request?.userId;
+  const patch = lead.crew && uid ? notLeader(trip, lead.crew, uid) : {};
+  if (!patch.agency) return;
+  const after = { ...trip, ...patch };
+  try {
+    await repo().updateTrip(trip.id, patch, trip);
+    saveCrew(withPicks(crew, after), true);
+    toast(lead.account ? `${lead.account.name} stays a traveller. Your leader ${lead.name} has still to join` : `${lead.request?.name ?? "Someone"} still asks to join. Let them in from the requests, or not`, {
+      label: "Undo",
+      run: () => {
+        void repo().updateTrip(trip.id, { agency: trip.agency }, after).catch(fail);
+        saveCrew(withPicks(crew, trip), true);
+      },
+    });
+  } catch (e) {
+    fail(e);
   }
 }
 
@@ -187,7 +261,7 @@ export async function promote(trip: Trip, member: Member, crew: CrewLeader[], sa
   try {
     await repo().updateTrip(trip.id, patch, trip);
     const uid = member.userId;
-    if (!crew.some((l) => l.uid === uid)) saveCrew([...crew, { id: `u-${uid}`, name: member.name, phone, uid, at: Date.now() }]);
+    if (!crew.some((l) => l.uid === uid)) saveCrew([...crew, { id: `u-${uid}`, name: member.name, phone, uid, at: Date.now() }], true);
     toast(`${firstName(member.name)} leads ${trip.name}`, {
       label: "Undo",
       run: () =>

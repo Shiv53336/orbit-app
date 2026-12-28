@@ -6,9 +6,12 @@
  */
 import { guests, payState, stayState, ticketsFor } from "./agency";
 import { andList, leadsOf, type CrewLeader } from "./crew";
+import { minutesOf, sortStops } from "./dates";
+import type { LiveStop } from "./liveStop";
+import { currentMeetingPoint, fmtWait } from "./location/meetingPoint";
 import { greetName } from "./names";
 import { idsMissing } from "./people";
-import type { Day, Stay, Trip, TripContact, TripDoc } from "./types";
+import type { Day, MeetingPoint, Stay, Trip, TripContact, TripDoc } from "./types";
 
 export interface Stand {
   text: string;
@@ -83,6 +86,21 @@ export function tonight(trip: Pick<Trip, "stays">, day: Pick<Day, "stay"> | unde
   const stay = stays.find((s) => same(s.hotel, named)) ?? null;
   if (!named) return null;
   return { hotel: named, rooms: stay?.rooms.filter((r) => r.members.length).length ?? 0, stay };
+}
+
+/** "30 min", "1 hour", "1 h 30 min" */
+export const lateWords = (minutes: number): string => (minutes === 60 ? "1 hour" : fmtWait(minutes));
+
+/**
+ * The meeting point that belongs to where the group is now: it leaves before the stop after this one begins. One for
+ * this evening says nothing about the morning's bus. `live`: lib/liveStop.ts.
+ */
+export function meetingFor(trip: Parameters<typeof currentMeetingPoint>[0] & Pick<Trip, "days">, live: Pick<LiveStop, "stop" | "here"> | null, now: Date): MeetingPoint | null {
+  const point = live ? currentMeetingPoint(trip, now) : null;
+  if (!point?.leavesAt || !live?.stop) return point;
+  const stops = sortStops(trip.days[point.day - 1]?.stops ?? []).filter((s) => s.time && !s.done);
+  const next = live.here ? stops[stops.findIndex((s) => s.id === live.stop!.id) + 1] : live.stop;
+  return next?.time && minutesOf(next.time) < minutesOf(point.leavesAt) ? null : point;
 }
 
 const DRIVES = /\b(driver|bus|coach|cab|taxi|jeep|van|car|chauffeur)\b/i;

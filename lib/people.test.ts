@@ -146,8 +146,29 @@ describe("traveller records", () => {
     const live = trip({ id: "l", startDate: "2026-12-25", rollCall: { label: "Bus", here: ["b"], at: now.getTime() - 60_000, by: "agent" } });
     expect(doToday([trip({ people }), live], now, String).map((d) => [d.kind, d.title])).toEqual([
       ["roll", "1 not here yet"],
-      ["ids", "1 ID missing"],
+      ["ids", "1 photo ID missing"],
     ]);
+  });
+});
+
+describe("money that is still to come in", () => {
+  const now = new Date(2026, 11, 28, 9);
+  const lines = (over: Partial<Trip>) => doToday([trip({ startDate: "2027-03-01", ...over })], now, String).map((d) => [d.kind, d.title, d.text.replace(/^.*?, /, "")]);
+  const pay = { price: 500, currency: "INR" as const, due: "2027-01-08", paid: { b: 200 } };
+
+  it("is said two weeks before its date, with how many people it is from", () => {
+    expect(lines({ pay })).toEqual([["due", "800 still to come in", "from 2 people"]]);
+    expect(lines({ pay: { ...pay, paid: { b: 500, c: 100 } } })).toEqual([["due", "400 still to come in", "from 1 person"]]);
+    // Two weeks away counts, a day more does not, and neither does a price with no date
+    expect(lines({ pay: { ...pay, due: "2027-01-11" } })).toHaveLength(1);
+    expect(lines({ pay: { ...pay, due: "2027-01-12" } })).toEqual([]);
+    expect(lines({ pay: { ...pay, due: null } })).toEqual([]);
+    expect(lines({ pay: { ...pay, paid: { b: 500, c: 500 } } })).toEqual([]);
+  });
+
+  it("asks only for the step whose date is near, and overdue money keeps its own line", () => {
+    expect(lines({ pay: { ...pay, due: "2027-02-20", parts: [{ amount: 100, due: "2027-01-02" }], paid: {} } })).toEqual([["due", "200 still to come in", "from 2 people"]]);
+    expect(lines({ pay: { ...pay, due: "2026-12-20" } })).toEqual([["pay", "800 overdue", "2 travellers"]]);
   });
 });
 

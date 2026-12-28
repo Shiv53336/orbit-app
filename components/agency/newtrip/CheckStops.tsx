@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { fmtTime } from "@/lib/dates";
 import { draftStats, LIMITS, MODE_META, TRANSPORT_MODES, type ImportDraft } from "@/lib/import/draft";
-import { planDays, type ReadStop } from "@/lib/clientTrip";
+import { planDays, type ReadStop, type willSave } from "@/lib/clientTrip";
 import { ReportSheet } from "../../safety/ReportSheet";
 import { PaperButton } from "../../paper";
 import { fieldCls } from "../../ui/Field";
@@ -15,9 +15,9 @@ import { cn } from "../../ui/cn";
 /** A stop from the itinerary while it is being checked */
 export type CheckStop = ReadStop & { key: string; included: boolean; looking: boolean };
 
-function StopRow({ s, editing, onEdit, update }: { s: CheckStop; editing: boolean; onEdit: (on: boolean) => void; update: (p: Partial<CheckStop>) => void }) {
+function StopRow({ s, out, editing, onEdit, update }: { s: CheckStop; /** Ticked, and still not saved: why */ out: string; editing: boolean; onEdit: (on: boolean) => void; update: (p: Partial<CheckStop>) => void }) {
   const mode = MODE_META[s.mode];
-  const small = [s.mode !== "stop" ? mode.label : "", s.note, s.coords ? "" : s.looking ? "Finding it on the map" : "No map pin yet"].filter(Boolean).join(", ");
+  const small = out || [s.mode !== "stop" ? mode.label : "", s.note, s.coords ? "" : s.looking ? "Finding it on the map" : "No map pin yet"].filter(Boolean).join(", ");
   return (
     <li className="ah-stop">
       <div className="ah-stop-row">
@@ -57,12 +57,12 @@ function StopRow({ s, editing, onEdit, update }: { s: CheckStop; editing: boolea
 }
 
 /** Every stop that was read, by day: leave one out, or put its time, name or note right. */
-export function CheckStops({ draft, stops, byAi, keepPdf, onKeepPdf, update, onClose }: { draft: ImportDraft; stops: CheckStop[]; byAi: boolean; /** null: it did not come from a PDF */ keepPdf: boolean | null; onKeepPdf: (on: boolean) => void; update: (key: string, p: Partial<CheckStop>) => void; onClose: () => void }) {
+export function CheckStops({ draft, stops, keep, byAi, keepPdf, onKeepPdf, update, onClose }: { draft: ImportDraft; stops: CheckStop[]; /** What will be saved of them (lib/clientTrip.ts willSave) */ keep: ReturnType<typeof willSave>; byAi: boolean; /** null: it did not come from a PDF */ keepPdf: boolean | null; onKeepPdf: (on: boolean) => void; update: (key: string, p: Partial<CheckStop>) => void; onClose: () => void }) {
   const [editing, setEditing] = useState<string | null>(null);
+  const outOf = (s: CheckStop) => (keep.twice.has(s.key) ? "Written twice, so it is saved once" : keep.unnamed.has(s.key) ? "It has no name, so it is left out" : "");
   const [reporting, setReporting] = useState(false);
   const { targets } = planDays(draft);
   const stats = draftStats(draft);
-  const picked = stops.filter((s) => s.included).length;
   return (
     <>
       <Sheet
@@ -73,7 +73,7 @@ export function CheckStops({ draft, stops, byAi, keepPdf, onKeepPdf, update, onC
         initialSnap="full"
         footer={
           <PaperButton tone="navy" className="w-full" onClick={onClose}>
-            {picked === stops.length ? "All good" : `Use ${picked} of ${stops.length} stops`}
+            {keep.saved === stops.length ? "All good" : `Use ${keep.saved} of ${stops.length} stops`}
           </PaperButton>
         }
       >
@@ -96,7 +96,7 @@ export function CheckStops({ draft, stops, byAi, keepPdf, onKeepPdf, update, onC
                 {list.length > 0 && (
                   <ul className="ah-box">
                     {list.map((s) => (
-                      <StopRow key={s.key} s={s} editing={editing === s.key} onEdit={(on) => setEditing(on ? s.key : null)} update={(p) => update(s.key, p)} />
+                      <StopRow key={s.key} s={s} out={outOf(s)} editing={editing === s.key} onEdit={(on) => setEditing(on ? s.key : null)} update={(p) => update(s.key, p)} />
                     ))}
                   </ul>
                 )}

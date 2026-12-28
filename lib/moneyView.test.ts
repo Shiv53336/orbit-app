@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeLedger, expenseShares, tripCurrencies } from "./money";
-import { billText, byDay, dayLabel, dayShort, dueWords, listNames, shortNames, stampDate, tripBill, type Bill } from "./moneyView";
+import { billText, byDay, dayLabel, dayShort, dueWords, listNames, onLatest, remindText, shortNames, stampDate, tripBill, type Bill } from "./moneyView";
 import type { CurrencyCode, Expense, Member, Payment } from "./types";
 
 const person = (id: string, name: string, was?: string[]): Member => ({ id, name, color: "indigo", userId: `u_${id}`, role: "member", ...(was ? { was } : {}) });
@@ -170,5 +170,35 @@ describe("day words", () => {
     expect(dayLabel(d, "en-US")).toBe("Monday, December 28");
     expect(dayShort(d, "en-GB")).toBe("Monday 28");
     expect(stampDate(d.getTime(), "en-GB")).toBe("28 Dec 2026");
+  });
+});
+
+describe("remindText", () => {
+  it("says who, how much, for what and how to pay", () => {
+    const [due] = tripBill(four, varanasi, [], ["INR"], "asha").dues;
+    expect(remindText(due, "Asha", "Varanasi with family", "asha@upi")).toBe("Hi Meera, your part of the costs of Varanasi with family is still open: ₹13,120 to Asha.\nUPI ID: asha@upi");
+    expect(remindText(due, "Asha", "Varanasi with family")).not.toContain("UPI");
+  });
+  it("asks a crowd together", () => {
+    expect(remindText({ who: "29 people", amount: 87000, currency: "INR", transfer: null }, "Asha", "Ooty")).toBe("Hi everyone, 29 people still have a part of the costs of Ooty open, ₹870 in all to Asha. Your own amount is in Orbit, under Expenses.");
+  });
+});
+
+describe("onLatest", () => {
+  const opened = exp("Dinner", 500_00, "asha", 1, { splitAmong: ["shiv", "asha"], splitMode: "equal", stopId: null });
+  const typed = (x: Partial<Expense> = {}) => ({ ...opened, ...x });
+  it("keeps what someone else changed meanwhile, where this person changed nothing", () => {
+    const latest = { ...opened, title: "Dinner by the river", paidBy: "rohan", day: 2, stopId: "s1" };
+    expect(onLatest(opened, typed({ amountPaise: 700_00 }), latest)).toMatchObject({ title: "Dinner by the river", paidBy: "rohan", day: 2, stopId: "s1", amountPaise: 700_00 });
+  });
+  it("this person's own change wins over the same thing changed by someone else", () => {
+    expect(onLatest(opened, typed({ title: "Supper" }), { ...opened, title: "Lunch" }).title).toBe("Supper");
+  });
+  it("never mixes one person's amount with another's split", () => {
+    const latest = { ...opened, amountPaise: 900_00, splitMode: "exact" as const, exactShares: { shiv: 400_00, asha: 500_00 } };
+    const out = onLatest(opened, typed({ amountPaise: 700_00 }), latest);
+    expect([out.amountPaise, out.splitMode, out.exactShares ?? null]).toEqual([700_00, "equal", null]);
+    // and takes all of the other's when only the name was changed here
+    expect(onLatest(opened, typed({ title: "Supper" }), latest)).toMatchObject({ title: "Supper", amountPaise: 900_00, splitMode: "exact", exactShares: { shiv: 400_00, asha: 500_00 } });
   });
 });

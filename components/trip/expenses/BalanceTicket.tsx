@@ -22,7 +22,7 @@ export function BalanceTicket({
   cur,
   count,
   many,
-  owesAnywhere,
+  open,
   onSettle,
   onAdd,
   onInvite,
@@ -33,8 +33,8 @@ export function BalanceTicket({
   count: number;
   /** The trip has spent in more than one currency */
   many: boolean;
-  /** You owe someone, in this or another currency: the bill has something to pay */
-  owesAnywhere: boolean;
+  /** Something is still to be paid by you or to you, in this or another currency: the bill has the way to do it */
+  open: boolean;
   onSettle: () => void;
   onAdd: () => void;
   onInvite: () => void;
@@ -100,7 +100,7 @@ export function BalanceTicket({
   const stub = (
     <div className="pp-acts">
       <PaperButton tone="gold" onClick={onSettle}>
-        {owesAnywhere ? "Settle up" : "See receipt"}
+        {open ? "Settle up" : "See receipt"}
       </PaperButton>
       {add}
     </div>

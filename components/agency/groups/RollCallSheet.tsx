@@ -9,14 +9,14 @@
  */
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { fmtTime, tripPhase } from "@/lib/dates";
-import { NO_GROUP, carriesOn, countsByGroup, groupStatus, myGroups, rollByGroup, rollSummary, setAway, tickAll, toggleTick, untickAll, withTicks, type GroupRoll } from "@/lib/groups/roll";
+import { NO_GROUP, beginCount, carriesOn, countsByGroup, groupStatus, myGroups, rollByGroup, rollSummary, setAway, tickAll, toggleTick, undoCount, untickAll, withTicks, type GroupRoll } from "@/lib/groups/roll";
 import { SEATS_MAX, doneByLeaving, labelFor, seatOrder, shortNames } from "@/lib/groups/seats";
 import { useNow, useOnline } from "@/lib/hooks";
 import { liveStop } from "@/lib/liveStop";
 import { currentMeetingPoint } from "@/lib/location/meetingPoint";
-import { noteLine } from "@/lib/manage";
+import { meetingFor, noteLine } from "@/lib/manage";
 import { findsPerson } from "@/lib/names";
-import { patchStopNow } from "@/lib/ops";
+import { currentTrip, patchStopNow } from "@/lib/ops";
 import { ROLL_FRESH_MS, recordOf } from "@/lib/people";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
@@ -54,47 +54,63 @@ const groupKey = (g: GroupRoll) => g.group?.id ?? NO_GROUP;
 /** Tells one saved state of the count from the next */
 const stamp = (r: RollCall | null) => (r ? `${r.started ?? ""}:${r.at}:${r.here.length}:${r.away?.length ?? 0}:${r.left ?? 0}` : "none");
 
-/** The count in progress and how to save a tap on it. */
-function useCount(place: string) {
+/** The count in progress and how to save a tap on it. Every change gives back what takes it back again (Undo). */
+function useCount(place: string, now: Date) {
   const { trip, user } = useTripData();
-  const [started, setStarted] = useState(() => carriesOn(trip.rollCall, Date.now(), ROLL_FRESH_MS));
-  const [label, setLabelText] = useState(started ? (trip.rollCall?.label ?? "") : place);
+  const onTrip = trip.rollCall ?? null;
+  // Once a count is going it stays on screen, also when another leader is the one who begins it
+  const [seen, setSeen] = useState(false);
+  const started = seen || carriesOn(onTrip, now.getTime(), ROLL_FRESH_MS);
+  if (started !== seen) setSeen(started);
+  const [typed, setTyped] = useState(place);
   // What this screen last saved, shown until the trip itself shows it: a quick second tap builds on the first
   const [local, setLocal] = useState<{ rec: RollCall; over: string } | null>(null);
-  const onTrip = trip.rollCall ?? null;
   const live = local && stamp(onTrip) === local.over ? local.rec : onTrip;
   // Before the first tap of a new count nobody is ticked, whatever the last count said
   const current: RollCall | null = started ? live : null;
-  const here = current?.here ?? [];
+  const label = current?.label ?? typed;
+  const tick = () => ({ label, by: user.id, at: Date.now() });
+  const fresh = () => beginCount(live, tick());
+  /** What the screen shows before the first tap: nobody here yet, and whoever is not coming today already out */
+  const blank = useMemo(() => beginCount(live, { label: typed, by: user.id, at: now.getTime() }), [live, typed, user.id, now]);
 
-  function put(rec: RollCall) {
-    setStarted(true);
-    setLocal({ rec, over: stamp(onTrip) });
+  /** Takes one change back, from the count as it stands when Undo is tapped */
+  const undo = (was: RollCall, done: RollCall) => async () => {
+    try {
+      const t = await currentTrip(trip.id);
+      const rec = t && undoCount(was, done, t.rollCall, tick());
+      if (rec) await repo().updateTrip(trip.id, { rollCall: rec }, t);
+      else toast("A new count has begun since, so this one stays as it is");
+    } catch (e) {
+      toastError((e as Error).message || "Couldn't undo it");
+    }
+  };
+  /** Saves against what was last saved, not against the trip this screen began from: only then is an untick a change */
+  function put(was: RollCall, done: RollCall) {
+    setSeen(true);
+    setLocal({ rec: done, over: stamp(onTrip) });
     void repo()
-      .updateTrip(trip.id, { rollCall: rec }, trip)
+      .updateTrip(trip.id, { rollCall: done }, { ...trip, rollCall: live })
       .catch((e: Error) => toastError(e.message || "Couldn't save the roll call"));
+    return undo(was, done);
   }
   /** Every tap is saved, so a second leader or the office sees the same count */
-  const save = (next: string[], groupId?: string | null, from: RollCall | null = current, as = label) => put(withTicks(from, next, { label: as, by: user.id, at: Date.now(), groupId }));
-  const saveAway = (list: Member[], on: boolean) => {
-    const base = current ?? withTicks(null, [], { label, by: user.id, at: Date.now() });
-    put({
-      ...setAway(
-        base,
-        list.map((m) => m.id),
-        on,
-      ),
-      at: Date.now(),
-      by: user.id,
-    });
-  };
-  /** Back to how the count was before the last change */
-  const undoTo = (was: RollCall | null) => () => put({ ...(was ?? { ...withTicks(null, [], { label, by: user.id, at: Date.now() }), started: current?.started ?? Date.now() }), at: Date.now(), by: user.id });
-  function rename(next: string) {
-    setLabelText(next);
-    if (current) save(here, null, current, next);
+  function save(here: string[], groupId?: string | null) {
+    const was = current ?? fresh();
+    return put(was, withTicks(was, here, { ...tick(), groupId }));
   }
-  return { current, here, label, rename, save, saveAway, undoTo, put };
+  function saveAway(list: Member[], on: boolean) {
+    const was = current ?? fresh();
+    const ids = list.map((m) => m.id);
+    return put(was, setAway(was, ids, on, tick()));
+  }
+  const again = () => put(current ?? blank, fresh());
+  const leave = () => put(current ?? blank, { ...(current ?? blank), left: Date.now() });
+  function rename(next: string) {
+    setTyped(next);
+    if (current) put(current, withTicks(current, current.here, { ...tick(), label: next }));
+  }
+  return { count: current ?? blank, going: !!current, label, rename, save, saveAway, again, leave };
 }
 
 type Tool = null | "missing" | "menu" | "where" | "late" | "help" | "numbers" | "say" | "groups" | "map" | "leaders";
@@ -108,9 +124,10 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
   const [stop] = useState<Stop | null>(() => live?.stop ?? null);
   const [here0] = useState(() => !!live?.here);
   const stopName = stop ? inShort(stopPlace(stop, en)) : inShort(place ?? "");
-  const count = useCount(stopName);
-  const { current, here, label, save } = count;
-  const roll = useMemo(() => rollByGroup({ ...trip, rollCall: current }), [trip, current]);
+  const count = useCount(stopName, now);
+  const { count: rec, label, save } = count;
+  const here = rec.here;
+  const roll = useMemo(() => rollByGroup({ ...trip, rollCall: rec }), [trip, rec]);
   const byBus = countsByGroup(trip);
   const owner = trip.agency?.ownerId === user.id;
   const mine = myGroups(trip, user.id);
@@ -137,7 +154,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
   const gid = byBus ? (group ? groupKey(group) : null) : null;
   const busOf = (m: Member) => (byBus ? groupKey(roll.groups.find((g) => g.here.includes(m) || g.missing.includes(m) || g.away.includes(m)) ?? roll.groups[0]) : null);
 
-  const point = live ? currentMeetingPoint(trip, now) : null;
+  const point = meetingFor(trip, live, now);
   const heading = label.trim() || "Roll call";
   const onPlan = !!stop && label.trim() === stopName;
   const note = onPlan && !point ? noteLine(trip, dayOf(trip, now) + 1, stopNote(stop, en)) : "";
@@ -146,27 +163,23 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
   const sub = meet ? [time, meet].filter(Boolean).join(", ") : [time, note.length <= NOTE_SHORT ? note : ""].filter(Boolean).join(". ");
 
   function everyone() {
-    const was = current;
-    save(tickAll(here, at.missing), gid);
-    toast(group ? `Everyone on ${group.name} marked here` : "Everyone marked here", { label: "Undo", run: count.undoTo(was) });
+    const undo = save(tickAll(here, at.missing), gid);
+    toast(group ? `Everyone on ${group.name} marked here` : "Everyone marked here", { label: "Undo", run: undo });
   }
   function again() {
-    const was = current;
-    if (group) save(untickAll(here, [...group.here, ...group.missing]), gid);
-    else save([], null, null);
+    const undo = group ? save(untickAll(here, [...group.here, ...group.missing]), gid) : count.again();
     setTool(null);
-    toast(group ? `${group.name}: starting from nobody` : "Count started again", { label: "Undo", run: count.undoTo(was) });
+    toast(group ? `${group.name}: starting from nobody` : "Count started again", { label: "Undo", run: undo });
   }
   function away(list: Member[]) {
-    const was = current;
-    count.saveAway(list, true);
+    const undo = count.saveAway(list, true);
     setTool(null);
-    toast(list.length === 1 ? `${firstName(list[0].name)} is not coming` : `${list.length} people are not coming`, { label: "Undo", run: count.undoTo(was) });
+    toast(list.length === 1 ? `${firstName(list[0].name)} is not coming` : `${list.length} people are not coming`, { label: "Undo", run: undo });
   }
 
   /** Everyone is on: the bus drives off, the stop is ticked when it is behind the group, and the next count starts fresh. */
   async function letsGo() {
-    if (!current || leaving) return;
+    if (!count.going || leaving) return;
     setLeaving(true);
     const svg = bus.current;
     if (svg && !reducedMotion()) {
@@ -175,20 +188,16 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
         .animate([{ transform: "none" }, { transform: "translateX(-7px)", offset: 0.22, easing: "cubic-bezier(.5,0,.9,.4)" }, { transform: "translateX(115%)" }], { duration: 950, easing: "ease-out", fill: "forwards" })
         .finished.catch(() => undefined);
     }
-    const was = current;
-    count.put({ ...current, left: Date.now() });
+    const undo = count.leave();
     const tick = onPlan && doneByLeaving(stop, here0);
     if (tick) void patchStopNow(trip.id, stop!.id, { done: true }).catch((e: Error) => toastError(e.message || "Couldn't tick off the stop"));
     const next = nextAfter(trip, now, tick ? stop!.id : null);
     onClose();
     toast(next ? `Next: ${inShort(stopPlace(next, en))}${next.time ? `, ${fmtTime(next.time)}` : ""}` : "Everyone is on board", {
       label: "Undo",
-      run: () => {
-        const { left: _left, ...back } = was;
-        void repo()
-          .updateTrip(trip.id, { rollCall: { ...back, at: Date.now() } })
-          .catch((e: Error) => toastError(e.message || "Couldn't undo it"));
-        if (tick) void patchStopNow(trip.id, stop!.id, { done: false });
+      run: async () => {
+        await undo();
+        if (tick) await patchStopNow(trip.id, stop!.id, { done: false }).catch((e: Error) => toastError(e.message || "Couldn't put the stop back"));
       },
     });
   }
@@ -207,7 +216,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
         Let&apos;s go
       </PaperButton>
     );
-  else if (allIn)
+  else if (allIn || !at.total)
     stub = (
       <PaperButton className="w-full" onClick={() => setView(ALL)}>
         See the whole group
@@ -249,8 +258,8 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
         <Ticket label="The count" stub={stub}>
           <div className="mg-count">
             <p aria-live="polite">
-              {!roll.total ? (
-                <b className="mg-sm">Nobody to count yet</b>
+              {!at.total ? (
+                <b className="mg-sm">{at.away.length ? "Nobody is coming" : "Nobody to count yet"}</b>
               ) : allIn ? (
                 <b className={at.away.length || (group?.name.length ?? 0) > 12 ? "mg-sm" : undefined}>{group ? `${group.name} is all here` : "Everyone is here"}</b>
               ) : (
@@ -261,8 +270,10 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
             </p>
             {at.away.length > 0 && <span className="mg-pill mg-info">{at.away.length} not coming</span>}
           </div>
-          {!roll.total ? (
-            <p className="pp-note">Add travellers to the trip first. The roll call uses that list.</p>
+          {!at.total ? (
+            <p className="pp-note">
+              {at.away.length ? "If someone comes after all, tap Coming below." : group ? "Nobody is on this bus yet. Add people in Buses and groups." : "Add travellers to the trip first. The roll call uses that list."}
+            </p>
           ) : overview || people.length > SEATS_MAX ? (
             <div className={cn("mg-bar", allIn && "mg-bar-ok")} aria-hidden>
               <i style={{ transform: `scaleX(${at.total ? at.here.length / at.total : 0})` }} />
@@ -301,7 +312,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
                     key={groupKey(g)}
                     pic="m-bus"
                     title={g.name}
-                    stand={{ text: `${g.here.length} of ${g.total}, ${who}`, pill: s.text, tone: s.tone === "ok" ? "good" : s.tone === "warn" ? "warn" : "info" }}
+                    stand={{ text: `${g.total || !g.away.length ? `${g.here.length} of ${g.total}` : many(g.away.length, "traveller")}, ${who}`, pill: s.text, tone: s.tone === "ok" ? "good" : s.tone === "warn" ? "warn" : "info" }}
                     onClick={() => setView(groupKey(g))}
                   />
                 );
@@ -312,7 +323,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
             </p>
           </section>
         ) : (
-          roll.total > 0 && (
+          at.total > 0 && (
             <section aria-label={group ? `People on ${group.name}` : "Travellers"}>
               <div className="mg-sec">
                 <h2>Tap people as they come</h2>
@@ -351,7 +362,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
         {at.away.length > 0 && (
           <section aria-label="Not coming">
             <div className="mg-sec">
-              <h2>Not coming this time</h2>
+              <h2>Not coming today</h2>
             </div>
             <div className="pp-card mg-box" style={{ marginTop: 6 }}>
               {at.away.map((m) => (
@@ -396,7 +407,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
             <Option icon="pin" onClick={() => setTool("where")}>
               Change the place
             </Option>
-            {current && here.length > 0 && (
+            {here.length > 0 && (
               <Option icon="minus" onClick={again}>
                 {group ? `Start ${group.name} again` : "Start the count again"}
               </Option>
@@ -419,7 +430,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
         <WhereSheet
           label={label}
           stops={live ? (trip.days[dayOf(trip, now)]?.stops ?? []).map((s) => inShort(stopPlace(s, en))) : []}
-          point={point?.name}
+          point={live ? currentMeetingPoint(trip, now)?.name : undefined}
           onSave={(next) => {
             count.rename(next);
             setTool(null);

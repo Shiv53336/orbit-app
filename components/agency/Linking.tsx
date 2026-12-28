@@ -10,6 +10,7 @@ import { linkHints, linkMember, type LinkHint } from "@/lib/members";
 import { recordOf } from "@/lib/people";
 import { repo } from "@/lib/repo";
 import { readJSON, writeJSON } from "@/lib/storage";
+import { notYetClients } from "@/lib/toLead";
 import type { Member, Trip, TripDoc } from "@/lib/types";
 import { useTripData } from "../trip/TripContext";
 import { PaperButton } from "../paper";
@@ -33,6 +34,12 @@ export async function linkPeople(trip: Trip, docs: TripDoc[], listed: Member, jo
   }
 }
 
+/** The list without the names kept for tour leaders, and without the account that may be one of them */
+function clientsOf(trip: Trip): Member[] {
+  const not = notYetClients(trip);
+  return trip.members.filter((m) => !not.has(m.id));
+}
+
 const SKIP_KEY = (tripId: string) => `orbit.v1.linkSkip.${tripId}`;
 
 /** "Aisyah joined. Same person as Wan Nur Aisyah Humaira on your list?" One card per likely pair. */
@@ -42,8 +49,7 @@ export function LinkHints() {
   const [busy, setBusy] = useState<string | null>(null);
   const staff = useMemo(() => [trip.agency?.ownerId ?? trip.ownerId, ...(trip.agency?.leaders ?? [])], [trip.agency, trip.ownerId]);
   // Someone picked to lead this trip is asked about on Manage and on Tour leaders, where the answer also gives them their rights
-  const leading = useMemo(() => new Set((trip.agency?.toLead ?? []).map((x) => x.member)), [trip.agency]);
-  const hints = useMemo(() => linkHints(trip.members, staff).filter((h) => !leading.has(h.listed.id)), [trip.members, staff, leading]);
+  const hints = useMemo(() => linkHints(clientsOf(trip), staff), [trip, staff]);
   const key = (h: LinkHint) => `${h.joined.id}:${h.listed.id}`;
   const shown = hints.filter((h) => !skipped.includes(key(h)));
   if (!shown.length) return null;
@@ -92,7 +98,7 @@ export function LinkSheet({ joined, onClose }: { joined: Member; onClose: () => 
   const { trip, docs } = useTripData();
   // Not the names kept for tour leaders: linking one of those does not make anyone a leader
   const free = trip.members.filter((m) => m.userId === null && !trip.agency?.toLead?.some((x) => x.member === m.id));
-  const likely = linkHints(trip.members).find((h) => h.joined.id === joined.id)?.listed.id;
+  const likely = linkHints(trip.members.filter((m) => m.userId || free.includes(m))).find((h) => h.joined.id === joined.id)?.listed.id;
   const [pick, setPick] = useState(likely ?? "");
   const [busy, setBusy] = useState(false);
   const listed = free.find((m) => m.id === pick);

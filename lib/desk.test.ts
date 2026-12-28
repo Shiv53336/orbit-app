@@ -62,6 +62,13 @@ describe("the departures table", () => {
     expect(joinedText(rows[0])).toBe("2 of 3 joined");
   });
 
+  it("counts clients only: a tour leader, and one still to be confirmed, are the agency's own people", () => {
+    const [row] = departureRows([trip({ agency: { ...AGENCY, leaders: ["u3"], toLead: [{ id: "c1", member: "m2" }] } })], NOW);
+    expect(row).toMatchObject({ joined: 1, total: 1, leader: "Joseph Mollel" });
+    // Still found by name in the search box
+    expect(row.haystack).toContain("daniel harris");
+  });
+
   it("adds up what was paid from the trip's own records, and counts who is late", () => {
     const pay = { price: 420000, currency: "USD" as const, due: "2027-01-20", paid: { m1: 420000, m2: 100000 } };
     const [row] = departureRows([trip({ pay })], NOW);
@@ -87,7 +94,7 @@ describe("the departures table", () => {
     const rows = departureRows([a, b], NOW, todo);
     expect(rows[0].attention.map((x) => [x.kind, x.text])).toEqual([
       ["pay", "$12,600 overdue"],
-      ["ids", "3 IDs missing"],
+      ["ids", "3 photo IDs missing"],
     ]);
     expect(rows[1].attention).toEqual([]);
   });

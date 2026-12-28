@@ -6,8 +6,9 @@ import { fmtMonthDay, fmtTime, minutesOf, parseISODate, tripEndISO } from "@/lib
 import { feedbackSummary, rollCallState } from "@/lib/agency";
 import { carriesOn } from "@/lib/groups/roll";
 import type { LiveStop } from "@/lib/liveStop";
-import { noteLine } from "@/lib/manage";
-import { currentMeetingPoint, fmtWait } from "@/lib/location/meetingPoint";
+import { labelFor } from "@/lib/groups/seats";
+import { meetingFor, noteLine } from "@/lib/manage";
+import { fmtWait } from "@/lib/location/meetingPoint";
 import { ROLL_FRESH_MS } from "@/lib/people";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { photoKey } from "@/lib/placePhoto";
@@ -16,7 +17,6 @@ import { usePlacePhotos } from "@/lib/usePlacePhotos";
 import type { Stop, Trip } from "@/lib/types";
 import { Img, Kick, PaperButton, Ticket, TripThumb } from "../../paper";
 import { useTripData } from "../../trip/TripContext";
-import { shortPlace } from "../../trip/placeName";
 import { Stars } from "../kit";
 import { sendInvite, useDevice, useShares } from "../share";
 import { Glyph, drawing, many } from "./bits";
@@ -108,17 +108,20 @@ const Pic = ({ src }: { src: string }) => (
   </span>
 );
 
+/** A meeting point's name is never made shorter than this: "Temple gate" is not "Temple" */
+const MEET_MAX = 40;
+
 /** During the trip: the next stop, roll call for it, and what to do when the group is late. */
 export function LiveTicket({ live, day, now, onRoll, onLate }: { live: LiveStop; day: number; now: Date; onRoll: () => void; onLate: () => void }) {
   const { trip } = useTripData();
   const [en] = usePlanEnglish(trip);
   const { stop, here } = live;
   const next = stop ?? live.tomorrow;
-  const point = stop ? currentMeetingPoint(trip, now) : null;
+  const point = stop ? meetingFor(trip, live, now) : null;
   const wait = stop && !here && stop.time ? minutesOf(stop.time) - live.nowMin : 0;
   const roll = rollCallState(trip);
   const counting = carriesOn(trip.rollCall, now.getTime(), ROLL_FRESH_MS) && roll.here.length > 0 && roll.missing.length > 0;
-  const meet = point ? `${shortPlace(point.name)}${point.leavesAt ? ` at ${fmtTime(point.leavesAt)}` : ""}` : "";
+  const meet = point ? `${labelFor(point.name, MEET_MAX)}${point.leavesAt ? ` at ${fmtTime(point.leavesAt)}` : ""}` : "";
   const text = next ? noteLine(trip, stop ? day : day + 1, stopNote(next, en)) : "";
   const note = !next ? "" : meet ? [next.time ? fmtTime(next.time) : "", meet].filter(Boolean).join(", ") : [next.time ? fmtTime(next.time) : "", text].filter(Boolean).join(". ");
   return (

@@ -71,10 +71,10 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
   useEffect(() => {
     if (!ui.trackOpen) return;
     setUI({ trackOpen: false });
-    const shared = takeHeldShared()?.file;
+    const shared = takeHeldShared(trip.id)?.file;
     if (shared) setTrackFile(shared);
     setTrack(true);
-  }, [ui.trackOpen, setUI]);
+  }, [ui.trackOpen, setUI, trip.id]);
 
   // Asked for from another screen (Trip settings, the trip's menu and the finished trip's card on Home)
   useEffect(() => {

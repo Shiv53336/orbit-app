@@ -8,6 +8,7 @@
 import { guests } from "../agency";
 import type { Member, RollCall, SubGroup, Trip, UserId } from "../types";
 import { groupsOf, leaderOf, type Leader } from "./groups";
+import { sameDay, shiftMarks } from "./sync";
 
 type RollTrip = Pick<Trip, "members" | "agency" | "ownerId" | "rollCall" | "groups">;
 
@@ -19,7 +20,7 @@ export interface GroupRoll {
   here: Member[];
   missing: Member[];
   total: number;
-  /** Not coming this time: in no count */
+  /** Not coming today: in no count */
   away: Member[];
   /** Who last ticked someone in this group, and when; null before anyone has */
   counted: { by: UserId; at: number } | null;
@@ -39,13 +40,13 @@ export const NO_GROUP = "none";
 /**
  * The head count bus by bus, in the organiser's order, then the travellers on no bus (when there are any).
  * Counts the paying travellers, like the roll call always has: tour leaders are not counted, and neither is
- * someone who is not coming this time.
+ * someone who is not coming.
  */
 export function rollByGroup(trip: RollTrip): RollByGroup {
   const all = guests(trip);
   const byId = new Map(all.map((m) => [m.id, m]));
   const ticked = new Set(trip.rollCall?.here ?? []);
-  const off = new Set(trip.rollCall?.away ?? []);
+  const off = new Set((trip.rollCall?.away ?? []).filter((id) => !ticked.has(id)));
   const taken = new Set<string>();
   const part = (group: SubGroup | null, name: string, everyone: Member[]): GroupRoll => {
     const people = everyone.filter((m) => !off.has(m.id));
@@ -85,9 +86,9 @@ export function rollSummary(roll: RollByGroup): string {
   return open.length ? `${head}, ${open.map((g) => `${g.name} ${g.here.length}/${g.total}`).join(", ")}` : `${head}, every bus complete`;
 }
 
-/** "1 not here", "All here", "Not counted yet" */
+/** "1 not here", "All here", "Not counted yet", "Not coming" when the whole bus stays behind */
 export function groupStatus(g: GroupRoll): { text: string; tone: "ok" | "warn" | "idle" } {
-  if (!g.total) return { text: "Nobody yet", tone: "idle" };
+  if (!g.total) return { text: g.away.length ? "Not coming" : "Nobody yet", tone: "idle" };
   if (!g.missing.length) return { text: "All here", tone: "ok" };
   if (!g.here.length && !g.counted) return { text: "Not counted yet", tone: "idle" };
   return { text: `${g.missing.length} not here`, tone: "warn" };
@@ -106,14 +107,35 @@ export interface Tick {
   groupId?: string | null;
 }
 
+/** A new count: nobody ticked, and whoever was not coming on `last` stays not coming for the rest of that day. */
+export function beginCount(last: RollCall | null | undefined, tick: Tick): RollCall {
+  const away = last && sameDay(last.at, tick.at) ? (last.away ?? []).filter((id) => !last.here.includes(id)) : [];
+  return { label: tick.label.trim() || "Roll call", here: [], at: tick.at, by: tick.by, started: tick.at, ...(away.length ? { away } : {}) };
+}
+
+/** When a tap on `roll` counts as made: never before what it changes, so a phone whose clock is slow is not ignored. */
+const after = (roll: RollCall, at: number) => Math.max(at, (roll.left ?? 0) + 1);
+
+/** A tap opens the count again if the group had moved on from it: somebody saw that it was not right. */
+const tapped = (roll: RollCall, before: RollCall, ids: string[], at: number, by: UserId): RollCall => {
+  const { left: _left, ...open } = roll;
+  const times = Object.fromEntries(ids.map((id) => [id, Math.max(at, (before.tapped?.[id] ?? 0) + 1)]));
+  return { ...open, at, by, ...(before.tapped || ids.length ? { tapped: { ...before.tapped, ...times } } : {}) };
+};
+
 /**
  * The roll call after a tap. `current` is the count in progress, or null to begin a new one (it then gets a start
  * time, which is what tells this count from the next). Everything already on the record is kept.
  */
 export function withTicks(current: RollCall | null | undefined, here: string[], tick: Tick): RollCall {
-  const label = tick.label.trim() || "Roll call";
-  const counted = tick.groupId ? { ...(current?.counted ?? {}), [tick.groupId]: { by: tick.by, at: tick.at } } : current?.counted;
-  return { ...(current ?? { started: tick.at }), label, here, at: tick.at, by: tick.by, ...(counted ? { counted } : {}) };
+  const from = current ?? beginCount(null, tick);
+  const at = after(from, tick.at);
+  const [was, now] = [new Set(from.here), new Set(here)];
+  const changed = [...here.filter((id) => !was.has(id)), ...from.here.filter((id) => !now.has(id))];
+  const counted = tick.groupId ? { ...(from.counted ?? {}), [tick.groupId]: { by: tick.by, at } } : from.counted;
+  // Someone who was not coming and is ticked has come after all
+  const away = from.away?.filter((id) => !now.has(id));
+  return tapped({ ...from, label: tick.label.trim() || "Roll call", here, ...(counted ? { counted } : {}), ...(away ? { away } : {}) }, from, changed, at, tick.by);
 }
 
 /** Everyone in `people` marked here, on top of who already is. */
@@ -129,10 +151,23 @@ export function untickAll(here: string[], people: Member[]): string[] {
 }
 
 /** "Not coming": they leave the count, and a tick they had goes with them. */
-export function setAway(current: RollCall, ids: string[], on: boolean): RollCall {
+export function setAway(current: RollCall, ids: string[], on: boolean, tick: Pick<Tick, "by" | "at">): RollCall {
   const picked = new Set(ids);
   const rest = (current.away ?? []).filter((id) => !picked.has(id));
-  return { ...current, here: on ? current.here.filter((id) => !picked.has(id)) : current.here, away: on ? [...rest, ...ids] : rest };
+  return tapped({ ...current, here: on ? current.here.filter((id) => !picked.has(id)) : current.here, away: on ? [...rest, ...ids] : rest }, current, ids, after(current, tick.at), tick.by);
+}
+
+/**
+ * Undo. `was` and `done` are the count before and after the tap that is taken back, `now` is the count as it stands:
+ * only what that tap changed goes back, and what other leaders tapped since stays. null: another count has begun,
+ * so there is nothing left to take back.
+ */
+export function undoCount(was: RollCall, done: RollCall, now: RollCall | null | undefined, tick: Pick<Tick, "by" | "at">): RollCall | null {
+  if (!now || now.started !== done.started) return null;
+  const at = after(now, tick.at);
+  // "Start again": back to the count before it. Any other tap: the same count, without that tap
+  const { left: _left, ...open } = was.started === done.started ? shiftMarks(done, was, now, at) : shiftMarks(done, now, was, at);
+  return { ...open, at, by: tick.by };
 }
 
 /**

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { statusPatch } from "@/lib/bookings";
+import { bookingStatus, statusPatch } from "@/lib/bookings";
 import { dayDate, fmtMonthDay } from "@/lib/dates";
 import { dayOfStop } from "@/lib/ops";
 import { repo } from "@/lib/repo";
@@ -35,7 +35,7 @@ export function UrgentCard({ booking, more, onAttach, onMore }: { booking: Booki
   /** The stamp comes down, the card folds away, and only then is it saved: there is nothing to look at after that. */
   async function markBooked() {
     setBooked(true);
-    const was = { status: booking.status ?? "open", booked: booking.booked };
+    const was = statusPatch(bookingStatus(booking));
     try {
       if (!reducedMotion()) {
         await wait(30);
@@ -59,7 +59,13 @@ export function UrgentCard({ booking, more, onAttach, onMore }: { booking: Booki
           .finished.catch(() => undefined);
       }
       await repo().update(trip.id, "bookings", booking.id, statusPatch("booked"));
-      toast(`${booking.title} is booked`, { label: "Undo", run: () => void repo().update(trip.id, "bookings", booking.id, was) });
+      toast(`${booking.title} is booked`, {
+        label: "Undo",
+        run: () =>
+          void repo()
+            .update(trip.id, "bookings", booking.id, was)
+            .catch((e: Error) => toastError(e.message || "Couldn't undo it")),
+      });
     } catch (e) {
       root.current?.getAnimations().forEach((a) => a.cancel());
       setBooked(false);

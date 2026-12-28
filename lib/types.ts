@@ -207,10 +207,11 @@ export interface TripAgency {
   /**
    * Picked by the agency to lead this trip, but not a leader yet: they have not joined, or the agency has not
    * said "yes, that is them" to the account that did (lib/crew.ts). `id` is the person on the agency's own list
-   * of leaders, `member` their row on this trip, `added` that the row was made for this. It gives no rights at
-   * all: it only keeps them out of the count of travellers who pay and are counted at roll call.
+   * of leaders, `member` their row on this trip, `added` that the row was made for this, `uid` the account they
+   * were confirmed with on another trip, `not` the accounts here the agency has said are someone else. It gives
+   * no rights at all: it only keeps them out of the count of travellers who pay and are counted at roll call.
    */
-  toLead?: { id: string; member: string; added?: boolean }[];
+  toLead?: { id: string; member: string; added?: boolean; uid?: UserId; not?: UserId[] }[];
 }
 
 /** The latest head count. `here` holds member ids, so it works for travellers who never joined the app. */
@@ -223,8 +224,10 @@ export interface RollCall {
   started?: number;
   /** Group id → who last counted that group, and when (a bus leader counting their own bus) */
   counted?: Record<string, { by: UserId; at: number }>;
-  /** Not coming this time (resting at the hotel): neither here nor missing. Member ids. */
+  /** Not coming (resting at the hotel): neither here nor missing, for the rest of the day's counts. Member ids. */
   away?: string[];
+  /** Member id → when someone last tapped that person. Two phones that say different things: the newest is right. */
+  tapped?: Record<string, number>;
   /** When everyone was here and the group moved on. The next roll call then begins from nobody. */
   left?: number;
 }
@@ -439,7 +442,15 @@ export interface Trip {
    */
   planLanguage?: string;
   /** The last time someone shifted the rest of a day (Running late), so the others hear about it */
-  lastShift?: { by: UserId; day: number; minutes: number; stops: number; at: number; /** All of that day's shifts together, once there was more than one */ total?: number } | null;
+  lastShift?: {
+    by: UserId;
+    day: number;
+    minutes: number;
+    /** How late that day is by now, when it was moved more than once (lib/lateDay.ts) */
+    total?: number;
+    stops: number;
+    at: number;
+  } | null;
   /** Where the trip goes. One entry for a single place (trips made before Jan 2027 have none); its name finds the trip's picture. */
   destinations?: Destination[];
   /** Set on a trip an agency runs for its clients */

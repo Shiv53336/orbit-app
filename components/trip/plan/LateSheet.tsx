@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { addShift, atRisk, latestSafeExit, ruleSuggestions, shiftPlan, worstFirst, type LateFix, type LateSuggestion } from "@/lib/cutoff";
+import { atRisk, latestSafeExit, ruleSuggestions, shiftPlan, worstFirst, type LateFix, type LateSuggestion } from "@/lib/cutoff";
 import { dayDate, fmtDuration, fmtMinutes, minutesOf, sortStops } from "@/lib/dates";
 import { clock, fitDay } from "@/lib/dayTimes";
 import { oneLine } from "@/lib/homeTrip";
 import { aiLateAdvice } from "@/lib/late/ai";
+import { lateSoFar } from "@/lib/lateDay";
 import { travellers } from "@/lib/agency";
 import { currentTrip, deleteStop, linksOf, moveStopToDay, restoreStop, setTimes, undoAll } from "@/lib/ops";
 import { openUnlock } from "@/lib/paywall";
@@ -110,8 +111,9 @@ export function LateSheet({ day, stops, liveLate, onTime, isToday, onClose }: { 
     const after = Object.fromEntries(plan.kept.map((k, i) => [k.stop.id, clock(fitted[i])]));
     const skipped = plan.skipped.map((st) => ({ stop: st, links: linksOf(st.id, { docs, photos, expenses, bookings }) }));
     try {
+      // What the day was moved by before counts too: 30 minutes and then 15 more is 45
       const was = (await currentTrip(trip.id))?.lastShift ?? null;
-      const shift = addShift({ lastShift: was }, { by: user.id, day, minutes: delay, stops: plan.kept.length + plan.moved.length + skipped.length, at: Date.now() });
+      const shift = { by: user.id, day, minutes: delay, total: lateSoFar({ lastShift: was }, day) + delay, stops: plan.kept.length + plan.moved.length + skipped.length, at: Date.now() };
       const undo = [await setTimes(trip.id, day, after, { lastShift: shift })];
       notifyTrip(trip.id, "shift");
       for (const m of plan.moved) undo.push(await moveStopToDay(trip.id, m.stop.id, m.toDay, docs));

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { copyCards } from "@/lib/clientTrip";
 import { departureRows, filterRows } from "@/lib/desk";
 import { LONG_LIST } from "@/lib/people";
 import type { Trip } from "@/lib/types";
@@ -10,11 +11,10 @@ import { cn } from "../../ui/cn";
 import { usePicture } from "../home/credits";
 import { ReadingRow, type Reading } from "./ReadingRow";
 
-const daysOf = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
 /** Earlier trips shown before "Show all" */
 const FIRST = 6;
 
-function Earlier({ trip, on, onPick }: { trip: Trip; on: boolean; onPick: () => void }) {
+function Earlier({ trip, card, on, onPick }: { trip: Trip; card?: { when: string; what: string }; on: boolean; onPick: () => void }) {
   const picture = usePicture(trip);
   return (
     <button type="button" aria-pressed={on} onClick={onPick} className="ah-pick">
@@ -23,7 +23,8 @@ function Earlier({ trip, on, onPick }: { trip: Trip; on: boolean; onPick: () => 
         <b>
           <em className="line-clamp-2">{trip.name}</em>
         </b>
-        {daysOf(trip.days.length)}
+        <small>{card?.when}</small>
+        <small>{card?.what}</small>
       </span>
       <i aria-hidden>
         <Icon name="check" strokeWidth={3.2} />
@@ -47,9 +48,12 @@ export function PlanStep({
   problem,
   copy,
   blank,
+  now,
+  note,
   onImport,
   onCancel,
   onLater,
+  onText,
   onCheck,
   onCopy,
   onBlank,
@@ -60,10 +64,15 @@ export function PlanStep({
   problem: string;
   copy: string | null;
   blank: boolean;
+  now: Date;
+  /** What happens to an itinerary that waits for the trip, or "" */
+  note: string;
   onImport: () => void;
   onCancel: () => void;
   /** Keep the file and read it once the trip exists (the AI had no room for it now); null when that can't help */
   onLater: (() => void) | null;
+  /** Back to the pasted text that could not be read; null when it was a file */
+  onText: (() => void) | null;
   /** Look at the stops that were found; null when there are none yet */
   onCheck: { label: string; run: () => void } | null;
   onCopy: (t: Trip) => void;
@@ -72,6 +81,7 @@ export function PlanStep({
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState("");
   const long = trips.length > LONG_LIST;
+  const cards = useMemo(() => copyCards(trips, now), [trips, now]);
   const rows = useMemo(() => (long ? departureRows(trips, new Date()) : null), [long, trips]);
   const found = useMemo(() => {
     if (!rows || !query.trim()) return trips;
@@ -99,12 +109,22 @@ export function PlanStep({
       {problem && (
         <div role="alert" className="ah-problem">
           <p>{problem}</p>
+          {onText && (
+            <button type="button" onClick={onText} className="ah-link">
+              Change the text
+            </button>
+          )}
           {onLater && (
             <button type="button" onClick={onLater} className="ah-link">
               Read it after the trip is made
             </button>
           )}
         </div>
+      )}
+      {note && (
+        <p role="status" className="ah-hint">
+          {note}
+        </p>
       )}
       {onCheck && (
         <button type="button" onClick={onCheck.run} className="pp-row mt-1 px-1">
@@ -115,7 +135,7 @@ export function PlanStep({
 
       {!problem && !reading && onLater && (
         <button type="button" onClick={onLater} className="ah-link px-1">
-          Read it again with Orbit AI after the trip is made
+          Let Orbit AI read it when the trip is made
         </button>
       )}
 
@@ -131,7 +151,7 @@ export function PlanStep({
           )}
           <div className="ah-grid" role="group" aria-labelledby="ah-earlier">
             {shown.map((t) => (
-              <Earlier key={t.id} trip={t} on={t.id === copy} onPick={() => onCopy(t)} />
+              <Earlier key={t.id} trip={t} card={cards.get(t.id)} on={t.id === copy} onPick={() => onCopy(t)} />
             ))}
           </div>
           {query && !found.length && (

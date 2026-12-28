@@ -15,9 +15,11 @@ export function RoomList({ stay, onClose }: { stay: Stay; onClose: () => void })
   const { trip } = useTripData();
   const device = useDevice();
   const shares = useShares();
-  const { unplaced, placed } = stayState(trip, stay);
+  const { unplaced } = stayState(trip, stay);
   const name = (id: string) => trip.members.find((m) => m.id === id)?.name ?? "";
   const rooms = stay.rooms.map((r, i) => ({ id: r.id, no: r.no.trim() || roomName(r, i), kind: r.no.trim() ? r.kind.trim() : "", names: r.members.map(name).filter(Boolean) })).filter((r) => r.names.length);
+  // Everyone the hotel will see, tour leaders too
+  const placed = rooms.reduce((n, r) => n + r.names.length, 0);
 
   async function share() {
     const r = await shareOut(device, { title: `${trip.name}: rooming list`, text: roomingListText(trip, stay) });

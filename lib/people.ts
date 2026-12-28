@@ -4,7 +4,7 @@
  * Private to the agency and its tour leaders (lib/agencyPrivate.ts).
  */
 import { guests, payState, rollCallState } from "./agency";
-import { tripPhase, toISODate } from "./dates";
+import { addDays, tripPhase, toISODate } from "./dates";
 import { NAME_MAX } from "./names";
 import { deviceRegion, dialCountries, hasCountryCode, intlNumber } from "./phone";
 import type { Member, TravellerRecord, Trip } from "./types";
@@ -200,9 +200,13 @@ export const ROLL_FRESH_MS = 2 * 60 * 60_000;
 /** IDs are asked for once a trip is this close */
 const ID_DAYS = 30;
 
+/** Money is spoken of before it is late when its date is this close */
+export const DUE_DAYS = 14;
+
 export interface DoToday {
   key: string;
-  kind: "roll" | "pay" | "ids" | "join";
+  /** "pay": overdue. "due": its date is near. "book": an urgent booking, which lib/clientTrip.ts homeNeeds adds */
+  kind: "roll" | "book" | "pay" | "due" | "ids" | "join";
   trip: Trip;
   title: string;
   text: string;
@@ -222,14 +226,18 @@ export function doToday(trips: Trip[], now: Date, fmt: (minor: number, trip: Tri
     }
     const pay = payState(trip, toISODate(now));
     if (pay.overdue.length) out.push({ key: `${trip.id}:pay`, kind: "pay", trip, title: `${fmt(pay.overdue.reduce((n, r) => n + r.late, 0), trip)} overdue`, text: `${trip.name}, ${people(pay.overdue.length)}`, action: "Remind", urgent: false });
+    // Not late yet: what each person's next step asks for, when its date is within two weeks
+    const until = toISODate(addDays(now, DUE_DAYS));
+    const near = pay.pending.filter((r) => r.askBy && r.askBy <= until && r.ask > 0);
+    if (near.length) out.push({ key: `${trip.id}:due`, kind: "due", trip, title: `${fmt(near.reduce((n, r) => n + r.ask, 0), trip)} still to come in`, text: `${trip.name}, from ${near.length} ${near.length === 1 ? "person" : "people"}`, action: "Remind", urgent: false });
     if (p.phase === "upcoming" && p.inDays <= ID_DAYS) {
       const soon = p.inDays === 1 ? "leaves tomorrow" : `leaves in ${p.inDays} days`;
       const ids = idsMissing(trip);
-      if (ids.length) out.push({ key: `${trip.id}:ids`, kind: "ids", trip, title: `${ids.length} ID${ids.length === 1 ? "" : "s"} missing`, text: `${trip.name} ${soon}`, action: "Ask", urgent: false });
+      if (ids.length) out.push({ key: `${trip.id}:ids`, kind: "ids", trip, title: `${ids.length} photo ID${ids.length === 1 ? "" : "s"} missing`, text: `${trip.name} ${soon}`, action: "Ask", urgent: false });
       const out2 = guests(trip).filter((m) => !m.userId).length;
       if (out2 && p.inDays <= 7) out.push({ key: `${trip.id}:join`, kind: "join", trip, title: `${out2} haven't joined`, text: `${trip.name} ${soon}`, action: "Invite", urgent: false });
     }
   }
-  const order = { roll: 0, pay: 1, ids: 2, join: 3 };
+  const order: Record<DoToday["kind"], number> = { roll: 0, book: 1, pay: 2, due: 3, ids: 4, join: 5 };
   return out.sort((a, b) => order[a.kind] - order[b.kind]);
 }

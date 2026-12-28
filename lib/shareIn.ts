@@ -67,14 +67,14 @@ export function base64ToBlob(b64: string, mime: string): Blob {
   return new Blob([bytes], { type: mime });
 }
 
-/** Held between "which trip?" and the trip's import opening */
-let held: SharedIn | null = null;
-export function holdShared(s: SharedIn): void {
-  held = s;
+/** Held between "which trip?" and that trip opening it: each for the trip it was picked for, so it never opens in another */
+const held = new Map<string, SharedIn>();
+export function holdShared(tripId: string, s: SharedIn): void {
+  held.set(tripId, s);
 }
-export function takeHeldShared(): SharedIn | null {
-  const s = held;
-  held = null;
+export function takeHeldShared(tripId: string): SharedIn | null {
+  const s = held.get(tripId) ?? null;
+  held.delete(tripId);
   return s;
 }
 

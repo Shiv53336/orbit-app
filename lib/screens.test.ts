@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addShift, atRisk, closingAlert, delayOutcome, lateOn, latestSafeExit, liveDelay } from "./cutoff";
+import { atRisk, closingAlert, delayOutcome, latestSafeExit, liveDelay } from "./cutoff";
 import { dayRoute, fmtDrive, legBetween, parseLatLng } from "./geo";
 import { migrateDB, migrateDoc, migrateExpense } from "./migrate";
 import { computeLedger, expenseShares, splitLabel } from "./money";
@@ -37,14 +37,6 @@ describe("cutoff guard", () => {
     const s = { time: "15:30", closesAt: "17:00" };
     expect([closingAlert(s, null), closingAlert({ ...s, time: "16:00" }, null), closingAlert({ ...s, time: "16:15" }, null)]).toEqual([false, false, true]);
     expect([closingAlert(s, 15 * 60), closingAlert(s, 16 * 60 + 20), closingAlert(s, 16 * 60 + 40), closingAlert({ ...s, done: true }, 16 * 60 + 40)]).toEqual([false, false, true, false]);
-  });
-
-  it("adds up the times a day was moved", () => {
-    const first = addShift({}, { by: "u", day: 2, minutes: 30, stops: 3, at: 1 });
-    expect(first).toEqual({ by: "u", day: 2, minutes: 30, stops: 3, at: 1 });
-    const second = addShift({ lastShift: first }, { by: "v", day: 2, minutes: 15, stops: 2, at: 2 });
-    expect([lateOn({ lastShift: first }, 2), lateOn({ lastShift: second }, 2), lateOn({ lastShift: second }, 3)]).toEqual([30, 45, 0]);
-    expect(addShift({ lastShift: second }, { by: "u", day: 3, minutes: 15, stops: 2, at: 3 }).total).toBeUndefined();
   });
 
   it("grades delays green → amber → red", () => {

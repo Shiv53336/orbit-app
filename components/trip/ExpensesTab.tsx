@@ -68,7 +68,7 @@ export function ExpensesTab() {
   const ledger = ledgers.get(cur)!;
   const counts = useMemo(() => new Map(currencies.map((c) => [c, expenses.filter((e) => currencyOf(e) === c).length])), [currencies, expenses]);
   const cards: WalletCard[] = currencies.map((c) => ({ currency: c, totalMinor: ledgers.get(c)!.totalPaise, count: counts.get(c) ?? 0, myNet: ledgers.get(c)!.balances[me.id] ?? 0 }));
-  const owesAnywhere = [...ledgers.values()].some((l) => l.transfers.some((t) => t.from === me.id));
+  const open = [...ledgers.values()].some((l) => l.transfers.some((t) => t.from === me.id || t.to === me.id));
   // The chosen currency comes first on the bill
   const billCurrencies = useMemo(() => [cur, ...currencies.filter((c) => c !== cur)], [cur, currencies]);
 
@@ -120,7 +120,7 @@ export function ExpensesTab() {
           // With nothing logged, or nobody to share with, the trip's dates as on the other tabs
           sub={none || solo ? undefined : `Your share is ${formatMoney(ledger.shares[me.id] ?? 0, cur)}`}
         />
-        <BalanceTicket ledger={ledger} cur={cur} many={many} count={counts.get(cur) ?? 0} owesAnywhere={owesAnywhere} onSettle={() => setBill({ first: null })} onAdd={() => setEdit("new")} onInvite={() => void shareInvite(trip)} />
+        <BalanceTicket ledger={ledger} cur={cur} many={many} count={counts.get(cur) ?? 0} open={open} onSettle={() => setBill({ first: null })} onAdd={() => setEdit("new")} onInvite={() => void shareInvite(trip)} />
         {!none && (
           <>
             {many && <CurrencyWallet cards={cards} value={cur} onChange={(c) => setUI({ expCurrency: c })} />}
@@ -174,9 +174,21 @@ export function ExpensesTab() {
           }}
         />
       )}
-      {bill && <BillScreen currencies={billCurrencies} first={bill.first} onClose={() => setBill(null)} onUpi={(t) => setUpi({ transfer: t, mode: "pay" })} />}
+      {bill && (
+        <BillScreen
+          currencies={billCurrencies}
+          first={bill.first}
+          covered={!!upi}
+          onClose={() => setBill(null)}
+          onUpi={(transfer, mode) => setUpi({ transfer, mode })}
+          onCrowd={() => {
+            setBill(null);
+            setView("balances");
+          }}
+        />
+      )}
       {/* After the bill, so it opens over it */}
-      {upi && <UpiSheet target={upi} onClose={() => setUpi(null)} />}
+      {upi && <UpiSheet target={upi} quiet={!!bill} onClose={() => setUpi(null)} />}
       {summary && <SummarySheet currencies={currencies} onClose={() => setSummary(false)} />}
       {credits && <PhotoCreditsSheet photos={credited} onClose={() => setCredits(false)} />}
     </>

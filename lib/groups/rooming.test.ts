@@ -82,8 +82,10 @@ describe("the next hotel starts from the last one", () => {
     expect(stayState(trip, { ...madinah, rooms: [] }).placed).toBe(0);
     const state = stayState(trip, madinah);
     expect(state.placed).toBe(84);
-    // The two bus leaders travel too and were not roomed at the first hotel: they show as still to place
-    expect(state.unplaced.map((m) => m.userId)).toEqual(trip.agency!.leaders);
+    // The two bus leaders were not roomed at the first hotel: nobody waits for them, and they can still be given a room
+    expect(state.unplaced).toEqual([]);
+    expect(state.staff.map((m) => m.userId)).toEqual(trip.agency!.leaders);
+    expect(needRoom({ ...trip, stays: [madinah] })).toBe(0);
     expect(madinah.rooms.every((r) => r.no === "")).toBe(true);
   });
 

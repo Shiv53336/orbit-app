@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { splitByDefault } from "@/lib/agency";
+import { amountMarks, rawAmount, readableAmount, shownAmount, typeAmount } from "@/lib/amountInput";
 import { track } from "@/lib/analytics";
 import { dayDate, tripPhase } from "@/lib/dates";
 import { guessCategory } from "@/lib/expenseGuess";
@@ -10,7 +11,7 @@ import { newId } from "@/lib/ids";
 import { compressReceipt } from "@/lib/image";
 import { amountChars, amountNote, coinOf, currencyForLocale, currencyMeta, currencyOf, expenseNow, formatBytes, formatMoney, paiseToInput, parseRupees, splitByUnits, tripCurrencies } from "@/lib/money";
 import { expenseEdit, withEdit } from "@/lib/moneyTrace";
-import { dayLabel, dayShort } from "@/lib/moneyView";
+import { dayLabel, dayShort, onLatest } from "@/lib/moneyView";
 import { dayOfStop } from "@/lib/ops";
 import { notifyTrip } from "@/lib/push";
 import { repo } from "@/lib/repo";
@@ -24,6 +25,7 @@ import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
 import { StopPickerField, dayPick, parsePick, type StopPick } from "../StopPicker";
 import { useTripData } from "../TripContext";
+import { holdTaps } from "./holdTaps";
 import { CATEGORY_ORDER, len } from "./look";
 import { Face, Picture, SheetTitle, useNames } from "./parts";
 
@@ -59,7 +61,11 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
   const expense = useMemo(() => (saved ? expenseNow(saved, trip.members) : null), [saved, trip.members]);
   const [, setUI] = useTripUI(trip.id);
   const phase = tripPhase(trip, new Date());
-  const [amount, setAmount] = useState(expense ? paiseToInput(expense.amountPaise) : "");
+  // As typed; the box shows it with the thousands marks of the person's own region (lib/amountInput.ts)
+  const [marks] = useState(() => amountMarks());
+  const [amount, setAmount] = useState(expense ? rawAmount(expense.amountPaise, marks) : "");
+  const shown = shownAmount(amount, marks);
+  const readable = readableAmount(amount, marks);
   // A new expense starts in the currency of the card in front of the wallet (the phone's region for a trip's first)
   const [currency, setCurrency] = useState<CurrencyCode>(() => (expense ? currencyOf(expense) : (startCurrency ?? lastUsedCurrency(expenses))));
   const [title, setTitle] = useState(expense?.title ?? "");
@@ -99,6 +105,7 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
   const [receipt, setReceipt] = useState<{ blob: Blob; bytes: number } | null>(null);
   const [dropReceipt, setDropReceipt] = useState(false);
   const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [bumped, setBumped] = useState<{ id: string; n: number } | null>(null);
   // A new expense starts in the amount. Focused without scrolling: while the sheet slides up the
@@ -110,6 +117,23 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
     return () => clearTimeout(t);
     // Only when it opens
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Marks come and go around the caret: it stays beside the figure it was beside
+  const caret = useRef<number | null>(null);
+  const selection = useRef({ all: false, forward: false });
+  useLayoutEffect(() => {
+    const el = amountRef.current;
+    if (el && caret.current !== null && document.activeElement === el) el.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  });
+  useEffect(() => {
+    const el = amountRef.current;
+    if (!el) return;
+    const before = (e: InputEvent) => {
+      selection.current = { all: el.value.length > 0 && el.selectionStart === 0 && el.selectionEnd === el.value.length, forward: e.inputType === "deleteContentForward" };
+    };
+    el.addEventListener("beforeinput", before);
+    return () => el.removeEventListener("beforeinput", before);
   }, []);
   const existingReceipt = dropReceipt ? null : (expense?.receipt ?? null);
   const receiptPreview = useObjectUrl(receipt?.blob ?? null);
@@ -126,9 +150,9 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
   const [bigOk, setBigOk] = useState<number | null>(null);
   const fm = (minor: number) => formatMoney(minor, currency);
   const sym = currencyMeta(currency).symbol.trim();
-  const paise = parseRupees(amount, currency) ?? 0;
+  const paise = parseRupees(readable, currency) ?? 0;
   // "12,50" or "8.900" can be meant two ways: the form says which one it took
-  const amountRead = amountNote(amount, currency);
+  const amountRead = amountNote(readable, currency);
   // A slip of the finger (an extra zero or two) is caught before it lands in everyone's balance:
   // 1,00,000 or more, and over 20 times the biggest expense in this currency so far.
   const biggest = Math.max(0, ...expenses.filter((x) => x.id !== expense?.id && currencyOf(x) === currency).map((x) => x.amountPaise));
@@ -179,15 +203,25 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
       return;
     }
     if (unusual && bigOk !== paise) {
+      // "Tap again" has to be a tap of its own, not the second half of this one
+      holdTaps();
       setBigOk(paise);
       setError(`${fm(paise)} is far more than anything on this trip. Tap again if it's right.`);
       return;
     }
+    // One tap, one expense; what comes up when the sheet has gone doesn't take its second half either
+    if (sending.current) return;
+    sending.current = true;
+    holdTaps();
     setBusy(true);
     try {
       const id = expense?.id ?? newId();
-      let file: DocFile | null = existingReceipt;
-      if ((dropReceipt || receipt) && expense?.receipt) await repo().deleteBlob(expense.receipt.blobKey);
+      // The expense as it was last saved: someone else may have changed it while this form was open
+      const live = expense ? expenses.find((x) => x.id === expense.id) : null;
+      if (expense && !live) throw new Error("someone deleted this expense while you were changing it");
+      const latest = live ? expenseNow(live, trip.members) : null;
+      let file: DocFile | null = dropReceipt || receipt ? null : (latest?.receipt ?? null);
+      if ((dropReceipt || receipt) && latest?.receipt) await repo().deleteBlob(latest.receipt.blobKey);
       if (receipt) {
         const blobKey = `receipt-${trip.id}-${id}-${Date.now().toString(36)}`;
         await repo().putBlob(blobKey, receipt.blob);
@@ -197,7 +231,7 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
       // One share each is an even split: saved as one, so it reads "Split 4 ways" everywhere
       const even = unitRows.every(([, n]) => n === 1);
       const splitMode: SplitMode = mode === "exact" ? "exact" : even ? "equal" : "shares";
-      const data = {
+      const typed = {
         // The description is optional: an expense with none is named after its category
         title: title.trim() || expenseCategoryLabel(category),
         amountPaise: paise,
@@ -210,11 +244,11 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
         shareUnits: splitMode === "shares" ? Object.fromEntries(unitRows) : null,
         day,
         stopId,
-        receipt: file,
       };
+      const data = { ...(expense && latest ? onLatest(expense, typed, latest) : typed), receipt: file };
       // An edit leaves its trace on the expense: who, when and what it said before (lib/moneyTrace.ts)
-      const edit = expense ? expenseEdit(expense, data, user.id, Date.now()) : null;
-      if (expense) await repo().update(trip.id, "expenses", expense.id, edit ? { ...data, edits: withEdit(expense.edits, edit) } : data);
+      const edit = latest ? expenseEdit(latest, data, user.id, Date.now()) : null;
+      if (latest) await repo().update(trip.id, "expenses", latest.id, edit ? { ...data, edits: withEdit(latest.edits, edit) } : data);
       else {
         await repo().add(trip.id, "expenses", { ...data, id, tripId: trip.id, createdAt: Date.now(), createdBy: user.id });
         notifyTrip(trip.id, "expense", { id });
@@ -227,6 +261,7 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
     } catch (err) {
       toastError(`Couldn't save: ${(err as Error).message}`);
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -238,7 +273,7 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
   const even = new Set(unitRows.map(([, n]) => n)).size <= 1;
   // Whole coins may leave some people one paisa more than others: "about" then, never a rounded figure as if it were exact
   const each = Object.values(unitShares);
-  const eachText = each.length ? `${Math.min(...each) === Math.max(...each) ? "" : "about "}${fm(Math.min(...each))} each` : "";
+  const eachText = each.length && Math.min(...each) > 0 ? `${Math.min(...each) === Math.max(...each) ? "" : "about "}${fm(Math.min(...each))} each` : "";
   const splitTitle = mode === "exact" ? "Split by exact amounts" : !totalUnits ? "Split between" : even ? `Split between ${unitRows.length}${eachText ? `, ${eachText}` : ""}` : `Split by shares, ${totalUnits} in all`;
   const cta = busy ? "Saving" : unusual && bigOk === paise ? `Tap again to save ${fm(paise)}` : `${expense ? "Save" : "Add"} ${paise ? fm(paise) : "expense"}`;
   const grouped = trip.members.length > 8;
@@ -264,7 +299,7 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
     >
       <form id="expense-form" onSubmit={save} noValidate className="-mt-2">
         <div className="mn-amount">
-          <div className="mn-amount-in" style={len(amount || "0")}>
+          <div className="mn-amount-in" style={len(shown || "0")}>
             <span aria-hidden>{sym}</span>
             <label htmlFor="ex-amount" className="sr-only">
               Amount in {currencyMeta(currency).name}
@@ -276,9 +311,12 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
               required
               inputMode="decimal"
               autoComplete="off"
-              value={amount}
+              value={shown}
               onChange={(e) => {
-                setAmount(amountChars(e.target.value));
+                const t = typeAmount(amount, e.target.value, marks, { caret: e.target.selectionStart ?? undefined, ...selection.current });
+                caret.current = t.caret;
+                selection.current = { all: false, forward: false };
+                setAmount(t.raw);
                 setBigOk(null);
                 setError(null);
               }}
@@ -450,7 +488,10 @@ export function ExpenseSheet({ expense: saved, atStop = null, startCurrency = nu
                 );
               })}
             </div>
-            <p className="mn-small mt-1">Give someone 2 shares to have them pay double, like for a bigger room.</p>
+            <p className="mn-small mt-1">
+              Give someone 2 shares to have them pay double, like for a bigger room.
+              {totalUnits > 1 && paise > 0 && <strong className="font-bold text-ink tabular-nums"> ≈{fm(Math.round(paise / totalUnits))} a share.</strong>}
+            </p>
           </>
         ) : (
           <div className="mn-g4" role="group" aria-labelledby="ex-split-label">

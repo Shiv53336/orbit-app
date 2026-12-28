@@ -1,6 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { canManage, guests, joinedCount, payState, tripsToRefresh } from "./agency";
-import { andList, clashWith, confirmLeader, crewOf, crewState, dropLeader, guestsJoined, leadOn, leaderProblem, leadsOf, makeLeader, overlap, pickLeader, tripsToLead, withLeader, type CrewLeader } from "./crew";
+import { agencyTotals, canManage, guests, isGuest, joinedCount, payState, rollCallState, stayState, tripsToRefresh } from "./agency";
+import {
+  andList,
+  clashWith,
+  confirmLeader,
+  crewOf,
+  crewState,
+  dropLeader,
+  guestsJoined,
+  leadOn,
+  leaderProblem,
+  leadsOf,
+  makeLeader,
+  mendLeads,
+  notLeader,
+  overlap,
+  pickLeader,
+  samePeople,
+  tripsToLead,
+  withLeader,
+  withPicks,
+  type CrewLeader,
+} from "./crew";
 import type { Member, Trip } from "./types";
 
 const day = { title: "", stops: [] };
@@ -43,22 +64,44 @@ describe("picking a leader", () => {
     expect(guests(t)).toHaveLength(2);
     expect(guestsJoined(t)).toMatchObject({ joined: 1, total: 2 });
     expect(payState(t, "2026-12-28").due).toBe(payState(before, "2026-12-28").due);
-    // What everybody else counts with is as it was: they are on the trip
-    expect(joinedCount(t).total).toBe(3);
+    // One way to count, on every screen
+    expect(joinedCount(t)).toEqual({ joined: 1, total: 2 });
+    expect(agencyTotals([t], new Date(2026, 11, 28)).travellers).toBe(2);
   });
   it("picked twice is picked once", () => {
     const t = after(trip(), pickLeader(trip(), rohini));
     expect(pickLeader(t, rohini)).toEqual({});
   });
-  it("uses their name when it is on the list already", () => {
+  it("a client of the same name stays one unless the agency says it is the same person", () => {
     const base = trip({ members: [...trip().members, m("m9", "rohini  SATHE")] });
-    const p = pickLeader(base, rohini);
-    expect(p.members).toBeUndefined();
-    expect(p.agency?.toLead).toEqual([{ id: "c1", member: "m9" }]);
+    expect(samePeople(base, rohini).map((x) => x.id)).toEqual(["m9"]);
+    // Not asked, or "Someone else": a row of her own, and nobody drops out of the count or the money due
+    const other = after(base, pickLeader(base, rohini));
+    expect(other.members).toHaveLength(5);
+    expect(guests(other)).toHaveLength(3);
+    expect(payState(other, "2026-12-28").due).toBe(payState(base, "2026-12-28").due);
+    // "Yes, same person"
+    const yes = after(base, pickLeader(base, rohini, "m9"));
+    expect(yes.members).toHaveLength(4);
+    expect(yes.agency?.toLead).toEqual([{ id: "c1", member: "m9" }]);
+    expect(guests(yes)).toHaveLength(2);
+  });
+  it("a client in the app whose name fits stays one too, and is not asked about again", () => {
+    const base = trip({ members: [...trip().members, m("m9", "Rohini", "uR")] });
+    expect(samePeople(base, rohini).map((x) => x.id)).toEqual(["m9"]);
+    const other = after(base, pickLeader(base, rohini));
+    expect(other.agency?.toLead).toMatchObject([{ added: true, not: ["uR"] }]);
+    expect(isGuest(other, "m9")).toBe(true);
+    expect(leadsOf(other)).toMatchObject([{ state: "waiting", account: null }]);
+    // The owner names the account: that is the confirmation, so it leads at once
+    const yes = after(base, pickLeader(base, rohini, "m9"));
+    expect(canManage(yes, "uR")).toBe(true);
+    expect(yes.members).toHaveLength(4);
   });
   it("a traveller with the same name but another number, or who has paid, is a client and stays one", () => {
     const people = { m9: { phone: "+91 98765 43210", food: "", emergency: "", idReceived: false } };
     const twin = trip({ members: [...trip().members, m("m9", "Rohini Sathe")], people });
+    expect(samePeople(twin, rohini)).toEqual([]);
     expect(pickLeader(twin, rohini).members).toHaveLength(5);
     const paid = trip({ members: [...trip().members, m("m9", "Rohini Sathe")], pay: { ...trip().pay!, paid: { m9: 500 } } });
     expect(pickLeader(paid, rohini).members).toHaveLength(5);
@@ -67,7 +110,7 @@ describe("picking a leader", () => {
     const t = trip({ members: [...trip().members, m("m9", "R. Sathe", "uRohini")] });
     expect(pickLeader(t, known).agency?.leaders).toEqual(["uRohini"]);
     // The same known account, not on this trip yet: invited like anyone else
-    expect(pickLeader(trip(), known).agency?.leaders).toEqual([]);
+    expect(pickLeader(trip(), known).agency).toMatchObject({ leaders: [], toLead: [{ id: "c1", uid: "uRohini" }] });
   });
   it("the agency's owner can lead a trip themselves", () => {
     const t = after(trip(), pickLeader(trip(), { id: "u-owner", name: "Shiv Rao", phone: "", uid: "owner", at: 0 }));
@@ -122,6 +165,89 @@ describe("making them a leader", () => {
   });
 });
 
+describe("joined and not confirmed yet", () => {
+  const stay = { id: "s", hotel: "H", when: "", rooms: [{ id: "r1", no: "1", kind: "Twin", members: ["m1", "mx"] }] };
+  it("is not a client anywhere: not in the counts, the money, the roll call or the people without a room", () => {
+    const t = joined("Rohini");
+    expect(guests(t).map((x) => x.id)).toEqual(["m1", "m2"]);
+    expect(isGuest(t, "mx")).toBe(false);
+    expect(joinedCount(t)).toEqual({ joined: 1, total: 2 });
+    expect(payState(t, "2026-12-28").due).toBe(2000);
+    expect(rollCallState(t).total).toBe(2);
+    expect(stayState(t, stay)).toMatchObject({ total: 2, placed: 1, heads: 3, unplaced: [{ id: "m2" }] });
+    // The row that is kept for her has no room: nobody waits for one, and it can be given one
+    expect(stayState(t, stay).staff.map((x) => x.name)).toEqual(["Rohini Sathe"]);
+  });
+  it("also under a short name", () => {
+    for (const name of ["Rohini S", "ROHINI S.", "Rohini"]) expect(guests(joined(name))).toHaveLength(2);
+    for (const name of ["Rohini K", "Rohan S", "Rohini Kale"]) expect(guests(joined(name))).toHaveLength(3);
+  });
+  it("the account confirmed on another trip is known by its id on every phone", () => {
+    const t = { ...after(trip(), pickLeader(trip(), known)) };
+    const on = { ...t, members: [...t.members, m("mx", "R. S.", "uRohini")] };
+    expect(guests(on)).toHaveLength(2);
+    expect(leadsOf(on)).toMatchObject([{ state: "joined", account: { id: "mx" } }]);
+  });
+  it("somebody whose name fits a client on the list better is that client", () => {
+    const base = trip({ members: [...trip().members, m("m8", "Rohini Kale")] });
+    const t = after(base, pickLeader(base, { ...rohini, name: "Rohini" }));
+    const on = { ...t, members: [...t.members, m("mx", "Rohini Kale", "uKale")] };
+    expect(isGuest(on, "mx")).toBe(true);
+    expect(leadsOf(on)[0].state).toBe("waiting");
+  });
+  it('"Someone else" is kept on the trip: a traveller again, and the leader is still waited for', () => {
+    const t = joined("Rohini");
+    const no = after(t, notLeader(t, "c1", "uRohini"));
+    expect(guests(no).map((x) => x.id)).toEqual(["m1", "m2", "mx"]);
+    expect(leadsOf(no, [rohini])).toMatchObject([{ state: "waiting", account: null }]);
+    expect(crewState([no], [rohini])).toMatchObject({ confirm: [], waiting: 1 });
+    expect(notLeader(no, "c1", "uRohini")).toEqual({});
+    // Not for good: the owner can still point at that account
+    expect(confirmLeader(no, "c1", { id: "mx", userId: "uRohini" }).agency?.leaders).toEqual(["uRohini"]);
+  });
+  it("said of someone who asks to join, the request stays and is no longer taken for the leader's", () => {
+    const t = { ...after(trip(), pickLeader(trip(), rohini)), joinRequests: [{ userId: "uX", name: "Rohini", email: null, requestedAt: 1 }] };
+    expect(leadsOf(t)[0].state).toBe("asked");
+    const no = after(t, notLeader(t, "c1", "uX"));
+    expect(leadsOf(no)[0]).toMatchObject({ state: "waiting", request: null });
+    expect(no.joinRequests).toHaveLength(1);
+  });
+});
+
+describe("an older app that drops who was picked", () => {
+  const t = after(trip(), pickLeader(trip(), rohini));
+  const crew = withPicks([rohini], t);
+  const wiped = { ...t, agency: { ownerId: "owner", name: "New name", leaders: [] } };
+  it("the agency's list remembers, and the owner's phone puts them back with no rights", () => {
+    expect(guests(wiped)).toHaveLength(3);
+    const back = after(wiped, mendLeads(wiped, crew)!);
+    expect(back.agency?.toLead).toEqual(t.agency?.toLead);
+    expect(back.agency).toMatchObject({ name: "New name", leaders: [] });
+    expect(guests(back)).toHaveLength(2);
+    expect(mendLeads(back, crew)).toBeNull();
+  });
+  it("with who was said to be someone else", () => {
+    const no = after(t, notLeader(t, "c1", "uX"));
+    const back = mendLeads({ ...no, agency: wiped.agency }, withPicks(crew, no))!;
+    expect(back.agency?.toLead).toMatchObject([{ not: ["uX"] }]);
+  });
+  it("not once they lead, were taken off, or were a client before", () => {
+    const off = after(t, dropLeader(t, leadsOf(t)[0]));
+    expect(mendLeads(off, crew)).toBeNull();
+    expect(withPicks(crew, off)[0].picks).toBeUndefined();
+    const on = joined("Rohini");
+    const list = withPicks([rohini], on);
+    const led = after(on, confirmLeader(on, "c1", { id: "mx", userId: "uRohini" }));
+    expect(mendLeads(led, list)).toBeNull();
+    const base = trip({ members: [...trip().members, m("m9", "Rohini Sathe")] });
+    expect(withPicks([rohini], after(base, pickLeader(base, rohini, "m9")))).toEqual([rohini]);
+  });
+  it("a leader confirmed elsewhere since is known here from then on", () => {
+    expect(mendLeads(t, [known])?.agency?.toLead).toMatchObject([{ id: "c1", uid: "uRohini" }]);
+    expect(withPicks(crew, t)).toBe(crew);
+  });
+});
+
 describe("no longer leading", () => {
   it("a place kept for them goes with them", () => {
     const t = after(trip(), pickLeader(trip(), rohini));
@@ -131,7 +257,7 @@ describe("no longer leading", () => {
   });
   it("a name that was on the list before stays on it, as a traveller again", () => {
     const base = trip({ members: [...trip().members, m("m9", "Rohini Sathe")] });
-    const t = after(base, pickLeader(base, rohini));
+    const t = after(base, pickLeader(base, rohini, "m9"));
     expect(guests(t)).toHaveLength(2);
     expect(guests(after(t, dropLeader(t, leadsOf(t)[0])))).toHaveLength(3);
   });

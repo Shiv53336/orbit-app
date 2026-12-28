@@ -7,8 +7,7 @@
  */
 import { useState, type ReactNode } from "react";
 import { collectionLine, isBigGroup, type Collection } from "@/lib/groups/bigSplit";
-import { newId } from "@/lib/ids";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, settlementId } from "@/lib/money";
 import { repo } from "@/lib/repo";
 import type { CurrencyCode } from "@/lib/types";
 import { PaperButton } from "../../paper";
@@ -16,11 +15,12 @@ import { useTripData } from "../TripContext";
 import { confirmAction } from "../../ui/Confirm";
 import { Icon } from "../../ui/Icon";
 import { toast, toastError } from "../../ui/Toast";
+import { holdTaps } from "./holdTaps";
 import { useNames } from "./parts";
 
 /** Many people paying one person, as one card. */
 export function CollectOnBus({ c, cur, lines, onLines }: { c: Collection; cur: CurrencyCode; /** The names are showing below */ lines: boolean; onLines: () => void }) {
-  const { trip, me, user, isOwner } = useTripData();
+  const { trip, me, user, isOwner, payments } = useTripData();
   const names = useNames();
   const [busy, setBusy] = useState(false);
   const fm = (minor: number) => formatMoney(minor, cur);
@@ -31,9 +31,11 @@ export function CollectOnBus({ c, cur, lines, onLines }: { c: Collection; cur: C
 
   async function collected() {
     if (!(await confirmAction({ title: `${fm(c.total)} collected in cash?`, message: `Marks all ${c.count} payments to ${who} as paid. You can undo it.`, confirmLabel: "Mark all paid" }))) return;
+    holdTaps();
     setBusy(true);
     const at = Date.now();
-    const made = c.transfers.map((t) => ({ id: newId(), tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, currency: cur, createdAt: at, createdBy: user.id }));
+    // The ids each payer's own phone would use too, so someone who marks theirs paid meanwhile is not counted twice (lib/money.ts settlementId)
+    const made = c.transfers.map((t) => ({ id: settlementId(t, cur, payments), tripId: trip.id, from: t.from, to: t.to, amountPaise: t.amountPaise, currency: cur, createdAt: at, createdBy: user.id }));
     try {
       await Promise.all(made.map((p) => repo().add(trip.id, "payments", p)));
       toast(`${fm(c.total)} collected from ${c.count} people`, { label: "Undo", run: () => void Promise.all(made.map((p) => repo().remove(trip.id, "payments", p.id))) });

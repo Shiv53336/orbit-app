@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useAgencyState } from "@/lib/agency";
-import { andList, clashWith, crewState, leadOn, leadsOf, type CrewLeader } from "@/lib/crew";
+import { andList, clashWith, crewState, leadOn, leadsOf, type CrewLeader, type TripLead } from "@/lib/crew";
 import { fmtSpan, tripEndISO, tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import type { AppUser, Trip } from "@/lib/types";
@@ -10,11 +10,12 @@ import { PageAction, PaperButton, PaperPage, Ticket, TripThumb, type TripPicture
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { Chev, Face, Glyph, SheetEnd, SheetTitle, Tick, drawing, many } from "../manage/bits";
-import { canSend, firstName, inviteLeader, saveLeads, useCrew } from "./actions";
-import { ConfirmButtons, askWho, useToConfirm, whoCame } from "./ConfirmLeader";
+import { LEADER_CAN, canSend, firstName, inviteLeader, saveLeads, useCrew } from "./actions";
+import { ConfirmButtons, askWho, whoCame } from "./ConfirmLeader";
 import { LeaderBadge } from "./LeaderBadge";
 import { LeaderForm } from "./LeaderForm";
 import { LeadSheet } from "./LeadSheet";
+import { useSamePerson } from "./SamePerson";
 import { useDevice } from "../share";
 
 const HILLS: TripPicture = { sources: ["/art/hills.jpg"], photo: false, credit: null };
@@ -119,7 +120,8 @@ export function LeadersPage({ user, onClose, backLabel = "Back" }: { user: AppUs
           crew={crew}
           onClose={() => setAdding(false)}
           onSave={(next, leader) => {
-            saveCrew(next);
+            // It has said why not: what was typed stays on screen
+            if (!saveCrew(next)) return;
             setAdding(false);
             // The invite is for a trip, so the next question is which ones
             if (trips.length) setForLeader(leader.id);
@@ -166,8 +168,7 @@ function LeadersTicket({
   onChoose: (tripId: string) => void;
 }) {
   const { crew, trips } = crewing;
-  const [skipped, setSkipped] = useState<string[]>([]);
-  const ask = state.confirm.find((c) => !skipped.includes(`${c.trip.id}:${c.lead.key}`));
+  const ask = state.confirm[0];
   const gap = state.without[0];
   if (!crew.length)
     return (
@@ -198,7 +199,7 @@ function LeadersTicket({
         <div className="h-[54px]" aria-hidden />
       </Ticket>
     );
-  if (ask) return <AskTicket key={`${ask.trip.id}:${ask.lead.key}`} trip={ask.trip} leadKey={ask.lead.key} crewing={crewing} onNo={() => setSkipped((s) => [...s, `${ask.trip.id}:${ask.lead.key}`])} />;
+  if (ask) return <AskTicket key={`${ask.trip.id}:${ask.lead.key}`} trip={ask.trip} lead={ask.lead} crewing={crewing} />;
   if (gap)
     return (
       <Ticket
@@ -282,32 +283,16 @@ function LeadersTicket({
   );
 }
 
-function AskTicket({ trip, leadKey, crewing, onNo }: { trip: Trip; leadKey: string; crewing: ReturnType<typeof useCrew>; onNo: () => void }) {
-  const { notThem } = useToConfirm(trip, crewing.crew);
-  const lead = leadsOf(trip, crewing.crew).find((l) => l.key === leadKey);
-  if (!lead) return null;
+function AskTicket({ trip, lead, crewing }: { trip: Trip; lead: TripLead; crewing: ReturnType<typeof useCrew> }) {
   return (
-    <Ticket
-      live
-      label={`${lead.name} joined`}
-      stub={
-        <ConfirmButtons
-          trip={trip}
-          lead={lead}
-          crew={crewing}
-          onNo={() => {
-            notThem(lead);
-            onNo();
-          }}
-        />
-      }
-    >
+    <Ticket live label={`${lead.name} joined`} stub={<ConfirmButtons trip={trip} lead={lead} crew={crewing} />}>
       <div className="mg-side">
         <div>
           <h2 className="pp-tk-title">{whoCame(lead)}</h2>
           <p className="pp-note">
             {trip.name}. {askWho(lead)}
           </p>
+          <p className="pp-note">{LEADER_CAN}</p>
         </div>
         <Face name={lead.name} big />
       </div>
@@ -318,6 +303,7 @@ function AskTicket({ trip, leadKey, crewing, onNo }: { trip: Trip; leadKey: stri
 /** The trips one leader leads: tick them. Each new one is an invite of its own, because each trip has its own link. */
 function TripsSheet({ leader, crewing, onClose }: { leader: CrewLeader; crewing: ReturnType<typeof useCrew>; onClose: () => void }) {
   const { crew, trips } = crewing;
+  const same = useSamePerson();
   const [on, setOn] = useState<string[]>(() => trips.filter((t) => leadOn(t, leader, crew)).map((t) => t.id));
   const [asked, setAsked] = useState<{ trip: Trip }[] | null>(null);
   const [off, setOff] = useState(false);
@@ -333,11 +319,16 @@ function TripsSheet({ leader, crewing, onClose }: { leader: CrewLeader; crewing:
   const need = add.filter((t) => !(leader.uid && t.members.some((m) => m.userId === leader.uid)));
 
   async function save(leave: "leave" | "stay") {
+    // A client on one of them may be called the same: ask before anyone stops being one
+    const people = await same.ask(add.map((trip) => ({ trip, leader })));
+    if (!people) return;
     setBusy(true);
     const invites: { trip: Trip }[] = [];
+    let list = crew;
     for (const t of [...add, ...drop]) {
       const lead = leadOn(t, leader, crew);
-      const done = await saveLeads(t, add.includes(t) ? [leader] : [], !add.includes(t) && lead ? [lead] : [], leave);
+      const done = await saveLeads(t, add.includes(t) ? [leader] : [], !add.includes(t) && lead ? [lead] : [], { off: leave, same: people[t.id], crewing: { ...crewing, crew: list } });
+      if (done) list = done.crew;
       if (done?.invite.length) invites.push({ trip: done.trip });
     }
     setBusy(false);
@@ -348,6 +339,7 @@ function TripsSheet({ leader, crewing, onClose }: { leader: CrewLeader; crewing:
     else onClose();
   }
 
+  if (same.sheet) return same.sheet;
   if (asked)
     return (
       <Sheet open onClose={onClose} title={<SheetTitle>Send {first} the invites</SheetTitle>}>

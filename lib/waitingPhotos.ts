@@ -1,5 +1,6 @@
 import { readJSON, writeJSON } from "./storage";
 import type { Photo } from "./types";
+import { forgetWaitingPlan } from "./waitingPlan";
 
 /**
  * Photos added on this phone that the group can't see yet: no signal, or the trip has no room for more.
@@ -33,11 +34,11 @@ export function doneWaiting(ids: string[]) {
   if (waitingPhotos().some((p) => ids.includes(p.id))) set(waitingPhotos().filter((p) => !ids.includes(p.id)));
 }
 
-/** Forgets a trip that's gone from this phone; returns the files to delete. */
+/** Forgets what waits for a trip that's gone from this phone, its photos and an itinerary to read; returns the files to delete. */
 export function forgetTripWaiting(tripId: string): string[] {
   const gone = waitingPhotos().filter((p) => p.tripId === tripId);
   doneWaiting(gone.map((p) => p.id));
-  return gone.flatMap(filesOf);
+  return [...gone.flatMap(filesOf), ...forgetWaitingPlan(tripId)];
 }
 
 export function subscribeWaiting(cb: () => void): () => void {

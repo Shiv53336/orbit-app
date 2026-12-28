@@ -6,7 +6,7 @@
  * and the list for the hotel. A room type that says how many it holds (Twin, Triple, Quad) takes no more than that.
  */
 import { useMemo, useRef, useState } from "react";
-import { stayState, travellers } from "@/lib/agency";
+import { guests, stayState, travellers } from "@/lib/agency";
 import { mapsPlaceUrl } from "@/lib/geo";
 import { groupsOf } from "@/lib/groups/groups";
 import { familyNews, stayNames, wantsPeople } from "@/lib/groups/hotel";
@@ -83,11 +83,12 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
   const st = stay ? stayState(trip, stay) : null;
   const left = st?.unplaced ?? [];
   const none = !stay;
-  const total = all.length;
+  // Travellers only: a leader with no room is not somebody left over, and can still be given one
+  const total = st?.total ?? guests(trip).length;
   const settled = !!stay && total > 0 && left.length === 0;
   const showing = left.length ? tab : "rooms";
   const inList = lists.find((g) => g.id === list);
-  const ctx: RoomsCtx | null = stay ? { trip, stays, stay, all, unplaced: left, families, lists, twins } : null;
+  const ctx: RoomsCtx | null = stay ? { trip, stays, stay, all, unplaced: left, staff: st?.staff ?? [], families, lists, twins } : null;
   /** The last hotel before this one that has people in its rooms: an empty hotel can start from it */
   const before = stay && !stay.rooms.length ? [...stays.slice(0, stays.indexOf(stay))].reverse().find((s) => s.rooms.some((r) => r.members.length)) : undefined;
   const over = stay ? overfull(stay) : [];
@@ -171,7 +172,7 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
               <div>
                 <h2 className="tv-h">{!total ? `${many(stay.rooms.length, "room")} ready` : settled ? "Everyone has a room" : left.length === 1 ? "1 person needs a room" : `${left.length} people need a room`}</h2>
                 <p className="pp-note">
-                  {!total ? "Names show here as people join." : settled ? `${people(total)} in ${many(stay.rooms.filter((r) => r.members.length).length, "room")}` : !stay.rooms.length ? (before ? `Start from ${names.get(before.id)}, or add its rooms` : "This hotel has no rooms yet") : left.length === total ? "Nobody is placed yet" : `${total - left.length} of ${total} have one`}
+                  {!total ? "Names show here as people join." : settled ? `${people(st!.heads)} in ${many(stay.rooms.filter((r) => r.members.length).length, "room")}` : !stay.rooms.length ? (before ? `Start from ${names.get(before.id)}, or add its rooms` : "This hotel has no rooms yet") : left.length === total ? "Nobody is placed yet" : `${total - left.length} of ${total} have one`}
                 </p>
               </div>
               <HotelFront rooms={stay.rooms} />

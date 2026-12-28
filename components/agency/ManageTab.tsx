@@ -19,7 +19,7 @@ import { TabBody, TripHeader, useStopIndex } from "../trip/parts";
 import { CopyTripSheet } from "./CopyTripSheet";
 import { EveryoneHere } from "./EveryoneHere";
 import { GroupsRow, GroupsSheet } from "./groups/GroupsRow";
-import { useCrewOf, type Crew } from "./leaders/actions";
+import { useCrewOf, useMendLeads, type Crew } from "./leaders/actions";
 import { ConfirmLeaders } from "./leaders/ConfirmLeader";
 import { LeadersPage } from "./leaders/LeadersPage";
 import { TripLeaders } from "./leaders/LeadSheet";
@@ -27,6 +27,7 @@ import { Call, Line, PicRow, drawing, many } from "./manage/bits";
 import { HelpSheet, helpLine } from "./manage/HelpSheet";
 import { InviteSheet } from "./manage/InviteSheet";
 import { LateSheet } from "./manage/LateSheet";
+import { WaitingCard } from "./newtrip/WaitingCard";
 import { DoneTicket, JoinTicket, LiveTicket } from "./manage/Tickets";
 import { TodayRoute } from "./manage/Today";
 import { UrgentCard } from "./manage/UrgentCard";
@@ -75,7 +76,9 @@ export function ManageTab() {
 function OwnerManage() {
   const { trip, user } = useTripData();
   const own = useMemo(() => [trip], [trip]);
-  return <Manage crew={useCrewOf(user, own)} />;
+  const crew = useCrewOf(user, own);
+  useMendLeads(trip, crew.crew);
+  return <Manage crew={crew} />;
 }
 
 /** Who is in, what is urgent, and where the group's papers stand; on the days of the trip, the day itself first. */
@@ -156,6 +159,7 @@ function Manage({ crew }: { crew: Crew | null }) {
           </section>
         )}
 
+        <WaitingCard />
         {crew && <ConfirmLeaders trip={trip} crew={crew} docs={docs} />}
         {asking > 0 && (
           <section className="mg-ask" aria-label="Requests to join">
@@ -216,7 +220,7 @@ function Manage({ crew }: { crew: Crew | null }) {
               <span>{total ? many(total, "traveller") : "No names yet"}</span>
             </div>
             <PicRow pic="m-pay" title="Payments" stand={pay} onClick={() => setTool("pay")} />
-            <PicRow pic="m-id" title="ID cards" stand={ids} onClick={() => setPeople("ids")} />
+            <PicRow pic="m-id" title="Photo IDs" stand={ids} onClick={() => setPeople("ids")} />
             <PicRow pic="m-room" title="Rooms" stand={rooms} onClick={() => setTool("rooms")} />
             <PicRow pic="m-tkt" title="Tickets" stand={tickets} onClick={() => setTool("tickets")} />
             <PicRow pic="m-lead" title={lead.title} stand={lead} onClick={() => setTool("leads")} />
@@ -232,7 +236,7 @@ function Manage({ crew }: { crew: Crew | null }) {
             {day > 0 && (
               <>
                 <Line icon="wallet" title="Payments" stand={pay} onClick={() => setTool("pay")} />
-                <Line icon="idCard" title="ID cards" stand={ids} onClick={() => setPeople("ids")} />
+                <Line icon="idCard" title="Photo IDs" stand={ids} onClick={() => setPeople("ids")} />
                 <Line icon="ticket" title="Tickets" stand={tickets} onClick={() => setTool("tickets")} />
                 <Line glyph="flag" title={lead.title} stand={lead} onClick={() => setTool("leads")} />
               </>
@@ -247,7 +251,7 @@ function Manage({ crew }: { crew: Crew | null }) {
             </div>
             <Line icon="info" title="Good to know" note={info ? many(info, "part") : undefined} onClick={() => setTool("info")} />
             <Line icon="phone" title="Contacts and emergency" note={contacts ? many(contacts, "contact") : undefined} onClick={() => setTool("contacts")} />
-            {!done && (day > 0 || fb.answered > 0) && <Line icon="star" title="Feedback" note={fb.answered ? `${fb.avg.overall.toFixed(1)} from ${fb.answered}` : undefined} onClick={() => setTool("feedback")} />}
+            {!done && <Line icon="star" title="Feedback" note={fb.answered ? `${fb.avg.overall.toFixed(1)} from ${fb.answered}` : "Asked on the last day"} onClick={() => setTool("feedback")} />}
             <Line
               glyph="eye"
               title="See it as a traveller"

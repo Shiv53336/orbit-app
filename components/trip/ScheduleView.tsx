@@ -1,11 +1,11 @@
 "use client";
 
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { lateOn } from "@/lib/cutoff";
 import { addDays, dayDate, fmtDuration, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, MAX_TRIP_DAYS, sortStops, toISODate, tripPhase } from "@/lib/dates";
 import { destinationRange } from "@/lib/destinations";
 import { nearestKnownCoords } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
+import { lateSoFar } from "@/lib/lateDay";
 import { liveStop } from "@/lib/liveStop";
 import { meetingPointsOn } from "@/lib/location/meetingPoint";
 import { currentTrip, setTripDates } from "@/lib/ops";
@@ -286,7 +286,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
               nextId={isToday ? nextId : null}
               fit={fits[n - 1]}
               meet={isToday ? null : meetLine(n)}
-              late={isToday ? lateOn(trip, n) : 0}
+              late={isToday ? lateSoFar(trip, n) : 0}
               shiftNote={isToday ? shiftNote(n) : null}
               stay={st}
               stayKey={st ? `${st.d.id}:${st.d.name}:${st.range.from}-${st.range.to}:${st.d.coords?.lat ?? ""}` : ""}

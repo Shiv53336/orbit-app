@@ -9,6 +9,7 @@ import { repo } from "@/lib/repo";
 import type { CurrencyCode, Payment } from "@/lib/types";
 import { toast, toastError } from "../../ui/Toast";
 import { useTripData } from "../TripContext";
+import { holdTaps } from "./holdTaps";
 import { useNames } from "./parts";
 
 /**
@@ -27,6 +28,8 @@ export function useSettle() {
   const { trip, user, payments } = useTripData();
   const names = useNames();
   return async function markPaid(t: Transfer, currency: CurrencyCode, quiet = false): Promise<void> {
+    // The second tap of a double tap must not pay the next person, whose button moves to this very place
+    holdTaps();
     // The same id on the payer's and the receiver's phone, so both tapping records it once (lib/money.ts settlementId)
     const id = settlementId(t, currency, payments);
     try {
@@ -35,6 +38,8 @@ export function useSettle() {
       toastError((e as Error).message || "Couldn't save the payment");
       return;
     }
+    // Saving can take a moment: the new button may only now be under the finger
+    holdTaps();
     tellPaid(trip.id, id);
     if (!quiet) toast(`${names.You(t.from)} paid ${names.you(t.to)} ${formatMoney(t.amountPaise, currency)}`, { label: "Undo", run: () => void repo().remove(trip.id, "payments", id) });
   };
@@ -44,6 +49,7 @@ export function useSettle() {
 export function useTakeBack() {
   const { trip, user } = useTripData();
   return async function takeBack(p: Payment): Promise<void> {
+    holdTaps();
     if (p.createdBy === user.id && Date.now() - p.createdAt < UNDO_MS) return repo().remove(trip.id, "payments", p.id);
     const log = (restored = false) => void repo().add(trip.id, "moneyLog", removalEntry(newId(), user.id, Date.now(), { payment: p }, restored)).catch(() => undefined);
     const undo = await removeWithUndo(trip.id, "payments", p);

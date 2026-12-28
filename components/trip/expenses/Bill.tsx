@@ -7,15 +7,18 @@
  *
  * The figures are the app's own ledger (lib/moneyView.ts tripBill). The bill scrolls inside its own area, however
  * long it is, so the buttons under it never leave the screen.
+ *
+ * The same bill collects: whoever is owed gets the way to ask for it, their UPI code to show, and "Mark received".
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { shareOrCopy } from "@/lib/clipboard";
 import { fmtSpan, tripEndISO } from "@/lib/dates";
 import { currencyMeta, currencyOf, formatMoney, type Transfer } from "@/lib/money";
-import { billText, dueWords, stampDate, tripBill, type BillDue } from "@/lib/moneyView";
+import { billText, dueWords, remindText, stampDate, tripBill, type BillDue } from "@/lib/moneyView";
 import { canShareText, shareLabel } from "@/lib/share";
 import type { CurrencyCode } from "@/lib/types";
 import { PaperButton, RoundButton } from "../../paper";
+import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 import { reducedMotion } from "../../ui/motion";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../../ui/Sheet";
@@ -23,6 +26,7 @@ import { toast } from "../../ui/Toast";
 import { useOverlayStatusIcons } from "../parts";
 import { useTripData } from "../TripContext";
 import { sentenceCase } from "./CurrencyWallet";
+import { holdTaps } from "./holdTaps";
 import { len } from "./look";
 import { useNames } from "./parts";
 import { useSettle, useTakeBack } from "./useSettle";
@@ -32,22 +36,52 @@ const LONGEST_PRINT = 7000;
 /** How far the paper may shrink to fit the screen: any more and its small print would be too small to read */
 const SMALLEST = 0.93;
 
-const keyOf = (d: BillDue) => `${d.currency}:${d.transfer?.to ?? ""}`;
+/** After the printing ends, the pay buttons stand where the machine was: they take no tap for this long */
+const SETTLE_IN = 600;
+/** Skipped with a tap on the paper, the finger is somewhere else: just until the buttons have faded in */
+const SETTLE_IN_AWAY = 400;
 
-export function BillScreen({ currencies, first, onClose, onUpi }: { /** The trip's currencies, the chosen one first */ currencies: CurrencyCode[]; /** Opened on this payment of yours */ first?: { transfer: Transfer; currency: CurrencyCode } | null; onClose: () => void; onUpi: (t: Transfer) => void }) {
+const transferKey = (t: Transfer | null, currency: CurrencyCode) => `${currency}:${t ? `${t.from}:${t.to}` : "crowd"}`;
+const keyOf = (d: BillDue) => transferKey(d.transfer, d.currency);
+
+export function BillScreen({
+  currencies,
+  first,
+  covered,
+  onClose,
+  onUpi,
+  onCrowd,
+}: {
+  /** The trip's currencies, the chosen one first */
+  currencies: CurrencyCode[];
+  /** Opened on this payment of yours */
+  first?: { transfer: Transfer; currency: CurrencyCode } | null;
+  /** A sheet is open over the bill */
+  covered: boolean;
+  onClose: () => void;
+  /** Pay by UPI, or show your code to be paid */
+  onUpi: (t: Transfer, mode: "pay" | "collect") => void;
+  /** Dozens owe you: the Balances view, with the one tap that collects from all of them */
+  onCrowd: () => void;
+}) {
   const { trip, me, user, expenses, payments } = useTripData();
   const names = useNames();
   const markPaid = useSettle();
   const takeBack = useTakeBack();
   // The last payment recorded with this bill open: its Undo is at the top, where it does not cover the stamp
   const [openedAt] = useState(() => Date.now());
-  const mistake = payments.filter((p) => p.createdBy === user.id && p.from === me.id && p.createdAt >= openedAt).sort((a, b) => b.createdAt - a.createdAt)[0];
+  const last = payments.filter((p) => p.createdBy === user.id && (p.from === me.id || p.to === me.id) && p.createdAt >= openedAt).sort((a, b) => b.createdAt - a.createdAt)[0];
+  const lastKey = last ? `${last.id}:${last.createdAt}` : null;
+  const lastWords = !last ? "" : last.from === me.id ? `Paid ${formatMoney(last.amountPaise, currencyOf(last))} to ${names.plain(last.to)}` : `Received ${formatMoney(last.amountPaise, currencyOf(last))} from ${names.plain(last.from)}`;
   const titleId = useId();
   const bill = useMemo(() => tripBill(trip.members, expenses, payments, currencies, me.id), [trip.members, expenses, payments, currencies, me.id]);
-  const owe = bill.dues.filter((d) => d.kind === "owe");
-  // The buttons are about one payment at a time; when it is paid, the next one takes its place
-  const [picked, setPicked] = useState<string | null>(first ? `${first.currency}:${first.transfer.to}` : null);
-  const due = owe.find((d) => keyOf(d) === picked) ?? owe[0] ?? null;
+  // The buttons are about one payment at a time: what you owe first, then what you are owed
+  const dues = bill.dues;
+  const [picked, setPicked] = useState<string | null>(first ? transferKey(first.transfer, first.currency) : null);
+  const due = dues.find((d) => keyOf(d) === picked) ?? dues[0] ?? null;
+  // One payment recorded and more to go: the bill says PAID and waits. The next person's buttons come only when asked for.
+  const [movedOn, setMovedOn] = useState<string | null>(null);
+  const resting = !!last && !!due && lastKey !== movedOn;
   const [saving, setSaving] = useState(false);
   const calm = useRef(reducedMotion()).current;
   const [printing, setPrinting] = useState(!calm);
@@ -58,6 +92,13 @@ export function BillScreen({ currencies, first, onClose, onUpi }: { /** The trip
   const pap = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const acts = useRef<HTMLDivElement>(null);
+  /** What a screen reader says as the bill changes */
+  const [said, setSaid] = useState("");
+  /** To the button that comes next. A frame later: a sheet that is just closing still holds the bill inert. */
+  const focusNext = useCallback(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => acts.current?.querySelector<HTMLElement>("[data-next]")?.focus({ preventScroll: true })));
+  }, []);
 
   useEscape(true, onClose);
   useOverlayStatusIcons("light");
@@ -80,7 +121,7 @@ export function BillScreen({ currencies, first, onClose, onUpi }: { /** The trip
     setTooLong(long);
     o.scrollTop = o.scrollHeight;
   }, []);
-  const sig = JSON.stringify([bill.sections, bill.dues.map((d) => [d.who, d.amount])]);
+  const sig = JSON.stringify([bill.sections, bill.dues.map((d) => [d.who, d.amount]), resting]);
   const lastSig = useRef(sig);
   useLayoutEffect(() => {
     // Someone paid or added something while it was printing: the finished bill, with the new figures
@@ -115,6 +156,9 @@ export function BillScreen({ currencies, first, onClose, onUpi }: { /** The trip
     const p = pap.current;
     const h = head.current;
     if (!o || !p || !h || !p.animate) return setPrinting(false);
+    // The second tap of the double tap that opened it, or asked to print again, is not a tap to skip
+    holdTaps(400);
+    setSaid("Printing");
     fit();
     const job = printBill(o, p, h);
     job[0].onfinish = () => done(true);
@@ -126,24 +170,58 @@ export function BillScreen({ currencies, first, onClose, onUpi }: { /** The trip
     };
   }, [printing, fit, done]);
 
-  // ---- The PAID stamp comes down when the last payment is recorded with the bill open
-  const stamp = useRef<HTMLDivElement>(null);
-  const stamped = bill.square && bill.lastPaid !== null;
-  const wasStamped = useRef(stamped);
+  // ---- The printing is over, by itself or skipped, or there was none
+  const wasPrinting = useRef(false);
+  const settleIn = useRef(SETTLE_IN);
   useLayoutEffect(() => {
-    if (stamped && !wasStamped.current && !reducedMotion() && stamp.current?.animate) {
-      stamp.current.animate(
-        [
-          { transform: "rotate(4deg) scale(2.3)", opacity: 0 },
-          { transform: "rotate(-7deg) scale(.94)", opacity: 1, offset: 0.75 },
-          { transform: "rotate(-7deg)", opacity: 0.9 },
-        ],
-        { duration: 260, easing: "cubic-bezier(.5,0,.9,.5)" },
-      );
-      pap.current?.animate([{ transform: "none" }, { transform: "translateY(4px) rotate(.4deg)" }, { transform: "none" }], { duration: 170, delay: 200 });
+    if (!printing) {
+      holdTaps(settleIn.current, ".mn-acts");
+      settleIn.current = SETTLE_IN;
+      if (wasPrinting.current) {
+        setSaid("Printed");
+        // Skipped from the machine or the paper: neither is a place to be any more
+        const at = document.activeElement;
+        if (!at || at === document.body || at.closest(".mn-front, .mn-out")) focusNext();
+      }
     }
-    wasStamped.current = stamped;
-  }, [stamped]);
+    wasPrinting.current = printing;
+  }, [printing, focusNext]);
+
+  // ---- A payment recorded with the bill open: the PAID stamp comes down, it is read out, and focus goes on.
+  // One made in the UPI sheet waits until the sheet has gone, so the stamp is seen.
+  const stamp = useRef<HTMLDivElement>(null);
+  const stamped = resting || (bill.square && bill.lastPaid !== null);
+  const known = useRef<{ key: string | null; at: number }>({ key: null, at: 0 });
+  useLayoutEffect(() => {
+    if (covered || known.current.key === lastKey) return;
+    const fresh = !!last && last.createdAt > known.current.at;
+    known.current = { key: lastKey, at: last?.createdAt ?? 0 };
+    setSaid(fresh ? lastWords : "Payment taken back");
+    if (fresh) holdTaps();
+    focusNext();
+    if (!fresh || reducedMotion() || !stamp.current?.animate) return;
+    stamp.current.animate(
+      [
+        { transform: "rotate(4deg) scale(2.3)", opacity: 0 },
+        { transform: "rotate(-7deg) scale(.94)", opacity: 1, offset: 0.75 },
+        { transform: "rotate(-7deg)", opacity: 0.9 },
+      ],
+      { duration: 260, easing: "cubic-bezier(.5,0,.9,.5)" },
+    );
+    pap.current?.animate([{ transform: "none" }, { transform: "translateY(4px) rotate(.4deg)" }, { transform: "none" }], { duration: 170, delay: 200 });
+  }, [covered, lastKey, last, lastWords, focusNext]);
+
+  function skip(e: MouseEvent) {
+    settleIn.current = (e.target as Element).closest(".mn-front") ? SETTLE_IN : SETTLE_IN_AWAY;
+    done(true);
+  }
+
+  function goOn() {
+    // "Pay" and "Mark paid" come up under the finger that is on "Next"
+    holdTaps();
+    setMovedOn(lastKey);
+    focusNext();
+  }
 
   async function paid() {
     if (!due?.transfer) return;
@@ -158,6 +236,12 @@ export function BillScreen({ currencies, first, onClose, onUpi }: { /** The trip
     if (r === "copied") toast("Receipt copied. Paste it in any chat");
     if (r === "failed") toast("Couldn't copy the receipt");
   }
+  async function remind(d: BillDue) {
+    const upi = d.currency === "INR" ? (me.upiId ?? user.upiId) : null;
+    const r = await shareOrCopy({ title: trip.name, text: remindText(d, mine, trip.name, upi) });
+    if (r === "copied") toast("Reminder copied. Paste it in your chat");
+    if (r === "failed") toast("Couldn't copy the reminder");
+  }
 
   const shares = canShareText();
   const many = bill.sections.length > 1;
@@ -165,13 +249,13 @@ export function BillScreen({ currencies, first, onClose, onUpi }: { /** The trip
   return (
     <Overlay>
       {/* A tap anywhere while it prints brings the finished bill; the machine's face is the same as a button, for a keyboard */}
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("mn-bill", printing && "mn-busy", tooLong && "mn-long")} onClick={printing ? () => done(true) : undefined}>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("mn-bill", printing && "mn-busy", tooLong && "mn-long")} onClick={printing ? skip : undefined}>
         <header>
           <h2 ref={title} id={titleId} tabIndex={-1}>
-            {owe.length ? "Settle up" : "Receipt"}
+            {due ? "Settle up" : "Receipt"}
           </h2>
-          {mistake && (
-            <button type="button" className="mn-again" onClick={() => void takeBack(mistake)} aria-label={`Undo: you paid ${names.plain(mistake.to)} ${formatMoney(mistake.amountPaise, currencyOf(mistake))}`}>
+          {last && (
+            <button type="button" className="mn-again" onClick={() => void takeBack(last)} aria-label={`Undo: ${lastWords}`}>
               Undo
             </button>
           )}
@@ -182,6 +266,10 @@ export function BillScreen({ currencies, first, onClose, onUpi }: { /** The trip
           )}
           <RoundButton label="Close" icon="x" onClick={onClose} />
         </header>
+
+        <p role="status" className="sr-only">
+          {said}
+        </p>
 
         <div ref={out} className="mn-out" tabIndex={printing ? -1 : 0} role="region" aria-label="The bill">
           <div ref={pap} className={cn("mn-pap", bill.dues.length > 3 && "mn-many")}>
@@ -239,7 +327,7 @@ export function BillScreen({ currencies, first, onClose, onUpi }: { /** The trip
             {stamped && (
               <div ref={stamp} className="mn-stamp">
                 PAID
-                <small>{stampDate(bill.lastPaid!)}</small>
+                <small>{resting ? lastWords.replace(/^\w+ /, "") : stampDate(bill.lastPaid!)}</small>
               </div>
             )}
           </div>
@@ -250,47 +338,32 @@ export function BillScreen({ currencies, first, onClose, onUpi }: { /** The trip
           <span ref={head} className="mn-head" aria-hidden />
           <button type="button" tabIndex={printing ? 0 : -1}>
             <i aria-hidden />
-            <span role="status">{printing ? "Printing, tap to skip" : bill.square ? "Printed. Nothing left to pay" : "Printed"}</span>
+            <span>{printing ? "Printing, tap to skip" : "Printed"}</span>
           </button>
         </div>
 
-        <div className="mn-acts" inert={printing}>
-          {owe.length > 1 && <Payees list={owe} value={due ? keyOf(due) : ""} onChange={setPicked} />}
-          {due ? (
-            due.currency === "INR" ? (
-              <>
-                <div className="pp-acts">
-                  <PaperButton key="upi" tone="gold" onClick={() => due.transfer && onUpi(due.transfer)}>
-                    Pay with UPI
-                  </PaperButton>
-                  <PaperButton key="paid" icon="check" loading={saving} onClick={() => void paid()}>
-                    Mark paid
-                  </PaperButton>
-                </div>
-                <p>Orbit never touches the money.</p>
-              </>
-            ) : (
-              <>
-                <div className="pp-acts">
-                  <PaperButton key="paid" tone="gold" icon="check" loading={saving} onClick={() => void paid()}>
-                    Mark paid
-                  </PaperButton>
-                  <PaperButton key="share" icon={shares ? "share" : "copy"} onClick={() => void share()}>
-                    {shareLabel("Share receipt", "Copy receipt")}
-                  </PaperButton>
-                </div>
-                <p>Pay any way you like, then mark it paid.</p>
-              </>
-            )
-          ) : (
+        <div ref={acts} className="mn-acts" inert={printing}>
+          {!due ? (
             <div className="pp-acts">
               <PaperButton key="share" tone="gold" icon={shares ? "share" : "copy"} onClick={() => void share()}>
                 {shareLabel("Share receipt", "Copy receipt")}
               </PaperButton>
-              <PaperButton key="done" onClick={onClose}>
+              <PaperButton key="done" data-next onClick={onClose}>
                 Done
               </PaperButton>
             </div>
+          ) : resting ? (
+            <>
+              <PaperButton key="next" data-next tone="gold" onClick={goOn} className="w-full !mx-0">
+                Next: {due.who}, {formatMoney(due.amount, due.currency)}
+              </PaperButton>
+              <p>{lastWords}.</p>
+            </>
+          ) : (
+            <>
+              {dues.length > 1 && <Payees list={dues} value={keyOf(due)} onChange={setPicked} />}
+              <DueActions due={due} saving={saving} shares={shares} onUpi={onUpi} onDone={() => void paid()} onShare={() => void share()} onRemind={() => void remind(due)} onCrowd={onCrowd} />
+            </>
           )}
         </div>
       </div>
@@ -298,7 +371,101 @@ export function BillScreen({ currencies, first, onClose, onUpi }: { /** The trip
   );
 }
 
-/** Whom the buttons are about, when there is more than one person to pay. */
+/** What can be done about one line of the bill. UPI carries rupees only; other currencies are settled any way the two like. */
+function DueActions({
+  due,
+  saving,
+  shares,
+  onUpi,
+  onDone,
+  onShare,
+  onRemind,
+  onCrowd,
+}: {
+  due: BillDue;
+  saving: boolean;
+  /** This device has a share menu: without one the words are copied, and the button says so */
+  shares: boolean;
+  onUpi: (t: Transfer, mode: "pay" | "collect") => void;
+  onDone: () => void;
+  onShare: () => void;
+  onRemind: () => void;
+  onCrowd: () => void;
+}) {
+  const t = due.transfer;
+  const upi = due.currency === "INR";
+  const toShare = shares ? "share" : "copy";
+  if (!t)
+    return (
+      <>
+        <div className="pp-acts">
+          <PaperButton key="crowd" data-next tone="gold" onClick={onCrowd}>
+            See who owes you
+          </PaperButton>
+          <PaperButton key="remind" icon={toShare} onClick={onRemind}>
+            {shares ? "Remind them" : "Copy reminder"}
+          </PaperButton>
+        </div>
+        <p>Mark them all paid in one tap from there.</p>
+      </>
+    );
+  const done = (
+    <PaperButton key="paid" icon="check" loading={saving} onClick={onDone}>
+      {due.kind === "owe" ? "Mark paid" : "Mark received"}
+    </PaperButton>
+  );
+  if (due.kind === "owe")
+    return upi ? (
+      <>
+        <div className="pp-acts">
+          <PaperButton key="upi" data-next tone="gold" onClick={() => onUpi(t, "pay")}>
+            Pay with UPI
+          </PaperButton>
+          {done}
+        </div>
+        <p>Orbit never touches the money.</p>
+      </>
+    ) : (
+      <>
+        <div className="pp-acts">
+          <PaperButton key="paid" data-next tone="gold" icon="check" loading={saving} onClick={onDone}>
+            Mark paid
+          </PaperButton>
+          <PaperButton key="share" icon={toShare} onClick={onShare}>
+            {shares ? "Share receipt" : "Copy receipt"}
+          </PaperButton>
+        </div>
+        <p>Pay any way you like, then mark it paid.</p>
+      </>
+    );
+  const words = shares ? `Remind ${due.who}` : `Copy a reminder for ${due.who}`;
+  return upi ? (
+    <>
+      <div className="pp-acts">
+        <PaperButton key="qr" data-next tone="gold" onClick={() => onUpi(t, "collect")}>
+          Show my UPI QR
+        </PaperButton>
+        {done}
+      </div>
+      <button type="button" className="mn-remind" onClick={onRemind}>
+        <Icon name={toShare} className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+        <span className="min-w-0 truncate">{words}</span>
+      </button>
+    </>
+  ) : (
+    <>
+      <div className="pp-acts">
+        <PaperButton key="remind" data-next tone="gold" icon={toShare} onClick={onRemind}>
+          {shares ? "Remind" : "Copy reminder"}
+        </PaperButton>
+        {done}
+      </div>
+      <p>Mark it received once {due.who} has paid you.</p>
+    </>
+  );
+}
+
+/** Whom the buttons are about, when there is more than one line still open. */
 function Payees({ list, value, onChange }: { list: BillDue[]; value: string; onChange: (key: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   function onKey(e: KeyboardEvent<HTMLDivElement>) {
@@ -309,13 +476,19 @@ function Payees({ list, value, onChange }: { list: BillDue[]; value: string; onC
     onChange(keyOf(list[next]));
     box.current?.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
   }
+  // Owing one and owed by another (in two currencies): say which is which
+  const mixed = new Set(list.map((d) => d.kind)).size > 1;
   return (
-    <div ref={box} role="radiogroup" aria-label="Whom to pay" onKeyDown={onKey} className="mn-payees">
+    <div ref={box} role="radiogroup" aria-label={mixed ? "Whom to settle with" : list[0].kind === "owe" ? "Whom to pay" : "Who owes you"} onKeyDown={onKey} className="mn-payees">
       {list.map((d) => {
         const on = keyOf(d) === value;
         return (
           <button key={keyOf(d)} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(keyOf(d))}>
-            <span>{d.who}</span> {formatMoney(d.amount, d.currency)}
+            <span>
+              {mixed ? (d.kind === "owe" ? "To " : "From ") : ""}
+              {d.who}
+            </span>{" "}
+            {formatMoney(d.amount, d.currency)}
           </button>
         );
       })}

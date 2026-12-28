@@ -1,15 +1,18 @@
 import { track } from "@/lib/analytics";
 import { addDays, toISODate } from "@/lib/dates";
 import { aiConfigured, aiExtract, type AiError } from "@/lib/import/ai";
+import { plainProblem } from "@/lib/import/aiErrors";
+import { withoutDateTitles } from "@/lib/import/dateTitles";
 import { hasStops, type ImportDraft } from "@/lib/import/draft";
 import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
 import { parseItineraryText } from "@/lib/import/parse";
 import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
 import { formatBytes } from "@/lib/money";
 import type { SharedIn } from "@/lib/shareIn";
+import type { Trip } from "@/lib/types";
 
 /**
- * Reads an itinerary before its trip exists, with the same readers as "Import a plan" on a trip
+ * Reads an itinerary before its trip exists, or right after it was made (waiting.ts), with the same readers as "Import a plan" on a trip
  * (components/trip/ImportFlow.tsx): Orbit AI through the server, and the reader on the phone when that is
  * offline, not set up or used up for the day.
  */
@@ -23,13 +26,15 @@ export interface PlanRead {
 }
 
 /**
- * Nothing could be read. `later`: the same file can go to the trip's own import once the trip exists. It has more
- * AI imports in a day, may be online by then, and can keep a PDF nobody could read in the Vault.
+ * Nothing could be read. `later`: the same file can wait for its trip. A trip has more AI reads in a day, may be
+ * online by then, and can keep a PDF nobody could read in the Vault. `full`: the AI itself said it has no room now
+ * for a plan without a trip, so waiting for the trip is the way on and nobody has to be asked.
  */
 export class ReadProblem extends Error {
   constructor(
     message: string,
     readonly later: boolean,
+    readonly full = false,
   ) {
     super(message);
   }
@@ -49,13 +54,13 @@ export async function sourceOf(file: File): Promise<PlanSource> {
   throw new ReadProblem("Pick a PDF, a photo or a .txt file.", false);
 }
 
-/** The source as the trip's own import takes it, for reading it after the trip is made (lib/shareIn.ts). */
+/** The source as the trip's own import takes it (lib/shareIn.ts). */
 export function asShared(src: PlanSource): SharedIn {
   return src.kind === "text" ? { text: src.text, label: src.name } : { file: src.file, label: src.name };
 }
 
-export async function readPlan(src: PlanSource, opts: { signal: AbortSignal; onDetail: (text: string) => void }): Promise<PlanRead> {
-  const { signal, onDetail } = opts;
+export async function readPlan(src: PlanSource, opts: { signal: AbortSignal; onDetail: (text: string) => void; /** The trip it is for, once there is one: it then counts among that trip's reads */ trip?: Pick<Trip, "id" | "name" | "startDate" | "plan"> }): Promise<PlanRead> {
+  const { signal, onDetail, trip } = opts;
   const useAi = aiConfigured() && navigator.onLine;
   // Dates written without a year are read as the coming ones
   const today = toISODate(new Date());
@@ -79,25 +84,27 @@ export async function readPlan(src: PlanSource, opts: { signal: AbortSignal; onD
 
   let draft: ImportDraft | null = null;
   let aiProblem = "";
+  let full = false;
   if (useAi && (text || images.length)) {
     try {
-      draft = await aiExtract(images.length ? { images, text: text || undefined } : { text }, { startDate: today, tripName: "" }, signal);
-      track("ai_import_used", { plan: "none" });
+      draft = await aiExtract(images.length ? { images, text: text || undefined } : { text }, trip ? { startDate: trip.startDate, tripName: trip.name, tripId: trip.id } : { startDate: today, tripName: "" }, signal);
+      track("ai_import_used", { plan: trip?.plan ?? "none" });
     } catch (e) {
       signal.throwIfAborted();
-      aiProblem = (e as AiError).message;
+      aiProblem = plainProblem((e as AiError).message);
+      full = (e as AiError).code === "busy";
     }
   }
   signal.throwIfAborted();
-  if (hasStops(draft)) return { draft: draft!, by: "ai" };
+  if (hasStops(draft)) return { draft: withoutDateTitles(draft!), by: "ai" };
   if (text) {
     const local = parseItineraryText(text, today, { end: toISODate(addDays(new Date(), 365)) });
-    if (hasStops(local)) return { draft: local, by: "offline", ...(aiProblem ? { aiProblem } : {}) };
+    if (hasStops(local)) return { draft: withoutDateTitles(local), by: "offline", ...(aiProblem ? { aiProblem } : {}) };
   }
 
   const what = src.kind === "text" ? "this text" : src.kind === "image" ? "this photo" : "this PDF";
   const many = src.kind === "image" ? "Photos" : "Scanned PDFs";
   if (scanned && !useAi) throw new ReadProblem(navigator.onLine ? `${many} need Orbit AI, which isn't connected yet.` : `${many} need internet to read.`, src.kind === "pdf" || !navigator.onLine);
   if (!navigator.onLine) throw new ReadProblem(`Orbit couldn't find days and times in ${what} offline. Reading with AI needs internet.`, true);
-  throw new ReadProblem(aiProblem || `Orbit couldn't find days and times in ${what}. Try pasting the plan as text, one stop on each line, like "07:15 AM - Flight to Varanasi".`, src.kind === "pdf" || !!aiProblem);
+  throw new ReadProblem(aiProblem || `Orbit couldn't find days and times in ${what}. Try pasting the plan as text, one stop on each line, like "07:15 AM - Flight to Varanasi".`, src.kind === "pdf" || !!aiProblem, full);
 }
