@@ -1,30 +1,30 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { canManage, fmtAgo, latestUpdate, roomsOf, ticketsFor, UPDATE_LABEL } from "@/lib/agency";
+import { Fragment, useState, type ReactNode } from "react";
+import { canManage, fmtAgo, guests, latestUpdate, roomsOf, UPDATE_LABEL } from "@/lib/agency";
 import { toISODate, tripPhase } from "@/lib/dates";
 import { leadersOf } from "@/lib/feedback";
 import { roomIn } from "@/lib/groups/rooming";
-import { useBlobUrl, useNow } from "@/lib/hooks";
+import { useBlobUrl, useCollection, useNow } from "@/lib/hooks";
 import { greetName } from "@/lib/names";
 import { standing } from "@/lib/pay/plan";
 import { switchTab } from "@/lib/router";
-import { formKey } from "@/lib/safetyFile/form";
-import { latestOf } from "@/lib/safetyFile/signed";
-import type { Trip } from "@/lib/types";
+import { papersOf, papersRow, seenAs } from "@/lib/travellerView";
+import type { Member, Trip, TripAgency, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { TripThumb } from "../paper";
 import { useTripData } from "../trip/TripContext";
+import { toast } from "../ui/Toast";
 import { AgencyLogo } from "./AgencyLogo";
 import { MyPayment } from "./pay/MyPayment";
-import { SafetyCard } from "./safety/SafetyEntry";
+import { formStand, SafetyCard, SafetyRow } from "./safety/SafetyEntry";
 import { useSafety } from "./safety/useSafety";
+import { LookingAs, OnlyALook, pickedOn } from "./see/Look";
 import { KnowList, RowPic, SeeBox, SeeRow, type Known } from "./see/parts";
 import { RateTicket, useRateAsk } from "./see/RateTicket";
 
 /** "Asha", "Asha and Ravi", "Asha, Ravi and Meera" */
 const and = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
-const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * What an agency has set up for its travellers, inside their Plan under the trip's own ticket. Before the trip:
@@ -33,46 +33,53 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
  *
  * A traveller's phone gets only their own part of the payments and answers (lib/agencyPrivate.ts), and nothing here
  * reads another traveller's. Whoever runs the trip sees on their own Plan what everyone gets; with "See it as a
- * traveller" the personal rows are there too, saying whose they are.
+ * traveller" they see one traveller's rows as that traveller does (see/Look.tsx), and can change nothing.
  * `rateAbove`: the Plan already shows <RateTicket> as the trip's own ticket.
  */
 export function AgencyBanner({ rateAbove }: { rateAbove?: boolean } = {}) {
+  const { trip } = useTripData();
+  // A part of its own, so a trip among friends never opens a safety file it does not have
+  return trip.agency ? <Banner agency={trip.agency} rateAbove={rateAbove} /> : null;
+}
+
+function Banner({ agency, rateAbove }: { agency: TripAgency; rateAbove?: boolean }) {
   const { trip, user, me, docs, photos } = useTripData();
   const [ui] = useTripUI(trip.id);
   const now = useNow(60_000);
   const safety = useSafety();
+  const [picked, setPicked] = useState(() => pickedOn(trip.id));
   const rate = useRateAsk();
-  const agency = trip.agency;
-  if (!agency) return null;
   const mine = canManage(trip, user.id);
   const look = mine && ui.asTraveller;
+  /** Whose rows these are: their own, or in the preview the traveller being looked at */
+  const seen = look ? seenAs(guests(trip), picked) : null;
+  const who: Member = look ? (seen ?? { id: "nobody", name: "Your traveller", color: "indigo", userId: null, role: "member" }) : me;
   const phase = tripPhase(trip, now).phase;
   const over = phase === "done";
   const update = latestUpdate(trip);
   const notes: Known[] = (trip.info ?? []).filter((s) => s.title.trim() && s.text.trim());
 
   // ---- to do: their payment and the safety form. Each part shows itself, here is only where and in what order
-  const paying = !!trip.pay;
-  const paid = paying && !mine && standing(trip.pay!, me.id, toISODate(now)).owes === 0;
-  const form = safety.form;
-  const signed = !!form && !mine && formKey(latestOf(safety.signed, me.id)?.form ?? { title: "", parts: [] }) === formKey(form);
-  const own: { key: string; ok: boolean; row: ReactNode }[] = [
-    ...(paying && (!mine || look) ? [{ key: "pay", ok: paid, row: look ? <SeeRow pic={<RowPic name="pay" />} title="Your payment" text="Each traveller sees only their own" /> : <MyPayment /> }] : []),
-    ...(form && (!mine || look) ? [{ key: "form", ok: signed, row: look ? <SeeRow pic={<RowPic name="form" />} title={form.title} text="Each traveller signs it here" /> : <SafetyCard /> }] : []),
-  ].sort((a, b) => Number(a.ok) - Number(b.ok));
+  const own: { key: string; ok: boolean; row: ReactNode }[] = [];
+  if (trip.pay && (!mine || look)) {
+    const part = <MyPayment />;
+    own.push({ key: "pay", ok: standing(trip.pay, who.id, toISODate(now)).owes === 0, row: look ? <OnlyALook who={who}>{part}</OnlyALook> : <div className="see-slot">{part}</div> });
+  }
+  if (safety.form && (!mine || look)) {
+    const stand = formStand(safety.form, safety.signed, safety.unsent, who.id);
+    own.push({
+      key: "form",
+      ok: stand.ok,
+      row: <div className="see-slot">{look ? <SafetyRow form={safety.form} agency={agency.name} stand={stand} onTap={() => toast("Only a look. Your traveller taps this on their own phone")} /> : <SafetyCard />}</div>,
+    });
+  }
+  own.sort((a, b) => Number(a.ok) - Number(b.ok));
   const left = own.filter((o) => !o.ok).length;
-  const slots = own.map((o) => (
-    <div key={o.key} className="see-slot">
-      {o.row}
-    </div>
-  ));
+  const slots = own.map((o) => <Fragment key={o.key}>{o.row}</Fragment>);
 
   // ---- theirs
-  const rooms = mine ? [] : roomsOf(trip, me.id);
+  const rooms = mine && !look ? [] : roomsOf(trip, who.id);
   const roomLine = ({ stay, room, mates }: (typeof rooms)[number]) => [stay.hotel, mates.length ? `with ${and(mates.map((m) => m.name))}` : room.no ? room.kind : "", stay.when].filter(Boolean).join(", ");
-  // Whoever runs the trip holds every traveller's ticket: in the preview only the ones for everyone are counted
-  const tix = ticketsFor(me.id, docs);
-  const tickets = tix.shared + (mine ? 0 : tix.own);
   const leaders = leadersOf(trip);
   const tel = agency.phone?.replace(/[^\d+]/g, "");
   const agencyRow = (text: string) => (
@@ -111,11 +118,15 @@ export function AgencyBanner({ rateAbove }: { rateAbove?: boolean } = {}) {
       </div>
     );
 
+  const as = look && seen && <LookingAs who={seen} people={guests(trip)} onPick={setPicked} />;
+  const foot = look && <p className="see-end">{seen ? greetName(seen.name) : "Each traveller"} sees only this, never what others paid or sent.</p>;
+
   if (over) {
     // Rooms and notes are for looking back now: folded away under the rest
     const kept: Known[] = [...rooms.map((r) => ({ id: `room-${r.stay.id}`, title: "Your room", text: `${roomIn(r.stay, r.room)}, ${roomLine(r)}` })), ...notes];
     return (
       <div className="see">
+        {as}
         {rate && !rateAbove && <RateTicket look={rate.look} />}
         <SeeBox label="From this trip">
           <SeeRow pic={<LastPhoto />} title="Photos" text={photos.length ? `${photos.length} from the group` : "None yet. Add yours"}>
@@ -136,18 +147,20 @@ export function AgencyBanner({ rateAbove }: { rateAbove?: boolean } = {}) {
             <KnowList items={kept} />
           </section>
         )}
+        {foot}
       </div>
     );
   }
 
   const before = phase === "upcoming";
   const todo = own.length > 0 && (
-    <SeeBox title={before ? "Before you go" : left && !look ? "Still to do" : undefined} label="Payment and form" side={look ? undefined : `${own.length - left} of ${own.length} done`}>
+    <SeeBox title={before ? "Before you go" : left ? "Still to do" : undefined} label="Payment and form" side={`${own.length - left} of ${own.length} done`}>
       {slots}
     </SeeBox>
   );
   return (
     <div className="see">
+      {as}
       {message}
       {before && todo}
       <SeeBox title="Yours">
@@ -155,29 +168,43 @@ export function AgencyBanner({ rateAbove }: { rateAbove?: boolean } = {}) {
           <SeeRow key={r.stay.id} pic={<RowPic name="room" />} title={roomIn(r.stay, r.room)} text={roomLine(r)} />
         ))}
         {/* A day out has no night: no room to wait for */}
-        {rooms.length === 0 && trip.days.length > 1 && (look || before) && <SeeRow pic={<RowPic name="room" />} title="Your room" text={look ? "Each traveller sees their own room and who shares it" : `${agency.name} will add it here`} />}
-        {(tickets > 0 || before || look) && (
-          <SeeRow
-            pic={<RowPic name="tkt" />}
-            title={tickets ? count(tickets, "ticket") : "Tickets"}
-            text={look ? (tickets ? "For everyone. Each traveller sees their own here too" : "Each traveller sees their own tickets here") : tickets ? "In your Vault" : `${agency.name} will add them here`}
-          >
-            {tickets > 0 && (
-              <button type="button" className="see-do" onClick={() => switchTab(trip.id, "vault")} aria-label="Open your tickets">
-                Open
-              </button>
-            )}
-          </SeeRow>
-        )}
+        {rooms.length === 0 && trip.days.length > 1 && before && <SeeRow pic={<RowPic name="room" />} title="Your room" text={`${agency.name} will add it here`} />}
+        {look ? <TheirPapers who={who} before={before} /> : <Papers list={papersOf(docs, me.id, true)} before={before} />}
         {leaders.length > 0 && <SeeRow pic={<RowPic name="lead" />} title={leaders.length === 1 ? leaders[0].name : and(leaders.map((m) => greetName(m.name)))} text={leaders.length === 1 ? "Your tour leader" : "Your tour leaders"} />}
         {agencyRow(tel ? "Call with any question" : "Runs your trip")}
       </SeeBox>
       {!before && todo}
       {known}
       {rate && !rateAbove && <RateTicket look={rate.look} />}
-      {look && <p className="see-end">Each traveller sees only their own, never what others paid or sent.</p>}
+      {foot}
     </div>
   );
+}
+
+/** Their tickets, and how many other papers are in the Vault with them */
+function Papers({ list, before }: { list: TripDoc[]; before: boolean }) {
+  const { trip } = useTripData();
+  const row = papersRow(list, trip.agency?.name ?? "", before);
+  if (!row) return null;
+  return (
+    <SeeRow pic={<RowPic name="tkt" />} title={row.title} text={row.text}>
+      {row.open && (
+        <button type="button" className="see-do" onClick={() => switchTab(trip.id, "vault")} aria-label="Open your Vault">
+          Open
+        </button>
+      )}
+    </SeeRow>
+  );
+}
+
+/**
+ * In the preview: the papers of the traveller being looked at. From the whole list, which whoever runs the trip may
+ * read: the screens of the preview only get what is for everyone and what this phone's owner added.
+ */
+function TheirPapers({ who, before }: { who: Member; before: boolean }) {
+  const { trip } = useTripData();
+  const all = useCollection(trip.id, "docs");
+  return <Papers list={papersOf(all, who.id, false)} before={before} />;
 }
 
 /** "From Shree Yatra Travels, yesterday", "Running late, from Mahesh, 5 min ago" */

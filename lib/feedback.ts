@@ -17,7 +17,7 @@ export const LOW = 3;
 export interface Answer {
   member: Member;
   f: TripFeedback;
-  /** "Asha", or "Asha K." when two people called Asha answered */
+  /** "Asha"; "Asha K." when another Asha is on the trip; "Asha Kulkarni" when that is not enough. For the agency's eyes only: publicName() is what may leave the app */
   who: string;
 }
 
@@ -38,7 +38,7 @@ export function answersOf(trip: FeedbackTrip): Answers {
     const f = trip.feedback?.[member.id];
     return f && f.overall > 0 ? [{ member, f }] : [];
   });
-  const names = callNames(got.map((a) => a.member));
+  const names = callNames(people);
   const has = new Set(got.map((a) => a.member.id));
   return {
     list: got.map((a) => ({ ...a, who: names.get(a.member.id)! })).sort((a, b) => b.f.at - a.f.at),
@@ -52,16 +52,24 @@ export function leadersOf(trip: Pick<Trip, "members" | "agency">): Member[] {
   return (trip.agency?.leaders ?? []).flatMap((uid) => trip.members.find((m) => m.userId === uid) ?? []);
 }
 
-/** What to call each of these people: the first name, with the last name's letter where two share it. */
+/**
+ * What to call each of these people so that no two are mixed up: the first name; with the last name's letter where
+ * two share it; the whole name where even that is the same.
+ */
 export function callNames(people: Member[]): Map<string, string> {
   const first = people.map((m) => greetName(m.name));
-  return new Map(
-    people.map((m, i) => {
-      const last = m.name.trim().split(/\s+/).at(-1) ?? "";
-      const twice = first.some((n, j) => j !== i && n.toLowerCase() === first[i].toLowerCase());
-      return [m.id, twice && last && last !== first[i] ? `${first[i]} ${last[0].toUpperCase()}.` : first[i]];
-    }),
-  );
+  const short = people.map((m, i) => {
+    const last = m.name.trim().split(/\s+/).at(-1) ?? "";
+    return last && last !== first[i] ? `${first[i]} ${last[0].toUpperCase()}.` : first[i];
+  });
+  const count = (all: string[]) => {
+    const n = new Map<string, number>();
+    for (const x of all) n.set(x.toLowerCase(), (n.get(x.toLowerCase()) ?? 0) + 1);
+    return (x: string) => n.get(x.toLowerCase()) ?? 0;
+  };
+  const firsts = count(first);
+  const shorts = count(short);
+  return new Map(people.map((m, i) => [m.id, firsts(first[i]) < 2 ? first[i] : shorts(short[i]) < 2 ? short[i] : m.name.trim().split(/\s+/).join(" ")]));
 }
 
 /** The last day a traveller can answer, as YYYY-MM-DD. */
@@ -84,9 +92,14 @@ export function hasLow(f: TripFeedback): boolean {
   return FEEDBACK_QUESTIONS.some((q) => f[q.key] > 0 && f[q.key] <= LOW);
 }
 
-/** The words worth showing to others: the most stars, then the newest, and nothing in them rated low. null when there are none. */
+/**
+ * The words worth showing to others: the most stars for the trip, then for the stay, the food and the leader
+ * together ("Food could be hotter" also comes with five stars for the trip), then the newest. Nobody who rated
+ * anything three or lower is ever offered. null when there are none.
+ */
 export function bestReview(list: Answer[]): Answer | null {
-  return list.filter((a) => a.f.text.trim() && !hasLow(a.f)).sort((a, b) => b.f.overall - a.f.overall || b.f.at - a.f.at)[0] ?? null;
+  const rest = (f: TripFeedback) => f.stay + f.food + f.leader;
+  return list.filter((a) => a.f.text.trim() && !hasLow(a.f)).sort((a, b) => b.f.overall - a.f.overall || rest(b.f) - rest(a.f) || b.f.at - a.f.at)[0] ?? null;
 }
 
 /**

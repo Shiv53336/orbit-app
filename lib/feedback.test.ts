@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FEEDBACK_QUESTIONS, feedbackOpen, feedbackSummary } from "./agency";
 import { answersOf, askText, bestReview, callNames, feedbackCsv, hasLow, lastAnswerDay, leadersOf, lowOn, mayWeText, publicName, replyText, reviewText, spread } from "./feedback";
+import { replied } from "./feedbackReplies";
 import type { Member, Trip, TripFeedback } from "./types";
 
 const m = (id: string, name: string, userId: string | null): Member => ({ id, name, color: "indigo", userId, role: "member" });
@@ -34,9 +35,14 @@ describe("who answered", () => {
     expect(a.list.length + a.waiting.length).toBe(s.total);
   });
 
-  it("uses first names, with a letter where two people share one", () => {
-    const names = callNames([m("a", "Asha Kulkarni", null), m("b", "Asha Rao", null), m("c", "Dr. Ravi Shah", null)]);
-    expect([...names.values()]).toEqual(["Asha K.", "Asha R.", "Ravi"]);
+  it("uses first names, with a letter where two people share one, and the whole name where that is not enough", () => {
+    const names = (...all: string[]) => [...callNames(all.map((n, i) => m(`x${i}`, n, null))).values()];
+    expect(names("Asha Kulkarni", "Asha Rao", "Dr. Ravi Shah")).toEqual(["Asha K.", "Asha R.", "Ravi"]);
+    expect(names("Asha Kulkarni", "Asha  Kale", "Asha Rao", "Asha")).toEqual(["Asha Kulkarni", "Asha Kale", "Asha R.", "Asha"]);
+  });
+
+  it("tells two people apart even when only one of them answered", () => {
+    expect(answersOf(trip({ feedback: { m3: f(2) } })).list[0].who).toBe("Asha K.");
   });
 
   it("knows the tour leaders who are in the app", () => {
@@ -78,6 +84,11 @@ describe("words that leave the app", () => {
     expect(bestReview([])).toBeNull();
   });
 
+  it("are not a complaint that came with five stars: the other ratings break the tie", () => {
+    const { list } = answersOf(trip({ feedback: { m1: f(5, 5, 4, 5, "Rohini knew every story.", 10), m2: f(5, 4, 4, 5, "Food could be hotter.", 90) } }));
+    expect(bestReview(list)?.member.id).toBe("m1");
+  });
+
   it("carry a first name, never a last name", () => {
     expect(publicName("Rekha Bhosale")).toBe("Rekha");
     expect(publicName("Mrs. Rekha  Bhosale")).toBe("Rekha");
@@ -97,6 +108,14 @@ describe("words that leave the app", () => {
     expect(say(f(3))).toContain("We are sorry");
     expect(say(f(5))).not.toContain("sorry");
     expect(say(f(5))).toMatch(/Shree Yatra Travels, \+91 98220 00000$/);
+  });
+});
+
+describe("someone who was written back to", () => {
+  it("counts again as unanswered once they change their answer", () => {
+    expect(replied({ m1: 50 }, "m1", { at: 40 })).toBe(true);
+    expect(replied({ m1: 50 }, "m1", { at: 60 })).toBe(false);
+    expect(replied({}, "m1", { at: 40 })).toBe(false);
   });
 });
 
