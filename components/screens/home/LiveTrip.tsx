@@ -1,0 +1,311 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
+import { canEditPlan } from "@/lib/agency";
+import { dayProgress, fmtSpan, fmtTime, minutesOf, tripEndISO } from "@/lib/dates";
+import { fmtKm, mapsPlaceUrl } from "@/lib/geo";
+import { dayView, inWords, shortClock, todayView, type TodayView } from "@/lib/homeTrip";
+import { patchStop, patchStopNow } from "@/lib/ops";
+import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
+import type { AppUser, Stop, Trip } from "@/lib/types";
+import { useDistanceUnit } from "@/lib/useDistanceUnit";
+import { DayBars, Facts, Img, Kick, PaperButton, PaperHead, PaperRow, RoundButton, StatusPill, Ticket, paperBtn, useTripPicture, type TicketHandle } from "../../paper";
+import { Icon } from "../../ui/Icon";
+import { toast, toastError } from "../../ui/Toast";
+import { creditFor, useReportCredit, type OnCredit } from "./Credits";
+import { TripHero } from "./TripHero";
+import { openTrip } from "./open";
+
+/**
+ * Marking stops done from Home. The next stop has to be on the ticket at once, while the stub is torn off, and
+ * the save may answer a moment later: until it does, the stops ticked here count as done.
+ */
+function useTicks(trip: Trip, ticket: RefObject<TicketHandle | null>, name: (s: Stop) => string): { shown: Trip; markDone: (s: Stop) => void } {
+  const [ticked, setTicked] = useState<string[]>([]);
+  const saved = trip.days.flatMap((d) => d.stops.filter((s) => s.done).map((s) => s.id)).join();
+  useEffect(() => {
+    const done = new Set(saved.split(","));
+    setTicked((t) => (t.some((id) => done.has(id)) ? t.filter((id) => !done.has(id)) : t));
+  }, [saved]);
+  const shown = useMemo(() => (ticked.length ? { ...trip, days: trip.days.map((d) => ({ ...d, stops: d.stops.map((s) => (ticked.includes(s.id) ? { ...s, done: true } : s)) })) } : trip), [trip, ticked]);
+  const drop = (id: string) => setTicked((t) => t.filter((x) => x !== id));
+  function markDone(s: Stop) {
+    const change = () => {
+      flushSync(() => setTicked((t) => [...t, s.id]));
+      patchStop(trip, s.id, { done: true }).catch((e) => {
+        drop(s.id);
+        toastError(`Couldn't mark it done: ${(e as Error).message}`);
+      });
+      toast(`${name(s)} done`, {
+        label: "Undo",
+        run: () => {
+          drop(s.id);
+          void patchStopNow(trip.id, s.id, { done: false });
+        },
+      });
+    };
+    if (ticket.current) void ticket.current.tear(change);
+    else change();
+  }
+  return { shown, markDone };
+}
+
+/** The gold button that takes the group to the stop, in the maps app */
+function NavigateLink({ stop }: { stop: Stop }) {
+  return (
+    <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
+      <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+      Navigate
+    </a>
+  );
+}
+
+/** "in 40 min". Changes every minute, so it is not read out with the ticket: the time itself is on it too. */
+function Countdown({ minutes }: { minutes: number }) {
+  return <span aria-hidden>{inWords(minutes)}</span>;
+}
+
+/** What the ticket says once nothing is left today: tomorrow's start, or that the trip is over. */
+function restOfTrip(trip: Trip, today: TodayView, canEdit: boolean, en: boolean) {
+  const last = today.day >= trip.days.length;
+  const next = today.at.tomorrow;
+  return {
+    title: today.at.count ? "Today is done" : "Nothing planned today",
+    note: next ? `You start tomorrow at ${stopPlace(next, en)}.` : last ? "This is the last day of the trip." : "Nothing is planned for tomorrow yet.",
+    next,
+    // One useful step: fill an empty today, look at tomorrow, or fill an empty tomorrow
+    step:
+      !today.at.count && canEdit
+        ? { label: "Add a stop", go: () => openTrip(trip, { planView: "plan", addStopDay: today.day }) }
+        : next
+          ? { label: "See tomorrow", go: () => openTrip(trip, { planView: "plan", day: today.day + 1 }) }
+          : !last && canEdit
+            ? { label: "Plan tomorrow", go: () => openTrip(trip, { planView: "plan", addStopDay: today.day + 1 }) }
+            : { label: "Open the plan", go: () => openTrip(trip, { planView: "plan" }) },
+  };
+}
+
+interface LiveProps {
+  trip: Trip;
+  now: Date;
+  user: AppUser;
+  onMenu: () => void;
+  onDates: () => void;
+  onCredit?: OnCredit;
+}
+
+/** The trip happening now: its picture, the ticket for the next stop, and today as a row of dots. */
+export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, onCredit, children }: LiveProps & { greeting: ReactNode; /** What has to come before Today: a join request, the agency's trips */ children?: ReactNode }) {
+  const [en] = usePlanEnglish(trip);
+  const unit = useDistanceUnit();
+  const ticket = useRef<TicketHandle>(null);
+  const { shown, markDone } = useTicks(trip, ticket, useCallback((s: Stop) => stopPlace(s, en), [en]));
+  const today = todayView(shown, now);
+  const picture = useTripPicture(trip, today?.day);
+  useReportCredit(`hero-${trip.id}`, creditFor(trip, picture), onCredit);
+  if (!today) return null;
+  const canEdit = canEditPlan(trip, user.id);
+  const { stop, here, nowMin } = today.at;
+  const note = stop ? stopNote(stop, en) : "";
+  const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
+  const ahead = rest?.next ? dayView(trip, today.day + 1) : null;
+  const span = fmtSpan(trip.startDate, tripEndISO(trip));
+  return (
+    <>
+      <TripHero
+        trip={trip}
+        picture={picture}
+        greeting={greeting}
+        live
+        pill={`Live, day ${today.day} of ${trip.days.length}`}
+        sub={span}
+        onSub={trip.ownerId === user.id ? onDates : undefined}
+        subLabel={`${span}. Change dates`}
+        bars={<DayBars done={dayProgress(shown, now)} />}
+        onMenu={onMenu}
+      />
+      <Ticket
+        ref={ticket}
+        live
+        label={stop ? "Next stop" : "Today"}
+        stub={
+          <div className="pp-acts">
+            {stop ? (
+              <>
+                <NavigateLink stop={stop} />
+                {canEdit && (
+                  <PaperButton icon="check" onClick={() => markDone(stop)} aria-label={`Mark done: ${stopPlace(stop, en)}`}>
+                    Mark done
+                  </PaperButton>
+                )}
+              </>
+            ) : (
+              <PaperButton tone="gold" onClick={rest!.step.go}>
+                {rest!.step.label}
+              </PaperButton>
+            )}
+          </div>
+        }
+      >
+        {stop ? (
+          <>
+            <Kick tint={here ? `since ${fmtTime(stop.time)}` : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{here ? "Here now" : "Next stop"}</Kick>
+            <h3 className="pp-tk-title">{stopPlace(stop, en)}</h3>
+            {note && <p className="pp-note line-clamp-2">{note}</p>}
+            <Facts
+              items={[
+                { label: "Time", value: fmtTime(stop.time) },
+                // Left out when Orbit can't know it: the day's first stop, a stop without a pin
+                ...(today.leg ? [{ label: "Distance", value: fmtKm(today.leg.km, today.leg.estimated, unit) }] : []),
+                { label: "Stop", value: `${today.index + 1} of ${today.stops.length}` },
+              ]}
+            />
+          </>
+        ) : (
+          <>
+            {rest!.next && <Kick tint={fmtTime(rest!.next.time)}>Tomorrow</Kick>}
+            <h3 className={rest!.next ? "pp-tk-title" : "pp-tk-title hm-first"}>{rest!.title}</h3>
+            <p className="pp-note">{rest!.note}</p>
+            {ahead && (
+              <Facts
+                items={[
+                  { label: "Stops", value: ahead.stops.length },
+                  ...(ahead.route ? [{ label: "Distance", value: fmtKm(ahead.route.km, ahead.route.estimated, unit) }] : []),
+                  { label: "Day", value: `${ahead.day} of ${trip.days.length}` },
+                ]}
+              />
+            )}
+          </>
+        )}
+      </Ticket>
+      {children}
+      <section className="pp-blk" aria-label="Today">
+        {today.stops.length > 0 && (
+          <>
+            <PaperHead title="Today" side={`${today.done} of ${today.stops.length} done${today.route ? `, ${fmtKm(today.route.km, today.route.estimated, unit)}` : ""}`} />
+            <Route today={today} />
+          </>
+        )}
+        <PaperRow className="mt-1" onClick={() => openTrip(trip)}>
+          Open today&apos;s plan
+        </PaperRow>
+      </section>
+    </>
+  );
+}
+
+/** Today's stops in order: ticked ones navy, the next one gold. More than seven slide sideways, with the next one in view. */
+function Route({ today }: { today: TodayView }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { index, stops, done } = today;
+  useEffect(() => {
+    const el = box.current;
+    const dot = el?.children[Math.max(0, index)] as HTMLElement | undefined;
+    if (el && dot && el.scrollWidth > el.clientWidth + 1) el.scrollLeft = dot.offsetLeft - el.offsetLeft - el.clientWidth / 2 + dot.offsetWidth / 2;
+  }, [index, stops.length]);
+  return (
+    <div ref={box} className="hm-route" role="img" aria-label={`${done} of ${stops.length} ${stops.length === 1 ? "stop" : "stops"} done`}>
+      {stops.map((s, i) => (
+        <span key={s.id} className={s.done ? "hm-d" : i === index ? "hm-n" : undefined}>
+          <i>
+            <Icon name="check" className="w-[13px] h-[13px]" strokeWidth={3} />
+          </i>
+          {shortClock(s.time)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Another trip that is live at the same time: the same next stop and buttons, on a ticket with a small picture. */
+export function AlsoLive({ trip, now, user, onMenu, onDates, onCredit }: LiveProps) {
+  const [en] = usePlanEnglish(trip);
+  const unit = useDistanceUnit();
+  const ticket = useRef<TicketHandle>(null);
+  const { shown, markDone } = useTicks(trip, ticket, useCallback((s: Stop) => stopPlace(s, en), [en]));
+  const today = todayView(shown, now);
+  const picture = useTripPicture(trip, today?.day);
+  useReportCredit(`live-${trip.id}`, creditFor(trip, picture), onCredit);
+  if (!today) return null;
+  const canEdit = canEditPlan(trip, user.id);
+  const { stop, here, nowMin } = today.at;
+  const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
+  const span = fmtSpan(trip.startDate, tripEndISO(trip));
+  return (
+    <section aria-label={trip.name}>
+      <div className="pp-blk">
+        <div className="hm-also">
+          <div className="min-w-0 flex-1">
+            <StatusPill live>{`Live, day ${today.day} of ${trip.days.length}`}</StatusPill>
+            <h2 className="hm-also-name">
+              <button type="button" onClick={() => openTrip(trip)} aria-label={`Open ${trip.name}`}>
+                {trip.name}
+              </button>
+            </h2>
+            {trip.ownerId === user.id ? (
+              <button type="button" onClick={onDates} aria-label={`${span}. Change dates`} className="hm-tap hm-also-dates">
+                {span}
+              </button>
+            ) : (
+              <p className="hm-also-dates">{span}</p>
+            )}
+          </div>
+          <RoundButton label={`Options for ${trip.name}`} icon="more" className="hm-also-menu" onClick={onMenu} />
+        </div>
+      </div>
+      <Ticket
+        ref={ticket}
+        live
+        flat
+        row
+        label={`Next stop, ${trip.name}`}
+        stub={
+          <div className="pp-acts">
+            {stop ? (
+              <>
+                <NavigateLink stop={stop} />
+                {canEdit && (
+                  <PaperButton icon="check" onClick={() => markDone(stop)} aria-label={`Mark done: ${stopPlace(stop, en)}`}>
+                    Mark done
+                  </PaperButton>
+                )}
+              </>
+            ) : (
+              <PaperButton tone="gold" onClick={rest!.step.go}>
+                {rest!.step.label}
+              </PaperButton>
+            )}
+          </div>
+        }
+      >
+        <button type="button" tabIndex={-1} aria-hidden onClick={() => openTrip(trip)} className="pp-tk-pic" data-trip-photo={trip.id}>
+          <Img sources={picture.credit ? picture.sources.slice(1) : picture.sources} className="w-full h-full object-cover" />
+        </button>
+        <div className="min-w-0 flex-1">
+          {stop ? (
+            <>
+              <Kick tint={here ? undefined : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{here ? "Here now" : "Next stop"}</Kick>
+              <h3 className="pp-tk-title">{stopPlace(stop, en)}</h3>
+              <p className="pp-note">
+                {here ? `Since ${fmtTime(stop.time)}` : fmtTime(stop.time)}
+                {today.leg && `, ${fmtKm(today.leg.km, today.leg.estimated, unit)}`}
+              </p>
+            </>
+          ) : (
+            <>
+              {rest!.next && <Kick tint={fmtTime(rest!.next.time)}>Tomorrow</Kick>}
+              <h3 className="pp-tk-title">{rest!.title}</h3>
+              <p className="pp-note">{rest!.note}</p>
+            </>
+          )}
+        </div>
+      </Ticket>
+      <div className="px-5">
+        <PaperRow className="mt-1" onClick={() => openTrip(trip)}>
+          Open today&apos;s plan
+        </PaperRow>
+      </div>
+    </section>
+  );
+}

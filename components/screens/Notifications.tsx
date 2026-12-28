@@ -1,35 +1,54 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { activityFor, type ActivityItem } from "@/lib/activity";
-import { fmtDateTime } from "@/lib/dates";
-import { useCollection } from "@/lib/hooks";
-import { navigate } from "@/lib/router";
-import type { Trip, UserId } from "@/lib/types";
-import { askPush } from "@/lib/push";
-import { useCanAskPush } from "../trip/NotifyCard";
-import { MenuCard, MenuRow } from "../ui/MenuRow";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { activityFor } from "@/lib/activity";
+import { byDay, splitActivity, stillAhead, withFaces, type FacedItem } from "@/lib/activityFaces";
+import { canEditPlan } from "@/lib/agency";
+import { bookingStatus, statusPatch } from "@/lib/bookings";
+import { dayDate, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, todayIndex, toISODate } from "@/lib/dates";
+import { fmtKm, mapsPlaceUrl } from "@/lib/geo";
+import { leaveCard, oneLine } from "@/lib/homeTrip";
+import { useBlobUrl, useCollection, useOnline } from "@/lib/hooks";
+import { isNative } from "@/lib/native";
+import { stopPlace, usePlanEnglish } from "@/lib/planText";
+import { creditLine, photoKey } from "@/lib/placePhoto";
+import { askPush, pushState } from "@/lib/push";
+import { repo } from "@/lib/repo";
+import { tripMinutes } from "@/lib/tripClock";
+import type { Booking, Stop, Trip, UserId } from "@/lib/types";
+import { useDistanceUnit } from "@/lib/useDistanceUnit";
+import { usePlacePhotos } from "@/lib/usePlacePhotos";
+import { Img, PaperButton, RoundButton, TripThumb, paperBtn, useTripPicture } from "../paper";
+import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
-import { Sheet } from "../ui/Sheet";
-import { toast } from "../ui/Toast";
-import { JoinRequestActions } from "./JoinRequestActions";
+import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
+import { toast, toastError } from "../ui/Toast";
+import { cn } from "../ui/cn";
+import { CreditsLine, creditFor, useCredits, useReportCredit, type OnCredit } from "./home/Credits";
+import { JoinCard } from "./home/JoinCard";
+import { HomeIcon } from "./home/icons";
+import { openTrip } from "./home/open";
+import "./home/home.css";
 
 /** Watches one trip and reports what others did in it. Renders nothing. */
-function TripFeed({ trip, userId, onItems }: { trip: Trip; userId: UserId; onItems: (tripId: string, items: ActivityItem[]) => void }) {
+function TripFeed({ trip, userId, onItems }: { trip: Trip; userId: UserId; onItems: (tripId: string, items: FacedItem[]) => void }) {
   const expenses = useCollection(trip.id, "expenses");
   const docs = useCollection(trip.id, "docs");
   const photos = useCollection(trip.id, "photos");
   const bookings = useCollection(trip.id, "bookings");
   const moneyLog = useCollection(trip.id, "moneyLog");
-  const items = useMemo(() => activityFor(trip, userId, { expenses, docs, photos, bookings, moneyLog }, Date.now()), [trip, userId, expenses, docs, photos, bookings, moneyLog]);
+  const items = useMemo(() => {
+    const data = { expenses, docs, photos, bookings, moneyLog };
+    return withFaces(activityFor(trip, userId, data, Date.now()), trip, data);
+  }, [trip, userId, expenses, docs, photos, bookings, moneyLog]);
   useEffect(() => onItems(trip.id, items), [trip.id, items, onItems]);
   return null;
 }
 
 /** Collects activity across the trips that matter right now (live and coming up). */
-export function ActivityFeeds({ trips, userId, onChange }: { trips: Trip[]; userId: UserId; onChange: (items: ActivityItem[]) => void }) {
-  const [byTrip, setByTrip] = useState<Record<string, ActivityItem[]>>({});
-  const [report] = useState(() => (tripId: string, items: ActivityItem[]) => setByTrip((m) => (m[tripId] === items ? m : { ...m, [tripId]: items })));
+export function ActivityFeeds({ trips, userId, onChange }: { trips: Trip[]; userId: UserId; onChange: (items: FacedItem[]) => void }) {
+  const [byTrip, setByTrip] = useState<Record<string, FacedItem[]>>({});
+  const [report] = useState(() => (tripId: string, items: FacedItem[]) => setByTrip((m) => (m[tripId] === items ? m : { ...m, [tripId]: items })));
   const ids = trips.map((t) => t.id).join(",");
   useEffect(() => {
     const keep = new Set(ids.split(","));
@@ -49,77 +68,285 @@ export function ActivityFeeds({ trips, userId, onChange }: { trips: Trip[]; user
   );
 }
 
-export function NotificationsSheet({ items, seenAt, userId, onClose }: { items: ActivityItem[]; seenAt: number; userId: UserId; onClose: () => void }) {
-  const [canAsk, answered] = useCanAskPush();
+/**
+ * Whether this phone gets alerts. "ask": it can be turned on here. "off": it was refused, so only the phone's own
+ * settings can change it. null in a browser, and until the phone has answered: Orbit can't know, so nothing is said.
+ */
+function useAlerts(): ["on" | "ask" | "off" | null, (s: "on" | "off") => void] {
+  const [state, setState] = useState<"on" | "ask" | "off" | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void pushState().then((s) => alive && setState(s === "off" && !(isNative() && repo().kind === "firebase") ? null : s));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return [state, setState];
+}
+
+/** A full screen over Home: focus goes to its heading, what is behind it can't be reached, and both are put back on closing. */
+function useScreen(heading: React.RefObject<HTMLElement | null>, onClose: () => void) {
+  useEscape(true, onClose);
+  useEffect(() => {
+    const opener = document.activeElement;
+    heading.current?.focus({ preventScroll: true });
+    const behind: Element[] = [];
+    for (let el = document.getElementById(OVERLAY_ROOT_ID)?.previousElementSibling; el; el = el.previousElementSibling) if (!el.hasAttribute("inert")) behind.push(el);
+    behind.forEach((el) => el.setAttribute("inert", ""));
+    return () => {
+      behind.forEach((el) => el.removeAttribute("inert"));
+      if (opener instanceof HTMLElement) requestAnimationFrame(() => opener.isConnected && document.activeElement === document.body && opener.focus({ preventScroll: true }));
+    };
+  }, [heading]);
+}
+
+/** A picture of the stop, as on the map; the trip's own picture while there is none. */
+function StopThumb({ stop, trip, onCredit }: { stop?: Stop; trip: Trip; onCredit: OnCredit }) {
+  const online = useOnline();
+  // "Ganga Aarti, Dashashwamedh Ghat" is looked up as "Ganga Aarti", like the Plan's day pictures
+  const name = stop ? stop.place.split(/\s[—–-]\s|,|\(/)[0].trim() : "";
+  const at = stop?.coords;
+  const places = useMemo(() => (at && name.length >= 3 ? [{ name, coords: at }] : []), [name, at]);
+  const photo = usePlacePhotos(places, online)[at ? photoKey(name, at) : ""];
+  const cover = useTripPicture(trip);
+  useReportCredit(`stop-${stop?.id ?? trip.id}`, photo ? { title: photo.title, text: creditLine(photo), url: photo.source } : creditFor(trip, cover), onCredit);
+  if (!photo) return <TripThumb trip={trip} />;
   return (
-    <Sheet open onClose={onClose} title="Notifications" snapPoints={["half", "full"]} initialSnap="half">
-      {canAsk && (
-        <MenuCard>
-          <MenuRow
-            icon="bell"
-            label="Get these on your phone"
-            sub="Plan changes and new expenses, as they happen"
-            onClick={async () => {
-              const on = await askPush(userId);
-              answered();
-              toast(on ? "Notifications are on" : "Notifications stay off");
-            }}
-          />
-        </MenuCard>
+    <span className="pp-thumb" aria-hidden>
+      <Img sources={[photo.thumb]} />
+    </span>
+  );
+}
+
+/** Something to act on: a picture, what it is, and two buttons. `red` is for an urgent booking. */
+function NeedCard({ picture, title, sub, trip, red, onOpen, children }: { picture: ReactNode; title: string; sub: string; /** Its trip's name, when there is more than one here */ trip?: string; red?: boolean; onOpen: () => void; children: ReactNode }) {
+  return (
+    <article className={cn("hm-card", red && "hm-red")}>
+      <button type="button" className="hm-card-top" onClick={onOpen}>
+        {picture}
+        <span>
+          <b>{title}</b>
+          <small>{sub}</small>
+          {trip && <small>{trip}</small>}
+        </span>
+      </button>
+      <div className="pp-acts">{children}</div>
+    </article>
+  );
+}
+
+/** When to leave for the next stop of a live trip, by the rule the Plan uses. Nothing while the way there isn't known. */
+function LeaveCard({ trip, now, many, go, onCredit }: { trip: Trip; now: Date; many: boolean; go: (fn: () => void) => void; onCredit: OnCredit }) {
+  const [en] = usePlanEnglish(trip);
+  const unit = useDistanceUnit();
+  const card = leaveCard(trip, now);
+  if (!card) return null;
+  const far = card.leg && card.leg.km > 0 ? `, ${oneLine(`${fmtKm(card.leg.km, card.leg.estimated, unit)} away`)}` : "";
+  const plan = () => go(() => openTrip(trip, { planView: "plan" }));
+  return (
+    <NeedCard picture={<StopThumb stop={card.stop} trip={trip} onCredit={onCredit} />} title={card.title} sub={`${stopPlace(card.stop, en)}${card.late ? ": " : " "}${card.when}${far}`} trip={many ? trip.name : undefined} onOpen={plan}>
+      <a href={mapsPlaceUrl(card.stop)} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
+        Navigate
+      </a>
+      <PaperButton onClick={plan}>Open the plan</PaperButton>
+    </NeedCard>
+  );
+}
+
+/** An urgent booking that is still to make, with the time of the stop it is for. */
+function UrgentCard({ item, booking, trip, now, many, userId, go, onCredit }: { item: FacedItem; booking: Booking; trip: Trip; now: Date; many: boolean; userId: UserId; go: (fn: () => void) => void; onCredit: OnCredit }) {
+  const at = item.face.stop;
+  const today = todayIndex(trip, now);
+  const due = at && stillAhead(at, today, tripMinutes(trip, now)) ? `Needed by ${oneLine(fmtTime(at.stop.time))}${at.day === today ? "" : `, ${oneLine(fmtWeekdayMonthDay(dayDate(trip, at.day)).replace(",", ""))}`}` : "";
+  const was = bookingStatus(booking);
+  const todo = () => go(() => openTrip(trip, undefined, "todo"));
+  async function book() {
+    try {
+      await repo().update(trip.id, "bookings", booking.id, statusPatch("booked"));
+      toast(`${booking.title} marked as booked`, { label: "Undo", run: () => void repo().update(trip.id, "bookings", booking.id, statusPatch(was)) });
+    } catch (e) {
+      toastError(`Couldn't save it: ${(e as Error).message}`);
+    }
+  }
+  return (
+    <NeedCard red picture={<StopThumb stop={at?.stop} trip={trip} onCredit={onCredit} />} title={booking.title} sub={[was === "progress" ? "Booking in progress" : "Still to book", due].filter(Boolean).join(". ")} trip={many ? trip.name : undefined} onOpen={todo}>
+      {/* An agency's clients see what is urgent; only the agency books it */}
+      {canEditPlan(trip, userId) && (
+        <PaperButton tone="gold" onClick={() => void book()}>
+          Mark booked
+        </PaperButton>
       )}
-      {items.length === 0 ? (
-        <div className="text-center py-8 space-y-2">
-          <span className="w-14 h-14 mx-auto rounded-2xl bg-orbit-50 text-orbit-600 flex items-center justify-center">
-            <Icon name="bell" className="w-6 h-6" />
+      <PaperButton onClick={todo}>Open To-do</PaperButton>
+    </NeedCard>
+  );
+}
+
+const BADGE = { users: "users", card: "wallet", file: "lock", image: "image", check: "check", timer: "clock" } as const;
+
+function PhotoThumb({ blobKey }: { blobKey: string }) {
+  const url = useBlobUrl(blobKey);
+  if (!url) return null;
+  return (
+    <span className="pp-thumb" aria-hidden>
+      <Img sources={[url]} />
+    </span>
+  );
+}
+
+/** One thing someone did: their initial, what it was with their name first in bold, and its photo or amount. */
+function NewsRow({ item, fresh, dated, many, onOpen }: { item: FacedItem; fresh: boolean; /** Older than yesterday: the day is said too */ dated: boolean; many: boolean; onOpen: () => void }) {
+  const { who, amount, thumbKey, detail, tripName } = item.face;
+  const first = who?.name.split(" ")[0] ?? "";
+  const named = !!first && item.title.startsWith(`${first} `);
+  const d = new Date(item.at);
+  const clock = fmtTime(`${d.getHours()}:${d.getMinutes()}`);
+  return (
+    <button type="button" className={cn("hm-news", fresh && "hm-fresh")} onClick={onOpen}>
+      <span className="hm-who">
+        {who ? (
+          <Avatar member={who} className="w-10 h-10 t-body font-bold" />
+        ) : (
+          <span className="w-10 h-10 rounded-full bg-orbit-500 text-white flex items-center justify-center">
+            <Icon name="users" className="w-5 h-5" strokeWidth={1.9} />
           </span>
-          <p className="t-title text-ink">All caught up</p>
-          <p className="t-label text-muted">New expenses, files, photos and join requests from your group show up here.</p>
-        </div>
-      ) : (
-        <div className="-mx-1 pb-1">
-          {items.map((it) =>
-            it.request ? (
-              // Join requests are answered here, without a trip to Home
-              <div key={it.id} className="px-2 py-2 space-y-2">
-                <div className="flex items-center gap-3">
-              <span className="w-10 h-10 rounded-xl bg-orbit-50 text-orbit-600 flex items-center justify-center shrink-0">
-                  <Icon name={it.icon} className="w-5 h-5" strokeWidth={1.9} />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block t-body font-semibold text-ink">{it.title}</span>
-                  <span className="block t-label text-muted break-words">
-                    {it.sub} · <span className="whitespace-nowrap">{fmtDateTime(it.at)}</span>
-                  </span>
-                </span>
-                {it.at > seenAt && <span className="w-2.5 h-2.5 rounded-full bg-gold-400 shrink-0" aria-label="New" />}
-                </div>
-                <JoinRequestActions trip={{ id: it.tripId, name: it.request.tripName }} userId={it.request.userId} name={it.request.name} />
-              </div>
-            ) : (
-              <button
-                key={it.id}
-                type="button"
-                onClick={() => {
-                  onClose();
-                  if (it.tab !== "hub") navigate({ name: "trip", tripId: it.tripId, tab: it.tab });
-                }}
-                className="w-full min-h-14 px-2 py-2 rounded-2xl flex items-center gap-3 text-left hover:bg-well transition"
-              >
-              <span className="w-10 h-10 rounded-xl bg-orbit-50 text-orbit-600 flex items-center justify-center shrink-0">
-                  <Icon name={it.icon} className="w-5 h-5" strokeWidth={1.9} />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block t-body font-semibold text-ink">{it.title}</span>
-                  <span className="block t-label text-muted break-words">
-                    {it.sub} · <span className="whitespace-nowrap">{fmtDateTime(it.at)}</span>
-                  </span>
-                </span>
-                {it.at > seenAt && <span className="w-2.5 h-2.5 rounded-full bg-gold-400 shrink-0" aria-label="New" />}
-              </button>
-            ),
+        )}
+        <u aria-hidden>
+          <Icon name={BADGE[item.icon]} className="w-3 h-3" strokeWidth={2.6} />
+        </u>
+      </span>
+      <span>
+        {fresh && <span className="sr-only">New: </span>}
+        {named ? (
+          <>
+            <b>{first}</b>
+            {item.title.slice(first.length)}
+          </>
+        ) : (
+          item.title
+        )}
+        <small>{[dated ? `${fmtMonthDay(d)}, ${clock}` : clock, detail].filter(Boolean).join(", ")}</small>
+        {many && <small>{tripName}</small>}
+      </span>
+      {thumbKey ? <PhotoThumb blobKey={thumbKey} /> : amount ? <strong>{amount}</strong> : null}
+    </button>
+  );
+}
+
+/**
+ * Everything others did in the trips that matter now, over Home. What needs an answer comes first (when to leave,
+ * an urgent booking, someone who wants to join), then the news by day; what is new since last time is marked.
+ */
+export function NotificationsScreen({ items, trips, now, seenAt, userId, onSeen, onClose }: { items: FacedItem[]; trips: Trip[]; now: Date; seenAt: number; userId: UserId; onSeen: (at: number) => void; onClose: () => void }) {
+  const [alerts, setAlerts] = useAlerts();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useScreen(heading, onClose);
+  const [credits, onCredit] = useCredits();
+  const { needs, news } = splitActivity(items);
+  const live = trips.filter((t) => leaveCard(t, now));
+  // One trip needs no name on every line
+  const many = new Set([...items.map((i) => i.tripId), ...live.map((t) => t.id)]).size > 1;
+  const groups = byDay(news, now);
+  const unread = news.some((n) => n.at > seenAt);
+  const today = toISODate(now);
+  const go = (fn: () => void) => {
+    onClose();
+    fn();
+  };
+  const readAll = (
+    <button
+      type="button"
+      className="hm-all"
+      onClick={() => {
+        onSeen(Date.now());
+        toast("All marked as read", { label: "Undo", run: () => onSeen(seenAt) });
+      }}
+    >
+      Mark all read
+    </button>
+  );
+  return (
+    <Overlay>
+      <div className="hm-page" role="dialog" aria-modal="true" aria-labelledby="hm-news-h">
+        <div>
+          <header className="pp-bar pp-bar-on">
+            <RoundButton label="Back to Home" icon="chevronLeft" onClick={onClose} />
+            <h1 ref={heading} id="hm-news-h" tabIndex={-1}>
+              Notifications
+            </h1>
+          </header>
+          {(alerts === "ask" || alerts === "off") && (
+            <section className="hm-off" aria-label="Phone alerts">
+              <HomeIcon name="bell" className="w-6 h-6" />
+              <span>
+                <b>Phone alerts are off</b>
+                <small>{alerts === "ask" ? "You could miss plan changes" : "Turn them on in your phone's settings"}</small>
+              </span>
+              {alerts === "ask" && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const on = await askPush(userId);
+                    setAlerts(on ? "on" : "off");
+                    toast(on ? "Phone alerts are on" : "Phone alerts stay off");
+                  }}
+                >
+                  Turn on
+                </button>
+              )}
+            </section>
           )}
+          {!items.length && !live.length ? (
+            <div className="hm-empty">
+              <i aria-hidden>
+                <HomeIcon name="bell" className="w-9 h-9" />
+              </i>
+              <h2>You&apos;re all caught up</h2>
+              <p>When to leave, changes to the plan and anything that needs you will show up here.</p>
+            </div>
+          ) : (
+            <>
+              {(needs.length > 0 || live.length > 0) && (
+                <section aria-labelledby="hm-needs">
+                  <div className="hm-h">
+                    <h2 id="hm-needs">Needs you</h2>
+                  </div>
+                  {live.map((t) => (
+                    <LeaveCard key={t.id} trip={t} now={now} many={many} go={go} onCredit={onCredit} />
+                  ))}
+                  {needs.map((it) => {
+                    const trip = trips.find((t) => t.id === it.tripId);
+                    // Join requests are answered here, without a trip to Home
+                    if (it.request) return <JoinCard key={it.id} trip={{ id: it.tripId, name: it.request.tripName }} request={{ userId: it.request.userId, name: it.request.name, requestedAt: it.at }} />;
+                    return trip && it.face.booking ? <UrgentCard key={it.id} item={it} booking={it.face.booking} trip={trip} now={now} many={many} userId={userId} go={go} onCredit={onCredit} /> : null;
+                  })}
+                </section>
+              )}
+              {groups.map((g, i) => (
+                <section key={g.title} aria-label={g.title}>
+                  <div className="hm-h">
+                    <h2>{g.title}</h2>
+                    {i === 0 && unread && readAll}
+                  </div>
+                  <ul className="hm-list">
+                    {g.items.map((it) => (
+                      <li key={it.id}>
+                        <NewsRow
+                          item={it}
+                          fresh={it.at > seenAt}
+                          dated={g.title === "Earlier" && toISODate(new Date(it.at)) !== today}
+                          many={many}
+                          onOpen={() => go(() => it.tab !== "hub" && openTrip({ id: it.tripId }, undefined, it.tab))}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </>
+          )}
+          <CreditsLine credits={credits} />
         </div>
-      )}
-    </Sheet>
+      </div>
+    </Overlay>
   );
 }
