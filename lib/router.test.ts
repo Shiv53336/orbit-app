@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { backStep, backTarget, belowHash, codeFromInput, codeFromLink, historyMove, inviteLink, inviteMessage, navigate, parseHash, routeHash, sheetHistory, switchTab } from "./router";
+import { backStep, backTarget, belowHash, codeFromInput, codeFromLink, historyMove, inviteLink, inviteMessage, navigate, parseHash, routeHash, sheetHistory, switchTab, guardAddress, keptAddress } from "./router";
 import { isValidUpi, upiPayUrl } from "./upi";
 
 describe("routes", () => {
@@ -199,6 +199,29 @@ describe("Back and Forward", () => {
     expect(screen()).toEqual(trip());
     forward();
     expect(screen()).toEqual(trip("manage"));
+  });
+
+  it("with the start-up guard on, Orbit's own moves still change the screen and only a stranger's write is held (UI-1)", () => {
+    guardAddress({
+      history: browser.history as unknown as Pick<History, "replaceState">,
+      location: {
+        get href() {
+          return `https://orbit.example/index.html${browser.location.hash}`;
+        },
+      },
+    });
+    openTrip();
+    tab("photos");
+    tab("todo"); // Orbit's own replace, to another hash
+    expect(screen()).toEqual(trip("todo"));
+    // The framework writes back the address it noted at start: the screen on show stays
+    browser.history.replaceState({ __NA: true }, "", "/index.html");
+    expect(browser.entries[browser.index].hash).toBe("/index.html#trip-abc123-todo");
+    browser.entries[browser.index].hash = "#trip-abc123-todo";
+    // Orbit's own replace to Home does clear the hash
+    navigate({ name: "hub" }, { replace: true });
+    settle();
+    expect(screen()).toEqual({ name: "hub" });
   });
 
   it("keeps one entry over the Plan however many tabs are visited", () => {
@@ -440,5 +463,67 @@ describe("Android's back button", () => {
     expect(backStep(false, parseHash("#trip-abc123"), "#orbits")).toEqual({ to: { name: "hub" }, pop: true });
     expect(backStep(false, parseHash("#trip-abc123"), null)).toEqual({ to: { name: "hub" }, pop: false });
     expect(backStep(false, parseHash("#orbits"), null)).toBe("exit");
+  });
+});
+
+describe("a link that arrives as the app starts (UI-1)", () => {
+  const at = "https://orbit.example/index.html#trip-abc";
+
+  it("keeps the hash on show when the same page is written without it", () => {
+    expect(keptAddress("/index.html", at)).toBe("/index.html#trip-abc");
+    expect(keptAddress("https://orbit.example/index.html", at)).toBe("/index.html#trip-abc");
+    expect(keptAddress(new URL("https://orbit.example/index.html#join-ORB-OLD"), at)).toBe("/index.html#trip-abc");
+    expect(keptAddress("/index.html?x=1", "https://orbit.example/index.html?x=1#join-ORB-GOA7K")).toBe("/index.html?x=1#join-ORB-GOA7K");
+  });
+
+  it("leaves another page, another query, the same address and no address alone", () => {
+    expect(keptAddress("/privacy", at)).toBeNull();
+    expect(keptAddress("/index.html?apiKey=1", at)).toBeNull();
+    expect(keptAddress("https://elsewhere.example/index.html", at)).toBeNull();
+    expect(keptAddress("/index.html#trip-abc", at)).toBeNull();
+    expect(keptAddress(null, at)).toBeNull();
+    expect(keptAddress(undefined, at)).toBeNull();
+    expect(keptAddress("/index.html", "not an address")).toBeNull();
+  });
+
+  function fakeWindow(href: string) {
+    const written: (string | URL | null | undefined)[] = [];
+    const win = {
+      location: { href },
+      history: {
+        replaceState(_data: unknown, _unused: string, url?: string | URL | null) {
+          written.push(url);
+        },
+      } as Pick<History, "replaceState">,
+    };
+    return { win, written };
+  }
+
+  it("the framework's late write of the starting address no longer wipes the link", () => {
+    const { win, written } = fakeWindow("https://orbit.example/index.html");
+    guardAddress(win);
+    // The link lands, then the framework writes the address it noted before
+    win.location.href = "https://orbit.example/index.html#trip-abc-photos";
+    win.history.replaceState({ __NA: true }, "", "/index.html");
+    expect(written).toEqual(["/index.html#trip-abc-photos"]);
+  });
+
+  it("writes that change nothing about the screen pass through as they are", () => {
+    const { win, written } = fakeWindow("https://orbit.example/index.html");
+    guardAddress(win);
+    win.history.replaceState({}, "", "/index.html");
+    win.history.replaceState({}, "", "/index.html?oobCode=1");
+    win.history.replaceState({}, "");
+    expect(written).toEqual(["/index.html", "/index.html?oobCode=1", undefined]);
+  });
+
+  it("is put on once, however often it is asked for", () => {
+    const { win, written } = fakeWindow("https://orbit.example/index.html#join-ORB-GOA7K");
+    guardAddress(win);
+    const first = win.history.replaceState;
+    guardAddress(win);
+    expect(win.history.replaceState).toBe(first);
+    win.history.replaceState({}, "", "/index.html");
+    expect(written).toEqual(["/index.html#join-ORB-GOA7K"]);
   });
 });

@@ -120,11 +120,64 @@ export function historyMove(from: Route, to: Route, below: string | null, opts: 
   return "push";
 }
 
+/** Above zero while Orbit itself is writing the address (see guardAddress) */
+let ours = 0;
+
 function write(kind: "push" | "replace", m: Mark, hash?: string) {
   // Whatever else is kept on the entry (the framework's own notes) stays
   const data = { ...((window.history.state as object | null) ?? {}), orbit: m };
-  if (kind === "push") window.history.pushState(data, "", hash);
-  else window.history.replaceState(data, "", hash);
+  ours++;
+  try {
+    if (kind === "push") window.history.pushState(data, "", hash);
+    else window.history.replaceState(data, "", hash);
+  } finally {
+    ours--;
+  }
+}
+
+/**
+ * The address to write instead of `url` so that the screen on show stays: the same page with the hash
+ * that is in the address bar now (`at` is location.href). Null when `url` is another page, or already
+ * has that hash, and so can be written as asked.
+ */
+export function keptAddress(url: string | URL | null | undefined, at: string): string | null {
+  if (url === null || url === undefined) return null;
+  try {
+    const now = new URL(at);
+    const to = new URL(String(url), at);
+    if (to.origin !== now.origin || to.pathname !== now.pathname || to.search !== now.search || to.hash === now.hash) return null;
+    return to.pathname + to.search + now.hash;
+  } catch {
+    return null;
+  }
+}
+
+type HistoryLike = Pick<History, "replaceState"> & { orbitGuard?: true };
+
+/**
+ * Next.js notes the address as it starts and writes it back a moment later. A link that arrives in
+ * between (a notification tap or an invite link as the app opens) was wiped by that write, and the app
+ * landed on Home. Orbit's screens all live in the hash and only Orbit moves between them, so a write
+ * that isn't Orbit's own keeps the hash that is in the address bar.
+ */
+export function guardAddress(win: { history: HistoryLike; location: { href: string } }) {
+  const h = win.history;
+  if (h.orbitGuard) return;
+  const replace = h.replaceState;
+  h.replaceState = function (this: History, data: unknown, unused: string, url?: string | URL | null) {
+    const kept = ours > 0 ? null : keptAddress(url, win.location.href);
+    return replace.call(this, data, unused, kept ?? url);
+  };
+  h.orbitGuard = true;
+}
+
+// As the app's code loads, before the framework's first write
+if (typeof window !== "undefined") {
+  try {
+    guardAddress(window);
+  } catch {
+    /* a frame that refuses: links at start behave as they did before */
+  }
 }
 
 /** pushState and replaceState change the address silently: tell useRoute */
