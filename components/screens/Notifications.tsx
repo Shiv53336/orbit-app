@@ -20,7 +20,8 @@ function TripFeed({ trip, userId, onItems }: { trip: Trip; userId: UserId; onIte
   const docs = useCollection(trip.id, "docs");
   const photos = useCollection(trip.id, "photos");
   const bookings = useCollection(trip.id, "bookings");
-  const items = useMemo(() => activityFor(trip, userId, { expenses, docs, photos, bookings }, Date.now()), [trip, userId, expenses, docs, photos, bookings]);
+  const moneyLog = useCollection(trip.id, "moneyLog");
+  const items = useMemo(() => activityFor(trip, userId, { expenses, docs, photos, bookings, moneyLog }, Date.now()), [trip, userId, expenses, docs, photos, bookings, moneyLog]);
   useEffect(() => onItems(trip.id, items), [trip.id, items, onItems]);
   return null;
 }

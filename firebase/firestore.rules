@@ -248,6 +248,14 @@ service cloud.firestore {
           && (resource.data.get('createdBy', null) == null || resource.data.createdBy == request.auth.uid || runs(tripDoc(tripId).data));
       }
 
+      // What was taken out of the trip's money: a deleted expense, a removed settle-up (lib/moneyTrace.ts).
+      // Written once under the writer's own name and never changed, so it can be trusted; it goes with the trip.
+      match /moneyLog/{entryId} {
+        allow read: if isMember(tripId);
+        allow create: if isMember(tripId) && request.resource.data.by == request.auth.uid && request.resource.data.tripId == tripId;
+        allow update, delete: if false;
+      }
+
       // Bookings: the group's own list on a friends trip. On an agency trip they are the agency's work list,
       // and only the people who run the trip change them.
       match /bookings/{itemId} {

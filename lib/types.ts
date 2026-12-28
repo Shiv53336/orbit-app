@@ -530,6 +530,41 @@ export interface Expense {
   receipt?: DocFile | null;
   createdAt: number;
   createdBy: UserId;
+  /** Who changed it, when, and what it said before: newest last, the last ten (lib/moneyTrace.ts) */
+  edits?: ExpenseEdit[];
+}
+
+/** One change to an expense. Only what changed is kept, as it was before the change. */
+export interface ExpenseEdit {
+  at: number;
+  by: UserId;
+  amountPaise?: number;
+  currency?: CurrencyCode;
+  title?: string;
+  paidBy?: string;
+  /** Who shares it, or how, was changed */
+  split?: boolean;
+}
+
+/**
+ * An expense or settle-up that was removed (or put back with Undo). Written once and never changed, so the
+ * group can see that money left the books and who took it out. trips/{tripId}/moneyLog.
+ */
+export interface MoneyLogEntry {
+  id: string;
+  tripId: string;
+  at: number;
+  by: UserId;
+  kind: "expense_deleted" | "expense_restored" | "payment_deleted" | "payment_restored";
+  /** The removed record's id: a later "restored" entry cancels the "deleted" one */
+  itemId: string;
+  /** The expense's title; empty for a settle-up */
+  title: string;
+  amountPaise: number;
+  currency?: CurrencyCode;
+  /** Member ids: who paid (an expense), or from whom to whom (a settle-up) */
+  from?: string;
+  to?: string;
 }
 
 /** A recorded settle-up: `from` paid `to` */
@@ -635,6 +670,7 @@ export interface CollectionMap {
   docs: TripDoc;
   bookings: Booking;
   checklist: ChecklistItem;
+  moneyLog: MoneyLogEntry;
 }
 export type CollectionName = keyof CollectionMap;
 export const COLLECTIONS: CollectionName[] = ["photos", "expenses", "payments", "docs", "bookings", "checklist"];

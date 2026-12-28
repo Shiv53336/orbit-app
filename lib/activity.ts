@@ -1,5 +1,6 @@
 import { currencyOf, expenseShares, formatMoney } from "./money";
-import type { Booking, Expense, Photo, TabKey, Trip, TripDoc, UserId } from "./types";
+import { editLine, removalLine, removals } from "./moneyTrace";
+import type { MoneyLogEntry, Booking, Expense, Photo, TabKey, Trip, TripDoc, UserId } from "./types";
 
 /** One line in the Notifications sheet, with where tapping it goes. */
 export interface ActivityItem {
@@ -23,7 +24,7 @@ const DAY = 86_400_000;
 export function activityFor(
   trip: Trip,
   userId: UserId,
-  data: { expenses: Expense[]; docs: TripDoc[]; photos: Photo[]; bookings: Booking[] },
+  data: { expenses: Expense[]; docs: TripDoc[]; photos: Photo[]; bookings: Booking[]; moneyLog?: MoneyLogEntry[] },
   now: number,
 ): ActivityItem[] {
   const me = trip.members.find((m) => m.userId === userId);
@@ -49,18 +50,31 @@ export function activityFor(
     });
 
   for (const e of data.expenses) {
+    // A change someone else made to an expense: the newest one, said with what it was before
+    const edit = e.edits?.[e.edits.length - 1];
+    if (edit && edit.by !== userId && now - edit.at <= 7 * DAY)
+      out.push({ id: `exed-${e.id}-${edit.at}`, tripId: trip.id, at: edit.at, title: `${editLine(edit, e, trip.members)}: ${e.title}`, sub: `Expense changed · ${trip.name}`, tab: "expenses", icon: "card" });
     if (e.createdBy === userId || now - e.createdAt > 7 * DAY) continue;
     const share = me ? expenseShares(e, trip.members)[me.id] ?? 0 : 0;
     const cur = currencyOf(e);
+    // Named after the person who added it; the payer is said when that is someone else
+    const adder = nameOfUser(e.createdBy);
+    const payer = nameOf(e.paidBy);
     out.push({
       id: `ex-${e.id}`,
       tripId: trip.id,
       at: e.createdAt,
-      title: `${nameOf(e.paidBy)} added ${e.title}`,
+      title: `${adder} added ${e.title}${trip.members.find((m) => m.id === e.paidBy)?.userId === e.createdBy ? "" : ` (paid by ${payer})`}`,
       sub: `${formatMoney(e.amountPaise, cur)}${share ? ` · your share ${formatMoney(share, cur)}` : ""} · ${trip.name}`,
       tab: "expenses",
       icon: "card",
     });
+  }
+
+  // Expenses and settle-ups someone else took out of the books
+  for (const l of removals(data.moneyLog ?? [])) {
+    if (l.by === userId || now - l.at > 7 * DAY) continue;
+    out.push({ id: `rm-${l.id}`, tripId: trip.id, at: l.at, title: removalLine(l, trip.members), sub: `Removed from expenses · ${trip.name}`, tab: "expenses", icon: "card" });
   }
 
   for (const d of data.docs) {

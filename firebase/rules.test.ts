@@ -423,6 +423,21 @@ describe("deleting what someone else added", () => {
   });
 });
 
+describe("the record of money taken out", () => {
+  const entry = (by: string, over: object = {}) => ({ id: "l1", tripId: "t", at: 1, by, kind: "expense_deleted", itemId: "e1", title: "Dinner", amountPaise: 50000, ...over });
+  it("a member writes an entry under their own name, and nobody can change or delete it", async () => {
+    await assertFails(setDoc(doc(db("asha"), "trips/t/moneyLog/l1"), entry("ravi")));
+    await assertFails(setDoc(doc(db("asha"), "trips/t/moneyLog/l1"), entry("asha", { tripId: "a" })));
+    await assertFails(setDoc(doc(db("stranger"), "trips/t/moneyLog/l1"), entry("stranger")));
+    await assertSucceeds(setDoc(doc(db("asha"), "trips/t/moneyLog/l1"), entry("asha")));
+    await assertSucceeds(getDoc(doc(db("ravi"), "trips/t/moneyLog/l1")));
+    await assertFails(getDoc(doc(db("stranger"), "trips/t/moneyLog/l1")));
+    await assertFails(updateDoc(doc(db("asha"), "trips/t/moneyLog/l1"), { title: "Nothing" }));
+    await assertFails(deleteDoc(doc(db("asha"), "trips/t/moneyLog/l1")));
+    await assertFails(deleteDoc(doc(db("owner"), "trips/t/moneyLog/l1")));
+  });
+});
+
 describe("after the date older apps stop working", () => {
   let late: RulesTestEnvironment;
   beforeAll(async () => {

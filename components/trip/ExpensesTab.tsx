@@ -3,13 +3,14 @@
 import { splitByDefault } from "@/lib/agency";
 import { track } from "@/lib/analytics";
 import { guessCategory } from "@/lib/expenseGuess";
+import { editLines, expenseEdit, removalEntry, removalLine, removals, withEdit } from "@/lib/moneyTrace";
 import { notifyTrip } from "@/lib/push";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { auth } from "@/lib/auth";
 import { copyText, shareOrCopy } from "@/lib/clipboard";
 import { canShareText } from "@/lib/share";
 import { dayDate, fmtDateTime, fmtMonthDay, tripPhase } from "@/lib/dates";
-import { useBlobUrl } from "@/lib/hooks";
+import { useBlobUrl, useCollection } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { compressReceipt } from "@/lib/image";
 import {
@@ -360,6 +361,9 @@ function ExpenseFeed({ cur, many, onOpen }: { cur: CurrencyCode; many: boolean; 
 
 function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; onUpi: (t: UpiTarget) => void }) {
   const { trip, me, user, payments } = useTripData();
+  // Expenses and settle-ups taken out of this currency's books, newest first (lib/moneyTrace.ts)
+  const moneyLog = useCollection(trip.id, "moneyLog");
+  const removed = removals(moneyLog).filter((l) => (l.currency ?? "INR") === cur);
   const fm = (minor: number) => formatMoney(minor, cur);
   // UPI moves rupees only; other currencies settle any way the group likes, then "Mark paid".
   const upi = cur === "INR";
@@ -468,7 +472,14 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
                   className="min-h-11 px-3 rounded-xl t-label font-semibold text-orbit-600 hover:bg-well shrink-0"
                   onClick={async () => {
                     const undo = await removeWithUndo(trip.id, "payments", p);
-                    toast("Payment removed · balances updated", { label: "Undo", run: () => void undo() });
+                    void repo().add(trip.id, "moneyLog", removalEntry(newId(), user.id, Date.now(), { payment: p })).catch(() => undefined);
+                    toast("Payment removed · balances updated", {
+                      label: "Undo",
+                      run: () => {
+                        void undo();
+                        void repo().add(trip.id, "moneyLog", removalEntry(newId(), user.id, Date.now(), { payment: p }, true)).catch(() => undefined);
+                      },
+                    });
                   }}
                 >
                   Undo
@@ -476,6 +487,23 @@ function Balances({ ledger, cur, onUpi }: { ledger: Ledger; cur: CurrencyCode; o
               </div>
             ))}
             {paidFold.more}
+          </div>
+        </>
+      )}
+
+      {removed.length > 0 && (
+        <>
+          <div className={cn(slab, "mt-4")}>
+            <h3 className="t-label font-semibold text-ink">Removed</h3>
+            <span className="t-label font-semibold text-muted">Kept so nothing leaves unseen</span>
+          </div>
+          <div className={listCard}>
+            {removed.slice(0, 8).map((l, k) => (
+              <p key={l.id} className={cn("px-4 py-2 t-label font-semibold text-ink", k > 0 && "border-t border-line")}>
+                {removalLine(l, trip.members)}
+                <span className="block text-muted">{fmtDateTime(l.at)}</span>
+              </p>
+            ))}
           </div>
         </>
       )}
@@ -773,7 +801,9 @@ function ExpenseSheet({ expense, atStop = null, startCurrency = null, onClose }:
         stopId,
         receipt: file,
       };
-      if (expense) await repo().update(trip.id, "expenses", expense.id, data);
+      // An edit leaves its trace on the expense: who, when and what it said before (lib/moneyTrace.ts)
+      const edit = expense ? expenseEdit(expense, data, user.id, Date.now()) : null;
+      if (expense) await repo().update(trip.id, "expenses", expense.id, edit ? { ...data, edits: withEdit(expense.edits, edit) } : data);
       else {
         await repo().add(trip.id, "expenses", { ...data, id, tripId: trip.id, createdAt: Date.now(), createdBy: user.id });
         notifyTrip(trip.id, "expense", { id });
@@ -1168,7 +1198,7 @@ function useObjectUrl(blob: Blob | null) {
 }
 
 function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose: () => void; onEdit: (e: Expense) => void }) {
-  const { trip, me, expenses } = useTripData();
+  const { trip, me, user, expenses } = useTripData();
   const stops = useStopIndex();
   const e = expenses.find((x) => x.id === expense.id) ?? expense;
   const fm = (minor: number) => formatMoney(minor, currencyOf(e));
@@ -1179,9 +1209,18 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
 
   async function remove() {
     const undo = await deleteExpense(trip, e);
-    toast(`Deleted “${e.title}” (${fm(e.amountPaise)})`, { label: "Undo", run: () => void undo() });
+    // Written at once, so closing the app can't skip it; Undo writes that it was put back
+    void repo().add(trip.id, "moneyLog", removalEntry(newId(), user.id, Date.now(), { expense: e })).catch(() => undefined);
+    toast(`Deleted “${e.title}” (${fm(e.amountPaise)})`, {
+      label: "Undo",
+      run: () => {
+        void undo();
+        void repo().add(trip.id, "moneyLog", removalEntry(newId(), user.id, Date.now(), { expense: e }, true)).catch(() => undefined);
+      },
+    });
     onClose();
   }
+  const history = editLines(e, trip.members);
 
   return (
     <Sheet
@@ -1235,6 +1274,17 @@ function ExpenseDetail({ expense, onClose, onEdit }: { expense: Expense; onClose
             );
           })}
         </div>
+      </div>
+      <div>
+        <p className={cn(eyebrow, "mx-0.5 mb-1")}>History</p>
+        <p className="t-label text-ink/80 mx-0.5">
+          Added by {e.createdBy === user.id ? "you" : (trip.members.find((m) => m.userId === e.createdBy)?.name.split(" ")[0] ?? "someone")} · {fmtDateTime(e.createdAt)}
+        </p>
+        {history.map((h) => (
+          <p key={h.at} className="t-label text-ink/80 mx-0.5 mt-1">
+            {h.text} · {fmtDateTime(h.at)}
+          </p>
+        ))}
       </div>
       {e.receipt && (
         <div>
