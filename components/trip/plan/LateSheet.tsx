@@ -5,6 +5,7 @@ import { latestSafeExit, ruleSuggestions, shiftPlan, TIGHT_MIN, type LateFix, ty
 import { dayDate, fmtMinutes, minutesOf, sortStops } from "@/lib/dates";
 import { clock, fitDay } from "@/lib/dayTimes";
 import { aiLateAdvice } from "@/lib/late/ai";
+import { lateSoFar } from "@/lib/lateDay";
 import { travellers } from "@/lib/agency";
 import { currentTrip, deleteStop, linksOf, moveStopToDay, restoreStop } from "@/lib/ops";
 import { openUnlock } from "@/lib/paywall";
@@ -118,7 +119,7 @@ export function LateSheet({ day, stops, liveLate, onTime, isToday, onClose }: { 
     try {
       const fresh = await currentTrip(trip.id);
       if (!fresh) return;
-      const shift = { by: user.id, day, minutes: delay, stops: plan.kept.length + moved.length + skipped.length, at: Date.now() };
+      const shift = { by: user.id, day, minutes: delay, total: lateSoFar(fresh, day) + delay, stops: plan.kept.length + moved.length + skipped.length, at: Date.now() };
       await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, after), lastShift: shift }, fresh);
       notifyTrip(trip.id, "shift");
       for (const m of moved) await moveStopToDay(trip.id, m.stop.id, m.toDay, docs);

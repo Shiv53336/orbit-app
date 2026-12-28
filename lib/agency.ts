@@ -11,6 +11,7 @@ import { addDays, diffDays, parseISODate, toISODate, tripPhase } from "./dates";
 import { newId } from "./ids";
 import { paidIndex, standing, type Standing } from "./pay/plan";
 import { readJSON, writeJSON } from "./storage";
+import { notYetClients } from "./toLead";
 import type { Wording } from "./pay/remind";
 import type { CrewLeader } from "./crew";
 import type { Booking, Member, PayHow, Room, Stay, Stop, Trip, TripAgency, TripDoc, TripUpdate, UpdateKind, UserId } from "./types";
@@ -273,8 +274,9 @@ export function travellers(trip: Pick<Trip, "members" | "agency" | "ownerId">): 
   return trip.members.filter((m) => !agent || m.userId !== agent);
 }
 
+/** Clients who are in the app, out of all of them. Leaders are the agency's own people and are in no count. */
 export function joinedCount(trip: Pick<Trip, "members" | "agency" | "ownerId">): { joined: number; total: number } {
-  const all = travellers(trip);
+  const all = guests(trip);
   return { joined: all.filter((m) => m.userId).length, total: all.length };
 }
 
@@ -292,7 +294,7 @@ export function agencyTotals(trips: Pick<Trip, "startDate" | "days" | "members" 
     if (p === "done") continue;
     if (p === "live") out.live++;
     else out.upcoming++;
-    out.travellers += travellers(t).length;
+    out.travellers += guests(t).length;
   }
   return out;
 }
@@ -440,13 +442,18 @@ export function canEditPlan(trip: Pick<Trip, "agency" | "ownerId">, uid: UserId)
 
 /**
  * The paying clients: travellers without the tour leaders, who are the agency's own people. Used for the count,
- * payments and feedback. Someone picked to lead who has not joined yet (toLead) is not a client either: naming a
- * leader must not add a traveller who owes the price of the trip.
+ * rooms, payments and feedback. Someone picked to lead (toLead) is not a client either, and neither is the account
+ * that may be theirs, until the agency has said who it is: a leader must never be told to pay for the trip.
  */
 export function guests(trip: Pick<Trip, "members" | "agency" | "ownerId">): Member[] {
   const staff = trip.agency?.leaders ?? [];
-  const asked = new Set((trip.agency?.toLead ?? []).map((x) => x.member));
+  const asked = notYetClients(trip);
   return travellers(trip).filter((m) => !asked.has(m.id) && (!m.userId || !staff.includes(m.userId)));
+}
+
+/** Whether this person is one of the clients: someone who pays, signs and is counted. */
+export function isGuest(trip: Pick<Trip, "members" | "agency" | "ownerId">, memberId: string): boolean {
+  return guests(trip).some((m) => m.id === memberId);
 }
 
 /**
@@ -460,9 +467,9 @@ export function splitByDefault(trip: Pick<Trip, "members" | "agency" | "ownerId"
 }
 
 export function rollCallState(trip: Pick<Trip, "members" | "agency" | "ownerId" | "rollCall">): { here: Member[]; missing: Member[]; total: number } {
-  const away = new Set(trip.rollCall?.away ?? []);
-  const all = guests(trip).filter((m) => !away.has(m.id));
   const ticked = new Set(trip.rollCall?.here ?? []);
+  const away = new Set((trip.rollCall?.away ?? []).filter((id) => !ticked.has(id)));
+  const all = guests(trip).filter((m) => !away.has(m.id));
   return { here: all.filter((m) => ticked.has(m.id)), missing: all.filter((m) => !ticked.has(m.id)), total: all.length };
 }
 
@@ -483,12 +490,17 @@ export function roomsOf(trip: Pick<Trip, "members" | "stays">, memberId: string)
   return out;
 }
 
-/** Travellers with no room at a stay, and how many have one. */
-export function stayState(trip: Pick<Trip, "members" | "agency" | "ownerId">, stay: Stay): { unplaced: Member[]; placed: number; total: number } {
-  const all = travellers(trip);
+/**
+ * Clients with no room at a stay, and how many have one. A leader without a room is not somebody left over: many
+ * sleep elsewhere. `staff` are those, for whoever wants to give them one. `heads` is everyone the hotel gets.
+ */
+export function stayState(trip: Pick<Trip, "members" | "agency" | "ownerId">, stay: Stay): { unplaced: Member[]; placed: number; total: number; staff: Member[]; heads: number } {
+  const all = guests(trip);
+  const clients = new Set(all.map((m) => m.id));
   const inRoom = new Set(stay.rooms.flatMap((r) => r.members));
   const unplaced = all.filter((m) => !inRoom.has(m.id));
-  return { unplaced, placed: all.length - unplaced.length, total: all.length };
+  const staff = travellers(trip).filter((m) => !clients.has(m.id));
+  return { unplaced, placed: all.length - unplaced.length, total: all.length, staff: staff.filter((m) => !inRoom.has(m.id)), heads: all.length + staff.filter((m) => inRoom.has(m.id)).length };
 }
 
 /** Moves a traveller into a room (or out of every room with roomId null); nobody is in two rooms at one stay. */
@@ -500,9 +512,9 @@ export function placeInRoom(stays: Stay[], stayId: string, memberId: string, roo
 export function roomingText(trip: Pick<Trip, "name" | "members" | "agency" | "ownerId">, stay: Stay): string {
   const name = (id: string) => trip.members.find((m) => m.id === id)?.name ?? "";
   const lines = stay.rooms.filter((r) => r.members.length).map((r) => `${r.no}${r.kind ? ` (${r.kind})` : ""}: ${r.members.map(name).filter(Boolean).join(", ")}`);
-  const { unplaced, total } = stayState(trip, stay);
+  const { unplaced, heads } = stayState(trip, stay);
   const head = `${trip.name}: rooming list${stay.hotel ? ` for ${stay.hotel}` : ""}${stay.when ? `, ${stay.when}` : ""}`;
-  return [head, `${total} guest${total === 1 ? "" : "s"}, ${lines.length} room${lines.length === 1 ? "" : "s"}`, "", ...lines, ...(unplaced.length ? ["", `No room yet: ${unplaced.map((m) => m.name).join(", ")}`] : []), ...(trip.agency?.name ? ["", trip.agency.name + (trip.agency.phone ? `, ${trip.agency.phone}` : "")] : [])].join("\n");
+  return [head, `${heads} guest${heads === 1 ? "" : "s"}, ${lines.length} room${lines.length === 1 ? "" : "s"}`, "", ...lines, ...(unplaced.length ? ["", `No room yet: ${unplaced.map((m) => m.name).join(", ")}`] : []), ...(trip.agency?.name ? ["", trip.agency.name + (trip.agency.phone ? `, ${trip.agency.phone}` : "")] : [])].join("\n");
 }
 
 /** One traveller on the payments list: who, and where they stand on their plan (lib/pay/plan.ts). */

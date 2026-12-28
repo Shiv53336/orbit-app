@@ -98,7 +98,7 @@ export function GroupsSheet({ start = "bus", onClose }: { start?: GroupKind; onC
                     <b>{g.name}</b>
                     <small>{kind === "bus" ? (lead ? `Leader: ${lead.name}` : "No leader yet") : g.members.length < 2 && kind === "family" ? "Add the people who share a room" : people(g.members.length)}</small>
                   </span>
-                  {kind === "bus" && <span className="t-body font-bold text-ink tabular-nums shrink-0">{g.members.length}</span>}
+                  {kind === "bus" && <span className="t-body font-bold text-ink tabular-nums shrink-0">{g.members.filter((id) => all.some((m) => m.id === id)).length}</span>}
                   <Chev />
                 </button>
               );

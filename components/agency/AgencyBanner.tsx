@@ -9,6 +9,7 @@ import { useBlobUrl, useCollection, useNow } from "@/lib/hooks";
 import { greetName } from "@/lib/names";
 import { standing } from "@/lib/pay/plan";
 import { switchTab } from "@/lib/router";
+import { notYetClients } from "@/lib/toLead";
 import { papersOf, papersRow, seenAs } from "@/lib/travellerView";
 import type { Member, Trip, TripAgency, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
@@ -61,11 +62,13 @@ function Banner({ agency, rateAbove }: { agency: TripAgency; rateAbove?: boolean
 
   // ---- to do: their payment and the safety form. Each part shows itself, here is only where and in what order
   const own: { key: string; ok: boolean; row: ReactNode }[] = [];
-  if (trip.pay && (!mine || look)) {
+  // Not for a leader the agency has picked and not confirmed yet: they are no client, and owe nothing
+  const asks = look || (!mine && !notYetClients(trip).has(me.id));
+  if (trip.pay && asks) {
     const part = <MyPayment />;
     own.push({ key: "pay", ok: standing(trip.pay, who.id, toISODate(now)).owes === 0, row: look ? <OnlyALook who={who}>{part}</OnlyALook> : <div className="see-slot">{part}</div> });
   }
-  if (safety.form && (!mine || look)) {
+  if (safety.form && asks) {
     const stand = formStand(safety.form, safety.signed, safety.unsent, who.id);
     own.push({
       key: "form",

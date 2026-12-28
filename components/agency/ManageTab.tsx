@@ -19,7 +19,7 @@ import { TabBody, TripHeader, useStopIndex } from "../trip/parts";
 import { CopyTripSheet } from "./CopyTripSheet";
 import { EveryoneHere } from "./EveryoneHere";
 import { GroupsRow, GroupsSheet } from "./groups/GroupsRow";
-import { useCrewOf, type Crew } from "./leaders/actions";
+import { useCrewOf, useMendLeads, type Crew } from "./leaders/actions";
 import { ConfirmLeaders } from "./leaders/ConfirmLeader";
 import { LeadersPage } from "./leaders/LeadersPage";
 import { TripLeaders } from "./leaders/LeadSheet";
@@ -75,7 +75,9 @@ export function ManageTab() {
 function OwnerManage() {
   const { trip, user } = useTripData();
   const own = useMemo(() => [trip], [trip]);
-  return <Manage crew={useCrewOf(user, own)} />;
+  const crew = useCrewOf(user, own);
+  useMendLeads(trip, crew.crew);
+  return <Manage crew={crew} />;
 }
 
 /** Who is in, what is urgent, and where the group's papers stand; on the days of the trip, the day itself first. */
@@ -247,7 +249,7 @@ function Manage({ crew }: { crew: Crew | null }) {
             </div>
             <Line icon="info" title="Good to know" note={info ? many(info, "part") : undefined} onClick={() => setTool("info")} />
             <Line icon="phone" title="Contacts and emergency" note={contacts ? many(contacts, "contact") : undefined} onClick={() => setTool("contacts")} />
-            {!done && (day > 0 || fb.answered > 0) && <Line icon="star" title="Feedback" note={fb.answered ? `${fb.avg.overall.toFixed(1)} from ${fb.answered}` : undefined} onClick={() => setTool("feedback")} />}
+            {!done && <Line icon="star" title="Feedback" note={fb.answered ? `${fb.avg.overall.toFixed(1)} from ${fb.answered}` : "Asked on the last day"} onClick={() => setTool("feedback")} />}
             <Line
               glyph="eye"
               title="See it as a traveller"

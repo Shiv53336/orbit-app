@@ -2,7 +2,8 @@
 
 import { useMemo } from "react";
 import { fmtTime, sortStops } from "@/lib/dates";
-import { fmtWait } from "@/lib/location/meetingPoint";
+import { lateSoFar } from "@/lib/lateDay";
+import { lateWords } from "@/lib/manage";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import type { Stop } from "@/lib/types";
 import { useTripData } from "../../trip/TripContext";
@@ -19,13 +20,13 @@ export function TodayRoute({ day, next }: { day: number; next: Stop | null }) {
   const stops = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
   if (!stops.length) return null;
   const done = stops.filter((s) => s.done).length;
-  const late = trip.lastShift?.day === day ? trip.lastShift.minutes : 0;
+  const late = lateSoFar(trip, day);
   return (
     <section aria-label="Today" className="pp-blk" style={{ paddingTop: 22 }}>
       <div className="pp-hd">
         <h2>Today</h2>
         <span>
-          {done} of {stops.length} done{late > 0 ? `, ${fmtWait(late)} late` : ""}
+          {done} of {stops.length} done{late > 0 ? `, ${lateWords(late)} late` : ""}
         </span>
       </div>
       <ol className="mg-route" tabIndex={stops.length > 6 ? 0 : undefined} aria-label="Today's stops">

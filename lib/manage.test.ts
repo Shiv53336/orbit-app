@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { emergencyNumber } from "./emergency";
-import { driverOf, idStand, leadStand, noteLine, payStand, roomStand, ticketStand, tonight } from "./manage";
+import { emergencyNumbers } from "./emergency";
+import { driverOf, idStand, lateWords, leadStand, meetingFor, noteLine, payStand, roomStand, ticketStand, tonight } from "./manage";
 import { setZoneLookup } from "./tripClock";
 import type { Member, Trip, TripDoc } from "./types";
 
@@ -83,19 +83,76 @@ describe("the day itself", () => {
   });
 });
 
-describe("the emergency number", () => {
+describe("where the group meets", () => {
+  const S = (id: string, time: string, over = {}) => ({ id, time, place: id, note: "", ...over });
+  const P = (id: string, leavesAt?: string) => ({ id, day: 1, name: id, coords: { lat: 1, lng: 1 }, by: "o", at: 1, ...(leavesAt ? { leavesAt } : {}) });
+  const t = (points: ReturnType<typeof P>[]) => base({ startDate: "2026-12-28", days: [{ title: "", stops: [S("bus", "10:00"), S("darshan", "12:00"), S("back", "19:00")] }], meetingPoints: points } as Partial<Trip>);
+  const bus = S("bus", "10:00") as never;
+  const at = (h: number, m = 0) => new Date(2026, 11, 28, h, m);
+  it("this evening's point says nothing about the morning's bus", () => {
+    const trip = t([P("Temple gate", "18:30")]);
+    expect(meetingFor(trip, { stop: bus, here: false }, at(9))).toBeNull();
+    expect(meetingFor(trip, { stop: bus, here: true }, at(10, 5))).toBeNull();
+    // Inside the temple, before the bus back
+    expect(meetingFor(trip, { stop: S("darshan", "12:00") as never, here: true }, at(17))?.name).toBe("Temple gate");
+  });
+  it("the one before the bus does, and one without a time holds all day", () => {
+    expect(meetingFor(t([P("Hotel lobby", "09:45")]), { stop: bus, here: false }, at(9))?.name).toBe("Hotel lobby");
+    expect(meetingFor(t([P("Car park")]), { stop: bus, here: false }, at(9))?.name).toBe("Car park");
+    expect(meetingFor(t([P("Car park")]), null, at(9))).toBeNull();
+  });
+  it("says a whole hour as an hour", () => {
+    expect([30, 60, 90].map(lateWords)).toEqual(["30 min", "1 hour", "1 h 30 min"]);
+  });
+});
+
+describe("the emergency numbers", () => {
   afterEach(() => setZoneLookup(null));
+  const on = (...places: [number, number][]) => emergencyNumbers(base({ days: [{ title: "", stops: places.map(([lat, lng], i) => ({ id: `${i}`, time: "09:00", place: "x", note: "", coords: { lat, lng } })) }] }), 0);
+  const says = (list: { number: string; what: string }[]) => list.map((n) => `${n.number} ${n.what}`);
   const at = (zone: string | null) => {
     setZoneLookup(() => zone);
-    return emergencyNumber(base({ days: [{ title: "", stops: [{ id: "s", time: "09:00", place: "x", note: "", coords: { lat: 1, lng: 1 } }] }] }), 0);
+    return says(on([1, 1]));
   };
-  it("is shown only where 112 is answered, by where the trip is", () => {
-    expect(at("Asia/Kolkata")).toBe("112");
-    expect(at("Europe/Rome")).toBe("112");
-    expect(at("Asia/Tokyo")).toBeNull();
-    expect(at("America/New_York")).toBeNull();
-    expect(at("Asia/Kathmandu")).toBeNull();
-    expect(at(null)).toBeNull();
-    expect(emergencyNumber(base(), 0)).toBeNull();
+  it("say only what each one is sure to reach", () => {
+    expect(at("Asia/Kolkata")).toEqual(["112 Emergency number", "108 Ambulance"]);
+    expect(at("Europe/Berlin")).toEqual(["112 Ambulance, fire", "110 Police"]);
+    expect(at("Europe/Zurich")).toEqual(["144 Ambulance", "117 Police", "118 Fire"]);
+    expect(at("Europe/Rome")).toEqual(["112 Emergency number"]);
+    expect(at("Europe/London")).toEqual(["112 Police, ambulance, fire"]);
+    for (const zone of ["Asia/Tokyo", "America/New_York", "Asia/Kathmandu", "Asia/Dhaka", "Europe/Vienna", null]) expect(at(zone)).toEqual([]);
+    expect(emergencyNumbers(base(), 0)).toEqual([]);
+  });
+  it("with the app's own table of places: India's cities, and nothing where the country is not sure", async () => {
+    const find = (await import("tz-lookup")) as unknown as { default: (lat: number, lng: number) => string };
+    setZoneLookup((c) => find.default(c.lat, c.lng));
+    const first = (...p: [number, number][]) => on(...p)[0]?.number ?? null;
+    for (const [lat, lng] of [
+      [13.63, 79.42],
+      [18.94, 72.83],
+      [31.62, 74.876],
+      [22.57, 88.36],
+      [30.74, 79.49],
+      [26.8, 82.2],
+    ] as [number, number][])
+      expect(first([lat, lng])).toBe("112");
+    // Benapole, Tamabil, Bhomra, Sajek and Khagrachhari in Bangladesh, Kartarpur in Pakistan, Kakarbhitta in Nepal, Samdrup Jongkhar in Bhutan
+    for (const [lat, lng] of [
+      [23.04, 88.897],
+      [25.182, 92.02],
+      [22.68, 88.9],
+      [23.38, 92.29],
+      [23.12, 91.98],
+      [32.087, 75.017],
+      [26.65, 88.16],
+      [26.8, 91.5],
+    ] as [number, number][])
+      expect(first([lat, lng])).toBeNull();
+    // A day from Kolkata into Bangladesh
+    expect(first([22.57, 88.36], [23.17, 89.21])).toBeNull();
+    // Basel, and Nice beside Monaco: 112 is answered on every side
+    expect(says(on([47.55, 7.59]))).toEqual(["112 Emergency number"]);
+    expect(says(on([43.7, 7.27]))).toEqual(["112 Emergency number"]);
+    expect(on([46.69, 7.86])[0].number).toBe("144");
   });
 });

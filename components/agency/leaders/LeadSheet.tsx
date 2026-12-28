@@ -12,8 +12,9 @@ import { Sheet } from "../../ui/Sheet";
 import { PersonPicker } from "../People";
 import { Call, Face, Glyph, SheetEnd, SheetTitle, Tick } from "../manage/bits";
 import { useDevice } from "../share";
-import { canSend, firstName, inviteLeader, promote, saveLeads, sayYes, useCrew, type Crew } from "./actions";
+import { LEADER_CAN, canSend, firstName, inviteLeader, promote, saveLeads, sayYes, useCrew, type Crew } from "./actions";
 import { LeaderForm } from "./LeaderForm";
+import { useSamePerson } from "./SamePerson";
 
 /** A big group: two leaders, each counting their own people */
 const BIG = 30;
@@ -37,6 +38,7 @@ export function LeadSheet({ trip, user, crew: { crew, trips, saveCrew }, onAll, 
   /** A picked leader who joined under a name nobody could guess: the owner points at their account */
   const [asWho, setAsWho] = useState<TripLead | null>(null);
   const [busy, setBusy] = useState(false);
+  const same = useSamePerson();
   const device = useDevice();
   const sends = (l: Pick<CrewLeader, "phone">) => canSend(trip, l.phone, device);
 
@@ -48,9 +50,11 @@ export function LeadSheet({ trip, user, crew: { crew, trips, saveCrew }, onAll, 
 
   /** Saves the ticks. The invite for one new leader goes with the same tap; for several each has a button. */
   async function save(list: CrewLeader[], off: "leave" | "stay", alsoCrew?: CrewLeader[]) {
+    // A client may be called the same: ask before anyone stops being one
+    const people = await same.ask(list.map((leader) => ({ trip, leader })));
+    if (!people) return;
     setBusy(true);
-    if (alsoCrew) saveCrew(alsoCrew);
-    const done = await saveLeads(trip, list, dropped, off);
+    const done = await saveLeads(trip, list, dropped, { off, same: people[trip.id], crewing: { crew: alsoCrew ?? crew, saveCrew, added: !!alsoCrew } });
     setBusy(false);
     if (!done) return;
     const need = done.invite.filter((l) => l.id !== self.id);
@@ -64,6 +68,7 @@ export function LeadSheet({ trip, user, crew: { crew, trips, saveCrew }, onAll, 
   }
   const finish = () => (offNames ? setStep("off") : void save(picked, "stay"));
 
+  if (same.sheet) return same.sheet;
   if (step === "new") return <LeaderForm crew={crew} forTrip={trip.name} sends={(phone) => sends({ phone })} onClose={() => setStep("pick")} onSave={(next, leader) => void save([...picked, leader], "stay", next)} />;
 
   if (step === "send")
@@ -134,7 +139,7 @@ export function LeadSheet({ trip, user, crew: { crew, trips, saveCrew }, onAll, 
     return (
       <Sheet open onClose={back} title={<SheetTitle>{asWho ? `Which one is ${who}?` : "Someone on this trip"}</SheetTitle>}>
         <div className="space-y-3.5">
-          <p className="mg-say">They have joined already. As a leader they get roll call, updates, payments and the phone numbers of this trip.</p>
+          <p className="mg-say">They have joined already. {LEADER_CAN}</p>
           <PersonPicker people={others} value={here} onChange={setHere} label={asWho ? `The account of ${asWho.name}` : "Make a tour leader"} phoneOf={(x) => recordOf(trip, x.id).phone} />
           <SheetEnd>
             <PaperButton
@@ -239,7 +244,7 @@ function LeadsList({ trip, onClose }: { trip: Trip; onClose: () => void }) {
               <Face name={l.name} />
               <span className="mg-row-t">
                 <b>{l.name}</b>
-                <small>{l.state === "leads" ? "Tour leader" : "Not joined yet"}</small>
+                <small>{l.state === "leads" ? "Tour leader" : l.state === "joined" ? `Joined, ${trip.agency?.name ?? "the agency"} still has to confirm` : "Not joined yet"}</small>
               </span>
               <Call phone={l.member ? recordOf(trip, l.member.id).phone : ""} who={l.name} label="Call" />
             </div>

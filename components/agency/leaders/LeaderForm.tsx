@@ -6,6 +6,7 @@ import { NAME_MAX } from "@/lib/names";
 import { PaperButton } from "../../paper";
 import { Sheet } from "../../ui/Sheet";
 import { Glyph, SheetTitle } from "../manage/bits";
+import { LEADER_CAN } from "./actions";
 
 /** A tour leader's name and number: a new one, or a change. The invite goes out for a trip, so `forTrip` says which. */
 export function LeaderForm({
@@ -73,7 +74,11 @@ export function LeaderForm({
             onChange={(e) => (setPhone(e.target.value), setWrong(null))}
           />
         </div>
-        {!leader && <p className="mg-hint">They can do roll call, send updates and share tickets, only on the trips you choose{forTrip ? `. This one starts with ${forTrip}` : ""}.</p>}
+        {!leader && (
+          <p className="mg-hint">
+            {LEADER_CAN} Only on the trips you choose{forTrip ? `, first ${forTrip}` : ""}.
+          </p>
+        )}
         {wrong && (
           <p id="ld-wrong" role="alert" className="mg-err">
             {wrong.text}

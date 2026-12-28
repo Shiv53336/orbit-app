@@ -5,6 +5,7 @@
  * and a hotel. They never save by themselves: each hands the new rooms to the page, which saves them and offers Undo.
  */
 import { useMemo, useState, type FormEvent } from "react";
+import { guests } from "@/lib/agency";
 import { fmtMonthDay, dayDate } from "@/lib/dates";
 import { bedsIn, countsFor, hasSpaceFor, kindForBeds, nextRoom, nextRoomNo, planStay, roomsFrom, stayWhen, wantsPeople, type RoomCounts } from "@/lib/groups/hotel";
 import { bedsFree, carryRooms, placeMany, roomCapacity, roomName } from "@/lib/groups/rooming";
@@ -29,7 +30,10 @@ export interface RoomsCtx {
   stay: Stay;
   /** Everyone who sleeps at the hotel, tour leaders too */
   all: Member[];
+  /** Travellers with no room at this hotel */
   unplaced: Member[];
+  /** Tour leaders with no room here: nobody waits for one, and they can be given one */
+  staff: Member[];
   families: SubGroup[];
   /** Buses and lists, to show only some of the people waiting */
   lists: SubGroup[];
@@ -58,7 +62,7 @@ export function ListFilter({ lists, value, onChange }: { lists: SubGroup[]; valu
 
 /** Room by room: tap who sleeps here, then go on to the next room. */
 export function FillSheet({ ctx, start, onSave, onDone, onAddRoom }: { ctx: RoomsCtx; start: string | null; onSave: (next: Stay[]) => void; onDone: (changed: boolean) => void; onAddRoom: () => void }) {
-  const { stays, stay, all, unplaced, families, lists, twins } = ctx;
+  const { stays, stay, all, unplaced, staff, families, lists, twins } = ctx;
   const first = (start && stay.rooms.find((r) => r.id === start)) || stay.rooms.find(wantsPeople);
   const [roomId, setRoomId] = useState(first?.id ?? "");
   /** Who was in the room when it was opened: only the people put in since can be tapped out again here */
@@ -83,7 +87,9 @@ export function FillSheet({ ctx, start, onSave, onDone, onAddRoom }: { ctx: Room
 
   const index = stay.rooms.indexOf(room);
   const here = room.members.filter((id) => !had.includes(id));
-  const pool = all.filter((m) => waiting.has(m.id) || here.includes(m.id));
+  // Tour leaders come after the travellers who wait
+  const clients = new Set(guests(ctx.trip).map((m) => m.id));
+  const pool = all.filter((m) => waiting.has(m.id) || here.includes(m.id) || staff.includes(m)).sort((a, b) => Number(!clients.has(a.id)) - Number(!clients.has(b.id)));
   const label = shortNames(pool, twins);
   const inList = lists.find((g) => g.id === list);
   const long = pool.length > LONG_LIST;
@@ -155,7 +161,7 @@ export function FillSheet({ ctx, start, onSave, onDone, onAddRoom }: { ctx: Room
             {shown.map((m) => {
               const on = here.includes(m.id);
               return (
-                <button key={m.id} type="button" aria-pressed={on} aria-label={[m.name, twins.get(m.id)].filter(Boolean).join(", ")} disabled={full && !on} onClick={() => (on ? takeOut(m.id) : put([m.id]))}>
+                <button key={m.id} type="button" aria-pressed={on} aria-label={[m.name, twins.get(m.id), clients.has(m.id) ? "" : "tour leader"].filter(Boolean).join(", ")} disabled={full && !on} onClick={() => (on ? takeOut(m.id) : put([m.id]))}>
                   <Face name={m.name} />
                   <span>{label.get(m.id)}</span>
                 </button>
@@ -271,7 +277,7 @@ export function PersonRoomSheet({ ctx, memberId, onSave, onClose, onAddRoom }: {
 
 /** One room: who is in it, moving them, adding someone, and changing or removing the room */
 export function RoomSheet({ ctx, roomId, onMove, onFill, onEdit, onRemove, onClose }: { ctx: RoomsCtx; roomId: string; onMove: (memberId: string) => void; onFill: () => void; onEdit: () => void; onRemove: () => void; onClose: () => void }) {
-  const { stay, all, unplaced, twins } = ctx;
+  const { stay, all, unplaced, staff, twins } = ctx;
   const room = stay.rooms.find((r) => r.id === roomId);
   if (!room) return null;
   const inRoom = room.members.flatMap((id) => all.find((m) => m.id === id) ?? []);
@@ -302,7 +308,7 @@ export function RoomSheet({ ctx, roomId, onMove, onFill, onEdit, onRemove, onClo
       ) : (
         <p className="tv-hint">{free == null ? `${room.kind.trim() || "This room"} takes as many people as you put in it.` : !inRoom.length ? `Empty, with ${many(cap ?? 0, "bed")}.` : free ? `${many(free, "free bed")}.` : "Full."}</p>
       )}
-      {hasSpaceFor(room, 1) && unplaced.length > 0 && (
+      {hasSpaceFor(room, 1) && unplaced.length + staff.length > 0 && (
         <PaperButton tone="navy" icon="plus" className="w-full" onClick={onFill}>
           Add someone
         </PaperButton>
@@ -469,12 +475,12 @@ export function HotelForm({ trip, stays, all, onSave, onClose }: { trip: Trip; s
             <p className="tv-hint" role="status">
               {beds < all.length ? (
                 <>
-                  <strong className="tv-neg">{many(all.length - beds, "bed")} short</strong> for {many(all.length, "traveller")}.
+                  <strong className="tv-neg">{many(all.length - beds, "bed")} short</strong> for {countPeople(all.length)}.
                 </>
               ) : beds === all.length ? (
-                all.length ? `${many(beds, "bed")}, one for each traveller.` : "You can add rooms one by one later."
+                all.length ? `${many(beds, "bed")}, one for each person.` : "You can add rooms one by one later."
               ) : (
-                `${many(beds, "bed")} for ${many(all.length, "traveller")}.`
+                `${many(beds, "bed")} for ${countPeople(all.length)}.`
               )}
             </p>
             <Field id="st-first" label="First room number, if you have it" maxLength={12} value={first} onChange={(e) => setFirst(e.target.value)} placeholder="201" help="The rooms are numbered on from it. You can change each one." />

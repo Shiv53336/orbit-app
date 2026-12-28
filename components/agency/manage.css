@@ -82,7 +82,9 @@
 .mg-side .pp-tk-title {
   text-wrap: balance;
 }
-.mg-pic84 {
+/* Also on a TripThumb, whose own 52px would win */
+.mg-pic84,
+.pp-thumb.mg-pic84 {
   flex: none;
   width: 84px;
   height: 84px;

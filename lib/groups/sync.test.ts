@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyChange, joinChanges, mergeField } from "../merge";
 import { TripWrites, type TripWritesDeps } from "../repo/tripWrites";
 import type { RollCall, SubGroup, Trip } from "../types";
-import { tickAll, toggleTick, untickAll, withTicks } from "./roll";
+import { beginCount, setAway, tickAll, toggleTick, undoCount, untickAll, withTicks } from "./roll";
 import { SAME_COUNT_MS, mergeGroups, mergeIds, mergeRollCall } from "./sync";
 
 const MIN = 60_000;
@@ -137,7 +137,11 @@ describe("a head count taken with no signal", () => {
   it("84 people in two buses, both leaders offline: 83 ticks arrive and the one untick holds", async () => {
     const A = guests("a", 42);
     const B = guests("b", 42);
-    const yesterday = roll(T0 - 20 * 60 * MIN, [...A, ...B].map((m) => m.id), { label: "Hotel lobby" });
+    const yesterday = roll(
+      T0 - 20 * 60 * MIN,
+      [...A, ...B].map((m) => m.id),
+      { label: "Hotel lobby" },
+    );
     const server = { trip: { id: "t", rollCall: yesterday } as Trip };
     const signalA = { on: false };
     const signalB = { on: false };
@@ -225,14 +229,78 @@ describe("two phones, people who are not coming", () => {
     expect(mergeRollCall(base, mine, theirs)).toMatchObject({ here: ["a", "b"], away: ["x"], by: "u2" });
     expect(mergeRollCall(base, theirs, mine)).toMatchObject({ here: ["a", "b"], away: ["x"] });
   });
-  it("nobody is here and not coming at once, and coming after all is kept", () => {
-    expect(mergeRollCall(base, { ...base, away: ["b"], at: T + 5 }, { ...base, here: ["a", "b"], at: T + 9 })).toMatchObject({ here: ["a"], away: ["b"] });
+  it("ticked on one phone and not coming on the other: the newest is right, whichever arrives last", () => {
+    const away = setAway(base, ["b"], true, { by: "u1", at: T + 5 });
+    const here = (at: number) => withTicks(base, ["a", "b"], { label: "Lobby", by: "u2", at });
+    for (const out of [mergeRollCall(base, away, here(T + 9)), mergeRollCall(base, here(T + 9), away)]) expect(out).toMatchObject({ here: ["a", "b"], away: [] });
+    for (const out of [mergeRollCall(base, away, here(T + 2)), mergeRollCall(base, here(T + 2), away)]) expect(out).toMatchObject({ here: ["a"], away: ["b"] });
+    // It is that person's own tap that counts, not a later one about somebody else
+    const later = withTicks(here(T + 2), ["a", "b", "c"], { label: "Lobby", by: "u2", at: T + 20 });
+    expect(mergeRollCall(base, later, away)).toMatchObject({ here: ["a", "c"], away: ["b"] });
+  });
+  it("coming after all is kept", () => {
     const off = { ...base, away: ["b"] };
-    expect(mergeRollCall(off, { ...off, away: [], at: T + 5 }, { ...off, here: ["a", "c"], at: T + 9 })).toMatchObject({ here: ["a", "c"], away: [] });
+    expect(mergeRollCall(off, setAway(off, ["b"], false, { by: "u1", at: T + 5 }), { ...off, here: ["a", "c"], at: T + 9 })).toMatchObject({ here: ["a", "c"], away: [] });
+  });
+  it("said while the other phone begins the next count of the day, it holds for that one too", () => {
+    const said = setAway(base, ["x"], true, { by: "u2", at: T + 50 });
+    const next = beginCount(base, { label: "Temple", by: "u1", at: T + 3_600_000 });
+    expect(mergeRollCall(base, next, said)).toEqual({ ...next, away: ["x"] });
+    expect(mergeRollCall(base, beginCount(base, { label: "Temple", by: "u1", at: T + 26 * 3_600_000 }), said)?.away).toBeUndefined();
   });
   it("a new count after everyone left starts from nobody", () => {
     const left = { ...base, left: T + 100 };
     const next = { label: "Temple", here: ["c"], at: T + 60 * 60_000, by: "u1", started: T + 60 * 60_000 };
     expect(mergeRollCall(left, next, left)).toEqual(next);
+  });
+});
+
+describe("one phone taps Let's go", () => {
+  const T = 1_800_000_000_000;
+  const full: RollCall = { label: "Lobby", here: ["a", "b", "c"], at: T, by: "u1", started: T - 60_000 };
+  const left = { ...full, left: T + 1000 };
+  const untick = (from: RollCall, at: number) => withTicks(from, ["a", "b"], { label: "Lobby", by: "u2", at });
+
+  it("a later correction on another phone opens the count again, whether or not that phone saw the others leave", () => {
+    for (const from of [full, left]) {
+      const out = mergeRollCall(from, untick(from, T + 5000), left)!;
+      expect([out.here, out.left]).toEqual([["a", "b"], undefined]);
+    }
+    // The other way round: the correction is on the server when the phone that left comes back
+    expect(mergeRollCall(full, left, untick(full, T + 5000))).toMatchObject({ here: ["a", "b"] });
+    expect(mergeRollCall(full, left, untick(full, T + 5000))?.left).toBeUndefined();
+  });
+  it("a tap from before that arrives late does not", () => {
+    const out = mergeRollCall(full, untick(full, T + 500), left)!;
+    expect([out.here, out.left]).toEqual([["a", "b"], T + 1000]);
+  });
+  it("Undo opens it again", () => {
+    const back = undoCount(full, left, left, { by: "u1", at: T + 3000 })!;
+    expect(mergeRollCall(left, back, left)?.left).toBeUndefined();
+    // Another leader's phone said the same thing meanwhile
+    expect(mergeRollCall(left, back, { ...left, tapped: { z: T + 2 } })?.left).toBeUndefined();
+  });
+});
+
+describe("undo, when the server merges what each phone sends", () => {
+  const T = new Date(2026, 11, 28, 12, 0).getTime();
+  const tick = (at: number, by = "u1") => ({ label: "Lobby", by, at });
+  const was: RollCall = { label: "Lobby", here: ["a", "b"], at: T, by: "u1", started: T - 1000 };
+  it("all here, not coming and start again go back, and another leader's tick in between stays", () => {
+    for (const done of [withTicks(was, ["a", "b", "c", "d"], tick(T + 10)), setAway(was, ["b", "c"], true, tick(T + 10)), beginCount(was, tick(T + 10))]) {
+      const server = mergeRollCall(was, done, was)!;
+      const back = undoCount(was, done, server, tick(T + 20))!;
+      expect(sorted(mergeRollCall(server, back, server))).toEqual(["a", "b"]);
+      // e is ticked on another phone before the undo arrives
+      const more = mergeRollCall(server, withTicks(server, [...server.here, "e"], tick(T + 15, "u2")), server)!;
+      const out = mergeRollCall(server, back, more)!;
+      expect(sorted(out)).toEqual(["a", "b", "e"]);
+      expect([out.started, out.away ?? []]).toEqual([was.started, []]);
+    }
+  });
+  it("a tick made on the count that was started again does not come back into the new one", () => {
+    const next = beginCount(was, tick(T + 1000));
+    expect(mergeRollCall(was, withTicks(was, ["a", "b", "c"], tick(T + 500, "u2")), next)?.here).toEqual([]);
+    expect(mergeRollCall(was, withTicks(was, ["a", "b", "c"], tick(T + 2000, "u2")), next)?.here).toEqual(["c"]);
   });
 });

@@ -44,7 +44,13 @@ export function PackSheet({ onLeaders, onClose }: { /** Opens "Who leads this tr
   }
   function remove(c: TripContact) {
     void save(contacts.filter((x) => x.id !== c.id));
-    toast(`Removed ${c.name}`, { label: "Undo", run: () => void repo().updateTrip(trip.id, { contacts }, { ...trip, contacts: contacts.filter((x) => x.id !== c.id) }) });
+    toast(`Removed ${c.name}`, {
+      label: "Undo",
+      run: () =>
+        void repo()
+          .updateTrip(trip.id, { contacts }, { ...trip, contacts: contacts.filter((x) => x.id !== c.id) })
+          .catch((e: Error) => toastError(e.message || "Couldn't undo it")),
+    });
   }
 
   const row = (c: TripContact) => (
