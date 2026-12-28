@@ -6,6 +6,7 @@ import { toISODate } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import { payDate, howFor, hasHow, withHow, type Wording } from "@/lib/pay/remind";
 import type { Situation } from "@/lib/pay/plan";
+import { payDay } from "@/lib/pay/view";
 import { repo } from "@/lib/repo";
 import { readJSON, writeJSON } from "@/lib/storage";
 import type { PayHow, TripPay } from "@/lib/types";
@@ -45,7 +46,10 @@ export function usePay() {
   const currency = pay?.currency ?? "INR";
   const today = toISODate(new Date());
   const fmt = useCallback((n: number) => formatMoney(n, currency), [currency]);
+  /** A date inside a message to a traveller: short, and with its year when that is not this year */
   const date = useCallback((iso: string) => payDate(iso, today), [today]);
+  /** A date on the screen: "1 January" */
+  const day = useCallback((iso: string) => payDay(iso, today), [today]);
 
   // This trip's own way to pay, else the agency's usual one, else (as before plans) the UPI ID on the agency's own profile
   const profileUpi = trip.members.find((m) => m.userId === ownerId)?.upiId ?? null;
@@ -86,5 +90,5 @@ export function usePay() {
     [owner, user.id],
   );
 
-  return { trip, user, pay, currency, today, fmt, date, how, usual, owner, wording, savePay, saveWording, saveUsualHow };
+  return { trip, user, agency, pay, currency, today, fmt, date, day, how, usual, owner, wording, savePay, saveWording, saveUsualHow };
 }
