@@ -58,12 +58,24 @@ const hm = (t: string): number | null => {
 const FLIES = /\b(fl(y|ight|ights)|airport|airline|train|rail|railway|express)\b/i;
 const flies = (s: Stop) => FLIES.test(`${s.place} ${s.note} ${(s.chips ?? []).map((c) => c.text).join(" ")}`);
 
-/** True when km between a and b can't be covered in the time between them by road. */
+/**
+ * The import marks a time the plan didn't give ("⏱️ Time estimated", "⏱️ No time in the plan": lib/import/apply.ts).
+ * Such a time only keeps the stop's place in the day: the AI spaces them an hour apart, whatever the distance.
+ */
+const GUESSED_TIME = /time estimated|no time in the plan/i;
+export const timeIsGuessed = (s: Pick<Stop, "chips">): boolean => (s.chips ?? []).some((c) => GUESSED_TIME.test(c.text));
+
+/**
+ * True when km between a and b can't be covered in the time between them by road.
+ * Only times the plan really gave are held against the km. With a guessed time on either stop the speed
+ * says nothing (Hyderabad 09:00 to Srisailam "10:00", 197 km, is a real drive, and was hidden from the day's
+ * km as a wrong pin), so the leg is judged as if it had no times: by distance alone.
+ */
 export function legLooksWrong(a: Stop, b: Stop, km: number): boolean {
   if (km <= 0 || flies(a) || flies(b)) return false;
   const from = hm(a.time);
   const to = hm(b.time);
-  if (from !== null && to !== null && to > from) return km / ((to - from) / 60) > MAX_ROAD_KMH;
+  if (from !== null && to !== null && to > from && !timeIsGuessed(a) && !timeIsGuessed(b)) return km / ((to - from) / 60) > MAX_ROAD_KMH;
   return km > MAX_UNTIMED_KM;
 }
 

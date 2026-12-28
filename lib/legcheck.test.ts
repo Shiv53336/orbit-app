@@ -33,5 +33,13 @@ describe("leg sanity check", () => {
   it("without times, only a very long hop is flagged", () => {
     expect(legLooksWrong({ ...hyd, time: "" }, { ...srisailam, time: "" }, 300)).toBe(false);
     expect(legLooksWrong({ ...hyd, time: "" }, { ...srisailam, time: "" }, 900)).toBe(true);
+    // Times the import guessed sit an hour apart whatever the distance: a real 197 km drive is not a wrong pin
+    const guessed = { chips: [{ text: "⏱️ Time estimated", tone: "amber" as const }] };
+    expect(legLooksWrong({ ...hyd, time: "09:00" }, { ...srisailam, time: "10:00" }, 197)).toBe(true);
+    expect(legLooksWrong({ ...hyd, time: "09:00" }, { ...srisailam, time: "10:00", ...guessed }, 197)).toBe(false);
+    expect(legLooksWrong({ ...hyd, time: "09:00", ...guessed }, { ...srisailam, time: "10:00" }, 197)).toBe(false);
+    expect(legLooksWrong({ ...hyd, time: "09:00", chips: [{ text: "⏱️ No time in the plan", tone: "amber" as const }] }, { ...srisailam, time: "10:00" }, 197)).toBe(false);
+    // Still caught by distance alone when the pin is plainly wrong
+    expect(legLooksWrong({ ...hyd, time: "09:00", ...guessed }, { ...srisailam, time: "10:00", ...guessed }, 900)).toBe(true);
   });
 });
