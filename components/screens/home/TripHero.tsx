@@ -6,6 +6,7 @@ import type { AppUser, Trip } from "@/lib/types";
 import { HeroText, People, PlaceHero, RoundButton, StatusPill, type TripPicture } from "../../paper";
 import { initialOf } from "../../ui/Avatar";
 import { Icon } from "../../ui/Icon";
+import { cn } from "../../ui/cn";
 import { HomeIcon } from "./icons";
 import { openTrip } from "./open";
 
@@ -34,33 +35,45 @@ export function Greeting({ user, now, unread, onBell, onProfile }: { user: AppUs
   );
 }
 
+/** The places of a trip that goes to several, in order; null for one place */
+export const placesOf = (trip: Trip): string[] | null => ((trip.destinations?.length ?? 0) > 1 ? trip.destinations!.map((d) => d.name) : null);
+
+/** "Varanasi → Prayagraj → Ayodhya", on as many lines as it takes */
+export function PlacesLine({ names, className }: { names: string[]; className?: string }) {
+  return (
+    <p className={cn("hm-places", className)}>
+      <Icon name="pin" className="w-4 h-4 text-gold-500 shrink-0" strokeWidth={2} />
+      <span>
+        <span className="sr-only">{names.length} places: </span>
+        {names.join(" → ")}
+      </span>
+    </p>
+  );
+}
+
+/** Names longer than this are set smaller, so they fit the three lines the picture has for them */
+const LONG_NAME = 34;
+
 /** The big picture of the trip that matters now, with its name, menu, dates and people. A tap on it opens the trip. */
 export function TripHero({ trip, picture, greeting, pill, live, sub, onSub, subLabel, bars, onMenu }: { trip: Trip; picture: TripPicture; greeting: ReactNode; pill: string; live?: boolean; sub: string; /** The organiser can tap the dates to change them */ onSub?: () => void; subLabel?: string; bars?: ReactNode; onMenu: () => void }) {
-  const places = (trip.destinations?.length ?? 0) > 1 ? trip.destinations! : null;
+  const places = placesOf(trip);
+  const long = trip.name.length > LONG_NAME;
   return (
-    <PlaceHero picture={picture} tripId={trip.id}>
+    <PlaceHero picture={picture} tripId={trip.id} className={cn("hm-hero", (long || places) && "hm-deep")}>
       {/* The name below is the same action for the keyboard and screen readers */}
       <button type="button" tabIndex={-1} aria-hidden onClick={() => openTrip(trip)} className="hm-open" />
       {greeting}
       <HeroText className="hm-text">
         <StatusPill live={live}>{pill}</StatusPill>
         <div className="hm-title">
-          <h2 className="pp-hero-title">
+          <h2 className={cn("pp-hero-title", long && "hm-long")}>
             <button type="button" onClick={() => openTrip(trip)} aria-label={`Open ${trip.name}`}>
-              <span className="line-clamp-2">{trip.name}</span>
+              <span className="line-clamp-3">{trip.name}</span>
             </button>
           </h2>
           <RoundButton label={`Options for ${trip.name}`} icon="more" onClick={onMenu} />
         </div>
-        {places && (
-          <p className="hm-places">
-            <Icon name="pin" className="w-4 h-4 text-gold-400 shrink-0" strokeWidth={2} />
-            <span>
-              <span className="sr-only">{places.length} places: </span>
-              {places.map((d) => d.name).join(" → ")}
-            </span>
-          </p>
-        )}
+        {places && <PlacesLine names={places} />}
         <div className="pp-hero-sub">
           {onSub ? (
             <button type="button" className="hm-tap" onClick={onSub} aria-label={subLabel}>

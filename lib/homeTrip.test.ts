@@ -1,14 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { dateStyle, forgetDateStyle } from "./dates";
-import { dayView, firstEmptyDay, inWords, leaveCard, prepLines, shortClock, spanOf, todayView } from "./homeTrip";
+import { asksEarlier, dayView, firstEmptyDay, inWords, prepLines, shortClock, spanOf, todayView } from "./homeTrip";
 import type { Booking, ChecklistItem, Stop, Trip } from "./types";
 
 const stop = (id: string, time: string, o: Partial<Stop> = {}) => ({ id, time, place: id, note: "", done: false, ...o }) as Stop;
 const at = (lat: number, lng = 83) => ({ coords: { lat, lng } });
 const trip = (...days: Stop[][]) => ({ startDate: "2026-12-28", days: days.map((stops) => ({ title: "", stops })) }) as unknown as Trip;
 const now = (h: number, m = 0) => new Date(2026, 11, 28, h, m);
-/** No-break spaces read like plain ones here */
-const plain = (s: string | undefined) => s?.replace(/\u00a0/g, " ");
 
 afterEach(forgetDateStyle);
 
@@ -47,25 +45,24 @@ describe("the step for the next trip", () => {
   });
 });
 
-describe("when to leave", () => {
-  const boat = stop("boat", "05:30", { ...at(25.3), done: true });
-  it("is counted back from the planned time with the drive", () => {
-    const c = leaveCard(trip([boat, stop("temple", "09:00", at(25.4))]), now(8))!;
-    expect(c.title).toMatch(/^Leave by 8:\d\d AM$/);
-    expect(plain(c.when)).toBe("at 9:00 AM");
-    expect(c.late).toBe(false);
+describe("a stop that asks for an earlier time in its own words", () => {
+  const due = 11 * 60 + 15;
+  const asks = (note: string, o: Partial<Stop> = {}) => asksEarlier(stop("train", "11:15", { note, ...o }), due);
+  it("reads times and \"early\" in the note, its English copy and the tags", () => {
+    expect(asks("Reach the station by 10:45 AM")).toBe(true);
+    expect(asks("Be there at 10.45am")).toBe(true);
+    expect(asks("Gates at 10:30")).toBe(true);
+    expect(asks("Reach 45 min early for seats")).toBe(true);
+    expect(asks("Come 2 hours before")).toBe(true);
+    expect(asks("", { chips: [{ text: "Report 10 AM", tone: "amber" }] })).toBe(true);
+    expect(asks("स्टेशन", { noteEn: "At the station by 10:45 AM" })).toBe(true);
   });
-  it("goes by the closing time once the planned time can't be made, and then says how late it is", () => {
-    const shut = leaveCard(trip([boat, stop("temple", "09:00", { ...at(25.4), closesAt: "11:00" })]), now(8, 58))!;
-    expect(plain(shut.when)).toBe("closes at 11:00 AM");
-    const late = leaveCard(trip([boat, stop("temple", "09:00", at(25.4))]), now(8, 58))!;
-    expect(late.title).toBe("Leave now");
-    expect(late.when).toMatch(/^you arrive around .+ late$/);
+  it("leaves other words, later times and distances alone", () => {
+    for (const note of ["Phones not allowed inside", "Museum shuts at 5:00 PM", "Coach C4, seats 21 to 24", "Arrives 7:05 PM", ""]) expect(asks(note)).toBe(false);
   });
-  it("says nothing without a known way there, before the first stop, or hours ahead", () => {
-    expect(leaveCard(trip([boat, stop("temple", "09:00")]), now(8))).toBeNull();
-    expect(leaveCard(trip([stop("temple", "09:00", at(25.4))]), now(8))).toBeNull();
-    expect(leaveCard(trip([boat, stop("dinner", "20:00", at(25.4))]), now(8))).toBeNull();
+  it("keeps a booked time that comes before the place closes", () => {
+    expect(asksEarlier(stop("lunch", "13:00", { fixedTime: true }), 15 * 60)).toBe(true);
+    expect(asksEarlier(stop("lunch", "13:00", { fixedTime: true }), 13 * 60)).toBe(false);
   });
 });
 

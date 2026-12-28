@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useBlobUrl } from "@/lib/hooks";
 import type { Photo } from "@/lib/types";
-import { Img, paperBtn, useTripPicture } from "../../paper";
+import { Img, isDrawnCover, paperBtn, useTripPicture } from "../../paper";
 import { OrbitEditorSheet } from "../../screens/NewOrbitSheet";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
@@ -31,6 +31,8 @@ export function CoverSheet({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [icon, setIcon] = useState(false);
   const own = trip.badge?.kind === "photo" && !trip.badge.credit;
+  // A drawing picked with an icon stands in front of the place's picture, so going back to the place is a change too
+  const drawn = isDrawnCover(trip);
   const now = useTripPicture(trip);
   const place = useTripPicture({ ...trip, badge: undefined });
   const best = useMemo(() => [...photos].sort((a, b) => (b.favBy?.length ?? 0) - (a.favBy?.length ?? 0) || b.uploadedAt - a.uploadedAt).slice(0, own ? 6 : 7), [photos, own]);
@@ -54,13 +56,13 @@ export function CoverSheet({ onClose }: { onClose: () => void }) {
     <>
       <Sheet open onClose={onClose} title={<SheetTitle>Trip cover</SheetTitle>}>
         <div className="in-covers">
-          {own && (
+          {(own || drawn) && (
             <button type="button" aria-pressed="true" aria-label="The cover now" onClick={onClose}>
               <Img sources={now.sources} eager />
               <span>Now</span>
             </button>
           )}
-          <button type="button" aria-pressed={!own} disabled={busy} onClick={() => (own ? void use(() => placeCover(trip)) : onClose())}>
+          <button type="button" aria-pressed={!own && !drawn} disabled={busy} onClick={() => (own || drawn ? void use(() => placeCover(trip)) : onClose())}>
             <Img sources={place.credit ? place.sources.slice(1) : place.sources} eager />
             <span>{place.credit ? place.credit.title : "Orbit's drawing"}</span>
           </button>
@@ -83,7 +85,7 @@ export function CoverSheet({ onClose }: { onClose: () => void }) {
           Choose from your phone
         </label>
         <div className="in-opts">
-          <OptRow icon="sparkles" title="Icon, colour and drawn covers" sub="For the small badge beside the trip's name" chevron onClick={() => setIcon(true)} />
+          <OptRow icon="sparkles" title="Icon, colour and drawn covers" sub="The icon picks the drawing. Its colour shows on the invite" chevron onClick={() => setIcon(true)} />
         </div>
       </Sheet>
       {icon && (

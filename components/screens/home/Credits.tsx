@@ -6,6 +6,7 @@ import type { Trip } from "@/lib/types";
 import type { TripPicture } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
+import "../../trip/info/info.css";
 
 /** Who made a picture on this screen: the line to show and the page it links to */
 export interface Credit {
@@ -53,13 +54,13 @@ export function useReportCredit(key: string, credit: Credit | null, onCredit?: O
 /** One picture's credit, as a row that opens the original */
 export function CreditRow({ credit, title }: { credit: Credit; title?: string }) {
   return (
-    <a href={credit.url} target="_blank" rel="noopener noreferrer" className="hm-o">
-      <Icon name="image" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+    <a href={credit.url} target="_blank" rel="noopener noreferrer" className="in-opt">
+      <Icon name="image" strokeWidth={1.9} />
       <span>
-        <b>{title ?? credit.title}</b>
+        {title ?? credit.title}
         <small>{credit.text}</small>
       </span>
-      <Icon name="external" className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+      <Icon name="external" strokeWidth={1.9} />
     </a>
   );
 }
@@ -76,7 +77,7 @@ export function CreditsLine({ credits }: { credits: Credit[] }) {
       {open && (
         <Sheet open onClose={() => setOpen(false)} title="Photo credits">
           <p className="pp-note">These photos come from Wikipedia and Wikimedia Commons. Tap one to see the original, its author and its licence.</p>
-          <div className="hm-rows mt-2">
+          <div className="in-opts mt-2">
             {credits.map((c) => (
               <CreditRow key={c.url} credit={c} />
             ))}

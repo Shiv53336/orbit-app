@@ -1,7 +1,5 @@
 /** Drawings of the approved design that the kit's Icon does not have, or draws in another way. Same stroke, same box. */
 const PATHS = {
-  /** A person with a plus: Invite */
-  invite: "M15 20v-1a5 5 0 0 0-10 0v1M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M19 8v6M16 11h6",
   bell: "M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0",
   /** A page with lines on it: a plan to import */
   page: "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M14 3v5h5M9 13h6M9 17h4",

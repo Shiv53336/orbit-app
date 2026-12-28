@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { tripPhase } from "@/lib/dates";
 import { spanOf } from "@/lib/homeTrip";
 import type { AppUser, Trip } from "@/lib/types";
 import { Img, PaperHead, PaperRow, useTripPicture } from "../../paper";
+import { cn } from "../../ui/cn";
 import { creditFor, useReportCredit, type OnCredit } from "./Credits";
-import { JoinCards } from "./JoinCard";
 import { openTrip } from "./open";
 
 /** A trip that is coming up: a small ticket lying on its side. All of it opens the trip; the organiser can tap the dates to change them. */
@@ -37,7 +38,6 @@ function MiniTicket({ trip, now, user, onDates, onCredit }: { trip: Trip; now: D
           {phase.phase === "upcoming" && <em>{phase.inDays === 1 ? "Tomorrow" : `In ${phase.inDays} days`}</em>}
         </span>
       </div>
-      {owner && <JoinCards trip={trip} className="hm-under" />}
     </li>
   );
 }
@@ -57,40 +57,48 @@ export function ComingUp({ title, trips, ...rest }: { title: string; trips: Trip
 }
 
 /** A finished trip: its picture with the name on it */
-function Memory({ trip, now, user, onCredit }: { trip: Trip; now: Date; user: AppUser; onCredit?: OnCredit }) {
+function Memory({ trip, now, onCredit }: { trip: Trip; now: Date; onCredit?: OnCredit }) {
   const picture = useTripPicture(trip);
   useReportCredit(`mem-${trip.id}`, creditFor(trip, picture), onCredit);
   return (
     <li>
-      <button type="button" onClick={() => openTrip(trip)} className="pp-mem hm-mem" data-trip-photo={trip.id}>
+      <button type="button" onClick={() => openTrip(trip)} className={cn("pp-mem hm-mem", trip.name.length > 28 && "hm-mem-long")} data-trip-photo={trip.id}>
         <Img sources={picture.sources} />
         <span>
           <b>{trip.name}</b>
           {spanOf(trip, now)}
         </span>
       </button>
-      {trip.ownerId === user.id && <JoinCards trip={trip} className="hm-under" />}
     </li>
   );
 }
 
 /** The pictures are large: the last few, and the rest one tap away */
 const RECENT = 3;
+/** Opened once, the list stays open while the app is: somebody back from an old trip wants to go on where they were */
+let allOpen = false;
 
-export function Memories({ trips, ...rest }: { trips: Trip[]; now: Date; user: AppUser; onCredit?: OnCredit }) {
-  const [all, setAll] = useState(false);
+export function Memories({ trips, ...rest }: { trips: Trip[]; now: Date; onCredit?: OnCredit }) {
+  const [all, setAll] = useState(allOpen);
+  const list = useRef<HTMLUListElement>(null);
+  function showAll() {
+    allOpen = true;
+    flushSync(() => setAll(true));
+    // The button is gone: the keyboard goes on with the first trip it brought
+    list.current?.querySelectorAll<HTMLElement>("button")[RECENT]?.focus();
+  }
   if (!trips.length) return null;
   // One more would only be swapped for the button
   const shown = all || trips.length <= RECENT + 1 ? trips : trips.slice(0, RECENT);
   return (
     <section className="pp-blk" aria-labelledby="hm-memories">
       <PaperHead id="hm-memories" title="Memories" side={trips.length > 1 ? `${trips.length} trips` : undefined} />
-      <ul>
+      <ul ref={list}>
         {shown.map((t) => (
           <Memory key={t.id} trip={t} {...rest} />
         ))}
       </ul>
-      {shown.length < trips.length && <PaperRow className="mt-1" onClick={() => setAll(true)}>{`Show all ${trips.length} trips`}</PaperRow>}
+      {shown.length < trips.length && <PaperRow className="mt-1" onClick={showAll}>{`Show all ${trips.length} trips`}</PaperRow>}
     </section>
   );
 }
