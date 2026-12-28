@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { dayDate, fmtTime, fmtWeekdayMonthDay, sortStops, tripPhase } from "@/lib/dates";
+import { dayDate, fmtTime, sortStops, tripPhase } from "@/lib/dates";
 import { useNow, useOnline } from "@/lib/hooks";
 import { dayLines, dayTotals, tripTotals } from "@/lib/dayNumbers";
-import { dayRoute, fmtLeg, fmtRoute, mapsDayLink, mapsPlaceUrl } from "@/lib/geo";
+import { dayRoute, fmtKm, mapsDayLink, mapsPlaceUrl } from "@/lib/geo";
 import { seesPositions, viewers } from "@/lib/location/consent";
 import { beaconMark } from "@/lib/location/marks";
 import { distanceM } from "@/lib/location/fixes";
@@ -19,6 +19,10 @@ import { currentMeetingPoint, meetingPointsOn } from "@/lib/location/meetingPoin
 import type { NearPlace } from "@/lib/nearby";
 import { WIDE_MIN } from "@/lib/desk";
 import { isMinWidth } from "../desk/useMinWidth";
+import { liveStop } from "@/lib/liveStop";
+import { sayDay, weekdayOf } from "@/lib/planWords";
+import { reducedMotion } from "../ui/motion";
+import { PaperButton, paperBtn } from "../paper";
 import { canManage } from "@/lib/agency";
 import { buildMarkers } from "@/lib/mapMarkers";
 import { patchStop } from "@/lib/ops";
@@ -27,12 +31,11 @@ import { dayStay, dayTitle, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { dayLine } from "@/lib/roads";
 import { switchTab } from "@/lib/router";
 import { dayColor } from "@/lib/theme";
-import { legWay } from "@/lib/travel";
 import { useTripUI } from "@/lib/ui-state";
 import { inUnit, setDistanceUnit, unitWord, type DistanceUnit } from "@/lib/units";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { usePlacePhotos, type PhotoPlace } from "@/lib/usePlacePhotos";
-import { Button, IconButton, buttonCls } from "../ui/Button";
+import { IconButton } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
@@ -40,6 +43,8 @@ import { cn } from "../ui/cn";
 import { PhotoCreditsSheet } from "./PhotoCredits";
 import { DayFitBanner, DayFitSheet, useDayFits } from "./DayFit";
 import { DayNumbers } from "./DayNumbers";
+import { DEFAULT_TITLE } from "./plan/acts";
+import { legWords } from "./plan/legWords";
 import { MeetingPointCard, MeetingPointSheet } from "./MeetingPoint";
 import { journeyOf } from "@/lib/journey/model";
 import { JourneySheet } from "./JourneySheet";
@@ -48,9 +53,11 @@ import { PinDrop } from "./PinDrop";
 import { RouteMap, type MapDay } from "./RouteMap";
 import { TrackSheet } from "./TrackSheet";
 import { VideoSheet } from "./VideoSheet";
-import { FilterPill, PanelHead, pinsToCheck, Segmented, SOFT_CARD } from "./parts";
+import { pinsToCheck, Segmented } from "./parts";
 import { shortPlace } from "./placeName";
 import { useTripData } from "./TripContext";
+
+const smooth = (): ScrollBehavior => (reducedMotion() ? "auto" : "smooth");
 
 /**
  * The Plan's Map view: one map of the trip (the real map when it loads, else the route sketch), a card for
@@ -113,7 +120,6 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const dayNow = focus !== null ? dayTotals(sortedDays[focus - 1]) : null;
   const shownStops = focus !== null ? sortedDays[focus - 1].stops.length : total.stops;
   const suspect = dayNow ? dayNow.suspect : sortedDays.reduce((c, d) => c + dayTotals(d).suspect, 0);
-  const shownRoute = dayNow ?? total;
   const heading = focus !== null ? `${dayDate(trip, focus).toLocaleDateString("en-US", { weekday: "long" })}'s route` : "The whole trip";
   const stats = total.known
     ? [
@@ -129,17 +135,24 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         { val: String(photos.length), lbl: "photos" },
       ];
 
-  // The tapped stop, with its day and the way there from the stop before
+  // A day on the map always has one of its stops on the card: the one that was tapped, else where the group goes next
+  const next = useMemo(() => liveStop(trip, now)?.stop?.id, [trip, now]);
+  const standing = useMemo(() => {
+    const pinned = focus !== null ? sortedDays[focus - 1].stops.filter((s) => s.coords) : [];
+    return (pinned.find((s) => s.id === next) ?? pinned.find((s) => !s.done) ?? pinned[0])?.id ?? null;
+  }, [focus, next, sortedDays]);
+  // The stop on the card, with its day and the way there from the stop before
   const card = useMemo(() => {
-    if (!picked) return null;
+    const id = picked ?? standing;
+    if (!id) return null;
     for (let i = 0; i < sortedDays.length; i++) {
-      const at = sortedDays[i].stops.findIndex((s) => s.id === picked);
+      const at = sortedDays[i].stops.findIndex((s) => s.id === id);
       if (at < 0) continue;
       const stops = sortedDays[i].stops;
       return { stop: stops[at], day: i + 1, prev: at > 0 ? stops[at - 1] : null, leg: at > 0 ? dayRoute(stops).legs[at - 1] : null };
     }
     return null;
-  }, [picked, sortedDays]);
+  }, [picked, standing, sortedDays]);
   // A stop that was deleted, or lost its pin, takes its card with it
   useEffect(() => {
     if (picked && !card?.stop.coords) setPicked(null);
@@ -148,9 +161,9 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const cardBox = useRef<HTMLDivElement>(null);
   /** "Open the map full screen": where focus returns when full screen closes */
   const expand = useRef<HTMLButtonElement>(null);
-  const cardId = !full && card ? card.stop.id : null;
+  const cardId = !full && picked ? picked : null;
   useEffect(() => {
-    if (cardId) cardBox.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (cardId) cardBox.current?.scrollIntoView({ behavior: smooth(), block: "nearest" });
   }, [cardId]);
   const movingStop = moving ? sortedDays.flatMap((d) => d.stops).find((s) => s.id === moving) : undefined;
   const movingDay = moving ? sortedDays.findIndex((d) => d.stops.some((s) => s.id === moving)) : -1;
@@ -162,7 +175,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   /** Tapping a day focuses it on the map — and brings the map into view, so the tap visibly does something. */
   function focusDay(n: number) {
     setDay(n);
-    mapCard.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    mapCard.current?.scrollIntoView({ behavior: smooth(), block: "start" });
   }
   function toPlan(day: number, stopId?: string) {
     setFull(false);
@@ -184,7 +197,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const [view, setView] = useState<MapWindow | null>(null);
   const lookAt = (points: LatLng[]) => {
     setView({ key: `${Date.now()}`, points });
-    if (!full) mapCard.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!full) mapCard.current?.scrollIntoView({ behavior: smooth(), block: "start" });
   };
   // My own dot, after a tap on the locate button. It is read and drawn on this phone and sent nowhere.
   const [locating, setLocating] = useState(false);
@@ -255,8 +268,9 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
     <IconButton icon="compass" label={me ? "Go to where I am" : "Show where I am"} aria-pressed={!!me} className={cn("absolute right-2.5 z-10 w-12 h-12 shadow-md", full ? "top-[7.25rem]" : "top-[10.875rem]", me ? "bg-orbit-600 text-white border-orbit-600" : "bg-card/95")} iconClassName="w-5 h-5" onClick={locate} />
   );
   const whereProblemText = locating && !mine.fix ? whereProblem(mine.problem ?? mine.access, isNative()) : null;
+  const seenHere = seen && (focus === null || focus === today);
   const whereRow = locating && (
-    <div className="px-3.5 py-1.5 border-t border-line flex items-center gap-3">
+    <div className="px-4 py-1.5 flex items-center gap-3">
       <p role="status" className="min-w-0 flex-1 t-label text-muted">
         {me ? (
           <>
@@ -272,19 +286,19 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
     </div>
   );
   const numbers = (small: boolean) => focus !== null && <DayNumbers key={focus} small={small} day={sortedDays[focus - 1]} n={focus} en={en} unit={unit} me={me && me.current && !me.rough ? me.coords : null} color={dayColor(focus)} onScrub={setScrub} onTrack={canEdit && !small ? () => setTrackDay(focus) : undefined} />;
-  const map = <RouteMap days={mapDays} focus={focus} selected={picked} onSelect={(id) => setPicked(id)} unit={unit} full={full} tripId={trip.id} extras={extras} />;
-  const stopCard = (over: boolean) => card && (
+  const map = <RouteMap days={mapDays} focus={focus} selected={picked ?? standing} onSelect={(id) => setPicked(id)} unit={unit} full={full} tripId={trip.id} extras={extras} />;
+  const stopCard = (over: boolean) => card && (over || !nearId) && (
     <StopCard
       over={over}
       key={card.stop.id}
       name={stopPlace(card.stop, en)}
-      when={`Day ${card.day} · ${fmtWeekdayMonthDay(dayDate(trip, card.day))} · ${fmtTime(card.stop.time)}`}
-      from={card.prev && card.leg && !card.leg.suspect ? `${[legWay(card.prev, card.stop)?.word, fmtLeg(card.leg, unit)].filter(Boolean).join(" · ")} from ${shortPlace(stopPlace(card.prev, en))}` : null}
+      when={[focus === null ? sayDay(dayDate(trip, card.day)) : "", fmtTime(card.stop.time), card.stop.done ? "done" : ""].filter(Boolean).join(", ")}
+      from={card.prev && card.leg && !card.leg.suspect ? `${legWords(card.prev, card.stop, card.leg, unit)} from ${shortPlace(stopPlace(card.prev, en))}` : null}
       mapsUrl={mapsPlaceUrl(card.stop)}
       onPlan={() => toPlan(card.day, card.stop.id)}
       onNear={() => setUI({ nearStop: card.stop.id })}
       onMove={canEdit ? () => setMoving(card.stop.id) : undefined}
-      onClose={() => setPicked(null)}
+      onClose={picked ? () => setPicked(null) : undefined}
     />
   );
   const showAll = focus !== null && (
@@ -292,29 +306,31 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
       Show all days
     </button>
   );
-  const chips = (
-    <div className="px-3 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
-      <FilterPill active={focus === null} onClick={() => setDay(null)}>
-        All days
-      </FilterPill>
+  const chips = (inside: boolean) => (
+    <div className={cn("pl-dch no-scrollbar", inside && "pl-dch-in")} role="group" aria-label="Day on the map">
+      <button type="button" aria-pressed={focus === null} onClick={() => setDay(null)}>
+        All
+        <b>days</b>
+      </button>
       {trip.days.map((_, i) => {
         const n = i + 1;
+        const d = dayDate(trip, n);
         return (
-          <FilterPill key={n} active={focus === n} onClick={() => setDay(focus === n ? null : n)}>
-            <span className="w-2 h-2 rounded-full" style={{ background: dayColor(n) }} aria-hidden />
-            Day {n}
-            {n === today ? " · Today" : ""}
-          </FilterPill>
+          <button key={n} type="button" aria-pressed={focus === n} aria-label={`Day ${n}, ${sayDay(d)}${n === today ? ", today" : ""}`} onClick={() => setDay(focus === n ? null : n)}>
+            {weekdayOf(d)}
+            <b>{d.getDate()}</b>
+          </button>
         );
       })}
     </div>
   );
   // One picked day: what it adds up to, and the whole day in Google Maps with its stops in order
   const dayRow = focus !== null && dayNow && (
-    <div className="px-3.5 py-2 border-t border-line flex items-center gap-3">
-      <p className="min-w-0 flex-1 t-caption text-muted">
-        <span className="block t-label font-semibold text-ink">Day {focus}</span>
-        {[`${shownStops} stop${shownStops === 1 ? "" : "s"}`, dayNow.known ? fmtRoute(dayNow, unit) : ""].filter(Boolean).join(" · ")}
+    <div className="px-4 py-3 flex items-center gap-3">
+      <p className="min-w-0 flex-1 pl-p">
+        <span className="block t-title text-ink">{heading}</span>
+        {[`${shownStops} stop${shownStops === 1 ? "" : "s"}`, dayNow.known ? fmtKm(dayNow.km, dayNow.estimated, unit) : ""].filter(Boolean).join(", ")}
+        {suspect > 0 && <span className="text-gold-800 font-semibold">, {pinsToCheck(suspect)}</span>}
       </p>
       {dayLink && (
         <a
@@ -322,78 +338,69 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
           target="_blank"
           rel="noopener noreferrer"
           aria-label={dayLink.whole ? `Open Day ${focus} in Google Maps, its stops in order` : `Open the part of Day ${focus} without the flight in Google Maps, its stops in order`}
-          className={buttonCls({ variant: "secondary", size: "md", className: "min-h-12 shrink-0 gap-1.5" })}
+          className="pl-soft inline-flex items-center"
         >
-          <Icon name="navigate" className="w-4 h-4" strokeWidth={2.2} />
-          {dayLink.whole ? "Day in Google Maps" : "Google Maps, no flight"}
+          {dayLink.whole ? "Google Maps" : "Google Maps, no flight"}
         </a>
       )}
     </div>
   );
 
   return (
-    <>
-      <PanelHead
-        title={heading}
-        meta={
-          <>
-            {[`${shownStops} stop${shownStops === 1 ? "" : "s"}`, shownRoute.known ? fmtRoute(shownRoute, unit) : ""].filter(Boolean).join(" · ")}
-            {suspect > 0 && (
-              <>
-                {" · "}
-                <span className="text-gold-800 font-semibold">{pinsToCheck(suspect)}</span>
-              </>
-            )}
-          </>
-        }
-      />
-      <div ref={mapCard} className={cn("overflow-hidden scroll-mt-20", SOFT_CARD)}>
-        <div className="relative h-[340px]">
+    <div className="pl-map">
+      <h2 className="sr-only">{heading}</h2>
+      {chips(false)}
+      <div ref={mapCard} className="pl-mp">
+        <div className="pl-mp-in">
           {/* Full screen has the one live map: this box waits underneath */}
-          {full ? (
-            <div className="w-full h-full bg-well" />
-          ) : (
+          {!full && (
             <>
               {map}
               {locateBtn}
               <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-2">
-                {showAll}
                 <IconButton ref={expand} icon="expand" label="Open the map full screen" className="w-12 h-12 bg-card/95 shadow-md" iconClassName="w-[18px] h-[18px]" onClick={() => setFull(true)} />
               </div>
             </>
           )}
         </div>
-        {!full && card && <div ref={cardBox} className="border-t border-line p-2.5 scroll-mb-24">{stopCard(false)}</div>}
-        {!full && whereRow}
-        {seen && (focus === null || focus === today) && <p className="px-3.5 py-2.5 border-t border-line t-label text-ink">{seen.line}</p>}
-        <div className="border-t border-line">{chips}</div>
-        {dayRow}
-        {focus !== null && fits[focus - 1] && (
-          <div className="px-3 pb-3">
-            <DayFitBanner fit={fits[focus - 1]!} onOpen={() => setFitDay(focus)} />
+        {!full && card && (
+          <div ref={cardBox} className="scroll-mb-24">
+            {stopCard(false)}
           </div>
         )}
-        {!full && numbers(false)}
-        {shownPhotos.length > 0 && (
-          <button type="button" onClick={() => setCredits(true)} className="w-full min-h-11 px-3.5 border-t border-line flex items-center gap-2 text-left t-label text-muted hover:bg-well/50 transition">
-            <Icon name="camera" className="w-4 h-4 shrink-0" strokeWidth={1.9} />
-            <span className="flex-1 min-w-0 truncate">Place photos from Wikimedia Commons</span>
-            <span className="font-semibold text-orbit-700 shrink-0">Credits</span>
-          </button>
-        )}
       </div>
+      {(whereRow || seenHere || dayRow || (focus !== null && fits[focus - 1]) || shownPhotos.length > 0) && (
+        <div className="pp-card overflow-hidden divide-y divide-line">
+          {!full && whereRow}
+          {seenHere && <p className="px-4 py-3 pl-p !text-ink">{seen!.line}</p>}
+          {dayRow}
+          {focus !== null && fits[focus - 1] && (
+            <div className="p-3">
+              <DayFitBanner fit={fits[focus - 1]!} onOpen={() => setFitDay(focus)} className="pl-wrn-in !m-0" />
+            </div>
+          )}
+          {!full && numbers(false)}
+          {shownPhotos.length > 0 && (
+            <button type="button" onClick={() => setCredits(true)} className="w-full min-h-12 px-4 flex items-center gap-2 text-left t-label text-muted">
+              <Icon name="camera" className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+              <span className="flex-1 min-w-0">Place photos from Wikimedia Commons</span>
+              <span className="font-bold text-orbit-600 shrink-0">Credits</span>
+            </button>
+          )}
+        </div>
+      )}
       {meets.map((p) => (
         <MeetingPointCard key={p.id} point={p} onMap={() => lookAt([p.coords])} onEdit={canEdit ? () => setMeetEdit(p) : undefined} />
       ))}
       {canEdit && focus !== null && phase.phase !== "done" && (
-        <Button variant="secondary" size="md" full icon="flag" className="min-h-12" onClick={() => setMeetEdit("new")}>
+        <PaperButton icon="flag" onClick={() => setMeetEdit("new")}>
           {meets.length ? "Add another meeting point" : `Set a meeting point for Day ${focus}`}
-        </Button>
+        </PaperButton>
       )}
       {today !== null && seesPositions(trip, user.id) && (
-        <Button variant="secondary" size="md" full icon="users" className="min-h-12" onClick={() => setEveryone(true)}>
+        <PaperButton icon="users" onClick={() => setEveryone(true)}>
           Is everyone here?
-        </Button>
+        </PaperButton>
       )}
       {everyone && (
         <EveryoneHere
@@ -413,7 +420,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
       {credits && <PhotoCreditsSheet photos={shownPhotos} onClose={() => setCredits(false)} />}
 
       {full && (
-        <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} opener={() => expand.current} footer={nearId ? undefined : <>{whereRow}{numbers(true)}{chips}{dayRow}</>}>
+        <FullScreen title={heading} action={showAll} onClose={() => setFull(false)} opener={() => expand.current} footer={nearId ? undefined : <div className="divide-y divide-line">{whereRow}{numbers(true)}{chips(true)}{dayRow}</div>}>
           {map}
           {locateBtn}
           {stopCard(true)}
@@ -441,40 +448,40 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         />
       )}
 
-      <div className={cn("grid grid-cols-4 py-2.5", SOFT_CARD)}>
+      <div className="pp-card grid grid-cols-4 py-3.5">
         {stats.map((s, i) =>
           // The photo count opens the trip's Photos section, where photos live
           s.lbl === "photos" && photos.length > 0 ? (
-            <button key={s.lbl} type="button" onClick={() => switchTab(trip.id, "photos")} aria-label={`${s.val} photos, open Photos`} className={cn("text-center min-h-11", i > 0 && "border-l border-line/70")}>
-              <span className="block t-body font-bold tabular-nums text-orbit-700 dark:text-orbit-300">{s.val}</span>
-              <span className="block t-caption text-muted">{s.lbl}</span>
+            <button key={s.lbl} type="button" onClick={() => switchTab(trip.id, "photos")} aria-label={`${s.val} photos, open Photos`} className={cn("text-center min-h-11", i > 0 && "border-l border-line")}>
+              <span className="block t-title tabular-nums text-orbit-600">{s.val}</span>
+              <span className="block t-label text-muted">{s.lbl}</span>
             </button>
           ) : (
-            <div key={s.lbl} className={cn("text-center", i > 0 && "border-l border-line/70")}>
-              <p className="t-body font-bold tabular-nums text-ink">{s.val}</p>
-              <p className="t-caption text-muted">{s.lbl}</p>
+            <div key={s.lbl} className={cn("text-center min-h-11", i > 0 && "border-l border-line")}>
+              <p className="t-title tabular-nums text-ink">{s.val}</p>
+              <p className="t-label text-muted">{s.lbl}</p>
             </div>
           ),
         )}
       </div>
 
       {roadsBusy && (
-        <p className="t-label text-muted text-center -mt-1.5 flex items-center justify-center gap-1.5">
+        <p className="t-label text-muted text-center flex items-center justify-center gap-1.5">
           <Icon name="car" className="w-4 h-4" strokeWidth={1.9} />
           Getting road routes…
         </p>
       )}
 
       {journey && (
-        <button type="button" onClick={() => setPicture(true)} className={cn("w-full min-h-16 text-left px-3.5 py-3 flex items-center gap-3 active:scale-[0.99] transition", SOFT_CARD)}>
-          <span className="w-10 h-10 rounded-xl bg-orbit-50 dark:bg-surface text-orbit-700 dark:text-orbit-300 flex items-center justify-center shrink-0">
-            <Icon name="map" className="w-[18px] h-[18px]" strokeWidth={1.9} />
+        <button type="button" onClick={() => setPicture(true)} className="pl-nt !mt-0">
+          <span className="pl-pic pl-pic-tile" aria-hidden>
+            <Icon name="map" strokeWidth={1.8} />
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block t-label font-semibold text-ink">Our journey, in one picture</span>
-            <span className="block t-caption text-muted">The whole route on a map to share, without photos or names</span>
+          <span>
+            <b>Our journey, in one picture</b>
+            <small>The whole route on a map to share, without photos or names</small>
           </span>
-          <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" />
+          <Icon name="chevronRight" strokeWidth={1.9} />
         </button>
       )}
       {picture && journey && (
@@ -488,67 +495,67 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         />
       )}
       {total.stops > 0 && (
-        <button type="button" onClick={() => setVideo(true)} className={cn("w-full min-h-16 text-left px-3.5 py-3 flex items-center gap-3 active:scale-[0.99] transition", SOFT_CARD)}>
-          <span className="w-10 h-10 rounded-xl bg-orbit-50 dark:bg-surface text-orbit-700 dark:text-orbit-300 flex items-center justify-center shrink-0">
-            <Icon name="video" className="w-[18px] h-[18px]" strokeWidth={1.9} />
+        <button type="button" onClick={() => setVideo(true)} className="pl-nt !mt-0">
+          <span className="pl-pic pl-pic-tile" aria-hidden>
+            <Icon name="video" strokeWidth={1.8} />
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block t-label font-semibold text-ink">Make a trip video</span>
-            <span className="block t-caption text-muted">Your route, the drive and photos at each stop, for WhatsApp Status and Reels</span>
+          <span>
+            <b>Make a trip video</b>
+            <small>Your route, the drive and photos at each stop, for WhatsApp Status and Reels</small>
           </span>
-          <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" />
+          <Icon name="chevronRight" strokeWidth={1.9} />
         </button>
       )}
       {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
 
-      <div className="space-y-2">
-        <PanelHead title="Day by day" />
-        {sortedDays.map((d, i) => {
-          const n = i + 1;
-          const r = dayTotals(d);
-          const bits = [r.known ? fmtRoute(r, unit) : `${d.stops.length} stop${d.stops.length === 1 ? "" : "s"}`, d.stay ? dayStay(d, en) : ""].filter(Boolean).join(" · ");
-          return (
-            <div key={n} className={cn("flex items-stretch transition", SOFT_CARD, focus === n && "ring-2 ring-orbit-500")}>
-              <button type="button" onClick={() => focusDay(n)} aria-label={`Show Day ${n} on the map`} className="flex-1 min-w-0 min-h-14 text-left pl-3.5 pr-2 py-2.5 flex items-center gap-3 rounded-l-card hover:bg-well/50 transition">
-                <span aria-hidden className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: dayColor(n) }} />
-                <span className="min-w-0 flex-1">
-                  <span className="block t-label font-semibold text-ink text-pretty [overflow-wrap:anywhere]">
-                    Day {n}
-                    {n === today ? " · Today" : ""}
-                    <span className="font-medium text-muted"> · {dayTitle(d, en)}</span>
+      <section className="pp-card overflow-hidden" aria-labelledby="pl-days-h">
+        <h2 id="pl-days-h" className="px-4 pt-3.5 pb-1 t-title text-ink">
+          Day by day
+        </h2>
+        <ul className="divide-y divide-line">
+          {sortedDays.map((d, i) => {
+            const n = i + 1;
+            const r = dayTotals(d);
+            const title = dayTitle(d, en);
+            const bits = [r.known ? fmtKm(r.km, r.estimated, unit) : `${d.stops.length} stop${d.stops.length === 1 ? "" : "s"}`, d.stay ? dayStay(d, en) : ""].filter(Boolean).join(", ");
+            return (
+              <li key={n} className={cn("flex items-stretch", focus === n && "bg-orbit-50")}>
+                <button type="button" onClick={() => focusDay(n)} aria-label={`Show Day ${n} on the map`} className="flex-1 min-w-0 min-h-16 text-left pl-4 pr-2 py-2.5 flex items-center gap-3">
+                  <span aria-hidden className="w-3 h-3 rounded-full shrink-0" style={{ background: dayColor(n) }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block t-body font-bold text-ink text-pretty [overflow-wrap:anywhere]">{DEFAULT_TITLE.test(title) || !title ? `Day ${n}` : title}</span>
+                    <span className="block pl-p">
+                      {sayDay(dayDate(trip, n))}
+                      {n === today ? ", today" : ""}
+                    </span>
+                    <span className="block pl-p">
+                      {bits}
+                      {r.suspect > 0 && <span className="font-semibold text-gold-800">, {pinsToCheck(r.suspect)}</span>}
+                    </span>
+                    {fits[i] && <span className="pl-say pl-say-bad">{fits[i]!.headline}</span>}
                   </span>
-                  <span className="block t-caption text-muted">
-                    {bits}
-                    {r.suspect > 0 && <span className="font-semibold text-gold-800"> · {pinsToCheck(r.suspect)}</span>}
-                  </span>
-                  {fits[i] && <span className="block t-caption font-semibold text-danger">{fits[i]!.headline}</span>}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => toPlan(n)}
-                aria-label={`Open Day ${n} in Days`}
-                className="w-12 shrink-0 flex items-center justify-center text-muted hover:text-ink border-l border-line/70 rounded-r-card hover:bg-well/50 transition"
-              >
-                <Icon name="chevronRight" className="w-4 h-4" />
-              </button>
-            </div>
-          );
-        })}
-      </div>
+                </button>
+                <button type="button" onClick={() => toPlan(n)} aria-label={`Open Day ${n} in Days`} className="w-14 shrink-0 flex items-center justify-center text-orbit-600">
+                  <Icon name="calendar" className="w-5 h-5" strokeWidth={1.9} />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
       <UnitChoice unit={unit} />
-    </>
+    </div>
   );
 }
 
 /** Kilometres or miles, for this device: kept like the Light and Dark choice (lib/units.ts). */
 function UnitChoice({ unit }: { unit: DistanceUnit }) {
   return (
-    <div className={cn("px-3.5 py-2.5 flex items-center gap-3", SOFT_CARD)}>
+    <div className="pp-card px-4 py-3 flex items-center gap-3">
       <p className="min-w-0 flex-1">
-        <span className="block t-label font-semibold text-ink">Distances</span>
-        <span className="block t-caption text-muted">On this device</span>
+        <span className="block t-body font-bold text-ink">Distances</span>
+        <span className="block pl-p">On this device</span>
       </p>
       <Segmented
         label="Distances in"
@@ -564,38 +571,37 @@ function UnitChoice({ unit }: { unit: DistanceUnit }) {
   );
 }
 
-/** The card a tapped pin opens: which stop, when, and where to go from here. It sits over the bottom of the map. */
-function StopCard({ over, name, when, from, mapsUrl, onPlan, onNear, onMove, onClose }: { over: boolean; name: string; when: string; from: string | null; mapsUrl: string; onPlan: () => void; onNear: () => void; onMove?: () => void; onClose: () => void }) {
+/** The card of one stop on the map: which and when, the way there in gold, and what else can be done with it. */
+function StopCard({ over, name, when, from, mapsUrl, onPlan, onNear, onMove, onClose }: { over: boolean; name: string; when: string; from: string | null; mapsUrl: string; onPlan: () => void; onNear: () => void; onMove?: () => void; onClose?: () => void }) {
   const titleId = useId();
-  const btn = "flex-1 min-h-12 px-3 rounded-xl t-label font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap";
   return (
-    <section aria-labelledby={titleId} className={cn("text-ink animate-fade-up [animation-duration:0.18s]", over ? "absolute inset-x-2.5 bottom-2.5 z-20 rounded-2xl bg-card border border-line shadow-lift p-3" : "px-1")}>
-      <div className="flex items-start gap-2">
+    <section aria-labelledby={titleId} className={cn("pl-mc animate-fade-up [animation-duration:0.18s]", !over && "pl-mc-in")}>
+      <div className="pl-mc-r">
         <div className="min-w-0 flex-1">
-          <h3 id={titleId} className="t-body font-semibold text-ink text-pretty [overflow-wrap:anywhere] line-clamp-2">
+          <h3 id={titleId} className="line-clamp-2">
             {name}
           </h3>
-          <p className="t-caption text-muted">{when}</p>
-          {from && <p className="t-caption text-muted">{from}</p>}
+          <p>{when}</p>
+          {from && <p>{from}</p>}
         </div>
-        <IconButton icon="x" label="Close" tone="plain" className="w-12 h-12 -mt-2 -mr-2" onClick={onClose} />
-      </div>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className={cn(btn, "press bg-orbit-600 text-white")}>
-          <Icon name="navigate" className="w-4 h-4" strokeWidth={2.4} />
-          Google Maps
+        {onClose && (
+          <button type="button" onClick={onClose} aria-label="Close" className="pl-mc-x">
+            <Icon name="x" className="w-5 h-5" strokeWidth={1.9} />
+          </button>
+        )}
+        <a href={mapsUrl} target="_blank" rel="noopener noreferrer" aria-label={`Navigate to ${name}`} className="pl-mc-go">
+          <Icon name="navigate" className="w-5 h-5" strokeWidth={1.9} />
         </a>
-        <button type="button" onClick={onPlan} className={cn(btn, "press bg-well text-ink")}>
-          <Icon name="calendar" className="w-4 h-4" strokeWidth={2.2} />
+      </div>
+      <div className="pl-mc-a">
+        <button type="button" onClick={onPlan}>
           Show in plan
         </button>
-        <button type="button" onClick={onNear} className={cn(btn, "press bg-well text-ink")}>
-          <Icon name="search" className="w-4 h-4" strokeWidth={2.2} />
+        <button type="button" onClick={onNear}>
           Near this stop
         </button>
         {onMove && (
-          <button type="button" onClick={onMove} className={cn(btn, "press bg-well text-ink")}>
-            <Icon name="pin" className="w-4 h-4" strokeWidth={2.2} />
+          <button type="button" onClick={onMove}>
             Move pin
           </button>
         )}

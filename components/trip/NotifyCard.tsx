@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { askPush, pushState } from "@/lib/push";
 import { pushCardHidden, pushCardNotNow } from "@/lib/pushAsk";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
-import { Button } from "../ui/Button";
+import { PaperButton } from "../paper";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { useTripData } from "./TripContext";
@@ -38,18 +38,19 @@ export function NotifyCard() {
   const other = trip.members.find((m) => m.userId && m.userId !== user.id);
   if (!can || dismissed || !other) return null;
   return (
-    <section aria-label="Notifications" className="bg-card rounded-2xl border border-line shadow-xs p-4 space-y-3">
-      <div className="flex items-start gap-3">
-        <span className="w-10 h-10 rounded-xl bg-orbit-50 text-orbit-600 flex items-center justify-center shrink-0" aria-hidden>
-          <Icon name="bell" className="w-5 h-5" strokeWidth={1.9} />
+    <section aria-label="Notifications" className="pp-card p-4 space-y-3.5">
+      <div className="flex items-center gap-3.5">
+        <span className="pl-pic pl-pic-tile" aria-hidden>
+          <Icon name="bell" strokeWidth={1.8} />
         </span>
-        <p className="t-body text-ink min-w-0">Know when {other.name.split(" ")[0]} changes the plan or adds an expense?</p>
+        <p className="t-body font-semibold text-ink min-w-0">Know when {other.name.split(" ")[0]} changes the plan or adds an expense?</p>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="secondary" onClick={() => setPrefs(pushCardNotNow(getPrefs(), Date.now()))}>
+      <div className="pp-acts">
+        <PaperButton onClick={() => setPrefs(pushCardNotNow(getPrefs(), Date.now()))}>
           Not now
-        </Button>
-        <Button
+        </PaperButton>
+        <PaperButton
+          tone="navy"
           onClick={async () => {
             const on = await askPush(user.id);
             answered();
@@ -57,7 +58,7 @@ export function NotifyCard() {
           }}
         >
           Turn on
-        </Button>
+        </PaperButton>
       </div>
     </section>
   );

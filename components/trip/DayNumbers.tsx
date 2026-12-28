@@ -9,7 +9,7 @@ import { fmtClimbTime, fmtDistance, fmtHeight } from "@/lib/track";
 import type { Day, LatLng } from "@/lib/types";
 import { fmtKm } from "@/lib/geo";
 import type { DistanceUnit } from "@/lib/units";
-import { Button } from "../ui/Button";
+import { PaperButton } from "../paper";
 import { StatusChip } from "../ui/Chip";
 import { cn } from "../ui/cn";
 import { HeightGraph } from "./HeightGraph";
@@ -39,7 +39,7 @@ export function DayNumbers({ day, n, en, unit, me, color, small = false, onScrub
     ...(climb ? [{ val: fmtHeight(climb.up, unit), lbl: "climb" }] : []),
   ];
   return (
-    <section aria-label={`Day ${n}: distance, time and climb`} className={cn("border-t border-line px-3.5 space-y-3", small ? "py-2" : "py-3")}>
+    <section aria-label={`Day ${n}: distance, time and climb`} className={cn("px-4 space-y-3", small ? "py-2" : "py-3.5")}>
       {!small && (
         <dl className="flex items-stretch divide-x divide-line">
           {tiles.map((t) => (
@@ -69,9 +69,9 @@ export function DayNumbers({ day, n, en, unit, me, color, small = false, onScrub
             <p className="t-label text-muted min-w-0">Recorded this day yourself? Your own track shows the way with no signal.</p>
           )}
           {onTrack && (
-            <Button variant="secondary" size="md" icon={day.track ? "pencil" : "upload"} className="min-h-12 shrink-0" onClick={onTrack}>
+            <PaperButton className="!flex-none" onClick={onTrack}>
               {day.track ? "Change the track" : "Add a track"}
-            </Button>
+            </PaperButton>
           )}
         </div>
       )}

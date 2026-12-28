@@ -4,7 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
-import { buttonCls } from "../ui/Button";
+import { PaperButton } from "../paper";
 import { InviteScreen } from "./InviteScreen";
 import { useTripData } from "./TripContext";
 
@@ -35,12 +35,12 @@ export function InviteGroupCard() {
   const seats = Math.max(0, 4 - joined.length);
 
   return (
-    <section aria-labelledby={`invite-${trip.id}`} className="relative bg-card rounded-2xl border border-line shadow-xs p-4 space-y-4">
+    <section aria-labelledby={`invite-${trip.id}`} className="pp-card relative p-4 space-y-4">
       <div className="pr-8">
-        <h2 id={`invite-${trip.id}`} className="t-title text-ink">
+        <h2 id={`invite-${trip.id}`} className="t-title font-extrabold text-ink">
           {title}
         </h2>
-        <p className="t-label font-medium text-muted mt-1">{names.length ? "They can see the plan now. Invite the rest of your group." : "Everyone sees the same plan, photos and expenses."}</p>
+        <p className="pl-p mt-1">{names.length ? "They can see the plan now. Invite the rest of your group." : "Everyone sees the same plan, photos and expenses."}</p>
       </div>
       <div className="flex items-center gap-2" aria-hidden>
         {joined.map((m) => (
@@ -52,19 +52,19 @@ export function InviteGroupCard() {
           </span>
         ))}
       </div>
-      <button
-        type="button"
+      <PaperButton
+        tone="navy"
+        icon="qr"
+        className="w-full"
         onClick={() => {
           setBefore(joined.map((m) => m.id));
           setOpen(true);
         }}
-        className={buttonCls({ variant: "primary", size: "md", full: true })}
       >
-        <Icon name="qr" className="w-4 h-4" strokeWidth={2.2} />
         {names.length ? "Invite more" : "Invite with QR or link"}
-      </button>
+      </PaperButton>
       <button type="button" onClick={dismiss} aria-label="Hide the invite card" className="absolute top-2 right-2 w-11 h-11 rounded-full text-muted hover:text-ink hover:bg-well flex items-center justify-center transition">
-        <Icon name="x" className="w-4 h-4" strokeWidth={2.4} />
+        <Icon name="x" className="w-5 h-5" strokeWidth={1.9} />
       </button>
       {open && <InviteScreen trip={trip} onClose={() => setOpen(false)} />}
     </section>

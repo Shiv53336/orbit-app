@@ -1,0 +1,295 @@
+"use client";
+
+import { memo, useMemo, useState } from "react";
+import { sortStops } from "@/lib/dates";
+import { dayTotals } from "@/lib/dayNumbers";
+import { dayRoute, fmtKm } from "@/lib/geo";
+import type { DayTiming } from "@/lib/routing";
+import { useBlobUrl } from "@/lib/hooks";
+import { dayTitle, stopPlace } from "@/lib/planText";
+import type { PlacePhoto } from "@/lib/placePhoto";
+import { lastRide } from "@/lib/planWords";
+import type { Day, Destination, LatLng, Stop, TripDoc } from "@/lib/types";
+import { useDistanceUnit } from "@/lib/useDistanceUnit";
+import { useTripPlace } from "@/lib/usePlacePhotos";
+import { Icon } from "../../ui/Icon";
+import { RollingNumber } from "../../ui/SlidingTabs";
+import { cn } from "../../ui/cn";
+import { DayFitBanner } from "../DayFit";
+import { pinsToCheck } from "../parts";
+import { DEFAULT_TITLE, type PlanActs } from "./acts";
+import { DayStops, type DayStopsProps } from "./DayStops";
+import { dayLateLine } from "./late";
+import { LineIcon } from "./StopPic";
+
+export type DayState = "done" | "live" | "upcoming";
+/** Where a day stands, in a word over its title. The card's edge has the same colour (plan.css). */
+const WORD: Record<DayState, string> = { done: "Done", live: "Today", upcoming: "Upcoming" };
+
+export interface DayCardProps {
+  dayNum: number;
+  day: Day;
+  /** The day's content as text: cards compare this rather than the object, which every sync replaces */
+  sig: string;
+  /** "Sun", "27", and both in full for screen readers */
+  wd: string;
+  dn: string;
+  date: string;
+  state: DayState;
+  /** The last day of the trip: a journey home is named on its card */
+  last: boolean;
+  open: boolean;
+  /** Only this day is shown (a tap on the date) */
+  only: boolean;
+  sorting: boolean;
+  en: boolean;
+  online: boolean;
+  canEdit: boolean;
+  /** Today: the clock where the trip is, and the stop on the ticket */
+  nowMin: number | null;
+  nextId: string | null;
+  /** Set when the day does not fit its own times (lib/routing/fit.ts) */
+  fit: DayTiming | null;
+  /** Where the group meets that day, in a line */
+  meet: string | null;
+  /** "Rohan moved the rest of today by 30m" */
+  shiftNote: string | null;
+  /** A trip to several places: where this day is */
+  stay?: { d: Destination; range: { from: number; to: number } };
+  stayKey: string;
+  /** The picture on the right: the day's place, else a photo the group took that day */
+  photo: string | null;
+  ownPhoto: string | null;
+  hasPhotos: boolean;
+  docsByStop: Map<string, TripDoc[]>;
+  photoOf: (s: Stop) => PlacePhoto | null;
+  /** Which stops have a photo now, as text: `photoOf` is a new function on every render */
+  photoSig: string;
+  own: Map<string, string>;
+  acts: PlanActs;
+  list: { toggle: (day: number) => void; only: (day: number) => void; sort: (day: number) => void; order: DayStopsProps["onOrder"] };
+}
+
+/** The place fading in from the white of the card. A photo that can't be loaded (offline, removed) leaves the card plain. */
+function DayPic({ photo, own }: { photo: string | null; own: string | null }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  const web = photo && broken !== photo ? photo : null;
+  const mine = useBlobUrl(web ? null : own);
+  const src = web ?? mine;
+  if (!src) return null;
+  return (
+    <span className="pl-dp" aria-hidden>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" draggable={false} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => web && setBroken(web)} />
+    </span>
+  );
+}
+
+/** One day of the plan: closed it says what the day is, open it lists the stops. */
+export const DayCard = memo(function DayCard(p: DayCardProps) {
+  const { dayNum, day, state, open, only, sorting, en, online, canEdit, nowMin, fit, meet, shiftNote, stay, acts, list } = p;
+  const unit = useDistanceUnit();
+  // A folded day draws only its header; its stops are made the first time it opens (a long trip stays quick)
+  const [seen, setSeen] = useState(open);
+  if (open && !seen) setSeen(true);
+  const stops = useMemo(() => sortStops(day.stops), [day.stops]);
+  const route = useMemo(() => dayRoute(stops), [stops]);
+  const isToday = state === "live";
+  const n = stops.length;
+  const done = stops.filter((s) => s.done).length;
+  // The live day counts down: once a leg is behind the group, the km still to go (to a stop that isn't done yet)
+  const left = isToday ? route.legs.reduce((t, l, i) => t + (l && !l.suspect && !stops[i + 1]?.done ? l.km : 0), 0) : 0;
+  const total = dayTotals(day);
+  const under = isToday && done < n && route.known && left < route.km - 0.5;
+  // A day gone by is told by its stops; its km are in the Map view
+  const km = !route.known || state === "done" ? null : under ? (
+    <>
+      <RollingNumber value={Math.round(left)} format={(v) => fmtKm(Math.round(v), route.estimated, unit)} /> left
+    </>
+  ) : (
+    fmtKm(total.km, total.estimated, unit)
+  );
+  const ride = p.last && state !== "done" ? lastRide(stops) : null;
+  const count = isToday ? `${done} of ${n} done` : `${state === "done" && done > 0 ? `${done} of ` : ""}${n} ${n === 1 ? "stop" : "stops"}`;
+  const title = dayTitle(day, en);
+  const named = title && !DEFAULT_TITLE.test(title) ? title : "";
+  // Without a route name of its own, the day is called by its places
+  const places = stops.map((x) => stopPlace(x, en).split(/\s[—–-]\s|,|\(/)[0].trim()).filter(Boolean);
+  const heading = named || places.slice(0, 3).join(", ") || `Day ${dayNum}`;
+  const late = isToday && nowMin !== null && done < n ? dayLateLine(stops, route.legs, nowMin, en) : null;
+  // An empty day has nothing to open: the whole card adds its first stop
+  const adds = !n && canEdit;
+  const pickHere = canEdit && !!stay && online && dayNum === stay.range.from && !n;
+  return (
+    <section data-day={dayNum} data-state={state} aria-labelledby={`day-h-${dayNum}`} className="pl-day">
+      <div className="pl-dh">
+        {/* The date: a tap shows just this day (or every day again) */}
+        <button type="button" onClick={() => list.only(dayNum)} aria-pressed={only} aria-label={only ? "Show all days" : `Show only Day ${dayNum}, ${p.date}`} className="pl-dt">
+          <span aria-hidden>{p.wd}</span>
+          <b aria-hidden>{p.dn}</b>
+        </button>
+        <button type="button" onClick={() => (adds ? acts.addStop(dayNum) : list.toggle(dayNum))} aria-expanded={adds ? undefined : open} aria-controls={adds ? undefined : `day-b-${dayNum}`} className="pl-dx">
+          {/* A day still to fill says so in its own words, without a status over it */}
+          {(n > 0 || state !== "upcoming") && <em>{WORD[state]}</em>}
+          <h3 id={`day-h-${dayNum}`}>
+            <span className="sr-only">
+              {named || places.length ? `Day ${dayNum}, ` : ""}
+              {p.date}:{" "}
+            </span>
+            {heading}
+          </h3>
+          <small>
+            {n ? (
+              <>
+                {count}
+                {(ride || km) && (
+                  <>
+                    , <span className="whitespace-nowrap">{ride ?? km}</span>
+                  </>
+                )}
+              </>
+            ) : (
+              "Nothing planned"
+            )}
+            {route.suspect > 0 && (
+              <>
+                , <b>{pinsToCheck(route.suspect)}</b>
+              </>
+            )}
+          </small>
+          {stay && (
+            <span className="pl-say !text-orbit-600">
+              <Icon name="pin" strokeWidth={2.2} />
+              <span className="min-w-0">{stay.d.name}</span>
+            </span>
+          )}
+          {meet && (
+            <span className="pl-say">
+              <Icon name="flag" strokeWidth={2.2} />
+              <span className="min-w-0">{meet}</span>
+            </span>
+          )}
+          {fit && !open && (
+            <span className="pl-say pl-say-bad">
+              <Icon name="timer" strokeWidth={2.2} />
+              <span className="min-w-0">{fit.headline}</span>
+            </span>
+          )}
+          {shiftNote && (
+            <span className="pl-say">
+              <Icon name="timer" strokeWidth={2.2} />
+              <span className="min-w-0">{shiftNote}</span>
+            </span>
+          )}
+        </button>
+        {adds ? (
+          <span className="pl-plus" aria-hidden>
+            <Icon name="plus" className="w-5 h-5" strokeWidth={1.9} />
+          </span>
+        ) : (
+          <DayPic photo={p.photo} own={p.ownPhoto} />
+        )}
+      </div>
+
+      {pickHere && <PickNear name={stay.d.name} at={stay.d.coords ?? null} online={online} onPick={(at) => acts.pick({ title: stay.d.name, at, range: stay.range })} />}
+
+      {!adds && (
+        <div id={`day-b-${dayNum}`} className="fold" data-open={open} inert={!open}>
+          <div className="fold-in">
+            {seen && (
+              <div>
+                <div className="pl-ls">
+                  {fit && <DayFitBanner fit={fit} onOpen={() => acts.fit(dayNum)} className="pl-wrn-in !mt-0" />}
+                  {n > 0 ? (
+                    <DayStops
+                      dayNum={dayNum}
+                      stops={stops}
+                      route={route}
+                      nextId={p.nextId}
+                      isToday={isToday}
+                      nowMin={nowMin}
+                      en={en}
+                      canEdit={canEdit}
+                      sorting={sorting}
+                      docsByStop={p.docsByStop}
+                      photoOf={p.photoOf}
+                      own={p.own}
+                      acts={acts}
+                      onOrder={list.order}
+                    />
+                  ) : (
+                    <p className="pl-none">Nothing planned yet.</p>
+                  )}
+                  {/* Behind the plan: from the clock and the way there. On time, "Leave by …" is in Running late. */}
+                  {late?.tone === "late" && (
+                    <p className="pl-wrn pl-wrn-in">
+                      <span>{late.text}</span>
+                      {canEdit && (
+                        <button type="button" className="pl-soft" onClick={() => acts.late(dayNum)}>
+                          Shift the day
+                        </button>
+                      )}
+                    </p>
+                  )}
+                </div>
+                <div className="pl-da">
+                  {canEdit && state !== "done" ? (
+                    <>
+                      <button type="button" onClick={() => acts.addStop(dayNum)} aria-label={`Add a stop to Day ${dayNum}`}>
+                        <Icon name="plus" strokeWidth={1.9} />
+                        Add a stop
+                      </button>
+                      {n - done > 1 && (
+                        <button type="button" onClick={() => list.sort(dayNum)} aria-pressed={sorting} aria-label={sorting ? "Finish reordering" : `Reorder Day ${dayNum}`}>
+                          {sorting ? <Icon name="check" strokeWidth={1.9} /> : <LineIcon name="grip" />}
+                          {sorting ? "Finish" : "Reorder"}
+                        </button>
+                      )}
+                    </>
+                  ) : p.hasPhotos || state === "done" ? (
+                    <button type="button" onClick={() => acts.photos(dayNum)}>
+                      <Icon name="image" strokeWidth={1.9} />
+                      Photos from this day
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => acts.map(dayNum)}>
+                      <Icon name="map" strokeWidth={1.9} />
+                      See it on the map
+                    </button>
+                  )}
+                  <button type="button" onClick={() => acts.dayMenu(dayNum)} aria-label={`More for Day ${dayNum}`} className="pl-dots">
+                    <Icon name="more" strokeWidth={3} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}, same);
+
+/** A card draws again only when something it shows has changed */
+function same(a: DayCardProps, b: DayCardProps): boolean {
+  const keys: (keyof DayCardProps)[] = ["dayNum", "sig", "wd", "dn", "date", "state", "last", "open", "only", "sorting", "en", "online", "canEdit", "nowMin", "nextId", "meet", "shiftNote", "stayKey", "photo", "ownPhoto", "hasPhotos", "docsByStop", "own", "acts", "list"];
+  return keys.every((k) => a[k] === b[k]) && a.fit?.headline === b.fit?.headline && a.fit?.detail === b.fit?.detail && (!b.open || a.photoSig === b.photoSig);
+}
+
+/**
+ * "Pick places near …" on a place's first empty day. A place added offline has no pin yet:
+ * it's looked up by name here, and the button shows once it's found.
+ */
+function PickNear({ name, at, online, onPick }: { name: string; at: LatLng | null; online: boolean; onPick: (at: LatLng) => void }) {
+  const found = useTripPlace(name, online && !at);
+  const where = at ?? found?.at ?? null;
+  if (!where) return null;
+  return (
+    <div className={cn("pl-da", "border-t border-line !mt-0 !mb-0")}>
+      <button type="button" onClick={() => onPick(where)}>
+        <Icon name="sparkles" strokeWidth={2} />
+        Pick places near {name}
+      </button>
+    </div>
+  );
+}

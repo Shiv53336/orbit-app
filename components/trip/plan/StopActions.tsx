@@ -1,0 +1,262 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { canManage } from "@/lib/agency";
+import { dayDate, fmtTime, sortStops } from "@/lib/dates";
+import { mapsPlaceUrl } from "@/lib/geo";
+import { currentTrip, deleteStop, linksOf, moveStopToDay, patchStop, patchStopNow, restoreStop } from "@/lib/ops";
+import { movable, movedOrder, newTimes, stepTime } from "@/lib/planOrder";
+import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
+import { sayDay } from "@/lib/planWords";
+import { repo } from "@/lib/repo";
+import { withTimes } from "@/lib/reorder";
+import { switchTab } from "@/lib/router";
+import { nudgeTime } from "@/lib/stopTime";
+import { VAULT_STYLE } from "@/lib/theme";
+import type { Stop } from "@/lib/types";
+import { saveScroll, useTripUI } from "@/lib/ui-state";
+import { PaperButton, paperBtn } from "../../paper";
+import { Icon } from "../../ui/Icon";
+import { Sheet } from "../../ui/Sheet";
+import { toast } from "../../ui/Toast";
+import { cn } from "../../ui/cn";
+import { Chips } from "../parts";
+import { useTripData } from "../TripContext";
+import { DEFAULT_TITLE, type PlanActs } from "./acts";
+import { LineIcon, ownPhotos, StopPic, useStopPhotos } from "./StopPic";
+
+/** Saves a day's new order onto the trip as it is now; the toast says where the stop went, and Undo puts the times back. */
+export async function saveOrder(tripId: string, day: number, before: Stop[], times: Record<string, string>, say: string) {
+  const was = Object.fromEntries(before.filter((s) => times[s.id]).map((s) => [s.id, s.time]));
+  const fresh = await currentTrip(tripId);
+  if (!fresh) return;
+  await repo().updateTrip(tripId, { days: withTimes(fresh.days, day, times) }, fresh);
+  toast(say, {
+    label: "Undo",
+    run: async () => {
+      const now = await currentTrip(tripId);
+      if (now) await repo().updateTrip(tripId, { days: withTimes(now.days, day, was) }, now);
+    },
+  });
+}
+
+/** A stop's own sheet: go there, mark it done, move it, change it. Every change can be undone. */
+export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: number; acts: PlanActs; onClose: () => void }) {
+  const { trip, user, docs, photos, expenses, bookings, canEdit } = useTripData();
+  const [en] = usePlanEnglish(trip);
+  const [, setUI] = useTripUI(trip.id);
+  const [moving, setMoving] = useState(false);
+  const [more, setMore] = useState(false);
+  const one = useMemo(() => [stop], [stop]);
+  const photoOf = useStopPhotos(one);
+  const own = useMemo(() => ownPhotos(photos).get(stop.id), [photos, stop.id]);
+  const name = stopPlace(stop, en);
+  const note = stopNote(stop, en);
+  const stops = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
+  const linked = docs.filter((d) => d.stopId === stop.id);
+  // The closing time stands with the stop's own, unless its note already says it
+  const said = !!stop.closesAt && note.includes(fmtTime(stop.closesAt).replace(/\s?[AP]M$/, ""));
+  const chips = (stop.chips ?? []).filter((c) => !(stop.closesAt && /^(?:⏰\s*)?closes\b/i.test(c.text)));
+
+  function step(by: -1 | 1) {
+    const at = movable(stops).findIndex((s) => s.id === stop.id);
+    const next = movedOrder(stops, stop.id, at + by);
+    onClose();
+    const times = newTimes(stops, next);
+    if (times[stop.id]) void saveOrder(trip.id, day, stops, times, `${name} is now at ${fmtTime(times[stop.id])}`);
+  }
+
+  async function later(by: number) {
+    const before = stop.time;
+    const t = nudgeTime(stop.time, by);
+    onClose();
+    await patchStop(trip, stop.id, { time: t });
+    toast(`${name} is now at ${fmtTime(t)}`, { label: "Undo", run: () => void patchStopNow(trip.id, stop.id, { time: before }) });
+  }
+
+  async function moveTo(n: number) {
+    onClose();
+    await moveStopToDay(trip.id, stop.id, n, docs);
+    toast(`${name} moved to Day ${n}`, { label: "Undo", run: () => void moveStopToDay(trip.id, stop.id, day, docs) });
+  }
+
+  async function remove() {
+    const links = linksOf(stop.id, { docs, photos, expenses, bookings });
+    onClose();
+    await deleteStop(trip, stop.id, { docs, photos, expenses, bookings });
+    toast(`${name} removed`, { label: "Undo", run: () => void restoreStop(trip.id, day, stop, links) });
+  }
+
+  function addExpense() {
+    onClose();
+    setUI({ addExpenseAt: stop.id });
+    switchTab(trip.id, "expenses");
+  }
+
+  // The places are pinned on the map: the one beside the days on a wide window, else the Map view
+  function nearHere() {
+    onClose();
+    setUI(document.querySelector("[data-plan-aside]") ? { nearStop: stop.id } : { nearStop: stop.id, planView: "map", mapDay: day });
+  }
+
+  // Photos taken here open in the Photos section, on this stop's place tile
+  const here = photos.filter((p) => p.stopId === stop.id && p.day === day).length;
+  function seePhotos() {
+    onClose();
+    setUI({ photoStop: stop.id, photoDay: "all", photoBy: null, photoView: "day-stop" });
+    // From the top, so the picked place tile is in view
+    saveScroll(trip.id, "photos", 0);
+    switchTab(trip.id, "photos");
+  }
+
+  const heading = <span className="pl-sht">{moving ? `Move ${name}` : sayDay(dayDate(trip, day))}</span>;
+  if (moving)
+    return (
+      <Sheet open onClose={onClose} title={heading}>
+        <div>
+          {trip.days.map((d, i) => {
+            if (i + 1 === day) return null;
+            const t = dayTitle(d, en);
+            return (
+              <button key={i} type="button" onClick={() => void moveTo(i + 1)} className="pl-o">
+                <Icon name="calendar" strokeWidth={1.9} />
+                <span>
+                  {sayDay(dayDate(trip, i + 1))}
+                  <small>{[`Day ${i + 1}`, t && !DEFAULT_TITLE.test(t) ? t : ""].filter(Boolean).join(", ")}</small>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="pl-p">It keeps its time and its tickets.</p>
+      </Sheet>
+    );
+
+  const up = canEdit ? stepTime(stops, stop.id, -1) : null;
+  const down = canEdit ? stepTime(stops, stop.id, 1) : null;
+  // The agency and its leaders have no Expenses tab
+  const canSpend = !canManage(trip, user.id);
+  const rest = (
+    <>
+      {canSpend && <Row icon="card" onClick={addExpense} label="Add expense here" />}
+      {here > 0 && <Row icon="image" onClick={seePhotos} label="Photos here" side={String(here)} />}
+      <Row icon="search" onClick={nearHere} label="Near this stop" sub="Toilets, water, cash, pharmacy, food" />
+    </>
+  );
+  return (
+    <Sheet open onClose={onClose} title={heading}>
+      <div>
+        <div className="pl-who">
+          <StopPic stop={stop} photo={photoOf(stop)} own={own} className="pl-pic-tile pl-pic-big" />
+          <span>
+            <b>{name}</b>
+            <small>
+              {fmtTime(stop.time)}
+              {stop.closesAt && !said && `, closes ${fmtTime(stop.closesAt)}`}
+              {note && `\n${note}`}
+            </small>
+          </span>
+        </div>
+        {chips.length > 0 && <Chips chips={chips} className="pb-3" />}
+        <div className="pp-acts pb-2">
+          <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" onClick={onClose} className={paperBtn("gold")}>
+            <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+            Navigate
+          </a>
+          {canEdit && (
+            <PaperButton
+              tone="line"
+              icon={stop.done ? undefined : "check"}
+              onClick={() => {
+                onClose();
+                acts.toggleDone(stop);
+              }}
+            >
+              {stop.done ? "Not done yet" : "Mark done"}
+            </PaperButton>
+          )}
+        </div>
+        {linked.map((d) => (
+          <Row
+            key={d.id}
+            icon={VAULT_STYLE[d.category]?.icon ?? "ticket"}
+            label={d.title}
+            sub={d.code || "Open the ticket"}
+            onClick={() => {
+              onClose();
+              acts.viewDoc(d);
+            }}
+          />
+        ))}
+        {up && (
+          <button type="button" className="pl-o" onClick={() => step(-1)}>
+            <LineIcon name="up" />
+            <span>Move earlier, to {fmtTime(up)}</span>
+          </button>
+        )}
+        {down && (
+          <button type="button" className="pl-o" onClick={() => step(1)}>
+            <LineIcon name="down" />
+            <span>Move later, to {fmtTime(down)}</span>
+          </button>
+        )}
+        {canEdit && (
+          <button
+            type="button"
+            className="pl-o"
+            onClick={() => {
+              onClose();
+              acts.editStop(stop, day);
+            }}
+          >
+            <Icon name="pencil" strokeWidth={1.9} />
+            <span>Edit time and note</span>
+          </button>
+        )}
+        {canEdit ? (
+          <>
+            <button type="button" className="pl-o" onClick={() => setMore((m) => !m)} aria-expanded={more}>
+              <Icon name="more" strokeWidth={3} />
+              <span>{more ? "Less" : "More for this stop"}</span>
+              <Icon name="chevronDown" className={cn("pl-end transition-transform", more && "rotate-180")} strokeWidth={2} />
+            </button>
+            {more && (
+              <>
+                {rest}
+                {trip.days.length > 1 && <Row icon="calendar" onClick={() => setMoving(true)} label="Move to another day" />}
+                <div className="pl-lc !mt-2.5 !mb-2.5">
+                  <button type="button" onClick={() => void later(15)}>
+                    15 min later
+                  </button>
+                  <button type="button" onClick={() => void later(30)}>
+                    30 min later
+                  </button>
+                </div>
+              </>
+            )}
+            <button type="button" className="pl-o pl-o-red" onClick={() => void remove()}>
+              <Icon name="trash" strokeWidth={1.9} />
+              <span>Remove from plan</span>
+            </button>
+          </>
+        ) : (
+          rest
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+function Row({ icon, label, sub, side, onClick }: { icon: Parameters<typeof Icon>[0]["name"]; label: string; sub?: string; side?: string; onClick: () => void }) {
+  return (
+    <button type="button" className="pl-o" onClick={onClick}>
+      <Icon name={icon} strokeWidth={1.9} />
+      <span>
+        {label}
+        {sub && <small>{sub}</small>}
+      </span>
+      {side && <small className="!inline tabular-nums">{side}</small>}
+      <Icon name="chevronRight" className="pl-end" strokeWidth={2} />
+    </button>
+  );
+}

@@ -1,0 +1,280 @@
+"use client";
+
+import { useMemo, type Ref } from "react";
+import { minutesOf, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
+import { closingMin } from "@/lib/dayTimes";
+import { probablyOver } from "@/lib/cutoff";
+import { tripTotals } from "@/lib/dayNumbers";
+import { dayRoute, fmtKm, mapsPlaceUrl } from "@/lib/geo";
+import { useNow, useOnline } from "@/lib/hooks";
+import { liveStop } from "@/lib/liveStop";
+import { sayDay } from "@/lib/planWords";
+import { stopPlace, usePlanEnglish } from "@/lib/planText";
+import { switchTab } from "@/lib/router";
+import { chipParts, chipToneFor, VAULT_STYLE } from "@/lib/theme";
+import { fmtClimbTime } from "@/lib/track";
+import type { Stop, TripDoc } from "@/lib/types";
+import { useTripUI } from "@/lib/ui-state";
+import { useDistanceUnit } from "@/lib/useDistanceUnit";
+import { useTripPlace } from "@/lib/usePlacePhotos";
+import { Kick, PaperButton, paperBtn, Ticket, type TicketHandle } from "../../paper";
+import { Icon } from "../../ui/Icon";
+import { useTripData } from "../TripContext";
+import type { PlanActs } from "./acts";
+import { ownPhotos, StopPic, useStopPhotos } from "./StopPic";
+
+/** "3 days ago", "2 months ago": how long the trip has been over */
+function ago(days: number): string {
+  const [n, w] = days < 14 ? [days, "day"] : days < 60 ? [Math.round(days / 7), "week"] : days < 700 ? [Math.round(days / 30.4), "month"] : [Math.round(days / 365), "year"];
+  return `${n} ${w}${n === 1 ? "" : "s"} ago`;
+}
+
+/** Less than this left before a place closes, and the ticket says so */
+const CLOSES_SOON = 60;
+
+/**
+ * The paper ticket over the picture, on every view of the Plan. During the trip it is where the group is or
+ * goes next, with Navigate and Mark done (which tears it: `ticket`). Before it, the first stop; after it, what
+ * is left to look back on; with nothing planned yet, the two quick ways to fill the plan.
+ */
+export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<TicketHandle> }) {
+  const { trip, docs, photos, canEdit } = useTripData();
+  const [en] = usePlanEnglish(trip);
+  const [, setUI] = useTripUI(trip.id);
+  const unit = useDistanceUnit();
+  const online = useOnline();
+  const now = useNow();
+  const phase = tripPhase(trip, now);
+  const live = useMemo(() => liveStop(trip, now), [trip, now]);
+  const empty = trip.days.every((d) => !d.stops.length);
+  const place = useTripPlace(trip.name, online && empty);
+
+  const firstDay = trip.days.findIndex((d) => d.stops.length > 0);
+  const first = firstDay >= 0 ? sortStops(trip.days[firstDay].stops)[0] : null;
+  const stop = live ? (live.stop ?? live.tomorrow) : phase.phase === "done" ? null : first;
+  const shown = useMemo(() => (stop ? [stop] : []), [stop]);
+  const photoOf = useStopPhotos(shown);
+  const own = useMemo(() => ownPhotos(photos), [photos]);
+  const pic = stop && <StopPic key={stop.id} stop={stop} photo={photoOf(stop)} own={own.get(stop.id)} className="pl-pic-tile pl-pic-big" />;
+
+  // Nothing planned yet
+  if (empty) {
+    if (!canEdit)
+      return (
+        <Ticket label="The plan">
+          <h2 className="pp-tk-title !mt-0">The plan is on its way</h2>
+          <p className="pp-note">{trip.agency?.name ?? "Your agency"} is still putting it together. It shows here as soon as it&apos;s ready.</p>
+        </Ticket>
+      );
+    // A trip to several places starts with the first of them
+    const stay = trip.destinations && trip.destinations.length > 1 ? trip.destinations[0] : null;
+    const at = stay?.coords ? { title: stay.name, at: stay.coords, range: { from: Math.max(1, stay.fromDay), to: Math.min(trip.days.length, Math.max(stay.fromDay, stay.toDay)) } } : place ? { title: place.title, at: place.at } : null;
+    const n = trip.days.length;
+    return (
+      <Ticket
+        label="Start the plan"
+        stub={
+          <div className="pp-acts">
+            {at && (
+              <PaperButton tone="gold" onClick={() => acts.pick(at)}>
+                Pick sights
+              </PaperButton>
+            )}
+            <PaperButton tone={at ? "line" : "gold"} onClick={acts.importPlan}>
+              Import a plan
+            </PaperButton>
+            {!at && (
+              <PaperButton tone="line" onClick={() => acts.addStop(1)}>
+                Add a stop
+              </PaperButton>
+            )}
+          </div>
+        }
+      >
+        <h2 className="pp-tk-title !mt-0">Nothing planned yet</h2>
+        <p className="pp-note">{at ? `Tick the sights you like and Orbit spreads them over your ${n === 1 ? "day" : `${n} days`}.` : "Bring in a PDF, a photo or a message with your plan, or add the first stop yourself."}</p>
+      </Ticket>
+    );
+  }
+
+  // The trip is over
+  if (phase.phase === "done") {
+    const total = tripTotals(trip);
+    const facts = [`${trip.days.length} ${trip.days.length === 1 ? "day" : "days"}`, `${total.stops} ${total.stops === 1 ? "stop" : "stops"}`, total.known && total.km >= 1 ? fmtKm(total.km, total.estimated, unit) : ""].filter(Boolean).join(", ");
+    return (
+      <Ticket
+        label="The trip is over"
+        stub={
+          <div className="pp-acts">
+            <PaperButton tone="gold" icon="video" onClick={() => setUI({ videoOpen: true })}>
+              Trip video
+            </PaperButton>
+            <PaperButton tone="line" icon="image" onClick={() => switchTab(trip.id, "photos")}>
+              Photos
+            </PaperButton>
+          </div>
+        }
+      >
+        <Kick tint={ago(phase.daysAgo)}>Finished</Kick>
+        <h2 className="pp-tk-title">That was the trip</h2>
+        <p className="pp-note">{facts}</p>
+      </Ticket>
+    );
+  }
+
+  // Before the trip: where it starts
+  if (phase.phase === "upcoming" && first) {
+    return (
+      <Ticket
+        row
+        label="First stop"
+        stub={
+          <div className="pp-acts">
+            <a href={mapsPlaceUrl(first)} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
+              <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+              Navigate
+            </a>
+            <PaperButton tone="line" icon="map" onClick={() => acts.map(null)}>
+              See the map
+            </PaperButton>
+          </div>
+        }
+      >
+        <h2 className="flex-1 min-w-0">
+        <button type="button" className="pl-tk-open" onClick={() => acts.openStop(first, firstDay + 1)}>
+          {pic}
+          <span className="pl-tk-body block">
+            <Kick tint={phase.inDays === 1 ? "tomorrow" : `in ${phase.inDays} days`}>First stop</Kick>
+            <span className="pp-tk-title pl-tk-3">{stopPlace(first, en)}</span>
+            <span className="pp-note block">
+              {sayDay(dayDate(trip, firstDay + 1))}, {fmtTime(first.time)}
+            </span>
+          </span>
+        </button>
+        </h2>
+      </Ticket>
+    );
+  }
+  if (!live || phase.phase !== "live") return null;
+
+  // The day's stops are all done, or there were none
+  const day = phase.day;
+  if (!live.stop) {
+    const next = live.tomorrow;
+    const last = day >= trip.days.length;
+    return (
+      <Ticket
+        ref={ticket}
+        row={!!next}
+        live
+        label="Today"
+        stub={
+          <div className="pp-acts">
+            {!live.count && canEdit ? (
+              <PaperButton tone="gold" icon="plus" onClick={() => acts.addStop(day)}>
+                Add a stop
+              </PaperButton>
+            ) : !last ? (
+              <PaperButton tone="gold" onClick={() => acts.showDay(day + 1)}>
+                See tomorrow
+              </PaperButton>
+            ) : (
+              <PaperButton tone="gold" icon="image" onClick={() => switchTab(trip.id, "photos")}>
+                See the photos
+              </PaperButton>
+            )}
+          </div>
+        }
+      >
+        {pic}
+        <div className="pl-tk-body">
+          <Kick tint={next ? fmtTime(next.time) : undefined}>{next ? "Tomorrow" : last ? "Last day" : "Today"}</Kick>
+          <h2 className="pp-tk-title">{live.count ? "Today is done" : "A free day"}</h2>
+          <p className="pp-note">{next ? `You start at ${stopPlace(next, en)}.` : last ? "That was the last stop of the trip." : "Nothing is planned for tomorrow yet."}</p>
+        </div>
+      </Ticket>
+    );
+  }
+
+  const s = live.stop;
+  return (
+    <LiveTicket
+      stop={s}
+      day={day}
+      here={live.here}
+      nowMin={live.nowMin}
+      en={en}
+      pic={pic}
+      far={wayTo(trip.days[day - 1].stops, s, unit)}
+      docs={docs.filter((d) => d.stopId === s.id)}
+      acts={acts}
+      canEdit={canEdit}
+      ticket={ticket}
+    />
+  );
+}
+
+/** "3 km": how far a stop is from the one before it that day; "" for the first, or when it isn't known */
+function wayTo(dayStops: Stop[], stop: Stop, unit: ReturnType<typeof useDistanceUnit>): string {
+  const stops = sortStops(dayStops);
+  const leg = dayRoute(stops).legs[stops.findIndex((s) => s.id === stop.id) - 1];
+  return leg && !leg.suspect ? fmtKm(leg.km, leg.estimated, unit) : "";
+}
+
+function LiveTicket({ stop, day, here, nowMin, en, pic, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; nowMin: number; en: boolean; pic: React.ReactNode; far: string; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
+  const over = canEdit && here && probablyOver(stop, nowMin);
+  const place = stopPlace(stop, en);
+  const at = minutesOf(stop.time);
+  // One thing that can't wait stays in view: the booking to show at the gate, a closing time close by, a rule ("No phones")
+  const pass = docs.find((d) => d.code) ?? docs[0];
+  const closes = stop.closesAt ? closingMin(stop) : null;
+  const closing = closes !== null && !over && closes - Math.max(nowMin, at) <= CLOSES_SOON;
+  const rule = (stop.chips ?? []).find((c) => (c.tone ?? chipToneFor(c.text)) === "rose");
+  const go = (
+    <a key="go" href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={paperBtn(over ? "line" : "gold")}>
+      <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+      Navigate
+    </a>
+  );
+  const done = canEdit && (
+    <PaperButton key="done" tone={over ? "gold" : "line"} icon="check" aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`} onClick={() => acts.toggleDone(stop)}>
+      {over ? "Yes, done" : "Mark done"}
+    </PaperButton>
+  );
+  return (
+    <Ticket
+      ref={ticket}
+      row
+      live
+      label={here ? "Here now" : "Next stop"}
+      stub={
+        <>
+          {/* One gold button: the thing to do now. It is Navigate, until the stop looks over; then it is "Yes, done". */}
+          <div className="pp-acts">{over ? [done, go] : [go, done]}</div>
+          {pass && (
+            <button type="button" onClick={() => acts.viewDoc(pass)} className="pl-tk-line">
+              <Icon name={VAULT_STYLE[pass.category]?.icon ?? "ticket"} className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
+              <span className="min-w-0 [overflow-wrap:anywhere]">{pass.code ? `Show booking ${pass.code}` : `Show ${pass.title}`}</span>
+            </button>
+          )}
+        </>
+      }
+    >
+      <h2 className="flex-1 min-w-0">
+      <button type="button" className="pl-tk-open" onClick={() => acts.openStop(stop, day)}>
+        {pic}
+        <span className="pl-tk-body block">
+          <Kick tint={here ? undefined : `in ${fmtClimbTime(at - nowMin)}`}>{over ? "Done with this stop?" : here ? "Here now" : "Next stop"}</Kick>
+          <span className="pp-tk-title pl-tk-3">{place}</span>
+          <span className="pp-note block">
+            {[fmtTime(stop.time), far].filter(Boolean).join(", ")}
+            {(closing || (rule && !pass)) && (
+              <span className="pl-tk-warn block font-bold">{[closing ? `Closes ${fmtTime(stop.closesAt!)}` : "", rule && !pass ? chipParts(rule.text).label.trim() : ""].filter(Boolean).join(", ")}</span>
+            )}
+          </span>
+        </span>
+      </button>
+      </h2>
+    </Ticket>
+  );
+}
