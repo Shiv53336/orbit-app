@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { DELETE_CONFIRMATION } from "@/lib/account";
+import { DELETE_CONFIRMATION, PLAY_SUBSCRIPTIONS_URL, deletionWarnings } from "@/lib/account";
+import { useEntitlement } from "@/lib/billing";
 import { auth } from "@/lib/auth";
 import type { AppUser } from "@/lib/types";
 import { Icon } from "../ui/Icon";
@@ -15,6 +16,7 @@ export function DeleteAccountSheet({ user, onClose }: { user: AppUser; onClose: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cloud = auth().provider === "google";
+  const bought = deletionWarnings(useEntitlement(cloud ? user.id : null));
   const ready = typed.trim().toUpperCase() === DELETE_CONFIRMATION && !busy;
 
   async function submit(e: FormEvent) {
@@ -56,6 +58,24 @@ export function DeleteAccountSheet({ user, onClose }: { user: AppUser; onClose: 
             )}
           </ul>
         </div>
+
+        {bought.pro && (
+          <div className="rounded-2xl border border-line bg-well p-4 space-y-1.5">
+            <p className="t-body font-semibold text-ink">Cancel Orbit Pro first</p>
+            <p className="t-label text-ink/80">
+              Deleting your account doesn&apos;t cancel your subscription. Google Play keeps charging for it until you cancel it there.
+            </p>
+            <a href={PLAY_SUBSCRIPTIONS_URL} target="_blank" rel="noreferrer" className="t-label font-semibold text-ink underline inline-flex items-center min-h-11">
+              Open subscriptions in Google Play
+            </a>
+          </div>
+        )}
+        {bought.passes > 0 && (
+          <p className="t-label text-ink/80">
+            You have {bought.passes} unused {bought.passes === 1 ? "pass" : "passes"}. {bought.passes === 1 ? "It is" : "They are"} deleted with your account and can&apos;t be
+            brought back.
+          </p>
+        )}
 
         <div>
           <label className={labelCls} htmlFor="da-confirm">

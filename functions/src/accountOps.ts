@@ -82,6 +82,18 @@ export async function deleteAccountData(uid: string, deps: AccountDeps): Promise
   await db.collection("importUsage").doc(uid).delete();
   await deps.deleteFiles(`users/${uid}/`);
 
+  // What they bought (billingOps.ts). Their passes, Pro and counters go with the account; a trip id they had
+  // reserved and never made goes too. The purchase and subscription records stay, without their id: the
+  // records are what stop a used Google Play token from being redeemed again, and with no id on them a later
+  // renewal or refund notice from Play finds no one and writes nothing back.
+  await db.collection("entitlements").doc(uid).delete();
+  const slots = await db.collection("tripSlots").where("uid", "==", uid).get();
+  for (const s of slots.docs) await s.ref.delete();
+  for (const name of ["purchases", "subscriptions"]) {
+    const mine = await db.collection(name).where("uid", "==", uid).get();
+    for (const r of mine.docs) await r.ref.update({ uid: null, accountDeleted: true });
+  }
+
   await deps.deleteUser(uid);
   return summary;
 }

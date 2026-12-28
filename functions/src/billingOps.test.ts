@@ -154,6 +154,23 @@ describe("notifications", () => {
     await ops.handleNotification({ voidedPurchaseNotification: { purchaseToken: "tok" } });
     expect(ent("u1")).toMatchObject({ passCredits: 0 });
   });
+  it("a refund or renewal notice for someone who deleted their account writes nothing back", async () => {
+    play.products.set("tok", { purchaseState: 0 });
+    await ops.verifyPurchase("u1", PRODUCTS.tripPass, "tok");
+    const expiry = new Date(NOW + 86_400_000).toISOString();
+    play.subs.set("sub", { subscriptionState: "SUBSCRIPTION_STATE_ACTIVE", lineItems: [{ productId: PRODUCTS.pro, expiryTime: expiry }] });
+    await ops.verifyPurchase("u1", PRODUCTS.pro, "sub");
+    // What account deletion leaves behind (accountOps.ts)
+    db.store.delete("entitlements/u1");
+    for (const k of [`purchases/${tokenHash("tok")}`, `subscriptions/${tokenHash("sub")}`]) db.store.set(k, { ...db.store.get(k), uid: null, accountDeleted: true });
+
+    await ops.handleNotification({ voidedPurchaseNotification: { purchaseToken: "tok" } });
+    await ops.handleNotification({ subscriptionNotification: { purchaseToken: "sub" } });
+    expect([...db.store.keys()].filter((k) => k.startsWith("entitlements/"))).toEqual([]);
+    expect(db.store.get(`purchases/${tokenHash("tok")}`)).toMatchObject({ voided: true, uid: null });
+    // And the used token still can't be redeemed by another account
+    await expect(ops.verifyPurchase("u2", PRODUCTS.tripPass, "tok")).rejects.toThrow(/another Orbit account/);
+  });
 });
 
 describe("Pro features in a trip", () => {

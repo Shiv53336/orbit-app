@@ -38,6 +38,9 @@ class FakeRef {
   async delete() {
     this.db.store.delete(this.path);
   }
+  async update(d: Record<string, unknown>) {
+    this.patch(d);
+  }
 }
 
 class FakeCol {
@@ -156,6 +159,29 @@ describe("deleteAccountData", () => {
     expect(deletedPrefixes).toContain("users/me/");
     expect(db.store.has("users/friend")).toBe(true);
     expect(deletedUsers).toEqual(["me"]);
+  });
+
+  it("takes what they bought off the account, and leaves the records that stop a purchase being used twice", async () => {
+    const put = (path: string, data: object) => db.store.set(path, structuredClone(data) as Record<string, unknown>);
+    put("entitlements/me", { passCredits: 2, proUntil: 9_999_999_999_999, proPlan: "yearly", freeTripUsed: true });
+    put("entitlements/friend", { passCredits: 1 });
+    put("tripSlots/reserved1", { uid: "me", plan: "pass" });
+    put("tripSlots/theirslot", { uid: "friend", plan: "free" });
+    put("purchases/tok1", { uid: "me", productId: "trip_pass", quantity: 2 });
+    put("purchases/tok2", { uid: "friend", productId: "trip_pass", quantity: 1 });
+    put("subscriptions/sub1", { uid: "me", productId: "orbit_pro", state: "SUBSCRIPTION_STATE_ACTIVE", expiry: 9_999_999_999_999 });
+
+    await deleteAccountData("me", deps);
+
+    expect(db.store.has("entitlements/me")).toBe(false);
+    expect(db.store.has("tripSlots/reserved1")).toBe(false);
+    // The records stay so the same Play token can't be redeemed again, but they no longer name the person
+    expect(db.store.get("purchases/tok1")).toMatchObject({ uid: null, accountDeleted: true, productId: "trip_pass" });
+    expect(db.store.get("subscriptions/sub1")).toMatchObject({ uid: null, accountDeleted: true });
+    // Nobody else's
+    expect(db.store.get("entitlements/friend")).toEqual({ passCredits: 1 });
+    expect(db.store.has("tripSlots/theirslot")).toBe(true);
+    expect(db.store.get("purchases/tok2")).toMatchObject({ uid: "friend" });
   });
 
   it("removes the forms the person signed on trips that go on, and leaves other people's", async () => {

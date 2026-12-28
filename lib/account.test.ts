@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planDeparture } from "./account";
+import { deletionWarnings, planDeparture } from "./account";
 import type { Member, Trip } from "./types";
 
 const member = (id: string, userId: string | null, role: Member["role"] = "member", upiId: string | null = null): Member => ({ id, name: id.toUpperCase(), color: "indigo", userId, role, upiId });
@@ -120,3 +120,19 @@ describe("an agency account that is not the trip's owner", () => {
     expect(d.kind === "update" && [d.patch.ownerId, d.patch.agency?.ownerId, d.patch.memberUserIds]).toEqual(["lead", "lead", ["lead", "client1"]]);
   });
 });
+
+describe("what a person is told before deleting an account they have paid on", () => {
+  const now = 1_800_000_000_000;
+  it("an active Orbit Pro must be cancelled in Google Play: deleting the account doesn't stop the charge", () => {
+    expect(deletionWarnings({ proUntil: now + 86_400_000 }, now)).toEqual({ pro: true, passes: 0 });
+    expect(deletionWarnings({ proUntil: now - 1 }, now).pro).toBe(false);
+    expect(deletionWarnings({ proUntil: 0 }, now).pro).toBe(false);
+  });
+  it("unused passes of both kinds are counted, and nothing bought means nothing to say", () => {
+    expect(deletionWarnings({ passCredits: 2, bigCredits: 1 }, now)).toEqual({ pro: false, passes: 3 });
+    expect(deletionWarnings({ passCredits: -1 }, now).passes).toBe(0);
+    expect(deletionWarnings(null, now)).toEqual({ pro: false, passes: 0 });
+    expect(deletionWarnings({}, now)).toEqual({ pro: false, passes: 0 });
+  });
+});
+

@@ -54,3 +54,15 @@ export function planDeparture(trip: Trip, uid: UserId): Departure {
 
 /** The exact text the user types to confirm; the function refuses anything else. */
 export const DELETE_CONFIRMATION = "DELETE";
+
+/**
+ * What a person should hear before they delete their account, from what they have bought (lib/plans Entitlement).
+ * Deleting the account can't cancel an Orbit Pro subscription: that lives in Google Play and goes on charging
+ * until they cancel it there. Passes they bought and haven't used are gone with the account.
+ */
+export function deletionWarnings(ent: { proUntil?: number; passCredits?: number; bigCredits?: number } | null | undefined, now = Date.now()): { pro: boolean; passes: number } {
+  return { pro: !!ent?.proUntil && ent.proUntil > now, passes: Math.max(0, ent?.passCredits ?? 0) + Math.max(0, ent?.bigCredits ?? 0) };
+}
+
+/** Google Play's own page for cancelling a subscription. */
+export const PLAY_SUBSCRIPTIONS_URL = "https://play.google.com/store/account/subscriptions";

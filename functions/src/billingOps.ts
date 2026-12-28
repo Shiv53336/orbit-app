@@ -270,8 +270,10 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
         const recRef = db.collection("purchases").doc(tokenHash(voided));
         await db.runTransaction(async (tx) => {
           const rec = await tx.get(recRef);
-          const data = rec.data() as { uid: string; productId?: string; quantity?: number; voided?: boolean } | undefined;
+          const data = rec.data() as { uid: string | null; productId?: string; quantity?: number; voided?: boolean } | undefined;
           if (!data || data.voided) return;
+          // The buyer deleted their account (accountOps): there are no passes left to take back
+          if (!data.uid) return void tx.update(recRef, { voided: true });
           const ent = ((await tx.get(entRef(data.uid))).data() ?? {}) as Entitlement;
           // Take back the passes if they're still unused; a trip already made keeps its plan.
           const field = isBigProduct(data.productId) ? "bigCredits" : "passCredits";
