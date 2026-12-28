@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { canEditPlan } from "@/lib/agency";
+import { ticketSays } from "@/lib/cutoff";
 import { dayProgress, fmtSpan, fmtTime, minutesOf, tripEndISO } from "@/lib/dates";
 import { fmtKm, mapsPlaceUrl } from "@/lib/geo";
 import { dayView, inWords, shortClock, todayView, type TodayView } from "@/lib/homeTrip";
@@ -51,14 +52,30 @@ function useTicks(trip: Trip, ticket: RefObject<TicketHandle | null>, name: (s: 
   return { shown, markDone };
 }
 
-/** The gold button that takes the group to the stop, in the maps app */
-function NavigateLink({ stop }: { stop: Stop }) {
+/** The button that takes the group to the stop, in the maps app */
+function NavigateLink({ stop, tone }: { stop: Stop; tone: "gold" | "line" }) {
   return (
-    <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
+    <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={paperBtn(tone)}>
       <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
       Navigate
     </a>
   );
+}
+
+/** One gold button: the thing to do now. It is Navigate, until the stop looks over; then it is "Yes, done", as on the Plan. */
+function StopButtons({ stop, over, canEdit, place, onDone }: { stop: Stop; over: boolean; canEdit: boolean; place: string; onDone: () => void }) {
+  const go = <NavigateLink key="go" stop={stop} tone={over ? "line" : "gold"} />;
+  const done = canEdit && (
+    <PaperButton key="done" tone={over ? "gold" : undefined} icon="check" onClick={onDone} aria-label={`${over ? "Yes, done" : "Mark done"}: ${place}`}>
+      {over ? "Yes, done" : "Mark done"}
+    </PaperButton>
+  );
+  return <>{over ? [done, go] : [go, done]}</>;
+}
+
+/** The closing time, once it can't wait */
+function Closes({ stop }: { stop: Stop }) {
+  return <p className="pp-note hm-shut">Closes {fmtTime(stop.closesAt!)}</p>;
 }
 
 /** "in 40 min". Changes every minute, so it is not read out with the ticket: the time itself is on it too. */
@@ -107,6 +124,7 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, onCredit,
   if (!today) return null;
   const canEdit = canEditPlan(trip, user.id);
   const { stop, here, nowMin } = today.at;
+  const says = stop && ticketSays(stop, here, nowMin, canEdit);
   const note = stop ? stopNote(stop, en) : "";
   const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
   const ahead = rest?.next ? dayView(trip, today.day + 1) : null;
@@ -132,14 +150,7 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, onCredit,
         stub={
           <div className="pp-acts">
             {stop ? (
-              <>
-                <NavigateLink stop={stop} />
-                {canEdit && (
-                  <PaperButton icon="check" onClick={() => markDone(stop)} aria-label={`Mark done: ${stopPlace(stop, en)}`}>
-                    Mark done
-                  </PaperButton>
-                )}
-              </>
+              <StopButtons stop={stop} over={!!says?.over} canEdit={canEdit} place={stopPlace(stop, en)} onDone={() => markDone(stop)} />
             ) : (
               <PaperButton tone="gold" onClick={rest!.step.go}>
                 {rest!.step.label}
@@ -150,9 +161,10 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, onCredit,
       >
         {stop ? (
           <>
-            <Kick tint={here ? `since ${fmtTime(stop.time)}` : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{here ? "Here now" : "Next stop"}</Kick>
+            <Kick tint={says?.over ? undefined : here ? `since ${fmtTime(stop.time)}` : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{says?.kick}</Kick>
             <h3 className="pp-tk-title">{stopPlace(stop, en)}</h3>
             {note && <p className="pp-note line-clamp-2">{note}</p>}
+            {says?.closes && <Closes stop={stop} />}
             <Facts
               items={[
                 { label: "Time", value: fmtTime(stop.time) },
@@ -230,6 +242,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates, onCredit }: LivePro
   if (!today) return null;
   const canEdit = canEditPlan(trip, user.id);
   const { stop, here, nowMin } = today.at;
+  const says = stop && ticketSays(stop, here, nowMin, canEdit);
   const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
   const note = stop ? stopNote(stop, en) : "";
   const places = placesOf(trip);
@@ -269,14 +282,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates, onCredit }: LivePro
         stub={
           <div className="pp-acts">
             {stop ? (
-              <>
-                <NavigateLink stop={stop} />
-                {canEdit && (
-                  <PaperButton icon="check" onClick={() => markDone(stop)} aria-label={`Mark done: ${stopPlace(stop, en)}`}>
-                    Mark done
-                  </PaperButton>
-                )}
-              </>
+              <StopButtons stop={stop} over={!!says?.over} canEdit={canEdit} place={stopPlace(stop, en)} onDone={() => markDone(stop)} />
             ) : (
               <PaperButton tone="gold" onClick={rest!.step.go}>
                 {rest!.step.label}
@@ -291,13 +297,14 @@ export function AlsoLive({ trip, now, user, onMenu, onDates, onCredit }: LivePro
         <div className="min-w-0 flex-1">
           {stop ? (
             <>
-              <Kick tint={here ? undefined : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{here ? "Here now" : "Next stop"}</Kick>
+              <Kick tint={here ? undefined : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{says?.kick}</Kick>
               <h3 className="pp-tk-title">{stopPlace(stop, en)}</h3>
               <p className="pp-note">
-                {here ? `Since ${fmtTime(stop.time)}` : fmtTime(stop.time)}
+                {here && !says?.over ? `Since ${fmtTime(stop.time)}` : fmtTime(stop.time)}
                 {today.leg && `, ${fmtKm(today.leg.km, today.leg.estimated, unit)}`}
               </p>
               {note && <p className="pp-note line-clamp-2">{note}</p>}
+              {says?.closes && <Closes stop={stop} />}
             </>
           ) : (
             <>

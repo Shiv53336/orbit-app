@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { firstRisk, latestSafeExit, ruleSuggestions, shiftPlan } from "./cutoff";
+import { trainWords } from "../components/trip/plan/late";
+import { firstChoice, firstRisk, lateChoices as planChoices, latestSafeExit, ruleSuggestions, shiftPlan, ticketSays, timePassed, wayTo } from "./cutoff";
 import { clock } from "./dayTimes";
 import { dueAt, keepsTime } from "./fixedTime";
 import { laterPoints, latePlan, lateChoices, trainNext } from "./lateDay";
@@ -63,8 +64,80 @@ describe("running late with a train on the day", () => {
     expect(times([S("a", "11:00"), S("b", "11:12"), train], 60)).toEqual(["11:07 a", "11:12 b", "11:15 train"]);
   });
   it("a train nobody ticked is behind the group once its time has come, and the rest of the day moves again", () => {
-    expect(times(day, 30, at(11, 40))).toEqual(["08:00 tea", "09:00 ghat", "11:15 train", "15:30 fort", "19:30 hotel"]);
+    expect(times(day, 30, at(11, 40))).toEqual(["11:15 train", "15:30 fort", "19:30 hotel"]);
     expect(shiftPlan(day, 30, [], null, at(11, 40)).hold).toBeNull();
+  });
+});
+
+describe("by the clock: no time that has passed", () => {
+  const near = (lat: number) => ({ coords: { lat, lng: 83 } });
+  const last = [S("breakfast", "08:30", near(25.3)), S("train", "11:15", { place: "Train home", note: "Reach the station by 10:45 AM", ...near(25.33) })];
+
+  it("a stop whose time has come is where the group is, and the train is nearly gone", () => {
+    const plan = shiftPlan(last, 30, [], null, at(10, 50));
+    expect([plan.at?.id, plan.kept.map((k) => `${clock(k.eta)} ${k.stop.id}`)]).toEqual(["breakfast", ["08:30 breakfast", "11:15 train"]]);
+    expect(plan.missed).toMatchObject({ stop: { id: "train" }, before: null });
+    expect(trainWords(plan, (s) => s.place)).toEqual({ bad: true, text: "You may miss Train home at 11:15\u00a0AM. Leave now." });
+    // Skipping the stop they are at would not help, and there is no delay to choose
+    expect([ruleSuggestions(last, 30, 3, at(10, 50)), planChoices(last, 0, at(10, 50))]).toEqual([[], []]);
+    expect(shiftPlan(last, 30, [], null, at(9, 30)).missed).toBeNull();
+  });
+  it("without a train: lunch keeps its time, the next stop is no earlier than now and the way there", () => {
+    const free = [S("lunch", "13:00", near(25.3)), S("sarnath", "15:30", near(25.4)), S("lassi", "19:30", near(25.3))];
+    expect(times(free, 30, at(14, 40))).toEqual(["13:00 lunch", "16:00 sarnath", "20:00 lassi"]);
+    const way = wayTo(free[0], free[1])!;
+    expect(way).toBeGreaterThan(10);
+    const late = shiftPlan(free, 15, [], null, at(15, 28));
+    expect(late.raised).toBe(true);
+    // Everything after it moves with it
+    expect(late.kept.map((k) => k.eta)).toEqual([at(13), at(15, 28) + way, at(19, 30) + way - 2]);
+    // What is offered starts at how late it really is
+    const behind = Math.ceil((way - 2) / 5) * 5;
+    const offered = planChoices(free, behind, at(15, 28));
+    expect([offered[0], firstChoice(offered, behind)]).toEqual([behind, behind]);
+  });
+  it("one that starts late moves only into the future, with the way to it", () => {
+    const bus = [S("hotel", "09:00", { ...near(25.3), done: true }), S("bus", "10:00", near(25.4)), S("darshan", "12:00")];
+    expect(times(bus, 60, at(10, 20))[0]).toBe("11:00 bus");
+    // 10:30 has not passed at 10:20, but nobody can be there by then
+    expect(times(bus, 30, at(10, 20))).toEqual(["10:00 bus", "12:30 darshan"]);
+  });
+  it("sees that a new time went by while the sheet was open", () => {
+    const plan = shiftPlan([S("bus", "10:00"), S("darshan", "12:00")], 30, [], null, at(9, 50));
+    expect([timePassed(plan, at(10, 29)), timePassed(plan, at(10, 31))]).toEqual([false, true]);
+  });
+});
+
+describe("the way to the station", () => {
+  const lunch = S("lunch", "13:30", { coords: { lat: 25.31, lng: 83.004 } });
+  const agra = S("agra", "14:30", { place: "Train to Agra", coords: { lat: 25.327, lng: 82.986 } });
+  it("counts for a train as it does for a flight at the same place and time", () => {
+    const flight = { ...agra, place: "IndiGo 6E-412", leg: { mode: "flight" as const, at: "from" as const } };
+    expect(wayTo(lunch, agra)).toBeGreaterThan(0);
+    expect(wayTo(lunch, agra)).toBe(wayTo(lunch, flight));
+    expect([agra, flight].map((s) => !!shiftPlan([S("temple", "09:00"), lunch, s], 30, [], null).missed)).toEqual([true, true]);
+  });
+  it("is not known when the pin is where the train goes, or missing, and then nothing is said to fit", () => {
+    expect(wayTo(lunch, { ...agra, coords: { lat: 27.18, lng: 78.01 } })).toBeNull();
+    const plan = shiftPlan([S("lunch", "13:00"), S("agra", "14:30", { place: "Train to Agra" })], 15, [], null);
+    expect([plan.missed, plan.unsure?.left]).toEqual([null, 15]);
+    expect(trainWords(plan, (s) => s.place)).toEqual({ bad: false, text: "Train to Agra is at 2:30\u00a0PM. You have about 15\u00a0min to get there. Leave in good time." });
+  });
+});
+
+describe("what a ticket says about the stop, on Home and on the Plan", () => {
+  const temple = { time: "09:00", closesAt: "11:00" };
+  const say = (h: number, m: number, canEdit = true) => ticketSays(temple, at(h, m) >= at(9), at(h, m), canEdit);
+  it("asks once it has closed, and names the closing time in the last hour", () => {
+    expect(say(8, 20)).toEqual({ over: false, closes: false, kick: "Next stop" });
+    expect(say(9, 10)).toEqual({ over: false, closes: false, kick: "Here now" });
+    expect(say(10, 5)).toEqual({ over: false, closes: true, kick: "Here now" });
+    expect(say(11, 5)).toEqual({ over: true, closes: false, kick: "Done with this stop?" });
+    // Someone who can't tick it off is not asked
+    expect(say(11, 5, false).kick).toBe("Here now");
+  });
+  it("asks three hours on where nothing closes", () => {
+    expect([ticketSays({ time: "19:30" }, true, at(21), true).over, ticketSays({ time: "19:30" }, true, at(23, 30), true).over]).toEqual([false, true]);
   });
 });
 

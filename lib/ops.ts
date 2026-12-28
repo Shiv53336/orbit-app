@@ -2,6 +2,7 @@
 
 import { MAX_TRIP_DAYS, sortStops, spanDays } from "./dates";
 import { forgetBlobUrl } from "./hooks";
+import { same } from "./merge";
 import { withTimes } from "./reorder";
 import { repo } from "./repo";
 import type { TripPatch } from "./repo/types";
@@ -107,9 +108,35 @@ async function moveDocs(tripId: string, stopId: string, day: number, docs: TripD
   const moved = docs.filter((d) => d.stopId === stopId && d.day !== day);
   for (const d of moved) await repo().update(tripId, "docs", d.id, { day });
   return async () => {
-    for (const d of moved) await repo().update(tripId, "docs", d.id, { day: d.day ?? null });
+    const now = await currentDocs(tripId);
+    for (const d of moved) if (stillSo(now, d.id, { stopId, day })) await repo().update(tripId, "docs", d.id, { day: d.day ?? null });
   };
 }
+
+/** The trip's documents as they are now, or null when they can't be read */
+export function currentDocs(tripId: string): Promise<TripDoc[] | null> {
+  return new Promise((resolve) => {
+    let off: (() => void) | null = null;
+    let settled = false;
+    off = repo().listen(tripId, "docs", (list) => {
+      if (settled) return;
+      settled = true;
+      resolve(list);
+      queueMicrotask(() => off?.());
+    });
+    if (settled) off();
+  });
+}
+
+/** False when someone has changed one of these on the document since; one that isn't in the list yet is taken as unchanged. */
+export function stillSo(docs: TripDoc[] | null, id: string, was: Partial<TripDoc>): boolean {
+  const d = docs?.find((x) => x.id === id);
+  return !d || (Object.keys(was) as (keyof TripDoc)[]).every((k) => (d[k] ?? null) === (was[k] ?? null));
+}
+
+/** Of the fields an undo puts back, those that still have the value the change gave them: what someone has typed since is theirs. */
+const stillOurs = (cur: Stop, set: Partial<Stop>, before: Partial<Stop>): Partial<Stop> =>
+  Object.fromEntries((Object.keys(before) as (keyof Stop)[]).filter((k) => same(cur[k], set[k])).map((k) => [k, before[k]])) as Partial<Stop>;
 
 /** The values `patch` replaces on `stop`, to put back later. A field the stop did not have comes back as undefined, which takes it off again. */
 const replaced = (stop: Stop, patch: Partial<Stop>): Partial<Stop> => Object.fromEntries((Object.keys(patch) as (keyof Stop)[]).map((k) => [k, stop[k]])) as Partial<Stop>;
@@ -117,7 +144,7 @@ const replaced = (stop: Stop, patch: Partial<Stop>): Partial<Stop> => Object.fro
 /**
  * Changes some fields of a stop, and its day when `toDay` is given, on the trip as it is now. `shown` is the stop as
  * the page had it: it is put back if someone removed it meanwhile, so what was typed is not lost. Returns the undo,
- * which puts back these fields and this day and nothing else.
+ * which puts back these fields and this day and nothing else, each only while it is still as this change left it.
  */
 export async function editStop(tripId: string, shown: Stop, fromDay: number, patch: Partial<Stop>, toDay: number | null, docs: TripDoc[]): Promise<StopUndo> {
   const trip = await currentTrip(tripId);
@@ -132,8 +159,9 @@ export async function editStop(tripId: string, shown: Stop, fromDay: number, pat
     const now = await currentTrip(tripId);
     const cur = now && findStop(now, shown.id);
     if (!now || !cur) return;
-    await repo().updateTrip(tripId, { days: putStop(now.days, day !== at.day && now.days[at.day - 1] ? at.day : cur.day, { ...cur.stop, ...before }) }, now);
-    await docsBack?.();
+    const goesBack = day !== at.day && cur.day === day && !!now.days[at.day - 1];
+    await repo().updateTrip(tripId, { days: putStop(now.days, goesBack ? at.day : cur.day, { ...cur.stop, ...stillOurs(cur.stop, patch, before) }) }, now);
+    if (goesBack) await docsBack?.();
   };
 }
 
@@ -269,8 +297,9 @@ export async function restoreStop(tripId: string, day: number, stop: Stop, links
   const trip = await currentTrip(tripId);
   if (!trip || !trip.days[day - 1]) return;
   await saveStop(trip, day, stop);
-  // Their day was never touched, so only the link comes back
-  for (const id of links.docs) await repo().update(tripId, "docs", id, { stopId: stop.id });
+  // Their day was never touched, so only the link comes back, unless the ticket has gone to another stop since
+  const docs = links.docs.length ? await currentDocs(tripId) : null;
+  for (const id of links.docs) if (stillSo(docs, id, { stopId: null })) await repo().update(tripId, "docs", id, { stopId: stop.id });
   for (const id of links.photos) await repo().update(tripId, "photos", id, { stopId: stop.id });
   for (const id of links.expenses) await repo().update(tripId, "expenses", id, { stopId: stop.id });
   for (const id of links.bookings) await repo().update(tripId, "bookings", id, { stopId: stop.id });
@@ -293,21 +322,26 @@ export async function moveStopToDay(tripId: string, stopId: string, toDay: numbe
 
 /**
  * Gives stops of one day new times (a new order, Running late), with anything else that belongs to the same change in
- * `also`. Returns the undo: each stop's own time, and the typed way on a new order made it let go of.
+ * `also`. Returns the undo: each stop's own time, and the typed way on a new order made it let go of. A stop someone
+ * has given another time since keeps that one.
  */
 export async function setTimes(tripId: string, day: number, times: Record<string, string>, also: TripPatch = {}): Promise<StopUndo> {
   const trip = await currentTrip(tripId);
   if (!trip) throw new Error("This trip isn't here any more.");
   const days = withTimes(trip.days, day, times);
-  const before = new Map<string, Partial<Stop>>();
+  const before = new Map<string, { set: Partial<Stop>; was: Partial<Stop> }>();
   trip.days[day - 1]?.stops.forEach((s, i) => {
     const n = days[day - 1].stops[i];
-    if (n !== s) before.set(s.id, n.legOverride === s.legOverride ? { time: s.time } : { time: s.time, legOverride: s.legOverride });
+    if (n !== s) before.set(s.id, { set: n, was: n.legOverride === s.legOverride ? { time: s.time } : { time: s.time, legOverride: s.legOverride } });
   });
   await repo().updateTrip(tripId, { ...also, days }, trip);
   return async () => {
     const now = await currentTrip(tripId);
-    if (now) await repo().updateTrip(tripId, { days: now.days.map((d) => (d.stops.some((s) => before.has(s.id)) ? { ...d, stops: sortStops(d.stops.map((s) => (before.has(s.id) ? { ...s, ...before.get(s.id) } : s))) } : d)) }, now);
+    const back = (s: Stop) => {
+      const b = before.get(s.id);
+      return b ? { ...s, ...stillOurs(s, b.set, b.was) } : s;
+    };
+    if (now) await repo().updateTrip(tripId, { days: now.days.map((d) => (d.stops.some((s) => before.has(s.id)) ? { ...d, stops: sortStops(d.stops.map(back)) } : d)) }, now);
   };
 }
 

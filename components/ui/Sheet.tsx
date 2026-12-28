@@ -435,6 +435,39 @@ function useSnapSheet(
   return { on, dragProps, handle, onFocusIn };
 }
 
+/** How long after a sheet has gone a second tap on the same spot still belongs to it, and how near counts as the same */
+const DOUBLE_TAP_MS = 700;
+const SAME_SPOT = 24;
+
+/**
+ * A double tap on a sheet's button: the first tap closes the sheet, and the second would land on whatever lies under
+ * it ("Add to Monday" opened Photos). That second tap is dropped. Any other spot works at once.
+ */
+function useSwallowSecondTap(panel: RefObject<HTMLDivElement | null>, open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    let last: { x: number; y: number; at: number } | null = null;
+    const note = (e: PointerEvent) => {
+      last = panel.current?.contains(e.target as Node) ? { x: e.clientX, y: e.clientY, at: performance.now() } : null;
+    };
+    document.addEventListener("pointerdown", note, true);
+    return () => {
+      document.removeEventListener("pointerdown", note, true);
+      // Closed by something else, long after the last tap in it
+      if (!last || performance.now() - last.at > 2 * DOUBLE_TAP_MS) return;
+      const { x, y } = last;
+      const drop = (e: MouseEvent) => {
+        // A click from the keyboard has no spot
+        if (e.detail === 0 || Math.hypot(e.clientX - x, e.clientY - y) > SAME_SPOT) return;
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      document.addEventListener("click", drop, true);
+      setTimeout(() => document.removeEventListener("click", drop, true), DOUBLE_TAP_MS);
+    };
+  }, [open, panel]);
+}
+
 interface SheetProps {
   open: boolean;
   onClose: () => void;
@@ -526,6 +559,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
   }, [asking, guard, dirty, close]);
   useEscape(open, askClose);
   useDialog(open, backdrop, panel);
+  useSwallowSecondTap(panel, open);
   const closeDrag = useDragToClose(panel, askClose);
   const snap = useSnapSheet(variant === "bottom" && !wide ? snapPoints : undefined, initialSnap, open, backdrop, panel, askClose);
   const dragProps = snap.on ? snap.dragProps : closeDrag;

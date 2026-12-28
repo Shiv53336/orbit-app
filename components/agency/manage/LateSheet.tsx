@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { withUpdate } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
-import { aheadNow, atRisk } from "@/lib/cutoff";
+import { aheadNow, atRisk, firstChoice, shiftPlan } from "@/lib/cutoff";
 import { fmtMinutes, fmtTime, minutesOf, sortStops } from "@/lib/dates";
 import { oneLine } from "@/lib/homeTrip";
 import { lateChoices, latePlan, laterPoints, lateSoFar, trainNext } from "@/lib/lateDay";
@@ -16,10 +16,11 @@ import { repo } from "@/lib/repo";
 import { tripMinutes } from "@/lib/tripClock";
 import type { Day, MeetingPoint, Stop } from "@/lib/types";
 import { PaperButton } from "../../paper";
-import { lateBy } from "../../trip/plan/late";
+import { lateBy, trainWords } from "../../trip/plan/late";
 import { useTripData } from "../../trip/TripContext";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
+import { cn } from "../../ui/cn";
 import { SheetTitle, many } from "./bits";
 
 /** The points with these times instead of their own */
@@ -48,13 +49,20 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
   }, [stops, nowMin, en]);
   const [picked, setPicked] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const by = picked && options.includes(picked) ? picked : ([late, 30].find((m) => options.includes(m)) ?? options[0] ?? 0);
+  const by = picked && options.includes(picked) ? picked : firstChoice(options, late);
   const plan = by ? latePlan(stops, by, nowMin) : null;
   const closed = new Map(plan?.checks.filter(atRisk).map((c) => [c.stop.id, c]));
   const { joined, total } = guestsJoined(trip);
   const next = plan?.moved[0];
   const all = lateSoFar(trip, day) + by;
   const train = trainNext(stops, nowMin);
+  // With nothing to move there may still be a train to catch
+  const words = trainWords(plan ?? shiftPlan(stops, 0, [], null, nowMin), (s) => stopPlace(s, en), "Skip a stop before it, on the Plan.");
+  const warning = words && (
+    <p role="alert" className={cn("mg-say font-semibold", words.bad ? "!text-danger" : "!text-ink")}>
+      {words.text}
+    </p>
+  );
   const when = (s: Stop) => `${stopPlace(s, en)} at ${oneLine(fmtTime(s.time))}`;
 
   async function send() {
@@ -133,11 +141,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
               </button>
             ))}
           </div>
-          {plan.missed && (
-            <p role="alert" className="mg-say !text-danger font-semibold">
-              You may miss {when(plan.missed.stop)}. Skip a stop before it, on the Plan.
-            </p>
-          )}
+          {warning}
           <ul className="mg-times" aria-live="polite">
             {plan.at && (
               <li>
@@ -171,6 +175,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
         </div>
       ) : (
         <div className="space-y-4">
+          {warning}
           <p className="mg-say">{train ? `${when(train)} keeps its time, and so does the day after it, so there is nothing to move.` : stops.some((s) => !s.done && s.time) ? "It is too late in the day to move the rest of the plan." : "There is nothing left on today's plan to move."} You can still tell everyone.</p>
           <PaperButton tone="navy" className="w-full" onClick={onMessage}>
             Send a message

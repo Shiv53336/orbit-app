@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { canManage } from "@/lib/agency";
 import { dayDate, fmtTime, sortStops } from "@/lib/dates";
 import { mapsPlaceUrl } from "@/lib/geo";
-import { deleteStop, linksOf, moveStopToDay, patchStopNow, restoreStop, setTimes } from "@/lib/ops";
+import { deleteStop, editStop, linksOf, moveStopToDay, restoreStop, setTimes } from "@/lib/ops";
 import { fixedStops, step } from "@/lib/planOrder";
 import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayDay } from "@/lib/planWords";
@@ -59,12 +59,11 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   }
 
   async function later(by: number) {
-    const before = stop.time;
     const t = nudgeTime(stop.time, by);
     if (!t) return setEdge(true);
     onClose();
-    await patchStopNow(trip.id, stop.id, { time: t });
-    toast(`${name} is now at ${fmtTime(t)}`, { label: "Undo", run: () => void patchStopNow(trip.id, stop.id, { time: before }) });
+    const undo = await editStop(trip.id, stop, day, { time: t }, null, docs);
+    toast(`${name} is now at ${fmtTime(t)}`, { label: "Undo", run: () => void undo() });
   }
 
   async function moveTo(n: number) {

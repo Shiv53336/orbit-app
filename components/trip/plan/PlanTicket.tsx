@@ -2,8 +2,7 @@
 
 import { useMemo, type Ref } from "react";
 import { minutesOf, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
-import { closesTooSoon, closingMin } from "@/lib/dayTimes";
-import { probablyOver } from "@/lib/cutoff";
+import { ticketSays } from "@/lib/cutoff";
 import { tripTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm, mapsPlaceUrl } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
@@ -28,9 +27,6 @@ function ago(days: number): string {
   const [n, w] = days < 14 ? [days, "day"] : days < 60 ? [Math.round(days / 7), "week"] : days < 700 ? [Math.round(days / 30.4), "month"] : [Math.round(days / 365), "year"];
   return `${n} ${w}${n === 1 ? "" : "s"} ago`;
 }
-
-/** The group is there: no more than this left before the place closes, and the ticket says so. Ahead of a stop it is the rule every closing time has (lib/dayTimes.ts). */
-const CLOSES_SOON = 60;
 
 /**
  * The paper ticket over the picture, on every view of the Plan. During the trip it is where the group is or
@@ -135,7 +131,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
               <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
               Navigate
             </a>
-            <PaperButton tone="line" icon="map" onClick={() => acts.map(null)}>
+            <PaperButton tone="line" icon="map" className="whitespace-nowrap !px-2" onClick={() => acts.map(null)}>
               See the map
             </PaperButton>
           </div>
@@ -223,13 +219,11 @@ function wayTo(dayStops: Stop[], stop: Stop, unit: ReturnType<typeof useDistance
 }
 
 function LiveTicket({ stop, day, here, nowMin, en, pic, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; nowMin: number; en: boolean; pic: React.ReactNode; far: string; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
-  const over = canEdit && here && probablyOver(stop, nowMin);
+  const { over, closes, kick } = ticketSays(stop, here, nowMin, canEdit);
   const place = stopPlace(stop, en);
   const at = minutesOf(stop.time);
   // One thing that can't wait stays in view: the booking to show at the gate, a closing time close by, a rule ("No phones")
   const pass = docs.find((d) => d.code) ?? docs[0];
-  const closes = stop.closesAt ? closingMin(stop) : null;
-  const closing = closes !== null && !over && (nowMin < at ? closesTooSoon(stop) : closes - nowMin <= CLOSES_SOON);
   const rule = (stop.chips ?? []).find((c) => (c.tone ?? chipToneFor(c.text)) === "rose");
   const go = (
     <a key="go" href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={paperBtn(over ? "line" : "gold")}>
@@ -265,12 +259,12 @@ function LiveTicket({ stop, day, here, nowMin, en, pic, far, docs, acts, canEdit
       <button type="button" className="pl-tk-open" onClick={() => acts.openStop(stop, day)}>
         {pic}
         <span className="pl-tk-body block">
-          <Kick tint={here ? undefined : `in ${fmtClimbTime(at - nowMin)}`}>{over ? "Done with this stop?" : here ? "Here now" : "Next stop"}</Kick>
+          <Kick tint={here ? undefined : `in ${fmtClimbTime(at - nowMin)}`}>{kick}</Kick>
           <span className="pp-tk-title pl-tk-3">{place}</span>
           <span className="pp-note block">
             {[fmtTime(stop.time), far].filter(Boolean).join(", ")}
-            {(closing || (rule && !pass)) && (
-              <span className="pl-tk-warn block font-bold">{[closing ? `Closes ${fmtTime(stop.closesAt!)}` : "", rule && !pass ? chipParts(rule.text).label.trim() : ""].filter(Boolean).join(", ")}</span>
+            {(closes || (rule && !pass)) && (
+              <span className="pl-tk-warn block font-bold">{[closes ? `Closes ${fmtTime(stop.closesAt!)}` : "", rule && !pass ? chipParts(rule.text).label.trim() : ""].filter(Boolean).join(", ")}</span>
             )}
           </span>
         </span>

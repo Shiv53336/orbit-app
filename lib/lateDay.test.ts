@@ -33,7 +33,8 @@ describe("running late", () => {
   });
   it("offers how late it really is, and only what can be", () => {
     expect(lateChoices(day, 0, at(9, 10))).toEqual([15, 30, 60]);
-    expect(lateChoices(day, 20, at(9, 10))).toEqual([15, 20, 30, 60]);
+    // 15 minutes would be a time the group can no longer make
+    expect(lateChoices(day, 20, at(9, 10))).toEqual([20, 30, 60]);
     // 47 minutes after the bus: 50 is the delay that puts it in the future again
     expect(lateChoices(day, 0, at(10, 47))).toEqual([15, 30, 50, 60]);
     expect(lateChoices(day, 25, at(10, 47))).toEqual([25, 30, 50, 60]);

@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { aheadNow } from "@/lib/cutoff";
-import { sortStops, tripPhase } from "@/lib/dates";
 import { destinationRange } from "@/lib/destinations";
 import { nearestKnownCoords } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
@@ -10,7 +8,6 @@ import { liveStop } from "@/lib/liveStop";
 import { patchStopNow, undoAll } from "@/lib/ops";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { switchTab } from "@/lib/router";
-import { tripMinutes } from "@/lib/tripClock";
 import type { LatLng, Stop, TripDoc } from "@/lib/types";
 import { saveScroll, useTripUI } from "@/lib/ui-state";
 import { useTripSpot } from "@/lib/usePlacePhotos";
@@ -25,7 +22,6 @@ import { useTripData } from "../TripContext";
 import type { PlanActs } from "./acts";
 import { AddStop } from "./AddStop";
 import { DayMenu } from "./DayMenu";
-import { lateBy, leaveSentence } from "./late";
 import { LateSheet } from "./LateSheet";
 import { StopActions } from "./StopActions";
 
@@ -171,15 +167,8 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
   else if (open?.kind === "many") sheet = <ReorderSheet key={open.day} day={open.day} onClose={close} />;
   else if (open?.kind === "fit")
     sheet = <DayFitSheet key={open.day} trip={trip} day={open.day} en={en} onClose={() => setOpen((o) => (o === open ? null : o))} onEditStop={(stop) => setOpen({ kind: "edit", stop, day: open.day, timing: true })} />;
-  else if (open?.kind === "late") {
-    const phase = tripPhase(trip, new Date());
-    const isToday = phase.phase === "live" && phase.day === open.day;
-    const nowMin = tripMinutes(trip, new Date());
-    const all = sortStops(trip.days[open.day - 1]?.stops ?? []);
-    // Today, a stop the group has clearly left is not shifted or checked, even if nobody ticked it (lib/cutoff.ts aheadNow)
-    const stops = isToday ? aheadNow(all, nowMin) : all;
-    sheet = <LateSheet key={open.day} day={open.day} stops={stops} nowMin={isToday ? nowMin : null} liveLate={isToday ? lateBy(stops, nowMin, en) : 0} onTime={isToday ? leaveSentence(trip, new Date(), en) : null} onClose={close} />;
-  } else if (open?.kind === "pick") sheet = <PlacePicker key={open.title} trip={trip} place={{ title: open.title, thumb: "", author: "", license: "", source: "", at: open.at }} range={open.range} onClose={close} />;
+  else if (open?.kind === "late") sheet = <LateSheet key={open.day} day={open.day} onClose={close} />;
+  else if (open?.kind === "pick") sheet = <PlacePicker key={open.title} trip={trip} place={{ title: open.title, thumb: "", author: "", license: "", source: "", at: open.at }} range={open.range} onClose={close} />;
   else if (open?.kind === "doc") sheet = <DocViewer doc={open.doc} onClose={() => setOpen((o) => (o === open ? null : o))} onEdit={(doc) => setOpen({ kind: "docEdit", doc })} />;
   else if (open?.kind === "docEdit") sheet = <DocSheet doc={open.doc} onClose={close} />;
 

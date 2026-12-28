@@ -12,11 +12,13 @@ import type { Stop } from "./types";
  * station, an airport or a jetty with that way of travelling on it. A tag "Train" on an ordinary stop can't say
  * whether the train leaves from there, so it holds nothing. Someone who turned Fixed time off has the last word.
  */
-const RIDES: (TravelMode | null | undefined)[] = ["train", "flight", "boat"];
+export const RIDES: (TravelMode | null | undefined)[] = ["train", "flight", "boat"];
 const LEAVES_FROM = /\b(?:airport|station|junction|terminal|terminus|jetty|pier|port|harbou?r)\b/i;
 
-export function keepsTime(stop: Pick<Stop, "place" | "placeEn" | "leg" | "chips" | "fixedTime">): boolean {
-  if (stop.fixedTime !== undefined) return stop.fixedTime;
+export const keepsTime = (stop: Pick<Stop, "place" | "placeEn" | "leg" | "chips" | "fixedTime">): boolean => stop.fixedTime ?? isRide(stop);
+
+/** The stop is a train, a flight or a boat itself */
+export function isRide(stop: Pick<Stop, "place" | "placeEn" | "leg" | "chips">): boolean {
   if (stop.leg || RIDES.includes(arrivalMode(stop))) return true;
   const by = leavingBy(stop);
   if (by && by !== "bus") return true;
