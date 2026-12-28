@@ -47,7 +47,8 @@ service cloud.firestore {
     // The two people limits are lib/plans.ts PEOPLE_LIMIT (big, normal); lib/plans.test.ts fails if they differ.
     function roomForPhoto(tripId, trip) {
       return trip.get('terms', 0) < 2
-        || (trip.memberUserIds.size() <= (trip.get('big', false) == true ? 150 : 15)
+        // Counted as people, not as entries: a list padded with the same id again does not fill the trip
+        || (trip.memberUserIds.toSet().size() <= (trip.get('big', false) == true ? 150 : 15)
           && photosOn(tripId) < photoLimit(trip)
           && (photoLimit(trip) < 1500 || proRoom(trip)));
     }
@@ -138,6 +139,9 @@ service cloud.firestore {
         && !changed().hasAny(['ownerId', 'code', 'plan', 'proUntil', 'proBy', 'terms', 'big', 'keepUntil', 'photosGone'])
         && (resource.data.get('terms', null) == null || resource.data.get('agency', null) != null || !('agency' in changed()))
         && joined().size() == 0
+        // Nobody is on the list twice. joined() compares sets, so repeating an id already there passed it:
+        // a member could pad the list past the people limit and stop photo sharing for everyone.
+        && (!('memberUserIds' in changed()) || request.resource.data.memberUserIds.size() == request.resource.data.memberUserIds.toSet().size())
         && (resource.data.ownerId == request.auth.uid || left().hasOnly([request.auth.uid]))
         && (!changed().hasAny(['joinPolicy', 'joinRequests', 'removed']) || resource.data.ownerId == request.auth.uid)
         && (!changed().hasAny(['agency', 'pay', 'updates', 'stays', 'contacts', 'info', 'rollCall', 'groups']) || runs(resource.data))

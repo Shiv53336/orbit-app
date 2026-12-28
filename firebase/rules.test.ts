@@ -423,6 +423,23 @@ describe("deleting what someone else added", () => {
   });
 });
 
+describe("the list of people on a trip", () => {
+  it("can't be padded with the same person again, and padding would not block photos anyway", async () => {
+    const padded = ["owner", "asha", "ravi", ...Array(20).fill("asha")];
+    await assertFails(updateDoc(T("asha"), { memberUserIds: padded }));
+    await assertFails(updateDoc(T("owner"), { memberUserIds: padded }));
+    // Leaving still works
+    await assertSucceeds(updateDoc(T("ravi"), { memberUserIds: ["owner", "asha"], updatedAt: 2 }));
+    // A list already padded (written before this rule) counts each person once for the photo limit
+    await env.withSecurityRulesDisabled(async (c) => {
+      const f = c.firestore() as unknown as Firestore;
+      await setDoc(doc(f, "trips/t"), trip({ terms: 2, memberUserIds: padded }));
+      await setDoc(doc(f, "trips/t/meta/photos"), { count: 1 });
+    });
+    await assertSucceeds(setDoc(doc(db("asha"), "trips/t/photos/px"), { id: "px", v: 2, uploaderUid: "asha" }));
+  });
+});
+
 describe("the record of money taken out", () => {
   const entry = (by: string, over: object = {}) => ({ id: "l1", tripId: "t", at: 1, by, kind: "expense_deleted", itemId: "e1", title: "Dinner", amountPaise: 50000, ...over });
   it("a member writes an entry under their own name, and nobody can change or delete it", async () => {
