@@ -139,6 +139,28 @@ describe("verifyPurchase", () => {
   });
 });
 
+describe("a purchase with no account on it", () => {
+  const LATER = Date.UTC(2027, 2, 1);
+  it("is taken while older app versions still work, and refused after: nobody can be shown to have made it", async () => {
+    play.products.set("old", { purchaseState: 0 });
+    await ops.verifyPurchase("u1", PRODUCTS.tripPass, "old");
+    expect(ent("u1")).toMatchObject({ passCredits: 1 });
+
+    const later = billingOps(db as unknown as Firestore, play as unknown as PlayApi, () => LATER);
+    play.products.set("loose", { purchaseState: 0 });
+    await expect(later.verifyPurchase("u2", PRODUCTS.tripPass, "loose")).rejects.toThrow(/isn't tied to an Orbit account/);
+    expect(ent("u2")).toBeUndefined();
+    // One already on a person's books stays theirs, and is not given twice
+    await later.verifyPurchase("u1", PRODUCTS.tripPass, "old");
+    expect(ent("u1")).toMatchObject({ passCredits: 1 });
+    // With the buyer's tag on it, it goes to the buyer and to nobody else
+    play.products.set("tagged", { purchaseState: 0, obfuscatedExternalAccountId: await accountTag("u2") });
+    await expect(later.verifyPurchase("u3", PRODUCTS.tripPass, "tagged")).rejects.toThrow(/another Orbit account/);
+    await later.verifyPurchase("u2", PRODUCTS.tripPass, "tagged");
+    expect(ent("u2")).toMatchObject({ passCredits: 1 });
+  });
+});
+
 describe("notifications", () => {
   it("ends Pro when Google Play says the subscription expired", async () => {
     const expiry = new Date(NOW + 86_400_000).toISOString();

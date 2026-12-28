@@ -75,8 +75,20 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
     return trip;
   }
 
-  async function checkAccount(uid: string, tag: string | undefined) {
-    if (tag && tag !== (await accountTag(uid))) throw new BillingError("permission-denied", "This purchase belongs to another Orbit account");
+  /**
+   * A purchase belongs to the Orbit account it was made from: Google Play keeps the account's tag with it.
+   * One with no tag is from an app version that did not send it; those are taken until older versions stop
+   * working (OLD_APPS_UNTIL). After that a purchase nobody can be shown to have made is refused, or the
+   * first account to report a token would still get it.
+   */
+  async function checkAccount(uid: string, tag: string | undefined, record: FirebaseFirestore.DocumentReference) {
+    if (!tag) {
+      // Already on this person's books (bought before tags were sent): theirs, as it was
+      if (((await record.get()).data() as { uid?: string } | undefined)?.uid === uid) return;
+      if (now() >= OLD_APPS_UNTIL) throw new BillingError("permission-denied", "This purchase isn't tied to an Orbit account. Update Orbit and tap Restore purchases.");
+      return;
+    }
+    if (tag !== (await accountTag(uid))) throw new BillingError("permission-denied", "This purchase belongs to another Orbit account");
   }
 
   const grant = (plan: TripPlan, ent: Entitlement): TripGrant => (plan === "pro" && ent.proUntil ? { plan, proUntil: ent.proUntil } : { plan });
@@ -189,7 +201,7 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
         const p = await play.getProduct(productId, token);
         if (p.purchaseState === 2) throw new BillingError("failed-precondition", "The payment is still pending with Google Play", "pending");
         if (p.purchaseState !== 0) throw new BillingError("failed-precondition", "Google Play says this purchase was cancelled");
-        await checkAccount(uid, p.obfuscatedExternalAccountId);
+        await checkAccount(uid, p.obfuscatedExternalAccountId, db.collection("purchases").doc(hash));
         const qty = Math.max(1, Math.floor(p.quantity ?? 1));
         const entitlement = await db.runTransaction(async (tx) => {
           const rec = await tx.get(db.collection("purchases").doc(hash));
@@ -211,7 +223,7 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
 
       if (productId === PRODUCTS.pro) {
         const s = await play.getSubscription(token);
-        await checkAccount(uid, s.externalAccountIdentifiers?.obfuscatedExternalAccountId);
+        await checkAccount(uid, s.externalAccountIdentifiers?.obfuscatedExternalAccountId, db.collection("subscriptions").doc(hash));
         const item = s.lineItems?.find((l) => l.productId === PRODUCTS.pro) ?? s.lineItems?.[0];
         const expiry = item?.expiryTime ? Date.parse(item.expiryTime) : 0;
         const until = proUntilFrom(s.subscriptionState, expiry, now());
