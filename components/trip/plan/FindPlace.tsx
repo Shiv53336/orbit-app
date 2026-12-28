@@ -10,6 +10,7 @@ import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayStop, weekdayOf } from "@/lib/planWords";
 import type { LatLng, Stop } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
+import { Img } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { PhotoCreditsSheet } from "../PhotoCredits";
 import { useTripData } from "../TripContext";
@@ -22,6 +23,9 @@ export interface FoundPlace {
   about: string;
   photo: PlacePhoto | null;
 }
+
+/** The small map with a pin that stands for a stop of the group's own, drawn for this app */
+export const OWN_PIC = "/art/own-stop.jpg";
 
 /** Lists already fetched this session, so the page opens at once the second time */
 const seen = new Map<string, Sight[]>();
@@ -103,7 +107,9 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
 
   const own = (name: string, sub: string, coords: LatLng | null = null) => (
     <button type="button" className="pl-own" onClick={() => onPick({ kind: "own", name: name.slice(0, 90), coords, about: "", photo: null })}>
-      <PinTile />
+      <span className="pl-pic pl-pic-tile" aria-hidden>
+        <Img sources={[OWN_PIC]} />
+      </span>
       <span>
         <b>{name}</b>
         <small>{sub}</small>

@@ -439,7 +439,7 @@ export interface Trip {
    */
   planLanguage?: string;
   /** The last time someone shifted the rest of a day (Running late), so the others hear about it */
-  lastShift?: { by: UserId; day: number; minutes: number; stops: number; at: number } | null;
+  lastShift?: { by: UserId; day: number; minutes: number; stops: number; at: number; /** All of that day's shifts together, once there was more than one */ total?: number } | null;
   /** Where the trip goes. One entry for a single place (trips made before Jan 2027 have none); its name finds the trip's picture. */
   destinations?: Destination[];
   /** Set on a trip an agency runs for its clients */

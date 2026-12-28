@@ -1,12 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { TIGHT_MIN } from "@/lib/cutoff";
-import { fmtTime, minutesOf } from "@/lib/dates";
-import { closingMin } from "@/lib/dayTimes";
+import { closingAlert } from "@/lib/cutoff";
+import { fmtTime } from "@/lib/dates";
 import { mapsDirectionsUrl, type dayRoute, type LegInfo } from "@/lib/geo";
-import { movable, movedOrder, newTimes } from "@/lib/planOrder";
-import { missedCutoffs } from "@/lib/reorder";
+import { closingTrouble, fixedStops, movable, movedOrder, newTimes, staying } from "@/lib/planOrder";
 import { stopNote, stopPlace } from "@/lib/planText";
 import type { PlacePhoto } from "@/lib/placePhoto";
 import { chipParts, chipToneFor, VAULT_STYLE } from "@/lib/theme";
@@ -78,26 +76,50 @@ export function DayStops(p: DayStopsProps) {
   const hold = useHold((s) => p.acts.openStop(s, dayNum));
   const drag = useDragOrder(p);
   const list = drag.stops;
-  // In a new order each stop has a new time: the ones that would now be reached after they close
-  const missed = useMemo(() => (sorting ? missedCutoffs(list).filter((s) => !s.done) : []), [sorting, list]);
+  // In a new order each stop has a new time: the ones that would close on the group now. Each drop is saved at once,
+  // so what counts as new is what differs from the day as it was when the reordering began.
+  const [began, setBegan] = useState<Stop[] | null>(null);
+  if (sorting !== !!began) setBegan(sorting ? stops : null);
+  const trouble = useMemo(() => (began ? closingTrouble(began, list.filter((s) => !s.done)) : []), [began, list]);
+  const locked = useMemo(() => (sorting ? [...fixedStops(stops)].filter((id) => !stops.find((s) => s.id === id)?.done) : []), [sorting, stops]);
+  const free = sorting ? movable(stops).length : 0;
   return (
     <>
       <ol ref={drag.box}>
         {list.map((stop, i) => (
-          <li key={stop.id} data-stop={stop.id} data-open-stop={sorting && !stop.done ? "" : undefined} className={cn("pl-stp", stop.done && "pl-over", stop.id === p.nextId && "pl-next")}>
-            <Row {...p} stop={stop} next={list[i + 1]} hold={hold} grip={sorting && !stop.done ? drag.grip(stop) : null} />
+          <li key={stop.id} data-stop={stop.id} data-open-stop={sorting && !stop.done && !locked.includes(stop.id) ? "" : undefined} className={cn("pl-stp", stop.done && "pl-over", stop.id === p.nextId && "pl-next")}>
+            <Row {...p} stop={stop} next={list[i + 1]} hold={hold} grip={!sorting || stop.done ? null : locked.includes(stop.id) ? <Lock time={stop.time} /> : drag.grip(stop)} />
             {!sorting && i < list.length - 1 && <Way from={stop} to={list[i + 1]} leg={p.route.legs[i]} before={p.route.legs[i - 1]} {...p} />}
           </li>
         ))}
       </ol>
-      {missed.length > 0 && (
-        <p role="alert" className="pl-wrn pl-wrn-in">
-          <span>
-            {missed.map((m) => `${stopPlace(m, en)} would be at ${fmtTime(m.time)}, after it closes at ${fmtTime(m.closesAt!)}.`).join(" ")} Move it earlier, or to another day.
-          </span>
-        </p>
-      )}
+      {locked.length > 0 && <p className="pl-p my-2.5">{free > 1 ? LOCKED_SAYS : "A stop with a lock has a fixed time, so there is no order to change here. Tap it to change that."}</p>}
+      <ClosingTrouble list={trouble} en={en} className="pl-wrn-in" />
     </>
+  );
+}
+
+/** Under a day being reordered that has a stop with a fixed time */
+export const LOCKED_SAYS = "A stop with a lock has a fixed time and stays where it is.";
+
+/** In place of the grip: this stop's time is not the group's to change */
+function Lock({ time }: { time: string }) {
+  return (
+    <span className="pl-hdl pl-lock" role="img" aria-label={`Fixed time, stays at ${fmtTime(time)}`} title={`Fixed time, stays at ${fmtTime(time)}`}>
+      <Icon name="lock" className="w-5 h-5" strokeWidth={1.9} />
+    </span>
+  );
+}
+
+/** What a new order breaks at places that close, for a day's own list and for "Move several stops" */
+export function ClosingTrouble({ list, en, className }: { list: ReturnType<typeof closingTrouble>; en: boolean; className?: string }) {
+  if (!list.length) return null;
+  return (
+    <p role="alert" className={cn("pl-wrn", className)}>
+      <span>
+        {list.map(({ stop, missed }) => `${stopPlace(stop, en)} would be at ${fmtTime(stop.time)}${missed ? `, after it closes at ${fmtTime(stop.closesAt!)}` : `. It closes at ${fmtTime(stop.closesAt!)}, before you'd be done`}.`).join(" ")} Move it earlier, or to another day.
+      </span>
+    </p>
   );
 }
 
@@ -110,9 +132,8 @@ function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsBy
   const onward = ride && next && legMode(stop, next) === ride.mode ? ride.chip : null;
   const chips = (stop.chips ?? []).filter((c) => c !== onward && !(stop.closesAt && /^(?:⏰\s*)?closes\b/i.test(c.text)));
   // The closing time stands beside the stop's own, unless its note already says it
-  const closes = stop.closesAt ? closingMin(stop) : null;
   const said = stop.closesAt ? `${note} ${chips.map((c) => c.text).join(" ")}`.includes(fmtTime(stop.closesAt).replace(/\s?[AP]M$/, "")) : false;
-  const tight = closes !== null && !stop.done && closes - Math.max(minutesOf(stop.time), isToday ? (nowMin ?? 0) : 0) < TIGHT_MIN;
+  const tight = closingAlert(stop, isToday ? nowMin : null);
   return (
     <>
       {/* On the live day a stop can be swiped right to mark it done (the circle does the same) */}
@@ -209,7 +230,7 @@ function useDragOrder({ stops: saved, sorting, dayNum, en, onOrder }: DayStopsPr
   const [held, setHeld] = useState<Stop[] | null>(null);
   useEffect(() => setHeld(null), [saved, sorting]);
   const stops = held ?? saved;
-  const g = useRef<{ row: HTMLElement; rows: HTMLElement[]; tops: number[]; from: number; to: number; y: number; h: number } | null>(null);
+  const g = useRef<{ row: HTMLElement; rows: HTMLElement[]; tops: number[]; from: number; to: number; y: number; gap: (k: number) => number } | null>(null);
   const refocus = useRef<string | null>(null);
   useEffect(() => {
     if (!refocus.current) return;
@@ -217,8 +238,10 @@ function useDragOrder({ stops: saved, sorting, dayNum, en, onOrder }: DayStopsPr
     refocus.current = null;
   }, [stops]);
 
+  // Which stops stay is the saved day's to say: a new order can put another stop before a train
+  const stays = useMemo(() => staying(saved), [saved]);
   function move(id: string, to: number): boolean {
-    const next = movedOrder(stops, id, to);
+    const next = movedOrder(stops, id, to, stays);
     if (next === stops) return false;
     setHeld(next);
     onOrder(dayNum, next.find((s) => s.id === id)!, newTimes(stops, next));
@@ -242,7 +265,15 @@ function useDragOrder({ stops: saved, sorting, dayNum, en, onOrder }: DayStopsPr
     e.preventDefault();
     e.currentTarget.focus({ preventScroll: true });
     const at = rows.indexOf(row);
-    g.current = { row, rows, tops: rows.map((r) => r.offsetTop + r.offsetHeight / 2), from: at, to: at, y: e.clientY, h: row.offsetHeight };
+    const tops = rows.map((r) => r.offsetTop + r.offsetHeight / 2);
+    // How far row k moves to make room, towards the dragged row's old place: past a finished or fixed stop between them
+    // when there is one
+    const gap = (k: number) => {
+      const beside = k > at ? k - 1 : k + 1;
+      const touch = k > at ? rows[k].previousElementSibling === rows[beside] : rows[k].nextElementSibling === rows[beside];
+      return touch ? (k > at ? -1 : 1) * row.offsetHeight : tops[beside] - tops[k];
+    };
+    g.current = { row, rows, tops, from: at, to: at, y: e.clientY, gap };
     row.classList.add("pl-up");
     for (const r of rows) if (r !== row) r.classList.add("pl-sl");
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -259,7 +290,7 @@ function useDragOrder({ stops: saved, sorting, dayNum, en, onOrder }: DayStopsPr
     while (to > 0 && mid < (d.tops[to] + d.tops[to - 1]) / 2) to--;
     d.to = to;
     d.rows.forEach((r, k) => {
-      if (r !== d.row) r.style.transform = k > d.from && k <= to ? `translateY(${-d.h}px)` : k < d.from && k >= to ? `translateY(${d.h}px)` : "";
+      if (r !== d.row) r.style.transform = (k > d.from && k <= to) || (k < d.from && k >= to) ? `translateY(${d.gap(k)}px)` : "";
     });
   }
   const grip = (stop: Stop) => {
@@ -282,7 +313,7 @@ function useDragOrder({ stops: saved, sorting, dayNum, en, onOrder }: DayStopsPr
           if (!by) return;
           e.preventDefault();
           refocus.current = stop.id;
-          if (!move(stop.id, movable(stops).findIndex((s) => s.id === stop.id) + by)) refocus.current = null;
+          if (!move(stop.id, movable(stops, stays).findIndex((s) => s.id === stop.id) + by)) refocus.current = null;
         }}
       >
         <LineIcon name="grip" />

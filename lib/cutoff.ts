@@ -1,15 +1,12 @@
-import { clock, closingMin, fitDay } from "./dayTimes";
+import { clock, closesTooSoon, closingMin, fitDay, lastArrival, visitMin } from "./dayTimes";
 import { fmtDuration, fmtMinutes, minutesOf } from "./dates";
-import type { Stop } from "./types";
+import type { Stop, Trip } from "./types";
 
 /**
  * "Running late?" cutoff guard. Every stop with a closing time (temple gate,
  * darshan slot, last ferry) is a hard cutoff. Shift the rest of the day by
- * the delay and see which cutoffs still hold.
+ * the delay and see which cutoffs still hold: the group has to get there and be done before it closes.
  */
-
-/** Under this much spare time a cutoff is "tight". */
-export const TIGHT_MIN = 30;
 
 export interface CutoffCheck {
   stop: Stop;
@@ -18,6 +15,21 @@ export interface CutoffCheck {
   closes: number;
   /** closes − eta; negative = missed */
   buffer: number;
+  /** closes − eta − the time the group stays there; negative = it closes before they are done */
+  spare: number;
+}
+
+/** A closing time that needs a warning: the place is closed by then, or closes before the group is done. */
+export const atRisk = (c: Pick<CutoffCheck, "spare">): boolean => c.spare < 0;
+
+/**
+ * Whether a stop's closing time is worth a warning on its row. Ahead of its time: the place closes before the group
+ * would be done. Once its time has come (`nowMin`, today only): less than half an hour is left.
+ */
+export function closingAlert(stop: Pick<Stop, "time" | "closesAt" | "stayMin" | "done">, nowMin: number | null): boolean {
+  const closes = closingMin(stop);
+  if (closes === null || stop.done) return false;
+  return nowMin !== null && nowMin >= minutesOf(stop.time) ? closes - nowMin < 30 : closesTooSoon(stop);
 }
 
 export type Level = "green" | "amber" | "red";
@@ -42,21 +54,21 @@ function checksFor(stops: Stop[], delay: number): CutoffCheck[] {
     .map((s) => {
       const eta = minutesOf(s.time) + delay;
       const closes = closingMin(s)!;
-      return { stop: s, eta, closes, buffer: closes - eta };
+      return { stop: s, eta, closes, buffer: closes - eta, spare: closes - eta - visitMin(s) };
     });
 }
 
 /**
- * Latest you can leave the first remaining stop and still make every cutoff:
- * its planned time plus the smallest buffer. null when the day has no cutoffs.
+ * The latest the group can be at the first remaining stop and still be done everywhere before it closes: its planned
+ * time plus the smallest time to spare. null when the day has no cutoffs.
  */
 export function latestSafeExit(stops: Stop[]): { minutes: number; bottleneck: Stop } | null {
   const rest = remaining(stops);
   if (!rest.length) return null;
   const checks = checksFor(stops, 0);
   if (!checks.length) return null;
-  const tightest = checks.reduce((a, b) => (b.buffer < a.buffer ? b : a));
-  return { minutes: minutesOf(rest[0].time) + tightest.buffer, bottleneck: tightest.stop };
+  const tightest = checks.reduce((a, b) => (b.spare < a.spare ? b : a));
+  return { minutes: minutesOf(rest[0].time) + Math.max(0, tightest.spare), bottleneck: tightest.stop };
 }
 
 export function delayOutcome(stops: Stop[], delay: number, nextDayNumber: number | null): DelayOutcome {
@@ -79,7 +91,7 @@ export function delayOutcome(stops: Stop[], delay: number, nextDayNumber: number
   }
 
   const missed = checks.filter((c) => c.buffer < 0);
-  const tight = checks.filter((c) => c.buffer >= 0 && c.buffer < TIGHT_MIN);
+  const tight = checks.filter((c) => c.buffer >= 0 && atRisk(c));
   if (missed.length) {
     const c = missed[0];
     const move = nextDayNumber ? ` Move it to Day ${nextDayNumber} or cut a halt before it.` : " Cut a halt before it or skip it.";
@@ -92,7 +104,7 @@ export function delayOutcome(stops: Stop[], delay: number, nextDayNumber: number
     };
   }
   if (tight.length) {
-    const c = tight.reduce((a, b) => (b.buffer < a.buffer ? b : a));
+    const c = tight.reduce((a, b) => (b.spare < a.spare ? b : a));
     return {
       level: "amber",
       title: `Tight at ${c.stop.place}`,
@@ -200,21 +212,21 @@ export function shiftPlan(stops: Stop[], delay: number, fixes: LateFix[], nextDa
  */
 export function ruleSuggestions(stops: Stop[], delay: number, nextDayNumber: number | null): LateSuggestion[] {
   const plan = shiftPlan(stops, delay, [], nextDayNumber);
-  const atRisk = plan.outcome.checks.filter((c) => c.buffer < TIGHT_MIN).sort((a, b) => a.eta - b.eta)[0];
-  if (!atRisk) return [];
+  const risk = plan.outcome.checks.filter(atRisk).sort((a, b) => a.eta - b.eta)[0];
+  if (!risk) return [];
   const rest = remaining(stops);
-  const before = rest.filter((s) => minutesOf(s.time) < minutesOf(atRisk.stop.time) && s.id !== atRisk.stop.id);
+  const before = rest.filter((s) => minutesOf(s.time) < minutesOf(risk.stop.time) && s.id !== risk.stop.id);
   const out: LateSuggestion[] = [];
-  const missed = atRisk.buffer < 0;
+  const missed = risk.buffer < 0;
   const move: LateSuggestion | null = nextDayNumber
     ? {
-        id: `move-${atRisk.stop.id}`,
+        id: `move-${risk.stop.id}`,
         kind: "move",
-        stopId: atRisk.stop.id,
+        stopId: risk.stop.id,
         toDay: nextDayNumber,
-        minutes: freedMinutes(stops, atRisk.stop.id),
-        title: `Move ${atRisk.stop.place} to Day ${nextDayNumber}`,
-        why: `It closes at ${fmtMinutes(atRisk.closes)} and you'd reach ~${fmtMinutes(atRisk.eta)}. Same time on Day ${nextDayNumber}.`,
+        minutes: freedMinutes(stops, risk.stop.id),
+        title: `Move ${risk.stop.place} to Day ${nextDayNumber}`,
+        why: `It closes at ${fmtMinutes(risk.closes)}, and you'd get there around ${fmtMinutes(risk.eta)}. Same time on Day ${nextDayNumber}.`,
       }
     : null;
   const halt = before.filter((s) => !s.closesAt).sort((a, b) => freedMinutes(stops, b.id) - freedMinutes(stops, a.id))[0];
@@ -225,13 +237,13 @@ export function ruleSuggestions(stops: Stop[], delay: number, nextDayNumber: num
         stopId: halt.id,
         minutes: freedMinutes(stops, halt.id),
         title: `Skip ${halt.place}`,
-        why: `Wins back about ${fmtDuration(freedMinutes(stops, halt.id))} before ${atRisk.stop.place} closes.`,
+        why: `Wins back about ${fmtDuration(freedMinutes(stops, halt.id))} before ${risk.stop.place} closes.`,
       }
     : null;
   const lastBefore = before[before.length - 1];
   const shorten: LateSuggestion | null =
     lastBefore && lastBefore.id !== halt?.id
-      ? { id: `shorten-${lastBefore.id}`, kind: "shorten", stopId: lastBefore.id, minutes: 30, title: `Spend 30 min less at ${lastBefore.place}`, why: `Gives ${atRisk.stop.place} 30 more minutes.` }
+      ? { id: `shorten-${lastBefore.id}`, kind: "shorten", stopId: lastBefore.id, minutes: 30, title: `Spend 30 min less at ${lastBefore.place}`, why: `Gives ${risk.stop.place} 30 more minutes.` }
       : null;
   for (const s of missed ? [move, skip, shorten] : [skip, shorten, move]) if (s) out.push(s);
   return out.slice(0, 3);
@@ -240,24 +252,26 @@ export function ruleSuggestions(stops: Stop[], delay: number, nextDayNumber: num
 export interface LateLine {
   tone: "ok" | "late";
   text: string;
-  /** Minutes behind, counting the drive; 0 when there is still time */
+  /** Minutes behind the plan at that stop, counting the drive; 0 when the group is on time */
   late: number;
 }
 
 /**
- * The one line under today's stops, from the clock and the drive rather than from the plan alone.
+ * The one line under today's stops, from the clock and the drive rather than from the plan alone. At a place that
+ * closes, the time to leave leaves room for the visit (lib/dayTimes.ts lastArrival).
  * `driveMin` is the drive from where the group is to `next`; null when it isn't known.
  */
-export function lateLine(next: Pick<Stop, "time" | "closesAt"> | undefined, place: string, driveMin: number | null, nowMin: number): LateLine | null {
+export function lateLine(next: Pick<Stop, "time" | "closesAt" | "stayMin"> | undefined, place: string, driveMin: number | null, nowMin: number): LateLine | null {
   if (!next || driveMin === null) return null;
-  const due = closingMin(next) ?? minutesOf(next.time);
-  const leaveBy = due - driveMin;
-  if (leaveBy >= nowMin) return { tone: "ok", late: 0, text: `Leave by ${fmtMinutes(leaveBy)} for ${place}` };
+  const leaveBy = lastArrival(next) - driveMin;
   const eta = nowMin + driveMin;
-  const late = eta - due;
+  const late = Math.max(0, eta - minutesOf(next.time));
+  if (leaveBy >= nowMin) return { tone: "ok", late, text: `Leave by ${fmtMinutes(leaveBy)} for ${place}` };
   // Past midnight the clock time alone would read as this morning
   const when = eta >= 24 * 60 ? "after midnight" : `around ${fmtMinutes(eta)}`;
-  return { tone: "late", late, text: next.closesAt ? `Leave now: ${place} ${when}, after it closes` : `Leave now: ${place} ${when}, ${fmtDuration(late)} late` };
+  const closes = closingMin(next);
+  const how = closes === null ? `${fmtDuration(late)} late` : eta >= closes ? "after it closes" : `and it closes at ${fmtMinutes(closes)}`;
+  return { tone: "late", late, text: `Leave now: ${place} ${when}, ${how}` };
 }
 
 /** Longer than this after a stop's time, with nothing ticked, the group has most likely moved on. */
@@ -279,3 +293,14 @@ export function probablyOver(stop: Pick<Stop, "time" | "closesAt" | "done">, now
 export function aheadNow(stops: Stop[], nowMin: number): Stop[] {
   return stops.map((s) => (minutesOf(s.time) <= nowMin && probablyOver(s, nowMin) ? { ...s, done: true } : s));
 }
+
+export type TripShift = NonNullable<Trip["lastShift"]>;
+
+/** How late a day runs: every "Running late" of that day added up. 0 on any other day. */
+export const lateOn = (trip: Pick<Trip, "lastShift">, day: number): number => (trip.lastShift?.day === day ? Math.max(0, trip.lastShift.total ?? trip.lastShift.minutes) : 0);
+
+/** The shift to save, with what was already late that day counted in, so 30 minutes and then 15 more reads "45 min late". */
+export const addShift = (trip: Pick<Trip, "lastShift">, shift: Omit<TripShift, "total">): TripShift => {
+  const before = lateOn(trip, shift.day);
+  return before ? { ...shift, total: before + shift.minutes } : shift;
+};

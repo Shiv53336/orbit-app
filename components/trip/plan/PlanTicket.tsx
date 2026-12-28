@@ -16,7 +16,7 @@ import { fmtClimbTime } from "@/lib/track";
 import type { Stop, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
-import { useTripPlace } from "@/lib/usePlacePhotos";
+import { useTripSpot } from "@/lib/usePlacePhotos";
 import { Kick, PaperButton, paperBtn, Ticket, type TicketHandle } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { useTripData } from "../TripContext";
@@ -47,7 +47,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
   const phase = tripPhase(trip, now);
   const live = useMemo(() => liveStop(trip, now), [trip, now]);
   const empty = trip.days.every((d) => !d.stops.length);
-  const place = useTripPlace(trip.name, online && empty);
+  const place = useTripSpot(trip, online && empty);
 
   const firstDay = trip.days.findIndex((d) => d.stops.length > 0);
   const first = firstDay >= 0 ? sortStops(trip.days[firstDay].stops)[0] : null;
@@ -68,7 +68,8 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
       );
     // A trip to several places starts with the first of them
     const stay = trip.destinations && trip.destinations.length > 1 ? trip.destinations[0] : null;
-    const at = stay?.coords ? { title: stay.name, at: stay.coords, range: { from: Math.max(1, stay.fromDay), to: Math.min(trip.days.length, Math.max(stay.fromDay, stay.toDay)) } } : place ? { title: place.title, at: place.at } : null;
+    const range = stay ? { from: Math.max(1, stay.fromDay), to: Math.min(trip.days.length, Math.max(stay.fromDay, stay.toDay)) } : undefined;
+    const at = place && { ...place, range };
     const n = trip.days.length;
     return (
       <Ticket

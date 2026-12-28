@@ -4,9 +4,11 @@ import { useState, type FormEvent } from "react";
 import { latestSafeExit } from "@/lib/cutoff";
 import { dayDate, fmtMinutes, sortStops, tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
-import { dayStay, dayTitle, editedDay, usePlanEnglish } from "@/lib/planText";
+import { dayStay, dayTitle, editedDay, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayDay } from "@/lib/planWords";
+import { currentTrip } from "@/lib/ops";
 import { repo } from "@/lib/repo";
+import type { Day } from "@/lib/types";
 import { PaperButton } from "../../paper";
 import { Icon, type IconName } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
@@ -65,7 +67,7 @@ export function DayMenu({ day, acts, onMoveMany, onClose }: { day: number; acts:
         {over && <Row icon="image" label="Photos from this day" onClick={go(() => acts.photos(day))} />}
         {canEdit && over && <Row icon="plus" label="Add a stop" onClick={go(() => acts.addStop(day))} />}
         {canEdit && stops.length > 0 && <Row icon="reorder" label="Move several stops" sub={trip.days.length > 1 ? "Change their order, or put them on another day" : "Change their order"} onClick={go(onMoveMany)} />}
-        {canEdit && !over && open.length > 0 && (isToday || exit) && <Row icon="timer" label={isToday ? "Running late?" : "If you run late"} sub={exit ? `Latest safe exit ${fmtMinutes(exit.minutes)}` : "Shift the rest of today"} onClick={go(() => acts.late(day))} />}
+        {canEdit && !over && open.length > 0 && (isToday || exit) && <Row icon="timer" label={isToday ? "Running late?" : "If you run late"} sub={exit ? `Be at ${stopPlace(open[0], en)} by ${fmtMinutes(exit.minutes)} at the latest` : "Shift the rest of today"} onClick={go(() => acts.late(day))} />}
       </div>
     </Sheet>
   );
@@ -84,19 +86,26 @@ function Row({ icon, label, sub, onClick }: { icon: IconName; label: string; sub
   );
 }
 
+/** The day's name as typed; "Day 2 Highlights" was nobody's choice */
+const titleOf = (d: Day | undefined) => (!d || DEFAULT_TITLE.test(d.title) ? "" : d.title);
+
 /** The day's own name and where the group sleeps that night */
 function DaySheet({ day, onClose }: { day: number; onClose: () => void }) {
   const { trip } = useTripData();
-  const [title, setTitle] = useState(DEFAULT_TITLE.test(trip.days[day - 1]?.title ?? "") ? "" : (trip.days[day - 1]?.title ?? ""));
-  const [stay, setStay] = useState(trip.days[day - 1]?.stay ?? "");
+  const [began] = useState({ title: titleOf(trip.days[day - 1]), stay: trip.days[day - 1]?.stay ?? "" });
+  const [title, setTitle] = useState(began.title);
+  const [stay, setStay] = useState(began.stay);
   const [busy, setBusy] = useState(false);
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      const days = trip.days.map((d, i) => (i === day - 1 ? editedDay(d, title.trim() || (DEFAULT_TITLE.test(d.title) ? d.title : `Day ${day}`), stay.trim() || undefined) : d));
-      await repo().updateTrip(trip.id, { days }, trip);
+      // Only what was changed here, on the day as it is now: someone else may have named it, or added a stop, meanwhile
+      const now = (await currentTrip(trip.id)) ?? trip;
+      const titled = (d: Day) => (title === began.title ? d.title : title.trim() || (DEFAULT_TITLE.test(d.title) ? d.title : `Day ${day}`));
+      const slept = (d: Day) => (stay === began.stay ? d.stay : stay.trim() || undefined);
+      await repo().updateTrip(trip.id, { days: now.days.map((d, i) => (i === day - 1 ? editedDay(d, titled(d), slept(d)) : d)) }, now);
       onClose();
     } catch (err) {
       setBusy(false);

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { withUpdate } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
-import { TIGHT_MIN, aheadNow, liveDelay, shiftPlan } from "@/lib/cutoff";
+import { addShift, aheadNow, atRisk, liveDelay, shiftPlan } from "@/lib/cutoff";
 import { fmtMinutes, fmtTime, minutesOf, sortStops } from "@/lib/dates";
 import { clock, fitDay } from "@/lib/dayTimes";
 import { fmtWait } from "@/lib/location/meetingPoint";
@@ -39,7 +39,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
   const [busy, setBusy] = useState(false);
   const plan = shiftPlan(stops, by, [], null);
   const times = fitDay(plan.kept.map((k) => k.eta)).map(clock);
-  const closed = new Map(plan.outcome.checks.filter((c) => c.buffer < TIGHT_MIN).map((c) => [c.stop.id, c]));
+  const closed = new Map(plan.outcome.checks.filter(atRisk).map((c) => [c.stop.id, c]));
   const { joined, total } = guestsJoined(trip);
   const next = plan.kept[0];
 
@@ -54,7 +54,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
       // The bus leaves later too: a meeting point still ahead today keeps in step with the plan
       const points = fresh.meetingPoints?.map((p) => (p.day === day && p.leavesAt && minutesOf(p.leavesAt) >= nowMin ? { ...p, leavesAt: clock(fitDay([minutesOf(p.leavesAt) + by])[0]) } : p));
       const updates = withUpdate(fresh.updates, "late", `We are running ${words(by)} late. ${stopPlace(next.stop, en)} is now at ${fmtTime(times[0])}.`, user.id, at);
-      await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, after), lastShift: { by: user.id, day, minutes: by, stops: plan.kept.length, at }, updates, ...(points ? { meetingPoints: points } : {}) }, fresh);
+      await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, after), lastShift: addShift(fresh, { by: user.id, day, minutes: by, stops: plan.kept.length, at }), updates, ...(points ? { meetingPoints: points } : {}) }, fresh);
       notifyTrip(trip.id, "update");
       onClose();
       toast(joined ? "Plan moved, and everyone told" : "Plan moved", {
@@ -67,7 +67,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
               trip.id,
               {
                 days: withTimes(now.days, day, before),
-                lastShift: now.lastShift?.at === at ? (trip.lastShift ?? null) : (now.lastShift ?? null),
+                lastShift: now.lastShift?.at === at ? (fresh.lastShift ?? null) : (now.lastShift ?? null),
                 updates: (now.updates ?? []).filter((u) => u.id !== updates[0].id),
                 ...(points ? { meetingPoints: fresh.meetingPoints } : {}),
               },

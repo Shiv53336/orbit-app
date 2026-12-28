@@ -9,6 +9,7 @@ import { useBlobUrl } from "@/lib/hooks";
 import { dayTitle, stopPlace } from "@/lib/planText";
 import type { PlacePhoto } from "@/lib/placePhoto";
 import { lastRide } from "@/lib/planWords";
+import { fmtClimbTime } from "@/lib/track";
 import type { Day, Destination, LatLng, Stop, TripDoc } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { useTripPlace } from "@/lib/usePlacePhotos";
@@ -52,7 +53,9 @@ export interface DayCardProps {
   fit: DayTiming | null;
   /** Where the group meets that day, in a line */
   meet: string | null;
-  /** "Rohan moved the rest of today by 30m" */
+  /** Today: how many minutes the plan was moved by Running late */
+  late: number;
+  /** "Rohan moved the rest of today by 30 min" */
   shiftNote: string | null;
   /** A trip to several places: where this day is */
   stay?: { d: Destination; range: { from: number; to: number } };
@@ -116,7 +119,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   // Without a route name of its own, the day is called by its places
   const places = stops.map((x) => stopPlace(x, en).split(/\s[—–-]\s|,|\(/)[0].trim()).filter(Boolean);
   const heading = named || places.slice(0, 3).join(", ") || `Day ${dayNum}`;
-  const late = isToday && nowMin !== null && done < n ? dayLateLine(stops, route.legs, nowMin, en) : null;
+  const behind = isToday && nowMin !== null && done < n ? dayLateLine(stops, route.legs, nowMin, en) : null;
   // An empty day has nothing to open: the whole card adds its first stop
   const adds = !n && canEdit;
   const pickHere = canEdit && !!stay && online && dayNum === stay.range.from && !n;
@@ -130,7 +133,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
         </button>
         <button type="button" onClick={() => (adds ? acts.addStop(dayNum) : list.toggle(dayNum))} aria-expanded={adds ? undefined : open} aria-controls={adds ? undefined : `day-b-${dayNum}`} className="pl-dx">
           {/* A day still to fill says so in its own words, without a status over it */}
-          {(n > 0 || state !== "upcoming") && <em>{WORD[state]}</em>}
+          {(n > 0 || state !== "upcoming") && <em>{isToday && p.late > 0 && done < n ? `Today, ${fmtClimbTime(p.late)} late` : WORD[state]}</em>}
           <h3 id={`day-h-${dayNum}`}>
             <span className="sr-only">
               {named || places.length ? `Day ${dayNum}, ` : ""}
@@ -221,9 +224,9 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
                     <p className="pl-none">Nothing planned yet.</p>
                   )}
                   {/* Behind the plan: from the clock and the way there. On time, "Leave by …" is in Running late. */}
-                  {late?.tone === "late" && (
+                  {behind?.tone === "late" && (
                     <p className="pl-wrn pl-wrn-in">
-                      <span>{late.text}</span>
+                      <span>{behind.text}</span>
                       {canEdit && (
                         <button type="button" className="pl-soft" onClick={() => acts.late(dayNum)}>
                           Shift the day
@@ -272,7 +275,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
 
 /** A card draws again only when something it shows has changed */
 function same(a: DayCardProps, b: DayCardProps): boolean {
-  const keys: (keyof DayCardProps)[] = ["dayNum", "sig", "wd", "dn", "date", "state", "last", "open", "only", "sorting", "en", "online", "canEdit", "nowMin", "nextId", "meet", "shiftNote", "stayKey", "photo", "ownPhoto", "hasPhotos", "docsByStop", "own", "acts", "list"];
+  const keys: (keyof DayCardProps)[] = ["dayNum", "sig", "wd", "dn", "date", "state", "last", "open", "only", "sorting", "en", "online", "canEdit", "nowMin", "nextId", "meet", "late", "shiftNote", "stayKey", "photo", "ownPhoto", "hasPhotos", "docsByStop", "own", "acts", "list"];
   return keys.every((k) => a[k] === b[k]) && a.fit?.headline === b.fit?.headline && a.fit?.detail === b.fit?.detail && (!b.open || a.photoSig === b.photoSig);
 }
 

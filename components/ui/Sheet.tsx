@@ -459,9 +459,11 @@ interface SheetProps {
   besideMap?: boolean;
   /** A form: once something has been typed, closing asks before throwing it away */
   guard?: boolean;
+  /** With `guard`: something was changed without typing (a −15 button, a switch), so closing asks too */
+  dirty?: boolean;
 }
 
-export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label, snapPoints, initialSnap, besideMap, guard }: SheetProps) {
+export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label, snapPoints, initialSnap, besideMap, guard, dirty = false }: SheetProps) {
   const titleId = useId();
   const typed = useRef(false);
   const [asking, setAsking] = useState(false);
@@ -511,7 +513,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
   /** The X, a tap outside, a drag down, Escape and Android's back button all come through here. */
   const askClose = useCallback(() => {
     if (asking) setAsking(false); // a second "close" answers the question with "keep editing"
-    else if (guard && typed.current) {
+    else if (guard && (typed.current || dirty)) {
       // Dragged down: the sheet comes back up to ask
       const box = panel.current;
       if (box) {
@@ -521,7 +523,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
       setAsking(true);
     }
     else close();
-  }, [asking, guard, close]);
+  }, [asking, guard, dirty, close]);
   useEscape(open, askClose);
   useDialog(open, backdrop, panel);
   const closeDrag = useDragToClose(panel, askClose);
@@ -588,7 +590,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
               <div className="w-full bg-card border-t border-line rounded-t-3xl md:rounded-b-3xl px-5 pt-5 pb-[max(1.25rem,var(--safe-b))] space-y-3">
                 <div>
                   <p id={`${titleId}-ask`} className="t-title text-ink">
-                    Discard what you typed?
+                    {dirty ? "Discard your changes?" : "Discard what you typed?"}
                   </p>
                   <p className="t-label text-muted mt-0.5">It hasn&apos;t been saved yet.</p>
                 </div>

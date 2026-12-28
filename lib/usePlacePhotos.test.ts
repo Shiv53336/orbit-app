@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayPhotoPlaces } from "./usePlacePhotos";
+import { dayPhotoPlaces, markedStop } from "./usePlacePhotos";
 
 const at = { lat: 25.31, lng: 83.01 };
 
@@ -25,6 +25,20 @@ describe("dayPhotoPlaces: which of a day's stops can stand for the day", () => {
 
   it("keeps a stop's pin with it and skips names too short to look up", () => {
     expect(dayPhotoPlaces([{ place: "Go" }, { place: "Dashashwamedh Ghat", coords: at }])).toEqual([{ name: "Dashashwamedh Ghat", coords: at }]);
+  });
+});
+
+describe("what the day is planned around", () => {
+  const names = (stops: Parameters<typeof dayPhotoPlaces>[0]) => dayPhotoPlaces(stops).map((p) => p.name);
+  it("puts a sight with a ticket or a closing time before the first sight of the day", () => {
+    expect(names([{ place: "Assi Ghat" }, { place: "Kashi Vishwanath Temple", marked: true }, { place: "Lunch", coords: at }])).toEqual(["Kashi Vishwanath Temple", "Assi Ghat", "Lunch"]);
+  });
+  it("and a train with its ticket before a hotel, but never before a sight", () => {
+    expect(names([{ place: "Hotel check-out", coords: at }, { place: "Train home", coords: at, marked: true }])).toEqual(["Train home", "Hotel check-out"]);
+    expect(names([{ place: "Train home", coords: at, marked: true }, { place: "Assi Ghat" }])).toEqual(["Assi Ghat", "Train home"]);
+  });
+  it("counts a closing time or a ticket, not a hotel's voucher", () => {
+    expect([markedStop({ closesAt: "17:00" }), markedStop({}, [{ category: "Tickets & Darshan" }]), markedStop({}, [{ category: "Hotels & Stays" }]), markedStop({ closesAt: null })]).toEqual([true, true, false, false]);
   });
 });
 

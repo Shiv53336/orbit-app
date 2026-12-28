@@ -20,6 +20,6 @@ export function hoursAndMinutes(total: number | null | undefined): { h: string; 
  */
 export function legFromForm(km: number | null, minutes: number | null, nextId: string | null | undefined): Pick<Stop, "legOverride" | "legTime"> {
   if (!nextId || !minutes) return { legOverride: null, legTime: null };
-  if (km !== null && km >= 0) return { legOverride: { km: Math.round(km), minutes, toStopId: nextId }, legTime: null };
+  if (km !== null && km >= 0) return { legOverride: { km, minutes, toStopId: nextId }, legTime: null };
   return { legOverride: null, legTime: { minutes, toStopId: nextId } };
 }

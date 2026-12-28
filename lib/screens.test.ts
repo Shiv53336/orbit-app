@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { delayOutcome, latestSafeExit, liveDelay } from "./cutoff";
+import { addShift, atRisk, closingAlert, delayOutcome, lateOn, latestSafeExit, liveDelay } from "./cutoff";
 import { dayRoute, fmtDrive, legBetween, parseLatLng } from "./geo";
 import { migrateDB, migrateDoc, migrateExpense } from "./migrate";
 import { computeLedger, expenseShares, splitLabel } from "./money";
@@ -17,14 +17,39 @@ describe("cutoff guard", () => {
     stop("mahanandi", "17:30", { closesAt: "19:30" }),
   ];
 
-  it("latest safe exit = first remaining stop + tightest buffer", () => {
-    // remaining starts at 06:45; buffers: srisailam 270m, mahanandi 120m -> 06:45 + 2h = 08:45
-    expect(latestSafeExit(day1)).toMatchObject({ minutes: 8 * 60 + 45, bottleneck: { id: "mahanandi" } });
+  it("latest safe exit = first remaining stop + the least time to spare once everyone is done there", () => {
+    // remaining starts at 06:45; mahanandi closes 120 min after it is reached, and an hour of that is the visit
+    expect(latestSafeExit(day1)).toMatchObject({ minutes: 7 * 60 + 45, bottleneck: { id: "mahanandi" } });
     expect(latestSafeExit([stop("a", "08:00")])).toBeNull();
+    // Too short a visit as planned: the plan's own time, never one before it
+    expect(latestSafeExit([stop("a", "08:00"), stop("b", "10:00", { closesAt: "10:30" })])).toMatchObject({ minutes: 8 * 60 });
+  });
+
+  it("warns by the same rule as Edit stop: there, and done, before it closes", () => {
+    const sarnath = [stop("lunch", "13:00"), stop("sarnath", "15:30", { closesAt: "17:00" })];
+    const at = (delay: number, stops = sarnath) => delayOutcome(stops, delay, null).checks[0];
+    expect([at(30), at(60), at(90), at(91)].map((c) => [atRisk(c), c.buffer < 0])).toEqual([[false, false], [true, false], [true, false], [true, true]]);
+    // The organiser's own length of the visit counts, not the usual hour
+    expect(atRisk(at(60, [sarnath[0], { ...sarnath[1], stayMin: 30 }]))).toBe(false);
+  });
+
+  it("marks a closing time on the plan when there is no time to be done, or half an hour left", () => {
+    const s = { time: "15:30", closesAt: "17:00" };
+    expect([closingAlert(s, null), closingAlert({ ...s, time: "16:00" }, null), closingAlert({ ...s, time: "16:15" }, null)]).toEqual([false, false, true]);
+    expect([closingAlert(s, 15 * 60), closingAlert(s, 16 * 60 + 20), closingAlert(s, 16 * 60 + 40), closingAlert({ ...s, done: true }, 16 * 60 + 40)]).toEqual([false, false, true, false]);
+  });
+
+  it("adds up the times a day was moved", () => {
+    const first = addShift({}, { by: "u", day: 2, minutes: 30, stops: 3, at: 1 });
+    expect(first).toEqual({ by: "u", day: 2, minutes: 30, stops: 3, at: 1 });
+    const second = addShift({ lastShift: first }, { by: "v", day: 2, minutes: 15, stops: 2, at: 2 });
+    expect([lateOn({ lastShift: first }, 2), lateOn({ lastShift: second }, 2), lateOn({ lastShift: second }, 3)]).toEqual([30, 45, 0]);
+    expect(addShift({ lastShift: second }, { by: "u", day: 3, minutes: 15, stops: 2, at: 3 }).total).toBeUndefined();
   });
 
   it("grades delays green → amber → red", () => {
     expect(delayOutcome(day1, 30, 2).level).toBe("green");
+    expect(delayOutcome(day1, 60, 2).level).toBe("green");
     expect(delayOutcome(day1, 100, 2)).toMatchObject({ level: "amber", title: "Tight at mahanandi" });
     const red = delayOutcome(day1, 150, 2);
     expect(red.level).toBe("red");
@@ -184,6 +209,6 @@ describe("running late: shift the day", () => {
     const s = ruleSuggestions(day, 90, 3);
     expect(s[0]).toMatchObject({ kind: "move", stopId: "falls", toDay: 3 });
     expect(s.some((x) => x.kind === "skip" && x.stopId === "lunch")).toBe(true);
-    expect(ruleSuggestions(day, 10, 3)).toEqual([]);
+    expect(ruleSuggestions(day, 0, 3)).toEqual([]);
   });
 });

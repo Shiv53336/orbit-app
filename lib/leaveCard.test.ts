@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { leaveCard } from "../components/screens/home/leave";
-import { dayLateLine } from "../components/trip/plan/late";
+import { dayLateLine, leaveSentence } from "../components/trip/plan/late";
 import { sortStops } from "./dates";
 import { dayRoute } from "./geo";
 import type { MeetingPoint, Stop, Trip } from "./types";
@@ -53,5 +53,28 @@ describe("the leave card in Notifications", () => {
     expect(leaveCard(trip([boat, stop("temple", "09:00")]), now(8), false)).toBeNull();
     expect(leaveCard(trip([stop("temple", "09:00", at(25.4))]), now(8), false)).toBeNull();
     expect(leaveCard(trip([boat, stop("dinner", "20:00", at(25.4))]), now(8), false)).toBeNull();
+  });
+});
+
+describe("the same rule in the Plan's Running late", () => {
+  const say = (t: Trip, h: number, m = 0) => leaveSentence(t, now(h, m), false);
+  it("says when to leave, worked out from the way there and the time people stay", () => {
+    const open = trip([boat, stop("temple", "09:00", { ...at(25.4), closesAt: "11:00" })]);
+    expect(say(open, 8)).toMatch(/^Leave by 9:\d\d AM for Temple\.$/);
+    expect(`${leaveCard(open, now(8), false)!.title} for Temple.`).toBe(say(open, 8));
+  });
+  it("gives the stop's own words, or that it is booked, instead of a later time", () => {
+    const train = stop("Train home", "11:15", { ...at(25.4), note: "Reach the station by 10:45 AM" });
+    expect(say(trip([boat, train]), 9, 30)).toBe("Train home at 11:15 AM. Reach the station by 10:45 AM.");
+    expect(say(trip([boat, stop("lunch", "13:00", { ...at(25.4), fixedTime: true, closesAt: "16:00" })]), 11)).toBe("Lunch is booked for 1:00 PM.");
+  });
+  it("puts the meeting point first", () => {
+    const stops = [boat, stop("temple", "09:00", { ...at(25.4), closesAt: "11:00" })];
+    expect(say(trip(stops, { leavesAt: "08:15" }), 8)).toBe("The group leaves Gate 2 at 8:15 AM.");
+    expect(say(trip(stops, { leavesAt: "08:15" }), 8, 20)).toBe("The group left Gate 2 at 8:15 AM.");
+    expect(say(trip(stops, { leavesAt: "09:40" }), 8)).toBe("The group leaves Gate 2 at 9:40 AM.");
+  });
+  it("says nothing once the group is late: the sheet has its own words for that", () => {
+    expect(say(trip([boat, stop("temple", "09:00", at(25.4))]), 8, 58)).toBeNull();
   });
 });
