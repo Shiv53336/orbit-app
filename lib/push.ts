@@ -4,6 +4,7 @@
  * notification is tapped, and tells the server when something worth announcing happens.
  * In a browser, or without cloud sync, every function here does nothing.
  */
+import { reportError } from "./analytics";
 import { callFunction } from "./cloud";
 import { isNative } from "./native";
 import type { NotifyKind } from "./notify";
@@ -94,5 +95,6 @@ export async function stopPush(uid: UserId): Promise<void> {
 /** Tell the others on the trip. Never holds up or fails the action it follows. */
 export function notifyTrip(tripId: string, kind: NotifyKind, extra: { id?: string; count?: number } = {}): void {
   if (repo().kind !== "firebase") return;
-  void callFunction("notify", { tripId, kind, ...extra }, 15_000).catch(() => undefined);
+  // It still never holds up the action, but a failure is no longer silent: it goes to the error reports
+  void callFunction("notify", { tripId, kind, ...extra }, 20_000).catch((e) => reportError(e, `notify:${kind}`));
 }
