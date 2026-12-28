@@ -41,6 +41,9 @@ class FakeRef {
     if (!cur) throw new Error("NOT_FOUND");
     this.db.store.set(this.path, { ...cur, ...data });
   }
+  async delete() {
+    this.db.store.delete(this.path);
+  }
 }
 
 class FakeTx {
@@ -158,6 +161,41 @@ describe("a purchase with no account on it", () => {
     await expect(later.verifyPurchase("u3", PRODUCTS.tripPass, "tagged")).rejects.toThrow(/another Orbit account/);
     await later.verifyPurchase("u2", PRODUCTS.tripPass, "tagged");
     expect(ent("u2")).toMatchObject({ passCredits: 1 });
+  });
+});
+
+describe("a payment that takes a while", () => {
+  it("is credited when Google Play says it went through, without waiting for the app", async () => {
+    play.products.set("slow", { purchaseState: 2 });
+    await expect(ops.verifyPurchase("u1", PRODUCTS.tripPass, "slow")).rejects.toThrow(/pending/);
+    expect(ent("u1")).toBeUndefined();
+    // A notice while it is still pending changes nothing
+    await ops.handleNotification({ oneTimeProductNotification: { purchaseToken: "slow", sku: PRODUCTS.tripPass, notificationType: 1 } });
+    expect(ent("u1")).toBeUndefined();
+    // Paid
+    play.products.set("slow", { purchaseState: 0 });
+    await ops.handleNotification({ oneTimeProductNotification: { purchaseToken: "slow", sku: PRODUCTS.tripPass, notificationType: 1 } });
+    expect(ent("u1")).toMatchObject({ passCredits: 1 });
+    // The notice again, and the app reporting it afterwards: still one pass
+    await ops.handleNotification({ oneTimeProductNotification: { purchaseToken: "slow", sku: PRODUCTS.tripPass, notificationType: 1 } });
+    await ops.verifyPurchase("u1", PRODUCTS.tripPass, "slow");
+    expect(ent("u1")).toMatchObject({ passCredits: 1 });
+  });
+
+  it("dropped before it was paid: nothing is given, and nothing is taken back", async () => {
+    play.products.set("slow", { purchaseState: 2 });
+    await expect(ops.verifyPurchase("u1", PRODUCTS.tripPass, "slow")).rejects.toThrow(/pending/);
+    await ops.handleNotification({ oneTimeProductNotification: { purchaseToken: "slow", notificationType: 2 } });
+    expect(db.store.has(`purchases/${tokenHash("slow")}`)).toBe(false);
+    // A purchase the app never reported is left for the app
+    await ops.handleNotification({ oneTimeProductNotification: { purchaseToken: "unknown", notificationType: 1 } });
+    expect([...db.store.keys()].filter((k) => k.startsWith("entitlements/"))).toEqual([]);
+    // Refunded while still pending: no pass goes negative
+    play.products.set("p2", { purchaseState: 2 });
+    db.store.set("entitlements/u1", { passCredits: 1 });
+    await expect(ops.verifyPurchase("u1", PRODUCTS.tripPass, "p2")).rejects.toThrow(/pending/);
+    await ops.handleNotification({ voidedPurchaseNotification: { purchaseToken: "p2" } });
+    expect(ent("u1")).toMatchObject({ passCredits: 1 });
   });
 });
 

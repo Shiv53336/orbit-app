@@ -199,17 +199,24 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
       const hash = tokenHash(token);
       if (productId === PRODUCTS.tripPass || isBigProduct(productId)) {
         const p = await play.getProduct(productId, token);
-        if (p.purchaseState === 2) throw new BillingError("failed-precondition", "The payment is still pending with Google Play", "pending");
+        if (p.purchaseState === 2) {
+          // A slow payment (cash at a shop, a bank transfer): remembered with its buyer, so Google Play's
+          // notice that it went through can credit it without waiting for the app to be opened again
+          await checkAccount(uid, p.obfuscatedExternalAccountId, db.collection("purchases").doc(hash));
+          const rec = db.collection("purchases").doc(hash);
+          if (!(await rec.get()).exists) await rec.set({ uid, productId, pending: true, at: now() });
+          throw new BillingError("failed-precondition", "The payment is still pending with Google Play", "pending");
+        }
         if (p.purchaseState !== 0) throw new BillingError("failed-precondition", "Google Play says this purchase was cancelled");
         await checkAccount(uid, p.obfuscatedExternalAccountId, db.collection("purchases").doc(hash));
         const qty = Math.max(1, Math.floor(p.quantity ?? 1));
         const entitlement = await db.runTransaction(async (tx) => {
           const rec = await tx.get(db.collection("purchases").doc(hash));
           const ent = ((await tx.get(entRef(uid))).data() ?? {}) as Entitlement;
-          if (rec.exists) {
-            if ((rec.data() as { uid: string }).uid !== uid) throw new BillingError("permission-denied", "This purchase belongs to another Orbit account");
-            return ent;
-          }
+          const known = rec.data() as { uid: string; pending?: boolean } | undefined;
+          if (known && known.uid !== uid) throw new BillingError("permission-denied", "This purchase belongs to another Orbit account");
+          // Credited already; one only noted as pending is credited now
+          if (known && !known.pending) return ent;
           const field = isBigProduct(productId) ? "bigCredits" : "passCredits";
           const next = { ...ent, [field]: Math.max(0, ent[field] ?? 0) + qty, updatedAt: now() };
           tx.set(db.collection("purchases").doc(hash), { uid, productId, orderId: p.orderId ?? null, quantity: qty, at: now() });
@@ -251,7 +258,24 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
     async handleNotification(message: {
       subscriptionNotification?: { purchaseToken?: string };
       voidedPurchaseNotification?: { purchaseToken?: string; productType?: number };
+      oneTimeProductNotification?: { purchaseToken?: string; sku?: string; notificationType?: number };
     }): Promise<void> {
+      // A pass whose payment was pending has gone through (type 1) or was dropped (type 2). It used to be
+      // ignored here, so the pass arrived only when the buyer next opened the app.
+      const once = message.oneTimeProductNotification;
+      if (once?.purchaseToken) {
+        const recRef = db.collection("purchases").doc(tokenHash(once.purchaseToken));
+        const rec = (await recRef.get()).data() as { uid?: string | null; productId?: string; pending?: boolean } | undefined;
+        if (!rec?.pending || !rec.uid) return; // credited already, or the app hasn't reported it: verifyPurchase will
+        if (once.notificationType === 2) return void (await recRef.delete());
+        try {
+          await this.verifyPurchase(rec.uid, rec.productId ?? once.sku ?? "", once.purchaseToken);
+        } catch (e) {
+          // Still pending: the next notice, or the app, tries again. Anything else is for the caller to retry.
+          if (!(e instanceof BillingError && e.reason === "pending")) throw e;
+        }
+        return;
+      }
       const sub = message.subscriptionNotification?.purchaseToken;
       if (sub) {
         const s = await play.getSubscription(sub);
@@ -282,8 +306,10 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
         const recRef = db.collection("purchases").doc(tokenHash(voided));
         await db.runTransaction(async (tx) => {
           const rec = await tx.get(recRef);
-          const data = rec.data() as { uid: string | null; productId?: string; quantity?: number; voided?: boolean } | undefined;
+          const data = rec.data() as { uid: string | null; productId?: string; quantity?: number; voided?: boolean; pending?: boolean } | undefined;
           if (!data || data.voided) return;
+          // Never paid for: no pass was given, so there is none to take back
+          if (data.pending) return void tx.update(recRef, { voided: true, pending: false });
           // The buyer deleted their account (accountOps): there are no passes left to take back
           if (!data.uid) return void tx.update(recRef, { voided: true });
           const ent = ((await tx.get(entRef(data.uid))).data() ?? {}) as Entitlement;
