@@ -2,9 +2,13 @@
 
 import { copyText, shareOrCopy } from "@/lib/clipboard";
 import { track } from "@/lib/analytics";
+import { auth } from "@/lib/auth";
 import { repo } from "@/lib/repo";
 import { registerInviteCode } from "@/lib/repo/firebase";
 import { inviteLink, inviteMessage } from "@/lib/router";
+import { shareLabel } from "@/lib/share";
+import { withPlanLink } from "@/lib/shareLink";
+import { shareNow } from "@/lib/shareStore";
 import type { Trip } from "@/lib/types";
 import { confirmAction } from "../ui/Confirm";
 import { toast, toastError } from "../ui/Toast";
@@ -25,17 +29,50 @@ export async function copyInvite(trip: Pick<Trip, "id" | "code">) {
   toast((await copyText(code)) ? `Invite code ${code} copied!` : `Invite code: ${code}`);
 }
 
-/** Share sheet (WhatsApp…) with the invite message, or copy it. */
-export async function shareInvite(trip: Pick<Trip, "id" | "name" | "code">) {
-  trip = { ...trip, code: await sharedCode(trip) };
-  const link = inviteLink(trip.code);
-  const result = await shareOrCopy({
-    title: `Join ${trip.name} on Orbit`,
-    text: inviteMessage(trip.name, trip.code, link),
-  });
+/** What a "share the invite" row says: where the device can't share, the tap copies the invite. */
+export function inviteLabel(): string {
+  return shareLabel("Share invite", "Copy invite");
+}
+
+type Invitable = Pick<Trip, "id" | "name" | "code"> & { agency?: Trip["agency"] | { name: string } | null } & Partial<Pick<Trip, "ownerId" | "memberUserIds">>;
+
+/** The trip's view-only link, when it is on and the person sending the invite runs the trip. */
+async function planLinkOf(trip: Invitable): Promise<string | null> {
+  const { ownerId, memberUserIds } = trip;
+  if (!ownerId || !memberUserIds) return null;
+  const agency = trip.agency && "ownerId" in trip.agency ? trip.agency : null;
+  return (await shareNow({ id: trip.id, ownerId, memberUserIds, agency }, auth().current()?.id))?.id ?? null;
+}
+
+/**
+ * The invite as a message: the title for a share sheet and the text. A client trip's invite names its agency.
+ * When the trip's view-only link is on (lib/shareLink.ts) the message also carries it, for a look at the plan
+ * before signing in, wherever the invite is sent from. `planLinkId`: the caller already knows the link
+ * (a string) or that it is off (null); left out, it is looked up.
+ */
+export async function inviteShare(trip: Invitable, planLinkId?: string | null): Promise<{ title: string; text: string; code: string }> {
+  const [code, linkId] = await Promise.all([sharedCode(trip), planLinkId === undefined ? planLinkOf(trip) : planLinkId]);
+  return { title: `Join ${trip.name} on Orbit`, text: withPlanLink(inviteMessage(trip.name, code, inviteLink(code), trip.agency?.name), linkId, code), code };
+}
+
+/** Says how sending the invite went, and counts it. */
+export function inviteSent(result: "shared" | "copied" | "failed", code: string) {
   if (result !== "failed") track("invite_sent", { via: result });
-  if (result === "copied") toast("Invite link copied");
-  if (result === "failed") toast(`Invite code: ${trip.code}`);
+  if (result === "copied") toast("Invite copied: paste it in your chat");
+  if (result === "failed") toast(`Invite code: ${code}`);
+}
+
+/**
+ * Share sheet (WhatsApp…) with the invite message, or copy it.
+ * `how: "copy"` skips the share sheet: for a computer, where the button says "Copy".
+ */
+export async function shareInvite(
+  trip: Invitable,
+  opt: "share" | "copy" | { how?: "share" | "copy"; planLinkId?: string | null } = "share",
+) {
+  const how = typeof opt === "string" ? opt : (opt.how ?? "share");
+  const { title, text, code } = await inviteShare(trip, typeof opt === "string" ? undefined : opt.planLinkId);
+  inviteSent(how === "copy" ? ((await copyText(text)) ? "copied" : "failed") : await shareOrCopy({ title, text }), code);
 }
 
 export async function copyWithToast(text: string, label = text) {

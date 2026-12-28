@@ -454,7 +454,7 @@ export function PhotosTab() {
       </TabBody>
 
       {selectMode && (
-        <div className="absolute bottom-[calc(4.75rem+var(--safe-b))] inset-x-3 z-30 bg-hero text-white rounded-2xl px-3 py-2.5 shadow-2xl shadow-orbit-900/40 flex flex-wrap items-center justify-between gap-x-1.5 gap-y-2 animate-fade-up motion-reduce:animate-none">
+        <div className="absolute bottom-[calc(4.75rem+var(--safe-b)+var(--share-bar,0rem))] inset-x-3 z-30 bg-hero text-white rounded-2xl px-3 py-2.5 shadow-2xl shadow-orbit-900/40 flex flex-wrap items-center justify-between gap-x-1.5 gap-y-2 animate-fade-up motion-reduce:animate-none">
           <span className="t-label font-semibold text-gold-400 pl-1 shrink-0">{selected.length} selected</span>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
             <button type="button" disabled={!selected.length} onClick={() => setTagging(selected)} className="min-h-11 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-45 t-label font-semibold transition">

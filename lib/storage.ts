@@ -51,6 +51,8 @@ export interface Prefs {
   keepDemoTrips?: boolean;
   /** Finished trips (by id): how far this person is with the card on Home */
   wrapUp?: Record<string, "video" | "closed">;
+  /** Distances in km or miles on this device; not set = what the phone's region uses (lib/units.ts) */
+  distanceUnit?: "km" | "mi";
 }
 
 const PREFS_KEY = "orbit.v1.prefs";

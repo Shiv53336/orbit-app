@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { NAME_MAX, dropTitles, findsPerson, greetName, nameOverlap, sameName } from "./names";
+
+describe("names", () => {
+  it("keeps room for a full name", () => {
+    expect(NAME_MAX).toBeGreaterThanOrEqual(80);
+  });
+
+  it("greets by the given name, not the title", () => {
+    expect(greetName("Dr. Henry Whitfield")).toBe("Henry");
+    expect(greetName("Mrs Asha Kulkarni")).toBe("Asha");
+    expect(greetName("Prof.Meera Joshi")).toBe("Meera");
+    expect(greetName("Hajjah Siti Nurhaliza binti Haji Tarudin")).toBe("Siti Nurhaliza");
+    expect(greetName("Shri Ramesh Patil")).toBe("Ramesh");
+    expect(greetName("Smt. Sunita Kale")).toBe("Sunita");
+    expect(greetName("Tuan Haji Ahmad bin Ali")).toBe("Ahmad");
+    expect(greetName("Puan Farah Lee")).toBe("Farah");
+    expect(greetName("Oliver Bennett")).toBe("Oliver");
+    expect(greetName("  Asha  ")).toBe("Asha");
+  });
+
+  it("uses the name as written when the first word is not what they are called", () => {
+    expect(greetName("Nik Muhammad Faiz Hakimi bin Nik Abdul Rahman")).toBe("Nik Muhammad Faiz Hakimi");
+    expect(greetName("Wan Nur Aisyah Humaira binti Wan Mohd Zulkifli")).toBe("Wan Nur Aisyah Humaira");
+    expect(greetName("Abdul Hafiz bin Zulkifli")).toBe("Abdul Hafiz");
+    expect(greetName("K. Ramesh")).toBe("K. Ramesh");
+    expect(greetName("Dr. Whitfield")).toBe("Dr. Whitfield");
+    expect(greetName("Dr")).toBe("Dr");
+  });
+
+  it("drops titles in front only", () => {
+    expect(dropTitles("Dr. Mrs. Asha Rao")).toBe("Asha Rao");
+    expect(dropTitles("Haji")).toBe("Haji");
+    expect(dropTitles("Asha Dr Rao")).toBe("Asha Dr Rao");
+  });
+
+  it("knows the same name whatever the capitals, spacing or title", () => {
+    expect(sameName("Mrs. Asha  KULKARNI", "asha kulkarni")).toBe(true);
+    expect(sameName("Wan Nur Aisyah", "WanNur Aisyah")).toBe(true);
+    expect(sameName("José Núñez", "Jose Nunez")).toBe(true);
+    expect(sameName("Asha Kulkarni", "Asha Kale")).toBe(false);
+    expect(sameName("", "")).toBe(false);
+  });
+
+  it("counts the words two names share, leaving the parent's name out", () => {
+    expect(nameOverlap("Wan Nur Aisyah", "Wan Nur Aisyah Humaira binti Wan Mohd Zulkifli")).toBe(3);
+    expect(nameOverlap("Asha Kulkarni", "Asha R. Kulkarni")).toBe(2);
+    expect(nameOverlap("Aisyah", "Wan Nur Aisyah Humaira")).toBe(1);
+    expect(nameOverlap("Asha Kulkarni", "Asha Kale")).toBe(0);
+    // A father is named inside his son's name, and is not his son
+    expect(nameOverlap("Nik Abdul Rahman", "Nik Muhammad Faiz Hakimi bin Nik Abdul Rahman")).toBe(0);
+  });
+
+  it("finds a person by part of the name or of the number", () => {
+    expect(findsPerson("", "Asha Kulkarni")).toBe(true);
+    expect(findsPerson("kul as", "Asha Kulkarni")).toBe(true);
+    expect(findsPerson("nunez", "José Núñez")).toBe(true);
+    expect(findsPerson("ravi", "Asha Kulkarni")).toBe(false);
+    expect(findsPerson("0112", "Asha", "+60 11-1234 5678")).toBe(false);
+    expect(findsPerson("1234 5", "Asha", "+60 11-1234 5678")).toBe(true);
+  });
+});

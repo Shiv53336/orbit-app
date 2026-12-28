@@ -49,7 +49,7 @@ export function DeleteAccountSheet({ user, onClose }: { user: AppUser; onClose: 
                   admin, the next member becomes admin.
                 </li>
                 <li>Your profile, private vault files and pending join requests are deleted.</li>
-                <li>Your Google sign-in for Orbit is removed. You can sign up again later as a new user.</li>
+                <li>Your sign-in for Orbit is removed. You can sign up again later as a new user.</li>
               </>
             ) : (
               <li>Everything Orbit saved on this phone is deleted.</li>

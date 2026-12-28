@@ -1,45 +1,42 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { useMounted, useNow } from "@/lib/hooks";
+import { useState, type ReactNode } from "react";
+import { useMounted } from "@/lib/hooks";
+import type { ShellLayout } from "@/lib/desk";
+import { Desk } from "./desk/Desk";
+import "./desk/desk.css";
 import { ConfirmHost } from "./ui/Confirm";
 import { OVERLAY_ROOT_ID } from "./ui/Sheet";
 import { ToastHost } from "./ui/Toast";
+import { cn } from "./ui/cn";
 
-function Clock() {
-  const now = useNow(20_000);
-  return <span>{now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: false })}</span>;
-}
+/**
+ * Where the screen itself sits in a wide window (every class here starts at 768 px; a phone gets none of it).
+ * "column": sign-in, Home, an invite. "trip": the trip screen takes the window and lays itself out.
+ * "desk": the agency's rail and table fill the window. "desk-trip": the picked trip, open beside the table.
+ */
+const SCREEN: Record<ShellLayout, string> = {
+  column: "md:flex-none md:w-[40rem] md:max-w-full md:mx-auto md:bg-warmbg md:border-x md:border-line md:shadow-lift",
+  trip: "",
+  desk: "md:hidden",
+  "desk-trip": "md:flex-none md:w-[25rem] xl:w-[26.25rem] 2xl:w-[30rem] md:bg-warmbg md:border-l md:border-line",
+};
 
-/** Full-screen on phones; a phone frame on desktop (same as the prototype). */
+/**
+ * Full screen on a phone. From 768 px the app uses the window: a centred column for ordinary screens,
+ * and from 1024 px an agency's rail, departures table and open trip side by side (components/desk).
+ */
 export function AppShell({ children }: { children: ReactNode }) {
   const mounted = useMounted();
+  const [layout, setLayout] = useState<ShellLayout>("column");
   return (
-    <div className="min-h-[100dvh] bg-well md:bg-linear-to-br md:from-hero md:via-obsidian md:to-obsidian flex items-center justify-center md:p-6 overflow-hidden">
-      <div
-        id="app-shell"
-        className="relative w-full h-[100dvh] md:w-[412px] md:h-[852px] md:max-h-[92vh] bg-warmbg md:rounded-[44px] md:border-[10px] md:border-stone-900 md:shadow-2xl md:shadow-stone-950/60 overflow-hidden flex flex-col"
-      >
-        <div className="hidden md:flex items-center justify-between px-6 pt-2.5 pb-1 bg-warmbg t-label font-semibold text-muted select-none z-30 shrink-0">
-          {mounted ? <Clock /> : <span>9:41</span>}
-          <div className="w-24 h-5 bg-obsidian rounded-full" />
-          <div className="flex items-center gap-1.5">
-            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
-              <path d="M5 12.55a11 11 0 0 1 14.08 0" />
-              <path d="M1.42 9a16 16 0 0 1 21.16 0" />
-              <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
-              <line x1="12" y1="20" x2="12.01" y2="20" />
-            </svg>
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
-              <rect x="2" y="7" width="18" height="10" rx="2" />
-              <line x1="22" y1="11" x2="22" y2="13" />
-              <rect x="4" y="9" width="12" height="6" rx="1" fill="currentColor" />
-            </svg>
-          </div>
-        </div>
-
-        <div className="relative flex-1 min-h-0 flex flex-col">
-          {children}
+    <div className="min-h-[100dvh] bg-well flex items-center justify-center overflow-hidden">
+      <div id="app-shell" data-layout={layout} className="relative w-full h-[100dvh] bg-warmbg md:bg-well overflow-hidden flex flex-col">
+        <div className="relative flex-1 min-h-0 flex flex-col md:flex-row">
+          {/* Decides the layout and, for an agency on a wide window, draws the rail and the table. Nothing on a phone. */}
+          {mounted && <Desk onLayout={setLayout} />}
+          <div className={cn("flex-1 min-h-0 min-w-0 flex flex-col", SCREEN[layout])}>{children}</div>
+          {/* Sheets and dialogs: over the whole window, so the rail and the table dim with the screen */}
           <div id={OVERLAY_ROOT_ID} className="absolute inset-0 z-50 pointer-events-none *:pointer-events-auto" />
           <ToastHost />
           <ConfirmHost />

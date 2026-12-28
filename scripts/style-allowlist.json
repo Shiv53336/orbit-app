@@ -1,7 +1,4 @@
 {
-  "components/AppShell.tsx": {
-    "radius-px": 1
-  },
   "components/trip/ItineraryTab.tsx": {
     "radius-px": 1
   }

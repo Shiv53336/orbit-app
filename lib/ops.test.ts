@@ -25,6 +25,17 @@ describe("withStop", () => {
     expect(out[0].stops.map((s) => s.id)).toEqual(["a"]);
     expect(out[1].stops.map((s) => s.id)).toEqual(["c", "b"]);
   });
+
+  it("keeps what the leader added near a stop when the stop is edited or moved", () => {
+    const near = [{ id: "n1", kind: "toilets" as const, text: "Clean toilets at the east gate, free", by: "u1", at: 1 }];
+    const withNear: Day[] = [{ title: "One", stops: [stop("a", "09:00"), { ...stop("b", "13:00"), near }] }, days[1]];
+    // the stop form builds the stop again from its own fields, without `near`
+    expect(withStop(withNear, 1, { ...stop("b", "14:00"), place: "Fort" })[0].stops[1].near).toEqual(near);
+    expect(withStop(withNear, 2, stop("b", "14:00"))[1].stops[1].near).toEqual(near);
+    // an edit that names `near` itself wins, and a stop without any gains nothing
+    expect(withStop(withNear, 1, { ...stop("b", "14:00"), near: [] })[0].stops[1].near).toEqual([]);
+    expect("near" in withStop(withNear, 1, stop("a", "09:30"))[0].stops[0]).toBe(false);
+  });
 });
 
 describe("changing a trip's length", () => {

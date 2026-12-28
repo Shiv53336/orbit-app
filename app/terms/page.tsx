@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { ContactEmail, LegalPage, Section } from "@/components/legal/LegalPage";
+import { emailLinkEnabled } from "@/lib/authEmail";
 import { DELETE_ACCOUNT_URL, POLICY_DATE, PRIVACY_URL, PUBLISHER } from "@/lib/legal";
+import { PEOPLE_LIMIT } from "@/lib/plans";
 
 export const metadata: Metadata = { title: "Terms of use · Orbit", robots: { index: true } };
 
@@ -17,7 +19,7 @@ export default function TermsPage() {
       </p>
 
       <Section title="Who can use Orbit">
-        <p>Orbit is for people aged 18 and over. You need a Google account to sign in, and you are responsible for what happens under your account.</p>
+        <p>Orbit is for people aged 18 and over. You need {emailLinkEnabled() ? "a Google account or an email address" : "a Google account"} to sign in, and you are responsible for what happens under your account.</p>
       </Section>
 
       <Section title="Your content">
@@ -71,10 +73,10 @@ export default function TermsPage() {
 
       <Section title="Free and paid plans">
         <ul className="list-disc pl-5 space-y-1.5">
-          <li>Creating and joining trips is free. A free trip can share up to 30 photos online, in a group of up to 15 people.</li>
+          <li>Creating and joining trips is free. A free trip can share up to 30 photos online, in a group of up to {PEOPLE_LIMIT.normal} people.</li>
           <li>
             A Trip Pass is bought once for one trip and covers everyone on it: the paid features and up to 200 photos. A Big Group Pass does the same
-            for a group of up to 50 people. Orbit Pro, monthly or yearly, gives the trips you create the paid features while your subscription is
+            for a group of up to {PEOPLE_LIMIT.big} people. Orbit Pro, monthly or yearly, gives the trips you create the paid features while your subscription is
             active, with up to 1,500 photos online across them.
           </li>
           <li>

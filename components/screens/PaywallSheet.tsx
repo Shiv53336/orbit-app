@@ -6,7 +6,7 @@ import { unlockTrip } from "@/lib/billing";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { isNative } from "@/lib/native";
 import type { ProFeature } from "@/lib/paywall";
-import { FREE_AI_IMPORTS_PER_TRIP, isProActive, type Entitlement } from "@/lib/plans";
+import { FREE_AI_IMPORTS_PER_TRIP, PEOPLE_LIMIT, isProActive, type Entitlement } from "@/lib/plans";
 import { buy, loadPrices, PurchaseCancelled, restorePurchases, type PlanPrices, type PurchaseKind } from "@/lib/purchases";
 import type { AppUser } from "@/lib/types";
 import { IconButton } from "../ui/Button";
@@ -29,7 +29,7 @@ import { formatLike, readPrice, yearlySaving } from "./priceText";
  */
 
 const PASS_FEATURES = ["200 photos in original quality", "Photos kept online for 6 months after the trip", "Unlimited AI import of PDFs and screenshots", "AI help when you're running late", "Trip video in full HD, without the Orbit mark"];
-const BIG_FEATURES = ["Up to 50 people sharing photos", ...PASS_FEATURES];
+const BIG_FEATURES = [`Up to ${PEOPLE_LIMIT.big} people sharing photos`, ...PASS_FEATURES];
 
 const NO_PRICES: PlanPrices = { pass: null, big: null, monthly: null, yearly: null, yearlyTrial: false };
 
@@ -39,7 +39,7 @@ const FREE_PLAN_LINE = "One person pays once, and everyone on the trip gets it."
 
 function copyFor(reason: "new-trip" | "unlock", feature?: ProFeature, big = false): { title: string; line: string } {
   if (big && reason === "new-trip") return { title: "Your next client trip", line: "Your first client trip was free. Each new one needs a Big Group Pass." };
-  if (feature === "people") return { title: "A bigger group", line: "More than 15 people can join and plan for free. To share more photos, the trip needs a Big Group Pass." };
+  if (feature === "people") return { title: "A bigger group", line: `More than ${PEOPLE_LIMIT.normal} people can join and plan for free. To share more photos, the trip needs a Big Group Pass.` };
   if (feature === "photos") return { title: "Room for more photos", line: FREE_PLAN_LINE };
   if (reason === "new-trip") return { title: "Your free trip is used", line: "Every new trip after your first needs a Trip Pass or Orbit Pro. Trips you join stay free." };
   if (feature === "ai_import")
@@ -162,7 +162,7 @@ export function PaywallSheet({
   tripName?: string;
   /** Which Pro feature opened it (unlock), for the headline */
   feature?: ProFeature;
-  /** Only a Big Group Pass helps: more than 15 people, or a client trip */
+  /** Only a Big Group Pass helps: a group over the normal people limit, or a client trip */
   big?: boolean;
   entitlement: Entitlement | null;
   onClose: () => void;

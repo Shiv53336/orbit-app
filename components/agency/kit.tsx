@@ -5,6 +5,7 @@
  * "needs attention" card, the icon tile and the record-only note.
  */
 import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from "react";
+import { greetName } from "@/lib/names";
 import { Icon, type IconName } from "../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { cn } from "../ui/cn";
@@ -124,7 +125,8 @@ export function initials(name: string): string {
   return ((w[0]?.[0] ?? "?") + (w[1]?.[0] ?? "")).toUpperCase();
 }
 
-export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+/** What to call someone in a line of text: "Henry" for "Dr. Henry Whitfield" (lib/names.ts) */
+export const firstName = greetName;
 
 /** A short heading above a group of cards, with an optional note on the right. */
 export function Slab({ title, note, tone }: { title: string; note?: ReactNode; tone?: string }) {

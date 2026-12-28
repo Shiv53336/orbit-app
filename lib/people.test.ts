@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withPrivate } from "./agencyPrivate";
-import { doToday, idsMissing, parsePeople, whatsappUrl } from "./people";
+import { deviceFrom, doToday, idsMissing, parsePeople, sendWay, tidyPhone, tripDialCountries, whatsappUrl } from "./people";
 import type { Member, Trip } from "./types";
 
 const m = (id: string, userId: string | null = null): Member => ({ id, name: id, color: "indigo", userId, role: "member" });
@@ -24,8 +24,113 @@ describe("parsePeople", () => {
   });
 });
 
-it("makes a WhatsApp link, Indian by default", () => {
-  expect([whatsappUrl("98220 11111"), whatsappUrl("+44 7700 900123"), whatsappUrl("123")]).toEqual(["https://wa.me/919822011111", "https://wa.me/447700900123", null]);
+describe("pasted lists from abroad", () => {
+  // The lists the hands-on testers pasted (made-up people)
+  const TREK = `1. Oliver Bennett, +44 7700 900123
+2. Charlotte Hughes, 07700 900456
+3. James O'Connor +44 (0)7700 900789
+4) Amelia Clarke-Wright; +44-7700-900111
+5. Dr. Henry Whitfield, 0044 7700 900222
+6. Sophie Turner, +61 412 345 678
+7. Jack Nguyen, 0412 345 679
+8. Mia Papadopoulos\t+61 2 9374 4000
+9. Liam McKenzie (0413) 555 010
+10. Ngawang Sherpa (guide), +977 984-1234567
+11. Isla Robertson, isla.r@example.com
+12. Noah Wilson, 9801234568`;
+  const SAFARI = `Robert Hartwell, (415) 555-0132
+Susan Hartwell, 415-555-0133
+Emily Hartwell-Nguyen, +1 415 555 0134
+Michael Nguyen, 1-415-555-0135
+Grace Hartwell, 415.555.0136
+William "Bill" Hartwell Jr., +1 (650) 555-0137`;
+
+  it("reads twelve trekkers as twelve people, each with their number", () => {
+    const got = parsePeople(TREK);
+    expect(got.map((p) => p.name)).toEqual(["Oliver Bennett", "Charlotte Hughes", "James O'Connor", "Amelia Clarke-Wright", "Dr. Henry Whitfield", "Sophie Turner", "Jack Nguyen", "Mia Papadopoulos", "Liam McKenzie", "Ngawang Sherpa (guide)", "Isla Robertson", "Noah Wilson"]);
+    expect(got.map((p) => p.phone)).toEqual(["+447700900123", "07700900456", "+447700900789", "+447700900111", "00447700900222", "+61412345678", "0412345679", "+61293744000", "0413555010", "+9779841234567", "", "9801234568"]);
+  });
+
+  it("gives an email address to its person instead of making a new one", () => {
+    expect(parsePeople(TREK).find((p) => p.name === "Isla Robertson")).toEqual({ name: "Isla Robertson", phone: "", email: "isla.r@example.com" });
+    expect(parsePeople("Asha Kulkarni, 98220 11111\nasha.k@example.com\nRavi Deshmukh <ravi@example.org> 98220 22222")).toEqual([
+      { name: "Asha Kulkarni", phone: "9822011111", email: "asha.k@example.com" },
+      { name: "Ravi Deshmukh", phone: "9822022222", email: "ravi@example.org" },
+    ]);
+    expect(parsePeople("someone@example.com")).toEqual([]);
+  });
+
+  it("reads American numbers with brackets, dots and dashes", () => {
+    expect(parsePeople(SAFARI).map((p) => [p.name, p.phone])).toEqual([
+      ["Robert Hartwell", "4155550132"],
+      ["Susan Hartwell", "4155550133"],
+      ["Emily Hartwell-Nguyen", "+14155550134"],
+      ["Michael Nguyen", "14155550135"],
+      ["Grace Hartwell", "4155550136"],
+      ['William "Bill" Hartwell Jr.', "+16505550137"],
+    ]);
+  });
+
+  it("reads short numbers, numbers at the start of a line, and leaves dates alone", () => {
+    expect(parsePeople("415-555-0132 Bob Hart\nMei Lin, 9123 4567\nTan Wei +65 8123 4567\nAsha Rao 1985-03-12\n1. Ravi")).toEqual([
+      { name: "Bob Hart", phone: "4155550132" },
+      { name: "Mei Lin", phone: "91234567" },
+      { name: "Tan Wei", phone: "+6581234567" },
+      { name: "Asha Rao", phone: "" },
+      { name: "Ravi", phone: "" },
+    ]);
+  });
+
+  it("keeps a long name whole", () => {
+    const long = "Wan Nur Aisyah Humaira binti Wan Mohd Zulkifli Al-Hafiz bin Tengku Abdul Rahman Putra";
+    expect(long.length).toBeGreaterThan(80);
+    expect(parsePeople(`2. ${long}, +6013-456 7890`)).toEqual([{ name: long, phone: "+60134567890" }]);
+  });
+
+  it("tidies a number typed by hand", () => {
+    expect([tidyPhone("+91 98220-11111"), tidyPhone("+44 (0)7700 900789"), tidyPhone("(0413) 555 010"), tidyPhone("0044 (0) 7700 900222"), tidyPhone("  ")]).toEqual(["+919822011111", "+447700900789", "0413555010", "00447700900222", ""]);
+  });
+});
+
+describe("WhatsApp links", () => {
+  const where = (x: Partial<Trip>, region: string | null) => tripDialCountries(trip(x), region);
+
+  it("goes to the number's own country, never to India by default", () => {
+    // What the testers saved: a British, a Malaysian and an American number, written the way people write them at home
+    expect(whatsappUrl("07700900456", "", where({ agency: { ownerId: "agent", name: "Himal Yeti Treks", phone: "+977 980-1234567" }, pay: { price: 1, currency: "GBP", paid: {} } }, "NP"))).toBe("https://wa.me/447700900456");
+    expect(whatsappUrl("01112345678", "", where({ agency: { ownerId: "agent", name: "Al-Hidayah", phone: "03-2345 6789" }, pay: { price: 1, currency: "MYR", paid: {} } }, "MY"))).toBe("https://wa.me/601112345678");
+    expect(whatsappUrl("0123456789", "", where({ pay: { price: 1, currency: "MYR", paid: {} } }, null))).toBe("https://wa.me/60123456789");
+    expect(whatsappUrl("415-555-0133", "", where({ agency: { ownerId: "agent", name: "Tembo Trails", phone: "+255 754 123 456" }, pay: { price: 1, currency: "USD", paid: {} } }, "TZ"))).toBe("https://wa.me/14155550133");
+    // Nothing says where the number is from: no link, rather than a stranger's number
+    expect(whatsappUrl("07700900456")).toBeNull();
+    expect(whatsappUrl("07700900456", "", where({ agency: { ownerId: "agent", name: "Himal Yeti Treks", phone: "+977 980-1234567" } }, "NP"))).toBeNull();
+  });
+
+  it("is unchanged for an Indian agency", () => {
+    const india = where({ agency: { ownerId: "agent", name: "SH", phone: "98220 00000" }, pay: { price: 1, currency: "INR", paid: {} } }, "IN");
+    expect([whatsappUrl("98220 11111", "", india), whatsappUrl("+44 7700 900123", "", india), whatsappUrl("123", "", india)]).toEqual(["https://wa.me/919822011111", "https://wa.me/447700900123", null]);
+    expect(whatsappUrl("98220 11111", "", where({}, "IN"))).toBe("https://wa.me/919822011111");
+  });
+
+  it("carries the message, and opens in the browser on a computer", () => {
+    expect(whatsappUrl("+44 7700 900123", "Hi Asha, see you at 5")).toBe("https://wa.me/447700900123?text=Hi%20Asha%2C%20see%20you%20at%205");
+    expect(whatsappUrl("+44 7700 900123", "Hi", [], true)).toBe("https://web.whatsapp.com/send?phone=447700900123&text=Hi");
+  });
+});
+
+describe("how a message goes out", () => {
+  const chrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+  const android = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36";
+  it("tells a computer from a phone", () => {
+    expect(deviceFrom({ native: false, userAgent: chrome, finePointer: true })).toBe("computer");
+    expect(deviceFrom({ native: false, userAgent: android, finePointer: false })).toBe("phone");
+    expect(deviceFrom({ native: true, userAgent: chrome, finePointer: true })).toBe("phone");
+    // A tablet that calls itself a desktop still has a share sheet
+    expect(deviceFrom({ native: false, userAgent: chrome, finePointer: false })).toBe("phone");
+  });
+  it("copies on a computer, shares on a phone, and opens the chat when the number is known", () => {
+    expect([sendWay("computer", false), sendWay("phone", false), sendWay("computer", true), sendWay("phone", true)]).toEqual(["copy", "share", "whatsapp", "whatsapp"]);
+  });
 });
 
 describe("traveller records", () => {

@@ -83,6 +83,19 @@ describe("mergeDays", () => {
 });
 
 describe("other shared lists", () => {
+  it("meeting points: two organisers' edits to one, and one added on each phone, all stay", () => {
+    const p = (id: string, more: object = {}) => ({ id, day: 1, name: id, coords: { lat: 1, lng: 2 }, by: "u", at: 1, ...more });
+    const before = [p("gate"), p("hotel")];
+    // I move the pin and add one; meanwhile a tour leader sets the time, removes the hotel and adds another
+    const mine = [p("gate", { coords: { lat: 5, lng: 6 } }), p("hotel"), p("mine")];
+    const theirs = [p("gate", { leavesAt: "17:30" }), p("theirs")];
+    const out = mergeField("meetingPoints", before, mine, theirs)!;
+    expect(out.map((x) => x.id)).toEqual(["gate", "mine", "theirs"]);
+    expect(out[0]).toMatchObject({ coords: { lat: 5, lng: 6 }, leavesAt: "17:30" });
+    // A trip that has none yet
+    expect(mergeField("meetingPoints", undefined, [p("mine")], [p("theirs")])!.map((x) => x.id)).toEqual(["mine", "theirs"]);
+  });
+
   it("two members added at once both stay", () => {
     const b = [{ id: "a", name: "Asha" }];
     expect(mergeRows(b, [...b, { id: "r", name: "Ravi" }], [...b, { id: "p", name: "Priya" }]).map((m) => m.id)).toEqual(["a", "r", "p"]);
@@ -120,4 +133,13 @@ it("does not join changes when someone else's edit arrived in between", () => {
   const one = { before: { days: [D("One")] }, after: { days: [D("One", S("a", "09:00"))] } };
   const two = { before: { days: [D("One", S("a", "09:00"), S("x", "10:00"))] }, after: { days: [D("One", S("a", "09:00"))] } };
   expect(joinChanges(one, two)).toBeNull();
+});
+
+describe("two people working on the rooming list", () => {
+  it("both keep whom they placed in the same room", () => {
+    const stay = (members: string[], no = "201") => [{ id: "s", hotel: "Makkah", when: "", rooms: [{ id: "r", no, kind: "Quad", members }] }];
+    const out = mergeField("stays", stay(["a"]), stay(["a", "b"]), stay(["a", "c"], "305"));
+    expect(out).toEqual(stay(["a", "c", "b"], "305"));
+    expect(mergeField("stays", stay(["a", "b"]), stay(["b"]), stay(["a", "b", "c"]))).toEqual(stay(["b", "c"]));
+  });
 });

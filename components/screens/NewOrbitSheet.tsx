@@ -9,6 +9,7 @@ import { newId } from "@/lib/ids";
 import { COVER_PRESETS, renderCoverPreset, type CoverPreset } from "@/lib/cover-presets";
 import { squareCover } from "@/lib/image";
 import { defaultBadge } from "@/lib/migrate";
+import { slotFor } from "@/lib/members";
 import { formatBytes } from "@/lib/money";
 import { setOutcome } from "@/lib/onboarding";
 import { patchTripUI } from "@/lib/ui-state";
@@ -70,7 +71,7 @@ function Thumb({ photo, onPick, active }: { photo: Photo; onPick: (blob: Blob) =
 }
 
 /** A suggested trip that fills in the New trip form; nothing is created until the person taps Create trip. */
-export type TripDraft = { name: string; start: string; end: string; icon: BadgeIcon; color: BadgeColor; hint?: string; /** Names to put on the new trip: the last trip's group */ travelers?: string[] };
+export type TripDraft = { name: string; start: string; end: string; icon: BadgeIcon; color: BadgeColor; hint?: string; /** Said with the hint while `start` and `end` are still the ones suggested here */ datesHint?: string; /** Names to put on the new trip: the last trip's group */ travelers?: string[] };
 
 /**
  * Screen 2 "New trip" / "Edit Badge": name + dates, and a badge that's
@@ -422,7 +423,7 @@ export function OrbitEditorSheet({
                 {days} {days === 1 ? "day" : "days"}
               </span>
             </button>
-            {draft?.hint && <p className="t-label text-muted mt-1.5">{draft.hint}</p>}
+            {(draft?.hint || draft?.datesHint) && <p className="t-label text-muted mt-1.5">{[start === draft.start && end === draft.end ? draft.datesHint : null, draft.hint].filter(Boolean).join(" ")}</p>}
           </div>
         )}
         {picking && (
@@ -624,7 +625,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
       navigate({ name: "join", code: t.code });
       return;
     }
-    const slot = t.members.find((m) => m.userId === null && m.name.toLowerCase() === user.name.toLowerCase());
+    const slot = slotFor(t.members, user.name);
     setClaim(slot?.id ?? "new");
     setFound(t);
   }

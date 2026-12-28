@@ -2,7 +2,9 @@ import {
   getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
+  sendSignInLinkToEmail,
   signInWithCredential,
+  signInWithEmailLink,
   signInWithPopup,
   signInWithRedirect,
   signOut as firebaseSignOut,
@@ -10,9 +12,11 @@ import {
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { DELETE_CONFIRMATION } from "./account";
+import { checkTestLink, cleanEmail, EmailLinkError, looksLikeEmail, parseEmailLink, problemFromCode, returnUrl, TEST_API_KEY, TEST_LINK_MS, type TestLink } from "./authEmail";
 import { callFunction } from "./cloud";
 import { firebaseAuth, firebaseDb } from "./firebase";
-import { slugUserId } from "./ids";
+import { newId, slugUserId } from "./ids";
+import { SITE_URL } from "./legal";
 import { isNative } from "./native";
 import { readJSON, removeKey, writeJSON } from "./storage";
 import type { AppUser } from "./types";
@@ -21,6 +25,10 @@ import { DELETED_FLAG, wipeLocalData } from "./wipe";
 const SESSION_KEY = "orbit.v1.session";
 const USERS_KEY = "orbit.v1.users";
 const PROFILES_KEY = "orbit.v1.profiles";
+const TEST_LINKS_KEY = "orbit.v1.testEmailLinks";
+
+/** Where a sign-in link is asked from: the invite being joined, and the page to come back to ("/" or "/delete-account"). */
+export type EmailLinkAsk = { inviteCode?: string | null; path?: string };
 
 type SavedProfile = {
   name: string;
@@ -31,7 +39,9 @@ type SavedProfile = {
 /**
  * Identity service:
  * - LocalAuth ("device"): v0 local-only fallback when NEXT_PUBLIC_AUTH_PROVIDER=device
- * - FirebaseAuth ("google"): Google Sign-In via native Android picker or web popup
+ * - FirebaseAuth ("google"): Google Sign-In via native Android picker or web popup,
+ *   and "Email me a sign-in link" (Firebase email-link sign-in) for people without a Google account.
+ *   Both end in the same Firebase account when the email address is the same (docs/EMAIL_SIGN_IN.md).
  */
 export interface AuthService {
   /** "device" in v0; "google" once Firebase Auth is connected */
@@ -40,6 +50,13 @@ export interface AuthService {
   readonly requiresNetwork: boolean;
   current(): AppUser | null;
   signIn(identifier?: string): Promise<AppUser>;
+  /**
+   * "Email me a sign-in link": sends the link to `email`. The device provider sends nothing and
+   * hands back a `testLink` to open instead. Throws EmailLinkError.
+   */
+  sendEmailLink(email: string, ask?: EmailLinkAsk): Promise<{ testLink: string | null }>;
+  /** Finishes sign-in with an opened link and the address it was sent to. Throws EmailLinkError. */
+  finishEmailLink(link: string, email: string): Promise<AppUser>;
   /** Save the first-time profile (or later edits): display name, UPI ID. */
   updateProfile(patch: { name?: string; upiId?: string | null }): Promise<AppUser>;
   signOut(): Promise<void>;
@@ -96,6 +113,30 @@ class LocalAuth implements AuthService {
     this.user = user;
     this.listeners.forEach((l) => l(user));
     return user;
+  }
+
+  /** No email is sent: the link is kept on this phone, with Firebase's rules (one use, a time limit, one address). */
+  async sendEmailLink(email: string, ask: EmailLinkAsk = {}): Promise<{ testLink: string | null }> {
+    if (!looksLikeEmail(email)) throw new EmailLinkError("bad-email");
+    const now = Date.now();
+    const code = `test-${newId()}`;
+    const links = readJSON<TestLink[]>(TEST_LINKS_KEY, []).filter((l) => now < l.expiresAt + TEST_LINK_MS);
+    writeJSON(TEST_LINKS_KEY, [{ code, email: cleanEmail(email), expiresAt: now + TEST_LINK_MS, used: false }, ...links].slice(0, 20));
+    const back = returnUrl({ origin: window.location.origin, path: ask.path, inviteCode: ask.inviteCode });
+    return { testLink: `${back}${back.includes("?") ? "&" : "?"}apiKey=${TEST_API_KEY}&mode=signIn&oobCode=${code}` };
+  }
+
+  async finishEmailLink(link: string, email: string): Promise<AppUser> {
+    const parsed = parseEmailLink(link);
+    if (!parsed) throw new EmailLinkError("used");
+    const links = readJSON<TestLink[]>(TEST_LINKS_KEY, []);
+    const problem = checkTestLink(links, parsed.code, email, Date.now());
+    if (problem) throw new EmailLinkError(problem);
+    writeJSON(
+      TEST_LINKS_KEY,
+      links.map((l) => (l.code === parsed.code ? { ...l, used: true } : l)),
+    );
+    return this.signIn(cleanEmail(email));
   }
 
   async updateProfile(patch: { name?: string; upiId?: string | null }): Promise<AppUser> {
@@ -257,6 +298,41 @@ class FirebaseAuth implements AuthService {
     } catch (err) {
       if (isCancelledError(err)) throw new Error("Sign-in cancelled");
       throw err;
+    }
+  }
+
+  /**
+   * The link comes back to this site, or to the public site when asked from the Android app
+   * (the app's own address, https://localhost, means nothing in an email). Android opens the app
+   * for it once App Links are verified; if not, our page offers "Open in the Orbit app".
+   */
+  async sendEmailLink(email: string, ask: EmailLinkAsk = {}): Promise<{ testLink: string | null }> {
+    if (!looksLikeEmail(email)) throw new EmailLinkError("bad-email");
+    const native = isNative();
+    const url = returnUrl({ origin: native ? SITE_URL : window.location.origin, path: ask.path, inviteCode: ask.inviteCode, fromApp: native });
+    try {
+      await sendSignInLinkToEmail(firebaseAuth(), cleanEmail(email), { url, handleCodeInApp: true });
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      throw new EmailLinkError(problemFromCode(code, "send"), code);
+    }
+    return { testLink: null };
+  }
+
+  /**
+   * Signs in with the Firebase web SDK, in a browser and inside the Android app alike (the app's
+   * data layer runs on the web SDK; see skipNativeAuth in capacitor.config.ts). An address that
+   * already signs in with Google lands in that same account: Firebase keeps one account per email.
+   */
+  async finishEmailLink(link: string, email: string): Promise<AppUser> {
+    try {
+      const signed = await signInWithEmailLink(firebaseAuth(), cleanEmail(email), link);
+      const user = this.hydrateUser(signed.user);
+      this.setUser(user);
+      return user;
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      throw new EmailLinkError(problemFromCode(code, "finish"), code);
     }
   }
 

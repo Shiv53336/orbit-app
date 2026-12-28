@@ -2,8 +2,10 @@
 
 import { setAgencyIntent } from "@/lib/agency";
 import { track } from "@/lib/analytics";
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
+import { emailLinkEnabled, type EmailLink } from "@/lib/authEmail";
+import { clearIncomingEmailLink, clearPendingEmail, readPendingEmail, useIncomingEmailLink } from "@/lib/emailLinkInbox";
 import { fmtTripRange, sortTripsByPhase, tripPhase } from "@/lib/dates";
 import { useInviteTrip, useMyTrips, useNow, useOnline, useTrip, type InviteState } from "@/lib/hooks";
 import { setOutcome, useOutcome, type Outcome } from "@/lib/onboarding";
@@ -17,6 +19,7 @@ import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { AccountSheet } from "./AccountSheet";
+import { EmailAsk, EmailFinish } from "./EmailLink";
 import { IntroJourney, introSeen } from "./IntroJourney";
 import { adminName, card, InviteCard, isApprovalOnly, page, primaryCta, secondaryCta, TripBadge } from "./parts";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
@@ -51,11 +54,35 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
   // First time on this device, signed out and not arriving by an invite link: the welcome journey comes before sign-in
   const [intro, setIntro] = useState(() => !introSeen());
   const [openCode, setOpenCode] = useState(false);
+  // A sign-in link from an email opened this page (or the Android app)
+  const emailLink = useIncomingEmailLink();
+  /** Set when a link had expired and the person asked for a new one: the address to start the form with */
+  const [emailAgain, setEmailAgain] = useState<string | null>(null);
+  const signedIn = !!user;
+  useEffect(() => {
+    // Signed in some other way while a link was waiting: it has nothing left to do
+    if (signedIn && emailLink) clearIncomingEmailLink();
+  }, [signedIn, emailLink]);
 
   if (user && outcome?.kind === "welcome") return <WelcomeStep user={user} outcome={outcome} />;
   if (user && outcome?.kind === "requested") return <RequestedStep user={user} tripId={outcome.tripId} />;
   if (user && (!user.profileCompletedAt || outcome?.kind === "pending")) {
     return <ProfileStep key={user.id} user={user} invite={invite} saving={outcome?.kind === "pending"} />;
+  }
+  if (!user && emailLink) {
+    return (
+      <EmailFinishStep
+        link={emailLink}
+        invite={invite}
+        inviteCode={inviteCode}
+        onAskAgain={() => {
+          setEmailAgain(readPendingEmail()?.email ?? "");
+          clearPendingEmail();
+          clearIncomingEmailLink();
+          setIntro(false);
+        }}
+      />
+    );
   }
   if (!user && intro && !inviteCode) {
     return (
@@ -67,7 +94,7 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
       />
     );
   }
-  return <LoginStep invite={invite} inviteCode={inviteCode} openCode={openCode} />;
+  return <LoginStep invite={invite} inviteCode={inviteCode} openCode={openCode} emailAgain={emailAgain} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -75,8 +102,11 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
 // ---------------------------------------------------------------------------
 
 
-function LoginStep({ invite, inviteCode, openCode = false }: { invite: InviteState; inviteCode: string | null; openCode?: boolean }) {
+function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: { invite: InviteState; inviteCode: string | null; openCode?: boolean; emailAgain?: string | null }) {
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(emailAgain !== null);
+  // The invite being joined travels in the link, so the join carries on after sign-in, on another phone too
+  const emailAsk = useMemo(() => ({ inviteCode }), [inviteCode]);
   const [busy, setBusy] = useState(false);
   const online = useOnline();
   const svc = auth();
@@ -156,6 +186,20 @@ function LoginStep({ invite, inviteCode, openCode = false }: { invite: InviteSta
             <span>{blocked ? "Retry when online" : busy ? "Signing in…" : "Continue with Google"}</span>
           </button>
 
+          {/* Sign in with Apple goes here when the owners have an Apple developer account: first on iPhone, after Google on Android. */}
+
+          {emailLinkEnabled() && (
+            <button
+              type="button"
+              disabled={blocked || busy}
+              onClick={() => setEmailOpen(true)}
+              className="w-full min-h-14 px-4 rounded-2xl border-[1.5px] border-orbit-600 text-orbit-600 bg-card t-body font-semibold flex items-center justify-center gap-2 disabled:opacity-45"
+            >
+              <Icon name="send" className="w-[18px] h-[18px]" strokeWidth={2.2} />
+              Email me a sign-in link
+            </button>
+          )}
+
           {invite.status === "none" && (
             <button
               type="button"
@@ -205,7 +249,44 @@ function LoginStep({ invite, inviteCode, openCode = false }: { invite: InviteSta
       </div>
 
       {codeOpen && <CodeSheet onClose={() => setCodeOpen(false)} />}
+      {emailOpen && (
+        <Sheet open onClose={() => setEmailOpen(false)} title="Sign in with your email">
+          <EmailAsk ask={emailAsk} initialEmail={emailAgain ?? ""} autoFocus />
+        </Sheet>
+      )}
       <AccountSheet open={sheetOpen} onClose={() => setSheetOpen(false)} onSignedIn={onSignedIn} />
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// State 2: a sign-in link from an email was opened
+// ---------------------------------------------------------------------------
+
+function EmailFinishStep({ link, invite, inviteCode, onAskAgain }: { link: EmailLink; invite: InviteState; inviteCode: string | null; onAskAgain: () => void }) {
+  // The link carries the invite the person was joining: back on the route, so joining carries on after sign-in
+  useEffect(() => {
+    if (link.inviteCode && link.inviteCode !== inviteCode) navigate({ name: "join", code: link.inviteCode }, { replace: true });
+  }, [link.inviteCode, inviteCode]);
+
+  function onSignedIn(u: AppUser) {
+    clearIncomingEmailLink();
+    if (!u.profileCompletedAt) return; // first time: the profile step renders next, then the invite
+    // Returning user: an invite opens the join screen, otherwise Home
+    if (!link.inviteCode && !inviteCode) navigate({ name: "hub" }, { replace: true });
+    toast(`Welcome back, ${u.name}!`);
+  }
+
+  return (
+    <section className={page}>
+      <div className="flex-1 flex flex-col gap-6 animate-fade-up">
+        <div className="flex items-center gap-2 pt-2">
+          <OrbitLogo />
+          <span className="t-headline text-ink">Orbit</span>
+        </div>
+        {invite.status !== "none" && <InviteCard invite={invite} />}
+        <EmailFinish link={link} onSignedIn={onSignedIn} onAskAgain={onAskAgain} onCancel={clearIncomingEmailLink} />
+      </div>
     </section>
   );
 }

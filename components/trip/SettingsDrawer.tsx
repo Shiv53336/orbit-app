@@ -1,8 +1,11 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { canEditPlan } from "@/lib/agency";
+import { NAME_MAX } from "@/lib/names";
 import { fmtTripRange } from "@/lib/dates";
 import { newId } from "@/lib/ids";
+import { clearShared, stopSharingOn } from "@/lib/location/leaving";
 import { repo } from "@/lib/repo";
 import { nextColor } from "@/lib/repo/local";
 import { navigate } from "@/lib/router";
@@ -17,6 +20,7 @@ import { InviteRow, MenuRow } from "../ui/MenuRow";
 import { openUnlock } from "@/lib/paywall";
 import { tripHasPro } from "@/lib/plans";
 import { albumLine } from "./photos/AlbumStatus";
+import { removeTraveller } from "../agency/removal";
 import { JoinRequestActions } from "../screens/JoinRequestActions";
 import { SwitchRow } from "../ui/Toggle";
 import { blockUser, unblockUser, useBlocked } from "@/lib/safety";
@@ -25,7 +29,8 @@ import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { dangerBtn } from "../ui/form";
-import { copyInvite, resetInvite, shareInvite } from "./actions";
+import { copyInvite, inviteLabel, resetInvite, shareInvite } from "./actions";
+import { ShareLinkCard } from "./ShareLinkCard";
 import { useTripData } from "./TripContext";
 
 const card = "bg-warmbg rounded-2xl p-4 border border-line";
@@ -51,6 +56,8 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
 
   async function removeFromTrip(m: Member) {
     if (!m.userId) return;
+    // On an agency's list the name itself is counted: at roll call, in payments and rooms
+    if (trip.agency) return void (await removeTraveller(data, m));
     const ok = await confirmAction({
       title: `Remove ${m.name} from this trip?`,
       message: "They lose access right away. Their name stays on old expenses and photos.",
@@ -86,6 +93,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
   }
 
   async function removeMember(m: Member) {
+    if (trip.agency) return void (await removeTraveller(data, m));
     if (referenced(m.id)) {
       toast(`${m.name} has expenses, payments or photos here, so they can't be removed`);
       return;
@@ -108,6 +116,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     onClose();
     navigate({ name: "hub" }, { replace: true });
     try {
+      await clearShared(trip.id, data.user.id);
       await repo().deleteTrip(trip.id);
       toast(`Deleted ${trip.name}`);
     } catch (e) {
@@ -121,6 +130,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
     onClose();
     navigate({ name: "hub" }, { replace: true });
     try {
+      await stopSharingOn(trip.id, data.user.id);
       await repo().leaveTrip(trip.id, data.user);
       toast(`Left ${trip.name}`);
     } catch (e) {
@@ -144,7 +154,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
         <div className={cn(card, "space-y-2")}>
           <p className={cardTitle}>Invite</p>
           <div className="-mx-1 bg-card rounded-2xl border border-line overflow-hidden">
-            <InviteRow code={trip.code} onShare={() => void share()} onCopy={() => void copyInvite(trip)} />
+            <InviteRow code={trip.code} onShare={() => void share()} onCopy={() => void copyInvite(trip)} shareLabel={inviteLabel()} />
           </div>
           {isOwner && (
             <Button variant="ghost" size="md" icon="link" onClick={() => void resetInvite(trip)} className="-ml-2">
@@ -172,6 +182,7 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               </p>
             )
           )}
+          <ShareLinkCard trip={trip} id="set-share" />
         </div>
 
         {isOwner && requests.length > 0 && (
@@ -217,13 +228,18 @@ function SettingsBody({ onClose }: { onClose: () => void }) {
               </div>
             ))}
           </div>
-          <p className="t-label text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
-          <form onSubmit={addMember} className="flex gap-2">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
-            <button type="submit" disabled={!newName.trim()} className={buttonCls({ variant: "primary", size: "md" })}>
-              Add
-            </button>
-          </form>
+          {/* An agency's list is kept by the people who run the trip; the server refuses anyone else's change to it */}
+          {canEditPlan(trip, data.user.id) && (
+            <>
+              <p className="t-label text-muted pt-1">Splitting costs with someone who doesn&apos;t use Orbit? Add their name.</p>
+              <form onSubmit={addMember} className="flex gap-2">
+                <input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={NAME_MAX} placeholder="Name" aria-label="Name of someone to add" className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-well border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600" />
+                <button type="submit" disabled={!newName.trim()} className={buttonCls({ variant: "primary", size: "md" })}>
+                  Add
+                </button>
+              </form>
+            </>
+          )}
         </div>
 
         {isOwner && (

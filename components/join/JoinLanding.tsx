@@ -2,6 +2,7 @@
 
 import { buttonCls } from "../ui/Button";
 import { useEffect, useState } from "react";
+import { emailLinkEnabled } from "@/lib/authEmail";
 import { normalizeCode } from "@/lib/ids";
 import type { InvitePeek } from "@/lib/invites";
 import { peekInvite } from "@/lib/peek";
@@ -12,6 +13,9 @@ import { InvitePreview } from "./InvitePreview";
 
 const primary = buttonCls({ variant: "primary", size: "lg", full: true, className: "no-underline" });
 const secondary = buttonCls({ variant: "secondary", size: "lg", full: true, className: "no-underline" });
+/** How to sign in on the web: a link by email as well, once that is switched on (docs/EMAIL_SIGN_IN.md) */
+const SIGN_IN_WITH = emailLinkEnabled() ? "Sign in with Google, or with a link we send to your email." : "You only need a Google account.";
+const IN_THE_BROWSER = emailLinkEnabled() ? "In the browser, sign in with Google or with a link we send to your email." : "In the browser you only need a Google account.";
 
 /** The code from /join/ORB-X (Hosting), /join?code=ORB-X or /join#ORB-X. */
 function readCode(): string | null {
@@ -105,8 +109,8 @@ export function JoinLanding() {
 
             <p className="mt-5 t-label text-muted">
               {state.android
-                ? "No app yet? The first button takes you to Google Play; tap the invite link again after installing. In the browser you only need a Google account."
-                : "Joining is free. You only need a Google account."}
+                ? `No app yet? The first button takes you to Google Play; tap the invite link again after installing. ${IN_THE_BROWSER}`
+                : `Joining is free. ${SIGN_IN_WITH}`}
             </p>
             <p className="mt-2 t-label text-muted">
               Invite code: <span className="font-semibold text-ink">{code}</span>

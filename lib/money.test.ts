@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLedger, currencyForLocale, expenseShares, formatINR, formatMoney, parseRupees, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
+import { amountChars, amountNote, computeLedger, currencyForLocale, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
 import type { Expense, Member, Payment } from "./types";
 
 const members: Member[] = ["shiv", "aarav", "rohan", "priya"].map((id, i) => ({
@@ -24,7 +24,99 @@ describe("parseRupees", () => {
     expect(parseRupees("")).toBeNull();
     expect(parseRupees("abc")).toBeNull();
     expect(parseRupees("0")).toBeNull();
-    expect(parseRupees("1.234")).toBeNull();
+    expect(parseRupees("-500")).toBeNull();
+    expect(parseRupees("1e5")).toBeNull();
+    expect(parseRupees("1.2345")).toBeNull();
+    expect(parseRupees("1,4500")).toBeNull();
+  });
+});
+
+describe("typing money the way people write it", () => {
+  const read = (s: string, c: Parameters<typeof readAmount>[1] = "USD") => readAmount(s, c);
+
+  it("takes a currency sign or code in front or behind, and spaces", () => {
+    expect(parseRupees("$1,450", "USD")).toBe(145000);
+    expect(parseRupees("RM 8,900", "MYR")).toBe(890000);
+    expect(parseRupees("RM8900", "MYR")).toBe(890000);
+    expect(parseRupees("USD 1,450.50", "USD")).toBe(145050);
+    expect(parseRupees("1450 USD", "USD")).toBe(145000);
+    expect(parseRupees("24,99 €", "EUR")).toBe(2499);
+    expect(parseRupees("Rs. 500", "NPR")).toBe(50000);
+    expect(parseRupees("Rs.500/-", "INR")).toBe(50000);
+    expect(parseRupees("S$ 12.5", "SGD")).toBe(1250);
+    expect(parseRupees(" 1 450,50 ", "EUR")).toBe(145050);
+    expect(parseRupees("1\u202f450,50", "EUR")).toBe(145050);
+    expect(parseRupees("1'450.50", "EUR")).toBe(145050);
+  });
+
+  it("reads both decimal styles when both marks are there: the later one is the decimal mark", () => {
+    expect(read("8.900,00")).toEqual({ minor: 890000, check: false });
+    expect(read("8,900.00")).toEqual({ minor: 890000, check: false });
+    expect(read("1.234.567,89")).toEqual({ minor: 123456789, check: false });
+    expect(read("1,234,567.8")).toEqual({ minor: 123456780, check: false });
+    expect(read("1,234.567")).toBeNull();
+    expect(read("1.234,567")).toBeNull();
+    expect(read("1,234.56.78")).toBeNull();
+  });
+
+  it("never turns a European 12,50 into 1,250", () => {
+    expect(read("12,50", "EUR")).toEqual({ minor: 1250, check: true });
+    expect(read("12,5", "EUR")).toEqual({ minor: 1250, check: true });
+    expect(read("0,5", "EUR")).toEqual({ minor: 50, check: true });
+    expect(read("12.50", "EUR")).toEqual({ minor: 1250, check: false });
+    expect(amountNote("12,50", "EUR")).toBe("Read as €12.50");
+  });
+
+  it("takes a mark followed by exactly three digits as a thousands mark, and says so for a dot", () => {
+    expect(read("1,450")).toEqual({ minor: 145000, check: false });
+    expect(read("8.900", "MYR")).toEqual({ minor: 890000, check: true });
+    expect(amountNote("8.900", "MYR")).toBe("Read as RM 8,900");
+    expect(read("1.234", "INR")).toEqual({ minor: 123400, check: true });
+    expect(read("999,999")).toEqual({ minor: 99999900, check: false });
+    // Three digits that can't be a thousands group: a decimal mark, kept only when nothing is lost
+    expect(read("0.500")).toEqual({ minor: 50, check: true });
+    expect(read("1234.500")).toEqual({ minor: 123450, check: true });
+    expect(read("0.125")).toBeNull();
+    expect(read("1234,567")).toBeNull();
+    expect(read("0,500")).toEqual({ minor: 50, check: true });
+  });
+
+  it("reads Indian lakh grouping", () => {
+    expect(read("1,45,000", "INR")).toEqual({ minor: 14500000, check: false });
+    expect(read("₹12,34,567.50", "INR")).toEqual({ minor: 123456750, check: false });
+    expect(read("1,00,00,000", "INR")).toEqual({ minor: 1000000000, check: false });
+    // Half-typed or uneven groups are still read, with the reading shown
+    expect(read("1,45,00", "INR")).toEqual({ minor: 1450000, check: true });
+    expect(amountNote("1,45,00", "INR")).toBe("Read as ₹14,500");
+    expect(read("12,34.56", "INR")).toEqual({ minor: 123456, check: true });
+  });
+
+  it("reads digits typed in other scripts", () => {
+    expect(parseRupees("١٢٥٠", "AED")).toBe(125000);
+    expect(parseRupees("१,४५,०००", "INR")).toBe(14500000);
+    expect(parseRupees("١٢٫٥٠", "AED")).toBe(1250);
+  });
+
+  it("flags decimals in a currency that has none", () => {
+    expect(read("1500", "JPY")).toEqual({ minor: 150000, check: false });
+    expect(read("12.50", "JPY")).toEqual({ minor: 1250, check: true });
+  });
+
+  it("says nothing for a plain amount, and how to type it when it can't be read", () => {
+    expect(amountNote("", "USD")).toBeNull();
+    expect(amountNote("1450", "USD")).toBeNull();
+    expect(amountNote("$1,450.50", "USD")).toBeNull();
+    expect(amountNote("12.", "USD")).toBeNull();
+    expect(amountNote("1,4500", "USD")).toBe("Type the amount in figures only, like 1450.50");
+    expect(amountNote("abc", "USD")).toBeNull();
+  });
+
+  it("keeps both marks while typing, so 8.900,00 isn't cut to 8.90", () => {
+    expect(amountChars("8.900,00")).toBe("8.900,00");
+    expect(amountChars("RM 8,900")).toBe("8,900");
+    expect(amountChars("$1,450.50")).toBe("1,450.50");
+    expect(amountChars("١٢٥٠")).toBe("1250");
+    expect(parseRupees(amountChars("8.900,00"), "MYR")).toBe(890000);
   });
 });
 

@@ -27,9 +27,11 @@ import { tripIdOfKey, type BlobScope } from "../blobPaths";
 import { tripFromRequest, type InviteOp, type JoinRequestRecord } from "../invites";
 import { nextColor, withoutMemberAccess } from "../members";
 import { same } from "../merge";
+import { copiesToSend } from "../pay/copies";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
 import { FREE_TRIP_RETURN_MS } from "../plans";
 import { readJSON, writeJSON } from "../storage";
+import { forgetSafety } from "../safetyFile/phone";
 import { filesOf, forgetTripWaiting, waitingPhotos } from "../waitingPhotos";
 import {
   type AppUser,
@@ -173,7 +175,7 @@ export class FirebaseRepository implements Repository {
   }
 
   /** An agency trip's private records, followed while a screen shows the trip (lib/agencyPrivate.ts) */
-  private apart = new Map<string, { data: AgencyPrivate; users: Set<() => void>; stop: Unsubscribe }>();
+  private apart = new Map<string, { data: AgencyPrivate; users: Set<() => void>; stop: Unsubscribe; copies?: () => void }>();
   private moving = new Set<string>();
 
   /** The trip with this person's unsent changes, and the private parts they may see. */
@@ -195,7 +197,7 @@ export class FirebaseRepository implements Repository {
     let entry = this.apart.get(key);
     if (!entry) {
       const db = this.db();
-      const made = { data: { pay: null, feedback: {} } as AgencyPrivate, users: new Set<() => void>(), stop: (() => {}) as Unsubscribe };
+      const made = { data: { pay: null, feedback: {} } as AgencyPrivate, users: new Set<() => void>(), stop: (() => {}) as Unsubscribe, copies: undefined as (() => void) | undefined };
       const fresh = { pay: false, feedback: false };
       const got = (part: "pay" | "feedback", fromCache: boolean) => {
         if (!fromCache) fresh[part] = true;
@@ -203,7 +205,48 @@ export class FirebaseRepository implements Repository {
         if (fresh.pay && fresh.feedback) void this.moveApart(trip.id, uid, made.data);
       };
       if (key.endsWith("runs")) {
+        // Each traveller's own copy of their payments (lib/pay/copies.ts): kept in step from this phone,
+        // once the record and the copies have both come from the server
+        let copies: Record<string, TripPay> | null = null;
+        const sent = new Map<string, string>();
+        let sending = false;
+        made.copies = () => {
+          const now = this.raw.get(trip.id);
+          if (!fresh.pay || !copies || sending || !now?.agency) return;
+          const { set, drop } = copiesToSend({ ...now, pay: made.data.pay }, copies);
+          // Sent once already and still not there: refused, so it is left for the next time the trip opens
+          const todo = [...Object.entries(set).filter(([id, c]) => sent.get(id) !== JSON.stringify(c)), ...drop.filter((id) => sent.get(id) !== "").map((id) => [id, null] as const)].slice(0, 400);
+          if (!todo.length) return;
+          sending = true;
+          const batch = writeBatch(db);
+          for (const [id, c] of todo) {
+            sent.set(id, c ? JSON.stringify(c) : "");
+            if (c) batch.set(doc(db, "trips", trip.id, "statements", id), clean(c));
+            else batch.delete(doc(db, "trips", trip.id, "statements", id));
+          }
+          void batch
+            .commit()
+            .catch(() => undefined)
+            .then(() => {
+              sending = false;
+              made.copies?.();
+            });
+        };
         const stops = [
+          this.watch(
+            (onError) =>
+              onSnapshot(
+                collection(db, "trips", trip.id, "statements"),
+                { includeMetadataChanges: true },
+                (s) => {
+                  if (s.metadata.fromCache && !copies) return;
+                  copies = Object.fromEntries(s.docs.map((d) => [d.id, d.data() as TripPay]));
+                  made.copies?.();
+                },
+                onError,
+              ),
+            () => {},
+          ),
           this.watch(
             (onError) =>
               onSnapshot(
@@ -212,6 +255,7 @@ export class FirebaseRepository implements Repository {
                 (s) => {
                   made.data = { ...made.data, pay: (s.data() as TripPay | undefined) ?? null };
                   got("pay", s.metadata.fromCache);
+                  made.copies?.();
                 },
                 onError,
               ),
@@ -245,18 +289,34 @@ export class FirebaseRepository implements Repository {
         ];
         made.stop = () => stops.forEach((s) => s());
       } else {
-        made.stop = this.watch(
-          (onError) =>
-            onSnapshot(
-              doc(db, "trips", trip.id, "feedback", uid),
-              (s) => {
-                made.data = { pay: null, feedback: s.exists() ? { [uid]: s.data() as TripFeedback } : {} };
-                made.users.forEach((u) => u());
-              },
-              onError,
-            ),
-          () => {},
-        );
+        const stops = [
+          this.watch(
+            (onError) =>
+              onSnapshot(
+                doc(db, "trips", trip.id, "feedback", uid),
+                (s) => {
+                  made.data = { ...made.data, pay: null, feedback: s.exists() ? { [uid]: s.data() as TripFeedback } : {} };
+                  made.users.forEach((u) => u());
+                },
+                onError,
+              ),
+            () => {},
+          ),
+          // Their own part of the payments, as the people who run the trip keep it for them
+          this.watch(
+            (onError) =>
+              onSnapshot(
+                doc(db, "trips", trip.id, "statements", uid),
+                (s) => {
+                  made.data = { ...made.data, mine: (s.data() as TripPay | undefined) ?? null };
+                  made.users.forEach((u) => u());
+                },
+                onError,
+              ),
+            () => {},
+          ),
+        ];
+        made.stop = () => stops.forEach((s) => s());
       }
       this.apart.set(key, made);
       entry = made;
@@ -293,6 +353,9 @@ export class FirebaseRepository implements Repository {
   private receive(trip: Trip, fromServer: boolean): Trip {
     this.raw.set(trip.id, trip);
     if (fromServer) this.writes.seen(trip);
+    // Someone joined or left: who has a copy of their own payments changes with it
+    const uid = personUid();
+    if (fromServer && uid && trip.agency) this.apart.get(this.apartKey(trip, uid))?.copies?.();
     return this.present(trip);
   }
 
@@ -521,11 +584,14 @@ export class FirebaseRepository implements Repository {
     const blobKeys: string[] = forgetTripWaiting(tripId);
     const trip = await this.latest(tripId);
     this.writes.drop(tripId);
+    for (const p of trip?.meetingPoints ?? []) if (p.photo) blobKeys.push(p.photo.blobKey);
+    // The safety file's records go with the trip on the server (functions: tripDeleted); this clears what the phone kept
+    forgetSafety(tripId);
 
     // Delete subcollections BEFORE removing the parent trip doc so isMember(tripId) passes in security rules.
-    for (const colName of [...TRIP_COLLECTIONS, "tickets", "private", "feedback", ...LEGACY_COLLECTIONS]) {
+    for (const colName of [...TRIP_COLLECTIONS, "tickets", "private", "feedback", "statements", ...LEGACY_COLLECTIONS]) {
       // Tickets for one traveller are readable only by whoever runs the trip; none exist on an ordinary trip
-      if (["tickets", "private", "feedback"].includes(colName) && !trip?.agency) continue;
+      if (["tickets", "private", "feedback", "statements"].includes(colName) && !trip?.agency) continue;
       const snap = await getDocs(collection(db, "trips", tripId, colName));
       if (!snap.empty) {
         const batch = writeBatch(db);

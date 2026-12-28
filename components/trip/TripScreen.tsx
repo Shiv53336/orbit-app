@@ -12,6 +12,8 @@ import type { AppUser, TabKey } from "@/lib/types";
 import { Icon, type IconName } from "../ui/Icon";
 import { Unreachable } from "../ui/Unreachable";
 import { cn } from "../ui/cn";
+import { seesPositions } from "@/lib/location/consent";
+import { SharingMarker } from "../location/ShareLocation";
 import { ManageTab } from "../agency/ManageTab";
 import { ExpensesTab } from "./ExpensesTab";
 import { ItineraryTab } from "./ItineraryTab";
@@ -23,6 +25,13 @@ import { resetTripStatusIcons } from "./parts";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
 import { VaultTab } from "./VaultTab";
+
+/**
+ * Wide windows (768 px and up; a phone gets none of these classes). The trip keeps a comfortable column in the
+ * middle of the window, or fills the pane beside an agency's departures table (components/desk), and the tabs
+ * move from the bottom edge to a bar across the top, sized for a mouse.
+ */
+const WIDE_COLUMN = "md:w-full md:max-w-[40rem] md:mx-auto";
 
 /** The agency's own first tab on a trip it runs for clients */
 const MANAGE: { key: TabKey; label: string; icon: IconName } = { key: "manage", label: "Manage", icon: "users" };
@@ -37,7 +46,7 @@ const TABS: { key: TabKey; label: string; icon: IconName }[] = [
 
 function Unavailable() {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-3 bg-warmbg">
+    <div className={cn("flex-1 flex flex-col items-center justify-center p-8 text-center gap-3 bg-warmbg", WIDE_COLUMN)}>
       <div className="w-12 h-12 rounded-2xl bg-well text-muted flex items-center justify-center">
         <Icon name="lock" className="w-5 h-5" />
       </div>
@@ -53,7 +62,7 @@ function Unavailable() {
 /** Shown while the trip loads (first open after install, or a slow network), so the screen never looks frozen. */
 function TripLoading({ stuck, onRetry }: { stuck: boolean; onRetry: () => void }) {
   return (
-    <div className="flex-1 flex flex-col bg-warmbg" role="status" aria-label="Loading the trip">
+    <div className={cn("flex-1 flex flex-col bg-warmbg", WIDE_COLUMN)} role="status" aria-label="Loading the trip">
       <div className="px-4 pt-[calc(var(--safe-t)+0.625rem)] pb-3 border-b border-line space-y-3">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => navigate({ name: "hub" }, { replace: true })} aria-label="Back to Home" className="w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0">
@@ -152,8 +161,16 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
 
   return (
     <TripProvider value={data}>
-      <div className="flex-1 flex flex-col overflow-hidden relative min-h-0 bg-warmbg">
-        <div key={shown} className="flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]">
+      <div data-trip-frame className="flex-1 flex flex-col overflow-hidden relative min-h-0 bg-warmbg md:bg-well md:@container/trip has-[[data-share-dock]>*]:[--share-bar:7.5rem]">
+        {/* Wide: a column; on Plan, when the map sits beside the days (desk/PlanAside), the two share a wider frame */}
+        <div
+          key={shown}
+          className={cn(
+            "flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]",
+            WIDE_COLUMN,
+            "md:bg-warmbg @2xl/trip:border-x @2xl/trip:border-line md:has-[[data-plan-aside]]:max-w-[68rem] md:has-[[data-plan-aside]]:flex-row",
+          )}
+        >
           {shown === "manage" && <ManageTab />}
           {shown === "itinerary" && <ItineraryTab />}
           {shown === "photos" && <PhotosTab />}
@@ -162,12 +179,17 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
           {shown === "vault" && <VaultTab />}
         </div>
 
-        <nav className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[var(--safe-b)]">
-          <div className="relative flex items-stretch px-1">
+        {/* While my position is being shared this says so on every tab, with Stop. Sharing runs only while it is here. */}
+        <div data-share-dock className="absolute z-20 inset-x-3 bottom-[calc(4.5rem+var(--safe-b))] md:bottom-3 mx-auto max-w-xl">
+          <SharingMarker trip={trip} uid={user.id} audience={seesPositions(trip, user.id) ? "group" : "leader"} className="shadow-lift" />
+        </div>
+
+        <nav aria-label="Trip sections" className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[var(--safe-b)] md:static md:order-first md:shrink-0 md:border-t-0 md:border-b md:pb-0">
+          <div className={cn("relative flex items-stretch px-1", WIDE_COLUMN, "@2xl/trip:px-2 @2xl/trip:gap-1")}>
             {/* One pill that slides to the open tab */}
             <span
               aria-hidden
-              className="absolute top-0 bottom-0 left-1 flex flex-col items-center justify-center gap-1 pointer-events-none transition-transform duration-500 [transition-timing-function:var(--ease-spring)] motion-reduce:transition-none"
+              className="absolute top-0 bottom-0 left-1 flex flex-col items-center justify-center gap-1 pointer-events-none transition-transform duration-500 [transition-timing-function:var(--ease-spring)] motion-reduce:transition-none @2xl/trip:hidden"
               style={{ width: `calc((100% - 0.5rem) / ${tabs.length})`, transform: `translateX(${Math.max(0, tabs.findIndex((t) => t.key === shown)) * 100}%)` }}
             >
               <span className="w-14 h-8 rounded-full bg-orbit-50" />
@@ -183,16 +205,21 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                   type="button"
                   onClick={() => switchTab(trip.id, t.key)}
                   aria-current={active ? "page" : undefined}
-                  className={cn("relative flex-1 min-w-0 min-h-16 flex flex-col items-center justify-center gap-1 transition", active ? "text-orbit-700" : "text-muted hover:text-ink")}
+                  className={cn(
+                    "relative flex-1 min-w-0 min-h-16 flex flex-col items-center justify-center gap-1 transition",
+                    // Room for a row of labelled tabs: icon beside the word, the open tab filled, a hover for the rest
+                    "@2xl/trip:min-h-12 @2xl/trip:my-1.5 @2xl/trip:flex-row @2xl/trip:gap-2 @2xl/trip:rounded-xl",
+                    active ? "text-orbit-700 @2xl/trip:bg-orbit-50" : "text-muted hover:text-ink @2xl/trip:hover:bg-well",
+                  )}
                 >
-                  <span className="relative w-14 h-8 rounded-full flex items-center justify-center">
+                  <span className="relative w-14 h-8 rounded-full flex items-center justify-center @2xl/trip:w-auto @2xl/trip:h-auto">
                     <Icon name={t.icon} className="w-[22px] h-[22px]" strokeWidth={active ? 2.2 : 1.9} />
                     {badge?.count ? (
-                      <span className="absolute -top-1 right-1.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-label font-semibold flex items-center justify-center" aria-hidden>
+                      <span className="absolute -top-1 right-1.5 @2xl/trip:-top-2.5 @2xl/trip:-right-3.5 min-w-5 h-5 px-1 rounded-full bg-gold-400 text-ongold t-label font-semibold flex items-center justify-center" aria-hidden>
                         {badge.count}
                       </span>
                     ) : badge?.dot ? (
-                      <span className="absolute top-0 right-2.5 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
+                      <span className="absolute top-0 right-2.5 @2xl/trip:-top-1 @2xl/trip:-right-1.5 w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
                     ) : null}
                   </span>
                   <span className={cn("t-label", active ? "font-semibold" : "font-medium")}>{t.label}</span>

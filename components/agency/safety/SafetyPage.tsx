@@ -1,0 +1,369 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { findsPerson } from "@/lib/names";
+import { recordOf } from "@/lib/people";
+import { restoreDefaultForm } from "@/lib/safetyFile/cloud";
+import { readDefaultForm } from "@/lib/safetyFile/phone";
+import { countedBy, countedByGroup, nameIn, rollHistory, rollLine } from "@/lib/safetyFile/rolls";
+import { filledByLabel, signOverview, versionsOf, type SignRow } from "@/lib/safetyFile/signed";
+import type { RollEntry, SafetyData, SafetyForm } from "@/lib/safetyFile/types";
+import { useTripData } from "../../trip/TripContext";
+import { Button } from "../../ui/Button";
+import { Icon } from "../../ui/Icon";
+import { Segmented } from "../../ui/Segmented";
+import { Sheet } from "../../ui/Sheet";
+import { cn } from "../../ui/cn";
+import { AgencyPage, CARD, Chip, IconTile, Progress, Slab, firstName } from "../kit";
+import { useListSearch } from "../People";
+import { FormEditor, StartForm } from "./FormEditor";
+import { HandOver } from "./HandOver";
+import { IncidentList, IncidentSheet } from "./Incidents";
+import { Note, SignedPaper, fmtWhen } from "./parts";
+import { SignRemindSheet } from "./Remind";
+import { SignFlow } from "./SignFlow";
+
+/**
+ * The trip's safety file, for the people who run it: the form travellers sign, who has signed and whose
+ * answers need a look, every roll call, the incident log, and the one file that holds all of it.
+ */
+export function SafetyPage({ data, onClose }: { data: SafetyData; onClose: () => void }) {
+  const { trip, user } = useTripData();
+  const [editing, setEditing] = useState<{ form: SafetyForm; isNew: boolean } | null>(null);
+  const [person, setPerson] = useState<string | null>(null);
+  const [reminding, setReminding] = useState<SignRow[] | null>(null);
+  const [filling, setFilling] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [incident, setIncident] = useState(false);
+  const [file, setFile] = useState(false);
+  const [own, setOwn] = useState<SafetyForm | null>(null);
+  const owner = trip.agency?.ownerId === user.id;
+
+  // The agency's own saved form, for a trip that has none yet (the owner's account holds it)
+  useEffect(() => {
+    if (!owner) return;
+    setOwn(readDefaultForm(user.id));
+    let live = true;
+    void restoreDefaultForm(user.id).then((f) => live && f && setOwn(f));
+    return () => {
+      live = false;
+    };
+  }, [owner, user.id]);
+
+  const form = data.form;
+  const o = useMemo(() => signOverview(trip, form, data.signed), [trip, form, data.signed]);
+  const rolls = useMemo(() => rollHistory(trip, data.rolls), [trip, data.rolls]);
+  const toAsk = [...o.notSigned, ...o.old];
+  const row = person ? o.rows.find((r) => r.member.id === person) : null;
+
+  return (
+    <>
+      <AgencyPage title="Safety file" onClose={onClose}>
+        <div className="space-y-3 pt-1">
+          <p className="t-label font-semibold text-muted [overflow-wrap:anywhere]">{trip.name} · the form travellers sign, every roll call and the incident log, kept together</p>
+
+          {!data.loaded ? (
+            <p className={cn(CARD, "px-4 py-3.5 t-label text-muted")}>Opening the file…</p>
+          ) : !form ? (
+            <section aria-label="Set up the form" className="space-y-2">
+              <Slab title="The form travellers sign" />
+              <p className="t-label text-muted">Start from one of these and make it yours. Every traveller then fills it in and signs it on their own phone before the trip.</p>
+              <StartForm own={own} onPick={(f) => setEditing({ form: f, isNew: true })} />
+            </section>
+          ) : (
+            <>
+              <section aria-label="The form" className={cn(CARD, "p-3.5 flex items-center gap-3")}>
+                <IconTile icon="file" />
+                <span className="flex-1 min-w-0">
+                  <span className="block t-body font-semibold text-ink [overflow-wrap:anywhere]">{form.title}</span>
+                  <span className="block t-caption font-medium text-muted">
+                    {form.parts.length} part{form.parts.length === 1 ? "" : "s"} · last changed <span className="tabular-nums">{fmtWhen(form.updatedAt)}</span>
+                  </span>
+                </span>
+                <Button variant="secondary" size="md" className="min-h-12 shrink-0" onClick={() => setEditing({ form, isNew: false })}>
+                  Edit
+                </Button>
+              </section>
+
+              <section aria-labelledby="sf-signed" className={cn(CARD, "p-4 space-y-2.5")}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 id="sf-signed" className="t-title font-bold text-ink tabular-nums">
+                    {o.total ? `${o.signed.length} of ${o.total} signed` : "No travellers yet"}
+                  </h2>
+                  {o.look.length > 0 && <Chip tone="warn">{o.look.length === 1 ? "1 needs a look" : `${o.look.length} need a look`}</Chip>}
+                </div>
+                {o.total > 0 && <Progress value={o.signed.length} total={o.total} height="h-1.5" label={`${o.signed.length} of ${o.total} travellers have signed`} />}
+                <p className="t-caption font-medium text-muted">{o.total === 0 ? "Add travellers to the trip: each one is asked to sign." : toAsk.length ? "Travellers sign from the card at the top of their Plan." : "Everyone on your list has signed the form as it stands."}</p>
+                {toAsk.length > 0 && (
+                  <Button size="lg" full icon="bell" onClick={() => setReminding(toAsk)}>
+                    {toAsk.length === 1 ? `Remind ${firstName(toAsk[0].member.name)}` : `Remind the ${toAsk.length} who have not signed`}
+                  </Button>
+                )}
+              </section>
+
+              <People overview={o} unsent={data.unsent} onOpen={setPerson} />
+            </>
+          )}
+
+          <section aria-label="Roll calls" className="space-y-2">
+            <Slab title="Roll calls" note={rolls.length ? `${rolls.length} kept` : undefined} />
+            {rolls.length === 0 ? (
+              <p className={cn(CARD, "px-4 py-3.5 t-label text-muted")}>None yet. Every roll call you take on this trip is kept here with its time, the place, who counted and who was missing.</p>
+            ) : (
+              <ul className={cn(CARD, "overflow-hidden divide-y divide-line")}>
+                {rolls.map((e) => (
+                  <RollRow key={e.id} entry={e} unsent={data.unsent.includes(e.id)} />
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-label="Incident log" className="space-y-2">
+            <Slab title="Incident log" />
+            <IncidentList items={data.incidents} unsent={data.unsent} />
+            <Button variant="secondary" size="lg" full icon="plus" onClick={() => setIncident(true)}>
+              Write down an incident
+            </Button>
+          </section>
+
+          <section aria-label="Hand-over file" className="space-y-2">
+            <Slab title="Hand-over file" />
+            <div className={cn(CARD, "p-4 space-y-3")}>
+              <p className="t-label text-muted">One file with the trip, the traveller list, every signed form with its signature and time, every roll call and the incident log. It is made on this phone, with or without signal.</p>
+              <Button size="lg" full icon="file" onClick={() => setFile(true)}>
+                Make the hand-over file
+              </Button>
+            </div>
+          </section>
+
+          <Note icon="lock">Only your agency and this trip&apos;s tour leaders can read travellers&apos; answers, the roll calls and the incident log. A traveller sees only their own signed form.</Note>
+          <Note icon="info" tone="gold">
+            This is a record you keep. Orbit does not check it, and it has not been checked against any law or registration rule. A “yes” on a health question is the traveller&apos;s own answer for you to read; Orbit does not say who is fit to travel.
+          </Note>
+        </div>
+      </AgencyPage>
+
+      {row && (
+        <PersonSheet
+          row={row}
+          hasForm={!!form}
+          onClose={() => setPerson(null)}
+          onView={() => {
+            setViewing(row.member.id);
+            setPerson(null);
+          }}
+          onFill={() => {
+            setFilling(row.member.id);
+            setPerson(null);
+          }}
+          onRemind={() => {
+            setReminding([row]);
+            setPerson(null);
+          }}
+        />
+      )}
+      {viewing && <SignedSheet memberId={viewing} data={data} onClose={() => setViewing(null)} />}
+      {reminding && form && <SignRemindSheet rows={reminding} formTitle={form.title} onClose={() => setReminding(null)} />}
+      {filling && <SignFlow memberId={filling} onClose={() => setFilling(null)} />}
+      {editing && <FormEditor initial={editing.form} isNew={editing.isNew} signedCount={o.signed.length} onClose={() => setEditing(null)} />}
+      {incident && <IncidentSheet onClose={() => setIncident(false)} />}
+      {file && <HandOver data={data} onClose={() => setFile(false)} />}
+    </>
+  );
+}
+
+type Filter = "look" | "todo" | "signed";
+
+/** The list of travellers: whose answers need a look, who still has to sign, who has. */
+function People({ overview: o, unsent, onOpen }: { overview: ReturnType<typeof signOverview>; unsent: string[]; onOpen: (memberId: string) => void }) {
+  const { trip } = useTripData();
+  const todo = [...o.old, ...o.notSigned];
+  const [filter, setFilter] = useState<Filter>(o.look.length ? "look" : todo.length ? "todo" : "signed");
+  const rows = filter === "look" ? o.look : filter === "todo" ? todo : o.signed;
+  const search = useListSearch(rows.length, `Search ${rows.length} travellers`);
+  const listed = rows.filter((r) => findsPerson(search.query, r.member.name, recordOf(trip, r.member.id).phone));
+  if (!o.total) return null;
+  const empty: Record<Filter, string> = { look: "Nobody has answered yes to a health question.", todo: "Nobody is left to sign.", signed: "Nobody has signed yet." };
+  return (
+    <section aria-label="Travellers and the form" className="space-y-2">
+      <Segmented
+        label="Which travellers to show"
+        options={[
+          { key: "look", label: `Need a look (${o.look.length})` },
+          { key: "todo", label: `To sign (${todo.length})` },
+          { key: "signed", label: `Signed (${o.signed.length})` },
+        ]}
+        value={filter}
+        onChange={setFilter}
+      />
+      {search.box}
+      {listed.length === 0 ? (
+        <p className={cn(CARD, "px-4 py-3.5 t-label text-muted")}>{search.query ? "No one by that name in this list." : empty[filter]}</p>
+      ) : (
+        <ul className={cn(CARD, "overflow-hidden divide-y divide-line")}>
+          {listed.map((r) => (
+            <li key={r.member.id}>
+              <button type="button" onClick={() => onOpen(r.member.id)} className="press w-full min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3 text-left">
+                <span className="flex-1 min-w-0">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="t-body font-semibold text-ink [overflow-wrap:anywhere]">{r.member.name}</span>
+                    {r.state === "old" && <Chip tone="warn">Earlier wording</Chip>}
+                    {r.state === "none" && <Chip tone="navy">Not signed</Chip>}
+                  </span>
+                  {filter === "look" ? (
+                    r.flags.map((f, i) => (
+                      <span key={i} className="block t-label text-ink mt-1 [overflow-wrap:anywhere]">
+                        <span className="font-semibold text-muted">{f.question}</span> <span className="font-bold text-gold-800">Yes{f.details ? `: ${f.details}` : ""}</span>
+                      </span>
+                    ))
+                  ) : (
+                    <span className="block t-caption font-medium text-muted [overflow-wrap:anywhere]">
+                      {r.latest ? (
+                        <>
+                          Signed <span className="tabular-nums">{fmtWhen(r.latest.signedAt)}</span>
+                          {r.filledBy ? ` · filled in by ${r.filledBy}` : ""}
+                          {unsent.includes(r.latest.id) ? " · on this phone, not sent yet" : ""}
+                        </>
+                      ) : r.member.userId ? (
+                        "In the app"
+                      ) : (
+                        "Not in the app yet: they can sign on your phone"
+                      )}
+                    </span>
+                  )}
+                </span>
+                <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** What can be done for one traveller: read what they signed, let them sign on this phone, remind them. */
+export function PersonSheet({ row, hasForm, onClose, onView, onFill, onRemind }: { row: SignRow; hasForm: boolean; onClose: () => void; onView: () => void; onFill: () => void; onRemind: () => void }) {
+  const first = firstName(row.member.name);
+  return (
+    <Sheet open onClose={onClose} title={row.member.name}>
+      <div className="space-y-3">
+        <p className="t-label font-semibold text-muted [overflow-wrap:anywhere]">
+          {row.latest ? (
+            <>
+              {row.state === "old" ? "Signed an earlier wording of the form, " : "Signed "}
+              <span className="tabular-nums">{fmtWhen(row.latest.signedAt)}</span>
+              {row.versions > 1 ? ` · ${row.versions} signed versions kept` : ""}
+              {row.filledBy ? ` · filled in by ${row.filledBy}` : ""}
+            </>
+          ) : (
+            `Has not signed yet${row.member.userId ? "" : " · not in the app yet"}`
+          )}
+        </p>
+        {row.flags.length > 0 && (
+          <div className="rounded-2xl bg-gold-50 border border-gold-200 p-3.5 space-y-2">
+            <p className="t-label font-bold text-gold-800">Answered yes</p>
+            {row.flags.map((f, i) => (
+              <p key={i} className="t-label text-ink [overflow-wrap:anywhere]">
+                <span className="font-semibold">{f.question}</span>
+                <span className="block whitespace-pre-line">{f.details || "No details given."}</span>
+              </p>
+            ))}
+          </div>
+        )}
+        <div className="space-y-2">
+          {row.latest && (
+            <Button size="lg" full icon="file" onClick={onView}>
+              Read the signed form
+            </Button>
+          )}
+          {hasForm && (
+            <Button variant="secondary" size="lg" full icon="pencil" onClick={onFill}>
+              {row.latest ? `${first} signs again on this phone` : "Fill in on this phone"}
+            </Button>
+          )}
+          {hasForm && row.state !== "signed" && (
+            <Button variant="secondary" size="lg" full icon="bell" onClick={onRemind}>
+              Send {first} a reminder
+            </Button>
+          )}
+        </div>
+        {hasForm && <p className="t-label text-muted">A form filled in on your phone says so, with your name.</p>}
+      </div>
+    </Sheet>
+  );
+}
+
+/** One traveller's signed form, with every earlier version still there to read. */
+export function SignedSheet({ memberId, data, onClose }: { memberId: string; data: SafetyData; onClose: () => void }) {
+  const { trip } = useTripData();
+  const versions = versionsOf(data.signed, memberId);
+  const [at, setAt] = useState(versions.length - 1);
+  const shown = versions[Math.min(at, versions.length - 1)];
+  const name = trip.members.find((m) => m.id === memberId)?.name ?? shown?.memberName ?? "Signed form";
+  return (
+    <Sheet open onClose={onClose} title={name} snapPoints={["half", "full"]} initialSnap="full">
+      {!shown ? (
+        <p className="t-body text-muted">Nothing signed yet.</p>
+      ) : (
+        <div className="space-y-3">
+          <p className="t-label font-semibold text-muted [overflow-wrap:anywhere]">
+            {shown.form.title} · version {versions.indexOf(shown) + 1} of {versions.length}
+            {versions.indexOf(shown) === versions.length - 1 ? (versions.length > 1 ? ", the one that stands" : "") : ", replaced by a later one"}
+          </p>
+          {versions.length > 1 && (
+            <div role="group" aria-label="Signed versions" className="flex flex-wrap gap-1.5">
+              {versions.map((v, i) => (
+                <button key={v.id} type="button" aria-pressed={v.id === shown.id} onClick={() => setAt(i)} className={cn("press min-h-12 px-3.5 rounded-xl border t-label font-bold tabular-nums", v.id === shown.id ? "bg-navy border-navy text-white dark:bg-orbit-600 dark:border-orbit-600" : "bg-well border-line text-muted")}>
+                  {i + 1}: {fmtWhen(v.signedAt)}
+                </button>
+              ))}
+            </div>
+          )}
+          <SignedPaper signed={shown} filledBy={filledByLabel(trip, shown)} unsent={data.unsent.includes(shown.id)} />
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+function RollRow({ entry: e, unsent }: { entry: RollEntry; unsent: boolean }) {
+  const [open, setOpen] = useState(false);
+  const who = countedBy(e);
+  const span = e.at - e.startedAt >= 60_000 ? `${fmtWhen(e.startedAt)} to ${fmtWhen(e.at)}` : fmtWhen(e.startedAt);
+  return (
+    <li>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="press w-full min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3 text-left">
+        <IconTile icon="flag" tone={e.missing.length ? "gold" : "navy"} />
+        <span className="flex-1 min-w-0">
+          <span className="block t-body font-semibold text-ink [overflow-wrap:anywhere]">{e.label}</span>
+          <span className="block t-caption font-medium text-muted tabular-nums [overflow-wrap:anywhere]">
+            {span} · {rollLine(e)}
+          </span>
+        </span>
+        <Icon name="chevronDown" className={cn("w-4 h-4 text-muted shrink-0 transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} strokeWidth={2.2} />
+      </button>
+      {open && (
+        <div className="px-4 pb-3.5 space-y-2 t-label">
+          {e.missing.length > 0 ? (
+            <p className="text-ink [overflow-wrap:anywhere]">
+              <span className="font-bold text-gold-800">Missing: </span>
+              {e.missing.map((id) => nameIn(e, id)).join(", ")}
+            </p>
+          ) : (
+            <p className="font-bold text-success">Everyone on the list was here.</p>
+          )}
+          {e.here.length > 0 && (
+            <p className="text-muted [overflow-wrap:anywhere]">
+              <span className="font-bold">Here: </span>
+              {e.here.map((id) => nameIn(e, id)).join(", ")}
+            </p>
+          )}
+          <p className="text-muted [overflow-wrap:anywhere]">
+            {who ? `Counted by ${who}.` : ""} {countedByGroup(e) ? `By bus: ${countedByGroup(e)}.` : ""} {e.legacy ? "This is the latest count saved on the trip; counts from before roll calls were kept are not in the file." : unsent ? "On this phone, sends when you have signal." : ""}
+          </p>
+        </div>
+      )}
+    </li>
+  );
+}

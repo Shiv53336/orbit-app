@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -31,6 +32,17 @@
                 <data android:scheme="https" android:host="orbit-7ae96.web.app" android:pathPrefix="/join/" />
             </intent-filter>
 
+            <!-- "Email me a sign-in link": the link in the email (Firebase's own address for the project)
+                 opens the app, which finishes the sign-in. Verified by the same assetlinks.json, which
+                 Hosting also serves on firebaseapp.com. If Android doesn't open the app, the link lands on
+                 the website, which offers "Open in the Orbit app" (below). docs/EMAIL_SIGN_IN.md -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="orbit-7ae96.firebaseapp.com" android:pathPrefix="/__/auth/action" />
+            </intent-filter>
+
             <!-- Share to Orbit: a ticket PDF, a screenshot or a plan's text from WhatsApp, Mail or Files
                  opens Orbit, which asks which trip it's for and then reads it (MainActivity). -->
             <intent-filter>
@@ -39,6 +51,15 @@
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="text/plain" />
+                <!-- A GPX or KML track from a watch or a tracking app. Files apps and WhatsApp often send one
+                     under a general type; Orbit then goes by the file's name and says so if it can't read it. -->
+                <data android:mimeType="application/gpx+xml" />
+                <data android:mimeType="application/gpx" />
+                <data android:mimeType="application/vnd.google-earth.kml+xml" />
+                <data android:mimeType="application/vnd.google-earth.kmz" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="text/xml" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
 
             <!-- "Open in Orbit" on the /join page (an intent:// link to this package). -->
@@ -47,6 +68,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.minionlabs.orbit" android:host="join" />
+            </intent-filter>
+
+            <!-- "Open in the Orbit app" for an emailed sign-in link that opened in the browser. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.minionlabs.orbit" android:host="signin" />
             </intent-filter>
 
         </activity>
@@ -68,4 +97,16 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Location, only while Orbit is open on screen and only after the person turns it on in a trip
+         (lib/location, docs/LOCATION.md). No background location and no location service: adding either
+         needs a declaration and a review in Play Console first. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- Firebase Analytics adds these. Orbit has no ads and doesn't use the advertising ID, and the
+         declaration in Play Console says so, so they are taken out of the built app. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
 </manifest>

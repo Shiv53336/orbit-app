@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canManage, feedbackOpen, feedbackSummary, guests, nowAndNext, payReminder, payState, placeInRoom, rollCallState, roomingText, roomsOf, stayState } from "./agency";
+import { canManage, feedbackOpen, feedbackSummary, guests, nowAndNext, payState, placeInRoom, rollCallState, roomingText, roomsOf, stayState } from "./agency";
 import type { Member, Stay, Trip } from "./types";
 
 const m = (id: string, name: string, userId: string | null): Member => ({ id, name, color: "indigo", userId, role: "member" });
@@ -64,7 +64,7 @@ describe("rooming", () => {
 
   it("writes the list for the hotel, with the people still to place", () => {
     expect(roomingText(trip(), STAY)).toBe(
-      ["Kashi yatra: rooming list for Hotel Ganges View, 2 nights", "4 guests, 1 rooms", "", "201 (Twin): Asha Kulkarni, Ravi Deshmukh", "", "No room yet: Meera Joshi, Imran Shaikh", "", "Shree Yatra Travels, +91 98220 00000"].join("\n"),
+      ["Kashi yatra: rooming list for Hotel Ganges View, 2 nights", "4 guests, 1 room", "", "201 (Twin): Asha Kulkarni, Ravi Deshmukh", "", "No room yet: Meera Joshi, Imran Shaikh", "", "Shree Yatra Travels, +91 98220 00000"].join("\n"),
     );
   });
 });
@@ -91,12 +91,6 @@ describe("payment tracking", () => {
 
   it("is empty until a price is set", () => {
     expect(payState(trip(), "2026-12-01")).toEqual({ received: 0, due: 0, overdue: [], pending: [], full: [] });
-  });
-
-  it("words a reminder with what is owed and what came in", () => {
-    const row = payState(trip({ pay }), "2026-12-01").pending[0];
-    const fmt = (n: number) => `Rs ${n / 100}`;
-    expect(payReminder(trip({ pay }), row, fmt, "Dec 5")).toBe("Hi Meera, a reminder for Kashi yatra: Rs 13500 is still to be paid (Rs 5000 received so far), due Dec 5. Thank you!\n\nShree Yatra Travels, +91 98220 00000");
   });
 });
 

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { setAgencyIntent } from "@/lib/agency";
+import { LANDMARKS, WHO, homeLandmark, landmarkOrder, leadsToAgency, openingLayout, type WhoId } from "@/lib/intro";
 import { cn } from "../ui/cn";
 
 /**
@@ -9,10 +11,14 @@ import { cn } from "../ui/cn";
  * each, and rises into the mark before sign-in.
  *
  *   Taj Mahal   welcome: get started · invite code · already have an account
- *   Eiffel      who do you travel with?
+ *   Eiffel      who do you travel with? (an organiser's answer leads to the agency set-up after sign-in)
  *   Pyramids    what's the hardest part?
  *   Great Wall  what Orbit does about it
  *   the O       hand over to sign-in
+ *
+ * The welcome panel and its "Get started" button are there from the first moment: the opening plays
+ * above them and never has to be waited for. The first landmark is one from the person's own part of
+ * the world where the journey has one (lib/intro.ts), the Taj Mahal otherwise.
  *
  * Shown once per device (see introSeen). A tap during the opening skips it, and
  * Skip leaves at any point. With "reduce motion" on, nothing glides or pulses.
@@ -44,21 +50,30 @@ interface Stop {
   place?: string;
 }
 
-const STOPS: Stop[] = [
-  { img: "taj-mahal", h: 128, x: 0.36, name: "Taj Mahal", place: "Agra · India" },
-  { img: "eiffel", h: 160, x: 0.64, name: "Eiffel Tower", place: "Paris · France" },
-  { img: "pyramids", h: 60, x: 0.38, name: "Pyramids", place: "Giza · Egypt" },
-  { img: "great-wall", h: 130, x: 0.62, name: "Great Wall", place: "Beijing · China" },
-  { h: 116, x: 0.5 }, // the Orbit mark
-];
-const FINAL = STOPS.length - 1;
+/** Where each stop stands across the screen; the last is the Orbit mark */
+const SLOT_X = [0.36, 0.64, 0.38, 0.62, 0.5];
+const FINAL = LANDMARKS.length;
 
-const WHO = [
-  { id: "friends", label: "Friends", as: "friends", d: "M9 11.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM17 11.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.5 14.6c.8-.4 1.6-.6 2.5-.6 2.2 0 3.8 1.500 4.3 4.200" },
-  { id: "family", label: "Family", as: "family", d: "M8 9.800a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600zM16 9.800a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600zM12 16a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM3 20c.4-3.600 2.400-5.600 5-5.600M21 20c-.4-3.600-2.400-5.600-5-5.600M9 21c.3-2 1.400-3 3-3s2.700 1 3 3" },
-  { id: "partner", label: "My partner", as: "your partner", d: "M12 20s-7-4.400-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.600-7 10-7 10z" },
-  { id: "work", label: "Work team", as: "your team", d: "M5.500 7h13A2.500 2.500 0 0 1 21 9.500v8a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 17.500v-8A2.500 2.500 0 0 1 5.500 7zM9 7V5.500A1.500 1.500 0 0 1 10.500 4h3A1.500 1.500 0 0 1 15 5.500V7M3 12.500h18" },
-] as const;
+/** The four landmarks, the one nearest the person first (by the browser's time zone), then the Orbit mark */
+function journeyStops(): Stop[] {
+  let zone = "";
+  try {
+    zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    /* no time zone: the usual order */
+  }
+  return [...landmarkOrder(homeLandmark(zone)).map((l, k) => ({ img: l.id, h: l.h, x: SLOT_X[k], name: l.name, place: l.place })), { h: 116, x: SLOT_X[FINAL] }];
+}
+
+/** The drawing beside each "who do you travel with" answer (the answers themselves: WHO in lib/intro.ts) */
+const WHO_GLYPH: Record<WhoId, string> = {
+  friends: "M9 11.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM17 11.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.5 14.6c.8-.4 1.6-.6 2.5-.6 2.2 0 3.8 1.500 4.3 4.200",
+  family: "M8 9.800a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600zM16 9.800a2.800 2.800 0 1 0 0-5.600 2.800 2.800 0 0 0 0 5.600zM12 16a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM3 20c.4-3.600 2.400-5.600 5-5.600M21 20c-.4-3.600-2.400-5.600-5-5.600M9 21c.3-2 1.400-3 3-3s2.700 1 3 3",
+  partner: "M12 20s-7-4.400-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.600-7 10-7 10z",
+  work: "M5.500 7h13A2.500 2.500 0 0 1 21 9.500v8a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 17.500v-8A2.500 2.500 0 0 1 5.500 7zM9 7V5.500A1.500 1.500 0 0 1 10.500 4h3A1.500 1.500 0 0 1 15 5.500V7M3 12.500h18",
+  // An office building, as on the sign-in screen's "Are you a travel agency?" row
+  clients: "M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M2.5 21h19M8 8h3M8 12h3M8 16h3M18 13v.01M18 17v.01",
+};
 
 /** Each "hard part" has the Orbit feature that answers it */
 const PAINS = [
@@ -107,13 +122,16 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
   const routePath = useRef<SVGPathElement>(null);
   const revealPath = useRef<SVGPathElement>(null);
   const head = useRef<SVGGElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
 
+  const [STOPS] = useState(journeyStops);
   const [geo, setGeo] = useState<Geo | null>(null);
   /** 0 the O draws · 1 hello · 2 lifting · 3 on the route */
   const [phase, setPhase] = useState(0);
   const [cur, setCur] = useState(-1);
-  const [panel, setPanel] = useState<number | null>(null);
-  const [who, setWho] = useState<string | null>(null);
+  // The welcome panel is up from the start: nobody waits for the opening to reach "Get started"
+  const [panel, setPanel] = useState<number | null>(0);
+  const [who, setWho] = useState<WhoId | null>(null);
   const [pains, setPains] = useState<string[]>([]);
 
   // The moving parts live outside React state: they change every frame
@@ -130,9 +148,13 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
     const sc = short ? 0.7 : 1;
     const pinAt = short ? 0.28 : 0.33;
     const ih = 120 + 22 + 2 * 46;
-    intro.current?.style.setProperty("--y0", `${(H - 120) / 2}px`);
-    intro.current?.style.setProperty("--y1", `${(H - ih) / 2}px`);
-    intro.current?.style.setProperty("--y2", "96px");
+    // The opening plays in the space above the welcome panel
+    const open = openingLayout(H, sheet.current?.offsetHeight ?? 0);
+    el.style.setProperty("--y0", `${open.y0}px`);
+    el.style.setProperty("--y1", `${open.y1}px`);
+    el.style.setProperty("--y2", "96px");
+    el.style.setProperty("--os", String(open.scale));
+    el.style.setProperty("--oy", `${open.mid}px`);
     const y0 = 96 + ih + 30;
     const gap = 560;
     const pts = STOPS.map((s, k) => ({ x: s.x * W, y: y0 + 360 + k * gap }));
@@ -164,31 +186,37 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
     if (e.cur >= 0 && !e.anim) e.drawn = cum[e.cur];
     e.geo = g;
     setGeo(g);
-  }, []);
+  }, [STOPS]);
 
   const arrive = useCallback((k: number) => {
     const e = eng.current;
     e.cur = k;
     setCur(k);
     if (k === FINAL) e.timers.push(setTimeout(() => leave(false), e.still ? 0 : 900));
-    else e.timers.push(setTimeout(() => setPanel(k), e.still ? 0 : 180));
+    // Unless the person has already moved on ("Get started" pressed just as the dot arrived)
+    else e.timers.push(setTimeout(() => e.cur === k && !e.anim && setPanel(k), e.still ? 0 : 180));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Move the dot along the route to stop k (forwards or backwards), then show that stop's panel */
+  /**
+   * Move the dot along the route to stop k (forwards or backwards), then show that stop's panel.
+   * `now`: don't wait for a move already under way ("Get started" pressed during the opening).
+   */
   const travelTo = useCallback(
-    (k: number) => {
+    (k: number, now = false) => {
       const e = eng.current;
       const g = e.geo;
-      if (!g || e.anim) return;
-      setPanel(null);
+      if (!g || (e.anim && !now)) return;
+      e.anim = null;
+      // The welcome panel stays up while the opening carries the dot to the first landmark
+      if (k > 0 || e.cur >= 0) setPanel(null);
       const from = e.drawn;
       const to = g.cum[k];
       if (e.still) {
         e.drawn = to;
         return arrive(k);
       }
-      const dur = Math.min(1900, Math.max(850, Math.abs(to - from) * 1.15));
+      const dur = Math.min(now ? 1100 : 1900, Math.max(850, Math.abs(to - from) * 1.15));
       const t0 = performance.now();
       if (to < from) {
         e.cur = k;
@@ -283,6 +311,17 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
   }, [layout, startJourney]);
 
   const next = () => travelTo(Math.min(FINAL, eng.current.cur + 1));
+  /** The main button works from the first moment: pressed during the opening, the route starts from there */
+  const getStarted = () => {
+    const e = eng.current;
+    if (!e.journey) {
+      e.timers.forEach(clearTimeout);
+      e.timers = [];
+      e.journey = true;
+      setPhase(3);
+    }
+    travelTo(1, true);
+  };
   const back = () => {
     if (eng.current.cur > 0) travelTo(eng.current.cur - 1);
   };
@@ -365,7 +404,7 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
 
       {/* Top bar: back, where you are, skip */}
       <div className="absolute top-0 inset-x-0 px-4 pt-[calc(var(--safe-t)+0.75rem)] flex items-center gap-3 z-10">
-        <button type="button" onClick={(e) => (e.stopPropagation(), back())} aria-label="Back" className={cn("w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center transition", cur > 0 && cur < FINAL && panel !== null ? "opacity-100" : "opacity-0 pointer-events-none")}>
+        <button type="button" onClick={(e) => (e.stopPropagation(), back())} aria-label="Back" disabled={!(cur > 0 && cur < FINAL && panel !== null)} className={cn("w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center transition", cur > 0 && cur < FINAL && panel !== null ? "opacity-100" : "opacity-0 pointer-events-none")}>
           <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M15 5l-7 7 7 7" />
           </svg>
@@ -381,7 +420,7 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
       </div>
 
       {/* One panel per landmark */}
-      <div className={cn("ij-panel", panel !== null && "ij-show")} onClick={(e) => e.stopPropagation()} aria-live="polite">
+      <div ref={sheet} className={cn("ij-panel", panel !== null && "ij-show")} onClick={(e) => e.stopPropagation()} aria-live="polite">
         {view === 0 && (
           <>
             <h2 className="t-hero leading-[1.1] font-extrabold tracking-tight">
@@ -389,7 +428,7 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
             </h2>
             <p className="mt-2 t-body text-hero-muted">Plan together, split costs, and keep tickets and photos in one place for your group.</p>
             <div className="mt-5 flex flex-col gap-2.5">
-              <button type="button" onClick={next} className={cn(cta, "bg-gold-400 text-ongold")}>
+              <button type="button" onClick={getStarted} className={cn(cta, "bg-gold-400 text-ongold")}>
                 Get started
               </button>
               <button type="button" onClick={() => leave(true)} className={cn(cta, "border-[1.5px] border-gold-400/55 text-white")}>
@@ -412,12 +451,14 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
                   type="button"
                   aria-pressed={who === w.id}
                   onClick={() => {
+                    // An organiser lands on the agency set-up once signed in; a changed answer takes that back
+                    if (leadsToAgency(w.id) !== leadsToAgency(who)) setAgencyIntent(leadsToAgency(w.id));
                     setWho(w.id);
                     eng.current.timers.push(setTimeout(next, eng.current.still ? 0 : 420)); // picking an answer moves the dot on
                   }}
-                  className={cn("min-h-[58px] px-3 rounded-2xl border-[1.5px] flex items-center gap-2.5 text-left t-body font-semibold transition", who === w.id ? "border-gold-400 bg-gold-400/15" : "border-white/15 bg-white/5")}
+                  className={cn("min-h-[58px] px-3 rounded-2xl border-[1.5px] flex items-center gap-2.5 text-left t-body font-semibold transition", leadsToAgency(w.id) && "col-span-2", who === w.id ? "border-gold-400 bg-gold-400/15" : "border-white/15 bg-white/5")}
                 >
-                  <Glyph d={w.d} className="w-5 h-5 shrink-0 text-gold-400" />
+                  <Glyph d={WHO_GLYPH[w.id]} className="w-5 h-5 shrink-0 text-gold-400" />
                   {w.label}
                 </button>
               ))}
@@ -458,7 +499,7 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
         {view === 3 && (
           <>
             <h2 className="t-display leading-tight font-extrabold tracking-tight">{whoAs ? `Made for trips with ${whoAs}` : "Orbit has it covered"}</h2>
-            <p className="mt-1 t-label text-hero-muted">{picked.length ? "What you picked comes first" : "Here's what it does for your group"}</p>
+            <p className="mt-1 t-label text-hero-muted">{leadsToAgency(who) ? "Sign in next, then set up your agency" : picked.length ? "What you picked comes first" : "Here's what it does for your group"}</p>
             <ul className="mt-3.5 flex flex-col gap-2">
               {covered.map((p) => (
                 <li key={p.id} className="px-3 py-2.5 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-3">

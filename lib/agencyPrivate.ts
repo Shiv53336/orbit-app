@@ -7,6 +7,7 @@ import type { TravellerRecord, Trip, TripFeedback, TripPay, UserId } from "./typ
  *
  *   trips/{tripId}/private/pay        TripPay, for the agency and its tour leaders
  *   trips/{tripId}/private/people     { people: member id → TravellerRecord }, for the same people
+ *   trips/{tripId}/statements/{uid}   one traveller's own part of the payments: theirs to read, written by the people who run the trip
  *   trips/{tripId}/feedback/{uid}     one traveller's answers: theirs, and the people who run the trip
  *
  * Payments and answers used to sit on the trip record, which every traveller's phone downloads. Screens still read
@@ -14,6 +15,8 @@ import type { TravellerRecord, Trip, TripFeedback, TripPay, UserId } from "./typ
  */
 export interface AgencyPrivate {
   pay: TripPay | null;
+  /** A traveller's own copy of the payments (lib/pay/copies.ts): what they are to pay and have paid, nobody else's */
+  mine?: TripPay | null;
   people?: Record<string, TravellerRecord>;
   /** By document id: a user id, or "m-<member id>" for old answers from someone who has left */
   feedback: Record<string, TripFeedback>;
@@ -33,7 +36,7 @@ export function withPrivate(trip: Trip, priv: AgencyPrivate | null, uid: UserId)
     const member = id.startsWith(LEFT) ? id.slice(LEFT.length) : trip.members.find((m) => m.userId === id)?.id;
     if (member && (runs || member === meId)) feedback[member] = f;
   }
-  const pay = runs ? joinPay(oldPay, priv?.pay) : null;
+  const pay = runs ? joinPay(oldPay, priv?.pay) : (priv?.mine ?? null);
   const people = runs ? (priv?.people ?? oldPeople) : undefined;
   return { ...rest, ...(pay ? { pay } : {}), ...(people ? { people } : {}), ...(Object.keys(feedback).length ? { feedback } : {}) };
 }
@@ -73,7 +76,17 @@ export function payChange(before: TripPay | null | undefined, after: TripPay): P
   if (before.price !== after.price) out.price = after.price;
   if (before.currency !== after.currency) out.currency = after.currency;
   if ((before.due ?? null) !== (after.due ?? null)) out.due = after.due ?? null;
-  const paid = Object.fromEntries(Object.entries(after.paid).filter(([id, v]) => !same(before.paid[id], v)));
-  if (Object.keys(paid).length) out.paid = paid;
+  // The total and the records it matched go together, or another phone would read the gap between them as money
+  const changed = Object.keys(after.paid).filter((id) => !same(before.paid[id], after.paid[id]) || !same(before.tallied?.[id], after.tallied?.[id]));
+  if (changed.length) out.paid = Object.fromEntries(changed.map((id) => [id, after.paid[id]]));
+  const tallied = changed.filter((id) => after.tallied?.[id] !== undefined);
+  if (tallied.length) out.tallied = Object.fromEntries(tallied.map((id) => [id, after.tallied![id]]));
+  // The plan is one value. Own prices and payment records go in one by one, like `paid`
+  if (!same(before.parts ?? [], after.parts ?? [])) out.parts = after.parts ?? [];
+  if (!same(before.how ?? null, after.how ?? null)) out.how = after.how ?? null;
+  const own = Object.fromEntries(Object.entries(after.own ?? {}).filter(([id, v]) => !same(before.own?.[id] ?? null, v ?? null)));
+  if (Object.keys(own).length) out.own = own;
+  const records = Object.fromEntries(Object.entries(after.records ?? {}).filter(([id, v]) => !same(before.records?.[id], v)));
+  if (Object.keys(records).length) out.records = records;
   return out;
 }

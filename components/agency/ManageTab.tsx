@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { UPDATE_LABEL, agencyTrips, feedbackSummary, joinedCount, needsAttention, nowAndNext, payState, stayState, ticketsFor, travellers, tripAgency, updateMessage, useAgencyState, withUpdate, type Attention } from "@/lib/agency";
-import { shareOrCopy } from "@/lib/clipboard";
+import { UPDATE_LABEL, agencyTrips, feedbackSummary, joinedCount, needsAttention, nowAndNext, payState, ticketsFor, travellers, tripAgency, updateMessage, useAgencyState, withUpdate, type Attention } from "@/lib/agency";
+import { needRoom } from "@/lib/groups/rooming";
 import { fmtDuration, fmtMonthDay, fmtTime, minutesOf, parseISODate, toISODate, tripPhase } from "@/lib/dates";
 import { useMyTrips, useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -11,12 +11,12 @@ import { formatMoney } from "@/lib/money";
 import { notifyTrip } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
+import { findsPerson } from "@/lib/names";
 import { EMPTY_RECORD, idsMissing, parsePeople, recordOf } from "@/lib/people";
 import { useTripUI } from "@/lib/ui-state";
 import { UPDATE_KINDS, type AppUser, type Member, type Trip, type UpdateKind } from "@/lib/types";
 import { DocSheet, type DocPreset } from "../trip/DocSheet";
 import { useTripData } from "../trip/TripContext";
-import { shareInvite } from "../trip/actions";
 import { Segmented, TabBody, TripHeader } from "../trip/parts";
 import { Button } from "../ui/Button";
 import { TextArea } from "../ui/Field";
@@ -25,10 +25,16 @@ import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { CopyTripSheet } from "./CopyTripSheet";
+import { EveryoneHereRow } from "./EveryoneHere";
 import { AgencyPage, AttentionCard, DOCK_BTN, CARD, CHOICE, EYEBROW, LinkRow, Progress, Slab, TopAction, firstName, initials } from "./kit";
+import { LinkHints } from "./Linking";
+import { PersonPicker, useListSearch } from "./People";
+import { outgoing, sendInvite, shareOut, useDevice, useDialCountries, useShares } from "./share";
 import { TravellerPage } from "./TravellerPage";
 import { RollCard } from "./RollCard";
+import { SafetyEntry } from "./safety/SafetyEntry";
 import { FeedbackSheet, InfoSheet, PackSheet, PaymentsSheet, RollCallSheet, RoomingSheet } from "./TripTools";
+import { GroupsRow, GroupsSheet } from "./groups/GroupsRow";
 
 
 /** One of the four big buttons for the whole group: the icon on top, a short name under it */
@@ -79,8 +85,10 @@ export function ManageTab() {
   const [tickets, setTickets] = useState(false);
   const [copying, setCopying] = useState(false);
   const [upload, setUpload] = useState<DocPreset | null>(null);
-  const [tool, setTool] = useState<null | "roll" | "rooms" | "pack" | "info" | "pay" | "feedback">(null);
+  const [tool, setTool] = useState<null | "roll" | "rooms" | "pack" | "info" | "pay" | "feedback" | "groups">(null);
   const now = useNow(60_000);
+  const device = useDevice();
+  const shares = useShares();
   const [ui, setUI] = useTripUI(trip.id);
   // Agency home's "Do today" says which tool to open
   useEffect(() => {
@@ -97,7 +105,7 @@ export function ManageTab() {
   const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   const going = today ? nowAndNext(today.stops, hhmm) : null;
   const stays = trip.stays ?? [];
-  const unplaced = stays.reduce((n, s) => n + stayState(trip, s).unplaced.length, 0);
+  const unplaced = needRoom(trip);
   const pay = useMemo(() => payState(trip, toISODate(now)), [trip, now]);
   const fb = useMemo(() => feedbackSummary(trip), [trip]);
   const info = (trip.info ?? []).length;
@@ -107,8 +115,10 @@ export function ManageTab() {
   const pct = total ? Math.round((joined / total) * 100) : 0;
   const notYet = travellers(trip).filter((m) => !m.userId);
   const fmt = (n: number) => formatMoney(n, trip.pay?.currency ?? "INR");
-  const dueLabel = trip.pay?.due ? fmtMonthDay(parseISODate(trip.pay.due)) : null;
-  const overdueSum = pay.overdue.reduce((n, r) => n + r.owes, 0);
+  // When the overdue money was due: the earliest date missed (with one price and one date, that date)
+  const missed = pay.overdue.flatMap((r) => r.askBy ?? []).sort()[0];
+  const dueLabel = missed ? fmtMonthDay(parseISODate(missed)) : null;
+  const overdueSum = pay.overdue.reduce((n, r) => n + r.late, 0);
   const payers = pay.full.length + pay.pending.length + pay.overdue.length;
 
   function open(a: Attention) {
@@ -144,6 +154,7 @@ export function ManageTab() {
             </div>
           )}
 
+          {today && <EveryoneHereRow onRollCall={() => setTool("roll")} />}
           {!today && <section aria-labelledby="mg-joined" className={cn(CARD, "p-4 space-y-2.5")}>
             <div className="flex items-baseline justify-between gap-2">
               <h2 id="mg-joined" className="t-title font-bold text-ink tabular-nums">
@@ -153,9 +164,9 @@ export function ManageTab() {
             </div>
             <p className="t-caption font-medium text-muted -mt-1.5">{notYet.length ? `Still to join: ${nameList(notYet)}` : total ? "Everyone on your list is in the app" : "Add names from your list, or share the invite and they appear as they join."}</p>
             <Progress value={joined} total={total} height="h-1.5" label={`${joined} of ${total} travellers have joined`} />
-            <button type="button" onClick={() => void shareInvite(trip)} className="press -mb-2 -ml-1 min-h-11 px-1 t-label font-bold text-orbit-600 dark:text-orbit-300 inline-flex items-center gap-1.5">
-              <Icon name="share" className="w-4 h-4" strokeWidth={2.2} />
-              Share the invite
+            <button type="button" onClick={() => void sendInvite(trip, device)} className="press -mb-2 -ml-1 min-h-11 px-1 t-label font-bold text-orbit-600 dark:text-orbit-300 inline-flex items-center gap-1.5">
+              <Icon name={shares ? "share" : "copy"} className="w-4 h-4" strokeWidth={2.2} />
+              {shares ? "Share the invite" : "Copy the invite"}
             </button>
           </section>}
 
@@ -239,30 +250,36 @@ export function ManageTab() {
             </div>
           </section>
 
-          <div className={cn(CARD, "overflow-hidden divide-y divide-line")}>
-            <LinkRow icon="users" title="Travellers" text={total ? `${total} on the list · ${joined} joined` : "Add names or share the invite"} onClick={() => setPeople("all")} />
-            <LinkRow
-              icon="wallet"
-              title="Payments"
-              text={trip.pay ? (pay.due ? `${fmt(pay.received)} of ${fmt(pay.received + pay.due)} received${pay.overdue.length ? ` · ${pay.overdue.length} overdue` : ""}` : `Everyone has paid in full · ${pay.full.length} of ${payers}`) : "Who has paid, who still owes"}
-              onClick={() => setTool("pay")}
-            />
-            <LinkRow icon="star" title="Feedback" text={fb.answered ? `${fb.avg.overall.toFixed(1)} stars · ${fb.answered} of ${fb.total} answered` : "Travellers rate the trip on the last day"} onClick={() => setTool("feedback")} />
-            <LinkRow icon="device" title="See it as a traveller" text="What your clients see on this trip" onClick={() => switchTab(trip.id, "itinerary")} />
-          </div>
+          {/* What is kept about the travellers, then what is about the trip itself */}
+          <section aria-label="Travellers" className="space-y-2">
+            <Slab title="Travellers" />
+            <div className={cn(CARD, "overflow-hidden divide-y divide-line")}>
+              <LinkRow icon="users" title="Traveller list" text={total ? `${total} on the list · ${joined} joined` : "Add names or share the invite"} onClick={() => setPeople("all")} />
+              <LinkRow
+                icon="wallet"
+                title="Payments"
+                text={trip.pay ? (pay.due ? `${fmt(pay.received)} of ${fmt(pay.received + pay.due)} received${pay.overdue.length ? ` · ${pay.overdue.length} overdue` : ""}` : `Everyone has paid in full · ${pay.full.length} of ${payers}`) : "Who has paid, who still owes"}
+                onClick={() => setTool("pay")}
+              />
+              <GroupsRow onClick={() => setTool("groups")} />
+              <LinkRow icon="bed" title="Rooming" text={stays.length ? (unplaced ? `${unplaced} still ${unplaced === 1 ? "needs" : "need"} a room` : "Everyone has a room") : "Who shares with whom, ready for the hotel"} onClick={() => setTool("rooms")} />
+              <SafetyEntry />
+            </div>
+          </section>
 
           <section aria-label="Trip details" className="space-y-2">
             <Slab title="Trip details" />
             <div className={cn(CARD, "overflow-hidden divide-y divide-line")}>
               {owner && <LinkRow icon="pencil" title="Edit plan" text="Everyone sees the change at once" onClick={() => switchTab(trip.id, "itinerary")} />}
               <LinkRow icon="info" title="Good to know" text={info ? `${info} section${info === 1 ? "" : "s"} on every traveller's Plan` : "Meeting point, what to carry, dress code"} onClick={() => setTool("info")} />
-              <LinkRow icon="bed" title="Rooming" text={stays.length ? (unplaced ? `${unplaced} without a room` : "Everyone has a room") : "Who shares with whom, ready for the hotel"} onClick={() => setTool("rooms")} />
               <LinkRow
                 icon="idCard"
                 title="Leader's pack"
                 text={leaders || contacts ? [leaders ? `${leaders} tour leader${leaders === 1 ? "" : "s"}` : "", contacts ? `${contacts} contact${contacts === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") : "Tour leader, driver, hotel desk, emergency numbers"}
                 onClick={() => setTool("pack")}
               />
+              <LinkRow icon="star" title="Feedback" text={fb.answered ? `${fb.avg.overall.toFixed(1)} stars · ${fb.answered} of ${fb.total} answered` : "Travellers rate the trip on the last day"} onClick={() => setTool("feedback")} />
+              <LinkRow icon="device" title="See it as a traveller" text="What your clients see on this trip" onClick={() => switchTab(trip.id, "itinerary")} />
             </div>
           </section>
         </div>
@@ -270,6 +287,7 @@ export function ManageTab() {
 
       {tool === "roll" && <RollCallSheet place={going?.now?.place} onClose={() => setTool(null)} />}
       {tool === "rooms" && <RoomingSheet onClose={() => setTool(null)} />}
+      {tool === "groups" && <GroupsSheet onClose={() => setTool(null)} />}
       {tool === "pack" && <PackSheet onClose={() => setTool(null)} />}
       {tool === "info" && <InfoSheet edit onClose={() => setTool(null)} />}
       {tool === "pay" && <PaymentsSheet onClose={() => setTool(null)} />}
@@ -386,7 +404,11 @@ function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }
   const [viewing, setViewing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const now = useNow(60_000);
+  const device = useDevice();
+  const shares = useShares();
+  const countries = useDialCountries(trip);
   const all = travellers(trip);
+  const search = useListSearch(all.length, `Search ${all.length} travellers by name or number`);
   const out = all.filter((m) => !m.userId);
   const inn = all.filter((m) => m.userId);
   const pay = useMemo(() => (trip.pay ? payState(trip, toISODate(now)) : null), [trip, now]);
@@ -398,7 +420,8 @@ function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }
   const staff = trip.agency?.leaders ?? [];
 
   const noId = new Set(idsMissing(trip).map((m) => m.id));
-  const list = show === "ids" ? all.filter((m) => noId.has(m.id)) : show === "in" ? inn : show === "out" ? out : show === "owes" ? all.filter((m) => owing.has(m.id)) : all;
+  const group = show === "ids" ? all.filter((m) => noId.has(m.id)) : show === "in" ? inn : show === "out" ? out : show === "owes" ? all.filter((m) => owing.has(m.id)) : all;
+  const list = search.query ? group.filter((m) => findsPerson(search.query, m.name, recordOf(trip, m.id).phone)) : group;
 
   /** Where their money stands, in a word on the right: green, red when overdue, gold while due */
   const payNote = (m: Member) => {
@@ -425,9 +448,9 @@ function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }
         onClose={onClose}
         action={<TopAction label="Add" aria="Add travellers" onClick={() => setAdding(true)} />}
         dock={
-          <button type="button" onClick={() => void shareInvite(trip)} className={DOCK_BTN}>
-            <Icon name="share" className="w-[18px] h-[18px]" strokeWidth={2.2} />
-            Share the invite on WhatsApp
+          <button type="button" onClick={() => void sendInvite(trip, device)} className={DOCK_BTN}>
+            <Icon name={shares ? "share" : "copy"} className="w-[18px] h-[18px]" strokeWidth={2.2} />
+            {shares ? "Share the invite on WhatsApp" : "Copy the invite"}
           </button>
         }
       >
@@ -448,6 +471,8 @@ function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }
             </button>
           ))}
         </div>
+        <LinkHints />
+        {search.box && <div className="mb-3">{search.box}</div>}
         {all.length === 0 ? (
           <div className={cn(CARD, "p-4 text-center space-y-1")}>
             <p className="t-title text-ink">No travellers yet</p>
@@ -455,13 +480,16 @@ function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }
           </div>
         ) : list.length === 0 ? (
           <div className={cn(CARD, "px-4 py-3")}>
-            <p className="t-body font-semibold text-ink">{show === "owes" ? "Nobody owes anything" : show === "out" ? "Everyone has joined" : show === "ids" ? "Every ID has come in" : "Nobody here yet"}</p>
+            <p className="t-body font-semibold text-ink">{search.query && group.length ? "No one by that name here" : show === "owes" ? "Nobody owes anything" : show === "out" ? "Everyone has joined" : show === "ids" ? "Every ID has come in" : "Nobody here yet"}</p>
           </div>
         ) : (
           <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")} key={show}>
             {list.map((m, i) => {
               const t = ticketsFor(m.id, docs);
               const tix = t.own + t.shared;
+              const phone = recordOf(trip, m.id).phone;
+              // Their own WhatsApp chat when the number says where it is from; else the share sheet, or a copy on a computer
+              const way = m.userId ? null : outgoing(phone, "", countries, device).way;
               return (
                 <div key={m.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="relative min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3">
                   <span aria-hidden className={cn("w-9 h-9 rounded-full flex items-center justify-center t-caption font-bold shrink-0", m.userId ? "bg-orbit-100 text-orbit-600 dark:text-orbit-700" : "bg-well text-muted")}>
@@ -486,10 +514,10 @@ function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }
                           {tix}
                         </span>
                       )}
-                      {recordOf(trip, m.id).phone && (
+                      {phone && (
                         <span className="inline-flex items-center gap-1 t-caption font-medium text-muted tabular-nums">
                           <Icon name="phone" className="w-3 h-3" strokeWidth={2} />
-                          {recordOf(trip, m.id).phone}
+                          {phone}
                         </span>
                       )}
                       {!m.userId && payNote(m)}
@@ -499,8 +527,8 @@ function TravellersPage({ start, onClose }: { start: Show; onClose: () => void }
                     <span className="shrink-0 text-right">{payNote(m)}</span>
                   ) : (
                     <span className="relative z-[1] flex items-center gap-1 shrink-0">
-                      <button type="button" onClick={() => void shareInvite(trip)} aria-label={`Send ${m.name} the invite`} className="press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold">
-                        Remind
+                      <button type="button" onClick={() => void sendInvite(trip, device, phone, countries)} aria-label={way === "copy" ? `Copy the invite for ${m.name}` : `Send ${m.name} the invite`} className="press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-700 t-label font-extrabold">
+                        {way === "copy" ? "Copy invite" : "Remind"}
                       </button>
                     </span>
                   )}
@@ -529,6 +557,8 @@ function UpdateSheet({ start, onClose }: { start: UpdateKind; onClose: () => voi
   const [kind, setKind] = useState<UpdateKind>(start);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const device = useDevice();
+  const shares = useShares();
   const { joined, total } = joinedCount(trip);
   const valid = text.trim().length >= 3;
 
@@ -539,7 +569,7 @@ function UpdateSheet({ start, onClose }: { start: UpdateKind; onClose: () => voi
       await repo().updateTrip(trip.id, { updates: withUpdate(trip.updates, kind, text, user.id, Date.now()) }, trip);
       notifyTrip(trip.id, "update");
       if (share) {
-        const r = await shareOrCopy({ title: `${trip.name}: ${UPDATE_LABEL[kind].toLowerCase()}`, text: updateMessage(trip, kind, text) });
+        const r = await shareOut(device, { title: `${trip.name}: ${UPDATE_LABEL[kind].toLowerCase()}`, text: updateMessage(trip, kind, text) });
         if (r === "copied") toast("Update sent. Message copied: paste it in your group");
         else toast("Update sent");
       } else toast(joined ? `Update sent to ${joined} traveller${joined === 1 ? "" : "s"}` : "Update saved on the trip");
@@ -563,7 +593,7 @@ function UpdateSheet({ start, onClose }: { start: UpdateKind; onClose: () => voi
             {joined ? (joined === total ? "Send update to everyone" : `Send to ${joined} traveller${joined === 1 ? "" : "s"}`) : "Save on the trip"}
           </Button>
           <Button variant="secondary" size="lg" full disabled={!valid || busy} onClick={() => void send(true)}>
-            Send and share on WhatsApp
+            {shares ? "Send and share on WhatsApp" : "Send and copy the message"}
           </Button>
         </div>
       }
@@ -635,21 +665,7 @@ function TicketsSheet({ onClose, onPick }: { onClose: () => void; onPick: (prese
         />
         {who === "one" &&
           (all.length ? (
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Traveller">
-              {all.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={m.id === memberId}
-                  onClick={() => setMemberId(m.id)}
-                  className={CHOICE(m.id === memberId)}
-                >
-                  {m.name}
-                  {!m.userId && <span className={cn("font-semibold", m.id === memberId ? "opacity-80" : "text-muted")}> · not joined</span>}
-                </button>
-              ))}
-            </div>
+            <PersonPicker people={all} value={memberId} onChange={setMemberId} label="Traveller" note={(m) => (m.userId ? null : <span className={cn("font-semibold shrink-0", m.id === memberId ? "opacity-80" : "text-muted")}> · not joined</span>)} />
           ) : (
             <p className="t-label text-gold-800">Add travellers first, then share a ticket with one of them.</p>
           ))}

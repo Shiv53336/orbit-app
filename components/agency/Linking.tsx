@@ -1,0 +1,126 @@
+"use client";
+
+/**
+ * Someone who joined with the invite under a name that is not quite the one on the organiser's list stands
+ * beside the list as an extra traveller. Here the organiser makes one person of the two, in one tap from a
+ * suggestion, or by picking the name.
+ */
+import { useMemo, useState } from "react";
+import { linkHints, linkMember, type LinkHint } from "@/lib/members";
+import { recordOf } from "@/lib/people";
+import { repo } from "@/lib/repo";
+import { readJSON, writeJSON } from "@/lib/storage";
+import type { Member, Trip, TripDoc } from "@/lib/types";
+import { useTripData } from "../trip/TripContext";
+import { Button } from "../ui/Button";
+import { Icon } from "../ui/Icon";
+import { Sheet } from "../ui/Sheet";
+import { toast, toastError } from "../ui/Toast";
+import { PersonPicker } from "./People";
+
+/** Joins the two: the trip's own parts in one save, then the tickets that were waiting for the name on the list. */
+export async function linkPeople(trip: Trip, docs: TripDoc[], listed: Member, joined: Member): Promise<boolean> {
+  try {
+    const patch = linkMember(trip, listed.id, joined.id);
+    if (!patch.members) return false;
+    await repo().updateTrip(trip.id, patch, trip);
+    await Promise.all(docs.filter((d) => d.forMemberId === listed.id).map((d) => repo().update(trip.id, "docs", d.id, { forMemberId: joined.id, forUid: joined.userId })));
+    toast(`${listed.name} is in the app now`);
+    return true;
+  } catch (e) {
+    toastError((e as Error).message || "Couldn't link them");
+    return false;
+  }
+}
+
+const SKIP_KEY = (tripId: string) => `orbit.v1.linkSkip.${tripId}`;
+
+/** "Aisyah joined. Same person as Wan Nur Aisyah Humaira on your list?" One card per likely pair. */
+export function LinkHints() {
+  const { trip, docs } = useTripData();
+  const [skipped, setSkipped] = useState<string[]>(() => readJSON<string[]>(SKIP_KEY(trip.id), []));
+  const [busy, setBusy] = useState<string | null>(null);
+  const staff = useMemo(() => [trip.agency?.ownerId ?? trip.ownerId, ...(trip.agency?.leaders ?? [])], [trip.agency, trip.ownerId]);
+  const hints = useMemo(() => linkHints(trip.members, staff), [trip.members, staff]);
+  const key = (h: LinkHint) => `${h.joined.id}:${h.listed.id}`;
+  const shown = hints.filter((h) => !skipped.includes(key(h)));
+  if (!shown.length) return null;
+
+  function skip(h: LinkHint) {
+    const next = [...skipped, key(h)];
+    setSkipped(next);
+    writeJSON(SKIP_KEY(trip.id), next);
+  }
+
+  return (
+    <section aria-label="Joined beside your list" className="space-y-2 mb-3">
+      {shown.map((h) => (
+        <div key={key(h)} className="rounded-2xl border border-gold-200 bg-gold-50 p-3.5 space-y-2.5">
+          <p className="flex items-start gap-2.5 t-label font-bold text-gold-800">
+            <Icon name="users" className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2.2} />
+            <span className="min-w-0 break-words">
+              {h.joined.name} joined with the invite. Is this {h.listed.name} from your list?
+            </span>
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              size="md"
+              full
+              loading={busy === key(h)}
+              onClick={async () => {
+                setBusy(key(h));
+                await linkPeople(trip, docs, h.listed, h.joined);
+                setBusy(null);
+              }}
+            >
+              Yes, same person
+            </Button>
+            <Button variant="secondary" size="md" full disabled={busy === key(h)} onClick={() => skip(h)}>
+              No, someone else
+            </Button>
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** The names on the list nobody has joined as yet: pick the one this person is. */
+export function LinkSheet({ joined, onClose }: { joined: Member; onClose: () => void }) {
+  const { trip, docs } = useTripData();
+  const free = trip.members.filter((m) => m.userId === null);
+  const likely = linkHints(trip.members).find((h) => h.joined.id === joined.id)?.listed.id;
+  const [pick, setPick] = useState(likely ?? "");
+  const [busy, setBusy] = useState(false);
+  const listed = free.find((m) => m.id === pick);
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="Link to your list"
+      footer={
+        <Button
+          size="lg"
+          full
+          disabled={!listed}
+          loading={busy}
+          onClick={async () => {
+            if (!listed) return;
+            setBusy(true);
+            const ok = await linkPeople(trip, docs, listed, joined);
+            setBusy(false);
+            if (ok) onClose();
+          }}
+        >
+          <span className="min-w-0 truncate">{listed ? `Link to ${listed.name}` : "Pick a name"}</span>
+        </Button>
+      }
+    >
+      <div className="space-y-3">
+        <p className="t-label font-semibold text-muted break-words">{joined.name} joined with the invite. Pick the name on your list that is the same person. Their payments, room and details move over, and the spare name goes.</p>
+        <PersonPicker people={free} value={pick} onChange={setPick} label="Name on your list" phoneOf={(m) => recordOf(trip, m.id).phone} />
+      </div>
+    </Sheet>
+  );
+}

@@ -1,3 +1,4 @@
+import { asciiDigits } from "./digits";
 import type { CurrencyCode, Expense, Member, Payment } from "./types";
 
 /** Symbol, decimals and number style per currency (amounts are stored ×100 everywhere). */
@@ -19,32 +20,134 @@ export const CURRENCY_META: Record<CurrencyCode, { symbol: string; decimals: 0 |
 const EURO_REGIONS = new Set(["AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK"]);
 const REGION_CURRENCY: Record<string, CurrencyCode> = { IN: "INR", US: "USD", GB: "GBP", AE: "AED", TH: "THB", SG: "SGD", MY: "MYR", LK: "LKR", NP: "NPR", AU: "AUD", JP: "JPY" };
 
-/**
- * The currency of the region in a locale ("en-GB" -> GBP, "fr-FR" -> EUR), for the first expense of a trip.
- * Regions Orbit has no currency for, and locales without a region, keep INR as before.
- */
-export function currencyForLocale(locale: string | undefined): CurrencyCode {
+/** The currency of the region in a locale ("en-GB" -> GBP, "fr-FR" -> EUR); null when the region is unknown or Orbit has no currency for it. */
+export function regionCurrency(locale: string | undefined): CurrencyCode | null {
   let region: string | undefined;
   try {
     region = locale ? new Intl.Locale(locale).maximize().region : undefined;
   } catch {
     region = undefined;
   }
-  if (!region) return "INR";
+  if (!region) return null;
   if (EURO_REGIONS.has(region)) return "EUR";
-  return REGION_CURRENCY[region] ?? "INR";
+  return REGION_CURRENCY[region] ?? null;
+}
+
+/**
+ * The currency for the first expense of a trip, from the phone's locale.
+ * Regions Orbit has no currency for, and locales without a region, keep INR as before.
+ */
+export function currencyForLocale(locale: string | undefined): CurrencyCode {
+  return regionCurrency(locale) ?? "INR";
 }
 
 export function currencyOf(x: { currency?: CurrencyCode }): CurrencyCode {
   return x.currency && x.currency in CURRENCY_META ? x.currency : "INR";
 }
 
-/** "1,250.5" / "1250" -> paise. Returns null for invalid or non-positive input. */
-export function parseRupees(input: string): number | null {
-  const cleaned = input.replace(/[₹,\s]/g, "");
-  if (!/^\d+(\.\d{0,2})?$/.test(cleaned)) return null;
-  const paise = Math.round(Number(cleaned) * 100);
-  return paise > 0 ? paise : null;
+/** A typed amount as Orbit understood it. */
+export interface TypedAmount {
+  /** The amount ×100 */
+  minor: number;
+  /** The text could have been meant another way: the form shows "Read as …" under the box */
+  check: boolean;
+}
+
+/**
+ * Reads an amount the way people type money, in any of Orbit's currencies:
+ * "1450", "$1,450", "RM 8,900", "8.900,00", "12,50", "1,45,000", "1 450,50", "1'450.50", "500/-".
+ *
+ * The rule, in order:
+ *  1. Spaces and apostrophes between digits are dropped, and so is a currency sign or code in front
+ *     or behind ("$", "RM", "Rs.", "USD", "€", "/-"). The box's own currency is what counts.
+ *  2. With both a comma and a dot, the one that comes last is the decimal mark and the other only
+ *     groups digits: "8.900,00" and "8,900.00" are both 8900. More than two decimals is refused.
+ *  3. With one kind of mark used more than once, it groups digits: "1,45,000" (lakh), "1.234.567".
+ *  4. With a single mark:
+ *     - one or two digits after it: a decimal mark, comma or dot ("12,50" is 12.50, never 1,250);
+ *     - exactly three digits after it and 1 to 3 digits (not starting with 0) before it: a thousands
+ *       mark ("1,450" and "1.450" are 1450), since no currency here is written with three decimals;
+ *     - exactly three digits after it but the front can't be a thousands group ("0.500", "1234.500"):
+ *       a decimal mark, taken only when the third digit is 0, so nothing is rounded away;
+ *     - anything else ("1,4500", "1.2345") is refused rather than guessed.
+ *  5. `check` is set whenever a different reading was possible or something looks off: a comma used
+ *     as the decimal mark, a dot used as a thousands mark, uneven digit groups ("1,45,00"), three
+ *     digits after a decimal mark, or decimals in a currency that has none. A reading can then
+ *     never be off by a factor of 100 or 1000 without the form saying what it understood.
+ *
+ * Returns null for anything else, and for zero or less.
+ */
+export function readAmount(input: string, currency: CurrencyCode = "INR"): TypedAmount | null {
+  const s = asciiDigits(input)
+    .replace(/\u066b/g, ".")
+    .replace(/\u066c/g, ",")
+    .replace(/[\s\u00a0\u2009\u202f'\u2019]/g, "")
+    .replace(/^(?:\p{L}+\.?|\p{Sc})+/u, "")
+    .replace(/(?:\p{L}+\.?|\p{Sc}|\/[-=])+$/u, "");
+  if (!/^\d[\d.,]*$/.test(s)) return null;
+
+  const marks = s.replace(/\d/g, "");
+  let whole = s;
+  let frac = "";
+  let check = false;
+  if (marks) {
+    const last = marks[marks.length - 1];
+    const at = s.lastIndexOf(last);
+    const head = s.slice(0, at);
+    const tail = s.slice(at + 1);
+    const timesUsed = marks.split(last).length - 1;
+    if (timesUsed < marks.length) {
+      // Both marks: the later one is the decimal mark
+      if (timesUsed !== 1 || tail.length > 2) return null;
+      whole = head;
+      frac = tail;
+      check = !evenGroups(head.split(last === "." ? "," : "."));
+    } else if (timesUsed > 1) {
+      check = !evenGroups(s.split(last));
+    } else if (tail.length <= 2) {
+      whole = head;
+      frac = tail;
+      check = last === "," && tail.length > 0;
+    } else if (tail.length === 3 && /^[1-9]\d{0,2}$/.test(head)) {
+      check = last === ".";
+    } else if (tail.length === 3 && tail[2] === "0") {
+      whole = head;
+      frac = tail.slice(0, 2);
+      check = true;
+    } else return null;
+  }
+  whole = whole.replace(/[.,]/g, "");
+  if (whole.length > 12) return null;
+  const minor = Number(whole) * 100 + Number((frac + "00").slice(0, 2));
+  if (!(minor > 0)) return null;
+  if (frac && Number(frac) > 0 && (CURRENCY_META[currency] ?? CURRENCY_META.INR).decimals === 0) check = true;
+  return { minor, check };
+}
+
+/** Digit groups as people write them: "1" "450", "12" "34" "567" (lakh), never "1" "45" "00". */
+function evenGroups(groups: string[]): boolean {
+  return groups.every((g, i) => (i === 0 ? /^[1-9]\d{0,2}$/.test(g) : i === groups.length - 1 ? g.length === 3 : g.length === 2 || g.length === 3));
+}
+
+/** A typed amount -> the amount ×100 (see readAmount for the rule). Null for invalid or non-positive input. */
+export function parseRupees(input: string, currency: CurrencyCode = "INR"): number | null {
+  return readAmount(input, currency)?.minor ?? null;
+}
+
+/**
+ * The line under an amount box: what Orbit understood when the text could be read two ways
+ * ("Read as RM 8,900"), or how to type it when it can't be read. Null when there's nothing to say.
+ */
+export function amountNote(input: string, currency: CurrencyCode = "INR"): string | null {
+  if (!input.trim()) return null;
+  const r = readAmount(input, currency);
+  if (!r) return /\d/.test(input) ? "Type the amount in figures only, like 1450.50" : null;
+  return r.check ? `Read as ${formatMoney(r.minor, currency)}` : null;
+}
+
+/** What an amount box keeps as it is typed: digits (any script) and the two marks. Signs and letters are dropped. */
+export function amountChars(typed: string): string {
+  return asciiDigits(typed).replace(/[^\d.,]/g, "").slice(0, 18);
 }
 
 export function paiseToInput(paise: number): string {
