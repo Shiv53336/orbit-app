@@ -1,1 +1,1 @@
-{"phone":"","jobs":[{"name":"repro-visual","cmd":"node qa/repro.mjs visual"}]}
+{"phone":"","jobs":[{"name":"re-plan","cmd":"node qa/repro.mjs fix-plan"},{"name":"re-expvis","cmd":"node qa/repro.mjs fix-expvis"}]}
