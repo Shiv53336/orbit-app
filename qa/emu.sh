@@ -10,7 +10,7 @@ start() { adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActiv
 adb shell dumpsys webviewupdate | grep -i "current webview"
 start 9; snap first-launch
 eval_ seed tirth; start; snap home
-for fs in 1.0 1.3 2.0; do adb shell settings put system font_scale $fs; start 6; for r in orbits trip-tirth trip-tirth-todo trip-tirth-photos trip-tirth-expenses trip-tirth-vault; do eval_ go "$r"; sleep 3; snap "fs$fs-$r"; eval_ scroll 0.8; sleep 1; snap "fs$fs-$r-2"; done; done
+for fs in 1.0 1.3 2.0; do adb shell settings put system font_scale $fs; start 6; for r in orbits trip-tirth trip-tirth-todo trip-tirth-photos trip-tirth-expenses trip-tirth-vault; do eval_ go "$r"; sleep 3; snap "fs$fs-$r"; if [ $fs != 1.0 ]; then eval_ scroll 0.7; sleep 1; snap "fs$fs-$r-2"; fi; done; done
 adb shell settings put system font_scale 1.0; adb shell wm density 560; start 6; for r in orbits trip-tirth trip-tirth-expenses; do eval_ go "$r"; sleep 3; snap "big-display-$r"; done; adb shell settings put system font_scale 2.0; start 6; for r in orbits trip-tirth trip-tirth-expenses trip-tirth-vault; do eval_ go "$r"; sleep 3; snap "big-display-fs2-$r"; done
 adb shell wm density reset; adb shell settings put system font_scale 1.0; start 6
 # keyboard over a form, then Back
