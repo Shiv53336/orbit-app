@@ -782,6 +782,9 @@
   font-weight: 500;
   color: var(--color-muted);
 }
+.pl-o small.line-clamp-3 {
+  display: -webkit-box;
+}
 .pl-o-red {
   color: var(--pl-bad);
 }

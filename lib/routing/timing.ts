@@ -19,6 +19,8 @@ import { isRouted, type LegKind, type RoutedKind } from "./types";
 
 /** Under this many minutes a difference is not worth a warning. */
 export const NOTICE_MIN = 5;
+/** A plan that says 1 h 35 min for a drive it gives 1 h 30 min to has only rounded its clock */
+const OWN_ROUNDING_MIN = 10;
 /** A new order is only suggested when it saves at least this much travel. */
 export const MIN_SAVING_MIN = 10;
 /** Every order is tried, which is quick up to this many movable stops (9! = 362,880 orders). */
@@ -43,6 +45,8 @@ export interface TimingLeg {
   kind?: LegKind;
   /** The time is a guess (no route yet): the sentence says "About" */
   estimate?: boolean;
+  /** The plan's own time for the way, which its clock times round: under 10 minutes too long is no news */
+  own?: boolean;
 }
 
 export interface TimingOptions {
@@ -174,11 +178,12 @@ export function checkDay(stops: TimingStop[], legs: TimingLeg[], opts: TimingOpt
     const kind = leg.kind ?? "drive";
     const travel = leg.minutes === null ? null : Math.max(0, Math.round(leg.minutes));
     const allowed = Math.max(0, planned[i + 1] - (planned[i] + stay[i]));
-    const over = travel === null ? 0 : Math.max(0, travel - allowed);
+    const past = travel === null ? 0 : Math.max(0, travel - allowed);
+    const over = leg.own && past < OWN_ROUNDING_MIN ? 0 : past;
     const tooLong = over >= NOTICE_MIN;
     const said = travel === null ? null : `${leg.estimate ? "About " : ""}${span(travel)} ${KIND_PHRASE[kind]}`;
     outLegs.push({ fromId: s.id, toId: next.id, kind, travelMin: travel, allowedMin: allowed, overMin: over, tooLong, text: said && tooLong ? `${said}. You allowed ${allowed ? span(allowed) : "no time"}.` : said });
-    arrive = leave + (travel ?? 0);
+    arrive = leave + (travel ?? 0) - (past - over);
   });
   const overMin = outStops.length ? outStops[outStops.length - 1].lateMin : 0;
   const worst = outStops.reduce((w, s) => (s.lateMin > w.lateMin ? s : w), outStops[0] ?? { lateMin: 0, name: "" });
@@ -330,7 +335,7 @@ export function dayInput(dayStops: Stop[], nameOf: (s: Stop) => string = (s) => 
   });
   const legs = kinds.map((kind, i): TimingLeg => {
     const leg = legBetween(sorted[i], sorted[i + 1]);
-    return { minutes: leg && !leg.suspect && leg.minutes > 0 ? leg.minutes : null, kind, estimate: !!leg?.estimated && !leg.timeTyped };
+    return { minutes: leg && !leg.suspect && leg.minutes > 0 ? leg.minutes : null, kind, estimate: !!leg?.estimated && !leg.timeTyped, ...(leg?.timeTyped ? { own: true } : {}) };
   });
   const one = kinds.length && kinds.every((k) => k === kinds[0]) && isRouted(kinds[0]) ? (kinds[0] as RoutedKind) : null;
   return { stops, legs, points: sorted.map((s) => s.coords ?? null), kind: one };

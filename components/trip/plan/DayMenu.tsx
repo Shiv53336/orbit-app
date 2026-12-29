@@ -61,7 +61,7 @@ export function DayMenu({ day, acts, onMoveMany, onClose }: { day: number; acts:
               <Icon name="bed" strokeWidth={1.9} />
               <span>
                 Night stay
-                <small>{[stay, d.stayNote].filter(Boolean).join(". ")}</small>
+                <small className="line-clamp-3">{[stay, d.stayNote].filter(Boolean).join(". ")}</small>
               </span>
             </div>
           )
@@ -84,7 +84,7 @@ function Row({ icon, label, sub, onClick }: { icon: IconName; label: string; sub
       <Icon name={icon} strokeWidth={1.9} />
       <span>
         {label}
-        {sub && <small>{sub}</small>}
+        {sub && <small className="line-clamp-3">{sub}</small>}
       </span>
       <Icon name="chevronRight" className="pl-end" strokeWidth={2} />
     </button>
