@@ -1,1 +1,1 @@
-{"phone": "", "jobs": [{"name": "b", "cmd": "bash qa/joint.sh b"}, {"name": "c", "cmd": "bash qa/joint.sh c"}, {"name": "d", "cmd": "bash qa/joint.sh d"}]}
+{"phone": "", "jobs": [{"name": "e", "cmd": "bash qa/joint2.sh"}]}
