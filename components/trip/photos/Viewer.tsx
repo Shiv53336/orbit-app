@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { photoTime, printRatio } from "@/lib/album";
-import { dayDate, fmtMonthDay, fmtWeekdayMonthDay } from "@/lib/dates";
+import { photoSays, printRatio } from "@/lib/album";
+import { dayDate, dayForTimestamp, fmtWeekdayMonthDay } from "@/lib/dates";
 import { useBlobUrlState } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { greetName } from "@/lib/names";
-import { deletePhoto, toggleFavorite } from "@/lib/photos";
+import { takenWall, takenWords } from "@/lib/photoDay";
+import { toggleFavorite } from "@/lib/photos";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
 import type { Member, Photo } from "@/lib/types";
 import { mayDeletePhoto } from "@/lib/whose";
-import { RoundButton } from "../../paper";
+import { PaperButton, RoundButton } from "../../paper";
 import { ReportSheet } from "../../safety/ReportSheet";
 import { Icon } from "../../ui/Icon";
 import { Overlay, Sheet, useEscape } from "../../ui/Sheet";
@@ -24,10 +25,11 @@ import { useStopIndex } from "../parts";
 import { useTripData } from "../TripContext";
 import { many } from "./AlbumStatus";
 import { coverChanged, photoCover } from "./cover";
+import { removePhotos } from "./takeOut";
 import { useZoom } from "./useZoom";
 
 /** One photo in the strip, in its own shape: the small copy first, the full one over it when it is here. */
-function Slide({ photo }: { photo: Photo }) {
+function Slide({ photo, says }: { photo: Photo; says: string }) {
   const full = useBlobUrlState(photo.blobKey);
   const thumb = useBlobUrlState(photo.thumbKey);
   // The real shape, however long or tall: only the album holds the odd ones back
@@ -36,10 +38,10 @@ function Slide({ photo }: { photo: Photo }) {
     <div className="ph-slide-in">
       <div data-zoom={photo.id} className="ph-full" style={{ "--a": ratio } as CSSProperties}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {thumb.url && !full.url && <img src={thumb.url} alt={photo.caption || photo.fileName} draggable={false} />}
+        {thumb.url && !full.url && <img src={thumb.url} alt={says} draggable={false} />}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {full.url && <img src={full.url} alt={photo.caption || photo.fileName} draggable={false} style={thumb.url ? { backgroundImage: `url(${thumb.url})`, backgroundSize: "100% 100%" } : undefined} />}
-        {full.missing && thumb.missing && <p>This photo isn&apos;t on this phone, and it can&apos;t be fetched now.</p>}
+        {full.url && <img src={full.url} alt={says} draggable={false} style={thumb.url ? { backgroundImage: `url(${thumb.url})`, backgroundSize: "100% 100%" } : undefined} />}
+        {full.missing && thumb.missing && <p>This photo isn&apos;t on this phone. It shows by itself once it can be fetched.</p>}
       </div>
     </div>
   );
@@ -58,8 +60,8 @@ function lovedLine(photo: Photo, members: Member[], userId: string): string {
  * One photo at a time, over everything. Swipe or use the arrows for the next one; pinch or double tap to zoom. Who took
  * it, when and where is under it; tapping the words changes them. Love, Share, Save and Delete are here, the rest in More.
  */
-export function Viewer({ startId, list, onShow, onClose, onMove, onShare, onSave }: { startId: string; list: string[]; /** The photo on show changed */ onShow: (id: string) => void; onClose: () => void; onMove: (id: string) => void; onShare: (p: Photo) => void; onSave: (p: Photo) => void }) {
-  const { trip, photos, user, isOwner } = useTripData();
+export function Viewer({ startId, list, onShow, onClose, placeOf, onMove, onShare, onSave }: { startId: string; list: string[]; /** Where a photo was taken, in a few words, or nothing */ placeOf: (p: Photo) => string; /** The photo on show changed */ onShow: (id: string) => void; onClose: () => void; onMove: (id: string) => void; onShare: (p: Photo) => void; onSave: (p: Photo) => void }) {
+  const { trip, photos, user, me, isOwner } = useTripData();
   const [en] = usePlanEnglish(trip);
   const stops = useStopIndex();
   // The photos of the list that are still there: one deleted here or by someone else drops out, and Undo puts it back
@@ -142,9 +144,13 @@ export function Viewer({ startId, list, onShow, onClose, onMove, onShare, onSave
   const by = trip.members.find((m) => m.id === photo.uploaderMemberId);
   const mine = by?.userId === user.id;
   const place = photo.stopId ? stops.get(photo.stopId) : undefined;
-  const where = photo.day ? `Day ${photo.day}${place && place.day === photo.day ? `, ${stopPlace(place.stop, en)}` : ""}` : "Needs a day";
-  // "Monday 28 Dec, 5:34 AM"; a photo with no date says which day it was put on
-  const when = photo.takenAt ? `${fmtWeekdayMonthDay(new Date(photo.takenAt))}, ${photoTime(photo.takenAt)}` : photo.day ? fmtMonthDay(dayDate(trip, photo.day)) : "no date in the photo";
+  const stop = place && place.day === photo.day ? stopPlace(place.stop, en) : "";
+  // "Mon 28 Dec, 5:34 AM" by the clock there. The album's day is said as the album says it, by its date, and only when it is another one
+  const wall = takenWall(photo, trip);
+  const when = wall ? takenWords(wall, trip) : "no date in the photo";
+  const page = photo.day ? fmtWeekdayMonthDay(dayDate(trip, photo.day)) : "";
+  const filed = photo.day ? [page, stop].filter(Boolean).join(", ") : "Needs a day";
+  const where = photo.day && wall && dayForTimestamp(trip, wall) === photo.day ? stop : photo.day ? `Under ${filed}` : filed;
   const loves = photo.favBy?.length ?? 0;
   const loved = !!photo.favBy?.includes(user.id);
   const mayDelete = mayDeletePhoto(trip, user.id, photo);
@@ -161,9 +167,7 @@ export function Viewer({ startId, list, onShow, onClose, onMove, onShare, onSave
     if (!loved && !reducedMotion()) love.current?.firstElementChild?.animate([{ transform: "scale(1)" }, { transform: "scale(1.5)" }, { transform: "scale(1)" }], { duration: 320, easing: "ease-out" });
   }
   async function remove() {
-    if (!photo || !mayDelete) return;
-    const undo = await deletePhoto(photo);
-    toast("Photo deleted", { label: "Undo", run: () => void undo() });
+    if (photo && mayDelete) await removePhotos([photo]);
   }
   async function makeCover() {
     if (!photo) return;
@@ -182,7 +186,7 @@ export function Viewer({ startId, list, onShow, onClose, onMove, onShare, onSave
 
   return (
     <Overlay>
-      <div ref={box} role="dialog" aria-modal="true" aria-label={photo.caption || "Photo"} tabIndex={-1} className="ph-view bg-obsidian outline-none">
+      <div ref={box} role="dialog" aria-modal="true" aria-label={photoSays(photo, placeOf(photo), trip.members, me.id)} tabIndex={-1} className="ph-view bg-obsidian outline-none">
         <header>
           <p aria-live="polite">
             {at + 1} of {items.length}
@@ -207,7 +211,7 @@ export function Viewer({ startId, list, onShow, onClose, onMove, onShare, onSave
         >
           {items.map((p, i) => (
             <div key={p.id} data-viewer-photo={p.id} aria-hidden={i !== at} className="ph-slide">
-              {Math.abs(i - at) <= 1 && <Slide photo={p} />}
+              {Math.abs(i - at) <= 1 && <Slide photo={p} says={photoSays(p, placeOf(p), trip.members, me.id)} />}
             </div>
           ))}
         </div>
@@ -233,12 +237,16 @@ export function Viewer({ startId, list, onShow, onClose, onMove, onShare, onSave
             <small>
               {mine ? "You" : by ? greetName(by.name) : "Former member"}, {when}
             </small>
-            <small>
-              {where}
-              {loves > 0 && <>. {lovedLine(photo, trip.members, user.id)}</>}
-            </small>
+            {(where || loves > 0) && <small>{[where, loves > 0 ? lovedLine(photo, trip.members, user.id) : ""].filter(Boolean).join(". ")}</small>}
           </div>
         </div>
+        {photo.day === null && (
+          <div className="ph-ask">
+            <PaperButton tone="gold" icon="calendar" onClick={() => onMove(photo.id)}>
+              Pick its day
+            </PaperButton>
+          </div>
+        )}
         <div className="ph-acts">
           <button ref={love} type="button" onClick={toggleLove} aria-pressed={loved} aria-label={`Love this photo${loves ? `, ${many(loves, "person", "people")} did` : ""}`} className={cn(loved && "ph-loved")}>
             <Icon name="heart" strokeWidth={1.9} />
@@ -267,7 +275,7 @@ export function Viewer({ startId, list, onShow, onClose, onMove, onShare, onSave
       </div>
       <Sheet open={more} onClose={() => setMore(false)} title={<SheetTitle>This photo</SheetTitle>}>
         <div className="in-opts">
-          <OptRow icon="pin" title={photo.day ? "Move to another day or stop" : "Pick a day and stop"} sub={where} onClick={then(() => onMove(photo.id))} />
+          <OptRow icon="pin" title={photo.day ? "Move to another day or stop" : "Pick a day and stop"} sub={filed} onClick={then(() => onMove(photo.id))} />
           <OptRow icon="pencil" title={photo.caption ? "Change the caption" : "Add a caption"} sub={photo.caption} onClick={then(() => write(photo.caption ?? ""))} />
           {isOwner && <OptRow icon="image" title="Set as trip cover" sub="Everyone on the trip sees it" onClick={then(() => void makeCover())} />}
           <OptRow

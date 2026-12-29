@@ -1,4 +1,5 @@
 import { clear, createStore } from "idb-keyval";
+import { wipeAdding } from "./inbox";
 
 /** localStorage keys kept after a wipe: appearance and "intro already seen", nothing personal. */
 const KEEP = new Set(["orbit.v1.prefs", "orbit.v1.introSeen"]);
@@ -26,6 +27,7 @@ export async function wipeLocalData(opts: { firestore: boolean }): Promise<void>
   try {
     if (typeof indexedDB !== "undefined") {
       await clear(createStore("orbit-blobs", "blobs"));
+      await wipeAdding();
       // Trip packs: saved maps and the packs' copies of plans and contacts (lib/tripPack/store.ts)
       await clear(createStore("orbit-packs", "pieces"));
     }

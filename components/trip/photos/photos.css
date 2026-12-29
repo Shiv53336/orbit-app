@@ -96,6 +96,8 @@
 /* What needs a word before the photos: adding, waiting, photos without a day */
 .ph-says {
   display: grid;
+  /* As wide as the page, whatever is in the cards: a long row of small pictures slides inside its own */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 8px 16px 6px;
 }
@@ -106,9 +108,12 @@
 
 /* ---------- A page of the album ---------- */
 .ph-day {
+  position: relative;
   display: flex;
+  /* The title stands beside the date while its longest words fit there, else on a line of its own */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 13px;
+  gap: 4px 13px;
   padding: 22px 20px 12px;
 }
 .ph-date {
@@ -140,6 +145,22 @@
   color: var(--color-ink);
   overflow-wrap: anywhere;
 }
+.ph-day h2 {
+  flex: 1 1 8em;
+}
+/* Room for the count, which stands in the corner: only the first two lines go round it */
+.ph-day h2::before {
+  content: "";
+  float: right;
+  width: 3.1em;
+  height: 2.5em;
+}
+/* Each place of "A → B" keeps together with its arrow, and a long word goes under the count before it is broken */
+.ph-leg {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
 .ph-head {
   display: flex;
   align-items: center;
@@ -148,13 +169,13 @@
 }
 /* How many, and the way to save them all */
 .ph-day-n {
-  flex: none;
-  position: relative;
+  position: absolute;
+  right: 20px;
+  top: 26px;
   display: flex;
   align-items: center;
   gap: 5px;
   min-height: 44px;
-  margin: -8px 0;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--color-muted);
@@ -250,18 +271,37 @@ button.ph-print:active {
 }
 .ph-cap {
   display: flex;
+  /* The words come first: the heart goes under them when both don't fit side by side */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-height: 40px;
   padding: 4px 2px 5px;
   color: var(--ph-ink);
 }
 .ph-cap .pp-hand {
-  flex: 1;
+  flex: 1 1 4.2em;
   min-width: 0;
   font-size: 1.25rem;
   line-height: 1.05;
   overflow-wrap: anywhere;
+}
+/* A long caption keeps the page even: two lines here, all of it under the open photo */
+.ph-cap .pp-hand > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  /* The hand's tails and loops reach past its short lines */
+  padding: 0.1em 0.15em 0.16em 0;
+  margin: -0.1em 0 -0.16em;
+}
+.ph-cap .ph-cap-tall {
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+.ph-cap .ph-lv {
+  margin-left: auto;
 }
 .ph-lv {
   flex: none;
@@ -343,12 +383,16 @@ button.ph-print:active {
 /* ---------- All photos ---------- */
 .ph-who {
   display: flex;
+  /* In large text the people get a line of their own, and the two buttons stand under it */
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
+  font-size: 0.9375rem;
   gap: 8px;
   padding: 6px 16px 14px;
 }
 .ph-who-list {
-  flex: 1;
+  flex: 1 1 10em;
   min-width: 0;
   display: flex;
   gap: 8px;
@@ -391,6 +435,9 @@ button.ph-print:active {
   background: var(--color-orbit-600);
   color: #fff;
   font-weight: 700;
+}
+.ph-who-list button[aria-pressed="true"] small {
+  opacity: 1;
 }
 .ph-tool {
   flex: none;
@@ -511,11 +558,14 @@ button.ph-print:active {
 }
 .ph-say-row {
   display: flex;
+  /* The button goes under the words when they would be squeezed into a column */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  font-size: 0.9375rem;
+  gap: 8px 12px;
 }
 .ph-say-row > :first-child {
-  flex: 1;
+  flex: 1 1 11em;
   min-width: 0;
 }
 .ph-say-row > button {
@@ -574,8 +624,11 @@ button.ph-print:active {
 }
 .pp-card.ph-roll {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 13px;
+  justify-content: flex-end;
+  font-size: 0.9375rem;
+  gap: 0 13px;
   margin: 26px 16px 0;
   padding: 14px 15px;
   border-radius: 20px;
@@ -584,7 +637,7 @@ button.ph-print:active {
   margin: 0;
 }
 .ph-roll > div {
-  flex: 1;
+  flex: 1 1 11em;
   min-width: 0;
 }
 .ph-link {
@@ -622,11 +675,13 @@ button.ph-print:active {
 }
 .ph-pickbar-t {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  justify-content: flex-end;
+  gap: 0 4px;
 }
 .ph-pickbar-t b {
-  flex: 1;
+  flex: 1 1 8em;
   min-width: 0;
   padding-left: 6px;
   font-size: 0.9375rem;
@@ -640,10 +695,34 @@ button.ph-print:active {
   font-weight: 700;
   color: var(--color-gold-400);
 }
-.ph-pickbar .pp-btn {
-  padding: 6px 8px;
-  border-color: rgba(255, 255, 255, 0.4);
-  color: #fff;
+/* Four across, or two by two in large text */
+.ph-pickbar-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ph-pickbar-acts button {
+  flex: 1 1 auto;
+  min-width: max(4em, 22%);
+  min-height: 56px;
+  padding: 7px 0.4em 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.875rem;
+  line-height: 1.2;
+  font-weight: 700;
+}
+.ph-pickbar-acts button:disabled {
+  opacity: 0.45;
+}
+.ph-pickbar-acts svg {
+  width: 20px;
+  height: 20px;
 }
 
 /* ---------- One photo at a time ---------- */
@@ -789,14 +868,23 @@ button.ph-print:active {
 .ph-about input:focus {
   border-color: var(--color-gold-400);
 }
+/* Asked for under a photo that isn't on any day yet */
+.ph-ask {
+  flex: none;
+  display: flex;
+  padding: 2px 20px 6px;
+}
 .ph-acts {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   padding: 6px 10px max(14px, var(--safe-b));
 }
 .ph-acts button {
-  flex: 1;
-  min-width: 0;
+  /* Never narrower than its word: in large text they take two rows, and Save doesn't touch Delete */
+  flex: 1 0 auto;
+  min-width: max(4.4em, 18%);
+  padding: 0 0.35em;
   min-height: 58px;
   display: flex;
   flex-direction: column;
@@ -816,6 +904,49 @@ button.ph-print:active {
 }
 .ph-acts .ph-loved svg {
   fill: currentColor;
+}
+/* A phone on its side: the photo has the whole height, and its words and buttons stand beside it */
+@media (orientation: landscape) and (max-height: 34rem) {
+  .ph-view {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(15rem, 31%, 20rem);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    padding: var(--safe-t) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+  }
+  .ph-view .ph-strip {
+    grid-area: 1 / 1 / -1 / 2;
+    margin-top: calc(-1 * var(--safe-t));
+  }
+  .ph-view .ph-slide {
+    padding: 0;
+  }
+  .ph-view .ph-full {
+    border-radius: 0;
+  }
+  .ph-view header {
+    padding: 8px 8px 0 14px;
+    gap: 4px;
+  }
+  .ph-view .ph-about {
+    align-self: center;
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 6px 14px;
+  }
+  .ph-view > :is(header, .ph-about, .ph-ask, .ph-acts) {
+    grid-column: 2;
+  }
+  .ph-view .ph-ask {
+    padding: 0 12px 4px;
+  }
+  .ph-view .ph-acts {
+    padding: 0 6px max(6px, var(--safe-b));
+    margin: 0;
+  }
+  .ph-view .ph-acts button {
+    min-width: max(4.4em, 30%);
+    min-height: 50px;
+  }
 }
 /* On a wide window the words stay under the photo instead of at the far edges */
 @media (min-width: 48rem) {
@@ -840,6 +971,29 @@ button.ph-print:active {
 }
 .ph-field {
   position: relative;
+}
+.ph-field + .ph-hint-s {
+  margin-top: 6px;
+}
+/* A photo that only this phone has, in its own shape */
+.ph-wait {
+  position: relative;
+  width: 100%;
+  max-height: 56vh;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--color-well);
+}
+.ph-wait img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ph-wait p {
+  padding: 28px 20px;
+  text-align: center;
+  font-size: 0.9375rem;
+  color: var(--color-muted);
 }
 .ph-field svg {
   position: absolute;
@@ -926,6 +1080,10 @@ button.ph-print:active {
   color: var(--color-ink);
   text-wrap: balance;
   overflow-wrap: anywhere;
+}
+.ph-tile small {
+  display: block;
+  font-size: 0.8125rem;
 }
 .ph-tile[aria-pressed="true"] {
   box-shadow: 0 0 0 3px var(--color-gold-400);
@@ -1165,6 +1323,9 @@ button.ph-print:active {
 .ph-plan {
   display: grid;
   gap: 16px;
+}
+.ph-plan-busy {
+  opacity: 0.5;
 }
 .ph-one {
   display: flex;

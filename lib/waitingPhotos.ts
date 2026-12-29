@@ -1,3 +1,4 @@
+import { adding, forgetTripAdding } from "./inbox";
 import { readJSON, writeJSON } from "./storage";
 import type { Photo } from "./types";
 import { forgetWaitingPlan } from "./waitingPlan";
@@ -38,6 +39,7 @@ export function doneWaiting(ids: string[]) {
 export function forgetTripWaiting(tripId: string): string[] {
   const gone = waitingPhotos().filter((p) => p.tripId === tripId);
   doneWaiting(gone.map((p) => p.id));
+  forgetTripAdding(tripId);
   return [...gone.flatMap(filesOf), ...forgetWaitingPlan(tripId)];
 }
 
@@ -50,3 +52,6 @@ export function subscribeWaiting(cb: () => void): () => void {
 
 /** Every file a photo has. */
 export const filesOf = (p: Pick<Photo, "blobKey" | "thumbKey" | "originalKey">): string[] => [p.blobKey, p.thumbKey, ...(p.originalKey ? [p.originalKey] : [])];
+
+/** Photos that would be lost if this phone's copy were cleared: not shared yet, or not even read */
+export const hasWaitingPhotos = (): boolean => waitingPhotos().length > 0 || adding().some((a) => !a.lost);

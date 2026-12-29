@@ -13,6 +13,8 @@ export interface TripData {
   /** May change the plan: everyone on a friends' trip, only the agency and its tour leaders on an agency trip */
   canEdit: boolean;
   photos: Photo[];
+  /** How many photos the trip shares: also those of people this person has hidden, which count against its room */
+  photoCount: number;
   expenses: Expense[];
   payments: Payment[];
   /** Shared docs + this user's private ones (others' private docs never reach the UI) */

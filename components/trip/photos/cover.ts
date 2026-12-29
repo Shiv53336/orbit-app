@@ -1,7 +1,7 @@
 "use client";
 
 import { newId } from "@/lib/ids";
-import { squareCover } from "@/lib/image";
+import { coverPicture } from "@/lib/image";
 import { defaultBadge } from "@/lib/migrate";
 import { repo } from "@/lib/repo";
 import { swapCover } from "@/lib/tripCover";
@@ -13,7 +13,7 @@ export type CoverUndo = Awaited<ReturnType<typeof swapCover>>;
 
 /** A picture becomes the trip's cover. Throws when it can't be read. */
 export async function pictureCover(trip: Trip, picture: Blob): Promise<CoverUndo> {
-  const blob = await squareCover(picture);
+  const blob = await coverPicture(picture);
   const blobKey = `badge-${newId()}`;
   await repo().putBlob(blobKey, blob);
   return swapCover(trip, { badge: { kind: "photo", blobKey, bytes: blob.size } });

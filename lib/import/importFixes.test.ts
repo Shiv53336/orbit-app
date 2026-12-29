@@ -11,7 +11,7 @@ const REF = "2026-12-29";
 const read = (...lines: string[]) => readText(lines.join("\n"), REF);
 const brief = (d: ImportDraft) => d.days.map((x) => [x.day, ...x.stops.map((s) => `${s.noTime ? "-" : s.time} ${s.place}`)]);
 
-describe("times (IMP-8, 9, 10, 19, 20, 41, 42)", () => {
+describe("times (IMP-9, 9, 10, 19, 20, 41, 42)", () => {
   it("PM said once goes for both ends", () => {
     const d = read("Day 1", "2:00 - 4:00 PM Museum", "7 PM Dinner");
     expect(d.days[0].stops[0]).toMatchObject({ time: "14:00", until: "16:00", place: "Museum" });
@@ -35,7 +35,7 @@ describe("times (IMP-8, 9, 10, 19, 20, 41, 42)", () => {
   });
 });
 
-describe("days (IMP-7, 11 to 14, 16, 17, 21, 33, 45, 63 to 65)", () => {
+describe("days (IMP-8, 11 to 14, 16, 17, 21, 33, 45, 63 to 65)", () => {
   it("messages copied from WhatsApp", () => {
     expect(brief(read("[18/12/26, 7:16:10 PM] Jo: Day 1", "[18/12/26, 7:16:20 PM] Jo: 10 am Amber Fort", "18/12/2026, 19:17 - Jo added Mei", "18/12/2026, 19:18 - Mei: 1 pm Lunch"))).toEqual([[1, "10:00 Amber Fort", "13:00 Lunch"]]);
   });
@@ -128,7 +128,7 @@ const TABLED = [
   "Original IDs.",
 ];
 
-describe("a plan with tables (IMP-4 to 6, 15, 26, 34 to 40, 62)", () => {
+describe("a plan with tables (IMP-5 to 6, 15, 26, 34 to 40, 62)", () => {
   const d = read(...TABLED);
   const [day] = d.days;
   it("is its days and its schedule, not its headings", () => {
@@ -181,7 +181,7 @@ describe("a plan with tables (IMP-4 to 6, 15, 26, 34 to 40, 62)", () => {
   });
 });
 
-describe("a table of leaving times (IMP-2)", () => {
+describe("a table of leaving times (IMP-3)", () => {
   const d = read("Day 1 (4 March 2027)", "7:00 AM Leave Aravi", "9:00 AM Belur darshan", "Day 2 (5 March 2027)", "9:00 AM Lake", "What if we leave late?", "Day 1 (4 March)", "Leaving early does not help.", "Aravi departure times", "Reach", "Leave at\tTemple\tEvening\tEffect", "Belur", "7:00 AM\t~9:00\tBefore the crowd;\tFree\tNone", "(planned)\t\tdone by 11", "After 9 AM\tAfter 11 AM\t–\tNot today\tStay at Belur");
   it("keeps every column under its own name, a line for each time", () => {
     expect(d.days[0].late?.split("\n")).toEqual(["Leaving early does not help.", "Leaving at 7:00 AM (planned). Reach Belur: ~9:00. Temple: Before the crowd; done by 11. Evening: Free. None.", "Leaving after 9 AM. Reach Belur: After 11 AM. Evening: Not today. Stay at Belur."]);
@@ -189,7 +189,7 @@ describe("a table of leaving times (IMP-2)", () => {
   });
 });
 
-describe("an old plan (IMP-3)", () => {
+describe("an old plan (IMP-4)", () => {
   const old = read("Day 1 (5 Jan 2024)", "9 am Louvre", "Day 2 (6 Jan 2024)", "10 am Orsay");
   it("moves nothing into the past by itself", () => {
     const trip = { startDate: "2027-01-05", days: [{ title: "", stops: [] }] };

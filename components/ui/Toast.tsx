@@ -10,6 +10,8 @@ interface ToastItem {
   action?: { label: string; run: () => void };
   /** Errors stay until dismissed, so there's time to read them */
   error?: boolean;
+  /** How far a long job is: `label` is said once to a screen reader, not every count */
+  progress?: { label: string };
 }
 
 let current: ToastItem | null = null;
@@ -37,6 +39,29 @@ export function toast(msg: string, action?: ToastItem["action"]) {
 /** Something went wrong: stays on screen until the person closes it. */
 export function toastError(msg: string) {
   show({ msg, error: true }, null);
+}
+
+/**
+ * A long job, with its count and a way to stop it, on whatever screen the person goes to meanwhile. Another note may
+ * take its place for a moment; an error stays until it is closed. `done` takes it away.
+ */
+export function toastProgress(label: string, action?: ToastItem["action"]): { step: (msg: string) => void; done: () => void } {
+  let id = 0;
+  return {
+    step(msg) {
+      if (current && current.id !== id) return;
+      if (current) {
+        current = { ...current, msg };
+        emit();
+      } else {
+        show({ msg, action, progress: { label } }, null);
+        id = seq;
+      }
+    },
+    done() {
+      if (current?.id === id) dismiss();
+    },
+  };
 }
 
 function dismiss() {
@@ -90,7 +115,8 @@ function Note({ t }: { t: ToastItem }) {
           strokeWidth={2.6}
         />
       )}
-      <span>{t.msg}</span>
+      {t.progress && <b className="sr-only">{t.progress.label}</b>}
+      <span aria-hidden={t.progress ? true : undefined}>{t.msg}</span>
       {t.action && (
         <button
           type="button"

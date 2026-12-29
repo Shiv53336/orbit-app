@@ -18,7 +18,10 @@ const TRAVEL = /^(?:trek|hike|walk|climb|fly|flight|train|bus|ferry|boat)\s+to\s
 const TAIL =
   /\s+(?:forest\s+)?(?:check[\s-]?post|checkpoint|parking(?:\s+lot)?|toll(?:\s+plaza|\s+gate)?|gate|check[\s-]?in|check[\s-]?out|darshan|night\s+stay|stay|halt|stop)$/i;
 
-export function shortPlace(place: string): string {
+/** Words a name can't end on: "Temple of the" */
+const SMALL = /^(?:of|the|a|an|and|at|in|on|to|for|de|la|le|du)$/i;
+
+export function shortPlace(place: string, max = 24): string {
   const full = place.trim();
   let p = full.replace(TRAVEL, "").replace(LEAD, "").replace(/^(?:at|in|to|from)\s+/i, "");
   // The place before a spaced dash, a comma or a bracket: "Srisailam — Mallikarjuna…", "Goa Airport (GOI)"
@@ -27,8 +30,37 @@ export function shortPlace(place: string): string {
   p = p.replace(/\s*&.*$/, (m) => (/(check|darshan|stay|lunch|dinner|breakfast|tea)/i.test(m) ? "" : m)).trim();
   for (let i = 0; i < 3 && TAIL.test(p); i++) p = p.replace(TAIL, "").trim();
   // Still long: the first of two places ("Mallikarjuna Swamy and Bhramaramba Devi"), then the first three words
-  if (p.length > 24) p = p.split(/\s+(?:and|&|\/|with|via)\s+/i)[0].trim();
-  if (p.length > 24) p = p.split(/\s+/).slice(0, 3).join(" ");
+  if (p.length > max) p = p.split(/\s+(?:and|&|\/|with|via)\s+/i)[0].trim();
+  if (p.length > max) {
+    const words = p.split(/\s+/);
+    let n = 3;
+    while (n < words.length && SMALL.test(words[n - 1])) n++;
+    p = words.slice(0, n).join(" ");
+  }
   if (!p) return full;
   return p.charAt(0).toUpperCase() + p.slice(1);
+}
+
+/** On the way to somewhere: "Leave for Mahanandi", "Drive to Goa", "Flight to Delhi", "To Madurai", "Tea stop on the way" */
+const ON_THE_WAY = /\bon the way\b|^to\s+\S|^(?:leave|leaving|depart(?:ure)?|departing|start|starting|set\s+off|head(?:ing)?|proceed(?:ing)?|drive|driving|go(?:ing)?|return(?:ing)?|back|travel(?:l?ing)?|transfer|trek|hike|walk|climb|fly|flight|train|bus|ferry|boat|taxi|cab|auto)\b.*?\s(?:for|to|towards?)\s+(?=\S)/i;
+/** Words for what is done or when, not where: a name made only of these is no place */
+const NO_PLACE =
+  /^(?:(?:after|before|early|late|by|at|in|on|to|the|a|an|and|of|for|with|then|our|your|own|some|check[\s-]?(?:in|out)s?|checkin|checkout|breakfast|brunch|lunch|dinner|supper|tea|coffee|snacks?|meals?|food|sleep|rest|relax(?:ation)?|nap|wake(?:[\s-]?up)?|get|up|ready|fresh(?:en)?(?:[\s-]?up)?|pack(?:ing)?|unpack|bags?|free|leisure|time|break|halt|stop|start|end|leave|leaving|depart(?:ure)?|arriv(?:e|al)|reach|return|drive|travel|journey|trip|day|morning|noon|afternoon|evening|night|midnight|overnight|stay|shopping|rituals?|bath|darshan|aarti|puja|pooja|temple\s+visit|sightseeing|sunrise|sunset|slot|queue|buffer|tbd)\b[\s,&+/()-]*)+$/i;
+const MEAL_AT = /^(?:(?:early|late|morning|evening)\s+)?(?:breakfast|brunch|lunch|dinner|supper|tea|coffee|snacks?|darshan|aarti|puja|pooja|rest|halt|stop|night\s+stay|stay)\s+(?:at|in|near)\s+(?:the\s+)?/i;
+
+/** The stop is the way to the next place, not a place */
+export const onTheWay = (place: string): boolean => ON_THE_WAY.test(place.trim());
+
+/**
+ * The words a photo taken at this stop is signed with: the place it was taken at, or nothing. On the way ("Leave for
+ * Mahanandi") nobody is there yet, and "After breakfast", "Sleep early" and "Check-in" are no places.
+ */
+export function photoPlace(place: string): string {
+  const full = place.trim();
+  if (onTheWay(full)) return "";
+  // "After breakfast" is what "Leave after breakfast" is left with
+  const at = shortPlace(full.split(";")[0].replace(MEAL_AT, "").replace(/^in the queue for\s+/i, ""), 40)
+    .replace(/^(?:after|before)\s+.*$/i, "")
+    .replace(/\s+(?:early\s+|late\s+)?(?:morning|evening|night)$/i, "");
+  return !at || NO_PLACE.test(at) ? "" : at;
 }

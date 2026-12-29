@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useBlobUrl } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
-import { squareCover } from "@/lib/image";
+import { coverPicture } from "@/lib/image";
 import { formatBytes } from "@/lib/money";
 import { repo } from "@/lib/repo";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
@@ -110,7 +110,7 @@ export function useBadgeDraft({ start, icon: firstIcon = PLAIN_ICON, color: firs
     pickColor: setColor,
     async pickPhoto(file: Blob, source: string) {
       try {
-        own(await squareCover(file), source);
+        own(await coverPicture(file), source);
       } catch {
         toastError("Couldn't read that image");
       }

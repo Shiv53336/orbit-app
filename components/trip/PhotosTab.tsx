@@ -1,34 +1,40 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
-import { albumDays, albumFrom, clock, soFar, takenOr } from "@/lib/album";
-import { track } from "@/lib/analytics";
-import { dateStyle, dayDate, fmtWeekdayMonthDay, hasDates, minutesOf, tripPhase } from "@/lib/dates";
+import { albumDays, albumFrom, clock, photoSays, soFar } from "@/lib/album";
+import { dateStyle, dayDate, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, hasDates, minutesOf, tripPhase } from "@/lib/dates";
 import { dateOf } from "@/lib/planWords";
 import { useBlobUrl, useNow } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { greetName } from "@/lib/names";
-import { saveFilesOneByOne, shareFiles, type NamedBlob } from "@/lib/native";
 import { freeData } from "@/lib/net";
+import { placedAt } from "@/lib/photoDay";
 import { photoName, toggleFavorite } from "@/lib/photos";
+import { photoMatches } from "@/lib/photoSearch";
 import { dayTitle, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
 import { viewMorph } from "@/lib/router";
 import type { Photo } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
+import { zonesReady } from "@/lib/tripClock";
 import { buildStory, videoDays } from "@/lib/video/story";
+import { mayDeletePhoto } from "@/lib/whose";
 import { PaperButton, Ticket } from "../paper";
-import { Icon } from "../ui/Icon";
-import { toast, toastError } from "../ui/Toast";
+import { confirmAction } from "../ui/Confirm";
+import { Icon, type IconName } from "../ui/Icon";
+import { Overlay, useEscape } from "../ui/Sheet";
+import { toastError } from "../ui/Toast";
 import { reducedMotion } from "../ui/motion";
 import { Face, InfoRow } from "./info/rows";
 import { AddButton, TabBody, TripHeader, useStopIndex } from "./parts";
-import { AlbumStatus, albumUrgent, CloudNote, many, NeedsDay, QueueCard, WaitingCard } from "./photos/AlbumStatus";
+import { AlbumStatus, albumUrgent, CloudNote, LostCard, many, NeedsDay, QueueCard, SignalNote, WaitingCard } from "./photos/AlbumStatus";
 import { AddPhotosSheet, FindSheet, MoveSheet } from "./photos/PhotoSheets";
-import { shortPlace, type PlaceTile } from "./photos/PlaceTiles";
+import type { PlaceTile } from "./photos/PlaceTiles";
 import { DayHead, GhostPrints, PhotoGrid, printOrder, PrintPage, type PrintLook } from "./photos/Prints";
+import { removePhotos, savePhotos, sharePhotos } from "./photos/takeOut";
 import { Viewer } from "./photos/Viewer";
+import { onTheWay, photoPlace, shortPlace } from "./placeName";
 import { useTripData } from "./TripContext";
 import { VideoSheet } from "./VideoSheet";
 import "./photos/photos.css";
@@ -49,19 +55,6 @@ const NOTHING: Picked = { photoDay: "all", photoStop: null };
 
 /** A love is shared with the group: the count shows on every photo and decides which go in the trip video. */
 const lovesOf = (p: Photo) => p.favBy?.length ?? 0;
-
-/**
- * The copies of these photos that everyone browses, for sharing: small, and already on the phone.
- * A download takes the untouched originals instead, one at a time (see save()).
- */
-async function blobsOf(photos: Photo[]): Promise<NamedBlob[]> {
-  const files: NamedBlob[] = [];
-  for (const p of photos) {
-    const blob = await repo().getBlob(p.blobKey);
-    if (blob) files.push({ blob, name: photoName(p) });
-  }
-  return files;
-}
 
 /** Two sliders: "find photos" */
 function SlidersIcon() {
@@ -91,7 +84,7 @@ function Poster({ photo, onPlay }: { photo: Photo | undefined; onPlay: () => voi
 }
 
 export function PhotosTab() {
-  const { trip, user, me, photos } = useTripData();
+  const { trip, user, me, photos, photoCount } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [en] = usePlanEnglish(trip);
   const stops = useStopIndex();
@@ -127,19 +120,26 @@ export function PhotosTab() {
   const placeOf = useCallback(
     (p: Photo) => {
       const s = stopOf(p);
-      return s ? shortPlace(stopPlace(s, en)) : "";
+      // Nothing for a stop that is the way somewhere, or no place at all ("After breakfast"). The English name tells which
+      if (!s || !photoPlace(s.placeEn || s.place)) return "";
+      return photoPlace(stopPlace(s, en));
     },
     [stopOf, en],
   );
 
-  const days = useMemo(() => albumDays(photos), [photos]);
-  const undated = useMemo(() => photos.filter((p) => p.day === null).sort((a, b) => takenOr(a) - takenOr(b)), [photos]);
-  const loved = useMemo(() => photos.filter(lovesOf).sort((a, b) => lovesOf(b) - lovesOf(a) || takenOr(a) - takenOr(b)), [photos]);
+  // Where each photo stands, by the clock of the trip, once the table of time zones is in (useNow draws again then)
+  const zoned = zonesReady();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const at = useMemo(() => new Map(photos.map((p) => [p.id, placedAt(p, trip)])), [photos, trip, zoned]);
+  const when = useCallback((p: Photo) => at.get(p.id) ?? p.uploadedAt, [at]);
+  const days = useMemo(() => albumDays(photos, when), [photos, when]);
+  const undated = useMemo(() => photos.filter((p) => p.day === null).sort((a, b) => when(a) - when(b)), [photos, when]);
+  const loved = useMemo(() => photos.filter(lovesOf).sort((a, b) => lovesOf(b) - lovesOf(a) || when(a) - when(b)), [photos, when]);
 
   // ---------- All: whose photos, a day, a stop, words
   const people = useMemo(() => trip.members.filter((m) => photos.some((p) => p.uploaderMemberId === m.id)), [trip.members, photos]);
   const byWho = ui.photoBy && people.some((m) => m.id === ui.photoBy) ? ui.photoBy : null;
-  const q = query.trim().toLowerCase();
+  const q = query.trim();
   const found = useMemo(() => {
     let list = photos;
     if (ui.photoDay !== "all") list = list.filter((p) => p.day === ui.photoDay);
@@ -147,28 +147,38 @@ export function PhotosTab() {
     if (q)
       list = list.filter((p) => {
         const s = stopOf(p);
-        const by = trip.members.find((m) => m.id === p.uploaderMemberId)?.name ?? "";
-        return [p.caption ?? "", s?.place ?? "", s?.placeEn ?? "", by, p.day ? `day ${p.day}` : ""].some((t) => t.toLowerCase().includes(q));
+        const by = trip.members.find((m) => m.id === p.uploaderMemberId)?.name;
+        return photoMatches(q, { day: p.day, texts: [p.caption, s?.place, s?.placeEn, by], mine: p.uploaderMemberId === me.id }, trip);
       });
     return list;
-  }, [photos, ui.photoDay, byWho, q, stopOf, trip.members]);
+  }, [photos, ui.photoDay, byWho, q, stopOf, trip, me.id]);
   const tiles: PlaceTile[] = useMemo(() => {
-    const map = new Map<string, PlaceTile & { order: number }>();
+    const map = new Map<string, PlaceTile & { order: number; day: number; time: string }>();
     for (const p of found) {
       const s = stopOf(p);
       if (!s) continue;
       const t = map.get(s.id);
       if (t) t.count++;
-      else map.set(s.id, { key: s.id, label: shortPlace(stopPlace(s, en)), count: 1, photo: p, order: p.day! * 10_000 + minutesOf(s.time) });
+      else {
+        const label = shortPlace(stopPlace(s, en));
+        map.set(s.id, { key: s.id, label: onTheWay(s.placeEn || s.place) ? `To ${label}` : label, count: 1, photo: p, order: p.day! * 10_000 + minutesOf(s.time), day: p.day!, time: fmtTime(s.time) });
+      }
     }
-    return [...map.values()].sort((a, b) => a.order - b.order);
-  }, [found, stopOf, en]);
+    const list = [...map.values()].sort((a, b) => a.order - b.order);
+    // The same words on two tiles ("Lunch" every day): the day tells them apart, and the time when it is the same day
+    return list.map((t) => {
+      const like = list.filter((x) => x.label.toLowerCase() === t.label.toLowerCase());
+      if (like.length < 2) return t;
+      const sameDay = like.filter((x) => x.day === t.day).length > 1;
+      return { ...t, when: `${fmtMonthDay(dayDate(trip, t.day))}${sameDay ? `, ${t.time}` : ""}` };
+    });
+  }, [found, stopOf, en, trip]);
   const place = tiles.find((t) => t.key === ui.photoStop) ?? null;
   const all = useMemo(() => {
     const list = place ? found.filter((p) => p.stopId === place.key && stopOf(p)) : [...found];
-    const late = (a: Photo, b: Photo) => takenOr(b) - takenOr(a);
+    const late = (a: Photo, b: Photo) => when(b) - when(a);
     return list.sort(ui.photoView === "liked" ? (a, b) => lovesOf(b) - lovesOf(a) || late(a, b) : late);
-  }, [found, place, stopOf, ui.photoView]);
+  }, [found, place, stopOf, ui.photoView, when]);
   const narrowed = ui.photoDay !== "all" || !!place || !!q || ui.photoView === "liked";
 
   // ---------- What each photo says
@@ -189,24 +199,21 @@ export function PhotosTab() {
   const look = useCallback(
     (p: Photo): PrintLook => {
       const loves = lovesOf(p);
-      const at = stopOf(p);
-      const by = trip.members.find((m) => m.id === p.uploaderMemberId);
       return {
-        label: `${p.caption || (at ? `Photo at ${stopPlace(at, en)}` : "Photo")}, by ${p.uploaderMemberId === me.id ? "you" : by ? greetName(by.name) : "a former member"}${loves ? `, ${many(loves, "person", "people")} loved it` : ""}`,
+        label: `${photoSays(p, placeOf(p), trip.members, me.id)}${loves ? `, ${many(loves, "person", "people")} loved it` : ""}`,
         caption: p.caption || placeNote.get(p.id) || "",
         loves,
         picked: picking ? picked.includes(p.id) : undefined,
         burst: burst === p.id,
       };
     },
-    [trip.members, me.id, stopOf, en, placeNote, picking, picked, burst],
+    [trip.members, me.id, placeOf, placeNote, picking, picked, burst],
   );
 
   // ---------- Opening one, and closing it again
   const order = useMemo(() => (view === "album" ? days.flatMap((d) => printOrder(d.items)) : (view === "loved" ? loved : all).map((p) => p.id)), [view, days, loved, all]);
   /** The tapped photo grows from its print into the viewer (lib/router viewMorph); a plain open where that can't run */
-  function openPhoto(id: string) {
-    const list = order.includes(id) ? order : [id, ...order];
+  function openPhoto(id: string, list = order.includes(id) ? order : [id, ...order]) {
     const t0 = performance.now();
     const ok = viewMorph({
       from: document.querySelector(`[data-photo-id="${id}"]`),
@@ -260,43 +267,29 @@ export function PhotosTab() {
     setPicked([]);
   }
   const chosen = () => photos.filter((p) => picked.includes(p.id));
-  const pickable = useMemo(() => [...new Set([...order, ...(view === "all" && narrowed ? [] : undated.map((p) => p.id))])], [order, undated, view, narrowed]);
+  // Only what is on the page: "All" in Loved took photos along that nobody could see there
+  const askDay = useMemo(() => (view === "loved" || (view === "all" && narrowed) ? [] : view === "all" && byWho ? undated.filter((p) => p.uploaderMemberId === byWho) : undated), [view, narrowed, byWho, undated]);
+  const pickable = useMemo(() => [...new Set([...order, ...askDay.map((p) => p.id)])], [order, askDay]);
+  useEffect(() => {
+    if (picking) setPicked((s) => (s.every((id) => pickable.includes(id)) ? s : s.filter((id) => pickable.includes(id))));
+  }, [picking, pickable]);
+  // Back, and Escape, leave select mode and nothing else (the bar is one of the app's overlays, see lib/router.ts)
+  useEscape(picking, endPicking);
   const allPicked = pickable.length > 0 && pickable.every((id) => picked.includes(id));
 
-  async function save(list: Photo[], name: string) {
-    if (!list.length) return;
-    toast(`Preparing ${many(list.length, "photo")}`);
-    // One original at a time: loaded, written, let go. All of them at once ran a phone out of memory.
-    let small = 0;
-    let bytes = 0;
-    const { result: r, saved } = await saveFilesOneByOne(
-      list.map((p) => ({
-        load: async () => {
-          const full = p.originalKey ? await repo().getBlob(p.originalKey, { once: true }) : undefined;
-          if (full) bytes += full.size;
-          else if (p.originalKey) small++;
-          const blob = full ?? (await repo().getBlob(p.blobKey));
-          return blob ? { blob, name: photoName(p, !!full) } : undefined;
-        },
-      })),
-      name,
-      `${trip.name} photos`,
-    );
-    if (saved && r !== "failed") {
-      void repo().countDownload(list[0].tripId, saved, bytes);
-      track("photos_downloaded", { photos: saved, mb: Math.round(bytes / 1048576) });
-    }
-    if (small && r !== "failed") toast(`${small === list.length && small === 1 ? "Its original hasn't" : `${many(small, "original")} ${small === 1 ? "hasn't" : "haven't"}`} been uploaded yet, so you got a smaller copy`);
-    else if (r === "downloaded") toast(list.length > 1 ? `Saved ${list.length} photos in one .zip file` : "Photo saved");
-    if (r === "failed") toastError("Couldn't save the photos");
+  const save = (list: Photo[], name: string) => savePhotos(list, name, `${trip.name} photos`);
+  const share = (list: Photo[]) => sharePhotos(list, `${trip.name} photos`);
+  async function removePicked() {
+    const list = chosen();
+    const may = list.filter((p) => mayDeletePhoto(trip, user.id, p));
+    const rest = list.length - may.length;
+    if (!may.length) return toastError("Only the person who added a photo, or whoever runs the trip, can delete it");
+    const message = `${rest ? `${rest === 1 ? "1 was" : `${rest} were`} added by someone else, and ${rest === 1 ? "stays" : "stay"}. ` : ""}${may.length === 1 ? "It goes" : "They go"} for everyone on the trip.`;
+    if (!(await confirmAction({ title: `Delete ${many(may.length, "photo")}?`, message, confirmLabel: "Delete", danger: true }))) return;
+    endPicking();
+    await removePhotos(may);
   }
-  async function share(list: Photo[]) {
-    if (!list.length) return;
-    const r = await shareFiles(await blobsOf(list), `${trip.name} photos`);
-    if (r === "failed") toastError("Couldn't share the photos");
-    if (r === "downloaded") toast("This device can't share photos, so they were saved instead");
-  }
-  const fileOf = (part: string) => `${trip.name}-${part}`.replace(/[^\p{L}\p{N}_-]+/gu, "-");
+  const fileOf = (part: string) => `${trip.name}-${part}`.replace(/[^\p{L}\p{M}\p{N}_-]+/gu, "-");
 
   // ---------- The ticket: the trip video
   const poster = loved[0] ?? days[0]?.items.at(-1) ?? photos[0];
@@ -339,25 +332,29 @@ export function PhotosTab() {
   }
   const have = useRef(photos);
   have.current = photos;
-  /** To the newest print. Called from a note at the bottom, which outlives the draw it was made in */
-  function seeNew() {
+  /** To the photos just added: the last one's print, or the box of those that need a day. Called from a note at the bottom, which outlives the draw it was made in */
+  function seeNew(ids: string[]) {
     show("album");
-    const id = have.current.filter((p) => p.day !== null).sort((a, b) => b.uploadedAt - a.uploadedAt)[0]?.id;
-    requestAnimationFrame(() => document.querySelector(`[data-photo-id="${id}"]`)?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" }));
+    const added = have.current.filter((p) => ids.includes(p.id));
+    const print = added.filter((p) => p.day !== null).at(-1)?.id;
+    const at = print ? `[data-photo-id="${print}"]` : added.length ? "[data-needs-day]" : "[data-only-here]";
+    requestAnimationFrame(() => document.querySelector(at)?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" }));
   }
 
   const phase = tripPhase(trip, now);
   const sharp = repo().kind !== "firebase" || freeData();
   const locale = dateStyle().locale;
   const none = photos.length === 0;
-  const urgent = albumUrgent(trip, photos.length);
+  const urgent = albumUrgent(trip, photoCount);
   const says = (
     <div className="ph-says">
       <QueueCard onSee={seeNew} />
+      <LostCard onAgain={() => setAdding(true)} />
       <WaitingCard />
       <CloudNote />
+      <SignalNote />
       {(!none || trip.photosGone) && urgent && <AlbumStatus />}
-      {(view !== "loved" || none) && !(view === "all" && narrowed) && <NeedsDay photos={undated} picked={picking ? (p) => picked.includes(p.id) : undefined} onTap={(p) => (picking ? tap(p) : setMoving([p.id]))} onAll={() => setMoving(undated.map((p) => p.id))} />}
+      <NeedsDay photos={askDay} picked={picking ? (p) => picked.includes(p.id) : undefined} onTap={(p) => (picking ? tap(p) : openPhoto(p.id, askDay.map((x) => x.id)))} onAll={() => setMoving(askDay.map((p) => p.id))} />
     </div>
   );
 
@@ -532,48 +529,40 @@ export function PhotosTab() {
       </TabBody>
 
       {picking && (
-        <div role="toolbar" aria-label="Selected photos" className="ph-pickbar animate-fade-up motion-reduce:animate-none">
-          <div className="ph-pickbar-t">
-            <b aria-live="polite">{picked.length ? `${picked.length} selected` : "Tap the photos you want"}</b>
-            <button type="button" onClick={() => setPicked(allPicked ? [] : pickable)}>
-              {allPicked ? "None" : "All"}
-            </button>
-            <button type="button" onClick={endPicking}>
-              Cancel
-            </button>
+        <Overlay>
+          <div role="toolbar" aria-label="Selected photos" className="ph-pickbar animate-fade-up motion-reduce:animate-none" style={{ "--share-bar": document.querySelector("[data-share-dock]>*") ? "7.5rem" : "0rem" } as CSSProperties}>
+            <div className="ph-pickbar-t">
+              <b aria-live="polite">{picked.length ? `${picked.length} selected` : "Tap the photos you want"}</b>
+              <button type="button" onClick={() => setPicked(allPicked ? [] : pickable)}>
+                {allPicked ? "None" : "All"}
+              </button>
+              <button type="button" onClick={endPicking}>
+                Cancel
+              </button>
+            </div>
+            <div className="ph-pickbar-acts">
+              {/* What was picked stays picked until all of it was saved or sent: a closed share menu loses nothing */}
+              <PickAct icon="pin" disabled={!picked.length} onClick={() => setMoving(picked)}>
+                Move
+              </PickAct>
+              <PickAct icon="download" disabled={!picked.length} onClick={() => void save(chosen(), fileOf("photos")).then((all) => all && endPicking())}>
+                Save
+              </PickAct>
+              <PickAct icon="share" disabled={!picked.length} onClick={() => void share(chosen()).then((all) => all && endPicking())}>
+                Share
+              </PickAct>
+              <PickAct icon="trash" disabled={!picked.length} onClick={() => void removePicked()}>
+                Delete
+              </PickAct>
+            </div>
           </div>
-          <div className="pp-acts">
-            <PaperButton icon="pin" disabled={!picked.length} onClick={() => setMoving(picked)}>
-              Move
-            </PaperButton>
-            <PaperButton
-              icon="download"
-              disabled={!picked.length}
-              onClick={async () => {
-                await save(chosen(), fileOf("photos"));
-                endPicking();
-              }}
-            >
-              Save
-            </PaperButton>
-            <PaperButton
-              icon="share"
-              disabled={!picked.length}
-              onClick={async () => {
-                await share(chosen());
-                endPicking();
-              }}
-            >
-              Share
-            </PaperButton>
-          </div>
-        </div>
+        </Overlay>
       )}
 
       {finding && <FindSheet query={query} onQuery={setQuery} tiles={tiles} total={found.length} found={all.length} onClose={() => setFinding(false)} />}
       {adding && <AddPhotosSheet onAdded={() => show("album")} onClose={() => setAdding(false)} />}
       {video && <VideoSheet onClose={() => setVideo(false)} />}
-      {open && <Viewer startId={open.id} list={open.list} onShow={(id) => setOpen((o) => (o && o.id !== id ? { ...o, id } : o))} onClose={closePhoto} onMove={(id) => setMoving([id])} onShare={(p) => void share([p])} onSave={(p) => void save([p], photoName(p))} />}
+      {open && <Viewer startId={open.id} list={open.list} onShow={(id) => setOpen((o) => (o && o.id !== id ? { ...o, id } : o))} onClose={closePhoto} placeOf={placeOf} onMove={(id) => setMoving([id])} onShare={(p) => void share([p])} onSave={(p) => void save([p], photoName(p))} />}
       {moving && (
         <MoveSheet
           ids={moving}
@@ -584,6 +573,16 @@ export function PhotosTab() {
         />
       )}
     </>
+  );
+}
+
+/** One thing to do with the picked photos: its picture over its word, as under an open photo */
+function PickAct({ icon, disabled, onClick, children }: { icon: IconName; disabled: boolean; onClick: () => void; children: string }) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick}>
+      <Icon name={icon} strokeWidth={1.9} />
+      {children}
+    </button>
   );
 }
 

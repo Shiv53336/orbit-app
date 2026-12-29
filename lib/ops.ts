@@ -3,6 +3,7 @@
 import { MAX_TRIP_DAYS, sortStops, spanDays } from "./dates";
 import { forgetBlobUrl } from "./hooks";
 import { same } from "./merge";
+import { photosForNewDates } from "./photoDay";
 import { withTimes } from "./reorder";
 import { repo } from "./repo";
 import type { TripPatch } from "./repo/types";
@@ -79,7 +80,10 @@ export async function setTripDates(trip: Trip, start: string, end: string, refs:
   const n = Math.min(MAX_TRIP_DAYS, spanDays(start, end));
   const refused = shrinkBlocker(trip, n, refs);
   if (refused) return refused;
-  await repo().updateTrip(trip.id, { startDate: start, days: resizeDays(trip.days, n) }, trip);
+  const days = resizeDays(trip.days, n);
+  await repo().updateTrip(trip.id, { startDate: start, days }, trip);
+  // The photos go with their dates (a photo of Monday stood under Sunday when the trip began a day earlier)
+  for (const { id, ...to } of photosForNewDates(trip, { startDate: start, days }, refs.photos)) await repo().update(trip.id, "photos", id, to).catch(() => undefined);
   return null;
 }
 
@@ -194,7 +198,7 @@ export async function removeWithUndo<K extends CollectionName>(
   tripId: string,
   name: K,
   item: CollectionMap[K],
-  opts: { blobs?: string[]; unlink?: () => Promise<void>; relink?: () => Promise<void> } = {},
+  opts: { blobs?: string[]; unlink?: () => Promise<void>; relink?: () => Promise<void>; /** Another way to put the record back */ restore?: () => Promise<void> } = {},
 ): Promise<() => Promise<void>> {
   await opts.unlink?.();
   await repo().remove(tripId, name, item.id);
@@ -216,7 +220,7 @@ export async function removeWithUndo<K extends CollectionName>(
     if (settled) return;
     settled = true;
     pendingPurges.delete(purge);
-    await repo().add(tripId, name, item);
+    await (opts.restore ? opts.restore() : repo().add(tripId, name, item));
     await opts.relink?.();
   };
 }

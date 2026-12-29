@@ -114,31 +114,89 @@ export function forgetBlobUrl(key: string) {
   p?.then((u) => u && URL.revokeObjectURL(u));
 }
 
+/** Files a screen wants and couldn't get. They are asked for again when the signal is back, and now and then while Orbit is in front. */
+const missingNow = new Map<string, number>();
+const missSubs = new Set<() => void>();
+const again = new Set<() => void>();
+let knock: ReturnType<typeof setInterval> | null = null;
+const askAgain = () => [...again].forEach((f) => f());
+
+function wantAgain(key: string, retry: () => void): () => void {
+  if (!again.size) {
+    window.addEventListener("online", askAgain);
+    knock = setInterval(() => navigator.onLine !== false && document.visibilityState === "visible" && askAgain(), 45_000);
+  }
+  again.add(retry);
+  missingNow.set(key, (missingNow.get(key) ?? 0) + 1);
+  missSubs.forEach((f) => f());
+  return () => {
+    again.delete(retry);
+    const n = (missingNow.get(key) ?? 1) - 1;
+    if (n) missingNow.set(key, n);
+    else missingNow.delete(key);
+    missSubs.forEach((f) => f());
+    if (again.size) return;
+    window.removeEventListener("online", askAgain);
+    if (knock) clearInterval(knock);
+  };
+}
+
+/** How many of the files on this screen aren't on the phone and couldn't be fetched */
+export function useMissingFiles(): number {
+  return useSyncExternalStore(
+    (cb) => {
+      missSubs.add(cb);
+      return () => void missSubs.delete(cb);
+    },
+    () => missingNow.size,
+    () => 0,
+  );
+}
+
 /** Like useBlobUrl, and also says when the file couldn't be loaded (so a placeholder can stop pulsing). */
 export function useBlobUrlState(key: string | null | undefined): { url: string | null; missing: boolean } {
   const [state, setState] = useState<{ url: string | null; missing: boolean }>({ url: null, missing: false });
   useEffect(() => {
     let alive = true;
+    let stop: (() => void) | null = null;
     setState({ url: null, missing: false });
-    if (key) loadUrl(key).then((u) => alive && setState({ url: u, missing: !u }));
+    const load = (k: string) =>
+      void loadUrl(k).then((u) => {
+        if (!alive) return;
+        setState({ url: u, missing: !u });
+        if (u) {
+          stop?.();
+          stop = null;
+        } else stop ??= wantAgain(k, () => load(k));
+      });
+    if (key) load(key);
     return () => {
       alive = false;
+      stop?.();
     };
   }, [key]);
   return state;
 }
 
 export function useBlobUrl(key: string | null | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(null);
+  return useBlobUrlState(key).url;
+}
+
+/** The file only if this phone has it: nothing is fetched. */
+export function useBlobUrlHere(key: string | null | undefined): string | null {
+  const [have, setHave] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    setUrl(null);
-    if (key) loadUrl(key).then((u) => alive && setUrl(u));
+    setHave(null);
+    if (key)
+      void repo()
+        .getBlob(key, { here: true })
+        .then((b) => alive && b && setHave(key));
     return () => {
       alive = false;
     };
   }, [key]);
-  return url;
+  return useBlobUrl(have === key ? have : null);
 }
 
 export function useStorageEstimate(deps: unknown[] = []): { usage: number; quota: number } | null {
@@ -251,9 +309,9 @@ export function useWaitingPlan(tripId: string, uid: string): WaitingNow | null {
   return useSyncExternalStore(subscribeWaitingPlans, () => waitingPlan(tripId, uid), () => null);
 }
 
-/** Photos and files saved on this phone that are still uploading to the group. */
-export function usePendingUploads(): PendingFiles {
+/** The trip's photos added on this phone that are still uploading to the group. */
+export function usePendingPhotos(tripId: string): PendingFiles {
   const [pending, setPending] = useState<PendingFiles>({ count: 0, held: 0 });
-  useEffect(() => repo().onPendingUploads(setPending), []);
+  useEffect(() => repo().onPendingUploads(setPending, tripId), [tripId]);
   return pending;
 }

@@ -107,15 +107,15 @@ export interface Repository {
    * opts.ticket: a ticket for one traveller (only they and whoever runs the trip may read it).
    */
   putBlob(key: string, blob: Blob, opts?: { private?: boolean; ticket?: boolean; phoneOnly?: boolean }): Promise<void>;
-  /** opts.once: don't keep a copy on this phone (a photo's original, on its way to the gallery) */
-  getBlob(key: string, opts?: { once?: boolean }): Promise<Blob | undefined>;
+  /** opts.once: don't keep a copy on this phone (a photo's original, on its way to the gallery). opts.here: only if it is on this phone */
+  getBlob(key: string, opts?: { once?: boolean; here?: boolean }): Promise<Blob | undefined>;
   /** Uploads a file kept with `phoneOnly`. `big`: waits for Wi-Fi, and leaves this phone once it's up. */
   sendBlob(key: string, opts?: { big?: boolean }): void;
   /** Sends the files waiting for Wi-Fi now, on mobile data. */
   sendHeld(): void;
   deleteBlob(key: string): Promise<void>;
-  /** Files saved on this phone that haven't reached the cloud yet (always 0 without cloud sync). */
-  onPendingUploads(cb: (pending: PendingFiles) => void): Unsubscribe;
+  /** Files saved on this phone that haven't reached the cloud yet (always 0 without cloud sync). `photosOf`: only that trip's photos, each counted once. */
+  onPendingUploads(cb: (pending: PendingFiles) => void, photosOf?: string): Unsubscribe;
   /**
    * Has everything saved on this phone reached the server? Asked before signing out, when the phone's copy
    * is cleared: false while a photo, a file or an edit is still waiting to go up (anyone's, on a shared phone).

@@ -20,6 +20,9 @@ export function setZoneLookup(fn: ZoneAt | null): void {
   waiting.forEach((l) => l());
 }
 
+/** Is the table here? What was worked out before it came is worked out again */
+export const zonesReady = (): boolean => zoneAt !== null;
+
 /** Told when the table of zones has arrived, so a screen can draw again with the trip's own clock. */
 export function onZonesReady(cb: () => void): () => void {
   waiting.add(cb);

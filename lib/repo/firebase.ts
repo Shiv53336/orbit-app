@@ -941,8 +941,8 @@ export class FirebaseRepository implements Repository {
     if (opts?.phoneOnly) return this.blobs.local.put(key, blob);
     return this.blobs.put(key, blob, opts?.private ? "private" : opts?.ticket ? "ticket" : "trip");
   }
-  getBlob(key: string, opts?: { once?: boolean }) {
-    return this.blobs.get(key, opts?.once);
+  getBlob(key: string, opts?: { once?: boolean; here?: boolean }) {
+    return this.blobs.get(key, opts?.once, opts?.here);
   }
   sendBlob(key: string, opts?: { big?: boolean }) {
     this.blobs.enqueue(key, "trip", opts?.big);
@@ -954,8 +954,8 @@ export class FirebaseRepository implements Repository {
   deleteBlob(key: string) {
     return this.blobs.delete(key);
   }
-  onPendingUploads(cb: (pending: PendingFiles) => void): Unsubscribe {
-    return this.blobs.onPending(cb);
+  onPendingUploads(cb: (pending: PendingFiles) => void, photosOf?: string): Unsubscribe {
+    return this.blobs.onPending(cb, photosOf);
   }
 
   /**

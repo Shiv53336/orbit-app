@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { layPrints, printRatio, printTilt } from "@/lib/album";
 import type { Photo } from "@/lib/types";
 import { Icon } from "../../ui/Icon";
@@ -29,6 +29,9 @@ export function Loves({ n }: { n: number }) {
     </span>
   );
 }
+
+/** Hebrew and Arabic, the scripts of South and South-East Asia, Tibetan */
+const TALL_SCRIPT = /[\u0590-\u08ff\u0900-\u109f\u1780-\u17ff]/;
 
 function Marks({ look }: { look: PrintLook }) {
   return (
@@ -80,11 +83,16 @@ const Print = memo(function Print({ photo, wide, top, sharp, land, onTap, ...loo
       style={{ "--a": ratio, "--r": `${tilt}deg`, "--t": `${tape}deg` } as CSSProperties}
     >
       <span ref={pic} data-photo-id={photo.id} className="ph-pic">
-        <LazyPhoto photo={photo} sharp={sharp && wide} />
+        <LazyPhoto photo={photo} wide={wide} sharp={sharp} />
         <Marks look={look} />
       </span>
       <span className="ph-cap">
-        <span className="pp-hand">{look.caption}</span>
+        {/* Two lines at most; all of it is one tap away. Scripts with signs over and under the letters need the lines further apart */}
+        {look.caption && (
+          <span className={cn("pp-hand", TALL_SCRIPT.test(look.caption) && "ph-cap-tall")}>
+            <span>{look.caption}</span>
+          </span>
+        )}
         <Loves n={look.loves} />
       </span>
     </button>
@@ -136,7 +144,13 @@ export function DayHead({ weekday, date, title, count, side }: { weekday: string
         <b>{date}</b>
       </span>
       <h2>
-        {title}
+        {/* "Hyderabad → Srisailam": an arrow goes with the place it points to, never on a line of its own */}
+        {title.split(/ (?=[→➔➜] )/).map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 && " "}
+            <span className="ph-leg">{part}</span>
+          </Fragment>
+        ))}
         <span className="sr-only">
           , {count} {count === 1 ? "photo" : "photos"}
         </span>
