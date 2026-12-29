@@ -115,6 +115,11 @@
   height: 76px;
   border-radius: 16px;
 }
+/* "in 2 h 30 min" goes under "Next stop" at the largest text, not out of the card */
+.mg-next .pp-kick {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
 .mg-next .pp-note {
   text-wrap: pretty;
   display: -webkit-box;
@@ -546,10 +551,11 @@
   display: none;
 }
 .mg-route li {
-  flex: 1 0 58px;
   position: relative;
   text-align: center;
   font-size: 0.8125rem;
+  /* As wide as "12:30" needs, so two times never touch */
+  flex: 1 0 max(58px, 4.2em);
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -667,6 +673,17 @@
   padding: 9px 14px;
   text-align: left;
   border-bottom: 1px solid var(--color-line);
+}
+/* A button goes under a name before it breaks the name in two */
+.mg-p {
+  flex-wrap: wrap;
+}
+.mg-p > .mg-row-t {
+  flex: 1 1 5.6em;
+  font-size: 0.96875rem;
+}
+.mg-p > .mg-do:last-child {
+  margin-left: auto;
 }
 .mg-list > :last-child,
 .mg-box > ul > li:last-child {

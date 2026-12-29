@@ -273,7 +273,9 @@
 }
 .ah-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  font-size: 1rem;
+  /* Two beside each other while a word such as "December" fits, else one */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(7em, 40%)), 1fr));
   gap: 11px;
 }
 .ah-pick {

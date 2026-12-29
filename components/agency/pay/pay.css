@@ -751,12 +751,15 @@ select.py-wf {
 /* One person to remind */
 .py-rem {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding-right: 14px;
 }
 .py-rem > button:first-child {
-  flex: 1;
+  /* The words keep this much room: the Send button goes under them at the largest text */
+  font-size: 0.9375rem;
+  flex: 1 1 calc(66px + 6.4em);
   min-width: 0;
   display: flex;
   align-items: center;
@@ -779,6 +782,9 @@ select.py-wf {
   font-weight: 500;
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
+}
+.py-rem > .py-send {
+  margin: 6px 0 6px auto;
 }
 .py-send {
   flex: none;
