@@ -157,8 +157,15 @@ export const OFF_ROAD: Record<Exclude<TravelMode, "drive">, { factor: number; km
   flight: { factor: 1, kmh: 600 },
 };
 
-/** A gentle curve from a to b (a flight on the map), as points. */
-export function arcLine(a: LatLng, b: LatLng, steps = 24): LatLng[] {
+/** A longitude written so that it is on the near side of `ref`: Honolulu is at 202 for a flight from Auckland, not at -158. */
+export const nearLng = (lng: number, ref: number): number => lng + Math.round((ref - lng) / 360) * 360;
+
+/**
+ * A gentle curve from a to b (a flight on the map), as points. Over the Pacific it goes the short way: the longitudes
+ * then run on past 180.
+ */
+export function arcLine(a: LatLng, to: LatLng, steps = 24): LatLng[] {
+  const b = { lat: to.lat, lng: nearLng(to.lng, a.lng) };
   const kx = Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180) || 1;
   const dx = (b.lng - a.lng) * kx;
   const dy = b.lat - a.lat;

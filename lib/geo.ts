@@ -422,6 +422,8 @@ export const MAX_WAYPOINTS = 9;
 export interface DayLink {
   url: string;
   whole: boolean;
+  /** How many stops the link holds */
+  stops: number;
 }
 
 /**
@@ -446,7 +448,7 @@ export function mapsDayLink(dayStops: Stop[]): DayLink | null {
   const travel = dayMapsTravel(pinned);
   const via = between.length ? `&waypoints=${encodeURIComponent(between.map(where).join("|"))}` : "";
   const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(where(pinned[0]))}&destination=${encodeURIComponent(where(pinned[pinned.length - 1]))}${via}${travel ? `&travelmode=${travel}` : ""}`;
-  return { url, whole: runs.length === 1 };
+  return { url, whole: runs.length === 1, stops: between.length + 2 };
 }
 
 export const mapsDayUrl = (stops: Stop[]): string | null => mapsDayLink(stops)?.url ?? null;
@@ -509,16 +511,22 @@ export function cachedPlaces(query: string, near?: LatLng | null, opts: { towns?
 /** Turns Photon's answer into hits: duplicates dropped, and for a trip's places, towns first. */
 export function placeHits(json: { features?: { geometry?: { coordinates?: [number, number] }; properties?: Record<string, string | undefined> }[] }, towns: boolean): PlaceHit[] {
   const hits: PlaceHit[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   for (const f of json.features ?? []) {
     const c = f.geometry?.coordinates;
     const p = f.properties ?? {};
     if (!c || !p.name) continue;
     const detail = [p.city ?? p.county ?? p.district, p.state, p.country].filter((x) => x && x !== p.name).join(", ");
     const key = `${p.name}|${detail}`.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    hits.push({ label: p.name, detail, coords: { lat: c[1], lng: c[0] }, kind: p.osm_key ? `${p.osm_key}:${p.osm_value ?? ""}` : undefined, area: [p.locality, p.district, p.city, p.county, p.state, p.country].filter(Boolean).join(", ") });
+    const hit: PlaceHit = { label: p.name, detail, coords: { lat: c[1], lng: c[0] }, kind: p.osm_key ? `${p.osm_key}:${p.osm_value ?? ""}` : undefined, area: [p.locality, p.district, p.city, p.county, p.state, p.country].filter(Boolean).join(", ") };
+    const twin = seen.get(key);
+    // A town, its station and its district read the same: the town itself
+    if (twin !== undefined) {
+      if (!/^place/.test(hits[twin].kind ?? "") && /^place/.test(hit.kind ?? "")) hits[twin] = hit;
+      continue;
+    }
+    seen.set(key, hits.length);
+    hits.push(hit);
   }
   if (towns) hits.sort((a, b) => townRank(a) - townRank(b));
   return hits;

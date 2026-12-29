@@ -6,14 +6,17 @@ import type { TripDoc } from "@/lib/types";
 export type Source = { kind: "pdf"; file: Blob; name: string; doc?: TripDoc } | { kind: "image"; files: Blob[]; name: string } | { kind: "text"; text: string };
 export type PdfSource = Extract<Source, { kind: "pdf" }>;
 
-export type PinState = "looking" | "found" | "none" | "offline";
+export type PinState = "looking" | "found" | "none" | "offline" | "later";
 
 /** A stop that was read, while it is being checked */
 export interface ReviewStop extends DraftStop, CheckedStop {
   placeEn?: string;
   /** Somebody has opened it: it no longer asks for a look */
   seen?: boolean;
+  /** later: the time for looking here was up; Orbit goes on once the stop is in the plan */
   pin: PinState;
+  /** Only this town was found: the pin stands on it */
+  town?: string;
 }
 
 /** What went wrong, and what can still be done with the file */

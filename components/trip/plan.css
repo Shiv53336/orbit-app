@@ -1146,6 +1146,7 @@
 
 /* ---------- Map ---------- */
 .pl-dch {
+  position: relative;
   display: flex;
   gap: 8px;
   margin: 0 -16px;
@@ -1176,7 +1177,7 @@
 }
 .pl-dch button[aria-pressed="true"] {
   background: var(--color-orbit-600);
-  color: #dce5f5;
+  color: #fff;
 }
 .pl-dch button[aria-pressed="true"] b {
   color: #fff;
@@ -1189,9 +1190,14 @@
   box-shadow: var(--pl-shadow);
   scroll-margin-top: calc(142px + var(--safe-t));
 }
+/* As much map as stands between the tabs with the days over it and the bottom bar, up to the approved 430 px */
 .pl-mp-in {
   position: relative;
-  height: clamp(300px, 46dvh, 360px);
+  height: clamp(300px, calc(100dvh - 306px - var(--safe-t) - var(--safe-b)), 430px);
+}
+.om-host {
+  position: absolute;
+  inset: 0;
 }
 .pl-map {
   display: flex;
@@ -1220,14 +1226,6 @@
   background: var(--color-card);
   color: var(--color-ink);
   box-shadow: 0 10px 24px -8px rgba(20, 33, 61, 0.35);
-}
-/* On the page it stands at the foot of the map, clear of the pins and the map's own credit */
-.pl-mc-in {
-  position: relative;
-  left: auto;
-  right: auto;
-  bottom: auto;
-  margin: 10px;
 }
 .dark .pl-mc {
   outline: 1px solid var(--color-line);

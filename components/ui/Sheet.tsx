@@ -82,7 +82,8 @@ function syncInert() {
   for (let el = root?.previousElementSibling; el; el = el.previousElementSibling) mark(el);
   // Older overlays under the top one (a form under its confirm dialog)
   const host = top.parentElement;
-  if (host) for (const el of Array.from(host.children)) if (el !== top) mark(el);
+  // ...but a map whose places the sheet lists can still be moved and tapped above it
+  if (host) for (const el of Array.from(host.children)) if (el !== top && !(top.hasAttribute("data-beside-map") && el.hasAttribute("data-map-page"))) mark(el);
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
@@ -138,7 +139,7 @@ if (typeof document !== "undefined") {
  * Tab stays inside, the rest of the app is inert, and focus goes back to the control that
  * opened it on close. Escape (and Android Back, which sends Escape) still closes it.
  */
-function useDialog(open: boolean, backdrop: RefObject<HTMLDivElement | null>, panel: RefObject<HTMLDivElement | null>) {
+export function useDialog(open: boolean, backdrop: RefObject<HTMLDivElement | null>, panel: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const wrap = backdrop.current;
     const box = panel.current;
@@ -533,7 +534,7 @@ interface SheetProps {
   snapPoints?: SheetSnap[];
   /** Where a snap sheet opens: defaults to "half" (or the lowest point given) */
   initialSnap?: SheetSnap;
-  /** Its rows are pinned on the map behind it: on a wide window it stands at the left and leaves the map clear */
+  /** Its rows are pinned on the map behind it: on a wide window it stands at the left and leaves the map clear; on a phone the map above it can be moved and tapped */
   besideMap?: boolean;
   /** A form: once something has been typed, closing asks before throwing it away */
   guard?: boolean;
@@ -654,11 +655,11 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
 
   return (
     <Overlay>
-      <div ref={backdrop} className={cn("absolute inset-0 bg-stone-950/60 flex items-end", besideMap && "md:bg-stone-950/15 md:!justify-start md:pl-6")} onClick={(e) => e.target === e.currentTarget && askClose()}>
+      <div ref={backdrop} data-beside-map={besideMap || undefined} className={cn("absolute inset-0 bg-stone-950/60 flex items-end", besideMap && "max-md:bg-transparent max-md:pointer-events-none md:bg-stone-950/15 md:!justify-start md:pl-6")} onClick={(e) => e.target === e.currentTarget && askClose()}>
         <div
           ref={panel}
           role="dialog"
-          aria-modal="true"
+          aria-modal={besideMap ? undefined : "true"}
           aria-labelledby={title != null ? titleId : undefined}
           aria-label={title == null ? label : undefined}
           onFocus={snap.on ? snap.onFocusIn : undefined}
@@ -666,6 +667,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
           onInputCapture={guard ? (e) => void (panel.current?.contains(e.target as Node) && (typed.current = true)) : undefined}
           className={cn(
             "sheet-panel relative w-full bg-warmbg text-ink border-t border-line rounded-t-3xl shadow-2xl animate-sheet flex flex-col outline-none",
+            besideMap && "pointer-events-auto",
             snap.on ? "max-h-[98%] will-change-[height]" : "max-h-[92%]",
             // A long sheet (one that snaps between heights on a phone) keeps one height on a wide window, so a list doesn't resize the dialog as it filters
             !!snapPoints?.length && "md:h-[44rem]",

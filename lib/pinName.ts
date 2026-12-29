@@ -1,5 +1,6 @@
 import { fmtKm, haversineKm } from "./geo";
 import { nearList } from "./nearPlaces";
+import { reverseUrl } from "./placeServer";
 import { knownPin } from "./silhouette";
 import type { LatLng } from "./types";
 import type { DistanceUnit } from "./units";
@@ -29,7 +30,7 @@ export function nameFrom(json: { features?: { properties?: Props }[] }): string 
 export async function findPinName(c: LatLng, signal?: AbortSignal): Promise<string | null> {
   const key = keyOf(c);
   if (known.has(key)) return known.get(key)!;
-  const res = await fetch(`https://photon.komoot.io/reverse?lat=${c.lat}&lon=${c.lng}&lang=en`, { signal });
+  const res = await fetch(reverseUrl(c), { signal });
   if (!res.ok) throw new Error(`Search failed (${res.status})`);
   const name = nameFrom(await res.json());
   known.set(key, name);

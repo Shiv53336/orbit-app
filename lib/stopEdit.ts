@@ -74,6 +74,8 @@ export function stopPatch(stop: Stop, form: StopForm): Partial<Stop> {
   if (stop.noteEn && !kept.noteEn && ("note" in out || "place" in out)) out.noteEn = undefined;
   // Renamed or pinned: the search for its pin is over (lib/import/latePins.ts)
   if (stop.pinQuery && ("place" in out || out.coords)) out.pinQuery = undefined;
+  // ...and the pin is this person's, no longer the search's
+  if (stop.pin && ("place" in out || "coords" in out)) out.pin = undefined;
   if (form.tags.trim() !== chipsToText(stop.chips)) out.chips = textToChips(form.tags, stop.chips);
   if ((form.closesAt || null) !== (stop.closesAt ?? null)) out.closesAt = form.closesAt || null;
   if ((form.stayMin ?? null) !== (stop.stayMin ?? null)) out.stayMin = form.stayMin;

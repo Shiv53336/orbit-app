@@ -96,6 +96,12 @@ export interface Stop {
    * drops this once the stop has a pin, the search found nothing, or someone renamed the stop.
    */
   pinQuery?: string;
+  /**
+   * The pin was put there by the search, for the stop called `for`: under another name it is another place's pin, and
+   * goes (lib/merge.ts). `in`: only this town was found, so the pin stands on the town, for somebody to put right.
+   * Gone once a person places or renames the stop.
+   */
+  pin?: { for: string; in?: string };
   /** Drive from this stop to the next one on the same day */
   legOverride?: Leg | null;
   /**

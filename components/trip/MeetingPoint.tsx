@@ -242,8 +242,7 @@ export function MeetingPointSheet({ day, point, onClose }: { day: number; point:
           near={nearestKnownCoords(trip.days, day - 1)}
           others={stops.map((s) => ({ name: shortPlace(stopPlace(s, en)), coords: s.coords! }))}
           tripId={trip.id}
-          what="the group meets"
-          otherWay={stops.length ? "You can still pick one of the day's stops." : "Try again when you have signal."}
+          what="the meeting place"
           onPick={(c) => {
             setCoords(c);
             setDropping(false);

@@ -50,9 +50,8 @@ export interface TripUI {
   photoStop: string | null;
   /** The header's "Add" on the Plan: the plan opens the stop sheet for this day, then clears it */
   addStopDay: number | null;
-  /** Open Trip info, or the trip video, once: from Trip settings, or from the finished trip's card on Home */
+  /** Open Trip info once: from Trip settings, or from the trip's menu on Home */
   infoOpen: boolean;
-  videoOpen: boolean;
   /** A track file shared into the app: the trip opens its track sheet on it (lib/shareIn.ts holds the file), then clears this */
   trackOpen: boolean;
   /** "Save offline" in the trip's menu on Home: the trip opens its Trip pack, then clears this */
@@ -96,7 +95,6 @@ const DEFAULT_UI: TripUI = {
   photoStop: null,
   addStopDay: null,
   infoOpen: false,
-  videoOpen: false,
   trackOpen: false,
   packOpen: false,
   settleOpen: false,

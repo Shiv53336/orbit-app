@@ -18,7 +18,7 @@ import { draftStartDate } from "@/lib/import/parse";
 import { readText, withText } from "@/lib/import/read";
 import { dayOf } from "@/lib/import/review";
 import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
-import { matchPins } from "@/lib/import/pins";
+import { matchPins, townsOf } from "@/lib/import/pins";
 import { formatBytes } from "@/lib/money";
 import { openUnlock } from "@/lib/paywall";
 import { FREE_AI_IMPORTS_PER_TRIP, tripHasPro } from "@/lib/plans";
@@ -40,7 +40,7 @@ import type { PdfSource, PinState, ReviewStop, Source, Trouble } from "./import/
 import { FailStep, PasteStep, PickStep, ReadingStep, type PickFiles } from "./import/steps";
 import { useTripData } from "./TripContext";
 
-/** How long the pin search may run: about 2.5 s a stop (three are looked up at a time), from 20 s up to 2 minutes. */
+/** How long the pin search may run: about 2.5 s a stop (they are looked up one after another), from 20 s up to 2 minutes. */
 export function pinSearchMs(stops: number): number {
   return Math.min(120_000, Math.max(20_000, stops * 2500));
 }
@@ -259,13 +259,13 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
         // Long enough for the plan's size: 20 seconds cut a 40-stop plan off with most of its pins still to find
         const cap = setTimeout(() => ctrl.abort(), pinSearchMs(review.length));
         await matchPins(
-          review.map((s) => ({ key: s.key, query: s.mapQuery, place: s.placeEn || s.place })),
+          review.map((s) => ({ key: s.key, query: s.mapQuery, place: s.placeEn || s.place, around: townsOf(result.days[s.dayIdx]) })),
           nearestKnownCoords(trip.days, trip.days.length),
-          (key, coords) => setStops((prev) => prev.map((s) => (s.key === key ? { ...s, coords, pin: coords ? "found" : "none" } : s))),
+          (key, coords, unsure, town) => setStops((prev) => prev.map((s) => (s.key === key ? { ...s, coords, town, pin: coords ? "found" : unsure ? "later" : "none" } : s))),
           ctrl.signal,
         );
         clearTimeout(cap);
-        setStops((prev) => prev.map((s) => (s.pin === "looking" ? { ...s, pin: "none" } : s)));
+        setStops((prev) => prev.map((s) => (s.pin === "looking" ? { ...s, pin: "later" } : s)));
       }
     } catch (e) {
       if (ctrl.signal.aborted) return;
@@ -412,7 +412,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
     setBusy(true);
     try {
       const drives = withDriveEnds(stops, ticked);
-      const picked = ticked.map((s, i) => ({ day: dayOf(s, plan), time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, noTime: s.noTime, coords: s.coords, mapQuery: s.mapQuery, said: s.said, until: s.until, closesAt: s.closesAt, planDrive: drives[i] }));
+      const picked = ticked.map((s, i) => ({ day: dayOf(s, plan), time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, noTime: s.noTime, coords: s.coords, town: s.town, mapQuery: s.mapQuery, said: s.said, until: s.until, closesAt: s.closesAt, planDrive: drives[i] }));
       const r = applyImport(trip, draft, plan, picked);
       const fromPlan = getTripUI(trip.id).nameFromPlan;
       const name = fromPlan ? named?.trim() || nameForPlan(draft, r.startDate) : trip.name;

@@ -57,5 +57,5 @@ it("a day with one way of 2 miles says 2 miles, as the way itself does (STP-23)"
     { id: "a", time: "09:00", place: "Lincoln Memorial", note: "", done: false, coords: { lat: 38.8893, lng: -77.0502 }, legOverride: { km: toKm(2, "mi"), minutes: 10, toStopId: "b" } },
     { id: "b", time: "14:00", place: "Union Station", note: "", done: false, coords: { lat: 38.8973, lng: -77.0063 } },
   ];
-  expect(fmtKm(dayRoute(stops).km, false, "mi")).toBe("2 mi");
+  expect(fmtKm(dayRoute(stops).km, false, "mi")).toBe("2\u00a0mi");
 });

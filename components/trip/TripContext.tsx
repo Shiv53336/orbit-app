@@ -2,6 +2,7 @@
 
 import { memberNow } from "@/lib/money";
 import { createContext, useContext } from "react";
+import type { PinSearch } from "./usePinSearch";
 import type { AppUser, Booking, ChecklistItem, Expense, Member, Payment, Photo, Trip, TripDoc } from "@/lib/types";
 
 export interface TripData {
@@ -25,6 +26,8 @@ export interface TripData {
   checklist: ChecklistItem[];
   /** Road routes being fetched in the background */
   roadsBusy?: boolean;
+  /** Stops whose place on the map is still being looked for (usePinSearch.ts) */
+  pinSearch?: PinSearch | null;
   pendingRequests: number;
   openSettings: () => void;
 }

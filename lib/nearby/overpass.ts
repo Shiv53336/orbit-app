@@ -20,13 +20,20 @@ export const MIN_GAP_MS = 2500;
 
 const f = (n: number) => n.toFixed(5);
 
-/** One query for everything around a point. Overpass QL; `nwr` is nodes, ways and relations. */
+/** Asked for first, on its own: in the middle of a big city the server's cap would else leave the closest ones out */
+const CLOSE_M = 300;
+
+/**
+ * One query for everything around a point. Overpass QL; `nwr` is nodes, ways and relations. The server cuts a long
+ * answer by record number, not by distance (MAP-17), so what is close by is listed before the whole circle.
+ */
 export function nearbyQuery(at: { lat: number; lng: number }): string {
   const near = (r: number) => `(around:${r},${f(at.lat)},${f(at.lng)})`;
-  const walk = near(WALK_RADIUS_M);
-  const wide = near(WIDE_RADIUS_M);
-  return [
-    `[out:json][timeout:${QUERY_TIMEOUT_S}];`,
+  const rings = [
+    [near(CLOSE_M), near(WALK_RADIUS_M)],
+    [near(WALK_RADIUS_M), near(WIDE_RADIUS_M)],
+  ];
+  const all = (walk: string, wide: string) => [
     "(",
     `nwr${walk}["amenity"~"^(toilets|drinking_water|water_point|atm|pharmacy|place_of_worship)$"];`,
     `nwr${walk}["amenity"="bank"]["atm"="yes"];`,
@@ -35,7 +42,8 @@ export function nearbyQuery(at: { lat: number; lng: number }): string {
     `nwr${wide}["amenity"~"^(hospital|clinic|doctors|fuel)$"];`,
     ");",
     `out center tags ${MAX_ELEMENTS};`,
-  ].join("");
+  ];
+  return [`[out:json][timeout:${QUERY_TIMEOUT_S}];`, ...rings.flatMap(([walk, wide]) => all(walk, wide))].join("");
 }
 
 const R = 6371008.8;

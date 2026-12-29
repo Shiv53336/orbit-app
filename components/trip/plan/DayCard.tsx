@@ -59,6 +59,9 @@ export interface DayCardProps {
   /** A trip to several places: where this day is */
   stay?: { d: Destination; range: { from: number; to: number } };
   stayKey: string;
+  /** The way from last night's place, in km, and whether that is a guess: 0 when the day starts where the last one ended */
+  morningKm: number;
+  morningGuess: boolean;
   /** The drawing on the right: what the day is planned around */
   art: string | null;
   hasPhotos: boolean;
@@ -95,10 +98,12 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   const done = stops.filter((s) => s.done).length;
   // The live day counts down: the way from the last stop behind the group to the end of the day
   const left = useMemo(() => (isToday ? dayRoute(stops.slice(Math.max(0, stops.findLastIndex((s) => s.done)))).km : 0), [isToday, stops]);
-  const total = dayTotals(day);
+  const plain = dayTotals(day);
+  // The way from where the group slept belongs to this day (lib/dayNumbers.ts morningLeg)
+  const total = p.morningKm ? { km: plain.km + p.morningKm, estimated: plain.estimated || p.morningGuess } : plain;
   const under = isToday && done < n && route.known && left < route.km - 0.5;
   // A day gone by is told by its stops; its km are in the Map view
-  const km = !route.known || state === "done" ? null : under ? (
+  const km = (!route.known && !p.morningKm) || state === "done" ? null : under ? (
     <>
       <RollingNumber value={Math.round(left)} format={(v) => fmtKm(Math.round(v), route.estimated, unit)} /> left
     </>

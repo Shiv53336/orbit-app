@@ -85,13 +85,15 @@ export function consentText(audience: Audience, trip: Pick<Trip, "ownerId" | "ag
     };
   }
   const who = viewerNames(trip);
+  // Friends have no tour leader: whoever runs the trip is named (MAP-86)
+  const tour = !!trip.agency;
   return {
-    title: "Share your location with your tour leader?",
-    lead: "It helps the leader see who is at the meeting point and who is still on the way.",
+    title: tour ? "Share your location with your tour leader?" : `Share your location with ${who}?`,
+    lead: `It helps ${tour ? "the leader" : who} see who is at the meeting point and who is still on the way.`,
     points: [
       { icon: "pin", title: "What is shared", text: "Your position while Orbit is open on your screen. Nothing is sent when Orbit is closed or your screen is off." },
       { icon: "users", title: "Who sees it", text: `Only ${who}, who ${viewers(trip).length > 1 ? "run" : "runs"} this trip. Other travellers never see it.` },
-      { icon: "clock", title: "When it stops", text: "When you turn it off, when your leader ends the day's tour, at midnight at the latest, and for good when the trip ends. You turn it on again yourself each day." },
+      { icon: "clock", title: "When it stops", text: `When you turn it off, ${tour ? "when your leader ends the day's tour" : `when ${who} ${viewers(trip).length > 1 ? "end" : "ends"} it for the day`}, at midnight at the latest, and for good when the trip ends. You turn it on again yourself each day.` },
       { icon: "trash", title: "What is kept", text: "Only your latest position and its time. No record of where you have been. It is deleted when sharing stops." },
     ],
     next: "Your phone will ask for permission next. You can turn sharing off at any time with one tap.",

@@ -3,7 +3,11 @@ import { DAYS, TRUE } from "./tirth.mjs"; import { readFileSync, existsSync, wri
 const B = process.env.ORBIT || new URL("..", import.meta.url).pathname; const { matchPins, townsOf } = await import(B + "lib/import/pins.ts"); const { haversineKm } = await import(B + "lib/haversine.ts");
 const REC = process.env.REC; const rec = REC && existsSync(REC) ? JSON.parse(readFileSync(REC, "utf8")) : {}; let calls = 0, miss = []; const codes = {}; const t0 = Date.now();
 const real = globalThis.fetch;
-globalThis.fetch = async (u, o) => { const k = decodeURIComponent(String(u).split("?")[1]); calls++; if (REC) { if (!rec[k]) miss.push(k); return new Response(JSON.stringify(rec[k] ?? { features: [] })); }
+// The same words asked from another spot: the server orders them otherwise, which is near enough for a trial here
+const alike = (q) => { const all = Object.entries(rec).filter(([k, v]) => v && new URLSearchParams(k).get("q") === q.get("q")); const box = q.get("bbox")?.split(",").map(Number); if (!all.length) return undefined;
+  const seen = new Set(), f = all.flatMap(([, v]) => v.features).filter((x) => { const c = x.geometry.coordinates, id = c.join(); if (seen.has(id)) return false; seen.add(id); return !box || (c[0] >= box[0] && c[1] >= box[1] && c[0] <= box[2] && c[1] <= box[3]); });
+  return box && !f.length && !all.some(([k]) => k.includes("bbox")) ? undefined : { features: f.slice(0, 10) }; };
+globalThis.fetch = async (u, o) => { const k = decodeURIComponent(String(u).split("?")[1]); calls++; if (REC) { if (!rec[k]) { const q = new URLSearchParams(String(u).split("?")[1]); rec[k] = alike(q); if (!rec[k]) miss.push(k); } return new Response(JSON.stringify(rec[k] ?? { features: [] })); }
   const r = await real(u, { ...o, headers: { "user-agent": "orbit-qa-test" } }); codes[r.status] = (codes[r.status] ?? 0) + 1; if (r.ok) { const j = await r.clone().json(); rec[k] = { features: j.features.map((f) => ({ geometry: { coordinates: f.geometry.coordinates }, properties: Object.fromEntries(Object.entries(f.properties).filter(([p]) => ["name", "osm_key", "osm_value", "locality", "district", "city", "county", "state", "country"].includes(p))) })) }; } return r; };
 if (REC) { const st = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => st(f, 0, ...a); const n = Date.now; let sh = 0; Date.now = () => n() + (sh += 2000); }
 const flat = DAYS.flatMap((d, i) => d[3].map((s, k) => ({ key: `${i}-${k}`, day: i, place: s[1], query: s[3], t: TRUE[s[4]] })));

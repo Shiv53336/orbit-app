@@ -54,6 +54,7 @@ export function simplerName(place: string): string {
     .replace(/\(.*?\)/g, " ")
     .split(/\s[—–-]\s|[,;•|:]/)[0]
     .split(/\s+(?:and|&|\/|with|via)\s+/i)[0]
+    .replace(/\s+(?:area|region|town|city|village|district)$/i, " ")
     .replace(/\b(?:darshan|check-?in|check-?out|visit|tour|sightseeing|early|late|morning|evening|night|sunrise|sunset|private|special|ride|stay|walk|entry|slot|aarti)\b/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -61,6 +62,26 @@ export function simplerName(place: string): string {
 
 const isTown = (h: PlaceHit) => /^(?:place:(?!state|country|region|province|continent|ocean|sea)|boundary:)/.test(h.kind ?? "");
 const isWide = (h: PlaceHit) => /^place:(?:state|country|region|province|continent)/.test(h.kind ?? "");
+
+/**
+ * What kind of thing the map says it is, beside its name. A town's own dot before the outline of its district, whose
+ * middle can be 25 km off; a sight before a shop; and a street, a bus stop or a school called after a place is not the
+ * place, unless the plan says so.
+ */
+function kindFit(h: PlaceHit, wanted: string): number {
+  const [key, value] = (h.kind ?? "").split(":");
+  const said = (re: RegExp) => re.test(wanted);
+  if (key === "place") return /^(?:city|town|island|archipelago)$/.test(value) ? 0.15 : /^(?:village|suburb|quarter|locality)$/.test(value) ? 0.08 : 0;
+  if (key === "boundary") return 0;
+  if (key === "highway") return said(/\b(?:road|street|highway|avenue|marg|lane|bus|crossing|square)\b/i) ? 0 : -1;
+  if (/^(?:railway|public_transport)$/.test(key) || /station/.test(value)) return said(/station|junction|railway|train|metro|bus/i) ? 0.1 : -0.15;
+  if (/^(?:tourism|historic|natural|leisure|man_made|waterway|water)$/.test(key) || /^(?:place_of_worship|marketplace|theatre|ferry_terminal)$/.test(value)) return /hotel|hostel|guest_house|apartment/.test(value) && !said(/hotel|resort|lodge|inn|hostel|stay|villa|residency/i) ? -0.2 : 0.1;
+  if (key === "aeroway") return said(/airport|airfield|fly|flight/i) ? 0.15 : -0.3;
+  if (/^(?:shop|office|healthcare|craft|power|landuse)$/.test(key) || /^(?:school|college|kindergarten|childcare|bank|atm|parking|post_office|health_post|clinic|hospital|fuel|pharmacy|police)$/.test(value)) return said(/school|college|hospital|bank|shop|store|mall|market/i) ? 0 : -0.3;
+  return 0;
+}
+/** The stop is where the way ends: "Trek to Phakding", "Fly to Lukla", "Reach Tirumala" */
+const GETS_THERE = /^(?:(?:fly|flight|trek|hike|walk|climb|train|bus|ferry|boat|cruise)\s+to|reach|arrive\s+(?:at|in))\s+(\S.*)$/i;
 const ascii = (s: string) => /[a-z]/i.test(s);
 
 /** The towns a day goes through, from its title and where it sleeps: "Hyderabad → Srisailam → Mahanandi" */
@@ -83,6 +104,7 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
   /** Where the stop before this one is, when that is known */
   let before = start;
   const anchors = new Map<string, PlaceHit | null>();
+  const ways = new Map<string, Map<string, PlaceHit>>();
   let failed = 0;
 
   const ask = (text: string, opts: { near?: LatLng | null; within?: LatLng; km?: number } = {}) =>
@@ -101,18 +123,51 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
   const best = (hits: PlaceHit[], name: string, least: number, context: string[], ok: (h: PlaceHit) => boolean) =>
     hits
       .map((h, i) => ({ h, fit: ascii(name) ? nameFit(h.label, name) : i === 0 ? FITS_ALONE : 0, agree: agrees(h, context), i }))
-      .filter((x) => x.fit >= least && x.agree >= 0 && ok(x.h))
-      .sort((a, b) => b.fit + b.agree * 0.3 - (a.fit + a.agree * 0.3) || (near ? haversineKm(near, a.h.coords) - haversineKm(near, b.h.coords) : a.i - b.i))[0]?.h ?? null;
+      .map((x) => ({ ...x, is: x.fit + kindFit(x.h, name) }))
+      .filter((x) => x.fit >= least && x.is >= least - 0.15 && x.agree >= 0 && ok(x.h))
+      .sort((a, b) => b.is + b.agree * 0.3 - (a.is + a.agree * 0.3) || (near ? haversineKm(near, a.h.coords) - haversineKm(near, b.h.coords) : a.i - b.i))[0]?.h ?? null;
 
-  /** The town a search names, looked up once: "Srisailam, Andhra Pradesh, India" */
+  /** The town a search names, looked up once: "Srisailam, Andhra Pradesh, India". "Telangana, India" is a state. */
   const locate = async (context: string[]): Promise<PlaceHit | null> => {
     const text = context.join(", ");
     const key = text.toLowerCase();
     if (anchors.has(key)) return anchors.get(key)!;
     const hits = await ask(text, { near });
-    const town = best(hits, context[0], FITS_ALONE, context.slice(1), (h) => isTown(h) && (context.length > 1 || !near || nearAny(h.coords, [near, ...found], MAX_HOP_KM))) ?? best(hits, context[0], FITS_ALONE, context.slice(1), isWide);
+    const wide = best(hits, context[0], 0.9, context.slice(1), isWide);
+    const town = wide && context.length <= 2 ? wide : (best(hits, context[0], 0.9, context.slice(1), isTown) ?? wide);
     anchors.set(key, town);
     return town;
+  };
+
+  /**
+   * The towns a day's title names, all at once: there are a dozen Alampurs, and the one between Anantapur and Hyderabad
+   * is the one on the shortest way through all of them.
+   */
+  const alongDay = async (names: string[]): Promise<Map<string, PlaceHit>> => {
+    const key = names.join("|").toLowerCase();
+    const known = ways.get(key);
+    if (known) return known;
+    const places: { name: string; hits: PlaceHit[] }[] = [];
+    for (const name of names) {
+      const hits = (await ask(name, { near })).filter((h) => isTown(h) && nameFit(h.label, name) >= 0.9).slice(0, 8);
+      if (hits.length) places.push({ name, hits });
+    }
+    // A village or a district's outline has to be this much nearer than a town to be the one (km)
+    const size = (h: PlaceHit) => (/^place:(?:city|town|island)/.test(h.kind ?? "") ? 0 : /^place:village/.test(h.kind ?? "") ? 80 : /^boundary/.test(h.kind ?? "") ? 40 : 150);
+    let ends: { km: number; way: PlaceHit[] }[] = [{ km: 0, way: [] }];
+    for (const { name, hits } of places)
+      ends = hits.map((h) =>
+        ends
+          .map((e) => {
+            const from = e.way.at(-1)?.coords ?? near;
+            return { km: e.km + size(h) + (1 - nameFit(h.label, name)) * 1000 + (from ? Math.min(3000, haversineKm(from, h.coords)) : 0), way: [...e.way, h] };
+          })
+          .reduce((a, b) => (b.km < a.km ? b : a)),
+      );
+    const way = ends.reduce((a, b) => (b.km < a.km ? b : a)).way;
+    const out = new Map(places.map((p, i) => [p.name, way[i]]));
+    ways.set(key, out);
+    return out;
   };
 
   const withTown = async (q: PinQuery, name: string, context: string[]): Promise<FoundPin | null> => {
@@ -132,37 +187,49 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
       }
       return { coords: town.coords, town: town.label };
     }
-    // No town to hold it against: on the route, and by its full name
-    if (!first || nameFit(first.label, name) < FITS_ALONE) return null;
-    return !near || agrees(first, context) > 0 || nearAny(first.coords, [near, ...found], MAX_HOP_KM) ? { coords: first.coords } : null;
+    // No town to hold it against: by its full name, in the state it names or on the route
+    const sure = (h: PlaceHit | null): FoundPin | null => (h && nameFit(h.label, name) >= FITS_ALONE && (!near || agrees(h, context) > 0 || nearAny(h.coords, [near, ...found], MAX_HOP_KM)) ? { coords: h.coords } : null);
+    if (sure(first)) return sure(first);
+    for (const text of [simplerName(shortPlace(name)), simplerName(q.place)].filter((t, i, all) => t !== name && photoPlace(t) && all.indexOf(t) === i)) {
+      const hit = best(await ask(text, { near }), text, FITS_ALONE, context, () => true);
+      if (hit && (agrees(hit, context) > 0 || (near && nearAny(hit.coords, [near, ...found], MAX_HOP_KM / 2)))) return { coords: hit.coords };
+    }
+    return null;
   };
 
   const byName = async (q: PinQuery): Promise<FoundPin | null> => {
     const said = (q.query || q.place).trim();
-    // "Leave for Mahanandi", "To Madurai": the group is still where the stop before was
-    if (onTheWay(said)) return before && !/\bon the way\b/i.test(said) ? { coords: before } : null;
-    const name = photoPlace(said);
+    // "Leave for Mahanandi", "To Madurai": the group is still where the stop before was. "Trek to Phakding" is at its end.
+    const over = GETS_THERE.exec(said)?.[1];
+    if (!over && onTheWay(said)) return before && !/\bon the way\b/i.test(said) ? { coords: before } : null;
+    const name = photoPlace(over ?? said);
     if (!name) return null;
-    const towns: PlaceHit[] = [];
-    for (const t of q.around ?? []) {
-      // One of the day's own towns
-      const town = await locate([t]);
-      if (town && isTown(town)) towns.push(town);
-      if (nameFit(t, name) >= 0.9) return town ? { coords: town.coords } : null;
+    const towns = await alongDay(q.around ?? []);
+    // One of the day's own towns
+    for (const [t, town] of towns) if (nameFit(t, simplerName(name)) >= 0.9) return { coords: town.coords };
+    // From the town where the group is now, onwards. The ones behind it only when nobody knows where that is
+    const all = [...towns.values()].map((t) => t.coords);
+    const here = near && all.length ? all.reduce((a, b, i) => (haversineKm(near!, b) < haversineKm(near!, all[a]) ? i : a), 0) : 0;
+    const spots = [...all.slice(here), ...(before ? [] : all.slice(0, here))];
+    const texts = [name, simplerName(name)].filter((t, i, list) => photoPlace(t) && list.indexOf(t) === i);
+    const text = texts[texts.length - 1];
+    const hits = await ask(text, { near: spots[0] ?? near });
+    for (const at of spots) {
+      const close = best(hits, text, FITS_ALONE, [], (h) => haversineKm(h.coords, at) <= TOWN_KM);
+      if (close) return { coords: close.coords };
     }
-    const spots = towns.map((t) => t.coords);
-    const near2 = spots[0] ?? near;
-    const hits = await ask(name, { near: near2 });
-    const close = best(hits, name, FITS_ALONE, [], (h) => (spots.length ? nearAny(h.coords, spots, TOWN_KM) : !near || nearAny(h.coords, [near, ...found], isTown(h) ? MAX_HOP_KM : 150)));
-    if (close) return { coords: close.coords };
-    for (const text of [name, simplerName(name)].filter((t, i, all) => photoPlace(t) && all.indexOf(t) === i))
+    const reach = [...(near ? [near] : []), ...found, ...spots];
+    // A town on the way that the day's title leaves out
+    const passed = best(hits, text, 0.95, [], (h) => isTown(h) && (!reach.length || nearAny(h.coords, reach, MAX_HOP_KM / 2)));
+    if (passed) return { coords: passed.coords };
+    for (const t of texts)
       for (const at of spots.slice(0, 3)) {
-        const hit = best(await ask(text, { within: at }), text, FITS, [], () => true);
+        const hit = best(await ask(t, { within: at }), t, FITS, [], () => true);
         if (hit) return { coords: hit.coords };
       }
-    // A town on the way that the day's title leaves out
-    const town = best(hits, name, 0.9, [], (h) => isTown(h) && (!near || nearAny(h.coords, [near, ...found, ...spots], MAX_HOP_KM / 2)));
-    return town ? { coords: town.coords } : null;
+    // A place with that very name, a day's drive off at most
+    const far = best(hits, text, 0.95, [], (h) => !reach.length || nearAny(h.coords, reach, 200));
+    return far ? { coords: far.coords } : null;
   };
 
   for (const q of queries) {
@@ -171,9 +238,10 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
       onPin(q.key, null, true);
       continue;
     }
-    const parts = q.query.split(",").map((s) => s.trim()).filter(Boolean);
+    // "Hosur, check-in, rest" is a name with what is done there, not a place with its town and state
+    const parts = q.query.split(",").map((s) => s.trim()).filter((s) => s && photoPlace(s));
     try {
-      const direct = parts.length > 1 && !/^\s*-?\d/.test(q.query) && photoPlace(parts[0]) ? await withTown(q, parts[0], parts.slice(1)) : await byName(q);
+      const direct = parts.length > 1 && !/^\s*-?\d/.test(q.query) && photoPlace(q.query.split(",")[0]) ? await withTown(q, parts[0], parts.slice(1)) : await byName(q);
       if (signal?.aborted) return;
       failed = 0;
       if (direct) {

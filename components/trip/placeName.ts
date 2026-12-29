@@ -7,7 +7,8 @@
  *   "Visit Mahanandi Temple - parking"       -> "Mahanandi Temple"
  *   "Mahanandi Check-in & Darshan"           -> "Mahanandi"
  *   "Trek to Namche Bazaar (3,440m)"         -> "Namche Bazaar"
- *   "Sakshi Ganapati"                        -> "Sakshi Ganapati"
+ *   "Srirangam → Thanjavur → Rameswaram"     -> "Rameswaram"
+ *   "India Gate", "Church of the Holy Sepulchre", "Sakshi Ganapati" stay as they are
  * It picks a shorter name; it never cuts one with "…". Callers let it wrap to two lines.
  */
 const LEAD =
@@ -16,26 +17,34 @@ const LEAD =
 const TRAVEL = /^(?:trek|hike|walk|climb|fly|flight|train|bus|ferry|boat)\s+to\s+/i;
 /** Words that name the spot at a place rather than the place: "Mannanur checkpost", "… - parking" */
 const TAIL =
-  /\s+(?:forest\s+)?(?:check[\s-]?post|checkpoint|parking(?:\s+lot)?|toll(?:\s+plaza|\s+gate)?|gate|check[\s-]?in|check[\s-]?out|darshan|night\s+stay|stay|halt|stop)$/i;
+  /\s+(?:forest\s+)?(?:check[\s-]?post|checkpoint|parking(?:\s+lot)?|toll(?:\s+plaza|\s+gate)?|check[\s-]?in|check[\s-]?out|darshan|night\s+stay|stay|halt|stop)$/i;
+
+/** "Mannanur forest gate", "Taj Main Gate" are spots at a place; India Gate and the Golden Gate are the place */
+const GATE = /\s+(?:(?:[Ff]orest|[Ee]ntry|[Ee]ntrance|[Mm]ain|[Tt]oll)\s+[Gg]ate|gate)$/;
+/** "9:15 Before the crowd builds", "09.30 am: Darshan" */
+const CLOCK = /^\d{1,2}[:.]\d{2}(?:\s*[ap]\.?m\.?)?(?=\s|[-–—:,])[\s:,–—-]*/i;
 
 /** Words a name can't end on: "Temple of the" */
 const SMALL = /^(?:of|the|a|an|and|at|in|on|to|for|de|la|le|du)$/i;
 
 export function shortPlace(place: string, max = 24): string {
   const full = place.trim();
-  let p = full.replace(TRAVEL, "").replace(LEAD, "").replace(/^(?:at|in|to|from)\s+/i, "");
+  // A route is named after the place it goes to, where its pin is
+  const goal = full.split(/→|➔|->|=>/).at(-1)!.trim() || full;
+  let p = (goal.replace(CLOCK, "") || goal).replace(TRAVEL, "").replace(LEAD, "").replace(/^(?:at|in|to|from)\s+/i, "");
   // The place before a spaced dash, a comma or a bracket: "Srisailam — Mallikarjuna…", "Goa Airport (GOI)"
-  p = p.split(/\s[—–-]\s|\s[—–]|[—–]\s|,|\(|:/)[0].trim();
+  p = p.split(/\s[—–-]\s|\s[—–]|[—–]\s|,|\(|:(?!\d)/)[0].trim();
   // "Mahanandi Check-in & Darshan": drop what is done there, then the spot words at the end
   p = p.replace(/\s*&.*$/, (m) => (/(check|darshan|stay|lunch|dinner|breakfast|tea)/i.test(m) ? "" : m)).trim();
-  for (let i = 0; i < 3 && TAIL.test(p); i++) p = p.replace(TAIL, "").trim();
+  for (let i = 0; i < 3 && (TAIL.test(p) || GATE.test(p)); i++) p = p.replace(TAIL, "").replace(GATE, "").trim();
   // Still long: the first of two places ("Mallikarjuna Swamy and Bhramaramba Devi"), then the first three words
   if (p.length > max) p = p.split(/\s+(?:and|&|\/|with|via)\s+/i)[0].trim();
   if (p.length > max) {
     const words = p.split(/\s+/);
     let n = 3;
     while (n < words.length && SMALL.test(words[n - 1])) n++;
-    p = words.slice(0, n).join(" ");
+    // One more word is not worth cutting a name for: "Church of the Holy Sepulchre"
+    if (words.length > n + 1 || p.length > max + 10) p = words.slice(0, n).join(" ");
   }
   if (!p) return full;
   return p.charAt(0).toUpperCase() + p.slice(1);

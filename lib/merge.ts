@@ -117,6 +117,16 @@ function reordered(before: Day[], after: Day[], theirs: Day[]): Map<number, Map<
   return out;
 }
 
+/**
+ * I renamed the stop while the search, on another phone, found a pin for its old name: "Hotel Sea View" would stand
+ * where Hotel Raj is. That pin goes, and the stop is looked for by its new name.
+ */
+function ownPin(stop: Stop): Stop {
+  if (!stop.pin || stop.pin.for === stop.place) return stop;
+  const { pin: _pin, coords: _coords, ...rest } = stop;
+  return { ...rest, pinQuery: stop.place };
+}
+
 /** The plan: stops are followed by id across days, so a tick, a move and three new stops can all land. */
 export function mergeDays(before: Day[], after: Day[], theirs: Day[]): Day[] {
   if (same(before, after)) return theirs;
@@ -136,7 +146,7 @@ export function mergeDays(before: Day[], after: Day[], theirs: Day[]): Day[] {
       place(t.day, t.stop); // theirs alone, or mine and already saved
       continue;
     }
-    const stop = mergeFields(b.stop, a.stop, t.stop);
+    const stop = ownPin(mergeFields(b.stop, a.stop, t.stop));
     const day = a.day !== b.day ? a.day : t.day;
     if (day !== t.day || stop.time !== t.stop.time) resort.add(day);
     place(day, stop);

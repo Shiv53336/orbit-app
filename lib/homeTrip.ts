@@ -1,6 +1,6 @@
 import { bookingStatus } from "./bookings";
 import { diffDays, fmtDayYear, fmtSpan, fmtTime, hasDates, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase, tripSpan } from "./dates";
-import { dayTotals } from "./dayNumbers";
+import { dayTotalsIn } from "./dayNumbers";
 import { dayRoute, type LegInfo } from "./geo";
 import { liveStop, type LiveStop } from "./liveStop";
 import type { Booking, ChecklistItem, Stop, Trip } from "./types";
@@ -30,7 +30,7 @@ export interface TodayView extends DayView {
 export function dayView(trip: Plan, day: number): DayView {
   const d = trip.days[day - 1];
   const stops = sortStops(going(d?.stops ?? []));
-  const total = d ? dayTotals(d) : null;
+  const total = d ? dayTotalsIn(trip.days, day - 1) : null;
   return { day, stops, done: stops.filter((s) => s.done).length, route: total?.known && total.km > 0 ? { km: total.km, estimated: total.estimated } : null };
 }
 

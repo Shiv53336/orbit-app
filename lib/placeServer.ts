@@ -24,6 +24,14 @@ export function placesUrlFrom(setting: string | undefined | null): string {
 
 export const PLACES_URL = placesUrlFrom(process.env.NEXT_PUBLIC_PLACES_URL);
 
+/** The same server's answer to "what stands here": Photon has it beside its search, at /reverse */
+export function reverseUrl(c: { lat: number; lng: number }, places = PLACES_URL): string {
+  const u = new URL(places);
+  u.pathname = u.pathname.replace(/\/(?:api\/?)?$/, "/reverse");
+  u.search = new URLSearchParams({ ...Object.fromEntries(u.searchParams), lat: String(c.lat), lon: String(c.lng), lang: "en" }).toString();
+  return u.toString();
+}
+
 /** Between two searches Orbit makes by itself, and before one that somebody is waiting for */
 export const GAP_MS = 1100;
 export const TYPED_GAP_MS = 250;

@@ -108,7 +108,7 @@ export function HeightGraph({ profile, startName, endName, places, unit: unitPro
         {summary}
       </figcaption>
       {/* One line that changes with the finger: where it is, or what the graph shows */}
-      <p className="t-label text-muted min-h-[1.125rem] mb-1" aria-hidden>
+      <p className="t-label text-muted min-h-[1.125rem] mb-6" aria-hidden>
         {scrub !== null ? <span className="font-semibold text-ink">{readout(scrub)}</span> : "Slide along the line for heights."}
       </p>
       <div

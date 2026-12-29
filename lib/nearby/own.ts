@@ -4,6 +4,7 @@ import { hoursLine } from "./hours";
 import { KINDS } from "./kinds";
 import type { NearbyKind, NearPlace, OwnPlace } from "./types";
 import { walkText } from "./walk";
+import type { DistanceUnit } from "../units";
 
 /**
  * What the leader knows and the map does not: "Clean toilets at the east gate, free". These are
@@ -40,6 +41,9 @@ export function withoutOwnPlace(days: Day[], stopId: string, id: string): Day[] 
   return editStop(days, stopId, (near) => near.filter((p) => p.id !== id));
 }
 
+/** A fact in the middle of a line: "free", "for customers". A bank's, a brand's or a faith's name stays as it is written. */
+const inLine = (kind: NearbyKind, fact: string): string => (kind === "fuel" || (kind === "cash" && !fact.startsWith("Bank with")) || /^(?:Hindu|Jain|Buddhist)\b/.test(fact) ? fact : fact.charAt(0).toLowerCase() + fact.slice(1));
+
 /** The trip's update texts are cut at 500 characters (lib/agency.ts withUpdate); this stays under it */
 export const MESSAGE_MAX = 480;
 
@@ -48,20 +52,20 @@ export const MESSAGE_MAX = 480;
  *
  *   Toilets near City Palace:
  *   1. Clean toilets at the east gate, free (from your leader)
- *   2. Sulabh Complex, about 3 min walk, paid, 5 INR, Tue 6 am to 10 pm
+ *   2. Sulabh Complex, about 3 min walk, paid, 5 INR, Tue 6:00 AM to 10:00 PM
  *   Map places are from OpenStreetMap. Walking times are estimates.
  *
  * `weekday` (0 = Monday) adds that day's listed hours where the map has them.
  */
-export function nearbyMessage(stopName: string, kind: NearbyKind, own: OwnPlace[], places: NearPlace[], opts: { weekday?: number; max?: number } = {}): string {
+export function nearbyMessage(stopName: string, kind: NearbyKind, own: OwnPlace[], places: NearPlace[], opts: { weekday?: number; max?: number; unit?: DistanceUnit; /** Whose the own places are: a group of friends has no leader */ from?: string } = {}): string {
   const head = `${KINDS[kind].label} near ${stopName.trim() || "this stop"}:`;
   const foot = places.length ? "Map places are from OpenStreetMap. Walking times are estimates." : "";
   const rows = [
-    ...own.filter((o) => o.kind === kind).map((o) => `${o.text} (from your leader)`),
+    ...own.filter((o) => o.kind === kind).map((o) => `${o.text} (${opts.from ?? "from your leader"})`),
     ...places
       .filter((p) => p.kind === kind)
       .map((p) => {
-        const bits = [p.name, `${walkText(p.metres)} walk`, ...(p.facts ?? []).slice(0, 1).map((f) => f.charAt(0).toLowerCase() + f.slice(1))];
+        const bits = [p.name, `${walkText(p.metres, opts.unit)} walk`, ...(p.facts ?? []).slice(0, 1).map((f) => inLine(kind, f))];
         if (p.hours) {
           const h = hoursLine(p.hours, opts.weekday);
           if (h !== "Hours unknown") bits.push(h.replace(/^Open /, "open ").replace(/^Closed /, "closed ").replace(/^Every /, "every "));

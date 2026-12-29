@@ -326,6 +326,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M10 2h4" />
     </>
   ),
+  locate: (
+    <>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+    </>
+  ),
   navigate: <path d="M3 11 22 2l-9 19-2-8-8-2Z" />,
   expand: (
     <>
@@ -434,12 +441,6 @@ const PATHS: Record<string, ReactNode> = {
   flag: (
     <>
       <path d="M6 21V4M6 5h11l-2.5 3.5L17 12H6" />
-    </>
-  ),
-  video: (
-    <>
-      <path d="m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.89a.5.5 0 0 0-.76-.43L16 10.5" />
-      <rect x="2" y="6" width="14" height="12" rx="2" />
     </>
   ),
   // The trip's tabs at the foot of the screen

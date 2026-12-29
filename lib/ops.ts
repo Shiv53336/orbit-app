@@ -48,6 +48,8 @@ export function withStop(days: Day[], day: number, stop: Stop): Day[] {
     if (stop.leg === undefined && before.leg) kept.leg = before.leg;
     // Still waiting for its pin (lib/import/latePins.ts), unless it now has one or was renamed
     if (stop.pinQuery === undefined && before.pinQuery && !stop.coords && stop.place === before.place) kept.pinQuery = before.pinQuery;
+    // The search's own pin stays marked as such, on the same stop in the same place
+    if (stop.pin === undefined && before.pin && stop.place === before.place && stop.coords?.lat === before.coords?.lat && stop.coords?.lng === before.coords?.lng) kept.pin = before.pin;
     if (stop.legTime === undefined && before.legTime) kept.legTime = before.legTime;
     if (stop.road === undefined && before.road) kept.road = before.road;
     if (Object.keys(kept).length) stop = { ...stop, ...kept };
