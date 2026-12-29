@@ -350,6 +350,8 @@
   background: var(--color-gold-400);
 }
 .orbit-mark-other .orbit-mark-dot {
+  min-width: 0;
+  padding: 0;
   width: 12px;
   height: 12px;
   border-width: 2px;

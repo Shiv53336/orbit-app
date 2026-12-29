@@ -220,7 +220,7 @@ const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y <
 const around = (m: Mark): Box => ({ x: m.x - m.r, y: m.y - m.r, w: m.r * 2, h: m.r * 2 });
 
 /**
- * Where each mark's name goes: under it, else over it or beside it, wherever it covers no other name, no mark, none of
+ * Where each mark's name goes: under it, else over it, beside it or off to one side, wherever it covers no other name, no mark, none of
  * `blocked` (buttons, the scale, the stop's card) and stays inside the map. The first and the last are placed first. A name
  * with no room is null; the mark never disappears, and a tap gives its name.
  */
@@ -236,11 +236,14 @@ export function placeNames(marks: (Mark & { w: number; h: number })[], map: { w:
     // Under and over the mark a name may slide sideways to stay inside, as long as it still touches the mark's middle
     const slide = Math.min(Math.max(m.x - m.w / 2, edge), map.w - edge - m.w);
     const x = Math.abs(slide + m.w / 2 - m.x) <= Math.max(0, m.w / 2 - 6) ? slide : m.x - m.w / 2;
+    const [under, over] = [m.y + m.r + gap, m.y - m.r - gap - m.h];
     const spots: Box[] = [
-      { x, y: m.y + m.r + gap, w: m.w, h: m.h },
-      { x, y: m.y - m.r - gap - m.h, w: m.w, h: m.h },
+      { x, y: under, w: m.w, h: m.h },
+      { x, y: over, w: m.w, h: m.h },
       { x: m.x + m.r + gap, y: m.y - m.h / 2, w: m.w, h: m.h },
       { x: m.x - m.r - gap - m.w, y: m.y - m.h / 2, w: m.w, h: m.h },
+      // Under or over it again, from one side of the mark
+      ...[under, over].flatMap((y) => [m.x + m.r - m.w, m.x - m.r].map((x) => ({ x, y, w: m.w, h: m.h }))),
     ];
     const free = spots.find((b) => b.x >= edge - 1 && b.y >= edge - 1 && b.x + b.w <= map.w - edge + 1 && b.y + b.h <= map.h - edge + 1 && !shown.some((s) => overlaps(s, b)) && !blocked.some((s) => overlaps(s, b)) && !marks.some((o, j) => j !== i && overlaps(around(o), b)));
     if (!free) continue;

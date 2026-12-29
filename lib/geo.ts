@@ -301,7 +301,7 @@ export function dayRoute(stops: Stop[]): DayRoute {
   // To a tenth, so a day with one 2 mile way says 2 miles too; a guessed distance stays whole
   // Only places: "Dinner, rest" is nowhere on a map, and the organiser's own km need no pin
   const unpinned = stops.filter((s, i) => !s.coords && !(legs[i - 1] || legs[i]) && !(inDrive(i - 1) || inDrive(i)) && mapsName(s)).length;
-  return { legs, drives, km: estimated ? Math.round(km) : Math.round(km * 10) / 10, minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect: wrong.size, wrong: [...wrong].map((i) => stops[i].id), unpinned };
+  return { legs, drives, km: !estimated ? Math.round(km * 10) / 10 : km < 1 ? 0 : Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect: wrong.size, wrong: [...wrong].map((i) => stops[i].id), unpinned };
 }
 
 /** "212 km · 4h 30m" for a day or the trip, "about 5h" with a trek in it; the time is left out when none is known. */

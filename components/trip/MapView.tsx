@@ -52,7 +52,7 @@ import { OffMapSheet, type OffMapStop } from "./map/OffMapSheet";
 import { RouteMap, type MapDay, type MapTool } from "./RouteMap";
 import { TrackSheet } from "./TrackSheet";
 import { pinsToCheck, Segmented } from "./parts";
-import { shortPlace } from "./placeName";
+import { photoPlace, shortPlace } from "./placeName";
 import { useTripData } from "./TripContext";
 import type { PinSearch } from "./usePinSearch";
 import { going } from "@/lib/skipped";
@@ -390,7 +390,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
               key={cardStop.stop.id}
               name={stopPlace(cardStop.stop, en)}
               when={[cardStop.day !== focus ? sayDayTitle(cardStop.day, dayDate(trip, cardStop.day)) : "", fmtTime(cardStop.stop.time), cardStop.stop.done ? "done" : ""].filter(Boolean).join(", ")}
-              from={cardStop.prev && cardStop.leg && !cardStop.leg.suspect ? `${legWords(cardStop.prev, cardStop.stop, cardStop.leg, unit)} from ${nameOf(cardStop.prev)}` : null}
+              from={cardStop.prev && cardStop.leg && !cardStop.leg.suspect ? `${legWords(cardStop.prev, cardStop.stop, cardStop.leg, unit)} from ${photoPlace(stopPlace(cardStop.prev, en)) ? nameOf(cardStop.prev) : "the stop before"}` : null}
               check={checkNote}
               goUrl={navigateUrl(cardStop.stop)}
               onPlan={() => toPlan(cardStop.day, cardStop.stop.id)}

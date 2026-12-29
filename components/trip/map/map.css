@@ -449,7 +449,7 @@
   border-radius: 7px;
   background: color-mix(in srgb, var(--color-card) 82%, transparent);
   color: var(--color-ink);
-  font-size: 0.6875rem;
+  font-size: min(0.6875rem, 15px);
   line-height: 1.45;
   text-align: right;
   pointer-events: auto;
@@ -460,15 +460,24 @@
 }
 .om-credit button {
   position: relative;
+  white-space: nowrap;
+}
+/* Only words over the map: the zoom buttons stay free */
+.om-hits:has(> p:only-child) {
+  right: 78px;
 }
 .om-credit button::after {
   content: "";
   position: absolute;
   inset: -10px -8px -8px;
 }
+/* With animations off the app gives every change a transition of next to nothing (globals.css). What is measured right
+   after it was moved must stand there at once, or names are placed by where the card and the scale used to be. */
 @media (prefers-reduced-motion: reduce) {
-  .om-face {
-    transition: none;
+  .om,
+  .om *,
+  .pl-mc {
+    transition: none !important;
   }
 }
 
