@@ -1,0 +1,1 @@
+return document.body.innerText.match(/Making your video, \d+%|Your video is ready|[^\n]*couldn[^\n]*/)?.[0] ?? "?";
