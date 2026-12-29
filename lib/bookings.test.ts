@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingStatus, nextStatus, sortBookings, statusPatch, ticketTitles, ticketsOf } from "./bookings";
+import { bookingStatus, nextStatus, sortBookings, statusPatch, ticketsOf } from "./bookings";
 import type { Stop, TripDoc } from "./types";
 
 const stop = (id: string, time: string): Stop => ({ id, time, place: id, note: "" });
@@ -41,6 +41,16 @@ describe("bookings in trip order", () => {
     expect(sortBookings(list, stops).map((b) => b.id)).toEqual(["car", "sheeghra", "hotel", "darshan"]);
   });
 
+  it("puts a booking for a whole day on that day, and one whose stop was deleted too (TOD-6, TOD-15)", () => {
+    const list = [
+      { id: "day2", stopId: null, day: 2, createdAt: 1 },
+      { id: "gone", stopId: "removed-stop", day: 3, createdAt: 2 },
+      { id: "car", stopId: null, createdAt: 3 },
+      { id: "sheeghra", stopId: "srisailam", createdAt: 4 },
+    ];
+    expect(sortBookings(list, stops).map((b) => b.id)).toEqual(["car", "sheeghra", "day2", "gone"]);
+  });
+
   it("keeps the order they were added in for the same stop, and treats a deleted stop as whole trip", () => {
     const list = [
       { id: "b", stopId: "srisailam", createdAt: 2 },
@@ -56,11 +66,5 @@ describe("tickets of a booking", () => {
     const docs = [doc("third", 30, "bk"), doc("first", 10), doc("other", 5, "another"), doc("second", 20, "bk")];
     expect(ticketsOf({ id: "bk", docId: "first" }, docs).map((d) => d.id)).toEqual(["first", "second", "third"]);
     expect(ticketsOf({ id: "bk", docId: null }, [doc("x", 1)])).toEqual([]);
-  });
-
-  it("names several files saved together, and leaves one file's name alone", () => {
-    expect(ticketTitles(" Train tickets ", 1)).toEqual(["Train tickets"]);
-    expect(ticketTitles("Train tickets", 3)).toEqual(["Train tickets 1/3", "Train tickets 2/3", "Train tickets 3/3"]);
-    expect(ticketTitles("x".repeat(80), 2).every((t) => t.length === 80 && t.endsWith("/2"))).toBe(true);
   });
 });

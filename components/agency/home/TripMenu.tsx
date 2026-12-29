@@ -31,7 +31,7 @@ export function TripMenu({ trip, onCopy, onClose }: { trip: Trip; onCopy: () => 
           <MenuRow icon="calendar" label="Open the plan" sub={`${planned} of ${trip.days.length} day${trip.days.length === 1 ? "" : "s"} planned`} onClick={() => go("itinerary")} />
           <MenuRow
             icon="copy"
-            label="Copy as a new trip"
+            label="Copy this trip"
             sub="Same plan, new dates and travellers"
             onClick={() => {
               onClose();

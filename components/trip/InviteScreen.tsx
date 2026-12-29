@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { track } from "@/lib/analytics";
 import { guestsJoined } from "@/lib/crew";
 import { tripSpan } from "@/lib/dates";
@@ -13,10 +13,12 @@ import { PaperButton, PaperPage, Ticket } from "../paper";
 import { Sheet } from "../ui/Sheet";
 import { cn } from "../ui/cn";
 import { reducedMotion } from "../ui/motion";
-import { copyInvite, sharedCode, shareInvite } from "./actions";
-import { Face, InfoRow, SheetTitle, useOverPage } from "./info/rows";
+import { sharedCode, shareInvite, useCopyCode } from "./actions";
+import { Face, InfoRow, InviteCode, SheetTitle, useOverPage } from "./info/rows";
 import { ViewLink } from "./info/ViewLink";
 import { useShareLink } from "./ShareLinkCard";
+
+const ASK = "Ask your group to scan";
 
 /**
  * "Ask your group to scan": the trip's invite link as a QR code on a ticket, which builds itself from a cloud
@@ -27,6 +29,7 @@ import { useShareLink } from "./ShareLinkCard";
 export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   // The view-only link, for the people who run the trip: its own sheet over this screen
   const plan = useShareLink(trip);
+  const uid = plan.uid;
   const [planOpen, setPlanOpen] = useState(false);
   useEffect(() => track("invite_opened"), []);
   const [code, setCode] = useState(trip.code);
@@ -81,7 +84,13 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
   const row = useRef<HTMLDivElement>(null);
   const face = useRef<HTMLDivElement>(null);
   const [arriving, setArriving] = useState<Member | null>(null);
-  const [heading, setHeading] = useState("Ask your group to scan");
+  const [heading, setHeading] = useState(ASK);
+  // The next friend who looks at this phone reads what to do again
+  useEffect(() => {
+    if (heading === ASK || arriving || queue.length) return;
+    const back = setTimeout(() => setHeading(ASK), 4000);
+    return () => clearTimeout(back);
+  }, [heading, arriving, queue]);
   useOverPage(stage, false);
   useEffect(() => {
     if (arriving || !queue.length) return;
@@ -124,6 +133,10 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
   const clients = trip.agency ? guestsJoined(trip) : null;
   const count = clients ? `${clients.joined} of ${clients.total} ${clients.total === 1 ? "traveller" : "travellers"} joined` : shown.length <= 1 ? "Just you so far" : `${shown.length} in the trip`;
   const shares = canShareText();
+  const [copying, copy] = useCopyCode(trip);
+  // Someone who scans is not in yet: they, and the one holding this phone, should know why
+  const owner = trip.members.find((m) => m.userId === trip.ownerId);
+  const asks = (trip.joinPolicy ?? "open") !== "approval" ? "" : trip.ownerId === uid ? "You say yes before they are in." : `${trip.agency?.name || (owner ? greetName(owner.name) : "The organiser")} says yes before they are in.`;
   // A big group's faces would fill the page: the first ones, and how many more
   const faces = shown.length > 9 ? shown.slice(-8) : shown;
 
@@ -152,7 +165,7 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
                 <PaperButton tone="gold" icon={shares ? "share" : "copy"} onClick={() => void shareInvite(trip, { planLinkId: plan.state?.id })}>
                   {shareLabel("Share invite", "Copy invite", shares)}
                 </PaperButton>
-                <PaperButton icon="copy" onClick={() => void copyInvite(trip)}>
+                <PaperButton icon="copy" loading={copying} onClick={copy}>
                   Copy code
                 </PaperButton>
               </div>
@@ -179,10 +192,8 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
                 </svg>
               </span>
             </div>
-            <p className="in-code" style={{ "--n": code.length } as CSSProperties}>
-              {code}
-            </p>
-            <p className="pp-note">They scan this, or type the code in Orbit.</p>
+            <InviteCode code={code} />
+            <p className="pp-note">They scan this, or type the code in Orbit.{asks ? ` ${asks}` : ""}</p>
           </Ticket>
 
           <div className="in-in">
@@ -202,7 +213,7 @@ export function InviteScreen({ trip, onClose }: { trip: Trip; onClose: () => voi
         </div>
         {plan.allowed && (
           <div className="in-box pp-card mt-4">
-            <InfoRow icon="link" title="See the plan, no sign-in" sub={plan.state ? "The view-only link is on" : "Share a view-only link"} onClick={() => setPlanOpen(true)} />
+            <InfoRow icon="link" title="See the plan, no sign-in" sub={plan.state ? "The view-only link is on" : plan.state === null ? "Share a view-only link" : "A link that only shows the plan"} onClick={() => setPlanOpen(true)} />
           </div>
         )}
       </PaperPage>

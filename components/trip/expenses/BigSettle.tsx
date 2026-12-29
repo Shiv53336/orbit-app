@@ -6,7 +6,7 @@
  * are one tap away for anyone who pays later. The amounts are the ones lib/money.ts worked out.
  */
 import { useState, type ReactNode } from "react";
-import { collectionLine, isBigGroup, type Collection } from "@/lib/groups/bigSplit";
+import { BIG_SPLIT, collectionLine, isBigGroup, type Collection } from "@/lib/groups/bigSplit";
 import { formatMoney, settlementId } from "@/lib/money";
 import { repo } from "@/lib/repo";
 import type { CurrencyCode } from "@/lib/types";
@@ -18,8 +18,9 @@ import { toast, toastError } from "../../ui/Toast";
 import { holdTaps, waitForQuiet } from "./holdTaps";
 import { useNames } from "./parts";
 
-/** Many people paying one person, as one card. */
-export function CollectOnBus({ c, cur, lines, onLines }: { c: Collection; cur: CurrencyCode; /** The names are showing below */ lines: boolean; onLines: () => void }) {
+/** Many people paying one person, as one card. `children`: a row for each of them, a tap away in the same card. */
+export function CollectOnBus({ c, cur, children }: { c: Collection; cur: CurrencyCode; children: ReactNode }) {
+  const [lines, setLines] = useState(false);
   const { trip, me, user, isOwner, payments } = useTripData();
   const names = useNames();
   const [busy, setBusy] = useState(false);
@@ -32,7 +33,7 @@ export function CollectOnBus({ c, cur, lines, onLines }: { c: Collection; cur: C
   async function collected() {
     // Not the question's "Mark all paid" either, when it comes up under a finger that is still tapping
     waitForQuiet({ also: '[role="dialog"] button:last-child' });
-    if (!(await confirmAction({ title: `${fm(c.total)} collected in cash?`, message: `Marks all ${c.count} payments to ${who} as paid. You can undo it.`, confirmLabel: "Mark all paid" }))) return;
+    if (!(await confirmAction({ title: `${fm(c.total)} collected in cash?`, message: `Marks all ${c.count} payments to ${who} as paid. You can undo it later too, under Balances.`, confirmLabel: "Mark all paid" }))) return;
     holdTaps();
     waitForQuiet();
     setBusy(true);
@@ -65,10 +66,11 @@ export function CollectOnBus({ c, cur, lines, onLines }: { c: Collection; cur: C
             {toMe ? `I collected it: mark all ${c.count} paid` : `Collected: mark all ${c.count} paid`}
           </PaperButton>
         )}
-        <button type="button" onClick={onLines} aria-expanded={lines} className="mn-text w-full text-center mt-1">
+        <button type="button" onClick={() => setLines((v) => !v)} aria-expanded={lines} className="mn-text w-full text-center mt-1">
           {lines ? "Hide the names" : `Show the ${c.count} names`}
         </button>
       </div>
+      {lines && children}
     </section>
   );
 }
@@ -77,9 +79,9 @@ export function CollectOnBus({ c, cur, lines, onLines }: { c: Collection; cur: C
  * A long list in a big group: the first few rows, then "Show all 86". Short lists come back whole.
  * Returns how many rows to draw and the button to put under them.
  */
-export function useFold(count: number, noun: string, first = 5): { shown: number; more: ReactNode } {
+export function useFold(count: number, noun: string, first = 5, big = BIG_SPLIT): { shown: number; more: ReactNode } {
   const [open, setOpen] = useState(false);
-  if (!isBigGroup(count)) return { shown: count, more: null };
+  if (!isBigGroup(count, big)) return { shown: count, more: null };
   return {
     shown: open ? count : first,
     more: (

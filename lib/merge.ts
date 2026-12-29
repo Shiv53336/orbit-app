@@ -1,6 +1,7 @@
 import { sortStops } from "./dates";
 import { mergeGroups, mergeRollCall } from "./groups/sync";
-import type { Day, Stay, Stop, SubGroup, Trip, TripUpdate } from "./types";
+import { trimLog } from "./planLog";
+import type { Day, Member, PlanChange, Stay, Stop, SubGroup, Trip, TripUpdate } from "./types";
 
 /**
  * Three-way merge for a trip document, so two people (or a phone that was offline for hours) can
@@ -86,6 +87,36 @@ function byId(days: Day[]): Map<string, { day: number; stop: Stop }> {
   return m;
 }
 
+/** What a person writes on a stop. A tick, a shifted time or a pin found by the search does not bring a removed stop back. */
+const WRITTEN: (keyof Stop)[] = ["place", "note", "chips", "closesAt", "stayMin"];
+const wroteOn = (before: Stop, after: Stop): boolean => WRITTEN.some((k) => !same(before[k] || null, after[k] || null));
+
+/**
+ * Two people gave one day a new order at the same time, each swapping other stops: put together stop by stop that left
+ * two stops at one time and none at another, an order nobody chose. An order is one thing: mine, saved last, stands
+ * whole, on the day's times as they are now (so a day the other one moved by half an hour stays moved).
+ */
+function reordered(before: Day[], after: Day[], theirs: Day[]): Map<number, Map<string, string>> {
+  const out = new Map<number, Map<string, string>>();
+  after.forEach((a, i) => {
+    const [b, t] = [before[i], theirs[i]];
+    if (!b || !t) return;
+    const was = new Map(b.stops.map((s) => [s.id, s.time]));
+    const now = new Map(t.stops.map((s) => [s.id, s.time]));
+    const shared = sortStops(a.stops.filter((s) => was.has(s.id) && now.has(s.id)));
+    const slots = (list: (string | undefined)[]) => [...list].sort().join();
+    const mine = shared.some((s) => was.get(s.id) !== s.time) && slots(shared.map((s) => s.time)) === slots(shared.map((s) => was.get(s.id)));
+    if (!mine) return;
+    // Stop by stop, what I changed is mine and the rest is theirs: only two stops that end up at one time are a mix nobody chose
+    const both = shared.map((s) => (was.get(s.id) !== s.time ? s.time : now.get(s.id)!));
+    const clash = shared.some((s, j) => shared.some((o, k) => k > j && both[j] === both[k] && s.time !== o.time && now.get(s.id) !== now.get(o.id)));
+    if (!clash) return;
+    const free = shared.map((s) => now.get(s.id)!).sort();
+    out.set(i, new Map(shared.map((s, k) => [s.id, free[k]])));
+  });
+  return out;
+}
+
 /** The plan: stops are followed by id across days, so a tick, a move and three new stops can all land. */
 export function mergeDays(before: Day[], after: Day[], theirs: Day[]): Day[] {
   if (same(before, after)) return theirs;
@@ -111,10 +142,17 @@ export function mergeDays(before: Day[], after: Day[], theirs: Day[]): Day[] {
     place(day, stop);
   }
   for (const [id, a] of A)
-    if (!B.has(id) && !T_.has(id)) {
+    // New from me, or removed by someone else while I wrote on it: what was typed is not lost, so the stop stays, as it
+    // does when both phones are online (lib/ops.ts editStop)
+    if (!T_.has(id) && (!B.has(id) || wroteOn(B.get(id)!.stop, a.stop))) {
       place(a.day, a.stop);
       resort.add(a.day);
     }
+
+  for (const [i, times] of reordered(before, after, theirs)) {
+    slots[i] = (slots[i] ?? []).map((s) => (times.has(s.id) && times.get(s.id) !== s.time ? { ...s, time: times.get(s.id)! } : s));
+    resort.add(i);
+  }
 
   // A trip I shortened keeps any day someone else has put a stop on
   const wanted = after.length !== before.length ? after.length : theirs.length;
@@ -155,6 +193,16 @@ function oneRoomEach(before: Stay[], after: Stay[], merged: Stay[]): Stay[] {
   });
 }
 
+/**
+ * The people on the trip. A name I took off the list stays when someone has joined under it meanwhile: they hold the
+ * trip's code and an account on it, and without their place on the list the trip would not open for them.
+ */
+function mergeMembers(before: Member[], after: Member[], theirs: Member[]): Member[] {
+  const [had, kept] = [new Map(before.map((m) => [m.id, m])), new Set(after.map((m) => m.id))];
+  const out = mergeRows(before as unknown as Row[], after as unknown as Row[], theirs as unknown as Row[]) as unknown as Member[];
+  return [...out, ...theirs.filter((m) => m.userId && !kept.has(m.id) && had.get(m.id)?.userId === null)];
+}
+
 type Pay = NonNullable<Trip["pay"]>;
 type Roll = NonNullable<Trip["rollCall"]>;
 type Agency = NonNullable<Trip["agency"]>;
@@ -168,16 +216,21 @@ export function mergeField<K extends keyof Trip>(key: K, before: Trip[K], after:
       case "days":
         return theirs ? mergeDays((before ?? []) as Day[], (after ?? []) as Day[], theirs as Day[]) : after;
       case "memberUserIds":
+      case "lookers":
         return mergeSet((before ?? []) as string[], (after ?? []) as string[], (theirs ?? []) as string[]);
       case "stays":
         return oneRoomEach((before ?? []) as Stay[], (after ?? []) as Stay[], mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]) as unknown as Stay[]);
       case "members":
+        return mergeMembers((before ?? []) as Member[], (after ?? []) as Member[], (theirs ?? []) as Member[]);
       case "contacts":
       case "info":
       case "meetingPoints":
         return mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]);
       case "updates":
         return (mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]) as unknown as TripUpdate[]).sort((x, y) => y.at - x.at);
+      case "planLog":
+        // Two people changing the plan at once: both are told
+        return trimLog(mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]) as unknown as PlanChange[]);
       case "pay": {
         const [b, a, t] = [before, after, theirs] as (Pay | null | undefined)[];
         if (!b || !a || !t) return after;

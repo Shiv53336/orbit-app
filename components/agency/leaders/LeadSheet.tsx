@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { guests, travellers } from "@/lib/agency";
-import { andList, clashWith, leadsOf, type CrewLeader, type TripLead } from "@/lib/crew";
+import { andList, clashWith, leadsOf, tripList, type CrewLeader, type TripLead } from "@/lib/crew";
 import { tripPhase } from "@/lib/dates";
 import { recordOf } from "@/lib/people";
 import type { AppUser, Trip } from "@/lib/types";
@@ -46,15 +46,17 @@ export function LeadSheet({ trip, user, crew: { crew, trips, saveCrew }, onAll, 
   const dropped = [...crew, self].filter((l) => !on.includes(l.id)).flatMap((l) => leadFor(l) ?? []);
   // Who on this trip could lead it and is on nobody's list yet: someone who joined as a traveller
   const others = travellers(trip).filter((m) => m.userId && !leads.some((l) => l.account?.id === m.id) && !crew.some((l) => l.uid === m.userId));
-  const offNames = andList(dropped.filter((d) => d.state === "leads" && d.uid !== user.id).map((d) => firstName(d.name)));
+  /** Only those who lead it now: one who was invited and never joined has nothing to lose */
+  const off = dropped.filter((d) => d.state === "leads" && d.uid !== user.id);
+  const offNames = andList(off.map((d) => firstName(d.name)));
 
   /** Saves the ticks. The invite for one new leader goes with the same tap; for several each has a button. */
-  async function save(list: CrewLeader[], off: "leave" | "stay", alsoCrew?: CrewLeader[]) {
+  async function save(list: CrewLeader[], how: "leave" | "stay", alsoCrew?: CrewLeader[]) {
     // A client may be called the same: ask before anyone stops being one
     const people = await same.ask(list.map((leader) => ({ trip, leader })));
     if (!people) return;
     setBusy(true);
-    const done = await saveLeads(trip, list, dropped, { off, same: people[trip.id], crewing: { crew: alsoCrew ?? crew, saveCrew, added: !!alsoCrew } });
+    const done = await saveLeads(trip, list, dropped, { off: how, same: people[trip.id], crewing: { crew: alsoCrew ?? crew, saveCrew, added: !!alsoCrew } });
     setBusy(false);
     if (!done) return;
     const need = done.invite.filter((l) => l.id !== self.id);
@@ -112,7 +114,7 @@ export function LeadSheet({ trip, user, crew: { crew, trips, saveCrew }, onAll, 
         onClose={() => setStep("pick")}
         title={
           <SheetTitle>
-            {offNames} no longer {dropped.length > 1 ? "lead" : "leads"} this trip
+            {offNames} no longer {off.length > 1 ? "lead" : "leads"} this trip
           </SheetTitle>
         }
       >
@@ -166,14 +168,14 @@ export function LeadSheet({ trip, user, crew: { crew, trips, saveCrew }, onAll, 
     if (clash) return { text: `Also on ${clash.name} then`, sorry: true };
     if (at) return { text: STATE_NOTE[at.state], sorry: at.state === "joined" || at.state === "asked" };
     const other = trips.filter((t) => t.id !== trip.id && leadsOf(t, crew).some((x) => x.crew === l.id || (!!l.uid && x.uid === l.uid)));
-    return { text: other.length ? `Leads ${other[0].name}${other.length > 1 ? " too" : ""}` : "Free" };
+    return { text: other.length ? `Leads ${tripList(other.map((t) => t.name))}` : "Free" };
   };
   const need = picked.filter((l) => l.id !== self.id && !(l.uid && trip.members.some((m) => m.userId === l.uid)));
   const big = tripPhase(trip, new Date()).phase === "live" || guests(trip).length >= BIG;
   const toggle = (id: string) => setOn((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   return (
-    <Sheet open onClose={onClose} title={<SheetTitle>Who leads {trip.name}?</SheetTitle>}>
+    <Sheet open onClose={onClose} guard={picked.length + dropped.length > 0} dirty={picked.length + dropped.length > 0} title={<SheetTitle>Who leads {trip.name}?</SheetTitle>}>
       <div className="space-y-3">
         <p className="mg-say">{big ? "For a big group, choose two. Each one can count their own bus." : "Choose one or more."}</p>
         <div className="pp-card mg-list">

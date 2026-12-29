@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { splitByDefault } from "@/lib/agency";
 import { dayDate, tripPhase } from "@/lib/dates";
 import { currencyOf, formatMoney, type Ledger } from "@/lib/money";
 import { byDay, dayShort } from "@/lib/moneyView";
@@ -9,8 +10,9 @@ import type { CurrencyCode, ExpenseCategory } from "@/lib/types";
 import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 import { useTripData } from "../TripContext";
-import { CATEGORY_ORDER, len } from "./look";
-import { Bar, Picture, Sec, useNames } from "./parts";
+import { useFold } from "./BigSettle";
+import { CATEGORY_ORDER } from "./look";
+import { Bar, Picture, Sec, useFit, useNames } from "./parts";
 
 /** Up to this many days, each has its line; a longer trip lists the days with spending */
 const ALL_DAYS = 10;
@@ -34,13 +36,20 @@ export function Breakdown({ ledger, cur, onCategory }: { ledger: Ledger; cur: Cu
   const undated = groups.find((g) => !g.day);
   const noDay = undated?.total ?? 0;
   const maxDay = Math.max(1, noDay, ...spent.values());
-  const activeDays = Math.max(1, spent.size);
+  // What a day came to: only money that has a day, over every day so far, also those when nothing was spent
+  const passed = phase.phase === "live" ? phase.day : phase.phase === "done" ? trip.days.length : 0;
+  const soFar = [...spent].filter(([d]) => !passed || d <= passed).reduce((n, [, amt]) => n + amt, 0);
+  const aDay = soFar / Math.max(1, passed || spent.size);
+  // On an agency trip the costs are the travellers', not its own staff's
+  const among = trip.agency ? splitByDefault(trip).size : trip.members.length;
   const solo = trip.members.length === 1;
   const whole = (n: number) => fm(Math.round(n / 100) * 100);
   const facts = [
     { k: solo ? "Spent" : "Your share", v: fm(ledger.shares[me.id] ?? 0) },
-    { k: phase.phase === "live" ? "A day, so far" : "A day", v: whole(total / activeDays) },
+    { k: phase.phase === "live" ? "A day, so far" : "A day", v: whole(aDay) },
   ];
+
+  const figures = useFit<HTMLDivElement>(facts[0].v, facts[1].v);
 
   if (!total)
     return (
@@ -51,18 +60,18 @@ export function Breakdown({ ledger, cur, onCategory }: { ledger: Ledger; cur: Cu
 
   return (
     <>
-      <div className="mn-big">
+      <div ref={figures} className="mn-big">
         {facts.map((f) => (
           <div key={f.k}>
             {f.k}
             <span className="mn-fit">
-              <b style={len(f.v)}>{f.v}</b>
+              <b data-fit>{f.v}</b>
             </span>
           </div>
         ))}
       </div>
 
-      <Sec title="What it went on" side={solo ? undefined : `${whole(total / Math.max(1, trip.members.length))} a person`} />
+      <Sec title="What it went on" side={solo ? undefined : `${whole(total / Math.max(1, among))} a person`} />
       <div className="mn-box !mt-1">
         {cats.map(({ c, amt }) => {
           const pct = (amt / total) * 100;
@@ -92,7 +101,7 @@ export function Breakdown({ ledger, cur, onCategory }: { ledger: Ledger; cur: Cu
             <div key={d} className="mn-br mn-br-bare">
               <div>
                 <p>
-                  <span>{d <= trip.days.length ? dayShort(dayDate(trip, d)) : `Day ${d}`}</span>
+                  <span>{d <= trip.days.length ? dayShort(dayDate(trip, d), trip.days.length) : `Day ${d}`}</span>
                   {amt ? <b>{fm(amt)}</b> : <small>{ahead ? "Nothing yet" : "Nothing"}</small>}
                 </p>
                 {amt > 0 && <Bar pct={(amt / maxDay) * 100} />}
@@ -129,8 +138,10 @@ function WhoPaid({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
   const fm = (minor: number) => formatMoney(minor, cur);
   const expenses = all.filter((e) => currencyOf(e) === cur);
   // Each person's own payments, grouped by type: the answer to "where did their money go?"
-  const rows = trip.members.map((m) => {
-    const theirs = expenses.filter((e) => names.member(e.paidBy)?.id === m.id);
+  const gone = Object.keys(ledger.paid).filter((id) => ledger.paid[id] && !trip.members.some((m) => m.id === id)).map((id) => ({ id, name: names.plain(id) }));
+  const everyone: { id: string; name: string }[] = [...trip.members, ...gone];
+  const rows = everyone.map((m) => {
+    const theirs = expenses.filter((e) => (names.member(e.paidBy)?.id ?? e.paidBy) === m.id);
     const cats = CATEGORY_ORDER.map((c) => {
       const items = theirs.filter((e) => e.category === c).sort((a, b) => b.amountPaise - a.amountPaise);
       return { c, items, amt: items.reduce((sum, e) => sum + e.amountPaise, 0) };
@@ -139,12 +150,16 @@ function WhoPaid({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
       .sort((a, b) => b.amt - a.amt);
     return { m, paid: ledger.paid[m.id] ?? 0, share: ledger.shares[m.id] ?? 0, count: theirs.length, cats };
   });
+  // Whoever paid the most first. In a big group those who paid nothing are a tap away.
+  rows.sort((a, b) => b.paid - a.paid);
+  const payers = rows.filter((r) => r.paid).length;
+  const fold = useFold(rows.length, "people", Math.max(1, payers), 8);
   const max = Math.max(1, ...rows.map((r) => Math.max(r.paid, r.share)));
   return (
     <>
       <Sec title="Who paid" />
       <div className="mn-box !mt-1">
-        {rows.map(({ m, paid, share, count, cats }) => {
+        {rows.slice(0, fold.shown).map(({ m, paid, share, count, cats }) => {
           const open = openId === m.id;
           const you = m.id === me.id;
           return (
@@ -189,6 +204,7 @@ function WhoPaid({ ledger, cur }: { ledger: Ledger; cur: CurrencyCode }) {
             </div>
           );
         })}
+        {payers < rows.length && fold.more}
       </div>
       <p className="mn-note">Tap a name to see where it went. The line on each bar is that person&apos;s own share.</p>
     </>

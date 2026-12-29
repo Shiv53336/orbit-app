@@ -54,6 +54,7 @@ import { VideoSheet } from "./VideoSheet";
 import { pinsToCheck, Segmented } from "./parts";
 import { shortPlace } from "./placeName";
 import { useTripData } from "./TripContext";
+import { going } from "@/lib/skipped";
 
 const smooth = (): ScrollBehavior => (reducedMotion() ? "auto" : "smooth");
 
@@ -88,7 +89,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const today = phase.phase === "live" ? phase.day : null;
   const focus = ui.mapDay !== null && trip.days[ui.mapDay - 1] ? ui.mapDay : null;
 
-  const sortedDays = useMemo(() => trip.days.map((d) => ({ ...d, stops: sortStops(d.stops) })), [trip.days]);
+  const sortedDays = useMemo(() => trip.days.map((d) => ({ ...d, stops: sortStops(going(d.stops)) })), [trip.days]);
   const mapDays: MapDay[] = useMemo(
     () =>
       sortedDays.map((d, i) => ({

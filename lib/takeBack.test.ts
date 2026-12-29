@@ -80,4 +80,14 @@ describe("taking back a change", () => {
     expect(rooms(end)).toEqual([["b"], ["c"]]);
     expect(end.people).toEqual({ a: rec(), b: rec({ idReceived: true }) });
   });
+
+  it("the trip's first hotel really goes (AGR-5)", () => {
+    const t0 = T({ stays: undefined });
+    const add = { stays: S(["a"]) };
+    const now = { ...t0, ...add } as Trip;
+    const back = takenBack(now, [stepOf(t0, add)]);
+    expect(back).toEqual({ stays: [] });
+    // Also after it waited on the phone as text
+    expect(cloud(now, now, JSON.parse(JSON.stringify(back))).stays).toEqual([]);
+  });
 });

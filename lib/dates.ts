@@ -1,5 +1,6 @@
-import { tripClock, tripMinutes } from "./tripClock";
+import { comeIndex, minutesOfDay, tripClock, tripMinutes } from "./tripClock";
 import type { Day, Stop, Trip } from "./types";
+import { going } from "./skipped";
 
 const DAY_MS = 86_400_000;
 
@@ -164,6 +165,21 @@ export function tripEndISO(trip: Pick<Trip, "startDate" | "days">): string {
   return toISODate(addDays(parseISODate(trip.startDate), Math.max(1, trip.days.length) - 1));
 }
 
+/**
+ * How many days come in front of the plan at new dates (minus: how many go). The trip of 20 to 28 January that starts on
+ * the 19th gets its empty day at the start, so what was planned for the 20th stays on the 20th. A trip that moves as a
+ * whole, both ends the same way, takes its plan along: 0, day 1 stays day 1.
+ */
+export function daysInFront(trip: Pick<Trip, "startDate" | "days">, start: string, end: string): number {
+  if (!hasDates(trip) || !hasDates({ startDate: start })) return 0;
+  const front = spanDays(start, trip.startDate) - 1;
+  const last = tripEndISO(trip);
+  const back = spanDays(last, end) - 1;
+  // No day in common, or both ends later, or both earlier: the whole trip has moved
+  if (!front || start > last || end < trip.startDate || (front < 0 && back > 0) || (front > 0 && back < 0)) return 0;
+  return front;
+}
+
 /** Where a trip stands, in the same words everywhere: "Live · Day 3 of 9", "Starts in 7 days", "Trip done". */
 export function tripStatusText(trip: Pick<Trip, "startDate" | "days">, now: Date): string {
   const p = tripPhase(trip, now);
@@ -202,12 +218,14 @@ export function fmtTime(hhmm: string): string {
   return `${h12}:${String(m || 0).padStart(2, "0")} ${suffix}`;
 }
 
-/** Minutes since midnight (may run past 24h after a delay) -> "4:30 PM", "1:15 AM (+1)" */
+/** The time of a moment, on this phone's clock and the way it writes times: "8:05 AM", "08:05" */
+export const fmtClock = (d: Date): string => fmtTime(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
+
+/** Minutes since midnight (may run past 24h after a delay) -> "4:30 PM", "1:15 AM". Which night is clear from the rest of the day. */
 export function fmtMinutes(total: number): string {
-  const days = Math.floor(total / 1440);
   const min = ((total % 1440) + 1440) % 1440;
   const hhmm = `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
-  return fmtTime(hhmm) + (days > 0 ? ` (+${days})` : "");
+  return fmtTime(hhmm);
 }
 
 /** "30 min", "1 hour", "2 h 30 min": how Running late says how long, in its buttons, its reasons and its messages. */
@@ -220,14 +238,10 @@ export function fmtDuration(min: number): string {
   return r ? `${h} h ${r} min` : `${h} h`;
 }
 
+/** "29 Dec, 4:30 AM": the time as everywhere else, with no zero in front */
 export function fmtDateTime(ts: number): string {
-  return new Date(ts).toLocaleString(fmtStyle().locale, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: !fmtStyle().h24,
-  });
+  const d = new Date(ts);
+  return `${fmtMonthDay(d)}, ${fmtClock(d)}`;
 }
 
 export function minutesOf(hhmm: string): number {
@@ -235,8 +249,10 @@ export function minutesOf(hhmm: string): number {
   return (h || 0) * 60 + (m || 0);
 }
 
+/** A day's stops in the order they come. By the clock, and on a day with a flight across time zones by the real time: a landing is after its take-off. */
 export function sortStops(stops: Stop[]): Stop[] {
-  return [...stops].sort((a, b) => minutesOf(a.time) - minutesOf(b.time));
+  const min = minutesOfDay(stops);
+  return [...stops].sort((a, b) => min(a) - min(b));
 }
 
 export type StopStatus = "completed" | "now" | "upcoming";
@@ -252,10 +268,7 @@ export function stopStatuses(trip: Pick<Trip, "startDate"> & { days?: Day[] }, d
   if (offset < 0) return day.stops.map(() => "completed");
   if (offset > 0) return day.stops.map(() => "upcoming");
   const nowMin = tripMinutes(trip, now);
-  let current = -1;
-  day.stops.forEach((s, i) => {
-    if (minutesOf(s.time) <= nowMin) current = i;
-  });
+  const current = comeIndex(day.stops, nowMin, now.getTime());
   return day.stops.map((_, i) => (i < current ? "completed" : i === current ? "now" : "upcoming"));
 }
 
@@ -295,6 +308,16 @@ export function tripSpan(trip: Pick<Trip, "startDate" | "days">): string {
   return hasDates(trip) ? fmtSpan(trip.startDate, tripEndISO(trip)) : `${n} ${n === 1 ? "day" : "days"}, dates to pick`;
 }
 
+/**
+ * A trip's dates in a list of trips, with the year where it is not this one: the same tour runs every December.
+ * `past`: always with it.
+ */
+export function tripWhen(trip: Pick<Trip, "startDate" | "days">, now: Date, past = false): string {
+  if (!hasDates(trip)) return tripSpan(trip);
+  const end = tripEndISO(trip);
+  return (past || end.slice(0, 4) !== String(now.getFullYear()) ? fmtSpanYear : fmtSpan)(trip.startDate, end);
+}
+
 /** "30 Dec 2025", or "Dec 30, 2025" where the month comes first */
 export function fmtDayYear(iso: string): string {
   return parseISODate(iso).toLocaleDateString(fmtStyle().locale, { day: "numeric", month: "short", year: "numeric" });
@@ -305,5 +328,8 @@ export function dayProgress(trip: Pick<Trip, "startDate" | "days">, now: Date): 
   const phase = tripPhase(trip as Trip, now);
   if (phase.phase === "done") return trip.days.map(() => 1);
   if (phase.phase !== "live") return trip.days.map(() => 0);
-  return trip.days.map((d, i) => (i + 1 < phase.day ? 1 : i + 1 > phase.day || !d.stops.length ? 0 : d.stops.filter((s) => s.done).length / d.stops.length));
+  return trip.days.map((d, i) => {
+    const stops = going(d.stops);
+    return i + 1 < phase.day ? 1 : i + 1 > phase.day || !stops.length ? 0 : stops.filter((s) => s.done).length / stops.length;
+  });
 }

@@ -2,15 +2,17 @@
 
 import { useState } from "react";
 import { shareOrCopy } from "@/lib/clipboard";
+import { useOnline } from "@/lib/hooks";
 import { shareLink, shareMessage } from "@/lib/shareLink";
 import { setShare } from "@/lib/shareStore";
 import type { Trip } from "@/lib/types";
-import { PaperButton } from "../../paper";
+import { paperBtn, PaperButton } from "../../paper";
+import { Icon } from "../../ui/Icon";
 import { confirmAction } from "../../ui/Confirm";
 import { toast, toastError } from "../../ui/Toast";
 import { copyWithToast } from "../actions";
 import { useShareLink } from "../ShareLinkCard";
-import { SwitchLine } from "./rows";
+import { InfoRow, SwitchLine } from "./rows";
 
 /**
  * The trip's view-only link as rows of a white card: a switch, and while it is on the link itself with Share and Copy,
@@ -20,6 +22,7 @@ import { SwitchLine } from "./rows";
 export function ViewLink({ trip }: { trip: Trip }) {
   const { allowed, uid, state, set } = useShareLink(trip);
   const [busy, setBusy] = useState(false);
+  const online = useOnline();
   if (!allowed || !uid) return null;
   const link = state ? shareLink(state.id) : "";
 
@@ -49,23 +52,30 @@ export function ViewLink({ trip }: { trip: Trip }) {
     if (result === "failed") toast(link);
   }
 
+  // Not known: this phone has never heard whether the link is on, so no switch that says "off"
+  if (state === undefined) return <InfoRow title="View-only link" sub={online ? "Looking whether it is on" : "Can't tell without a connection whether it is on"} />;
+
   return (
     <>
       <SwitchLine title="View-only link" sub={state ? "Shows the plan only, no sign-in" : "Off. Nobody can open it"} checked={!!state} disabled={busy} onChange={(on) => void toggle(on)} />
       {state && (
         <div className="in-linkbox">
-          <p className="in-url" aria-label="View-only link">
-            {link}
-          </p>
+          <div className="in-url">
+            <p aria-label="View-only link">{link}</p>
+            <button type="button" aria-label="Copy the view-only link" onClick={() => void copyWithToast(link, "the view-only link")}>
+              <Icon name="copy" strokeWidth={1.9} />
+            </button>
+          </div>
           <div className="pp-acts">
             <PaperButton tone="navy" icon="share" onClick={() => void share()}>
               Share link
             </PaperButton>
-            <PaperButton icon="copy" onClick={() => void copyWithToast(link, "the view-only link")}>
-              Copy link
-            </PaperButton>
+            <a href={link} target="_blank" rel="noopener noreferrer" className={paperBtn("line")}>
+              <Icon name="eye" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+              See the page
+            </a>
           </div>
-          <p className="pp-note mt-2.5">It shows the trip&apos;s name and dates, who shared it, and each day&apos;s stops, times and night stays. It doesn&apos;t show who is going, phone numbers, notes, payments, photos or tickets.</p>
+          <p className="pp-note mt-2.5">It shows the trip&apos;s name and dates, who shared it, and each day&apos;s stops, times, distances and night stays. It doesn&apos;t show who is going, phone numbers, notes, payments, photos or tickets.</p>
         </div>
       )}
     </>

@@ -17,12 +17,30 @@ import {
   overlap,
   pickLeader,
   samePeople,
+  tripList,
   tripsToLead,
   withLeader,
   withPicks,
   type CrewLeader,
 } from "./crew";
+import { NO_DATES } from "./dates";
 import type { Member, Trip } from "./types";
+
+describe("words for several trips", () => {
+  it("names two, and counts the rest", () => {
+    expect(tripList(["Kashi yatra"])).toBe("Kashi yatra");
+    expect(tripList(["Kashi yatra", "Coorg"])).toBe("Kashi yatra and Coorg");
+    expect(tripList(["Kashi yatra", "Coorg", "Kashmir"])).toBe("Kashi yatra and 2 more trips");
+  });
+});
+
+describe("trips without dates", () => {
+  it("clash with nothing, not even each other", () => {
+    const undated = { startDate: NO_DATES, days: [day, day] };
+    expect(overlap(undated, undated)).toBe(false);
+    expect(overlap(undated, { startDate: "2027-01-08", days: [day] })).toBe(false);
+  });
+});
 
 const day = { title: "", stops: [] };
 const m = (id: string, name: string, userId: string | null = null, role: "owner" | "member" = "member"): Member => ({ id, name, color: "sky", userId, role });

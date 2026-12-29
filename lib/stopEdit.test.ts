@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipsToText, stopPatch, textToChips, type StopForm } from "./stopEdit";
+import { chipsToText, stopPatch, tagsProblem, textToChips, type StopForm } from "./stopEdit";
 import type { Stop } from "./types";
 
 /** A stop with everything a stop can have */
@@ -81,6 +81,16 @@ describe("stopPatch", () => {
 
 describe("textToChips", () => {
   it("takes six tags at most and skips empty ones", () => {
-    expect(textToChips("a, ,b,c,d,e,f,g").map((c) => c.text)).toEqual(["a", "b", "c", "d", "e", "f"]);
+    expect(textToChips("a, ,b,c،d,e,f,g").map((c) => c.text)).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
+  });
+});
+
+describe("tags that don't fit", () => {
+  it("says so before anything is left out (STP-20)", () => {
+    const seven = "Carry a government photo ID for every person, Socks, Water, Cash, Hat, Torch, No cameras";
+    expect(tagsProblem(seven)).toBeNull();
+    expect(textToChips(seven).map((c) => c.text)).toEqual(seven.split(", "));
+    expect(tagsProblem("x".repeat(61))).toContain("61 letters");
+    expect(tagsProblem(Array.from({ length: 14 }, (_, i) => `t${i}`).join(", "))).toContain("Take out 2");
   });
 });

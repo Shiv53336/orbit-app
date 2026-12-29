@@ -9,6 +9,7 @@ import { greetName } from "@/lib/names";
 import { Icon, type IconName } from "../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { cn } from "../ui/cn";
+import { useOverlayStatusIcons } from "../ui/statusIcons";
 
 /** Orbit's deep navy for the strong buttons (Add, Record, Call); a lighter navy in dark mode so it still reads. */
 export const NAVY_BTN = "bg-navy text-white dark:bg-orbit-600";
@@ -29,6 +30,8 @@ export const CARD = "bg-card rounded-card border border-line shadow-xs";
  */
 export function AgencyPage({ title, onClose, action, footer, dock, children, backLabel = "Back" }: { title: string; onClose: () => void; action?: ReactNode; footer?: ReactNode; /** The page's one main action, floating at the bottom over a fade (the mockup's dock). Use DOCK_BTN. */ dock?: ReactNode; children: ReactNode; backLabel?: string }) {
   useEscape(true, onClose);
+  // The page is cream (navy on the dark theme) up to the top edge, whatever picture is on the trip behind it
+  useOverlayStatusIcons("page");
   const titleId = useId();
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -51,9 +54,9 @@ export function AgencyPage({ title, onClose, action, footer, dock, children, bac
   }, []);
   return (
     <Overlay>
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="absolute inset-0 bg-warmbg text-ink flex flex-col animate-drawer motion-reduce:animate-none">
-        <header className="shrink-0 flex items-center gap-2.5 px-4 pt-[max(1rem,calc(var(--safe-t)+0.5rem))] pb-1.5">
-          <button type="button" onClick={onClose} aria-label={backLabel} className="press w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0">
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="absolute inset-0 isolate bg-warmbg text-ink flex flex-col animate-drawer motion-reduce:animate-none">
+        <header className="shrink-0 flex items-center gap-3 px-4 pt-[max(1rem,calc(var(--safe-t)+0.5rem))] pb-2">
+          <button type="button" onClick={onClose} aria-label={backLabel} className="press w-11 h-11 rounded-full bg-card shadow-xs text-ink flex items-center justify-center shrink-0">
             <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
           </button>
           <h1 ref={head} id={titleId} tabIndex={-1} className="flex-1 min-w-0 t-title font-extrabold text-ink truncate outline-none">

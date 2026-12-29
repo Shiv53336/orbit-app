@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { withUpdate } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
-import { aheadNow, atRisk, firstChoice, shiftPlan } from "@/lib/cutoff";
+import { aheadNow, atRisk, firstChoice, shiftPlan, shutBy } from "@/lib/cutoff";
 import { fmtMinutes, fmtTime, minutesOf, sortStops } from "@/lib/dates";
 import { oneLine } from "@/lib/homeTrip";
 import { lateChoices, latePlan, laterPoints, lateSoFar, trainNext } from "@/lib/lateDay";
@@ -21,7 +21,9 @@ import { useTripData } from "../../trip/TripContext";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
+import { toldLine } from "../UpdateSheet";
 import { SheetTitle, many } from "./bits";
+import { going } from "@/lib/skipped";
 
 /** The points with these times instead of their own */
 const withLeaves = (points: MeetingPoint[] | undefined, times: Record<string, string>) => (points ?? []).map((p) => (times[p.id] ? { ...p, leavesAt: times[p.id] } : p));
@@ -42,7 +44,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
   const [en] = usePlanEnglish(trip);
   // Read once: the list must not change under the thumb while the sheet is open
   const [nowMin, setNowMin] = useState(() => tripMinutes(trip, new Date()));
-  const stops = useMemo(() => aheadNow(sortStops(trip.days[day - 1]?.stops ?? []), nowMin), [trip.days, day, nowMin]);
+  const stops = useMemo(() => aheadNow(sortStops(going(trip.days[day - 1]?.stops ?? [])), nowMin), [trip.days, day, nowMin]);
   const { late, options } = useMemo(() => {
     const now = lateBy(stops, nowMin, en);
     return { late: now, options: lateChoices(stops, now, nowMin) };
@@ -89,7 +91,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
       await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, times), lastShift: shift, updates, ...(points ? { meetingPoints: withLeaves(fresh.meetingPoints, leaves) } : {}) }, fresh);
       notifyTrip(trip.id, "update");
       onClose();
-      toast(joined ? "Plan moved, and everyone told" : "Plan moved", {
+      toast(!joined ? "Plan moved" : repo().unsent(trip.id) ? `Plan moved on this phone. ${toldLine(trip.id, joined, "")}` : "Plan moved, and everyone told", {
         label: "Undo",
         run: async () => {
           const now = await currentTrip(trip.id);
@@ -161,7 +163,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
                     <b>{fmtTime(time)}</b>
                   </p>
                   {fixed && <small className="!text-muted">Fixed time</small>}
-                  {c && <small>{c.buffer < 0 ? `Closed by then: it shuts at ${fmtMinutes(c.closes)}` : `Tight: it shuts at ${fmtMinutes(c.closes)}`}</small>}
+                  {c && <small>{shutBy(c) ? `Closed by then: it shuts at ${fmtMinutes(c.closes)}` : `Tight: it shuts at ${fmtMinutes(c.closes)}`}</small>}
                 </li>
               );
             })}

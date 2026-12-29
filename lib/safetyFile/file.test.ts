@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { forgetDateStyle } from "../dates";
 import type { RollCall } from "../types";
-import { esc, fileHtml, fileName, fileSummary, type FileInput } from "./file";
+import { DEFAULT_FORMAT, esc, fileHtml, fileName, fileSummary, type FileInput } from "./file";
 import { ANSWERS, FORM, INK, sign, trek } from "./fixtures";
 import { newIncident, newNote } from "./incidents";
 import { keepRoll } from "./rolls";
@@ -28,6 +29,22 @@ function input(over: Partial<FileInput> = {}): FileInput {
   return { trip, form: FORM, signed, rolls, incidents, madeBy: "Ravi Deshmukh", now: T0 + 999, ...over };
 }
 
+describe("dates and times, on screen and in the file", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    forgetDateStyle();
+  });
+  it.each([
+    ["en-US", "Dec 28, 2026, 10:30 AM"],
+    ["en-IN", "28 Dec 2026, 10:30 AM"],
+    ["de-DE", "28 Dec 2026, 10:30"],
+  ])("follow the phone: %s", (language, said) => {
+    vi.stubGlobal("navigator", { language });
+    forgetDateStyle();
+    expect(DEFAULT_FORMAT.when(new Date(2026, 11, 28, 10, 30).getTime())).toBe(said);
+  });
+});
+
 describe("what the hand-over file contains", () => {
   it("counts everything in it", () => {
     expect(fileSummary(input())).toMatchObject({ travellers: 5, signedNow: 3, signedOld: 0, notSigned: ["Meera Joshi"], versions: 4, earlier: 1, needLook: 1, rolls: 2, incidents: 1, notes: 1, unsent: 0 });
@@ -39,7 +56,7 @@ describe("what the hand-over file contains", () => {
     expect(lines).toContain("4 signed forms from 3 people");
     expect(lines).toContain("1 earlier version that was replaced is included");
     expect(lines).toContain("Not signed: Meera Joshi.");
-    expect(lines).toContain("1 person answered yes to a health question");
+    expect(lines).toContain("1 person answered yes to a question");
     expect(lines).toContain("Roll calls: 2 roll calls");
     expect(lines).toContain("The incident log: 1 entry and 1 follow-up note.");
   });

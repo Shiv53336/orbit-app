@@ -5,6 +5,7 @@ import { dayColor } from "../theme";
 import { legKind } from "../routing/kinds";
 import type { Day, LatLng, Stop, Trip } from "../types";
 import { fmtDistance, type DistanceUnit } from "../units";
+import { going } from "../skipped";
 
 /**
  * A finished trip as one picture: its route, day by day in the days' colours, the places it slept at or ended
@@ -51,7 +52,7 @@ function groundOnly(days: Day[]): Day[] {
 }
 
 export function journeyOf(trip: Trip, name: (s: Stop) => string, unit: DistanceUnit): Journey | null {
-  const sorted = groundOnly(trip.days.map((d) => ({ ...d, stops: sortStops(d.stops) })));
+  const sorted = groundOnly(trip.days.map((d) => ({ ...d, stops: sortStops(going(d.stops)) })));
   const days = sorted.map((d, i) => ({ day: i + 1, color: dayColor(i + 1), lines: dayLines(d).filter((l) => l.line.length > 1) }));
   const places: JourneyPlace[] = [];
   const add = (s: Stop | undefined, day: number) => {
@@ -67,7 +68,7 @@ export function journeyOf(trip: Trip, name: (s: Stop) => string, unit: DistanceU
   if (!days.some((d) => d.lines.length) || places.length < 2) return null;
 
   const total = tripTotals({ days: sorted });
-  const stops = trip.days.reduce((n, d) => n + d.stops.length, 0);
+  const stops = trip.days.reduce((n, d) => n + going(d.stops).length, 0);
   const highest = Math.max(-Infinity, ...sorted.map((d) => dayHeights(d, name)?.profile).flatMap((p) => p?.h ?? []));
   const climbs = sorted.map((d) => dayClimb(d)?.up ?? 0).reduce((a, b) => a + b, 0);
   const stats = [

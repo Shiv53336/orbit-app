@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { dayProgress, fmtTime, tripPhase, tripSpan, tripStatusText } from "@/lib/dates";
+import { saysClosingTime } from "@/lib/closingWords";
 import { useNow, useOnline } from "@/lib/hooks";
 import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
@@ -84,6 +85,18 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
     if (ui.packOpen) setPack(true);
     setUI({ infoOpen: false, videoOpen: false, packOpen: false });
   }, [ui.infoOpen, ui.videoOpen, ui.packOpen, setUI]);
+
+  // An alert that someone asked to join: it can be here before the request itself is
+  useEffect(() => {
+    if (!ui.askOpen) return;
+    if (pendingRequests) {
+      setInfo(true);
+      setUI({ askOpen: false });
+      return;
+    }
+    const t = setTimeout(() => setUI({ askOpen: false }), 15_000);
+    return () => clearTimeout(t);
+  }, [ui.askOpen, pendingRequests, setUI]);
 
   const online = useOnline();
   const now = useNow(60_000);
@@ -237,13 +250,13 @@ export function DayBadge({ day, children }: { day: number; children?: ReactNode 
 
 /** "1 pin to check": legs whose km can't be right for the times (lib/geo legLooksWrong), left out of a km total */
 export function pinsToCheck(n: number): string {
-  return `${n} pin${n === 1 ? "" : "s"} to check`;
+  return `${n}\u00a0pin${n === 1 ? "" : "s"}\u00a0to\u00a0check`;
 }
 
 /** A stop's rule chips: the group's own tags, plus the closing time when one is set. */
 export function stopChips(stop: Stop): StopChip[] {
   const chips = [...(stop.chips ?? [])];
-  if (stop.closesAt && !chips.some((c) => /close|exit|⏰/i.test(c.text))) chips.push({ text: `⏰ Closes ${fmtTime(stop.closesAt)}`, tone: "amber" });
+  if (stop.closesAt && !chips.some((c) => saysClosingTime(c.text) || /exit|⏰/i.test(c.text))) chips.push({ text: `⏰ Closes ${fmtTime(stop.closesAt)}`, tone: "amber" });
   return chips;
 }
 

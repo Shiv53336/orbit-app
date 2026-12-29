@@ -3,19 +3,21 @@
 import { useMemo, useState } from "react";
 import { canManage } from "@/lib/agency";
 import { dayDate, fmtTime, sortStops } from "@/lib/dates";
-import { mapsPlaceUrl } from "@/lib/geo";
+import { navigateUrl } from "@/lib/geo";
 import { deleteStop, editStop, linksOf, moveStopToDay, restoreStop, setTimes } from "@/lib/ops";
 import { fixedStops, step } from "@/lib/planOrder";
 import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
-import { sayDay } from "@/lib/planWords";
+import { sayDay, sayTripDay } from "@/lib/planWords";
 import { switchTab } from "@/lib/router";
 import { edgeOfDay, nudgeTime } from "@/lib/stopTime";
+import { closingSaid, saysClosingTime } from "@/lib/closingWords";
 import { VAULT_STYLE } from "@/lib/theme";
+import { isSkipped } from "@/lib/skipped";
 import type { Stop } from "@/lib/types";
 import { saveScroll, useTripUI } from "@/lib/ui-state";
 import { PaperButton, paperBtn } from "../../paper";
 import { Icon } from "../../ui/Icon";
-import { Sheet } from "../../ui/Sheet";
+import { Sheet, useEscape } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
 import { Chips } from "../parts";
@@ -43,12 +45,17 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   /** "15 min later" would be tomorrow: said here, and nothing is changed */
   const [edge, setEdge] = useState(false);
   const name = stopPlace(stop, en);
+  /** Left out today by Running late: the one thing to do is to put it back */
+  const skipped = isSkipped(stop);
   const note = stopNote(stop, en);
   const stops = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
   const linked = docs.filter((d) => d.stopId === stop.id);
   // The closing time stands with the stop's own, unless its note already says it
-  const said = !!stop.closesAt && note.includes(fmtTime(stop.closesAt).replace(/\s?[AP]M$/, ""));
-  const chips = (stop.chips ?? []).filter((c) => !(stop.closesAt && /^(?:⏰\s*)?closes\b/i.test(c.text)));
+  const said = !!stop.closesAt && closingSaid(note, stop.closesAt);
+  const chips = (stop.chips ?? []).filter((c) => !(stop.closesAt && saysClosingTime(c.text)));
+
+  // "Dinner, rest" with no pin is nowhere to navigate to
+  const way = navigateUrl(stop);
 
   function change(to: NonNullable<ReturnType<typeof step>>) {
     onClose();
@@ -66,7 +73,7 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   async function moveTo(n: number) {
     onClose();
     const undo = await moveStopToDay(trip.id, stop.id, n, docs);
-    toast(`${name} moved to Day ${n}`, { label: "Undo", run: () => void undo() });
+    toast(`${name} moved to ${sayTripDay(trip, n, true)}`, { label: "Undo", run: () => void undo() });
   }
 
   async function remove() {
@@ -102,6 +109,7 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   if (moving)
     return (
       <Sheet open onClose={onClose} title={heading}>
+        <BackTo onBack={() => setMoving(false)} />
         <div>
           {trip.days.map((d, i) => {
             if (i + 1 === day) return null;
@@ -142,7 +150,7 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
           <span>
             <b>{name}</b>
             <small>
-              {fmtTime(stop.time)}
+              {skipped ? `Skipped, was at ${fmtTime(stop.time)}` : fmtTime(stop.time)}
               {stop.closesAt && !said && `, closes ${fmtTime(stop.closesAt)}`}
               {note && `\n${note}`}
             </small>
@@ -150,11 +158,24 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
         </div>
         {chips.length > 0 && <Chips chips={chips} className="pb-3" />}
         <div className="pp-acts pb-2">
-          <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" onClick={onClose} className={paperBtn("gold")}>
-            <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
-            Navigate
-          </a>
-          {canEdit && (
+          {skipped && canEdit && (
+            <PaperButton
+              tone="gold"
+              onClick={() => {
+                onClose();
+                acts.putBack(stop);
+              }}
+            >
+              Put it back
+            </PaperButton>
+          )}
+          {way && (
+            <a href={way} target="_blank" rel="noopener noreferrer" onClick={onClose} className={paperBtn(skipped && canEdit ? "line" : "gold")}>
+              <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+              Navigate
+            </a>
+          )}
+          {canEdit && !skipped && (
             <PaperButton
               tone="line"
               icon={stop.done ? undefined : "check"}
@@ -252,6 +273,12 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
       </div>
     </Sheet>
   );
+}
+
+/** While the days to move to are shown, Back returns to the stop's own sheet instead of closing it */
+function BackTo({ onBack }: { onBack: () => void }) {
+  useEscape(true, onBack);
+  return null;
 }
 
 function Row({ icon, label, sub, side, onClick }: { icon: Parameters<typeof Icon>[0]["name"]; label: string; sub?: string; side?: string; onClick: () => void }) {

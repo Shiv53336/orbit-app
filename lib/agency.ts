@@ -7,7 +7,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { bookingStatus } from "./bookings";
-import { addDays, diffDays, parseISODate, toISODate, tripPhase } from "./dates";
+import { addDays, diffDays, fmtSpan, fmtSpanYear, hasDates, parseISODate, startOfDay, toISODate, tripPhase } from "./dates";
 import { newId } from "./ids";
 import { paidIndex, standing, type Standing } from "./pay/plan";
 import { readJSON, writeJSON } from "./storage";
@@ -300,7 +300,7 @@ export function tripsToRefresh<T extends Pick<Trip, "agency" | "startDate" | "da
   for (const trip of trips) {
     if (!isAgencyOwner(trip, uid) || tripPhase(trip, now).phase === "done") continue;
     const was = trip.agency!;
-    const next: TripAgency = { ...tripAgency(agency, uid), ...(was.leaders ? { leaders: was.leaders } : {}), ...(was.toLead ? { toLead: was.toLead } : {}) };
+    const next: TripAgency = { ...tripAgency(agency, uid), ...(was.leaders ? { leaders: was.leaders } : {}), ...(was.toLead ? { toLead: was.toLead } : {}), ...(was.seats ? { seats: was.seats } : {}), ...(was.paper ? { paper: was.paper } : {}) };
     const same = was.name === next.name && (was.city ?? "") === (next.city ?? "") && (was.phone ?? "") === (next.phone ?? "") && (was.logo ?? null) === (next.logo ?? null);
     if (!same) out.push({ trip, agency: next });
   }
@@ -416,15 +416,17 @@ export function updateMessage(trip: Pick<Trip, "name" | "agency">, kind: UpdateK
   return `${trip.name}: ${UPDATE_LABEL[kind].toLowerCase()}${from}\n\n${text.trim()}`;
 }
 
-/** "10 min ago", "3 h ago", "Yesterday", or the date. */
+/** "10 min ago", "3 h ago", "Yesterday", or the date: "27 December". Yesterday is the day before today, not any time up to two days ago. */
 export function fmtAgo(at: number, now: number): string {
   const min = Math.max(0, Math.round((now - at) / 60_000));
   if (min < 1) return "Just now";
   if (min < 60) return `${min} min ago`;
   const h = Math.round(min / 60);
   if (h < 24) return `${h} h ago`;
-  if (h < 48) return "Yesterday";
-  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const [then, today] = [startOfDay(new Date(at)), startOfDay(new Date(now))];
+  if (diffDays(today, then) === 1) return "Yesterday";
+  const day = toISODate(then);
+  return then.getFullYear() === today.getFullYear() ? fmtSpan(day, day) : fmtSpanYear(day, day);
 }
 
 /**
@@ -439,7 +441,9 @@ export function fmtAgo(at: number, now: number): string {
  */
 export function copyExtras(src: Pick<Trip, "startDate" | "pay" | "contacts" | "stays" | "info">, newStart: string): Partial<Pick<Trip, "pay" | "contacts" | "stays" | "info">> {
   const shift = diffDays(parseISODate(newStart), parseISODate(src.startDate));
-  const move = (iso: string | null | undefined) => (iso ? toISODate(addDays(parseISODate(iso), shift)) : null);
+  // From or to a trip without dates there is no number of days to move by
+  const dated = hasDates(src) && hasDates({ startDate: newStart });
+  const move = (iso: string | null | undefined) => (iso && dated ? toISODate(addDays(parseISODate(iso), shift)) : null);
   const out: Partial<Pick<Trip, "pay" | "contacts" | "stays" | "info">> = {};
   if (src.pay) {
     const { paid: _paid, own: _own, records: _records, tallied: _tallied, ...plan } = src.pay;
@@ -457,7 +461,7 @@ export function copyPlan(days: Trip["days"]): { days: Trip["days"]; ids: Map<str
   const copy = days.map((d) => ({
     ...d,
     stops: d.stops.map((s) => {
-      const { done: _done, docId: _docId, road: _road, ...rest } = s;
+      const { done: _done, skipped: _skipped, docId: _docId, road: _road, ...rest } = s;
       const id = newId();
       ids.set(s.id, id);
       return { ...rest, id };
@@ -491,9 +495,18 @@ export function asTravellerView(runs: boolean, canEdit: boolean, preview: boolea
   return on ? { runs: false, canEdit: false, preview: true } : { runs, canEdit, preview: false };
 }
 
-/** Friends plan together; on an agency trip only the agency and its tour leaders change the plan (the security rules say the same). */
-export function canEditPlan(trip: Pick<Trip, "agency" | "ownerId">, uid: UserId): boolean {
-  return !trip.agency || trip.ownerId === uid || canManage(trip, uid);
+/**
+ * Friends plan together, all but those whoever runs the trip lets only look at it (Trip.lookers); on an agency trip only
+ * the agency and its tour leaders change the plan (the security rules say the same).
+ */
+export function canEditPlan(trip: Pick<Trip, "agency" | "ownerId" | "lookers">, uid: UserId): boolean {
+  if (trip.ownerId === uid) return true;
+  return trip.agency ? canManage(trip, uid) : !trip.lookers?.includes(uid);
+}
+
+/** Bookings are an agency's own work list, which its clients don't see. On a friends' trip they are everyone's, also of someone who may only look at the plan. */
+export function sharesBookings(trip: Pick<Trip, "agency" | "ownerId">, uid: UserId): boolean {
+  return !trip.agency || canEditPlan(trip, uid);
 }
 
 /**
@@ -663,7 +676,9 @@ export function feedbackSummary(trip: Pick<Trip, "members" | "agency" | "ownerId
     .filter(([, f]) => f.text.trim())
     .map(([id, f]) => ({ member: trip.members.find((m) => m.id === id) ?? null, text: f.text.trim(), stars: f.overall, at: f.at }))
     .sort((a, b) => b.at - a.at);
-  return { answered: entries.length, total: all.filter((m) => m.userId).length, avg, comments };
+  // Someone who answered and has left the app since was asked too
+  const said = new Set(entries.map(([id]) => id));
+  return { answered: entries.length, total: all.filter((m) => m.userId || said.has(m.id)).length, avg, comments };
 }
 
 /** Travellers are asked on the last day of the trip and for two weeks after it. */

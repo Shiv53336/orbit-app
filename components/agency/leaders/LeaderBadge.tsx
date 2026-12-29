@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { leadOn, type CrewLeader } from "@/lib/crew";
-import { fmtSpan, tripPhase } from "@/lib/dates";
+import { leadOn, type CrewLeader, type TripLead } from "@/lib/crew";
+import { fmtSpan, hasDates, tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import { tripDialCountries, whatsappUrl } from "@/lib/people";
 import { deviceRegion, dialCountries } from "@/lib/phone";
@@ -51,7 +51,8 @@ export function LeaderBadge({ leader, crewing, agency, onTrips, onClose }: { lea
   const first = firstName(leader.name);
   const countries = mine[0] ? tripDialCountries(mine[0].t) : dialCountries({ region: deviceRegion() });
   const chat = leader.phone ? whatsappUrl(leader.phone, "", countries, device === "computer") : null;
-  const confirmed = !!leader.uid || mine.some((x) => x.lead.state === "leads");
+  const at = (state: TripLead["state"]) => mine.some((x) => x.lead.state === state);
+  const standing = leader.uid || at("leads") ? "In the app" : at("joined") ? "Joined, waits for your yes" : at("asked") ? "Asks to join, waits for your yes" : mine.length ? "Invited, not joined yet" : "Not on a trip yet";
   const digits = leader.phone.replace(/[^\d+]/g, "");
 
   async function remove() {
@@ -101,7 +102,7 @@ export function LeaderBadge({ leader, crewing, agency, onTrips, onClose }: { lea
                 </i>
                 <div>
                   <b>{leader.name}</b>
-                  <small>{confirmed ? "In the app" : mine.length ? "Invited, not joined yet" : "Not on a trip yet"}</small>
+                  <small>{standing}</small>
                 </div>
               </div>
               <dl>
@@ -112,7 +113,7 @@ export function LeaderBadge({ leader, crewing, agency, onTrips, onClose }: { lea
                 {mine.length ? (
                   mine.map(({ t, lead }) => (
                     <div key={t.id}>
-                      <dt>{tripPhase(t, now).phase === "live" ? "Now" : fmtSpan(t.startDate, t.startDate)}</dt>
+                      <dt>{!hasDates(t) ? "No dates yet" : tripPhase(t, now).phase === "live" ? "Now" : fmtSpan(t.startDate, t.startDate)}</dt>
                       <dd>
                         {t.name}
                         {lead.state === "waiting" && <small>Waiting for them to join</small>}

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { newId } from "@/lib/ids";
+import { shortNames, twinNotes } from "@/lib/groups/twins";
 import { findsPerson } from "@/lib/names";
 import { NOTE_MAX, REF_MAX, setRecordGone, standing, withRecord } from "@/lib/pay/plan";
 import { METHOD_LABEL } from "@/lib/pay/remind";
@@ -29,6 +30,9 @@ const FACES = 5;
 export function RecordSheet({ who: initial, choices, edit, refund, onClose }: { who: string; /** Who can be picked: leave out to record for `who` only */ choices?: Member[]; edit?: PayRecord; /** Opens as a refund */ refund?: boolean; onClose: () => void }) {
   const { trip, user, pay, currency, today, fmt, day, savePay } = usePay();
   const people = choices?.length ? choices : trip.members.filter((m) => m.id === initial);
+  /** Which of two people with the same name, so money is not written down for the other one */
+  const twins = twinNotes(trip);
+  const short = shortNames(people, twins);
   const [who, setWho] = useState(edit?.memberId ?? (people.some((m) => m.id === initial) ? initial : (people[0]?.id ?? "")));
   /** Money given back to the traveller, not money in (a cancellation, an overpayment) */
   const [back, setBack] = useState(!!edit?.refund || !!refund);
@@ -158,22 +162,22 @@ export function RecordSheet({ who: initial, choices, edit, refund, onClose }: { 
             m && (
               <p className="flex items-center gap-3 t-body font-semibold text-ink">
                 <Face member={m} small />
-                <span className="min-w-0 break-words">{m.name}</span>
+                <span className="min-w-0 break-words">{[m.name, twins.get(m.id)].filter(Boolean).join(", ")}</span>
               </p>
             )
           ) : people.length <= FACES ? (
             <div role="radiogroup" aria-labelledby="pay-who-label" className="py-faces" data-n={people.length}>
               {people.map((p) => (
-                <button key={p.id} type="button" role="radio" aria-checked={p.id === who} aria-label={p.name} onClick={() => setWho(p.id)}>
+                <button key={p.id} type="button" role="radio" aria-checked={p.id === who} aria-label={[p.name, twins.get(p.id)].filter(Boolean).join(", ")} onClick={() => setWho(p.id)}>
                   <Face member={p} small />
-                  <span>{shortName(p, people)}</span>
+                  <span>{short.get(p.id)}</span>
                 </button>
               ))}
             </div>
           ) : (
             <button type="button" className="py-wf py-who" aria-labelledby="pay-who-label pay-who-name" onClick={() => setPicking(true)}>
               {m && <Face member={m} small />}
-              <span id="pay-who-name">{m?.name}</span>
+              <span id="pay-who-name">{m && [m.name, twins.get(m.id)].filter(Boolean).join(", ")}</span>
               <Icon name="chevronDown" className="w-[18px] h-[18px] shrink-0 text-muted" strokeWidth={2.2} />
             </button>
           )}
@@ -239,7 +243,7 @@ export function RecordSheet({ who: initial, choices, edit, refund, onClose }: { 
           value={who}
           line={(id) => {
             const s = standing(pay, id, today);
-            return s.owes ? `${fmt(s.owes)} to pay` : `${fmt(s.paid)} paid`;
+            return [twins.get(id), s.owes ? `${fmt(s.owes)} to pay` : s.paid || s.price ? `${fmt(s.paid)} paid` : "Nothing to pay"].filter(Boolean).join(", ");
           }}
           phone={(id) => recordOf(trip, id).phone}
           onPick={(id) => {
@@ -254,14 +258,6 @@ export function RecordSheet({ who: initial, choices, edit, refund, onClose }: { 
 }
 
 const ORDER: PayMethod[] = ["upi", "cash", "bank", "card", "other"];
-
-/** "Anita", or "Anita K." when two people beside each other are called that. */
-function shortName(m: Member, all: Member[]): string {
-  const first = firstName(m.name);
-  if (all.filter((x) => firstName(x.name) === first).length < 2) return first;
-  const last = m.name.trim().split(/\s+/).pop() ?? "";
-  return last && last !== first ? `${first} ${last[0]}.` : first;
-}
 
 /** Everyone who can be picked, with what they still owe. A trip of 150 is searched by name or number. */
 function WhoSheet({ title, people, value, line, phone, onPick, onClose }: { title: string; people: Member[]; value: string; line: (id: string) => string; phone: (id: string) => string; onPick: (id: string) => void; onClose: () => void }) {

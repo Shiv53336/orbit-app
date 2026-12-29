@@ -68,11 +68,11 @@ function openChat(url: string): boolean {
 /**
  * Sends it that way. "opened": the WhatsApp chat or the share sheet came up. "copied": the text is on the
  * clipboard to paste. A chat the browser refused to open falls back to a copy. It does not say whether the
- * message went out: a screen that says "Sent" uses `deliver`.
+ * message went out: a screen that says "Sent" uses `deliver`. "closed": the share sheet was closed without choosing anyone.
  */
-export async function send(out: Outgoing, data: { title: string; text: string }): Promise<"opened" | "copied" | "failed"> {
+export async function send(out: Outgoing, data: { title: string; text: string }): Promise<"opened" | "copied" | "failed" | "closed"> {
   const r = await deliver(out, data);
-  return r === "sent" || r === "closed" ? "opened" : r;
+  return r === "sent" ? "opened" : r;
 }
 
 /** Sends it that way and says how much is known: "sent" only when the share sheet reports it, "closed" when nothing was chosen. */

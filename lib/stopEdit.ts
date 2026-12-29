@@ -10,14 +10,29 @@ import type { LatLng, Stop, StopChip } from "./types";
 
 export const chipsToText = (chips: StopChip[] | undefined): string => (chips ?? []).map((c) => c.text).join(", ");
 
+/** How many tags a stop keeps, and how long one can be. The page says so before anything is left out (tagsProblem). */
+export const TAGS_MAX = 12;
+export const TAG_MAX = 60;
+
+const split = (text: string): string[] =>
+  text
+    .split(/[,،，、]/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+/** Why these tags can't be saved as they are, for the line under the box; null when they can. */
+export function tagsProblem(text: string): string | null {
+  const tags = split(text);
+  const long = tags.find((t) => t.length > TAG_MAX);
+  if (long) return `“${long.slice(0, 24).trim()}…” has ${long.length} letters. Keep each one to ${TAG_MAX}, or put it in the note.`;
+  return tags.length > TAGS_MAX ? `A stop keeps ${TAGS_MAX} of these, and here are ${tags.length}. Take out ${tags.length - TAGS_MAX}.` : null;
+}
+
 /** Tags as typed, with a comma between. One the stop already has keeps its own colour. */
 export function textToChips(text: string, before: StopChip[] = []): StopChip[] {
-  return text
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .slice(0, 6)
-    .map((t) => before.find((c) => c.text === t) ?? { text: t.slice(0, 32), tone: chipToneFor(t) });
+  return split(text)
+    .slice(0, TAGS_MAX)
+    .map((t) => before.find((c) => c.text === t) ?? { text: t.slice(0, TAG_MAX), tone: chipToneFor(t) });
 }
 
 export interface StopForm {

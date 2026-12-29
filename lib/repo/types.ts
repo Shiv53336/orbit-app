@@ -37,7 +37,7 @@ export interface PendingFiles {
   held: number;
 }
 
-export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates" | "rollCall" | "groups" | "stays" | "contacts" | "info" | "pay" | "people" | "meetingPoints">>;
+export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "lookers" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates" | "rollCall" | "groups" | "stays" | "contacts" | "info" | "pay" | "people" | "meetingPoints">>;
 
 /**
  * Everything the UI needs from storage. v0 ships LocalRepository
@@ -58,6 +58,8 @@ export interface Repository {
    * only the difference is saved, so other people's edits made meanwhile stay.
    */
   updateTrip(tripId: string, patch: TripPatch, base?: Trip): Promise<void>;
+  /** Whether a change this person made to the trip is still only on this phone: no signal, or a slow one. */
+  unsent(tripId: string): boolean;
   deleteTrip(tripId: string): Promise<void>;
   /**
    * The trip as it is saved now, when nothing was ever added to it (photo, expense, document, booking, to-do);
@@ -77,6 +79,8 @@ export interface Repository {
   leaveTrip(tripId: string, user: AppUser): Promise<void>;
   /** Admin only: a new invite code; links with the old one stop working. Returns the new code. */
   resetInviteCode(tripId: string): Promise<string>;
+  /** Admin only, on a friends' trip: someone who has joined runs it from now on. The old organiser stays on it, and can then leave. */
+  handOverTrip(tripId: string, userId: UserId): Promise<void>;
   /** Admin only: takes away someone's access. Their name stays on old expenses and photos. */
   removeMember(tripId: string, userId: UserId): Promise<void>;
 
@@ -101,6 +105,8 @@ export interface Repository {
    * lost a like whenever two people tapped at the same moment: the second write was made from a stale list.
    */
   setLike(tripId: string, photoId: string, userId: string, on: boolean): Promise<void>;
+  /** One person's own tick on a checklist line of an agency trip (lib/checklist.ts), written on its own like a like. */
+  setTick(tripId: string, itemId: string, userId: string, on: boolean): Promise<void>;
 
   /**
    * Saves a photo / file. opts.private: a private vault file (only its owner may read it).

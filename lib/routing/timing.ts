@@ -7,6 +7,7 @@ import type { LatLng, Stop } from "../types";
 import { canRoute, matrixFor, type EngineOptions } from "./engine";
 import { KIND_PHRASE, legKind } from "./kinds";
 import { isRouted, type LegKind, type RoutedKind } from "./types";
+import { going } from "../skipped";
 
 /**
  * Does the day fit? Given a day's stops (planned time, how long the group stays) and the travel time
@@ -327,7 +328,7 @@ export interface DayInput {
  * else an estimate.
  */
 export function dayInput(dayStops: Stop[], nameOf: (s: Stop) => string = (s) => s.place): DayInput {
-  const sorted = sortStops(dayStops);
+  const sorted = sortStops(going(dayStops));
   const kinds = sorted.slice(0, -1).map((s, i) => legKind(s, sorted[i + 1]));
   const stops = sorted.map((s, i): TimingStop => {
     const byPlan = (k: LegKind | undefined) => !!k && !isRouted(k);

@@ -1,1 +1,1 @@
-{"phone":"","jobs":[{"name":"info-before","cmd":"TAG=before node qa/repro.mjs info"},{"name":"mock","cmd":"node qa/mock.mjs"}]}
+{"phone": "", "jobs": [{"name": "info-all", "cmd": "bash qa/infoall.sh"}]}

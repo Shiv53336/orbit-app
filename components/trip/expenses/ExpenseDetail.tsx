@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { dayDate, fmtDateTime } from "@/lib/dates";
-import { useBlobUrl } from "@/lib/hooks";
+import { useBlobUrlState } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { currencyOf, expenseShares, formatBytes, formatMoney, splitLabel } from "@/lib/money";
 import { editLines, removalEntry } from "@/lib/moneyTrace";
@@ -11,13 +12,16 @@ import { repo } from "@/lib/repo";
 import { expenseCategoryLabel } from "@/lib/theme";
 import type { Expense } from "@/lib/types";
 import { PaperButton } from "../../paper";
+import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/Toast";
 import { useStopIndex } from "../parts";
 import { useTripData } from "../TripContext";
+import { useFold } from "./BigSettle";
 import { holdTaps } from "./holdTaps";
 import { len } from "./look";
 import { Picture, SheetTitle, useNames } from "./parts";
+import { ReceiptView } from "./ReceiptView";
 
 /** One expense: what it was, each person's part, the receipt, and who added or changed it. */
 export function ExpenseDetail({ expense, art, onClose, onEdit }: { expense: Expense; art: string | null; onClose: () => void; onEdit: (e: Expense) => void }) {
@@ -27,7 +31,8 @@ export function ExpenseDetail({ expense, art, onClose, onEdit }: { expense: Expe
   const e = expenses.find((x) => x.id === expense.id) ?? expense;
   const fm = (minor: number) => formatMoney(minor, currencyOf(e));
   const shares = expenseShares(e, trip.members);
-  const receiptUrl = useBlobUrl(e.receipt?.blobKey);
+  const receipt = useBlobUrlState(e.receipt?.blobKey);
+  const [large, setLarge] = useState(false);
   const at = e.stopId ? stops.get(e.stopId) : undefined;
   const day = at?.day ?? e.day;
   const split = splitLabel(e, trip.members);
@@ -47,13 +52,16 @@ export function ExpenseDetail({ expense, art, onClose, onEdit }: { expense: Expe
     });
     onClose();
   }
-  const history = editLines(e, trip.members);
+  const history = editLines(e, trip.members, user.id);
+  // In a big group: yourself and a few more, the rest a tap away, so the receipt and the history stay near
+  const parts = Object.entries(shares).sort(([a], [b]) => Number(names.mine(b)) - Number(names.mine(a)));
+  const fold = useFold(parts.length, "people", 5, 12);
 
   return (
     <Sheet
       open
       onClose={onClose}
-      title={<SheetTitle>{day ? dayLabel(dayDate(trip, day)) : "No specific day"}</SheetTitle>}
+      title={<SheetTitle>{day ? dayLabel(dayDate(trip, day)) : "No day"}</SheetTitle>}
       footer={
         <div className="pp-acts mn-dock">
           <PaperButton icon="pencil" onClick={() => onEdit(e)}>
@@ -81,7 +89,7 @@ export function ExpenseDetail({ expense, art, onClose, onEdit }: { expense: Expe
           <b style={len(fm(e.amountPaise))}>{fm(e.amountPaise)}</b>
         </div>
         <div className="mn-lt">
-          {Object.entries(shares).map(([id, amt]) => {
+          {(fold.more ? parts.slice(0, fold.shown) : Object.entries(shares)).map(([id, amt]) => {
             const n = e.splitMode === "shares" ? e.shareUnits?.[id] : undefined;
             return (
               <div key={id}>
@@ -105,16 +113,28 @@ export function ExpenseDetail({ expense, art, onClose, onEdit }: { expense: Expe
             </div>
           ))}
         </div>
+        {fold.more}
         {split.kind !== "all" && <p className="mn-small mt-1">{split.kind === "subset" ? `Split between ${split.text}` : split.text}</p>}
       </div>
       {e.receipt && (
         <div>
           <h3 className="mn-h4 mb-2">
-            Receipt <span className="font-medium text-muted">({formatBytes(e.receipt.bytes)} on this device)</span>
+            Receipt <span className="font-medium text-muted">({formatBytes(e.receipt.bytes)})</span>
           </h3>
           <div className="pp-card overflow-hidden flex justify-center p-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {receiptUrl ? <img src={receiptUrl} alt="Receipt" className="max-h-72 w-auto rounded-2xl" /> : <div className="h-40 w-full bg-well animate-pulse rounded-2xl" />}
+            {receipt.url ? (
+              <button type="button" onClick={() => setLarge(true)} aria-label="Open the receipt full screen" className="mn-rcpt">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={receipt.url} alt="Receipt" className="max-h-72 w-auto rounded-2xl" />
+                <span aria-hidden>
+                  <Icon name="search" className="w-[18px] h-[18px]" strokeWidth={2.2} />
+                </span>
+              </button>
+            ) : receipt.missing ? (
+              <p className="mn-small px-3 py-5 text-center">This photo hasn&apos;t come down to this phone yet. It shows here once you&apos;re online and it has been sent.</p>
+            ) : (
+              <div className="h-40 w-full bg-well animate-pulse rounded-2xl" role="status" aria-label="Loading the receipt" />
+            )}
           </div>
         </div>
       )}
@@ -129,6 +149,7 @@ export function ExpenseDetail({ expense, art, onClose, onEdit }: { expense: Expe
           </p>
         ))}
       </div>
+      {large && receipt.url && <ReceiptView url={receipt.url} title={e.title} onClose={() => setLarge(false)} />}
     </Sheet>
   );
 }

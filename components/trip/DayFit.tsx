@@ -6,6 +6,7 @@ import { sayDay } from "@/lib/planWords";
 import { useNow, useOnline } from "@/lib/hooks";
 import { currentTrip } from "@/lib/ops";
 import { stopPlace } from "@/lib/planText";
+import { dayClocks } from "@/lib/tripClock";
 import { repo } from "@/lib/repo";
 import { backToOrder, dayFit, fitWithOrder, inNewOrder, span, type DayTiming, type OrderSuggestion } from "@/lib/routing";
 import type { LatLng, Stop, Trip } from "@/lib/types";
@@ -16,6 +17,7 @@ import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { shortPlace } from "./placeName";
+import { going } from "@/lib/skipped";
 
 /**
  * "This day runs 50 minutes over": the timing check (lib/routing/fit.ts) for the people who can change the
@@ -33,7 +35,9 @@ export function useDayFits(trip: Trip, canEdit: boolean, en: boolean): (DayTimin
   return useMemo(
     () =>
       trip.days.map((d, i) => {
-        if (!canEdit || i + 1 < from || d.stops.length < 2 || d.stops.every((s) => s.done)) return null;
+        if (!canEdit || i + 1 < from || going(d.stops).length < 2 || d.stops.every((s) => s.done)) return null;
+        // Through two time zones the plan's clock times don't say how long the way may take
+        if (dayClocks(d.stops)) return null;
         const t = dayFit(d.stops, nameOf(en));
         return t.headline ? t : null;
       }),
@@ -92,7 +96,7 @@ function OrderSketch({ stops, order, names }: { stops: Stop[]; order: string[]; 
 export function DayFitSheet({ trip, day, en, onClose, onEditStop }: { trip: Trip; day: number; en: boolean; onClose: () => void; onEditStop?: (stop: Stop) => void }) {
   const online = useOnline();
   const titleId = useId();
-  const stops = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
+  const stops = useMemo(() => sortStops(going(trip.days[day - 1]?.stops ?? [])), [trip.days, day]);
   const base = useMemo(() => dayFit(stops, nameOf(en)), [stops, en]);
   const [better, setBetter] = useState<OrderSuggestion | null>(null);
   const [busy, setBusy] = useState(false);

@@ -2,12 +2,13 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { guests, payState, type PayRow } from "@/lib/agency";
+import { twinNotes } from "@/lib/groups/twins";
 import { findsPerson } from "@/lib/names";
 import { saveFile } from "@/lib/native";
-import { payCsv } from "@/lib/pay/export";
+import { fileStem, payCsv } from "@/lib/pay/export";
 import { howSummary, planLine } from "@/lib/pay/lines";
 import { stepsFor } from "@/lib/pay/plan";
-import { leadingLine, owingGroups, owingLine, paidLine, payTotals } from "@/lib/pay/view";
+import { byName, leadingLine, owingGroups, owingLine, paidAndFree, paidLine, payTotals } from "@/lib/pay/view";
 import { recordOf } from "@/lib/people";
 import { PageAction, PaperButton, PaperPage, People, Ticket } from "../../paper";
 import { Icon, type IconName } from "../../ui/Icon";
@@ -15,7 +16,7 @@ import { Sheet } from "../../ui/Sheet";
 import { RollingNumber } from "../../ui/SlidingTabs";
 import { toast, toastError } from "../../ui/Toast";
 import { AgencyHowSheet, TripHowSheet } from "./HowSheet";
-import { Face, FindBox, amountSize } from "./parts";
+import { Face, FindBox, FitAmount, amountSize } from "./parts";
 import { PersonPaySheet } from "./PersonPay";
 import { PriceSheet } from "./PriceSheet";
 import { RecordSheet } from "./RecordSheet";
@@ -40,9 +41,15 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<"owe" | "paid">("owe");
   const [whole, setWhole] = useState(false);
   const [query, setQuery] = useState("");
-  const state = useMemo(() => payState(trip, today), [trip, today]);
+  const state = useMemo(() => {
+    const s = payState(trip, today);
+    return { ...s, overdue: byName(s.overdue), pending: byName(s.pending), full: byName(s.full) };
+  }, [trip, today]);
   const total = useMemo(() => payTotals(state), [state]);
+  const { paid: paidUp, free } = useMemo(() => paidAndFree(state), [state]);
   const all = guests(trip);
+  /** Which of two people with the same name: "number ends 0037" */
+  const twins = useMemo(() => twinNotes(trip, guests(trip)), [trip]);
   const owing = [...state.overdue, ...state.pending];
   const everyone = !!pay && all.length > 0 && owing.length === 0;
   const some = !!pay && owing.length > 0;
@@ -52,7 +59,9 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
   // Whoever is on the tab that is left empty is on the other one
   const onPaid = tab === "paid" ? state.full.length > 0 || !owing.length : !owing.length;
   // Money to give back needs doing: those people are first among the ones who have paid
-  const full = [...state.full.filter((r) => r.over > 0), ...state.full.filter((r) => r.over === 0)];
+  const full = [...paidUp.filter((r) => r.over > 0), ...paidUp.filter((r) => r.over === 0), ...free];
+  /** Every price is 0, or cancelled: nobody paid, and nobody has to */
+  const nothing = everyone && !paidUp.length;
   const list = onPaid ? full : owing;
   const long = list.length > FIRST;
   const finding = long && !!query.trim();
@@ -62,7 +71,7 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
     setOpen(null);
     // Every traveller's standing and every payment and refund, as a file a spreadsheet opens
     const file = new Blob([payCsv(trip, today)], { type: "text/csv;charset=utf-8" });
-    const r = await saveFile(file, `${trip.name.replace(/[^\w]+/g, "-").slice(0, 40) || "trip"}-payments-${today}.csv`, `${trip.name}: payments`);
+    const r = await saveFile(file, `${fileStem(trip.name)}-payments-${today}.csv`, `${trip.name}: payments`);
     if (r === "failed") toastError("Couldn't save the file");
     else if (r === "downloaded") toast("The list is saved as a spreadsheet");
   }
@@ -75,6 +84,7 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
         <span>
           <b>{r.member.name}</b>
           <small>
+            {twins.has(r.member.id) && `${twins.get(r.member.id)} · `}
             {paid ? paidLine(pay!, r, r.member.id, fmt, day) : owingLine(r, fmt, day)}
             {own}
           </small>
@@ -98,11 +108,15 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
 
   /** The groups under the tabs, cut to the first few people over all of them together */
   function lists(): ReactNode {
+    const settled = (fits: (r: PayRow) => boolean) => [
+      { title: "Paid in full", late: false, rows: full.filter((r) => !free.includes(r) && fits(r)), sum: 0, paid: true },
+      { title: "Nothing to pay", late: false, rows: free.filter(fits), sum: 0, paid: true },
+    ];
     const groups = finding
       ? // A name is looked for in both lists, whichever is open
-        [...owingGroups({ overdue: state.overdue.filter(has), pending: state.pending.filter(has) }, day).map((g) => ({ ...g, paid: false })), { title: "Paid in full", late: false, rows: full.filter(has), sum: 0, paid: true }]
+        [...owingGroups({ overdue: state.overdue.filter(has), pending: state.pending.filter(has) }, day).map((g) => ({ ...g, paid: false })), ...settled(has)]
       : onPaid
-        ? [{ title: "Paid in full", late: false, rows: full, sum: 0, paid: true }]
+        ? settled(() => true)
         : owingGroups(state, day).map((g) => ({ ...g, paid: false }));
     let room = limit;
     const shown = groups.filter((g) => g.rows.length).map((g) => {
@@ -132,7 +146,8 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
       ));
   }
 
-  const received = fmt(state.received);
+  // Without what someone paid too much: that belongs to them, and would hide what another still owes
+  const received = fmt(state.received - total.over);
   const due = fmt(state.due);
   const ownPrices = all.filter((m) => pay?.own?.[m.id]).length;
   const plan = pay ? planLine(stepsFor(pay, pay.price), fmt, day) : "";
@@ -141,20 +156,23 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
     <>
       <PaperPage
         title="Payments"
+        className="py-page"
         backLabel="Back to the trip"
         onClose={onClose}
         trip={trip}
         action={some && <PageAction label="Add a payment" onClick={add}>Add</PageAction>}
         onMenu={() => setOpen({ kind: "menu" })}
         menuLabel="More for payments"
-        pill={trip.name}
+        pill={<span className="truncate max-w-[70vw]">{trip.name}</span>}
         heading={
           <span className="py-total" data-size={amountSize(received)}>
             <span className="sr-only">Payments, </span>
-            <RollingNumber value={state.received} format={fmt} />
+            <FitAmount>
+              <RollingNumber value={state.received - total.over} format={fmt} />
+            </FitAmount>
           </span>
         }
-        sub={!all.length ? "No travellers yet" : !pay ? travellers(all.length) : everyone ? "received, in full" : `received out of ${fmt(total.price)}`}
+        sub={!all.length ? "No travellers yet" : !pay ? travellers(all.length) : nothing ? "nothing to pay" : everyone ? "received, in full" : `received out of ${fmt(total.price)}`}
         side={pay && all.length > 0 && <People trip={{ ...trip, members: all }} />}
       >
         {!pay ? (
@@ -199,8 +217,10 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
                 <Icon name="check" className="w-7 h-7" strokeWidth={2.6} />
               </i>
               <div>
-                <h2 className="py-h3">Everyone has paid</h2>
-                <p className="pp-note">{all.length === 1 ? "Your one traveller, in full." : `All ${all.length} travellers, in full.`}</p>
+                <h2 className="py-h3">{nothing ? "Nobody has anything to pay" : "Everyone has paid"}</h2>
+                <p className="pp-note">
+                  {nothing ? "Each price on this trip is 0. No money has come in." : all.length === 1 ? "Your one traveller, in full." : free.length ? `${people(paidUp.length)} in full. ${free.length === 1 ? "1 has" : `${free.length} have`} nothing to pay.` : `All ${all.length} travellers, in full.`}
+                </p>
               </div>
             </div>
           </Ticket>
@@ -223,7 +243,7 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
               <div>
                 <dt>Still due</dt>
                 <dd className="py-neg" data-size={amountSize(`${due}..`)}>
-                  {due}
+                  <FitAmount>{due}</FitAmount>
                 </dd>
                 <dd className="py-sub">
                   from {people(owing.length)}
@@ -232,7 +252,7 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
               </div>
               <div>
                 <dt>Paid in full</dt>
-                <dd className={state.full.length ? "py-pos" : "py-nil"}>{state.full.length}</dd>
+                <dd className={paidUp.length ? "py-pos" : "py-nil"}>{paidUp.length}</dd>
                 <dd className="py-sub">of {travellers(all.length)}</dd>
               </div>
             </dl>
@@ -241,7 +261,7 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
 
         {pay && total.over > 0 && (
           <p className="py-note" role="status">
-            {`${fmt(total.over)} to give back to ${people(total.overPeople)}: more came in than their price. When you have returned it, add the refund to their payments.`}
+            {`${fmt(total.over)} to give back to ${people(total.overPeople)}: more came in than their price. It is not counted above. When you have returned it, add the refund to their payments.`}
           </p>
         )}
         {pay && state.fromLeft.amount > 0 && (
@@ -270,7 +290,7 @@ export function PaymentsSheet({ onClose }: { onClose: () => void }) {
                   {(
                     [
                       ["owe", `To pay, ${owing.length}`],
-                      ["paid", `Paid, ${state.full.length}`],
+                      ["paid", paidUp.length ? `Paid, ${paidUp.length}` : `Nothing to pay, ${free.length}`],
                     ] as const
                   ).map(([key, label]) => (
                     <button

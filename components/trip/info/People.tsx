@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { canEditPlan, canManage, fmtAgo, guests } from "@/lib/agency";
 import { leadsOf } from "@/lib/crew";
 import { useNow } from "@/lib/hooks";
@@ -17,6 +17,7 @@ import { confirmAction } from "../../ui/Confirm";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { resetInvite } from "../actions";
+import { radioKeys } from "../expenses/parts";
 import { useTripData } from "../TripContext";
 import { Face, FaceSign, InfoRow, OptRow, SheetTitle } from "./rows";
 
@@ -60,10 +61,10 @@ function Ask({ trip, ask }: { trip: Trip; ask: JoinRequest }) {
         </span>
       </div>
       <div className="pp-acts">
-        <PaperButton tone="gold" loading={busy === "yes"} disabled={!!busy} onClick={() => void answer(true)}>
+        <PaperButton tone="gold" loading={busy === "yes"} disabled={!!busy} aria-label={`Let ${ask.name} in`} onClick={() => void answer(true)}>
           Let them in
         </PaperButton>
-        <PaperButton loading={busy === "no"} disabled={!!busy} onClick={() => void answer(false)}>
+        <PaperButton loading={busy === "no"} disabled={!!busy} aria-label={`No, don't let ${ask.name} in`} onClick={() => void answer(false)}>
           No
         </PaperButton>
       </div>
@@ -79,7 +80,7 @@ export function roleOf(trip: Trip, m: Member, hidden: boolean): string {
   if (trip.agency?.toLead?.some((x) => x.member === m.id) && !(m.userId && canManage(trip, m.userId))) return m.userId ? "Picked as tour leader" : "Tour leader, not joined yet";
   if (!m.userId) return "Not joined yet";
   if (trip.agency && canManage(trip, m.userId)) return "Tour leader";
-  return canEditPlan(trip, m.userId) ? "Can edit" : "Can look at the plan";
+  return canEditPlan(trip, m.userId) ? "Can edit" : trip.agency ? "Can look at the plan" : "Can only look";
 }
 
 /** A long list is folded to this many, with a row to see the rest */
@@ -93,7 +94,11 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
   const [all, setAll] = useState(false);
   const [one, setOne] = useState<Member | null>(null);
   const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState<Member | null>(null);
   const [report, setReport] = useState<ReportTarget | null>(null);
+  // As it is by the time a question is answered: somebody may have joined meanwhile
+  const latest = useRef(trip);
+  latest.current = trip;
 
   // One count everywhere: on an agency trip its clients, with the leaders beside them and not among them
   const n = trip.agency ? guests(trip).length : trip.members.length;
@@ -113,6 +118,7 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
     if (!m.userId) {
       if (referenced(m.id)) return toast(`${m.name} has expenses, payments or photos here, so they can't be removed`);
       if (!(await confirmAction({ title: `Remove ${m.name}?`, message: "They'll no longer appear in splits for this trip.", confirmLabel: "Remove", danger: true }))) return;
+      if (latest.current.members.some((x) => x.id === m.id && x.userId)) return toast(`${m.name} has just joined, so they are still on the trip`);
       try {
         await repo().updateTrip(trip.id, { members: trip.members.filter((x) => x.id !== m.id) }, trip);
         toast(`${m.name} was removed`);
@@ -132,6 +138,28 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
     }
   }
 
+  /** On a friends' trip whoever runs it says who may change the plan. Kept on the trip, so everyone's app goes by it. */
+  async function mayEdit(m: Member, edit: boolean) {
+    const rest = (trip.lookers ?? []).filter((id) => id !== m.userId);
+    try {
+      await repo().updateTrip(trip.id, { lookers: edit ? rest : [...rest, m.userId!] }, trip);
+      toast(edit ? `${greetName(m.name)} can edit the trip now` : `${greetName(m.name)} can only look at the plan now`);
+    } catch (e) {
+      toastError(`Couldn't change that: ${(e as Error).message}`);
+    }
+  }
+
+  async function letRun(m: Member) {
+    const them = greetName(m.name);
+    if (!(await confirmAction({ title: `Let ${them} run the trip?`, message: `${them} can then change its name and dates, let people in, remove them and delete the trip. You stay on it as a traveller. Only ${them} can give it back to you.`, confirmLabel: `Let ${them} run it` }))) return;
+    try {
+      await repo().handOverTrip(trip.id, m.userId!);
+      toast(`${them} runs the trip now`);
+    } catch (e) {
+      toastError(`Couldn't hand the trip over: ${(e as Error).message}`);
+    }
+  }
+
   const then = (run: () => void) => () => {
     setOne(null);
     run();
@@ -147,7 +175,7 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
         {shown.map((m) => {
           // Yourself, and a name nobody has joined as when you don't run the trip: nothing to do there
           const can = m.id !== me.id && (!!m.userId || isOwner);
-          return <InfoRow key={m.id} face={<Face member={m} />} title={m.id === me.id ? "You" : m.name} sub={roleOf(trip, m, hidden(m))} tag={m.upiId ? "UPI" : undefined} onClick={can ? () => setOne(m) : undefined} />;
+          return <InfoRow key={m.id} face={<Face member={m} />} title={m.id === me.id ? "You" : m.name} sub={roleOf(trip, m, hidden(m))} onClick={can ? () => setOne(m) : undefined} />;
         })}
         {shown.length < list.length && <InfoRow face={<FaceSign icon="users" />} title={trip.agency ? "See everyone" : `See all ${list.length}`} sub={trip.agency ? `${people}${leaders ? `, ${leaders} tour ${leaders === 1 ? "leader" : "leaders"}` : ""}` : `${list.length - shown.length} more`} onClick={() => setAll(true)} />}
         {/* An agency's list is kept by the people who run the trip; the server refuses anyone else's change to it */}
@@ -155,9 +183,29 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
       </div>
 
       <Sheet open={!!one} onClose={() => setOne(null)} title={<SheetTitle sub={one ? roleOf(trip, one, hidden(one)) : undefined}>{one?.name}</SheetTitle>}>
+        {one?.userId && isOwner && !trip.agency && (
+          <div className="mb-2">
+            <p id="in-can" className="in-lab">
+              What {name} can do
+            </p>
+            <div className="in-seg" role="radiogroup" aria-labelledby="in-can" onKeyDown={radioKeys}>
+              {[true, false].map((edit) => {
+                const on = canEditPlan(trip, one.userId!) === edit;
+                return (
+                  <button key={String(edit)} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => !on && void mayEdit(one, edit)}>
+                    {edit ? "Edit the trip" : "Only look"}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="pp-note mt-2">{canEditPlan(trip, one.userId) ? "Stops, days, photos, expenses and to-do." : "Sees the plan and can't change it. Photos, expenses and to-do stay open to them."}</p>
+          </div>
+        )}
         {one && (
           <div className="in-opts">
+            {one.userId && isOwner && !trip.agency && <OptRow icon="check" title={`Let ${name} run the trip`} sub="You stay on it as a traveller" onClick={then(() => void letRun(one))} />}
             {!one.userId && <OptRow icon="share" title={`Invite ${name}`} sub="They join with the code and take this name" onClick={then(onInvite)} />}
+            {!one.userId && isOwner && <OptRow icon="pencil" title="Change the name" sub="Expenses and lists follow" onClick={then(() => setRenaming(one))} />}
             {one.userId &&
               (hidden(one) ? (
                 <OptRow icon="image" title={`Show ${name}'s photos and files again`} onClick={then(() => (unblockUser(user.id, one.userId!), toast(`${name}'s photos and files are back`)))} />
@@ -169,34 +217,41 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
           </div>
         )}
       </Sheet>
-      {adding && <AddName onClose={() => setAdding(false)} />}
+      {adding && <NameSheet onClose={() => setAdding(false)} />}
+      {renaming && <NameSheet member={renaming} onClose={() => setRenaming(null)} />}
       {report && <ReportSheet target={report} onClose={() => setReport(null)} />}
     </section>
   );
 }
 
-function AddName({ onClose }: { onClose: () => void }) {
+/** A name on the list with no account behind it: a new one, or `member`'s, put right. Bills and lists point at the person, not at the words, so they follow. */
+function NameSheet({ member, onClose }: { member?: Member; onClose: () => void }) {
   const { trip } = useTripData();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(member?.name ?? "");
   const [error, setError] = useState("");
-  async function add(e: FormEvent) {
+  const [busy, setBusy] = useState(false);
+  async function save(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     const next = name.trim();
     if (!next) return setError("Type a name first.");
-    if (trip.members.some((m) => m.name.toLowerCase() === next.toLowerCase())) return setError(`${next} is already in this trip.`);
-    const m: Member = { id: newId(), name: next, color: nextColor(trip.members), userId: null, role: "member" };
+    if (next === member?.name) return onClose();
+    if (trip.members.some((m) => m.id !== member?.id && m.name.toLowerCase() === next.toLowerCase())) return setError(`${next} is already in this trip.`);
+    setBusy(true);
     try {
-      await repo().updateTrip(trip.id, { members: [...trip.members, m] }, trip);
-      toast(`Added ${next}. They can take this name with the invite code`);
+      const members = member ? trip.members.map((m) => (m.id === member.id ? { ...m, name: next } : m)) : [...trip.members, { id: newId(), name: next, color: nextColor(trip.members), userId: null, role: "member" as const }];
+      await repo().updateTrip(trip.id, { members }, trip);
+      toast(member ? `${member.name} is ${next} now` : `Added ${next}. They can take this name with the invite code`);
       onClose();
     } catch (err) {
-      toastError(`Couldn't add ${next}: ${(err as Error).message}`);
+      setBusy(false);
+      toastError(`Couldn't ${member ? "change the name" : `add ${next}`}: ${(err as Error).message}`);
     }
   }
   return (
-    <Sheet open onClose={onClose} title={<SheetTitle>Add a name</SheetTitle>}>
-      <form onSubmit={add} className="space-y-3.5">
-        <p className="in-p">For splitting costs with someone who doesn&apos;t use Orbit. If they join later, the name becomes theirs.</p>
+    <Sheet open onClose={onClose} guard={!!member} title={<SheetTitle>{member ? "Change the name" : "Add a name"}</SheetTitle>}>
+      <form onSubmit={save} className="space-y-3.5">
+        {!member && <p className="in-p">For splitting costs with someone who doesn&apos;t use Orbit. If they join later, the name becomes theirs.</p>}
         <input
           autoFocus
           value={name}
@@ -206,7 +261,7 @@ function AddName({ onClose }: { onClose: () => void }) {
           }}
           maxLength={NAME_MAX}
           placeholder="Name"
-          aria-label="Name of someone to add"
+          aria-label={member ? "Their name" : "Name of someone to add"}
           aria-invalid={!!error}
           aria-describedby={error ? "in-name-err" : undefined}
           className="in-field"
@@ -216,8 +271,8 @@ function AddName({ onClose }: { onClose: () => void }) {
             {error}
           </p>
         )}
-        <PaperButton type="submit" tone="navy" className="in-full">
-          Add
+        <PaperButton type="submit" tone="navy" loading={busy} className="in-full">
+          {member ? "Save" : "Add"}
         </PaperButton>
       </form>
     </Sheet>

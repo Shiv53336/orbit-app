@@ -70,10 +70,12 @@ export function buildReport(reporterId: UserId, input: Omit<Report, "id" | "repo
 const LOCAL_REPORTS = "orbit.v1.reports";
 
 /** Sends a report. With cloud sync it goes to Firestore; the local-only build keeps it on the device. */
-export async function sendReport(report: Report): Promise<void> {
+/** Throws when it can't be sent now: with no signal the write would wait, and the button with it, until there is some. */
+export async function sendReport(report: Report, ms = 15_000): Promise<void> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("No connection");
   if (repo().kind === "firebase") {
     const [{ doc, setDoc }, { firebaseDb }] = await Promise.all([import("firebase/firestore"), import("./firebase")]);
-    await setDoc(doc(firebaseDb(), "reports", report.id), report);
+    await Promise.race([setDoc(doc(firebaseDb(), "reports", report.id), report), new Promise((_, no) => setTimeout(() => no(new Error("No answer")), ms))]);
     return;
   }
   const all = readList<Report>(LOCAL_REPORTS);

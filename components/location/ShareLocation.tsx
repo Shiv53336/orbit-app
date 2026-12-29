@@ -43,8 +43,8 @@ export function startProblem(result: StartResult, native = isNative()): string |
 }
 
 const PAUSE_TEXT: Partial<Record<SharePause, string>> = {
-  permission: "Sharing is paused: Orbit isn't allowed to use your location any more.",
-  "location-off": "Sharing is paused: your phone's location is switched off.",
+  permission: "Orbit isn't allowed to use your location any more.",
+  "location-off": "Your phone's location is switched off.",
   "no-position": "Sharing is on, but your phone can't find where you are right now.",
   "no-signal": "Sharing is on, waiting for signal.",
 };
@@ -87,10 +87,16 @@ export function ShareConsentSheet({ trip, audience, busy, onYes, onClose }: { tr
   );
 }
 
+/** Paused, and the phone won't show its question again: where to allow it. Orbit looks again by itself on the way back. */
+export function pausedForGood(native = isNative()): string {
+  return native ? "To go on sharing, allow location in your phone's Settings, under Apps, Orbit, Permissions, Location." : "Location is blocked for this site. To go on sharing, allow it in your browser's site settings, then tap Try again.";
+}
+
 function MarkerBar({ sharing, audience, className }: { sharing: Sharing; audience: Audience; className?: string }) {
   const [stopping, setStopping] = useState(false);
   const { state } = sharing;
-  const paused = state.paused && state.paused !== "hidden" ? PAUSE_TEXT[state.paused] : null;
+  const blocked = state.paused === "permission" && !!state.blocked;
+  const paused = blocked ? pausedForGood() : state.paused && state.paused !== "hidden" ? PAUSE_TEXT[state.paused] : null;
   const waiting = state.paused === "permission" || state.paused === "location-off";
   return (
     <div role="status" className={cn("rounded-card border px-3.5 py-2.5 flex items-center gap-3", waiting ? "bg-gold-50 border-gold-200" : "bg-success-tint border-success-line", className)}>
@@ -103,7 +109,7 @@ function MarkerBar({ sharing, audience, className }: { sharing: Sharing; audienc
       </span>
       {state.paused === "permission" && (
         <Button variant="primary" size="sm" className="min-h-12 shrink-0" onClick={() => void sharing.allow()}>
-          Allow
+          {blocked ? "Try again" : "Allow"}
         </Button>
       )}
       <Button

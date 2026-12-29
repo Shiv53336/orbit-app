@@ -6,30 +6,66 @@
 import { guests } from "../agency";
 import { currencyMeta } from "../money";
 import type { Trip } from "../types";
+import { clipText } from "../upi";
 import { METHOD_LABEL } from "./remind";
 import { isRefund, paidIndex, recordsOf, standing } from "./plan";
 import { roleNow } from "./view";
+
+/** What stands between two values, and in front of the decimals */
+export interface CsvStyle {
+  sep: "," | ";";
+  dec: "." | ",";
+}
+
+/**
+ * The marks Excel expects where this phone is set to: where decimals follow a comma (Germany, France, Spain, Brazil),
+ * values are split by a semicolon, and "1250.50" would be read as a text or a date. Google Sheets and Numbers find
+ * either mark by themselves. A "sep=" line in front would do it for Excel alone: Sheets shows it as a row, and Excel
+ * then stops reading the names as UTF-8.
+ */
+export function csvStyle(locale?: string): CsvStyle {
+  try {
+    const f = new Intl.NumberFormat(locale);
+    if (f.formatToParts(1.5).find((p) => p.type === "decimal")?.value === ",") return { sep: ";", dec: "," };
+    // Swiss amounts have a point, and Swiss lists still a semicolon
+    if (/-(CH|LI)\b/.test(f.resolvedOptions().locale)) return { sep: ";", dec: "." };
+  } catch {
+    /* an unknown language: the plain style */
+  }
+  return { sep: ",", dec: "." };
+}
 
 /** A cell: quoted when it needs to be, and never read as a formula by a spreadsheet. */
 export function csvCell(value: string | number): string {
   let s = String(value ?? "");
   // A plain number (a refund is "-4000.00") is left alone; anything else that would start a formula is not
-  if (typeof value === "string" && /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(s) && !/^-?\d+([.,]\d+)?$/.test(s)) s = `'${s}`;
+  return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-const row = (cells: (string | number)[]) => cells.map(csvCell).join(",");
+/** The rows as one file, with the marks that open in columns on a computer set like this phone. */
+export function csvFile(rows: (string | number)[][], style: CsvStyle = csvStyle()): string {
+  // The mark at the front makes a spreadsheet read names in any script correctly
+  return `\uFEFF${rows.map((cells) => cells.map(csvCell).join(style.sep)).join("\r\n")}\r\n`;
+}
+
+/** A trip's name as the start of a file's name, whatever letters it is written in: "काशी-यात्रा", "São-Paulo". */
+export function fileStem(name: string): string {
+  const stem = clipText(name.normalize("NFC").replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+/, ""), 40).replace(/-+$/, "");
+  return stem || "trip";
+}
 
 /** 125050 → "1250.50": a plain number a spreadsheet can add up, in the currency's own decimals. */
-function plain(minor: number, currency: string): string {
+function plain(minor: number, currency: string, dec: CsvStyle["dec"]): string {
   const d = currencyMeta(currency as Parameters<typeof currencyMeta>[0]).decimals;
-  return (minor / 100).toFixed(d === 0 ? 0 : 2);
+  return (minor / 100).toFixed(d === 0 ? 0 : 2).replace(".", dec);
 }
 
-export function payCsv(trip: Pick<Trip, "name" | "members" | "agency" | "ownerId" | "pay">, today: string): string {
+export function payCsv(trip: Pick<Trip, "name" | "members" | "agency" | "ownerId" | "pay">, today: string, style: CsvStyle = csvStyle()): string {
   const pay = trip.pay;
   if (!pay) return "";
   const cur = pay.currency ?? "INR";
+  const num = (minor: number) => plain(minor, cur, style.dec);
   const paid = paidIndex(pay);
   const people: { id: string; name: string; now?: string }[] = guests(trip).map((m) => ({ id: m.id, name: m.name }));
   // Someone who paid and leads the trip now owes nothing, but what they paid is still in the books
@@ -41,23 +77,22 @@ export function payCsv(trip: Pick<Trip, "name" | "members" | "agency" | "ownerId
   const leftIds = [...new Set([...recorded, ...Object.keys(pay.paid ?? {}).filter((id) => paid(id) > 0)])].filter((id): id is string => !!id && !here.has(id));
   leftIds.forEach((id, i) => people.push({ id, name: `No longer on the trip${leftIds.length > 1 ? ` (${i + 1})` : ""}` }));
 
-  const lines: string[] = [row([`${trip.name}: payments`, `as of ${today}`, `amounts in ${cur}`]), "", row(["Traveller", "Price", "Paid", "Still to pay", "To give back", "Note"])];
+  const lines: (string | number)[][] = [[`${trip.name}: payments`, `as of ${today}`, `amounts in ${cur}`], [], ["Traveller", "Price", "Paid", "Still to pay", "To give back", "Note"]];
   for (const p of people) {
     const s = standing(pay, p.id, today, paid(p.id));
     const gone = !here.has(p.id);
     if (p.now) {
-      lines.push(row([p.name, "", plain(s.paid, cur), "", "", p.now[0].toUpperCase() + p.now.slice(1)]));
+      lines.push([p.name, "", num(s.paid), "", "", p.now[0].toUpperCase() + p.now.slice(1)]);
       continue;
     }
-    lines.push(row([p.name, gone ? "" : plain(s.price, cur), plain(s.paid, cur), gone ? "" : plain(s.owes, cur), gone ? plain(s.paid, cur) : plain(s.over, cur), s.why]));
+    lines.push([p.name, gone ? "" : num(s.price), num(s.paid), gone ? "" : num(s.owes), gone ? num(s.paid) : num(s.over), s.why]);
   }
-  lines.push("", row(["Traveller", "Date", "What", "Amount", "How", "Reference", "Note"]));
+  lines.push([], ["Traveller", "Date", "What", "Amount", "How", "Reference", "Note"]);
   for (const p of people) {
     for (const r of recordsOf(pay, p.id)) {
       const back = isRefund(r);
-      lines.push(row([p.name, r.date ?? "", back ? "Refund" : "Payment", back ? `-${plain(r.refund ?? 0, cur)}` : plain(r.amount, cur), METHOD_LABEL[r.method] ?? "", r.ref ?? "", r.note ?? ""]));
+      lines.push([p.name, r.date ?? "", back ? "Refund" : "Payment", back ? `-${num(r.refund ?? 0)}` : num(r.amount), METHOD_LABEL[r.method] ?? "", r.ref ?? "", r.note ?? ""]);
     }
   }
-  // The mark at the front makes a spreadsheet read names in any script correctly
-  return `\uFEFF${lines.join("\r\n")}\r\n`;
+  return csvFile(lines, style);
 }

@@ -220,7 +220,7 @@ export class VideoRenderer {
     ctx.textBaseline = "alphabetic";
     if (seg.kind === "end") {
       // the last map frame under the fade-in
-      if (u < 0.6 && k > 0) this.drawMapFrame(ctx, k - 1, segs[k - 1].t1 - segs[k - 1].t0 - 0.001);
+      if (u < 0.55 && k > 0) this.drawMapFrame(ctx, k - 1, segs[k - 1].t1 - segs[k - 1].t0 - 0.001);
       this.drawEnd(ctx, u, easeOut(prog(u, 0, 0.55)));
     } else this.drawScene(ctx, seg, k, u);
     if (this.mark) this.drawMark(ctx);
@@ -405,7 +405,14 @@ export class VideoRenderer {
       const a = prog(u, 0.1, 0.4) * (1 - prog(u, seg.t1 - seg.t0 - 0.15, seg.t1 - seg.t0));
       this.stopCard(ctx, s.name, "On the way to", a, true);
     }
-    this.hud(ctx, g, km, clock, leg?.mode ?? this.wayOf(g, seg), g.cum.length ? clamp(driven / (g.cum[g.cum.length - 1] || 1)) : 0);
+    // Under the photos the header goes, and is back once they have gone: its words never show behind the place's name
+    const shown = seg.kind === "photos" ? Math.max(1 - prog(u, 0, 0.18), prog(u, seg.t1 - seg.t0 - 0.18, seg.t1 - seg.t0)) : 1;
+    if (shown > 0) {
+      ctx.save();
+      ctx.globalAlpha = shown;
+      this.hud(ctx, g, km, clock, leg?.mode ?? this.wayOf(g, seg), g.cum.length ? clamp(driven / (g.cum[g.cum.length - 1] || 1)) : 0);
+      ctx.restore();
+    }
   }
 
   /** The sign at the top while nobody is moving: how the group came here, or how it will leave */
@@ -754,7 +761,7 @@ export class VideoRenderer {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, VW, VH);
     // header: the place these were taken at, or only the day when none is known
-    const hp = easeOut(prog(u, 0.1, 0.6));
+    const hp = easeOut(prog(u, 0.2, 0.65)) * (1 - prog(u, len - 0.38, len - 0.18));
     ctx.save();
     ctx.globalAlpha = a * hp;
     ctx.translate(0, (1 - hp) * 18);
@@ -883,7 +890,8 @@ export class VideoRenderer {
     const st = this.story;
     ctx.globalAlpha = alpha;
     this.backdrop(ctx, 560, 1.02, 0.5);
-    this.logo(ctx, 34, 40, 1);
+    // Once the picture has covered the map: the day's own label stands in the same corner
+    this.logo(ctx, 34, 40, easeOut(prog(u, 0.35, 0.75)));
     const top = easeOut(prog(u, 0.2, 0.8));
     ctx.save();
     ctx.globalAlpha = alpha * top;

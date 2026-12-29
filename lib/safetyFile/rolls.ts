@@ -125,6 +125,12 @@ export function rollLine(e: Pick<RollEntry, "here" | "missing" | "away">): strin
   return `${e.here.length} of ${total} here${e.missing.length ? `, ${e.missing.length} missing` : ""}${e.away?.length ? `, ${e.away.length} not coming` : ""}`;
 }
 
+/** Said of a roll call where nobody was missing. Someone marked as not coming was not there, so it doesn't say "everyone on the list". */
+export function allHere(e: Pick<RollEntry, "here" | "away">): string {
+  if (!e.here.length) return e.away?.length ? "Nobody on the list was coming." : "Nobody was on the list.";
+  return e.away?.length ? "Everyone who was coming was here." : "Everyone on the list was here.";
+}
+
 /** Who counted, by name: "Ravi Deshmukh and Asha Kulkarni" */
 export function countedBy(e: Pick<RollEntry, "counted">, fallback: (uid: UserId) => string = () => ""): string {
   const names = e.counted.map((c) => c.name || fallback(c.uid)).filter(Boolean);

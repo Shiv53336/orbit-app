@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useAgencyState } from "@/lib/agency";
-import { andList, clashWith, crewState, leadOn, leadsOf, type CrewLeader, type TripLead } from "@/lib/crew";
-import { fmtSpan, tripEndISO, tripPhase } from "@/lib/dates";
+import { andList, clashWith, crewState, leadOn, leadsOf, overlap, type CrewLeader, type TripLead } from "@/lib/crew";
+import { fmtSpan, hasDates, tripPhase, tripSpan } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import type { AppUser, Trip } from "@/lib/types";
 import { PageAction, PaperButton, PaperPage, Ticket, TripThumb, type TripPicture } from "../../paper";
@@ -19,7 +19,7 @@ import { useSamePerson } from "./SamePerson";
 import { useDevice } from "../share";
 
 const HILLS: TripPicture = { sources: ["/art/hills.jpg"], photo: false };
-const span = (t: Pick<Trip, "startDate" | "days">) => fmtSpan(t.startDate, tripEndISO(t));
+const span = tripSpan;
 
 /**
  * The agency's tour leaders: one list for all its trips. The ticket says what is missing (an account to confirm, a
@@ -47,6 +47,7 @@ export function LeadersPage({ user, onClose, backLabel = "Back" }: { user: AppUs
   return (
     <>
       <PaperPage
+        className="ag-page"
         title="Tour leaders"
         onClose={onClose}
         backLabel={backLabel}
@@ -146,7 +147,7 @@ function whatNow(l: CrewLeader, trips: Trip[], crew: CrewLeader[], now: Date): {
   if (clash) return { text: `${clash.a.name} and ${clash.b!.name} on the same days`, sorry: true };
   const { t, lead } = mine[0];
   const live = tripPhase(t, now).phase === "live";
-  const text = live ? t.name : `${t.name}, ${fmtSpan(t.startDate, t.startDate)}`;
+  const text = live ? t.name : `${t.name}, ${hasDates(t) ? fmtSpan(t.startDate, t.startDate) : "no dates yet"}`;
   if (lead.state === "waiting") return { text, pill: "Invited", tone: "warn" };
   return live ? { text, pill: "On a trip", tone: "good" } : { text };
 }
@@ -399,15 +400,17 @@ function TripsSheet({ leader, crewing, onClose }: { leader: CrewLeader; crewing:
       </Sheet>
     );
   return (
-    <Sheet open onClose={onClose} title={<SheetTitle>Trips for {first}</SheetTitle>}>
+    <Sheet open onClose={onClose} guard={add.length + drop.length > 0} dirty={add.length + drop.length > 0} title={<SheetTitle>Trips for {first}</SheetTitle>}>
       <div className="pp-card mg-list">
         {trips.map((t) => {
           const lead = leadOn(t, leader, crew);
-          const ticked = trips.find((x) => x.id !== t.id && on.includes(x.id) && x.startDate <= tripEndISO(t) && t.startDate <= tripEndISO(x));
+          const ticked = trips.find((x) => x.id !== t.id && on.includes(x.id) && overlap(x, t));
           const text = ticked
             ? `Same days as ${ticked.name}`
             : lead?.state === "waiting"
               ? "Waiting for them to join"
+              : lead?.state === "asked"
+              ? "Asks to join, let them in first"
               : lead && lead.state !== "leads"
                 ? "Joined, you still have to confirm"
                 : tripPhase(t, now).phase === "live"

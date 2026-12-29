@@ -46,6 +46,8 @@ export interface Member {
   role: "owner" | "member";
   /** Copied from the user's profile so others can pay them via UPI */
   upiId?: string | null;
+  /** When they joined with the invite code. Missing for whoever made the trip, for names without an account, and before Jan 2027. */
+  joinedAt?: number;
   /** Ids this person had on the list before the organiser linked the name to their account: forms signed for the name are theirs */
   was?: string[];
 }
@@ -85,6 +87,8 @@ export interface Stop {
   closesAt?: string | null;
   /** Ticked off on the timeline */
   done?: boolean;
+  /** Left out today, and kept in the day so it can be put back. Saved with `done` (lib/skipped.ts). */
+  skipped?: boolean;
   coords?: LatLng | null;
   /**
    * The map search for a stop the import saved without a pin: it was not found in time, or the plan was
@@ -230,7 +234,13 @@ export interface TripAgency {
    * no rights at all: it only keeps them out of the count of travellers who pay and are counted at roll call.
    */
   toLead?: { id: string; member: string; added?: boolean; uid?: UserId; not?: UserId[] }[];
+  /** How many travellers the trip is sold for. Missing: the agency has not said. */
+  seats?: number;
+  /** What each traveller sends the agency before the trip. Missing: it follows from where the trip goes (lib/paperAsked.ts) */
+  paper?: PaperAsked;
 }
+
+export type PaperAsked = "id" | "passport" | "consent";
 
 /** The latest head count. `here` holds member ids, so it works for travellers who never joined the app. */
 export interface RollCall {
@@ -414,6 +424,22 @@ export interface TripUpdate {
   at: number;
 }
 
+/** One change someone made to the plan, for the others' Notifications (lib/planLog.ts) */
+export interface PlanChange {
+  id: string;
+  by: UserId;
+  at: number;
+  /** many: more than a few stops in one save, `place` holds how many. dates: the trip's first day moved */
+  what: "added" | "removed" | "moved" | "time" | "renamed" | "many" | "dates";
+  /** The stop's id, "" for many and dates */
+  stop: string;
+  place: string;
+  /** 1-based; 0 when it is about more than one day */
+  day: number;
+  /** The new time, "HH:mm" */
+  time?: string;
+}
+
 export interface Trip {
   id: string;
   name: string;
@@ -437,6 +463,8 @@ export interface Trip {
    * ask, and the admin approves, as on an approval-only trip. Cleared for a person once they are approved.
    */
   removed?: UserId[];
+  /** On a friends' trip, the people who may look at the plan and not change it. Kept by whoever runs the trip. Missing: everyone may change it. */
+  lookers?: UserId[];
   /** Pending requests for approval-only trips */
   joinRequests?: JoinRequest[];
   /**
@@ -446,6 +474,8 @@ export interface Trip {
   plan?: TripPlan;
   /** A trip made with Pro has its paid features until then (the creator's Pro, kept up to date by the server) */
   proUntil?: number;
+  /** Whose Pro it has, when that is not the organiser's. Set by the server. */
+  proBy?: UserId | null;
   /** The terms it was made under (lib/plans.ts). Missing: made before photo and people limits, which it doesn't have. Set by the server. */
   terms?: number;
   /** Unlocked with a Big Group Pass: the bigger people limit (lib/plans.ts PEOPLE_LIMIT.big). Set by the server. */
@@ -466,9 +496,13 @@ export interface Trip {
     minutes: number;
     /** How late that day is by now, when it was moved more than once (lib/lateDay.ts) */
     total?: number;
+    /** Stops left out to win time back */
+    skipped?: number;
     stops: number;
     at: number;
   } | null;
+  /** What people changed in the plan lately, oldest first (lib/planLog.ts) */
+  planLog?: PlanChange[];
   /** Where the trip goes. One entry for a single place (trips made before Jan 2027 have none); its name finds the trip's picture. */
   destinations?: Destination[];
   /** Set on a trip an agency runs for its clients */
@@ -482,7 +516,7 @@ export interface Trip {
   contacts?: TripContact[];
   info?: InfoSection[];
   pay?: TripPay | null;
-  /** Member id → the agency's own record; travellers never receive it */
+  /** Member id → the agency's own record. A traveller gets one line of it, their own: whether their paper came in (lib/agencyPrivate.ts) */
   people?: Record<string, TravellerRecord>;
   /** Member id → that traveller's answers after the trip */
   feedback?: Record<string, TripFeedback>;
@@ -533,16 +567,18 @@ export interface Photo {
   by?: UserId;
 }
 
-export const EXPENSE_CATEGORIES = ["Fuel & FASTag", "Stay", "Food", "Tickets", "Car/Parking", "Misc"] as const;
+/** An app from before Travel and Shopping shows those two as Misc (lib/migrate.ts) */
+export const EXPENSE_CATEGORIES = ["Fuel & FASTag", "Stay", "Food", "Tickets", "Car/Parking", "Misc", "Travel", "Shopping"] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 
 /** equal: split evenly • exact: typed amounts • shares: weighted (a couple = 2 shares) */
 export type SplitMode = "equal" | "exact" | "shares";
 
 /**
- * Currencies an expense can be logged in. Balances are kept per currency — no conversion. The first twelve are
- * the ones Orbit began with and stay first in every picker. Amounts are stored ×100, so currencies written with
- * three decimals (the Kuwaiti, Bahraini, Omani and Jordanian dinar, the Tunisian dinar) are not here yet.
+ * Currencies an expense can be logged in: every one in use. Balances are kept per currency — no conversion. The
+ * pickers list them by name (lib/money.ts currencyChoices). Amounts are stored ×100, so for the few written with
+ * three decimals (the Kuwaiti, Bahraini, Omani, Jordanian, Tunisian and Libyan ones) the last figure is rounded,
+ * and the form says so.
  */
 export const CURRENCIES = [
   "INR", "USD", "EUR", "GBP", "AED", "THB", "SGD", "MYR", "LKR", "NPR", "AUD", "JPY",
@@ -550,6 +586,14 @@ export const CURRENCIES = [
   "MMK", "BDT", "PKR", "BTN", "MVR", "MUR", "SAR", "QAR", "ILS", "TRY", "EGP", "MAD",
   "ZAR", "KES", "TZS", "NGN", "GEL", "SEK", "NOK", "DKK", "ISK", "PLN", "CZK", "HUF",
   "RON", "BRL", "MXN", "ARS", "CLP", "COP", "PEN",
+  "AFN", "ALL", "AMD", "AOA", "AWG", "AZN", "BAM", "BBD", "BHD", "BIF", "BMD", "BND",
+  "BOB", "BSD", "BWP", "BYN", "BZD", "CDF", "CRC", "CUP", "CVE", "DJF", "DOP", "DZD",
+  "ERN", "ETB", "FJD", "GHS", "GMD", "GNF", "GTQ", "GYD", "HNL", "HTG", "IQD", "IRR",
+  "JMD", "JOD", "KGS", "KMF", "KWD", "KYD", "KZT", "LBP", "LRD", "LSL", "LYD", "MDL",
+  "MGA", "MKD", "MNT", "MOP", "MRU", "MWK", "MZN", "NAD", "NIO", "OMR", "PAB", "PGK",
+  "PYG", "RSD", "RUB", "RWF", "SBD", "SCR", "SDG", "SLE", "SOS", "SRD", "STN", "SYP",
+  "SZL", "TJS", "TMT", "TND", "TOP", "TTD", "UAH", "UGX", "UYU", "UZS", "VES", "VUV",
+  "WST", "XAF", "XCD", "XCG", "XOF", "XPF", "YER", "ZMW",
 ] as const;
 export type CurrencyCode = (typeof CURRENCIES)[number];
 
@@ -563,6 +607,10 @@ export interface Expense {
   currency?: CurrencyCode;
   category: ExpenseCategory;
   paidBy: string;
+  /** Their name when it was saved: who is owed the money can still be said if the name was taken off the list meanwhile */
+  paidByName?: string;
+  /** Saved while there was nobody else on the trip: once others join, Orbit asks whether to share it (expenses/SoloBills.tsx) */
+  alone?: boolean;
   /** Member ids sharing this expense equally */
   splitAmong: string[];
   /** Missing = equal */
@@ -605,7 +653,7 @@ export interface MoneyLogEntry {
   kind: "expense_deleted" | "expense_restored" | "payment_deleted" | "payment_restored";
   /** The removed record's id: a later "restored" entry cancels the "deleted" one */
   itemId: string;
-  /** The expense's title; empty for a settle-up */
+  /** The expense's title; empty for a settle-up, or "85 payments" for many taken back at once */
   title: string;
   amountPaise: number;
   currency?: CurrencyCode;
@@ -668,6 +716,18 @@ export interface TripDoc {
   forUid?: UserId | null;
   createdAt: number;
   createdBy: UserId;
+  /** What is printed on the ticket itself, each in its own place. Its time beats the time the plan gives its stop. */
+  facts?: TicketFacts | null;
+}
+
+/** All of them as they are printed ("C4", "21 to 24"), apart from the time, which is "HH:mm" */
+export interface TicketFacts {
+  time?: string;
+  coach?: string;
+  seats?: string;
+  gate?: string;
+  room?: string;
+  people?: string;
 }
 
 export const BOOKING_TAGS = ["Urgent", "Book Early", "Optional"] as const;
@@ -693,6 +753,10 @@ export interface Booking {
   docId: string | null;
   createdAt: number;
   createdBy: UserId;
+  /** The day it is for: the stop's day, or a whole day picked on its own. Kept when the stop is deleted. */
+  day?: number | null;
+  /** Who takes care of it: a member's id. Missing or null: anyone. */
+  who?: string | null;
 }
 
 /** Prep → Checklists (Documents, Dress Code, Car & Road Prep…) */
@@ -708,6 +772,17 @@ export interface ChecklistItem {
   day?: number | null;
   createdAt: number;
   createdBy: UserId;
+  /** Marked urgent: it goes on a red card at the top until it is done */
+  urgent?: boolean;
+  /** Who takes care of it: a member's id. Missing or null: anyone. */
+  who?: string | null;
+  /**
+   * On an agency trip each traveller ticks the list for themselves: the accounts that did. `done` is then the
+   * agency's own tick. On any other trip the group shares `done`.
+   */
+  doneBy?: UserId[];
+  /** On an agency trip, an item for the agency's own people: travellers don't see it */
+  staff?: boolean;
 }
 
 export interface CollectionMap {

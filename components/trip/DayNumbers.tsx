@@ -6,6 +6,7 @@ import { sortStops } from "@/lib/dates";
 import { stopPlace } from "@/lib/planText";
 import { legKind } from "@/lib/routing/kinds";
 import { fmtClimbTime, fmtDistance, fmtHeight } from "@/lib/track";
+import { going } from "@/lib/skipped";
 import type { Day, LatLng } from "@/lib/types";
 import { fmtKm } from "@/lib/geo";
 import type { DistanceUnit } from "@/lib/units";
@@ -25,7 +26,7 @@ export function DayNumbers({ day, n, en, unit, me, color, small = false, onScrub
   const climb = useMemo(() => dayClimb(day), [day]);
   const heights = useMemo(() => dayHeights(day, (s) => shortPlace(stopPlace(s, en))), [day, en]);
   const way = useMemo(() => (heights && me ? onTheWay(heights, me) : null), [heights, me]);
-  const stops = useMemo(() => sortStops(day.stops), [day.stops]);
+  const stops = useMemo(() => sortStops(going(day.stops)), [day.stops]);
   const onFoot = !!day.track?.up || stops.slice(1).some((s, i) => ["walk", "hike"].includes(legKind(stops[i], s)));
   const minutes = total.aboutMinutes ?? total.travelMinutes;
   const recorded = !!day.track?.minutes && !!total.aboutMinutes;

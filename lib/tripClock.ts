@@ -1,4 +1,6 @@
-import type { Day, LatLng } from "./types";
+import { haversineKm } from "./haversine";
+import { isAirport, isStation } from "./travel";
+import type { Day, LatLng, Stop } from "./types";
 
 /**
  * The clock where the trip is. "Today", the live day, the stop that is on now and how late the group is were
@@ -6,7 +8,7 @@ import type { Day, LatLng } from "./types";
  * day and the wrong stop for hours. The time zone is taken from where the trip is that day (its pinned
  * stops), so nothing has to be set by anyone and a trip through several zones follows them.
  *
- * This file has no dependencies: the place-to-zone table (tz-lookup, about 70 KB) is loaded by the app when
+ * This file needs no screen and no network: the place-to-zone table (tz-lookup, about 70 KB) is loaded by the app when
  * it starts (lib/zones.ts) and handed over with setZoneLookup. Until then, on the server, and for a trip
  * with no pinned stop, the clock is the device's own, as it always was.
  */
@@ -42,9 +44,120 @@ export function clockIn(zone: string | null | undefined, now: Date): Date {
   }
 }
 
+const minutesIn = (hhmm: string): number => {
+  const [h, m] = (hhmm ?? "").split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
+
+/** How many minutes a zone's clock is ahead of UTC at a moment. Kept by the hour: a day's stops ask for it again and again. */
+const aheads = new Map<string, number>();
+function aheadOf(zone: string, at: number): number {
+  const hour = Math.floor(at / 3_600_000);
+  const key = `${zone}|${hour}`;
+  let n = aheads.get(key);
+  if (n === undefined) {
+    const d = new Date(hour * 3_600_000);
+    const c = clockIn(zone, d);
+    n = Math.round((Date.UTC(c.getFullYear(), c.getMonth(), c.getDate(), c.getHours(), c.getMinutes()) - d.getTime()) / 60_000);
+    if (aheads.size > 500) aheads.clear();
+    aheads.set(key, n);
+  }
+  return n;
+}
+const zoneFor = (c: LatLng): string | null => {
+  try {
+    return zoneAt?.(c) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/** Between two clocks nobody goes faster than this: by road, and with an airport or a station on the day */
+const BY_ROAD_KMH = 140;
+const BY_AIR_KMH = 1100;
+
+type Placed = Pick<Stop, "time" | "place"> & Partial<Pick<Stop, "placeEn" | "coords" | "leg">>;
+
+/**
+ * For a day that goes through more than one time zone: how far ahead of UTC the clock is at each stop, in minutes. A
+ * flight that leaves Tokyo at 5:00 PM and lands in Los Angeles at 9:55 AM the same day lands after it left, and only
+ * this tells. Null for a day in one zone, which is nearly every day, and when the way between the zones can't be made in
+ * the time (a pin in the wrong country moves no stop).
+ */
+export function dayClocks<T extends Placed>(stops: T[], at: number = Date.now()): Map<T, number> | null {
+  if (!zoneAt) return null;
+  const pinned = stops.filter((s) => s.coords);
+  if (pinned.length < 2) return null;
+  const lngs = pinned.map((s) => s.coords!.lng);
+  if (Math.max(...lngs) - Math.min(...lngs) < 1) return null;
+  const out = new Map<T, number>();
+  for (const s of pinned) {
+    const zone = zoneFor(s.coords!);
+    if (!zone) return null;
+    out.set(s, aheadOf(zone, at));
+  }
+  if (new Set(out.values()).size < 2) return null;
+  const utc = (s: T, ahead = out.get(s)!) => minutesIn(s.time) - ahead;
+  const order = [...pinned].sort((a, b) => utc(a) - utc(b));
+  const rides = stops.some((s) => s.leg || isAirport(s) || isStation(s));
+  /** The stretches of the day with one clock, in the order they come */
+  const parts: { ahead: number; from: number; to: number }[] = [];
+  for (const [i, s] of order.entries()) {
+    const ahead = out.get(s)!;
+    const last = parts[parts.length - 1];
+    if (last?.ahead === ahead) {
+      last.to = utc(s);
+      continue;
+    }
+    if (last) {
+      const hours = (utc(s) - utc(order[i - 1])) / 60;
+      if (hours <= 0 || haversineKm(order[i - 1].coords!, s.coords!) / hours > (rides ? BY_AIR_KMH : BY_ROAD_KMH)) return null;
+    }
+    parts.push({ ahead, from: utc(s), to: utc(s) });
+  }
+  // A stop with no pin is in the stretch its time fits: before the flight left, or after it landed
+  for (const s of stops) {
+    if (out.has(s)) continue;
+    const off = parts.map((p, k) => Math.max(0, k ? p.from - utc(s, p.ahead) : 0, k < parts.length - 1 ? utc(s, p.ahead) - p.to : 0));
+    out.set(s, parts[off.indexOf(Math.min(...off))].ahead);
+  }
+  return out;
+}
+
+/** Minutes of the day by one clock for all of its stops, so that they can be compared and put in order */
+export function minutesOfDay<T extends Placed>(stops: T[], at?: number): (s: T) => number {
+  const clocks = dayClocks(stops, at);
+  return clocks ? (s) => minutesIn(s.time) - (clocks.get(s) ?? 0) : (s) => minutesIn(s.time);
+}
+
+/**
+ * The last of a day's stops (in order) whose time has come, -1 for none. `nowMin` is the clock where the group is
+ * (tripMinutes): on a day with a flight that is one of two clocks, and the real time says which.
+ */
+export function comeIndex<T extends Placed>(stops: T[], nowMin: number, now: number = Date.now()): number {
+  return lastBy(stops, untilOf(stops, nowMin, now));
+}
+const lastBy = <T,>(stops: T[], until: (s: T) => number): number => stops.reduce((at, s, i) => (until(s) <= 0 ? i : at), -1);
+
+/** How many minutes there are to a stop of the day; below 0 when its time has come */
+export function untilOf<T extends Placed>(stops: T[], nowMin: number, now: number = Date.now()): (s: T) => number {
+  const clocks = dayClocks(stops, now);
+  if (!clocks) return (s) => minutesIn(s.time) - nowMin;
+  const utc = Math.floor(now / 60_000) % 1440;
+  const off = (ahead: number) => {
+    const d = (((nowMin - ahead - utc) % 1440) + 1440) % 1440;
+    return Math.min(d, 1440 - d);
+  };
+  const ahead = [...clocks.values()].reduce((best, a) => (off(a) < off(best) ? a : best));
+  return (s) => minutesIn(s.time) - (clocks.get(s) ?? ahead) - (nowMin - ahead);
+}
+
 /** Where the group is on a day: that day's first pinned stop, else the last one before it, else the first after. */
 export function anchorOf(days: Pick<Day, "stops">[], dayIdx: number): LatLng | null {
-  const pins = (d: Pick<Day, "stops"> | undefined) => (d?.stops ?? []).filter((s) => s.coords).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
+  const pins = (d: Pick<Day, "stops"> | undefined) => {
+    const min = minutesOfDay(d?.stops ?? []);
+    return (d?.stops ?? []).filter((s) => s.coords).sort((a, b) => min(a) - min(b));
+  };
   const at = Math.max(0, Math.min(days.length - 1, dayIdx));
   const today = pins(days[at])[0];
   if (today) return today.coords!;
@@ -106,15 +219,32 @@ const dayNumber = (startDate: string, clock: Date): number => {
 };
 
 /**
+ * The zone the group is in at a moment of a day (0-based) with a flight in it: that of the last pinned stop whose time
+ * has come, so the clock is New York's once the plane has landed there. Null for any other day.
+ */
+function zoneNow(trip: { startDate: string; days?: Pick<Day, "stops">[] }, dayIdx: number, now: Date): string | null {
+  const stops = trip.days?.[Math.max(0, Math.min((trip.days?.length ?? 1) - 1, dayIdx))]?.stops ?? [];
+  const clocks = dayClocks(stops, now.getTime());
+  if (!clocks) return null;
+  const [y, m, d] = trip.startDate.split("-").map(Number);
+  const nowMin = now.getTime() / 60_000 - Date.UTC(y, m - 1, d + dayIdx) / 60_000;
+  const utc = (s: Stop) => minutesIn(s.time) - clocks.get(s)!;
+  const pinned = stops.filter((s) => s.coords).sort((a, b) => utc(a) - utc(b));
+  const at = pinned.filter((s) => utc(s) <= nowMin).pop() ?? pinned[0];
+  return zoneFor(at.coords!);
+}
+
+/**
  * `now` as the clock reads where the trip is. Which day it is there is worked out from the zone the trip
- * starts in; the time of day then comes from the zone of that day.
+ * starts in; the time of day then comes from the zone of that day, and on a day with a flight from where the group is.
  */
 export function tripClock(trip: { startDate: string; days?: Pick<Day, "stops">[] }, now: Date): Date {
   if (!zoneAt || !trip.days?.length) return now;
   const start = zoneOfDay(trip.days, 0);
   if (!start) return now;
   const first = clockIn(start, now);
-  const zone = zoneOfDay(trip.days, dayNumber(trip.startDate, first)) ?? start;
+  const at = dayNumber(trip.startDate, first);
+  const zone = zoneNow(trip, at, now) ?? zoneOfDay(trip.days, at) ?? start;
   return zone === start ? first : clockIn(zone, now);
 }
 

@@ -73,12 +73,13 @@ export interface Countdown {
  * The countdown sentence. Minutes until leaving are rounded down, so "in 1 min" never shows after the minute
  * has gone. `what` starts the sentence: "Bus", "Jeep", "Boat".
  */
-export function countdown(trip: Pick<Trip, "startDate">, point: Pick<MeetingPoint, "day" | "leavesAt">, now: number, what = "Bus"): Countdown | null {
+export function countdown(trip: Pick<Trip, "startDate"> & { days?: Trip["days"] }, point: Pick<MeetingPoint, "day" | "leavesAt">, now: number, what = "Bus"): Countdown | null {
   const at = leavesAtMs(trip, point);
   if (at == null) return null;
   const time = fmtTime(point.leavesAt!);
   const minutes = Math.floor((at - now) / 60_000);
-  const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  // Today and tomorrow are the trip's own: an office in another country has its midnight at another time
+  const days = point.day - todayIndex(trip, new Date(now));
   if (days > 0) return { time, minutes, line: `${what} leaves at ${time}${days === 1 ? " tomorrow" : `, in ${days} days`}` };
   if (days < 0) return { time, minutes, line: `${what} was due to leave at ${time}${days === -1 ? " yesterday" : `, ${-days} days ago`}` };
   if (minutes > 0) return { time, minutes, line: `${what} leaves at ${time}, in ${fmtWait(minutes)}` };

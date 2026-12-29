@@ -5,11 +5,12 @@ import { installErrorReporting } from "@/lib/analytics";
 import { paidPlansEnabled } from "@/lib/billing";
 import { useAuthUser, useMounted } from "@/lib/hooks";
 import { clearShared, installBackButton, installLinkHandler, isNative } from "@/lib/native";
+import { resumePurges } from "@/lib/ops";
 import { resumeAll } from "@/lib/photos";
 import { initPurchases } from "@/lib/purchases";
 import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/router";
-import { applyThemeMode, getPrefs } from "@/lib/storage";
+import { followPhoneTheme } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
 import { AGENCY_SAVE_FAILED, syncAgency, useAgencyState } from "@/lib/agency";
 import { onStorageFull } from "@/lib/repo/blobs";
@@ -125,9 +126,16 @@ function Router() {
         if (first) toast(`${first.lost} ${first.lost === 1 ? "photo wasn't" : "photos weren't"} added to ${first.trip.name} before Orbit closed`, { label: "See which", run: () => navigate({ name: "trip", tripId: first.trip.id, tab: "photos" }) });
       });
       void clearShared();
+      resumePurges();
     }, 1500);
     return () => clearTimeout(t);
   }, [signedIn]);
+
+  // Phone alerts, on whichever screen Orbit opens: a tapped alert or an invite doesn't pass Home
+  const ready = user?.profileCompletedAt ? user.id : null;
+  useEffect(() => {
+    if (ready) void startPush(ready, (title, body) => toast(body ? `${title}: ${body}` : title));
+  }, [ready]);
 
   // Login, first-time profile and the welcome / access-requested screens
   if (!user || !user.profileCompletedAt || outcome) {
@@ -163,7 +171,6 @@ function Home({ user }: { user: AppUser }) {
     });
   }, []);
   useEffect(() => {
-    void startPush(user.id, (title, body) => toast(body ? `${title}: ${body}` : title));
     if (repo().kind !== "firebase") return;
     // A new phone brings the agency back from the account; and details changed on another device reach
     // this one at start and when the app comes back to the front (at most once a minute)
@@ -240,9 +247,7 @@ export function OrbitApp() {
       window.removeEventListener(AGENCY_SAVE_FAILED, agency);
     };
   }, []);
-  useEffect(() => {
-    applyThemeMode(getPrefs().theme);
-  }, []);
+  useEffect(() => followPhoneTheme(), []);
   useEffect(() => {
     // Shown once on the sign-in screen after Profile → Delete account reloads the app.
     try {

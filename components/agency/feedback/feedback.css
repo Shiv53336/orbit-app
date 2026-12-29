@@ -6,6 +6,8 @@
 :root {
   --fb-star: #e0a92e;
   --fb-star-off: #ddd5c1;
+  /* An empty star to tap: 3 to 1 on the card */
+  --fb-star-tap: #94897a;
   --fb-track: #ece5d5;
   --fb-low: #c98a1b;
   --fb-paper: #fffefa;
@@ -20,6 +22,7 @@
 .dark {
   --fb-star: #e9c46a;
   --fb-star-off: #3a4766;
+  --fb-star-tap: #7484a8;
   --fb-track: #26324d;
   --fb-low: #d9ad48;
   --fb-paper: #18233b;
@@ -62,6 +65,7 @@
 /* ---------- The ticket ---------- */
 .fb-big {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
 }
@@ -75,6 +79,8 @@
 .fb-big > div {
   min-width: 0;
   font-size: 0.9375rem;
+  /* Beside the score while there is room for whole words, else under it */
+  flex: 1 1 9.5em;
   line-height: 1.45;
 }
 
@@ -189,7 +195,8 @@
 }
 .fb-row em {
   flex: none;
-  width: 32px;
+  /* As wide as "5.0" is, at any text size */
+  min-width: 32px;
   text-align: right;
   font-style: normal;
   font-size: 1.0625rem;
@@ -632,11 +639,16 @@
 .fb-q svg {
   width: 27px;
   height: 27px;
-  fill: var(--fb-star-off);
+  overflow: visible;
+  fill: none;
+  stroke: var(--fb-star-tap);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
   transition: fill 0.15s;
 }
 .fb-q .fb-on svg {
   fill: var(--fb-star);
+  stroke: var(--fb-low);
 }
 .fb-q-all {
   flex-direction: column;

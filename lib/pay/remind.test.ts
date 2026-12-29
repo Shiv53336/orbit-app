@@ -89,6 +89,8 @@ describe("how to pay", () => {
     expect(note.length).toBeLessThanOrEqual(50);
     expect(note).toBe("Nik Muhammad Faiz Hakimi bin N, Umrah Disember 202");
     expect(upiNote("Asha & Ravi", "Kashi/Prayag #2")).toBe("Asha Ravi, Kashi Prayag 2");
+    // Vowel signs are part of a Hindi name (AGP-8)
+    expect(upiNote("सुनीता काळे", "काशी यात्रा")).toBe("सुनीता काळे, काशी यात्रा");
   });
 
   it("accepts a web address typed without https and nothing that is not a web page", () => {

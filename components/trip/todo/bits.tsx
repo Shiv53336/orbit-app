@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Img } from "../../paper";
 import { Icon, type IconName } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
@@ -8,7 +8,7 @@ import { cn } from "../../ui/cn";
 /** The small pieces of the To-do and Vault sheets: rows, choices and switches. Their looks are in todo.css. */
 
 /** The picture beside a booking: Orbit's drawing of its stop or of what it is, else the sign of its kind. */
-export function Pic({ art, icon }: { art: string | null; icon: IconName }) {
+export function Pic({ art, icon = "check" }: { art: string | null; icon?: IconName }) {
   return (
     <span className="td-pic" aria-hidden>
       {art ? <Img sources={[art]} eager /> : <Icon name={icon} className="w-6 h-6" strokeWidth={1.8} />}
@@ -48,4 +48,30 @@ export function Choice<T extends string>({ label, options, value, onChange, two 
       ))}
     </div>
   );
+}
+
+/** How long a row stays where it was tapped, before it goes to its new place */
+const STAY_MS = 2500;
+
+/**
+ * A list whose order changes with a tap ("Booked" goes to the end) keeps its order for a moment, so a second tap on the
+ * same spot still lands on the same row. `hold` is called with each tap.
+ */
+export function useSteady<T extends { id: string }>(list: T[]): [T[], () => void] {
+  const [held, setHeld] = useState<string[] | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  const shown = useMemo(() => {
+    if (!held) return list;
+    const at = new Map(held.map((id, i) => [id, i]));
+    return [...list].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity) || 0);
+  }, [list, held]);
+  const ids = useRef<string[]>([]);
+  ids.current = shown.map((x) => x.id);
+  const hold = useCallback(() => {
+    setHeld((h) => h ?? ids.current);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setHeld(null), STAY_MS);
+  }, []);
+  return [shown, hold];
 }

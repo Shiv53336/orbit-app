@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayForTimestamp, dayProgress, fmtDateRange, fmtSpan, fmtTime, fmtTripRange, nextLongWeekend, sortStops, spanDays, stopStatuses, tripEndISO, tripPhase, tripStatusText } from "./dates";
+import { fmtDateTime, dayForTimestamp, dayProgress, fmtDateRange, fmtSpan, fmtTime, fmtTripRange, nextLongWeekend, sortStops, spanDays, stopStatuses, tripEndISO, tripPhase, tripStatusText } from "./dates";
 import type { Day } from "./types";
 
 const trip = { startDate: "2026-11-27", days: Array.from({ length: 10 }, () => ({ title: "", stops: [] })) as Day[] };
@@ -49,6 +49,10 @@ describe("stopStatuses", () => {
 });
 
 describe("formatting", () => {
+  it("writes the time after a date as everywhere else, with no zero in front", () => {
+    expect(fmtDateTime(new Date(2026, 11, 29, 4, 30).getTime())).toMatch(/, 4:30 AM$/);
+  });
+
   it("formats times and ranges like the prototype", () => {
     expect(fmtTime("08:30")).toBe("8:30 AM");
     expect(fmtTime("16:30")).toBe("4:30 PM");

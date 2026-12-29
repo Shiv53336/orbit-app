@@ -8,6 +8,7 @@ import { liveStop } from "@/lib/liveStop";
 import { patchStopNow, undoAll } from "@/lib/ops";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { switchTab } from "@/lib/router";
+import { PUT_BACK, SKIP } from "@/lib/skipped";
 import type { LatLng, Stop, TripDoc } from "@/lib/types";
 import { saveScroll, useTripUI } from "@/lib/ui-state";
 import { useTripSpot } from "@/lib/useTripSpot";
@@ -94,6 +95,11 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
     const say = list.length > 1 ? `${list.length} stops ${list.every((t) => t.done) ? "done" : "changed"}` : `${stopPlace(one.stop, en)} ${one.done ? "done" : "is not done yet"}`;
     toast(say, { label: "Undo", run: undoAll(list.map((t) => () => save({ ...t, done: !t.done }))) });
   }
+  function putBack(stop: Stop) {
+    const set = (patch: Partial<Stop>) => patchStopNow(trip.id, stop.id, patch).catch((e: Error) => toastError(`Couldn't save it: ${e.message}`));
+    void set(PUT_BACK);
+    toast(`${stopPlace(stop, en)} is back in the plan`, { label: "Undo", run: () => void set(SKIP) });
+  }
   function toggleDone(stop: Stop) {
     const tick = { stop, done: !stop.done };
     const now = tearing.current;
@@ -133,6 +139,7 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
     editStop: (stop, day, at) => setOpen({ kind: "edit", stop, day, ...at }),
     viewDoc: (doc) => setOpen({ kind: "doc", doc }),
     toggleDone,
+    putBack,
     late: (day) => setOpen({ kind: "late", day }),
     fit: (day) => setOpen({ kind: "fit", day }),
     dayMenu: (day) => setOpen({ kind: "day", day }),
@@ -152,7 +159,7 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
       <K extends keyof PlanActs>(k: K) =>
       (...args: unknown[]) =>
         (now.current![k] as (...a: unknown[]) => void)(...args);
-    const keys: (keyof PlanActs)[] = ["addStop", "openStop", "editStop", "viewDoc", "toggleDone", "late", "fit", "dayMenu", "dayNotes", "pick", "showDay", "map", "photos", "importPlan"];
+    const keys: (keyof PlanActs)[] = ["addStop", "openStop", "editStop", "viewDoc", "toggleDone", "putBack", "late", "fit", "dayMenu", "dayNotes", "pick", "showDay", "map", "photos", "importPlan"];
     return Object.fromEntries(keys.map((k) => [k, call(k)])) as unknown as PlanActs;
   }, []);
 
