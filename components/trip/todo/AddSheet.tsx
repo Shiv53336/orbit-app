@@ -149,7 +149,7 @@ export function AddSheet({ lists, onBooking, onMore, onItem, onClose }: { lists:
         {/* On an agency trip a traveller's own list is nobody else's */}
         {(!trip.agency || canEdit) && <WhoPicker trip={trip} value={who} onChange={setWho} />}
         <div>
-          <SwitchLine label="Urgent" checked={urgent} onChange={setUrgent} />
+          <SwitchLine red label="Urgent" checked={urgent} onChange={setUrgent} />
           {!booking && trip.agency && canEdit && <SwitchLine label="Only for us, not the travellers" checked={staff} onChange={setStaff} />}
           {booking && (
             <div className="border-t border-line">

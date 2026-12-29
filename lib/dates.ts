@@ -124,7 +124,15 @@ export function dateStyle(language: string | undefined = typeof navigator === "u
 }
 
 let style: ReturnType<typeof dateStyle> | null = null;
-const fmtStyle = () => (style ??= dateStyle());
+/** The clock this phone is set to, or this person chose (lib/clock.ts); null: the one of their language */
+let clock24: boolean | null = null;
+export function setClock24(h24: boolean | null) {
+  clock24 = h24;
+}
+const fmtStyle = () => {
+  style ??= dateStyle();
+  return clock24 === null ? style : { ...style, h24: clock24 };
+};
 /** For tests: read the phone's language again. */
 export function forgetDateStyle() {
   style = null;

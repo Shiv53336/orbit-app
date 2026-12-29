@@ -721,6 +721,10 @@ textarea.td-wf {
   transition: translate 0.2s;
 }
 .td-sw[aria-checked="true"] > i {
+  background: var(--pp-on);
+}
+/* Urgent is the red one */
+.td-sw-red[aria-checked="true"] > i {
   background: var(--pp-warn);
 }
 .td-sw[aria-checked="true"] > i::after {

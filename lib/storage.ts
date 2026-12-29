@@ -57,6 +57,8 @@ export interface Prefs {
   oweLater?: Record<string, number>;
   /** Distances in km or miles on this device; not set = what the phone's region uses (lib/units.ts) */
   distanceUnit?: "km" | "mi";
+  /** 4:30 PM or 16:30 on this device; not set = as the phone is set (lib/clock.ts) */
+  clock?: "12" | "24";
 }
 
 const PREFS_KEY = "orbit.v1.prefs";

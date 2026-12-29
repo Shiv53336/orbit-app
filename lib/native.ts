@@ -118,8 +118,16 @@ interface GalleryPlugin {
   save(opts: { uri: string; name: string; mime: string }): Promise<void>;
   /** A HEIC photo in the cache becomes a JPEG beside it */
   toJpeg(opts: { uri: string }): Promise<{ path: string }>;
+  /** Whether "Use 24-hour format" is on in the phone's settings */
+  clock(): Promise<{ h24: boolean }>;
 }
 const Gallery = registerPlugin<GalleryPlugin>("OrbitGallery");
+
+/** The phone's own 24-hour setting, which a WebView can't see. null in a browser, or when it can't be read. */
+export async function phoneClock24(): Promise<boolean | null> {
+  if (!isNative() || !Capacitor.isPluginAvailable("OrbitGallery")) return null;
+  return Gallery.clock().then((c) => c.h24, () => null);
+}
 
 async function galleryCan(): Promise<{ gallery: boolean; heic: boolean }> {
   if (!isNative() || !Capacitor.isPluginAvailable("OrbitGallery")) return { gallery: false, heic: false };
@@ -286,11 +294,21 @@ export async function installBackButton(overlayRootId: string): Promise<() => vo
 }
 
 /**
+ * Before version 140 an Android web view doesn't reach under the phone's bars: strips in the window's own colour stand
+ * above and below the page. They are navy (orbit_background in colors.xml), so their icons are white on every screen.
+ */
+export function barsApart(platform: string, userAgent: string): boolean {
+  const version = Number(/Chrome\/(\d+)/.exec(userAgent)?.[1] ?? NaN);
+  return platform === "android" && version < 140;
+}
+
+/**
  * Status-bar icon colour in the app. "light" = white icons, for a screen whose top is a
  * dark photo or navy band; "dark" = dark icons on Orbit's light background. No-op in a browser.
  */
-export function setStatusIcons(icons: "light" | "dark"): void {
+export function setStatusIcons(asked: "light" | "dark"): void {
   if (!isNative()) return;
+  const icons = barsApart(Capacitor.getPlatform(), navigator.userAgent) ? "light" : asked;
   import("@capacitor/core")
     .then(({ SystemBars, SystemBarsStyle }) => SystemBars.setStyle({ style: icons === "light" ? SystemBarsStyle.Dark : SystemBarsStyle.Light }))
     .catch(() => {});

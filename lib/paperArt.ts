@@ -26,7 +26,7 @@ function ticketFor(doc: Pick<TripDoc, "title"> & Partial<Pick<TripDoc, "facts">>
   if (own.kind !== "ticket") return own;
   if (doc.facts?.coach) return looks("train");
   if (stop?.leg) return looks(LEG[stop.leg.mode]);
-  return stop?.place ? ticketLook(stop.placeEn || stop.place, stop.coords) : own;
+  return stop?.place ? ticketLook(stop.placeEn || stop.place, stop.coords, around) : own;
 }
 
 const FILED: Partial<Record<VaultCategory, PaperLook>> = {
@@ -55,7 +55,7 @@ export function bookingArt(b: Pick<Booking, "title" | "category">, stop?: Stop, 
 }
 
 /** The same drawing where only the trip is at hand: one booking has one picture in Manage, To-do and Notifications. */
-export function bookingPic(b: Pick<Booking, "title" | "category" | "stopId">, trip: Pick<Trip, "days" | "destinations">): string {
+export function bookingPic(b: Pick<Booking, "title" | "category" | "stopId" | "day">, trip: Pick<Trip, "days" | "destinations">): string {
   const stop = b.stopId ? trip.days.flatMap((d) => d.stops).find((s) => s.id === b.stopId) : undefined;
-  return bookingArt(b, stop, aroundOf(trip));
+  return bookingArt(b, stop, aroundOf(trip, b.stopId ?? b.day ?? undefined));
 }

@@ -58,8 +58,9 @@ export function useExpenseArt(): (e: Expense) => string | null {
   const { trip } = useTripData();
   const stops = useStopIndex();
   return useMemo(() => {
-    const around = aroundOf(trip);
     return (e) => {
+      // Where the group was that day: on a trip to two cities the Plan draws a stop by it as well
+      const around = aroundOf(trip, e.stopId ?? e.day ?? undefined);
       if (OWN_ART.includes(e.category)) return null;
       const stop = e.stopId ? stops.get(e.stopId)?.stop : undefined;
       const own = e.title === expenseCategoryLabel(e.category) ? null : filedArt({ title: e.title }, null, stop?.coords ?? around);
@@ -104,38 +105,6 @@ export function Sec({ title, side, first }: { title: ReactNode; side?: ReactNode
 
 /** The heading of a sheet in this tab. */
 export const SheetTitle = ({ children }: { children: ReactNode }) => <span className="mn-st">{children}</span>;
-
-/**
- * Sets the figures in a box as large as they fit, all of them the same size: everything marked [data-fit] is measured
- * in the space it stands in, and the box's --k is what the largest one has to shrink by. Measured, not worked out from
- * the number of characters: with the phone's text size turned up, that sum came out too large and the end was cut off.
- */
-export function useFit<T extends HTMLElement>(...deps: unknown[]): RefObject<T | null> {
-  const box = useRef<T>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const fit = () => {
-      const parts = [...el.querySelectorAll<HTMLElement>("[data-fit]")];
-      el.style.setProperty("--k", "1");
-      const k = Math.min(1, ...parts.map((p) => (p.parentElement!.clientWidth && p.scrollWidth > p.parentElement!.clientWidth ? (p.parentElement!.clientWidth / p.scrollWidth) * 0.98 : 1)));
-      el.style.setProperty("--k", k.toFixed(3));
-    };
-    fit();
-    void document.fonts?.ready.then(fit);
-    if (typeof ResizeObserver === "undefined") return;
-    let w = el.clientWidth;
-    const ro = new ResizeObserver(() => {
-      if (el.clientWidth === w) return;
-      w = el.clientWidth;
-      fit();
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-  return box;
-}
 
 /** For a row of choices: Tab goes in and out of it, the arrow keys move and choose, as in any other set of radio buttons. */
 export function radioKeys(e: KeyboardEvent<HTMLElement>) {

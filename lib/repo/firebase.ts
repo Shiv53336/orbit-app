@@ -56,7 +56,7 @@ const TRIP_COLLECTIONS: readonly CollectionName[] = ["photos", "expenses", "paym
 /** Collections from features that were removed (Polls, Ideas). Only cleaned up when a trip is deleted. */
 const LEGACY_COLLECTIONS = ["polls", "pollNotes", "ideas"] as const;
 import { CloudBlobs } from "./cloudBlobs";
-import { SAVE_FAILED, saved } from "./saved";
+import { saved, saveFailed } from "./saved";
 import { lineHome, mergeLines, staffLineId, type LineHome } from "./staffLines";
 import { TripWrites, forServer } from "./tripWrites";
 import { autoTitle } from "../planText";
@@ -144,7 +144,7 @@ export class FirebaseRepository implements Repository {
     load: () => readJSON(WRITES_KEY, []),
     save: (list) => void writeJSON(WRITES_KEY, list),
     changed: (tripId) => this.refresh.forEach((r) => r(tripId)),
-    lost: (e) => window.dispatchEvent(new CustomEvent(SAVE_FAILED, { detail: e })),
+    lost: (error, tripId, name) => saveFailed({ error, tripId, name }),
     newId,
   });
 
@@ -558,7 +558,7 @@ export class FirebaseRepository implements Repository {
       createdAt: now,
       updatedAt: now,
     };
-    await saved(setDoc(doc(this.db(), "trips", trip.id), clean(trip)));
+    await saved(setDoc(doc(this.db(), "trips", trip.id), clean(trip)), trip.id);
     // In the background: the server only changes the code if another trip already has it.
     void registerInviteCode(trip.id);
     return trip;
@@ -572,15 +572,27 @@ export class FirebaseRepository implements Repository {
     return this.writes.waiting(tripId) > 0;
   }
 
+  async lookUp(tripId: string): Promise<{ name?: string; gone: boolean | null }> {
+    const name = (await this.latest(tripId))?.name;
+    const uid = currentUid();
+    try {
+      const now = (await getDocFromServer(doc(this.db(), "trips", tripId))).data() as Trip | undefined;
+      return { name: now?.name ?? name, gone: !now || !uid || !now.memberUserIds.includes(uid) };
+    } catch (e) {
+      // Only someone on a trip may read it: a refusal is the answer. No answer isn't one.
+      return { name, gone: codeOf(e) === "permission-denied" ? true : null };
+    }
+  }
+
   async updateTrip(tripId: string, patch: TripPatch, base?: Trip): Promise<void> {
     const from = base ?? (await this.latest(tripId));
     if (!from) throw new Error("This trip isn't on this phone yet. Connect to the internet and try again.");
     const { pay, people, ...rest } = patch;
     // Never on the trip itself, which every traveller's phone downloads
-    if (people && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "people"), { people: clean(peopleChange(from.people, people)) }, { merge: true }));
-    if (pay && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "pay"), clean(payChange(from.pay, pay)), { merge: true }));
+    if (people && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "people"), { people: clean(peopleChange(from.people, people)) }, { merge: true }), tripId);
+    if (pay && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "pay"), clean(payChange(from.pay, pay)), { merge: true }), tripId);
     else if (pay !== undefined) (rest as TripPatch).pay = pay;
-    if (Object.keys(rest).length) await saved(this.writes.write(tripId, from, rest));
+    if (Object.keys(rest).length) await saved(this.writes.write(tripId, from, rest), tripId);
   }
 
   /** The trip as it was last shown. */
@@ -596,7 +608,7 @@ export class FirebaseRepository implements Repository {
   }
 
   async saveFeedback(tripId: string, userId: UserId, _memberId: string, value: TripFeedback): Promise<void> {
-    await saved(setDoc(doc(this.db(), "trips", tripId, "feedback", userId), clean(value)));
+    await saved(setDoc(doc(this.db(), "trips", tripId, "feedback", userId), clean(value)), tripId);
   }
 
   async tripIfBare(tripId: string): Promise<Trip | null> {
@@ -752,7 +764,7 @@ export class FirebaseRepository implements Repository {
         if (!this.raw.has(raw.id)) this.raw.set(raw.id, raw);
         const t = this.writes.overlay(raw);
         const members = t.members.map((m) => (m.userId === user.id ? { ...m, name: user.name, upiId: user.upiId ?? null } : m));
-        return saved(this.writes.write(t.id, t, { members }));
+        return saved(this.writes.write(t.id, t, { members }), t.id);
       }),
     );
   }
@@ -961,7 +973,7 @@ export class FirebaseRepository implements Repository {
       }
       this.docHomes.set(d.id, { home, doc: d });
       try {
-        await saved(setDoc(this.docRef(tripId, d.id, home), clean(d)));
+        await saved(setDoc(this.docRef(tripId, d.id, home), clean(d)), tripId);
       } catch (e) {
         this.docHomes.delete(d.id);
         if (home === "ticket" && codeOf(e) === "permission-denied") throw new Error("Private tickets need Orbit's server update. Until then, share the ticket with everyone or send it another way.");
@@ -973,10 +985,10 @@ export class FirebaseRepository implements Repository {
       const line = item as ChecklistItem;
       const home = lineHome(line, await this.latest(tripId));
       this.lineHomes.set(line.id, { home, item: line });
-      await saved(setDoc(this.lineRef(tripId, line.id, home), clean(line)));
+      await saved(setDoc(this.lineRef(tripId, line.id, home), clean(line)), tripId);
       return;
     }
-    await saved(setDoc(doc(this.db(), "trips", tripId, name, item.id), clean(item)));
+    await saved(setDoc(doc(this.db(), "trips", tripId, name, item.id), clean(item)), tripId);
   }
 
   async update<K extends CollectionName>(tripId: string, name: K, id: string, patch: Partial<CollectionMap[K]>): Promise<void> {
@@ -988,12 +1000,12 @@ export class FirebaseRepository implements Repository {
       const home: DocHome = next.visibility === "private" ? "private" : next.forMemberId ? "ticket" : "shared";
       this.docHomes.set(id, { home, doc: next });
       if (home === found.home) {
-        await saved(updateDoc(this.docRef(tripId, id, home), clean(patch) as Record<string, unknown>));
+        await saved(updateDoc(this.docRef(tripId, id, home), clean(patch) as Record<string, unknown>), tripId);
         return;
       }
       // Switched between shared and private: into the new place first, then out of the old one
-      await saved(setDoc(this.docRef(tripId, id, home), clean(next)));
-      await saved(deleteDoc(this.docRef(tripId, id, found.home)));
+      await saved(setDoc(this.docRef(tripId, id, home), clean(next)), tripId);
+      await saved(deleteDoc(this.docRef(tripId, id, found.home)), tripId);
       if (next.file?.blobKey) void this.blobs.move(next.file.blobKey, SCOPE[found.home], SCOPE[home]);
       return;
     }
@@ -1008,39 +1020,39 @@ export class FirebaseRepository implements Repository {
           const batch = writeBatch(this.db());
           batch.set(this.lineRef(tripId, id, home), clean(next));
           batch.delete(this.lineRef(tripId, id, found.home));
-          await saved(batch.commit());
+          await saved(batch.commit(), tripId);
           return;
         }
-        await saved(updateDoc(this.lineRef(tripId, id, home), clean(patch) as Record<string, unknown>));
+        await saved(updateDoc(this.lineRef(tripId, id, home), clean(patch) as Record<string, unknown>), tripId);
         return;
       }
     }
-    await saved(updateDoc(doc(this.db(), "trips", tripId, name, id), clean(patch) as Record<string, unknown>));
+    await saved(updateDoc(doc(this.db(), "trips", tripId, name, id), clean(patch) as Record<string, unknown>), tripId);
   }
 
   async setLike(tripId: string, photoId: string, userId: string, on: boolean): Promise<void> {
     // The server adds or removes this one id, whatever the list is by then
-    await saved(updateDoc(doc(this.db(), "trips", tripId, "photos", photoId), { favBy: on ? arrayUnion(userId) : arrayRemove(userId) }));
+    await saved(updateDoc(doc(this.db(), "trips", tripId, "photos", photoId), { favBy: on ? arrayUnion(userId) : arrayRemove(userId) }), tripId);
   }
 
   async setTick(tripId: string, itemId: string, userId: string, on: boolean): Promise<void> {
-    await saved(updateDoc(doc(this.db(), "trips", tripId, "checklist", itemId), { doneBy: on ? arrayUnion(userId) : arrayRemove(userId) }));
+    await saved(updateDoc(doc(this.db(), "trips", tripId, "checklist", itemId), { doneBy: on ? arrayUnion(userId) : arrayRemove(userId) }), tripId);
   }
 
   async remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void> {
     if (name === "docs") {
       const found = await this.findDoc(tripId, id);
       this.docHomes.delete(id);
-      await saved(deleteDoc(this.docRef(tripId, id, found?.home ?? "shared"))).catch(() => undefined);
+      await saved(deleteDoc(this.docRef(tripId, id, found?.home ?? "shared")), tripId).catch(() => undefined);
       return;
     }
     if (name === "checklist") {
       const found = await this.findLine(tripId, id);
       this.lineHomes.delete(id);
-      await saved(deleteDoc(this.lineRef(tripId, id, found?.home ?? "shared"))).catch(() => undefined);
+      await saved(deleteDoc(this.lineRef(tripId, id, found?.home ?? "shared")), tripId).catch(() => undefined);
       return;
     }
-    await saved(deleteDoc(doc(this.db(), "trips", tripId, name, id))).catch(() => undefined);
+    await saved(deleteDoc(doc(this.db(), "trips", tripId, name, id)), tripId).catch(() => undefined);
   }
 
   /** Straight to the server, with nothing kept or shown here until it answers: a refusal must not look like a photo that vanished. */

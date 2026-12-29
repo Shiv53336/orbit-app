@@ -98,9 +98,8 @@ export function TodoTab() {
     return [...g.entries()];
   }, [checklist]);
   const count = todoCount(bookings, checklist);
-  const around = aroundOf(trip);
   const atOf = (b: Booking) => bookingAt(b, stops);
-  const artOf = (b: Booking) => bookingArt(b, b.stopId ? stops.get(b.stopId)?.stop : undefined, around);
+  const artOf = (b: Booking) => bookingArt(b, b.stopId ? stops.get(b.stopId)?.stop : undefined, aroundOf(trip, b.stopId ?? b.day ?? undefined));
 
   const list = useRef<HTMLUListElement>(null);
   useFlip(list, [rows.map((b) => b.id).join("|")]);

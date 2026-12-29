@@ -1,7 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { Button } from "./Button";
+import { useId, useSyncExternalStore } from "react";
 import { CenterModal } from "./Sheet";
 
 interface ConfirmRequest {
@@ -43,23 +42,30 @@ export function ConfirmHost() {
     () => pending,
     () => null,
   );
+  const id = useId();
   return (
-    <CenterModal open={!!req} onClose={() => settle(false)}>
+    <CenterModal open={!!req} onClose={() => settle(false)} alert labelledBy={`${id}-title`} describedBy={`${id}-why`}>
       {req && (
-        <div className="p-5 space-y-4">
-          <div className="space-y-1.5">
-            <h3 className="t-title text-ink">{req.title}</h3>
-            <p className="t-body text-muted">{req.message}</p>
+        <>
+          {/* Large text: the words scroll, the buttons stay in reach */}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-5 pb-1 space-y-1.5">
+            <h3 id={`${id}-title`} className="t-title text-ink [overflow-wrap:anywhere]">
+              {req.title}
+            </h3>
+            <p id={`${id}-why`} className="t-body text-muted [overflow-wrap:anywhere]">
+              {req.message}
+            </p>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" size="lg" onClick={() => settle(false)}>
+          <div className="pp-acts pp-acts-ask shrink-0 p-5 pt-3">
+            {/* Where something would be lost, Enter and the first double tap keep it */}
+            <button type="button" autoFocus={req.danger} onClick={() => settle(false)} className="pp-btn pp-btn-line">
               Cancel
-            </Button>
-            <Button variant={req.danger ? "danger" : "primary"} size="lg" autoFocus onClick={() => settle(true)}>
+            </button>
+            <button type="button" autoFocus={!req.danger} onClick={() => settle(true)} className={`pp-btn ${req.danger ? "pp-btn-red" : "pp-btn-navy"}`}>
               {req.confirmLabel}
-            </Button>
+            </button>
           </div>
-        </div>
+        </>
       )}
     </CenterModal>
   );

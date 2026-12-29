@@ -199,6 +199,7 @@
 :root {
   --safe-t: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --safe-b: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --safe-l: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
 }
 
 @utility safe-top {

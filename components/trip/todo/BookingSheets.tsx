@@ -61,7 +61,7 @@ export function BookingSheet({ booking: b, at, art, onClose, onStatus, onAttach,
       />
       <WhoPicker trip={trip} value={b.who ?? null} onChange={(who) => void repo().update(trip.id, "bookings", b.id, { who })} />
       <div>
-        <SwitchLine label="Urgent" checked={b.tag === "Urgent"} onChange={(on) => void repo().update(trip.id, "bookings", b.id, { tag: on ? "Urgent" : calm.current })} />
+        <SwitchLine red label="Urgent" checked={b.tag === "Urgent"} onChange={(on) => void repo().update(trip.id, "bookings", b.id, { tag: on ? "Urgent" : calm.current })} />
         <div className="border-t border-line">
           {tickets.map((d) => (
             <SheetLine key={d.id} icon="ticket" label={tickets.length === 1 ? `Show the ${noun}` : d.title} sub={tickets.length === 1 ? d.title : undefined} onClick={() => onView(d)} />

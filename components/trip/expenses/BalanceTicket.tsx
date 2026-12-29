@@ -8,7 +8,8 @@ import { PaperButton, Ticket } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { RollingNumber } from "../../ui/SlidingTabs";
 import { useTripData } from "../TripContext";
-import { useFit, useNames } from "./parts";
+import { useFit } from "../../ui/useFit";
+import { useNames } from "./parts";
 
 const sum = (l: { amountPaise: number }[]) => l.reduce((n, t) => n + t.amountPaise, 0);
 
