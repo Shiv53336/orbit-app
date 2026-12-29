@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { VAULT_CATEGORY_DESC, VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";
 import { VAULT_CATEGORIES, type VaultCategory } from "@/lib/types";
 import { Icon } from "../ui/Icon";
@@ -11,15 +11,20 @@ import "./plan.css";
 /** Vault category as a tappable row + its own sheet, in place of a native <select>. */
 export function VaultCategoryField({ id, value, onChange }: { id?: string; value: VaultCategory; onChange: (c: VaultCategory) => void }) {
   const [open, setOpen] = useState(false);
+  const says = useId();
   return (
     <>
       <button
         id={id}
         type="button"
         onClick={() => setOpen(true)}
+        aria-describedby={says}
+        aria-haspopup="dialog"
         className="pl-wf flex items-center justify-between gap-2 text-left"
       >
-        <span className="truncate">{vaultCategoryLabel(value)}</span>
+        <span id={says} className="truncate">
+          {vaultCategoryLabel(value)}
+        </span>
         <Icon name="chevronDown" className="w-5 h-5 text-muted shrink-0" strokeWidth={1.9} />
       </button>
       {open && (
