@@ -77,7 +77,7 @@ describe("Notes", () => {
     expect(["(Optional) Museum of Art", "Reach 5,000 steps viewpoint", "Sarnath, Dhamek Stupa", "Goa Airport (GOI)", "(Optional)"].map(stopName)).toEqual(["Museum of Art", "Reach 5,000 steps viewpoint", "Sarnath", "Goa Airport", "(Optional)"]);
   });
   it("lists only notes that say something", () => {
-    for (const n of ["39 km", "NH44", "NH 765, 120 km", "about 2 h 30 min", "via NH-44", " ", ""]) expect([n, tellsSomething(n)]).toEqual([n, false]);
+    for (const n of ["39 km", "NH44", "NH 765, 120 km", "via NH-44", " ", ""]) expect([n, tellsSomething(n)]).toEqual([n, false]);
     for (const n of ["Carry ID", "39 km of ghat road, shut at night", "2 tickets", "Gate 4", "1–2 hours on weekends"]) expect([n, tellsSomething(n)]).toEqual([n, true]);
   });
   it("finds a day however its date is typed", () => {

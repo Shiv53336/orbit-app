@@ -7,8 +7,14 @@ const AMOUNT = `(?:about|around|approx\\.?|~|≈)?\\s*${NUMBER}(?:\\s*(?:-|–|t
 const ROAD = "(?:via\\s+)?(?:NH|SH|AH|MDR|US|I|M|A|E|B|N|D|R)[\\s-]?\\d{1,4}[A-Z]?\\b";
 const ONLY_THE_WAY = new RegExp(`^(?:(?:${AMOUNT}|${ROAD}|drive|by car|by road|via|and)[\\s,;·|/+&().-]*)+$`, "i");
 
+/** Hours alone ("1 to 1.5 hours") are how long a visit takes, which is worth knowing: hours count as the way only beside a distance, a road or a drive */
+const HOURS_ONLY = new RegExp(`^(?:(?:about|around|approx\\.?|~|≈)?\\s*${NUMBER}(?:\\s*(?:-|–|to)\\s*${NUMBER})?\\s*(?:h|hrs?|hours?|m|mins?|minutes?)\\b\\.?\\s*)+$`, "i");
+
 /** False for no note, and for one that only says how far the drive is or which road it takes: that is on the Plan already. */
-export const tellsSomething = (note: string | undefined): boolean => !!note?.trim() && !ONLY_THE_WAY.test(note.trim());
+export const tellsSomething = (note: string | undefined): boolean => {
+  const said = note?.trim();
+  return !!said && (HOURS_ONLY.test(said) || !ONLY_THE_WAY.test(said));
+};
 
 /**
  * A stop's name for the line under its note: the part before a dash, a comma or a bracket ("Sarnath, Dhamek Stupa" is
