@@ -59,6 +59,8 @@ export interface AuthService {
   finishEmailLink(link: string, email: string): Promise<AppUser>;
   /** Save the first-time profile (or later edits): display name, UPI ID. */
   updateProfile(patch: { name?: string; upiId?: string | null }): Promise<AppUser>;
+  /** Asks again for the saved profile after `profileCheck: "failed"`. */
+  retryProfileCheck(): Promise<void>;
   signOut(): Promise<void>;
   /**
    * Deletes the account and its data for good (Google Play requirement), then
@@ -74,6 +76,11 @@ export function displayNameFrom(identifier: string): string {
   if (!trimmed.includes("@")) return trimmed.replace(/\s+/g, " ");
   const local = trimmed.split("@")[0].replace(/[._-]+/g, " ").trim();
   return local.replace(/\b\w/g, (c) => c.toUpperCase()) || trimmed;
+}
+
+/** No signal, or too slow to wait for: the saved profile may well be there. Anything else is an answer. */
+function isUnreachable(err: unknown): boolean {
+  return /unavailable|deadline-exceeded|offline/i.test(`${(err as { code?: string })?.code ?? ""} ${(err as Error)?.message ?? ""}`);
 }
 
 function isCancelledError(err: unknown): boolean {
@@ -155,6 +162,9 @@ class LocalAuth implements AuthService {
     return user;
   }
 
+  /** Profiles are on this phone: there is nothing to wait for */
+  async retryProfileCheck() {}
+
   async signOut() {
     removeKey(SESSION_KEY);
     this.user = null;
@@ -181,8 +191,12 @@ class FirebaseAuth implements AuthService {
   private listeners = new Set<(u: AppUser | null) => void>();
   private user: AppUser | null = readJSON<AppUser | null>(SESSION_KEY, null);
   private started = false;
+  /** The look-up of the saved profile under way, so signing in and Firebase's own notice of it share one */
+  private looking: { uid: string; done: Promise<void> } | null = null;
 
   constructor() {
+    // Closed before the first-time profile was confirmed: whether the account has one is asked again
+    if (this.user && !this.user.profileCompletedAt) this.user = { ...this.user, profileCheck: "checking" };
     if (typeof window !== "undefined") this.init();
   }
 
@@ -196,30 +210,67 @@ class FirebaseAuth implements AuthService {
         this.setUser(null);
         return;
       }
-      if (this.user?.id !== fbUser.uid) {
-        this.setUser(this.hydrateUser(fbUser));
-      }
-      void this.syncFromRemote(fbUser);
+      void this.admit(fbUser);
     });
+  }
+
+  /**
+   * Lets a Firebase account in. Someone new on this phone gets their saved profile first (`profileCheck` is on
+   * the user until then): "Confirm your trip profile" used to open with the Google name before the saved one had
+   * arrived, and a quick "Continue" wrote that over the person's own name and erased their UPI ID.
+   */
+  private async admit(fbUser: FirebaseUser): Promise<AppUser> {
+    if (this.user?.id !== fbUser.uid) this.setUser(this.hydrateUser(fbUser));
+    const user = this.user!;
+    const look = this.look(fbUser);
+    if (!user.profileCheck) return user;
+    await look;
+    // Signed out, or someone else signed in, while waiting
+    return this.user?.id === fbUser.uid ? this.user : user;
+  }
+
+  private look(fbUser: FirebaseUser): Promise<void> {
+    if (this.looking?.uid === fbUser.uid) return this.looking.done;
+    const done = this.syncFromRemote(fbUser).finally(() => {
+      if (this.looking?.done === done) this.looking = null;
+    });
+    this.looking = { uid: fbUser.uid, done };
+    return done;
+  }
+
+  async retryProfileCheck() {
+    const fbUser = firebaseAuth().currentUser;
+    if (!fbUser || this.user?.id !== fbUser.uid || !this.user.profileCheck) return;
+    this.setUser({ ...this.user, profileCheck: "checking" });
+    await this.look(fbUser);
+  }
+
+  /** The look-up is over: the first-time profile step may open, or, when nobody could be asked, "Try again" */
+  private checked(uid: string, result?: "failed") {
+    if (this.user?.id !== uid || !this.user.profileCheck) return;
+    const { profileCheck: _, ...user } = this.user;
+    this.setUser(result ? { ...user, profileCheck: result } : user);
   }
 
   private async syncFromRemote(fbUser: FirebaseUser) {
     try {
       const snap = await getDoc(doc(firebaseDb(), "users", fbUser.uid));
-      if (!snap.exists()) return;
+      if (!snap.exists()) return this.checked(fbUser.uid);
       const remote = snap.data() as Partial<SavedProfile>;
       const local = this.profiles()[fbUser.uid];
       const profileCompletedAt = remote.profileCompletedAt ?? local?.profileCompletedAt ?? null;
-      if (!profileCompletedAt) return;
+      if (!profileCompletedAt) return this.checked(fbUser.uid);
       const name = remote.name?.trim() || local?.name?.trim() || this.user?.name || "Traveler";
       const upiId = remote.upiId !== undefined ? remote.upiId : (local?.upiId ?? null);
-      if (local && local.name === name && (local.upiId ?? null) === (upiId ?? null) && local.profileCompletedAt === profileCompletedAt) return;
+      if (local && local.name === name && (local.upiId ?? null) === (upiId ?? null) && local.profileCompletedAt === profileCompletedAt) return this.checked(fbUser.uid);
       this.saveLocalProfile(fbUser.uid, { name, upiId, profileCompletedAt });
       if (this.user?.id === fbUser.uid) {
-        this.setUser({ ...this.user, name, upiId, profileCompletedAt });
+        const { profileCheck: _, ...user } = this.user;
+        this.setUser({ ...user, name, upiId, profileCompletedAt });
       }
-    } catch {
-      /* Ignore offline / locked rules errors. */
+    } catch (err) {
+      // Someone with a profile on this phone carries on with it. Someone new here has to wait for an answer.
+      this.checked(fbUser.uid, isUnreachable(err) ? "failed" : undefined);
     }
   }
 
@@ -247,12 +298,13 @@ class FirebaseAuth implements AuthService {
       createdAt: Number.isFinite(createdMs) ? createdMs : Date.now(),
       upiId,
       profileCompletedAt,
+      ...(profileCompletedAt ? {} : { profileCheck: "checking" as const }),
     };
   }
 
   private setUser(next: AppUser | null) {
     this.user = next;
-    if (next) writeJSON(SESSION_KEY, next);
+    if (next) writeJSON(SESSION_KEY, { ...next, profileCheck: undefined });
     else removeKey(SESSION_KEY);
     this.listeners.forEach((l) => l(next));
   }
@@ -275,18 +327,14 @@ class FirebaseAuth implements AuthService {
         if (!idToken) throw new Error("Google sign-in didn't return an ID token — check SHA-1 in Firebase");
         const cred = GoogleAuthProvider.credential(idToken);
         const signed = await signInWithCredential(fbAuth, cred);
-        const user = this.hydrateUser(signed.user);
-        this.setUser(user);
-        return user;
+        return await this.admit(signed.user);
       }
 
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: "select_account" });
       try {
         const signed = await signInWithPopup(fbAuth, provider);
-        const user = this.hydrateUser(signed.user);
-        this.setUser(user);
-        return user;
+        return await this.admit(signed.user);
       } catch (err) {
         const code = (err as { code?: string })?.code;
         if (code === "auth/popup-blocked") {
@@ -327,9 +375,7 @@ class FirebaseAuth implements AuthService {
   async finishEmailLink(link: string, email: string): Promise<AppUser> {
     try {
       const signed = await signInWithEmailLink(firebaseAuth(), cleanEmail(email), link);
-      const user = this.hydrateUser(signed.user);
-      this.setUser(user);
-      return user;
+      return await this.admit(signed.user);
     } catch (err) {
       const code = (err as { code?: string })?.code;
       throw new EmailLinkError(problemFromCode(code, "finish"), code);
@@ -355,7 +401,8 @@ class FirebaseAuth implements AuthService {
         id: user.id,
         name: user.name,
         email: user.email,
-        upiId: user.upiId ?? null,
+        // Only when it was edited: saving a name never erases a payment ID this phone hasn't heard of
+        ...(patch.upiId !== undefined ? { upiId } : {}),
         profileCompletedAt,
         updatedAt: Date.now(),
       },
