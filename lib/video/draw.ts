@@ -405,7 +405,14 @@ export class VideoRenderer {
       const a = prog(u, 0.1, 0.4) * (1 - prog(u, seg.t1 - seg.t0 - 0.15, seg.t1 - seg.t0));
       this.stopCard(ctx, s.name, "On the way to", a, true);
     }
-    this.hud(ctx, g, km, clock, leg?.mode ?? this.wayOf(g, seg), g.cum.length ? clamp(driven / (g.cum[g.cum.length - 1] || 1)) : 0);
+    // Under the photos the header goes, and is back once they have gone: its words never show behind the place's name
+    const shown = seg.kind === "photos" ? Math.max(1 - prog(u, 0, 0.18), prog(u, seg.t1 - seg.t0 - 0.18, seg.t1 - seg.t0)) : 1;
+    if (shown > 0) {
+      ctx.save();
+      ctx.globalAlpha = shown;
+      this.hud(ctx, g, km, clock, leg?.mode ?? this.wayOf(g, seg), g.cum.length ? clamp(driven / (g.cum[g.cum.length - 1] || 1)) : 0);
+      ctx.restore();
+    }
   }
 
   /** The sign at the top while nobody is moving: how the group came here, or how it will leave */
@@ -754,7 +761,7 @@ export class VideoRenderer {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, VW, VH);
     // header: the place these were taken at, or only the day when none is known
-    const hp = easeOut(prog(u, 0.1, 0.6));
+    const hp = easeOut(prog(u, 0.2, 0.65)) * (1 - prog(u, len - 0.38, len - 0.18));
     ctx.save();
     ctx.globalAlpha = a * hp;
     ctx.translate(0, (1 - hp) * 18);
