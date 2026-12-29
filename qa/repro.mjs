@@ -1,6 +1,7 @@
 // Plays each written-down bug and pictures it with the fault boxed in red. node qa/repro.mjs file [file…]
 import { serve, launch, phone, out, b64 } from "./lib.mjs";
 const list = []; for (const f of process.argv.slice(2)) list.push(...(await import(`./repro/${f}.mjs`)).default);
+if (process.env.ONLY) { const o = process.env.ONLY.split(","); list.splice(0, list.length, ...list.filter((b) => o.some((x) => b.id === x || b.id.endsWith("-" + x)))); }
 const srv = {}, br = await launch(), results = [];
 const helpers = (page) => { const h = {
   /** Tap by what it says (text or aria-label), exact first, then containing. A RegExp also works. nth counts from 0. */
