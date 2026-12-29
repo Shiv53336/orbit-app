@@ -16,7 +16,7 @@ const day1 = (k, x = {}) => (s) => only(s, Array.from({ length: k }, (_, i) => (
 const undated = (k) => (s) => only(s, [{ day: 1, takenAt: IST(D, "08:00") }, ...Array.from({ length: k }, () => ({ day: null, takenAt: null }))]);
 const big = { w: 360, h: 780, z: 2 };
 /** Stands in for the Android app: the phone's own parts write down what they are asked */
-const android = async (page, ph, o = {}) => { await page.addInitScript((o) => {
+export const android = async (page, ph, o = {}) => { await page.addInitScript((o) => {
   const log = (window.qaLog = []), disk = (window.qaDisk = JSON.parse(sessionStorage.getItem("qa-disk") ?? '["1700000000000","1700000000001-old.pdf","pending.json"]')); const keep = () => sessionStorage.setItem("qa-disk", JSON.stringify(disk));
   const api = { Filesystem: { readFile: async () => { throw new Error("none"); }, writeFile: async (x) => { log.push(["write", x.path, x.data.length]); const top = x.path.split("/")[1]; if (!disk.includes(top)) disk.push(top); keep(); return { uri: "file:///cache/" + x.path }; }, readdir: async () => ({ files: disk.map((name) => ({ name, type: /^\d{13}$/.test(name) ? "directory" : "file" })) }), rmdir: async (x) => { disk.splice(disk.indexOf(x.path.split("/")[1]), 1); keep(); }, deleteFile: async (x) => { const i = disk.indexOf(x.path.split("/")[1]); if (i >= 0) disk.splice(i, 1); keep(); } },
     Share: { share: async (x) => { log.push(["share", x.files]); if (o.closed) throw new Error("Share canceled"); return {}; } },

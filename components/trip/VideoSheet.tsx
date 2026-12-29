@@ -5,22 +5,24 @@ import { clock, soFar } from "@/lib/album";
 import { dayDate, fmtWeekdayMonthDay } from "@/lib/dates";
 import { useOnline } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
-import { saveFiles, shareFiles } from "@/lib/native";
+import { saveFilesOneByOne, shareFiles } from "@/lib/native";
+import { usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
 import { track } from "@/lib/analytics";
 import { openUnlock } from "@/lib/paywall";
 import { tripHasPro } from "@/lib/plans";
-import { VideoRenderer } from "@/lib/video/draw";
-import { appFont, encodeVideo, fontsReady, loadImages } from "@/lib/video/encode";
+import { COVER_KEY, VideoRenderer } from "@/lib/video/draw";
+import { VideoUnsupportedError, appFont, canMakeVideo, encodeVideo, fontsReady, loadCover, loadPhoto, storyPhotos } from "@/lib/video/encode";
 import { buildStory, videoDays } from "@/lib/video/story";
-import { fmtWhole } from "@/lib/units";
+import { fmtDistance } from "@/lib/units";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { PaperButton, RoundButton, artFor } from "../paper";
 import { Overlay, useEscape } from "../ui/Sheet";
 import { cn } from "../ui/cn";
 import { reducedMotion } from "../ui/motion";
 import { useOverlayStatusIcons } from "../ui/statusIcons";
-import { toast } from "../ui/Toast";
+import { confirmAction } from "../ui/Confirm";
+import { toast, toastError } from "../ui/Toast";
 import { useOverPage } from "./info/rows";
 import { many } from "./photos/AlbumStatus";
 import { useTripData } from "./TripContext";
@@ -32,10 +34,10 @@ import "./photos/photos.css";
  * WhatsApp, in Reels, or to save.
  */
 
-/** "sofar": only the stops ticked off, while the trip is on */
+/** "sofar": only the stops ticked off and the days with photos, while the trip is on */
 type Scope = "sofar" | "trip" | number;
 
-type Phase = { kind: "setup" } | { kind: "rendering"; done: number; total: number } | { kind: "done"; url: string; blob: Blob } | { kind: "error"; message: string };
+type Phase = { kind: "setup" } | { kind: "rendering"; done: number; total: number } | { kind: "done"; url: string; blob: Blob; kept: boolean } | { kind: "error"; message: string };
 
 export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initialDay?: number | null }) {
   const { trip, photos, user } = useTripData();
@@ -43,32 +45,76 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
   const online = useOnline();
   // Free trips: 720p with "Made with Orbit"; a Trip Pass or Pro gives 1080p without it (lib/plans.ts)
   const pro = tripHasPro(trip);
-  const days = useMemo(() => videoDays(trip), [trip]);
+  const [en] = usePlanEnglish(trip);
+  const days = useMemo(() => videoDays(trip, photos), [trip, photos]);
   // Worked out once: a stop ticked off meanwhile doesn't change the film while it plays
-  const [part] = useState(() => soFar(trip, new Date()));
+  const [part] = useState(() => soFar(trip, new Date(), photos));
   const [scope, setScope] = useState<Scope>(() => (initialDay && days.includes(initialDay) ? initialDay : part ? "sofar" : days.length > 1 ? "trip" : (days[0] ?? "trip")));
   const [withPhotos, setWithPhotos] = useState(true);
   const [phase, setPhase] = useState<Phase>({ kind: "setup" });
-  const [images, setImages] = useState<Map<string, ImageBitmap>>(new Map());
   const preview = useRef<HTMLCanvasElement>(null);
   const run = useRef<AbortController | null>(null);
 
-  const story = useMemo(() => (days.length ? buildStory(scope === "sofar" && part ? part : trip, photos, { scope: scope === "sofar" ? "trip" : scope, photos: withPhotos, userId: user.id }) : null), [trip, part, photos, scope, withPhotos, user.id, days.length]);
-  const photoCount = useMemo(() => photos.filter((p) => p.day !== null && (typeof scope === "number" ? p.day === scope : days.includes(p.day))).length, [photos, scope, days]);
-  const straight = story?.days.some((d) => !d.roads && d.stops.filter((s) => s.coords).length > 1) ?? false;
-  const pinned = story?.days.some((d) => d.stops.some((s) => s.coords)) ?? false;
+  // ---------- The photos: opened once each, whichever part is shown. One that can't be had is left out of the film.
+  const [images, setImages] = useState<Map<string, ImageBitmap>>(new Map());
+  const full = useRef(new Set<string>());
+  const [opened, setOpened] = useState(0);
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const have = useMemo(() => photos.filter((p) => !gone.has(p.blobKey)), [photos, gone]);
+
+  const story = useMemo(
+    () => (days.length ? buildStory(scope === "sofar" && part ? part : trip, have, { scope: scope === "sofar" ? "trip" : scope, photos: withPhotos, userId: user.id, plan: trip, en }) : null),
+    [trip, part, have, scope, withPhotos, user.id, days.length, en],
+  );
+  const inScope = (p: { day: number | null }) => p.day !== null && (typeof scope === "number" ? p.day === scope : days.includes(p.day));
+  const photoCount = useMemo(() => photos.filter(inScope).length, [photos, scope, days]); // eslint-disable-line react-hooks/exhaustive-deps
+  const missing = withPhotos ? photos.filter((p) => gone.has(p.blobKey) && inScope(p)).length : 0;
 
   // The trip's own drawing, behind the first and the last card
   const cover = artFor(trip);
-  // decode the photos the story shows
   useEffect(() => {
-    if (!story) return;
     let alive = true;
-    void loadImages(story, (k) => repo().getBlob(k), cover).then((m) => alive && setImages(m));
+    if (cover) void loadCover(cover).then((img) => alive && img && setImages((was) => new Map(was).set(COVER_KEY, img)));
     return () => {
       alive = false;
     };
-  }, [story, cover]);
+  }, [cover]);
+  const wanted = useMemo(() => (story ? storyPhotos(story) : []), [story]);
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const photo of wanted) {
+      const { key } = photo;
+      if (asked.current.has(key)) continue;
+      asked.current.add(key);
+      const put = (img: ImageBitmap) => setImages((was) => new Map(was).set(key, img));
+      void loadPhoto(photo, (k) => repo().getBlob(k), (small) => !full.current.has(key) && put(small)).then((img) => {
+        if (img) {
+          full.current.add(key);
+          put(img);
+          setOpened(full.current.size);
+        } else {
+          asked.current.delete(key);
+          setGone((was) => new Set(was).add(key));
+        }
+      });
+    }
+  }, [wanted]);
+  // Back online, the ones that were left out are tried again
+  useEffect(() => {
+    if (online) setGone((was) => (was.size ? new Set() : was));
+  }, [online]);
+  const toOpen = wanted.filter((p) => !full.current.has(p.key)).length;
+  /** Every photo of the film is there: it can be made */
+  const ready = opened >= 0 && toOpen === 0;
+  // Told before anyone taps, and not after
+  const [able, setAble] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    void canMakeVideo(pro).then((ok) => alive && setAble(ok));
+    return () => {
+      alive = false;
+    };
+  }, [pro]);
 
   // ---------- The room there is: the video fills it, and shrinks to what the controls under it leave
   const box = useRef<HTMLDivElement>(null);
@@ -171,17 +217,22 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
     if (!document.activeElement || document.activeElement === document.body) box.current?.focus({ preventScroll: true });
   }, [phase.kind, playing]);
   useOverlayStatusIcons("light");
-  const close = () => {
+  /** A film nobody saved or shared yet is asked about before it goes: making it again takes a while */
+  const letGo = async () =>
+    phase.kind !== "done" || phase.kept || (await confirmAction({ title: "Leave without saving?", message: "Your video isn't saved yet. If you leave now, it has to be made again.", confirmLabel: "Leave", danger: true }));
+  const close = async () => {
+    if (!(await letGo())) return;
     run.current?.abort();
     onClose();
   };
-  useEscape(true, close);
+  useEscape(true, () => void close());
 
   useEffect(() => () => run.current?.abort(), []);
-  useEffect(() => () => (phase.kind === "done" ? URL.revokeObjectURL(phase.url) : undefined), [phase]);
+  const made = phase.kind === "done" ? phase.url : null;
+  useEffect(() => () => (made ? URL.revokeObjectURL(made) : undefined), [made]);
 
   async function make() {
-    if (!story) return;
+    if (!story || !ready) return;
     const ctrl = new AbortController();
     run.current = ctrl;
     const total = Math.ceil(story.duration * 30);
@@ -204,21 +255,51 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
       });
       if (ctrl.signal.aborted) return;
       track("video_made", { hd: pro, scope: typeof scope === "number" ? "day" : "trip" });
-      setPhase({ kind: "done", url: URL.createObjectURL(blob), blob });
+      setPhase({ kind: "done", url: URL.createObjectURL(blob), blob, kept: false });
     } catch (e) {
       if ((e as Error).name === "AbortError") return setPhase({ kind: "setup" });
-      setPhase({ kind: "error", message: (e as Error).message || "Couldn't make the video" });
+      if (e instanceof VideoUnsupportedError) {
+        setAble(false);
+        return setPhase({ kind: "setup" });
+      }
+      setPhase({ kind: "error", message: (e as Error).message.startsWith("The video") ? (e as Error).message : "The video couldn't be made. Free some space or close other apps, then try again." });
     }
   }
 
-  const fileName = `orbit-${trip.name.replace(/[^\w]+/g, "-").toLowerCase()}-${typeof scope === "number" ? `day${scope}` : "trip"}.mp4`;
+  const fileName = `orbit-${trip.name.trim().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() || "video"}-${typeof scope === "number" ? `day${scope}` : "trip"}.mp4`;
+  /** Saves or shares the finished film, and says so when that didn't work */
+  async function keep(how: "save" | "share") {
+    if (phase.kind !== "done") return;
+    const file = { blob: phase.blob, name: fileName };
+    const r = how === "share" ? await shareFiles([file], `${trip.name}: the trip video`) : (await saveFilesOneByOne([{ load: async () => file }], fileName, "Trip video")).result;
+    if (r === "failed") return toastError(how === "share" ? "The video couldn't be shared. Your phone may be low on space." : "The video couldn't be saved. Your phone may be low on space.");
+    if (r === "cancelled" || r === "stopped") return;
+    setPhase((was) => (was.kind === "done" ? { ...was, kept: true } : was));
+    if (r === "saved") toast("Video saved to your gallery");
+    else if (r === "downloaded") toast("Video saved");
+  }
   const pct = phase.kind === "rendering" ? Math.round((phase.done / Math.max(1, phase.total)) * 100) : 0;
-  const shownPhotos = story && withPhotos ? story.days.reduce((a, d) => a + d.stops.reduce((b, s) => b + s.photos.length, 0), 0) : 0;
   const parts: { key: Scope; label: string }[] = [
     ...(part ? [{ key: "sofar" as const, label: "So far" }] : []),
     ...(days.length > 1 ? [{ key: "trip" as const, label: "Whole trip" }] : []),
     ...days.map((d) => ({ key: d, label: fmtWeekdayMonthDay(dayDate(trip, d)) })),
   ];
+
+  // What is in the film, and what isn't
+  const { totals } = story ?? { totals: null };
+  const about = !totals
+    ? ""
+    : missing > 0 && ready
+      ? `${missing === 1 ? "1 photo isn't" : `${missing} photos aren't`} on this phone yet, so the video goes without ${missing === 1 ? "it" : "them"}.`
+      : totals.estimated && !online
+        ? "Some drives are straight lines. Their roads load when you're online."
+        : [
+          totals.stops ? many(totals.stops, "stop") : many(totals.days, "day"),
+          totals.km >= 1 ? fmtDistance(totals.km, totals.estimated, unit) : "",
+          totals.photos ? many(totals.photos, "photo") : "",
+        ]
+          .filter(Boolean)
+          .join(", ") + (totals.stops < totals.planned ? `. ${totals.planned - totals.stops === 1 ? "1 stop isn't" : `${totals.planned - totals.stops} stops aren't`} on the map yet, so the drive leaves ${totals.planned - totals.stops === 1 ? "it" : "them"} out.` : ". Upright, ready for Status and Reels");
 
   // Paused: the video keeps its shape in what the controls leave of the room
   const open = !story || !playing || phase.kind !== "setup";
@@ -232,7 +313,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
       <div ref={box} role="dialog" aria-modal="true" aria-label="Trip video" tabIndex={-1} className="ph-player bg-obsidian outline-none">
         <header>
           <p>Your trip video</p>
-          <RoundButton label="Close" icon="x" onClick={close} />
+          <RoundButton label="Close" icon="x" onClick={() => void close()} />
         </header>
         <div ref={room} className="ph-room">
           {story && h > 0 && (
@@ -279,21 +360,15 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                     </p>
                   </div>
                   <div className="pp-acts">
-                    <PaperButton tone="gold" icon="share" onClick={() => void shareFiles([{ blob: phase.blob, name: fileName }], `${trip.name}: the trip video`)}>
+                    <PaperButton tone="gold" icon="share" onClick={() => void keep("share")}>
                       Share
                     </PaperButton>
-                    <PaperButton
-                      icon="download"
-                      onClick={async () => {
-                        const r = await saveFiles([{ blob: phase.blob, name: fileName }], fileName, "Trip video");
-                        if (r === "downloaded") toast("Video saved");
-                      }}
-                    >
+                    <PaperButton icon="download" onClick={() => void keep("save")}>
                       Save
                     </PaperButton>
                   </div>
                   <div className="ph-links">
-                    <button type="button" onClick={() => restart(() => setPlaying(false))}>
+                    <button type="button" onClick={async () => (await letGo()) && restart(() => setPlaying(false))}>
                       Make another
                     </button>
                     {!pro && (
@@ -335,16 +410,14 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
                       {phase.message}
                     </p>
                   )}
-                  <PaperButton tone="gold" icon="video" onClick={() => void make()} className="in-full">
-                    {phase.kind === "error" ? "Try again" : "Make the video"}
-                  </PaperButton>
-                  <p className="ph-hint">
-                    {!pinned
-                      ? "Put your stops on the map to see the drive between them."
-                      : straight && !online
-                        ? "Some drives are straight lines. Their roads load when you're online."
-                        : `${many(story.totals.stops, "stop")}${story.totals.km > 0 ? `, ${fmtWhole(story.totals.km, unit)}` : ""}, ${many(shownPhotos, "photo")}. Upright, ready for Status and Reels`}
-                  </p>
+                  {able ? (
+                    <PaperButton tone="gold" icon="video" disabled={!ready} onClick={() => void make()} className="in-full">
+                      {!ready ? "Getting your photos ready" : phase.kind === "error" ? "Try again" : "Make the video"}
+                    </PaperButton>
+                  ) : (
+                    <p className="ph-hint ph-cant">This phone can&apos;t make a video to share. You can watch it here.</p>
+                  )}
+                  <p className="ph-hint">{about}</p>
                 </>
               )}
             </div>

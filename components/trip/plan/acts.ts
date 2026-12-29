@@ -34,5 +34,4 @@ export interface PlanActs {
 
 export const NO_DOCS: TripDoc[] = [];
 
-/** The title a new day gets ("Day 4 Highlights"): the card already says which day it is. */
-export const DEFAULT_TITLE = /^Day \d+ Highlights$/;
+export { AUTO_TITLE as DEFAULT_TITLE } from "@/lib/planText";

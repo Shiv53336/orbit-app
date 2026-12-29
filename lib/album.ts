@@ -85,14 +85,15 @@ export function albumFrom(photos: Pick<Photo, "uploaderMemberId">[], meId: strin
 
 /**
  * The part of a trip that has happened: the stops ticked off, while the trip is on. Null before and after the
- * trip, when nothing is ticked yet and when everything is, as then it is the same as the whole trip.
+ * trip, when nothing is ticked yet and when everything is, as then it is the same as the whole trip. A day with
+ * photos has happened too, though nobody ticked its stops (lib/video/story.ts videoDays).
  */
-export function soFar<T extends Pick<Trip, "startDate" | "days">>(trip: T, now: Date): T | null {
+export function soFar<T extends Pick<Trip, "startDate" | "days">>(trip: T, now: Date, photos: Pick<Photo, "day">[] = []): T | null {
   if (tripPhase(trip, now).phase !== "live") return null;
   const all = trip.days.reduce((n, d) => n + d.stops.length, 0);
   const days = trip.days.map((d) => ({ ...d, stops: d.stops.filter((s) => s.done) }));
   const seen = days.reduce((n, d) => n + d.stops.length, 0);
-  return seen > 0 && seen < all ? { ...trip, days } : null;
+  return (seen > 0 || photos.some((p) => p.day !== null)) && seen < all ? { ...trip, days } : null;
 }
 
 /** A photo in words, for someone who can't see it: what is written on it or where it is, and whose it is. Never its file name. */

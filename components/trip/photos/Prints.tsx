@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { layPrints, printRatio, printTilt } from "@/lib/album";
 import type { Photo } from "@/lib/types";
 import { Icon } from "../../ui/Icon";
@@ -145,7 +145,12 @@ export function DayHead({ weekday, date, title, count, side }: { weekday: string
       </span>
       <h2>
         {/* "Hyderabad → Srisailam": an arrow goes with the place it points to, never on a line of its own */}
-        {title.replace(/(→|➔|➜) /g, "$1\u00a0")}
+        {title.split(/ (?=[→➔➜] )/).map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 && " "}
+            <span className="ph-leg">{part}</span>
+          </Fragment>
+        ))}
         <span className="sr-only">
           , {count} {count === 1 ? "photo" : "photos"}
         </span>

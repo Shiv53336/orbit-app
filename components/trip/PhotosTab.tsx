@@ -294,12 +294,14 @@ export function PhotosTab() {
   // ---------- The ticket: the trip video
   const poster = loved[0] ?? days[0]?.items.at(-1) ?? photos[0];
   const film = useMemo(() => {
-    const part = soFar(trip, now);
+    const part = soFar(trip, now, photos);
     const of = part ?? trip;
-    if (!videoDays(of).length) return null;
-    const story = buildStory(of, photos, { scope: "trip", photos: true, userId: user.id });
+    if (!videoDays(of, photos).length) return null;
+    const story = buildStory(of, photos, { scope: "trip", photos: true, userId: user.id, plan: trip });
     const length = clock(story.duration);
-    const n = many(story.totals.stops, "stop");
+    // The stops you will see: one without a place on the map isn't driven to
+    const { stops, planned, days } = story.totals;
+    const n = !stops ? many(days, "day") : stops < planned ? `${stops} of ${many(planned, "stop")}` : many(stops, "stop");
     return part ? `${n} so far, ${length}` : tripPhase(trip, now).phase === "done" ? `The whole trip, ${length}` : `${n}, ${length}`;
   }, [trip, photos, now, user.id]);
 
