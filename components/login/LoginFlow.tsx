@@ -3,7 +3,7 @@
 import { setAgencyIntent } from "@/lib/agency";
 import { sampleOwed } from "@/lib/money";
 import { track } from "@/lib/analytics";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { auth } from "@/lib/auth";
 import { emailLinkEnabled, type EmailLink } from "@/lib/authEmail";
 import { clearIncomingEmailLink, clearPendingEmail, readPendingEmail, useIncomingEmailLink } from "@/lib/emailLinkInbox";
@@ -11,11 +11,13 @@ import { fmtTripRange, sortTripsByPhase, tripPhase } from "@/lib/dates";
 import { useInviteTrip, useMyTrips, useNow, useOnline, useTrip, type InviteState } from "@/lib/hooks";
 import { setOutcome, useOutcome, type Outcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
-import { navigate, type Route } from "@/lib/router";
+import { codeFromInput, navigate, type Route } from "@/lib/router";
+import { googleProblemText } from "@/lib/signInProblem";
+import { NAME_MAX } from "@/lib/names";
 import type { AppUser, Trip } from "@/lib/types";
 import { initialOf } from "../ui/Avatar";
 import { GoogleG, Icon, OrbitLogo } from "../ui/Icon";
-import { buttonCls } from "../ui/Button";
+import { Button, buttonCls } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
@@ -67,6 +69,8 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
 
   if (user && outcome?.kind === "welcome") return <WelcomeStep user={user} outcome={outcome} />;
   if (user && outcome?.kind === "requested") return <RequestedStep user={user} tripId={outcome.tripId} />;
+  // New on this phone: the account's own profile first, so nobody is asked for a name they already gave
+  if (user?.profileCheck) return <ProfileCheckStep failed={user.profileCheck === "failed"} invite={invite} />;
   if (user && (!user.profileCompletedAt || outcome?.kind === "pending")) {
     return <ProfileStep key={user.id} user={user} invite={invite} saving={outcome?.kind === "pending"} />;
   }
@@ -109,6 +113,12 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
   // The invite being joined travels in the link, so the join carries on after sign-in, on another phone too
   const emailAsk = useMemo(() => ({ inviteCode }), [inviteCode]);
   const [busy, setBusy] = useState(false);
+  /** Why Google sign-in failed: under its button until it is closed or tried again, not over the button as a note would be */
+  const [problem, setProblem] = useState<string | null>(null);
+  const problemBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (problem) problemBox.current?.scrollIntoView({ block: "nearest" });
+  }, [problem]);
   const online = useOnline();
   const svc = auth();
   const blocked = svc.requiresNetwork && !online;
@@ -128,15 +138,18 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
       return;
     }
     setBusy(true);
+    setProblem(null);
     try {
       const u = await svc.signIn();
       onSignedIn(u);
     } catch (err) {
-      const msg = (err as Error).message || "Couldn't sign in with Google";
+      const msg = (err as Error).message || "";
+      const leaving = /redirect/i.test(msg);
       // Sign-in did not happen: "I'm a travel agency" is forgotten, or the next person to sign in on this phone
       // would land on the agency set-up. Not when the browser is only going over to Google's page and back.
-      if (!/redirect/i.test(msg)) setAgencyIntent(false);
-      if (!/cancel/i.test(msg)) toast(msg);
+      if (!leaving) setAgencyIntent(false);
+      if (leaving) toast(msg);
+      else if (!/cancel/i.test(msg)) setProblem(googleProblemText(err, { emailLink: emailLinkEnabled() }));
     } finally {
       setBusy(false);
     }
@@ -144,9 +157,9 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
 
   return (
     <section className={page}>
-      <div className="flex-1 flex flex-col justify-between gap-6 animate-fade-up">
-        <div className="space-y-6">
-          <div className="flex items-center gap-2 pt-2">
+      <div className="flex-1 flex flex-col justify-between gap-3 animate-fade-up">
+        <div className="space-y-5">
+          <div className="flex items-center gap-2 pt-1">
             <OrbitLogo />
             <span className="t-headline text-ink">Orbit</span>
           </div>
@@ -171,6 +184,9 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
             </div>
           )}
 
+          {/* Above the buttons, so whoever can see one has this in front of them too */}
+          <LegalLine lead="By continuing you agree to Orbit's" />
+
           <button
             type="button"
             disabled={blocked || busy}
@@ -181,7 +197,8 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
             )}
           >
             {busy ? (
-              <span className="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin shrink-0" />
+              // The button is pale while it waits, so the wheel is dark
+              <span className="w-5 h-5 rounded-full border-2 border-orbit-200 border-t-orbit-600 animate-spin shrink-0" aria-hidden />
             ) : (
               <span className="w-7 h-7 rounded-full bg-white flex items-center justify-center shrink-0">
                 <GoogleG className={cn("w-4 h-4", blocked && "opacity-40")} />
@@ -189,6 +206,15 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
             )}
             <span>{blocked ? "Retry when online" : busy ? "Signing in…" : "Continue with Google"}</span>
           </button>
+
+          {problem && (
+            <div ref={problemBox} role="alert" className="scroll-mb-8 rounded-2xl pl-4 bg-danger-tint border border-danger-line flex items-center gap-1 animate-fade-up">
+              <p className="flex-1 min-w-0 py-3 t-label font-semibold text-danger">{problem}</p>
+              <button type="button" onClick={() => setProblem(null)} aria-label="Dismiss" className="w-11 h-11 shrink-0 flex items-center justify-center text-danger">
+                <Icon name="x" className="w-4 h-4" strokeWidth={2.4} />
+              </button>
+            </div>
+          )}
 
           {/* Sign in with Apple goes here when the owners have an Apple developer account: first on iPhone, after Google on Android. */}
 
@@ -199,18 +225,20 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
               onClick={() => setEmailOpen(true)}
               className="w-full min-h-14 px-4 rounded-2xl border-[1.5px] border-orbit-600 text-orbit-600 bg-card t-body font-semibold flex items-center justify-center gap-2 disabled:opacity-45"
             >
-              <Icon name="send" className="w-[18px] h-[18px]" strokeWidth={2.2} />
-              Email me a sign-in link
+              <Icon name="send" className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+              <span>Email me a sign-in link</span>
             </button>
           )}
 
-          {invite.status === "none" && (
+          {/* A code that leads nowhere can be typed again */}
+          {(invite.status === "none" || invite.status === "missing") && (
             <button
               type="button"
               onClick={() => setCodeOpen(true)}
-              className="w-full min-h-14 rounded-2xl border-[1.5px] border-orbit-600 text-orbit-600 bg-card t-body font-semibold flex items-center justify-center gap-2"
+              className="w-full min-h-14 px-4 rounded-2xl border-[1.5px] border-orbit-600 text-orbit-600 bg-card t-body font-semibold flex items-center justify-center gap-2"
             >
-              <Icon name="ticket" className="w-[18px] h-[18px]" strokeWidth={2.2} />I have an invite code
+              <Icon name="ticket" className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+              <span>{invite.status === "missing" ? "Try another code" : "I have an invite code"}</span>
             </button>
           )}
 
@@ -248,11 +276,10 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
           )}
 
           <p className="t-label text-center text-muted px-4 pt-1">Your trips stay private to the people you invite. No ads, no public feed.</p>
-          <LegalLine lead="By continuing you agree to Orbit's" />
         </div>
       </div>
 
-      {codeOpen && <CodeSheet onClose={() => setCodeOpen(false)} />}
+      {codeOpen && <CodeSheet initial={invite.status === "missing" ? invite.code : ""} onClose={() => setCodeOpen(false)} />}
       {emailOpen && (
         <Sheet open onClose={() => setEmailOpen(false)} title="Sign in with your email">
           <EmailAsk ask={emailAsk} initialEmail={emailAgain ?? ""} autoFocus />
@@ -290,6 +317,53 @@ function EmailFinishStep({ link, invite, inviteCode, onAskAgain }: { link: Email
         </div>
         {invite.status !== "none" && <InviteCard invite={invite} />}
         <EmailFinish link={link} onSignedIn={onSignedIn} onAskAgain={onAskAgain} onCancel={clearIncomingEmailLink} />
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// In between: signed in on a new phone, and the account's saved profile is on its way
+// ---------------------------------------------------------------------------
+
+function ProfileCheckStep({ failed, invite }: { failed: boolean; invite: InviteState }) {
+  const online = useOnline();
+  // Back in signal: asked again without a tap
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current) void auth().retryProfileCheck();
+    wasOnline.current = online;
+  }, [online]);
+
+  return (
+    <section className={page}>
+      <div className="flex-1 flex flex-col gap-6 animate-fade-up">
+        <div className="flex items-center gap-2 pt-2">
+          <OrbitLogo />
+          <span className="t-headline text-ink">Orbit</span>
+        </div>
+        {invite.status !== "none" && <InviteCard invite={invite} />}
+        {failed ? (
+          <div className="space-y-4">
+            <div role="alert">
+              <h2 className="t-headline text-ink">We couldn&apos;t get your profile</h2>
+              <p className="t-body text-muted mt-1">You&apos;re signed in, but the connection dropped before your saved name arrived. Check your internet and try again.</p>
+            </div>
+            <div className="space-y-2.5">
+              <Button size="lg" full onClick={() => void auth().retryProfileCheck()}>
+                Try again
+              </Button>
+              <Button variant="secondary" size="lg" full onClick={() => void auth().signOut()}>
+                Use another account
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="py-6 flex flex-col items-center justify-center gap-3" role="status">
+            <span className="w-8 h-8 rounded-full border-[3px] border-orbit-200 border-t-orbit-600 animate-spin" aria-hidden />
+            <p className="t-body font-semibold text-ink">Getting your profile</p>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -362,7 +436,7 @@ function ProfileStep({ user, invite, saving }: { user: AppUser; invite: InviteSt
               <input
                 id="prof-name"
                 required
-                maxLength={30}
+                maxLength={NAME_MAX}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 autoComplete="nickname"
@@ -586,7 +660,7 @@ export function RequestedStep({ user, tripId }: { user: AppUser; tripId: string 
 
 /** "…you agree to Orbit's Terms of use and Privacy policy", with both linked. Shown before sign-in and on the first profile step. */
 function LegalLine({ lead }: { lead: string }) {
-  const link = "font-bold text-ink underline underline-offset-2";
+  const link = "font-bold text-ink underline underline-offset-2 whitespace-nowrap";
   const target = isNative() ? undefined : "_blank";
   return (
     <p className="t-label text-center text-muted px-4">
@@ -624,13 +698,15 @@ function Postcards() {
           ["18:15", "Vagator sunset"],
         ].map(([t, p], i) => (
           <div key={t} className="flex items-center gap-3 mt-3">
-            <span className="w-11 t-label font-semibold text-muted">{t}</span>
-            <span className={cn("w-2.5 h-2.5 rounded-full", i === 1 ? "bg-gold-400" : "bg-orbit-700")} />
+            {/* As wide as the time is at the phone's text size */}
+            <span className="min-w-11 shrink-0 t-label font-semibold text-muted">{t}</span>
+            <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", i === 1 ? "bg-gold-400" : "bg-orbit-700")} />
             <span className="t-body font-semibold text-ink">{p}</span>
           </div>
         ))}
       </div>
-      <div className={cn(card, "ml-9 -mt-3 rotate-2 space-y-2")}>
+      {/* Left out on a short phone, so the sign-in button and the line above it are on the first screen */}
+      <div className={cn(card, "ml-9 -mt-3 rotate-2 space-y-2 [@media(max-height:700px)]:hidden")}>
         <div className="grid grid-cols-4 gap-1.5">
           {["#2c4f86", "#c9a54a", "#6a87bd", "#e7d3a1"].map((c) => (
             <div key={c} className="h-12 rounded-lg" style={{ background: c }} />
@@ -650,34 +726,57 @@ function Postcards() {
   );
 }
 
-/** Type an invite code before signing in: it opens the same join screen an invite link does. */
-function CodeSheet({ onClose }: { onClose: () => void }) {
-  const [code, setCode] = useState("");
-  const clean = code.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+/** Type or paste an invite code before signing in: it opens the same join screen an invite link does. */
+function CodeSheet({ initial, onClose }: { initial: string; onClose: () => void }) {
+  const [text, setText] = useState(initial);
+  const [error, setError] = useState(false);
+  const code = codeFromInput(text);
   return (
     <Sheet open onClose={onClose} title="Join a trip">
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (clean.length < 3) return;
+          if (!/^ORB-[A-Z0-9]{2,12}$/.test(code)) return setError(true);
           onClose();
-          navigate({ name: "join", code: clean });
+          navigate({ name: "join", code });
         }}
         className="space-y-4"
       >
-        <p className="t-label text-muted -mt-2">Ask whoever made the trip for its code. You&apos;ll sign in next.</p>
-        <input
-          autoFocus
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder="e.g. GOA4K2"
-          autoCapitalize="characters"
-          autoComplete="off"
-          maxLength={20}
-          aria-label="Invite code"
-          className="w-full min-h-12 px-4 rounded-xl border-[1.5px] border-control bg-card t-headline tracking-[0.2em] placeholder:tracking-normal placeholder:font-semibold placeholder:text-placeholder text-ink outline-none focus:border-orbit-600"
-        />
-        <button type="submit" disabled={clean.length < 3} className={buttonCls({ variant: "primary", size: "lg", full: true })}>
+        <p className="t-label text-muted -mt-2">Type the code, or paste the invite you were sent. You&apos;ll sign in next.</p>
+        <div>
+          <input
+            autoFocus
+            value={text}
+            onChange={(e) => {
+              const v = e.target.value;
+              // A pasted link or message: only its code is worth showing (as on Home, newtrip/JoinSheet)
+              const found = v.length > 16 ? codeFromInput(v) : v;
+              setText(found.length <= 16 ? found : v);
+              setError(false);
+            }}
+            placeholder="e.g. GOA4K2"
+            autoCapitalize="characters"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            aria-label="Invite code"
+            aria-invalid={error}
+            aria-describedby={error ? "login-code-error" : undefined}
+            className={cn(
+              "w-full min-h-12 px-4 rounded-xl border-[1.5px] bg-card t-headline placeholder:tracking-normal placeholder:font-semibold placeholder:text-placeholder text-ink outline-none focus:border-orbit-600",
+              error ? "border-danger" : "border-control",
+              // Room for a whole code (ORB- and up to 12 more) on a small phone
+              text.length > 10 ? "tracking-[0.06em]" : "tracking-[0.2em]",
+            )}
+          />
+          {error && (
+            <p id="login-code-error" role="alert" className="t-label font-semibold text-danger mt-2">
+              There&apos;s no invite code in that. It looks like <span className="whitespace-nowrap">ORB-GOA4K2</span>.
+            </p>
+          )}
+        </div>
+        <button type="submit" disabled={text.trim().length < 3} className={buttonCls({ variant: "primary", size: "lg", full: true })}>
           Continue
         </button>
       </form>
