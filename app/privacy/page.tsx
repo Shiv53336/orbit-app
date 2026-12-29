@@ -67,8 +67,8 @@ export default function PrivacyPage() {
             its status (active, renewed, cancelled or refunded) to unlock your trips. We never see your card or bank details.
           </li>
           <li>
-            <b>App usage and crash reports (Android app)</b>: which features are used (for example that a trip was created or the upgrade
-            screen shown), your device model, Android version and app version, and crash details. These are collected by Google Firebase
+            <b>App usage and crash reports (Android app)</b>: which features are used (for example that a trip was created, a video made or the
+            upgrade screen shown), your device model, Android version and app version, and crash details. These are collected by Google Firebase
             Analytics and Crashlytics with an app instance ID, not your name, email or trip contents. Orbit doesn&apos;t collect the advertising ID.
           </li>
         </ul>

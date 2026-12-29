@@ -55,7 +55,8 @@ public class GalleryPlugin extends Plugin {
     @PluginMethod
     public void save(PluginCall call) {
         String mime = call.getString("mime", "image/jpeg");
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !mime.startsWith("image/")) {
+        boolean video = mime.startsWith("video/");
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !(video || mime.startsWith("image/"))) {
             call.reject("Not for the gallery");
             return;
         }
@@ -66,10 +67,10 @@ public class GalleryPlugin extends Plugin {
             ContentValues v = new ContentValues();
             v.put(MediaStore.MediaColumns.DISPLAY_NAME, call.getString("name", from.getName()));
             v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + ALBUM);
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, (video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES) + "/" + ALBUM);
             // Hidden from the gallery until all of it is written
             v.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            made = files.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            made = files.insert(video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
             if (made == null) throw new IOException("The gallery took nothing");
             try (InputStream in = new FileInputStream(from); OutputStream out = files.openOutputStream(made)) {
                 if (out == null) throw new IOException("The gallery gave no file");

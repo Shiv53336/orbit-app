@@ -122,7 +122,7 @@ export function HubScreen({ user }: { user: AppUser }) {
     return [...live, ...upcoming, ...recent].slice(0, FOLLOWED);
   }, [live, upcoming, past, now]);
   const news = useMemo(() => [...activity, ...asksOn(sorted, feedTrips, user.id, now.getTime())].sort((a, b) => b.at - a.at), [activity, sorted, feedTrips, user.id, now]);
-  // The trip that has just ended: money, then the next one. During another trip it can wait.
+  // The trip that has just ended: money, a video, the next one. During another trip it can wait.
   const wrapUp = !live.length ? past.find((t) => tripEndISO(t) >= toISODate(addDays(now, -30))) : undefined;
   const unread = unreadOf(news, seenAt);
 

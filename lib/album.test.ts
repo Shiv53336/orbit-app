@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { albumDays, albumFrom, layPrints, printRatio, printTilt } from "./album";
+import { albumDays, albumFrom, clock, layPrints, printRatio, printTilt, soFar } from "./album";
+import type { Day, Stop } from "./types";
 
 const p = (id: string, width: number, height: number) => ({ id, width, height });
 const ids = (list: { photo: { id: string }; wide: boolean }[]) => list.map((x) => x.photo.id + (x.wide ? "!" : "")).join(" ");
@@ -64,5 +65,25 @@ describe("album words", () => {
     expect(albumFrom(by("gone"), "m1", members)).toBe("From one person");
     expect(albumFrom([], "m1", members)).toBe("");
   });
+
+  it("writes a length as minutes and seconds", () => {
+    expect([clock(23), clock(55.4), clock(75), clock(0)]).toEqual(["0:23", "0:55", "1:15", "0:00"]);
+  });
 });
 
+describe("the trip so far", () => {
+  const s = (id: string, done: boolean): Stop => ({ id, time: "09:00", place: id, note: "", done });
+  const day = (...stops: Stop[]): Day => ({ title: "", stops });
+  const trip = { startDate: "2026-12-27", days: [day(s("a", true), s("b", true)), day(s("c", true), s("d", false))] };
+  it("keeps only what is ticked off, while the trip is on", () => {
+    const part = soFar(trip, new Date(2026, 11, 28, 9))!;
+    expect(part.days.map((d) => d.stops.map((x) => x.id))).toEqual([["a", "b"], ["c"]]);
+    expect(trip.days[1].stops).toHaveLength(2);
+  });
+  it("is the whole trip before it, after it, with nothing ticked and with all ticked", () => {
+    expect(soFar(trip, new Date(2026, 11, 20))).toBeNull();
+    expect(soFar(trip, new Date(2027, 0, 9))).toBeNull();
+    expect(soFar({ ...trip, days: [day(s("a", false)), day()] }, new Date(2026, 11, 28))).toBeNull();
+    expect(soFar({ ...trip, days: [day(s("a", true)), day()] }, new Date(2026, 11, 28))).toBeNull();
+  });
+});

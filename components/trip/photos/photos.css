@@ -23,7 +23,7 @@
   letter-spacing: -0.035em;
 }
 
-/* ---------- The ticket of an empty album ---------- */
+/* ---------- The ticket: the trip video ---------- */
 .pp-tk.ph-ticket {
   z-index: 4;
 }
@@ -45,6 +45,41 @@
 }
 .ph-ticket .pp-note {
   margin-top: 2px;
+}
+.ph-poster {
+  flex: none;
+  position: relative;
+  width: 88px;
+  height: 74px;
+  border-radius: 15px;
+  overflow: hidden;
+  background: var(--color-navy);
+}
+.ph-poster img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ph-poster i {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--color-navy);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+.ph-poster svg {
+  width: 18px;
+  height: 18px;
+  margin-left: 3px;
+  fill: currentColor;
 }
 .ph-wide-btn {
   width: 100%;
@@ -1059,6 +1094,238 @@ button.ph-print:active {
   background: var(--color-navy);
   color: #fff;
 }
+/* ---------- The trip video, full screen ---------- */
+.ph-player {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--safe-t) 0 var(--safe-b);
+  overflow: hidden;
+  color: #fff;
+}
+/* Close stands in a bar of its own: on the video it would lie over the day and the time */
+.ph-player header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 20px;
+}
+.ph-player header p {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.ph-room {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.ph-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--color-navy);
+  transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ph-stage canvas,
+.ph-stage video {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ph-tap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.ph-tap i {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--color-navy);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5);
+}
+.ph-tap svg {
+  width: 32px;
+  height: 32px;
+  margin-left: 5px;
+  fill: currentColor;
+}
+.ph-tap:focus-visible {
+  outline: 3px solid var(--color-gold-400);
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+/* How far it is, while nothing else is on the screen */
+.ph-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+}
+.ph-line i {
+  display: block;
+  height: 100%;
+  background: var(--color-gold-400);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+}
+.ph-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 4px 16px 12px;
+  display: grid;
+  gap: 10px;
+  animation: ph-panel-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes ph-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+.ph-panel-only {
+  top: 0;
+  align-content: center;
+  padding-bottom: 72px;
+}
+.ph-panel > * {
+  min-width: 0;
+}
+.ph-seek {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ph-seek button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: var(--color-navy);
+}
+.ph-seek svg {
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  fill: currentColor;
+}
+.ph-seek input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--color-gold-400);
+  background: none;
+}
+/* The parts on one line, however many days there are, with the photos switch always in reach beside them */
+.ph-parts {
+  display: flex;
+  gap: 8px;
+}
+.ph-parts > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  margin-left: -16px;
+  padding: 0 14px 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), #0000);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 20px), #0000);
+}
+.ph-parts > div::-webkit-scrollbar {
+  display: none;
+}
+.ph-parts button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 13px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.ph-parts button[aria-checked="true"],
+.ph-parts button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--color-navy);
+  font-weight: 700;
+}
+.ph-parts button:disabled {
+  opacity: 0.45;
+}
+.ph-hint {
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #c3cde0;
+}
+.ph-cant {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-weight: 600;
+}
+.ph-fail {
+  font-weight: 600;
+  color: var(--color-danger-bright);
+}
+.ph-made {
+  text-align: center;
+}
+.ph-made b {
+  display: block;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.ph-made .ph-bar {
+  background: rgba(255, 255, 255, 0.16);
+}
+.ph-made .ph-hint {
+  margin-top: 5px;
+}
+.ph-panel .pp-btn-line {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+.ph-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.ph-links button {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-gold-400);
+}
+
 /* "Move to a stop": the plan, a card per day */
 .ph-plan {
   display: grid;
@@ -1101,7 +1368,11 @@ button.ph-print:active {
 
 @media (prefers-reduced-motion: reduce) {
   .ph-print,
+  .ph-stage,
   .ph-bar i {
     transition: none;
+  }
+  .ph-panel {
+    animation: none;
   }
 }
