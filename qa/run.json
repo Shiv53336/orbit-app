@@ -1,1 +1,1 @@
-{"phone": "", "jobs": [{"name": "tv", "cmd": "TAG=after node qa/repro.mjs vaultfix; TAG=after node qa/repro.mjs todofix; node qa/tvlook.mjs after"}, {"name": "old", "cmd": "git fetch -q --depth=1 origin 7b6a8db2908b7c924bb405897a69b5b2c31db91c && git checkout -q FETCH_HEAD -- components lib app public && npm run preview:local > /dev/null && (TAG=before node qa/repro.mjs vaultfix; TAG=before node qa/repro.mjs todofix)"}]}
+{"phone":"","jobs":[{"name":"tv","cmd":"TAG=after node qa/repro.mjs vaultfix; TAG=after node qa/repro.mjs todofix; node qa/tvlook.mjs after"}]}

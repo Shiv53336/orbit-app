@@ -8,7 +8,6 @@ import { removeWithUndo } from "@/lib/ops";
 import { repo } from "@/lib/repo";
 import { paperNoun } from "@/lib/papers";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
-import { stopKind } from "@/lib/silhouette";
 import { whenShort, type StopAt } from "@/lib/soon";
 import { guessCategory, hotelIn } from "@/lib/todo";
 import { BOOKING_STATUSES, BOOKING_TAGS, type Booking, type BookingStatus, type BookingTag, type TripDoc, type VaultCategory } from "@/lib/types";
@@ -80,13 +79,6 @@ export type BookingDraft = { title?: string; category?: VaultCategory; tag?: Boo
 
 const PRIORITY: Record<BookingTag, string> = { Urgent: "Urgent", "Book Early": "Book early", Optional: "Optional" };
 
-/** A ready-made hotel booking takes the name of where it is: "Hotel in Madurai" for the stop "Madurai, check-in", the hotel's own name for a stop that has it. */
-function hotelName(place: string): string {
-  const at = place ? shortPlace(place) : "";
-  if (/\b(?:hotel|resort|inn|lodge|hostel|homestay|palace|villa)\b/i.test(at)) return at;
-  return !at || ["own-stop", "city", "hotel"].includes(stopKind({ name: at })) ? hotelIn(at) : `Hotel near ${at}`;
-}
-
 /** Every detail of a booking: a new one, or one being edited. */
 export function BookingForm({ booking, draft, onAdded, onClose }: { booking: Booking | null; draft?: BookingDraft; onAdded?: () => void; onClose: () => void }) {
   const { trip, user } = useTripData();
@@ -127,7 +119,8 @@ export function BookingForm({ booking, draft, onAdded, onClose }: { booking: Boo
     if (!ready || category !== "Hotels & Stays") return;
     const { stopId, day } = parsePick(trip, v);
     const stop = day && stopId ? trip.days[day - 1].stops.find((s) => s.id === stopId) : undefined;
-    setTitle(hotelName(stop ? stopPlace(stop, en) : ""));
+    const place = stop ? stopPlace(stop, en) : "";
+    setTitle(hotelIn(place && shortPlace(place), place));
   }
 
   async function save(e: FormEvent) {
