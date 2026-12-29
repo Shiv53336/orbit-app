@@ -31,6 +31,8 @@ interface Pending {
   /** The upload is done; only the old copy is still to delete */
   up?: boolean;
   tries: number;
+  /** Failed many times: not before this moment, unless the connection changes */
+  after?: number;
 }
 
 /** Uploads queued by an older version said only private or not. */
@@ -39,21 +41,34 @@ const loadQueue = (): Pending[] => readJSON<Stored[]>(QUEUE_KEY, []).map(({ priv
 
 const QUEUE_KEY = "orbit.v1.uploads";
 const PARALLEL = 3;
-const MAX_TRIES = 30;
+/** From this many failures on, the minute between two tries grows, up to half an hour. It never gives up: the group would see a grey picture for good. */
+const PATIENT = 10;
+const LONGEST_WAIT = 30 * 60_000;
+const waitAfter = (tries: number) => (tries < PATIENT ? 0 : Math.min(LONGEST_WAIT, 60_000 * 2 ** (tries - PATIENT + 1)));
 /** Bigger files go up in pieces, so a dropped connection repeats a piece and not the file */
 const IN_PIECES = 1024 * 1024;
+
+const failedOnce = (p: Pending): Pick<Pending, "tries" | "after"> => {
+  const tries = p.tries + 1;
+  const wait = waitAfter(tries);
+  return { tries, ...(wait ? { after: Date.now() + wait } : {}) };
+};
 
 export class CloudBlobs {
   readonly local = new BlobStore();
   private queue: Pending[] = loadQueue();
   private running: Promise<void> | null = null;
   private reading = new Map<string, Promise<Blob | undefined>>();
-  private listeners = new Set<(pending: PendingFiles) => void>();
+  private listeners = new Map<(pending: PendingFiles) => void, string | undefined>();
 
   constructor() {
     if (typeof window === "undefined") return;
-    window.addEventListener("online", () => void this.flush());
+    window.addEventListener("online", () => {
+      this.freshStart();
+      void this.flush();
+    });
     onConnectionChange(() => {
+      this.freshStart();
       this.tell();
       void this.flush();
     });
@@ -78,24 +93,38 @@ export class CloudBlobs {
   }
 
   private tell() {
-    const n = this.pending();
-    this.listeners.forEach((l) => l(n));
+    this.listeners.forEach((trip, l) => l(this.pending(trip)));
   }
 
-  private pending(): PendingFiles {
-    const mine = this.mine();
-    return { count: mine.length, held: mine.length - this.sendable().length };
+  /** All waiting files, or the photos of one trip: a photo is one, however many files it has, and so is an original still to go */
+  private pending(photosOf?: string): PendingFiles {
+    const free = freeData();
+    const held = (p: Pending) => !!p.big && !p.now && !free;
+    if (!photosOf) {
+      const mine = this.mine();
+      return { count: mine.length, held: mine.filter(held).length };
+    }
+    const mine = this.mine().filter((p) => p.key.startsWith(`photo-${photosOf}-`));
+    const going = new Set(mine.filter((p) => !held(p)).map((p) => p.key.split("-")[2]));
+    const waiting = mine.filter(held).length;
+    return { count: going.size + waiting, held: waiting };
+  }
+
+  /** A better connection may have come: what failed often is tried again at once */
+  private freshStart() {
+    if (this.queue.some((p) => p.after)) this.queue = this.queue.map(({ after: _, ...p }) => p);
   }
 
   /** What may go up now: originals wait for Wi-Fi, and go last. */
   private sendable(): Pending[] {
     const free = freeData();
     return this.mine()
-      .filter((p) => !p.big || p.now || free)
+      .filter((p) => (!p.big || p.now || free) && (p.after ?? 0) <= Date.now())
       .sort((a, b) => Number(!!a.big) - Number(!!b.big));
   }
 
   sendHeld() {
+    this.freshStart();
     this.queue = this.queue.map((p) => (p.big ? { ...p, now: true } : p));
     this.save();
     void this.flush();
@@ -111,10 +140,10 @@ export class CloudBlobs {
     return this.queue.length;
   }
 
-  /** Files still waiting to upload from this phone. */
-  onPending(cb: (pending: PendingFiles) => void): () => void {
-    this.listeners.add(cb);
-    cb(this.pending());
+  /** Files still waiting to upload from this phone, or only one trip's photos (`photosOf`). */
+  onPending(cb: (pending: PendingFiles) => void, photosOf?: string): () => void {
+    this.listeners.set(cb, photosOf);
+    cb(this.pending(photosOf));
     return () => {
       this.listeners.delete(cb);
     };
@@ -135,9 +164,9 @@ export class CloudBlobs {
     void this.flush();
   }
 
-  async get(key: string, once = false): Promise<Blob | undefined> {
+  async get(key: string, once = false, here = false): Promise<Blob | undefined> {
     const cached = await this.local.get(key);
-    if (cached) return cached;
+    if (cached || here) return cached;
     if (once) return this.download(key, false);
     let p = this.reading.get(key);
     if (!p) {
@@ -209,7 +238,8 @@ export class CloudBlobs {
 
   /** Something failed for a passing reason (network, server busy): try again in a minute. */
   private retryLater() {
-    if (this.retryTimer || !this.sendable().length || typeof window === "undefined") return;
+    // A file on a longer wait is looked at each minute too, and goes when its time has come
+    if (this.retryTimer || !this.mine().some((p) => !p.big || p.now || freeData()) || typeof window === "undefined") return;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       void this.flush();
@@ -235,8 +265,7 @@ export class CloudBlobs {
       this.save();
     };
     const again = () => {
-      if (item.tries + 1 >= MAX_TRIES) return drop();
-      this.queue = this.queue.map((p) => (p.key === item.key ? { ...p, up: true, tries: p.tries + 1 } : p));
+      this.queue = this.queue.map((p) => (p.key === item.key ? { ...p, up: true, ...failedOnce(p) } : p));
       this.save();
     };
     // Uploaded on an earlier try: only the old copy is left to delete
@@ -256,11 +285,11 @@ export class CloudBlobs {
       return drop();
     } catch (e) {
       const code = (e as { code?: string }).code;
-      if (!retryable(code) || item.tries + 1 >= MAX_TRIES) {
+      if (!retryable(code)) {
         console.warn(`[blobs] gave up on ${item.key}: ${code ?? (e as Error).message}`);
         return drop();
       }
-      this.queue = this.queue.map((p) => (p.key === item.key ? { ...p, tries: p.tries + 1 } : p));
+      this.queue = this.queue.map((p) => (p.key === item.key ? { ...p, ...failedOnce(p) } : p));
       this.save();
     }
   }

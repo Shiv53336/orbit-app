@@ -95,3 +95,34 @@ describe("a document switched from shared to private", () => {
     expect(cloud.files.has(PRIVATE)).toBe(true);
   });
 });
+
+describe("photos that can't go up for a long time (PHO-35)", () => {
+  it("are never given up, and go when the signal is good", async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const blobs = new CloudBlobs();
+    cloud.offline = true;
+    await blobs.put("photo-trip1-abc", new Blob(["x"]), "trip");
+    for (let i = 0; i < 45; i++) {
+      vi.setSystemTime(Date.now() + 40 * 60_000);
+      await blobs.flush();
+    }
+    cloud.offline = false;
+    vi.setSystemTime(Date.now() + 40 * 60_000);
+    await blobs.flush();
+    vi.useRealTimers();
+    expect([...cloud.files]).toEqual(["trips/trip1/files/photo-trip1-abc"]);
+  });
+});
+
+describe("what the Photos tab says is on its way (PHO-19)", () => {
+  it("counts this trip's photos, once each, and no private paper", async () => {
+    cloud.offline = true;
+    const blobs = new CloudBlobs();
+    const told: number[] = [];
+    await blobs.put("doc-trip1-paper-x", new Blob(["pdf"]), "private");
+    blobs.onPending((p) => told.push(p.count), "trip1");
+    expect(told).toEqual([0]);
+    for (const key of ["photo-trip1-a", "photo-trip1-a-t", "photo-trip1-b", "photo-trip2-c"]) await blobs.put(key, new Blob(["x"]), "trip");
+    expect(told.at(-1)).toBe(2);
+  });
+});

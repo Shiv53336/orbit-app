@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { installErrorReporting } from "@/lib/analytics";
 import { paidPlansEnabled } from "@/lib/billing";
 import { useAuthUser, useMounted } from "@/lib/hooks";
-import { installBackButton, installLinkHandler, isNative } from "@/lib/native";
+import { clearShared, installBackButton, installLinkHandler, isNative } from "@/lib/native";
+import { resumeAll } from "@/lib/photos";
 import { initPurchases } from "@/lib/purchases";
 import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/router";
@@ -114,6 +115,18 @@ function Router() {
   // Google Play hands over any purchase that wasn't counted yet (app closed mid-purchase) once billing starts
   useEffect(() => {
     if (signedIn && paidPlansEnabled()) void initPurchases();
+  }, [signedIn]);
+  // Photos that were still being added when Orbit was closed. Not in the first moment, which belongs to the screen
+  useEffect(() => {
+    if (!signedIn) return;
+    const t = setTimeout(() => {
+      void resumeAll().then((left) => {
+        const first = left[0];
+        if (first) toast(`${first.lost} ${first.lost === 1 ? "photo wasn't" : "photos weren't"} added to ${first.trip.name} before Orbit closed`, { label: "See which", run: () => navigate({ name: "trip", tripId: first.trip.id, tab: "photos" }) });
+      });
+      void clearShared();
+    }, 1500);
+    return () => clearTimeout(t);
   }, [signedIn]);
 
   // Login, first-time profile and the welcome / access-requested screens

@@ -2,12 +2,13 @@
 
 import { asTravellerView, canEditPlan, canManage, canSeeDoc } from "@/lib/agency";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
-import { useCallback, useMemo, useState, useEffect } from "react";
+import { useCallback, useMemo, useRef, useState, useEffect } from "react";
 import { tripPhase } from "@/lib/dates";
 import { useCollection, useStuck, useTrip } from "@/lib/hooks";
 import { navigate, switchTab } from "@/lib/router";
 import { patchTripUI, useTripUI } from "@/lib/ui-state";
-import { noteTrip } from "@/lib/photos";
+import { photosNow } from "@/lib/album";
+import { noteTrip, resumeAdding } from "@/lib/photos";
 import { tabBadges } from "@/lib/tabBadges";
 import type { AppUser, TabKey } from "@/lib/types";
 import { Icon, type IconName } from "../ui/Icon";
@@ -115,12 +116,22 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     void syncBlocked(user.id);
   }, [user.id]);
   const hiddenMembers = useMemo(() => blockedMemberIds(trip?.members ?? [], blocked), [trip?.members, blocked]);
-  const photos = useMemo(() => (hiddenMembers.size ? allPhotos.filter((p) => !hiddenMembers.has(p.uploaderMemberId)) : allPhotos), [allPhotos, hiddenMembers]);
+  const photos = useMemo(() => {
+    const now = photosNow(allPhotos, trip?.members ?? []);
+    return hiddenMembers.size ? now.filter((p) => !hiddenMembers.has(p.uploaderMemberId)) : now;
+  }, [allPhotos, hiddenMembers, trip?.members]);
   // Photos waiting on this phone go up once there's room (a pass, or someone deleted some)
   useEffect(() => {
     if (trip) noteTrip(trip, allPhotos.length);
   }, [trip, allPhotos.length]);
   const me = trip?.members.find((m) => m.userId === user.id);
+  // Photos that were still being added when Orbit was closed: go on with them
+  const resumed = useRef("");
+  useEffect(() => {
+    if (!trip || !me || resumed.current === tripId) return;
+    resumed.current = tripId;
+    void resumeAdding(trip);
+  }, [trip, me, tripId]);
   // The agency owner and the tour leaders it names for this trip
   const [ui, setUI] = useTripUI(tripId);
   // "See it as a traveller" (lib/agency.ts asTravellerView): the screens get a client's rights until it is turned off
@@ -153,6 +164,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
       isOwner,
       canEdit: view.canEdit,
       photos,
+      photoCount: allPhotos.length,
       expenses,
       payments,
       docs,
@@ -162,7 +174,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
       pendingRequests: isOwner ? (trip.joinRequests ?? []).length : 0,
       openSettings,
     };
-  }, [trip, user, me, photos, expenses, payments, docs, bookings, checklist, roadsBusy, openSettings, view.canEdit]);
+  }, [trip, user, me, photos, allPhotos.length, expenses, payments, docs, bookings, checklist, roadsBusy, openSettings, view.canEdit]);
 
   if (trip === undefined) return <TripLoading stuck={stuck} onRetry={() => setAttempt((n) => n + 1)} />;
   // Isolation boundary: only members ever render a trip.

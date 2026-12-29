@@ -84,9 +84,19 @@ export function sortTripsByPhase<T extends Pick<Trip, "startDate" | "days">>(tri
   return [...trips].sort((a, b) => rank(a) - rank(b));
 }
 
-/** Map a timestamp (e.g. EXIF capture time) onto a trip day, or null if outside the trip. */
-export function dayForTimestamp(trip: Pick<Trip, "startDate" | "days">, ts: number): number | null {
-  const idx = diffDays(new Date(ts), parseISODate(trip.startDate)) + 1;
+/** Up to this time a night still belongs to the evening before */
+const NIGHT_UNTIL = 4 * 60;
+
+/**
+ * Which day of the trip a photo was taken on, by the clock there (lib/photoDay.ts takenWall), or null outside the trip.
+ * After midnight it is still the evening before, on the trip's last night too, unless the new day has already begun:
+ * a stop at 3:00 AM.
+ */
+export function dayForTimestamp(trip: Pick<Trip, "startDate" | "days">, ts: number | Date): number | null {
+  const at = new Date(ts);
+  const idx = diffDays(at, parseISODate(trip.startDate)) + 1;
+  const min = at.getHours() * 60 + at.getMinutes();
+  if (min < NIGHT_UNTIL && idx >= 2 && idx <= trip.days.length + 1 && !trip.days[idx - 1]?.stops?.some((s) => minutesOf(s.time) <= min)) return idx - 1;
   return idx >= 1 && idx <= trip.days.length ? idx : null;
 }
 

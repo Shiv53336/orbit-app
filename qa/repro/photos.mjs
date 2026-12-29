@@ -1,13 +1,13 @@
 // Photos and Trip video. Helpers first, then one entry per bug. All pictures are the app's own drawings.
 import fs from "node:fs";
-const T = (s, id = "tirth") => s["orbit.v1.db"].trips[id], I = (s, id = "tirth") => s["orbit.v1.db"].items[id];
-const IST = (d, hm) => Date.parse(`${d}T${hm}:00+05:30`);
+export const T = (s, id = "tirth") => s["orbit.v1.db"].trips[id], I = (s, id = "tirth") => s["orbit.v1.db"].items[id];
+export const IST = (d, hm) => Date.parse(`${d}T${hm}:00+05:30`);
 /** Only these photos in the trip. Each one starts from a made-up photo of the world. */
-const only = (s, list, id = "tirth") => { const i = I(s, id), base = i.photos.p0; i.photos = Object.fromEntries(list.map((x, n) => { const pid = x.id ?? `q${n}`; return [pid, { ...base, caption: "", favBy: [], width: 1200, height: 800, fileName: `IMG_${3000 + n}.jpg`, blobKey: `ph/${id}/${pid}`, thumbKey: `ph/${id}/${pid}`, ...x, id: pid }]; })); };
-const stopId = (s, day, place) => T(s).days[day - 1].stops.find((x) => x.place.startsWith(place)).id;
+export const only = (s, list, id = "tirth") => { const i = I(s, id), base = i.photos.p0; i.photos = Object.fromEntries(list.map((x, n) => { const pid = x.id ?? `q${n}`; return [pid, { ...base, caption: "", favBy: [], width: 1200, height: 800, fileName: `IMG_${3000 + n}.jpg`, blobKey: `ph/${id}/${pid}`, thumbKey: `ph/${id}/${pid}`, ...x, id: pid }]; })); };
+export const stopId = (s, day, place) => T(s).days[day - 1].stops.find((x) => x.place.startsWith(place)).id;
 /** scrollIntoView also moves the app's outer frame, which a finger can't do: put it back */
-const fix = async (page) => { await page.evaluate(() => { for (const e of document.querySelectorAll("[data-trip-frame],#app-shell,body,html")) e.scrollTop = 0; for (let e = document.querySelector("main")?.parentElement; e; e = e.parentElement) e.scrollTop = 0; }); await page.waitForTimeout(250); };
-const art = async (page, name = "river") => Buffer.from(await page.evaluate(async (n) => { const b = await (await fetch(`/art/${n}.jpg`)).blob(); return await new Promise((r) => { const f = new FileReader(); f.onload = () => r(String(f.result).split(",")[1]); f.readAsDataURL(b); }); }, name), "base64");
+export const fix = async (page) => { await page.evaluate(() => { for (const e of document.querySelectorAll("[data-trip-frame],#app-shell,body,html")) e.scrollTop = 0; for (let e = document.querySelector("main")?.parentElement; e; e = e.parentElement) e.scrollTop = 0; }); await page.waitForTimeout(250); };
+export const art = async (page, name = "river") => Buffer.from(await page.evaluate(async (n) => { const b = await (await fetch(`/art/${n}.jpg`)).blob(); return await new Promise((r) => { const f = new FileReader(); f.onload = () => r(String(f.result).split(",")[1]); f.readAsDataURL(b); }); }, name), "base64");
 /** Puts a camera's date (and place) into a JPEG, as a phone does */
 export function withExif(jpg, when, gps) {
   const asc = (s) => Buffer.from(s + "\0"), u16 = (n) => { const b = Buffer.alloc(2); b.writeUInt16LE(n); return b; }, u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
@@ -20,22 +20,22 @@ export function withExif(jpg, when, gps) {
   return Buffer.concat([jpg.subarray(0, 2), Buffer.from([0xff, 0xe1]), len, body, jpg.subarray(2)]);
 }
 /** Add photos, then these files from the phone */
-const add = async (page, h, files) => { await h.tap("Add photos"); await page.locator("input[type=file]").last().setInputFiles(files.map((f) => ({ mimeType: "image/jpeg", ...f }))); };
+export const add = async (page, h, files) => { await h.tap("Add photos"); await page.locator("input[type=file]").last().setInputFiles(files.map((f) => ({ mimeType: "image/jpeg", ...f }))); };
 /** A file that is not on this phone */
-const lose = (page, keys) => page.evaluate((keys) => new Promise((r) => { const o = indexedDB.open("orbit-blobs"); o.onsuccess = () => { const t = o.result.transaction("blobs", "readwrite"); keys.forEach((k) => t.objectStore("blobs").delete(k)); t.oncomplete = () => { o.result.close(); r(); }; }; }), keys);
-const find = (page, keys) => page.evaluate(async (keys) => { const b = await (await fetch("/art/river.jpg")).blob(); await new Promise((r) => { const o = indexedDB.open("orbit-blobs"); o.onsuccess = () => { const t = o.result.transaction("blobs", "readwrite"); keys.forEach((k) => t.objectStore("blobs").put(b, k)); t.oncomplete = () => { o.result.close(); r(); }; }; }); }, keys);
-const said = (page) => page.evaluate(() => document.querySelector(".pp-toast")?.innerText.replace(/\s+/g, " ") ?? "no note");
-const open1 = async (page, h, n = 0) => { await page.evaluate((n) => { const e = document.querySelectorAll(".ph-print,.ph-cell")[n]; e.scrollIntoView({ block: "center" }); e.click(); }, n); await h.wait(1300); await fix(page); };
+export const lose = (page, keys) => page.evaluate((keys) => new Promise((r) => { const o = indexedDB.open("orbit-blobs"); o.onsuccess = () => { const t = o.result.transaction("blobs", "readwrite"); keys.forEach((k) => t.objectStore("blobs").delete(k)); t.oncomplete = () => { o.result.close(); r(); }; }; }), keys);
+export const find = (page, keys) => page.evaluate(async (keys) => { const b = await (await fetch("/art/river.jpg")).blob(); await new Promise((r) => { const o = indexedDB.open("orbit-blobs"); o.onsuccess = () => { const t = o.result.transaction("blobs", "readwrite"); keys.forEach((k) => t.objectStore("blobs").put(b, k)); t.oncomplete = () => { o.result.close(); r(); }; }; }); }, keys);
+export const said = (page) => page.evaluate(() => document.querySelector(".pp-toast")?.innerText.replace(/\s+/g, " ") ?? "no note");
+export const open1 = async (page, h, n = 0) => { await page.evaluate((n) => { const e = document.querySelectorAll(".ph-print,.ph-cell")[n]; e.scrollIntoView({ block: "center" }); e.click(); }, n); await h.wait(1300); await fix(page); };
 /** Opens the video, stops it, and shows second t */
-const film = async (page, h, t) => { await h.tap("Play video"); await h.wait(900); await h.tap("Pause"); if (t !== undefined) { await page.evaluate((t) => { const e = document.querySelector(".ph-seek input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, String(t)); e.dispatchEvent(new Event("input", { bubbles: true })); }, t); await h.wait(900); } };
+export const film = async (page, h, t) => { await h.tap("Play video"); await h.wait(900); await h.tap("Pause"); if (t !== undefined) { await page.evaluate((t) => { const e = document.querySelector(".ph-seek input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, String(t)); e.dispatchEvent(new Event("input", { bubbles: true })); }, t); await h.wait(900); } };
 /** Boxes a part of the video picture (its own size is 540 by 960) */
-const spot = (page, x, y, w, h) => page.evaluate(([x, y, w, h]) => { const r = document.querySelector(".ph-stage canvas").getBoundingClientRect(), k = r.width / 540, d = document.createElement("div"); d.id = "qa-spot"; d.style.cssText = `position:fixed;pointer-events:none;left:${r.left + x * k}px;top:${r.top + y * k}px;width:${w * k}px;height:${h * k}px`; document.body.appendChild(d); }, [x, y, w, h]);
-const SPOT = "css:#qa-spot@@0", CARD = [50, 215, 440, 510], WORDS = [100, 645, 370, 60];
-const pickBar = (page, n) => page.locator(".ph-pickbar-t button").nth(n).click();
-const search = async (page, h, words) => { await h.tap("All"); await h.tap("Search and filter"); await h.type("input[type=search]", words); await page.locator(".in-full").last().click(); await h.wait(700); await h.see("css:.ph-who").catch(() => {}); await fix(page); };
+export const spot = (page, x, y, w, h) => page.evaluate(([x, y, w, h]) => { const r = document.querySelector(".ph-stage canvas").getBoundingClientRect(), k = r.width / 540, d = document.createElement("div"); d.id = "qa-spot"; d.style.cssText = `position:fixed;pointer-events:none;left:${r.left + x * k}px;top:${r.top + y * k}px;width:${w * k}px;height:${h * k}px`; document.body.appendChild(d); }, [x, y, w, h]);
+export const SPOT = "css:#qa-spot@@0", CARD = [50, 215, 440, 510], WORDS = [100, 645, 370, 60];
+export const pickBar = (page, n) => page.locator(".ph-pickbar-t button").nth(n).click();
+export const search = async (page, h, words) => { await h.tap("All"); await h.tap("Search and filter"); await h.type("input[type=search]", words); await page.locator(".in-full").last().click(); await h.wait(700); await h.see("css:.ph-who").catch(() => {}); await fix(page); };
 /** One day, one pinned stop: title to 2.8 s, start to 4.1 s, then the photos, 1.9 s each */
-const oneStop = (s, list) => { const t = T(s); t.startDate = "2026-12-28"; t.days = [{ title: "Srisailam", stops: [{ id: "one", time: "06:00", place: "Srisailam", note: "", coords: { lat: 16.074, lng: 78.868 } }] }]; only(s, list.map((x, i) => ({ day: 1, stopId: "one", takenAt: IST("2026-12-28", `0${6 + i}:10`), ...x }))); };
-const full = (s, extra = {}) => { const t = T(s); Object.assign(t, { plan: "free", terms: 2 }, extra); only(s, Array.from({ length: 30 }, (_, i) => ({ day: 1 + (i % 2), takenAt: IST("2026-12-28", "08:00") + i * 6e4 }))); };
+export const oneStop = (s, list) => { const t = T(s); t.startDate = "2026-12-28"; t.days = [{ title: "Srisailam", stops: [{ id: "one", time: "06:00", place: "Srisailam", note: "", coords: { lat: 16.074, lng: 78.868 } }] }]; only(s, list.map((x, i) => ({ day: 1, stopId: "one", takenAt: IST("2026-12-28", `0${6 + i}:10`), ...x }))); };
+export const full = (s, extra = {}) => { const t = T(s); Object.assign(t, { plan: "free", terms: 2 }, extra); only(s, Array.from({ length: 30 }, (_, i) => ({ day: 1 + (i % 2), takenAt: IST("2026-12-28", "08:00") + i * 6e4 }))); };
 
 export default [
   { id: "photos-3", opts: { world: "tirth", w: 360, h: 780, patch: (s) => only(s, [{ day: 1, width: 900, height: 900, takenAt: IST("2026-12-28", "07:00"), caption: "All of us on the steps before the first boat left, still half asleep and so cold" }, { day: 1, width: 900, height: 900, takenAt: IST("2026-12-28", "07:05"), caption: "Tea" }]) }, hash: "#trip-tirth-photos", steps: async (page, h) => { await h.see("css:.ph-print"); await fix(page); return page.evaluate(() => [...document.querySelectorAll("main .ph-print")].slice(0, 2).map((e) => `photo ${e.querySelector(".ph-pic").offsetHeight}px, words ${e.querySelector(".ph-cap").offsetHeight}px`).join("; ")); }, mark: "css:.ph-cap@@0" },

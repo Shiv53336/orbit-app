@@ -17,6 +17,8 @@ export interface PlaceTile {
   /** Short place name (shortPlace); it wraps to two lines and is never cut with "…" */
   label: string;
   count: number;
+  /** Its day, or day and time, when another tile has the same name */
+  when?: string;
   /** The photo shown on the tile */
   photo?: Photo;
 }
@@ -37,10 +39,11 @@ export function PlaceTiles({ tiles, total, value, onChange, label = "Photos by p
       {tiles.map((t) => {
         const on = value === t.key;
         return (
-          <button key={t.key} type="button" onClick={() => onChange(on ? null : t.key)} aria-pressed={on} aria-label={`${t.label}, ${t.count} photo${t.count === 1 ? "" : "s"}`} className="ph-tile">
+          <button key={t.key} type="button" onClick={() => onChange(on ? null : t.key)} aria-pressed={on} aria-label={`${t.label}${t.when ? `, ${t.when}` : ""}, ${t.count} photo${t.count === 1 ? "" : "s"}`} className="ph-tile">
             <span className="ph-tile-pic">{t.photo && <PhotoThumb photo={t.photo} />}</span>
             <span>
               <b>{t.label}</b>
+              {t.when && <small>{t.when}</small>}
               {t.count}
             </span>
           </button>
@@ -50,5 +53,5 @@ export function PlaceTiles({ tiles, total, value, onChange, label = "Photos by p
   );
 }
 
-/** The place on a tile in a few words (see ../placeName) */
-export { shortPlace } from "../placeName";
+
+

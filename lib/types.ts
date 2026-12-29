@@ -504,6 +504,8 @@ export interface Photo {
   uploaderUid?: UserId;
   /** EXIF DateTimeOriginal in ms, null when the file had none */
   takenAt: number | null;
+  /** The clock where it was taken, "2026-12-28T05:34:10", as the camera wrote it. Photos from before this was kept have only takenAt (lib/photoDay.ts) */
+  takenLocal?: string;
   /** EXIF GPS, when the camera recorded it */
   gps?: LatLng | null;
   caption?: string;

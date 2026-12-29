@@ -1,4 +1,5 @@
-import { fmtTime, tripPhase } from "./dates";
+import { tripPhase } from "./dates";
+import { memberNow } from "./money";
 import { greetName } from "./names";
 import type { Member, Photo, Trip } from "./types";
 
@@ -65,11 +66,11 @@ export function layPrints<T extends Pick<Photo, "width" | "height">>(photos: T[]
 /** When it was taken, or added where the photo has no date */
 export const takenOr = (p: Pick<Photo, "takenAt" | "uploadedAt">): number => p.takenAt ?? p.uploadedAt;
 
-/** The album's days, the newest first, each with its photos from morning to night. Photos without a day are left out. */
-export function albumDays<T extends Pick<Photo, "day" | "takenAt" | "uploadedAt">>(photos: T[]): { day: number; items: T[] }[] {
+/** The album's days, the newest first, each with its photos from morning to night (`at`: lib/photoDay.ts placedAt). Photos without a day are left out. */
+export function albumDays<T extends Pick<Photo, "day" | "takenAt" | "uploadedAt">>(photos: T[], at: (p: T) => number = takenOr): { day: number; items: T[] }[] {
   const by = new Map<number, T[]>();
   for (const p of photos) if (p.day !== null) by.set(p.day, [...(by.get(p.day) ?? []), p]);
-  return [...by.entries()].sort((a, b) => b[0] - a[0]).map(([day, items]) => ({ day, items: items.sort((a, b) => takenOr(a) - takenOr(b)) }));
+  return [...by.entries()].sort((a, b) => b[0] - a[0]).map(([day, items]) => ({ day, items: items.sort((a, b) => at(a) - at(b) || a.uploadedAt - b.uploadedAt) }));
 }
 
 /** "From 4 of you", "From you", "From Asha" */
@@ -94,14 +95,26 @@ export function soFar<T extends Pick<Trip, "startDate" | "days">>(trip: T, now: 
   return seen > 0 && seen < all ? { ...trip, days } : null;
 }
 
+/** A photo in words, for someone who can't see it: what is written on it or where it is, and whose it is. Never its file name. */
+export function photoSays(p: Pick<Photo, "caption" | "uploaderMemberId">, place: string, members: Pick<Member, "id" | "name">[], meId: string): string {
+  const by = members.find((m) => m.id === p.uploaderMemberId);
+  return `${p.caption || (place ? `Photo at ${place}` : "Photo")}, by ${p.uploaderMemberId === meId ? "you" : by ? greetName(by.name) : "a former member"}`;
+}
+
 /** "0:23" */
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** The time of day a photo was taken, as this phone writes it */
-export function photoTime(ms: number): string {
-  const d = new Date(ms);
-  return fmtTime(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
+/**
+ * The photos with each uploader as they are on the list now. Someone who left, came back and was linked to their earlier
+ * name has a new row: their old photos said "Former member" and one person counted as two.
+ */
+export function photosNow(photos: Photo[], members: Pick<Member, "id" | "was">[]): Photo[] {
+  if (!members.some((m) => m.was?.length)) return photos;
+  return photos.map((p) => {
+    const now = memberNow(members, p.uploaderMemberId);
+    return now && now.id !== p.uploaderMemberId ? { ...p, uploaderMemberId: now.id } : p;
+  });
 }

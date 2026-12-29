@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { useBlobUrl, useBlobUrlState } from "@/lib/hooks";
+import { useBlobUrl, useBlobUrlHere, useBlobUrlState } from "@/lib/hooks";
 import type { Photo } from "@/lib/types";
 import { Icon } from "../../ui/Icon";
 
@@ -44,13 +44,17 @@ export function useNear(ref: RefObject<Element | null>): boolean {
 
 /**
  * A photo in a print or a tile: nothing is read from the phone (or the cloud) until it is near the screen.
- * `sharp`: shown across the page, so the bigger copy replaces the small one when it arrives.
+ * `wide`: shown across the page, so the bigger copy replaces the small one: fetched when `sharp`, else (mobile data)
+ * only if this phone has it already.
  */
-export function LazyPhoto({ photo, sharp }: { photo: Photo; sharp?: boolean }) {
+export function LazyPhoto({ photo, wide, sharp }: { photo: Photo; wide?: boolean; sharp?: boolean }) {
   const at = useRef<HTMLSpanElement>(null);
   const near = useNear(at);
   const { url, missing } = useBlobUrlState(near ? photo.thumbKey : null);
-  const big = useBlobUrl(near && sharp && photo.blobKey !== photo.thumbKey ? photo.blobKey : null);
+  const bigKey = near && wide && photo.blobKey !== photo.thumbKey ? photo.blobKey : null;
+  const fetched = useBlobUrl(sharp ? bigKey : null);
+  const here = useBlobUrlHere(sharp ? null : bigKey);
+  const big = fetched ?? here;
   return (
     <span ref={at} className="absolute inset-0 block">
       {/* eslint-disable-next-line @next/next/no-img-element */}
