@@ -116,6 +116,8 @@ export function LateSheet({ day, onClose }: { day: number; onClose: () => void }
   const checks = new Map(plan.outcome.checks.map((c) => [c.stop.id, c]));
   // The stop that has it worst, and the one the first suggestion is about
   const risk = firstRisk(plan);
+  // Once the picked fixes make everything fit, the other suggestions speak of a plan that no longer is
+  const offered = risk || plan.missed ? suggestions : suggestions.filter((x) => applied.includes(x.id));
   const exit = isToday ? null : latestSafeExit(stops);
   const last = plan.outcome.last;
   // The bed is where the group checks in, not the last line of the day ("Sleep early")
@@ -237,7 +239,7 @@ export function LateSheet({ day, onClose }: { day: number; onClose: () => void }
             </p>
           )}
         </div>
-        {(suggestions.length > 0 || asking) && (
+        {(offered.length > 0 || asking) && (
           <div className="pt-1">
             {(fromAi || asking) && (
               <p className="pl-p flex items-center gap-1.5">
@@ -245,7 +247,7 @@ export function LateSheet({ day, onClose }: { day: number; onClose: () => void }
                 {fromAi ? "Suggested by Orbit AI" : "Asking Orbit AI…"}
               </p>
             )}
-            {suggestions.map((x) => {
+            {offered.map((x) => {
               const on = applied.includes(x.id);
               return (
                 <div key={x.id} className="pl-tip">
