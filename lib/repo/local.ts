@@ -15,7 +15,7 @@ import {
   type UserId,
 } from "../types";
 import { forgetSafety } from "../safetyFile/phone";
-import { filesOf, forgetTripWaiting } from "../waitingPhotos";
+import { filesOf, forgetTripWaiting, waitingPhotos } from "../waitingPhotos";
 import { BlobStore } from "./blobs";
 import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
 
@@ -182,6 +182,11 @@ export class LocalRepository implements Repository {
 
   async saveFeedback(tripId: string, _userId: UserId, memberId: string, value: TripFeedback): Promise<void> {
     this.patchTrip(tripId, (t) => ({ ...t, feedback: { ...(t.feedback ?? {}), [memberId]: value } }));
+  }
+
+  async tripIfBare(tripId: string): Promise<Trip | null> {
+    const used = Object.values(this.db.items[tripId] ?? {}).some((c) => Object.keys(c ?? {}).length) || waitingPhotos().some((p) => p.tripId === tripId);
+    return used ? null : (this.db.trips[tripId] ?? null);
   }
 
   async deleteTrip(tripId: string): Promise<void> {

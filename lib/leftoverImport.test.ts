@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { IMPORT_NAME, isLeftover } from "./leftoverImport";
+import { IMPORT_NAME, isLeftover, removeLeftover } from "./leftoverImport";
 import type { Trip } from "./types";
 
 const made = (o: Partial<Trip> = {}) => ({ name: IMPORT_NAME, ownerId: "me", members: [{ id: "m0" }], days: [{ title: "", stops: [] }], plan: "free", ...o }) as unknown as Trip;
@@ -12,6 +12,21 @@ describe("a trip left over from an import that was cut off", () => {
     const stop = { id: "s" } as never;
     const own: Partial<Trip>[] = [{ name: "Goa" }, { days: [{ title: "", stops: [stop] }] }, { days: [made().days[0], made().days[0]] }, { members: [{}, {}] as never }, { plan: "pass" }, { ownerId: "someone" }];
     for (const o of own) expect(isLeftover(made(o), "me")).toBe(false);
+  });
+});
+
+describe("taking such a trip away", () => {
+  const run = async (tripIfBare: () => Promise<Trip | null>, deleteTrip = vi.fn(async () => {})) => ({ end: await removeLeftover({ tripIfBare, deleteTrip }, "t1", "me", 30), deleted: deleteTrip.mock.calls.length });
+  it("happens when the server says it is still empty", async () => {
+    expect(await run(async () => made())).toEqual({ end: "gone", deleted: 1 });
+  });
+  it("never happens to a trip with something in it, or one that was changed elsewhere", async () => {
+    expect(await run(async () => null)).toEqual({ end: "kept", deleted: 0 });
+    expect(await run(async () => made({ name: "Goa" }))).toEqual({ end: "kept", deleted: 0 });
+  });
+  it("waits for another time when nobody can say", async () => {
+    expect(await run(() => Promise.reject(new Error("offline")))).toEqual({ end: "unknown", deleted: 0 });
+    expect(await run(() => new Promise(() => {}))).toEqual({ end: "unknown", deleted: 0 });
   });
 });
 

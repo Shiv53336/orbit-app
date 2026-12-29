@@ -4,7 +4,9 @@ import {
   deleteField,
   doc,
   getDocFromCache,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   arrayRemove,
   arrayUnion,
   increment,
@@ -585,6 +587,19 @@ export class FirebaseRepository implements Repository {
 
   async saveFeedback(tripId: string, userId: UserId, _memberId: string, value: TripFeedback): Promise<void> {
     await saved(setDoc(doc(this.db(), "trips", tripId, "feedback", userId), clean(value)));
+  }
+
+  async tripIfBare(tripId: string): Promise<Trip | null> {
+    const db = this.db();
+    const uid = currentUid();
+    if (!uid || waitingPhotos().some((p) => p.tripId === tripId)) return null;
+    // A read that fails throws: "can't tell" must never look like "nothing in it"
+    const [saved, ...parts] = await Promise.all([
+      getDocFromServer(doc(db, "trips", tripId)),
+      getDocsFromServer(query(collection(db, "users", uid, "tripDocs"), where("tripId", "==", tripId))),
+      ...[...TRIP_COLLECTIONS, ...LEGACY_COLLECTIONS].map((name) => getDocsFromServer(collection(db, "trips", tripId, name))),
+    ]);
+    return saved.exists() && parts.every((s) => s.empty) ? (saved.data() as Trip) : null;
   }
 
   async deleteTrip(tripId: string): Promise<void> {

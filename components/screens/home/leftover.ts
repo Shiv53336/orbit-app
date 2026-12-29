@@ -1,29 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { isLeftover } from "@/lib/leftoverImport";
+import { isLeftover, removeLeftover } from "@/lib/leftoverImport";
 import { repo } from "@/lib/repo";
-import { COLLECTIONS, type CollectionName, type Trip, type UserId } from "@/lib/types";
+import type { Trip, UserId } from "@/lib/types";
 import { getTripUI, interruptedImports, patchTripUI } from "@/lib/ui-state";
-
-/** Whether anything was ever added to a trip: an expense, a photo, a to-do. No answer in time counts as yes. */
-function hasAnything(tripId: string): Promise<boolean> {
-  const one = (name: CollectionName) =>
-    new Promise<boolean>((resolve) => {
-      let stop = () => {};
-      let over = false;
-      const say = (v: boolean) => {
-        over = true;
-        clearTimeout(timer);
-        stop();
-        resolve(v);
-      };
-      const timer = setTimeout(() => say(true), 8000);
-      stop = repo().listen(tripId, name, (items) => !over && say(items.length > 0));
-      if (over) stop();
-    });
-  return Promise.all(COLLECTIONS.map(one)).then((all) => all.some(Boolean));
-}
 
 /**
  * "Import a plan" makes its trip first and takes it away again when nothing is imported. When Orbit was closed in
@@ -36,18 +17,17 @@ export function useNoLeftovers(trips: Trip[] | null, uid: UserId): Trip[] | null
   useEffect(() => {
     let here = true;
     for (const id of ids ? ids.split(",") : [])
-      void hasAnything(id).then(async (used) => {
-        // Kept: a plan imported into it later still gives it its name
-        if (used) return void (here && setKeep((k) => [...k, id]));
-        interruptedImports.delete(id);
-        patchTripUI(id, { nameFromPlan: false, importOpen: false });
-        await repo()
-          .deleteTrip(id)
-          .catch(() => undefined);
+      void removeLeftover(repo(), id, uid).then((end) => {
+        // Somebody's trip by now: it is no longer waiting for a plan. No answer (no signal): asked again the next time.
+        if (end !== "unknown") {
+          interruptedImports.delete(id);
+          patchTripUI(id, { nameFromPlan: false, importOpen: false });
+        }
+        if (end !== "gone" && here) setKeep((k) => [...k, id]);
       });
     return () => {
       here = false;
     };
-  }, [ids]);
+  }, [ids, uid]);
   return useMemo(() => (trips && left.length ? trips.filter((t) => !left.includes(t)) : trips), [trips, left]);
 }
