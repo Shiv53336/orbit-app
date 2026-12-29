@@ -68,12 +68,12 @@ function searchWords(p: PinSearch | null | undefined): string | null {
 }
 
 /** Where the one live map stands: on the page or in full screen. It moves there as it is, with the spot it shows. */
-function Slot({ host, className }: { host: HTMLElement | null; className?: string }) {
+function Slot({ host, className, more = 0 }: { host: HTMLElement | null; className?: string; /** Room for the card under the map */ more?: number }) {
   const at = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (host) at.current?.append(host);
   }, [host]);
-  return <div ref={at} className={className} />;
+  return <div ref={at} className={className} style={more ? { marginBottom: 0, paddingBottom: more, boxSizing: "content-box" } : undefined} />;
 }
 
 /**
@@ -330,6 +330,8 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const placeAll = () => place((placeable.length ? placeable : missing).map((s) => s.id));
   const dayEmpty = focus !== null && shownStops > 0 && !pinnedStops;
   const [cover, setCover] = useState(0);
+  // With very large text the card would hide most of the map: on the page it then stands under the map, not on it
+  const under = !full && !nearId && cover > 0 && typeof window !== "undefined" && cover > 0.55 * Math.min(430, Math.max(300, window.innerHeight - 340));
   const coverBox = useCallback((el: HTMLDivElement | null) => {
     if (!el) return setCover(0);
     const ro = new ResizeObserver(() => setCover(el.offsetHeight));
@@ -361,6 +363,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const checkNote = cardStop ? (totals[cardStop.day - 1].wrong.includes(cardStop.stop.id) ? "This pin may be in the wrong place." : cardStop.stop.pin?.in ? `This pin is on ${cardStop.stop.pin.in}, not on the exact spot.` : null) : null;
   const whole = (
     <>
+      <div className="absolute inset-0" style={under ? { bottom: cover + 20 } : undefined}>
       <RouteMap
         days={mapDays}
         focus={focus}
@@ -376,9 +379,10 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         }}
         above={above}
         below={below}
-        bottom={cover ? cover + 12 : 0}
+        bottom={cover && !under ? cover + 12 : 0}
         empty={nothing}
       />
+      </div>
       {mapDays.some((d) => d.points.length) && (cardStop || (dayEmpty && !nearId)) && (
         <div ref={coverBox} data-map-over className="pl-mc">
           {cardStop ? (
@@ -504,7 +508,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
       {chips(false)}
       <div ref={mapCard} className="pl-mp">
         {/* Full screen has the one live map: this box waits underneath */}
-        {!full && <Slot host={host} className="pl-mp-in" />}
+        {!full && <Slot host={host} className="pl-mp-in" more={under ? cover + 20 : 0} />}
         {full && <div className="pl-mp-in" />}
       </div>
       {host && createPortal(whole, host)}

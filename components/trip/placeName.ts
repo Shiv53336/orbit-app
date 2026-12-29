@@ -6,6 +6,7 @@
  *   "Check out at Hotel Haritha Srisailam"   -> "Hotel Haritha Srisailam"
  *   "Visit Mahanandi Temple - parking"       -> "Mahanandi Temple"
  *   "Mahanandi Check-in & Darshan"           -> "Mahanandi"
+ *   "Mahanandeeswara morning darshan"        -> "Mahanandeeswara"
  *   "Trek to Namche Bazaar (3,440m)"         -> "Namche Bazaar"
  *   "Srirangam → Thanjavur → Rameswaram"     -> "Rameswaram"
  *   "India Gate", "Church of the Holy Sepulchre", "Sakshi Ganapati" stay as they are
@@ -36,7 +37,7 @@ export function shortPlace(place: string, max = 24): string {
   p = p.split(/\s[—–-]\s|\s[—–]|[—–]\s|,|\(|:(?!\d)/)[0].trim();
   // "Mahanandi Check-in & Darshan": drop what is done there, then the spot words at the end
   p = p.replace(/\s*&.*$/, (m) => (/(check|darshan|stay|lunch|dinner|breakfast|tea)/i.test(m) ? "" : m)).trim();
-  for (let i = 0; i < 3 && (TAIL.test(p) || GATE.test(p)); i++) p = p.replace(TAIL, "").replace(GATE, "").trim();
+  for (let i = 0; i < 3 && (TAIL.test(p) || GATE.test(p)); i++) p = p.replace(TAIL, "").replace(GATE, "").replace(/\s+(?:early\s+|late\s+)?(?:morning|evening)$/i, "").trim();
   // Still long: the first of two places ("Mallikarjuna Swamy and Bhramaramba Devi"), then the first three words
   if (p.length > max) p = p.split(/\s+(?:and|&|\/|with|via)\s+/i)[0].trim();
   if (p.length > max) {

@@ -12,6 +12,8 @@ import type { Trip } from "@/lib/types";
 const PAUSES_MIN = [1, 2, 5, 10];
 /** One run (at most 12 stops, one search after another) is given this long; what it did not reach comes next */
 const RUN_MS = 120_000;
+/** This many days in a row without one answer: the service or the signal is down, not one day's names */
+const MISSES = 2;
 /** A stop whose own search keeps breaking off is left for the next time the trip is opened */
 const MAX_TRIES = 3;
 
@@ -32,12 +34,16 @@ export function usePinSearch(trip: Trip | null | undefined): PinSearch | null {
   const online = useOnline();
   const tries = useRef(new Map<string, number>());
   const pauses = useRef(0);
+  /** Stops of the days that got no answer, left for after the other days */
+  const held = useRef(new Set<string>());
+  const misses = useRef(0);
   const [paused, setPaused] = useState(false);
   const [round, setRound] = useState(0);
   const latest = useRef(trip);
   latest.current = trip;
 
-  const next = trip ? pendingPins(trip.days, (id) => (tries.current.get(id) ?? 0) < MAX_TRIES) : null;
+  const open = (id: string) => (tries.current.get(id) ?? 0) < MAX_TRIES;
+  const next = trip ? (pendingPins(trip.days, (id) => open(id) && !held.current.has(id)) ?? pendingPins(trip.days, open)) : null;
   const sig = next ? `${next.dayIdx}:${next.stops.map((s) => s.id).join("|")}` : "";
 
   // Signal again, or another trip: no reason to wait any longer
@@ -74,10 +80,17 @@ export function usePinSearch(trip: Trip | null | undefined): PinSearch | null {
       clearTimeout(cap);
       if (gone) return;
       if (!results.size) {
+        // The other days still get their turn: one search that breaks off must not hold up the whole trip
+        for (const s of next.stops) held.current.add(s.id);
+        const more = latest.current && pendingPins(latest.current.days, (id) => open(id) && !held.current.has(id));
+        if (!more) held.current.clear();
+        if (more && ++misses.current < MISSES) return setRound((n) => n + 1);
+        misses.current = 0;
         pauses.current++;
         setPaused(true);
         return;
       }
+      misses.current = 0;
       pauses.current = 0;
       for (const s of next.stops) if (!results.has(s.id)) tries.current.set(s.id, (tries.current.get(s.id) ?? 0) + 1);
       const t = latest.current;

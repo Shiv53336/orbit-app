@@ -25,3 +25,8 @@ it("names the place a route goes to", () => {
   expect(shortPlace("Srirangam → Thanjavur → Rameswaram")).toBe("Rameswaram");
   expect(shortPlace("Pune -> Varanasi")).toBe("Varanasi");
 });
+
+it("drops the time of day that is left when what is done there goes", () => {
+  expect(shortPlace("Mahanandeeswara morning darshan")).toBe("Mahanandeeswara");
+  expect(shortPlace("Good Morning Cafe")).toBe("Good Morning Cafe");
+});

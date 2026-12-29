@@ -136,12 +136,14 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
   const blocked = useCallback((): Box[] => {
     const frame = box.current?.getBoundingClientRect();
     if (!frame) return [];
-    const over = [...(box.current?.parentElement?.querySelectorAll("[data-map-over]") ?? [])].map((el) => el.getBoundingClientRect());
+    const over = [...((box.current?.closest(".om-host") ?? box.current?.parentElement)?.querySelectorAll("[data-map-over]") ?? [])].map((el) => el.getBoundingClientRect());
     return over.filter((r) => r.width && r.height).map((r) => ({ x: r.left - frame.left - 3, y: r.top - frame.top - 3, w: r.width + 6, h: r.height + 6 }));
   }, []);
-  const bottomNow = useRef(bottom);
-  bottomNow.current = bottom;
-  const insets = useCallback((foot = bottomNow.current): Insets => ({ top: ROOM.top, right: 58 + ROOM.side - 6, bottom: foot + ROOM.bottom, left: ROOM.side }), []);
+  /** The map did not come: a line at the top of it says so and stays there */
+  const trouble = !pack && !aim && (live === "gone" || gaps || (!online && live !== "on"));
+  const over = useRef({ foot: bottom, head: 0 });
+  over.current = { foot: bottom, head: trouble ? 38 : 0 };
+  const insets = useCallback((foot = over.current.foot): Insets => ({ top: ROOM.top + over.current.head, right: 58 + ROOM.side - 6, bottom: foot + ROOM.bottom, left: ROOM.side }), []);
 
   // The size of the box, kept up to date (full screen, a card that comes and goes, the phone turned)
   useLayoutEffect(() => {
@@ -271,19 +273,27 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
     },
     [about, lines, spots, stage, insets],
   );
-  const fitted = useRef({ view: "", spots: "", w: 0, h: 0 });
+  const fitted = useRef({ view: "", spots: "", w: 0, h: 0, over: "", at: 0 });
+  const opened = useRef(0);
   const view = extras?.view ?? null;
   const viewKey = view?.points.length ? view.key : null;
   useEffect(() => {
     if (!size.w || !about.length || aim) return;
     const was = fitted.current;
-    const now = { view: `${focus}`, spots: about.map((c) => `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`).join("|"), w: size.w, h: size.h };
+    // A tapped stop's card comes and goes over the view as it is
+    const covered = `${bottom}|${trouble}`;
+    const now = { over: tapped ? was.over : covered, at: performance.now(), view: `${focus}`, spots: about.map((c) => `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`).join("|"), w: size.w, h: size.h };
     fitted.current = now;
+    if (!was.view) opened.current = now.at;
     if (viewKey && was.view === now.view) return;
     if (was.view !== now.view) return whole(was.view ? 500 : 0);
-    if (!moved && (was.spots !== now.spots || was.w !== now.w || was.h !== now.h)) whole(was.spots !== now.spots ? 500 : 0);
+    if (moved) return;
+    if (was.spots !== now.spots) whole(500);
+    else if (was.w !== now.w || was.h !== now.h) whole(0);
+    // The day's card is measured just after the day was picked: the glide goes on to where the stops clear it
+    else if (was.over !== now.over) whole(opened.current && now.at - opened.current < 1200 ? 0 : 400);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size, focus, about, viewKey]);
+  }, [size, focus, about, viewKey, bottom, trouble, tapped]);
 
   // Somewhere a button of the page sends the map, and back again when that is over
   useEffect(() => {
@@ -316,6 +326,19 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
     if (c) stage.go(c, 350);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, tapped, bottom]);
+
+  // What lies over the map moved: the names are laid out again once it stands there, and once the app's font is in
+  useEffect(() => {
+    const t = requestAnimationFrame(() => stage.settle());
+    return () => cancelAnimationFrame(t);
+  }, [stage, bottom, trouble, moved, live]);
+  useEffect(() => {
+    let on = true;
+    void document.fonts?.ready.then(() => on && stage.settle());
+    return () => {
+      on = false;
+    };
+  }, [stage]);
 
   // The finger on the height graph may point outside the map
   const finger = extras?.scrub ?? null;
@@ -374,6 +397,7 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
       onMark={onMark}
       onSpread={() => setMoved(true)}
       onRest={onRest}
+      around={`${bottom}|${trouble}|${moved}`}
     />
   );
   const again = () => {
@@ -383,7 +407,7 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
   const say = pack
     ? live === "on" && { text: "Saved map, no signal needed" }
     : live === "gone"
-      ? { text: "The map can't be shown now. This is your route", again: true }
+      ? { text: "The map can't be shown now", again: true }
       : !online
         ? { text: live === "on" ? (gaps ? "No signal. The rest of the map comes later" : "") : "No signal. This is your route" }
         : gaps

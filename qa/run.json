@@ -1,1 +1,1 @@
-{"phone": "", "jobs": [{"name": "map", "cmd": "TAG=after node qa/repro.mjs mapfix noreel"}]}
+{"phone": "", "jobs": [{"name": "map", "cmd": "TAG=after node qa/repro.mjs mapfix"}, {"name": "pins", "cmd": "node --experimental-transform-types --no-warnings --import ./qa/reg.mjs qa/pins2.mjs"}]}

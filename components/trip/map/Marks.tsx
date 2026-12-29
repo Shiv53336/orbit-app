@@ -60,6 +60,8 @@ export interface MarksProps {
   onSpread: () => void;
   /** After each time the marks were laid out (the scale follows) */
   onRest?: () => void;
+  /** Changes when a card, a button or a line of words comes or goes over the map: the names make room */
+  around?: string;
 }
 
 /**
@@ -67,7 +69,7 @@ export interface MarksProps {
  * meeting point, people and my own dot. Marks that would lie on each other become one with all their numbers; a tap
  * brings them apart. A name stands where there is room for it and is never laid over another.
  */
-export function Marks({ stage, days, pins, dots, stops, focus, selected, extras, insets, blocked, onSelect, onMark, onSpread, onRest }: MarksProps) {
+export function Marks({ stage, days, pins, dots, stops, focus, selected, extras, insets, blocked, onSelect, onMark, onSpread, onRest, around }: MarksProps) {
   const layer = useRef<HTMLDivElement>(null);
   const marks = useMemo<M[]>(() => {
     const picked = focus !== null && stops.length > 0;
@@ -192,7 +194,7 @@ export function Marks({ stage, days, pins, dots, stops, focus, selected, extras,
 
   const areas = [...others.filter((o) => o.area).map((o) => ({ key: o.id, c: o.coords, m: o.area!, tone: o.tone ?? "old" })), ...(me ? [{ key: "me", c: me.coords, m: me.accuracy, tone: me.current ? "me" : "old" }] : [])];
   return (
-    <div ref={layer} className="om-layer">
+    <div ref={layer} data-around={around} className="om-layer">
       {areas.map((a) => (
         <span key={`area-${a.key}`} data-area={`${a.c.lat},${a.c.lng},${a.m}`} className={cn("om-area", `om-area-${a.tone}`)} aria-hidden />
       ))}

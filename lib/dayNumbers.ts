@@ -138,7 +138,7 @@ export function dayTotals(day: Pick<Day, "stops" | "track">): DayRoute {
   for (const leg of rest) {
     if (!leg) continue;
     if (leg.suspect) continue;
-    km += leg.km;
+    km += leg.short ?? leg.km;
     estimated ||= leg.estimated;
     const alone = dayTimeOf(leg);
     if (alone === null) known &&= leg.km < 1;

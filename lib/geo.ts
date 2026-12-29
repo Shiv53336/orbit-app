@@ -29,6 +29,8 @@ export interface LegInfo extends Leg {
   estimated: boolean;
   /** Measured along the real road (router) */
   road?: boolean;
+  /** A guessed hop under 1 km (its `km` is 0): its length, so a day of short walks in one city still adds up */
+  short?: number;
   /**
    * The distance can't be right for the time between the two stops (a pin is
    * probably on the wrong place). The UI asks to check the pin instead of
@@ -144,8 +146,9 @@ function computedLeg(a: Stop, b: Stop): LegInfo | null {
   }
   const road = roadFor(a, b);
   if (road) return withCheck(a, b, { km: road.km, minutes: road.minutes, estimated: false, road: true, mode });
-  const km = Math.round(haversineKm(a.coords, b.coords) * ROAD_FACTOR);
-  if (km < 1) return { km: 0, minutes: 5, estimated: true, mode };
+  const far = haversineKm(a.coords, b.coords) * ROAD_FACTOR;
+  const km = Math.round(far);
+  if (km < 1) return { km: 0, short: far, minutes: 5, estimated: true, mode };
   return withCheck(a, b, { km, minutes: Math.max(5, Math.round((km / AVG_KMH) * 60 / 5) * 5), estimated: true, mode });
 }
 
@@ -256,7 +259,7 @@ export function dayRoute(stops: Stop[]): DayRoute {
     legs.push(leg);
     if (inDrive(i)) continue;
     if (leg && !leg.suspect) {
-      km += leg.km;
+      km += leg.short ?? leg.km;
       minutes += leg.minutes;
       if (legTimeKnown(leg)) travelMinutes += leg.minutes;
       else if (leg.km >= 1) timeUnknown = true;
@@ -277,7 +280,7 @@ export function dayRoute(stops: Stop[]): DayRoute {
     if (from >= 0 && i - from > 1 && !Array.from({ length: i - from }, (_, k) => from + k).some(inDrive) && legs.slice(from, i).every((l) => !l || l.suspect)) {
       const across = legBetween(stops[from], s);
       if (across && !across.suspect) {
-        km += across.km;
+        km += across.short ?? across.km;
         minutes += across.minutes;
         if (across.km >= 1) timeUnknown = aboutUnknown = true;
         estimated = true;
