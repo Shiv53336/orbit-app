@@ -7,7 +7,7 @@ import { mapsPlaceUrl } from "@/lib/geo";
 import { deleteStop, editStop, linksOf, moveStopToDay, restoreStop, setTimes } from "@/lib/ops";
 import { fixedStops, step } from "@/lib/planOrder";
 import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
-import { sayDay } from "@/lib/planWords";
+import { sayDay, sayTripDay } from "@/lib/planWords";
 import { switchTab } from "@/lib/router";
 import { edgeOfDay, nudgeTime } from "@/lib/stopTime";
 import { VAULT_STYLE } from "@/lib/theme";
@@ -15,7 +15,7 @@ import type { Stop } from "@/lib/types";
 import { saveScroll, useTripUI } from "@/lib/ui-state";
 import { PaperButton, paperBtn } from "../../paper";
 import { Icon } from "../../ui/Icon";
-import { Sheet } from "../../ui/Sheet";
+import { Sheet, useEscape } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
 import { Chips } from "../parts";
@@ -66,7 +66,7 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   async function moveTo(n: number) {
     onClose();
     const undo = await moveStopToDay(trip.id, stop.id, n, docs);
-    toast(`${name} moved to Day ${n}`, { label: "Undo", run: () => void undo() });
+    toast(`${name} moved to ${sayTripDay(trip, n, true)}`, { label: "Undo", run: () => void undo() });
   }
 
   async function remove() {
@@ -102,6 +102,7 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   if (moving)
     return (
       <Sheet open onClose={onClose} title={heading}>
+        <BackTo onBack={() => setMoving(false)} />
         <div>
           {trip.days.map((d, i) => {
             if (i + 1 === day) return null;
@@ -252,6 +253,12 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
       </div>
     </Sheet>
   );
+}
+
+/** While the days to move to are shown, Back returns to the stop's own sheet instead of closing it */
+function BackTo({ onBack }: { onBack: () => void }) {
+  useEscape(true, onBack);
+  return null;
 }
 
 function Row({ icon, label, sub, side, onClick }: { icon: Parameters<typeof Icon>[0]["name"]; label: string; sub?: string; side?: string; onClick: () => void }) {

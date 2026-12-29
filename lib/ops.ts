@@ -179,6 +179,14 @@ export async function deleteStop(trip: Trip, stopId: string, refs: { docs: TripD
   for (const b of refs.bookings) if (b.stopId === stopId) await repo().update(trip.id, "bookings", b.id, { stopId: null });
 }
 
+/** Undo for several stops added at once: they go again, wherever they are by now. */
+export async function dropStops(tripId: string, ids: string[]) {
+  const now = await currentTrip(tripId);
+  if (!now) return;
+  const gone = new Set(ids);
+  await repo().updateTrip(tripId, { days: now.days.map((d) => (d.stops.some((s) => gone.has(s.id)) ? { ...d, stops: d.stops.filter((s) => !gone.has(s.id)) } : d)) }, now);
+}
+
 export async function linkDoc(trip: Trip, doc: TripDoc, stopId: string | null) {
   await repo().update(trip.id, "docs", doc.id, { stopId, day: stopId ? dayOfStop(trip, stopId) : null });
 }

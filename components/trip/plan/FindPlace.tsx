@@ -22,6 +22,15 @@ export interface FoundPlace {
   name: string;
   coords: LatLng | null;
   about: string;
+  /** What was typed when it is too long for a name: it starts the stop's note, so none of it is lost */
+  note?: string;
+}
+
+/** How long a stop's name can be. A longer text ends at a word, and all of it goes into the note. */
+export const NAME_MAX = 90;
+function asName(text: string): Pick<FoundPlace, "name" | "note"> {
+  if (text.length <= NAME_MAX) return { name: text };
+  return { name: text.slice(0, NAME_MAX + 1).replace(/\s+\S*$/, "").slice(0, NAME_MAX), note: text };
 }
 
 /** Lists already fetched this session, so the page opens at once the second time */
@@ -105,7 +114,7 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
   const here = near?.at ?? aroundOf(trip);
 
   const own = (name: string, sub: string, coords: LatLng | null = null) => (
-    <button type="button" className="pl-own" onClick={() => onPick({ kind: "own", name: name.slice(0, 90), coords, about: "" })}>
+    <button type="button" className="pl-own" onClick={() => onPick({ kind: "own", ...asName(name), coords, about: "" })}>
       <Tile art={stopArt({ place: name, coords }, here) ?? OWN_PIC} />
       <span>
         <b>{name}</b>
@@ -134,7 +143,11 @@ export function FindPlace({ day, query, onQuery, near, onPick, onSeveral }: { da
     <div>
       <label className="pl-srch">
         <Icon name="search" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
-        <input value={query} onChange={(e) => onQuery(e.target.value)} type="text" enterKeyHint="search" autoComplete="off" placeholder="Search, or paste a map link" aria-label="Search a place, type your own stop or paste a map link" onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+        {/* The hint is text of its own: with large letters it goes on to a second line, where a placeholder is cut */}
+        <span className="pl-srch-in">
+          {!query && <span aria-hidden>Search, or paste a map link</span>}
+          <input value={query} onChange={(e) => onQuery(e.target.value)} type="text" enterKeyHint="search" autoComplete="off" aria-label="Search a place, type your own stop or paste a map link" onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+        </span>
         {query && (
           <button type="button" onClick={() => onQuery("")} aria-label="Clear the search">
             <Icon name="x" className="w-5 h-5" strokeWidth={1.9} />
