@@ -526,7 +526,8 @@
 /* ---------- Picture cards to tick ---------- */
 .nt-cards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two beside each other, or one under the other when the phone's text is so large that "Interlaken" needs the width */
+  grid-template-columns: repeat(auto-fill, minmax(max(calc(50% - 6px), min(100%, 7.4em)), 1fr));
   gap: 11px;
 }
 .nt-cards > :last-child:nth-child(odd) {
@@ -800,7 +801,8 @@
   /* Beside three stamps there may be no room for "Switzerland": then the name goes under them, whole */
   flex-wrap: wrap-reverse;
   align-items: flex-end;
-  gap: 10px;
+  /* The postmark hangs below the stamps, so a name under them starts lower */
+  gap: 24px 10px;
   min-height: 92px;
 }
 .nt-ready-head > div:first-child {
