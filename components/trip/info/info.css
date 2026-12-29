@@ -81,7 +81,9 @@
 /* The code is as big as its length allows: short ones fill the ticket, "ORB-GOA7K2MX9QP" still stands on one line */
 .in-code {
   margin-top: 3px;
-  font-size: min(clamp(2.1875rem, 11vw, 2.6875rem), calc((min(100vw, 40rem) - 74px) / (var(--n, 6) * 0.86)));
+  --fs: min(clamp(2.1875rem, 11vw, 2.6875rem), calc((min(100vw, 40rem) - 74px) / (var(--n, 6) * 0.86)));
+  /* --k: what it has to shrink by to stand whole on the ticket (useFit), 1 while it fits */
+  font-size: calc(var(--fs) * var(--k, 1));
   line-height: 1.15;
   font-weight: 800;
   letter-spacing: 0.09em;
@@ -89,11 +91,10 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--color-ink);
+  max-width: 100%;
 }
-/* What it has to shrink by to stand whole on the ticket (useFit): --k is 1 while it fits */
 .in-code > span {
   display: inline-block;
-  font-size: calc(1em * var(--k, 1));
   user-select: all;
 }
 /* A white label with a long name in it breaks onto two lines and stays inside the picture */
@@ -707,7 +708,7 @@ button.in-row:disabled {
 }
 .in-invite .in-code {
   margin-top: 4px;
-  font-size: min(clamp(1.75rem, 8.4vw, 2.125rem), calc((min(100vw, 40rem) - 74px) / (var(--n, 6) * 0.86)));
+  --fs: min(clamp(1.75rem, 8.4vw, 2.125rem), calc((min(100vw, 40rem) - 74px) / (var(--n, 6) * 0.86)));
 }
 .in-in {
   display: flex;
