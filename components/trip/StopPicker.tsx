@@ -111,7 +111,10 @@ export function StopPickerSheet({
   const [en] = usePlanEnglish(trip);
   // A long trip opens at the stop that is chosen, not at day 1
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "center" }), []);
+  // In braces: newer browsers give a promise back from it, which React would take for a clean-up
+  useEffect(() => {
+    list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "center" });
+  }, []);
 
   const groups = useMemo(
     () =>

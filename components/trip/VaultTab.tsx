@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import { isNative } from "@/lib/native";
 import { nextPaper, stopOf, walletOrder } from "@/lib/papers";
@@ -128,12 +129,15 @@ export function VaultTab() {
     setUI({ vaultScope: "all", vaultCategory: "All" });
   }
 
+  // Nobody needs a train ticket any more
+  const over = tripPhase(trip, now).phase === "done";
+
   return (
     <>
       <TabBody>
         <TripHeader title="Vault" bar="Vault" pill={trip.name} heading={<span className="td-big">{heading}</span>} sub={sub} people={false} action={<AddButton onClick={() => setAdd({})} label="Add a paper" />} />
         {!n ? (
-          <QuietTicket title="Keep your papers close" note="Tickets, hotel bookings and IDs, ready to show even with no signal." action="Add the first one" onAdd={() => setAdd({})} />
+          <QuietTicket title="Keep your papers close" note={over ? "This trip is over. Papers you want to keep from it can go here." : "Tickets, hotel bookings and IDs, ready to show even with no signal."} action={over ? "Add a paper" : "Add the first one"} onAdd={() => setAdd({})} />
         ) : next ? (
           <NextPaperTicket key={next.doc.id} next={next} now={now} here={isHere(next.doc)} onShow={setView} />
         ) : linkedSome ? (
@@ -144,7 +148,7 @@ export function VaultTab() {
 
         <MissingTickets stops={stops} now={now} onAdd={(b) => setAdd({ title: b.title, category: b.category, stopId: b.stopId && stops.has(b.stopId) ? b.stopId : null, day: b.day, bookingId: b.id })} />
 
-        {!n && (
+        {!n && !over && (
           <>
             <div className="td-sec">
               <PaperHead title="Good to keep here" />

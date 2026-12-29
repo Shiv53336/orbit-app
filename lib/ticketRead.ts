@@ -168,8 +168,8 @@ function factsOf(text: string, said: Said[], kind: Kind | null): TicketFacts {
   const rail = [...text.matchAll(/\b(?:CNF|RAC)\s*\/\s*([A-Z]{1,2}\d{1,2})\s*\/\s*(\d{1,3})\b/g)];
   const coach = rail[0]?.[1] || pick(/^(?:coach|carriage|car|wagen|voiture|carrozza)\b/i, /^([A-Z]{0,2}\d{1,2}|[A-Z])\b/) || (text.match(/\b(?:[Cc]oach|[Cc]arriage|COACH|CARRIAGE)(?: (?:[Nn]o\.?|NO\.?|[Nn]umber))?\s*[:#-]?\s*([A-Z]{1,2}\d{1,2}|\d{1,2}|[A-Z])\b/)?.[1] ?? "");
   if (coach && kind !== "flight" && kind !== "hotel") f.coach = coach;
-  const run = new RegExp(`^(${SEAT}(?:\\s*(?:,|/|&|and|to|-|–)\\s*${SEAT})*)(?![\\w:.])`, "i");
-  const inText = text.match(new RegExp(`\\b(?:seats?|berths?)(?: ?(?:nos?\\.?|numbers?))?\\s*[:#-]?\\s*(${SEAT}(?:\\s*(?:,|&|and|to|-|–)\\s*${SEAT})*)(?![\\w:.])`, "i"))?.[1];
+  const run = new RegExp(`^(${SEAT}(?:\\s*(?:,|/|&|and|to|-|–)\\s*${SEAT})*)(?!\\w|:|\\.\\d)`, "i");
+  const inText = text.match(new RegExp(`\\b(?:seats?|berths?)(?: ?(?:nos?\\.?|numbers?))?\\s*[:#-]?\\s*(${SEAT}(?:\\s*(?:,|&|and|to|-|–)\\s*${SEAT})*)(?!\\w|:|\\.\\d)`, "i"))?.[1];
   const seats = rail.length ? seatList(rail.map((m) => m[2])) : (pick(/^(?:seats?|berths?|sitzplatz|place|asiento|posto)\b/i, run) || inText || "");
   if (seats && kind !== "hotel") f.seats = /to|-|–/i.test(seats) ? seats.replace(/\s*(?:-|–|to)\s*/i, " to ") : seatList(seats.split(/\s*(?:,|&|\/|\band\b)\s*/i));
   const gate = pick(/^(?:gate|platform|terminal\/gate|gleis|entry gate)\b/i, /^([A-Z]?\d{1,3}[A-Z]?|[A-Z])\b/) || (text.match(/\b(?:gate|platform)(?: (?:no\.?|number))?\s*[:#-]?\s*([A-Z]?\d{1,3}[A-Z]?)\b(?!\s*(?:min|h|:|\.\d))/i)?.[1] ?? "");
@@ -209,7 +209,7 @@ function titleOf(lines: string[], said: Said[], kind: Kind | null, text: string)
     }
     const no = kind === "flight" ? text.match(/\b([A-Z][A-Z0-9]|\d[A-Z])[ -]?(\d{2,4})\b/) : kind === "train" ? text.match(/\btrain\b\D{0,20}(\d{4,5})\b/i) : null;
     if (no) return kind === "flight" ? `Flight ${no[1]} ${no[2]}` : `Train ${no[1]}`;
-    return "";
+    return `${word} ticket`;
   }
   if (kind === "hotel") {
     const named = of(/^(?:hotel|property|hotel name|property name|accommodation|stay(?:ing)? at)$/i);

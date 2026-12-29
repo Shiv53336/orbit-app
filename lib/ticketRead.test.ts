@@ -65,4 +65,9 @@ describe("reading a ticket", () => {
     // A price and a distance are no clock times
     expect(readTicket("Entry pass\nBooking ID: AB12345\nTotal Rs. 12.50\nDistance 11.20 km", trip)!.facts.time).toBeUndefined();
   });
+
+  it("reads seats at the end of a sentence, and names a ride that has no other name", () => {
+    const r = readTicket("Your booking is confirmed. PNR 8412556203, 30 Dec, dep 15:00, coach C4, seats 21 to 24. Happy journey", trip);
+    expect(r).toMatchObject({ title: "Train ticket", facts: { coach: "C4", seats: "21 to 24" } });
+  });
 });

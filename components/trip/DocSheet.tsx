@@ -128,6 +128,8 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
   const [typing, setTyping] = useState(false);
   const picking = !doc && !typing && !newFiles.length && !left.length;
   const [busy, setBusy] = useState(false);
+  /** Set at once: a second tap can come before the button is drawn as off */
+  const saving = useRef(false);
   const currentFile = dropFile ? null : doc?.file ?? null;
   // Attaching a ticket never decides by itself that the booking is done: the person says where it stands
   const forBooking = preset?.bookingId ? bookings.find((b) => b.id === preset.bookingId) : undefined;
@@ -154,7 +156,8 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
     try {
       const { stopId, day } = parsePick(trip, pick);
@@ -211,6 +214,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
     } catch (err) {
       toastError(`Couldn't save: ${(err as Error).message}`);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
