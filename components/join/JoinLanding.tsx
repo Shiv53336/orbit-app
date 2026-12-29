@@ -1,6 +1,5 @@
 "use client";
 
-import { buttonCls } from "../ui/Button";
 import { useEffect, useState } from "react";
 import { emailLinkEnabled } from "@/lib/authEmail";
 import { normalizeCode } from "@/lib/ids";
@@ -8,11 +7,12 @@ import type { InvitePeek } from "@/lib/invites";
 import { peekInvite } from "@/lib/peek";
 import { APP_ID, PLAY_STORE_URL } from "@/lib/legal";
 import { codeFromLink } from "@/lib/router";
+import { paperBtn } from "../paper";
 import { OrbitLogo } from "../ui/Icon";
 import { InvitePreview } from "./InvitePreview";
 
-const primary = buttonCls({ variant: "primary", size: "lg", full: true, className: "no-underline" });
-const secondary = buttonCls({ variant: "secondary", size: "lg", full: true, className: "no-underline" });
+const primary = paperBtn("navy", "w-full no-underline");
+const secondary = paperBtn("line", "w-full no-underline");
 /** How to sign in on the web: a link by email as well, once that is switched on (docs/EMAIL_SIGN_IN.md) */
 const SIGN_IN_WITH = emailLinkEnabled() ? "Sign in with Google, or with a link we send to your email." : "You only need a Google account.";
 const IN_THE_BROWSER = emailLinkEnabled() ? "In the browser, sign in with Google or with a link we send to your email." : "In the browser you only need a Google account.";
@@ -74,7 +74,7 @@ export function JoinLanding() {
         )}
 
         {state && !code && (
-          <div className="mt-8 rounded-3xl bg-card border border-line p-5 space-y-3">
+          <div className="mt-8 pp-card p-5 space-y-3">
             <p className="t-body font-semibold">This invite link is incomplete.</p>
             <p className="t-label text-muted">Ask the person who invited you to share it again, or open Orbit and enter their invite code under Join.</p>
             <a href={PLAY_STORE_URL} className={secondary}>

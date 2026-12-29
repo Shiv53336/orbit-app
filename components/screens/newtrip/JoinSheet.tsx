@@ -4,17 +4,20 @@ import { useState } from "react";
 import { track } from "@/lib/analytics";
 import { tripSpan } from "@/lib/dates";
 import { slotFor } from "@/lib/members";
+import { isNative } from "@/lib/native";
 import { setOutcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
 import { codeFromInput, navigate } from "@/lib/router";
 import type { AppUser, Trip } from "@/lib/types";
+import { CodeInput, NO_CODE } from "../../join/CodeInput";
+import { freeNames, organiserOf, WhichTraveller } from "../../join/WhichTraveller";
 import { TripThumb, PaperButton } from "../../paper";
-import { Avatar } from "../../ui/Avatar";
-import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
-import { cn } from "../../ui/cn";
 import "./newtrip.css";
+
+/** The button is only there where it can paste: the Android app is never let near what was copied, and Firefox isn't either */
+const mayPaste = () => !isNative() && typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
 
 /** Join by invite code or a pasted WhatsApp invite link. */
 export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () => void }) {
@@ -23,6 +26,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
   const [found, setFound] = useState<Trip | null>(null);
   const [claim, setClaim] = useState("new");
   const [busy, setBusy] = useState(false);
+  const [canPaste] = useState(mayPaste);
 
   function openTrip(t: Trip) {
     onClose();
@@ -35,6 +39,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
       return;
     }
     const c = codeFromInput(input);
+    if (!c) return setError(NO_CODE);
     let t: Trip | null;
     setBusy(true);
     try {
@@ -60,8 +65,8 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
       setOutcome({ kind: "requested", tripId: t.id });
       return;
     }
-    if (!t.members.some((m) => m.userId === null)) {
-      // Nobody to claim: the full "Join the trip" screen takes it from here
+    if (!freeNames(t).length) {
+      // No name to take: the full "Join the trip" screen takes it from here
       onClose();
       navigate({ name: "join", code: t.code });
       return;
@@ -74,14 +79,12 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
   async function paste() {
     try {
       const text = await navigator.clipboard.readText();
-      if (!text.trim()) {
-        toast("Nothing copied yet. Copy your invite first");
-        return;
-      }
-      setCode(text.trim());
+      if (!text.trim()) return setError("Nothing copied yet. Copy your invite first.");
+      setCode(codeFromInput(text) || text.trim());
       await lookup(text);
     } catch {
-      toast("Hold the box above and tap Paste");
+      // Said under the box, not in a note that would lie over it
+      setError("Your browser didn't let Orbit read what you copied. Hold the box and tap Paste.");
     }
   }
 
@@ -106,12 +109,10 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
     }
   }
 
-  const openSlots = found?.members.filter((m) => m.userId === null) ?? [];
   const locked = (found?.joinPolicy ?? "open") === "approval";
-  const admin = found?.members.find((m) => m.role === "owner")?.name ?? "The organiser";
 
   if (found) {
-    const who = [...openSlots.map((m) => ({ id: m.id, title: `I'm ${m.name}`, face: m as (typeof openSlots)[number] | null })), { id: "new", title: "I'm someone new", face: null }];
+    const organiser = organiserOf(found);
     return (
       <Sheet open onClose={onClose} title={<span className="t-headline">Join {found.name}</span>}>
         <div className="space-y-4">
@@ -120,38 +121,16 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             <span className="min-w-0 flex-1 border-0">
               <span className="block t-title [overflow-wrap:anywhere]">{found.name}</span>
               <span className="block t-label text-muted">
-                {tripSpan(found)}, run by {admin}
+                {tripSpan(found)}
               </span>
+              <span className="block t-label text-muted">Organiser: {organiser}</span>
               <span className="block t-label text-muted">{found.code}</span>
             </span>
           </div>
           {locked ? (
-            <p className="t-body text-muted px-1">{admin} says yes to each new person on this trip. You get in as soon as they do.</p>
+            <p className="t-body text-muted px-1">{organiser} says yes to each new person on this trip. You get in as soon as they do.</p>
           ) : (
-            <div>
-              <h3 id="nt-who" className="nt-h !mt-0">
-                Which traveller are you?
-              </h3>
-              <div className="nt-box" role="radiogroup" aria-labelledby="nt-who">
-                {who.map((w) => (
-                  <label key={w.id} className="nt-opt !min-h-[60px] cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-orbit-600">
-                    <input type="radio" name="claim" className="sr-only" checked={claim === w.id} onChange={() => setClaim(w.id)} />
-                    {w.face ? (
-                      <Avatar member={w.face} className="nt-face w-9 h-9 t-label" />
-                    ) : (
-                      <span className="nt-face w-9 h-9 rounded-full bg-orbit-50 text-orbit-600 grid place-items-center" aria-hidden>
-                        <Icon name="plus" className="w-4 h-4" strokeWidth={2.2} />
-                      </span>
-                    )}
-                    <span>
-                      <b>{w.title}</b>
-                      {w.id === "new" && <small>Join as {user.name}</small>}
-                    </span>
-                    <i aria-hidden className={cn(claim === w.id && "nt-opt-on")} />
-                  </label>
-                ))}
-              </div>
-            </div>
+            <WhichTraveller trip={found} userName={user.name} value={claim} onChange={setClaim} />
           )}
           <div className="pp-acts">
             <PaperButton className="!flex-none px-6" onClick={() => setFound(null)}>
@@ -178,24 +157,14 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
         <label htmlFor="nt-code" className="block t-body">
           Enter the code from your invite.
         </label>
-        <input
+        <CodeInput
           id="nt-code"
-          autoFocus
           value={code}
-          onChange={(e) => {
-            const v = e.target.value;
-            // A pasted message or link: only its code is worth showing
-            const long = v.length > code.length + 3 && v.length > 16 ? codeFromInput(v) : v;
-            setCode(long.length <= 16 ? long : v);
+          onChange={(v) => {
+            setCode(v);
             setError(null);
           }}
-          placeholder="ORB-ABC123"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          aria-invalid={!!error}
-          aria-describedby={error ? "nt-code-error" : undefined}
-          className={cn("nt-code", code.length > 16 ? "nt-code-text" : code.length > 10 && "nt-code-long")}
+          errorId={error ? "nt-code-error" : undefined}
         />
         {error && (
           <p id="nt-code-error" role="alert" className="nt-err mt-2">
@@ -205,9 +174,11 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
         <PaperButton tone="navy" type="submit" loading={busy} className="w-full mt-3">
           Join trip
         </PaperButton>
-        <PaperButton tone="text" icon="copy" className="w-full mt-1" onClick={() => void paste()}>
-          Paste from my invite
-        </PaperButton>
+        {canPaste && (
+          <PaperButton tone="text" icon="copy" className="w-full mt-1" onClick={() => void paste()}>
+            Paste from my invite
+          </PaperButton>
+        )}
       </form>
     </Sheet>
   );

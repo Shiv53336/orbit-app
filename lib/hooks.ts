@@ -244,7 +244,7 @@ export type InviteState =
   | { status: "found"; code: string; trip: Trip };
 
 /** Resolve an invite code to its trip and keep it live (approval status, members). */
-export function useInviteTrip(code: string | null, uid: string | null): InviteState {
+export function useInviteTrip(code: string | null, uid: string | null, /** One more to look again, after it couldn't be checked */ attempt = 0): InviteState {
   const [state, setState] = useState<InviteState>(() => (code ? { status: "loading", code, trip: null } : { status: "none", code: null, trip: null }));
   useEffect(() => {
     if (!code) {
@@ -285,7 +285,7 @@ export function useInviteTrip(code: string | null, uid: string | null): InviteSt
       alive = false;
       off?.();
     };
-  }, [code, uid]);
+  }, [code, uid, attempt]);
   return state;
 }
 
