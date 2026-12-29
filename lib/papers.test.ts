@@ -112,6 +112,23 @@ describe("the next paper", () => {
   });
 });
 
+describe("a stop the group skipped", () => {
+  const list = [{ ...stop("museum", "10:00"), closesAt: "18:30" }, { ...stop("lunch", "13:00", true), skipped: true }, stop("show", "20:00")];
+  const on = { startDate: "2026-12-27", days: [day([]), day(list), day([])] } as unknown as Trip;
+  const where = new Map(list.map((s) => [s.id, { stop: s, day: 2 }] as const));
+  const lunch = doc("lunch-ticket", "lunch");
+
+  it("leaves its ticket unused: nobody went, and it can be put back", () => {
+    expect(paperState(on, lunch, where.get("lunch"), at(28, 12, 0))).toBeNull();
+    expect(paperState(on, lunch, where.get("lunch"), at(29, 9, 0))).toBe("past");
+    expect(nextPaper(on, [lunch, doc("show-ticket", "show")], where, at(28, 12, 30))?.doc.id).toBe("show-ticket");
+  });
+
+  it("doesn't say the group has left the stop before it", () => {
+    expect(nextPaper(on, [doc("museum-ticket", "museum")], where, at(28, 13, 40))?.doc.id).toBe("museum-ticket");
+  });
+});
+
 describe("the wallet", () => {
   it("puts what is ahead first and used tickets last", () => {
     const done = doc("darshan", "temple");
