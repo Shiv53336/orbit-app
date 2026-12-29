@@ -445,5 +445,22 @@ describe("the sample on the first screen", () => {
     expect(sampleOwed("en-GB")).toBe("£20");
     expect(sampleOwed(undefined)).toBe("₹800");
   });
+  it("is worth paying back in every currency Orbit knows, not 20 riel", () => {
+    expect(sampleOwed("km-KH")).toBe("KHR 40,000");
+    expect(sampleOwed("es-AR")).toBe("AR$15,000");
+    // Roughly what one US dollar buys, late 2026: only close enough to tell a fair sum from small change
+    const perDollar: Record<string, number> = {
+      ...{ INR: 88, USD: 1, EUR: 0.86, GBP: 0.75, AED: 3.67, THB: 32, SGD: 1.3, MYR: 4.2, LKR: 300, NPR: 140, AUD: 1.5, JPY: 150, CAD: 1.4, NZD: 1.7, CHF: 0.8, CNY: 7.1, HKD: 7.8, TWD: 31, KRW: 1400, IDR: 16500, VND: 26000, PHP: 58 },
+      ...{ KHR: 4000, LAK: 21700, MMK: 4000, BDT: 122, PKR: 282, BTN: 88, MVR: 15.4, MUR: 45, SAR: 3.75, QAR: 3.64, ILS: 3.3, TRY: 42, EGP: 48, MAD: 9.1, ZAR: 17.3, KES: 129, TZS: 2450, NGN: 1450, GEL: 2.7, SEK: 9.4, NOK: 10, DKK: 6.4, ISK: 125 },
+      ...{ PLN: 3.65, CZK: 21, HUF: 335, RON: 4.4, BRL: 5.4, MXN: 18.4, ARS: 1450, CLP: 950, COP: 3900, PEN: 3.4 },
+    };
+    const regions = "IN US FR GB AE TH SG MY LK NP AU JP CA NZ CH CN HK TW KR ID VN PH KH LA MM BD PK BT MV MU SA QA IL TR EG MA ZA KE TZ NG GE SE NO DK IS PL CZ HU RO BR MX AR CL CO PE".split(" ");
+    expect(new Set(regions.map((r) => currencyForLocale(`en-${r}`)))).toEqual(new Set(CURRENCIES));
+    for (const r of regions) {
+      const dollars = Number(sampleOwed(`en-${r}`).replace(/[^0-9]/g, "")) / perDollar[currencyForLocale(`en-${r}`)];
+      expect(dollars, `${r}: ${sampleOwed(`en-${r}`)}`).toBeGreaterThan(5);
+      expect(dollars, `${r}: ${sampleOwed(`en-${r}`)}`).toBeLessThan(30);
+    }
+  });
 });
 

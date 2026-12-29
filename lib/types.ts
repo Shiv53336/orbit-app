@@ -27,6 +27,11 @@ export interface AppUser {
   upiId?: string | null;
   /** Set once the first-time "Confirm your trip profile" step is done */
   profileCompletedAt?: number | null;
+  /**
+   * New on this phone, and not known yet whether the account already has a profile: "checking" while the server
+   * is asked, "failed" when it couldn't be reached. Gone once there is an answer. Never saved.
+   */
+  profileCheck?: "checking" | "failed";
 }
 
 export const MEMBER_COLORS = ["indigo", "violet", "sky", "rose", "amber", "emerald", "pink", "teal"] as const;

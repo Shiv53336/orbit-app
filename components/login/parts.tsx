@@ -11,7 +11,10 @@ import { TripBadgeTile } from "../ui/TripBadge";
 import { cn } from "../ui/cn";
 
 export const card = "bg-card rounded-3xl border border-line shadow-sm";
-export const page = "flex-1 flex flex-col overflow-y-auto no-scrollbar bg-warmbg px-5 pt-[max(1rem,var(--safe-t))] pb-[max(2rem,var(--safe-b))]";
+/** The strip under the phone's own clock (as .hm-cap on Home): paper that stays put, so nothing scrolls through the clock. It takes no room. */
+const underClock =
+  "before:content-[''] before:sticky before:top-0 before:z-10 before:shrink-0 before:-mx-5 before:h-[var(--safe-t)] before:-mt-[max(1rem,var(--safe-t))] before:mb-[calc(max(1rem,var(--safe-t))-var(--safe-t))] before:bg-warmbg before:pointer-events-none";
+export const page = `flex-1 flex flex-col overflow-y-auto no-scrollbar bg-warmbg px-5 pt-[max(1rem,var(--safe-t))] pb-[max(2rem,var(--safe-b))] ${underClock}`;
 export const primaryCta = buttonCls({ variant: "primary", size: "lg", full: true });
 export const secondaryCta = buttonCls({ variant: "secondary", size: "md", full: true });
 
