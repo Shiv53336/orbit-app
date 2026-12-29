@@ -96,11 +96,12 @@
   padding-left: 7px;
 }
 .pp-ppl b {
-  min-width: 28px;
-  height: 28px;
+  /* Grows with the letter in it when the phone's text is large */
+  min-width: max(28px, 1.5rem);
+  height: max(28px, 1.5rem);
   padding: 0 3px;
   margin-left: -7px;
-  border-radius: 14px;
+  border-radius: 9999px;
   border: 2px solid #17264a;
   background: #3f5a8a;
   color: #fff;
@@ -281,6 +282,10 @@
   height: 2px;
   background: repeating-linear-gradient(90deg, var(--pp-dash) 0 6px, #0000 6px 12px);
 }
+/* A stub that can be pulled off: sideways is the ticket's, up and down is the page's */
+.pp-tk-pull {
+  touch-action: pan-y;
+}
 /* A ticket with nothing to tear off */
 .pp-tk-whole .pp-tk-top {
   border-radius: 22px;
@@ -342,15 +347,16 @@
   overflow-wrap: anywhere;
   font-weight: 500;
 }
-/* Time, distance, stop: three facts in a row */
+/* Time, distance, stop: three facts in a row, or fewer where the words need the room */
 .pp-facts {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-top: 15px;
 }
 .pp-facts > div {
   flex: 1;
-  min-width: 0;
+  min-width: min-content;
 }
 .pp-facts dt {
   font-size: 0.8125rem;
@@ -366,11 +372,13 @@
 /* ---------- Buttons: one gold per ticket ---------- */
 .pp-acts {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 .pp-btn {
   flex: 1;
-  min-width: 0;
+  /* Side by side while the words fit, else one under the other */
+  min-width: fit-content;
   min-height: 50px;
   padding: 6px 14px;
   border-radius: 15px;
@@ -411,10 +419,15 @@
 .pp-dock {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 10px 16px max(12px, var(--safe-b));
   background: var(--color-warmbg);
   border-top: 1px solid var(--color-line);
+}
+/* Alone on its line it stands in the middle */
+.pp-dock > .pp-btn-text {
+  margin-inline: auto;
 }
 /* A quiet gold-tinted button beside a heading ("Running late?") */
 .pp-quiet {
@@ -643,20 +656,14 @@
   display: flex;
   align-items: flex-end;
   width: 100%;
-  height: 170px;
+  min-height: 170px;
+  padding-top: 56px;
   margin-top: 12px;
   border-radius: 22px;
   overflow: hidden;
   background: var(--color-navy);
   color: #fff;
   text-align: left;
-}
-.pp-mem::before {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  inset: 40% 0 0;
-  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.9));
 }
 .pp-mem > span {
   position: relative;
@@ -665,6 +672,14 @@
   min-width: 0;
   padding: 0 18px 15px;
   font-size: 0.875rem;
+}
+/* The shade belongs to the words: it starts above their first line, however many there are */
+.pp-mem > span::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -56px 0 0;
+  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.62) 56px, rgba(20, 33, 61, 0.92));
 }
 .pp-mem b {
   display: block;

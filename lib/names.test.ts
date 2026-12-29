@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { NAME_MAX, dropTitles, findsPerson, greetName, nameOverlap, sameName } from "./names";
+import { NAME_MAX, dropTitles, findsPerson, greetName, initialOf, nameOverlap, namesInShort, sameName } from "./names";
 
 describe("names", () => {
   it("keeps room for a full name", () => {
     expect(NAME_MAX).toBeGreaterThanOrEqual(80);
+  });
+
+  it("puts a letter in the circle, or the whole sign when the name has none", () => {
+    expect(["Asha", "😀 Priya", " élodie", "प्रिया", "7 Seas"].map(initialOf)).toEqual(["A", "P", "É", "प", "7"]);
+    expect(["😀", "👨‍👩‍👧 ", "🇮🇳"].map(initialOf)).toEqual(["😀", "👨‍👩‍👧", "🇮🇳"]);
+    expect(initialOf("  ")).toBe("?");
+    expect(greetName("😀 Priya")).toBe("Priya");
+  });
+
+  it("names a small group, and two of a big one", () => {
+    expect(namesInShort(["Asha Rao", "Dr. Ravi Khan", "Mei"])).toBe("Asha, Ravi and Mei");
+    expect([namesInShort([]), namesInShort(["Asha"]), namesInShort(["Asha", "Mei"])]).toEqual(["", "Asha", "Asha and Mei"]);
+    expect(namesInShort(["Asha", "Mei", ...Array(36).fill("Sam")])).toBe("Asha, Mei and 36 others");
   });
 
   it("greets by the given name, not the title", () => {

@@ -57,7 +57,9 @@ export function dropTitles(name: string): string {
  * ("Dr. Whitfield"), the name is used as written, without the parent's name: guessing wrong is ruder than being formal.
  */
 export function greetName(name: string): string {
-  const full = words(name).join(" ");
+  // "😀 Priya" is Priya; a name of signs only stays as it is
+  const said = words(name).filter((x) => /[\p{L}\p{N}]/u.test(x));
+  const full = (said.length ? said : words(name)).join(" ");
   const w = dropTitles(full).split(" ").filter(Boolean);
   if (w.length <= 1) return full;
   const first = bare(w[0]);
@@ -65,6 +67,24 @@ export function greetName(name: string): string {
   if (sure) return w[0];
   const cut = w.findIndex((x, i) => i > 0 && CHILD_OF.has(fold(x)));
   return (cut > 0 ? w.slice(0, cut) : w).join(" ");
+}
+
+/** The one letter in someone's circle: the first letter of the name, or its first sign when there is none ("😀"). */
+export function initialOf(name: string): string {
+  const letter = name.match(/[\p{L}\p{N}]/u)?.[0];
+  return (letter ?? firstSign(name.trim()) ?? "?").toUpperCase();
+}
+/** A sign can be several characters long (a flag, a family): cut in half it shows as a box */
+function firstSign(s: string): string | undefined {
+  if (typeof Intl !== "undefined" && "Segmenter" in Intl) for (const { segment } of new Intl.Segmenter().segment(s)) return segment;
+  return [...s][0];
+}
+
+/** "Asha, Ravi and Mei", or for a big group "Asha, Ravi and 36 others" */
+export function namesInShort(names: string[]): string {
+  const first = names.map(greetName);
+  if (first.length > 3) return `${first[0]}, ${first[1]} and ${first.length - 2} others`;
+  return first.length > 1 ? `${first.slice(0, -1).join(", ")} and ${first[first.length - 1]}` : (first[0] ?? "");
 }
 
 /** The words of a name for comparing: no titles, capitals, accents or punctuation. */

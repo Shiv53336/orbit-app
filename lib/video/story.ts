@@ -1,5 +1,6 @@
 import { dayDate, fmtMonthDay, fmtTime, sortStops } from "../dates";
 import { dayRoute } from "../geo";
+import { initialOf } from "../names";
 import { dayLineWithStops, roadFor } from "../roads";
 import type { LatLng, Member, MemberColor, Photo, Trip, UserId } from "../types";
 
@@ -207,7 +208,7 @@ export function buildStory(trip: Trip, photos: Photo[], opts: StoryOptions): Sto
     subtitle: opts.scope === "trip" ? `${first.date} – ${lastDay.date} • ${days.length} day${days.length === 1 ? "" : "s"}` : first.title,
     scope: opts.scope,
     days,
-    members: trip.members.map((m) => ({ initial: m.name.charAt(0).toUpperCase(), color: MEMBER_HEX[m.color] ?? "#4F46E5", name: m.name })),
+    members: trip.members.map((m) => ({ initial: initialOf(m.name), color: MEMBER_HEX[m.color] ?? "#4F46E5", name: m.name })),
     totals: { km: totalKm, minutes: days.reduce((a, d) => a + d.minutes, 0), stops: allStops.length, photos: photos.filter((p) => p.day !== null && nums.includes(p.day)).length, days: days.length },
     segments,
     duration: Math.round(t * 100) / 100,

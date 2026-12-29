@@ -6,7 +6,6 @@ import { tripPhase } from "@/lib/dates";
 import { spanOf } from "@/lib/homeTrip";
 import type { AppUser, Trip } from "@/lib/types";
 import { Img, PaperHead, PaperRow, useTripPicture } from "../../paper";
-import { cn } from "../../ui/cn";
 import { openTrip } from "./open";
 
 /** A trip that is coming up: a small ticket lying on its side. All of it opens the trip; the organiser can tap the dates to change them. */
@@ -23,7 +22,7 @@ function MiniTicket({ trip, now, user, onDates }: { trip: Trip; now: Date; user:
           <Img sources={picture.sources} />
         </span>
         <span className="pp-mini-text">
-          <b>{trip.name}</b>
+          <b dir="auto">{trip.name}</b>
           <small>
             {owner ? (
               <button type="button" className="hm-mini-dates" onClick={() => onDates(trip)} aria-label={`${span}. Change dates of ${trip.name}`}>
@@ -59,10 +58,10 @@ function Memory({ trip, now }: { trip: Trip; now: Date }) {
   const picture = useTripPicture(trip);
   return (
     <li>
-      <button type="button" onClick={() => openTrip(trip)} className={cn("pp-mem hm-mem", trip.name.length > 28 && "hm-mem-long")} data-trip-photo={trip.id}>
+      <button type="button" onClick={() => openTrip(trip)} className="pp-mem hm-mem" data-trip-photo={trip.id}>
         <Img sources={picture.sources} />
         <span>
-          <b>{trip.name}</b>
+          <b dir="auto">{trip.name}</b>
           {spanOf(trip, now)}
         </span>
       </button>

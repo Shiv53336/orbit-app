@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Agency } from "@/lib/agency";
 import { setHomeMode } from "@/lib/agency";
+import { greetName } from "@/lib/names";
 import { setOutcome } from "@/lib/onboarding";
 import type { AppUser, Trip } from "@/lib/types";
 import { AgencyLogo } from "../../agency/AgencyLogo";
@@ -33,7 +34,17 @@ export function AtTop({ trips, user, waiting, agency }: { trips: Trip[]; user: A
         {asks.length > 0 && (
           <button type="button" className="hm-top-ask" onClick={() => setSheet("asks")}>
             <i aria-hidden />
-            <span>{asks.length === 1 ? `${asks[0].request.name.trim().split(/\s+/)[0]} wants to join` : `${asks.length} people want to join`}</span>
+            {asks.length === 1 ? (
+              // A long name is shortened, never what the person wants
+              <>
+                <span>
+                  <bdi>{greetName(asks[0].request.name)}</bdi>
+                </span>
+                <b>wants to join</b>
+              </>
+            ) : (
+              <b>{asks.length} people want to join</b>
+            )}
             <Icon name="chevronRight" strokeWidth={2} />
           </button>
         )}

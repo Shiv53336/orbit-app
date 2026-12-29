@@ -58,7 +58,9 @@ export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip:
         <span className="in-menu-t">
           <TripThumb trip={trip} className="in-menu-pic" />
           <span>
-            <b>{trip.name}</b>
+            <b dir="auto" style={{ textAlign: "start" }}>
+              {trip.name}
+            </b>
             <small>
               {span}, {n} {n === 1 ? "person" : "people"}
             </small>
@@ -89,7 +91,7 @@ export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip:
       </div>
       <div className="in-opts">
         <OptRow icon="pencil" title="Trip info" sub={asks ? `${asks} ${asks === 1 ? "person wants" : "people want"} to join` : owner ? "Name, dates, people and sharing" : "Dates, places and people"} tag={asks || undefined} chevron onClick={run(() => openTrip(trip, { infoOpen: true }))} />
-        {canEdit && <OptRow icon="file" title="Import a plan" sub="From a PDF, photo or message" chevron onClick={run(() => openTrip(trip, { importOpen: true }))} />}
+        {canEdit && <OptRow icon="plan" title="Import a plan" sub="From a PDF, photo or message" chevron onClick={run(() => openTrip(trip, { importOpen: true }))} />}
         {(canEdit || track) && <OptRow icon="map" title={track ? "Trek track" : "Add a trek track"} sub={track ? "The line your group follows, with heights" : "A route you recorded on a trek"} chevron onClick={run(() => openTrip(trip, { trackOpen: true }))} />}
         {!saved && pack.phase !== "idle" && <OptRow icon="wifiOff" title="Trip pack" sub={packLine(pack)} chevron onClick={run(() => openTrip(trip, { packOpen: true }))} />}
         {tomorrow && phase.phase === "live" && <OptRow icon="clock" title="Tomorrow" sub={`${fmtTime(tomorrow.time)}, ${stopPlace(tomorrow, en)}`} chevron onClick={run(() => openTrip(trip, { day: phase.day + 1 }))} />}

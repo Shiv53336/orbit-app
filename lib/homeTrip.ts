@@ -1,5 +1,5 @@
 import { bookingStatus } from "./bookings";
-import { fmtSpan, fmtTime, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase } from "./dates";
+import { diffDays, fmtDayYear, fmtSpan, fmtTime, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase } from "./dates";
 import { dayTotals } from "./dayNumbers";
 import { dayRoute, type LegInfo } from "./geo";
 import { liveStop, type LiveStop } from "./liveStop";
@@ -33,8 +33,9 @@ export function dayView(trip: Plan, day: number): DayView {
   return { day, stops, done: stops.filter((s) => s.done).length, route: total?.known && total.km > 0 ? { km: total.km, estimated: total.estimated } : null };
 }
 
-export function todayView(trip: Plan, now: Date): TodayView | null {
-  const at = liveStop(trip, now);
+/** `canEdit`: whether this person can tick stops, see liveStop */
+export function todayView(trip: Plan, now: Date, canEdit?: boolean): TodayView | null {
+  const at = liveStop(trip, now, canEdit);
   const phase = tripPhase(trip, now);
   if (!at || phase.phase !== "live") return null;
   const view = dayView(trip, phase.day);
@@ -42,6 +43,25 @@ export function todayView(trip: Plan, now: Date): TodayView | null {
   const leg = index > 0 ? dayRoute(view.stops).legs[index - 1] : null;
   // A pin in the wrong place gives a distance that can't be right: better none
   return { ...view, at, index, leg: leg && !leg.suspect ? leg : null };
+}
+
+/** What to say when no stop is left to go to. For someone who can't tick them, some may still stand open. */
+export const todayOver = (stops: Pick<Stop, "done">[]): string => (stops.every((s) => s.done) ? "Today is done" : "That was today's last stop");
+
+/** Of the trips that are on today, the one to lead Home: with a stop still to come, then with a day that is done, then an empty one. Otherwise they stay in order. */
+export function leadFirst<T extends Plan>(live: T[], now: Date): T[] {
+  const rank = (t: T) => {
+    const at = liveStop(t, now);
+    return at?.stop ? 0 : at?.count ? 1 : 2;
+  };
+  return [...live].sort((a, b) => rank(a) - rank(b));
+}
+
+/** "2 of 5 days planned", and what people would say for none and for all of them */
+export function plannedWords(planned: number, total: number): string {
+  if (!planned) return "Nothing planned yet";
+  if (planned < total) return `${planned} of ${total} days planned`;
+  return total === 1 ? "The day is planned" : total === 2 ? "Both days planned" : `All ${total} days planned`;
 }
 
 /** The first day with nothing on it. `blank`: no day has anything yet, so the plan's own start page is the better way in. */
@@ -63,11 +83,15 @@ export function shortClock(hhmm: string): string {
   return fmtTime(hhmm).replace(/\s?[AP]M$/i, "");
 }
 
-/** "2 to 3 October", with the year once it is no longer this one */
+/** "2 to 3 October", with the year for a trip of an earlier one or more than a year ahead */
 export function spanOf(trip: Plan, now: Date): string {
-  const span = fmtSpan(trip.startDate, tripEndISO(trip));
-  const year = parseISODate(trip.startDate).getFullYear();
-  return year < now.getFullYear() ? `${span}, ${year}` : span;
+  const end = tripEndISO(trip);
+  const start = parseISODate(trip.startDate);
+  const year = start.getFullYear();
+  if (year >= now.getFullYear() && diffDays(start, now) <= 365) return fmtSpan(trip.startDate, end);
+  if (parseISODate(end).getFullYear() === year) return `${fmtSpan(trip.startDate, end)}, ${year}`;
+  // Over New Year each end has its own: "30 Dec 2025 to 1 Jan 2026"
+  return `${fmtDayYear(trip.startDate)} to ${fmtDayYear(end)}`;
 }
 
 /** A time or a distance never breaks over two lines ("11:00" / "AM") */

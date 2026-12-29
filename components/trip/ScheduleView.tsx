@@ -109,7 +109,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
   const daySigs = useMemo(() => trip.days.map((d) => JSON.stringify(d)), [trip.days]);
   // The time where the trip is, not on this phone (lib/tripClock.ts)
   const nowMin = tripMinutes(trip, now);
-  const nextId = useMemo(() => liveStop(trip, now)?.stop?.id ?? null, [trip, now]);
+  const nextId = useMemo(() => liveStop(trip, now, canEdit)?.stop?.id ?? null, [trip, now, canEdit]);
   const anyLeft = today !== null && !!trip.days[today - 1]?.stops.some((s) => !s.done);
 
   const smooth = (): ScrollBehavior => (reducedMotion() ? "auto" : "smooth");

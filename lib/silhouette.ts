@@ -10,7 +10,7 @@ import type { LatLng } from "./types";
  */
 
 /** The big scenes, /art/<scene>.jpg */
-export const SCENES = ["river", "coast", "island", "temple", "ruins", "columns", "hills", "palace", "city", "oldtown", "pagoda", "mosque", "desert", "snow", "lake", "forest", "road"] as const;
+export const SCENES = ["river", "coast", "island", "temple", "ruins", "columns", "hills", "palace", "city", "oldtown", "pagoda", "mosque", "desert", "snow", "lake", "forest", "road", "tower", "clock", "canal", "castle"] as const;
 export type Scene = (typeof SCENES)[number];
 
 /** The small square pictures, /art/p-<kind>.jpg. "own-stop" is the map with a pin, for a stop nothing fits. */
@@ -63,14 +63,14 @@ const plain = (s: string): string =>
  */
 const PLACES: Record<Scene, string> = {
   oldtown: `
-    paris@48.86,2.35; london@51.51,-0.13; rome|roma@41.9,12.5; florence|firenze@43.77,11.26; venice|venezia@45.44,12.32; milan|milano@45.46,9.19; verona@45.44,10.99; bologna@44.49,11.34; turin|torino@45.07,7.69; naples|napoli@40.85,14.27; pisa@43.72,10.4; siena@43.32,11.33; lucca@43.84,10.5; vatican|vatican city@41.9,12.45;
-    prague|praha@50.08,14.44; cesky krumlov@48.81,14.32; vienna|wien@48.21,16.37; salzburg@47.81,13.06; graz@47.07,15.44; budapest@47.5,19.04; bratislava@48.15,17.11; krakow@50.06,19.94; warsaw@52.23,21.01; wroclaw@51.11,17.04; gdansk@54.35,18.65;
-    lisbon|lisboa@38.72,-9.14; porto@41.15,-8.61; sintra@38.8,-9.39; coimbra@40.2,-8.41; madrid@40.42,-3.7; barcelona@41.39,2.17; seville|sevilla@37.39,-5.98; granada@37.18,-3.6; cordoba@37.88,-4.78; toledo@39.86,-4.03; valencia@39.47,-0.38; salamanca@40.97,-5.66; bilbao@43.26,-2.93; santiago de compostela@42.88,-8.54;
-    amsterdam@52.37,4.9; utrecht@52.09,5.12; bruges|brugge@51.21,3.22; brussels@50.85,4.35; ghent@51.05,3.72; antwerp@51.22,4.4; luxembourg@49.61,6.13; cologne|koln@50.94,6.96; munich|munchen@48.14,11.58; berlin@52.52,13.41; hamburg@53.55,9.99; heidelberg@49.4,8.69; dresden@51.05,13.74; nuremberg@49.45,11.08; rothenburg@49.38,10.18; strasbourg@48.57,7.75; colmar@48.08,7.36; lyon@45.76,4.84; bordeaux@44.84,-0.58; avignon@43.95,4.81; carcassonne@43.21,2.35; mont saint michel@48.64,-1.51; zurich@47.38,8.54; bern@46.95,7.45; basel@47.56,7.59;
-    copenhagen@55.68,12.57; stockholm@59.33,18.07; tallinn@59.44,24.75; riga@56.95,24.11; vilnius@54.69,25.28; edinburgh@55.95,-3.19; glasgow@55.86,-4.25; dublin@53.35,-6.26; galway@53.27,-9.05; =bath@51.38,-2.36; oxford@51.75,-1.26; cambridge@52.2,0.12; york@53.96,-1.08; =cork@51.9,-8.47;
-    dubrovnik@42.65,18.09; zagreb@45.81,15.98; ljubljana@46.06,14.51; belgrade@44.79,20.45; sarajevo@43.86,18.41; mostar@43.34,17.81; kotor@42.42,18.77; bucharest@44.43,26.1; brasov@45.66,25.6; sibiu@45.8,24.15; =sofia@42.7,23.32; plovdiv@42.14,24.75; kyiv|kiev@50.45,30.52; lviv@49.84,24.03; moscow@55.76,37.62; saint petersburg|st petersburg@59.93,30.34; tbilisi@41.72,44.79; valletta|malta@35.9,14.51;
+    florence|firenze@43.77,11.26; venice|venezia@45.44,12.32; milan|milano@45.46,9.19; verona@45.44,10.99; bologna@44.49,11.34; turin|torino@45.07,7.69; naples|napoli@40.85,14.27; pisa@43.72,10.4; siena@43.32,11.33; lucca@43.84,10.5; vatican|vatican city@41.9,12.45;
+    vienna|wien@48.21,16.37; graz@47.07,15.44; warsaw@52.23,21.01; wroclaw@51.11,17.04;
+    lisbon|lisboa@38.72,-9.14; porto@41.15,-8.61; coimbra@40.2,-8.41; madrid@40.42,-3.7; barcelona@41.39,2.17; seville|sevilla@37.39,-5.98; granada@37.18,-3.6; cordoba@37.88,-4.78; valencia@39.47,-0.38; salamanca@40.97,-5.66; bilbao@43.26,-2.93; santiago de compostela@42.88,-8.54;
+    brussels@50.85,4.35; cologne|koln@50.94,6.96; munich|munchen@48.14,11.58; berlin@52.52,13.41; dresden@51.05,13.74; lyon@45.76,4.84; bordeaux@44.84,-0.58; avignon@43.95,4.81; zurich@47.38,8.54; bern@46.95,7.45; basel@47.56,7.59;
+    riga@56.95,24.11; vilnius@54.69,25.28; glasgow@55.86,-4.25; dublin@53.35,-6.26; galway@53.27,-9.05; =bath@51.38,-2.36; oxford@51.75,-1.26; cambridge@52.2,0.12; york@53.96,-1.08; =cork@51.9,-8.47;
+    dubrovnik@42.65,18.09; zagreb@45.81,15.98; belgrade@44.79,20.45; sarajevo@43.86,18.41; mostar@43.34,17.81; kotor@42.42,18.77; bucharest@44.43,26.1; =sofia@42.7,23.32; plovdiv@42.14,24.75; kyiv|kiev@50.45,30.52; lviv@49.84,24.03; moscow@55.76,37.62; saint petersburg|st petersburg@59.93,30.34; valletta|malta@35.9,14.51;
     havana@23.11,-82.37; cartagena@10.39,-75.51; cusco|cuzco@-13.53,-71.97; quito@-0.18,-78.47; antigua guatemala@14.56,-90.73; oaxaca@17.07,-96.72; mexico city@19.43,-99.13; san miguel de allende@20.91,-100.74; guanajuato@21.02,-101.26; quebec|old quebec@46.81,-71.21; bogota@4.71,-74.07;
-    france; italy; spain; portugal; germany; austria; belgium; netherlands|holland; poland; czechia|czech republic; hungary; slovakia; romania; serbia; bulgaria; lithuania; latvia; estonia; denmark; england; united kingdom|uk|great britain; europe|euro trip|eurotrip; cuba; colombia; ukraine; russia; disneyland paris@48.87,2.78`,
+    italy; spain; portugal; germany; austria; poland; hungary; serbia; bulgaria; lithuania; latvia; estonia; europe|euro trip|eurotrip; cuba; colombia; ukraine; russia`,
   city: `
     new york|new york city|nyc|manhattan|brooklyn|times square@40.71,-74.01; chicago@41.88,-87.63; los angeles|hollywood@34.05,-118.24; san francisco@37.77,-122.42; seattle@47.61,-122.33; boston@42.36,-71.06; las vegas|vegas@36.17,-115.14; houston@29.76,-95.37; dallas@32.78,-96.8; atlanta@33.75,-84.39; philadelphia@39.95,-75.17; washington|washington dc@38.91,-77.04; orlando@28.54,-81.38; toronto@43.65,-79.38; vancouver@49.28,-123.12; montreal@45.5,-73.57;
     tokyo@35.68,139.69; osaka@34.69,135.5; yokohama@35.44,139.64; fukuoka@33.59,130.4; nagoya@35.18,136.91; seoul@37.57,126.98; shanghai@31.23,121.47; hong kong@22.32,114.17; macau@22.2,113.54; shenzhen@22.54,114.06; guangzhou@23.13,113.26; taipei@25.03,121.57; singapore@1.35,103.82; kuala lumpur@3.14,101.69; bangkok@13.76,100.5; jakarta@-6.21,106.85; manila@14.6,120.98; ho chi minh city|saigon@10.82,106.63;
@@ -119,6 +119,7 @@ const PLACES: Record<Scene, string> = {
     chichen itza@20.68,-88.57; teotihuacan@19.69,-98.84; tikal@17.22,-89.62; palenque@17.48,-92.05; angkor|angkor wat|siem reap@13.36,103.86; ayutthaya@14.35,100.57; sukhothai@17.01,99.82; borobudur|prambanan|yogyakarta@-7.8,110.36; sigiriya|dambulla@7.96,80.76; anuradhapura@8.31,80.4; polonnaruwa@7.94,81; lalibela@12.03,39.05;
     cambodia; mexico; guatemala; karnataka`,
   columns: `
+    rome|roma@41.9,12.5;
     jerash@32.27,35.89; roman forum|forum romanum|colosseum@41.89,12.49; pompeii@40.75,14.49; athens|acropolis@37.98,23.73; delphi@38.48,22.5; olympia@37.64,21.62; mycenae@37.73,22.76; ephesus|selcuk@37.94,27.34; pamukkale@37.92,29.12; baalbek@34.01,36.2; persepolis@29.93,52.89;
     greece`,
   coast: `
@@ -139,6 +140,14 @@ const PLACES: Record<Scene, string> = {
   road: `
     stonehenge@51.18,-1.83;
     road trip|roadtrip; route 66; great ocean road@-38.68,143.39; pacific coast highway|big sur@36.27,-121.81; north coast 500; ring road; wild atlantic way; tuscany|toscana@43.35,11.02; provence@43.95,5.8; cotswolds@51.83,-1.83; napa|napa valley@38.5,-122.27; ireland; punjab`,
+  tower: `
+    paris@48.86,2.35; disneyland paris@48.87,2.78; france`,
+  clock: `
+    london@51.51,-0.13; england; united kingdom|uk|great britain`,
+  canal: `
+    amsterdam@52.37,4.9; utrecht@52.09,5.12; bruges|brugge@51.21,3.22; ghent@51.05,3.72; antwerp@51.22,4.4; copenhagen@55.68,12.57; stockholm@59.33,18.07; hamburg@53.55,9.99; strasbourg@48.57,7.75; colmar@48.08,7.36; gdansk@54.35,18.65; netherlands|holland; belgium; denmark`,
+  castle: `
+    prague|praha@50.08,14.44; cesky krumlov@48.81,14.32; salzburg@47.81,13.06; budapest@47.5,19.04; bratislava@48.15,17.11; krakow@50.06,19.94; sintra@38.8,-9.39; toledo@39.86,-4.03; carcassonne@43.21,2.35; mont saint michel@48.64,-1.51; luxembourg@49.61,6.13; heidelberg@49.4,8.69; nuremberg@49.45,11.08; rothenburg@49.38,10.18; tallinn@59.44,24.75; edinburgh@55.95,-3.19; ljubljana@46.06,14.51; brasov@45.66,25.6; sibiu@45.8,24.15; tbilisi@41.72,44.79; czechia|czech republic; slovakia; romania`,
 };
 
 interface Known {
@@ -324,7 +333,8 @@ const landOf = (at: LatLng): Scene | null => (Math.abs(at.lat) > 66 ? "snow" : (
 /** What a word in a name or a line says about the land, the surest first. A word whose picture is from one part of the world is checked against where the place is. */
 const LAND_WORDS: [RegExp, (at: LatLng | null) => Scene][] = [
   [/\b(?:national park|wildlife|safari|tiger reserve|game reserve|bird sanctuary|rainforest|rain forest|jungle|forest|woods|camping|campsite|glamping)\b/, () => "forest"],
-  [/\b(?:old town|old city|cathedral|christmas markets?|medieval|castles?)\b/, () => "oldtown"],
+  [/\b(?:old town|old city|cathedral|christmas markets?|medieval)\b/, () => "oldtown"],
+  [/\bcastles?\b/, (at) => (!at || inAny(at, EUROPE) ? "castle" : "oldtown")],
   [/\b(?:ski|skiing|snow|snowy|glacier|glaciers|northern lights|aurora|frozen)\b/, () => "snow"],
   [/\b(?:deserts?|sand dunes|dunes|oasis|camel|camels)\b/, () => "desert"],
   [/\b(?:beach|beaches|coast|coastal|seaside|seashore|surf|surfing|snorkell?ing|scuba|diving|islands?|isle|isles|sea|bay|riviera|cruise)\b/, (at) => (at && inAny(at, INDONESIA) ? "island" : "coast")],
@@ -578,7 +588,7 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
 }
 
 /** The small picture that goes with a scene, for a stop that is known only by where it is */
-const SMALL: Record<Scene, StopKind> = { river: "river", coast: "beach", island: "island", temple: "temple-4", ruins: "ruins", columns: "columns", hills: "mountain", palace: "palace", city: "city", oldtown: "street", pagoda: "pagoda", mosque: "mosque", desert: "desert", snow: "snow", lake: "lake", forest: "forest", road: "view" };
+const SMALL: Record<Scene, StopKind> = { river: "river", coast: "beach", island: "island", temple: "temple-4", ruins: "ruins", columns: "columns", hills: "mountain", palace: "palace", city: "city", oldtown: "street", pagoda: "pagoda", mosque: "mosque", desert: "desert", snow: "snow", lake: "lake", forest: "forest", road: "view", tower: "street", clock: "street", canal: "street", castle: "street" };
 
 /** What something was filed as, when its name says nothing */
 const FILED: Record<string, StopKind> = { "hotels & stays": "hotel", stay: "hotel", "car & road": "car", "car/parking": "car", "fuel & fastag": "car", food: "food" };
@@ -653,6 +663,6 @@ export function sightScene(stop: StopInput, place?: Scene): Scene {
   const at = stop.coords ?? stop.around ?? null;
   // A ghat and a fort have a scene only where the drawing was made
   const south = !at || inAny(at, SOUTH_ASIA);
-  const fits = kind === "ghat" || kind === "river" ? (south ? "river" : undefined) : kind === "fort" || kind === "castle" ? (south ? "palace" : at && inAny(at, EUROPE) ? "oldtown" : undefined) : BIG[kind];
+  const fits = kind === "ghat" || kind === "river" ? (south ? "river" : undefined) : kind === "fort" || kind === "castle" ? (south ? "palace" : at && inAny(at, EUROPE) ? "castle" : undefined) : BIG[kind];
   return fits ?? place ?? placeScene({ name: "", coords: at });
 }

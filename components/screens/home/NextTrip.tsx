@@ -5,7 +5,7 @@ import { canEditPlan } from "@/lib/agency";
 import { bookingStatus, statusPatch } from "@/lib/bookings";
 import { dayDate, fmtWeekdayMonthDay, tripPhase } from "@/lib/dates";
 import { useLoadedCollection } from "@/lib/hooks";
-import { firstEmptyDay, prepLines, type PrepLine } from "@/lib/homeTrip";
+import { firstEmptyDay, plannedWords, prepLines, type PrepLine } from "@/lib/homeTrip";
 import { repo } from "@/lib/repo";
 import { shareLabel } from "@/lib/share";
 import type { AppUser, BookingStatus, Trip } from "@/lib/types";
@@ -62,7 +62,7 @@ export function NextTrip({ trip, now, user, greeting, onMenu, onDates, children 
           <strong>{left}</strong>
           <span>
             {left === 1 ? "day" : "days"} to go
-            <small>{planned === total ? (total === 1 ? "The day is planned" : `All ${total} days planned`) : `${planned} of ${total} days planned`}</small>
+            <small>{plannedWords(planned, total)}</small>
           </span>
         </div>
         {trip.ownerId === user.id ? (
@@ -121,7 +121,7 @@ function BeforeYouGo({ trip, user }: { trip: Trip; user: AppUser }) {
               <i aria-hidden>
                 <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} />
               </i>
-              <span>{l.text}</span>
+              <span dir="auto">{l.text}</span>
               {l.urgent && <b>Urgent</b>}
             </button>
           </li>

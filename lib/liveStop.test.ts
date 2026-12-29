@@ -20,6 +20,19 @@ describe("liveStop", () => {
     const l = liveStop(trip([stop("checkin", "20:30", true)], [stop("late", "12:00"), stop("leave", "07:00")]), at(22));
     expect([l?.stop, l?.count, l?.tomorrow?.id]).toEqual([null, 1, "leave"]);
   });
+  it("offers the stops still open once the last one is ticked, to someone who can tick them", () => {
+    const day = trip([stop("caves", "08:00"), stop("temple", "12:00"), stop("hotel", "18:00", true)]);
+    const l = liveStop(day, at(19), true);
+    expect([l?.stop?.id, l?.here, l?.earlier]).toEqual(["caves", false, true]);
+    expect([liveStop(day, at(19), false)?.stop, liveStop(day, at(19))?.stop]).toEqual([null, null]);
+    expect(liveStop(trip([stop("caves", "08:00"), stop("temple", "12:00")]), at(9), true)?.earlier).toBe(false);
+  });
+  it("leaves a place that has closed behind, for someone who can't tick it", () => {
+    const shut = { ...stop("museum", "09:00"), closesAt: "11:00" } as Stop;
+    const l = (h: number, canEdit?: boolean, ...more: Stop[]) => liveStop(trip([shut, ...more]), at(h), canEdit)?.stop?.id ?? null;
+    expect([l(10, false), l(15, false), l(15, false, stop("dinner", "20:00"))]).toEqual(["museum", null, "dinner"]);
+    expect([l(15, true), l(15)]).toEqual(["museum", "museum"]);
+  });
   it("tells a free day from a finished one, and is null before the trip", () => {
     expect(liveStop(trip([]), at(9))?.count).toBe(0);
     expect(liveStop(trip([]), new Date(2026, 11, 1))).toBeNull();

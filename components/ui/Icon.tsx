@@ -153,6 +153,8 @@ const PATHS: Record<string, ReactNode> = {
       <polyline points="14 2 14 8 20 8" />
     </>
   ),
+  /** A page with lines on it: a plan to import */
+  plan: <path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M14 3v5h5M9 13h6M9 17h4" />,
   upload: (
     <>
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -187,14 +189,7 @@ const PATHS: Record<string, ReactNode> = {
       <circle cx="12" cy="10" r="3" />
     </>
   ),
-  ticket: (
-    <>
-      <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
-      <path d="M13 5v2" />
-      <path d="M13 17v2" />
-      <path d="M13 11v2" />
-    </>
-  ),
+  ticket: <path d="M3 9a3 3 0 0 0 0 6v3a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-3a3 3 0 0 1 0-6V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1zM14 5v3M14 11v2M14 16v3" />,
   trash: (
     <>
       <path d="M3 6h18" />

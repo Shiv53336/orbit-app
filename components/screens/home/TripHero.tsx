@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { fmtSpan, dateStyle, toISODate } from "@/lib/dates";
+import { greetName } from "@/lib/names";
 import type { AppUser, Trip } from "@/lib/types";
 import { HeroText, People, PlaceHero, RoundButton, StatusPill, type TripPicture } from "../../paper";
 import { initialOf } from "../../ui/Avatar";
@@ -15,13 +16,15 @@ const longDay = (now: Date) => `${now.toLocaleDateString(dateStyle().locale, { w
 
 /** The date, a hello, the bell and the person's own button, always at the top of the picture. */
 export function Greeting({ user, now, unread, onBell, onProfile }: { user: AppUser; now: Date; unread: number; /** Left out while there is no trip to hear about */ onBell?: () => void; onProfile: () => void }) {
-  const first = user.name.split(/\s+/)[0] || "there";
+  const first = greetName(user.name) || "there";
   return (
     <header className="hm-me">
       <div className="hm-hi">
         <small>{longDay(now)}</small>
         {/* Someone called Hi is not greeted "Hi Hi" */}
-        <h1>{/^hi$/i.test(first) ? `Hello ${first}` : `Hi ${first}`}</h1>
+        <h1>
+          {/^hi$/i.test(first) ? "Hello" : "Hi"} <bdi>{first}</bdi>
+        </h1>
       </div>
       {onBell && (
         <RoundButton label={unread ? `Notifications, ${unread} new` : "Notifications"} dot={unread > 0} onClick={onBell}>
@@ -68,7 +71,9 @@ export function TripHero({ trip, picture, greeting, pill, live, sub, onSub, subL
         <div className="hm-title">
           <h2 className={cn("pp-hero-title", long && "hm-long")}>
             <button type="button" onClick={() => openTrip(trip)} aria-label={`Open ${trip.name}`}>
-              <span className="line-clamp-3">{trip.name}</span>
+              <span className="line-clamp-3" dir="auto">
+                {trip.name}
+              </span>
             </button>
           </h2>
           <RoundButton label={`Options for ${trip.name}`} icon="more" onClick={onMenu} />

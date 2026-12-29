@@ -237,7 +237,7 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
               onClick={() => setCodeOpen(true)}
               className="w-full min-h-14 px-4 rounded-2xl border-[1.5px] border-orbit-600 text-orbit-600 bg-card t-body font-semibold flex items-center justify-center gap-2"
             >
-              <Icon name="ticket" className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
+              <Icon name="ticket" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
               <span>{invite.status === "missing" ? "Try another code" : "I have an invite code"}</span>
             </button>
           )}

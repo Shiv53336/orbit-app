@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { isAgencyOwner, useAgencyState } from "@/lib/agency";
 import { PaymentRequired, useEntitlement } from "@/lib/billing";
 import { addDays, nextLongWeekend, sortTripsByPhase, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
+import { leadFirst } from "@/lib/homeTrip";
 import { useMyJoinRequests, useMyTrips, useNow, useStuck } from "@/lib/hooks";
 import type { FacedItem } from "@/lib/activityFaces";
 import { repo } from "@/lib/repo";
@@ -31,7 +32,9 @@ import { CloudCard, Notices } from "./home/Notices";
 import { OtherWays, PlaceTicket } from "./home/PlaceTicket";
 import { Greeting } from "./home/TripHero";
 import { ComingUp, Memories } from "./home/TripLists";
+import { SampleTrip } from "./home/SampleTrip";
 import { TripMenu } from "./home/TripMenu";
+import { useNoLeftovers } from "./home/leftover";
 import { startImportTrip } from "./startImport";
 import "./home/home.css";
 
@@ -45,7 +48,7 @@ const NO_PICTURE = { sources: [], photo: false };
 
 export function HubScreen({ user }: { user: AppUser }) {
   const [attempt, setAttempt] = useState(0);
-  const mine = useMyTrips(user.id, attempt);
+  const mine = useNoLeftovers(useMyTrips(user.id, attempt), user.id);
   const stuck = useStuck(mine === null, attempt);
   const { agency } = useAgencyState(user.id);
   // Trips this person runs as an agency live on the agency's own Home
@@ -54,6 +57,7 @@ export function HubScreen({ user }: { user: AppUser }) {
   /** The New trip form: blank, or filled in from a suggestion */
   const [creating, setCreating] = useState<{ draft?: TripDraft } | null>(null);
   const [joining, setJoining] = useState(false);
+  const [sample, setSample] = useState(false);
   /** Making the trip that an imported plan goes into */
   const [importing, setImporting] = useState(false);
   const [paywall, setPaywall] = useState(false);
@@ -100,7 +104,10 @@ export function HubScreen({ user }: { user: AppUser }) {
     }
   }
 
-  const live = sorted.filter((t) => tripPhase(t, now).phase === "live");
+  const live = leadFirst(
+    sorted.filter((t) => tripPhase(t, now).phase === "live"),
+    now,
+  );
   const upcoming = sorted.filter((t) => tripPhase(t, now).phase === "upcoming");
   const past = sorted.filter((t) => tripPhase(t, now).phase === "done");
   const hero = live.length ? null : upcoming[0];
@@ -115,17 +122,19 @@ export function HubScreen({ user }: { user: AppUser }) {
   const wrapUp = !live.length ? past.find((t) => tripEndISO(t) >= toISODate(addDays(now, -30))) : undefined;
   const unread = activity.filter((a) => a.at > seenAt).length;
 
-  // The status bar: over the picture, or over the page once the picture has scrolled away under it
-  const [scrolled, setScrolled] = useState(false);
+  // The status bar: clear, navy as soon as the picture's words move under it, or the page's own colour once the picture has gone
+  const [strip, setStrip] = useState<"clear" | "photo" | "page">("clear");
   const page = useRef<HTMLDivElement>(null);
   const cap = useRef<HTMLDivElement>(null);
   const onScroll = () => {
     if (page.current && trips !== null) saveScroll("home", "hub", page.current.scrollTop);
     const picture = page.current?.querySelector<HTMLElement>(".pp-hero");
-    if (picture && page.current) setScrolled(page.current.scrollTop > picture.offsetHeight - (cap.current?.offsetHeight ?? 0) - 40);
+    if (!picture || !page.current) return;
+    const top = page.current.scrollTop;
+    setStrip(top > picture.offsetHeight - (cap.current?.offsetHeight ?? 0) - 40 ? "page" : top > 4 ? "photo" : "clear");
   };
   // White over the picture, the theme's own over the page. Set again when Profile closes: the theme may have changed there
-  useEffect(() => setPageIcons(scrolled ? "page" : "photo"), [scrolled, profileOpen]);
+  useEffect(() => setPageIcons(strip === "page" ? "page" : "photo"), [strip, profileOpen]);
   useEffect(() => resetTripStatusIcons, []);
   // Back from a trip, Home is where it was left: its card is in view, and its picture can shrink back into it
   const loaded = trips !== null;
@@ -176,7 +185,7 @@ export function HubScreen({ user }: { user: AppUser }) {
 
   return (
     <section className="relative flex-1 flex flex-col overflow-hidden bg-warmbg">
-      <div ref={cap} className={cn("hm-cap", scrolled && "hm-cap-on")} aria-hidden />
+      <div ref={cap} className={cn("hm-cap", strip !== "clear" && `hm-cap-${strip}`)} aria-hidden />
       <div ref={page} onScroll={onScroll} className="hm-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar">
         {trips === null ? (
           <>
@@ -222,7 +231,7 @@ export function HubScreen({ user }: { user: AppUser }) {
             <PlaceTicket greeting={greeting} first={!past.length} onStart={startAt} />
             {notices}
             {wrap}
-            <OtherWays busy={importing} onImport={() => void importPlan()} onJoin={() => setJoining(true)} />
+            <OtherWays busy={importing} onImport={() => void importPlan()} onJoin={() => setJoining(true)} onSample={past.length ? undefined : () => setSample(true)} />
           </>
         )}
         <Memories trips={past} now={now} />
@@ -232,8 +241,10 @@ export function HubScreen({ user }: { user: AppUser }) {
       {/* One thing to do here, and one quiet way in for the person who was sent a code. With no trip ahead the ticket and the rows above are those two ways. */}
       {(first || hero || (trips === null && stuck)) && (
         <Dock>
-          <PaperButton tone="navy" icon="plus" onClick={() => setCreating({})}>
-            New trip
+          {/* "Import a plan" from New trip makes its trip first: it says so here, where the finger was */}
+          <PaperButton tone="navy" icon={importing ? undefined : "plus"} aria-disabled={importing || undefined} aria-busy={importing || undefined} onClick={() => !importing && setCreating({})}>
+            {importing && <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin shrink-0" aria-hidden />}
+            <span role="status">{importing ? "Getting ready…" : "New trip"}</span>
           </PaperButton>
           <PaperButton tone="text" onClick={() => setJoining(true)}>
             Join with code
@@ -251,6 +262,16 @@ export function HubScreen({ user }: { user: AppUser }) {
           onDone={() => {
             setPaywall(false);
             void importPlan();
+          }}
+        />
+      )}
+      {sample && (
+        <SampleTrip
+          now={now}
+          onClose={() => setSample(false)}
+          onStart={() => {
+            setSample(false);
+            setCreating({});
           }}
         />
       )}
