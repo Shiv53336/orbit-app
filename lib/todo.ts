@@ -1,5 +1,6 @@
 import { bookingStatus } from "./bookings";
 import { fmtTime, todayIndex } from "./dates";
+import { stopKind } from "./silhouette";
 import { knownTime, minutesTo, whenShort, type StopAt } from "./soon";
 import type { Booking, ChecklistItem, Trip, VaultCategory } from "./types";
 
@@ -71,5 +72,14 @@ export function guessCategory(text: string): VaultCategory {
   return "Tickets & Darshan";
 }
 
-/** "Hotel in Madurai", from the stop picked for a hotel booking nobody has named yet. */
-export const hotelIn = (place: string): string => (place ? `Hotel in ${place}` : "Hotel stay");
+/**
+ * A name for a hotel booking nobody has named yet, from the stop picked for it: "Hotel in Madurai" for "Madurai,
+ * check-in", "Hotel near Eiffel Tower", and the hotel's own name for a stop that has it. `whole` is the stop as the plan
+ * has it, `place` its short name.
+ */
+export function hotelIn(place: string, whole = place): string {
+  if (!place || /^(?:lunch|dinner|breakfast|tea|snacks?|rest|sleep|leave|reach|to|drive|return)\b/i.test(place)) return "Hotel stay";
+  if (/\b(?:hotel|resort|inn|lodge|hostel|homestay|villa)\b/i.test(place)) return place;
+  // A town is one word, or the plan checks in there
+  return /check[- ]?in|\bstay\b/i.test(whole) || !/\s/.test(place) || ["own-stop", "city", "hotel", "street"].includes(stopKind({ name: place })) ? `Hotel in ${place}` : `Hotel near ${place}`;
+}

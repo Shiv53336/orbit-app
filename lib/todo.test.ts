@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { forgetDateStyle } from "./dates";
-import { guessCategory, isUrgent, neededBy, percentDone, punchMarks, todoCount, todoHeading } from "./todo";
+import { guessCategory, hotelIn, isUrgent, neededBy, percentDone, punchMarks, todoCount, todoHeading } from "./todo";
 import type { Stop, Trip } from "./types";
 
 const stop = (id: string, time: string, extra: Partial<Stop> = {}): Stop => ({ id, time, place: id, note: "", ...extra });
@@ -99,5 +99,16 @@ describe("the punch card", () => {
     expect(m.urgent).toBe(1);
     expect(count(punchMarks({ total: 300, done: 300, urgent: 0 }, 60)).hole).toBe(60);
     expect(count(punchMarks({ total: 300, done: 1, urgent: 0 }, 60)).hole).toBe(1);
+  });
+});
+
+describe("hotelIn", () => {
+  it("names a hotel booking after its stop", () => {
+    expect(hotelIn("Madurai", "Madurai — check-in")).toBe("Hotel in Madurai");
+    expect(hotelIn("Tirupati")).toBe("Hotel in Tirupati");
+    expect(hotelIn("Eiffel Tower")).toBe("Hotel near Eiffel Tower");
+    expect(hotelIn("Haritha Hotel", "Haritha Hotel check-in")).toBe("Haritha Hotel");
+    expect(hotelIn("Lunch on the way")).toBe("Hotel stay");
+    expect(hotelIn("")).toBe("Hotel stay");
   });
 });
