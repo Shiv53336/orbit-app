@@ -1325,18 +1325,17 @@
   -webkit-mask: linear-gradient(90deg, #0000, #000 45%);
   mask: linear-gradient(90deg, #0000, #000 45%);
 }
-.pl-g2 > .pl-pk:last-child:nth-child(odd)::before {
-  background: linear-gradient(90deg, rgba(20, 33, 61, 0.6), rgba(20, 33, 61, 0) 62%);
-}
 .pl-g2 > .pl-pk:last-child:nth-child(odd) > span {
-  padding-right: 42%;
+  padding-right: 45%;
+  background: linear-gradient(90deg, rgba(20, 33, 61, 0.7) 40%, rgba(20, 33, 61, 0) 66%);
 }
 .pl-pk {
   position: relative;
   display: flex;
   align-items: flex-end;
   width: 100%;
-  height: 132px;
+  /* Taller for a long name or large text */
+  min-height: 132px;
   border-radius: 20px;
   overflow: hidden;
   background: var(--color-navy);
@@ -1352,19 +1351,14 @@
   height: 100%;
   object-fit: cover;
 }
-.pl-pk::before {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  inset: 34% 0 0;
-  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.94) 82%);
-}
 .pl-pk > span {
   position: relative;
   z-index: 2;
   flex: 1;
   min-width: 0;
-  padding: 0 13px 11px;
+  /* The shade is as tall as the words, and begins above their first line, so a long name reads on a light picture too */
+  padding: 34px 13px 11px;
+  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.66) 34px, rgba(20, 33, 61, 0.94));
 }
 .pl-pk b {
   display: -webkit-box;
@@ -1460,7 +1454,7 @@
   position: absolute;
   z-index: 1;
   inset: 0;
-  background: linear-gradient(90deg, rgba(20, 33, 61, 0.75), rgba(20, 33, 61, 0) 66%);
+  background: linear-gradient(90deg, rgba(20, 33, 61, 0.86) 48%, rgba(20, 33, 61, 0) 82%);
 }
 .pl-apk > span {
   position: relative;
@@ -1468,6 +1462,7 @@
   flex: 1;
   min-width: 0;
   padding: 14px 0 13px 16px;
+  text-shadow: 0 1px 6px rgba(20, 33, 61, 0.55);
 }
 .pl-apk b {
   display: -webkit-box;
