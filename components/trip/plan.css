@@ -350,9 +350,9 @@
 .pl-dp {
   flex: none;
   position: relative;
-  /* Narrower on a small phone, and gone when the words need its room (1em grows with the phone's text) */
+  /* Narrower on a small phone, and with larger text (1em grows with it). Under 40 px it goes: a sliver shows nothing. */
   font-size: 1rem;
-  width: max(0px, min(23.8vw, 194px - 6em));
+  width: max(0px, min(23.8vw, 200px - 6.4em, (160px - 6.4em) * 99));
   overflow: hidden;
   background: var(--color-well);
   -webkit-mask: linear-gradient(90deg, #0000, #000 34%);
