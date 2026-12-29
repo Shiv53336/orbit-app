@@ -3,6 +3,7 @@
 import http from "node:http"; import fs from "node:fs"; import { serve, launch, phone, audit, out, b64 } from "./lib.mjs";
 const tag = process.env.TAG ?? "after", br = await launch(), res = [], S = {};
 const q = [[360, 640, 1, false], [412, 892, 1, true], [360, 640, 2, true], [412, 892, 2, false], [412, 892, 1, false], [360, 640, 1, true]].map(([w, h, z, dark]) => ({ w, h, z, dark }));
+if (process.env.BIG) q.splice(0, q.length, ...q.filter((j) => j.z === 2), { w: 360, h: 640, z: 1.3, dark: false });
 const FIVE = [["Rockfort Temple", "Temple on a rock", 10.828, 78.697], ["Jambukeswarar Temple", "Temple on an island", 10.853, 78.705], ["St Joseph's Church", "Old church", 10.826, 78.69], ["Butterfly Park", "Garden", 10.872, 78.66], ["Kallanai Dam", "Ancient dam", 10.83, 78.82]];
 const tap = async (page, s, ms = 700) => { const ok = await page.evaluate((s) => { const x = new RegExp(s, "i"); const d = [...document.querySelectorAll("[role=dialog]")].pop() ?? document; const f = (r) => [...r.querySelectorAll("button,[role=radio]")].find((e) => x.test((e.getAttribute("aria-label") || "")) || x.test(e.innerText.replace(/\s+/g, " ").trim())); const e = f(d) ?? f(document); if (!e) return false; e.scrollIntoView({ block: "center" }); e.click(); return true; }, s); if (!ok) throw new Error("nothing to tap: " + s); await page.waitForTimeout(ms); };
 await Promise.all([0, 1, 2].map(async () => { while (q.length) { const j = q.shift(), id = `${j.w}-${j.z}-${j.dark ? "dark" : "light"}`; let p; const issues = [];

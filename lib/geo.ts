@@ -242,7 +242,8 @@ export function dayRoute(stops: Stop[]): DayRoute {
     } else timeUnknown = aboutUnknown = true;
     known = true;
   }
-  return { legs, drives, km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect };
+  // To a tenth, so a day with one 2 mile way says 2 miles too; a guessed distance stays whole
+  return { legs, drives, km: estimated ? Math.round(km) : Math.round(km * 10) / 10, minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect };
 }
 
 /** "212 km · 4h 30m" for a day or the trip, "about 5h" with a trek in it; the time is left out when none is known. */

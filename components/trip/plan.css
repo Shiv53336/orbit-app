@@ -1299,6 +1299,7 @@
 }
 .pl-srch-in > span {
   padding: 8px 0;
+  font-size: 1rem;
   line-height: 1.25;
   font-weight: 500;
   color: var(--color-placeholder);
@@ -1507,12 +1508,13 @@
 .pl-whn {
   padding: 12px 12px 13px;
 }
+/* −15 at the left, +15 at the right and the time between them. In large text the time drops under the two, whole. */
 .pl-r1 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: flow-root;
+  text-align: center;
 }
 .pl-r1 > button {
+  float: left;
   min-width: 68px;
   min-height: 50px;
   border-radius: 15px;
@@ -1522,13 +1524,17 @@
   font-weight: 700;
   text-align: center;
 }
+.pl-r1 > button + button {
+  float: right;
+}
 .dark .pl-r1 > button {
   color: var(--color-orbit-300);
 }
 /* The time in big figures; a tap on it opens the phone's own time picker, which lies over it unseen */
 .pl-big {
   position: relative;
-  display: grid;
+  display: inline-grid;
+  vertical-align: top;
   place-items: center;
   min-height: 50px;
   padding: 0 10px;
@@ -1726,7 +1732,10 @@ select.pl-wf {
   font-weight: 500;
   color: var(--color-muted);
 }
-/* The name of the place under a pin, with its numbers small under it */
+/* The name of the place under a pin, with its numbers small under it; "Clear the pin" goes below it in large text */
+.pl-at {
+  flex: 1 1 11em;
+}
 .pl-at > span {
   padding: 6px 0;
   line-height: 1.35;
