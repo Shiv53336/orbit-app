@@ -1,7 +1,7 @@
 name: Design test
 on:
   push:
-    branches: [test/redesign-qa-dec29]
+    branches: ["test/redesign-qa-**"]
 permissions:
   contents: read
 concurrency:
