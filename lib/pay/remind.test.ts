@@ -89,6 +89,8 @@ describe("how to pay", () => {
     expect(note.length).toBeLessThanOrEqual(50);
     expect(note).toBe("Nik Muhammad Faiz Hakimi bin N, Umrah Disember 202");
     expect(upiNote("Asha & Ravi", "Kashi/Prayag #2")).toBe("Asha Ravi, Kashi Prayag 2");
+    // Vowel signs are part of a Hindi name (AGP-8)
+    expect(upiNote("सुनीता काळे", "काशी यात्रा")).toBe("सुनीता काळे, काशी यात्रा");
   });
 
   it("accepts a web address typed without https and nothing that is not a web page", () => {
@@ -167,6 +169,20 @@ describe("the organiser's own wording", () => {
     expect(learnWording(r.body, r.values, r.wording)).toBe(DEFAULT_WORDING.due);
   });
 
+  it("half paid: what came in and what is left read the same, and the words around them say which is which", () => {
+    // $725 of $1,450 has come in, and $725 is due by Mar 1
+    const half: TripPay = { price: 145_000, currency: "USD", due: "2027-03-01", paid: { jw: 72_500 } };
+    const r = remind(half);
+    const learn = (text: string) => learnWording(text, r.values, r.wording).split("\n")[0];
+    expect(learnWording(r.body, r.values, r.wording)).toBe(DEFAULT_WORDING.due);
+    expect(learn("Hi James, we have received your $725, thank you. The other $725 is due by Mar 1.")).toBe("Hi {name}, we have received your {paid}, thank you. The other {amount} is due by {date}.");
+    expect(learn("Thank you for $725, now $725 is due by Mar 1")).toBe("Thank you for {paid}, now {amount} is due by {date}");
+    expect(learn("$725 received so far, thank you. Please send the rest.")).toBe("{paid} received so far, thank you. Please send the rest.");
+    expect(learn("James, please send $725 by Mar 1")).toBe("{name}, please send {amount} by {date}");
+    // In a language the wording before did not have, the date still goes with its own amount
+    expect(learn("Salam James, $725 telah diterima. Baki $725 sebelum Mar 1.")).toBe("Salam {name}, {paid} telah diterima. Baki {amount} sebelum {date}.");
+  });
+
   it("does not mistake part of a word or a longer number for a detail", () => {
     const v = { name: "Li", amount: "$1,150", date: "Mar 1", trip: "Lisbon", paid: "", later: "", laterDate: "" };
     expect(learnWording("Hi Li, $1,150 by Mar 1 for Lisbon. Not $1,1500, and not Mar 10. Lily says hi.", v, "")).toBe("Hi {name}, {amount} by {date} for {trip}. Not $1,1500, and not Mar 10. Lily says hi.");
@@ -182,6 +198,50 @@ describe("the organiser's own wording", () => {
     const malay = "Salam James, baki $1,150 perlu dijelaskan sebelum Mar 1.\n\nTerima kasih.";
     const learnt = learnWording(malay, r.values, r.wording);
     expect(fillWording(learnt, { ...r.values, name: "Nik", amount: "$950", paid: "", later: "", laterDate: "" })).toBe("Salam Nik, baki $950 perlu dijelaskan sebelum Mar 1.\n\nTerima kasih.");
+  });
+});
+
+describe("a reminder with more than one step still to come", () => {
+  const STEPS: TripPay = { price: 145_000, currency: "USD", due: "2027-04-01", paid: {}, parts: [{ amount: 30_000, due: "2027-01-10" }, { amount: 50_000, due: "2027-02-01" }] };
+
+  it("says each amount with its own date, as the step list does", () => {
+    const r = remind(STEPS, "2027-01-15");
+    expect(r.body).toBe("Hi James, $300 was due on Jan 10 for Everest Base Camp trek. Please pay it as soon as you can.\nAfter that, $500 is due by Feb 1.\nAfter that, $650 is due by Apr 1.");
+    expect(standing(STEPS, "jw", "2027-01-15").steps.map((s) => [usd(s.amount), s.due])).toEqual([["$300", "2027-01-10"], ["$500", "2027-02-01"], ["$650", "2027-04-01"]]);
+  });
+
+  it("a step without a date is not given another one's", () => {
+    const r = remind({ ...STEPS, parts: [STEPS.parts![0], { amount: 50_000, due: null }] }, "2027-01-05");
+    expect(learnWording(r.body, r.values, r.wording)).toBe(r.wording);
+    expect(r.body).toBe("Hi James, $300 is due by Jan 10 for Everest Base Camp trek.\nAfter that, $650 is due by Apr 1.");
+  });
+
+  it("an amount made up of two overdue steps names both dates", () => {
+    const r = remind(STEPS, "2027-02-10");
+    expect(r.body).toBe("Hi James, $800 was due on Jan 10 and Feb 1 for Everest Base Camp trek. Please pay it as soon as you can.\nAfter that, $650 is due by Apr 1.");
+    expect(learnWording(r.body, r.values, r.wording)).toBe(r.wording);
+    expect(learnWording("James, $800 is late since Jan 10.", r.values, "")).toBe("{name}, {amount} is late since {date}.");
+    const paid = rec("r1", "jw", 10_000);
+    const pay = withRecord(STEPS, paid);
+    expect(receiptText(trip(pay), "James Whitfield", paid, standing(pay, "jw", "2027-02-10"), usd, "2027-02-10")).toContain("Still to pay: $1,350. $700 was due on Jan 10 and Feb 1.");
+  });
+
+  it("the wording learnt from it is still one line, for travellers with one step or with none", () => {
+    const r = remind(STEPS, "2027-01-15");
+    expect(learnWording(r.body, r.values, r.wording)).toBe(r.wording);
+    const learnt = learnWording("Dear James, $300 was due on Jan 10.\nThen $500 by Feb 1.\nThe last $650 by Apr 1.\nThank you!", r.values, r.wording);
+    expect(learnt).toBe("Dear {name}, {amount} was due on {date}.\n{paid} received so far, thank you.\nThen {later} by {laterDate}.\nThank you!");
+    expect(remind(TREK, "2027-01-15", { wording: { late: learnt } }).body).toBe("Dear James, $300 was due on Jan 10.\nThen $1,150 by Mar 1.\nThank you!");
+    expect(remind(STEPS, "2027-01-15", { wording: { late: learnt } }).body).toBe("Dear James, $300 was due on Jan 10.\nThen $500 by Feb 1.\nThen $650 by Apr 1.\nThank you!");
+    // Both steps on one line
+    expect(learnWording("James: $300. After that $500 by Feb 1 and $650 by Apr 1, thanks.", r.values, "")).toBe("{name}: {amount}. After that {later} by {laterDate}, thanks.");
+  });
+
+  it("three equal instalments learn back to the same wording", () => {
+    const equal: TripPay = { price: 120_000, currency: "USD", due: "2027-04-01", paid: { jw: 30_000 }, parts: [{ amount: 30_000, due: "2027-01-10" }, { amount: 30_000, due: "2027-02-01" }, { amount: 30_000, due: "2027-03-01" }] };
+    const r = remind(equal);
+    expect(r.body).toBe("Hi James, $300 is due by Feb 1 for Everest Base Camp trek.\n$300 received so far, thank you.\nAfter that, $300 is due by Mar 1.\nAfter that, $300 is due by Apr 1.");
+    expect(learnWording(r.body, r.values, r.wording)).toBe(DEFAULT_WORDING.due);
   });
 });
 

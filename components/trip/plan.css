@@ -1,0 +1,1909 @@
+/*
+ * The Plan (components/trip/ItineraryTab.tsx, components/trip/plan/*) and Add a stop: the approved paper look.
+ * The shared parts (ticket, buttons, card) are in components/paper/paper.css; only the Plan's own are here.
+ * Colours are tokens, so the dark theme follows; the few of its own are the first block.
+ */
+:root {
+  --pl-soon: #e0b13c;
+  --pl-soon-ink: #7a5a00;
+  --pl-dots: #aaa28e;
+  --pl-ring: #878072;
+  --pl-soft: #eef1f7;
+  --pl-bad: #a3261b;
+  --pl-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+}
+.dark {
+  --pl-soon: #d9ad48;
+  --pl-soon-ink: #e9c46a;
+  --pl-dots: #5b6b8c;
+  --pl-ring: #6b7a99;
+  --pl-soft: rgba(106, 135, 189, 0.2);
+  --pl-bad: #ffb4ae;
+  --pl-shadow: none;
+}
+
+/* ---------- Days / Map / Notes, and the page under the ticket ---------- */
+.pl-tabs {
+  position: sticky;
+  z-index: 3;
+  top: calc(60px + var(--safe-t));
+  padding: 18px 16px 8px;
+  background: var(--color-warmbg);
+}
+/* Where the views start: the switch itself is pinned, so it can't be scrolled to */
+.pl-anchor {
+  scroll-margin-top: calc(60px + var(--safe-t));
+}
+/* The ticket's own shadow falls on the page, not under the switch that follows it */
+.pl-ticket {
+  position: relative;
+  z-index: 4;
+}
+/* On the narrowest phones "See the map" still stands on one line */
+.pl-ticket .pp-acts > .pp-btn {
+  gap: 7px;
+  padding-inline: 8px;
+}
+/* Plain words on paper are medium, not regular */
+.pl-ticket,
+.pl-page,
+.sheet-panel:has(.pl-bar, .pl-sht) {
+  font-weight: 500;
+}
+/* A button as wide as its box is a line of its own, with no gap under it */
+:is(.pl-page, .sheet-panel) .pp-btn.w-full {
+  display: flex;
+}
+.pl-page {
+  min-height: 60vh;
+  padding: 0 16px 8px;
+}
+.pl-sec {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* With large text the button goes under the heading: neither breaks its words */
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-height: 52px;
+  padding: 8px 4px 2px;
+}
+.pl-sec .pp-quiet {
+  white-space: nowrap;
+}
+.pl-sec h2 {
+  min-width: min-content;
+  font-size: 1.125rem;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+/* A plain navy word that does something, beside a heading or under the days */
+.pl-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.pl-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 22px;
+  padding-top: 8px;
+}
+.pl-foot .pl-link {
+  color: var(--color-muted);
+  font-weight: 600;
+}
+.dark :is(.pl-link, .pl-da button, .pl-da a, .pl-more button, .pl-tm, .pl-plus) {
+  color: var(--color-orbit-300);
+}
+.dark .pl-foot .pl-link {
+  color: var(--color-muted);
+}
+/* The page's own cards above the days (agency, meeting point, notifications) */
+.pl-top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pl-top:not(:empty) {
+  padding-top: 8px;
+}
+
+/* ---------- A stop's picture: a photo, or a plain drawing on a tint ---------- */
+.pl-pic {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--pl-soft);
+  color: var(--color-orbit-600);
+}
+.dark .pl-pic {
+  color: var(--color-orbit-300);
+}
+.pl-pic svg {
+  width: 44%;
+  height: 44%;
+}
+.pl-pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.pl-pic-tile {
+  border-radius: 14px;
+}
+.pl-pic-big {
+  width: 76px;
+  height: 76px;
+  border-radius: 18px;
+}
+.pp-tk .pl-pic-big {
+  border-radius: 16px;
+}
+
+/* ---------- The ticket: its top opens the stop ---------- */
+.pl-tk-body {
+  flex: 1;
+  min-width: 0;
+}
+.pl-tk-open {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+}
+.pl-tk-open .pp-kick > span {
+  min-width: 0;
+}
+.pl-tk-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 44px;
+  margin: 8px 0 -10px;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-gold-800);
+}
+.pl-tk-warn {
+  color: var(--pp-warn-ink);
+}
+.pl-tk-3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+/* ---------- A day: the date on the left, the place on the right, its state on the edge ---------- */
+.pl-day {
+  position: relative;
+  margin-top: 10px;
+  border-radius: 22px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  overflow: hidden;
+  box-shadow: var(--pl-shadow);
+  scroll-margin-top: calc(142px + var(--safe-t));
+  --pl-c: var(--pl-soon);
+  --pl-ct: var(--pl-soon-ink);
+}
+.pl-day[data-state="done"] {
+  --pl-c: var(--pp-warn);
+  --pl-ct: var(--pp-warn-ink);
+}
+.pl-day[data-state="live"] {
+  --pl-c: var(--color-success);
+  --pl-ct: var(--color-success);
+}
+.dark .pl-day {
+  outline: 1px solid var(--color-line);
+  outline-offset: -1px;
+}
+.pl-day::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--pl-c);
+}
+.pl-dh {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-height: 94px;
+}
+.pl-dt {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  /* The date keeps clear of the name however large the text is */
+  min-width: 68px;
+  padding: 0 9px 0 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--color-muted);
+}
+.pl-dt b {
+  font-size: 1.6875rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.pl-dt[aria-pressed="true"] b {
+  color: var(--color-orbit-600);
+}
+.dark .pl-dt[aria-pressed="true"] b {
+  color: var(--color-orbit-300);
+}
+/* Its tap area is the whole header; the date stays a button of its own on top */
+.pl-dx {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 10px 14px 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: left;
+}
+.pl-dx::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.pl-dx em {
+  font-style: normal;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  font-weight: 700;
+  color: var(--pl-ct);
+}
+.pl-dx h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pl-dx small {
+  margin-top: 3px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.pl-dx small b {
+  font-weight: 700;
+  color: var(--color-gold-800);
+}
+/* Something about the day that must not wait for a tap: it does not fit, where the group meets */
+.pl-say {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  font-weight: 700;
+  color: var(--color-gold-800);
+  overflow-wrap: anywhere;
+}
+.pl-say svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+}
+.pl-say-bad {
+  color: var(--pp-warn-ink);
+}
+/* Where the day is, and where the group sleeps */
+.pl-say-at {
+  color: var(--color-orbit-600);
+}
+.dark .pl-say-at {
+  color: var(--color-orbit-300);
+}
+.pl-say-night {
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.pl-say-night > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.pl-dp {
+  flex: none;
+  position: relative;
+  /* Narrower on a small phone, and with larger text (1em grows with it). Under 40 px it goes: a sliver shows nothing. */
+  font-size: 1rem;
+  width: max(0px, min(23.8vw, 200px - 6.4em, (160px - 6.4em) * 99));
+  overflow: hidden;
+  background: var(--color-well);
+  -webkit-mask: linear-gradient(90deg, #0000, #000 34%);
+  mask: linear-gradient(90deg, #0000, #000 34%);
+}
+.pl-dp img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pl-plus {
+  flex: none;
+  width: 68px;
+  padding-left: 5px;
+  display: grid;
+  place-items: center;
+  color: var(--color-orbit-600);
+}
+/* On an empty day a second one opens the day's own menu; the rest of the card adds a stop */
+.pl-plus:has(+ .pl-plus) {
+  width: 40px;
+  padding: 0;
+}
+.pl-plus-dots {
+  position: relative;
+  z-index: 1;
+  width: 48px;
+  padding: 0 4px 0 0;
+}
+.pl-full {
+  padding: 0 9px 8px 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.pl-ls {
+  margin-left: 5px;
+  padding: 10px 4px 4px 13px;
+  border-top: 1px solid var(--color-line);
+}
+.pl-none {
+  padding: 14px 8px 6px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+
+/* ---------- The stops of a day ---------- */
+.pl-stp {
+  position: relative;
+  border-radius: 14px;
+  background: var(--color-card);
+  scroll-margin-top: calc(150px + var(--safe-t));
+}
+.pl-row {
+  display: flex;
+  align-items: center;
+}
+.pl-sb {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 64px;
+  padding: 6px 0;
+  text-align: left;
+}
+.pl-sb > span:last-child {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.pl-next .pl-im {
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--color-card),
+    0 0 0 5px var(--color-gold-400);
+}
+.pl-tm {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--color-orbit-600);
+  font-variant-numeric: tabular-nums;
+}
+.pl-shut {
+  margin-left: 7px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.pl-shut-bad {
+  font-weight: 700;
+  color: var(--pp-warn-ink);
+}
+.pl-sb b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+.pl-sb small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  font-weight: 500;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.pl-over .pl-im {
+  opacity: 0.6;
+}
+.pl-over :is(.pl-sb b, .pl-tm) {
+  color: var(--color-muted);
+  font-weight: 600;
+}
+/* Left out today: still in the day, with its note, until someone puts it back */
+.pl-out .pl-im {
+  filter: grayscale(1);
+}
+.pl-out .pl-sb b {
+  text-decoration: line-through;
+}
+.pl-ex .pl-back {
+  flex-basis: 100%;
+  font-size: 0.875rem;
+}
+.pl-ex {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin: -4px 0 4px 65px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.pl-doc {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 30px;
+  text-align: left;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+  overflow-wrap: anywhere;
+}
+.dark .pl-doc {
+  color: var(--color-orbit-300);
+}
+.pl-doc::before {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
+.pl-ck {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+}
+.pl-ck i {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  border: 2px solid var(--pl-ring);
+  color: #fff;
+}
+.pl-ck svg {
+  width: 15px;
+  height: 15px;
+  opacity: 0;
+}
+:is(.pl-ck[aria-pressed="true"], .pl-ck-on) i {
+  background: var(--color-success);
+  border-color: var(--color-success);
+}
+.dark :is(.pl-ck[aria-pressed="true"], .pl-ck-on) i {
+  color: var(--color-navy);
+}
+:is(.pl-ck[aria-pressed="true"], .pl-ck-on) svg {
+  opacity: 1;
+}
+/* The way to the next stop: a dotted line under the picture, and how far */
+.pl-km {
+  position: relative;
+  min-height: 26px;
+  margin-left: 25px;
+  padding: 3px 0 3px 42px;
+  background: radial-gradient(circle at 1.5px 3px, var(--pl-dots) 1.4px, #0000 1.9px) 0 1px/3px 6.5px repeat-y;
+  font-size: 0.8125rem;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.pl-km :is(a, button) {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  text-align: left;
+}
+.pl-km :is(a, button)::before {
+  content: "";
+  position: absolute;
+  inset: -12px -10px;
+}
+/* Something to press, so it looks like it: the distances beside it are plain words */
+.pl-km .pl-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 1px 0 1px -9px;
+  padding: 3px 11px 3px 9px;
+  border-radius: 999px;
+  background: var(--pp-tint);
+  font-weight: 700;
+  color: var(--color-gold-800);
+}
+.pl-pin svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+/* Under the stops: what to do with the day */
+.pl-da {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 8px 5px;
+  padding: 0 8px;
+}
+.pl-da :is(button, a) {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+/* Words that take two lines keep their sign beside them */
+.pl-da button > span {
+  min-width: 0;
+  text-align: left;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.pl-da svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.pl-da .pl-dots {
+  flex: none;
+  width: 46px;
+}
+.pl-more {
+  display: flex;
+  margin-top: 14px;
+  border: 1.5px dashed var(--pp-edge);
+  border-radius: 18px;
+}
+.pl-more button {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.pl-more button + button {
+  background: repeating-linear-gradient(var(--pp-edge) 0 5px, #0000 5px 9px) 0 0/1.5px 100% no-repeat;
+}
+
+/* ---------- Reorder in place ---------- */
+.pl-hdl {
+  flex: none;
+  width: 48px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  color: var(--color-control);
+  touch-action: none;
+  cursor: grab;
+}
+.pl-hdl svg {
+  width: 20px;
+  height: 20px;
+}
+/* A fixed time instead of a grip: it can't be dragged, so it doesn't look as if it could */
+.pl-lock {
+  touch-action: auto;
+  cursor: default;
+  color: var(--color-muted);
+}
+.pl-up {
+  z-index: 3;
+  box-shadow: 0 12px 28px -8px rgba(20, 33, 61, 0.4);
+}
+.pl-sl {
+  transition: transform 0.18s;
+}
+/* The stop just added or moved: warm for a moment */
+.pl-stp.stop-flash {
+  animation: none;
+}
+.pl-stp.stop-flash .pl-row {
+  margin: 0 -7px;
+  padding: 0 7px;
+  border-radius: 16px;
+  animation: stop-flash 2.6s ease-out;
+}
+
+/* Move several stops: a row as tall as its words. The name keeps ten letters' room; with large text the arrows go under it. */
+.pl-many {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  min-height: 68px;
+  margin: 0 -4px;
+  padding: 7px 4px;
+  border-radius: 12px;
+  transition: background-color 0.15s;
+}
+.pl-many + .pl-many {
+  border-top: 1px solid var(--color-line);
+}
+.pl-many-n {
+  flex: 1 1 8.6em;
+  min-width: 0;
+  font-size: 0.9375rem;
+}
+.pl-many-go {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+/* ---------- A line with a red edge and what to do about it ---------- */
+.pl-wrn {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px 12px 12px 15px;
+  border-left: 5px solid var(--pp-warn);
+  border-radius: 18px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: var(--pl-shadow);
+}
+/* The button goes under the words when they would be left with less than seven letters to a line */
+.pl-wrn > span {
+  flex: 1 1 7em;
+  min-width: min(100%, 7em);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pl-wrn > span small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+/* Inside a card it lies flat on a tint */
+.pl-wrn-in {
+  margin: 8px 9px 6px 0;
+  background: var(--color-warmbg);
+  box-shadow: none;
+}
+/* The day's own notes, over its stops */
+.pl-dn {
+  display: grid;
+  gap: 6px;
+  width: calc(100% - 9px);
+  margin: 4px 9px 8px 0;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: var(--color-warmbg);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: left;
+}
+.pl-dn > span {
+  display: flex;
+  gap: 8px;
+}
+.pl-dn svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  color: var(--color-gold-800);
+}
+.pl-dn > span > span {
+  display: -webkit-box;
+  min-width: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.pl-dn > b {
+  padding-left: 25px;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.dark .pl-dn > b {
+  color: var(--color-orbit-300);
+}
+.pl-soft {
+  flex: none;
+  min-height: 44px;
+  padding: 0 13px;
+  border-radius: 14px;
+  background: var(--pl-soft);
+  color: var(--color-orbit-600);
+  font-size: 0.90625rem;
+  font-weight: 700;
+}
+.dark .pl-soft {
+  color: var(--color-orbit-300);
+}
+
+/* ---------- Sheets of the Plan ---------- */
+.sheet-panel:has(.pl-sht, .pl-bar) > div:nth-child(3):not([role="alertdialog"]) {
+  background: var(--color-warmbg);
+}
+.pl-sht {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.pl-sht small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-muted);
+}
+.pl-who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 2px 0 12px;
+}
+.pl-who > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.pl-who b {
+  display: block;
+  font-size: 1.1875rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.pl-who small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.pl-o {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.pl-o:last-child {
+  border-bottom: 0;
+}
+.pl-o svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.pl-o > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pl-o > .pl-tick {
+  flex: none;
+}
+.pl-o small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.pl-o small.line-clamp-3 {
+  display: -webkit-box;
+}
+.pl-o-red {
+  color: var(--pl-bad);
+}
+.pl-o svg.pl-end {
+  width: 18px;
+  height: 18px;
+  color: var(--color-control);
+}
+/* Buttons that go on to a second line rather than squeeze their words */
+.pl-wrap {
+  flex-wrap: wrap;
+}
+.pl-wrap > .pp-btn {
+  min-width: 9rem;
+}
+/* Choices side by side: how late, which day */
+.pl-lc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+.pl-lc button {
+  flex: 1 1 auto;
+  min-width: 66px;
+  min-height: 50px;
+  padding: 0 8px;
+  border-radius: 15px;
+  border: 1.5px solid var(--pp-edge);
+  background: var(--color-card);
+  color: var(--color-ink);
+  text-align: center;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* Five of them go in two rows, not four and a long one */
+.pl-lc:has(> :nth-child(5)) button {
+  flex-basis: 28%;
+}
+.pl-lc button[aria-pressed="true"] {
+  background: var(--color-orbit-600);
+  border-color: var(--color-orbit-600);
+  color: #fff;
+}
+/* The name keeps ten letters' room; with large text the times go under it */
+.pl-lt > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-line);
+  font-size: 0.875rem;
+  color: var(--color-ink);
+}
+.pl-lt > li:last-child {
+  border-bottom: 0;
+}
+.pl-lt > li > span {
+  flex: 1 1 9em;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pl-lt > li > span small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.pl-lt > li > span small.pl-red {
+  color: var(--pp-warn-ink);
+}
+.pl-lt s {
+  margin-right: 6px;
+  font-weight: 500;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pl-lt b {
+  flex: 1 0 auto;
+  min-width: 68px;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pl-lt .pl-sk > span {
+  text-decoration: line-through;
+  color: var(--color-muted);
+}
+.pl-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 4px;
+  padding: 13px 12px 13px 15px;
+  border-radius: 17px;
+  background: var(--pp-tint);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+/* With large text the button goes under the words, instead of squeezing them */
+.pl-tip p {
+  flex: 1 1 10em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pl-tip button {
+  flex: none;
+  margin-left: auto;
+  min-height: 44px;
+  min-width: 68px;
+  padding: 0 14px;
+  border-radius: 13px;
+  background: var(--color-navy);
+  color: #fff;
+  font-weight: 700;
+}
+.dark .pl-tip button {
+  background: var(--color-orbit-600);
+}
+.pl-fine {
+  margin-top: 8px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-success);
+}
+.pl-p {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+
+/* A choice in a list: a round tick when it is the one */
+.pl-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--pl-ring);
+}
+.pl-tick-on {
+  border-color: var(--color-orbit-600);
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+.pl-tick svg {
+  width: 13px;
+  height: 13px;
+}
+.pl-mt {
+  font-size: 1.125rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Notes ---------- */
+.pl-nt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 13px;
+  border-radius: 20px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  text-align: left;
+  box-shadow: var(--pl-shadow);
+}
+.pl-nt .pl-pic {
+  width: 56px;
+  height: 56px;
+}
+.pl-nt > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.pl-nd {
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--color-orbit-600);
+}
+.dark .pl-nd {
+  color: var(--color-orbit-300);
+}
+.pl-say2 {
+  margin-bottom: 18px;
+}
+.pl-say2 h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.pl-say2 h3 svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  color: var(--color-gold-800);
+}
+.pl-say2 p {
+  margin-top: 7px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pl-wf.pl-wt {
+  height: auto;
+  min-height: 74px;
+  padding-top: 11px;
+  padding-bottom: 11px;
+  line-height: 1.45;
+  resize: none;
+}
+.pl-nt b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.pl-nt b.line-clamp-4 {
+  display: -webkit-box;
+}
+.pl-nt small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.pl-nt > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--color-control);
+}
+
+/* ---------- Map ---------- */
+.pl-dch {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 6px 16px 12px;
+  overflow-x: auto;
+  scroll-padding: 0 16px;
+}
+.pl-dch button {
+  flex: 1 0 58px;
+  min-height: 46px;
+  padding: 4px 6px;
+  border-radius: 14px;
+  background: var(--color-card);
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.pl-dch button:focus-visible {
+  outline: 2px solid var(--color-orbit-600);
+}
+.pl-dch b {
+  display: block;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.pl-dch button[aria-pressed="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+.pl-dch button[aria-pressed="true"] b {
+  color: #fff;
+}
+.pl-mp {
+  position: relative;
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--color-well);
+  box-shadow: var(--pl-shadow);
+  scroll-margin-top: calc(142px + var(--safe-t));
+}
+/* As much map as stands between the tabs with the days over it and the bottom bar, up to the approved 430 px */
+.pl-mp-in {
+  position: relative;
+  height: clamp(300px, calc(100dvh - 306px - var(--safe-t) - var(--safe-b)), 430px);
+}
+.om-host {
+  position: absolute;
+  inset: 0;
+}
+.pl-map {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pl-map > .pl-dch {
+  margin-bottom: -12px;
+}
+/* Full screen: the same days on the white bar under the map */
+.pl-dch-in {
+  margin: 0;
+  padding: 10px 16px;
+}
+.pl-dch-in button:not([aria-pressed="true"]) {
+  background: var(--color-well);
+}
+.pl-mc {
+  position: absolute;
+  z-index: 20;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  padding: 11px;
+  border-radius: 18px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: 0 10px 24px -8px rgba(20, 33, 61, 0.35);
+}
+.dark .pl-mc {
+  outline: 1px solid var(--color-line);
+}
+.pl-mc-r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pl-mc h3 {
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pl-mc p {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.pl-mc-go {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  background: var(--color-gold-400);
+  color: var(--color-ongold);
+}
+.pl-mc-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 48px;
+  color: var(--color-muted);
+}
+.pl-mc-a {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+.pl-mc-a button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 6px;
+  border-radius: 13px;
+  background: var(--pl-soft);
+  color: var(--color-orbit-600);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  font-weight: 700;
+}
+.dark .pl-mc-a button {
+  color: var(--color-orbit-300);
+}
+
+/* ---------- Add a stop: a page of its own, drawn by components/ui/Sheet (focus, Escape, "Discard?") ---------- */
+.sheet-panel:has(.pl-bar) {
+  height: 100%;
+  max-height: 100%;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+.sheet-panel:has(.pl-bar) > div:first-child {
+  padding: 0;
+  border: 0;
+}
+.sheet-panel:has(.pl-bar) > div:first-child > [aria-hidden] {
+  display: none;
+}
+.sheet-panel:has(.pl-bar) > div:nth-child(2) {
+  padding: 14px 16px 26px;
+}
+.sheet-panel:has(.pl-bar) > div:nth-child(2) > * {
+  margin-block: 0;
+}
+.sheet-panel:has(.pl-bar) > div:nth-child(3):not([role="alertdialog"]) {
+  padding: 10px 16px max(12px, var(--safe-b));
+  border-color: var(--color-line);
+}
+@media (min-width: 48rem) {
+  .sheet-panel:has(.pl-bar) {
+    height: min(100%, 48rem);
+    border-radius: 1.5rem;
+  }
+}
+.pl-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: calc(60px + var(--safe-t));
+  margin: 0;
+  padding: var(--safe-t) 12px 0;
+  background: var(--color-navy);
+  color: #fff;
+}
+.pl-bar h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  outline: none;
+}
+.pl-ady {
+  display: flex;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 0 16px 9px;
+  overflow-x: auto;
+  scroll-padding: 0 16px;
+}
+.pl-ady button {
+  flex: 1 0 calc((100% - 8px * (var(--pl-n, 3) - 1)) / var(--pl-n, 3));
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 17px;
+  background: var(--color-card);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--color-muted);
+  box-shadow: 0 5px 14px -9px rgba(20, 33, 61, 0.25);
+}
+.pl-ady b {
+  font-size: 1.3125rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+}
+.pl-ady button[aria-checked="true"] {
+  background: var(--color-orbit-600);
+  color: #dfe6f3;
+}
+.pl-ady button[aria-checked="true"] b {
+  color: #fff;
+}
+.pl-srch {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 56px;
+  margin-top: 5px;
+  padding: 0 16px;
+  border-radius: 18px;
+  background: var(--color-card);
+  color: var(--color-orbit-600);
+  box-shadow: var(--pl-shadow);
+}
+.dark .pl-srch {
+  color: var(--color-orbit-300);
+}
+.pl-srch:focus-within {
+  box-shadow: 0 0 0 2px var(--color-orbit-600);
+}
+.pl-srch input {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  background: none;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  outline: none;
+}
+/* The hint lies under the box and may take two lines; the box is as high as the hint */
+.pl-srch-in {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  align-items: center;
+}
+.pl-srch-in > * {
+  grid-area: 1 / 1;
+}
+.pl-srch-in > span {
+  padding: 8px 0;
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--color-placeholder);
+}
+.pl-srch input::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+}
+.pl-srch button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  color: var(--color-muted);
+}
+.pl-h {
+  margin: 22px 4px 11px;
+  font-size: 1.125rem;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--color-ink);
+}
+.pl-g2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+.pl-g2 > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+/*
+ * A card as wide as the page: its picture is a small square one, so it stands whole on the right, sharp, and fades into
+ * the navy where the words are. Stretched over the width it was blurry, and a tower lost its top and its foot.
+ */
+.pl-g2 > .pl-pk:last-child:nth-child(odd) > img {
+  left: auto;
+  width: min(58%, 240px);
+  -webkit-mask: linear-gradient(90deg, #0000, #000 45%);
+  mask: linear-gradient(90deg, #0000, #000 45%);
+}
+.pl-g2 > .pl-pk:last-child:nth-child(odd) > span {
+  padding-right: 45%;
+  background: linear-gradient(90deg, rgba(20, 33, 61, 0.7) 40%, rgba(20, 33, 61, 0) 66%);
+}
+.pl-pk {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  /* Taller for a long name or large text */
+  min-height: 132px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--color-navy);
+  color: #fff;
+  text-align: left;
+  box-shadow: 0 7px 16px -9px rgba(20, 33, 61, 0.4);
+}
+.pl-pk img,
+.pl-apk > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pl-pk > span {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-width: 0;
+  /* The shade is as tall as the words, and begins above their first line, so a long name reads on a light picture too */
+  padding: 34px 13px 11px;
+  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.66) 34px, rgba(20, 33, 61, 0.94));
+}
+.pl-pk b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pl-pk small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  color: #e6ecf7;
+}
+.pl-wait {
+  height: 132px;
+  border-radius: 20px;
+  background: var(--color-well);
+}
+.pl-own {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 18px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  text-align: left;
+  box-shadow: 0 6px 16px -9px rgba(20, 33, 61, 0.25);
+}
+.pl-own + .pl-own {
+  margin-top: 10px;
+}
+.pl-own > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.pl-own b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pl-own small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.pl-own > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--color-orbit-600);
+}
+.dark .pl-own > svg {
+  color: var(--color-orbit-300);
+}
+.pl-hint {
+  margin: 18px 4px 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+/* The place that was picked */
+.pl-apk {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  /* Taller for a long name in large text */
+  min-height: 128px;
+  margin-top: 5px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--color-orbit-500), var(--color-navy));
+  color: #fff;
+}
+.pl-apk > img {
+  left: auto;
+  width: min(58%, 240px);
+  object-position: center 42%;
+  -webkit-mask: linear-gradient(90deg, #0000, #000 45%);
+  mask: linear-gradient(90deg, #0000, #000 45%);
+}
+.pl-apk::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(20, 33, 61, 0.86) 48%, rgba(20, 33, 61, 0) 82%);
+}
+.pl-apk > span {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-width: 0;
+  padding: 14px 0 13px 16px;
+  text-shadow: 0 1px 6px rgba(20, 33, 61, 0.55);
+}
+.pl-apk b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.pl-apk small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  font-size: 0.875rem;
+  color: #e6ecf7;
+}
+.pl-apk > button {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  min-height: 44px;
+  margin: 0 11px 11px 8px;
+  padding: 0 15px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--color-navy);
+  font-size: 0.90625rem;
+  font-weight: 700;
+}
+.pl-box {
+  margin-top: 12px;
+  border-radius: 22px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: 0 7px 18px -10px rgba(20, 33, 61, 0.25);
+}
+.pl-whn {
+  padding: 12px 12px 13px;
+}
+/* −15 at the left, +15 at the right and the time between them. In large text the time drops under the two, whole. */
+.pl-r1 {
+  display: flow-root;
+  text-align: center;
+}
+.pl-r1 > button {
+  float: left;
+  min-width: 68px;
+  min-height: 50px;
+  border-radius: 15px;
+  background: var(--pl-soft);
+  color: var(--color-orbit-600);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-align: center;
+}
+.pl-r1 > button + button {
+  float: right;
+}
+.dark .pl-r1 > button {
+  color: var(--color-orbit-300);
+}
+/* The time in big figures; a tap on it opens the phone's own time picker, which lies over it unseen */
+.pl-big {
+  position: relative;
+  display: inline-grid;
+  vertical-align: top;
+  place-items: center;
+  min-height: 50px;
+  padding: 0 10px;
+  border-radius: 14px;
+}
+.pl-big b {
+  font-size: 1.9375rem;
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pl-big input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.pl-big input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pl-big:focus-within {
+  outline: 2px solid var(--color-orbit-600);
+}
+.pl-wch {
+  display: flex;
+  gap: 8px;
+  margin: 12px -12px 0;
+  padding: 0 12px;
+  overflow-x: auto;
+}
+.pl-wch button {
+  flex: none;
+  max-width: 290px;
+  min-height: 54px;
+  padding: 6px 15px;
+  border-radius: 15px;
+  border: 1.5px solid var(--pp-edge);
+  text-align: left;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  color: var(--color-muted);
+}
+.pl-wch :is(b, span) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-wch b {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.pl-wch button[aria-pressed="true"] {
+  border-color: var(--color-gold-400);
+  background: var(--pp-tint);
+  color: var(--color-gold-800);
+}
+.pl-dck {
+  padding: 14px 14px 8px;
+}
+.pl-dck h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 10px;
+  margin: 0 2px 8px;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.pl-dck h3 small {
+  max-width: 100%;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-muted);
+}
+/* Sized by the letters: with large text the name goes under its time instead of through it */
+.pl-dck li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 40px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 0.9375rem;
+  color: var(--color-muted);
+}
+.pl-dck li b {
+  flex: none;
+  min-width: 5.45em;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pl-dck li span {
+  flex: 1 1 8em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.pl-dck .pl-me {
+  background: var(--pp-tint);
+  color: var(--color-ink);
+}
+.pl-dck .pl-me :is(b, span) {
+  font-weight: 800;
+}
+.pl-dck .pl-bad {
+  color: var(--pl-bad);
+}
+.pl-wf {
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 16px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 16px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.pl-wf::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+}
+.pl-wf:focus {
+  outline: 2px solid var(--color-orbit-600);
+  outline-offset: -1px;
+}
+select.pl-wf {
+  appearance: none;
+  -webkit-appearance: none;
+}
+/* The note grows with what is written in it */
+.pl-note {
+  display: block;
+  padding-block: 14px;
+  line-height: 1.45;
+  resize: none;
+  overflow: hidden;
+}
+/* Hours, minutes, km: boxes side by side, each with its unit, and one under the other when the letters are large */
+.pl-nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pl-num {
+  flex: 1 1 5.6em;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 54px;
+  padding: 0 14px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 16px;
+  background: var(--color-card);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.pl-num:focus-within {
+  outline: 2px solid var(--color-orbit-600);
+  outline-offset: -1px;
+}
+.pl-num input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 50px;
+  background: none;
+  outline: none;
+}
+.pl-num input::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+}
+.pl-num span {
+  flex: none;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+/* The name of the place under a pin, with its numbers small under it; "Clear the pin" goes below it in large text */
+.pl-at {
+  flex: 1 1 11em;
+}
+.pl-at > span {
+  padding: 6px 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.pl-at small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.pl-lab {
+  display: block;
+  margin: 0 4px 6px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.pl-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 0 6px;
+}
+
+/* A quiet pulse while something loads; still when the phone asks for less motion */
+@keyframes pl-wait {
+  50% {
+    opacity: 0.5;
+  }
+}
+.pl-wait {
+  animation: pl-wait 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-wait {
+    animation: none;
+  }
+  .pl-sl {
+    transition: none;
+  }
+}

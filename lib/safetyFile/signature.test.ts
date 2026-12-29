@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SIG_H, SIG_MAX, SIG_W, inkLength, isSignaturePath, parseSignature, signatureOk, strokesToPath } from "./signature";
+import { SIG_H, SIG_MAX, SIG_W, inkLength, isSignaturePath, parseSignature, pathToStrokes, signatureOk, strokesToPath } from "./signature";
 
 describe("a signature drawn with a finger", () => {
   it("is kept as lines inside one box, whatever the size of the pad", () => {
@@ -25,6 +25,15 @@ describe("a signature drawn with a finger", () => {
     const path = strokesToPath([scrawl], { w: 600, h: 200 });
     expect(isSignaturePath(path)).toBe(true);
     expect(path.length).toBeLessThan(SIG_MAX);
+  });
+
+  it("can be gone on with: the strokes come back out of the kept drawing, and a new one is added to them", () => {
+    const box = { w: SIG_W, h: SIG_H };
+    const kept = "M10 10 L0 200 M100 20 L120 30 M5 5 L5 5";
+    expect(strokesToPath(pathToStrokes(kept), box)).toBe(kept);
+    expect(strokesToPath([...pathToStrokes(kept), [{ x: 300, y: 50 }, { x: 340, y: 90 }]], box)).toBe(`${kept} M300 50 L340 90`);
+    expect(pathToStrokes("")).toEqual([]);
+    expect(pathToStrokes("L1 1 <script>")).toEqual([]);
   });
 
   it("is nothing without a pad", () => {

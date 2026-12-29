@@ -21,9 +21,18 @@ export interface PriceText {
 }
 
 /** Signs that name one currency. "$", "¥" and "Rs" are shared by several, so they aren't here. */
-const SURE_SIGNS: Record<string, CurrencyCode> = { "₹": "INR", "€": "EUR", "£": "GBP", "฿": "THB", RM: "MYR", "S$": "SGD", "A$": "AUD", "AU$": "AUD", "US$": "USD", "रू": "NPR", "රු": "LKR" };
+const SURE_SIGNS: Record<string, CurrencyCode> = { "₹": "INR", "€": "EUR", "£": "GBP", "฿": "THB", RM: "MYR", "S$": "SGD", "A$": "AUD", "AU$": "AUD", "US$": "USD", "रू": "NPR", "රු": "LKR",
+  "R$": "BRL", "₩": "KRW", Rp: "IDR", "₫": "VND", "đ": "VND", "NT$": "TWD", "HK$": "HKD", "NZ$": "NZD", "CA$": "CAD", "MX$": "MXN", "CN¥": "CNY", "₱": "PHP", "₺": "TRY", "₪": "ILS", "₦": "NGN", "₴": "UAH", "₲": "PYG", "₡": "CRC", "₾": "GEL", "₸": "KZT", "₵": "GHS", "GH₵": "GHS", "৳": "BDT", "₭": "LAK", "₮": "MNT", "₼": "AZN", "֏": "AMD",
+  "zł": "PLN", "Kč": "CZK", Ft: "HUF", lei: "RON", "S/": "PEN", KSh: "KES", Ksh: "KES", TSh: "TZS", USh: "UGX", "E£": "EGP" };
 /** Signs several currencies share, and which of Orbit's they can be. The phone's region settles it. */
-const SHARED_SIGNS: Record<string, CurrencyCode[]> = { $: ["USD", "AUD", "SGD"], "¥": ["JPY"], RS: ["INR", "NPR", "LKR"], "₨": ["INR", "NPR", "LKR"] };
+const SHARED_SIGNS: Record<string, CurrencyCode[]> = {
+  KR: ["SEK", "NOK", "DKK", "ISK"],
+  R: ["ZAR"],
+  $: ["USD", "AUD", "SGD", "CAD", "NZD", "HKD", "TWD", "MXN", "ARS", "CLP", "COP"],
+  "¥": ["JPY", "CNY"],
+  RS: ["INR", "NPR", "LKR", "PKR", "MUR"],
+  "₨": ["INR", "NPR", "LKR", "PKR", "MUR"],
+};
 
 /** The sign or code beside the number, without spaces and dots: "₹", "Rs", "NPR", "US$". */
 function signOf(p: Pick<PriceText, "prefix" | "suffix">): string {

@@ -1,0 +1,1013 @@
+/*
+ * New trip: the ticket fills in over a picture of the place, step by step, and the pieces those steps share
+ * with the places editor, the sights picker, the cover editor and the join sheet.
+ * Colours are the tokens in app/globals.css and components/paper/paper.css, so the dark theme follows.
+ */
+:root {
+  --nt-btn: #f4f0e6;
+  --nt-quiet: #6d6757;
+  --nt-dashed: #bdb6a5;
+  --nt-hint: #8a8574;
+  --nt-mark: #26345c;
+}
+.dark {
+  --nt-btn: #1e2a47;
+  --nt-quiet: #9aa6bd;
+  --nt-dashed: #4a5878;
+  --nt-hint: #8b97ad;
+  --nt-mark: #9fb3cf;
+}
+
+/* ---------- The page: everything scrolls but the bar with the main button ---------- */
+.nt-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-warmbg);
+  color: var(--color-ink);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  font-weight: 500;
+  outline: none;
+  /* The ticket stands above the picture, never above a sheet: with animations off nothing else kept it on this page */
+  isolation: isolate;
+}
+.nt-box,
+.nt-import {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  font-weight: 500;
+}
+.nt-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.nt-scroll::-webkit-scrollbar {
+  display: none;
+}
+.pp-bar.nt-bar .pp-bar-title {
+  opacity: 1;
+}
+.nt-step {
+  padding: 0 10px;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+/* ---------- The picture, and the question on it ----------
+   (Two classes where a rule from components/paper/paper.css is changed, so the order of the files doesn't matter) */
+.pp-hero.nt-hero {
+  /* Grows with the question when the phone's text is large */
+  height: auto;
+  min-height: calc(clamp(176px, 28dvh, 214px) + var(--safe-t));
+}
+/* Dark under the whole bar, however short the picture is: its words are white, and so are snow and the sun */
+.pp-hero.nt-hero::before {
+  background:
+    linear-gradient(rgba(var(--pp-shade), 0.8), rgba(var(--pp-shade), 0.6) calc(44px + var(--safe-t)), rgba(var(--pp-shade), 0) calc(92px + var(--safe-t))),
+    linear-gradient(rgba(var(--pp-shade), 0) 40%, rgba(var(--pp-shade), 0.85) 76%, rgb(var(--pp-shade)));
+}
+.nt-hero .pp-hero-text {
+  /* The bar with the back button */
+  padding-top: 66px;
+  padding-bottom: 56px;
+}
+.nt-ask {
+  font-size: clamp(1.5rem, 6.9vw, 1.75rem);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  outline: none;
+}
+.nt-pics {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+}
+.nt-pic,
+.nt-pic > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.nt-pic > img {
+  object-fit: cover;
+  object-position: center 58%;
+}
+.nt-pic-new {
+  animation: nt-pic-in 0.48s ease-out both;
+}
+@keyframes nt-pic-in {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+/* ---------- The ticket ---------- */
+.pp-tk.nt-tk {
+  z-index: 4;
+}
+.nt-tk .pp-tk-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 98px;
+  padding: 14px 16px 14px 20px;
+}
+.nt-tk .pp-tk-stub {
+  padding: 12px 20px 13px;
+}
+.nt-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.nt-facts b {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+/* All of the ticket's left side leads to the name */
+.nt-naming {
+  flex: 1;
+  min-width: 0;
+  margin: -14px 0;
+  padding: 14px 0;
+  cursor: text;
+}
+/* The name is typed right on the ticket. A long one goes on to a second line instead of being cut */
+.nt-name {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  /* A finger's height; the margins give back what the look doesn't show */
+  margin: -7px 0 -2px;
+  padding: 12px 0 3px;
+  border: 0;
+  border-bottom: 1.5px dashed transparent;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: none;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+}
+.nt-name-long {
+  font-size: 1.0625rem;
+}
+.nt-name:focus,
+.nt-name:focus-visible {
+  outline: none;
+  border-color: var(--color-orbit-600);
+}
+.nt-name::placeholder {
+  color: var(--nt-hint);
+  opacity: 1;
+}
+.nt-where {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+/* A postage stamp: white paper with bites along its edge */
+.nt-stamps {
+  flex: none;
+  display: flex;
+  position: relative;
+  padding-left: 26px;
+}
+.nt-stamp {
+  flex: none;
+  width: 56px;
+  height: 64px;
+  margin-left: -26px;
+  rotate: var(--r, 0deg);
+  filter: drop-shadow(0 2px 3px rgba(20, 33, 61, 0.3));
+}
+.nt-stamp > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 5px;
+  background: #fffdf6;
+  -webkit-mask:
+    linear-gradient(#000 0 0) 50% / calc(100% - 6px) calc(100% - 6px) no-repeat,
+    radial-gradient(circle 2.3px, #0000 94%, #000) -3.5px -3.5px / 7px 7px;
+  mask:
+    linear-gradient(#000 0 0) 50% / calc(100% - 6px) calc(100% - 6px) no-repeat,
+    radial-gradient(circle 2.3px, #0000 94%, #000) -3.5px -3.5px / 7px 7px;
+}
+.nt-stamp img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.nt-stamp-none > i {
+  background: #efe9da;
+}
+.nt-stamp-none > i::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 1.5px dashed #b9b2a2;
+}
+.dark .nt-stamp-none > i {
+  background: #26324d;
+}
+.dark .nt-stamp-none > i::after {
+  border-color: #5b6b8c;
+}
+.nt-stamps-big {
+  padding-left: 32px;
+}
+.nt-stamps-big .nt-stamp {
+  width: 74px;
+  height: 88px;
+  margin-left: -32px;
+}
+
+/* ---------- Under the ticket ---------- */
+.nt-body {
+  padding: 0 16px 20px;
+}
+.nt-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 22px 4px 10px;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.nt-h > small {
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-muted);
+}
+.nt-note {
+  overflow-wrap: anywhere;
+  margin: 12px 4px 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.nt-err {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 500;
+  color: var(--pp-warn-ink);
+}
+/* Room to bring the results up above the keyboard */
+.nt-hits {
+  padding-bottom: 45dvh;
+}
+/* A white card of rows */
+.nt-box {
+  border-radius: 22px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+  overflow: hidden;
+}
+.nt-box > * {
+  border-bottom: 1px solid var(--color-line);
+}
+.nt-box > :last-child {
+  border-bottom: 0;
+}
+
+/* Something went wrong, with a way on */
+.nt-sorry {
+  padding: 16px;
+  text-align: center;
+}
+.nt-sorry b {
+  display: block;
+  font-weight: 700;
+}
+.nt-sorry p {
+  margin: 2px 0 12px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+
+/* The search field */
+.nt-search {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 56px;
+  margin-top: 20px;
+  padding: 0 16px;
+  border-radius: 18px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+  color: var(--color-orbit-600);
+}
+.nt-search:focus-within {
+  box-shadow: 0 0 0 2px var(--color-orbit-600);
+}
+.nt-search input {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  padding: 0 2px;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.nt-search input::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+  opacity: 1;
+}
+.dark :is(.nt-search, .nt-import) > svg {
+  color: var(--color-orbit-300);
+}
+.nt-spin {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--color-orbit-400);
+  border-top-color: transparent;
+  animation: spin 0.9s linear infinite;
+}
+
+/* A place that was found */
+.nt-hit {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 16px 10px 12px;
+  text-align: left;
+}
+.nt-hit b,
+.nt-row b {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.nt-hit small,
+.nt-row small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.nt-hit > .nt-grow,
+.nt-row > .nt-grow {
+  flex: 1;
+  min-width: 0;
+}
+.nt-hit-add {
+  flex: none;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.dark .nt-hit-add {
+  color: var(--color-orbit-300);
+}
+.nt-hit-on,
+.dark .nt-hit-on {
+  color: var(--color-success);
+}
+/* The small picture beside a place, or a pin while there is none */
+.nt-thumb {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  overflow: hidden;
+  background: var(--color-orbit-50);
+  color: var(--color-orbit-600);
+}
+.dark .nt-thumb {
+  color: var(--color-orbit-300);
+}
+.nt-thumb > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* A place on the route */
+.nt-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 70px;
+  padding: 10px 6px 10px 12px;
+}
+.nt-row .nt-thumb {
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+}
+.nt-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--nt-quiet);
+}
+.nt-icon:disabled {
+  opacity: 0.35;
+}
+/* A name with − 2 + beside it: when both don't fit, the buttons go under it and the name stays whole */
+.nt-row-days {
+  flex-wrap: wrap;
+}
+.nt-row-days > .nt-grow {
+  flex: 1 1 auto;
+  width: min-content;
+}
+.nt-row-days b,
+.nt-row-days small {
+  overflow-wrap: break-word;
+}
+.nt-row-days > .nt-num {
+  margin-left: auto;
+  padding-right: 6px;
+}
+/* "I don't have dates yet" */
+.nt-unsure {
+  margin-top: 18px;
+}
+.nt-unsure > * {
+  padding: 13px 16px;
+}
+.nt-unsure > .nt-row {
+  padding-right: 10px;
+}
+.nt-offline {
+  display: flex;
+  gap: 9px;
+  margin-top: 18px;
+}
+/* The search broke off */
+.nt-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: 10px;
+  padding: 8px 16px;
+}
+.nt-failed > * {
+  border: 0;
+}
+.nt-failed p {
+  flex: 1 1 60%;
+  padding: 4px 0;
+  font-size: 0.875rem;
+}
+.nt-failed button {
+  min-height: 44px;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.dark .nt-failed button {
+  color: var(--color-orbit-300);
+}
+/* − 2 + */
+.nt-num {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nt-num b {
+  width: 24px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.nt-num .nt-icon {
+  background: var(--nt-btn);
+  color: var(--color-ink);
+}
+
+/* ---------- Picture cards to tick ---------- */
+.nt-cards {
+  display: grid;
+  /* Two beside each other, or one under the other when the phone's text is so large that "Interlaken" needs the width */
+  grid-template-columns: repeat(auto-fill, minmax(max(calc(50% - 6px), min(100%, 7.4em)), 1fr));
+  gap: 11px;
+}
+.nt-cards > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.nt-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  /* Taller for a long name or large text, which starts under the box to tick */
+  min-height: 126px;
+  padding-top: 40px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--color-navy);
+  color: #fff;
+  text-align: left;
+  box-shadow: 0 7px 16px -9px rgba(20, 33, 61, 0.4);
+}
+.nt-card > img {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The last card is as wide as the page: a small square picture stands whole on its right, sharp, and fades into the navy (as .pl-g2 in plan.css) */
+.nt-cards > :last-child:nth-child(odd) > img:is([src*="/art/p-"], [src*="/art/own-stop"]) {
+  left: auto;
+  width: min(58%, 240px);
+  -webkit-mask: linear-gradient(90deg, #0000, #000 45%);
+  mask: linear-gradient(90deg, #0000, #000 45%);
+}
+.nt-card > span {
+  flex: 1;
+  min-width: 0;
+  /* The shade is as tall as the words, and begins above their first line */
+  margin-top: -40px;
+  padding: 40px 6px 11px 13px;
+  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.74) 40px, rgba(20, 33, 61, 0.94));
+  font-size: 0.875rem;
+  line-height: 1.3;
+  color: #e6ecf7;
+}
+.nt-card > span > small {
+  font-size: inherit;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.nt-card b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #fff;
+  overflow-wrap: break-word;
+}
+.nt-card > i {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: rgba(14, 26, 52, 0.45);
+  box-shadow: inset 0 0 0 2px #fff;
+  color: transparent;
+}
+.nt-card-on {
+  box-shadow:
+    0 0 0 3px var(--color-gold-400),
+    0 8px 18px -8px rgba(20, 33, 61, 0.5);
+}
+.nt-card-on > i {
+  background: var(--color-gold-400);
+  box-shadow: none;
+  color: var(--color-ongold);
+}
+.nt-card-in {
+  cursor: default;
+}
+.nt-card-in > em {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  padding: 4px 9px;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--color-paper-ink);
+  font-style: normal;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.nt-card-wait {
+  background: var(--color-well);
+  box-shadow: none;
+  animation: pulse 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+/* "Show all 24" */
+.nt-all {
+  display: block;
+  min-height: 44px;
+  margin: 6px auto -4px;
+  padding: 0 16px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.dark .nt-all {
+  color: var(--color-orbit-300);
+}
+/* "Start over" and "Report a problem" */
+.nt-under {
+  display: block;
+  min-height: 44px;
+  margin: 12px auto 0;
+  padding: 0 14px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Quiet links side by side at the foot of a step */
+.nt-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 12px;
+}
+.nt-foot > .nt-under {
+  margin: 0;
+}
+
+/* "Import a plan" and "More options" */
+.nt-import {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  margin-top: 22px;
+  padding: 14px;
+  border-radius: 20px;
+  border: 1.5px dashed var(--nt-dashed);
+  color: var(--color-orbit-600);
+  text-align: left;
+}
+.nt-import > span {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-ink);
+}
+.nt-import b {
+  display: block;
+  font-weight: 700;
+}
+.nt-import small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--color-muted);
+}
+.nt-more {
+  margin-top: 14px;
+  border-style: solid;
+  border-color: transparent;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+}
+
+/* One of two answers */
+.nt-opt {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 74px;
+  padding: 12px 15px;
+  text-align: left;
+}
+.nt-opt > span {
+  flex: 1;
+  min-width: 0;
+}
+.nt-opt > .nt-face,
+.nt-opt > .in-av {
+  flex: none;
+}
+.nt-opt b {
+  display: block;
+  font-weight: 700;
+}
+.nt-opt small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--color-muted);
+}
+.nt-opt > i {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--color-control);
+}
+.nt-opt[aria-checked="true"] > i {
+  box-shadow: inset 0 0 0 8px var(--color-orbit-600);
+}
+
+/* ---------- The bar with the main button ---------- */
+.pp-dock.nt-dock {
+  flex-wrap: wrap;
+}
+.nt-dock .nt-err {
+  flex: 1 0 100%;
+  margin: 0 4px 2px;
+}
+.pp-btn.nt-back {
+  flex: none;
+  width: 52px;
+  padding: 0;
+}
+
+/* ---------- "Your trip is ready" ---------- */
+.nt-ready {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(16px + var(--safe-t)) 16px max(18px, var(--safe-b));
+  color: #fff;
+  background: radial-gradient(120% 60% at 50% 30%, #2a4478, var(--color-navy) 70%);
+}
+.nt-ready > div {
+  margin: auto 0;
+}
+.nt-ready h2 {
+  font-size: 1.875rem;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-align: center;
+  outline: none;
+}
+.nt-ready h2 + p {
+  margin: 6px 0 24px;
+  text-align: center;
+  color: #d5deef;
+}
+.nt-ready .pp-tk {
+  margin: 0;
+}
+.nt-ready .pp-tk::before {
+  box-shadow: 0 26px 50px 4px rgba(0, 0, 0, 0.45);
+}
+.nt-ready .pp-tk-top {
+  padding: 20px 20px 18px;
+}
+.nt-ready .pp-tk-stub {
+  padding: 15px 20px 17px;
+}
+.nt-ready .pp-facts {
+  margin-top: 0;
+}
+.nt-ready-head {
+  display: flex;
+  /* Beside three stamps there may be no room for "Switzerland": then the name goes under them, whole */
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  /* The postmark hangs below the stamps, so a name under them starts lower */
+  gap: 24px 10px;
+  min-height: 92px;
+}
+.nt-ready-head > div:first-child {
+  flex: 1 1 auto;
+  width: min-content;
+  /* In large text the postmark would lie on the name: then too it goes under the stamps */
+  min-width: min(100%, 7.4em);
+  max-width: 100%;
+}
+.nt-ready-head > .nt-stamps {
+  margin-left: auto;
+}
+.nt-ready h3 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  overflow-wrap: break-word;
+}
+.nt-leg {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.nt-leg > div:last-child {
+  text-align: right;
+}
+.nt-leg span {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.nt-leg b {
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.nt-leg hr {
+  flex: 1;
+  height: 2px;
+  border: 0;
+  background: repeating-linear-gradient(90deg, var(--pp-dash) 0 6px, #0000 6px 12px);
+}
+/* The postmark across the stamps */
+.nt-postmark {
+  position: absolute;
+  left: -70px;
+  top: 27px;
+  width: 150px;
+  height: 82px;
+  color: var(--nt-mark);
+  rotate: -11deg;
+  opacity: 0.88;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+/* Many places, or a long name: the mark stays on the stamps and leaves the words clear */
+.nt-postmark-in {
+  left: 4px;
+}
+.dark .nt-postmark {
+  mix-blend-mode: normal;
+}
+.nt-ready .pp-acts {
+  margin-top: 22px;
+}
+.nt-ready .pp-btn-line {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+.nt-ready .nt-quiet {
+  display: block;
+  min-height: 46px;
+  margin: 8px auto 0;
+  padding: 0 20px;
+  font-weight: 700;
+  color: #d5deef;
+}
+
+/* ---------- Joining with a code ---------- */
+.nt-code {
+  display: block;
+  width: 100%;
+  height: 64px;
+  margin: 14px 0 8px;
+  padding: 0 10px;
+  border: 1.5px solid var(--color-control);
+  border-radius: 16px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  text-align: center;
+  font-size: calc(1.625rem * var(--fit, 1));
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-indent: 0.12em;
+  text-transform: uppercase;
+}
+.nt-code::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 600;
+  opacity: 1;
+}
+/* As wide as the code at full size: the box sets its letters by it (components/join/CodeInput.tsx) */
+.nt-code-ruler {
+  position: absolute;
+  white-space: nowrap;
+  font-size: 1.625rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.nt-code-text {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-indent: 0;
+  text-transform: none;
+}
+.nt-code:focus,
+.nt-code:focus-visible {
+  outline: 2px solid var(--color-gold-400);
+  outline-offset: 2px;
+}
+
+/* ---------- The cover: how a trip looks in lists ---------- */
+.nt-cover {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  height: 150px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--color-navy);
+  color: #fff;
+}
+.nt-cover > img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.nt-cover::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 34% 0 0;
+  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.92) 82%);
+}
+.nt-cover > div {
+  flex: 1;
+  min-width: 0;
+  padding: 0 16px 13px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.nt-cover b {
+  display: block;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.nt-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+.nt-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 68px;
+  padding: 6px 2px;
+  border-radius: 16px;
+  background: var(--color-card);
+  box-shadow: 0 5px 14px -9px rgba(20, 33, 61, 0.25);
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.nt-tile[aria-pressed="true"] {
+  box-shadow: 0 0 0 2.5px var(--color-gold-400);
+  color: var(--color-ink);
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nt-pic-new,
+  .nt-spin,
+  .nt-card-wait {
+    animation: none;
+  }
+}
+.nt-opt > i.nt-opt-on {
+  box-shadow: inset 0 0 0 8px var(--color-orbit-600);
+}

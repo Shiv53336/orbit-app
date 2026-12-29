@@ -12,6 +12,7 @@ import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 import { SearchBox } from "../People";
 import { initials } from "../kit";
+import { Face as PaperFace } from "../manage/bits";
 
 /** A text link big enough to tap */
 export const LINK = "press min-h-12 px-1 t-label font-semibold text-orbit-700 inline-flex items-center gap-1.5";
@@ -25,7 +26,7 @@ const TONE: Record<Edge, string> = { gold: "text-gold-800", green: "text-success
 /** A card with a title, a count or an action on the right and a coloured edge: the shape Rooming and Payments use. */
 export function Block({ edge = "none", title, count, action, children }: { edge?: Edge; title: string; count?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className={cn("bg-card rounded-card border border-line shadow-xs overflow-hidden divide-y divide-line", EDGE[edge])}>
+    <section className={cn("pp-card overflow-hidden divide-y divide-line", EDGE[edge])}>
       <div className="pl-4 pr-3 min-h-12 flex items-center justify-between gap-2">
         <h3 className="t-title text-ink min-w-0 truncate">{title}</h3>
         {action ?? (count ? <span className={cn("t-label font-semibold pr-1 shrink-0", TONE[edge])}>{count}</span> : null)}
@@ -35,9 +36,11 @@ export function Block({ edge = "none", title, count, action, children }: { edge?
   );
 }
 
+/** A person's initial, in the colour it has everywhere on the agency's screens. gold: someone who still needs a place. */
 export function Face({ name, tone = "plain" }: { name: string; tone?: "plain" | "gold" }) {
+  if (tone === "plain") return <PaperFace name={name} />;
   return (
-    <span aria-hidden className={cn("w-10 h-10 rounded-full flex items-center justify-center t-label font-bold shrink-0", tone === "gold" ? "bg-gold-50 text-gold-800" : "bg-orbit-100 text-orbit-600 dark:text-orbit-700")}>
+    <span aria-hidden className="w-10 h-10 rounded-full flex items-center justify-center t-label font-bold shrink-0 bg-gold-50 text-gold-800">
       {initials(name)}
     </span>
   );
@@ -101,7 +104,7 @@ export function PeoplePicker({ people, picked, onChange, label, note, empty = "N
         )}
       </div>
       {shown.length === 0 && <p className="t-label text-muted">No one by that name on this list.</p>}
-      <div role="group" aria-label={label} className="bg-card rounded-2xl border border-line divide-y divide-line overflow-hidden">
+      <div role="group" aria-label={label} className="pp-card divide-y divide-line overflow-hidden">
         {shown.map((m) => {
           const sub = note?.(m);
           return (

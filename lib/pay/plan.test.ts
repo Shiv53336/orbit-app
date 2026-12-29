@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { payState } from "../agency";
 import { linkMember } from "../members";
 import type { Member, PayRecord, Trip, TripPay } from "../types";
-import { earlierId, movePay, paidOf, planParts, planProblem, priceOf, recordsOf, setRecordGone, situationOf, standing, stepLabels, stepsFor, withOwnPrice, withRecord } from "./plan";
+import { hasPayments, earlierId, movePay, paidOf, planParts, planProblem, priceOf, recordsOf, setRecordGone, situationOf, standing, stepLabels, stepsFor, withOwnPrice, withRecord } from "./plan";
 
 /** Everest Base Camp trek: $1,450 each, $300 to book by 10 Jan, the balance by 1 Mar */
 const TREK: TripPay = { price: 145_000, currency: "USD", due: "2027-03-01", paid: {}, parts: [{ amount: 30_000, due: "2027-01-10" }] };
@@ -50,13 +50,13 @@ describe("a booking amount and a balance", () => {
 
   it("before anything is paid, only the booking amount is due now", () => {
     const s = standing(TREK, "a", "2027-01-02");
-    expect(s).toMatchObject({ owes: 145_000, late: 0, ask: 30_000, askBy: "2027-01-10", later: 115_000, laterBy: "2027-03-01" });
+    expect(s).toMatchObject({ owes: 145_000, late: 0, ask: 30_000, askBy: "2027-01-10", later: 115_000, rest: [{ amount: 115_000, due: "2027-03-01" }] });
     expect(s.steps.map((x) => x.state)).toEqual(["due", "later"]);
   });
 
   it("with the booking amount recorded, the reminder asks for the balance by its own date, not for everything at once", () => {
     const s = standing({ ...TREK, paid: { a: 30_000 } }, "a", "2027-01-20");
-    expect(s).toMatchObject({ paid: 30_000, owes: 115_000, late: 0, ask: 115_000, askBy: "2027-03-01", later: 0, laterBy: null });
+    expect(s).toMatchObject({ paid: 30_000, owes: 115_000, late: 0, ask: 115_000, askBy: "2027-03-01", later: 0, rest: [] });
     expect(s.steps.map((x) => [x.label, x.paid, x.left, x.state])).toEqual([
       ["Booking amount", 30_000, 0, "paid"],
       ["Balance", 0, 115_000, "due"],
@@ -65,7 +65,7 @@ describe("a booking amount and a balance", () => {
 
   it("a booking amount that did not come by its date is overdue; the balance is still not due", () => {
     const s = standing({ ...TREK, paid: { a: 10_000 } }, "a", "2027-01-11");
-    expect(s).toMatchObject({ late: 20_000, ask: 20_000, askBy: "2027-01-10", later: 115_000, laterBy: "2027-03-01" });
+    expect(s).toMatchObject({ late: 20_000, ask: 20_000, askBy: "2027-01-10", later: 115_000, rest: [{ amount: 115_000, due: "2027-03-01" }] });
     expect(s.steps.map((x) => x.state)).toEqual(["late", "later"]);
   });
 
@@ -105,7 +105,21 @@ describe("up to four instalments", () => {
   it("works out overdue, due now and not due yet from the dates", () => {
     const s = standing({ ...pay, paid: { a: 150_000 } }, "a", "2027-02-10");
     expect(s.steps.map((x) => x.state)).toEqual(["paid", "late", "later", "later"]);
-    expect(s).toMatchObject({ late: 50_000, ask: 50_000, askBy: "2027-02-01", later: 200_000, laterBy: "2027-03-01" });
+    // The two steps still to come: 1,000 by March and 1,000 by April, never 2,000 by March
+    expect(s).toMatchObject({ late: 50_000, ask: 50_000, askBy: "2027-02-01", later: 200_000, rest: [{ amount: 100_000, due: "2027-03-01" }, { amount: 100_000, due: "2027-04-01" }] });
+  });
+
+  it("what comes later is always the step list's own amounts and dates, and makes up the rest", () => {
+    const dates = ["2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"];
+    for (const paid of [0, 1, 99_999, 100_000, 150_000, 250_000, 399_999, 400_000, 500_000])
+      for (const today of ["2026-12-01", "2027-01-15", "2027-02-10", "2027-03-15", "2027-05-01"])
+        for (const gap of [0, 1, 2, 3, 9]) {
+          const parts = [100_000, 60_000, 90_000].map((amount, i) => ({ amount, due: i === gap ? null : dates[i] }));
+          const s = standing({ price: 400_000, due: gap === 3 ? null : dates[3], paid: { a: paid }, parts }, "a", today);
+          expect(s.rest).toEqual(s.steps.filter((x) => x.state === "later").map((x) => ({ amount: x.left, due: x.due })));
+          expect(s.rest.reduce((n, r) => n + r.amount, 0)).toBe(s.later);
+          expect(s.ask + s.later).toBe(s.owes);
+        }
   });
 
   it("keeps to three steps before the balance and ignores empty ones", () => {
@@ -298,5 +312,36 @@ describe("a tour leader's phone with the version from before payment records", (
     const moved = movePay(after, "a", "b")!;
     expect([paidOf(moved, "a"), paidOf(moved, "b")]).toEqual([0, 50_000]);
     expect(paidOf(oldApp(moved, "b", 2_000), "b")).toBe(52_000);
+  });
+});
+
+describe("more than the price, and a currency that stays", () => {
+  const pay = { price: 100000, paid: {}, records: { r1: { id: "r1", memberId: "m1", amount: 1000000, date: "2027-01-05", method: "cash", by: "u", at: 1 } } } as unknown as TripPay;
+  it("1,000 owed with 10,000 typed is overpaid by 9,000, not plainly paid in full", () => {
+    const s = standing(pay, "m1", "2027-01-10");
+    expect(s).toMatchObject({ owes: 0, over: 900000, paid: 1000000 });
+    expect(standing(pay, "m2", "2027-01-10").over).toBe(0);
+    expect(standing({ ...pay, records: { r1: { ...pay.records!.r1, amount: 100000 } } }, "m1", "2027-01-10").over).toBe(0);
+  });
+  it("the currency is fixed once money is written down, and free again when that payment is deleted", () => {
+    expect(hasPayments(null)).toBe(false);
+    expect(hasPayments({ paid: {} })).toBe(false);
+    expect(hasPayments(pay)).toBe(true);
+    expect(hasPayments({ paid: {}, records: { r1: { ...pay.records!.r1, gone: true } } })).toBe(false);
+    expect(hasPayments({ paid: { m1: 500 } })).toBe(true);
+  });
+});
+
+
+describe("money from someone removed from the trip", () => {
+  const m = (id: string, userId: string | null): Member => ({ id, name: id, color: "indigo", userId, role: "member" });
+  it("is not dropped from the books: it is shown apart from the travellers' total", () => {
+    const pay = { price: 100000, paid: {}, records: { r1: { id: "r1", memberId: "m1", amount: 100000, at: 1 }, r2: { id: "r2", memberId: "gone", amount: 40000, at: 2 } } } as unknown as TripPay;
+    const trip = { ownerId: "agency", agency: { ownerId: "agency", name: "X" }, members: [m("m0", "agency"), m("m1", "u1"), m("m2", null)], pay } as unknown as Trip;
+    const state = payState(trip, "2027-01-10");
+    expect(state.received).toBe(100000);
+    expect(state.fromLeft).toEqual({ amount: 40000, people: 1 });
+    // Nobody removed: nothing to say
+    expect(payState({ ...trip, pay: { ...pay, records: { r1: pay.records!.r1 } } } as Trip, "2027-01-10").fromLeft).toEqual({ amount: 0, people: 0 });
   });
 });

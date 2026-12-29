@@ -123,7 +123,7 @@ describe("a walk or trek in the day's numbers", () => {
     // 6.7 km at 4 km/h + 610 m at 600 m an hour
     expect(leg.minutes).toBe(160);
     expect(legTimeKnown(leg)).toBe(true);
-    expect(fmtLeg(leg, "km")).toBe("6.7 km · about 2h 40m");
+    expect(fmtLeg(leg, "km")).toBe("6.7\u00a0km · about 2h 40m");
   });
 
   it("with no route, a trek's guess still counts the climb the plan gives", () => {

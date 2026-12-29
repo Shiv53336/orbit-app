@@ -3,5 +3,7 @@
     <color name="colorPrimary">#1F3A68</color>
     <color name="colorPrimaryDark">#14213D</color>
     <color name="colorAccent">#E9C46A</color>
-    <color name="orbit_background">#F7F5F0</color>
+    <!-- The window behind the page. Seen only as the strips behind the clock and the buttons on phones whose web view
+         is older than version 140: navy, as the top of every screen (lib/native.ts barsApart) -->
+    <color name="orbit_background">#14213D</color>
 </resources>

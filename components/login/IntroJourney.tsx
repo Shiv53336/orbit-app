@@ -1,8 +1,10 @@
 "use client";
 
+import { useOverlayStatusIcons } from "../ui/statusIcons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setAgencyIntent } from "@/lib/agency";
 import { LANDMARKS, WHO, homeLandmark, landmarkOrder, leadsToAgency, openingLayout, type WhoId } from "@/lib/intro";
+import { useBack } from "@/lib/backButton";
 import { cn } from "../ui/cn";
 
 /**
@@ -116,6 +118,8 @@ interface Geo {
 }
 
 export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => void }) {
+  // Navy to the top edge: the phone's clock and battery are white on it
+  useOverlayStatusIcons("light");
   const stage = useRef<HTMLDivElement>(null);
   const cam = useRef<HTMLDivElement>(null);
   const intro = useRef<HTMLDivElement>(null);
@@ -325,6 +329,13 @@ export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => 
   const back = () => {
     if (eng.current.cur > 0) travelTo(eng.current.cur - 1);
   };
+  // The phone's Back button: the question before, as the arrow at the top. On the welcome panel it leaves the app.
+  useBack(() => {
+    const e = eng.current;
+    if (e.left || (e.cur <= 0 && !e.anim)) return false;
+    if (!e.anim) back();
+    return true;
+  });
   const whoAs = WHO.find((w) => w.id === who)?.as;
   const picked = PAINS.filter((p) => pains.includes(p.id));
   const covered = [...picked.slice(0, 3)];

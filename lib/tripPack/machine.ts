@@ -50,7 +50,7 @@ export interface PartState {
  * saving      working through the parts
  * paused      stopped part-way; `pause` says why. Everything that arrived is kept
  * checking    reading every part back before saying anything
- * ready       every part is saved and checked
+ * ready       every part that can be saved is saved and checked (a map nobody can save yet is said, and holds nothing up)
  * incomplete  finished, but something is missing: the parts say what
  */
 export type PackPhase = "idle" | "saving" | "paused" | "checking" | "ready" | "incomplete";
@@ -93,7 +93,10 @@ export function initialPack(wifiOnly = true): PackState {
 /** A part that needs nothing more: saved, or the trip has none of it. */
 export const partFine = (p: PartState) => p.status === "saved" || p.status === "none";
 
-const allFine = (parts: Record<PartId, PartState>) => PART_IDS.every((id) => partFine(parts[id]));
+/** The map while Orbit has no server that cuts maps (config.ts): nobody can save it, so the rest is all there is to save. */
+export const partCantBe = (p: PartState) => p.status === "unavailable" && p.problem === "no-server";
+
+const allFine = (parts: Record<PartId, PartState>) => PART_IDS.every((id) => partFine(parts[id]) || partCantBe(parts[id])) && PART_IDS.some((id) => parts[id].status === "saved");
 
 export function packReducer(state: PackState, ev: PackEvent): PackState {
   switch (ev.type) {
@@ -153,6 +156,8 @@ export function restorePack(saved: PackState | null | undefined): PackState {
   const parts = { ...initialPack().parts, ...saved.parts };
   for (const id of PART_IDS) if (parts[id].status === "saving") parts[id] = { ...parts[id], status: "todo" };
   const midway = saved.phase === "saving" || saved.phase === "checking";
+  // Called not ready when all that was missing was a map nobody could save
+  if (saved.phase === "incomplete" && allFine(parts)) return { ...saved, parts, phase: "ready", pause: undefined };
   return { ...saved, parts, phase: midway ? "paused" : saved.phase, pause: midway ? "stopped" : saved.pause };
 }
 
@@ -180,7 +185,7 @@ export function partTrouble(p: PartState): string | null {
   const named = n ? `: ${p.missing!.slice(0, 3).join(", ")}${n > 3 ? ` and ${n - 3} more` : ""}` : "";
   switch (p.id) {
     case "map":
-      if (p.problem === "no-server") return "The map can't be saved yet. Orbit's map downloads are not switched on.";
+      if (p.problem === "no-server") return "Can't be saved yet. The map needs a signal.";
       if (p.problem === "not-allowed") return "The map is not part of this trip's plan.";
       if (p.problem === "server") return "The map server didn't answer. Try again in a while.";
       if (p.problem === "too-big") return "This trip covers too much ground for one saved map.";
@@ -208,12 +213,15 @@ export interface PackSummary {
 
 /** The headline. "Ready for no signal" appears for one phase only. */
 export function packSummary(state: PackState): PackSummary {
-  const missing = PART_IDS.map((id) => partTrouble(state.parts[id])).filter((s): s is string => !!s);
+  const missing = PART_IDS.filter((id) => !partCantBe(state.parts[id]))
+    .map((id) => partTrouble(state.parts[id]))
+    .filter((s): s is string => !!s);
+  const noMap = partCantBe(state.parts.map);
   const saved = PART_IDS.filter((id) => state.parts[id].status === "saved").map((id) => PART_NAME[id].toLowerCase());
   const kept = saved.length ? `Saved so far: ${saved.join(", ")}.` : "";
   switch (state.phase) {
     case "ready":
-      return { title: "Ready for no signal", body: "Everything below is saved on this phone and checked.", tone: "ready", missing: [] };
+      return { title: noMap ? "Saved for no signal" : "Ready for no signal", body: noMap ? "Everything below but the map is on this phone and checked." : "Everything below is saved on this phone and checked.", tone: "ready", missing: [] };
     case "saving":
       return { title: "Saving for no signal", body: "Keep Orbit open until it says ready.", tone: "working", missing: [] };
     case "checking":
@@ -228,16 +236,16 @@ export function packSummary(state: PackState): PackSummary {
     case "incomplete":
       return { title: "Not ready for no signal", body: [missing.length === 1 ? "One thing is missing." : `${missing.length} things are missing.`, kept].filter(Boolean).join(" "), tone: "warn", missing };
     case "idle":
-      return { title: "Not saved yet", body: "Save this trip's map, plan, tickets and contacts on this phone, so they work with no signal.", tone: "idle", missing: [] };
+      return { title: "Not saved yet", body: `Save this trip's ${noMap ? "" : "map, "}plan, tickets and contacts on this phone, so they work with no signal.`, tone: "idle", missing: [] };
   }
 }
 
 /** For the trip menu's row: one line that says where the pack stands. */
 export function packLine(state: PackState): string {
-  if (state.phase === "ready") return "Ready for no signal";
+  if (state.phase === "ready") return partCantBe(state.parts.map) ? "Saved for no signal" : "Ready for no signal";
   if (state.phase === "idle") return "Map, plan, tickets and contacts with no signal";
   if (state.phase === "saving" || state.phase === "checking") return "Saving";
   if (state.phase === "paused") return "Paused: open to carry on";
-  const missing = PART_IDS.filter((id) => !partFine(state.parts[id])).length;
+  const missing = PART_IDS.filter((id) => !partFine(state.parts[id]) && !partCantBe(state.parts[id])).length;
   return `Not ready: ${missing} ${missing === 1 ? "part" : "parts"} missing`;
 }

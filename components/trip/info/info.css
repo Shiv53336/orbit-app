@@ -1,0 +1,780 @@
+/*
+ * Trip info, the invite and the small sheets they open. The rows, switches and buttons here are also used by the
+ * sheets of the Photos tab. Colours are the tokens, so the dark theme follows.
+ */
+:root {
+  --in-red: #a3261b;
+  --in-red-ink: #a3261b;
+  --in-chev: #9a937f;
+  --in-a0: #3f5a8a;
+  --in-a1: #8d3a4d;
+  --in-a2: #1d6b4a;
+  --in-a3: #9a5a14;
+  --in-a4: #6a4a8c;
+  --in-a5: #1f6480;
+  --in-a6: #8c3a72;
+  --in-a7: #7a4a2e;
+}
+.dark {
+  --in-red: #b23a30;
+  --in-red-ink: #ffb4ae;
+  --in-chev: #7f8ba5;
+}
+
+/* A person's initial, in the muted colours of the paper look */
+.in-av {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--av, var(--in-a0));
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-style: normal;
+  user-select: none;
+}
+.in-av-s {
+  width: 31px;
+  height: 31px;
+  font-size: 0.8125rem;
+}
+
+/* "Add a name", "See all 14": a sign where a face would be */
+.in-av-sign {
+  background: var(--color-well);
+  color: var(--color-orbit-600);
+}
+.in-av-sign svg {
+  width: 20px;
+  height: 20px;
+}
+.dark .in-av-sign {
+  color: var(--color-orbit-300);
+}
+
+/* ---------- The page ---------- */
+/* A long trip name takes three lines on a small phone: the picture grows, and the words stay under the back button */
+.in-page .pp-hero-sm,
+.in-invite .pp-hero-sm {
+  height: auto;
+  min-height: clamp(236px, 37dvh, 268px);
+}
+.in-page .pp-hero-text,
+.in-invite .pp-hero-text {
+  padding-top: 64px;
+}
+.in-page .pp-hero-title {
+  font-size: clamp(1.6875rem, 7.8vw, 2rem);
+}
+.in-code-top .pp-tk-top {
+  text-align: center;
+  padding-bottom: 17px;
+}
+.in-code-top .pp-kick {
+  justify-content: center;
+}
+/* The code is as big as its length allows: short ones fill the ticket, "ORB-GOA7K2MX9QP" still stands on one line */
+.in-code {
+  margin-top: 3px;
+  --fs: min(clamp(2.1875rem, 11vw, 2.6875rem), calc((min(100vw, 40rem) - 74px) / (var(--n, 6) * 0.86)));
+  /* --k: what it has to shrink by to stand whole on the ticket (useFit), 1 while it fits */
+  font-size: calc(var(--fs) * var(--k, 1));
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-indent: 0.09em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-ink);
+  max-width: 100%;
+}
+.in-code > span {
+  display: inline-block;
+  user-select: all;
+}
+/* A white label with a long name in it breaks onto two lines and stays inside the picture */
+.in-page .pp-pill,
+.in-invite .pp-pill {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* One row that needs a card of its own */
+.in-own {
+  margin-top: 18px;
+}
+.in-head {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 22px 20px 2px;
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+.in-box {
+  margin: 8px 16px 0;
+  overflow: hidden;
+}
+.in-sheet-box {
+  overflow: hidden;
+}
+/* A row in a white card: a face or nothing, two lines, an arrow when it opens something */
+.in-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 64px;
+  padding: 9px 14px 9px 16px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  color: var(--color-ink);
+}
+.in-row:last-child {
+  border-bottom: 0;
+}
+.in-row > span:not(.in-av) {
+  flex: 1;
+  min-width: 0;
+}
+.in-row b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.in-row small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 500;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.in-row > svg:last-child {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  color: var(--in-chev);
+}
+.in-row > svg:first-child {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--color-orbit-600);
+}
+.dark .in-row > svg:first-child {
+  color: var(--color-orbit-300);
+}
+.in-row em,
+.in-opt em {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 10px;
+  font-style: normal;
+  font-size: 0.875rem;
+  font-weight: 700;
+  background: var(--pp-tint);
+  color: var(--color-gold-800);
+}
+/* A trip to several places: each with its days */
+.in-places,
+.in-places > span {
+  display: flex;
+}
+.in-places {
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+.in-places > span {
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+.in-places > span > span {
+  min-width: 0;
+}
+.in-row .in-places small {
+  flex: none;
+}
+.in-row-red,
+.in-row-red > svg:first-child,
+.dark .in-row-red > svg:first-child {
+  color: var(--in-red-ink);
+}
+/* The card's round corners cut anything drawn outside a row: the keyboard's ring goes inside */
+.in-row:focus-visible,
+.in-opt:focus-visible {
+  outline: 2px solid var(--color-gold-500);
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+button.in-row:active {
+  background: var(--color-well);
+}
+button.in-row:disabled {
+  opacity: 0.45;
+}
+/* On or off, the whole row is the switch */
+.in-switch {
+  min-height: 66px;
+  padding-right: 16px;
+}
+.in-switch b {
+  font-weight: 600;
+}
+.in-switch > i {
+  flex: none;
+  position: relative;
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+  background: var(--pp-off);
+  transition: background 0.2s;
+}
+.in-switch > i::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.27);
+  transition: translate 0.2s;
+}
+.in-switch[aria-checked="true"] > i {
+  background: var(--pp-on);
+}
+.in-switch[aria-checked="true"] > i::after {
+  translate: 20px 0;
+}
+.in-linkbox {
+  padding: 12px 14px 14px;
+  border-bottom: 1px solid var(--color-line);
+}
+.in-linkbox:last-child {
+  border-bottom: 0;
+}
+.in-linkbox .pp-note {
+  margin-top: 11px;
+}
+.in-url {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 3px 4px 3px 13px;
+  border-radius: 13px;
+  background: var(--color-warmbg);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.in-url > p {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  user-select: all;
+}
+.in-url > button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--color-orbit-600);
+}
+.dark .in-url > button {
+  color: var(--color-orbit-300);
+}
+.in-url svg {
+  width: 20px;
+  height: 20px;
+}
+/* Someone wants to join */
+.pp-card.in-ask {
+  margin: 16px 16px 0;
+  padding: 14px 14px 14px 14px;
+  border-left: 5px solid var(--color-gold-500);
+}
+.in-ask + .pp-card.in-ask {
+  margin-top: 12px;
+}
+.in-ask-who {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 12px;
+}
+.in-ask-who > span:last-child {
+  min-width: 0;
+}
+.in-ask b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.in-ask small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+/* Leave or delete, alone at the end */
+.pp-card.in-end {
+  display: block;
+  width: calc(100% - 32px);
+  min-height: 54px;
+  margin: 18px 16px 0;
+  border-radius: 18px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-align: center;
+  color: var(--in-red-ink);
+}
+.in-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 20px 0;
+}
+.in-foot button,
+.in-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Inside the sheets ---------- */
+.in-title {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.in-p {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-muted);
+}
+.in-ask-p {
+  margin-bottom: 18px;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-ink);
+}
+.in-field {
+  width: 100%;
+  height: 54px;
+  padding: 0 16px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 16px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.in-field::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+}
+.in-field:focus {
+  outline: 2px solid var(--color-orbit-600);
+  outline-offset: -1px;
+}
+.in-err {
+  font-size: 0.875rem;
+  color: var(--in-red-ink);
+}
+.in-full {
+  width: 100%;
+}
+.pp-btn.in-btn-red {
+  border-color: var(--in-red);
+  background: var(--in-red);
+  color: #fff;
+  font-weight: 700;
+}
+/* A line in a sheet: an icon, what it does, and sometimes why */
+.in-opts {
+  margin: 0 -4px;
+}
+.in-opt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.in-opt:last-child {
+  border-bottom: 0;
+}
+.in-opt > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.in-opt small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.in-opt > svg:first-child {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  color: var(--color-orbit-600);
+}
+.dark .in-opt > svg:first-child {
+  color: var(--color-orbit-300);
+}
+.in-opt > svg:last-child:not(:first-child) {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--in-chev);
+}
+.in-opt-red,
+.in-opt-red > svg:first-child,
+.dark .in-opt-red > svg:first-child {
+  color: var(--in-red-ink);
+}
+
+/* Two choices side by side, or one under the other when the words need the room: what someone may do */
+.in-lab {
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.in-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.in-seg button {
+  flex: 1;
+  min-width: fit-content;
+  min-height: 50px;
+  padding: 6px 14px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 15px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.in-seg button[aria-checked="true"] {
+  border-color: var(--color-navy);
+  background: var(--color-navy);
+  color: #fff;
+}
+.dark .in-seg button[aria-checked="true"] {
+  border-color: var(--color-gold-400);
+}
+
+/* The trip menu */
+.in-menu-t {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.in-menu-t > span:last-child {
+  min-width: 0;
+}
+.pp-thumb.in-menu-pic {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+}
+/* As large as its longest word leaves room for beside the picture and the X */
+.in-menu-t b {
+  display: block;
+  font-size: calc(clamp(0.9375rem, calc((min(100vw, 40rem) - 168px) / (var(--w, 1) * 0.58)), 1.1875rem) * var(--k, 1));
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+/* Its longest word on one line, only to be measured (MenuHead) */
+.in-menu-w {
+  display: none;
+  position: absolute;
+  visibility: hidden;
+  white-space: nowrap;
+  font-style: normal;
+}
+.in-menu-t small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-muted);
+}
+/* All in one row; two by two when the phone's text is too large for that (an em grows with the text, the row doesn't) */
+.in-quick {
+  display: grid;
+  font-size: 0.8125rem;
+  grid-template-columns: repeat(auto-fit, minmax(clamp(25% - 8px, (22em + 24px - 100%) * 999, 50% - 6px), 1fr));
+  gap: 8px;
+}
+.in-quick button {
+  min-height: 84px;
+  padding: 10px 2px 8px;
+  border-radius: 18px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 0.8125rem;
+  line-height: 1.15;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 5px 14px -9px rgba(20, 33, 61, 0.25);
+}
+.in-quick svg {
+  width: 23px;
+  height: 23px;
+  color: var(--color-orbit-600);
+}
+.dark .in-quick svg {
+  color: var(--color-orbit-300);
+}
+.in-quick .in-quick-on,
+.in-quick .in-quick-on svg {
+  color: var(--color-success);
+}
+.in-quick .in-quick-on {
+  background: var(--color-success-tint);
+}
+
+/* Pictures to choose a cover from */
+.in-covers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.in-covers button {
+  position: relative;
+  height: 104px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--color-navy);
+  color: #fff;
+}
+.in-covers img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.in-covers span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 22px 12px 8px;
+  text-align: left;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  font-weight: 700;
+  background: linear-gradient(rgba(14, 26, 52, 0), rgba(14, 26, 52, 0.85));
+}
+.in-covers button[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 3px var(--color-warmbg),
+    0 0 0 6px var(--color-gold-400);
+}
+.in-covers button:disabled {
+  opacity: 0.6;
+}
+/* A photo that is not on this phone yet */
+.in-covers .in-cover-wait {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  background: var(--color-well);
+  color: var(--color-muted);
+  opacity: 1;
+}
+.in-covers em {
+  font-style: normal;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  font-weight: 600;
+  text-align: center;
+}
+.in-covers-h {
+  margin: 4px 0 10px;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--color-ink);
+}
+
+/* ---------- The invite: the code to scan is the ticket ---------- */
+.in-invite .pp-hero-title {
+  font-size: clamp(1.625rem, 7.4vw, 1.9375rem);
+}
+.in-invite .pp-tk-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 16px 18px 15px;
+}
+/* The code stays dark on white in both themes, so every camera reads it */
+.in-qr {
+  position: relative;
+  width: min(58%, 30dvh, 15rem);
+  min-width: 168px;
+  aspect-ratio: 1;
+  padding: 10px;
+  border-radius: 20px;
+  background: #fff;
+}
+.dark .in-qr {
+  margin-bottom: 8px;
+}
+.in-qr > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.in-qr rect {
+  fill: #111827;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.75, 0.2, 1),
+    opacity 0.25s;
+}
+.in-qr-o {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 24%;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity 0.3s 0.4s,
+    transform 0.45s 0.4s cubic-bezier(0.3, 0.7, 0.3, 1.4);
+}
+.in-qr-on {
+  opacity: 1;
+  transform: none;
+}
+.in-qr-o svg {
+  width: 76%;
+  height: 76%;
+}
+.in-invite .in-code {
+  margin-top: 4px;
+  /* As wide as the ticket, not as its own letters: measured in a box that shrinks with them, their size went back and forth */
+  align-self: stretch;
+  --fs: min(clamp(1.75rem, 8.4vw, 2.125rem), calc((min(100vw, 40rem) - 74px) / (var(--n, 6) * 0.86)));
+}
+.in-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 20px 0;
+}
+.in-faces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 6px;
+  min-height: 40px;
+  padding-left: 8px;
+}
+.in-faces > * {
+  margin-left: -8px;
+  box-shadow: 0 0 0 3px var(--color-warmbg);
+}
+/* "+19" stands over the face after it, or its last digit is hidden */
+.in-faces > .in-more {
+  position: relative;
+  z-index: 1;
+}
+.in-face-in {
+  animation: pop-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.in-in p {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+/* Someone just joined: their face lands in the code, then drops into the row */
+.in-arrive {
+  position: absolute;
+  z-index: 4;
+  opacity: 0;
+  left: 0;
+  top: 0;
+  width: 56px;
+  height: 56px;
+  font-size: 1.25rem;
+  box-shadow:
+    0 0 0 3px #fff,
+    0 6px 16px rgba(17, 24, 39, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .in-face-in {
+    animation: none;
+  }
+  .in-qr rect,
+  .in-qr-o,
+  .in-switch > i,
+  .in-switch > i::after {
+    transition: none !important;
+  }
+}
+
+/* A switch in a card of its own */
+.pp-card.in-switch {
+  border-bottom: 0;
+}

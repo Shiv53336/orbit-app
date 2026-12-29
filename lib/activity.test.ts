@@ -8,7 +8,7 @@ const trip = {
   name: "Goa",
   code: "GOA4K2",
   startDate: "2026-12-05",
-  days: [],
+  days: [{ title: "", stops: [] }, { title: "", stops: [] }, { title: "", stops: [] }],
   theme: "orbit",
   ownerId: "u-me",
   memberUserIds: ["u-me", "u-asha"],
@@ -51,7 +51,7 @@ describe("day shifts in the feed", () => {
     const now = Date.now();
     const trip = {
       id: "t",
-      name: "South India",
+      name: "Vidarbha",
       ownerId: "u1",
       members: [
         { id: "m1", name: "Asha T", userId: "u1", color: "indigo", role: "owner" },

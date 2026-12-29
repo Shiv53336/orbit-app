@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { readJSON, writeJSON } from "./storage";
 import type { CurrencyCode, ExpenseCategory, VaultCategory } from "./types";
 
 /**
  * Per-trip view state (selected day, filters, sub-tabs) shared across tabs so
  * one screen can hand a filter to another ("Schedule →" on a route card, a
  * stop's ticket chip opening the Vault). In-memory only: it resets on reload,
- * which is what you want for filters.
+ * which is what you want for filters. (`nameFromPlan` is the exception, see below.)
  */
 export type PhotoView = "day-stop" | "liked";
 export type ExpenseView = "expenses" | "balances" | "breakdown";
@@ -20,9 +21,11 @@ export interface TripUI {
   /** Plan: the day pill. null or "all" = every day card, number = only that day */
   day: number | "all" | null;
   /** Agency home's "Do today": the Manage tab opens this tool once, then clears it */
-  manageOpen: "roll" | "pay" | "people" | "ids" | null;
+  manageOpen: "roll" | "pay" | "people" | "ids" | "feedback" | null;
   /** The trip menu's "Import a plan": the Plan tab opens the import, then clears this */
   importOpen: boolean;
+  /** "Read it now" on the itinerary that waits for this trip (lib/waitingPlan.ts): the Plan tab opens the import on it, then clears this */
+  readWaiting: boolean;
   /** A new trip named after a place: the Plan tab opens "Pick your places" once, then clears this */
   pickPlaces: boolean;
   /** Route map focus; null = whole trip */
@@ -52,16 +55,31 @@ export interface TripUI {
   videoOpen: boolean;
   /** A track file shared into the app: the trip opens its track sheet on it (lib/shareIn.ts holds the file), then clears this */
   trackOpen: boolean;
+  /** "Save offline" in the trip's menu on Home: the trip opens its Trip pack, then clears this */
+  packOpen: boolean;
+  /** "See the bill" in Notifications: Expenses opens Settle up, then clears this */
+  settleOpen: boolean;
+  /** An alert that someone asked to join was tapped: Trip info opens, as soon as this phone has their request */
+  askOpen: boolean;
+  /** A line in Notifications about one expense or one paper: its tab opens it, then clears this */
+  openExpense: string | null;
+  openDoc: string | null;
   /** "Near this stop" is open for this stop, with the places pinned on the map behind it (MapView) */
   nearStop: string | null;
   /** Made by "Import a plan" on Home: the import gives this trip its name; closing it without one removes the trip */
   nameFromPlan: boolean;
+  /**
+   * "See it as a traveller": whoever runs an agency trip looks at it the way a client does, with nothing to
+   * edit, no Manage tab and no agency work list. Off again from the bar at the top, or when the trip is left.
+   */
+  asTraveller: boolean;
 }
 
 const DEFAULT_UI: TripUI = {
   day: null,
   manageOpen: null,
   importOpen: false,
+  readWaiting: false,
   pickPlaces: false,
   mapDay: null,
   photoView: "day-stop",
@@ -80,11 +98,32 @@ const DEFAULT_UI: TripUI = {
   infoOpen: false,
   videoOpen: false,
   trackOpen: false,
+  packOpen: false,
+  settleOpen: false,
+  askOpen: false,
+  openExpense: null,
+  openDoc: null,
   nearStop: null,
   nameFromPlan: false,
+  asTraveller: false,
 };
 
 const state = new Map<string, TripUI>();
+
+/**
+ * The one thing kept when Orbit is closed: which trips still wait for the plan they were made for (`nameFromPlan`).
+ * Such a trip opens on its import again, and takes the plan's name; Home takes away one that stayed empty.
+ */
+const IMPORTS = "orbit.v1.importTrips";
+/** Those whose import was cut off because Orbit was closed */
+export const interruptedImports = new Set<string>(typeof window === "undefined" ? [] : readJSON<string[]>(IMPORTS, []));
+for (const id of interruptedImports) state.set(id, { ...DEFAULT_UI, importOpen: true, nameFromPlan: true });
+function keepImports() {
+  writeJSON(
+    IMPORTS,
+    [...state].filter(([, ui]) => ui.nameFromPlan).map(([id]) => id),
+  );
+}
 const listeners = new Set<() => void>();
 
 export function getTripUI(tripId: string): TripUI {
@@ -92,7 +131,9 @@ export function getTripUI(tripId: string): TripUI {
 }
 
 export function patchTripUI(tripId: string, patch: Partial<TripUI>) {
-  state.set(tripId, { ...getTripUI(tripId), ...patch });
+  const was = getTripUI(tripId);
+  state.set(tripId, { ...was, ...patch });
+  if (patch.nameFromPlan !== undefined && patch.nameFromPlan !== was.nameFromPlan) keepImports();
   listeners.forEach((l) => l());
 }
 

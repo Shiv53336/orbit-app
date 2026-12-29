@@ -54,7 +54,13 @@ export const billing = onCall({ region: "asia-south1", memory: "256MiB", timeout
  * Google Play Real-time developer notifications. Play Console → Monetisation setup points at the
  * Pub/Sub topic below (store/BILLING.md); renewals, cancellations and refunds arrive here.
  */
-export const playNotifications = onMessagePublished({ topic: process.env.PLAY_RTDN_TOPIC || "play-billing", region: "asia-south1", memory: "256MiB", maxInstances: 3 }, async (event) => {
+/** A notice that keeps failing is tried again for this long, then let go: Google Play's own state is read on the next one anyway */
+const RETRY_FOR_MS = 6 * 3_600_000;
+
+export const playNotifications = onMessagePublished({ topic: process.env.PLAY_RTDN_TOPIC || "play-billing", region: "asia-south1", memory: "256MiB", maxInstances: 3, retry: true }, async (event) => {
+  // With retry on, a notice that failed (Google Play busy, a database hiccup) comes again instead of being
+  // lost: a renewal or a refund used to be dropped on the first error. One that is hours old is given up.
+  if (tooOld(event.time, Date.now(), RETRY_FOR_MS)) return void console.error(`playNotifications: gave up on a notice from ${event.time}`);
   let msg: { packageName?: string; testNotification?: unknown };
   try {
     msg = (event.data.message.json ?? {}) as typeof msg;
@@ -64,3 +70,10 @@ export const playNotifications = onMessagePublished({ topic: process.env.PLAY_RT
   if (msg.testNotification || (msg.packageName && msg.packageName !== PACKAGE_NAME)) return;
   await billingOps(db(), playApi).handleNotification(msg as Parameters<ReturnType<typeof billingOps>["handleNotification"]>[0]);
 });
+
+/** Whether an event has been retried for long enough. An unreadable time counts as new. */
+export function tooOld(eventTime: string | undefined, now: number, limitMs: number): boolean {
+  const at = eventTime ? Date.parse(eventTime) : NaN;
+  return Number.isFinite(at) && now - at > limitMs;
+}
+

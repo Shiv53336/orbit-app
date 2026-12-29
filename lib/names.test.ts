@@ -1,9 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { NAME_MAX, dropTitles, findsPerson, greetName, nameOverlap, sameName } from "./names";
+import { NAME_MAX, dropTitles, findsPerson, greetName, initialOf, nameOverlap, namesInShort, sameName } from "./names";
 
 describe("names", () => {
   it("keeps room for a full name", () => {
     expect(NAME_MAX).toBeGreaterThanOrEqual(80);
+  });
+
+  it("puts a letter in the circle, or the whole sign when the name has none", () => {
+    expect(["Asha", "😀 Priya", " élodie", "प्रिया", "7 Seas"].map(initialOf)).toEqual(["A", "P", "É", "प", "7"]);
+    expect(["😀", "👨‍👩‍👧 ", "🇮🇳"].map(initialOf)).toEqual(["😀", "👨‍👩‍👧", "🇮🇳"]);
+    expect(initialOf("  ")).toBe("?");
+    expect(greetName("😀 Priya")).toBe("Priya");
+    // A title says nothing about who it is: "Hi Priya" and a circle with P
+    expect(["Dr. Priya Nair", "Dr.Priya", "Mrs Asha Rao", "Haji Omar", "Dr"].map(initialOf)).toEqual(["P", "P", "A", "O", "D"]);
+  });
+
+  it("names a small group, and two of a big one", () => {
+    expect(namesInShort(["Asha Rao", "Dr. Ravi Khan", "Mei"])).toBe("Asha, Ravi and Mei");
+    expect([namesInShort([]), namesInShort(["Asha"]), namesInShort(["Asha", "Mei"])]).toEqual(["", "Asha", "Asha and Mei"]);
+    expect(namesInShort(["Asha", "Mei", ...Array(36).fill("Sam")])).toBe("Asha, Mei and 36 others");
   });
 
   it("greets by the given name, not the title", () => {
@@ -58,5 +73,30 @@ describe("names", () => {
     expect(findsPerson("ravi", "Asha Kulkarni")).toBe(false);
     expect(findsPerson("0112", "Asha", "+60 11-1234 5678")).toBe(false);
     expect(findsPerson("1234 5", "Asha", "+60 11-1234 5678")).toBe(true);
+  });
+});
+
+describe("names in other scripts and orders (AGT-2, AGS-2, AGP-2)", () => {
+  it("finds a letter with a stroke from any keyboard", () => {
+    expect(findsPerson("lukasz", "Łukasz Nowak")).toBe(true);
+    expect(findsPerson("soren", "Søren Dahl")).toBe(true);
+    expect(findsPerson("dat", "Đạt Trần")).toBe(true);
+    expect(findsPerson("strasse", "Anna Straße")).toBe(true);
+    expect(findsPerson("Łukasz", "Lukasz Nowak")).toBe(true);
+    expect(sameName("Łukasz Nowak", "Lukasz Nowak")).toBe(true);
+  });
+
+  it("two Hindi, Tamil, Bengali or Thai names with other vowels are two people", () => {
+    expect(sameName("सीता", "सती")).toBe(false);
+    expect(sameName("मीना", "मनु")).toBe(false);
+    expect(sameName("மீனா", "மோனி")).toBe(false);
+    expect(sameName("মিনা", "মনু")).toBe(false);
+    expect(sameName("มานี", "มานะ")).toBe(false);
+    expect(sameName("सीता", " सीता ")).toBe(true);
+  });
+
+  it("greets by the whole name when the family name stands first", () => {
+    for (const name of ["Nguyễn Văn An", "Kim Min-jun", "Wang Xiaoming", "佐藤 健"]) expect(greetName(name)).toBe(name);
+    expect(greetName("Asha Kulkarni")).toBe("Asha");
   });
 });

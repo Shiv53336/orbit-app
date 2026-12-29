@@ -1,3 +1,5 @@
+import { fmtMinutes } from "../dates";
+
 /**
  * Opening hours as OpenStreetMap writes them (the opening_hours tag), read into plain words.
  * Only the common forms are understood:
@@ -76,7 +78,9 @@ function days(s: string): number[] | null {
 export function parseHours(raw: string | undefined | null): Hours | null {
   const text = (raw ?? "").trim();
   if (!text) return null;
-  if (text === "24/7") return { always: true };
+  // "24/7; PH off" is open day and night too, but for the holidays
+  const always = /^24\/7\s*(?:[;,]\s*PH\b.*)?$/i.exec(text);
+  if (always) return /PH/i.test(text) ? { always: true, holidays: true } : { always: true };
   const week: (Session[] | undefined)[] = Array.from({ length: 7 }, () => undefined);
   let holidays = false;
   let daylight = false;
@@ -120,26 +124,18 @@ export function parseHours(raw: string | undefined | null): Hours | null {
   return out;
 }
 
-/** "9 am", "9:30 am", "noon", "midnight" */
-export function clock(min: number): string {
-  const m = ((min % 1440) + 1440) % 1440;
-  if (m === 0) return "midnight";
-  if (m === 720) return "noon";
-  const h = Math.floor(m / 60);
-  const r = m % 60;
-  return `${h % 12 === 0 ? 12 : h % 12}${r ? `:${String(r).padStart(2, "0")}` : ""} ${h >= 12 ? "pm" : "am"}`;
-}
-
-const span = (s: Session[]): string => (s.length ? s.map(([a, b]) => (a === 0 && b === 1440 ? "all day" : `${clock(a)} to ${clock(b)}`)).join(" and ") : "closed");
+const dayLong = (s: Session[]): boolean => s.some(([a, b]) => a === 0 && b === 1440);
+/** Times as the plan writes them on this phone: "9:00 AM", or "09:00" */
+const span = (s: Session[]): string => (s.length ? (dayLong(s) ? "24 hours" : s.map(([a, b]) => `${fmtMinutes(a)} to ${fmtMinutes(b)}`).join(" and ")) : "closed");
 
 /**
- * The whole week in words: "Open 24 hours", "Every day 9 am to 6 pm",
- * "Mon to Fri 9 am to 5 pm, Sat 9 am to 1 pm, Sun closed". null when the hours are not understood.
+ * The whole week in words: "Open 24 hours", "Every day 9:00 AM to 6:00 PM",
+ * "Mon to Fri 9:00 AM to 5:00 PM, Sat 9:00 AM to 1:00 PM, Sun closed". null when the hours are not understood.
  */
 export function hoursText(h: Hours | null): string | null {
   if (!h) return null;
   const tail = h.holidays ? " (public holidays differ)" : "";
-  if (h.always) return "Open 24 hours";
+  if (h.always || h.week?.every(dayLong)) return `Open 24 hours${tail}`;
   if (h.daylight) return `Sunrise to sunset${tail}`;
   const week = h.week!;
   const key = week.map(span);
@@ -155,7 +151,7 @@ export function hoursText(h: Hours | null): string | null {
 }
 
 /**
- * One day's listed hours: "Tue 9 am to 6 pm", "Closed on Sun". `weekday` is 0 for Monday.
+ * One day's listed hours: "Tue 9:00 AM to 6:00 PM", "Closed on Sun". `weekday` is 0 for Monday.
  * null when the hours are not understood. It says what the map lists, not that the place is open.
  */
 export function hoursOn(h: Hours | null, weekday: number): string | null {
@@ -164,7 +160,7 @@ export function hoursOn(h: Hours | null, weekday: number): string | null {
   if (h.daylight) return "Sunrise to sunset";
   const s = h.week![((weekday % 7) + 7) % 7];
   const name = NAMES[((weekday % 7) + 7) % 7];
-  return s.length ? `${name} ${span(s)}` : `Closed on ${name}`;
+  return dayLong(s) ? "Open 24 hours" : s.length ? `${name} ${span(s)}` : `Closed on ${name}`;
 }
 
 /** What to show for a place: its hours in words, or "Hours unknown" */

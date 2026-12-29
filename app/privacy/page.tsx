@@ -162,8 +162,8 @@ export default function PrivacyPage() {
                 <li key={line}>{line}</li>
               ))}
               <li>
-                Wikipedia and Wikimedia Commons (Wikimedia Foundation) for photos of places. To find one, Orbit sends the name of a place in your plan, or the name you
-                type for a new trip, from your phone. Nothing else about you or your trip is sent.
+                Wikipedia (Wikimedia Foundation) for well-known places to see and where they are. To find them, Orbit sends the name you type for a new trip or a place,
+                or where that place is on the map, from your phone. Nothing else about you or your trip is sent. The pictures of places are Orbit&apos;s own drawings.
               </li>
             </ul>
           </li>

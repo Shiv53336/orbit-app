@@ -29,6 +29,9 @@ describe("nextStep", () => {
   });
 });
 
+/** Which trips the last run read from the database */
+const read: string[] = [];
+
 /** Just enough Firestore: trips with two meta documents each */
 function fake(trips: Record<string, ReturnType<typeof trip>>, meta: Record<string, Record<string, unknown>>) {
   const ref = (id: string) => ({
@@ -36,7 +39,16 @@ function fake(trips: Record<string, ReturnType<typeof trip>>, meta: Record<strin
     update: async (p: object) => void Object.assign(trips[id], p),
     collection: () => ({ doc: (m: string) => ({ get: async () => ({ data: () => meta[`${id}/${m}`] }), set: async (v: Record<string, unknown>) => void (meta[`${id}/${m}`] = v) }) }),
   });
-  return { collection: () => ({ where: () => ({ get: async () => ({ docs: Object.keys(trips).map((id) => ({ id, ref: ref(id), data: () => ({ ...trips[id] }) })) }) }) }) } as never;
+  // The query's own conditions are applied, as Firestore would: only matching trips are read
+  const query = (tests: ((t: Record<string, unknown>) => boolean)[]) => ({
+    where: (field: string, op: string, value: number) => query([...tests, (t) => (op === "<=" ? Number(t[field]) <= value : op === ">" ? Number(t[field]) > value : true)]),
+    get: async () => {
+      const ids = Object.keys(trips).filter((id) => tests.every((ok) => ok(trips[id] as unknown as Record<string, unknown>)));
+      read.push(...ids);
+      return { docs: ids.map((id) => ({ id, ref: ref(id), data: () => ({ ...trips[id] }) })) };
+    },
+  });
+  return { collection: () => query([]) } as never;
 }
 const world = () => ({
   trips: { old: trip(0), soon: trip(7) } as Record<string, ReturnType<typeof trip>>,
@@ -44,6 +56,16 @@ const world = () => ({
 });
 
 describe("runExpiry", () => {
+  it("reads the trips whose photos leave soon or left lately, not every trip that ever expired", async () => {
+    read.length = 0;
+    const w = world();
+    w.trips.longGone = trip(-400, { photosGone: NOW - 399 * DAY });
+    w.trips.stuck = trip(-45);
+    w.trips.future = trip(200);
+    await runExpiry("list", { db: fake(w.trips, w.meta), deleteFiles: vi.fn(), push: vi.fn(), now: () => NOW });
+    expect(read.sort()).toEqual(["old", "soon"]);
+  });
+
   it("in list mode only reports", async () => {
     const w = world();
     const before = JSON.stringify(w);

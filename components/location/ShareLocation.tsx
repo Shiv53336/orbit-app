@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { consentText } from "@/lib/location/consent";
+import { consentText, viewerNames } from "@/lib/location/consent";
 import type { SharePause, StartResult } from "@/lib/location/sharing";
 import type { Audience } from "@/lib/location/types";
 import { useSharing, type Sharing } from "@/lib/location/useLocation";
@@ -20,7 +20,10 @@ import { cn } from "../ui/cn";
  *    while a marker (or the card) is on screen.
  */
 
-const ON_TEXT: Record<Audience, string> = { leader: "Sharing your location with the leader", group: "Showing your position to the group" };
+type Runs = Pick<Trip, "ownerId" | "agency" | "members">;
+/** Who sees it: the tour leader on an agency's trip, else the friend who runs it, by name (MAP-86) */
+const seesIt = (trip: Runs): string => (trip.agency ? "the leader" : viewerNames(trip));
+const onText = (audience: Audience, trip: Runs): string => (audience === "leader" ? `Sharing your location with ${seesIt(trip)}` : "Showing your position to the group");
 
 /** Why sharing could not start, in words the person can act on. Said once, under the button: no pop-ups, no repeats. */
 export function startProblem(result: StartResult, native = isNative()): string | null {
@@ -43,8 +46,8 @@ export function startProblem(result: StartResult, native = isNative()): string |
 }
 
 const PAUSE_TEXT: Partial<Record<SharePause, string>> = {
-  permission: "Sharing is paused: Orbit isn't allowed to use your location any more.",
-  "location-off": "Sharing is paused: your phone's location is switched off.",
+  permission: "Orbit isn't allowed to use your location any more.",
+  "location-off": "Your phone's location is switched off.",
   "no-position": "Sharing is on, but your phone can't find where you are right now.",
   "no-signal": "Sharing is on, waiting for signal.",
 };
@@ -87,10 +90,16 @@ export function ShareConsentSheet({ trip, audience, busy, onYes, onClose }: { tr
   );
 }
 
-function MarkerBar({ sharing, audience, className }: { sharing: Sharing; audience: Audience; className?: string }) {
+/** Paused, and the phone won't show its question again: where to allow it. Orbit looks again by itself on the way back. */
+export function pausedForGood(native = isNative()): string {
+  return native ? "To go on sharing, allow location in your phone's Settings, under Apps, Orbit, Permissions, Location." : "Location is blocked for this site. To go on sharing, allow it in your browser's site settings, then tap Try again.";
+}
+
+function MarkerBar({ trip, sharing, audience, className }: { trip: Runs; sharing: Sharing; audience: Audience; className?: string }) {
   const [stopping, setStopping] = useState(false);
   const { state } = sharing;
-  const paused = state.paused && state.paused !== "hidden" ? PAUSE_TEXT[state.paused] : null;
+  const blocked = state.paused === "permission" && !!state.blocked;
+  const paused = blocked ? pausedForGood() : state.paused && state.paused !== "hidden" ? PAUSE_TEXT[state.paused] : null;
   const waiting = state.paused === "permission" || state.paused === "location-off";
   return (
     <div role="status" className={cn("rounded-card border px-3.5 py-2.5 flex items-center gap-3", waiting ? "bg-gold-50 border-gold-200" : "bg-success-tint border-success-line", className)}>
@@ -98,12 +107,12 @@ function MarkerBar({ sharing, audience, className }: { sharing: Sharing; audienc
         <Icon name="navigate" className="w-[18px] h-[18px]" strokeWidth={2.4} />
       </span>
       <span className="flex-1 min-w-0">
-        <span className="block t-body font-semibold text-ink">{paused && waiting ? "Location sharing is paused" : ON_TEXT[audience]}</span>
+        <span className="block t-body font-semibold text-ink">{paused && waiting ? "Location sharing is paused" : onText(audience, trip)}</span>
         <span className="block t-label text-muted mt-0.5">{paused ?? (state.rough ? "Approximate only: your phone gives Orbit an area, not a point. Stops at midnight." : "Only while Orbit is open. Stops at midnight.")}</span>
       </span>
       {state.paused === "permission" && (
         <Button variant="primary" size="sm" className="min-h-12 shrink-0" onClick={() => void sharing.allow()}>
-          Allow
+          {blocked ? "Try again" : "Allow"}
         </Button>
       )}
       <Button
@@ -127,10 +136,10 @@ function MarkerBar({ sharing, audience, className }: { sharing: Sharing; audienc
  * The visible sign that sharing is on, with one tap to stop. Put it where it shows on every tab of the
  * trip. Renders nothing while sharing is off.
  */
-export function SharingMarker({ trip, uid, audience = "leader", className }: { trip: Pick<Trip, "id" | "startDate" | "days">; uid: UserId; audience?: Audience; className?: string }) {
+export function SharingMarker({ trip, uid, audience = "leader", className }: { trip: Pick<Trip, "id" | "startDate" | "days" | "ownerId" | "agency" | "members">; uid: UserId; audience?: Audience; className?: string }) {
   const sharing = useSharing(trip, uid, audience);
   if (!sharing.state.on) return null;
-  return <MarkerBar sharing={sharing} audience={audience} className={className} />;
+  return <MarkerBar trip={trip} sharing={sharing} audience={audience} className={className} />;
 }
 
 const END_TEXT = { "day-over": "Location sharing ended at midnight.", "ended-by-leader": "Your leader ended location sharing for today.", refused: "Location sharing has ended." } as const;
@@ -159,8 +168,8 @@ export function ShareLocationCard({ trip, uid, audience = "leader", kind, quiet 
     }
   }
 
-  if (state.on) return quiet ? null : <MarkerBar sharing={sharing} audience={audience} className={className} />;
-  const title = audience === "leader" ? "Share your location with the leader" : kind === "bus" ? "Show the group where the bus is" : "Show the group where you are";
+  if (state.on) return quiet ? null : <MarkerBar trip={trip} sharing={sharing} audience={audience} className={className} />;
+  const title = audience === "leader" ? `Share your location with ${seesIt(trip)}` : kind === "bus" ? "Show the group where the bus is" : "Show the group where you are";
   const text = !sharing.window ? "You can turn this on during the trip." : audience === "leader" ? "Off. You choose, and you can stop at any time." : kind === "bus" ? "Off. When it's on, everyone on this trip sees where the bus is." : "Off. When it's on, everyone on this trip sees where you are.";
   return (
     <section aria-label={title} className={cn("bg-card rounded-card border border-line shadow-xs px-3.5 py-3 space-y-2", className)}>

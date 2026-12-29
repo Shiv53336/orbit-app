@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMarkers, pickLabels, pickPhotoMarkers, scaleBar, type MapDay } from "./mapMarkers";
+import { buildMarkers, groupMarks, middleOf, numbersLabel, placeNames, scaleBar, unwrapDays, type MapDay } from "./mapMarkers";
 
 const at = (lat: number, lng: number) => ({ lat, lng });
 const day = (n: number, points: [string, number, number][]): MapDay => ({ day: n, color: `#00000${n}`, points: points.map(([id, lat, lng]) => ({ id, name: `Stop ${id}`, coords: at(lat, lng) })) });
@@ -52,25 +52,64 @@ describe("one picked day on the map", () => {
   });
 });
 
-describe("name labels that would cover each other", () => {
-  const box = (x: number, y: number, w = 60, h = 18) => ({ x, y, w, h });
-
-  it("all show when there is room", () => {
-    expect(pickLabels([box(0, 0), box(100, 0), box(200, 0)])).toEqual([true, true, true]);
+describe("what stands on the map says enough", () => {
+  it("three nights in one hotel are one pin with all its days, named after the hotel", () => {
+    const hotel = { id: "h", name: "Hotel Raj", coords: at(17.5, 78.5) };
+    const { pins } = buildMarkers([...DAYS.slice(0, 1).map((d) => ({ ...d, night: hotel })), { ...DAYS[1], night: { ...hotel, id: "h2" } }, { ...DAYS[2], night: { ...hotel, id: "h3" } }]);
+    expect(pins.map((p) => [p.label, p.name])).toEqual([["1–3", "Hotel Raj"]]);
   });
 
-  it("the first and the last stop win; one between them that overlaps is hidden", () => {
-    expect(pickLabels([box(0, 0), box(30, 5), box(50, 0)])).toEqual([true, false, false]);
-    expect(pickLabels([box(0, 0), box(30, 5), box(70, 0)])).toEqual([true, false, true]);
+  it("no stop is left out for being close to another", () => {
+    const venice = [1, 2, 3].map((n) => day(n, Array.from({ length: 8 }, (_, i): [string, number, number] => [`${n}-${i}`, 45.43 + n * 0.001, 12.33 + i * 0.001])));
+    const { pins, dots } = buildMarkers(venice);
+    expect(pins.length + dots.length).toBe(24);
   });
 
-  it("a label never covers another stop's marker", () => {
-    const markers = [box(20, -30, 28, 28), box(40, 2, 28, 28)];
-    expect(pickLabels([box(0, 0), box(200, 0)], markers)).toEqual([false, true]);
+  it("writes the numbers of a mark in few letters", () => {
+    expect([[3], [1, 5], [3, 4, 5, 6], [1, 3, 4, 5], [2, 2], [1, 4, 8]].map(numbersLabel)).toEqual(["3", "1·5", "3–6", "1·3–5", "2", "1…8"]);
   });
 
-  it("photo markers too close together fall back to the plain marker", () => {
-    expect(pickPhotoMarkers([{ x: 0, y: 0 }, { x: 10, y: 10 }, { x: 100, y: 0 }])).toEqual([true, false, true]);
+  it("a trip over the Pacific stays on one side of the world", () => {
+    const [d] = unwrapDays([{ ...day(1, [["a", -36.85, 174.76], ["b", 21.3, -157.86]]), legs: [{ line: [at(-36.85, 174.76), at(21.3, -157.86)], dashed: true }] }]);
+    expect(d.points[1].coords.lng).toBeCloseTo(202.14);
+    expect(d.legs![0].line[1].lng).toBeCloseTo(202.14);
+  });
+});
+
+describe("marks and names on the screen", () => {
+  it("marks that would lie on each other become one, the first one", () => {
+    expect(groupMarks([{ x: 100, y: 100, r: 26 }, { x: 110, y: 104, r: 26 }, { x: 300, y: 100, r: 26 }])).toEqual([0, 0, 2]);
+    expect(groupMarks([{ x: 0, y: 0, r: 26 }, { x: 46, y: 0, r: 26 }])).toEqual([0, 1]);
+  });
+
+  const map = { w: 360, h: 430 };
+  const mark = (x: number, y: number, w = 90) => ({ x, y, r: 26, w, h: 20 });
+  const hits = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+  it("a name stands under its mark, and finds another side when something is there", () => {
+    const [under] = placeNames([mark(180, 200)], map);
+    expect(under).toEqual({ x: 135, y: 230, w: 90, h: 20 });
+    const [over] = placeNames([mark(180, 200)], map, [{ x: 100, y: 225, w: 160, h: 60 }]);
+    expect(over!.y).toBeLessThan(180);
+  });
+
+  it("no name covers a name, a mark or a button, or leaves the map", () => {
+    const marks = [mark(30, 60), mark(80, 100), mark(140, 130), mark(330, 390), mark(345, 200, 120)];
+    const button = { x: 300, y: 10, w: 48, h: 180 };
+    const names = placeNames(marks, map, [button]);
+    expect(names.filter(Boolean).length).toBeGreaterThanOrEqual(3);
+    names.forEach((n, i) => {
+      if (!n) return;
+      expect(n.x >= 0 && n.y >= 0 && n.x + n.w <= map.w && n.y + n.h <= map.h).toBe(true);
+      expect(hits(n, button)).toBe(false);
+      names.forEach((o, j) => o && j !== i && expect(hits(n, o)).toBe(false));
+      marks.forEach((m, j) => j !== i && expect(hits(n, { x: m.x - m.r, y: m.y - m.r, w: 52, h: 52 })).toBe(false));
+    });
+  });
+
+  it("the km of a leg stand half way along it", () => {
+    expect(middleOf([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }])).toEqual({ x: 100, y: 0, length: 200 });
+    expect(middleOf([{ x: 0, y: 0 }])).toBeNull();
   });
 });
 

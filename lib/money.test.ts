@@ -1,5 +1,7 @@
+import { linkMember } from "./members";
+import { CURRENCIES } from "./types";
 import { describe, expect, it } from "vitest";
-import { amountChars, amountNote, computeLedger, currencyForLocale, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
+import { sampleOwed, coinOf, stillOwed, MAX_AMOUNT_MINOR, amountChars, amountNote, computeLedger, currencyForLocale, currencyMeta, currencyOf, expenseNow, memberNow, settlementId, expenseShares, formatINR, formatMoney, parseRupees, readAmount, simplifyDebts, splitByUnits, splitLabel, splitShares, tripCurrencies } from "./money";
 import type { Expense, Member, Payment } from "./types";
 
 const members: Member[] = ["shiv", "aarav", "rohan", "priya"].map((id, i) => ({
@@ -196,7 +198,7 @@ describe("shares split", () => {
   it("leaves out people with 0 shares and ignores ex-members", () => {
     const e = { ...base, shareUnits: { shiv: 3, aarav: 0, ghost: 4, priya: 1 } };
     expect(expenseShares(e, members)).toEqual({ shiv: 93750, priya: 31250 });
-    expect(splitLabel(e, members).text).toBe("By shares (3:1)");
+    expect(splitLabel(e, members).text).toBe("By shares");
   });
 
   it("falls back to an equal split when no one has a share", () => {
@@ -245,9 +247,229 @@ describe("first expense currency", () => {
     expect(currencyForLocale("fr-FR")).toBe("EUR");
     expect(currencyForLocale("ja")).toBe("JPY"); // language only: the likely region
   });
-  it("keeps INR where Orbit has no currency for the region", () => {
-    expect(currencyForLocale("pt-BR")).toBe("INR");
+  it("keeps INR only when the phone gives no region at all", () => {
     expect(currencyForLocale(undefined)).toBe("INR");
     expect(currencyForLocale("not a locale")).toBe("INR");
   });
 });
+
+describe("currencies around the world", () => {
+  it("a phone outside the first twelve countries starts in its own currency, not in rupees", () => {
+    const want: Record<string, string> = { "en-CA": "CAD", "de-CH": "CHF", "zh-CN": "CNY", "id-ID": "IDR", "vi-VN": "VND", "ko-KR": "KRW", "pt-BR": "BRL", "ar-SA": "SAR", "en-NZ": "NZD", "es-MX": "MXN", "en-ZA": "ZAR", "tr-TR": "TRY" };
+    for (const [locale, code] of Object.entries(want)) expect([locale, currencyForLocale(locale)]).toEqual([locale, code]);
+    expect(currencyForLocale("ar-KW")).toBe("KWD");
+    for (const l of ["bg-BG", "sr-ME", "sq-XK", "fr-MC", "ca-AD"]) expect([l, currencyForLocale(l)]).toEqual([l, "EUR"]);
+    // A country Orbit has no currency for: dollars, never rupees
+    expect(currencyForLocale("en-AQ")).toBe("USD");
+    expect(currencyForLocale("en-IN")).toBe("INR");
+  });
+
+  it("every currency in the list has its sign, its decimals and a home region", () => {
+    for (const c of CURRENCIES) {
+      const m = currencyMeta(c);
+      expect([c, m.name.length > 2, m.symbol.length > 0, m.decimals === 0 || m.decimals === 2]).toEqual([c, true, true, true]);
+    }
+    expect(new Set(CURRENCIES).size).toBe(CURRENCIES.length);
+    expect(CURRENCIES.slice(0, 12)).toEqual(["INR", "USD", "EUR", "GBP", "AED", "THB", "SGD", "MYR", "LKR", "NPR", "AUD", "JPY"]);
+  });
+
+  it("writes them the way they are written: won and dong without decimals", () => {
+    expect(formatMoney(4500000, "KRW" as never)).toBe("₩45,000");
+    expect(formatMoney(125050, "CAD" as never)).toBe("CA$1,250.50");
+    expect(formatMoney(125000, "CHF" as never)).toBe("CHF 1,250");
+    expect(readAmount("45,000", "KRW" as never)?.minor).toBe(4500000);
+  });
+
+  it("a code this build doesn't know keeps its own balance and its own name, and is never read as rupees", () => {
+    const newer = { currency: "QQQ" as never };
+    expect(currencyOf(newer)).toBe("QQQ");
+    expect(currencyOf({})).toBe("INR");
+    expect(currencyOf({ currency: "not a code" as never })).toBe("INR");
+    expect(formatMoney(125050, "QQQ" as never)).toBe("QQQ 1,250.50");
+    expect(currencyMeta("QQQ")).toMatchObject({ name: "QQQ", decimals: 2 });
+    // Its expenses stay out of the rupee ledger
+    expect(tripCurrencies([{ currency: "INR" }, { currency: "INR" }, { currency: "QQQ" as never }])).toEqual(["INR", "QQQ"]);
+  });
+});
+
+describe("money logged for a name on the list, after the organiser links the name to the person who joined", () => {
+  const row = (id: string, userId: string | null, name = id): Member => ({ id, name, color: "indigo", userId, role: "member" });
+  const before = [row("shiv", "u1"), row("asha", "u2"), row("meera", "u3"), row("ravi", null, "Ravi"), row("ravi2", "u4", "Ravi K")];
+  const linked = linkMember({ members: before }, "ravi", "ravi2").members!;
+  const paidByRavi = { ...exp("e1", 12000, "ravi"), splitAmong: ["shiv", "asha", "meera", "ravi"] };
+
+  it("the link keeps the person's own id and remembers the name's", () => {
+    expect(linked.map((m) => m.id)).toEqual(["shiv", "asha", "meera", "ravi2"]);
+    expect(linked[3]).toMatchObject({ name: "Ravi", userId: "u4", was: ["ravi"] });
+  });
+
+  it("what the name paid is owed to the person: three people owe Ravi, and the transfers say so", () => {
+    const l = computeLedger(linked, [paidByRavi], []);
+    expect(l.balances).toEqual({ shiv: -300000, asha: -300000, meera: -300000, ravi2: 900000 });
+    expect(l.paid.ravi2).toBe(1200000);
+    expect(l.transfers.map((t) => [t.from, t.to, t.amountPaise])).toEqual([
+      ["shiv", "ravi2", 300000],
+      ["asha", "ravi2", 300000],
+      ["meera", "ravi2", 300000],
+    ]);
+    expect(Object.values(l.balances).reduce((s, v) => s + v, 0)).toBe(0);
+  });
+
+  it("the same answer as before the link, apart from whose row it is", () => {
+    const was = computeLedger(before.filter((m) => m.id !== "ravi2"), [paidByRavi], []);
+    const now = computeLedger(linked, [paidByRavi], []);
+    expect(now.balances.ravi2).toBe(was.balances.ravi);
+    expect(now.totalPaise).toBe(was.totalPaise);
+  });
+
+  it("exact amounts, share counts and settle-ups under the old id follow too, added to the person's own", () => {
+    const exact = { ...exp("e2", 1000, "shiv"), splitMode: "exact" as const, splitAmong: ["ravi", "ravi2"], exactShares: { ravi: 60000, ravi2: 40000 } };
+    expect(expenseShares(exact, linked)).toEqual({ ravi2: 100000 });
+    const units = { ...exp("e3", 900, "shiv"), splitMode: "shares" as const, splitAmong: ["shiv", "ravi"], shareUnits: { shiv: 1, ravi: 2 } };
+    expect(expenseShares(units, linked)).toEqual({ shiv: 30000, ravi2: 60000 });
+    const settled = computeLedger(linked, [paidByRavi], [{ id: "p1", tripId: "t", from: "shiv", to: "ravi", amountPaise: 300000, createdAt: 1, createdBy: "u1" }]);
+    expect(settled.balances).toMatchObject({ shiv: 0, ravi2: 600000 });
+    expect(memberNow(linked, "ravi")?.name).toBe("Ravi");
+  });
+
+  it("changes nothing on a trip where nobody was linked", () => {
+    const plain = before.filter((m) => m.id !== "ravi2");
+    expect(expenseNow(paidByRavi, plain)).toBe(paidByRavi);
+  });
+});
+
+describe("a settle-up tapped on two phones", () => {
+  const pay = (id: string, from: string, to: string, currency?: string) => ({ id, from, to, ...(currency ? { currency: currency as never } : {}) });
+
+  it("gets the same id from the payer and the receiver, whichever way round they see it", () => {
+    const a = settlementId({ from: "shiv", to: "asha" }, "INR", []);
+    expect(settlementId({ from: "shiv", to: "asha" }, "INR", [])).toBe(a);
+    expect(settlementId({ from: "asha", to: "shiv" }, "INR", [])).toBe(a);
+    expect(a).toMatch(/^s[a-z0-9]{14}$/);
+  });
+
+  it("recorded on both phones it is one payment, so the debt is settled once and doesn't flip", () => {
+    const owes = [exp("e1", 1000, "aarav", ["shiv", "aarav"])];
+    const t = computeLedger(members, owes, []).transfers[0];
+    const store = new Map<string, Payment>();
+    for (const by of ["u_shiv", "u_aarav"]) {
+      const id = settlementId(t, "INR", []); // neither phone has heard of the other's tap yet
+      store.set(id, { id, tripId: "t", from: t.from, to: t.to, amountPaise: t.amountPaise, createdAt: 1, createdBy: by });
+    }
+    expect(store.size).toBe(1);
+    const after = computeLedger(members, owes, [...store.values()]);
+    expect([after.balances.shiv, after.balances.aarav, after.transfers]).toEqual([0, 0, []]);
+  });
+
+  it("the next settle-up between the same two, after this one is saved, is a new record", () => {
+    const first = settlementId({ from: "shiv", to: "asha" }, "INR", []);
+    const second = settlementId({ from: "shiv", to: "asha" }, "INR", [pay(first, "shiv", "asha")]);
+    expect(second).not.toBe(first);
+  });
+
+  it("other people's settle-ups and other currencies don't change it", () => {
+    const base = settlementId({ from: "shiv", to: "asha" }, "INR", []);
+    expect(settlementId({ from: "shiv", to: "asha" }, "INR", [pay("x", "rohan", "asha"), pay("y", "shiv", "asha", "USD")])).toBe(base);
+    expect(settlementId({ from: "shiv", to: "asha" }, "USD" as never, [])).not.toBe(base);
+    expect(settlementId({ from: "shiv", to: "rohan" }, "INR", [])).not.toBe(base);
+  });
+});
+
+describe("an amount too large to be meant", () => {
+  it("is refused with a reason, instead of saved", () => {
+    expect(readAmount("99,99,99,99,999")).toBeNull();
+    expect(amountNote("99,99,99,99,999")).toMatch(/more than Orbit can keep/);
+    expect(parseRupees("9999999999999")).toBeNull();
+  });
+  it("up to 100 crore still goes through, and ordinary amounts are untouched", () => {
+    expect(readAmount("1,00,00,00,000")?.minor).toBe(MAX_AMOUNT_MINOR);
+    expect(readAmount("1450.50")?.minor).toBe(145050);
+    expect(amountNote("1450.50")).toBeNull();
+  });
+});
+
+describe("a minus typed in an amount box", () => {
+  it("stays in the box and is refused with the reason, instead of -50 being saved as 50", () => {
+    expect(amountChars("-")).toBe("-");
+    expect(amountChars("-50")).toBe("-50");
+    expect(amountChars("\u221250.25")).toBe("-50.25");
+    expect(amountChars("₹-1,450")).toBe("-1,450");
+    expect(readAmount("-50")).toBeNull();
+    expect(parseRupees(amountChars("-50"))).toBeNull();
+    expect(amountNote("-50", "INR")).toBe("An amount can't be less than zero");
+    expect(amountNote("-", "INR")).toBeNull();
+  });
+  it("a hyphen that isn't in front changes nothing", () => {
+    expect(amountChars("50-")).toBe("50");
+    expect(amountChars("1-450")).toBe("1450");
+    expect(amountChars("1,450.50")).toBe("1,450.50");
+    expect(amountNote("500/-", "INR")).toBeNull();
+    expect(readAmount("500/-")?.minor).toBe(50000);
+  });
+});
+
+describe("small amounts", () => {
+  const M = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: `M${i}`, color: "indigo" as const, userId: null, role: "member" as const }));
+
+  it("a currency with no smaller coin is split in whole units: 1,000 yen between three is 334, 333, 333", () => {
+    expect(coinOf("JPY")).toBe(100);
+    expect(coinOf("INR")).toBe(1);
+    expect(coinOf(undefined)).toBe(1);
+    expect(splitShares(100000, ["a", "b", "c"], coinOf("JPY"))).toEqual({ a: 33400, b: 33300, c: 33300 });
+    expect(splitByUnits(100000, [["a", 2], ["b", 1]], coinOf("JPY"))).toEqual({ a: 66700, b: 33300 });
+    const shares = expenseShares({ id: "e", tripId: "t", title: "Ramen", amountPaise: 100000, currency: "JPY", category: "Food", paidBy: "m0", splitAmong: ["m0", "m1", "m2"], day: 1, createdAt: 1, createdBy: "u" } as never, M(3));
+    expect(Object.values(shares)).toEqual([33400, 33300, 33300]);
+    expect(Object.values(shares).map((v) => formatMoney(v, "JPY"))).toEqual(["¥334", "¥333", "¥333"]);
+    // Rupees are split to the paisa, as before
+    expect(splitShares(1000, ["a", "b", "c"])).toEqual({ a: 334, b: 333, c: 333 });
+  });
+
+  it("86 people on a ₹40 bill: nobody owes enough to pay, but the payer is not 'settled up'", () => {
+    const members = M(86);
+    const bill = { id: "e", tripId: "t", title: "Chai", amountPaise: 4000, category: "Food", paidBy: "m0", splitAmong: members.map((m) => m.id), day: 1, createdAt: 1, createdBy: "u" } as never;
+    const ledger = computeLedger(members, [bill], []);
+    expect(ledger.transfers).toEqual([]);
+    const owed = stillOwed(ledger.balances, ledger.transfers);
+    expect(owed).toHaveLength(1);
+    expect(owed[0].id).toBe("m0");
+    expect(owed[0].amountPaise).toBeGreaterThan(3900);
+    // With real payments to come, or nothing owed, there is nothing extra to say
+    expect(stillOwed({ a: 5000, b: -5000 }, [{ from: "b", to: "a", amountPaise: 5000 }])).toEqual([]);
+    expect(stillOwed({ a: 20, b: -20 }, [])).toEqual([]);
+  });
+});
+
+describe("the sample on the first screen", () => {
+  it("is in the visitor's own money, a small round sum", () => {
+    expect(sampleOwed("en-IN")).toBe("₹800");
+    expect(sampleOwed("en-US")).toBe("$20");
+    expect(sampleOwed("ja-JP")).toBe("¥2,000");
+    expect(sampleOwed("en-GB")).toBe("£20");
+    expect(sampleOwed(undefined)).toBe("₹800");
+  });
+  it("is worth paying back in every currency Orbit knows, not 20 riel", () => {
+    expect(sampleOwed("km-KH")).toBe("KHR 40,000");
+    expect(sampleOwed("es-AR")).toBe("AR$15,000");
+    // Roughly what one US dollar buys, late 2026: only close enough to tell a fair sum from small change
+    const perDollar: Record<string, number> = {
+      ...{ INR: 88, USD: 1, EUR: 0.86, GBP: 0.75, AED: 3.67, THB: 32, SGD: 1.3, MYR: 4.2, LKR: 300, NPR: 140, AUD: 1.5, JPY: 150, CAD: 1.4, NZD: 1.7, CHF: 0.8, CNY: 7.1, HKD: 7.8, TWD: 31, KRW: 1400, IDR: 16500, VND: 26000, PHP: 58 },
+      ...{ KHR: 4000, LAK: 21700, MMK: 4000, BDT: 122, PKR: 282, BTN: 88, MVR: 15.4, MUR: 45, SAR: 3.75, QAR: 3.64, ILS: 3.3, TRY: 42, EGP: 48, MAD: 9.1, ZAR: 17.3, KES: 129, TZS: 2450, NGN: 1450, GEL: 2.7, SEK: 9.4, NOK: 10, DKK: 6.4, ISK: 125 },
+      ...{ PLN: 3.65, CZK: 21, HUF: 335, RON: 4.4, BRL: 5.4, MXN: 18.4, ARS: 1450, CLP: 950, COP: 3900, PEN: 3.4 },
+      ...{ AFN: 68, ALL: 83, AMD: 385, AOA: 915, AWG: 1.8, AZN: 1.7, BAM: 1.68, BBD: 2, BHD: 0.376, BIF: 2950, BMD: 1, BND: 1.3, BOB: 6.9, BSD: 1, BWP: 13.4 },
+      ...{ BYN: 3, BZD: 2, CDF: 2300, CRC: 505, CUP: 24, CVE: 95, DJF: 178, DOP: 63, DZD: 130, ERN: 15, ETB: 150, FJD: 2.27, GHS: 11, GMD: 72, GNF: 8700 },
+      ...{ GTQ: 7.66, GYD: 209, HNL: 26.2, HTG: 131, IQD: 1310, IRR: 600000, JMD: 160, JOD: 0.709, KGS: 87.4, KMF: 423, KWD: 0.307, KYD: 0.83, KZT: 520, LBP: 89500, LRD: 180 },
+      ...{ LSL: 17.3, LYD: 5.45, MDL: 17, MGA: 4480, MKD: 53, MNT: 3570, MOP: 8, MRU: 39.8, MWK: 1734, MZN: 63.9, NAD: 17.3, NIO: 36.8, OMR: 0.385, PAB: 1, PGK: 4.2 },
+      ...{ PYG: 7000, RSD: 101, RUB: 80, RWF: 1453, SBD: 8.2, SCR: 14, SDG: 600, SLE: 23, SOS: 571, SRD: 38, STN: 21, SYP: 11000, SZL: 17.3, TJS: 9.3, TMT: 3.5 },
+      ...{ TND: 2.95, TOP: 2.4, TTD: 6.8, UAH: 42, UGX: 3580, UYU: 39.8, UZS: 11950, VES: 230, VUV: 121, WST: 2.75, XAF: 564, XCD: 2.7, XCG: 1.8, XOF: 564, XPF: 102.6 },
+      ...{ YER: 238, ZMW: 22.5 },
+    };
+    const regions = "IN US FR GB AE TH SG MY LK NP AU JP CA NZ CH CN HK TW KR ID VN PH KH LA MM BD PK BT MV MU SA QA IL TR EG MA ZA KE TZ NG GE SE NO DK IS PL CZ HU RO BR MX AR CL CO PE AF AL AM AO AW AZ BA BB BH BI BM BN BO BS BW BY BZ CD CR CU CV DJ DO DZ ER ET FJ GH GM GN GT GY HN HT IQ IR JM JO KG KM KW KY KZ LB LR LS LY MD MG MK MN MO MR MW MZ NA NI OM PA PG PY RS RU RW SB SC SD SL SO SR ST SY SZ TJ TM TN TO TT UA UG UY UZ VE VU WS CM AG CW SN PF YE ZM".split(" ");
+    expect(new Set(regions.map((r) => currencyForLocale(`en-${r}`)))).toEqual(new Set(CURRENCIES));
+    for (const r of regions) {
+      const dollars = Number(sampleOwed(`en-${r}`).replace(/[^0-9]/g, "")) / perDollar[currencyForLocale(`en-${r}`)];
+      expect(dollars, `${r}: ${sampleOwed(`en-${r}`)}`).toBeGreaterThan(5);
+      expect(dollars, `${r}: ${sampleOwed(`en-${r}`)}`).toBeLessThan(30);
+    }
+  });
+});
+

@@ -11,6 +11,7 @@ import { newIncident } from "../lib/safetyFile/incidents";
 import { keepRoll } from "../lib/safetyFile/rolls";
 import { signForm } from "../lib/safetyFile/signed";
 import { PEOPLE_LIMIT } from "../lib/plans";
+import { staffLineId } from "../lib/repo/staffLines";
 import type { SafetyData } from "../lib/safetyFile/types";
 import { sharedView } from "../lib/shareLink";
 import { fetchShared, sharedUrl } from "../lib/shareView";
@@ -79,6 +80,35 @@ describe("a trip", () => {
   it("the owner can remove someone", async () => {
     await assertSucceeds(updateDoc(T("owner"), { memberUserIds: ["owner", "ravi"], updatedAt: 2 }));
   });
+  it("a member changes their own row and names nobody joined as, never another person's row or UPI ID", async () => {
+    const [m1, m2, m3] = trip().members;
+    // Ravi's UPI ID, his row, his account: not Asha's to change (settle-up pays whoever's UPI ID is on the row)
+    await assertFails(updateDoc(T("asha"), { members: [m1, m2, { ...m3, upiId: "asha@upi" }], updatedAt: 2 }));
+    await assertFails(updateDoc(T("asha"), { members: [m1, m2], updatedAt: 2 }));
+    await assertFails(updateDoc(T("asha"), { members: [m1, m2, { ...m3, userId: null }], updatedAt: 2 }));
+    // Her own name and UPI ID
+    const mine = { ...m2, name: "Asha K", upiId: "asha@upi" };
+    await assertSucceeds(updateDoc(T("asha"), { members: [m1, mine, m3], updatedAt: 2 }));
+    // A new name on the list, and renaming it; but no UPI ID of her choosing on a name with no account
+    const meera = { id: "m9", name: "Meera", userId: null };
+    await assertSucceeds(updateDoc(T("asha"), { members: [m1, mine, m3, meera], updatedAt: 3 }));
+    await assertSucceeds(updateDoc(T("asha"), { members: [m1, mine, m3, { ...meera, name: "Meera S" }], updatedAt: 4 }));
+    await assertFails(updateDoc(T("asha"), { members: [m1, mine, m3, { ...meera, name: "Meera S", upiId: "asha@upi" }], updatedAt: 5 }));
+    await assertFails(updateDoc(T("asha"), { members: [m1, mine, m3, { ...meera, name: "Meera S" }, { id: "m10", name: "Ravi", userId: "ravi", upiId: "asha@upi" }], updatedAt: 5 }));
+    // Leaving clears her own row
+    await assertSucceeds(updateDoc(T("asha"), { members: [m1, { ...mine, userId: null, upiId: null }, m3, { ...meera, name: "Meera S" }], memberUserIds: ["owner", "ravi"], updatedAt: 6 }));
+    // The owner still manages everyone
+    await assertSucceeds(updateDoc(T("owner"), { members: [m1, { ...m3, name: "Ravi P" }], updatedAt: 7 }));
+  });
+  it("who was removed is the owner's list: a member can't clear it to let someone back in", async () => {
+    await assertSucceeds(updateDoc(T("owner"), { memberUserIds: ["owner", "asha"], removed: ["ravi"], updatedAt: 2 }));
+    await assertFails(updateDoc(T("asha"), { removed: [], updatedAt: 3 }));
+    await assertFails(updateDoc(T("asha"), { removed: ["ravi", "owner"], updatedAt: 3 }));
+  });
+  it("nobody reads or writes the count of invite codes someone has tried", async () => {
+    await assertFails(getDoc(doc(db("asha"), "rateLimits/lookup_x")));
+    await assertFails(setDoc(doc(db("asha"), "rateLimits/lookup_x"), { start: 0, count: 0 }));
+  });
   it("nobody changes ownership, the invite code or the plan from a phone", async () => {
     for (const patch of [{ ownerId: "asha" }, { code: "ORB-X" }, { plan: "pro" }, { proUntil: 9e15 }, { proBy: "asha" }]) {
       await assertFails(updateDoc(T("asha"), patch));
@@ -92,6 +122,24 @@ describe("a trip", () => {
   it("only the owner deletes it", async () => {
     await assertFails(deleteDoc(T("asha")));
     await assertSucceeds(deleteDoc(T("owner")));
+  });
+});
+
+describe("someone who may only look at a friends' trip", () => {
+  it("is named by the organiser alone", async () => {
+    await assertFails(updateDoc(T("asha"), { lookers: ["ravi"], updatedAt: 2 }));
+    await assertSucceeds(updateDoc(T("owner"), { lookers: ["asha"], updatedAt: 2 }));
+    // and can't take themselves off
+    await assertFails(updateDoc(T("asha"), { lookers: [], updatedAt: 3 }));
+  });
+  it("can't change the plan, can change their own row and leave, and the others go on as before", async () => {
+    await updateDoc(T("owner"), { lookers: ["asha"], updatedAt: 2 });
+    await assertSucceeds(getDoc(T("asha")));
+    await assertFails(updateDoc(T("asha"), { days: [{ title: "Mine", stops: [] }], updatedAt: 3 }));
+    await assertFails(updateDoc(T("asha"), { name: "Mine", updatedAt: 3 }));
+    await assertSucceeds(updateDoc(T("ravi"), { days: [{ title: "One", stops: [] }], updatedAt: 3 }));
+    await assertSucceeds(setDoc(doc(db("asha"), "trips/t/expenses/e1"), { id: "e1" }));
+    await assertSucceeds(updateDoc(T("asha"), { members: [{ id: "m1", userId: "owner" }, { id: "m2", userId: null }, { id: "m3", userId: "ravi" }], memberUserIds: ["owner", "ravi"], updatedAt: 4 }));
   });
 });
 
@@ -176,6 +224,18 @@ describe("an agency trip", () => {
     await assertFails(getDocs(collection(db("asha"), "trips/a/private")));
     await assertFails(setDoc(pay("asha"), { price: 1 }));
     await assertFails(getDoc(pay("stranger")));
+  });
+  it("a list line for the agency's own people is kept where travellers can't read it", async () => {
+    const line = { id: "x1", tripId: "a", group: "Before leaving", text: "Print rooming list", done: false, staff: true, createdAt: 1, createdBy: "ravi" };
+    const own = (uid: string) => doc(db(uid), "trips/a/private", staffLineId("x1"));
+    const lines = (uid: string) => getDocs(query(collection(db(uid), "trips/a/private"), where("staff", "==", true)));
+    await assertSucceeds(setDoc(own("ravi"), line));
+    expect((await assertSucceeds(lines("owner"))).docs.map((d) => d.data().text)).toEqual(["Print rooming list"]);
+    await assertSucceeds(updateDoc(own("owner"), { done: true }));
+    await assertFails(getDoc(own("asha")));
+    await assertFails(lines("asha"));
+    await assertFails(setDoc(own("asha"), line));
+    await assertFails(lines("stranger"));
   });
   it("a traveller reads their own part of the payments and nobody else's; only the people who run the trip write it", async () => {
     const own = (uid: string, whose = "asha") => doc(db(uid), `trips/a/statements/${whose}`);
@@ -325,6 +385,104 @@ describe("photo limits", () => {
   it("a photo file is at most 15 MB", async () => {
     await assertFails(uploadBytes(ref(files("asha"), "trips/t/files/photo-t-p1-o"), new Uint8Array(15 * 1024 * 1024)));
     await assertSucceeds(uploadBytes(ref(files("asha"), "trips/t/files/photo-t-p1-o"), new Uint8Array([1])));
+  });
+});
+
+describe("deleting what someone else added", () => {
+  const admin = (fn: (f: Firestore) => Promise<unknown>) => env.withSecurityRulesDisabled(async (c) => void (await fn(c.firestore() as unknown as Firestore)));
+  beforeEach(() =>
+    admin(async (f) => {
+      await setDoc(doc(f, "trips/t"), trip({ terms: 2 }));
+      await setDoc(doc(f, "trips/t/meta/photos"), { count: 3 });
+      for (const id of ["p1", "p2", "p3"]) await setDoc(doc(f, `trips/t/photos/${id}`), { id, v: 2, uploaderMemberId: "m2", uploaderUid: "asha" });
+      await setDoc(doc(f, "trips/t/photos/old"), { id: "old", uploaderMemberId: "m2" });
+      for (const id of ["d1", "d2", "d3"]) await setDoc(doc(f, `trips/t/docs/${id}`), { id, tripId: "t", title: "Train ticket", createdBy: "asha" });
+      await setDoc(doc(f, "trips/a/docs/d1"), { id: "d1", tripId: "a", title: "Voucher", createdBy: "asha" });
+    }),
+  );
+
+  it("a photo: its uploader and the trip's owner can, another member can't", async () => {
+    await assertFails(deleteDoc(doc(db("ravi"), "trips/t/photos/p1")));
+    await assertSucceeds(deleteDoc(doc(db("asha"), "trips/t/photos/p1")));
+    await assertSucceeds(deleteDoc(doc(db("owner"), "trips/t/photos/p2")));
+    await assertFails(deleteDoc(doc(db("stranger"), "trips/t/photos/p3")));
+  });
+
+  it("nobody can make a photo theirs, or add one under another person's account; likes still work", async () => {
+    await assertFails(updateDoc(doc(db("ravi"), "trips/t/photos/p1"), { uploaderUid: "ravi" }));
+    await assertFails(updateDoc(doc(db("ravi"), "trips/t/photos/old"), { uploaderUid: "ravi" }));
+    await assertSucceeds(updateDoc(doc(db("ravi"), "trips/t/photos/p1"), { favBy: ["ravi"], caption: "Sunset" }));
+    await assertFails(setDoc(doc(db("ravi"), "trips/t/photos/new1"), { id: "new1", v: 2, uploaderUid: "asha" }));
+    await assertSucceeds(setDoc(doc(db("ravi"), "trips/t/photos/new2"), { id: "new2", v: 2, uploaderUid: "ravi" }));
+    // The owner removed asha's photo and taps Undo: it goes back as hers
+    await assertSucceeds(deleteDoc(doc(db("owner"), "trips/t/photos/p3")));
+    await assertSucceeds(setDoc(doc(db("owner"), "trips/t/photos/p3"), { id: "p3", v: 2, uploaderUid: "asha" }));
+  });
+
+  it("a document: the person who added it and the trip's owner can, another member can't, and can't take it over", async () => {
+    await assertFails(deleteDoc(doc(db("ravi"), "trips/t/docs/d1")));
+    await assertFails(updateDoc(doc(db("ravi"), "trips/t/docs/d1"), { createdBy: "ravi" }));
+    await assertSucceeds(updateDoc(doc(db("ravi"), "trips/t/docs/d1"), { title: "Train ticket, coach B2" }));
+    await assertSucceeds(getDoc(doc(db("ravi"), "trips/t/docs/d1")));
+    await assertSucceeds(setDoc(doc(db("ravi"), "trips/t/docs/mine"), { id: "mine", tripId: "t", title: "Hotel", createdBy: "ravi" }));
+    await assertSucceeds(deleteDoc(doc(db("asha"), "trips/t/docs/d1")));
+    await assertSucceeds(deleteDoc(doc(db("owner"), "trips/t/docs/d2")));
+    await assertFails(deleteDoc(doc(db("stranger"), "trips/t/docs/d3")));
+  });
+
+  it("on an agency trip a tour leader can remove a client's document", async () => {
+    await assertSucceeds(deleteDoc(doc(db("ravi"), "trips/a/docs/d1")));
+  });
+
+  it("on an agency trip a client can't change the agency's bookings or someone else's ticket", async () => {
+    await admin(async (f) => {
+      await setDoc(doc(f, "trips/a/bookings/b1"), { id: "b1", tripId: "a", title: "Book hotel", status: "open" });
+      await setDoc(doc(f, "trips/a/docs/agencys"), { id: "agencys", tripId: "a", title: "Bus pass", createdBy: "owner" });
+      await setDoc(doc(f, "trips/t/bookings/b1"), { id: "b1", tripId: "t", title: "Book hotel", status: "open" });
+    });
+    // asha is a client on trip a; ravi is its tour leader
+    await assertFails(updateDoc(doc(db("asha"), "trips/a/bookings/b1"), { status: "booked" }));
+    await assertFails(deleteDoc(doc(db("asha"), "trips/a/bookings/b1")));
+    await assertFails(setDoc(doc(db("asha"), "trips/a/bookings/b2"), { id: "b2", tripId: "a", title: "Mine" }));
+    await assertSucceeds(updateDoc(doc(db("ravi"), "trips/a/bookings/b1"), { status: "booked" }));
+    await assertSucceeds(updateDoc(doc(db("owner"), "trips/a/bookings/b1"), { status: "open" }));
+    await assertFails(updateDoc(doc(db("asha"), "trips/a/docs/agencys"), { title: "Changed" }));
+    await assertSucceeds(updateDoc(doc(db("asha"), "trips/a/docs/d1"), { title: "My voucher" }));
+    await assertSucceeds(updateDoc(doc(db("ravi"), "trips/a/docs/agencys"), { title: "Bus pass, seat 4" }));
+    // Friends plan together: on their trip anyone moves a booking on
+    await assertSucceeds(updateDoc(doc(db("asha"), "trips/t/bookings/b1"), { status: "booked" }));
+  });
+});
+
+describe("the list of people on a trip", () => {
+  it("can't be padded with the same person again, and padding would not block photos anyway", async () => {
+    const padded = ["owner", "asha", "ravi", ...Array(20).fill("asha")];
+    await assertFails(updateDoc(T("asha"), { memberUserIds: padded }));
+    await assertFails(updateDoc(T("owner"), { memberUserIds: padded }));
+    // Leaving still works
+    await assertSucceeds(updateDoc(T("ravi"), { memberUserIds: ["owner", "asha"], updatedAt: 2 }));
+    // A list already padded (written before this rule) counts each person once for the photo limit
+    await env.withSecurityRulesDisabled(async (c) => {
+      const f = c.firestore() as unknown as Firestore;
+      await setDoc(doc(f, "trips/t"), trip({ terms: 2, memberUserIds: padded }));
+      await setDoc(doc(f, "trips/t/meta/photos"), { count: 1 });
+    });
+    await assertSucceeds(setDoc(doc(db("asha"), "trips/t/photos/px"), { id: "px", v: 2, uploaderUid: "asha" }));
+  });
+});
+
+describe("the record of money taken out", () => {
+  const entry = (by: string, over: object = {}) => ({ id: "l1", tripId: "t", at: 1, by, kind: "expense_deleted", itemId: "e1", title: "Dinner", amountPaise: 50000, ...over });
+  it("a member writes an entry under their own name, and nobody can change or delete it", async () => {
+    await assertFails(setDoc(doc(db("asha"), "trips/t/moneyLog/l1"), entry("ravi")));
+    await assertFails(setDoc(doc(db("asha"), "trips/t/moneyLog/l1"), entry("asha", { tripId: "a" })));
+    await assertFails(setDoc(doc(db("stranger"), "trips/t/moneyLog/l1"), entry("stranger")));
+    await assertSucceeds(setDoc(doc(db("asha"), "trips/t/moneyLog/l1"), entry("asha")));
+    await assertSucceeds(getDoc(doc(db("ravi"), "trips/t/moneyLog/l1")));
+    await assertFails(getDoc(doc(db("stranger"), "trips/t/moneyLog/l1")));
+    await assertFails(updateDoc(doc(db("asha"), "trips/t/moneyLog/l1"), { title: "Nothing" }));
+    await assertFails(deleteDoc(doc(db("asha"), "trips/t/moneyLog/l1")));
+    await assertFails(deleteDoc(doc(db("owner"), "trips/t/moneyLog/l1")));
   });
 });
 

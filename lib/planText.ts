@@ -28,9 +28,27 @@ const NATIVE: Record<string, string> = {
   urdu: "اردو",
 };
 
-/** "Marathi" → "मराठी"; anything else as given. */
+/** The other languages by their English names, for the phone to say in their own words */
+const CODES: Record<string, string> = {
+  afrikaans: "af", albanian: "sq", amharic: "am", arabic: "ar", armenian: "hy", assamese: "as", azerbaijani: "az", basque: "eu", belarusian: "be", bosnian: "bs", bulgarian: "bg", burmese: "my", catalan: "ca",
+  chinese: "zh", "simplified chinese": "zh-Hans", "chinese (simplified)": "zh-Hans", "traditional chinese": "zh-Hant", "chinese (traditional)": "zh-Hant", cantonese: "yue", mandarin: "zh", croatian: "hr", czech: "cs", danish: "da", dutch: "nl", estonian: "et",
+  filipino: "fil", tagalog: "fil", finnish: "fi", french: "fr", galician: "gl", georgian: "ka", german: "de", greek: "el", hebrew: "he", hungarian: "hu", icelandic: "is", indonesian: "id", irish: "ga", italian: "it", japanese: "ja", kazakh: "kk", khmer: "km",
+  korean: "ko", lao: "lo", latvian: "lv", lithuanian: "lt", macedonian: "mk", malay: "ms", maltese: "mt", mongolian: "mn", norwegian: "no", pashto: "ps", persian: "fa", farsi: "fa", polish: "pl", portuguese: "pt", romanian: "ro", russian: "ru", serbian: "sr",
+  sindhi: "sd", sinhala: "si", sinhalese: "si", slovak: "sk", slovenian: "sl", somali: "so", spanish: "es", swahili: "sw", swedish: "sv", thai: "th", tibetan: "bo", turkish: "tr", ukrainian: "uk", uzbek: "uz", vietnamese: "vi", welsh: "cy",
+};
+
+/** "Marathi" → "मराठी", "German" → "Deutsch"; anything the phone has no word for, as given. */
 export function languageLabel(name: string): string {
-  return NATIVE[name.trim().toLowerCase()] ?? name;
+  const key = name.trim().toLowerCase();
+  if (NATIVE[key]) return NATIVE[key];
+  const code = CODES[key];
+  if (!code) return name;
+  try {
+    const own = new Intl.DisplayNames([code], { type: "language" }).of(code);
+    return own && own !== code ? own.charAt(0).toLocaleUpperCase(code) + own.slice(1) : name;
+  } catch {
+    return name;
+  }
 }
 
 export function stopPlace(s: Pick<Stop, "place" | "placeEn">, en: boolean): string {
@@ -42,8 +60,50 @@ export function stopNote(s: Pick<Stop, "note" | "noteEn" | "placeEn">, en: boole
   return en && s.placeEn ? s.noteEn || s.note : s.note;
 }
 
+/** The title a new day gets: nobody wrote it, so it is never shown as the day's name */
+export const autoTitle = (day: number): string => `Day ${day} Highlights`;
+/** The same, with what older versions of the app wrote ("Arrival & Kickoff"), and "Day 2", which a cleared name was saved as */
+export const AUTO_TITLE = /^(?:Day \d+(?: Highlights)?|Arrival & Kickoff|Wrap-up & Departure)$/;
+
+/** The day's own name, or "" while nobody has given it one */
 export function dayTitle(d: Pick<Day, "title" | "titleEn">, en: boolean): string {
-  return en && d.titleEn ? d.titleEn : d.title;
+  const title = en && d.titleEn ? d.titleEn : d.title;
+  return AUTO_TITLE.test(title) ? "" : title;
+}
+
+/** Longer than this, a day's name takes a third line on its card */
+const CARD_NAME = 30;
+/** A name that is not a route is cut here, after a whole word */
+const CARD_WORDS = 44;
+
+/**
+ * A day's name as its card says it, in one or two lines: "Satpur to Akola" for "Satpur → Someshwar → Trimbak
+ * → Igatpuri → Akola". What stands in brackets goes first. The whole name is on the opened day.
+ */
+export function shortDayTitle(title: string): string {
+  const whole = title.trim();
+  if (whole.length <= CARD_NAME) return whole;
+  const bare = whole.replace(/\s*[([][^)\]]*[)\]]/g, "").replace(/\s+/g, " ").trim() || whole;
+  const stops = bare.split(/\s*(?:→|➔|➜|->|=>|–>)\s*/).filter(Boolean);
+  if (stops.length > 1) {
+    const [from, to] = [stops[0], stops[stops.length - 1]];
+    return cut(from === to ? `${from} and back` : `${from} to ${to}`);
+  }
+  return cut(bare);
+}
+function cut(s: string): string {
+  if (s.length <= CARD_WORDS) return s;
+  const head = s.slice(0, CARD_WORDS + 1);
+  const end = head.lastIndexOf(" ");
+  return `${(end > CARD_WORDS / 2 ? head.slice(0, end) : s.slice(0, CARD_WORDS)).replace(/[\s,;:&–—-]+$/, "")}…`;
+}
+
+/**
+ * Where a very long name may break when it has no room: "Thiruvanantha-puram" rather than a lone "m" on the next line.
+ * A soft hyphen after a vowel, at least four letters from either end; nothing shows while the name fits.
+ */
+export function softBreaks(text: string): string {
+  return text.replace(/[A-Za-z]{12,}/g, (w) => w.replace(/(?<=^.{3,}[aeiou])(?=[bcdfghjklmnpqrstvwxyz]{1,2}[aeiou].{2,}$)/gi, "\u00ad"));
 }
 
 export function dayStay(d: Pick<Day, "stay" | "stayEn">, en: boolean): string {

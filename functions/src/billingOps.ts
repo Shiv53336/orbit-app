@@ -75,8 +75,20 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
     return trip;
   }
 
-  async function checkAccount(uid: string, tag: string | undefined) {
-    if (tag && tag !== (await accountTag(uid))) throw new BillingError("permission-denied", "This purchase belongs to another Orbit account");
+  /**
+   * A purchase belongs to the Orbit account it was made from: Google Play keeps the account's tag with it.
+   * One with no tag is from an app version that did not send it; those are taken until older versions stop
+   * working (OLD_APPS_UNTIL). After that a purchase nobody can be shown to have made is refused, or the
+   * first account to report a token would still get it.
+   */
+  async function checkAccount(uid: string, tag: string | undefined, record: FirebaseFirestore.DocumentReference) {
+    if (!tag) {
+      // Already on this person's books (bought before tags were sent): theirs, as it was
+      if (((await record.get()).data() as { uid?: string } | undefined)?.uid === uid) return;
+      if (now() >= OLD_APPS_UNTIL) throw new BillingError("permission-denied", "This purchase isn't tied to an Orbit account. Update Orbit and tap Restore purchases.");
+      return;
+    }
+    if (tag !== (await accountTag(uid))) throw new BillingError("permission-denied", "This purchase belongs to another Orbit account");
   }
 
   const grant = (plan: TripPlan, ent: Entitlement): TripGrant => (plan === "pro" && ent.proUntil ? { plan, proUntil: ent.proUntil } : { plan });
@@ -118,7 +130,9 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
           const d = decideNewTrip(ent.data() as Entitlement | undefined, !!opts.agency, now());
           if (!d.ok) throw new BillingError("failed-precondition", "Your free client trip is used. Each new one needs a Big Group Pass.", "payment-required");
           const given: TripGrant = { ...grant(d.plan, d.next), terms: TERMS, ...(d.big ? { big: true } : {}) };
-          tx.set(slotRef(tripId), { uid, ...given, agency: !!opts.agency, at: now() });
+          // Whether this one used up the agency's free client trip: a try-out deleted the same day gives it back
+          const freeOne = !!opts.agency && !(ent.data() as Entitlement | undefined)?.agencyTripUsed && !!d.next.agencyTripUsed;
+          tx.set(slotRef(tripId), { uid, ...given, agency: !!opts.agency, ...(freeOne ? { freeOne } : {}), at: now() });
           tx.set(entRef(uid), { ...d.next, updatedAt: now() }, { merge: true });
           return given;
         }
@@ -139,13 +153,17 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
       return db.runTransaction(async (tx) => {
         const slot = await tx.get(slotRef(tripId));
         const snap = await tx.get(tripRef(tripId));
-        const s = slot.data() as { uid: string; plan: TripPlan; at: number } | undefined;
+        const s = slot.data() as { uid: string; plan: TripPlan; at: number; freeOne?: boolean } | undefined;
         const trip = snap.data() as TripLike | undefined;
-        const ok = s?.uid === uid && s.plan === "free" && !(s as TripGrant).terms && now() - s.at < FREE_TRIP_RETURN_MS && (!trip || (trip.ownerId === uid && trip.memberUserIds?.length === 1));
-        if (!ok) throw new BillingError("failed-precondition", "This trip can't be swapped for a new free one");
+        const tryOut = s?.uid === uid && now() - s.at < FREE_TRIP_RETURN_MS && (!trip || (trip.ownerId === uid && trip.memberUserIds?.length === 1));
+        const ownFree = tryOut && s!.plan === "free" && !(s as TripGrant).terms;
+        // An agency's free client trip, made to try things out and deleted the same day before anyone joined:
+        // it comes back too. It used to be gone for good after one test.
+        const agencyFree = tryOut && !!s!.freeOne;
+        if (!ownFree && !agencyFree) throw new BillingError("failed-precondition", "This trip can't be swapped for a new free one");
         tx.delete(slotRef(tripId));
         if (snap.exists) tx.delete(tripRef(tripId));
-        tx.set(entRef(uid), { freeTripUsed: false, updatedAt: now() }, { merge: true });
+        tx.set(entRef(uid), { ...(agencyFree ? { agencyTripUsed: false } : { freeTripUsed: false }), updatedAt: now() }, { merge: true });
         return { returned: true as const };
       });
     },
@@ -187,17 +205,24 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
       const hash = tokenHash(token);
       if (productId === PRODUCTS.tripPass || isBigProduct(productId)) {
         const p = await play.getProduct(productId, token);
-        if (p.purchaseState === 2) throw new BillingError("failed-precondition", "The payment is still pending with Google Play", "pending");
+        if (p.purchaseState === 2) {
+          // A slow payment (cash at a shop, a bank transfer): remembered with its buyer, so Google Play's
+          // notice that it went through can credit it without waiting for the app to be opened again
+          await checkAccount(uid, p.obfuscatedExternalAccountId, db.collection("purchases").doc(hash));
+          const rec = db.collection("purchases").doc(hash);
+          if (!(await rec.get()).exists) await rec.set({ uid, productId, pending: true, at: now() });
+          throw new BillingError("failed-precondition", "The payment is still pending with Google Play", "pending");
+        }
         if (p.purchaseState !== 0) throw new BillingError("failed-precondition", "Google Play says this purchase was cancelled");
-        await checkAccount(uid, p.obfuscatedExternalAccountId);
+        await checkAccount(uid, p.obfuscatedExternalAccountId, db.collection("purchases").doc(hash));
         const qty = Math.max(1, Math.floor(p.quantity ?? 1));
         const entitlement = await db.runTransaction(async (tx) => {
           const rec = await tx.get(db.collection("purchases").doc(hash));
           const ent = ((await tx.get(entRef(uid))).data() ?? {}) as Entitlement;
-          if (rec.exists) {
-            if ((rec.data() as { uid: string }).uid !== uid) throw new BillingError("permission-denied", "This purchase belongs to another Orbit account");
-            return ent;
-          }
+          const known = rec.data() as { uid: string; pending?: boolean } | undefined;
+          if (known && known.uid !== uid) throw new BillingError("permission-denied", "This purchase belongs to another Orbit account");
+          // Credited already; one only noted as pending is credited now
+          if (known && !known.pending) return ent;
           const field = isBigProduct(productId) ? "bigCredits" : "passCredits";
           const next = { ...ent, [field]: Math.max(0, ent[field] ?? 0) + qty, updatedAt: now() };
           tx.set(db.collection("purchases").doc(hash), { uid, productId, orderId: p.orderId ?? null, quantity: qty, at: now() });
@@ -211,7 +236,7 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
 
       if (productId === PRODUCTS.pro) {
         const s = await play.getSubscription(token);
-        await checkAccount(uid, s.externalAccountIdentifiers?.obfuscatedExternalAccountId);
+        await checkAccount(uid, s.externalAccountIdentifiers?.obfuscatedExternalAccountId, db.collection("subscriptions").doc(hash));
         const item = s.lineItems?.find((l) => l.productId === PRODUCTS.pro) ?? s.lineItems?.[0];
         const expiry = item?.expiryTime ? Date.parse(item.expiryTime) : 0;
         const until = proUntilFrom(s.subscriptionState, expiry, now());
@@ -239,7 +264,24 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
     async handleNotification(message: {
       subscriptionNotification?: { purchaseToken?: string };
       voidedPurchaseNotification?: { purchaseToken?: string; productType?: number };
+      oneTimeProductNotification?: { purchaseToken?: string; sku?: string; notificationType?: number };
     }): Promise<void> {
+      // A pass whose payment was pending has gone through (type 1) or was dropped (type 2). It used to be
+      // ignored here, so the pass arrived only when the buyer next opened the app.
+      const once = message.oneTimeProductNotification;
+      if (once?.purchaseToken) {
+        const recRef = db.collection("purchases").doc(tokenHash(once.purchaseToken));
+        const rec = (await recRef.get()).data() as { uid?: string | null; productId?: string; pending?: boolean } | undefined;
+        if (!rec?.pending || !rec.uid) return; // credited already, or the app hasn't reported it: verifyPurchase will
+        if (once.notificationType === 2) return void (await recRef.delete());
+        try {
+          await this.verifyPurchase(rec.uid, rec.productId ?? once.sku ?? "", once.purchaseToken);
+        } catch (e) {
+          // Still pending: the next notice, or the app, tries again. Anything else is for the caller to retry.
+          if (!(e instanceof BillingError && e.reason === "pending")) throw e;
+        }
+        return;
+      }
       const sub = message.subscriptionNotification?.purchaseToken;
       if (sub) {
         const s = await play.getSubscription(sub);
@@ -270,8 +312,12 @@ export function billingOps(db: Firestore, play: PlayApi, now: () => number = Dat
         const recRef = db.collection("purchases").doc(tokenHash(voided));
         await db.runTransaction(async (tx) => {
           const rec = await tx.get(recRef);
-          const data = rec.data() as { uid: string; productId?: string; quantity?: number; voided?: boolean } | undefined;
+          const data = rec.data() as { uid: string | null; productId?: string; quantity?: number; voided?: boolean; pending?: boolean } | undefined;
           if (!data || data.voided) return;
+          // Never paid for: no pass was given, so there is none to take back
+          if (data.pending) return void tx.update(recRef, { voided: true, pending: false });
+          // The buyer deleted their account (accountOps): there are no passes left to take back
+          if (!data.uid) return void tx.update(recRef, { voided: true });
           const ent = ((await tx.get(entRef(data.uid))).data() ?? {}) as Entitlement;
           // Take back the passes if they're still unused; a trip already made keeps its plan.
           const field = isBigProduct(data.productId) ? "bigCredits" : "passCredits";

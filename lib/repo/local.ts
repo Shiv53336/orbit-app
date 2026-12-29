@@ -1,7 +1,8 @@
 import { makeInviteCode, newId } from "../ids";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
 import { readJSON, writeJSON } from "../storage";
-import { addMember, nextColor, withoutMemberAccess } from "../members";
+import { planLogAfter } from "../planLog";
+import { addMember, handOver, nextColor, withoutMemberAccess } from "../members";
 import {
   type AppUser,
   type CollectionMap,
@@ -15,8 +16,9 @@ import {
   type UserId,
 } from "../types";
 import { forgetSafety } from "../safetyFile/phone";
-import { filesOf, forgetTripWaiting } from "../waitingPhotos";
+import { filesOf, forgetTripWaiting, waitingPhotos } from "../waitingPhotos";
 import { BlobStore } from "./blobs";
+import { autoTitle } from "../planText";
 import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
 
 const DB_KEY = "orbit.v1.db";
@@ -46,7 +48,7 @@ function sameArray<T>(a: T[] | undefined, b: T[]): boolean {
 
 export function defaultDays(count: number): Day[] {
   return Array.from({ length: count }, (_, i) => ({
-    title: i === 0 ? "Arrival & Kickoff" : count > 1 && i === count - 1 ? "Wrap-up & Departure" : `Day ${i + 1} Highlights`,
+    title: autoTitle(i + 1),
     stops: [],
   }));
 }
@@ -158,9 +160,10 @@ export class LocalRepository implements Repository {
       ownerId: owner.id,
       memberUserIds: [owner.id],
       members,
-      joinPolicy: "open",
+      // A client trip holds tickets, payments and health answers: the agency approves who comes in, unless it turns that off
+      joinPolicy: input.agency ? "approval" : "open",
       joinRequests: [],
-      ...(input.destinations && input.destinations.length > 1 ? { destinations: input.destinations } : {}),
+      ...(input.destinations?.length ? { destinations: input.destinations } : {}),
       ...(input.agency ? { agency: input.agency } : {}),
       createdAt: now,
       updatedAt: now,
@@ -169,8 +172,20 @@ export class LocalRepository implements Repository {
     return trip;
   }
 
+  async lookUp(): Promise<{ gone: null }> {
+    return { gone: null };
+  }
+
+  unsent(): boolean {
+    return typeof navigator !== "undefined" && navigator.onLine === false;
+  }
+
   async updateTrip(tripId: string, patch: TripPatch): Promise<void> {
-    this.patchTrip(tripId, (t) => ({ ...t, ...patch }));
+    const uid = readJSON<{ id?: string } | null>("orbit.v1.session", null)?.id ?? null;
+    this.patchTrip(tripId, (t) => {
+      const planLog = planLogAfter(t, patch, uid);
+      return { ...t, ...patch, ...(planLog ? { planLog } : {}) };
+    });
   }
 
   async resetInviteCode(tripId: string): Promise<string> {
@@ -181,6 +196,11 @@ export class LocalRepository implements Repository {
 
   async saveFeedback(tripId: string, _userId: UserId, memberId: string, value: TripFeedback): Promise<void> {
     this.patchTrip(tripId, (t) => ({ ...t, feedback: { ...(t.feedback ?? {}), [memberId]: value } }));
+  }
+
+  async tripIfBare(tripId: string): Promise<Trip | null> {
+    const used = Object.values(this.db.items[tripId] ?? {}).some((c) => Object.keys(c ?? {}).length) || waitingPhotos().some((p) => p.tripId === tripId);
+    return used ? null : (this.db.trips[tripId] ?? null);
   }
 
   async deleteTrip(tripId: string): Promise<void> {
@@ -210,7 +230,7 @@ export class LocalRepository implements Repository {
   async joinTrip(tripId: string, user: AppUser, claimMemberId: string | null): Promise<void> {
     const t = this.requireTrip(tripId);
     if (t.memberUserIds.includes(user.id)) return;
-    if ((t.joinPolicy ?? "open") === "approval") throw new Error("This trip needs the admin's approval to join");
+    if ((t.joinPolicy ?? "open") === "approval") throw new Error("The organiser says yes to each new person on this trip. Ask to join instead");
     this.patchTrip(tripId, (trip) => addMember(trip, user, claimMemberId));
   }
 
@@ -268,6 +288,12 @@ export class LocalRepository implements Repository {
     this.patchTrip(tripId, (trip) => ({ ...trip, ...withoutMemberAccess(trip, user.id) }));
   }
 
+  async handOverTrip(tripId: string, userId: UserId): Promise<void> {
+    const patch = handOver(this.requireTrip(tripId), userId);
+    if (!patch) throw new Error("They have to join the trip first");
+    this.patchTrip(tripId, (trip) => ({ ...trip, ...patch }));
+  }
+
   async removeMember(tripId: string, userId: UserId): Promise<void> {
     this.patchTrip(tripId, (trip) => ({ ...trip, ...withoutMemberAccess(trip, userId) }));
   }
@@ -297,6 +323,29 @@ export class LocalRepository implements Repository {
 
   async update<K extends CollectionName>(tripId: string, name: K, id: string, patch: Partial<CollectionMap[K]>): Promise<void> {
     this.writeCollection(tripId, name, (col) => (col[id] ? { ...col, [id]: { ...col[id], ...patch } } : col));
+  }
+
+  /** Everything lives on this phone: there is no server to wait for. */
+  async allSaved(): Promise<boolean> {
+    return true;
+  }
+
+  async setLike(tripId: string, photoId: string, userId: string, on: boolean): Promise<void> {
+    this.writeCollection(tripId, "photos", (col) => {
+      const p = col[photoId];
+      if (!p) return col;
+      const rest = (p.favBy ?? []).filter((u) => u !== userId);
+      return { ...col, [photoId]: { ...p, favBy: on ? [...rest, userId] : rest } };
+    });
+  }
+
+  async setTick(tripId: string, itemId: string, userId: string, on: boolean): Promise<void> {
+    this.writeCollection(tripId, "checklist", (col) => {
+      const c = col[itemId];
+      if (!c) return col;
+      const rest = (c.doneBy ?? []).filter((u) => u !== userId);
+      return { ...col, [itemId]: { ...c, doneBy: on ? [...rest, userId] : rest } };
+    });
   }
 
   async remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void> {

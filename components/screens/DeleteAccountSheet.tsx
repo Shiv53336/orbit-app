@@ -1,21 +1,49 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { DELETE_CONFIRMATION } from "@/lib/account";
+import { useMemo, useState, type FormEvent } from "react";
+import { DELETE_CONFIRMATION, PLAY_SUBSCRIPTIONS_URL, deletionWarnings, leavesBehind } from "@/lib/account";
 import { auth } from "@/lib/auth";
-import type { AppUser } from "@/lib/types";
-import { Icon } from "../ui/Icon";
+import { useEntitlement } from "@/lib/billing";
+import { useStuck } from "@/lib/hooks";
+import type { AppUser, Trip } from "@/lib/types";
+import { PaperButton, paperBtn } from "../paper";
+import { SheetTitle } from "../trip/info/rows";
 import { Sheet } from "../ui/Sheet";
-import { cn } from "../ui/cn";
-import { inputCls, labelCls } from "../ui/form";
 
-/** Profile → Delete account. Typed confirmation, then the account and its data are gone for good. */
-export function DeleteAccountSheet({ user, onClose }: { user: AppUser; onClose: () => void }) {
+/** Named one by one up to this many, then counted */
+const NAMED = 6;
+
+function Names({ trips, note }: { trips: Trip[]; note?: (t: Trip) => string }) {
+  const rest = trips.length - NAMED;
+  return (
+    <ul>
+      {trips.slice(0, rest === 1 ? NAMED + 1 : NAMED).map((t) => (
+        <li key={t.id}>
+          {t.name}
+          {note && <span className="font-medium">{note(t)}</span>}
+        </li>
+      ))}
+      {rest > 1 && <li>and {rest} more</li>}
+    </ul>
+  );
+}
+
+const others = (t: Trip) => `, ${t.memberUserIds.length - 1} other ${t.memberUserIds.length === 2 ? "person" : "people"}`;
+
+/**
+ * Profile → Delete account. Says what happens to each of this person's trips, by name, before a typed confirmation;
+ * then the account and its data are gone for good. `trips`: theirs, null while they are being read.
+ */
+export function DeleteAccountSheet({ user, trips, onClose }: { user: AppUser; trips: Trip[] | null; onClose: () => void }) {
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cloud = auth().provider === "google";
-  const ready = typed.trim().toUpperCase() === DELETE_CONFIRMATION && !busy;
+  const bought = deletionWarnings(useEntitlement(cloud ? user.id : null));
+  const after = useMemo(() => leavesBehind(trips ?? [], user.id), [trips, user.id]);
+  const unknown = cloud && trips === null;
+  const stuck = useStuck(unknown);
+  const ready = typed.trim().toUpperCase() === DELETE_CONFIRMATION && !busy && !unknown;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -31,63 +59,86 @@ export function DeleteAccountSheet({ user, onClose }: { user: AppUser; onClose: 
   }
 
   return (
-    <Sheet open onClose={busy ? () => undefined : onClose} title="Delete account">
+    <Sheet open onClose={busy ? () => undefined : onClose} title={<SheetTitle sub={user.email ?? "Profile on this phone"}>{cloud ? "Delete your account?" : "Delete everything on this phone?"}</SheetTitle>}>
       <form onSubmit={submit} className="space-y-4">
-        <p className="t-label text-muted -mt-2">{user.email ?? "Profile on this device"}</p>
-
-        <div className="rounded-2xl border border-danger-line bg-danger-tint p-4 space-y-2">
-          <p className="t-body font-semibold text-danger inline-flex items-center gap-2">
-            <Icon name="trash" className="w-4 h-4" strokeWidth={2} />
-            This can&apos;t be undone
-          </p>
-          <ul className="t-label text-ink/80 space-y-1.5 list-disc pl-4">
-            {cloud ? (
-              <>
-                <li>Trips where you&apos;re the only member are deleted with their photos, expenses and files.</li>
-                <li>
-                  In shared trips you leave the group. What you added there stays for the others, under your name, without your UPI ID. If you were the
-                  admin, the next member becomes admin.
-                </li>
-                <li>Your profile, private vault files and pending join requests are deleted.</li>
-                <li>Your sign-in for Orbit is removed. You can sign up again later as a new user.</li>
-              </>
-            ) : (
-              <li>Everything Orbit saved on this phone is deleted.</li>
-            )}
-          </ul>
+        <div className="pf-gone">
+          {!cloud && (
+            <div className="pf-gone-red">
+              <b>This can&apos;t be undone</b>
+              <p>Every trip, photo, expense and file Orbit saved on this phone is deleted.</p>
+            </div>
+          )}
+          {cloud && after.forAll.length > 0 && (
+            <div className="pf-gone-red">
+              <b>{after.forAll.length === 1 ? "This client trip is deleted for everyone on it" : `These ${after.forAll.length} client trips are deleted for everyone on them`}</b>
+              <Names trips={after.forAll} note={others} />
+              <p>The plan, photos, payments and signed forms go too, for every traveller. To keep a trip, first add a tour leader who has joined it: the trip then passes to them.</p>
+            </div>
+          )}
+          {cloud && after.alone.length > 0 && (
+            <div className={after.forAll.length ? undefined : "pf-gone-red"}>
+              <b>{after.alone.length === 1 ? "This trip is deleted: nobody else has joined it" : `These ${after.alone.length} trips are deleted: nobody else has joined them`}</b>
+              <Names trips={after.alone} />
+            </div>
+          )}
+          {cloud && after.passed.length > 0 && (
+            <div>
+              <b>Someone else will run {after.passed.length === 1 ? "this trip" : "these trips"}</b>
+              <Names trips={after.passed.map((p) => p.trip)} note={(t) => `, by ${after.passed.find((p) => p.trip.id === t.id)!.to}`} />
+            </div>
+          )}
+          {cloud && (
+            <div>
+              <b>{after.passed.length + after.left.length > 0 ? "What stays and what goes" : "What goes"}</b>
+              {after.passed.length + after.left.length > 0 && <p>What you added to trips with other people stays there under your name, without your UPI ID.</p>}
+              <p>Your profile, private Vault files and requests to join are deleted, and it can&apos;t be undone. You can sign up again later as a new person.</p>
+            </div>
+          )}
+          {bought.pro && (
+            <div className="pf-gone-red">
+              <b>Cancel Orbit Pro first</b>
+              <p>Deleting your account doesn&apos;t cancel your subscription. Google Play keeps charging for it until you cancel it there.</p>
+              <a href={PLAY_SUBSCRIPTIONS_URL} target="_blank" rel="noreferrer" className={paperBtn("line", "mt-2.5")}>
+                Manage in Google Play
+              </a>
+            </div>
+          )}
+          {bought.passes > 0 && (
+            <div>
+              <b>
+                {bought.passes === 1 ? "The pass" : `The ${bought.passes} passes`} you haven&apos;t used {bought.passes === 1 ? "is" : "are"} lost
+              </b>
+              <p>{bought.passes === 1 ? "It can't" : "They can't"} be brought back or moved to another account.</p>
+            </div>
+          )}
         </div>
+        {unknown && (
+          <p role="status" className="in-p">
+            {stuck ? "Orbit can't read your trips, so it can't tell you which ones would go. Check your connection." : "Looking through your trips to see which ones would go."}
+          </p>
+        )}
 
         <div>
-          <label className={labelCls} htmlFor="da-confirm">
+          <label className="block in-p mb-2" htmlFor="da-confirm">
             Type {DELETE_CONFIRMATION} to confirm
           </label>
-          <input
-            id="da-confirm"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            autoCapitalize="characters"
-            autoCorrect="off"
-            autoComplete="off"
-            spellCheck={false}
-            disabled={busy}
-            className={inputCls}
-          />
+          <input id="da-confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} disabled={busy} className="in-field" />
         </div>
 
-        {error && <p className="t-label font-semibold text-danger">{error}</p>}
+        {error && (
+          <p role="alert" className="in-err">
+            {error}
+          </p>
+        )}
 
-        <button
-          type="submit"
-          disabled={!ready}
-          className={cn(
-            "w-full py-3.5 rounded-2xl bg-danger-solid hover:bg-danger-solid/90 active:scale-[0.99] disabled:opacity-45 disabled:pointer-events-none text-white t-body font-semibold transition",
-          )}
-        >
-          {busy ? "Deleting…" : "Delete my account"}
-        </button>
-        <button type="button" onClick={onClose} disabled={busy} className="w-full py-3 rounded-2xl text-muted hover:text-ink t-body font-semibold">
-          Cancel
-        </button>
+        <div className="pp-acts">
+          <PaperButton onClick={onClose} disabled={busy}>
+            Keep it
+          </PaperButton>
+          <PaperButton type="submit" loading={busy} disabled={!ready} className="in-btn-red">
+            {busy ? "Deleting" : cloud ? "Delete my account" : "Delete everything"}
+          </PaperButton>
+        </div>
       </form>
     </Sheet>
   );

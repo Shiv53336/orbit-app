@@ -37,7 +37,7 @@ export interface PendingFiles {
   held: number;
 }
 
-export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates" | "rollCall" | "groups" | "stays" | "contacts" | "info" | "pay" | "people" | "meetingPoints">>;
+export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "lookers" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates" | "rollCall" | "groups" | "stays" | "contacts" | "info" | "pay" | "people" | "meetingPoints">>;
 
 /**
  * Everything the UI needs from storage. v0 ships LocalRepository
@@ -58,7 +58,16 @@ export interface Repository {
    * only the difference is saved, so other people's edits made meanwhile stay.
    */
   updateTrip(tripId: string, patch: TripPatch, base?: Trip): Promise<void>;
+  /** Whether a change this person made to the trip is still only on this phone: no signal, or a slow one. */
+  unsent(tripId: string): boolean;
+  /** Asks the server whether this person can still open a trip (null: it gave no answer), with the trip's name if known */
+  lookUp(tripId: string): Promise<{ name?: string; gone: boolean | null }>;
   deleteTrip(tripId: string): Promise<void>;
+  /**
+   * The trip as it is saved now, when nothing was ever added to it (photo, expense, document, booking, to-do);
+   * null when something was. Asks the server, never the phone's copy, and throws when it can't be reached.
+   */
+  tripIfBare(tripId: string): Promise<Trip | null>;
 
   findTripByCode(code: string): Promise<Trip | null>;
   /**
@@ -72,6 +81,8 @@ export interface Repository {
   leaveTrip(tripId: string, user: AppUser): Promise<void>;
   /** Admin only: a new invite code; links with the old one stop working. Returns the new code. */
   resetInviteCode(tripId: string): Promise<string>;
+  /** Admin only, on a friends' trip: someone who has joined runs it from now on. The old organiser stays on it, and can then leave. */
+  handOverTrip(tripId: string, userId: UserId): Promise<void>;
   /** Admin only: takes away someone's access. Their name stays on old expenses and photos. */
   removeMember(tripId: string, userId: UserId): Promise<void>;
 
@@ -91,21 +102,33 @@ export interface Repository {
   add<K extends CollectionName>(tripId: string, name: K, item: CollectionMap[K]): Promise<void>;
   update<K extends CollectionName>(tripId: string, name: K, id: string, patch: Partial<CollectionMap[K]>): Promise<void>;
   remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void>;
+  /**
+   * One person's like on a photo, added or taken away on its own. Writing the whole list of likers back
+   * lost a like whenever two people tapped at the same moment: the second write was made from a stale list.
+   */
+  setLike(tripId: string, photoId: string, userId: string, on: boolean): Promise<void>;
+  /** One person's own tick on a checklist line of an agency trip (lib/checklist.ts), written on its own like a like. */
+  setTick(tripId: string, itemId: string, userId: string, on: boolean): Promise<void>;
 
   /**
    * Saves a photo / file. opts.private: a private vault file (only its owner may read it).
    * opts.ticket: a ticket for one traveller (only they and whoever runs the trip may read it).
    */
   putBlob(key: string, blob: Blob, opts?: { private?: boolean; ticket?: boolean; phoneOnly?: boolean }): Promise<void>;
-  /** opts.once: don't keep a copy on this phone (a photo's original, on its way to the gallery) */
-  getBlob(key: string, opts?: { once?: boolean }): Promise<Blob | undefined>;
+  /** opts.once: don't keep a copy on this phone (a photo's original, on its way to the gallery). opts.here: only if it is on this phone */
+  getBlob(key: string, opts?: { once?: boolean; here?: boolean }): Promise<Blob | undefined>;
   /** Uploads a file kept with `phoneOnly`. `big`: waits for Wi-Fi, and leaves this phone once it's up. */
   sendBlob(key: string, opts?: { big?: boolean }): void;
   /** Sends the files waiting for Wi-Fi now, on mobile data. */
   sendHeld(): void;
   deleteBlob(key: string): Promise<void>;
-  /** Files saved on this phone that haven't reached the cloud yet (always 0 without cloud sync). */
-  onPendingUploads(cb: (pending: PendingFiles) => void): Unsubscribe;
+  /** Files saved on this phone that haven't reached the cloud yet (always 0 without cloud sync). `photosOf`: only that trip's photos, each counted once. */
+  onPendingUploads(cb: (pending: PendingFiles) => void, photosOf?: string): Unsubscribe;
+  /**
+   * Has everything saved on this phone reached the server? Asked before signing out, when the phone's copy
+   * is cleared: false while a photo, a file or an edit is still waiting to go up (anyone's, on a shared phone).
+   */
+  allSaved(timeoutMs?: number): Promise<boolean>;
   /** Adds a photo's record, and says what the server answered. */
   sharePhoto(photo: Photo): Promise<ShareAnswer>;
   /** Counts downloads of originals, which cost money, for the trip. */

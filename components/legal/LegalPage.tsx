@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CONTACT_EMAIL } from "@/lib/legal";
+import { OrbitMark } from "../ui/Icon";
 
 /** Plain reading layout for /privacy and /delete-account (public web pages, also inside the app). */
 export function LegalPage({ title, updated, children }: { title: string; updated?: string; children: ReactNode }) {
@@ -7,7 +8,9 @@ export function LegalPage({ title, updated, children }: { title: string; updated
     <main className="min-h-dvh bg-warmbg text-ink">
       <div className="max-w-2xl mx-auto px-5 py-10 sm:py-14">
         <a href="/" className="inline-flex items-center gap-2 t-label font-semibold text-ink no-underline">
-          <span className="inline-block w-6 h-6 rounded-full bg-navy ring-2 ring-gold-500" aria-hidden />
+          <span className="w-8 h-8 rounded-lg bg-navy grid place-items-center" aria-hidden>
+            <OrbitMark className="w-[22px] h-[22px]" />
+          </span>
           Orbit
         </a>
         <h1 className="mt-6 t-hero font-extrabold tracking-tight">{title}</h1>

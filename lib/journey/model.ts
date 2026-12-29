@@ -1,10 +1,13 @@
 import { dayDate, fmtDateRange, toISODate, sortStops } from "../dates";
-import { dayClimb, dayHeights, dayLines, tripTotals } from "../dayNumbers";
+import { dayClimb, dayHeights, dayLines, morningLeg, tripTotals } from "../dayNumbers";
 import { fmtHeight } from "../track";
+import { haversineKm } from "../geo";
 import { dayColor } from "../theme";
 import { legKind } from "../routing/kinds";
+import { nearLng } from "../travel";
 import type { Day, LatLng, Stop, Trip } from "../types";
 import { fmtDistance, type DistanceUnit } from "../units";
+import { going } from "../skipped";
 
 /**
  * A finished trip as one picture: its route, day by day in the days' colours, the places it slept at or ended
@@ -50,14 +53,25 @@ function groundOnly(days: Day[]): Day[] {
   return out;
 }
 
+/** The same name this near is one place; the check-in at two hotels in two cities is two */
+const SAME_PLACE_KM = 20;
+
 export function journeyOf(trip: Trip, name: (s: Stop) => string, unit: DistanceUnit): Journey | null {
-  const sorted = groundOnly(trip.days.map((d) => ({ ...d, stops: sortStops(d.stops) })));
-  const days = sorted.map((d, i) => ({ day: i + 1, color: dayColor(i + 1), lines: dayLines(d).filter((l) => l.line.length > 1) }));
+  const sorted = groundOnly(trip.days.map((d) => ({ ...d, stops: sortStops(going(d.stops)) })));
+  const days = sorted.map((d, i) => ({ day: i + 1, color: dayColor(i + 1), lines: [...(i ? [morningLeg(sorted, i)?.line] : []), ...dayLines(d)].flatMap((l) => (l && l.line.length > 1 ? [{ ...l }] : [])) }));
+  // A trip over the Pacific stays on one side of the picture
+  let ref: number | null = null;
+  const onSide = (c: LatLng): LatLng => ((ref = ref === null ? c.lng : nearLng(c.lng, ref)), { lat: c.lat, lng: ref });
+  const side = days.map((d) => {
+    for (const l of d.lines) l.line = l.line.map(onSide);
+    return ref;
+  });
   const places: JourneyPlace[] = [];
   const add = (s: Stop | undefined, day: number) => {
     const label = s ? name(s).trim() : "";
-    if (!s?.coords || !label || places.some((p) => p.name.toLowerCase() === label.toLowerCase())) return;
-    places.push({ name: label, at: s.coords, day });
+    if (!s?.coords || !label || places.some((p) => p.name.toLowerCase() === label.toLowerCase() && haversineKm(p.at, s.coords!) < SAME_PLACE_KM)) return;
+    const by = side[day - 1] ?? ref;
+    places.push({ name: label, at: by === null ? s.coords : { lat: s.coords.lat, lng: nearLng(s.coords.lng, by) }, day });
   };
   sorted.forEach((d, i) => {
     const pinned = d.stops.filter((s) => s.coords);
@@ -67,7 +81,7 @@ export function journeyOf(trip: Trip, name: (s: Stop) => string, unit: DistanceU
   if (!days.some((d) => d.lines.length) || places.length < 2) return null;
 
   const total = tripTotals({ days: sorted });
-  const stops = trip.days.reduce((n, d) => n + d.stops.length, 0);
+  const stops = trip.days.reduce((n, d) => n + going(d.stops).length, 0);
   const highest = Math.max(-Infinity, ...sorted.map((d) => dayHeights(d, name)?.profile).flatMap((p) => p?.h ?? []));
   const climbs = sorted.map((d) => dayClimb(d)?.up ?? 0).reduce((a, b) => a + b, 0);
   const stats = [

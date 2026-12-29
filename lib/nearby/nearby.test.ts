@@ -5,7 +5,6 @@ import { CITY_PALACE, OVERPASS_ANSWER, OVERPASS_EMPTY } from "./fixtures";
 import {
   cachedNearby,
   cachedNearbyForTrip,
-  clock,
   countByKind,
   fetchNearby,
   forgetNearby,
@@ -40,6 +39,9 @@ describe("the query", () => {
     expect(q).toContain('nwr(around:3000,26.92580,75.82370)["amenity"~"^(hospital|clinic|doctors|fuel)$"];');
     expect(q).toContain('["diet:vegetarian"~"^(yes|only)$"]');
     expect(q.endsWith("out center tags 250;")).toBe(true);
+    // What is close by is asked for first, on its own: the server cuts a long list by record number
+    expect(q.indexOf("around:300,")).toBeLessThan(q.indexOf("around:1000,"));
+    expect(q.match(/out center tags 250;/g)).toHaveLength(2);
   });
 });
 
@@ -105,34 +107,38 @@ describe("walking time", () => {
     expect(walkMinutes(1000)).toBe(20);
     expect(walkText(250)).toBe("about 5 min");
     expect(walkText(1000)).toBe("about 20 min");
-    expect(walkText(1900)).toBe("about 2.5 km");
+    expect(walkText(1900, "km")).toBe("about 2.5\u00a0km");
+    expect(walkText(2540, "mi")).toBe("about 2.1\u00a0mi");
   });
 });
 
 describe("opening hours", () => {
   it("reads the common forms", () => {
     expect(hoursText(parseHours("24/7"))).toBe("Open 24 hours");
-    expect(hoursText(parseHours("09:00-18:00"))).toBe("Every day 9 am to 6 pm");
-    expect(hoursText(parseHours("Mo-Su 06:00-22:00"))).toBe("Every day 6 am to 10 pm");
-    expect(hoursText(parseHours("Mo-Sa 09:00-21:00"))).toBe("Mon to Sat 9 am to 9 pm, Sun closed");
-    expect(hoursText(parseHours("Mo-Fr 10:00-16:00; Sa 10:00-13:00; Su off; PH off"))).toBe("Mon to Fri 10 am to 4 pm, Sat 10 am to 1 pm, Sun closed (public holidays differ)");
-    expect(hoursText(parseHours("Mo-Fr 10:00-16:00, Sa 10:00-13:00"))).toBe("Mon to Fri 10 am to 4 pm, Sat 10 am to 1 pm, Sun closed");
-    expect(hoursText(parseHours("Mo,We,Fr 09:00-13:00,14:00-18:30"))).toBe("Mon 9 am to 1 pm and 2 pm to 6:30 pm, Tue closed, Wed 9 am to 1 pm and 2 pm to 6:30 pm, Thu closed, Fri 9 am to 1 pm and 2 pm to 6:30 pm, Sat and Sun closed");
-    expect(hoursText(parseHours("04:30-12:00,17:00-21:00"))).toBe("Every day 4:30 am to noon and 5 pm to 9 pm");
-    expect(hoursText(parseHours("18:00-02:00"))).toBe("Every day 6 pm to 2 am");
-    expect(hoursText(parseHours("Sa-Mo 00:00-24:00"))).toBe("Mon all day, Tue to Fri closed, Sat and Sun all day");
+    expect(hoursText(parseHours("09:00-18:00"))).toBe("Every day 9:00 AM to 6:00 PM");
+    expect(hoursText(parseHours("Mo-Su 06:00-22:00"))).toBe("Every day 6:00 AM to 10:00 PM");
+    expect(hoursText(parseHours("Mo-Sa 09:00-21:00"))).toBe("Mon to Sat 9:00 AM to 9:00 PM, Sun closed");
+    expect(hoursText(parseHours("Mo-Fr 10:00-16:00; Sa 10:00-13:00; Su off; PH off"))).toBe("Mon to Fri 10:00 AM to 4:00 PM, Sat 10:00 AM to 1:00 PM, Sun closed (public holidays differ)");
+    expect(hoursText(parseHours("Mo-Fr 10:00-16:00, Sa 10:00-13:00"))).toBe("Mon to Fri 10:00 AM to 4:00 PM, Sat 10:00 AM to 1:00 PM, Sun closed");
+    expect(hoursText(parseHours("Mo,We,Fr 09:00-13:00,14:00-18:30"))).toBe("Mon 9:00 AM to 1:00 PM and 2:00 PM to 6:30 PM, Tue closed, Wed 9:00 AM to 1:00 PM and 2:00 PM to 6:30 PM, Thu closed, Fri 9:00 AM to 1:00 PM and 2:00 PM to 6:30 PM, Sat and Sun closed");
+    expect(hoursText(parseHours("04:30-12:00,17:00-21:00"))).toBe("Every day 4:30 AM to 12:00 PM and 5:00 PM to 9:00 PM");
+    expect(hoursText(parseHours("18:00-02:00"))).toBe("Every day 6:00 PM to 2:00 AM");
+    expect(hoursText(parseHours("Sa-Mo 00:00-24:00"))).toBe("Mon 24 hours, Tue to Fri closed, Sat and Sun 24 hours");
     expect(hoursText(parseHours("sunrise-sunset"))).toBe("Sunrise to sunset");
-    expect(hoursText(parseHours("Mo-Su 09:00-17:00; Tu off"))).toBe("Mon 9 am to 5 pm, Tue closed, Wed to Sun 9 am to 5 pm");
+    expect(hoursText(parseHours("Mo-Su 09:00-17:00; Tu off"))).toBe("Mon 9:00 AM to 5:00 PM, Tue closed, Wed to Sun 9:00 AM to 5:00 PM");
   });
   it("gives one day's listed hours", () => {
     const h = parseHours("Mo-Fr 10:00-16:00; Sa 10:00-13:00; Su off");
-    expect(hoursOn(h, 1)).toBe("Tue 10 am to 4 pm");
-    expect(hoursOn(h, 5)).toBe("Sat 10 am to 1 pm");
+    expect(hoursOn(h, 1)).toBe("Tue 10:00 AM to 4:00 PM");
+    expect(hoursOn(h, 5)).toBe("Sat 10:00 AM to 1:00 PM");
     expect(hoursOn(h, 6)).toBe("Closed on Sun");
     expect(hoursLine("24/7", 3)).toBe("Open 24 hours");
-    expect(clock(0)).toBe("midnight");
-    expect(clock(12 * 60)).toBe("noon");
-    expect(clock(13 * 60 + 5)).toBe("1:05 pm");
+  });
+  it("says open 24 hours however the map writes it", () => {
+    expect(hoursLine("24/7; PH off", 3)).toBe("Open 24 hours");
+    expect(hoursLine("24/7; PH off")).toBe("Open 24 hours (public holidays differ)");
+    expect(hoursLine("00:00-24:00", 2)).toBe("Open 24 hours");
+    expect(hoursLine("00:00-24:00")).toBe("Open 24 hours");
   });
   it("says hours unknown rather than guess", () => {
     for (const raw of ["by appointment", "Apr-Oct: Mo-Su 09:00-18:00", "09:00+", "Mo-Fr 09:00-17:00 open \"ring the bell\"", "week 1-53/2 Mo 09:00-12:00", "Mo-Fr 9-17", "25:00-26:00", "Mo-Xx 09:00-10:00", "dawn-dusk", "", undefined, "Mo-Fr 09:00-17:00 || on request", "sunrise-sunset; Mo 09:00-12:00"]) {
@@ -249,8 +255,11 @@ describe("the leader's own places", () => {
     const { places } = placesFromOverpass(OVERPASS_ANSWER, CITY_PALACE);
     const own = [{ id: "n1", kind: "toilets" as const, text: "Clean toilets at the east gate, free", by: "u1", at: 1 }, { id: "n2", kind: "water" as const, text: "Tap", by: "u1", at: 1 }];
     expect(nearbyMessage("City Palace", "toilets", own, places, { weekday: 1 })).toBe(
-      ["Toilets near City Palace:", "1. Clean toilets at the east gate, free (from your leader)", "2. Toilets, about 2 min walk, free", "3. Sulabh Complex, about 3 min walk, paid, 5 INR, Tue 6 am to 10 pm", "4. Toilets, about 6 min walk, for customers", "Map places are from OpenStreetMap. Walking times are estimates."].join("\n"),
+      ["Toilets near City Palace:", "1. Clean toilets at the east gate, free (from your leader)", "2. Toilets, about 2 min walk, free", "3. Sulabh Complex, about 3 min walk, paid, 5 INR, Tue 6:00 AM to 10:00 PM", "4. Toilets, about 6 min walk, for customers", "Map places are from OpenStreetMap. Walking times are estimates."].join("\n"),
     );
+    const near = (kind: "cash" | "fuel" | "prayer", name: string, fact: string) => ({ id: name, kind, name, lat: 0, lng: 0, metres: 100, facts: [fact] });
+    expect(nearbyMessage("X", "cash", [], [near("cash", "Cash machine", "HDFC Bank"), near("cash", "SBI", "Bank with a cash machine")])).toMatch(/walk, HDFC Bank\n.*walk, bank with/);
+    expect(nearbyMessage("X", "fuel", [], [near("fuel", "Fuel station", "Indian Oil")])).toContain("walk, Indian Oil");
     expect(nearbyMessage("City Palace", "fuel", own, [])).toBe("Fuel near City Palace:");
     expect(nearbyMessage("", "water", own, [])).toBe("Drinking water near this stop:\n1. Tap (from your leader)");
     const long = Array.from({ length: 20 }, (_, i) => ({ id: `n${i}`, kind: "toilets" as const, text: "y".repeat(120), by: "u1", at: i }));

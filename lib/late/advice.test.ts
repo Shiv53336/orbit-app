@@ -7,8 +7,8 @@ const body = {
   nextDay: 3,
   nextDayStart: "09:00",
   stops: [
-    { id: "a", time: "07:00", place: "Depart Mahanandi", done: true },
-    { id: "b", time: "11:00", place: "Lunch in Kadapa" },
+    { id: "a", time: "07:00", place: "Depart Asifabad", done: true },
+    { id: "b", time: "11:00", place: "Lunch in Karimnagar" },
     { id: "c", time: "16:30", place: "Kapila Theertham", closesAt: "17:30" },
   ],
 };

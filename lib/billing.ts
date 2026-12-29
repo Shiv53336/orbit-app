@@ -1,6 +1,6 @@
 "use client";
 
-import { doc, onSnapshot } from "firebase/firestore";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { auth } from "./auth";
 import { callFunction } from "./cloud";
@@ -96,10 +96,26 @@ export async function unlockTrip(tripId: string, big = false): Promise<TripPlan 
   return res === "off" ? null : res.plan;
 }
 
+/** Unlocks these trips with the Pro that is running, one by one, at no cost. How many it managed; the rest can be unlocked from their own Trip info. */
+export async function unlockWithPro(tripIds: string[]): Promise<number> {
+  let done = 0;
+  for (const id of tripIds) if (await unlockTrip(id).catch(() => null)) done++;
+  return done;
+}
+
 /** Tells the server about a Google Play purchase; it checks it with Google and updates the entitlement. */
 export async function verifyPurchase(productId: string, purchaseToken: string): Promise<Entitlement | null> {
   const res = await billingCall<{ entitlement: Entitlement }>({ op: "verify", productId, purchaseToken });
   return res === "off" ? null : res.entitlement;
+}
+
+/** The person's purchases as the server has them right now, read once. null when they can't be read. */
+export async function readEntitlement(uid: string): Promise<Entitlement | null> {
+  try {
+    return ((await getDoc(doc(firebaseDb(), "entitlements", uid))).data() as Entitlement | undefined) ?? {};
+  } catch {
+    return null;
+  }
 }
 
 /** The signed-in person's entitlement (free trip used, passes left, Pro), live. null while unknown or off. */

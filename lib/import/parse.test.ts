@@ -24,7 +24,7 @@ describe("dates", () => {
     expect(findDate("Day 1 (Dec 18):", REF)?.date).toBe("2026-12-18");
     expect(findDate("18th December 2026", REF)?.date).toBe("2026-12-18");
     expect(findDate("Thu, 18 Dec", REF)?.date).toBe("2026-12-18");
-    expect(findDate("Jan 23", REF)?.date).toBe("2027-01-23");
+    expect(findDate("Feb 6", REF)?.date).toBe("2027-02-06");
     expect(findDate("18/12", REF)?.date).toBe("2026-12-18");
     expect(findDate("2026-12-19", REF)?.date).toBe("2026-12-19");
     expect(findDate("Feb 30", REF)).toBeNull();
@@ -95,11 +95,11 @@ describe("transport modes", () => {
     expect(detectMode("IndiGo 6E-412 flight Pune to Varanasi")).toBe("flight");
     expect(detectMode("Vande Bharat to Ayodhya • Coach C4")).toBe("train");
     expect(detectMode("Narayanadri Express to Tirupati")).toBe("train");
-    expect(detectMode("AC Sleeper Bus from Hyderabad")).toBe("bus");
+    expect(detectMode("AC Sleeper Bus from Nagpur")).toBe("bus");
     expect(detectMode("Sunrise Private Bajra Boat")).toBe("boat");
     expect(detectMode("Pre-booked airport cab")).toBe("cab");
     expect(detectMode("Roadtrip Drive (Pune → North Goa)")).toBe("car");
-    expect(detectMode("Self-drive to Srisailam")).toBe("car");
+    expect(detectMode("Self-drive to Chandrapur")).toBe("car");
     expect(detectMode("Kashi Vishwanath Darshan")).toBe("stop");
     expect(detectMode("Carry original Aadhaar")).toBe("stop");
   });
@@ -345,7 +345,7 @@ Tengah hari - Tiba di KLIA`,
       { day: 2, date: null, title: "Rishikesh", stops: ["--:-- Laxman Jhula"] },
     ]);
     expect(read(`दिन 1 - दिल्ली से हरिद्वार\nसुबह 6 बजे - दिल्ली से प्रस्थान\nशाम 6:30 बजे - गंगा आरती\nरात 12 बजे - विश्राम\nदिन २ (१८ दिसंबर २०२७) - ऋषिकेश\n९:३० बजे - लक्ष्मण झूला`)).toEqual([
-      { day: 1, date: null, title: "दिल्ली से हरिद्वार", stops: ["00:00 विश्राम", "06:00 दिल्ली से प्रस्थान", "18:30 गंगा आरती"] },
+      { day: 1, date: null, title: "दिल्ली से हरिद्वार", stops: ["06:00 दिल्ली से प्रस्थान", "18:30 गंगा आरती", "23:59 विश्राम"] },
       { day: 2, date: "2027-12-18", title: "ऋषिकेश", stops: ["09:30 लक्ष्मण झूला"] },
     ]);
   });

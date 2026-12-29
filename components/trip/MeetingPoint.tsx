@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { dayDate, fmtTime, fmtWeekdayMonthDay, sortStops } from "@/lib/dates";
+import { dayDate, fmtClock, fmtMonthDay, fmtTime, sortStops } from "@/lib/dates";
+import { sayDay } from "@/lib/planWords";
 import { mapsPlaceUrl, nearestKnownCoords } from "@/lib/geo";
 import { useBlobUrl, useNow } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -17,16 +18,17 @@ import { seesPositions } from "@/lib/location/consent";
 import { whereProblem } from "@/lib/location/whereProblem";
 import { isNative } from "@/lib/native";
 import { ShareLocationCard } from "../location/ShareLocation";
-import { Button, buttonCls } from "../ui/Button";
+import { PaperButton, paperBtn } from "../paper";
+import { Button } from "../ui/Button";
 import { TextField } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { CenterModal, Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { SwitchRow } from "../ui/Toggle";
 import { cn } from "../ui/cn";
-import { SOFT_CARD } from "./parts";
 import { PinDrop } from "./PinDrop";
 import { shortPlace } from "./placeName";
+import { repo } from "@/lib/repo";
 import { useTripData } from "./TripContext";
 
 /**
@@ -36,9 +38,9 @@ import { useTripData } from "./TripContext";
 
 function Figure({ value, label, tone }: { value: string; label: string; tone?: string }) {
   return (
-    <div className="text-center px-1.5 py-2 min-w-0">
-      <p className={cn("t-body font-bold tabular-nums whitespace-nowrap", tone ?? "text-ink")}>{value}</p>
-      <p className="t-caption text-muted">{label}</p>
+    <div className="flex flex-col-reverse min-w-0">
+      <dd className={cn("!text-ink whitespace-nowrap", tone)}>{value}</dd>
+      <dt>{label}</dt>
     </div>
   );
 }
@@ -58,29 +60,29 @@ export function MeetingPointCard({ point, onMap, onEdit, className }: { point: M
   const by = trip.members.find((m) => m.userId === point.by)?.name.split(/\s+/)[0];
   const setAt = new Date(point.at);
   const same = setAt.toDateString() === now.toDateString();
-  const setWhen = same ? setAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : setAt.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const setWhen = same ? fmtClock(setAt) : fmtMonthDay(setAt);
 
   return (
-    <section aria-labelledby={titleId} className={cn("overflow-hidden", SOFT_CARD, className)}>
+    <section aria-labelledby={titleId} className={cn("pp-card overflow-hidden", className)}>
       {photo && (
         <button type="button" onClick={() => setBig(true)} aria-label={`Photo of ${point.name}, full size`} className="block w-full h-36 bg-well">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={photo} alt="" className="w-full h-full object-cover" />
         </button>
       )}
-      <div className="p-3.5">
-        <div className="flex items-start gap-3">
-          <span aria-hidden className="w-10 h-10 rounded-xl bg-gold-400 text-ongold flex items-center justify-center shrink-0">
+      <div className="p-4">
+        <div className="flex items-start gap-3.5">
+          <span aria-hidden className="w-12 h-12 rounded-2xl bg-gold-400 text-ongold flex items-center justify-center shrink-0">
             <Icon name="flag" className="w-5 h-5" strokeWidth={2.2} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="t-caption font-semibold text-muted">Meeting point · {[by && `from ${by}`, setWhen].filter(Boolean).join(", ")}</p>
-            <h2 id={titleId} className="t-title font-bold text-ink [overflow-wrap:anywhere]">
+            <p className="t-label text-muted">{["Meeting point", by && `from ${by}`, setWhen].filter(Boolean).join(", ")}</p>
+            <h2 id={titleId} className="pl-mt">
               {point.name}
             </h2>
           </div>
           {onEdit && (
-            <button type="button" onClick={onEdit} className="min-h-12 min-w-12 -mt-1.5 -mr-1.5 px-2 t-label font-semibold text-orbit-700 dark:text-orbit-300">
+            <button type="button" onClick={onEdit} className="pl-link -mt-1.5 !px-2 -mr-1.5">
               Edit
             </button>
           )}
@@ -89,12 +91,12 @@ export function MeetingPointCard({ point, onMap, onEdit, className }: { point: M
         {point.note?.trim() && <p className="mt-1 t-label text-ink whitespace-pre-line [overflow-wrap:anywhere]">{point.note}</p>}
 
         {(f.fromNow || f.walk || f.distance) && (
-          <div className="mt-3 grid grid-flow-col auto-cols-fr rounded-2xl border border-line divide-x divide-line bg-warmbg">
-            {f.leaves && <Figure value={f.leaves} label="leaves" />}
-            {f.fromNow && <Figure value={f.fromNow} label="from now" />}
-            {f.walk && <Figure value={f.walk} label="your walk" tone={f.late ? "text-danger" : undefined} />}
-            {!f.walk && f.distance && <Figure value={f.distance} label="away" />}
-          </div>
+          <dl className="pp-facts">
+            {f.leaves && <Figure value={f.leaves} label="Leaves" />}
+            {f.fromNow && <Figure value={f.fromNow} label="From now" />}
+            {f.walk && <Figure value={f.walk} label="Your walk" tone={f.late ? "!text-danger" : undefined} />}
+            {!f.walk && f.distance && <Figure value={f.distance} label="Away" />}
+          </dl>
         )}
         {f.line && (
           <p className={cn("mt-2 t-label", f.late ? "font-semibold text-danger" : "text-muted")}>
@@ -108,23 +110,23 @@ export function MeetingPointCard({ point, onMap, onEdit, className }: { point: M
           </p>
         )}
 
-        <div className="mt-3 flex flex-wrap gap-2">
-          <a href={mapsPlaceUrl({ place: point.name, coords: point.coords })} target="_blank" rel="noopener noreferrer" className={buttonCls({ variant: "primary", size: "md", className: "flex-1 min-w-32 min-h-12 gap-1.5 whitespace-nowrap" })}>
-            <Icon name="navigate" className="w-4 h-4" strokeWidth={2.2} />
-            Google Maps
+        <div className="pp-acts pl-wrap mt-4">
+          <a href={mapsPlaceUrl({ place: point.name, coords: point.coords })} target="_blank" rel="noopener noreferrer" className={paperBtn("navy")}>
+            <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+            Navigate
           </a>
           {onMap && (
-            <Button variant="secondary" size="md" className="flex-1 min-w-32 min-h-12 whitespace-nowrap" icon="map" onClick={onMap}>
+            <PaperButton icon="map" onClick={onMap}>
               On the map
-            </Button>
+            </PaperButton>
           )}
           {!mine.fix && mine.access === "ask" && (
-            <Button variant="secondary" size="md" className="flex-1 min-w-32 min-h-12 whitespace-nowrap" icon="compass" onClick={() => void mine.ask().then((a) => setAsked(a === "granted" || a === "rough" ? "Finding where you are…" : whereProblem(a, isNative())))}>
+            <PaperButton icon="compass" onClick={() => void mine.ask().then((a) => setAsked(a === "granted" || a === "rough" ? "Finding where you are…" : whereProblem(a, isNative())))}>
               How far am I?
-            </Button>
+            </PaperButton>
           )}
         </div>
-        {!mine.fix && mine.access === "ask" && <p className="mt-2 t-caption text-muted">Worked out on this phone. Nobody is told where you are.</p>}
+        {!mine.fix && mine.access === "ask" && <p className="mt-2 t-label text-muted">Worked out on this phone. Nobody is told where you are.</p>}
       </div>
       {big && photo && (
         <CenterModal open onClose={() => setBig(false)} label={`Photo of ${point.name}`}>
@@ -152,10 +154,12 @@ export function TodayMeetingPoint({ day, onMap }: { day: number; onMap: () => vo
       {point ? (
         <MeetingPointCard key={point.id} point={point} onMap={onMap} onEdit={canEdit ? () => setEditing(point) : undefined} />
       ) : (
+        // Not in "See it as a traveller": no traveller has this button
+        canEdit &&
         canManage(trip, user.id) && (
-          <Button variant="secondary" size="md" full icon="flag" className="min-h-12" onClick={() => setEditing("new")}>
+          <PaperButton icon="flag" className="w-full" onClick={() => setEditing("new")}>
             Set today&apos;s meeting point
-          </Button>
+          </PaperButton>
         )
       )}
       {/* For travellers: the people who run the trip see who shares, so they have nothing to share with themselves */}
@@ -211,7 +215,7 @@ export function MeetingPointSheet({ day, point, onClose }: { day: number; point:
       await saveMeetingPoint(trip.id, { id, day, name: name.trim(), coords: draft.coords, leavesAt: draft.leavesAt, note: note.trim(), photo: file, by: user.id, at: Date.now() }, tell ? { by: user.id } : null);
       if (fresh) URL.revokeObjectURL(fresh.url);
       onClose();
-      toast(tell ? "Meeting point saved and sent to the group" : "Meeting point saved");
+      toast(!tell ? "Meeting point saved" : repo().unsent(trip.id) ? "Meeting point saved. The group gets it when this phone is online" : "Meeting point saved and sent to the group");
     } catch (err) {
       toastError(`Couldn't save the meeting point: ${(err as Error).message}`);
       setBusy(false);
@@ -238,8 +242,7 @@ export function MeetingPointSheet({ day, point, onClose }: { day: number; point:
           near={nearestKnownCoords(trip.days, day - 1)}
           others={stops.map((s) => ({ name: shortPlace(stopPlace(s, en)), coords: s.coords! }))}
           tripId={trip.id}
-          what="the group meets"
-          otherWay={stops.length ? "You can still pick one of the day's stops." : "Try again when you have signal."}
+          what="the meeting place"
           onPick={(c) => {
             setCoords(c);
             setDropping(false);
@@ -253,30 +256,28 @@ export function MeetingPointSheet({ day, point, onClose }: { day: number; point:
         guard
         onClose={onClose}
         title={
-          <span>
-            <span className="block">{point ? "Edit the meeting point" : "Set a meeting point"}</span>
-            <span className="block t-label font-semibold text-muted mt-0.5">
-              Day {day} · {fmtWeekdayMonthDay(dayDate(trip, day))}
-            </span>
+          <span className="pl-sht">
+            {point ? "Edit the meeting point" : "Set a meeting point"}
+            <small>{sayDay(dayDate(trip, day))}</small>
           </span>
         }
         footer={
           <div className="flex gap-2.5">
-            <Button variant="secondary" size="lg" className="flex-1" onClick={onClose} disabled={busy}>
+            <PaperButton onClick={onClose} disabled={busy}>
               Cancel
-            </Button>
-            <Button variant="primary" size="lg" className="flex-[1.4]" onClick={() => void save()} loading={busy} disabled={reading}>
+            </PaperButton>
+            <PaperButton tone="navy" className="flex-[1.4]" onClick={() => void save()} loading={busy} disabled={reading}>
               Save
-            </Button>
+            </PaperButton>
           </div>
         }
       >
         <TextField label="Where the group meets" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Gate 2 parking" className="min-h-12" />
         <div className="space-y-2">
           <p className="t-label font-semibold text-muted">On the map</p>
-          <Button variant="secondary" size="md" full icon={coords ? "check" : "pin"} className="min-h-12" onClick={() => setDropping(true)}>
+          <PaperButton icon={coords ? "check" : "pin"} className="w-full" onClick={() => setDropping(true)}>
             {coords ? "Move the pin" : "Place the pin on the map"}
-          </Button>
+          </PaperButton>
           {stops.length > 0 && (
             <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-5 px-5" role="group" aria-label="Or use one of the day's stops">
               {stops.map((s) => {
@@ -292,7 +293,7 @@ export function MeetingPointSheet({ day, point, onClose }: { day: number; point:
                       if (!name.trim()) setName(label.slice(0, 60));
                       setProblem(null);
                     }}
-                    className={cn("shrink-0 min-h-12 px-4 rounded-full border t-label font-semibold whitespace-nowrap", on ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-ink border-line")}
+                    className={cn("shrink-0 min-h-12 px-4 rounded-2xl border t-label font-bold whitespace-nowrap", on ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-ink border-line")}
                   >
                     {label}
                   </button>
@@ -310,7 +311,7 @@ export function MeetingPointSheet({ day, point, onClose }: { day: number; point:
             <img src={shown} alt="The meeting point" className="w-full h-40 object-cover rounded-2xl bg-well" />
           )}
           <div className="flex gap-2">
-            <label className={buttonCls({ variant: "secondary", size: "md", className: "flex-1 min-h-12 gap-1.5 cursor-pointer focus-within:ring-2 focus-within:ring-gold-400" })}>
+            <label className={paperBtn("line", "cursor-pointer focus-within:ring-2 focus-within:ring-gold-400")}>
               <input
                 type="file"
                 accept="image/*"
@@ -320,7 +321,7 @@ export function MeetingPointSheet({ day, point, onClose }: { day: number; point:
                   e.target.value = "";
                 }}
               />
-              <Icon name="camera" className="w-4 h-4" strokeWidth={2} />
+              <Icon name="camera" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
               {reading ? "Opening…" : shown ? "Change the photo" : "Add a photo"}
             </label>
             {shown && (

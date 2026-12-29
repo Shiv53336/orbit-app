@@ -1,5 +1,7 @@
 "use client";
 
+import { onZonesReady } from "./tripClock";
+import { loadZones } from "./zones";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { auth } from "./auth";
 import { normalizeCode } from "./ids";
@@ -9,6 +11,7 @@ import { repo } from "./repo";
 import type { PendingFiles } from "./repo/types";
 import type { AppUser, CollectionMap, CollectionName, Photo, Trip } from "./types";
 import { subscribeWaiting, waitingPhotos } from "./waitingPhotos";
+import { subscribeWaitingPlans, waitingPlan, type WaitingNow } from "./waitingPlan";
 
 const noopSubscribe = () => () => {};
 
@@ -71,9 +74,13 @@ export function useNow(intervalMs = 30_000): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), intervalMs);
+    // Once the table of time zones is in, draw again: a trip's clock is read where the trip is (lib/tripClock.ts)
+    const zones = onZonesReady(() => setNow(new Date()));
+    void loadZones();
     const onVisible = () => document.visibilityState === "visible" && setNow(new Date());
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      zones();
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVisible);
     };
@@ -107,31 +114,89 @@ export function forgetBlobUrl(key: string) {
   p?.then((u) => u && URL.revokeObjectURL(u));
 }
 
+/** Files a screen wants and couldn't get. They are asked for again when the signal is back, and now and then while Orbit is in front. */
+const missingNow = new Map<string, number>();
+const missSubs = new Set<() => void>();
+const again = new Set<() => void>();
+let knock: ReturnType<typeof setInterval> | null = null;
+const askAgain = () => [...again].forEach((f) => f());
+
+function wantAgain(key: string, retry: () => void): () => void {
+  if (!again.size) {
+    window.addEventListener("online", askAgain);
+    knock = setInterval(() => navigator.onLine !== false && document.visibilityState === "visible" && askAgain(), 45_000);
+  }
+  again.add(retry);
+  missingNow.set(key, (missingNow.get(key) ?? 0) + 1);
+  missSubs.forEach((f) => f());
+  return () => {
+    again.delete(retry);
+    const n = (missingNow.get(key) ?? 1) - 1;
+    if (n) missingNow.set(key, n);
+    else missingNow.delete(key);
+    missSubs.forEach((f) => f());
+    if (again.size) return;
+    window.removeEventListener("online", askAgain);
+    if (knock) clearInterval(knock);
+  };
+}
+
+/** How many of the files on this screen aren't on the phone and couldn't be fetched */
+export function useMissingFiles(): number {
+  return useSyncExternalStore(
+    (cb) => {
+      missSubs.add(cb);
+      return () => void missSubs.delete(cb);
+    },
+    () => missingNow.size,
+    () => 0,
+  );
+}
+
 /** Like useBlobUrl, and also says when the file couldn't be loaded (so a placeholder can stop pulsing). */
 export function useBlobUrlState(key: string | null | undefined): { url: string | null; missing: boolean } {
   const [state, setState] = useState<{ url: string | null; missing: boolean }>({ url: null, missing: false });
   useEffect(() => {
     let alive = true;
+    let stop: (() => void) | null = null;
     setState({ url: null, missing: false });
-    if (key) loadUrl(key).then((u) => alive && setState({ url: u, missing: !u }));
+    const load = (k: string) =>
+      void loadUrl(k).then((u) => {
+        if (!alive) return;
+        setState({ url: u, missing: !u });
+        if (u) {
+          stop?.();
+          stop = null;
+        } else stop ??= wantAgain(k, () => load(k));
+      });
+    if (key) load(key);
     return () => {
       alive = false;
+      stop?.();
     };
   }, [key]);
   return state;
 }
 
 export function useBlobUrl(key: string | null | undefined): string | null {
-  const [url, setUrl] = useState<string | null>(null);
+  return useBlobUrlState(key).url;
+}
+
+/** The file only if this phone has it: nothing is fetched. */
+export function useBlobUrlHere(key: string | null | undefined): string | null {
+  const [have, setHave] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    setUrl(null);
-    if (key) loadUrl(key).then((u) => alive && setUrl(u));
+    setHave(null);
+    if (key)
+      void repo()
+        .getBlob(key, { here: true })
+        .then((b) => alive && b && setHave(key));
     return () => {
       alive = false;
     };
   }, [key]);
-  return url;
+  return useBlobUrl(have === key ? have : null);
 }
 
 export function useStorageEstimate(deps: unknown[] = []): { usage: number; quota: number } | null {
@@ -179,7 +244,7 @@ export type InviteState =
   | { status: "found"; code: string; trip: Trip };
 
 /** Resolve an invite code to its trip and keep it live (approval status, members). */
-export function useInviteTrip(code: string | null, uid: string | null): InviteState {
+export function useInviteTrip(code: string | null, uid: string | null, /** One more to look again, after it couldn't be checked */ attempt = 0): InviteState {
   const [state, setState] = useState<InviteState>(() => (code ? { status: "loading", code, trip: null } : { status: "none", code: null, trip: null }));
   useEffect(() => {
     if (!code) {
@@ -220,7 +285,7 @@ export function useInviteTrip(code: string | null, uid: string | null): InviteSt
       alive = false;
       off?.();
     };
-  }, [code, uid]);
+  }, [code, uid, attempt]);
   return state;
 }
 
@@ -239,9 +304,14 @@ export function useWaitingPhotos(tripId: string): Photo[] {
   return useMemo(() => all.filter((p) => p.tripId === tripId), [all, tripId]);
 }
 
-/** Photos and files saved on this phone that are still uploading to the group. */
-export function usePendingUploads(): PendingFiles {
+/** The itinerary this person still has to read into the trip, or null. */
+export function useWaitingPlan(tripId: string, uid: string): WaitingNow | null {
+  return useSyncExternalStore(subscribeWaitingPlans, () => waitingPlan(tripId, uid), () => null);
+}
+
+/** The trip's photos added on this phone that are still uploading to the group. */
+export function usePendingPhotos(tripId: string): PendingFiles {
   const [pending, setPending] = useState<PendingFiles>({ count: 0, held: 0 });
-  useEffect(() => repo().onPendingUploads(setPending), []);
+  useEffect(() => repo().onPendingUploads(setPending, tripId), [tripId]);
   return pending;
 }

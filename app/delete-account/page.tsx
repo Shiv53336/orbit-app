@@ -43,6 +43,14 @@ export default function DeleteAccountPage() {
         </p>
       </Section>
 
+      <Section title="Orbit Pro and passes">
+        <p>
+          Deleting your account doesn&apos;t cancel an Orbit Pro subscription: cancel it in Google Play first, or Google keeps charging for it. Passes
+          you bought and haven&apos;t used are deleted with the account. A record that each Google Play purchase was used stays, without your account
+          on it, so the same purchase can&apos;t be used twice.
+        </p>
+      </Section>
+
       <Section title="Can't sign in?">
         <p>
           Email <ContactEmail /> from the address you used with Orbit and ask us to delete your account. More details are in the{" "}

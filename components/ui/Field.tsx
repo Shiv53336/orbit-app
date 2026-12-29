@@ -3,10 +3,10 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cn } from "./cn";
 
-/** Field edges pass 3:1 (border-control); text is 16 px everywhere so phones don't zoom in. */
+/** White with round corners under a bold label, as the fields of a stop or a booking. Field edges pass 3:1 (border-control); text is 16 px everywhere so phones don't zoom in. */
 export const fieldCls =
-  "w-full px-3.5 py-2.5 rounded-xl bg-warmbg border border-control text-base text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600 focus:ring-2 focus:ring-orbit-500/20 aria-[invalid=true]:border-danger transition disabled:opacity-45";
-export const fieldLabelCls = "block t-label text-muted mb-1";
+  "w-full min-h-[54px] px-4 py-2.5 rounded-2xl bg-card border-[1.5px] border-control text-base font-semibold text-ink placeholder:text-placeholder placeholder:font-medium focus:outline-2 focus:-outline-offset-1 focus:outline-orbit-600 aria-[invalid=true]:border-danger transition disabled:opacity-45";
+export const fieldLabelCls = "block t-label font-bold text-ink mb-1.5";
 
 interface Slots {
   label?: ReactNode;

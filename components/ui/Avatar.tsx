@@ -1,10 +1,9 @@
+import { initialOf } from "@/lib/names";
 import { MEMBER_COLOR_CLASS } from "@/lib/theme";
 import type { Member } from "@/lib/types";
 import { cn } from "./cn";
 
-export function initialOf(name: string): string {
-  return (name.trim()[0] ?? "?").toUpperCase();
-}
+export { initialOf };
 
 export function Avatar({ member, className = "w-7 h-7 t-label", ring = false }: { member: Member; className?: string; ring?: boolean }) {
   return (

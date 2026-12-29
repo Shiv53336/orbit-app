@@ -1,55 +1,55 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
-import { fmtMonthDay, fmtTime, parseISODate, tripEndISO } from "@/lib/dates";
-import { haversineKm, nearestKnownCoords, ROAD_FACTOR } from "@/lib/geo";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { track } from "@/lib/analytics";
+import { addDays, hasDates, parseISODate, toISODate, tripEndISO } from "@/lib/dates";
+import { currentTrip } from "@/lib/ops";
+import { nearestKnownCoords } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
-import { track } from "@/lib/analytics";
 import { aiConfigured, aiExtract, type AiError } from "@/lib/import/ai";
+import { plainProblem } from "@/lib/import/aiErrors";
+import { applyImport, bookingsOf, carryOf, withDriveEnds, withoutImport } from "@/lib/import/apply";
+import { withoutDateTitles } from "@/lib/import/dateTitles";
+import { draftStats, nameForPlan, type ImportDraft } from "@/lib/import/draft";
+import { nameFromFile } from "@/lib/paperName";
+import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
+import { draftStartDate } from "@/lib/import/parse";
+import { readText, withText } from "@/lib/import/read";
+import { dayOf } from "@/lib/import/review";
+import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
+import { matchPins, townsOf } from "@/lib/import/pins";
+import { formatBytes } from "@/lib/money";
 import { openUnlock } from "@/lib/paywall";
 import { FREE_AI_IMPORTS_PER_TRIP, tripHasPro } from "@/lib/plans";
-import { applyImport, planEndDate, planImport, targetLabel } from "@/lib/import/apply";
-import { draftStats, LIMITS, MODE_META, nameForPlan, TRANSPORT_MODES, type DraftStop, type ImportDraft } from "@/lib/import/draft";
-import { parseItineraryText } from "@/lib/import/parse";
-import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
-import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
-import { matchPins } from "@/lib/import/pins";
-import { formatBytes } from "@/lib/money";
 import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
-import type { LatLng, TripDoc } from "@/lib/types";
+import { isPhotoFile, type SharedIn } from "@/lib/shareIn";
+import type { TripDoc } from "@/lib/types";
 import { getTripUI, useTripUI } from "@/lib/ui-state";
-import type { SharedIn } from "@/lib/shareIn";
-import { getDistanceUnit, inUnit, unitWord } from "@/lib/units";
-import { Icon } from "../ui/Icon";
-import { buttonCls, IconButton } from "../ui/Button";
-import { Checkbox } from "../ui/Toggle";
-import { Overlay, Sheet, useEscape } from "../ui/Sheet";
-import { toast, toastError } from "../ui/Toast";
-import { cn } from "../ui/cn";
+import { PaperButton, RoundButton } from "../paper";
 import { ReportSheet } from "../safety/ReportSheet";
+import { FullPage } from "../screens/newtrip/FullPage";
+import { useQuiet } from "../screens/newtrip/useQuiet";
+import { confirmAction } from "../ui/Confirm";
+import { toast, toastError } from "../ui/Toast";
+import "../screens/newtrip/newtrip.css";
+import { CheckStep, useChecked } from "./import/CheckStep";
+import "./import/import.css";
+import type { PdfSource, PinState, ReviewStop, Source, Trouble } from "./import/model";
+import { FailStep, PasteStep, PickStep, ReadingStep, type PickFiles } from "./import/steps";
 import { useTripData } from "./TripContext";
 
-/**
- * Import Itinerary: a travel-agent PDF, a screenshot or a pasted WhatsApp plan →
- * Gemini (via the server) or the offline reader → review every stop → into the trip.
- */
-
-type Source = { kind: "pdf"; file: Blob; name: string; doc?: TripDoc } | { kind: "image"; file: Blob; name: string } | { kind: "text"; text: string };
-type Reader = "ai" | "offline";
-type PinState = "looking" | "found" | "none" | "offline";
-
-interface ReviewStop extends DraftStop {
-  key: string;
-  /** index into draft.days */
-  dayIdx: number;
-  included: boolean;
-  coords: LatLng | null;
-  pin: PinState;
+/** How long the pin search may run: about 2.5 s a stop (they are looked up one after another), from 20 s up to 2 minutes. */
+export function pinSearchMs(stops: number): number {
+  return Math.min(120_000, Math.max(20_000, stops * 2500));
 }
 
+type Reader = "ai" | "offline";
+type Step = "pick" | "paste" | "reading" | "review" | "fail";
+
 const MAX_FILE = 25 * 1024 * 1024;
+const NO_DRAFT: ImportDraft = { title: "", days: [] };
 
 const SAMPLE = `Day 1 (Dec 18):
 07:15 AM - IndiGo 6E-412 flight Pune to Varanasi
@@ -61,32 +61,50 @@ Day 2 (Dec 19):
 08:30 AM - Kashi Vishwanath Sugam Darshan - Gate 4, no phones
 Evening: Kashi Chaat Bhandar`;
 
-const STEPS = ["Reading pages and text", "Finding days, stops and timings", "Matching transport legs and map pins"];
+const FILES = "application/pdf,.pdf,image/*,text/plain,.txt";
+const linesOf = (text: string) => text.split(/\r?\n/).map((l) => l.trimEnd()).filter((l, i, all) => l.trim() || (i > 0 && all[i - 1].trim()));
 
-export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; fromDoc?: TripDoc; /** Shared to Orbit from another app */ shared?: SharedIn }) {
+/**
+ * Import a plan: a travel agent's PDF, photos of a page or a pasted message. Orbit's AI reads it on the server, or
+ * the offline reader on this phone; then every stop is checked before it goes into the trip.
+ */
+export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () => void; /** `shared` itself went into the plan, or was put in the Vault to import later: it needs no keeping any more */ onRead?: () => void; fromDoc?: TripDoc; /** Shared to Orbit from another app, or kept with the trip since it was made */ shared?: SharedIn }) {
   const { trip, user } = useTripData();
   const [, setUI] = useTripUI(trip.id);
   const online = useOnline();
   const ai = aiConfigured() && online;
-  const [step, setStep] = useState<"pick" | "reading" | "review">(fromDoc || shared ? "reading" : "pick");
-  const [tab, setTab] = useState<"pdf" | "text">("pdf");
+  const [step, setStep] = useState<Step>(fromDoc || shared ? "reading" : "pick");
   /** The server said this free trip's AI imports are used up */
   const [locked, setLocked] = useState(false);
   const [text, setText] = useState("");
-  const [error, setError] = useState<{ message: string; saveable?: Source } | null>(null);
+  /** Something about the choice itself: the wrong kind of file, too big, nothing pasted */
+  const [error, setError] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<Trouble>({ message: "" });
   const [progress, setProgress] = useState(0);
   /** What the reading step is doing right now, and for how long (long plans take a while) */
   const [detail, setDetail] = useState("");
   const [elapsed, setElapsed] = useState(0);
   const [source, setSource] = useState<Source | null>(null);
-  const [draft, setDraft] = useState<ImportDraft | null>(null);
+  /** The words that were read, line by line, when there are any to show */
+  const [lines, setLines] = useState<string[]>([]);
+  const [draft, setDraft] = useState<ImportDraft>(NO_DRAFT);
   const [reader, setReader] = useState<Reader>("offline");
   const [stops, setStops] = useState<ReviewStop[]>([]);
   const [moveStart, setMoveStart] = useState(true);
   const [saveVault, setSaveVault] = useState(true);
+  /** What the trip is called, once somebody has typed a name over the plan's own */
+  const [named, setNamed] = useState<string | null>(null);
+  const [addBookings, setAddBookings] = useState(true);
+  const [addCarry, setAddCarry] = useState(true);
+  /** Said over the plan when a part of the file was not read */
+  const [cut, setCut] = useState("");
   const [busy, setBusy] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const run = useRef<AbortController | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const { settle, onClickCapture } = useQuiet();
+  const checked = useChecked(trip, draft, stops, moveStart);
 
   useEffect(() => () => run.current?.abort(), []);
   useEffect(() => {
@@ -95,6 +113,21 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
     const t = setInterval(() => setElapsed((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, [step]);
+  // Each step starts at its top, with its heading read out
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    // "Read it" and "Add 5 stops" stand in the same spot: a double tap must not add a plan nobody has looked at
+    settle();
+    scroller.current?.scrollTo({ top: 0 });
+    if (step !== "paste") scroller.current?.querySelector<HTMLElement>("[data-page-head]")?.focus({ preventScroll: true });
+  }, [step]);
+
+  function fail(t: Trouble) {
+    setTrouble({ ...t, message: plainProblem(t.message) });
+    setStep("fail");
+  }
 
   // Vault → "Import to Plan"
   const started = useRef(false);
@@ -104,8 +137,7 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
     void (async () => {
       const blob = fromDoc.file ? await repo().getBlob(fromDoc.file.blobKey) : undefined;
       if (!blob) {
-        setError({ message: "This document's file isn't on this device" });
-        setStep("pick");
+        fail({ message: "This document's file isn't on this phone. Open it in the Vault first, with a connection.", kind: "pdf" });
         return;
       }
       void start({ kind: "pdf", file: blob, name: fromDoc.file?.name ?? fromDoc.title, doc: fromDoc });
@@ -118,26 +150,34 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
     const ctrl = new AbortController();
     run.current = ctrl;
     setSource(src);
+    setLines(src.kind === "text" ? linesOf(src.text) : []);
     setError(null);
+    setLocked(false);
     setProgress(0);
     setDetail("");
+    setCut("");
+    setNamed(null);
     setStep("reading");
     const useAi = aiConfigured() && navigator.onLine;
     try {
       let pdfText = "";
       let images: string[] = [];
       let scanned = false;
+      let short = "";
       if (src.kind === "pdf") {
         const r = await readPdfText(src.file);
         pdfText = r.text;
         scanned = !r.hasText;
+        if (r.hasText) setLines(linesOf(r.text));
+        if (r.hasText && r.read < r.pages) short = `Orbit read the first ${r.read} of ${r.pages} pages. Add what comes after them yourself.`;
         // Scanned pages, or an Indian-script PDF whose text layer can't be trusted for spelling
         const indic = !scanned && needsPageImages(pdfText);
-        if ((scanned || indic) && useAi) images = await renderPdfPages(src.file, indic ? MAX_IMAGES : 6, indic ? 1000 : 1100, MAX_IMAGES_TOTAL_B64, (n, of) => setDetail(`Preparing page ${n} of ${of}`));
+        if ((scanned || indic) && useAi) images = await renderPdfPages(src.file, MAX_IMAGES, indic ? 1000 : 1100, MAX_IMAGES_TOTAL_B64, (n, of) => setDetail(`Preparing page ${n} of ${of}`));
+        if (scanned && images.length && images.length < r.pages) short = `Orbit read the first ${images.length} of ${r.pages} pages. Send the rest as photos, or add those days yourself.`;
         setDetail(images.length > 4 ? "Long plans can take up to 2 minutes" : "");
       } else if (src.kind === "image") {
         scanned = true;
-        if (useAi) images = [await imageToJpeg(src.file)];
+        if (useAi) images = await pagesOf(src.files);
       } else pdfText = src.text;
       if (ctrl.signal.aborted) return;
       setProgress(1);
@@ -146,14 +186,19 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
       let by: Reader = "offline";
       let aiProblem = "";
       let proBlocked = false;
+      /** The AI could not be asked at all: nothing is wrong with the file */
+      let wait: Trouble["wait"] = useAi ? undefined : navigator.onLine ? "today" : "soon";
       if (useAi && (pdfText || images.length)) {
         try {
-          result = await aiExtract(images.length ? { images, text: pdfText || undefined } : { text: pdfText }, { startDate: trip.startDate, tripName: trip.name, tripId: trip.id }, ctrl.signal);
+          result = await aiExtract(images.length ? { images, text: pdfText || undefined } : { text: pdfText }, { startDate: hasDates(trip) ? trip.startDate : undefined, tripName: trip.name, tripId: trip.id }, ctrl.signal);
           by = "ai";
           track("ai_import_used", { plan: trip.plan ?? "none" });
         } catch (e) {
           if (ctrl.signal.aborted) return;
           aiProblem = (e as Error).message;
+          const code = (e as AiError).code;
+          // "You've used today's 25 AI imports", "AI is resting for today"; the other "busy" is over in a few minutes
+          wait = code === "off" || (code === "busy" && /\btoday\b/i.test(aiProblem)) ? "today" : code === "busy" || code === "network" ? "soon" : undefined;
           if ((e as AiError).code === "pro") {
             proBlocked = true;
             track("pro_feature_blocked", { feature: "ai_import" });
@@ -161,8 +206,11 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
         }
       }
       const hasStops = (d: ImportDraft | null) => !!d?.days.some((x) => x.stops.length);
-      if (!hasStops(result) && pdfText) {
-        const local = parseItineraryText(pdfText, trip.startDate, { end: tripEndISO(trip) });
+      // A trip made for this plan has stand-in dates: they say nothing about the plan's year
+      const dates: [string, { end?: string }] = hasDates(trip) && !getTripUI(trip.id).nameFromPlan ? [trip.startDate, { end: tripEndISO(trip) }] : [toISODate(new Date()), {}];
+      if (hasStops(result)) result = withText(result!, pdfText, ...dates);
+      else if (pdfText) {
+        const local = readText(pdfText, ...dates);
         if (hasStops(local)) {
           result = local;
           by = "offline";
@@ -170,27 +218,37 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
       }
       if (ctrl.signal.aborted) return;
       if (!result || !hasStops(result)) {
-        const what = src.kind === "text" ? "this text" : src.kind === "image" ? "this screenshot" : "this PDF";
+        const photo = src.kind === "image";
+        const what = src.kind === "text" ? "this text" : photo ? "this photo" : "this PDF";
         let message: string;
-        if (scanned && !useAi) message = navigator.onLine ? `${src.kind === "image" ? "Screenshots" : "Scanned PDFs"} need AI reading, which isn't connected yet.` : `${src.kind === "image" ? "Screenshots" : "Scanned PDFs"} need internet to read.`;
-        else if (!navigator.onLine) message = `Couldn't find days and times in ${what} offline. AI reading needs internet.`;
-        else message = aiProblem || `Couldn't find days and times in ${what}. Try pasting the plan as text, one stop per line like “07:15 AM - Flight to Varanasi”.`;
-        setError({ message, saveable: src.kind === "pdf" && !src.doc ? src : undefined });
-        setStep("pick");
+        if (scanned && !useAi) message = navigator.onLine ? `${photo ? "Photos" : "Scanned PDFs"} need Orbit's AI, which isn't available right now.` : `${photo ? "Photos" : "Scanned PDFs"} need a connection to read.`;
+        else if (!navigator.onLine) message = `No days and times found in ${what}. With a connection, Orbit's AI can read it.`;
+        else message = aiProblem || `No days and times found in ${what}. Paste the plan as text, one stop to a line, like “7:15 AM Flight to Rome”.`;
+        // The reader on the phone takes words only: no use to somebody with a photo
+        if (wait === "today" && scanned) message = `${message.split(/\s+—\s+/)[0].replace(/[.!]$/, "")}. A plan you paste, with days and times, still works.`;
+        // Without the AI a plan in words was still looked at: then it is the file after all
+        fail({ message, kind: src.kind, saveable: src.kind === "pdf" && !src.doc ? src : undefined, wait: scanned || aiProblem ? wait : undefined });
         if (proBlocked) {
           setLocked(true);
           openUnlock(trip.id, "ai_import");
         }
         return;
       }
-      if (aiProblem && by === "offline") toast(`${aiProblem} · used the offline reader`, proBlocked ? { label: "Unlock", run: () => openUnlock(trip.id, "ai_import") } : undefined);
+      if (aiProblem && by === "offline") toast(`${plainProblem(aiProblem)} Read on this phone instead`, proBlocked ? { label: "Unlock", run: () => openUnlock(trip.id, "ai_import") } : undefined);
       setProgress(2);
 
       const review: ReviewStop[] = result.days.flatMap((d, dayIdx) => d.stops.map((s) => ({ ...s, key: newId(), dayIdx, included: true, coords: null, pin: (navigator.onLine ? "looking" : "offline") as PinState })));
-      setDraft(result);
+      setDraft(withoutDateTitles(result));
       setReader(by);
       setStops(review);
-      setMoveStart(true);
+      // An itinerary kept since its trip was made: the agency picked that trip's dates, whatever the plan is dated
+      const starts = draftStartDate(result);
+      const over = !!starts && toISODate(addDays(parseISODate(starts), result.days.length - 1)) < toISODate(new Date());
+      // Nor does a plan from an earlier year move the trip into the past, unless somebody wants just that
+      setMoveStart(!onRead && !over);
+      setAddBookings(true);
+      setAddCarry(true);
+      setCut(short);
       setSaveVault(src.kind === "pdf" && !src.doc);
       setProgress(3);
       await new Promise((r) => setTimeout(r, 250));
@@ -198,55 +256,90 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
       setStep("review");
 
       if (navigator.onLine) {
-        const cap = setTimeout(() => ctrl.abort(), 20_000);
+        // Long enough for the plan's size: 20 seconds cut a 40-stop plan off with most of its pins still to find
+        const cap = setTimeout(() => ctrl.abort(), pinSearchMs(review.length));
         await matchPins(
-          review.map((s) => ({ key: s.key, query: s.mapQuery, place: s.placeEn || s.place })),
+          review.map((s) => ({ key: s.key, query: s.mapQuery, place: s.placeEn || s.place, around: townsOf(result.days[s.dayIdx]) })),
           nearestKnownCoords(trip.days, trip.days.length),
-          (key, coords) => setStops((prev) => prev.map((s) => (s.key === key ? { ...s, coords, pin: coords ? "found" : "none" } : s))),
+          (key, coords, unsure, town) => setStops((prev) => prev.map((s) => (s.key === key ? { ...s, coords, town, pin: coords ? "found" : unsure ? "later" : "none" } : s))),
           ctrl.signal,
         );
         clearTimeout(cap);
-        setStops((prev) => prev.map((s) => (s.pin === "looking" ? { ...s, pin: "none" } : s)));
+        setStops((prev) => prev.map((s) => (s.pin === "looking" ? { ...s, pin: "later" } : s)));
       }
     } catch (e) {
       if (ctrl.signal.aborted) return;
-      setError({ message: (e as Error).message || "Couldn't read that file" });
-      setStep("pick");
+      fail({ message: (e as Error).message || "Orbit couldn't open that file.", kind: src.kind, saveable: src.kind === "pdf" && !src.doc ? src : undefined });
     }
+  }
+
+  /** Several photos are the pages of one plan: as many as the AI takes in one go */
+  async function pagesOf(files: Blob[]): Promise<string[]> {
+    const pages: string[] = [];
+    let total = 0;
+    for (const [i, f] of files.slice(0, MAX_IMAGES).entries()) {
+      if (files.length > 1) setDetail(`Preparing photo ${i + 1} of ${Math.min(files.length, MAX_IMAGES)}`);
+      const jpeg = await imageToJpeg(f);
+      if (total + jpeg.length > MAX_IMAGES_TOTAL_B64) break;
+      total += jpeg.length;
+      pages.push(jpeg);
+    }
+    setDetail("");
+    if (pages.length < files.length) toast(`Reading the first ${pages.length} photos`);
+    return pages;
   }
 
   // Shared from another app: read it straight away
   useEffect(() => {
     if (!shared || started.current) return;
     started.current = true;
-    if (shared.text) void start({ kind: "text", text: shared.text });
+    if (shared.text) {
+      // "Paste" shows it again when it could not be read, to put it right
+      setText(shared.text);
+      void start({ kind: "text", text: shared.text });
+    }
+    else if (shared.files) void start({ kind: "image", files: shared.files, name: shared.label });
     else if (shared.file) takeFile(shared.file);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared]);
 
   function onFile(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (file) takeFile(file);
+    const photos = files.filter(isPhotoFile);
+    if (photos.length > 1 && photos.length === files.length) {
+      const big = photos.find((f) => f.size > MAX_FILE);
+      if (big) return refuse(`${big.name} is ${formatBytes(big.size)}. The limit is 25 MB.`);
+      void start({ kind: "image", files: photos, name: `${photos.length} photos` });
+    } else if (files[0]) takeFile(files[0]);
+  }
+  /** Said where a file is chosen: nothing was read yet */
+  function refuse(message: string) {
+    if (step === "fail") setTrouble((t) => ({ ...t, message }));
+    else {
+      setError(message);
+      setStep("pick");
+    }
   }
 
   function takeFile(file: File) {
-    if (file.size > MAX_FILE) return setError({ message: `That file is ${formatBytes(file.size)} — the limit is 25 MB` });
+    if (file.size > MAX_FILE) return refuse(`That file is ${formatBytes(file.size)}. The limit is 25 MB.`);
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
     if (isPdf) void start({ kind: "pdf", file, name: file.name });
-    else if (file.type.startsWith("image/")) void start({ kind: "image", file, name: file.name || "Screenshot" });
+    else if (isPhotoFile(file)) void start({ kind: "image", files: [file], name: file.name || "Photo" });
     else if (file.type.startsWith("text/") || /\.txt$/i.test(file.name)) void file.text().then((t) => start({ kind: "text", text: t }));
-    else setError({ message: "Pick a PDF, a screenshot or a .txt file" });
+    else refuse("Orbit reads PDFs, photos and text files.");
   }
 
-  async function saveToVault(src: Extract<Source, { kind: "pdf" }>, details: string): Promise<void> {
+  async function saveToVault(src: PdfSource, details: string, planName?: string): Promise<string> {
     const id = newId();
     const blobKey = `doc-${trip.id}-${id}-${Date.now().toString(36)}`;
     await repo().putBlob(blobKey, src.file);
     await repo().add(trip.id, "docs", {
       id,
       tripId: trip.id,
-      title: src.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 60) || "Itinerary",
+      // The plan's own title, once it has been read: a file's name is mostly dates and digits
+      title: planName?.trim().slice(0, 60) || nameFromFile(src.name).slice(0, 60) || "Itinerary",
       category: "Itinerary & Plans",
       stopId: null,
       day: null,
@@ -257,596 +350,194 @@ export function ImportFlow({ onClose, fromDoc, shared }: { onClose: () => void; 
       createdAt: Date.now(),
       createdBy: user.id,
     });
+    return id;
   }
 
-  function cancelReading() {
+  /** Back, Escape and Android's back button */
+  async function back() {
+    if (busy) return;
+    // The checked list is nowhere else, and reading it again may use up one of the trip's AI imports
+    if (step === "review" && !(await confirmAction({ title: "Leave this plan?", message: "Nothing has been added to the trip yet. What you checked and changed here will be lost.", confirmLabel: "Leave" }))) return;
     run.current?.abort();
-    if (fromDoc) onClose();
+    if (step === "pick" || fromDoc) onClose();
     else setStep("pick");
   }
 
-  if (step === "review" && draft) {
-    return (
-      <ReviewScreen
-        draft={draft}
-        reader={reader}
-        stops={stops}
-        setStops={setStops}
-        moveStart={moveStart}
-        setMoveStart={setMoveStart}
-        saveVault={source?.kind === "pdf" && !source.doc ? saveVault : null}
-        setSaveVault={setSaveVault}
-        busy={busy}
-        onBack={() => {
-          run.current?.abort();
-          if (fromDoc) onClose();
-          else setStep("pick");
-        }}
-        onImport={async () => {
-          setBusy(true);
-          try {
-            const plan = planImport(trip, draft, moveStart);
-            const picked = stops
-              .filter((s) => s.included && s.place.trim())
-              .map((s) => ({ day: plan.targets[s.dayIdx], time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, noTime: s.noTime, coords: s.coords }));
-            const r = applyImport(trip, draft, plan, picked);
-            const name = getTripUI(trip.id).nameFromPlan ? nameForPlan(draft, r.startDate) : trip.name;
-            await repo().updateTrip(trip.id, {
-              days: r.days,
-              ...(name !== trip.name ? { name } : {}),
-              ...(r.startDate !== trip.startDate ? { startDate: r.startDate } : {}),
-              ...(draft.language && !trip.planLanguage ? { planLanguage: draft.language } : {}),
-            }, trip);
-            setUI({ nameFromPlan: false });
-            if (saveVault && source?.kind === "pdf" && !source.doc) await saveToVault(source, `Imported ${r.added} stop${r.added === 1 ? "" : "s"} into the itinerary`);
-            run.current?.abort();
-            const day = r.firstDay ?? 1;
-            setUI({ day });
-            switchTab(trip.id, "itinerary");
-            toast(r.added ? `${r.added} stop${r.added === 1 ? "" : "s"} imported to ${name}${r.skipped ? ` · ${r.skipped} already there` : ""}` : `Nothing new — ${r.skipped} stop${r.skipped === 1 ? " was" : "s were"} already on the schedule`);
-            onClose();
-          } catch (e) {
-            toastError(`Couldn't import: ${(e as Error).message}`);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      />
-    );
-  }
-
-  const freeTrip = !tripHasPro(trip);
-  const sourceName = source?.kind === "text" ? "Pasted plan" : (source?.name ?? fromDoc?.title ?? "");
-  const sourceTag = source?.kind === "text" ? "TXT" : source?.kind === "image" ? "IMG" : "PDF";
-  const pickFile = (accept: string) => {
+  const pickFiles: PickFiles = (accept, several) => {
     const el = fileInput.current;
     if (!el) return;
     el.accept = accept;
+    el.multiple = !!several;
     el.click();
   };
-  const usedAll = FREE_AI_IMPORTS_PER_TRIP === 2 ? "both free imports" : "the free AI imports";
+  const paste = (sample?: boolean) => {
+    if (sample) takeSample();
+    setError(null);
+    setStep("paste");
+  };
+  /** The sample stands in place of what was typed, which one tap brings back */
+  function takeSample() {
+    const typed = text;
+    setText(SAMPLE);
+    setError(null);
+    if (typed.trim() && typed !== SAMPLE) toast("The sample is in place of your text", { label: "Undo", run: () => setText(typed) });
+  }
+  function readPasted() {
+    if (!text.trim()) return setError("Paste or type your plan first.");
+    void start({ kind: "text", text });
+  }
+  /** Nothing could be read: the plan is made by hand. A trip made only for this import stays then */
+  function addByHand() {
+    setUI({ nameFromPlan: false, planView: "plan", addStopDay: 1 });
+    onClose();
+  }
+  async function keepPdf() {
+    if (!trouble.saveable) return;
+    try {
+      await saveToVault(trouble.saveable, "Saved to import later. Open it to read it into the plan");
+      setUI({ nameFromPlan: false });
+      if (isShared()) onRead?.();
+      toast("PDF saved in the Vault. Import it from there");
+      onClose();
+    } catch (e) {
+      toastError((e as Error).message);
+    }
+  }
 
-  return (
-    <Sheet
-      open
-      onClose={step === "reading" ? cancelReading : onClose}
-      snapPoints={["half", "full"]}
-      title={
-        <span className="flex items-center gap-2">
-          {step === "reading" ? "Reading your plan" : tab === "text" ? "Paste your plan" : "Import a plan"}
-          {!ai && <span className="px-2 py-0.5 rounded-full bg-well text-muted t-label font-semibold">Offline reader</span>}
-        </span>
+  /** What is being read is what this was opened with, not another file picked instead */
+  const isShared = () => !!shared && !!source && (source.kind === "text" ? !!shared.text : source.kind === "pdf" ? source.file === shared.file : shared.files ? source.files === shared.files : source.files[0] === shared.file);
+
+  async function bringIn() {
+    const { plan, ticked } = checked;
+    setBusy(true);
+    try {
+      const drives = withDriveEnds(stops, ticked);
+      const picked = ticked.map((s, i) => ({ day: dayOf(s, plan), time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, noTime: s.noTime, coords: s.coords, town: s.town, mapQuery: s.mapQuery, said: s.said, until: s.until, closesAt: s.closesAt, planDrive: drives[i] }));
+      const r = applyImport(trip, draft, plan, picked);
+      const fromPlan = getTripUI(trip.id).nameFromPlan;
+      const name = fromPlan ? named?.trim() || nameForPlan(draft, r.startDate) : trip.name;
+      await repo().updateTrip(
+        trip.id,
+        {
+          days: r.days,
+          ...(name !== trip.name ? { name } : {}),
+          ...(r.startDate !== trip.startDate ? { startDate: r.startDate } : {}),
+          ...(draft.language && !trip.planLanguage ? { planLanguage: draft.language } : {}),
+        },
+        trip,
+      );
+      setUI({ nameFromPlan: false });
+      const by = { tripId: trip.id, by: user.id, at: Date.now() };
+      const bookings = addBookings ? bookingsOf(draft.bookings ?? [], by) : [];
+      const carry = addCarry ? carryOf(draft.carry ?? [], by) : [];
+      const listsFailed = await Promise.all([...bookings.map((b) => repo().add(trip.id, "bookings", b)), ...carry.map((c) => repo().add(trip.id, "checklist", c))])
+        .then(() => false)
+        .catch(() => true);
+      let vaultId: string | null = null;
+      // The stops are saved by now: a file that can't be kept is said on its own, not as a failed import
+      const vaultFailed =
+        saveVault && source?.kind === "pdf" && !source.doc
+          ? await saveToVault(source, `Imported ${r.added} stop${r.added === 1 ? "" : "s"} into the plan`, draft.title)
+              .then((id) => ((vaultId = id), false))
+              .catch(() => true)
+          : false;
+      if (isShared()) onRead?.();
+      run.current?.abort();
+      setUI({ day: r.firstDay ?? 1 });
+      switchTab(trip.id, "itinerary");
+      const undo = async () => {
+        const now = await currentTrip(trip.id);
+        if (now) await repo().updateTrip(trip.id, withoutImport(now, trip, { days: r.days, startDate: r.startDate, name }), now);
+        await Promise.all([...bookings.map((b) => repo().remove(trip.id, "bookings", b.id)), ...carry.map((c) => repo().remove(trip.id, "checklist", c.id)), ...(vaultId ? [repo().remove(trip.id, "docs", vaultId)] : [])]);
+        toast("The import is undone");
+      };
+      const there = r.skipped === 1 ? "1 was there already" : `${r.skipped} were there already`;
+      if (vaultFailed) toastError(`${r.added} stop${r.added === 1 ? " is" : "s are"} in ${name}, but the PDF couldn't be kept in the Vault. You can add it there yourself.`);
+      else if (listsFailed) toastError(`${r.added} stop${r.added === 1 ? " is" : "s are"} in ${name}, but the plan's lists couldn't be put in To-do. You can add them there yourself.`);
+      else {
+        const on = new Set(picked.map((s) => s.day)).size;
+        toast(r.added ? `${r.added} stop${r.added === 1 ? "" : "s"} added over ${on} day${on === 1 ? "" : "s"}${r.skipped ? `. ${there}` : ""}` : `Nothing new. ${there}`, r.added ? { label: "Undo", run: () => void undo().catch((e) => toastError(`Couldn't undo: ${(e as Error).message}`)) } : undefined);
       }
-    >
-      {step === "reading" ? (
-        <div className="pb-4 animate-fade-up [animation-duration:0.2s]">
-          <div className="relative overflow-hidden rounded-3xl bg-card shadow-lift border border-line/60 p-[18px]">
-            <div className="flex items-center gap-2.5 mb-3.5">
-              <span className="w-10 h-10 rounded-xl bg-danger-tint text-danger flex items-center justify-center shrink-0 t-label font-extrabold" style={{ fontSize: 10 }} aria-hidden>
-                {sourceTag}
-              </span>
-              <div className="min-w-0">
-                <p className="t-body font-bold text-ink truncate" style={{ fontSize: 14 }}>
-                  {sourceName}
-                </p>
-                <p className="t-label text-muted" style={{ fontSize: 12 }}>
-                  {ai ? "Reading with Orbit AI" : "Reading with the offline reader"}
-                </p>
-              </div>
-            </div>
-            <div aria-hidden>
-              {[70, 100, 85, 55, 100, 65].map((w, i) => (
-                <i key={i} className="imp-skel block h-[9px] my-[9px] rounded-md bg-well" style={{ width: `${w}%` }} />
-              ))}
-            </div>
-            <div className="imp-scan" aria-hidden />
-          </div>
-          <ol className="mt-4 flex flex-col gap-2.5" aria-label="Progress">
-            {STEPS.map((label, i) => {
-              const done = progress > i;
-              const active = progress === i;
-              return (
-                <li key={label} className={cn("flex items-center gap-2.5 t-body font-bold transition-opacity duration-300", done || active ? "text-ink" : "text-muted opacity-60")} style={{ fontSize: 14 }}>
-                  <span className={cn("w-[22px] h-[22px] rounded-full flex items-center justify-center shrink-0", done ? "bg-success-tint text-success" : active ? "bg-success-tint" : "bg-well")}>
-                    {done ? (
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden>
-                        <path pathLength={1} d="m5 12 5 5 9-10" stroke="currentColor" strokeWidth={3.4} strokeLinecap="round" strokeLinejoin="round" className="draw-line" style={{ animationDuration: "0.4s" }} />
-                      </svg>
-                    ) : active ? (
-                      <span className="w-3 h-3 rounded-full border-2 border-success border-t-transparent animate-spin" aria-hidden />
-                    ) : null}
-                  </span>
-                  <span>
-                    {i === 1 && ai ? "Reading days, stops & timings with AI" : label}
-                    {done && <span className="sr-only"> — done</span>}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-          <p className="mt-3 text-center t-label font-semibold text-muted min-h-4" aria-live="polite">
-            {[detail, elapsed >= 5 ? `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}` : ""].filter(Boolean).join(" · ")}
-          </p>
-          <button type="button" onClick={cancelReading} className="mt-1 w-full min-h-11 t-label font-semibold text-muted hover:text-ink">
-            Cancel
-          </button>
+      onClose();
+    } catch (e) {
+      toastError(`Couldn't import: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const stats = useMemo(() => draftStats(draft), [draft]);
+  const sample = () => paste(true);
+  return (
+    <FullPage labelledBy="im-title" onBack={() => void back()} onClickCapture={onClickCapture}>
+      <div ref={scroller} className="nt-scroll">
+        <div className="pp-bar pp-bar-on nt-bar im-bar">
+          <RoundButton label={step === "reading" ? "Stop reading" : step === "pick" || fromDoc ? "Close" : "Back to the start"} icon="chevronLeft" onClick={() => void back()} />
+          <p className="pp-bar-title">Import a plan</p>
         </div>
-      ) : (
-        <div className="pb-4 space-y-3.5">
-          {!online ? (
-            <div className="rounded-2xl bg-gold-50 border border-gold-200 p-3 flex items-start gap-2.5">
-              <Icon name="wifiOff" className="w-4 h-4 shrink-0 mt-px text-gold-800" strokeWidth={2} />
-              <p className="t-label font-semibold text-gold-800">You&apos;re offline. Day-wise plans with times still work; scanned PDFs and free-form brochures need internet for AI reading.</p>
-            </div>
-          ) : !ai ? (
-            <p className="t-label font-semibold text-muted bg-well border border-line rounded-xl px-3 py-2">AI reading isn&apos;t connected on this build — the offline reader handles day-wise plans with times.</p>
-          ) : null}
-
-          {locked && (
-            <div className="rounded-3xl bg-card shadow-lift border border-line/60 p-[22px] text-center animate-pop">
-              <span className="mx-auto mb-2.5 w-14 h-14 rounded-2xl bg-gold-50 text-gold-800 flex items-center justify-center" aria-hidden>
-                <Icon name="lock" className="w-[26px] h-[26px]" strokeWidth={2.2} />
-              </span>
-              <h3 className="t-title text-ink" style={{ fontSize: 17, fontWeight: 800 }}>
-                You&apos;ve used {usedAll}
-              </h3>
-              <p className="mt-1.5 t-body text-muted" style={{ fontSize: 14 }}>
-                Each trip gets {FREE_AI_IMPORTS_PER_TRIP} free AI imports. Orbit Pro or a Trip Pass removes the limit. Day-wise plans with times still work with the offline reader.
-              </p>
-              <button type="button" onClick={() => openUnlock(trip.id, "ai_import")} className="mt-3.5 w-full min-h-14 rounded-2xl bg-gold-400 hover:bg-gold-500 text-ongold t-body font-extrabold press pw-gold-shadow" style={{ fontSize: 16 }}>
-                See Orbit Pro
-              </button>
-            </div>
-          )}
-
-          <input ref={fileInput} type="file" accept="application/pdf,.pdf,image/*,text/plain,.txt" className="hidden" onChange={onFile} aria-label="Itinerary file" />
-
-          {tab === "pdf" ? (
-            <div>
-              <p className="t-body text-muted mb-3.5" style={{ fontSize: 14, lineHeight: 1.5 }}>
-                {ai ? "Orbit's AI reads a booking PDF, a screenshot or a plan you paste, and builds the days for you." : "The offline reader finds days and times in a PDF or a plan you paste."}
-              </p>
-              <button
-                type="button"
-                onClick={() => pickFile("application/pdf,.pdf,image/*,text/plain,.txt")}
-                className="imp-drop w-full rounded-3xl border-2 border-dashed border-orbit-200 hover:border-orbit-600 hover:bg-orbit-50 bg-card px-4 pt-[22px] pb-[18px] flex flex-col items-center text-center transition-colors"
-              >
-                <DocStack />
-                <span className="block t-title text-ink" style={{ fontSize: 16, fontWeight: 800 }}>
-                  {ai ? "Choose a PDF or screenshot" : "Choose an itinerary PDF"}
-                </span>
-                <span className="block t-label text-muted" style={{ fontSize: 12 }}>
-                  {ai ? "Hotel, flight and tour bookings all work" : "Agent brochures, MakeMyTrip PDFs. Screenshots need AI reading."}
-                </span>
-              </button>
-              <div className="my-3.5 flex items-center gap-2.5 t-label font-bold text-muted" style={{ fontSize: 12 }} aria-hidden>
-                <span className="flex-1 h-px bg-line" />
-                or
-                <span className="flex-1 h-px bg-line" />
-              </div>
-              <div className="space-y-2">
-                <RowButton
-                  icon="copy"
-                  title="Paste text"
-                  sub="From notes, email or a chat"
-                  onClick={() => {
-                    setTab("text");
-                    setError(null);
-                  }}
-                />
-                <RowButton
-                  icon="file"
-                  title="Try a sample plan"
-                  sub="Two days in Varanasi, to see how it works"
-                  onClick={() => {
-                    setText(SAMPLE);
-                    setTab("text");
-                    setError(null);
-                  }}
-                />
-              </div>
-              {freeTrip && ai && !locked && (
-                <p className="mt-3 flex items-center justify-center gap-2 t-label font-bold text-muted" style={{ fontSize: 12 }}>
-                  <span className="w-2 h-2 rounded-full bg-gold-400" aria-hidden />
-                  <span className="w-2 h-2 rounded-full bg-gold-400" aria-hidden />
-                  Free trips get {FREE_AI_IMPORTS_PER_TRIP} AI imports
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setTab("pdf");
-                  setError(null);
-                }}
-                className="min-h-11 -ml-1 -my-1.5 px-1 t-label font-semibold text-muted hover:text-ink inline-flex items-center gap-1"
-              >
-                <Icon name="chevronLeft" className="w-3.5 h-3.5" /> Other ways to import
-              </button>
-              <textarea
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                rows={8}
-                aria-label="Itinerary text"
-                placeholder={"Paste a WhatsApp plan, e.g.\nDay 1 (Dec 18):\n07:15 AM - Flight Pune to Varanasi\n05:45 PM - Ganga Aarti"}
-                className="w-full min-h-[170px] p-3.5 rounded-2xl bg-card border-[1.5px] border-line text-base font-medium text-ink leading-normal focus:outline-none focus:border-orbit-600 resize-none"
-              />
-              <div className="flex items-center justify-between gap-2 -mt-1">
-                <button type="button" onClick={() => setText(SAMPLE)} className="min-h-11 t-label font-semibold text-orbit-600 hover:underline">
-                  Use a sample plan
-                </button>
-                <span className="t-label font-semibold text-muted tabular-nums">{text.length ? `${text.length.toLocaleString("en-IN")} chars` : ""}</span>
-              </div>
-              <button type="button" disabled={!text.trim()} onClick={() => void start({ kind: "text", text })} className={navyCta}>
-                Read my plan
-              </button>
-            </div>
-          )}
-
-          {error && !locked && (
-            <div role="alert" className="rounded-2xl bg-danger-tint border border-danger-line p-3 space-y-2.5">
-              <p className="t-label font-semibold text-danger">{error.message}</p>
-              {error.saveable && error.saveable.kind === "pdf" && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await saveToVault(error.saveable as Extract<Source, { kind: "pdf" }>, "Saved to import later — open it here and tap Import to Plan");
-                    toast("PDF saved to the Vault · import it from there when you're online");
-                    onClose();
-                  }}
-                  className={buttonCls({ variant: "primary", size: "md", full: true })}
-                >
-                  Save PDF to Vault for later
-                </button>
-              )}
-            </div>
-          )}
-          {error && locked && error.saveable && error.saveable.kind === "pdf" && (
-            <button
-              type="button"
-              onClick={async () => {
-                await saveToVault(error.saveable as Extract<Source, { kind: "pdf" }>, "Saved to import later — open it here and tap Import to Plan");
-                toast("PDF saved to the Vault");
-                onClose();
+        <div className="im-body">
+          {step === "pick" && <PickStep online={online} ai={ai} freeImports={ai && !tripHasPro(trip) ? FREE_AI_IMPORTS_PER_TRIP : null} error={error} onFiles={pickFiles} onPaste={() => paste()} onSample={sample} />}
+          {step === "paste" && (
+            <PasteStep
+              text={text}
+              onText={(t) => {
+                setText(t);
+                setError(null);
               }}
-              className={buttonCls({ variant: "secondary", size: "md", full: true })}
-            >
-              Save PDF to Vault for later
-            </button>
+              error={error}
+              onSample={takeSample}
+            />
           )}
-
-          <p className="t-label text-muted text-center px-2" style={{ fontSize: 12 }}>
-            Days, timings, transport &amp; map pins are filled in for you. You check every stop before anything is added.
-          </p>
-        </div>
-      )}
-    </Sheet>
-  );
-}
-
-/** The navy button the import sheets end with */
-const navyCta =
-  "w-full min-h-14 rounded-2xl bg-navy dark:bg-orbit-600 text-white t-body font-extrabold press imp-navy-shadow flex items-center justify-center gap-2 disabled:opacity-45 disabled:shadow-none";
-
-/** A white row with an icon tile: another way in */
-function RowButton({ icon, title, sub, onClick }: { icon: "copy" | "file"; title: string; sub: string; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="w-full min-h-[60px] rounded-2xl bg-card shadow-lift border border-line/60 px-3.5 py-3 flex items-center gap-3 text-left press">
-      <span className="w-[38px] h-[38px] rounded-xl bg-orbit-50 text-orbit-700 flex items-center justify-center shrink-0" aria-hidden>
-        <Icon name={icon} className="w-[18px] h-[18px]" strokeWidth={2.2} />
-      </span>
-      <span className="min-w-0">
-        <span className="block t-body font-bold text-ink" style={{ fontSize: 14 }}>
-          {title}
-        </span>
-        <span className="block t-label text-muted" style={{ fontSize: 12 }}>
-          {sub}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-/** Three pages fanned out, the front one a PDF: the picker's big tile. They fan wider on hover and focus. */
-function DocStack() {
-  const page = (cls: string, tag?: boolean) => (
-    <span className={cn("absolute left-1/2 top-1.5 -ml-[34px] w-[68px] h-[86px] rounded-xl bg-paper shadow-[0_6px_16px_rgba(20,33,61,0.18)] px-2 py-2.5 flex flex-col gap-[5px] transition-transform duration-500 [transition-timing-function:var(--ease-spring)]", cls)}>
-      <i className="block h-1 w-3/5 rounded-full bg-orbit-500" />
-      <i className="block h-1 rounded-full bg-line" />
-      <i className="block h-1 rounded-full bg-line" />
-      <i className="block h-1 w-4/5 rounded-full bg-line" />
-      {tag && (
-        <span className="absolute bottom-2 left-2 px-[5px] rounded bg-danger text-white t-label font-extrabold" style={{ fontSize: 9, lineHeight: "14px" }}>
-          PDF
-        </span>
-      )}
-    </span>
-  );
-  return (
-    <span className="relative block h-24 w-[150px] mb-3" aria-hidden>
-      {page("imp-d1 -rotate-[8deg] -translate-x-[30px]")}
-      {page("imp-d3 rotate-[8deg] translate-x-[30px]")}
-      {page("imp-d2", true)}
-    </span>
-  );
-}
-
-function ReviewScreen({
-  draft,
-  reader,
-  stops,
-  setStops,
-  moveStart,
-  setMoveStart,
-  saveVault,
-  setSaveVault,
-  busy,
-  onBack,
-  onImport,
-}: {
-  draft: ImportDraft;
-  reader: Reader;
-  stops: ReviewStop[];
-  setStops: (fn: (prev: ReviewStop[]) => ReviewStop[]) => void;
-  moveStart: boolean;
-  setMoveStart: (v: boolean) => void;
-  /** null: the source isn't a new PDF */
-  saveVault: boolean | null;
-  setSaveVault: (v: boolean) => void;
-  busy: boolean;
-  onBack: () => void;
-  onImport: () => void;
-}) {
-  const { trip } = useTripData();
-  const [editing, setEditing] = useState<string | null>(null);
-  const [reporting, setReporting] = useState(false);
-  useEscape(!reporting, () => (editing ? setEditing(null) : onBack()));
-  const plan = useMemo(() => planImport(trip, draft, moveStart), [trip, draft, moveStart]);
-  const included = stops.filter((s) => s.included);
-  const stats = draftStats({ title: "", days: [{ day: 1, date: null, title: "", stay: "", stops: included }] });
-  const update = (key: string, patch: Partial<ReviewStop>) => setStops((prev) => prev.map((s) => (s.key === key ? { ...s, ...patch } : s)));
-  const lo = Math.min(...plan.targets);
-  const hi = Math.max(...plan.targets);
-  const fmt = (iso: string) => fmtMonthDay(parseISODate(iso));
-  const looking = stops.some((s) => s.pin === "looking");
-  const titleId = "import-review-title";
-
-  return (
-    <Overlay>
-      <div className="absolute inset-0 z-[65] bg-stone-950/60 flex items-end" onClick={(e) => e.target === e.currentTarget && onBack()}>
-        <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full h-[94%] bg-warmbg text-ink rounded-t-3xl shadow-2xl flex flex-col animate-sheet">
-          <div className="shrink-0 px-[18px] pt-2.5">
-            <div className="mx-auto mb-2.5 h-[5px] w-10 rounded-full bg-control/50" aria-hidden />
-            <div className="flex items-center justify-between gap-3">
-              <h2 id={titleId} className="t-headline text-ink">
-                Check what I found
-              </h2>
-              <IconButton icon="x" label="Back to import options" tone="well" onClick={onBack} className="-my-1.5 -mr-1.5" />
-            </div>
-          </div>
-
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar px-[18px] pt-3 pb-4">
-            <div className="flex items-center justify-between gap-2.5 mb-1">
-              <h3 className="t-title text-ink" style={{ fontSize: 17, fontWeight: 800 }}>
-                I found {stops.length} stop{stops.length === 1 ? "" : "s"}
-              </h3>
-              <span className="t-label font-bold text-muted shrink-0" style={{ fontSize: 12 }}>
-                Tap to leave one out
-              </span>
-            </div>
-            <p className="t-label text-muted mb-3" style={{ fontSize: 12 }}>
-              {draft.days.length} day{draft.days.length === 1 ? "" : "s"} · {stats.legs} transport leg{stats.legs === 1 ? "" : "s"}
-              {stats.estimated > 0 && <span className="text-gold-800 font-semibold"> · {stats.estimated} timing{stats.estimated === 1 ? "" : "s"} estimated</span>}
-              {stats.noTime > 0 && <span className="text-gold-800 font-semibold"> · {stats.noTime} with no time</span>}
-              {reader === "ai" && (
-                <>
-                  {" "}
-                  · AI can get details wrong, so check each stop.{" "}
-                  <button type="button" onClick={() => setReporting(true)} className="font-semibold text-orbit-600 underline underline-offset-2">
-                    Report a problem
-                  </button>
-                </>
-              )}
-            </p>
-
-            <div className="rounded-card bg-card shadow-lift px-3 py-2.5 mb-2.5 space-y-2 t-label">
-              <p className="font-semibold text-ink">
-                Into <span className="text-orbit-600">{getTripUI(trip.id).nameFromPlan ? "a new trip" : trip.name}</span> · {lo === hi ? `Day ${lo}` : `Days ${lo}–${hi}`}
-                {plan.by === "dates" ? " by date" : ""}
-              </p>
-              {!!draft.daysLeftOut && (
-                <p className="text-gold-800 font-semibold leading-snug">
-                  A trip can be up to {LIMITS.days} days. This plan is longer, so its last {draft.daysLeftOut === 1 ? "day is" : `${draft.daysLeftOut} days are`} left out.
-                </p>
-              )}
-              {plan.canMoveStart && plan.draftStart && (
-                <label className="flex items-start gap-2.5 cursor-pointer">
-                  <Checkbox checked={moveStart} onChange={setMoveStart} />
-                  <span className="text-muted font-medium leading-snug">
-                    Use the plan&apos;s dates — the trip moves to <b className="text-ink">{fmt(plan.draftStart)}</b>
-                    {moveStart ? ` – ${fmt(planEndDate(trip, plan))}` : ""}
-                  </span>
-                </label>
-              )}
-              {plan.mismatch && !plan.canMoveStart && plan.draftStart && <p className="text-gold-800 font-semibold leading-snug">The plan starts {fmt(plan.draftStart)}, outside this trip&apos;s dates — days are matched by number instead.</p>}
-              {plan.extraDays > 0 && (
-                <p className="text-muted font-medium">
-                  <Icon name="plus" className="w-3.5 h-3.5 inline-block align-[-2px] mr-1" />
-                  Adds {plan.extraDays} day{plan.extraDays === 1 ? "" : "s"} — the trip will end {fmt(planEndDate(trip, plan))}
-                </p>
-              )}
-              {looking && (
-                <p className="text-muted font-semibold inline-flex items-center gap-1.5">
-                  <Icon name="pin" className="w-3.5 h-3.5" />
-                  Finding map pins…
-                </p>
-              )}
-            </div>
-
-            {/* Rows arrive one after another, in order across the days */}
-            {draft.days.map((d, dayIdx) => {
-              const dayStops = stops.filter((s) => s.dayIdx === dayIdx);
-              const before = stops.filter((s) => s.dayIdx < dayIdx).length;
-              const target = plan.targets[dayIdx];
-              const planned = trip.days[target - 1]?.stops.length ?? 0;
-              const sub = [d.stay ? `Stay: ${d.stay}` : "", planned ? `Adds to ${planned} planned stop${planned === 1 ? "" : "s"}` : "This day is empty now"].filter(Boolean).join(" · ");
-              let prev: ReviewStop | null = null;
-              return (
-                <section key={dayIdx} className="rounded-card bg-card shadow-lift px-3 py-1.5 mb-2.5" aria-label={`Day ${target}`}>
-                  <div className="py-1.5 min-w-0">
-                    <b className="block t-body font-bold text-ink truncate">
-                      {targetLabel(trip, plan, target)}
-                      {d.title ? ` · ${d.title}` : ""}
-                    </b>
-                    <span className="block t-label text-muted" style={{ fontSize: 12 }}>
-                      {sub}
-                    </span>
-                  </div>
-                  <div className="stagger">
-                    {dayStops.map((s, i) => {
-                      const from = prev;
-                      if (s.included && s.coords) prev = s;
-                      return (
-                        <div key={s.key} className="border-t border-line" style={{ "--i": Math.min(before + i, 14) } as CSSProperties}>
-                          <ReviewRow s={s} from={from} editing={editing === s.key} onEdit={(on) => setEditing(on ? s.key : null)} update={(p) => update(s.key, p)} />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-
-          <div className="shrink-0 px-[18px] pt-3.5 pb-[max(18px,var(--safe-b))] border-t border-line bg-warmbg space-y-3">
-            {saveVault !== null && (
-              <label className="flex items-center justify-between gap-2 cursor-pointer">
-                <span className="min-w-0">
-                  <span className="block t-label font-semibold text-ink truncate">Save the original PDF to the Vault</span>
-                  <span className="block t-label text-muted">Shared with everyone on the trip · saved offline</span>
-                </span>
-                <Checkbox checked={saveVault} onChange={setSaveVault} label="Save original PDF to Document Vault" />
-              </label>
-            )}
-            <button type="button" onClick={onImport} disabled={busy || !included.length} className={navyCta} style={{ fontSize: 16 }}>
-              {busy ? "Adding…" : included.length ? `Add ${included.length} stop${included.length === 1 ? "" : "s"} to the trip` : "Pick at least one stop"}
-            </button>
-          </div>
+          {step === "reading" && <ReadingStep source={source ?? (fromDoc ? { kind: "pdf", file: new Blob(), name: fromDoc.title } : null)} lines={lines} stage={progress} detail={detail} elapsed={elapsed} ai={ai} onCancel={() => void back()} />}
+          {step === "fail" && <FailStep trouble={trouble} locked={locked} imports={FREE_AI_IMPORTS_PER_TRIP} onUnlock={() => openUnlock(trip.id, "ai_import")} onFiles={pickFiles} onPaste={() => paste()} onAgain={source && trouble.wait === "soon" ? () => void start(source) : undefined} onAdd={addByHand} onSave={trouble.saveable ? keepPdf : null} />}
+          {step === "review" && (
+            <CheckStep
+              trip={trip}
+              draft={draft}
+              byAi={reader === "ai"}
+              stops={stops}
+              update={(key, patch) => setStops((prev) => prev.map((s) => (s.key === key ? { ...s, ...patch } : s)))}
+              checked={checked}
+              source={source}
+              lines={lines}
+              onDay={(i, patch) => setDraft((d) => ({ ...d, days: d.days.map((x, k) => (k === i ? { ...x, ...patch } : x)) }))}
+              cut={cut}
+              newTrip={getTripUI(trip.id).nameFromPlan}
+              name={named}
+              onName={setNamed}
+              lists={{ bookings: draft.bookings?.length ? addBookings : null, carry: draft.carry?.length ? addCarry : null }}
+              onLists={(p) => (p.bookings !== undefined && setAddBookings(p.bookings), p.carry !== undefined && setAddCarry(p.carry))}
+              moveStart={moveStart}
+              onMoveStart={setMoveStart}
+              saveVault={source?.kind === "pdf" && !source.doc ? saveVault : null}
+              onSaveVault={setSaveVault}
+              onReport={() => setReporting(true)}
+              onSettle={settle}
+            />
+          )}
         </div>
       </div>
+      {step === "paste" && (
+        <div className="pp-dock">
+          <PaperButton tone="navy" onClick={readPasted}>
+            Read it
+          </PaperButton>
+        </div>
+      )}
+      {step === "review" && (
+        <div className="pp-dock">
+          <PaperButton tone="navy" loading={busy} disabled={!checked.count} onClick={() => void bringIn()}>
+            {busy ? "Adding" : checked.count ? `Add ${checked.count} stop${checked.count === 1 ? "" : "s"}` : checked.there.size ? "Nothing new to add" : "Nothing ticked"}
+          </PaperButton>
+        </div>
+      )}
+      <input ref={fileInput} type="file" accept={FILES} className="hidden" onChange={onFile} aria-label="Your plan's file" />
       {reporting && (
         <ReportSheet
           target={{ kind: "ai-import", tripId: trip.id, targetId: "", targetUserId: null, summary: `${draft.title || trip.name}: ${draft.days.length} days, ${stats.stops} stops${draft.language ? `, ${draft.language}` : ""}`, title: "Report a problem with this plan" }}
           onClose={() => setReporting(false)}
         />
       )}
-    </Overlay>
-  );
-}
-
-function kmText(a: LatLng, b: LatLng): string {
-  // In km or miles, as this device shows distances everywhere else (lib/units.ts)
-  const unit = getDistanceUnit();
-  return `${inUnit(haversineKm(a, b) * ROAD_FACTOR, unit).toLocaleString()} ${unitWord(unit)} from the stop before`;
-}
-
-/** One stop: tap the row to leave it out (or back in), the pencil to change it */
-function ReviewRow({ s, from, editing, onEdit, update }: { s: ReviewStop; from: ReviewStop | null; editing: boolean; onEdit: (on: boolean) => void; update: (p: Partial<ReviewStop>) => void }) {
-  const mode = MODE_META[s.mode];
-  const isLeg = s.mode !== "stop";
-  const cycle = () => update({ mode: TRANSPORT_MODES[(TRANSPORT_MODES.indexOf(s.mode) + 1) % TRANSPORT_MODES.length] });
-  const pin = s.pin === "found" ? "" : s.pin === "looking" ? "Finding pin…" : s.pin === "offline" ? "Pin when online" : "No map pin";
-  const where = s.coords && from?.coords ? kmText(from.coords, s.coords) : pin;
-  const meta = [isLeg ? mode.label : "", s.note, where].filter(Boolean).join(" · ");
-  return (
-    <div>
-      <div className="flex items-center gap-1">
-        <button type="button" role="checkbox" aria-checked={s.included} onClick={() => update({ included: !s.included })} className="flex-1 min-w-0 min-h-[52px] py-1.5 flex items-center gap-3 text-left">
-          <span className={cn("w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-colors duration-200", s.included ? "bg-navy border-navy dark:bg-orbit-600 dark:border-orbit-600" : "border-navy dark:border-orbit-600")} aria-hidden>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-              <path pathLength={1} d="m5 12 5 5 9-10" stroke="white" strokeWidth={3.4} strokeLinecap="round" strokeLinejoin="round" style={{ strokeDasharray: 1, strokeDashoffset: s.included ? 0 : 1, transition: "stroke-dashoffset 0.35s" }} />
-            </svg>
-          </span>
-          <span className={cn("relative min-w-0 flex-1 transition-opacity duration-300", !s.included && "opacity-50")}>
-            <b className={cn("block t-body font-bold text-ink", !s.included && "line-through decoration-muted decoration-2")}>
-              <span className={cn("tabular-nums", s.estimated && "text-gold-800")}>{s.noTime ? "No time" : fmtTime(s.time)}</span>
-              {s.estimated && !s.noTime && <span className="sr-only"> (estimated)</span>} · {s.place || "Unnamed stop"}
-            </b>
-            {meta && (
-              <span className="block t-label text-muted truncate" style={{ fontSize: 12 }}>
-                {meta}
-              </span>
-            )}
-          </span>
-        </button>
-        <IconButton icon="pencil" label={`Change ${s.place || "this stop"}`} tone="plain" iconClassName="w-[18px] h-[18px]" onClick={() => onEdit(!editing)} aria-expanded={editing} className="-mr-2" />
-      </div>
-
-      {editing && (
-        <div className="pb-3 pl-9 space-y-2 animate-fade-up [animation-duration:0.18s]">
-          <div className="flex items-center gap-2">
-            <input
-              type="time"
-              autoFocus
-              value={s.noTime ? "" : s.time}
-              aria-label={`Time for ${s.place}`}
-              onChange={(e) => e.target.value && update({ time: e.target.value, estimated: false, noTime: undefined })}
-              onKeyDown={(e) => e.key === "Enter" && onEdit(false)}
-              className="min-h-11 px-2.5 rounded-xl bg-warmbg border border-control text-base font-semibold text-ink focus:outline-none focus:border-orbit-600"
-            />
-            <button
-              type="button"
-              onClick={cycle}
-              aria-label={`Transport: ${mode.label} — tap to change`}
-              className={cn("min-h-11 px-3 rounded-xl border t-label font-semibold flex items-center gap-1.5 transition active:scale-95", isLeg ? "bg-orbit-50 text-orbit-700 border-orbit-200" : "bg-well text-muted border-line")}
-            >
-              <span aria-hidden>{mode.icon}</span>
-              {mode.label}
-              <Icon name="rotate" className="w-3.5 h-3.5 opacity-60" />
-            </button>
-          </div>
-          <input
-            value={s.place}
-            onChange={(e) => update({ place: e.target.value, placeEn: undefined, noteEn: undefined })}
-            maxLength={80}
-            aria-label="Stop name"
-            className="w-full min-h-11 px-3 rounded-xl bg-warmbg border border-control text-base font-semibold text-ink focus:outline-none focus:border-orbit-600"
-          />
-          <input
-            value={s.note}
-            onChange={(e) => update({ note: e.target.value, noteEn: undefined })}
-            maxLength={140}
-            placeholder="Add a note"
-            aria-label={`Note for ${s.place}`}
-            className="w-full min-h-11 px-3 rounded-xl bg-warmbg border border-control text-base font-medium text-ink placeholder:text-placeholder focus:outline-none focus:border-orbit-600"
-          />
-          <button type="button" onClick={() => onEdit(false)} className="min-h-11 px-4 rounded-xl bg-orbit-50 text-orbit-700 t-label font-bold">
-            Done
-          </button>
-        </div>
-      )}
-    </div>
+    </FullPage>
   );
 }

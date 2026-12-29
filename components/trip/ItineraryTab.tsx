@@ -1,33 +1,45 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { dayDate, fmtWeekdayMonthDay, sortStops, tripPhase } from "@/lib/dates";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
-import { getTripUI, useTripUI, type PlanView, type TripUI } from "@/lib/ui-state";
-import { languageLabel, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
+import { isLeftover } from "@/lib/leftoverImport";
+import { getTripUI, interruptedImports, useTripUI, type PlanView, type TripUI } from "@/lib/ui-state";
+import { languageLabel, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
 import { takeHeldShared, type SharedIn } from "@/lib/shareIn";
 import { navigate } from "@/lib/router";
-import { SlidingTabs, type SlidingTab } from "../ui/SlidingTabs";
-import { Icon } from "../ui/Icon";
-import { cn } from "../ui/cn";
+import { reducedMotion } from "../ui/motion";
+import { toastError } from "../ui/Toast";
+import type { TicketHandle } from "../paper";
 import { ImportFlow } from "./ImportFlow";
 import { AgencyBanner } from "../agency/AgencyBanner";
+import { dropWaiting, openWaiting } from "../agency/newtrip/waiting";
+import { WaitingCard } from "../agency/newtrip/WaitingCard";
+import { AgencyPill } from "../agency/see/parts";
+import { RateTicket, useRateAsk } from "../agency/see/RateTicket";
 import { InviteGroupCard } from "./InviteGroupCard";
 import { NotifyCard } from "./NotifyCard";
-import { AddButton, PanelHead, Segmented, SOFT_CARD, TabBody, TripHeader } from "./parts";
+import { AddButton, Segmented, TabBody, TripHeader } from "./parts";
 import { MapView } from "./MapView";
 import { TodayMeetingPoint } from "./MeetingPoint";
-import { ScheduleView } from "./ScheduleView";
+import { ScheduleView, type PlanListHandle } from "./ScheduleView";
 import { useTripData } from "./TripContext";
 import { PlanAside } from "../desk/PlanAside";
+import { NotesPanel } from "./plan/NotesPanel";
+import { PlanTicket } from "./plan/PlanTicket";
+import { usePlanSheets } from "./plan/usePlanSheets";
+import "./plan.css";
 
 export function ItineraryTab() {
-  const { trip, docs, canEdit } = useTripData();
+  const { trip, docs, canEdit, user } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [en, setEn] = usePlanEnglish(trip);
-  const [importing, setImporting] = useState<{ docId?: string; shared?: SharedIn } | null>(null);
+  const [importing, setImporting] = useState<{ docId?: string; shared?: SharedIn; /** It is the itinerary that waited for this trip */ waited?: boolean } | null>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const planList = useRef<PlanListHandle>(null);
+  const ticket = useRef<TicketHandle>(null);
+  const smooth = (): ScrollBehavior => (reducedMotion() ? "auto" : "smooth");
   const now = useNow(60_000);
   const phase = tripPhase(trip, now);
   const today = phase.phase === "live" ? phase.day : null;
@@ -42,15 +54,23 @@ export function ItineraryTab() {
   useEffect(() => {
     if (!ui.importOpen) return;
     // Something shared to Orbit from another app comes along (Android)
-    setImporting({ shared: takeHeldShared() ?? undefined });
+    setImporting({ shared: takeHeldShared(trip.id) ?? undefined });
     setUI({ importOpen: false, planView: "plan" });
-  }, [ui.importOpen, setUI]);
+  }, [ui.importOpen, setUI, trip.id]);
+  // "Read it now" on an itinerary kept with this trip (agency/newtrip/WaitingCard)
+  useEffect(() => {
+    if (!ui.readWaiting) return;
+    setUI({ readWaiting: false, planView: "plan" });
+    void openWaiting(trip.id, user.id).then((shared) => (shared ? setImporting({ shared, waited: true }) : toastError("That file is not on this phone any more. Throw it away and import the itinerary again.")));
+  }, [ui.readWaiting, setUI, trip.id, user.id]);
   const fromDoc = importing?.docId ? docs.find((d) => d.id === importing.docId) : undefined;
 
   /** A trip made only to import into (Home → Import a plan) goes again when nothing was imported, and so does its free-trip slot */
   function closeImport() {
     setImporting(null);
     if (!getTripUI(trip.id).nameFromPlan) return;
+    // Orbit was closed since the trip was made, so there may be something in it by now. An empty one goes on Home, which asks the server first.
+    if (interruptedImports.has(trip.id)) return isLeftover(trip, user.id) ? navigate({ name: "hub" }, { replace: true }) : setUI({ nameFromPlan: false });
     setUI({ nameFromPlan: false });
     // A Trip Pass was spent on it: keep the trip, or the pass would be gone for nothing
     if (trip.plan === "pass") return;
@@ -63,61 +83,107 @@ export function ItineraryTab() {
   /** Switch the sliding tabs and bring them into view, so the switch visibly lands */
   function show(view: PlanView, patch: Partial<TripUI> = {}) {
     setUI({ ...patch, planView: view });
-    requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ block: "start", behavior: smooth() }));
+  }
+  // During the trip the Map tab opens on today, once; "All" and any other day are a tap away
+  const mapSeen = useRef(false);
+  function pickView(v: PlanView) {
+    const first = v === "map" && !mapSeen.current && today !== null && getTripUI(trip.id).mapDay === null;
+    if (v === "map") mapSeen.current = true;
+    setUI({ planView: v, ...(first ? { mapDay: today } : {}) });
+    // From far down one view, the next one starts at its top. The map needs the room the header and the ticket take.
+    const at = tabsRef.current;
+    if (v === "map") return void requestAnimationFrame(() => at?.scrollIntoView({ block: "start", behavior: smooth() }));
+    if (at && at.getBoundingClientRect().top < (at.closest("main")?.getBoundingClientRect().top ?? 0) + 60) requestAnimationFrame(() => at.scrollIntoView({ block: "start" }));
   }
   /** A day card's Map button, or the whole trip */
   function openMap(day: number | null) {
+    mapSeen.current = true;
     show("map", { mapDay: day });
   }
-  /** From the map: a day in the Days view, or one stop of it, scrolled to and lit up for a moment */
-  function showInPlan(day: number, stopId?: string) {
-    show("plan", { day });
-    if (!stopId) return;
+  /** Bring a day, or one stop of it lit up for a moment, into view once it is drawn and unfolded */
+  function bring(day: number, stopId?: string) {
+    const what = stopId ? `[data-stop="${CSS.escape(stopId)}"]` : `[data-day="${day}"]`;
+    bringTo(() => (planList.current?.open(day), document.querySelector<HTMLElement>(what)), !!stopId);
+  }
+  function bringTo(look: () => HTMLElement | null, light: boolean) {
     let tries = 0;
     const find = () => {
-      const row = document.querySelector<HTMLElement>(`[data-stop="${CSS.escape(stopId)}"]`);
+      const row = look();
       if (!row) return void (tries++ < 25 && setTimeout(find, 80));
       // The day card may still be unfolding: wait for it to settle before scrolling
       setTimeout(() => {
-        row.scrollIntoView({ block: "center", behavior: "smooth" });
+        row.scrollIntoView({ block: light ? "center" : "start", behavior: smooth() });
+        if (!light) return;
         row.classList.add("stop-flash");
-        setTimeout(() => row.classList.remove("stop-flash"), 2200);
+        setTimeout(() => row.classList.remove("stop-flash"), 2600);
       }, 320);
     };
     setTimeout(find, 80);
   }
-  /** The header's "Add": a stop today, the picked day, or Day 1; from another tab it opens on the plan */
+  /** From the map: a day in the Days view on its own, or one stop of it */
+  function showInPlan(day: number, stopId?: string) {
+    show("plan", { day });
+    if (stopId) bring(day, stopId);
+  }
+  /** A day or a stop in the whole list: after a stop is added or changed, or "See tomorrow" */
+  function reveal(day: number, stopId?: string) {
+    const at = getTripUI(trip.id).day;
+    setUI({ planView: "plan", ...(typeof at === "number" && at !== day ? { day: "all" as const } : {}) });
+    bring(day, stopId);
+  }
+  /** A stop was added or changed: shown where the person was. From Notes that is its note, not its day. */
+  function saved(day: number, stopId: string) {
+    if (getTripUI(trip.id).planView !== "notes") return reveal(day, stopId);
+    bringTo(() => document.querySelector<HTMLElement>(`[data-note="${CSS.escape(stopId)}"]`), true);
+  }
+  /** The header's "Add": on the day that is open, else today, else Day 1; from another tab it opens on the plan. A day gone by is not one to add to. */
   function addStop() {
-    setUI({ planView: "plan", addStopDay: today ?? (typeof ui.day === "number" ? ui.day : 1) });
+    const open = planList.current?.openDay() ?? (typeof ui.day === "number" ? ui.day : null);
+    setUI({ planView: "plan", addStopDay: open && open >= (today ?? 1) && open <= trip.days.length ? open : (today ?? 1) });
   }
 
   // Photos live only in the bottom bar's Photos section; a stale "photos" view falls back to the days
-  const view: PlanView = ui.planView === "map" || ui.planView === "notes" ? ui.planView : "plan";
-  const tabs: SlidingTab<PlanView>[] = [
-    { key: "plan", label: "Days", icon: "calendar" },
-    { key: "map", label: "Map", icon: "pin" },
-    { key: "notes", label: "Notes", icon: "file" },
-  ];
-  // An empty plan has its own buttons, and a finished trip is something to look back on: no "Add" there
-  const hasStops = trip.days.some((d) => d.stops.length > 0);
-  const add = canEdit && hasStops && phase.phase !== "done" ? <AddButton onClick={addStop} label="Add a stop" tone="photo" /> : undefined;
+  // With nothing planned there is nothing to put on a map or to note: only the days to fill, until the first stop is in
+  const empty = !trip.days.some((d) => d.stops.length > 0);
+  const bare = empty && !trip.agency;
+  // After an agency trip its clients are asked how it was, in place of "That was the trip"
+  const ask = useRateAsk();
+  const rate = phase.phase === "done" ? ask : null;
+  const view: PlanView = !bare && (ui.planView === "map" || ui.planView === "notes") ? ui.planView : "plan";
+  // A finished trip is something to look back on: no "Add" there
+  const add = canEdit && phase.phase !== "done" ? <AddButton onClick={addStop} label="Add a stop" /> : undefined;
+  const { acts, sheets, addNote } = usePlanSheets({ ticket, reveal, saved, onMap: openMap, onImport: () => setImporting({}) });
 
   return (
     <>
-      <TabBody className={cn("trip-fold-scroller", today !== null && "trip-fold-live", today !== null && trip.name.length <= 22 && "trip-fold-low")}>
-        <TripHeader title="Plan" variant="hero" action={add} short={today !== null} />
-        <div className="relative z-20 -mt-8 rounded-t-[32px] bg-warmbg min-h-[60vh] px-4 pt-4 pb-2">
-          {/* The chip tabs stay pinned under the folded header bar (its height includes the status bar) */}
-          <div ref={tabsRef} className="sticky z-20 -mx-4 px-4 py-2 -my-2 bg-warmbg top-[calc(var(--safe-t)+60px)] scroll-mt-[calc(var(--safe-t)+60px)]">
-            <SlidingTabs tabs={tabs} value={view} onChange={(v) => setUI({ planView: v })} label="Trip page" tone="chips" idPrefix="tp" />
-          </div>
-
-          <div key={view} id={`tp-panel-${view}`} role="tabpanel" aria-labelledby={`tp-tab-${view}`} className="pt-4 space-y-3 animate-fade-up [animation-duration:0.22s]">
-            {view === "plan" && (
-              <>
+      <TabBody>
+        {/* An empty plan has one thing to say, and its ticket says it: no "Starts in 96 days" over the name */}
+        {/* A client of an agency sees whose trip it is */}
+        <TripHeader title="Plan" action={add} bars={today !== null} pill={trip.agency && !canEdit ? <AgencyPill agency={trip.agency} /> : empty && phase.phase === "upcoming" ? null : undefined} />
+        <div data-plan-ticket className="pl-ticket">
+          {rate ? <RateTicket look={rate.look} flat={false} /> : <PlanTicket acts={acts} ticket={ticket} />}
+        </div>
+        {/* Days / Map / Notes stay pinned under the folded header bar (its height includes the status bar) */}
+        {bare ? (
+          <div className="pt-1.5" />
+        ) : (
+          <>
+            <div ref={tabsRef} className="pl-anchor" />
+            <div className="pl-tabs">
+              <PlanTabs value={view} onChange={pickView} />
+            </div>
+          </>
+        )}
+        <div key={view} id={`tp-panel-${view}`} role={bare ? undefined : "tabpanel"} aria-labelledby={bare ? undefined : `tp-tab-${view}`} className="pl-page animate-fade-up [animation-duration:0.22s]">
+          {view === "plan" && (
+            <>
+              <div className="pl-top">
+                {trip.agency && <WaitingCard className="mx-0 !mb-0" />}
                 {/* A plan imported in another language keeps an English copy; each person picks which to read */}
                 {trip.planLanguage && (
                   <Segmented
+                    label="Language of the plan"
                     options={[
                       { key: "original", label: languageLabel(trip.planLanguage) },
                       { key: "en", label: "English" },
@@ -127,68 +193,57 @@ export function ItineraryTab() {
                   />
                 )}
                 {today !== null && <TodayMeetingPoint day={today} onMap={() => openMap(today)} />}
-                <AgencyBanner />
+                <AgencyBanner rateAbove={!!rate} />
                 {/* During the trip today's plan comes first */}
                 {today === null && <NotifyCard />}
-                <ScheduleView onMap={openMap} onImport={() => setImporting({})} />
+              </div>
+              <ScheduleView ref={planList} acts={acts} />
+              <div className="pl-top">
                 {today !== null && <NotifyCard />}
                 <InviteGroupCard />
-              </>
-            )}
-            {/* One map: the real one when it loads, else the route sketch (MapView) */}
-            {view === "map" && <MapView onPlan={showInPlan} />}
-            {view === "notes" && <NotesPanel />}
-          </div>
+              </div>
+            </>
+          )}
+          {/* One map: the real one when it loads, else the route sketch (MapView) */}
+          {view === "map" && <MapView onPlan={showInPlan} />}
+          {view === "notes" && <NotesPanel acts={acts} onAdd={addNote} />}
         </div>
       </TabBody>
       {/* A wide window: the map stays beside the days. PlanAside decides whether it fits; on a phone it renders nothing. */}
       <PlanAside show={view !== "map"}>
         <MapView onPlan={showInPlan} />
       </PlanAside>
+      {sheets}
 
-      {importing && canEdit && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} shared={importing.shared} onClose={closeImport} />}
+      {importing && canEdit && (!importing.docId || fromDoc) && <ImportFlow fromDoc={fromDoc} shared={importing.shared} onRead={importing.waited ? () => dropWaiting(trip.id) : undefined} onClose={closeImport} />}
     </>
   );
 }
 
-/** Notes under the cover: every stop's note as a card, day by day */
-function NotesPanel() {
-  const { trip } = useTripData();
-  const [en] = usePlanEnglish(trip);
-  const notes = trip.days.flatMap((d, i) =>
-    sortStops(d.stops)
-      .filter((s) => s.note?.trim())
-      .map((s) => ({ s, n: i + 1 })),
-  );
-  const head = <PanelHead title="Trip notes" meta={notes.length > 0 ? `${notes.length} note${notes.length === 1 ? "" : "s"}` : undefined} />;
-  if (!notes.length)
-    return (
-      <>
-        {head}
-        <div className={cn("p-6 text-center space-y-1.5", SOFT_CARD)}>
-          <Icon name="file" className="w-7 h-7 mx-auto text-orbit-400" strokeWidth={1.6} />
-          <p className="t-label font-semibold text-ink">No notes yet</p>
-          <p className="t-caption text-muted">Notes you add to a stop, like what to carry or a dress code, show up here.</p>
-        </div>
-      </>
-    );
+const VIEWS: { key: PlanView; label: string }[] = [
+  { key: "plan", label: "Days" },
+  { key: "map", label: "Map" },
+  { key: "notes", label: "Notes" },
+];
+
+/** Days, Map, Notes: a real tab list, so the arrow keys move between them. */
+function PlanTabs({ value, onChange }: { value: PlanView; onChange: (v: PlanView) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  function onKey(e: KeyboardEvent) {
+    const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!by) return;
+    e.preventDefault();
+    const next = (VIEWS.findIndex((v) => v.key === value) + by + VIEWS.length) % VIEWS.length;
+    onChange(VIEWS[next].key);
+    box.current?.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
+  }
   return (
-    <>
-      {head}
-      <div className="space-y-2.5 stagger">
-        {notes.map(({ s, n }, i) => (
-          <article key={s.id} className={cn("px-3.5 py-3", SOFT_CARD)} style={{ ["--i" as string]: i }}>
-            <div className="flex items-center justify-between gap-2">
-              <p className="t-caption font-medium text-muted">
-                {fmtWeekdayMonthDay(dayDate(trip, n))}
-              </p>
-              <span className="shrink-0 px-2 py-0.5 rounded-full bg-orbit-50 dark:bg-surface text-orbit-600 dark:text-orbit-300 t-caption font-semibold">Day {n}</span>
-            </div>
-            <h3 className="t-label font-semibold text-ink mt-1">{stopPlace(s, en)}</h3>
-            <p className="t-caption text-muted mt-0.5 whitespace-pre-line">{stopNote(s, en)}</p>
-          </article>
-        ))}
-      </div>
-    </>
+    <div ref={box} role="tablist" aria-label="Plan view" onKeyDown={onKey} className="pp-tabs">
+      {VIEWS.map((v) => (
+        <button key={v.key} type="button" role="tab" id={`tp-tab-${v.key}`} aria-controls={`tp-panel-${v.key}`} aria-selected={v.key === value} tabIndex={v.key === value ? 0 : -1} onClick={() => onChange(v.key)}>
+          {v.label}
+        </button>
+      ))}
+    </div>
   );
 }

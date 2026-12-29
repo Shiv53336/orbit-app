@@ -19,7 +19,7 @@
  */
 export * from "./types";
 export { KINDS, WALK_RADIUS_M, WIDE_RADIUS_M, factsOf, kindOf, type KindInfo } from "./kinds";
-export { clock, hoursLine, hoursOn, hoursText, parseHours, type Hours } from "./hours";
+export { hoursLine, hoursOn, hoursText, parseHours, type Hours } from "./hours";
 export { GROUP_M_PER_MIN, WALK_FACTOR, WALK_SHOWN_UP_TO_MIN, walkMinutes, walkText } from "./walk";
 export { KEEP_PER_KIND, MAX_ELEMENTS, MIN_GAP_MS, NearbyError, OVERPASS_URL, QUERY_TIMEOUT_S, countByKind, fetchNearby, metresApart, nearbyQuery, ofKind, placesFromOverpass } from "./overpass";
 export { MOVED_M, STALE_MS, cachedNearby, cachedNearbyForTrip, forgetNearby, isStale, restoreNearby, saveNearby } from "./cache";

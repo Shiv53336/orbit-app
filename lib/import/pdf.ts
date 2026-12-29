@@ -1,5 +1,7 @@
 "use client";
 
+import { pageLines, type Item } from "./layout";
+
 type PdfJs = typeof import("pdfjs-dist");
 type LoadingTask = ReturnType<PdfJs["getDocument"]>;
 type PdfDoc = Awaited<LoadingTask["promise"]>;
@@ -53,44 +55,19 @@ async function open(file: Blob): Promise<{ doc: PdfDoc; close: () => void }> {
   }
 }
 
-interface Item {
-  str: string;
-  x: number;
-  y: number;
-  h: number;
-  eol: boolean;
-}
-
-/** Rebuilds lines from pdf.js text items: same baseline (± half a line) → one line, left to right. */
-export function itemsToLines(items: Item[]): string[] {
-  const rows: { y: number; h: number; parts: Item[] }[] = [];
-  for (const it of items) {
-    if (!it.str.trim() && !it.eol) continue;
-    const row = rows.find((r) => Math.abs(r.y - it.y) <= Math.max(2, Math.min(r.h, it.h || r.h) * 0.5));
-    if (row) row.parts.push(it);
-    else rows.push({ y: it.y, h: it.h || 10, parts: [it] });
-  }
-  rows.sort((a, b) => b.y - a.y);
-  return rows
-    .map((r) =>
-      r.parts
-        .sort((a, b) => a.x - b.x)
-        .map((p) => p.str)
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim(),
-    )
-    .filter(Boolean);
-}
-
 export interface PdfText {
   text: string;
   pages: number;
+  /** Pages that were read; fewer than `pages` only in a book of a plan */
+  read: number;
   /** Has a real text layer (not a scan) */
   hasText: boolean;
 }
 
-export async function readPdfText(file: Blob, maxPages = 30): Promise<PdfText> {
+/** More pages than any trip's plan has. Past this the rest is not read, and the check page says so. */
+const MAX_PAGES = 150;
+
+export async function readPdfText(file: Blob, maxPages = MAX_PAGES): Promise<PdfText> {
   const { doc, close } = await open(file);
   try {
     const out: string[] = [];
@@ -100,13 +77,13 @@ export async function readPdfText(file: Blob, maxPages = 30): Promise<PdfText> {
       const items: Item[] = [];
       for (const raw of content.items) {
         if (!("str" in raw)) continue;
-        items.push({ str: raw.str, x: raw.transform[4], y: raw.transform[5], h: raw.height || Math.abs(raw.transform[3]) || 10, eol: raw.hasEOL });
+        items.push({ str: raw.str, x: raw.transform[4], y: raw.transform[5], h: raw.height || Math.abs(raw.transform[3]) || 10, w: raw.width || undefined, eol: raw.hasEOL });
       }
-      out.push(itemsToLines(items).join("\n"));
+      out.push(pageLines(items).join("\n"));
       page.cleanup();
     }
     const text = out.join("\n\n").trim();
-    return { text, pages: doc.numPages, hasText: text.replace(/\s/g, "").length >= 80 };
+    return { text, pages: doc.numPages, read: Math.min(doc.numPages, maxPages), hasText: text.replace(/\s/g, "").length >= 80 };
   } finally {
     close();
   }
@@ -151,7 +128,11 @@ export async function renderPdfPages(file: Blob, maxPages = 6, width = 1100, max
 
 /** Screenshots: downscaled to ≤ 1400 px and re-encoded as JPEG (base64, no prefix). */
 export async function imageToJpeg(file: Blob, max = 1400): Promise<string> {
-  const bmp = await createImageBitmap(file);
+  const bmp = await createImageBitmap(file).catch(() => {
+    // The browser's own words for it ("The source image could not be decoded.") help nobody
+    const iphone = /hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test((file as File).name ?? "");
+    throw new PdfReadError(iphone ? "This phone can't open iPhone photos (HEIC). Send a screenshot of the page, or save the photo as a JPG first." : "This phone can't open that photo. Send a screenshot of the page, or another photo of it.", "invalid");
+  });
   const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bmp.width * scale);

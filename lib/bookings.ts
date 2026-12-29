@@ -22,14 +22,19 @@ export function ticketsOf(b: Pick<Booking, "id" | "docId">, docs: TripDoc[]): Tr
   return docs.filter((d) => d.id === b.docId || d.bookingId === b.id).sort((x, y) => x.createdAt - y.createdAt);
 }
 
+/** The stop a booking is for and its day; for a whole day, or a stop that was deleted since, the day alone. */
+export function bookingAt(b: Pick<Booking, "stopId"> & Partial<Pick<Booking, "day">>, stops: Map<string, { stop: Stop; day: number }>): { stop: Stop; day: number } | undefined {
+  return (b.stopId ? stops.get(b.stopId) : undefined) ?? (b.day ? { stop: { id: "", time: "", place: "", note: "" }, day: b.day } : undefined);
+}
+
 /**
  * Bookings in the order of the trip: by the day of the stop they are for, then that
  * stop's time, then when they were added. Whole-trip bookings come first, since they
  * are usually the ones to sort out before leaving (flights, the car).
  */
-export function sortBookings<B extends Pick<Booking, "stopId" | "createdAt">>(bookings: B[], stops: Map<string, { stop: Stop; day: number }>): B[] {
+export function sortBookings<B extends Pick<Booking, "stopId" | "createdAt"> & Partial<Pick<Booking, "day">>>(bookings: B[], stops: Map<string, { stop: Stop; day: number }>): B[] {
   const key = (b: B) => {
-    const at = b.stopId ? stops.get(b.stopId) : undefined;
+    const at = bookingAt(b, stops);
     return { day: at ? at.day : 0, time: at?.stop.time || "" };
   };
   return [...bookings].sort((a, b) => {
@@ -38,22 +43,7 @@ export function sortBookings<B extends Pick<Booking, "stopId" | "createdAt">>(bo
   });
 }
 
-/** Titles for several files saved at once under one name: "Train tickets (1 of 3)". One file keeps the name as typed. */
-export function ticketTitles(title: string, count: number): string[] {
-  const t = title.trim();
-  if (count <= 1) return [t];
-  return Array.from({ length: count }, (_, i) => {
-    const tail = ` ${i + 1}/${count}`;
-    return t.slice(0, 80 - tail.length) + tail;
-  });
-}
-
 /** Booked, but its ticket isn't in the Vault yet. Something still to book can't have a ticket, so it isn't asked for one. */
 export function needsTicket(b: Booking, docs: TripDoc[]): boolean {
   return bookingStatus(b) === "booked" && !b.docId && !ticketsOf(b, docs).length;
-}
-
-/** The bookings that still have to be made: the number on the To-do tab. Optional ones are listed there but don't nag. */
-export function leftToBook(bookings: Booking[]): Booking[] {
-  return bookings.filter((b) => bookingStatus(b) !== "booked" && b.tag !== "Optional");
 }

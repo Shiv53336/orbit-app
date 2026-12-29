@@ -1,5 +1,5 @@
 import { parseModelJson, responseText, DEFAULT_GEMINI_MODEL } from "../import/gemini";
-import type { LateSuggestion } from "../cutoff";
+import type { LateSuggestion } from "./fix";
 
 /**
  * Running late, with AI: the group's remaining stops for today go to Gemini (through the

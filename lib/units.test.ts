@@ -31,34 +31,37 @@ describe("miles or kilometres", () => {
     expect(unitForRegion(["en-US"], "Asia/Kolkata")).toBe("km");
     expect(unitForRegion(["en-GB"], "Asia/Calcutta")).toBe("km");
     expect(unitForRegion(["en-US"], "America/Chicago")).toBe("mi");
-    expect(unitForRegion(["en-US"], "Africa/Dar_es_Salaam")).toBe("mi");
+    // PLN-44: English (US) on a phone where everyone uses kilometres
+    for (const zone of ["Africa/Dar_es_Salaam", "Europe/Berlin", "Asia/Dubai", "Asia/Singapore"]) expect(unitForRegion(["en-US"], zone)).toBe("km");
+    expect(unitForRegion(["en-GB"], "Europe/London")).toBe("mi");
+    expect(unitForRegion(["en-US"], "UTC")).toBe("mi");
   });
 
   it("is km until someone chooses, outside a browser", () => {
     expect(getDistanceUnit()).toBe("km");
-    expect(fmtKm(345)).toBe("345 km");
+    expect(fmtKm(345)).toBe("345\u00a0km");
   });
 
   it("the choice is kept with the device's other preferences, like the theme", () => {
     setDistanceUnit("mi");
     expect(getPrefs().distanceUnit).toBe("mi");
-    expect(getPrefs().theme).toBe("light");
+    expect(getPrefs().theme).toBe("auto"); // not picked yet: as the phone is set
     expect(getDistanceUnit()).toBe("mi");
     // every distance on screen goes through the one helper
-    expect(fmtKm(345)).toBe("214 mi");
-    expect(fmtKm(345, true)).toBe("≈ 214 mi");
+    expect(fmtKm(345)).toBe("214\u00a0mi");
+    expect(fmtKm(345, true)).toBe("≈\u00a0214\u00a0mi");
     setDistanceUnit("km");
-    expect(fmtKm(345)).toBe("345 km");
+    expect(fmtKm(345)).toBe("345\u00a0km");
   });
 
   it("writes distances in either unit", () => {
-    expect(fmtDistance(345, false, "km")).toBe("345 km");
-    expect(fmtDistance(345, true, "km")).toBe("≈ 345 km");
-    expect(fmtDistance(1609.344, false, "mi")).toBe("1,000 mi");
-    expect(fmtDistance(11, false, "mi")).toBe("6.8 mi");
-    expect(fmtDistance(2.4, false, "km")).toBe("2.4 km");
-    expect(fmtDistance(0, false, "km")).toBe("under 1 km");
-    expect(fmtDistance(0.4, true, "mi")).toBe("under 1 mi");
+    expect(fmtDistance(345, false, "km")).toBe("345\u00a0km");
+    expect(fmtDistance(345, true, "km")).toBe("≈\u00a0345\u00a0km");
+    expect(fmtDistance(1609.344, false, "mi")).toBe("1,000\u00a0mi");
+    expect(fmtDistance(11, false, "mi")).toBe("6.8\u00a0mi");
+    expect(fmtDistance(2.4, false, "km")).toBe("2.4\u00a0km");
+    expect(fmtDistance(0, false, "km")).toBe("under 1\u00a0km");
+    expect(fmtDistance(0.4, true, "mi")).toBe("under 0.5\u00a0mi");
   });
 
   it("writes a whole distance for the trip video's counters", () => {
@@ -68,7 +71,9 @@ describe("miles or kilometres", () => {
   });
 
   it("turns a typed distance back into km for saving", () => {
-    expect(toKm(50, "mi")).toBe(80);
+    expect(toKm(50, "mi")).toBe(80.467);
+    // What was typed comes back as it was (STP-23)
+    for (const n of [1, 2, 4, 7, 6.3]) expect(inUnit(toKm(n, "mi"), "mi")).toBe(n);
     expect(toKm(80, "km")).toBe(80);
     expect(inUnit(80, "mi")).toBe(50);
     expect(inUnit(80, "km")).toBe(80);

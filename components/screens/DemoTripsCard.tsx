@@ -5,7 +5,7 @@ import { removableDemoTrips } from "@/lib/demoTrips";
 import { repo } from "@/lib/repo";
 import { setPrefs } from "@/lib/storage";
 import type { Trip, UserId } from "@/lib/types";
-import { Button } from "../ui/Button";
+import { PaperButton } from "../paper";
 import { confirmAction } from "../ui/Confirm";
 import { toast, toastError } from "../ui/Toast";
 
@@ -37,20 +37,18 @@ export function DemoTripsCard({ trips, uid }: { trips: Trip[]; uid: UserId }) {
   }
 
   return (
-    <section aria-label="Demo trips" className="bg-card rounded-2xl p-4 border border-line space-y-3">
-      <div>
-        <h3 className="t-title text-ink">{one ? "Remove the demo trip?" : "Remove the demo trips?"}</h3>
-        <p className="t-label text-muted mt-0.5">
-          {names} {one ? "is a sample" : "are samples"} from an older version of Orbit.
-        </p>
-      </div>
-      <div className="flex gap-2">
-        <Button variant="secondary" full disabled={busy} onClick={() => setPrefs({ keepDemoTrips: true })}>
+    <section aria-label="Demo trips" className="pp-card p-4">
+      <h2 className="pp-tk-title hm-first">{one ? "Remove the demo trip?" : "Remove the demo trips?"}</h2>
+      <p className="pp-note">
+        {names} {one ? "is a sample" : "are samples"} from an older version of Orbit.
+      </p>
+      <div className="pp-acts mt-3.5">
+        <PaperButton disabled={busy} onClick={() => setPrefs({ keepDemoTrips: true })}>
           Keep
-        </Button>
-        <Button full loading={busy} onClick={() => void remove()}>
+        </PaperButton>
+        <PaperButton tone="navy" loading={busy} onClick={() => void remove()}>
           Remove
-        </Button>
+        </PaperButton>
       </div>
     </section>
   );

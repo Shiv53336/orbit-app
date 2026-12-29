@@ -1,30 +1,36 @@
 "use client";
 
-import { useState } from "react";
-import { VAULT_CATEGORY_DESC, VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";
+import { useId, useState } from "react";
+import { BOOKING_DESC, VAULT_CATEGORY_DESC, VAULT_STYLE, vaultCategoryLabel } from "@/lib/theme";
 import { VAULT_CATEGORIES, type VaultCategory } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { cn } from "../ui/cn";
+import "./plan.css";
 
-/** Vault category as a tappable row + its own sheet, in place of a native <select>. */
-export function VaultCategoryField({ id, value, onChange }: { id?: string; value: VaultCategory; onChange: (c: VaultCategory) => void }) {
+/** Vault category as a tappable row + its own sheet, in place of a native <select>. `booking`: only the kinds that are booked, in a booker's words. */
+export function VaultCategoryField({ id, value, onChange, booking }: { id?: string; value: VaultCategory; onChange: (c: VaultCategory) => void; booking?: boolean }) {
   const [open, setOpen] = useState(false);
+  const says = useId();
   return (
     <>
       <button
         id={id}
         type="button"
         onClick={() => setOpen(true)}
-        className="w-full min-h-11 px-3 py-2.5 rounded-xl bg-well border border-control hover:border-orbit-400 t-body font-semibold text-ink flex items-center justify-between gap-1.5 transition text-left"
+        aria-describedby={says}
+        aria-haspopup="dialog"
+        className="pl-wf flex items-center justify-between gap-2 text-left"
       >
-        <span className="truncate">{vaultCategoryLabel(value)}</span>
-        <Icon name="chevronDown" className="w-4 h-4 text-muted shrink-0" />
+        <span id={says} className="truncate">
+          {vaultCategoryLabel(value)}
+        </span>
+        <Icon name="chevronDown" className="w-5 h-5 text-muted shrink-0" strokeWidth={1.9} />
       </button>
       {open && (
-        <Sheet open onClose={() => setOpen(false)} title="Choose a category">
-          <div className="space-y-1.5 pb-1">
-            {VAULT_CATEGORIES.map((c) => {
+        <Sheet open onClose={() => setOpen(false)} title={<span className="pl-sht">{booking ? "Kind of booking" : "Choose a category"}</span>}>
+          <div className="pb-1">
+            {VAULT_CATEGORIES.filter((c) => !booking || c === value || c in BOOKING_DESC).map((c) => {
               const active = c === value;
               return (
                 <button
@@ -35,20 +41,15 @@ export function VaultCategoryField({ id, value, onChange }: { id?: string; value
                     onChange(c);
                     setOpen(false);
                   }}
-                  className={cn(
-                    "w-full p-3 rounded-2xl border text-left flex items-center justify-between gap-3 transition",
-                    active ? "bg-orbit-50/80 border-orbit-500" : "bg-well border-line hover:border-orbit-300",
-                  )}
+                  className="pl-o"
                 >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <Icon name={VAULT_STYLE[c].icon} className="w-5 h-5 shrink-0 text-muted" strokeWidth={1.9} />
-                    <span className="min-w-0">
-                      <span className="block t-label font-semibold text-ink">{vaultCategoryLabel(c)}</span>
-                      <span className="block t-label text-muted truncate">{VAULT_CATEGORY_DESC[c]}</span>
-                    </span>
+                  <Icon name={VAULT_STYLE[c].icon} strokeWidth={1.9} />
+                  <span>
+                    {vaultCategoryLabel(c)}
+                    <small>{(booking && BOOKING_DESC[c]) || VAULT_CATEGORY_DESC[c]}</small>
                   </span>
-                  <span className={cn("w-5 h-5 rounded-full flex items-center justify-center shrink-0", active ? "bg-orbit-600 text-white" : "border-2 border-line")} aria-hidden>
-                    {active && <Icon name="check" className="w-3 h-3" strokeWidth={3} />}
+                  <span className={cn("pl-tick", active && "pl-tick-on")} aria-hidden>
+                    {active && <Icon name="check" strokeWidth={3} />}
                   </span>
                 </button>
               );

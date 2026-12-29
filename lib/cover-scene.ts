@@ -1,45 +1,33 @@
+import { placeScene, type Scene } from "./silhouette";
 import type { BadgeIcon, Trip } from "./types";
 
-export type CoverScene =
-  "beach" | "hills" | "temple" | "ruins" | "river" | "road" | "city" | "orbit";
+/** The drawing each icon picks. The compass (which every trip starts with) and the camera have none: the place shows instead. */
+const BY_ICON: Partial<Record<BadgeIcon, Scene>> = { temple: "temple", mountain: "hills", tent: "forest", waves: "coast", car: "road", plane: "city" };
 
-const BY_ICON: Partial<Record<BadgeIcon, CoverScene>> = {
-  temple: "temple",
-  mountain: "hills",
-  tent: "hills",
-  waves: "beach",
-  car: "road",
-  plane: "city",
-};
-
-const KEYWORDS: [RegExp, CoverScene][] = [
-  [
-    /goa|beach|coast|kerala|varkala|gokarna|andaman|island|sea|pondicherry|puducherry|alibaug/i,
-    "beach",
-  ],
-  [
-    /manali|himachal|ladakh|leh|kashmir|hill|mountain|trek|shimla|munnar|ooty|coorg|darjeeling|sikkim|spiti|kasol|mahabaleshwar|lonavala/i,
-    "hills",
-  ],
-  [
-    /tirupati|darshan|temple|jyotirlinga|varanasi|kashi|rameshwaram|madurai|shirdi|pandharpur|balaji|yatra|srirangam|tirumala/i,
-    "temple",
-  ],
-  [/hampi|fort|heritage|ruins|jaipur|udaipur|rajasthan|agra/i, "ruins"],
-  [/srisailam|river|dam|ganga|lake|backwater/i, "river"],
-  [/road ?trip|drive|ride|circuit/i, "road"],
-  [
-    /mumbai|delhi|bangalore|bengaluru|hyderabad|pune|city|singapore|dubai|bangkok/i,
-    "city",
-  ],
+/** The drawings offered as a cover besides the place itself, each with the icon that stands for it */
+export const DRAWN_COVERS: { icon: BadgeIcon; label: string }[] = [
+  { icon: "waves", label: "Coast" },
+  { icon: "mountain", label: "Mountains" },
+  { icon: "temple", label: "Temple" },
+  { icon: "plane", label: "City" },
+  { icon: "car", label: "Road trip" },
+  { icon: "tent", label: "Forest" },
 ];
 
-/** Picks a drawn scene for a trip: its badge icon first, then words in its name and day titles. */
-export function sceneFor(
-  trip: Pick<Trip, "name" | "days" | "badge">,
-): CoverScene {
-  if (trip.badge?.kind === "icon" && BY_ICON[trip.badge.icon])
-    return BY_ICON[trip.badge.icon]!;
-  const text = `${trip.name} ${trip.days.map((d) => d.title).join(" ")}`;
-  return KEYWORDS.find(([re]) => re.test(text))?.[1] ?? "orbit";
+/** The drawing somebody chose by its icon, or null while the trip shows its place */
+export const chosenScene = (badge: Trip["badge"]): Scene | null => (badge?.kind === "icon" && BY_ICON[badge.icon]) || null;
+
+/**
+ * The scene a trip shows: the drawing chosen for it, else the one of the place it goes to (on `day`, for a trip to
+ * several places). A trip without a place is known by its name, the titles of its days and its first pin.
+ */
+export function sceneFor(trip: Pick<Trip, "name" | "days" | "badge" | "destinations">, day?: number): Scene {
+  const chosen = chosenScene(trip.badge);
+  if (chosen) return chosen;
+  const days = trip.days ?? [];
+  const list = trip.destinations ?? [];
+  const dest = list.find((d) => day && day >= d.fromDay && day <= d.toDay) ?? list[0];
+  const titles = (of: typeof days) => of.map((d) => d.titleEn || d.title || "").filter(Boolean);
+  if (dest) return placeScene({ name: dest.name, coords: dest.coords, days: [trip.name, ...titles(list.length > 1 ? days.slice(dest.fromDay - 1, dest.toDay) : days)] });
+  return placeScene({ name: trip.name, days: titles(days), coords: days.flatMap((d) => d.stops ?? []).find((s) => s.coords)?.coords });
 }

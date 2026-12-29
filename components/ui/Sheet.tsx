@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { WIDE_MIN } from "@/lib/desk";
 import { isMinWidth, useMinWidth } from "../desk/useMinWidth";
-import { IconButton, buttonCls } from "./Button";
+import { IconButton } from "./Button";
 import { cn } from "./cn";
 import { reducedMotion, springTo } from "./motion";
 
@@ -52,6 +52,18 @@ export function CloseButton({ onClick, dark = false }: { onClick: () => void; da
 
 /** Open dialogs' backdrops, oldest first. Only the top one is interactive. */
 const dialogStack: HTMLElement[] = [];
+const stackListeners = new Set<() => void>();
+/** Whether a sheet or a question is open, for what has to make room for it (ui/Toast.tsx) */
+export function useSheetOpen(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      stackListeners.add(cb);
+      return () => void stackListeners.delete(cb);
+    },
+    () => dialogStack.length > 0,
+    () => false,
+  );
+}
 /** Elements this module made inert, so it only ever clears its own */
 const madeInert = new Set<Element>();
 
@@ -70,7 +82,8 @@ function syncInert() {
   for (let el = root?.previousElementSibling; el; el = el.previousElementSibling) mark(el);
   // Older overlays under the top one (a form under its confirm dialog)
   const host = top.parentElement;
-  if (host) for (const el of Array.from(host.children)) if (el !== top) mark(el);
+  // ...but a map whose places the sheet lists can still be moved and tapped above it
+  if (host) for (const el of Array.from(host.children)) if (el !== top && !(top.hasAttribute("data-beside-map") && el.hasAttribute("data-map-page"))) mark(el);
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
@@ -126,7 +139,7 @@ if (typeof document !== "undefined") {
  * Tab stays inside, the rest of the app is inert, and focus goes back to the control that
  * opened it on close. Escape (and Android Back, which sends Escape) still closes it.
  */
-function useDialog(open: boolean, backdrop: RefObject<HTMLDivElement | null>, panel: RefObject<HTMLDivElement | null>) {
+export function useDialog(open: boolean, backdrop: RefObject<HTMLDivElement | null>, panel: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const wrap = backdrop.current;
     const box = panel.current;
@@ -135,6 +148,7 @@ function useDialog(open: boolean, backdrop: RefObject<HTMLDivElement | null>, pa
     const opener = active && box.contains(active) ? prevFocus : active;
     const returnTo = opener instanceof HTMLElement && opener !== document.body && !box.contains(opener) ? opener : null;
     dialogStack.push(wrap);
+    stackListeners.forEach((l) => l());
     syncInert();
 
     // A name for screen readers: the title, else the first heading inside
@@ -185,6 +199,7 @@ function useDialog(open: boolean, backdrop: RefObject<HTMLDivElement | null>, pa
       document.removeEventListener("keydown", onKey, true);
       const i = dialogStack.indexOf(wrap);
       if (i >= 0) dialogStack.splice(i, 1);
+      stackListeners.forEach((l) => l());
       syncInert();
       // Back to whatever opened it, unless focus has already gone somewhere on purpose (the next sheet)
       requestAnimationFrame(() => {
@@ -195,6 +210,37 @@ function useDialog(open: boolean, backdrop: RefObject<HTMLDivElement | null>, pa
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+}
+
+/**
+ * A choice in a sheet closes it by taking it off the page at once, while its X slides it down. This leaves a copy of it
+ * behind that slides down in the same way: only a picture, which nothing can tap, find or read.
+ */
+function slideAway(wrap: HTMLElement, box: HTMLElement) {
+  const root = document.getElementById(OVERLAY_ROOT_ID);
+  if (!root?.parentElement || reducedMotion()) return;
+  const ghost = wrap.cloneNode(true) as HTMLElement;
+  const panel = ghost.children[Array.from(wrap.children).indexOf(box)] as HTMLElement | undefined;
+  if (!panel) return;
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.setAttribute("inert", "");
+  ghost.dataset.leaving = "";
+  for (const el of [panel, ...Array.from(ghost.querySelectorAll<HTMLElement>("[id], [role], [autofocus]"))]) for (const a of ["id", "role", "aria-modal", "aria-labelledby", "autofocus"]) el.removeAttribute(a);
+  const layer = document.createElement("div");
+  layer.className = "absolute inset-0 z-50 pointer-events-none overflow-hidden";
+  layer.append(ghost);
+  // Before the sheets' own layer, so the next sheet comes up over it
+  root.before(layer);
+  // A copy starts at the top of its lists
+  const lists = Array.from(box.querySelectorAll<HTMLElement>("*"));
+  const copies = panel.querySelectorAll<HTMLElement>("*");
+  lists.forEach((el, i) => el.scrollTop && copies[i] && (copies[i].scrollTop = el.scrollTop));
+  panel.style.animation = "none";
+  ghost.style.animation = "none";
+  const how = isMinWidth(WIDE_MIN) ? [{ opacity: 1 }, { opacity: 0 }] : [{ translate: panel.style.translate || "0 0" }, { translate: "0 100%" }];
+  panel.animate(how, { duration: 200, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+  ghost.animate([{}, { backgroundColor: "transparent" }], { duration: 200, easing: "ease-out", fill: "forwards" });
+  setTimeout(() => layer.remove(), 200);
 }
 
 /** Drag the handle or title down to close: more than 80 px, or a quick flick. */
@@ -435,6 +481,39 @@ function useSnapSheet(
   return { on, dragProps, handle, onFocusIn };
 }
 
+/** How long after a sheet has gone a second tap on the same spot still belongs to it, and how near counts as the same */
+const DOUBLE_TAP_MS = 700;
+const SAME_SPOT = 24;
+
+/**
+ * A double tap on a sheet's button: the first tap closes the sheet, and the second would land on whatever lies under
+ * it ("Add to Monday" opened Photos). That second tap is dropped. Any other spot works at once.
+ */
+function useSwallowSecondTap(panel: RefObject<HTMLDivElement | null>, open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    let last: { x: number; y: number; at: number } | null = null;
+    const note = (e: PointerEvent) => {
+      last = panel.current?.contains(e.target as Node) ? { x: e.clientX, y: e.clientY, at: performance.now() } : null;
+    };
+    document.addEventListener("pointerdown", note, true);
+    return () => {
+      document.removeEventListener("pointerdown", note, true);
+      // Closed by something else, long after the last tap in it
+      if (!last || performance.now() - last.at > 2 * DOUBLE_TAP_MS) return;
+      const { x, y } = last;
+      const drop = (e: MouseEvent) => {
+        // A click from the keyboard has no spot
+        if (e.detail === 0 || Math.hypot(e.clientX - x, e.clientY - y) > SAME_SPOT) return;
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      document.addEventListener("click", drop, true);
+      setTimeout(() => document.removeEventListener("click", drop, true), DOUBLE_TAP_MS);
+    };
+  }, [open, panel]);
+}
+
 interface SheetProps {
   open: boolean;
   onClose: () => void;
@@ -455,19 +534,30 @@ interface SheetProps {
   snapPoints?: SheetSnap[];
   /** Where a snap sheet opens: defaults to "half" (or the lowest point given) */
   initialSnap?: SheetSnap;
-  /** Its rows are pinned on the map behind it: on a wide window it stands at the left and leaves the map clear */
+  /** Its rows are pinned on the map behind it: on a wide window it stands at the left and leaves the map clear; on a phone the map above it can be moved and tapped */
   besideMap?: boolean;
   /** A form: once something has been typed, closing asks before throwing it away */
   guard?: boolean;
+  /** With `guard`: something was changed without typing (a −15 button, a switch), so closing asks too */
+  dirty?: boolean;
 }
 
-export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label, snapPoints, initialSnap, besideMap, guard }: SheetProps) {
+export function Sheet({ open, onClose, title, children, variant = "bottom", headerExtra, footer, label, snapPoints, initialSnap, besideMap, guard, dirty = false }: SheetProps) {
   const titleId = useId();
   const typed = useRef(false);
   const [asking, setAsking] = useState(false);
+  /** What had the focus when the question came up */
+  const asked = useRef<HTMLElement | null>(null);
+  const keepEditing = useCallback(() => {
+    setAsking(false);
+    const back = asked.current;
+    requestAnimationFrame(() => back?.isConnected && back.focus({ preventScroll: true }));
+  }, []);
   const backdrop = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const leaving = useRef(false);
+  /** It has slid out already: nothing is left to show leaving */
+  const slid = useRef(false);
   // 768 px and up: a dialog in the middle of the window. No snap heights, no drag; it fades out where it stands.
   const wide = useMinWidth(WIDE_MIN);
   const latestClose = useRef(onClose);
@@ -496,11 +586,13 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
     bg.style.backgroundColor = "transparent";
     window.setTimeout(() => {
       leaving.current = false;
+      slid.current = true;
       latestClose.current();
       // The owner may keep the sheet open (unsaved changes): bring it back
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           if (!box.isConnected) return;
+          slid.current = false;
           box.style.translate = "";
           box.style.opacity = "";
           bg.style.backgroundColor = "";
@@ -510,23 +602,33 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
   }, [variant]);
   /** The X, a tap outside, a drag down, Escape and Android's back button all come through here. */
   const askClose = useCallback(() => {
-    if (asking) setAsking(false); // a second "close" answers the question with "keep editing"
-    else if (guard && typed.current) {
+    if (asking) keepEditing(); // a second "close" answers the question with "keep editing"
+    else if (guard && (typed.current || dirty)) {
       // Dragged down: the sheet comes back up to ask
       const box = panel.current;
       if (box) {
         box.style.transition = "translate 0.2s cubic-bezier(0.2, 0.8, 0.2, 1)";
         box.style.translate = "";
       }
+      asked.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setAsking(true);
     }
     else close();
-  }, [asking, guard, close]);
+  }, [asking, guard, dirty, close, keepEditing]);
   useEscape(open, askClose);
   useDialog(open, backdrop, panel);
+  useSwallowSecondTap(panel, open);
   const closeDrag = useDragToClose(panel, askClose);
   const snap = useSnapSheet(variant === "bottom" && !wide ? snapPoints : undefined, initialSnap, open, backdrop, panel, askClose);
   const dragProps = snap.on ? snap.dragProps : closeDrag;
+  useLayoutEffect(() => {
+    if (!open || variant === "drawer") return;
+    const [wrap, box] = [backdrop.current, panel.current];
+    slid.current = false;
+    return () => {
+      if (wrap && box && !slid.current) slideAway(wrap, box);
+    };
+  }, [open, variant]);
   if (!open) return null;
 
   if (variant === "drawer") {
@@ -553,27 +655,30 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
 
   return (
     <Overlay>
-      <div ref={backdrop} className={cn("absolute inset-0 bg-stone-950/60 flex items-end", besideMap && "md:bg-stone-950/15 md:!justify-start md:pl-6")} onClick={(e) => e.target === e.currentTarget && askClose()}>
+      <div ref={backdrop} data-beside-map={besideMap || undefined} className={cn("absolute inset-0 bg-stone-950/60 flex items-end", besideMap && "max-md:bg-transparent max-md:pointer-events-none md:bg-stone-950/15 md:!justify-start md:pl-6")} onClick={(e) => e.target === e.currentTarget && askClose()}>
         <div
           ref={panel}
           role="dialog"
-          aria-modal="true"
+          aria-modal={besideMap ? undefined : "true"}
           aria-labelledby={title != null ? titleId : undefined}
           aria-label={title == null ? label : undefined}
           onFocus={snap.on ? snap.onFocusIn : undefined}
-          onInputCapture={guard ? () => (typed.current = true) : undefined}
+          // React hands over what is typed in a sheet opened from this one too: a search for a stop there changes nothing here
+          onInputCapture={guard ? (e) => void (panel.current?.contains(e.target as Node) && (typed.current = true)) : undefined}
           className={cn(
             "sheet-panel relative w-full bg-warmbg text-ink border-t border-line rounded-t-3xl shadow-2xl animate-sheet flex flex-col outline-none",
+            besideMap && "pointer-events-auto",
             snap.on ? "max-h-[98%] will-change-[height]" : "max-h-[92%]",
             // A long sheet (one that snaps between heights on a phone) keeps one height on a wide window, so a list doesn't resize the dialog as it filters
             !!snapPoints?.length && "md:h-[44rem]",
           )}
         >
-          <div className={cn("shrink-0 px-5 pt-3 touch-none", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")} {...dragProps}>
+          {/* While the question below is up, the form under it can't be reached by a keyboard or a screen reader either */}
+          <div inert={asking} className={cn("shrink-0 px-5 pt-3 touch-none", headerExtra ? "pb-3 border-b border-line space-y-3" : "pb-2")} {...dragProps}>
             {snap.handle ? <div className={cn(title != null && "mb-1.5")}>{snap.handle}</div> : <div className={cn("mx-auto h-1 w-9 rounded-full bg-control/70 md:hidden", title != null && "mb-2.5")} aria-hidden />}
             {title != null && (
               <div className="flex items-center justify-between gap-3">
-                <h2 id={titleId} tabIndex={-1} className="t-title text-ink min-w-0 outline-none">
+                <h2 id={titleId} tabIndex={-1} className="t-headline text-ink min-w-0 outline-none">
                   {title}
                 </h2>
                 <CloseButton onClick={askClose} />
@@ -581,19 +686,19 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
             )}
             {headerExtra}
           </div>
-          <div className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 space-y-4", footer ? "pb-4" : "pb-[max(1.25rem,var(--safe-b))]")}>{children}</div>
-          {footer && <div className="shrink-0 px-5 pt-3 pb-[max(1.25rem,var(--safe-b))] border-t border-line/70 bg-warmbg rounded-b-none">{footer}</div>}
+          <div inert={asking} className={cn("flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pt-2 space-y-4", footer ? "pb-4" : "pb-[max(1.25rem,var(--safe-b))]")}>{children}</div>
+          {footer && <div inert={asking} className="shrink-0 px-5 pt-3 pb-[max(1.25rem,var(--safe-b))] border-t border-line/70 bg-warmbg rounded-b-none">{footer}</div>}
           {asking && (
-            <div role="alertdialog" aria-labelledby={`${titleId}-ask`} className="absolute inset-0 z-10 flex items-end rounded-t-3xl md:rounded-3xl bg-stone-950/40 animate-fade-up [animation-duration:0.15s]">
-              <div className="w-full bg-card border-t border-line rounded-t-3xl md:rounded-b-3xl px-5 pt-5 pb-[max(1.25rem,var(--safe-b))] space-y-3">
+            <div role="alertdialog" aria-labelledby={`${titleId}-ask`} aria-describedby={`${titleId}-why`} className="absolute inset-0 z-10 flex items-end rounded-t-3xl md:rounded-3xl bg-stone-950/40 animate-fade-up [animation-duration:0.15s]">
+              <div className="w-full max-h-full overflow-y-auto bg-card border-t border-line rounded-t-3xl md:rounded-b-3xl px-5 pt-5 pb-[max(1.25rem,var(--safe-b))] space-y-3">
                 <div>
                   <p id={`${titleId}-ask`} className="t-title text-ink">
-                    Discard what you typed?
+                    {dirty ? "Discard your changes?" : "Discard what you typed?"}
                   </p>
-                  <p className="t-label text-muted mt-0.5">It hasn&apos;t been saved yet.</p>
+                  <p id={`${titleId}-why`} className="t-label text-muted mt-0.5">It hasn&apos;t been saved yet.</p>
                 </div>
-                <div className="flex gap-2.5">
-                  <button type="button" autoFocus onClick={() => setAsking(false)} className={buttonCls({ variant: "secondary", size: "lg", className: "flex-1" })}>
+                <div className="pp-acts pp-acts-ask">
+                  <button type="button" autoFocus onClick={keepEditing} className="pp-btn pp-btn-line">
                     Keep editing
                   </button>
                   <button
@@ -603,7 +708,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
                       setAsking(false);
                       close();
                     }}
-                    className={buttonCls({ variant: "danger", size: "lg", className: "flex-1" })}
+                    className="pp-btn pp-btn-red"
                   >
                     Discard
                   </button>
@@ -617,7 +722,7 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
   );
 }
 
-export function CenterModal({ open, onClose, children, label }: { open: boolean; onClose: () => void; children: ReactNode; label?: string }) {
+export function CenterModal({ open, onClose, children, label, labelledBy, describedBy, alert }: { open: boolean; onClose: () => void; children: ReactNode; label?: string; labelledBy?: string; describedBy?: string; /** A question that has to be answered first */ alert?: boolean }) {
   useEscape(open, onClose);
   const backdrop = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -626,7 +731,7 @@ export function CenterModal({ open, onClose, children, label }: { open: boolean;
   return (
     <Overlay>
       <div ref={backdrop} className="absolute inset-0 bg-stone-950/70 flex items-center justify-center p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
-        <div ref={panel} role="dialog" aria-modal="true" aria-label={label} className="w-full max-w-[350px] bg-card text-ink border border-line rounded-3xl overflow-hidden shadow-2xl animate-fade-up outline-none">
+        <div ref={panel} role={alert ? "alertdialog" : "dialog"} aria-modal="true" aria-label={label} aria-labelledby={labelledBy} aria-describedby={describedBy} className="w-full max-w-[350px] max-h-full flex flex-col bg-card text-ink border border-line rounded-3xl overflow-hidden shadow-2xl animate-fade-up outline-none">
           {children}
         </div>
       </div>

@@ -3,11 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
-
-/** Reduced motion: no follow, no spring; the swipe still works, the row just jumps */
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-}
+import { reducedMotion } from "../ui/motion";
 
 /**
  * A physical spring for the hand-off after the finger lets go (keeps the finger's speed).
@@ -157,12 +153,12 @@ export function SwipeDone({ enabled, onDone, hint = false, children }: { enabled
       onPointerCancel={up}
     >
       {enabled && (
-        <div ref={under} aria-hidden className="absolute inset-y-0.5 inset-x-0 rounded-xl bg-success-tint text-success flex items-center gap-1.5 pl-3 t-caption font-bold opacity-0 pointer-events-none">
+        <div ref={under} aria-hidden className="absolute inset-y-0.5 inset-x-0 rounded-xl bg-success-tint text-success flex items-center gap-1.5 pl-3 t-label font-bold opacity-0 pointer-events-none">
           <Icon name="check" className="w-3.5 h-3.5" strokeWidth={3} />
           Done
         </div>
       )}
-      <div ref={slide} className={cn("relative", enabled && "bg-card rounded-xl will-change-transform")}>
+      <div ref={slide} className={cn("relative", enabled && "bg-card rounded-xl")}>
         {children}
       </div>
     </div>

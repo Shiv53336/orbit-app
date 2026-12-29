@@ -1,6 +1,8 @@
 "use client";
 
+import { dayTitle } from "@/lib/planText";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AUTO_TITLE } from "@/lib/planText";
 import { sortStops } from "@/lib/dates";
 import { saveFile } from "@/lib/native";
 import { currentTrip } from "@/lib/ops";
@@ -66,8 +68,8 @@ export function trackLine(t: DayTrack, unit: Units): string {
 
 function Tile({ value, label }: { value: string; label: string }) {
   return (
-    <div className="flex-1 min-w-0 text-center px-1">
-      <p className="t-title text-ink truncate">{value}</p>
+    <div className="flex-auto min-w-fit text-center px-3">
+      <p className="t-title text-ink whitespace-nowrap">{value}</p>
       <p className="t-label text-muted">{label}</p>
     </div>
   );
@@ -84,7 +86,7 @@ export function TrackDayCard({ day, track, unit }: { day: Day; track: DayTrack; 
   const endName = [...places].reverse().find((p) => p.d >= total - Math.max(300, total * 0.05))?.name;
   return (
     <div className="space-y-3">
-      <div className="flex items-stretch rounded-2xl bg-well border border-line py-3 divide-x divide-line">
+      <div className="flex flex-wrap items-stretch gap-y-3 rounded-2xl bg-well border border-line py-3">
         <Tile value={fmtDistance(total, unit)} label="distance" />
         {track.minutes ? <Tile value={fmtClimbTime(track.minutes)} label="on the move" /> : null}
         {track.up !== undefined && (track.up > 0 || !track.down) ? <Tile value={fmtHeight(track.up, unit)} label="climb" /> : null}
@@ -108,6 +110,8 @@ export function TrackSheet({ open, onClose, file = null, day = null }: { open: b
   const plan = useMemo(() => (read ? importTrackFor(read, trip, day, startDay) : null), [read, trip, day, startDay]);
   const saved = trip.days.map((d, i) => ({ d, n: i + 1 })).filter(({ d }) => d.track);
   const shown = saved.find((s) => s.n === picked) ?? saved[0] ?? null;
+  /** A title somebody gave the day, not the automatic one */
+  const named = !!shown?.d.title && !AUTO_TITLE.test(shown.d.title);
 
   async function take(f: File | Blob | null | undefined) {
     if (!f) return;
@@ -251,7 +255,7 @@ export function TrackSheet({ open, onClose, file = null, day = null }: { open: b
                 <li key={n} className="px-3.5 py-2.5">
                   <p className="t-body font-semibold text-ink">
                     Day {n}
-                    {trip.days[n - 1]?.title ? <span className="font-medium text-muted"> · {trip.days[n - 1].title}</span> : null}
+                    {dayTitle(trip.days[n - 1] ?? { title: "" }, false) && <span className="font-medium text-muted"> · {dayTitle(trip.days[n - 1], false)}</span>}
                   </p>
                   <p className="t-label text-muted">{trackLine(t, unit)}</p>
                   {trip.days[n - 1]?.track && <p className="t-label font-semibold text-gold-800 mt-0.5">Replaces the track this day has now</p>}
@@ -301,10 +305,9 @@ export function TrackSheet({ open, onClose, file = null, day = null }: { open: b
           {shown && (
             <section aria-label={`Day ${shown.n}`} className="space-y-3">
               <div>
-                <h3 className="t-title text-ink">{shown.d.title || `Day ${shown.n}`}</h3>
+                <h3 className="t-title text-ink">{named ? shown.d.title : `Day ${shown.n}`}</h3>
                 <p className="t-label text-muted">
-                  Day {shown.n}
-                  {shown.d.track!.src ? ` · from ${shown.d.track!.src}` : ""}
+                  {[named ? `Day ${shown.n}` : "", shown.d.track!.src ? `${named ? "from" : "From"} ${shown.d.track!.src}` : ""].filter(Boolean).join(", ")}
                 </p>
               </div>
               <TrackDayCard day={shown.d} track={shown.d.track!} unit={unit} />

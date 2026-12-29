@@ -17,7 +17,22 @@ export const DAY_WORDS: Record<string, string[]> = {
   French: ["jour", "j"],
   German: ["tag"],
   Arabic: ["اليوم", "يوم"],
+  Italian: ["giorno"],
 };
+
+/** A day's number as a word: "Day One", "Day Two" */
+export const NUMBER_WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen"];
+
+/** Chinese and Japanese number a day around the figure: "第1天", "第一天", "1日目" */
+export const CJK_DAY = /^第\s*([一二三四五六七八九十]{1,3}|\d{1,2})\s*[天日](?:目)?\s*(.*)$|^(\d{1,2})\s*日目\s*(.*)$/u;
+const CJK_DIGITS = "一二三四五六七八九";
+/** 三 → 3, 十二 → 12, 二十 → 20 */
+export function cjkNumber(s: string): number {
+  if (/^\d+$/.test(s)) return +s;
+  const ten = s.indexOf("十");
+  const digit = (c: string | undefined) => (c ? CJK_DIGITS.indexOf(c) + 1 : 0);
+  return ten < 0 ? digit(s[0]) : (ten === 0 ? 1 : digit(s[0])) * 10 + digit(s[ten + 1]);
+}
 
 /** The word after a day's number, where the number is written as an ordinal: "1. Tag", "2e jour", "3er día". */
 export const DAY_WORDS_AFTER: Record<string, string[]> = {
@@ -31,18 +46,18 @@ export const DAY_WORDS_AFTER: Record<string, string[]> = {
  * Left out on purpose: Spanish "ago" (also English "2 days ago").
  */
 export const MONTH_WORDS: string[][] = [
-  ["januari", "janvier", "janv", "enero", "ene", "januar", "जनवरी", "जानेवारी", "يناير"],
-  ["februari", "février", "fevrier", "févr", "fév", "febrero", "februar", "फरवरी", "फेब्रुवारी", "फेब्रुअरी", "فبراير"],
+  ["januari", "gennaio", "janvier", "janv", "enero", "ene", "januar", "जनवरी", "जानेवारी", "يناير"],
+  ["februari", "febbraio", "février", "fevrier", "févr", "fév", "febrero", "februar", "फरवरी", "फेब्रुवारी", "फेब्रुअरी", "فبراير"],
   ["mac", "maret", "mars", "marzo", "märz", "maerz", "मार्च", "مارس"],
-  ["avril", "avr", "abril", "abr", "अप्रैल", "एप्रिल", "अप्रिल", "أبريل", "ابريل"],
-  ["mei", "mai", "mayo", "मई", "मे", "مايو"],
-  ["juin", "junio", "juni", "जून", "जुन", "يونيو"],
-  ["julai", "juli", "juillet", "juil", "julio", "जुलाई", "जुलै", "يوليو"],
+  ["avril", "avr", "aprile", "abril", "abr", "अप्रैल", "एप्रिल", "अप्रिल", "أبريل", "ابريل"],
+  ["mei", "mai", "maggio", "mayo", "मई", "मे", "مايو"],
+  ["juin", "giugno", "junio", "juni", "जून", "जुन", "يونيو"],
+  ["julai", "juli", "juillet", "juil", "luglio", "julio", "जुलाई", "जुलै", "يوليو"],
   ["ogos", "ogo", "agustus", "agu", "août", "aout", "agosto", "अगस्त", "ऑगस्ट", "अगस्ट", "أغسطس", "اغسطس"],
-  ["septembre", "septiembre", "setiembre", "सितंबर", "सितम्बर", "सप्टेंबर", "सेप्टेम्बर", "سبتمبر"],
-  ["oktober", "okt", "octobre", "octubre", "अक्टूबर", "ऑक्टोबर", "अक्टोबर", "أكتوبر", "اكتوبر"],
+  ["septembre", "settembre", "septiembre", "setiembre", "सितंबर", "सितम्बर", "सप्टेंबर", "सेप्टेम्बर", "سبتمبر"],
+  ["oktober", "okt", "octobre", "ottobre", "octubre", "अक्टूबर", "ऑक्टोबर", "अक्टोबर", "أكتوبر", "اكتوبر"],
   ["novembre", "noviembre", "नवंबर", "नवम्बर", "नोव्हेंबर", "नोभेम्बर", "نوفمبر"],
-  ["disember", "dis", "desember", "des", "décembre", "decembre", "déc", "diciembre", "dic", "dezember", "dez", "दिसंबर", "दिसम्बर", "डिसेंबर", "डिसेम्बर", "ديسمبر"],
+  ["disember", "dis", "desember", "des", "décembre", "decembre", "déc", "dicembre", "diciembre", "dic", "dezember", "dez", "दिसंबर", "दिसम्बर", "डिसेंबर", "डिसेम्बर", "ديسمبر"],
 ];
 
 /**

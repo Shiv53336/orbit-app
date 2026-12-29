@@ -7,17 +7,28 @@ const members = [
   { id: "m3", name: "Meera" },
 ];
 const bookings = [
-  { booked: false, tag: "Must" },
-  { booked: false, tag: "Must" },
-  { booked: true, tag: "Must" },
+  { booked: false, tag: "Urgent" },
+  { booked: false, status: "progress", tag: "Urgent" },
+  { booked: true, status: "booked", tag: "Urgent" },
+  { booked: false, tag: "Book Early" },
   { booked: false, tag: "Optional" },
 ] as never;
 
 describe("tab badges: one 'needs you' signal per tab", () => {
-  it("counts only bookings to make, on To-do", () => {
+  it("counts only urgent bookings still to make, on To-do", () => {
     const b = tabBadges({ meMemberId: "m1", members, photos: [], bookings });
-    expect(b.todo).toEqual({ count: 2, say: "2 bookings to make" });
+    expect(b.todo).toEqual({ count: 2, say: "2 urgent bookings to make" });
     expect(b.photos).toBeNull();
+    expect(tabBadges({ meMemberId: "m1", members, photos: [], bookings: [{ booked: false, tag: "Urgent" }] }).todo?.say).toBe("1 urgent booking to make");
+  });
+
+  it("shows no number when nothing urgent is left, however much there is still to book", () => {
+    const calm = [
+      { booked: false, tag: "Book Early" as const },
+      { booked: false, status: "progress" as const, tag: "Optional" as const },
+      { booked: true, tag: "Urgent" as const },
+    ];
+    expect(tabBadges({ meMemberId: "m1", members, photos: [], bookings: calm }).todo).toBeNull();
   });
 
   it("puts a dot on Photos only for someone else's photos without a day", () => {

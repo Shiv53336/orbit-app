@@ -1,0 +1,543 @@
+/*
+ * Set up your agency / Agency details (components/agency/AgencySetup.tsx). Loaded by that screen.
+ * The shop is a drawing with its own colours (components/agency/setup/ShopFront.tsx), the same in both themes.
+ */
+:root {
+  --su-ring: var(--color-orbit-600);
+}
+.dark {
+  --su-ring: var(--color-orbit-300);
+}
+
+/* A long name takes two lines on the picture, never more; the whole of it is in the details below */
+.su-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  /* Room for what hangs under a letter, in any script */
+  padding-bottom: 0.18em;
+  margin-bottom: -0.18em;
+}
+.su-name-long {
+  font-size: 1.375rem;
+  text-shadow: 0 1px 8px rgba(var(--pp-shade), 0.6);
+}
+.su-under {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- The shop ---------- */
+.su-shop {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 178px;
+}
+.su-shop-open .su-shutter {
+  transform: translateY(-84px);
+}
+/* In the dark theme a navy sign lies on a navy ticket: it gets a faint edge */
+.dark .su-paint {
+  stroke: rgb(255 255 255 / 0.16);
+  stroke-width: 1px;
+}
+.su-plate {
+  transform-origin: 229px 84px;
+}
+
+/* Two buttons with a sign each fit side by side on a 360 px phone */
+.su-acts .pp-btn {
+  padding-inline: 10px;
+}
+
+/* ---------- The logo ---------- */
+.su-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  line-height: 1;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.su-logo svg {
+  width: 58%;
+  height: 58%;
+}
+.su-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* A white logo on a white card keeps an edge */
+.su-logo-photo {
+  position: relative;
+}
+.su-logo-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+/* So does a navy tile on a navy page */
+.dark .su-logo {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+.su-logos {
+  margin: 6px 16px 0;
+  padding: 16px;
+}
+.su-own {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.su-own-tile {
+  flex: none;
+  position: relative;
+  width: 76px;
+  height: 76px;
+}
+.su-own-tile .su-logo {
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  font-size: 1.6875rem;
+}
+.su-own-tile i {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--color-card);
+  color: var(--su-ring);
+  box-shadow: 0 2px 8px rgba(20, 33, 61, 0.25);
+}
+.dark .su-own-tile i {
+  background: var(--color-well);
+}
+.su-own-tile i svg {
+  width: 17px;
+  height: 17px;
+}
+.su-own b {
+  display: block;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.su-link {
+  min-height: 44px;
+  margin: 0 0 -10px;
+  color: var(--su-ring);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* A photo of a logo: how much of it shows, and which part */
+.su-place {
+  margin-top: 14px;
+}
+.su-fits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.su-fits button {
+  flex: 1 1 8em;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1.5px solid var(--color-line);
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.su-fits button[aria-pressed="true"] {
+  border-color: var(--su-ring);
+  box-shadow: inset 0 0 0 1px var(--su-ring);
+}
+.su-slide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 14px;
+  min-height: 44px;
+  margin-top: 4px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.su-slide span {
+  flex: 0 0 6.6em;
+}
+.su-slide input {
+  flex: 1 1 140px;
+  min-width: 0;
+  height: 44px;
+  accent-color: var(--su-ring);
+}
+.su-kinds,
+.su-colours {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  margin: 20px -4px 0;
+}
+.su-kinds button {
+  display: grid;
+  place-items: center;
+  height: 54px;
+  border-radius: 17px;
+}
+.su-kinds .su-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  font-size: 0.9375rem;
+}
+.su-kinds [aria-pressed="true"] {
+  box-shadow: 0 0 0 2.5px var(--su-ring);
+}
+.su-colours {
+  margin: 10px -4px -4px;
+}
+.su-colours button {
+  display: grid;
+  place-items: center;
+  height: 46px;
+  border-radius: 9999px;
+}
+.su-colours i {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+.dark .su-colours i {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+.su-colours [aria-pressed="true"] i {
+  box-shadow:
+    0 0 0 3px var(--color-card),
+    0 0 0 5.5px var(--su-ring);
+}
+/* In the sheet they lie on the page's own ground */
+.sheet-panel .su-colours [aria-pressed="true"] i {
+  box-shadow:
+    0 0 0 3px var(--color-warmbg),
+    0 0 0 5.5px var(--su-ring);
+}
+.sheet-panel .su-colours {
+  margin-bottom: 16px;
+}
+
+/* ---------- Typing it in ---------- */
+.su-fields {
+  padding: 20px 16px 0;
+}
+.su-fields > div + div {
+  margin-top: 8px;
+}
+.su-fields label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.su-fields label small {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.su-field {
+  width: 100%;
+  height: 54px;
+  padding: 0 16px;
+  border: 1.5px solid var(--color-control);
+  border-radius: 16px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.su-field::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+}
+.su-field:focus {
+  outline: 2px solid var(--su-ring);
+  outline-offset: -1px;
+}
+.su-field[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+.su-hint,
+.su-problem {
+  font-weight: 500;
+  margin: 10px 4px 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+.su-problem {
+  color: var(--pp-warn-ink);
+  font-weight: 600;
+}
+.su-fix {
+  margin-top: 10px;
+}
+.pp-btn.su-go:disabled {
+  opacity: 1;
+  background: var(--pp-edge);
+  color: color-mix(in srgb, var(--color-ink) 74%, var(--pp-edge));
+}
+/* While it is being saved it keeps its own colour */
+.pp-btn.su-go[aria-busy="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+
+/* ---------- Under the ticket ---------- */
+/* Something that did not reach the account or a trip */
+.su-unsaved {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 20px 16px 0;
+  padding: 12px 12px 12px 16px;
+  border-radius: 18px;
+  background: var(--pp-tint);
+  color: var(--pp-tint-ink);
+}
+.su-unsaved p {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.su-unsaved .pp-btn {
+  flex: none;
+  min-height: 44px;
+  background: var(--color-card);
+}
+
+.su-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 16px 20px 2px;
+}
+.su-box + section > .su-head {
+  padding-top: 20px;
+}
+.su-head h2 {
+  font-size: 1.125rem;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.su-head span {
+  font-weight: 500;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.su-seen {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  height: 148px;
+  margin: 6px 16px 0;
+  padding: 14px 16px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--color-navy);
+  color: #fff;
+  box-shadow: 0 8px 20px -8px rgba(20, 33, 61, 0.35);
+}
+.su-seen > img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 60%;
+}
+.su-seen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(rgba(11, 18, 32, 0) 20%, rgba(11, 18, 32, 0.85));
+}
+.su-seen-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  height: 28px;
+  margin-bottom: 7px;
+  padding: 0 11px 0 5px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--color-paper-ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.su-seen-chip .su-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  font-size: 0.625rem;
+}
+.su-seen-chip > span + span,
+.su-seen > b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.su-seen > b {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  padding-bottom: 0.18em;
+  margin-bottom: -0.18em;
+}
+.su-seen > small {
+  font-weight: 500;
+  font-size: 0.875rem;
+  color: #e3e9f4;
+}
+.su-remove {
+  display: block;
+  min-height: 44px;
+  margin: 4px auto 0;
+  padding: 0 16px;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.su-remove {
+  margin-top: 14px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-danger);
+}
+
+/* What to do next, right after opening */
+.su-next button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 68px;
+  padding: 10px 0;
+  text-align: left;
+}
+.su-next button + button {
+  border-top: 1px solid var(--color-line);
+}
+.su-next svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--su-ring);
+}
+.su-next span {
+  flex: 1;
+  min-width: 0;
+}
+.su-next b {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.su-next small {
+  font-weight: 500;
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.su-steps {
+  margin: 0 0 16px;
+  padding: 0 0 0 1.25rem;
+  list-style: decimal;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.su-steps li + li {
+  margin-top: 8px;
+}
+
+/* The details, a row each */
+.su-box {
+  margin: 20px 16px 0;
+  overflow: hidden;
+}
+.su-box h2 {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 16px;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.su-box button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 66px;
+  padding: 9px 14px 9px 16px;
+  border-top: 1px solid var(--color-line);
+  text-align: left;
+}
+.su-box span {
+  flex: 1;
+  min-width: 0;
+}
+.su-box small {
+  font-weight: 500;
+  display: block;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.su-box b {
+  display: block;
+  margin-top: 1px;
+  font-size: 1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.su-box .su-none {
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.su-box svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-muted);
+}

@@ -2,197 +2,270 @@
 
 import { useState, type FormEvent } from "react";
 import type { PayRow } from "@/lib/agency";
-import { amountNote, paiseToInput, parseRupees } from "@/lib/money";
-import { askLine, laterLine, recordLine } from "@/lib/pay/lines";
+import { twinNotes } from "@/lib/groups/twins";
+import { recordAmount, recordLine } from "@/lib/pay/lines";
 import { WHY_MAX, ownOf, recordsOf, standing, withOwnPrice } from "@/lib/pay/plan";
-import { receiptText } from "@/lib/pay/remind";
-import { recordOf } from "@/lib/people";
+import { amountText, bottomLine, isClient, leadingBottom, typedAmount, typedNote, typedZero } from "@/lib/pay/view";
 import type { Member, PayRecord } from "@/lib/types";
-import { Button } from "../../ui/Button";
-import { TextField } from "../../ui/Field";
+import { PaperButton } from "../../paper";
+import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
-import { toast, toastError } from "../../ui/Toast";
+import { toast } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
-import { CHOICE, Chip, EYEBROW, GOLD_BAR, Progress, firstName } from "../kit";
-import { outgoing, send, useDevice, useDialCountries } from "../share";
-import { StepList, TEXT_BTN, standingChip } from "./parts";
+import { firstName } from "../kit";
+import { AmountInput, Due, Foot, StateChip, StepList } from "./parts";
+import { Receipt } from "./Receipt";
 import { RecordSheet } from "./RecordSheet";
 import { RemindSheet } from "./RemindSheet";
 import { usePay } from "./usePay";
 
-const REASONS = ["Child", "Single room", "Discount"] as const;
+/** "Cancelled" makes their price what the organiser keeps: the rest of what they paid shows as to give back (lib/pay/lines.ts) */
+const REASONS = ["Child", "Single room", "Discount", "Cancelled"] as const;
 
 /** A price of their own for one traveller, with a short reason, or back to the trip's price. */
 function OwnPriceSheet({ member, onClose }: { member: Member; onClose: () => void }) {
   const { pay, currency, fmt, savePay } = usePay();
   const own = pay ? ownOf(pay, member.id) : null;
-  const [price, setPrice] = useState(own ? paiseToInput(own.price) : "");
+  const [price, setPrice] = useState(own ? amountText(own.price, currency) : "");
   const [why, setWhy] = useState(own?.why ?? "");
+  const [error, setError] = useState<string | null>(null);
   if (!pay) return null;
-  const free = /^0+([.,]0+)?$/.test(price.trim());
-  const p = free ? 0 : parseRupees(price, currency);
+  const p = typedZero(price) ? 0 : typedAmount(price, currency);
   const first = firstName(member.name);
+  const read = typedNote(price, currency, `${first} goes free: nothing to pay.`);
+
+  /** Undo: the price they had before, or the trip's */
+  const back = () => savePay((now) => withOwnPrice(now, member.id, own));
 
   function save(e: FormEvent) {
     e.preventDefault();
-    if (p == null) return;
-    const before = pay!;
-    void savePay(withOwnPrice(before, member.id, { price: p, why }));
-    toast(`${first} pays ${p ? fmt(p) : "nothing"}`, { label: "Undo", run: () => void savePay(withOwnPrice(before, member.id, own)) });
+    if (p == null) {
+      setError(read ?? "Enter their price, or 0 for a free place.");
+      document.getElementById("own-price")?.focus();
+      return;
+    }
+    savePay((now) => withOwnPrice(now, member.id, { price: p, why }));
+    toast(`${first} pays ${p ? fmt(p) : "nothing"}`, { label: "Undo", run: back });
     onClose();
   }
 
   function clear() {
-    const before = pay!;
-    void savePay(withOwnPrice(before, member.id, null));
-    toast(`${first} is back on the trip's price`, { label: "Undo", run: () => void savePay(withOwnPrice(before, member.id, own)) });
+    savePay((now) => withOwnPrice(now, member.id, null));
+    toast(`${first} is back on the trip's price`, { label: "Undo", run: back });
     onClose();
   }
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      guard
-      title={`${first}'s price`}
-      footer={
-        <div className="space-y-2">
-          <Button type="submit" form="pay-own" size="lg" full disabled={p == null}>
-            {p == null ? "Enter the price" : p === 0 ? "Save · nothing to pay" : `Save · ${fmt(p)}`}
-          </Button>
-          {own && (
-            <Button variant="secondary" size="lg" full onClick={clear}>
-              {`Use the trip's price, ${fmt(pay.price)}`}
-            </Button>
-          )}
-        </div>
-      }
-    >
-      <form id="pay-own" onSubmit={save} className="space-y-3">
-        <p className="t-label font-semibold text-muted break-words">{`The trip's price is ${fmt(pay.price)}. Give ${member.name} a different one: a child, a single room, a discount.`}</p>
-        <TextField id="own-price" label="Their price" required inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={paiseToInput(pay.price)} autoFocus helper={amountNote(price, currency) ?? "Type 0 for a free place."} />
-        <p id="own-why-label" className={EYEBROW}>
-          Why (optional)
+    <Sheet open onClose={onClose} guard title={`${first}'s price`}>
+      <form id="pay-own" onSubmit={save} noValidate>
+        <AmountInput
+          id="own-price"
+          label={`Price for ${member.name}`}
+          value={price}
+          currency={currency}
+          placeholder={amountText(pay.price, currency)}
+          invalid={!!error}
+          describedBy="own-price-note"
+          onChange={(v) => {
+            setPrice(v);
+            setError(null);
+          }}
+        />
+        <p id="own-price-note" className={cn("text-center", error ? "py-err" : "py-hint")} role={error ? "alert" : undefined}>
+          {error ?? read ?? `The trip's price is ${fmt(pay.price)}. Type 0 for a free place.`}
         </p>
-        <div role="group" aria-labelledby="own-why-label" className="-mt-1 flex flex-wrap gap-1.5">
+        <p id="own-why-label" className="py-lab mt-2">
+          <span>Why</span>
+          <small>optional</small>
+        </p>
+        <div role="group" aria-labelledby="own-why-label" className="py-pick mb-2.5">
           {REASONS.map((r) => (
-            <button key={r} type="button" aria-pressed={why === r} onClick={() => setWhy(why === r ? "" : r)} className={CHOICE(why === r)}>
+            <button key={r} type="button" aria-pressed={why === r} onClick={() => setWhy(why === r ? "" : r)}>
               {r}
             </button>
           ))}
         </div>
-        <TextField id="own-why" label="Or in your own words" maxLength={WHY_MAX} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Early booking" autoComplete="off" helper="The traveller sees this beside their price." />
+        <label htmlFor="own-why" className="sr-only">
+          Or in your own words
+        </label>
+        <input id="own-why" className="py-wf" maxLength={WHY_MAX} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Or in your own words" autoComplete="off" aria-describedby="own-why-note" />
+        <p id="own-why-note" className="py-hint" role="status">
+          {/^cancel/i.test(why) ? "For someone who cancelled, the price is what you keep of their payment: 0 for a full refund. Whatever they paid above it shows as to give back. Add the refund when you return it." : "The traveller sees this beside their price."}
+        </p>
+        <Foot>
+          <PaperButton type="submit" tone="navy" className="w-full">
+            {p ? `Save ${fmt(p)}` : p === 0 ? "Save, nothing to pay" : "Save"}
+          </PaperButton>
+          {own && (
+            <PaperButton tone="text" className="w-full" onClick={clear}>
+              {`Use the trip's price, ${fmt(pay.price)}`}
+            </PaperButton>
+          )}
+        </Foot>
       </form>
     </Sheet>
   );
 }
 
+type Open = "add" | "refund" | "remind" | "price" | "receipt" | { edit: PayRecord };
+
 /**
- * One traveller's money as the people who run the trip see it: what is due now, their price, the plan's steps,
- * each payment recorded (tap one to change or delete it), and the two things to do: remind, and record.
+ * One traveller's money as the people who run the trip see it: what is left, their price, the plan's steps, each
+ * payment recorded (tap one to change or delete it, or to print its receipt), and the two things to do.
  */
-export function PersonPay({ memberId, className }: { memberId: string; className?: string }) {
-  const { trip, pay, today, fmt, date } = usePay();
-  const [recording, setRecording] = useState(false);
-  const [editing, setEditing] = useState<PayRecord | null>(null);
-  const [reminding, setReminding] = useState(false);
-  const [pricing, setPricing] = useState(false);
-  const device = useDevice();
-  const countries = useDialCountries(trip);
+function Account({ memberId, sheet }: { memberId: string; /** In the sheet over the list; else on the traveller's own page */ sheet?: boolean }) {
+  const { trip, pay, today, fmt, day } = usePay();
+  const [open, setOpen] = useState<Open | null>(null);
   const member = trip.members.find((m) => m.id === memberId);
   if (!pay || !member) return null;
   const s = standing(pay, memberId, today);
   const row: PayRow = { member, ...s };
   const records = recordsOf(pay, memberId);
-  const chip = standingChip(s);
-  const later = laterLine(s, fmt, date);
-
-  async function sendReceipt(r: PayRecord) {
-    const text = receiptText(trip, member!.name, r, s, fmt, today);
-    const result = await send(outgoing(recordOf(trip, memberId).phone, text, countries, device), { title: `${trip.name}: receipt`, text });
-    if (result === "copied") toast("Receipt copied: paste it in your chat");
-    if (result === "failed") toastError("Couldn't copy the receipt");
-  }
+  const main = sheet ? "gold" : "navy";
+  const close = () => setOpen(null);
+  const receipt = s.paid > 0 || records.length > 0;
+  // They paid, and lead the trip now: no price, no steps and no reminders, only what came in and giving it back
+  const client = isClient(trip, memberId);
 
   return (
-    <div className={cn("space-y-3", className)}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="t-title font-bold text-ink">Payment</h2>
-        <Chip tone={chip.tone}>{chip.text}</Chip>
-      </div>
-      <div>
-        <p className="t-headline font-bold text-ink tabular-nums">{askLine(s, fmt, date)}</p>
-        <p className="t-label text-muted tabular-nums">
-          {fmt(s.paid)} of {fmt(s.price)} paid{later ? `. ${later}` : ""}
-        </p>
-      </div>
-      <Progress value={s.paid} total={s.price} fill={GOLD_BAR} height="h-2" label={`${fmt(s.paid)} of ${fmt(s.price)} paid`} />
-
-      <div className="flex items-center justify-between gap-2 border-t border-line pt-1.5">
-        <p className="min-w-0 t-label text-muted break-words">
-          <span className="font-semibold text-ink tabular-nums">{s.own ? `Their own price: ${fmt(s.price)}` : `Trip price: ${fmt(s.price)}`}</span>
-          {s.why ? `, ${s.why}` : ""}
-        </p>
-        <button type="button" onClick={() => setPricing(true)} aria-label={`Change the price for ${member.name}`} className={cn(TEXT_BTN, "-mr-2 shrink-0")}>
-          Change
-        </button>
-      </div>
-
-      {s.steps.length > 1 && (
-        <div className="border-t border-line">
-          <StepList steps={s.steps} fmt={fmt} date={date} />
-        </div>
+    <>
+      <Due bottom={client ? bottomLine(s, fmt, day) : leadingBottom(trip, member, s.paid)} fmt={fmt} />
+      {client && (
+        <ul className="py-lt mt-1.5">
+          <li>
+            <span className="py-what">
+              {s.own ? "Their own price" : "Trip price"}
+              {s.why && <small>{s.why}</small>}
+            </span>
+            <b>{fmt(s.price)}</b>
+            <button type="button" className="py-link" onClick={() => setOpen("price")} aria-label={`Change the price for ${member.name}`}>
+              Change
+            </button>
+          </li>
+        </ul>
       )}
-
-      <div className="border-t border-line pt-2.5">
-        <h3 className={EYEBROW}>Payments received</h3>
+      {client && s.steps.length > 1 && (
+        <section aria-label="Steps" className="border-t border-line">
+          <StepList steps={s.steps} fmt={fmt} date={day} />
+        </section>
+      )}
+      <section aria-label={records.some((r) => r.refund) ? "Payments and refunds" : "Payments received"} className={client ? "border-t border-line" : "mt-1.5"}>
         {records.length === 0 ? (
-          <p className="t-label text-muted mt-1">None recorded yet.</p>
+          <p className="py-none">{s.paid ? `${fmt(s.paid)} recorded earlier` : "Nothing paid yet"}</p>
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="py-lt">
             {records.map((r) => (
-              <li key={r.id} className="flex items-center gap-1">
-                <button type="button" onClick={() => setEditing(r)} aria-label={`Change the payment of ${fmt(r.amount)}${r.date ? ` on ${date(r.date)}` : ""}`} className="press flex-1 min-w-0 min-h-12 py-2 text-left">
-                  <span className="block t-body font-semibold text-ink tabular-nums">{fmt(r.amount)}</span>
-                  <span className="block t-label text-muted break-words">{recordLine(r, date)}</span>
-                  {r.note && <span className="block t-label text-muted italic break-words">{r.note}</span>}
-                </button>
-                <button type="button" onClick={() => void sendReceipt(r)} aria-label={`Send the receipt for ${fmt(r.amount)}`} className={cn(TEXT_BTN, "-mr-2 shrink-0")}>
-                  Receipt
+              <li key={r.id}>
+                <button type="button" className="py-ln-btn" onClick={() => setOpen({ edit: r })} aria-label={`${r.refund ? "Refund" : "Payment"} of ${fmt(r.refund || r.amount)}, ${recordLine(r, day)}. Change it or see its receipt`}>
+                  <span className="py-what">
+                    {recordLine(r, day)}
+                    {r.note && <small>{r.note}</small>}
+                  </span>
+                  <b>{recordAmount(r, fmt)}</b>
+                  <Icon name="chevronRight" className="py-go w-[18px] h-[18px]" strokeWidth={2} />
                 </button>
               </li>
             ))}
           </ul>
         )}
-      </div>
+      </section>
 
-      <div className={cn("grid gap-2.5", s.owes > 0 ? "grid-cols-2" : "grid-cols-1")}>
-        {s.owes > 0 && (
-          <Button variant="secondary" size="md" full onClick={() => setReminding(true)}>
-            Send reminder
-          </Button>
+      <div className="pp-acts py-acts mt-3.5">
+        {!client ? (
+          <>
+            {s.paid > 0 && (
+              <PaperButton tone={main} onClick={() => setOpen("refund")}>
+                Add refund
+              </PaperButton>
+            )}
+            <PaperButton onClick={() => setOpen("receipt")}>See receipt</PaperButton>
+          </>
+        ) : s.over > 0 ? (
+          <>
+            <PaperButton tone={main} onClick={() => setOpen("refund")}>
+              Add refund
+            </PaperButton>
+            <PaperButton onClick={() => setOpen("receipt")}>See receipt</PaperButton>
+          </>
+        ) : s.owes > 0 ? (
+          <>
+            <PaperButton tone={main} icon="plus" onClick={() => setOpen("add")}>
+              Add payment
+            </PaperButton>
+            <PaperButton icon="chat" onClick={() => setOpen("remind")}>
+              Remind
+            </PaperButton>
+          </>
+        ) : (
+          <>
+            {receipt && (
+              <PaperButton tone={main} onClick={() => setOpen("receipt")}>
+                See receipt
+              </PaperButton>
+            )}
+            <PaperButton icon="plus" onClick={() => setOpen("add")}>
+              Add payment
+            </PaperButton>
+          </>
         )}
-        <Button variant="secondary" size="md" full onClick={() => setRecording(true)}>
-          Record payment
-        </Button>
       </div>
+      {client && (receipt || s.over > 0) && (
+        <div className="py-links mt-1">
+          {s.owes > 0 && (
+            <button type="button" className="py-link" onClick={() => setOpen("receipt")}>
+              See receipt
+            </button>
+          )}
+          {s.over > 0 && (
+            <button type="button" className="py-link" onClick={() => setOpen("add")}>
+              Add payment
+            </button>
+          )}
+          {s.paid > 0 && s.over === 0 && (
+            <button type="button" className="py-link" onClick={() => setOpen("refund")}>
+              Add a refund
+            </button>
+          )}
+        </div>
+      )}
 
-      {recording && <RecordSheet who={memberId} onClose={() => setRecording(false)} />}
-      {editing && <RecordSheet who={memberId} edit={editing} onClose={() => setEditing(null)} />}
-      {reminding && <RemindSheet rows={[row]} onClose={() => setReminding(false)} />}
-      {pricing && <OwnPriceSheet member={member} onClose={() => setPricing(false)} />}
+      {open === "add" && <RecordSheet who={memberId} onClose={close} />}
+      {open === "refund" && <RecordSheet who={memberId} refund onClose={close} />}
+      {open === "remind" && <RemindSheet rows={[row]} onClose={close} />}
+      {open === "price" && <OwnPriceSheet member={member} onClose={close} />}
+      {open === "receipt" && <Receipt member={member} pay={pay} onClose={close} />}
+      {open && typeof open === "object" && <RecordSheet who={memberId} edit={open.edit} onClose={close} />}
+    </>
+  );
+}
+
+/** The same on the traveller's own page, inside its white card. */
+export function PersonPay({ memberId, className }: { memberId: string; className?: string }) {
+  const { trip, pay, today } = usePay();
+  if (!pay || !trip.members.some((m) => m.id === memberId)) return null;
+  return (
+    <div className={className}>
+      <div className="pp-hd mb-2">
+        <h2>Payment</h2>
+        <StateChip standing={standing(pay, memberId, today)} />
+      </div>
+      <Account memberId={memberId} />
     </div>
   );
 }
 
-/** The same, as a sheet over the payments list. */
+/** A sheet over the payments list. */
 export function PersonPaySheet({ memberId, onClose }: { memberId: string; onClose: () => void }) {
   const { trip } = usePay();
   const member = trip.members.find((m) => m.id === memberId);
   if (!member) return null;
+  const twin = twinNotes(trip).get(member.id);
   return (
-    <Sheet open onClose={onClose} title={member.name} snapPoints={["half", "full"]} initialSnap="full">
-      <PersonPay memberId={memberId} />
+    <Sheet open onClose={onClose} title={member.name}>
+      <div>
+        {twin && <p className="py-hint py-hint-top mb-2.5">{twin[0].toUpperCase() + twin.slice(1)}</p>}
+        <Account memberId={memberId} sheet />
+      </div>
     </Sheet>
   );
 }
