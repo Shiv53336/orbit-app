@@ -120,7 +120,9 @@ describe("the emergency numbers", () => {
     expect(at("Europe/Zurich")).toEqual(["144 Ambulance", "117 Police", "118 Fire"]);
     expect(at("Europe/Rome")).toEqual(["112 Emergency number"]);
     expect(at("Europe/London")).toEqual(["112 Police, ambulance, fire"]);
-    for (const zone of ["Asia/Tokyo", "America/New_York", "Asia/Kathmandu", "Asia/Dhaka", "Europe/Vienna", null]) expect(at(zone)).toEqual([]);
+    expect(at("America/New_York")).toEqual(["911 Police, ambulance, fire"]);
+    expect(at("Asia/Tokyo")).toEqual(["119 Ambulance, fire", "110 Police"]);
+    for (const zone of ["Africa/Windhoek", "America/Havana", null]) expect(at(zone)).toEqual([]);
     expect(emergencyNumbers(base(), 0)).toEqual([]);
   });
   it("with the app's own table of places: India's cities, and nothing where the country is not sure", async () => {
