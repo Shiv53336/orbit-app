@@ -17,6 +17,7 @@ q tap "Near this stop"; sleep 8; snap near; adb shell input keyevent 4; sleep 2;
 adb shell cmd connectivity airplane-mode enable; sleep 2; start 7; q go trip-tirth; sleep 3; q tap "^Map$"; sleep 6; q tap "^All\s*days"; sleep 3; snap no-signal; adb shell cmd connectivity airplane-mode disable; sleep 12; snap signal-back
 adb shell settings put system time_12_24 24; start 7; q go trip-tirth; sleep 3; snap clock-24; adb shell settings put system time_12_24 12
 adb shell cmd uimode night yes; sleep 2; start 7; q go trip-tirth; sleep 2; q tap "^Map$"; sleep 8; snap dark-map; adb shell cmd uimode night no
+q go trip-tirth; sleep 2; q tap "^Map$"; sleep 4; q tap "^Make a trip video"; sleep 6; snap video; q tap "^Pause"; sleep 1; q tap "^Make the video"; sleep 3; snap video-making; for i in 1 2 3 4; do sleep 15; done; snap video-made; adb shell input keyevent 4; sleep 2; snap video-back; start 6
 for r in trip-tirth-photos trip-tirth-expenses trip-tirth-vault trip-tirth-todo; do q go $r; sleep 3; snap $r; done
 dead local; for i in 1 2 3; do adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity | grep -i totaltime; sleep 3; done
 exit 0
