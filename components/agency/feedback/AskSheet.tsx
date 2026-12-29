@@ -8,10 +8,10 @@ import { recordOf } from "@/lib/people";
 import type { Member } from "@/lib/types";
 import { PaperButton } from "../../paper";
 import { useTripData } from "../../trip/TripContext";
-import { Avatar } from "../../ui/Avatar";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
+import { Face } from "../manage/bits";
 import { useListSearch } from "../People";
 import { deliver, outgoing, useDevice, useDialCountries, useShares } from "../share";
 
@@ -76,7 +76,7 @@ export function AskSheet({ waiting, noApp, asked, onAsked, onClose }: { waiting:
             const did = asked[m.id];
             return (
               <li key={m.id} className="fb-ask">
-                <Avatar member={m} className="w-10 h-10 t-body" />
+                <Face name={m.name} />
                 <span>
                   <b>{m.name}</b>
                   <small>No answer yet</small>

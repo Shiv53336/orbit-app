@@ -82,6 +82,20 @@ export function payTotals(state: Pick<PayState, "overdue" | "pending" | "full" |
   return { price: sum(all.map((r) => r.price)) + sum(state.leading.map((r) => r.paid)), over: sum(all.map((r) => r.over)), overPeople: all.filter((r) => r.over > 0).length, late: sum(all.map((r) => r.late)) };
 }
 
+/**
+ * Those who owe nothing, apart: who paid, and who had nothing to pay (a free place, or cancelled before paying). A trip
+ * where every price is 0 has nobody who paid.
+ */
+export function paidAndFree(state: Pick<PayState, "full">): { paid: PayRow[]; free: PayRow[] } {
+  const had = (r: PayRow) => r.price > 0 || r.paid > 0;
+  return { paid: state.full.filter(had), free: state.full.filter((r) => !had(r)) };
+}
+
+/** A to Z, as in Travellers: a name is looked for by its letters, not by when it was added. */
+export function byName(rows: PayRow[]): PayRow[] {
+  return [...rows].sort((a, b) => a.member.name.localeCompare(b.member.name));
+}
+
 export interface PayGroup {
   title: string;
   late: boolean;

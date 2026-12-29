@@ -10,7 +10,7 @@ import { alreadyThere } from "./import/review";
 import { draftStartDate } from "./import/parse";
 import { nameForPlan, type DraftStop, type ImportDraft } from "./import/draft";
 import { planProblem } from "./pay/plan";
-import type { DoToday, PastedPerson, SkippedPerson } from "./people";
+import { skippedWhy, type DoToday, type PastedPerson, type SkippedPerson } from "./people";
 import type { Booking, CurrencyCode, Day, Trip, TripPay } from "./types";
 import { cellsBefore } from "./week";
 
@@ -221,7 +221,7 @@ export function namesRead(people: PastedPerson[]): string | null {
 /** Who was left out of the list and why, by name: nobody is dropped unseen. */
 export function namesSkipped(skipped: SkippedPerson[]): string | null {
   if (!skipped.length) return null;
-  return skipped.map((s) => `${s.name} (${s.why === "on_trip" ? "that is you" : "twice in this list"})`).join(", ");
+  return skipped.map((s) => `${s.name} (${skippedWhy(s.why, "that is you")})`).join(", ");
 }
 
 /**

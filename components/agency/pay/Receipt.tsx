@@ -16,7 +16,7 @@ import { reducedMotion } from "../../ui/motion";
 import { useOverlayStatusIcons } from "../../ui/statusIcons";
 import { AgencyLogo } from "../AgencyLogo";
 import { firstName } from "../kit";
-import { outgoing, send, useDevice, useDialCountries } from "../share";
+import { deliver, outgoing, useDevice, useDialCountries } from "../share";
 import { Due } from "./parts";
 import { usePay } from "./usePay";
 
@@ -49,7 +49,9 @@ export function Receipt({ member, pay, recordId, onClose }: { member: Member; pa
   useAlone(root);
 
   async function go(copy: boolean) {
-    const r = copy ? ((await copyText(text)) ? "copied" : "failed") : await send(out, { title: `${trip.name}: receipt`, text });
+    const r = copy ? ((await copyText(text)) ? "copied" : "failed") : await deliver(out, { title: `${trip.name}: receipt`, text });
+    // The share window was closed without choosing anyone: nothing went out
+    if (r === "closed") return;
     if (r === "failed") return toastError("Couldn't copy the receipt");
     if (r === "copied") toast("Receipt copied: paste it in your chat");
     if (!copy) onClose(true);

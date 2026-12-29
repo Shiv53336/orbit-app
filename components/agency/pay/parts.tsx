@@ -2,7 +2,7 @@
 
 /** Small pieces the payments screens share. */
 import "./pay.css";
-import { useMemo, useRef, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { useLayoutEffect, useMemo, useRef, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { amountChars, currencyMeta } from "@/lib/money";
 import { shareFiles } from "@/lib/native";
 import type { Standing, StepNow } from "@/lib/pay/plan";
@@ -12,16 +12,42 @@ import type { CurrencyCode, Member } from "@/lib/types";
 import { initialOf } from "../../ui/Avatar";
 import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
+import { hueOf } from "../manage/bits";
 
 /** The amount shrinks with its length, so a trip in rupiah or riel stays on one line. */
 export function amountSize(text: string): "m" | "s" | undefined {
   return text.length > 15 ? "s" : text.length > 11 ? "m" : undefined;
 }
 
-/** A person's initial on their own colour. Decoration: the name is always beside it. */
+/** An amount on one line, made smaller only where it would not fit: a large sum, on a small phone with large text. */
+export function FitAmount({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const text = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const [b, t] = [box.current, text.current];
+    if (!b || !t) return;
+    const fit = () => {
+      t.style.fontSize = "";
+      const part = b.clientWidth / Math.max(1, t.offsetWidth);
+      if (part < 1) t.style.fontSize = `${Math.floor(part * 98)}%`;
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(b);
+    return () => ro.disconnect();
+  }, [children]);
+  return (
+    <span ref={box} className="py-fit">
+      <span ref={text}>{children}</span>
+    </span>
+  );
+}
+
+/** A person's initial on their own colour, the same as in Travellers and Roll call. Decoration: the name is always beside it. */
 export function Face({ member, small }: { member: Member; small?: boolean }) {
   return (
-    <span className={cn("py-av", small && "py-av-s")} data-c={member.color} aria-hidden>
+    <span className={cn("py-av", `mg-h${hueOf(member.name)}`, small && "py-av-s")} aria-hidden>
       {initialOf(member.name)}
     </span>
   );

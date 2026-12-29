@@ -6,7 +6,7 @@
 import { FEEDBACK_QUESTIONS, guests, signOff, type FeedbackKey } from "./agency";
 import { addDays, parseISODate, toISODate, tripEndISO } from "./dates";
 import { dropTitles, greetName } from "./names";
-import { csvCell } from "./pay/export";
+import { csvFile, csvStyle, type CsvStyle } from "./pay/export";
 import type { Member, Trip, TripFeedback } from "./types";
 
 /** Days after the last one in which travellers can still answer: feedbackOpen() in lib/agency.ts */
@@ -135,9 +135,6 @@ export function mayWeText(trip: Pick<Trip, "name" | "agency">, a: Pick<Answer, "
 }
 
 /** Every answer as a spreadsheet file (CSV), newest first. */
-export function feedbackCsv(trip: FeedbackTrip & Pick<Trip, "name">): string {
-  const row = (cells: (string | number)[]) => cells.map(csvCell).join(",");
-  const lines = [row(["Traveller", ...FEEDBACK_QUESTIONS.map((q) => q.label), "In their words", "Date"]), ...answersOf(trip).list.map((a) => row([a.member.name, ...FEEDBACK_QUESTIONS.map((q) => a.f[q.key] || ""), a.f.text.trim(), toISODate(new Date(a.f.at))]))];
-  // The mark at the front makes a spreadsheet read names in any script correctly
-  return `\uFEFF${lines.join("\r\n")}\r\n`;
+export function feedbackCsv(trip: FeedbackTrip & Pick<Trip, "name">, style: CsvStyle = csvStyle()): string {
+  return csvFile([["Traveller", ...FEEDBACK_QUESTIONS.map((q) => q.label), "In their words", "Date"], ...answersOf(trip).list.map((a) => [a.member.name, ...FEEDBACK_QUESTIONS.map((q) => a.f[q.key] || ""), a.f.text.trim(), toISODate(new Date(a.f.at))])], style);
 }

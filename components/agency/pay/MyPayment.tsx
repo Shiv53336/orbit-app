@@ -48,7 +48,7 @@ export function MyPayment() {
           <MethodPic kind="cash" currency={pay.currency} />
           <span>
             <b>{paid ? (bottom.tone === "paid" ? "Paid in full" : `${bottom.label}${bottom.amount ? ` ${fmt(bottom.amount)}` : ""}`) : `Pay ${fmt(s.ask)}`}</b>
-            <small className={s.late > 0 ? "py-neg" : undefined}>{paid ? (bottom.tone === "paid" ? fmt(s.paid) : bottom.note || "Your payment") : s.late > 0 ? `Overdue${s.askBy ? ` since ${day(s.askBy)}` : ""}` : s.askBy ? `By ${day(s.askBy)}` : `${fmt(s.paid)} paid so far`}</small>
+            <small className={s.late > 0 ? "py-neg" : undefined}>{paid ? (bottom.tone === "paid" ? fmt(s.paid) : bottom.note || "Your payment") : s.late > 0 ? `Overdue${s.askBy ? ` since ${day(s.askBy)}` : ""}` : s.askBy ? `By ${day(s.askBy)}` : s.paid ? `${fmt(s.paid)} paid so far` : "Nothing paid yet"}</small>
           </span>
           {bottom.tone === "paid" ? (
             <span className="py-tick" role="img" aria-label="Done">

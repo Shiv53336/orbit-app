@@ -3,7 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { newId } from "@/lib/ids";
 import { nextColor } from "@/lib/members";
-import { EMPTY_RECORD, readPeople } from "@/lib/people";
+import { EMPTY_RECORD, readPeople, recordOf, skippedWhy } from "@/lib/people";
 import { currentTrip } from "@/lib/ops";
 import { repo } from "@/lib/repo";
 import { stepOf } from "@/lib/takeBack";
@@ -27,11 +27,12 @@ export function AddPeople({ onClose }: { onClose: () => void }) {
     () =>
       readPeople(
         text,
-        trip.members.map((m) => m.name),
+        trip.members.map((m) => ({ name: m.name, phone: recordOf(trip, m.id).phone })),
       ),
-    [text, trip.members],
+    [text, trip],
   );
   const fresh = read.people;
+  const left = read.skipped;
   const phones = fresh.filter((p) => p.phone).length;
 
   async function add(e: FormEvent) {
@@ -94,10 +95,16 @@ export function AddPeople({ onClose }: { onClose: () => void }) {
               {fresh.length > 12 ? ` and ${fresh.length - 12} more` : ""}. {phones ? `${phones} with a mobile number.` : "No mobile numbers."}
             </p>
           )}
-          {read.skipped.length > 0 && (
+          {left.length > 0 && (
             <p className="tv-hint">
               <strong className="font-bold text-ink">Left out: </strong>
-              {read.skipped.map((s) => `${s.name} (${s.why === "on_trip" ? "already on the trip" : "twice in this list"})`).join(", ")}. Add a mobile number to tell two people with the same name apart.
+              {left.map((s) => `${s.name} (${skippedWhy(s.why)})`).join(", ")}.{" "}
+              {left.some((s) => s.why === "no_number")
+                ? "If it is another person with the same name, first save a number for the one on the trip."
+                : left.some((s) => s.why === "on_trip" || s.why === "twice")
+                  ? "Another person with the same name? Write their own mobile number after the name."
+                  : ""}
+              {left.some((s) => s.why === "detail") ? " Is one of these a person? Put them on a line of their own." : ""}
             </p>
           )}
           <p className="tv-hint">Only your agency and the tour leader see the numbers.</p>

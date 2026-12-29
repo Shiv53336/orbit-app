@@ -9,6 +9,7 @@ import { keepReply, readReplies, replied } from "@/lib/feedbackReplies";
 import { useNow } from "@/lib/hooks";
 import { greetName } from "@/lib/names";
 import { saveFile } from "@/lib/native";
+import { fileStem } from "@/lib/pay/export";
 import { PaperButton, PaperPage, Ticket, useTripPicture } from "../paper";
 import { useTripData } from "../trip/TripContext";
 import { Icon, type IconName } from "../ui/Icon";
@@ -72,7 +73,7 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
   async function save() {
     setOpen(null);
     const file = new Blob([feedbackCsv(trip)], { type: "text/csv;charset=utf-8" });
-    const r = await saveFile(file, `${trip.name.replace(/[^\w]+/g, "-").slice(0, 40) || "trip"}-feedback.csv`, `${trip.name}: feedback`);
+    const r = await saveFile(file, `${fileStem(trip.name)}-feedback.csv`, `${trip.name}: feedback`);
     if (r === "failed") toastError("Couldn't save the file");
     else if (r === "downloaded") toast("Answers saved as a file");
   }

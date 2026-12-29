@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { feedbackSummary, payState } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
 import { fmtSpan, toISODate, tripEndISO } from "@/lib/dates";
+import { paidAndFree } from "@/lib/pay/view";
 import type { Trip } from "@/lib/types";
 import { Img, useTripPicture } from "../../paper";
 import { Icon, type IconName } from "../../ui/Icon";
@@ -21,8 +22,9 @@ export function finishedLine(trip: Trip, now: Date): string {
   if (fb.answered) return `${fb.avg.overall.toFixed(1)} stars from ${fb.answered} rating${fb.answered === 1 ? "" : "s"}`;
   if (!guestsJoined(trip).total) return "No travellers were added";
   const pay = trip.pay ? payState(trip, toISODate(now)) : null;
-  const payers = pay ? pay.full.length + pay.pending.length + pay.overdue.length : 0;
-  return payers ? (pay!.full.length === payers ? "Paid in full" : `${pay!.full.length} of ${payers} paid`) : "No ratings yet";
+  const { paid, free } = pay ? paidAndFree(pay) : { paid: [], free: [] };
+  const payers = pay ? paid.length + pay.pending.length + pay.overdue.length : 0;
+  return payers ? (paid.length === payers ? "Paid in full" : `${paid.length} of ${payers} paid`) : free.length ? "Nothing to pay" : "No ratings yet";
 }
 
 /** A trip as a small ticket lying on its side. `act`: one more thing to tap on its right. */
