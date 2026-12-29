@@ -81,6 +81,11 @@
 :is(.vt-ticket, .vt-foot) .pp-facts dd {
   overflow-wrap: break-word;
 }
+/* At a large text size its day goes under "Next ticket" */
+.vt-ticket .pp-kick {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
 /* "Copy number" on one line on a small phone */
 .vt-ticket .pp-btn {
   padding-inline: 8px;

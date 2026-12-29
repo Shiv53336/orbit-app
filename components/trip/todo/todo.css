@@ -765,9 +765,6 @@ textarea.td-wf {
   font-weight: 700;
   box-shadow: 0 0 0 2px var(--color-orbit-600);
 }
-.td-who [aria-pressed="false"] .td-av {
-  opacity: 0.6;
-}
 .dark .td-who [aria-pressed="true"] {
   box-shadow: 0 0 0 2px var(--color-orbit-300);
 }

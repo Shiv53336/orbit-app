@@ -395,7 +395,7 @@ export function DocViewer({
                     Open {isPdf ? "PDF" : "file"}, {formatBytes(d.file!.bytes)}
                   </PaperButton>
                 )}
-                {isPdf && onImport && (
+                {isPdf && onImport && !pdf.trouble && (
                   <PaperButton tone="line" icon="sparkles" onClick={() => onImport(d)} className="w-full">
                     Read it into the plan
                   </PaperButton>

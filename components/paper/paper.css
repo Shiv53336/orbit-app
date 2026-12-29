@@ -45,6 +45,10 @@
 .pp-hero-sm .pp-hero-text {
   padding-top: 60px;
 }
+/* Two or three lines reach the light part of the picture */
+.pp-hero-sm .pp-hero-title {
+  text-shadow: 0 1px 10px rgba(var(--pp-shade), 0.75);
+}
 .pp-hero-img {
   position: absolute;
   inset: 0;

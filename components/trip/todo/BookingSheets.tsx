@@ -110,6 +110,8 @@ export function BookingForm({ booking, draft, onAdded, onClose }: { booking: Boo
   const [status, setStatus] = useState(was.status);
   const [who, setWho] = useState(was.who);
   const [busy, setBusy] = useState(false);
+  /** Set at once: a second tap can come before the button is drawn as off */
+  const saving = useRef(false);
   // The kind follows the name until someone picks one, and a ready-made name follows the stop until someone changes it
   const [ownKind, setOwnKind] = useState(!!booking || !!draft?.category);
   const [ready, setReady] = useState(!!draft?.ready);
@@ -131,7 +133,8 @@ export function BookingForm({ booking, draft, onAdded, onClose }: { booking: Boo
   async function save(e: FormEvent) {
     e.preventDefault();
     const name = title.trim();
-    if (!name || busy) return;
+    if (!name || saving.current) return;
+    saving.current = true;
     setBusy(true);
     try {
       const at = parsePick(trip, pick);
@@ -154,6 +157,7 @@ export function BookingForm({ booking, draft, onAdded, onClose }: { booking: Boo
       onClose();
     } catch (err) {
       toastError(`Couldn't save it: ${(err as Error).message}`);
+      saving.current = false;
       setBusy(false);
     }
   }
