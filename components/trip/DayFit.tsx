@@ -6,6 +6,7 @@ import { sayDay } from "@/lib/planWords";
 import { useNow, useOnline } from "@/lib/hooks";
 import { currentTrip } from "@/lib/ops";
 import { stopPlace } from "@/lib/planText";
+import { dayClocks } from "@/lib/tripClock";
 import { repo } from "@/lib/repo";
 import { backToOrder, dayFit, fitWithOrder, inNewOrder, span, type DayTiming, type OrderSuggestion } from "@/lib/routing";
 import type { LatLng, Stop, Trip } from "@/lib/types";
@@ -35,6 +36,8 @@ export function useDayFits(trip: Trip, canEdit: boolean, en: boolean): (DayTimin
     () =>
       trip.days.map((d, i) => {
         if (!canEdit || i + 1 < from || going(d.stops).length < 2 || d.stops.every((s) => s.done)) return null;
+        // Through two time zones the plan's clock times don't say how long the way may take
+        if (dayClocks(d.stops)) return null;
         const t = dayFit(d.stops, nameOf(en));
         return t.headline ? t : null;
       }),

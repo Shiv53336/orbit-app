@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, type Ref } from "react";
-import { hasDates, minutesOf, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
+import { hasDates, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
 import { ticketSays } from "@/lib/cutoff";
 import { oneLine, todayOver } from "@/lib/homeTrip";
 import { tripTotals } from "@/lib/dayNumbers";
-import { dayRoute, fmtKm, mapsPlaceUrl } from "@/lib/geo";
+import { dayRoute, fmtKm, navigateUrl } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
 import { liveStop } from "@/lib/liveStop";
 import { sayDay } from "@/lib/planWords";
@@ -122,16 +122,19 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
   if (phase.phase === "upcoming" && first) {
     // Counted to the stop's own day: the first days may still be empty
     const toFirst = phase.inDays + firstDay;
+    const way = navigateUrl(first);
     return (
       <Ticket
         row
         label="First stop"
         stub={
           <div className="pp-acts">
-            <a href={mapsPlaceUrl(first)} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
-              <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
-              Navigate
-            </a>
+            {way && (
+              <a href={way} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
+                <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+                Navigate
+              </a>
+            )}
             <PaperButton tone="line" icon="map" className="whitespace-nowrap !px-2" onClick={() => acts.map(null)}>
               See the map
             </PaperButton>
@@ -200,6 +203,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
       stop={s}
       day={day}
       here={live.here}
+      wait={live.wait}
       earlier={live.earlier}
       nowMin={live.nowMin}
       en={en}
@@ -220,15 +224,16 @@ function wayTo(dayStops: Stop[], stop: Stop, unit: ReturnType<typeof useDistance
   return leg && !leg.suspect ? fmtKm(leg.km, leg.estimated, unit) : "";
 }
 
-function LiveTicket({ stop, day, here, earlier, nowMin, en, pic, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; earlier: boolean; nowMin: number; en: boolean; pic: React.ReactNode; far: string; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
+function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; wait: number; earlier: boolean; nowMin: number; en: boolean; pic: React.ReactNode; far: string; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
   const { over, closes, kick } = ticketSays(stop, here, nowMin, canEdit, earlier);
   const place = stopPlace(stop, en);
-  const at = minutesOf(stop.time);
   // One thing that can't wait stays in view: the booking to show at the gate, a closing time close by, a rule ("No phones")
   const pass = docs.find((d) => d.code) ?? docs[0];
   const rule = (stop.chips ?? []).find((c) => (c.tone ?? chipToneFor(c.text)) === "rose");
-  const go = (
-    <a key="go" href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={paperBtn(over ? "line" : "gold")}>
+  // "Dinner, rest" with no pin is nowhere to navigate to
+  const way = navigateUrl(stop);
+  const go = way && (
+    <a key="go" href={way} target="_blank" rel="noopener noreferrer" className={paperBtn(over ? "line" : "gold")}>
       <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
       Navigate
     </a>
@@ -261,7 +266,7 @@ function LiveTicket({ stop, day, here, earlier, nowMin, en, pic, far, docs, acts
       <button type="button" className="pl-tk-open" onClick={() => acts.openStop(stop, day)}>
         {pic}
         <span className="pl-tk-body block">
-          <Kick tint={here || earlier ? undefined : `in ${fmtClimbTime(at - nowMin)}`}>{kick}</Kick>
+          <Kick tint={here || earlier ? undefined : `in ${fmtClimbTime(wait)}`}>{kick}</Kick>
           <span className="pp-tk-title pl-tk-3">{place}</span>
           <span className="pp-note block">
             {/* The way there is news only while the group still has to go it */}

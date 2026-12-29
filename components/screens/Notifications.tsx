@@ -6,7 +6,7 @@ import { byDay, splitActivity, stillAhead, withFaces, type FacedItem } from "@/l
 import { canEditPlan } from "@/lib/agency";
 import { bookingStatus, statusPatch } from "@/lib/bookings";
 import { dayDate, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, todayIndex, toISODate } from "@/lib/dates";
-import { fmtKm, mapsPlaceUrl } from "@/lib/geo";
+import { fmtKm, navigateUrl } from "@/lib/geo";
 import { oneLine } from "@/lib/homeTrip";
 import { useBlobUrl, useCollection, useLoadedCollection, useNow } from "@/lib/hooks";
 import { WIDE_MIN } from "@/lib/desk";
@@ -163,11 +163,14 @@ function LeaveCard({ trip, now, many, go }: { trip: Trip; now: Date; many: boole
   if (!card) return null;
   const far = card.leg && card.leg.km > 0 ? `, ${oneLine(`${fmtKm(card.leg.km, card.leg.estimated, unit)} away`)}` : "";
   const plan = () => go(() => openTrip(trip));
+  const way = navigateUrl(card.to);
   return (
     <NeedCard picture={<StopThumb stop={card.stop} trip={trip} />} title={card.title} sub={card.sub + far} trip={many ? trip.name : undefined} onOpen={plan}>
-      <a href={mapsPlaceUrl(card.to)} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
-        Navigate
-      </a>
+      {way && (
+        <a href={way} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
+          Navigate
+        </a>
+      )}
       <PaperButton onClick={plan}>Open the plan</PaperButton>
     </NeedCard>
   );

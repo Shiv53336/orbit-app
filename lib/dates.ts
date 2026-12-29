@@ -1,4 +1,4 @@
-import { tripClock, tripMinutes } from "./tripClock";
+import { comeIndex, minutesOfDay, tripClock, tripMinutes } from "./tripClock";
 import type { Day, Stop, Trip } from "./types";
 import { going } from "./skipped";
 
@@ -203,6 +203,9 @@ export function fmtTime(hhmm: string): string {
   return `${h12}:${String(m || 0).padStart(2, "0")} ${suffix}`;
 }
 
+/** The time of a moment, on this phone's clock and the way it writes times: "8:05 AM", "08:05" */
+export const fmtClock = (d: Date): string => fmtTime(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
+
 /** Minutes since midnight (may run past 24h after a delay) -> "4:30 PM", "1:15 AM". Which night is clear from the rest of the day. */
 export function fmtMinutes(total: number): string {
   const min = ((total % 1440) + 1440) % 1440;
@@ -235,8 +238,10 @@ export function minutesOf(hhmm: string): number {
   return (h || 0) * 60 + (m || 0);
 }
 
+/** A day's stops in the order they come. By the clock, and on a day with a flight across time zones by the real time: a landing is after its take-off. */
 export function sortStops(stops: Stop[]): Stop[] {
-  return [...stops].sort((a, b) => minutesOf(a.time) - minutesOf(b.time));
+  const min = minutesOfDay(stops);
+  return [...stops].sort((a, b) => min(a) - min(b));
 }
 
 export type StopStatus = "completed" | "now" | "upcoming";
@@ -252,10 +257,7 @@ export function stopStatuses(trip: Pick<Trip, "startDate"> & { days?: Day[] }, d
   if (offset < 0) return day.stops.map(() => "completed");
   if (offset > 0) return day.stops.map(() => "upcoming");
   const nowMin = tripMinutes(trip, now);
-  let current = -1;
-  day.stops.forEach((s, i) => {
-    if (minutesOf(s.time) <= nowMin) current = i;
-  });
+  const current = comeIndex(day.stops, nowMin, now.getTime());
   return day.stops.map((_, i) => (i < current ? "completed" : i === current ? "now" : "upcoming"));
 }
 

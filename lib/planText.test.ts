@@ -38,7 +38,9 @@ describe("English copy of an imported plan", () => {
   it("names languages in their own script", () => {
     expect(languageLabel("Marathi")).toBe("मराठी");
     expect(languageLabel("tamil")).toBe("தமிழ்");
-    expect(languageLabel("Swahili")).toBe("Swahili");
+    expect(languageLabel("German")).toBe("Deutsch"); // PLN-41
+    expect(languageLabel("Japanese")).toBe("日本語");
+    expect(languageLabel("Klingon")).toBe("Klingon");
   });
 });
 

@@ -91,13 +91,9 @@ export function dayTotals(day: Pick<Day, "stops" | "track">): DayRoute {
   let about = !!time?.about;
   let known = !!time;
   let estimated = false;
-  let suspect = 0;
   for (const leg of rest) {
     if (!leg) continue;
-    if (leg.suspect) {
-      suspect++;
-      continue;
-    }
+    if (leg.suspect) continue;
     km += leg.km;
     estimated ||= leg.estimated;
     const alone = dayTimeOf(leg);
@@ -108,7 +104,7 @@ export function dayTotals(day: Pick<Day, "stops" | "track">): DayRoute {
     }
   }
   const round = km >= 100 ? Math.round(km) : Math.round(km * 10) / 10;
-  return { legs: plain.legs, drives: [], km: round, minutes, travelMinutes: known && !about ? minutes : 0, ...(known && about ? { aboutMinutes: minutes } : {}), estimated, known: true, suspect };
+  return { legs: plain.legs, drives: [], km: round, minutes, travelMinutes: known && !about ? minutes : 0, ...(known && about ? { aboutMinutes: minutes } : {}), estimated, known: true, suspect: plain.suspect, wrong: plain.wrong, unpinned: 0 };
 }
 
 /** One leg's time when it can be shown (see legTimeKnown in lib/geo.ts); null when it is only a guess for a flight or a walk */

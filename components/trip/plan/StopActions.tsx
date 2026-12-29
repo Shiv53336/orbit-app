@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { canManage } from "@/lib/agency";
 import { dayDate, fmtTime, sortStops } from "@/lib/dates";
-import { mapsPlaceUrl } from "@/lib/geo";
+import { navigateUrl } from "@/lib/geo";
 import { deleteStop, editStop, linksOf, moveStopToDay, restoreStop, setTimes } from "@/lib/ops";
 import { fixedStops, step } from "@/lib/planOrder";
 import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -53,6 +53,9 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   // The closing time stands with the stop's own, unless its note already says it
   const said = !!stop.closesAt && closingSaid(note, stop.closesAt);
   const chips = (stop.chips ?? []).filter((c) => !(stop.closesAt && saysClosingTime(c.text)));
+
+  // "Dinner, rest" with no pin is nowhere to navigate to
+  const way = navigateUrl(stop);
 
   function change(to: NonNullable<ReturnType<typeof step>>) {
     onClose();
@@ -166,10 +169,12 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
               Put it back
             </PaperButton>
           )}
-          <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" onClick={onClose} className={paperBtn(skipped && canEdit ? "line" : "gold")}>
-            <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
-            Navigate
-          </a>
+          {way && (
+            <a href={way} target="_blank" rel="noopener noreferrer" onClick={onClose} className={paperBtn(skipped && canEdit ? "line" : "gold")}>
+              <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+              Navigate
+            </a>
+          )}
           {canEdit && !skipped && (
             <PaperButton
               tone="line"

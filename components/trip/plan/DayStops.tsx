@@ -95,14 +95,25 @@ export function DayStops(p: DayStopsProps) {
     if (!to) return null;
     const n = at.get(to.id);
     if (!n) return <div className="pl-km" aria-hidden />;
-    return <Way from={on[n - 1]} to={to} leg={p.route.legs[n - 1]} drive={p.route.drives.find((d) => d.from === n - 1)} before={p.route.legs[n - 2]} {...p} />;
+    return <Way from={on[n - 1]} to={to} leg={p.route.legs[n - 1]} drive={p.route.drives.find((d) => d.from === n - 1)} pin={pinAfter(n - 1)} {...p} />;
+  };
+  /** The pin to check on the line under the stop at `n`: each wrong one once, on the way to it, or on the way from it when the day starts there */
+  const pinAfter = (n: number): Stop | null => {
+    const wrong = (s: Stop | undefined) => !!s && p.route.wrong.includes(s.id);
+    return wrong(on[n + 1]) ? on[n + 1] : n === 0 && wrong(on[0]) ? on[0] : null;
+  };
+  /** The line says how the group travels only beside a distance; without one "Car" stays a tag of the stop */
+  const told = (s: Stop): boolean => {
+    const n = at.get(s.id);
+    const leg = n === undefined ? null : p.route.legs[n];
+    return (!!leg && !leg.suspect) || p.route.drives.some((d) => d.from === n);
   };
   return (
     <>
       <ol ref={drag.box}>
         {list.map((stop, i) => (
           <li key={stop.id} data-stop={stop.id} data-open-stop={sorting && !stop.done && !locked.includes(stop.id) ? "" : undefined} className={cn("pl-stp", stop.done && "pl-over", isSkipped(stop) && "pl-out", stop.id === p.nextId && "pl-next")}>
-            <Row {...p} stop={stop} next={at.has(stop.id) ? on[at.get(stop.id)! + 1] : undefined} hold={hold} grip={!sorting || stop.done ? null : locked.includes(stop.id) ? <Lock time={stop.time} /> : drag.grip(stop)} />
+            <Row {...p} stop={stop} next={at.has(stop.id) ? on[at.get(stop.id)! + 1] : undefined} told={told(stop)} hold={hold} grip={!sorting || stop.done ? null : locked.includes(stop.id) ? <Lock time={stop.time} /> : drag.grip(stop)} />
             {!sorting && way(i)}
           </li>
         ))}
@@ -138,14 +149,14 @@ export function ClosingTrouble({ list, en, className }: { list: ReturnType<typeo
   );
 }
 
-function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsByStop, acts, nextId, hold, grip }: DayStopsProps & { stop: Stop; next: Stop | undefined; hold: ReturnType<typeof useHold>; grip: ReactNode }) {
+function Row({ stop, next, told, dayNum, isToday, nowMin, en, canEdit, sorting, docsByStop, acts, nextId, hold, grip }: DayStopsProps & { stop: Stop; next: Stop | undefined; /** The line under it says how the group travels on */ told: boolean; hold: ReturnType<typeof useHold>; grip: ReactNode }) {
   const place = stopPlace(stop, en);
   const note = stopNote(stop, en);
   const skipped = isSkipped(stop);
   const docs = docsByStop.get(stop.id) ?? NO_DOCS;
   // "Car" on a stop says how the group gets to the next one: it goes on the line between them
   const ride = travelChip(stop.chips);
-  const onward = ride && next && legMode(stop, next) === ride.mode ? ride.chip : null;
+  const onward = ride && told && next && legMode(stop, next) === ride.mode ? ride.chip : null;
   const chips = (stop.chips ?? []).filter((c) => c !== onward && !(stop.closesAt && saysClosingTime(c.text)));
   // The closing time stands beside the stop's own, unless its note already says it
   const said = !!stop.closesAt && [note, ...chips.map((c) => c.text)].some((t) => closingSaid(t, stop.closesAt!));
@@ -232,26 +243,30 @@ function Tags({ chips }: { chips: StopChip[] }) {
   );
 }
 
-/** How far to the next stop, on the dotted line between the two: a tap opens the way there. A distance that can't be right for the times asks to check the pin instead. */
-function Way({ from, to, leg, drive, before, dayNum, en, canEdit, acts }: DayStopsProps & { from: Stop; to: Stop; leg: LegInfo | null | undefined; /** The plan's own drive that starts here and runs past the next stop */ drive: { km: number; minutes: number } | undefined; before: LegInfo | null | undefined }) {
+/**
+ * How far to the next stop, on the dotted line between the two: a tap opens the way there. Only a distance stands here;
+ * when none is known the line stays empty. A pin that can't be right is asked about once, on a button that looks like one.
+ */
+function Way({ from, to, leg, drive, pin, dayNum, en, canEdit, acts }: DayStopsProps & { from: Stop; to: Stop; leg: LegInfo | null | undefined; /** The plan's own drive that starts here and runs past the next stop */ drive: { km: number; minutes: number } | undefined; pin: Stop | null }) {
   const unit = useDistanceUnit();
-  const words = drive && from.drive ? `${fmtKm(drive.km, false, unit)}${drive.minutes ? `, ${fmtClimbTime(drive.minutes)}` : ""} to ${from.drive.to}` : legWords(from, to, leg, unit);
-  // Which pin to check: when the ways on both sides of this stop look wrong, it's this stop's pin; otherwise the next one's
-  const pinOf = before?.suspect ? from : to;
-  if (leg?.suspect && canEdit && !drive)
-    return (
-      <div className="pl-km">
-        {words && `${words}, `}
-        <button type="button" onClick={() => acts.editStop(pinOf, dayNum, { pin: true })} aria-label={`Check the map pin of ${stopPlace(pinOf, en)}: the distance doesn't fit the times`}>
+  const known = !!leg && !leg.suspect;
+  const words = drive && from.drive ? `${fmtKm(drive.km, false, unit)}${drive.minutes ? `, ${fmtClimbTime(drive.minutes)}` : ""} to ${from.drive.to}` : known ? legWords(from, to, leg, unit) : "";
+  const url = words ? mapsDirectionsUrl(from, to, legMode(from, to)) : null;
+  const check = pin && canEdit && !drive;
+  return (
+    <div className="pl-km" aria-hidden={!words && !check ? true : undefined}>
+      {check ? (
+        <button type="button" className="pl-pin" onClick={() => acts.editStop(pin, dayNum, { pin: true })} aria-label={`Check the map pin of ${stopPlace(pin, en)}: the distance doesn't fit the times`}>
+          <Icon name="pin" strokeWidth={2.2} />
           Check pin
         </button>
-      </div>
-    );
-  return (
-    <div className="pl-km">
-      <a href={mapsDirectionsUrl(from, to, legMode(from, to))} target="_blank" rel="noopener noreferrer" aria-label={`Directions to ${stopPlace(to, en)}${words ? `, ${words}` : ""}`}>
-        {words || "Directions"}
-      </a>
+      ) : url ? (
+        <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Directions to ${stopPlace(to, en)}, ${words}`}>
+          {words}
+        </a>
+      ) : (
+        words
+      )}
     </div>
   );
 }

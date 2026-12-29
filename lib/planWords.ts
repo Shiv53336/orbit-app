@@ -70,19 +70,37 @@ export function sayTripDay(trip: Pick<Trip, "startDate" | "days">, n: number, da
 }
 
 /** What a stop that leaves for somewhere else is: "train" for "Train home". Null for any other stop. */
+/** What may stand after "train" or "flight" when it is the ride: nothing, a number, "to Agra", "home" */
+const RIDE_END = "(?=$|[\\s,:(–—-]*(?:$|\\p{N}|to\\b|home\\b|back\\b|from\\b|for\\b|at\\b|no\\b|number\\b|leaves\\b|departs\\b|\\p{Lu}{2,}|[-–—→(,]))";
 const LEAVES: [RegExp, string][] = [
-  [/^(?:[\p{L}'’]+\s+){0,2}(?:flight|fly)\b/iu, "flight"],
-  [/^(?:[\p{L}'’]+\s+){0,2}train\b/iu, "train"],
-  [/^(?:[\p{L}'’]+\s+){0,2}bus\b/iu, "bus"],
+  // "Train home", "Morning train", "Rajdhani train 12301"; "Hanoi Train Street" and "The Flight Club" are places
+  [new RegExp(`^(?:[\\p{L}'’]+\\s+){0,2}(?:[Ff]light|[Ff]ly|FLIGHT|FLY)${RIDE_END}`, "u"), "flight"],
+  [new RegExp(`^(?:[\\p{L}'’]+\\s+){0,2}(?:[Tt]rain|TRAIN)${RIDE_END}`, "u"), "train"],
+  [new RegExp(`^(?:[\\p{L}'’]+\\s+){0,2}(?:[Bb]us|BUS)${RIDE_END}`, "u"), "bus"],
+  // "Flight Mumbai Goa", "Train Vande Bharat": it starts with the ride itself
+  [/^(?:flight|fly)\s+\p{L}/iu, "flight"],
+  [/^train\s+\p{L}/iu, "train"],
+  [/^bus\s+\p{L}/iu, "bus"],
   [/^(?:[\p{L}'’]+\s+){0,2}(?:ferry|boat)\s+(?:to|home|back)\b/iu, "boat"],
+  [/^(?:vuelo|vol|flug|volo|voo|vlucht)(?:\s|$)/iu, "flight"],
+  [/^(?:tren|zug|treno|trem|comboio|trein)(?:\s|$)/iu, "train"],
 ];
+/** "Train museum", "Bus stand tea", "Train Street", "Flight Club": places, not departures */
+const NO_RIDE = /\b(?:museum|stand|station|stop|ride|street|club|cafe|café|bar|market|yard|graveyard|park|hall|world|village|house|school|simulator|spotting|view|viewpoint|restaurant|hotel|shop|depot|terminal)\b/i;
 export function leavingBy(stop: Pick<Stop, "place" | "placeEn" | "leg">): string | null {
   if (stop.leg?.at === "from") return stop.leg.mode;
   const name = (stop.placeEn || stop.place).trim();
-  // "Train museum" and "Bus stand tea" are places, not departures
-  if (/\b(?:museum|stand|station|stop|ride)\b/i.test(name)) return null;
+  // Where it goes may be a station or a market: only the words before that say what the stop is
+  if (NO_RIDE.test(name.split(/\s(?:to|from|for)\s/i)[0])) return null;
   return LEAVES.find(([re]) => re.test(name))?.[1] ?? null;
 }
+
+/**
+ * The stop is setting off, not a place to be at: "Leave Hyderabad", "Leave for Mahanandi", "Depart from the hotel". Once
+ * its time has come the group is on the road, whether anyone ticked it or not.
+ */
+export const isSettingOff = (stop: Pick<Stop, "place" | "placeEn">): boolean =>
+  /^(?:(?:early|late)\s+)?(?:leave|leaving|depart|departing|departure|set(?:ting)?\s+off|set(?:ting)?\s+out|start(?:ing)?\s+(?:from|for)|check[\s-]?out\s+and\s+(?:leave|drive)|salida\s+(?:de|a|para)|salir\s+(?:de|a|para)|départ|abfahrt|partenza)\b/iu.test((stop.placeEn || stop.place).trim()) && !/\b(?:lounge|gate|terminal|hall)\b/i.test(stop.placeEn || stop.place);
 
 /** "train at 11:15 AM" for the last day of a trip that ends with a journey, else null. `stops` in time order. */
 export function lastRide(stops: Stop[]): string | null {

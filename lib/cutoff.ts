@@ -1,9 +1,10 @@
 import { clock, closesTooSoon, closingMin, fitDay, lastArrival, visitMin } from "./dayTimes";
 import { fmtDuration, fmtMinutes, minutesOf } from "./dates";
-import { dueAt, isRide, keepsTime, RIDES } from "./fixedTime";
+import { dueAt, isRide, keepsTimeBefore, RIDES } from "./fixedTime";
 import { legBetween } from "./geo";
 import type { LateFix, LateSuggestion } from "./late/fix";
 import { isRoadMode, legMode, travelChip } from "./travel";
+import { comeIndex, untilOf } from "./tripClock";
 import type { Stop } from "./types";
 
 /**
@@ -98,7 +99,7 @@ const reachFixed = (last: Stop, at: number, fixed: Stop, lessStay = 0): number =
  */
 export function latestSafeExit(stops: Stop[]): { minutes: number; bottleneck: Stop; fixed: boolean } | null {
   const rest = remaining(stops);
-  const hold = rest.findIndex(keepsTime);
+  const hold = rest.findIndex((s, i) => keepsTimeBefore(s, rest[i + 1]));
   const free = hold < 0 ? rest : rest.slice(0, hold);
   if (!free.length) return null;
   const limits = checksFor(free, 0).map((c) => ({ spare: c.spare, bottleneck: c.stop, fixed: false }));
@@ -229,9 +230,9 @@ const BEFORE_FIXED = 5;
  * the way there. `stops` is the whole day, ticked stops too: they say where the group is.
  */
 export function shiftPlan(stops: Stop[], delay: number, fixes: LateFix[], nextDayNumber: number | null, nowMin: number | null = null): ShiftPlan {
-  const come = nowMin === null ? -1 : stops.reduce((at, s, i) => (minutesOf(s.time) <= nowMin ? i : at), -1);
+  const come = nowMin === null ? -1 : comeIndex(stops, nowMin);
   const here = come >= 0 && !stops[come].done ? stops[come] : null;
-  if (nowMin !== null && here && !keepsTime(here) && !fixes.some((f) => f.stopId === here.id && f.kind !== "shorten")) {
+  if (nowMin !== null && here && !keepsTimeBefore(here, stops[come + 1]) && !fixes.some((f) => f.stopId === here.id && f.kind !== "shorten")) {
     const onTheWay = come > 0 ? (wayTo(stops[come - 1], here) ?? 0) : 0;
     if (minutesOf(here.time) + delay >= nowMin + onTheWay) {
       const plan = shifted(stops, delay, fixes, nextDayNumber, nowMin, come, false);
@@ -268,7 +269,7 @@ function shifted(stops: Stop[], delay: number, fixes: LateFix[], nextDayNumber: 
       return;
     }
     const planned = minutesOf(s.time);
-    const fixed = keepsTime(s);
+    const fixed = keepsTimeBefore(s, stops[i + 1]);
     if (i === come && stands) {
       at = s;
       kept.push({ stop: s, eta: planned, fixed, stays: true });
@@ -347,8 +348,9 @@ export function canShift(plan: ShiftPlan): boolean {
  * overdue, and round ones. Never less than how late it really is, and none the day has no room for.
  */
 export function lateChoices(stops: Stop[], late: number, nowMin: number, round: number[] = ROUND): number[] {
-  const come = stops.filter((s) => minutesOf(s.time) <= nowMin).at(-1);
-  const over = come && !come.done && !keepsTime(come) ? Math.ceil((nowMin - minutesOf(come.time)) / 5) * 5 : 0;
+  const at = comeIndex(stops, nowMin);
+  const come = stops[at];
+  const over = come && !come.done && !keepsTimeBefore(come, stops[at + 1]) ? Math.ceil((nowMin - minutesOf(come.time)) / 5) * 5 : 0;
   const can = (m: number) => m > 0 && m >= late && canShift(shiftPlan(stops, m, [], null, nowMin));
   const own = [late, over <= WAIT_MAX ? over : 0].filter(can);
   // A few minutes more than Orbit's own number is no choice of its own
@@ -495,5 +497,6 @@ export function ticketSays(stop: Pick<Stop, "time" | "closesAt" | "stayMin" | "d
  * sent the group a notification about a place they had left hours ago.
  */
 export function aheadNow(stops: Stop[], nowMin: number): Stop[] {
-  return stops.map((s) => (minutesOf(s.time) <= nowMin && probablyOver(s, nowMin) ? { ...s, done: true } : s));
+  const until = untilOf(stops, nowMin);
+  return stops.map((s) => (until(s) <= 0 && probablyOver(s, nowMin) ? { ...s, done: true } : s));
 }

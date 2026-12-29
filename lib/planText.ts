@@ -28,9 +28,27 @@ const NATIVE: Record<string, string> = {
   urdu: "اردو",
 };
 
-/** "Marathi" → "मराठी"; anything else as given. */
+/** The other languages by their English names, for the phone to say in their own words */
+const CODES: Record<string, string> = {
+  afrikaans: "af", albanian: "sq", amharic: "am", arabic: "ar", armenian: "hy", assamese: "as", azerbaijani: "az", basque: "eu", belarusian: "be", bosnian: "bs", bulgarian: "bg", burmese: "my", catalan: "ca",
+  chinese: "zh", "simplified chinese": "zh-Hans", "chinese (simplified)": "zh-Hans", "traditional chinese": "zh-Hant", "chinese (traditional)": "zh-Hant", cantonese: "yue", mandarin: "zh", croatian: "hr", czech: "cs", danish: "da", dutch: "nl", estonian: "et",
+  filipino: "fil", tagalog: "fil", finnish: "fi", french: "fr", galician: "gl", georgian: "ka", german: "de", greek: "el", hebrew: "he", hungarian: "hu", icelandic: "is", indonesian: "id", irish: "ga", italian: "it", japanese: "ja", kazakh: "kk", khmer: "km",
+  korean: "ko", lao: "lo", latvian: "lv", lithuanian: "lt", macedonian: "mk", malay: "ms", maltese: "mt", mongolian: "mn", norwegian: "no", pashto: "ps", persian: "fa", farsi: "fa", polish: "pl", portuguese: "pt", romanian: "ro", russian: "ru", serbian: "sr",
+  sindhi: "sd", sinhala: "si", sinhalese: "si", slovak: "sk", slovenian: "sl", somali: "so", spanish: "es", swahili: "sw", swedish: "sv", thai: "th", tibetan: "bo", turkish: "tr", ukrainian: "uk", uzbek: "uz", vietnamese: "vi", welsh: "cy",
+};
+
+/** "Marathi" → "मराठी", "German" → "Deutsch"; anything the phone has no word for, as given. */
 export function languageLabel(name: string): string {
-  return NATIVE[name.trim().toLowerCase()] ?? name;
+  const key = name.trim().toLowerCase();
+  if (NATIVE[key]) return NATIVE[key];
+  const code = CODES[key];
+  if (!code) return name;
+  try {
+    const own = new Intl.DisplayNames([code], { type: "language" }).of(code);
+    return own && own !== code ? own.charAt(0).toLocaleUpperCase(code) + own.slice(1) : name;
+  } catch {
+    return name;
+  }
 }
 
 export function stopPlace(s: Pick<Stop, "place" | "placeEn">, en: boolean): string {

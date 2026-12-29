@@ -31,7 +31,10 @@ describe("miles or kilometres", () => {
     expect(unitForRegion(["en-US"], "Asia/Kolkata")).toBe("km");
     expect(unitForRegion(["en-GB"], "Asia/Calcutta")).toBe("km");
     expect(unitForRegion(["en-US"], "America/Chicago")).toBe("mi");
-    expect(unitForRegion(["en-US"], "Africa/Dar_es_Salaam")).toBe("mi");
+    // PLN-44: English (US) on a phone where everyone uses kilometres
+    for (const zone of ["Africa/Dar_es_Salaam", "Europe/Berlin", "Asia/Dubai", "Asia/Singapore"]) expect(unitForRegion(["en-US"], zone)).toBe("km");
+    expect(unitForRegion(["en-GB"], "Europe/London")).toBe("mi");
+    expect(unitForRegion(["en-US"], "UTC")).toBe("mi");
   });
 
   it("is km until someone chooses, outside a browser", () => {

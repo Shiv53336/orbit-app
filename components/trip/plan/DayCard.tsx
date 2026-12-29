@@ -85,15 +85,16 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   const [seen, setSeen] = useState(open);
   if (open && !seen) setSeen(true);
   // Skipped stops stay in the list; everything that is counted or worked out is about the others (lib/skipped.ts)
-  const all = useMemo(() => sortStops(day.stops), [day.stops]);
+  // `sig` changes with the table of time zones too: a flight day is put in order by it (lib/tripClock.ts)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const all = useMemo(() => sortStops(day.stops), [day.stops, p.sig]);
   const stops = useMemo(() => going(all), [all]);
   const route = useMemo(() => dayRoute(stops), [stops]);
   const isToday = state === "live";
   const n = stops.length;
   const done = stops.filter((s) => s.done).length;
-  // The live day counts down: once a leg is behind the group, the km still to go (to a stop that isn't done yet)
-  const inDrive = (i: number) => route.drives.some((d) => i >= d.from && i < d.to);
-  const left = isToday ? route.legs.reduce((t, l, i) => t + (l && !l.suspect && !inDrive(i) && !stops[i + 1]?.done ? l.km : 0), 0) + route.drives.reduce((t, d) => t + (stops[d.to].done ? 0 : d.km), 0) : 0;
+  // The live day counts down: the way from the last stop behind the group to the end of the day
+  const left = useMemo(() => (isToday ? dayRoute(stops.slice(Math.max(0, stops.findLastIndex((s) => s.done)))).km : 0), [isToday, stops]);
   const total = dayTotals(day);
   const under = isToday && done < n && route.known && left < route.km - 0.5;
   // A day gone by is told by its stops; its km are in the Map view
@@ -104,6 +105,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   ) : (
     fmtKm(total.km, total.estimated, unit)
   );
+  const missing = state === "done" || !route.unpinned ? "" : route.known ? `${route.unpinned} not on the map yet` : route.unpinned === n ? "not on the map yet" : `${route.unpinned} not on the map yet`;
   const ride = p.last && state !== "done" ? lastRide(stops) : null;
   const count = isToday ? `${done} of ${n} done` : `${state === "done" && done > 0 ? `${done} of ` : ""}${n} ${n === 1 ? "stop" : "stops"}`;
   const named = dayTitle(day, en);
@@ -146,6 +148,8 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
             ) : (
               "Nothing planned"
             )}
+            {/* The km are short of these: said once, for whoever can put them on the map and whoever reads the km */}
+            {missing && `, ${missing}`}
             {canEdit && route.suspect > 0 && (
               <>
                 , <b>{pinsToCheck(route.suspect)}</b>

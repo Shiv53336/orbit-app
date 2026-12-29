@@ -13,7 +13,7 @@ import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { dateOf, sayDay, weekdayOf } from "@/lib/planWords";
 import { takeTripOpening } from "@/lib/router";
 import { aroundOf } from "@/lib/stopArt";
-import { tripMinutes } from "@/lib/tripClock";
+import { tripMinutes, zonesReady } from "@/lib/tripClock";
 import type { Destination, Stop, TripDoc } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { artFor } from "../paper";
@@ -116,7 +116,8 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
   }, [trip.days, photos]);
 
   // Each day's content as text, so a day card draws again only when its own day changed
-  const daySigs = useMemo(() => trip.days.map((d) => JSON.stringify(d)), [trip.days]);
+  const zoned = zonesReady();
+  const daySigs = useMemo(() => trip.days.map((d) => `${JSON.stringify(d)}${zoned ? "z" : ""}`), [trip.days, zoned]);
   // The time where the trip is, not on this phone (lib/tripClock.ts)
   const nowMin = tripMinutes(trip, now);
   const nextId = useMemo(() => liveStop(trip, now, canEdit)?.stop?.id ?? null, [trip, now, canEdit]);

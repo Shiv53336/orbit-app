@@ -1,4 +1,5 @@
-import { tripMinutes } from "./tripClock";
+import { isSettingOff } from "./planWords";
+import { tripMinutes, untilOf } from "./tripClock";
 import { sortStops, stopStatuses, tripPhase } from "./dates";
 import { closingMin } from "./dayTimes";
 import type { Stop, Trip } from "./types";
@@ -14,9 +15,14 @@ export interface LiveStop {
   /** Stops planned today; 0 is a free day rather than a finished one */
   count: number;
   nowMin: number;
+  /** Minutes until the stop's time, 0 once it has come. On a day with a flight the two clocks are counted in. */
+  wait: number;
   /** The first stop of the next day, for "Tomorrow, 7:00 AM: …" */
   tomorrow: Stop | null;
 }
+
+/** Once "Leave Hyderabad" is this many minutes ago the group is on the road, and the next stop is what counts */
+const LEFT_AFTER = 15;
 
 /**
  * What a live trip is doing now. Home and the Plan both read it, so they always name the same stop.
@@ -32,7 +38,9 @@ export function liveStop(trip: Pick<Trip, "startDate" | "days">, now: Date, canE
   const at = statuses.indexOf("now");
   const nowMin = tripMinutes(trip, now);
   const shut = canEdit === false && at >= 0 && (closingMin(stops[at]) ?? Infinity) <= nowMin;
-  const here = at >= 0 && !stops[at].done && !shut;
+  const until = untilOf(stops, nowMin, now.getTime());
+  const gone = at >= 0 && isSettingOff(stops[at]) && until(stops[at]) <= -LEFT_AFTER && stops.some((s, i) => i > at && !s.done);
+  const here = at >= 0 && !stops[at].done && !shut && !gone;
   const next = here ? stops[at] : stops.find((s, i) => !s.done && statuses[i] === "upcoming");
   const open = !next && canEdit ? stops.find((s) => !s.done) : undefined;
   const stop = next ?? open ?? null;
@@ -42,6 +50,7 @@ export function liveStop(trip: Pick<Trip, "startDate" | "days">, now: Date, canE
     earlier: !!open,
     count: stops.length,
     nowMin,
+    wait: stop ? Math.max(0, until(stop)) : 0,
     tomorrow: sortStops(going(trip.days[phase.day]?.stops ?? []))[0] ?? null,
   };
 }

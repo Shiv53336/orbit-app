@@ -576,9 +576,22 @@
   position: absolute;
   inset: -12px -10px;
 }
-.pl-km button {
+/* Something to press, so it looks like it: the distances beside it are plain words */
+.pl-km .pl-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 1px 0 1px -9px;
+  padding: 3px 11px 3px 9px;
+  border-radius: 999px;
+  background: var(--pp-tint);
   font-weight: 700;
   color: var(--color-gold-800);
+}
+.pl-pin svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 /* Under the stops: what to do with the day */
 .pl-da {

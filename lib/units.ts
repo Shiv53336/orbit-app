@@ -3,16 +3,24 @@ import { getPrefs, setPrefs } from "./storage";
 /**
  * Kilometres or miles, per device. Distances are always stored and worked out in km; only the words on
  * screen change. The choice is kept with the device's other preferences (storage.ts, like Light/Dark).
- * Until someone chooses, it follows the phone's region: the United States, the United Kingdom, Myanmar
- * and Liberia use miles.
+ * Until someone chooses, it follows the phone's region and where its clock is: the United States, the United
+ * Kingdom, Myanmar and Liberia use miles.
  */
 export type DistanceUnit = "km" | "mi";
+
+/** Times, dates and amounts are written with 0 to 9 on every phone, so distances are too; the commas stay the phone's own */
+const FIGURES: Intl.NumberFormatOptions = { numberingSystem: "latn" };
 
 export const KM_PER_MILE = 1.609344;
 
 const MILE_REGIONS = new Set(["US", "GB", "MM", "LR"]);
-/** Phones in India are often left on US or UK English: there the clock's zone wins, and it is km. */
-const KM_ZONES = new Set(["Asia/Kolkata", "Asia/Calcutta"]);
+/**
+ * Where people measure in miles, by the phone's clock. English (US) and (UK) are set on phones in Berlin, Dubai and Pune
+ * alike, and everyone there uses kilometres: miles need both the language and the place.
+ */
+const MILE_ZONES = /^(?:America\/(?:New_York|Detroit|Kentucky\/.+|Louisville|Indiana\/.+|Indianapolis|Fort_Wayne|Chicago|Menominee|North_Dakota\/.+|Denver|Boise|Phoenix|Los_Angeles|Anchorage|Juneau|Sitka|Metlakatla|Yakutat|Nome|Adak)|US\/.+|Pacific\/(?:Honolulu|Guam|Saipan|Pago_Pago)|Europe\/(?:London|Belfast|Jersey|Guernsey|Isle_of_Man)|GB|Asia\/(?:Yangon|Rangoon)|Africa\/Monrovia)$/;
+/** A clock that says nothing about where the phone is */
+const NO_PLACE = /^(?:UTC|GMT|Etc\/.*|[A-Z]{3}\d?(?:[A-Z]{3})?)$/;
 
 function regionOf(tag: string): string | null {
   try {
@@ -24,7 +32,7 @@ function regionOf(tag: string): string | null {
 
 /** Miles or km for a browser's languages (most wanted first) and, when known, its time zone. */
 export function unitForRegion(languages: readonly string[], timeZone?: string | null): DistanceUnit {
-  if (timeZone && KM_ZONES.has(timeZone)) return "km";
+  if (timeZone && !NO_PLACE.test(timeZone) && !MILE_ZONES.test(timeZone)) return "km";
   const region = languages.map(regionOf).find(Boolean);
   return region && MILE_REGIONS.has(region) ? "mi" : "km";
 }
@@ -58,7 +66,7 @@ export function inUnit(km: number, unit: DistanceUnit): number {
 
 /** A distance kept in km, always whole: "1,234 km" or "767 mi". For the big numbers of the trip video, which count up. */
 export function fmtWhole(km: number, unit: DistanceUnit = getDistanceUnit(), locale?: string): string {
-  return `${Math.round(unit === "mi" ? km / KM_PER_MILE : km).toLocaleString(locale)} ${unitWord(unit)}`;
+  return `${Math.round(unit === "mi" ? km / KM_PER_MILE : km).toLocaleString(locale, FIGURES)} ${unitWord(unit)}`;
 }
 
 /** A number typed in the unit, as km for saving: to the metre, so that 2 miles come back as 2 and not as 1.9. */
@@ -74,5 +82,5 @@ export const unitWord = (unit: DistanceUnit, long = false): string => (unit === 
  */
 export function fmtDistance(km: number, estimated = false, unit: DistanceUnit = getDistanceUnit()): string {
   if (km < 1) return `under 1 ${unitWord(unit)}`;
-  return `${estimated ? "≈ " : ""}${inUnit(km, unit).toLocaleString()} ${unitWord(unit)}`;
+  return `${estimated ? "≈ " : ""}${inUnit(km, unit).toLocaleString(undefined, FIGURES)} ${unitWord(unit)}`;
 }

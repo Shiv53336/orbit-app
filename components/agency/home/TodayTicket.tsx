@@ -38,7 +38,7 @@ export function LiveTicket({ trip, now, onRollCall, onOpen }: { trip: Trip; now:
       }
     >
       {stop && at ? (
-        <Kick tint={at.here ? `since ${fmtTime(stop.time)}` : `in ${longDuration(minutesOf(stop.time) - at.nowMin)}`}>{at.here ? "Here now" : "Next stop"}</Kick>
+        <Kick tint={at.here ? `since ${fmtTime(stop.time)}` : `in ${longDuration(at.wait)}`}>{at.here ? "Here now" : "Next stop"}</Kick>
       ) : (
         <Kick>Today</Kick>
       )}
