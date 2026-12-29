@@ -141,7 +141,7 @@ describe("words", () => {
   });
 
   it("PLN-43: city rides and taxi apps are ways to travel", () => {
-    const mode = (text: string) => travelChip([{ text, tone: "sky" }])?.mode;
+    const mode = (text: string) => travelChip([{ text, tone: "indigo" }])?.mode;
     expect(["Tram", "Subway", "Cable car", "🚇 Tube"].map(mode)).toEqual(Array(4).fill("train"));
     expect(["Tuk-tuk", "tuk tuk", "Uber", "Grab"].map(mode)).toEqual(Array(4).fill("drive"));
   });
