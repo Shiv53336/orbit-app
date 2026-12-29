@@ -3,17 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { travellers } from "@/lib/agency";
 import { shareOrCopy } from "@/lib/clipboard";
-import { fmtTime } from "@/lib/dates";
 import { mapsPlaceUrl } from "@/lib/geo";
 import { useBlobUrlState, useNow } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { isNative, saveFile, shareFiles } from "@/lib/native";
 import { deleteDoc } from "@/lib/ops";
-import { codeName, isUsed, maskCode, paperKind, paperWhen, seenBy, stayDays, whoRuns } from "@/lib/papers";
+import { paperLook } from "@/lib/paperArt";
+import { heicPicture } from "@/lib/paperFile";
+import { codeName, maskCode, paperFacts, paperKind, paperState, paperWhen, seenBy, stayDays, stopOf, whoRuns } from "@/lib/papers";
 import { mayDeleteDoc } from "@/lib/whose";
 import { repo } from "@/lib/repo";
 import { canShareText, shareLabel } from "@/lib/share";
-import { dayShort } from "@/lib/soon";
+import { aroundOf } from "@/lib/stopArt";
 import { vaultCategoryLabel } from "@/lib/theme";
 import type { TripDoc } from "@/lib/types";
 import { Facts, PaperButton, RoundButton, paperBtn } from "../paper";
@@ -22,12 +23,13 @@ import { Overlay, useEscape } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { copyWithToast } from "./actions";
-import { useOverlayStatusIcons, useStopIndex } from "./parts";
+import { useOverlayStatusIcons } from "./parts";
 import { shortPlace } from "./placeName";
 import { ReportSheet } from "../safety/ReportSheet";
 import "./todo/todo.css";
 import { useTripData } from "./TripContext";
-import { BigPicture, PDF_PAGES, PaperIcon, spotOf, usePdfPages, type Spot } from "./vault/pictures";
+import { useShownStops } from "./useShownStops";
+import { BigPicture, FitCode, PDF_PAGES, PaperIcon, spotOf, usePdfPages, type Spot } from "./vault/pictures";
 import "./vault/vault.css";
 
 type WakeLockSentinelLike = { release: () => Promise<void> };
@@ -64,6 +66,38 @@ function names(list: string[]): string {
   return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
 }
 
+const Stamp = ({ state, line }: { state: "used" | "past" | null; line?: boolean }) => (
+  <div className={cn("vt-stamp", line && "vt-stamp-line")} aria-hidden>
+    {state === "used" ? "USED" : "PAST"}
+  </div>
+);
+
+/** A picture this phone can't draw is turned into one it can, where the phone knows how (an iPhone's HEIC on Android). */
+function useDrawn(blobKey: string | null): { url: string | null; failed: boolean; tryAgain: () => void } {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const tried = useRef(false);
+  useEffect(() => {
+    tried.current = false;
+    setUrl(null);
+    setFailed(false);
+  }, [blobKey]);
+  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
+  return {
+    url,
+    failed,
+    tryAgain: () => {
+      if (!blobKey || tried.current) return setFailed(true);
+      tried.current = true;
+      void repo()
+        .getBlob(blobKey)
+        .then((b) => (b ? heicPicture(b) : null))
+        .catch(() => null)
+        .then((b) => (b ? setUrl(URL.createObjectURL(b)) : setFailed(true)));
+    },
+  };
+}
+
 /** Where less of a tall ticket than this would show, it opens at its top, past its name: the code on it is mostly in the upper two thirds */
 const ENOUGH = 2 / 3;
 
@@ -89,12 +123,17 @@ export function DocViewer({
   const { trip, me, docs, bookings, user } = useTripData();
   const live = docs.find((d) => d.id === doc.id) ?? null;
   const d = live ?? doc;
-  const stops = useStopIndex();
+  const stops = useShownStops();
   const now = useNow(60_000);
-  const linked = d.stopId ? stops.get(d.stopId) : undefined;
-  const { url: fileUrl, missing } = useBlobUrlState(d.file?.blobKey);
+  const linked = stopOf(d, stops);
+  const onPlan = !!d.stopId && stops.has(d.stopId);
+  const { url: savedUrl, missing } = useBlobUrlState(d.file?.blobKey);
   const isImage = !!d.file?.mime.startsWith("image/");
   const isPdf = d.file?.mime === "application/pdf";
+  const seen = useDrawn(isImage ? (d.file?.blobKey ?? null) : null);
+  const fileUrl = seen.url ?? savedUrl;
+  /** The file is here, and this phone can't draw it: an iPhone photo saved before Orbit turned them into JPEGs, or a damaged one */
+  const unread = isImage && seen.failed;
   const pdf = usePdfPages(isPdf && fileUrl ? d.file!.blobKey : null);
   const [boost, setBoost] = useState(false);
   // White icons over the dark viewer, dark ones while the screen is turned white for a scanner
@@ -156,7 +195,7 @@ export function DocViewer({
       return;
     }
     setWarn(false);
-    const text = [d.title, d.code && `Ref: ${d.code}`, linked && `For: Day ${linked.day} · ${linked.stop.place}`, d.details].filter(Boolean).join("\n");
+    const text = [d.title, d.code && `Ref: ${d.code}`, linked && `For: ${[`Day ${linked.day}`, linked.stop.place].filter(Boolean).join(" · ")}`, ...paperFacts(trip, { ...d, category: "Other" }, linked, now).flatMap((f) => (f.label === "Time" ? [] : [`${f.label}: ${f.value}`])), d.details].filter(Boolean).join("\n");
     if (d.file) {
       const blob = await repo().getBlob(d.file.blobKey);
       if (!blob) {
@@ -207,37 +246,31 @@ export function DocViewer({
   }
 
   const kind = paperKind(d);
-  const used = isUsed(trip, d, linked, now);
+  const state = paperState(trip, d, linked, now);
+  const look = paperLook(d, linked?.stop, aroundOf(trip));
   const stay = stayDays(trip, d, linked);
   const when = paperWhen(trip, d, linked, now);
   const under = when || (isPrivate ? "Only you can open it" : d.category === "Other" ? "" : vaultCategoryLabel(d.category));
-  const what = codeName(d);
+  const what = codeName(d, linked?.stop);
   const code = isPrivate && !shown ? maskCode(d.code) : d.code;
   // The picture says the most; with none, the number is what gets shown
-  const pictured = (isImage && !!fileUrl) || pdf.pages.length > 0;
-  const say = used ? "This one has been used" : d.category === "Hotels & Stays" ? (pictured ? "Show this at the front desk" : d.code ? "Read this out at the front desk" : "") : d.category === "Tickets & Darshan" && (pictured || d.code) ? "Show this at the gate" : "";
-  const facts = stay
-    ? [
-        { label: "In", value: dayShort(trip, stay.from, now) },
-        { label: "Out", value: dayShort(trip, stay.to, now) },
-        { label: "Nights", value: stay.to - stay.from },
-      ]
-    : linked
-      ? [...(linked.stop.time ? [{ label: "Time", value: fmtTime(linked.stop.time) }] : []), { label: "For", value: shortPlace(linked.stop.place) }]
-      : [];
+  const pictured = (isImage && !!fileUrl && !unread) || pdf.pages.length > 0;
+  const say = state === "used" ? "This one has been used" : state ? (stay || d.category === "Hotels & Stays" ? "This stay is over" : "Its day has passed") : d.category === "Hotels & Stays" ? (pictured ? "Show this at the front desk" : d.code ? "Read this out at the front desk" : "") : d.category === "Tickets & Darshan" && (pictured || d.code) ? "Show this at the gate" : "";
+  const own = paperFacts(trip, d, linked, now);
+  const facts = [...own, ...(!stay && linked?.stop.place && own.length < 4 ? [{ label: "For", value: shortPlace(linked.stop.place) }] : [])];
   const openPdf = isPdf && !!fileUrl;
-  const otherFile = !!d.file && !isImage && !isPdf && !!fileUrl;
+  const otherFile = !!d.file && ((!isImage && !isPdf) || unread) && !!savedUrl;
   const directions = d.category === "Hotels & Stays" && linked?.stop.coords ? mapsPlaceUrl(linked.stop) : null;
   const hint = boost ? "Turn the brightness up. Tap to make it bigger" : isPdf ? "Tap a page to make it bigger" : d.category === "Tickets & Darshan" ? "Tap the ticket to make it bigger" : "Tap the picture to make it bigger";
-  // Turned white for a scanner, nothing lies over the code: a ticket stamped USED by the clock can still be needed
-  const old = used && !boost;
+  // Turned white for a scanner, nothing lies over the code
+  const old = !!state && !boost;
   const foot = facts.length > 0 || !!d.details || (isPrivate && !!d.code) || openPdf || otherFile || !!directions;
 
   const tools: { icon: IconName; label: string; run: () => void; off?: boolean }[] = [
     { icon: "copy", label: "Copy", run: () => void copyWithToast(d.code, isPrivate ? `the ${what}` : d.code), off: !d.code },
     // With no share sheet (a laptop browser) the file is saved, or the details are copied
     { icon: "share", label: shareLabel("Share", d.file ? "Save" : "Copy all"), run: () => void share() },
-    ...(onOpenStop ? [{ icon: "link" as const, label: "Stop", run: () => onOpenStop(d) }] : []),
+    ...(onOpenStop ? [{ icon: "pin" as const, label: onPlan ? "On the plan" : "Link to plan", run: () => onOpenStop(d) }] : []),
     ...(onEdit && mine ? [{ icon: "pencil" as const, label: "Edit", run: () => onEdit(d) }] : []),
     ...(mayDelete ? [{ icon: "trash" as const, label: "Delete", run: () => void remove() }] : []),
   ];
@@ -260,11 +293,10 @@ export function DocViewer({
         )}
 
         <div ref={scroll} className={cn("vt-scroll no-scrollbar", pictured && "vt-scroll-pic")}>
-          <article className={cn("vt-paper", old && "vt-old")}>
+          <article className={cn("vt-paper", old && state === "used" && "vt-old")}>
             <div className={cn("vt-top", !foot && "vt-only")}>
-              <div data-paper={d.category} className={cn("vt-band", d.category === "Personal IDs" && "vt-light")}>
-                {/* Its own picture is right below, so here it is only what kind of paper it is */}
-                <PaperIcon doc={{ ...d, file: null }} />
+              <div data-look={look.tone} className={cn("vt-band", look.tone === "id" && "vt-light")}>
+                <PaperIcon look={look} />
                 <div>
                   <h3 ref={name}>{d.title}</h3>
                   {under && <small>{under}</small>}
@@ -277,10 +309,10 @@ export function DocViewer({
                   {hint}
                 </p>
               )}
-              {isImage && fileUrl && (
+              {isImage && fileUrl && !unread && (
                 <button type="button" onClick={(e) => setBig({ src: fileUrl, alt: d.title, at: spotOf(e, e.currentTarget) })} aria-label={`${d.title}. Tap to make it bigger`} className="vt-shot">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={fileUrl} alt="" draggable={false} onLoad={(e) => place(e.currentTarget)} />
+                  <img src={fileUrl} alt="" draggable={false} onError={seen.tryAgain} onLoad={(e) => place(e.currentTarget)} />
                 </button>
               )}
               {pdf.pages.length > 0 && (
@@ -309,15 +341,32 @@ export function DocViewer({
                 </p>
               )}
 
+              {/* With a picture the stamp lies across it; with none it has a line of its own, clear of the number */}
+              {old && !pictured && <Stamp state={state} line />}
+              {unread && (
+                <p role="status" className="vt-here">
+                  <Icon name="alert" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+                  This phone can&apos;t show this kind of picture. Open it in another app, or add a screenshot of it.
+                </p>
+              )}
+              {pdf.trouble && !pictured && (
+                <p role="status" className="vt-here">
+                  <Icon name="alert" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+                  {pdf.trouble === "password" ? "This PDF is locked with a password, so its pages can't be shown here. Open it and type the password." : pdf.trouble === "load" ? "The pages can't be shown just now. Open the PDF instead." : "This PDF is damaged, so its pages can't be shown here. Add it again, or try to open it."}
+                </p>
+              )}
+
               {d.code &&
                 (pictured ? (
                   <p className="vt-num">
                     {what === "PNR" ? "PNR" : "Number"}
-                    <b aria-live="polite">{code}</b>
+                    <b aria-live="polite">
+                      <FitCode code={code} />
+                    </b>
                   </p>
                 ) : (
-                  <p className={cn("vt-code", d.code.length > 16 && "vt-code-long")} aria-live="polite">
-                    {code}
+                  <p className="vt-code" aria-live="polite">
+                    <FitCode code={code} />
                   </p>
                 ))}
               {say && <p className={cn("vt-say", !d.code && !pictured && "vt-first")}>{boost && pictured ? `${say}. The screen stays on` : say}</p>}
@@ -329,11 +378,7 @@ export function DocViewer({
                 </p>
               )}
               {!d.code && !d.file && !d.details && <p className="vt-say vt-first">Nothing is saved on it yet.{mine ? " Edit it to add a file or a number." : ""}</p>}
-              {old && (
-                <div className="vt-stamp" aria-hidden>
-                  USED
-                </div>
-              )}
+              {old && pictured && <Stamp state={state} />}
             </div>
 
             {foot && (
@@ -350,7 +395,7 @@ export function DocViewer({
                     Open {isPdf ? "PDF" : "file"}, {formatBytes(d.file!.bytes)}
                   </PaperButton>
                 )}
-                {isPdf && onImport && (
+                {isPdf && onImport && !pdf.trouble && (
                   <PaperButton tone="line" icon="sparkles" onClick={() => onImport(d)} className="w-full">
                     Read it into the plan
                   </PaperButton>

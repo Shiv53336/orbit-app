@@ -7,6 +7,7 @@ import { photosForNewDates } from "./photoDay";
 import { withTimes } from "./reorder";
 import { repo } from "./repo";
 import type { TripPatch } from "./repo/types";
+import { readJSON, writeJSON } from "./storage";
 import type { Booking, CollectionMap, CollectionName, Day, Expense, Photo, Stop, Trip, TripDoc } from "./types";
 
 /** Writes that touch more than one record, kept in one place so every screen does them the same way. */
@@ -176,7 +177,7 @@ export async function deleteStop(trip: Trip, stopId: string, refs: { docs: TripD
   for (const d of refs.docs) if (d.stopId === stopId) await repo().update(trip.id, "docs", d.id, { stopId: null });
   for (const p of refs.photos) if (p.stopId === stopId) await repo().update(trip.id, "photos", p.id, { stopId: null });
   for (const e of refs.expenses) if (e.stopId === stopId) await repo().update(trip.id, "expenses", e.id, { stopId: null });
-  for (const b of refs.bookings) if (b.stopId === stopId) await repo().update(trip.id, "bookings", b.id, { stopId: null });
+  for (const b of refs.bookings) if (b.stopId === stopId) await repo().update(trip.id, "bookings", b.id, { stopId: null, day: dayOfStop(now, stopId) ?? b.day ?? null });
 }
 
 export async function linkDoc(trip: Trip, doc: TripDoc, stopId: string | null) {
@@ -190,6 +191,37 @@ export const UNDO_MS = 5000;
 const pendingPurges = new Set<() => Promise<void>>();
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => pendingPurges.forEach((p) => void p()));
 
+/** Files of removed records, kept on the phone until they are deleted: Android can close the app with no warning at all */
+const PURGE_KEY = "orbit.v1.purges";
+const purgeList = () => readJSON<{ key: string; at: number }[]>(PURGE_KEY, []);
+const purgeNote = (keys: string[], wait: boolean) => {
+  const rest = purgeList().filter((x) => !keys.includes(x.key));
+  writeJSON(PURGE_KEY, wait ? [...rest, ...keys.map((key) => ({ key, at: Date.now() }))] : rest);
+};
+
+/** All at once: as the page goes away, only what starts before the first wait still happens */
+const deleteBlobs = (keys: string[]) =>
+  Promise.all(
+    keys.map((key) =>
+      repo()
+        .deleteBlob(key)
+        .catch(() => undefined)
+        .then(() => forgetBlobUrl(key)),
+    ),
+  );
+
+/** Deletes the files of records removed just before Orbit closed. Called once Orbit is open and someone is signed in. */
+export function resumePurges(): void {
+  for (const { key, at } of purgeList()) {
+    // Its Undo may still be on the screen of another tab, which takes it off the list
+    const wait = Math.min(UNDO_MS * 2, Math.max(0, at + UNDO_MS * 2 - Date.now()));
+    setTimeout(() => {
+      if (!purgeList().some((x) => x.key === key)) return;
+      void deleteBlobs([key]).then(() => purgeNote([key], false));
+    }, wait);
+  }
+}
+
 /**
  * Removes a record at once and returns `undo`. Its files are deleted only after the Undo
  * window, so undo brings back the record, its links (`relink`) and its file.
@@ -200,19 +232,17 @@ export async function removeWithUndo<K extends CollectionName>(
   item: CollectionMap[K],
   opts: { blobs?: string[]; unlink?: () => Promise<void>; relink?: () => Promise<void>; /** Another way to put the record back */ restore?: () => Promise<void> } = {},
 ): Promise<() => Promise<void>> {
+  const blobs = opts.blobs ?? [];
   await opts.unlink?.();
   await repo().remove(tripId, name, item.id);
+  if (blobs.length) purgeNote(blobs, true);
   let settled = false;
   const purge = async () => {
     if (settled) return;
     settled = true;
     pendingPurges.delete(purge);
-    for (const key of opts.blobs ?? []) {
-      await repo()
-        .deleteBlob(key)
-        .catch(() => undefined);
-      forgetBlobUrl(key);
-    }
+    await deleteBlobs(blobs);
+    if (blobs.length) purgeNote(blobs, false);
   };
   pendingPurges.add(purge);
   setTimeout(() => void purge(), UNDO_MS + 1500);
@@ -220,6 +250,7 @@ export async function removeWithUndo<K extends CollectionName>(
     if (settled) return;
     settled = true;
     pendingPurges.delete(purge);
+    if (blobs.length) purgeNote(blobs, false);
     await (opts.restore ? opts.restore() : repo().add(tripId, name, item));
     await opts.relink?.();
   };
@@ -234,12 +265,7 @@ export function purgeLater(blobs: string[], still: () => Promise<boolean> = asyn
     done = true;
     pendingPurges.delete(purge);
     if (!(await still())) return;
-    for (const key of blobs) {
-      await repo()
-        .deleteBlob(key)
-        .catch(() => undefined);
-      forgetBlobUrl(key);
-    }
+    await deleteBlobs(blobs);
   };
   pendingPurges.add(purge);
   setTimeout(() => void purge(), UNDO_MS + 1500);
