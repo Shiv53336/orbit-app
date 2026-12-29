@@ -19,7 +19,7 @@ import { initialOf } from "../ui/Avatar";
 import { GoogleG, Icon, OrbitLogo } from "../ui/Icon";
 import { Button, buttonCls } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
-import { dismissToast, toast, toastError } from "../ui/Toast";
+import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { AccountSheet } from "./AccountSheet";
 import { EmailAsk, EmailFinish } from "./EmailLink";
@@ -113,6 +113,12 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
   // The invite being joined travels in the link, so the join carries on after sign-in, on another phone too
   const emailAsk = useMemo(() => ({ inviteCode }), [inviteCode]);
   const [busy, setBusy] = useState(false);
+  /** Why Google sign-in failed: under its button until it is closed or tried again, not over the button as a note would be */
+  const [problem, setProblem] = useState<string | null>(null);
+  const problemBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (problem) problemBox.current?.scrollIntoView({ block: "nearest" });
+  }, [problem]);
   const online = useOnline();
   const svc = auth();
   const blocked = svc.requiresNetwork && !online;
@@ -132,7 +138,7 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
       return;
     }
     setBusy(true);
-    dismissToast(); // what went wrong the last time
+    setProblem(null);
     try {
       const u = await svc.signIn();
       onSignedIn(u);
@@ -143,7 +149,7 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
       // would land on the agency set-up. Not when the browser is only going over to Google's page and back.
       if (!leaving) setAgencyIntent(false);
       if (leaving) toast(msg);
-      else if (!/cancel/i.test(msg)) toastError(googleProblemText(err, { emailLink: emailLinkEnabled() }));
+      else if (!/cancel/i.test(msg)) setProblem(googleProblemText(err, { emailLink: emailLinkEnabled() }));
     } finally {
       setBusy(false);
     }
@@ -200,6 +206,15 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
             )}
             <span>{blocked ? "Retry when online" : busy ? "Signing in…" : "Continue with Google"}</span>
           </button>
+
+          {problem && (
+            <div ref={problemBox} role="alert" className="scroll-mb-8 rounded-2xl pl-4 bg-danger-tint border border-danger-line flex items-center gap-1 animate-fade-up">
+              <p className="flex-1 min-w-0 py-3 t-label font-semibold text-danger">{problem}</p>
+              <button type="button" onClick={() => setProblem(null)} aria-label="Dismiss" className="w-11 h-11 shrink-0 flex items-center justify-center text-danger">
+                <Icon name="x" className="w-4 h-4" strokeWidth={2.4} />
+              </button>
+            </div>
+          )}
 
           {/* Sign in with Apple goes here when the owners have an Apple developer account: first on iPhone, after Google on Android. */}
 

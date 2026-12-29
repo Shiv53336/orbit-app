@@ -39,11 +39,6 @@ export function toastError(msg: string) {
   show({ msg, error: true }, null);
 }
 
-/** Takes the note off the screen, e.g. an error once the person tries again. */
-export function dismissToast() {
-  dismiss();
-}
-
 function dismiss() {
   clearTimeout(timer);
   current = null;
