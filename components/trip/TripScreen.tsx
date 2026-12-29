@@ -1,6 +1,7 @@
 "use client";
 
 import { asTravellerView, canEditPlan, canManage, canSeeDoc } from "@/lib/agency";
+import { linesFor } from "@/lib/checklist";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useRef, useState, useEffect } from "react";
 import { tripPhase } from "@/lib/dates";
@@ -107,7 +108,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const payments = useCollection(tripId, "payments");
   const allDocs = useCollection(tripId, "docs");
   const allBookings = useCollection(tripId, "bookings");
-  const checklist = useCollection(tripId, "checklist");
+  const allLines = useCollection(tripId, "checklist");
   const roadsBusy = useRoadRoutes(trip && canEditPlan(trip, user.id) ? trip : null);
   // Pins an import could not place are looked for again (usePinSearch.ts)
   usePinSearch(trip && canEditPlan(trip, user.id) ? trip : null);
@@ -152,6 +153,9 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const staff = view.canEdit;
   const bookings = useMemo(() => (staff ? allBookings : []), [staff, allBookings]);
 
+  // On an agency trip each traveller has ticks of their own, and the agency's own jobs stay with it (lib/checklist.ts)
+  const checklist = useMemo(() => (trip ? linesFor(trip, allLines, user.id, runsIt) : allLines), [trip, allLines, user.id, runsIt]);
+
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   // The trip's headers set the status-bar icons; leaving the trip puts the app's own back
   useEffect(() => resetTripStatusIcons, []);
@@ -183,7 +187,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   // Isolation boundary: only members ever render a trip.
   if (!trip || !me || !data || !trip.memberUserIds.includes(user.id)) return <Unavailable />;
   // One "needs you" signal per tab: a number on To-do, a dot on Photos, nothing on Vault. Nothing is left to book once the trip is over.
-  const badges = tabBadges({ meMemberId: me.id, members: trip.members, photos, bookings: tripPhase(trip, new Date()).phase === "done" ? [] : bookings });
+  const badges = tabBadges({ meMemberId: me.id, members: trip.members, photos, ...(tripPhase(trip, new Date()).phase === "done" ? { bookings: [] } : { bookings, checklist }) });
   // The agency and its tour leaders get Manage and leave the group's own cost-splitting to the group
   const tabs = runsIt ? [MANAGE, ...TABS.filter((t) => t.key !== "expenses")] : TABS;
   const shown: TabKey = tabs.some((t) => t.key === tab) ? tab : "itinerary";
