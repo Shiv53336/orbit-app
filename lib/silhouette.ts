@@ -407,7 +407,7 @@ const TEMPLES: [kind: StopKind, names: string, towns: string, pins: [number, num
   ["temple-11", "mahanandeeswara|mahanandishwara", "mahanandi|ahobilam", [[15.471, 78.624]]],
   ["temple-12", "srikalahasteeswara|kalahasteeswara|arunachaleswarar|arunachaleshwar|annamalaiyar", "srikalahasti|kalahasti|tiruvannamalai", [[13.7498, 79.6984], [12.2319, 79.0677]]],
   ["temple-13", "kumari amman|kanyakumari amman|devi kanyakumari|bhagavathy amman|shore temple|murudeshwara", "tiruchendur", [[8.078, 77.555], [12.6165, 80.1993]]],
-  ["temple-14", "veerabhadra|virupaksha|vittala|chennakesava|hoysaleswara", "lepakshi|belur|halebidu", [[13.803, 77.608], [15.335, 76.4585]]],
+  ["temple-14", "veerabhadra|virupaksha|vittala|chennakesava|hoysaleswara|kodandarama", "lepakshi|belur|halebidu|vontimitta|ontimitta", [[13.803, 77.608], [15.335, 76.4585], [14.39, 79.03]]],
   ["temple-15", "kapaleeshwarar|kapaleeswarar|parthasarathy|sakshi ganapati", "palani|udupi", [[13.0337, 80.2699], [16.083, 78.896]]],
   ["temple-2", "jogulamba|nava brahma|navabrahma", "alampur", [[15.877, 78.133]]],
   // Not of the south, but known by one picture too
@@ -545,7 +545,7 @@ const NOUNS: [string, Sort][] = [
   ["snow|ski|skiing|glacier|snow point|ski resort|cable car|gondola ride|ropeway", "snow"],
   ["desert|dunes|sand dunes|camel ride|camel safari|desert safari|oasis", "desert"],
   ["cave|caves|cavern|caverns|grotto|catacombs|cueva|cuevas|grotte|gruta|hohle", "cave"],
-  ["hill|hills|peak|mount|mountain|mountains|valley|pass|ridge|volcano|crater|meadow|meadows|canyon|gorge|cliffs|highlands|natural arch|rock arch|rock formation|rock formations|montana|montagne|monte|cerro|volcan|vulcano", "mountain"],
+  ["hill|hills|peak|mount|mountain|mountains|valley|pass|ridge|volcano|crater|meadow|meadows|canyon|gorge|cliffs|highlands|natural arch|geological monument|geological site|unconformity|cliff|rock arch|rock formation|rock formations|montana|montagne|monte|cerro|volcan|vulcano", "mountain"],
   ["viewpoint|view point|mirador|miradouro|belvedere|view|lookout|sunset point|sunrise point|observation deck|skywalk|cliff|tea garden|tea gardens|tea estate|tea plantation|coffee estate|coffee plantation|plantation|spice plantation|point", "view"],
 ];
 /** Only when nothing else in the name says more: what one does there, not what it is */
