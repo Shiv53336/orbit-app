@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copyExtras } from "./agency";
-import { addPlan, bookingTrips, clashes, copyCards, dateName, daysFromPlan, homeNeeds, lastCurrency, leftOut, longDuration, monthGrid, monthStrip, namesRead, namesSkipped, needLabel, newTripPay, payDatesAhead, payDatesNote, planDays, planName, planStart, stopsOf, willSave, type ReadStop } from "./clientTrip";
+import { addPlan, bookingTrips, clashes, copyCards, dateName, daysFromPlan, homeNeeds, lastCurrency, leftOut, longDuration, monthGrid, monthStrip, namesRead, namesSkipped, needLabel, newTripPay, payDatesAhead, payDatesNote, payWithoutDates, planDays, planName, planStart, readSeats, seatsTaken, stopsOf, willSave, type ReadStop } from "./clientTrip";
+import { NO_DATES } from "./dates";
 import type { ImportDraft } from "./import/draft";
 import { doToday, readPeople } from "./people";
 import type { Booking, Member, Trip, TripPay } from "./types";
@@ -226,6 +227,19 @@ describe("people and price", () => {
     expect(payDatesAhead({ price: 5, currency: "INR", due: "2027-02-01", paid: {} }, "2026-12-28")).toEqual({ last: null, steps: 0, pay: { price: 5, currency: "INR", due: "2027-02-01", paid: {} } });
   });
 
+  it("a copy without dates keeps the price and its steps, and none of the pay dates", () => {
+    expect(payWithoutDates(old)).toMatchObject({ had: true, pay: { price: 1000000, due: null, parts: [{ amount: 300000, due: null }], how: { upi: "shreeyatra@upi" } } });
+    expect(payWithoutDates({ price: 5, currency: "INR", due: null, paid: {} })).toEqual({ had: false, pay: { price: 5, currency: "INR", due: null, paid: {} } });
+  });
+
+  it("reads the seats, and counts the names against them", () => {
+    expect(readSeats("40")).toBe(40);
+    expect(readSeats(" 12 seats")).toBe(12);
+    for (const none of ["", "0", "forty"]) expect(readSeats(none)).toBeNull();
+    expect(seatsTaken(12, 40)).toBe("12 of 40");
+    expect(seatsTaken(12, null)).toBe("12");
+  });
+
   it("says on the ticket which pay dates are missing", () => {
     expect(payDatesNote(false, 0)).toBe("");
     expect(payDatesNote(true, 0)).toBe("The price has no pay date: the earlier trip's would have gone already. Set it in Payments.");
@@ -248,6 +262,10 @@ describe("copying an earlier trip", () => {
     expect(cards.get("a")).toEqual({ when: expect.stringMatching(/Nov/), what: "2 days, 2 stops" });
     expect(cards.get("a")!.when).not.toMatch(/2026/);
     expect(cards.get("b")).toEqual({ when: expect.stringMatching(/March.*2027$/), what: "6 days, no stops yet" });
+  });
+
+  it("says that a trip has no dates yet, never the year Orbit keeps for it", () => {
+    expect(copyCards([trip("u", NO_DATES, 5)], NOW).get("u")).toEqual({ when: "No dates yet", what: "5 days, no stops yet" });
   });
 
   it("tells two trips with one name apart, also when their dates are the same", () => {

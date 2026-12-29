@@ -4,7 +4,7 @@
  * typed on a new trip does to a payment plan that came along with a copy.
  */
 import { guests, needsAttention } from "./agency";
-import { MAX_TRIP_DAYS, addDays, diffDays, fmtMonthDay, fmtSpan, parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
+import { MAX_TRIP_DAYS, addDays, diffDays, fmtMonthDay, fmtSpan, hasDates, parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
 import { applyImport, planImport, type PickedStop } from "./import/apply";
 import { alreadyThere } from "./import/review";
 import { draftStartDate } from "./import/parse";
@@ -164,7 +164,7 @@ export function copyCards(trips: Pick<Trip, "id" | "name" | "startDate" | "days"
     const end = tripEndISO(t);
     const year = end.slice(0, 4);
     const stops = t.days.reduce((n, d) => n + d.stops.length, 0);
-    return { t, when: `${fmtSpan(t.startDate, end)}${year === String(now.getFullYear()) ? "" : ` ${year}`}`, what: `${plural(t.days.length, "day")}, ${stops ? plural(stops, "stop") : "no stops yet"}` };
+    return { t, when: !hasDates(t) ? "No dates yet" : `${fmtSpan(t.startDate, end)}${year === String(now.getFullYear()) ? "" : ` ${year}`}`, what: `${plural(t.days.length, "day")}, ${stops ? plural(stops, "stop") : "no stops yet"}` };
   });
   const tell = (more: (t: (typeof cards)[number]["t"]) => string) => {
     const seen = new Map<string, number>();
@@ -218,6 +218,16 @@ export function namesRead(people: PastedPerson[]): string | null {
   return `${people.length} name${people.length === 1 ? "" : "s"}${withPhone ? `, ${withPhone === people.length ? (withPhone === 1 ? "" : "all ") : `${withPhone} `}with a mobile number` : ""}`;
 }
 
+/** The most seats a trip can have: more than any group Orbit takes on one trip */
+export const SEATS_LIMIT = 999;
+/** The seats typed for a trip, or null while the box is empty or says nothing */
+export function readSeats(text: string): number | null {
+  const n = Number(text.replace(/\D/g, ""));
+  return n > 0 ? Math.min(n, SEATS_LIMIT) : null;
+}
+/** "12 of 40", or "12" while nobody has said how many can come */
+export const seatsTaken = (people: number, seats: number | null | undefined): string => (seats ? `${people} of ${seats}` : String(people));
+
 /** Who was left out of the list and why, by name: nobody is dropped unseen. */
 export function namesSkipped(skipped: SkippedPerson[]): string | null {
   if (!skipped.length) return null;
@@ -256,6 +266,14 @@ export function payDatesAhead(copied: TripPay, todayISO: string): { pay: TripPay
     steps,
   };
 }
+
+/** A copied payment plan for a trip that has no dates yet: what and in which steps, with every pay date still to be picked. */
+export function payWithoutDates(copied: TripPay): { pay: TripPay; had: boolean } {
+  const had = !!copied.due || !!copied.parts?.some((p) => p.due);
+  return { pay: { ...copied, due: null, ...(copied.parts ? { parts: copied.parts.map((p) => ({ ...p, due: null })) } : {}) }, had };
+}
+/** What is said about them, on the last question and on the finished ticket */
+export const PAY_DATES_LATER = "The pay dates of the earlier trip are left out. Set them in Payments once this trip has dates.";
 
 /** What the finished ticket says about dates a copy had to leave out; "" when it kept them all. */
 export function payDatesNote(last: boolean, steps: number): string {

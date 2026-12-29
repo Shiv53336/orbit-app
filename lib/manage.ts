@@ -4,9 +4,10 @@
  *
  * Pure: no storage and no browser APIs.
  */
-import { guests, payState, stayState, ticketsFor } from "./agency";
+import { guests, payState, stayState } from "./agency";
 import { andList, leadsOf, type CrewLeader } from "./crew";
 import { minutesOf, sortStops } from "./dates";
+import { forEveryone, ticketSets, type TicketSet } from "./groups/ticketSets";
 import type { LiveStop } from "./liveStop";
 import { currentMeetingPoint, fmtWait } from "./location/meetingPoint";
 import { greetName } from "./names";
@@ -53,14 +54,26 @@ export function roomStand(trip: People & Pick<Trip, "stays">): Stand {
   return { text: `${worst.placed} of ${worst.total} placed`, ...(worst.unplaced.length ? { pill: `${worst.unplaced.length} left`, tone: "warn" as const } : { pill: "Done", tone: "good" as const }) };
 }
 
-/** `soon`: the trip starts within days, so tickets nobody has yet are something to do. */
-export function ticketStand(trip: People, docs: Pick<TripDoc, "forMemberId" | "visibility" | "file" | "category">[], soon: boolean): Stand {
+/**
+ * `soon`: the trip starts within days, so tickets nobody has yet are something to do. It counts what the Tickets page
+ * counts (lib/groups/ticketSets.ts), a booking number without a file too. A ticket that some have and others do not is
+ * said by name, whatever else the whole group shares.
+ */
+export function ticketStand(trip: People, docs: TripDoc[], soon: boolean): Stand {
   const all = guests(trip);
-  const tickets = docs.filter((d) => d.visibility !== "private" && !!d.file && (d.forMemberId || d.category === "Tickets & Darshan"));
-  if (!tickets.length) return { text: "Nothing shared yet", ...(soon && all.length ? { pill: "To share", tone: "info" as const } : {}) };
-  // One ticket for the whole group is everyone's
-  if (tickets.some((d) => !d.forMemberId)) return { text: "Everyone has theirs", pill: "Shared", tone: "good" };
-  const without = all.filter((m) => !ticketsFor(m.id, tickets).own).length;
+  const sets = ticketSets(
+    // A hotel's voucher is on that page too, but it is no ticket somebody could miss
+    docs.filter((d) => d.visibility !== "private" && (d.forMemberId || d.category === "Tickets & Darshan")),
+    trip,
+    "",
+  ).filter((s) => !s.gone);
+  if (!sets.length) return { text: "Nothing shared yet", ...(soon && all.length ? { pill: "To share", tone: "info" as const } : {}) };
+  const has = (s: TicketSet) => all.filter((m) => s.for.includes(m.id)).length;
+  // The one most of the group still waits for
+  const short = sets.filter((s) => s.who === "each" && has(s) < all.length).sort((a, b) => has(a) - has(b))[0];
+  if (short) return { text: `${short.title}: ${has(short)} of ${all.length} have one`, pill: `${all.length - has(short)} without`, tone: "warn" };
+  if (sets.some((s) => forEveryone(s, trip))) return { text: "Everyone has theirs", pill: "Shared", tone: "good" };
+  const without = all.filter((m) => !sets.some((s) => s.for.includes(m.id))).length;
   return without ? { text: `${many(without, "person", "people")} without one`, pill: `${without} missing`, tone: "warn" } : { text: "Everyone has theirs", pill: "Shared", tone: "good" };
 }
 

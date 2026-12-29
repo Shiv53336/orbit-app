@@ -863,7 +863,8 @@
   padding: 6px 0 4px;
 }
 .rm-beds > span {
-  width: 64px;
+  width: max(64px, 5.4em);
+  max-width: 100%;
   text-align: center;
   font-size: 0.875rem;
   line-height: 1.4;
@@ -875,12 +876,13 @@
   margin: 0 auto 5px;
   font-size: 1.1875rem;
 }
-/* Names wrap: cut short, "Asha Patil" and "Asha Patel" would look the same */
+/* Names wrap: cut short, "Asha Patil" and "Asha Patel" would look the same. Only a single word too long ends in dots. */
 .rm-beds small {
   display: block;
   font-size: 0.875rem;
   line-height: 1.25;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .rm-beds .rm-free {
   background: none;
@@ -893,10 +895,12 @@
 /* Faces to tap: who sleeps here */
 .rm-pool {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(72px, 5em), 1fr));
   gap: 8px;
+  font-size: 0.875rem;
 }
 .rm-pool button {
+  min-width: 0;
   min-height: 88px;
   padding: 10px 3px 8px;
   border-radius: 16px;
@@ -911,7 +915,8 @@
 }
 .rm-pool span:last-child {
   display: block;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .rm-pool [aria-pressed="true"] {
   background: var(--color-card);
@@ -1148,7 +1153,7 @@
 .tx-wal {
   position: relative;
   margin: 12px 16px 0;
-  padding: 0 9px 74px;
+  padding: 0 9px;
   border-radius: 26px;
   isolation: isolate;
 }
@@ -1161,7 +1166,7 @@
   background: #101b36;
   box-shadow: 0 18px 34px -14px rgba(20, 33, 61, 0.6);
 }
-/* Eight pictures, eight colours: what the ticket is for, from its title */
+/* A colour for each kind of ticket: what it is for, from its title */
 .tx-k {
   --c: #2f5574;
 }
@@ -1186,6 +1191,35 @@
 .tx-k-show {
   --c: #8a3b2a;
 }
+.tx-k-taxi {
+  --c: #6b5514;
+}
+.tx-k-aarti {
+  --c: #9a3f12;
+}
+.tx-k-church,
+.tx-k-park {
+  --c: #2f6650;
+}
+.tx-k-mosque,
+.tx-k-stupa {
+  --c: #1f6a66;
+}
+.tx-k-shrine,
+.tx-k-pagoda {
+  --c: #97323a;
+}
+.tx-k-fort,
+.tx-k-castle {
+  --c: #7a4a2b;
+}
+.tx-k-palace {
+  --c: #843a5c;
+}
+.tx-k-tower,
+.tx-k-monument {
+  --c: #4c566e;
+}
 /* The second of a kind is another colour, so the two cards stay apart */
 .tx-alt {
   --c: #2f5574;
@@ -1198,10 +1232,13 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  flex-wrap: wrap;
+  row-gap: 6px;
   width: 100%;
-  height: 142px;
+  /* The next card covers the last 66 px. A card with more to say is taller, so all of it stands above that. */
+  min-height: 142px;
   margin-top: -66px;
-  padding: 12px 14px;
+  padding: 12px 14px 78px;
   border-radius: 18px;
   background: var(--c);
   color: #fff;
@@ -1220,25 +1257,19 @@
   border-radius: 14px;
   object-fit: cover;
 }
+/* In large text the tag goes under the words instead of squeezing them */
 .tx-card > span {
-  flex: 1;
+  flex: 1 1 5.5em;
   min-width: 0;
+  font-size: 1rem;
   padding-top: 3px;
 }
 .tx-card b,
 .tx-card small {
   display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* A long title takes a second line: there is room for two above the next card */
-.tx-card b {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  white-space: normal;
   overflow-wrap: anywhere;
+}
+.tx-card b {
   font-size: 1.03125rem;
   line-height: 1.25;
   font-weight: 700;
@@ -1250,7 +1281,7 @@
 }
 .tx-card em {
   flex: none;
-  max-width: 40%;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -1264,11 +1295,7 @@
   font-weight: 700;
 }
 .tx-card em > span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   min-width: 0;
-  overflow: hidden;
   overflow-wrap: anywhere;
 }
 .tx-card .tx-not {
@@ -1279,12 +1306,11 @@
   background: #ffe08a;
   color: #4d3800;
 }
+/* Over the end of the last card, and as high as its own words */
 .tx-pocket {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 112px;
+  position: relative;
+  margin: -66px -9px 0;
+  min-height: 112px;
   border-radius: 0 0 26px 26px;
   background: linear-gradient(#22396a, #182a50);
   color: #fff;
@@ -1293,7 +1319,7 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 18px 18px 0;
+  padding: 32px 18px 14px;
   text-align: center;
   font-size: 0.875rem;
   -webkit-mask: radial-gradient(46px 26px at 50% 0, #0000 98%, #000);
@@ -1495,15 +1521,14 @@
     gap: 6px;
   }
   .tx-card {
-    gap: 9px;
-    padding: 12px;
+    column-gap: 9px;
+    padding: 12px 12px 78px;
   }
   .tx-card img {
     width: 46px;
     height: 46px;
   }
   .tx-card em {
-    max-width: 36%;
     padding: 4px 8px;
   }
 }

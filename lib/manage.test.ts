@@ -33,13 +33,21 @@ describe("where a trip's papers stand", () => {
     expect(roomStand(base({ stays: [stay("x", ["a", "b", "c"])] }))).toMatchObject({ pill: "Done", tone: "good" });
   });
   it("tickets: nothing, one for the group, one each", () => {
-    const doc = (forMemberId?: string): TripDoc => ({ visibility: "shared", file: { blobKey: "k", name: "n", mime: "", bytes: 1 }, category: "Tickets & Darshan", ...(forMemberId ? { forMemberId } : {}) }) as TripDoc;
+    const doc = (forMemberId?: string): TripDoc => ({ title: "Entry", code: "", createdAt: 1, visibility: "shared", file: { blobKey: "k", name: "n", mime: "", bytes: 1 }, category: "Tickets & Darshan", ...(forMemberId ? { forMemberId } : {}) }) as TripDoc;
     expect(ticketStand(base(), [], false)).toEqual({ text: "Nothing shared yet" });
     expect(ticketStand(base(), [], true)).toMatchObject({ pill: "To share" });
     expect(ticketStand(base(), [doc()], false)).toMatchObject({ pill: "Shared", tone: "good" });
     expect(ticketStand(base(), [doc("a")], false)).toEqual({ text: "2 people without one", pill: "2 missing", tone: "warn" });
     // A hotel voucher is not a ticket
     expect(ticketStand(base(), [{ ...doc(), category: "Hotels & Stays" }], false)).toEqual({ text: "Nothing shared yet" });
+  });
+  it("tickets: a booking number without a file counts, and a flight that only some have is said", () => {
+    const doc = (id: string, x: Partial<TripDoc> = {}): TripDoc => ({ id, tripId: "t", title: id, stopId: null, day: null, code: "", details: "", createdAt: 1, createdBy: "o", visibility: "shared", file: { blobKey: "k", name: "n", mime: "", bytes: 1 }, category: "Tickets & Darshan", ...x }) as TripDoc;
+    expect(ticketStand(base(), [doc("Entry", { file: null, code: "AB1" })], true)).toEqual({ text: "Everyone has theirs", pill: "Shared", tone: "good" });
+    expect(ticketStand(base(), [doc("empty", { file: null })], false)).toEqual({ text: "Nothing shared yet" });
+    const some = [doc("1", { title: "Flight", forMemberId: "a" }), doc("2", { title: "Flight", forMemberId: "b" }), doc("Bus pass")];
+    expect(ticketStand(base(), some, false)).toEqual({ text: "Flight: 2 of 3 have one", pill: "1 without", tone: "warn" });
+    expect(ticketStand(base(), [...some, doc("3", { title: "Flight", forMemberId: "c" })], false)).toMatchObject({ pill: "Shared", tone: "good" });
   });
   it("tour leaders: nobody, invited, to confirm, leading", () => {
     expect(leadStand(base())).toMatchObject({ title: "Tour leader", text: "Nobody yet", pill: "To choose" });

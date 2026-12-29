@@ -1,17 +1,21 @@
 "use client";
 
-import { bedsLine, windowColumns } from "@/lib/groups/hotel";
+import { bedsLine, hotelWindows, windowColumns } from "@/lib/groups/hotel";
+import { nameFit } from "@/lib/groups/nameFit";
 import { bedsFree, roomCapacity } from "@/lib/groups/rooming";
 import type { Member, Room } from "@/lib/types";
 import { Icon } from "../../ui/Icon";
 import { Face, many } from "./parts";
 
 /** 0 nobody, 1 some, 2 full. A room that does not say how many it holds is full once someone is in it. */
-const lit = (r: Room) => (!r.members.length ? 0 : (bedsFree(r) ?? 0) > 0 ? 1 : 2);
+const lit = (r: Room): 0 | 1 | 2 => (!r.members.length ? 0 : (bedsFree(r) ?? 0) > 0 ? 1 : 2);
 
-/** The hotel on the ticket: a window lights up when its room is full, and half of it while there is a bed left. */
+/**
+ * The hotel on the ticket: a window lights up when its room is full, and half of it while there is a bed left. A big
+ * hotel has more rooms than windows: then a window stands for the next one or two of them.
+ */
 export function HotelFront({ rooms }: { rooms: Room[] }) {
-  const shown = rooms.slice(0, 24);
+  const shown = hotelWindows(rooms.map(lit));
   const cols = windowColumns(shown.length);
   const rows = Math.ceil(shown.length / cols) || 1;
   const W = cols * 19 + 10;
@@ -24,12 +28,11 @@ export function HotelFront({ rooms }: { rooms: Room[] }) {
       <path d={`M${W / 2 - 8} -4h16`} stroke="#14213d" strokeWidth="2" strokeLinecap="round" strokeDasharray="3 3.5" />
       <rect x="-3" y="0" width={W + 6} height="6" rx="2" fill="#14213d" />
       <rect x="0" y="4" width={W} height={H - 4} fill="#25427a" />
-      {shown.map((r, i) => {
+      {shown.map((on, i) => {
         const x = 8 + (i % cols) * 19;
         const y = 10 + Math.floor(i / cols) * 19;
-        const on = lit(r);
         return (
-          <g key={r.id}>
+          <g key={i}>
             <rect x={x} y={y} width="13" height="13" rx="3" fill="#0f1c3c" />
             {on > 0 && <rect key={on} className={on === 2 ? "rm-lit" : undefined} x={x} y={on === 2 ? y : y + 6.5} width="13" height={on === 2 ? 13 : 6.5} rx="3" fill={on === 2 ? "#ffd778" : "#c9a04e"} />}
           </g>
@@ -70,7 +73,11 @@ export function Beds({ room, people, label }: { room: Room; people: Member[]; la
       {people.map((m) => (
         <span key={m.id}>
           <Face name={m.name} />
-          <small>{label(m)}</small>
+          <small>
+            <span className="block overflow-hidden text-ellipsis" style={nameFit(label(m))}>
+              {label(m)}
+            </span>
+          </small>
         </span>
       ))}
       {Array.from({ length: free }, (_, i) => (

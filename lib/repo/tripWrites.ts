@@ -38,6 +38,14 @@ export function refused(e: unknown): boolean {
   return ["permission-denied", "not-found", "invalid-argument", "out-of-range"].includes(code);
 }
 
+/**
+ * A merged change as the server takes it. A field that was emptied (Undo after the trip's first hotel) is removed there:
+ * left out, as a missing key inside a value is, it stayed on the server and came back to every screen.
+ */
+export function forServer(patch: Partial<Trip>, clean: <T>(value: T) => T, remove: unknown): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v === undefined ? remove : clean(v)]));
+}
+
 /** How long a saved change stays on top while its snapshot is on the way back. */
 const SETTLE_MS = 4000;
 

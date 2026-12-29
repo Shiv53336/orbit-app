@@ -290,7 +290,7 @@ export function TicketsSheet({ onClose }: { onClose: () => void; onPick?: (prese
               Open the Vault
             </MenuLine>
             <MenuLine
-              icon="device"
+              glyph="eye"
               onClick={() => {
                 // The trip as a client gets it: no editing, no Manage (TripScreen)
                 patchTripUI(trip.id, { asTraveller: true });
