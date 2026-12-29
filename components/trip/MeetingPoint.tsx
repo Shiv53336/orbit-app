@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { dayDate, fmtTime, sortStops } from "@/lib/dates";
+import { dayDate, fmtClock, fmtMonthDay, fmtTime, sortStops } from "@/lib/dates";
 import { sayDay } from "@/lib/planWords";
 import { mapsPlaceUrl, nearestKnownCoords } from "@/lib/geo";
 import { useBlobUrl, useNow } from "@/lib/hooks";
@@ -60,7 +60,7 @@ export function MeetingPointCard({ point, onMap, onEdit, className }: { point: M
   const by = trip.members.find((m) => m.userId === point.by)?.name.split(/\s+/)[0];
   const setAt = new Date(point.at);
   const same = setAt.toDateString() === now.toDateString();
-  const setWhen = same ? setAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : setAt.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const setWhen = same ? fmtClock(setAt) : fmtMonthDay(setAt);
 
   return (
     <section aria-labelledby={titleId} className={cn("pp-card overflow-hidden", className)}>

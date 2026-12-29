@@ -9,6 +9,7 @@ import type { Stop } from "@/lib/types";
 import { useTripData } from "../../trip/TripContext";
 import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
+import { going } from "@/lib/skipped";
 
 /** "7:30" for "7:30 AM": under a dot there is room for the hour only, and the day reads from left to right */
 const short = (t: string) => fmtTime(t).replace(/\s?[AP]M$/, "");
@@ -17,7 +18,7 @@ const short = (t: string) => fmtTime(t).replace(/\s?[AP]M$/, "");
 export function TodayRoute({ day, next }: { day: number; next: Stop | null }) {
   const { trip } = useTripData();
   const [en] = usePlanEnglish(trip);
-  const stops = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
+  const stops = useMemo(() => sortStops(going(trip.days[day - 1]?.stops ?? [])), [trip.days, day]);
   // On a busy day the line opens at the stop the group is at, with the one before it still in view
   const row = useRef<HTMLOListElement>(null);
   const at = next?.id;

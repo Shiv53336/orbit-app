@@ -17,8 +17,11 @@ describe("leg sanity check", () => {
 
   it("leaves flagged hops out of the day's km", () => {
     const bad = dayRoute([hyd, mannanurKerala, srisailam]);
-    expect(bad.suspect).toBe(2);
-    expect(bad.km).toBe(0);
+    // One pin is wrong, and the way past it is still about 200 km (PLN-2, PLN-32)
+    expect(bad.suspect).toBe(1);
+    expect(bad.wrong).toEqual(["mn"]);
+    expect(bad.km).toBeGreaterThan(150);
+    expect(bad.km).toBeLessThan(250);
     const good = dayRoute([hyd, mannanurTs, srisailam]);
     expect(good.suspect).toBe(0);
     expect(good.km).toBeGreaterThan(150);

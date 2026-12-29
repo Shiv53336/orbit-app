@@ -6,7 +6,7 @@ import { byDay, splitActivity, stillAhead, withFaces, type FacedItem } from "@/l
 import { canEditPlan } from "@/lib/agency";
 import { bookingStatus, statusPatch } from "@/lib/bookings";
 import { dayDate, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, todayIndex, toISODate } from "@/lib/dates";
-import { fmtKm, mapsPlaceUrl } from "@/lib/geo";
+import { fmtKm, navigateUrl } from "@/lib/geo";
 import { oneLine } from "@/lib/homeTrip";
 import { useBlobUrl, useCollection, useLoadedCollection, useNow } from "@/lib/hooks";
 import { WIDE_MIN } from "@/lib/desk";
@@ -15,7 +15,8 @@ import { OWE_LATER_MS, oweItems, oweTime } from "@/lib/owe";
 import { usePlanEnglish } from "@/lib/planText";
 import { askPush, pushState } from "@/lib/push";
 import { repo } from "@/lib/repo";
-import { aroundOf, bookingArt, stopArt } from "@/lib/stopArt";
+import { bookingPic } from "@/lib/paperArt";
+import { aroundOf, stopArt } from "@/lib/stopArt";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { tripMinutes } from "@/lib/tripClock";
 import type { Booking, Stop, Trip, UserId } from "@/lib/types";
@@ -129,7 +130,7 @@ function useScreen(heading: RefObject<HTMLElement | null>, onClose: () => void) 
 
 /** The drawing of the stop, as on the map; the trip's own picture when there is no stop, or none that fits. */
 function StopThumb({ stop, trip, art: own }: { stop?: Stop; trip: Trip; art?: string | null }) {
-  const art = own ?? (stop && stopArt(stop, aroundOf(trip)));
+  const art = own ?? (stop && stopArt(stop, aroundOf(trip, stop.id)));
   if (!art) return <TripThumb trip={trip} />;
   return (
     <span className="pp-thumb" aria-hidden>
@@ -163,11 +164,14 @@ function LeaveCard({ trip, now, many, go }: { trip: Trip; now: Date; many: boole
   if (!card) return null;
   const far = card.leg && card.leg.km > 0 ? `, ${oneLine(`${fmtKm(card.leg.km, card.leg.estimated, unit)} away`)}` : "";
   const plan = () => go(() => openTrip(trip));
+  const way = navigateUrl(card.to);
   return (
     <NeedCard picture={<StopThumb stop={card.stop} trip={trip} />} title={card.title} sub={card.sub + far} trip={many ? trip.name : undefined} onOpen={plan}>
-      <a href={mapsPlaceUrl(card.to)} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
-        Navigate
-      </a>
+      {way && (
+        <a href={way} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
+          Navigate
+        </a>
+      )}
       <PaperButton onClick={plan}>Open the plan</PaperButton>
     </NeedCard>
   );
@@ -208,7 +212,7 @@ function UrgentCard({ item, booking, trip, now, many, userId, go }: { item: Face
     }
   }
   return (
-    <NeedCard red picture={<StopThumb stop={at?.stop} trip={trip} art={bookingArt(booking, trip)} />} title={booking.title} sub={[was === "progress" ? "Booking in progress" : "Still to book", due].filter(Boolean).join(". ")} trip={many ? trip.name : undefined} onOpen={todo}>
+    <NeedCard red picture={<StopThumb stop={at?.stop} trip={trip} art={bookingPic(booking, trip)} />} title={booking.title} sub={[was === "progress" ? "Booking in progress" : "Still to book", due].filter(Boolean).join(". ")} trip={many ? trip.name : undefined} onOpen={todo}>
       {/* An agency's clients see what is urgent; only the agency books it */}
       {canEditPlan(trip, userId) && (
         <PaperButton tone="gold" onClick={() => void book()}>

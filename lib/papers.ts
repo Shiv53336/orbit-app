@@ -1,5 +1,6 @@
 import { fmtTime, minutesOf, tripPhase, todayIndex } from "./dates";
 import { timeIsGuessed } from "./geo";
+import { isSkipped } from "./skipped";
 import { dayShort, knownTime, minutesTo, spanOfDays, whenShort, type StopAt } from "./soon";
 import { tripMinutes } from "./tripClock";
 import type { Stop, Trip, TripDoc, VaultCategory } from "./types";
@@ -131,13 +132,13 @@ const minuteNow = (trip: TripDays, now: Date) => (todayIndex(trip, now) - 1) * D
 
 /**
  * "used" once its stop is ticked off: only the group knows that. "past" once its day is over, or the group has left the
- * hotel: nobody said it was used, so it is never called that. Car papers, insurance, plans and IDs are needed for as
+ * hotel: nobody said it was used, so it is never called that, nor is the ticket of a stop the group skipped. Car papers, insurance, plans and IDs are needed for as
  * long as the group has them.
  */
 export function paperState(trip: TripDays, doc: Paper, at: StopAt | undefined, now: Date): "used" | "past" | null {
   if (doc.category === "Hotels & Stays") return at && todayIndex(trip, now) > leavingDay(trip, doc, at) ? "past" : null;
   if (doc.category !== "Tickets & Darshan" || !at) return null;
-  if (at.stop.done) return "used";
+  if (at.stop.done && !isSkipped(at.stop)) return "used";
   return minuteNow(trip, now) > lastMinute(trip, doc, at) ? "past" : null;
 }
 
@@ -171,7 +172,7 @@ export function nextPaper<D extends TripDoc>(trip: TripDays, docs: D[], stops: S
   const first = (a: Found, b: Found) => planned(a.at) - planned(b.at) || a.doc.createdAt - b.doc.createdAt;
   const near = open.filter((x) => x.timed && x.inMin >= -LATE_MIN && x.inMin <= SOON_MIN).sort(first)[0];
   if (near) return { ...near, staying: false, soon: true };
-  const passed = (x: Found) => stopsAfter(trip, x.at).some((s) => s.stop.done);
+  const passed = (x: Found) => stopsAfter(trip, x.at).some((s) => s.stop.done && !isSkipped(s.stop));
   const here = open.filter((x) => x.timed && x.inMin < -LATE_MIN && x.doc.category === "Tickets & Darshan" && minute < onTopUntil(trip, x.doc, x.at) && !passed(x)).sort((a, b) => first(b, a))[0];
   if (here) return { ...here, staying: false, soon: isRide(here.doc, here.at.stop) };
   // With no known time it is up on its whole day, until the group is plainly past it

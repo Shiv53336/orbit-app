@@ -4,7 +4,7 @@ const ok = (good, fact) => `${good ? "OK" : "BUG"}: ${fact}`;
 const hash = "#trip-varan-todo";
 const state = (page, text) => page.evaluate((t) => document.querySelector(`[role=checkbox][aria-label="${t}"]`)?.getAttribute("aria-checked") ?? "not on screen", text);
 const line = async (h, id) => { const x = (await h.db()).items.varan.checklist[id]; return `done ${x.done}, ticked by ${JSON.stringify(x.doneBy ?? [])}`; };
-const open = async (page, h) => { if ((await state(page, "Print rooming list")) === "not on screen" && /Before leaving/.test(await h.text())) await h.tap(/^Before leaving/); await h.wait(400); };
+const open = async (page, h) => { if ((await state(page, "Carry your photo ID")) === "not on screen" && /Before leaving/.test(await h.text())) await h.tap(/^Before leaving/); await h.wait(400); };
 const old = (by) => (s) => lists(s, [{ id: "l1", text: "Print rooming list", done: true, doneBy: ["u2"], createdBy: by }, { id: "l2", text: "Carry your photo ID", createdBy: by }]);
 const small = { w: 360, h: 780, z: 2, dark: true };
 const agency = (id, extra) => ({ id, opts: { world: "agency", patch: old("ume"), ...extra }, hash, steps: async (page, h) => { await open(page, h); await h.see("Print rooming list"); const a = await state(page, "Print rooming list"); return ok(a === "true", `the agency ticked it before, then a traveller did; for the agency it is ticked: ${a}`); }, mark: "css:[role=checkbox][aria-label='Print rooming list']" });

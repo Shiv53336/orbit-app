@@ -7,6 +7,7 @@
  * Every tap is saved on the phone first, so a count works with no signal; when the phone is back its ticks join the
  * other leaders' (lib/groups/sync.ts). Each count is also kept in the safety file (safety/useSafety.ts).
  */
+import { going } from "@/lib/skipped";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { fmtTime, tripPhase } from "@/lib/dates";
 import { NO_GROUP, beginCount, carriesOn, countsByGroup, groupStatus, myGroups, rollByGroup, rollSummary, setAway, tickAll, toggleTick, undoCount, untickAll, withTicks, type GroupRoll } from "@/lib/groups/roll";
@@ -430,7 +431,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
       {tool === "where" && (
         <WhereSheet
           label={label}
-          stops={live ? (trip.days[dayOf(trip, now)]?.stops ?? []).map((s) => inShort(stopPlace(s, en))) : []}
+          stops={live ? going(trip.days[dayOf(trip, now)]?.stops ?? []).map((s) => inShort(stopPlace(s, en))) : []}
           point={live ? currentMeetingPoint(trip, now)?.name : undefined}
           onSave={(next) => {
             count.rename(next);

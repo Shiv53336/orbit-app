@@ -1,6 +1,7 @@
-import { ticketKind, type TicketKind } from "./groups/ticketSets";
-import { kindFile, stopKind, type StopKind } from "./silhouette";
-import type { Booking, LatLng, Stop, TripDoc, VaultCategory } from "./types";
+import { kindArt, ticketLook, type TicketKind } from "./groups/ticketSets";
+import { kindFile, stopKind } from "./silhouette";
+import { aroundOf } from "./stopArt";
+import type { Booking, LatLng, Stop, Trip, TripDoc, VaultCategory } from "./types";
 
 /** What a paper is for, by its look: the name of its colour (vault.css) and its drawing. An ID card has a sign and no drawing. */
 export type PaperTone = TicketKind | "hotel" | "car" | "plan" | "id" | "other";
@@ -9,29 +10,23 @@ export interface PaperLook {
   art: string | null;
 }
 
-/** What kind of ticket a place on the plan needs */
-const AT: Partial<Record<StopKind, TicketKind>> = {
-  train: "train", bus: "bus", flight: "flight", ship: "boat",
-  temple: "temple", "temple-2": "temple", "temple-3": "temple", "temple-4": "temple", stupa: "temple", shrine: "temple", church: "temple", mosque: "temple", pagoda: "temple",
-  museum: "museum", fort: "museum", palace: "museum", castle: "museum", monument: "museum", ruins: "museum", columns: "museum", tower: "museum",
-  show: "show",
+/** The colours the Vault has: a church has the temple's, a fort the museum's. The drawing is the ticket's own. */
+const TONE: Partial<Record<TicketKind, PaperTone>> = {
+  taxi: "car", aarti: "show",
+  church: "temple", mosque: "temple", shrine: "temple", pagoda: "temple", stupa: "temple",
+  fort: "museum", castle: "museum", palace: "museum", park: "museum", tower: "museum", monument: "museum",
 };
 const LEG = { train: "train", flight: "flight", boat: "boat" } as const;
+const looks = (kind: TicketKind): Look => ({ kind, art: kindArt(kind) });
+type Look = ReturnType<typeof ticketLook>;
 
-function ticketFor(doc: Pick<TripDoc, "title"> & Partial<Pick<TripDoc, "facts">>, stop: Stop | undefined, around?: LatLng | null): TicketKind {
-  const named = (name: string, coords?: LatLng | null): TicketKind => {
-    const kind = ticketKind(name);
-    return kind !== "ticket" ? kind : (AT[stopKind({ name, coords, around })] ?? "ticket");
-  };
-  // Its own name says the most: a train ticket can be for the temple it goes to
-  const own = named(doc.title);
-  // "Special entry" is for anything with a gate: the stop says for what
-  const says = own === "museum" ? named(doc.title.replace(/\b(?:entry|entrance)\b/gi, "")) : own;
-  if (says !== "ticket") return says;
-  if (doc.facts?.coach) return "train";
-  if (stop?.leg) return LEG[stop.leg.mode];
-  const there = stop?.place ? named(stop.placeEn || stop.place, stop.coords) : "ticket";
-  return there === "ticket" ? own : there;
+function ticketFor(doc: Pick<TripDoc, "title"> & Partial<Pick<TripDoc, "facts">>, stop: Stop | undefined, around?: LatLng | null): Look {
+  // Its own name says the most: a train ticket can be for the temple it goes to, and "Special entry" is for what the stop says
+  const own = ticketLook(doc.title, null, around);
+  if (own.kind !== "ticket") return own;
+  if (doc.facts?.coach) return looks("train");
+  if (stop?.leg) return looks(LEG[stop.leg.mode]);
+  return stop?.place ? ticketLook(stop.placeEn || stop.place, stop.coords) : own;
 }
 
 const FILED: Partial<Record<VaultCategory, PaperLook>> = {
@@ -46,8 +41,8 @@ const FILED: Partial<Record<VaultCategory, PaperLook>> = {
 export function paperLook(doc: Pick<TripDoc, "title" | "category"> & Partial<Pick<TripDoc, "facts">>, stop?: Stop, around?: LatLng | null): PaperLook {
   const filed = FILED[doc.category];
   if (filed) return filed;
-  const tone = ticketFor(doc, stop, around);
-  return { tone, art: `/art/tix-${tone}.jpg` };
+  const { kind, art } = ticketFor(doc, stop, around);
+  return { tone: TONE[kind] ?? (kind as PaperTone), art };
 }
 
 /** The drawing beside a booking: the same as its paper gets. A dinner or a tour, filed under Other, is drawn by its name. */
@@ -57,4 +52,10 @@ export function bookingArt(b: Pick<Booking, "title" | "category">, stop?: Stop, 
     if (kind !== "own-stop") return kindFile(kind);
   }
   return paperLook(b, stop, around).art ?? "/art/m-id.jpg";
+}
+
+/** The same drawing where only the trip is at hand: one booking has one picture in Manage, To-do and Notifications. */
+export function bookingPic(b: Pick<Booking, "title" | "category" | "stopId">, trip: Pick<Trip, "days" | "destinations">): string {
+  const stop = b.stopId ? trip.days.flatMap((d) => d.stops).find((s) => s.id === b.stopId) : undefined;
+  return bookingArt(b, stop, aroundOf(trip));
 }

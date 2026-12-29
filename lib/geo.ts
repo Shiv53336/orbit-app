@@ -1,10 +1,14 @@
 import { roadFor } from "./roads";
 import { altitudeFromText, hikeSeconds } from "./routing/estimate";
 import { legKind } from "./routing/kinds";
-import { OFF_ROAD, isRoadMode, legMode, type TravelMode } from "./travel";
+import { photoPlace } from "../components/trip/placeName";
+import { leavingBy } from "./planWords";
+import { dayClocks } from "./tripClock";
+import { arrivalMode, isAirport, isStation, OFF_ROAD, isRoadMode, legMode, type TravelMode } from "./travel";
 import type { Day, LatLng, Leg, Stop, Trip } from "./types";
 import { fmtDistance, getDistanceUnit, type DistanceUnit } from "./units";
 import { haversineKm } from "./haversine";
+import { going } from "./skipped";
 
 export { haversineKm };
 
@@ -50,8 +54,20 @@ const hm = (t: string): number | null => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(t ?? "");
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
-const FLIES = /\b(fl(y|ight|ights)|airport|airline|train|rail|railway|express)\b/i;
-const flies = (s: Stop) => FLIES.test(`${s.place} ${s.note} ${(s.chips ?? []).map((c) => c.text).join(" ")}`);
+/** The same by train, station to station, and by air */
+export const MAX_TRAIN_KMH = 350;
+export const MAX_AIR_KMH = 1100;
+const MAX_UNTIMED_TRAIN_KM = 3000;
+
+/**
+ * How the group may have come from a to b, by what the stops themselves are: an airport's name, a train's, the import's
+ * own word. A note ("near the airport") says nothing about it, and hid pins 12,000 km away.
+ */
+function fastest(a: Stop, b: Stop): "air" | "train" | "road" {
+  const by = [legMode(a, b), arrivalMode(b), leavingBy(a), a.leg?.mode, b.leg?.at === "to" ? b.leg.mode : null];
+  if (by.includes("flight") || isAirport(a) || isAirport(b)) return "air";
+  return by.includes("train") || (isStation(a) && isStation(b)) || leavingBy(b) === "train" || by.includes("boat") ? "train" : "road";
+}
 
 /**
  * The import marks a time the plan didn't give ("⏱️ Time estimated", "⏱️ No time in the plan": lib/import/apply.ts).
@@ -61,17 +77,21 @@ const GUESSED_TIME = /time estimated|no time in the plan/i;
 export const timeIsGuessed = (s: Pick<Stop, "chips" | "said">): boolean => !!s.said || (s.chips ?? []).some((c) => GUESSED_TIME.test(c.text));
 
 /**
- * True when km between a and b can't be covered in the time between them by road.
+ * True when km between a and b can't be covered in the time between them, by road or the way these stops are reached.
  * Only times the plan really gave are held against the km. With a guessed time on either stop the speed
  * says nothing (Hyderabad 09:00 to Srisailam "10:00", 197 km, is a real drive, and was hidden from the day's
  * km as a wrong pin), so the leg is judged as if it had no times: by distance alone.
  */
 export function legLooksWrong(a: Stop, b: Stop, km: number): boolean {
-  if (km <= 0 || flies(a) || flies(b)) return false;
+  if (km <= 0) return false;
+  const by = fastest(a, b);
   const from = hm(a.time);
   const to = hm(b.time);
-  if (from !== null && to !== null && to > from && !timeIsGuessed(a) && !timeIsGuessed(b)) return km / ((to - from) / 60) > MAX_ROAD_KMH;
-  return km > MAX_UNTIMED_KM;
+  // Two clocks: what the plan's times say about the way is the real time between them
+  const clocks = dayClocks([a, b]);
+  const minutes = from !== null && to !== null ? to - from + (clocks ? clocks.get(a)! - clocks.get(b)! : 0) : 0;
+  if (minutes > 0 && !timeIsGuessed(a) && !timeIsGuessed(b)) return km / (minutes / 60) > { air: MAX_AIR_KMH, train: MAX_TRAIN_KMH, road: MAX_ROAD_KMH }[by];
+  return km > { air: Infinity, train: MAX_UNTIMED_TRAIN_KM, road: MAX_UNTIMED_KM }[by];
 }
 
 /** The organiser's own time for the leg from a to b ("6 h" for a trek day), while b is still the next stop. */
@@ -90,10 +110,13 @@ export function legBetween(a: Stop, b: Stop): LegInfo | null {
   return leg && own !== null ? { ...leg, minutes: own, timeTyped: true, rule: undefined } : leg;
 }
 
+/** Minutes for a distance typed without a time */
+const minutesFor = (km: number, mode: TravelMode | undefined): number => Math.max(5, Math.round(((km / (mode && mode !== "drive" ? OFF_ROAD[mode].kmh : AVG_KMH)) * 60) / 5) * 5);
+
 function computedLeg(a: Stop, b: Stop): LegInfo | null {
   const mode = legMode(a, b) ?? undefined;
   const typed = a.legOverride;
-  if (typed && (!typed.toStopId || typed.toStopId === b.id)) return { km: typed.km, minutes: typed.minutes, estimated: false, mode };
+  if (typed && (!typed.toStopId || typed.toStopId === b.id)) return { km: typed.km, minutes: typed.minutes || minutesFor(typed.km, mode), estimated: false, mode };
   if (!a.coords || !b.coords) return null;
   if (mode && mode !== "drive") {
     // A walk or trek the route server worked out on foot: the real path, with its climb
@@ -161,8 +184,12 @@ export interface DayRoute {
   aboutMinutes?: number;
   estimated: boolean;
   known: boolean;
-  /** Legs left out of km because a pin looks wrong */
+  /** Pins that look wrong: the km to them and from them are left out, and the way past them is counted instead */
   suspect: number;
+  /** Which stops they are, by id */
+  wrong: string[];
+  /** Places of the day that are not on the map yet: the km to them are missing */
+  unpinned: number;
   /** The plan's own drives with stops on the way, from stop `from` to stop `to`: each counts once, in place of the legs in it */
   drives: { from: number; to: number; km: number; minutes: number }[];
 }
@@ -181,6 +208,29 @@ export function planDrives(stops: Pick<Stop, "id" | "drive">[]): DayRoute["drive
   return out;
 }
 
+/**
+ * The stops of a day whose pins can't be right, by index. A pin in the wrong place spoils the way to it and the way from
+ * it; the one to blame is the stop without which the rest of the day fits (of two, the one that sends the group the
+ * longer way round; between two stops that is all there is, the second).
+ */
+export function wrongPins(stops: Stop[], skip: (i: number) => boolean = () => false): Set<number> {
+  const wrong = new Set<number>();
+  let left = stops.flatMap((s, i) => (s.coords ? [i] : []));
+  const free = (i: number, j: number) => Array.from({ length: j - i }, (_, k) => i + k).every((k) => !skip(k));
+  const legsOf = (list: number[]) => list.slice(1).map((j, k) => ({ i: list[k], j, leg: free(list[k], j) ? legBetween(stops[list[k]], stops[j]) : null }));
+  const bad = (list: number[]) => legsOf(list).filter((l) => l.leg?.suspect);
+  for (let now = bad(left); now.length; now = bad(left)) {
+    const suspects = [...new Set(now.flatMap((l) => [l.i, l.j]))].map((i) => {
+      const rest = left.filter((x) => x !== i);
+      return { i, rest, bad: bad(rest).length, km: legsOf(rest).reduce((t, l) => t + (l.leg?.km ?? 0), 0) };
+    });
+    suspects.sort((a, b) => a.bad - b.bad || a.km - b.km || b.i - a.i);
+    wrong.add(suspects[0].i);
+    left = suspects[0].rest;
+  }
+  return wrong;
+}
+
 export function dayRoute(stops: Stop[]): DayRoute {
   const drives = planDrives(stops);
   const inDrive = (i: number) => drives.some((d) => i >= d.from && i < d.to);
@@ -194,13 +244,17 @@ export function dayRoute(stops: Stop[]): DayRoute {
   let aboutUnknown = false;
   let estimated = false;
   let known = false;
-  let suspect = 0;
+  const wrong = wrongPins(stops, inDrive);
   for (let i = 0; i < stops.length - 1; i++) {
-    const leg = legBetween(stops[i], stops[i + 1]);
+    const way = legBetween(stops[i], stops[i + 1]);
+    const off = wrong.has(i) || wrong.has(i + 1);
+    // A way the organiser typed holds whatever the pins say
+    const typed = way && !way.estimated && !way.road;
+    const { suspect: _s, ...plain } = way ?? {};
+    const leg = way && (off && !typed ? { ...way, suspect: true } : way.suspect ? (plain as LegInfo) : way);
     legs.push(leg);
     if (inDrive(i)) continue;
-    if (leg?.suspect) suspect++;
-    else if (leg) {
+    if (leg && !leg.suspect) {
       km += leg.km;
       minutes += leg.minutes;
       if (legTimeKnown(leg)) travelMinutes += leg.minutes;
@@ -214,11 +268,12 @@ export function dayRoute(stops: Stop[]): DayRoute {
   }
   // A stop with no pin has no leg to it or from it, and the day lost both: a 200 km day with one unpinned stop
   // in the middle showed about 5 km. The distance is still there between the pinned stops on either side of it,
-  // so that hop is counted once, as an estimate with no time (the stop in between is somewhere along it).
+  // so that hop is counted once, as an estimate with no time (the stop in between is somewhere along it). A stop
+  // whose pin is wrong is no different: one pin in another state took 200 km of real road out of the day.
   let from = -1;
   stops.forEach((s, i) => {
-    if (!s.coords) return;
-    if (from >= 0 && i - from > 1 && !Array.from({ length: i - from }, (_, k) => from + k).some(inDrive) && legs.slice(from, i).every((l) => l === null)) {
+    if (!s.coords || wrong.has(i)) return;
+    if (from >= 0 && i - from > 1 && !Array.from({ length: i - from }, (_, k) => from + k).some(inDrive) && legs.slice(from, i).every((l) => !l || l.suspect)) {
       const across = legBetween(stops[from], s);
       if (across && !across.suspect) {
         km += across.km;
@@ -239,7 +294,10 @@ export function dayRoute(stops: Stop[]): DayRoute {
     } else timeUnknown = aboutUnknown = true;
     known = true;
   }
-  return { legs, drives, km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect };
+  // To a tenth, so a day with one 2 mile way says 2 miles too; a guessed distance stays whole
+  // Only places: "Dinner, rest" is nowhere on a map, and the organiser's own km need no pin
+  const unpinned = stops.filter((s, i) => !s.coords && !(legs[i - 1] || legs[i]) && !(inDrive(i - 1) || inDrive(i)) && mapsName(s)).length;
+  return { legs, drives, km: estimated ? Math.round(km) : Math.round(km * 10) / 10, minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect: wrong.size, wrong: [...wrong].map((i) => stops[i].id), unpinned };
 }
 
 /** "212 km · 4h 30m" for a day or the trip, "about 5h" with a trek in it; the time is left out when none is known. */
@@ -261,7 +319,8 @@ export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[])
   let ruled = false;
   let aboutUnknown = false;
   for (const d of trip.days) {
-    const r = dayRoute(sort(d.stops));
+    const day = going(d.stops);
+    const r = dayRoute(sort(day));
     km += r.km;
     minutes += r.minutes;
     travelMinutes += r.travelMinutes;
@@ -270,7 +329,7 @@ export function tripRoute(trip: Pick<Trip, "days">, sort: (s: Stop[]) => Stop[])
     about += r.aboutMinutes ?? r.travelMinutes;
     ruled ||= !!r.aboutMinutes;
     if (r.km >= 1 && !(r.aboutMinutes ?? r.travelMinutes)) aboutUnknown = true;
-    stops += d.stops.length;
+    stops += day.length;
     estimated ||= r.estimated;
     known ||= r.known;
   }
@@ -302,12 +361,37 @@ export function parseLatLng(input: string): LatLng | null {
   return { lat, lng };
 }
 
+/** What a stop asks for on its way there: "Leave for Mahanandi" and "To Madurai" are about the town */
+const TOWARDS = /^(?:.*?\s)?(?:for|to|towards?)\s+(?=\S)/i;
+/**
+ * The name to look a stop without a pin up by, or "" when its words name no place ("Dinner, rest"): Google was asked
+ * for the way to "Leave for Mahanandi" as if there were a place called that.
+ */
+export function mapsName(s: Pick<Stop, "place"> & Partial<Pick<Stop, "placeEn" | "pinQuery">>): string {
+  if (s.pinQuery?.trim()) return s.pinQuery.trim();
+  const name = (s.placeEn || s.place).trim();
+  const at = photoPlace(name);
+  if (at) return at;
+  // On the way somewhere: the town it leads to
+  const to = /\bon the way\b/i.test(name) || !TOWARDS.test(name) ? "" : name.replace(TOWARDS, "");
+  return to ? photoPlace(to) : "";
+}
+
 function where(s: Pick<Stop, "place" | "coords">): string {
   return s.coords ? `${s.coords.lat},${s.coords.lng}` : s.place;
 }
 
 export function mapsPlaceUrl(s: Pick<Stop, "place" | "coords">): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where(s))}`;
+}
+
+/**
+ * The way to a stop in Google Maps, from where the phone is: what "Navigate" opens. Null when the stop has no pin and
+ * its words name no place, so there is nowhere to send anyone.
+ */
+export function navigateUrl(s: Pick<Stop, "place" | "coords"> & Partial<Pick<Stop, "placeEn" | "pinQuery">>): string | null {
+  const to = s.coords ? where(s) : mapsName(s);
+  return to ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(to)}` : null;
 }
 
 /** Google Maps' word for a way of travelling. It has none for a flight: Google then picks for itself. */
@@ -322,9 +406,12 @@ const travelParam = (mode: TravelMode | null | undefined) => {
   return t ? `&travelmode=${t}` : "";
 };
 
-/** Directions from one stop to the next, by the way the group travels that leg (a drive when the plan doesn't say). */
-export function mapsDirectionsUrl(from: Pick<Stop, "place" | "coords">, to: Pick<Stop, "place" | "coords">, mode?: TravelMode | null): string {
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(where(from))}&destination=${encodeURIComponent(where(to))}${travelParam(mode)}`;
+/** Directions from one stop to the next, by the way the group travels that leg (a drive when the plan doesn't say). Null when the next one is no place on a map. */
+export function mapsDirectionsUrl(from: Pick<Stop, "place" | "coords">, to: Pick<Stop, "place" | "coords">, mode?: TravelMode | null): string | null {
+  const spot = (s: Pick<Stop, "place" | "coords">) => (s.coords ? where(s) : mapsName(s));
+  if (!spot(to)) return null;
+  // A start nobody can name is left to Google: it takes where the phone is
+  return `https://www.google.com/maps/dir/?api=1${spot(from) ? `&origin=${encodeURIComponent(spot(from))}` : ""}&destination=${encodeURIComponent(spot(to))}${travelParam(mode)}`;
 }
 
 /** Google Maps takes at most this many stops between the first and the last. */
@@ -344,7 +431,8 @@ export interface DayLink {
  * has two pinned stops. A day with more stops than Google takes keeps the first, the last and an even pick of
  * the rest.
  */
-export function mapsDayLink(stops: Stop[]): DayLink | null {
+export function mapsDayLink(dayStops: Stop[]): DayLink | null {
+  const stops = going(dayStops);
   const runs: Stop[][] = [[]];
   stops.forEach((s, i) => {
     if (i > 0 && legMode(stops[i - 1], s) === "flight") runs.push([]);

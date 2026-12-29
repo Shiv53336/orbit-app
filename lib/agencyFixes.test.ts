@@ -10,7 +10,7 @@ import { afterwards, driverOf, isRideStop, nightStand, roomStand, tonight } from
 import { paperOf, usualPaper } from "./paperAsked";
 import { copiesToSend } from "./pay/copies";
 import { doToday } from "./people";
-import { bookingArt } from "./stopArt";
+import { bookingArt, bookingPic } from "./paperArt";
 import { setZoneLookup } from "./tripClock";
 import type { Member, Stay, Trip, TripContact } from "./types";
 
@@ -87,7 +87,10 @@ describe("Manage", () => {
     expect(labelFor("Hotel lobby by the main entrance gate of the palace", 40)).toBe("Hotel lobby by the main entrance gate");
   });
   it("AGM-21: one booking, one picture", () => {
-    expect(bookingArt({ title: "Boat for 40, sunrise" }, trip())).toBe("/art/p-river.jpg");
+    const boat = { title: "Boat for 40, sunrise", category: "Tickets & Darshan" as const, stopId: null };
+    // To-do draws it with bookingArt, Manage and Notifications with bookingPic
+    expect(bookingPic(boat, trip())).toBe("/art/tix-boat.jpg");
+    expect(bookingPic(boat, trip())).toBe(bookingArt(boat));
   });
   it("AGM-23: whoever answered was asked", () => {
     const f = { overall: 5, stay: 5, food: 5, leader: 5, text: "", at: 1 };

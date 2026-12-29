@@ -43,8 +43,8 @@ export function activityFor(
       id: `shift-${trip.id}-${sh.at}`,
       tripId: trip.id,
       at: sh.at,
-      title: `${nameOfUser(sh.by)} moved the rest of Day ${sh.day} by ${sh.minutes >= 60 ? `${Math.floor(sh.minutes / 60)} h${sh.minutes % 60 ? ` ${sh.minutes % 60} min` : ""}` : `${sh.minutes} min`}`,
-      sub: `${sh.stops} ${sh.stops === 1 ? "stop" : "stops"} have new times · ${trip.name}`,
+      title: sh.minutes <= 0 && sh.skipped ? `${nameOfUser(sh.by)} skipped ${sh.skipped === 1 ? "a stop" : `${sh.skipped} stops`} on Day ${sh.day}` : `${nameOfUser(sh.by)} moved the rest of Day ${sh.day} by ${sh.minutes >= 60 ? `${Math.floor(sh.minutes / 60)} h${sh.minutes % 60 ? ` ${sh.minutes % 60} min` : ""}` : `${sh.minutes} min`}`,
+      sub: sh.minutes <= 0 && sh.skipped ? trip.name : `${sh.stops} ${sh.stops === 1 ? "stop has a new time" : "stops have new times"} · ${trip.name}`,
       tab: "itinerary",
       icon: "timer",
     });

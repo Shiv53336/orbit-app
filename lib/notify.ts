@@ -55,7 +55,8 @@ export function buildPush(kind: NotifyKind, trip: TripBits, actor: UserId, now: 
     const s = trip.lastShift;
     if (!s || s.by !== actor || now - s.at > FRESH_MS) return null;
     const later = s.minutes >= 0;
-    msg = { title: `${trip.name}: Day ${s.day} moved`, body: `${who} moved the rest of the day ${Math.abs(s.minutes)} min ${later ? "later" : "earlier"}. Open the plan for the new times.`, tab: "itinerary" };
+    if (s.minutes <= 0 && s.skipped) msg = { title: `${trip.name}: Day ${s.day} changed`, body: `${who} skipped ${s.skipped === 1 ? "a stop" : `${s.skipped} stops`}. The other times stay as planned.`, tab: "itinerary" };
+    else msg = { title: `${trip.name}: Day ${s.day} moved`, body: `${who} moved the rest of the day ${Math.abs(s.minutes)} min ${later ? "later" : "earlier"}. Open the plan for the new times.`, tab: "itinerary" };
   } else if (kind === "expense") {
     const e = item as Partial<Expense> | null | undefined;
     if (!e?.title || e.createdBy !== actor || now - (e.createdAt ?? 0) > FRESH_MS) return null;

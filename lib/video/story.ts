@@ -8,6 +8,7 @@ import { dayLineWithStops } from "../roads";
 import { MEMBER_HEX } from "../theme";
 import type { TravelMode } from "../travel";
 import type { LatLng, Member, Photo, Stop, Trip, UserId } from "../types";
+import { going } from "../skipped";
 
 /**
  * A trip video's storyboard, worked out from the trip alone (no drawing here):
@@ -183,8 +184,8 @@ interface Draft {
 function draftDay(trip: Trip, photos: Photo[], n: number, opts: StoryOptions, at: (p: Photo) => number): Draft {
   const d = trip.days[n - 1];
   const en = !!opts.en;
-  const sorted = sortStops(d.stops);
-  const plan = sortStops(opts.plan?.days[n - 1]?.stops ?? d.stops);
+  const sorted = sortStops(going(d.stops));
+  const plan = sortStops(going(opts.plan?.days[n - 1]?.stops ?? d.stops));
   const name = (s: Stop) => shortPlace(stopPlace(s, en));
   const r = dayRoute(sorted);
 
@@ -194,11 +195,13 @@ function draftDay(trip: Trip, photos: Photo[], n: number, opts: StoryOptions, at
   const where = sorted.map(() => -1);
   const legs: (VideoLeg | null)[] = sorted.map(() => null);
   let prev = -1;
+  /** The last stop whose pin is right: the day's km run past a wrong one */
+  let good = -1;
   sorted.forEach((s, i) => {
     if (!s.coords) return;
     if (prev >= 0) {
-      const leg = dayRoute([sorted[prev], s]).legs[0];
-      const mode = leg?.mode ?? "drive";
+      const mode = dayRoute([sorted[prev], s]).legs[0]?.mode ?? "drive";
+      const leg = good >= 0 && !r.wrong.includes(s.id) ? dayRoute([sorted[good], s]).legs[0] : null;
       // A leg whose pin looks wrong is not in the day's km, so it isn't counted here either
       legs[i] = { mode, km: leg && !leg.suspect ? leg.km : 0 };
       const from = shape.at[sorted[prev].id];
@@ -208,6 +211,7 @@ function draftDay(trip: Trip, photos: Photo[], n: number, opts: StoryOptions, at
     } else line.push(s.coords);
     where[i] = line.length - 1;
     prev = i;
+    if (!r.wrong.includes(s.id)) good = i;
   });
   // The counter ends on the day's own total: the plan's typed drives and hops past a stop with no pin are in that one
   const sum = legs.reduce((a, l) => a + (l?.km ?? 0), 0);
@@ -365,7 +369,7 @@ export function buildStory(trip: Trip, photos: Photo[], opts: StoryOptions): Sto
   const { days, segments, duration } = film;
   const first = nums[0];
   const last = nums[nums.length - 1];
-  const routes = nums.map((n) => dayRoute(sortStops(trip.days[n - 1].stops)));
+  const routes = nums.map((n) => dayRoute(sortStops(going(trip.days[n - 1].stops))));
   const time = routes.map((r) => r.aboutMinutes ?? r.travelMinutes);
   return {
     tripName: trip.name.trim(),

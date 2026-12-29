@@ -1,5 +1,6 @@
 "use client";
 
+import { dayTitle } from "@/lib/planText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sortStops } from "@/lib/dates";
 import { saveFile } from "@/lib/native";
@@ -251,7 +252,7 @@ export function TrackSheet({ open, onClose, file = null, day = null }: { open: b
                 <li key={n} className="px-3.5 py-2.5">
                   <p className="t-body font-semibold text-ink">
                     Day {n}
-                    {trip.days[n - 1]?.title ? <span className="font-medium text-muted"> · {trip.days[n - 1].title}</span> : null}
+                    {dayTitle(trip.days[n - 1] ?? { title: "" }, false) && <span className="font-medium text-muted"> · {dayTitle(trip.days[n - 1], false)}</span>}
                   </p>
                   <p className="t-label text-muted">{trackLine(t, unit)}</p>
                   {trip.days[n - 1]?.track && <p className="t-label font-semibold text-gold-800 mt-0.5">Replaces the track this day has now</p>}

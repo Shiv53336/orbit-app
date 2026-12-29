@@ -12,7 +12,7 @@ import { PaperButton, PaperHead, PaperPage, People, Ticket, useTripPicture } fro
 import { legWords } from "../../trip/plan/legWords";
 import "../../trip/plan.css";
 
-const art = (trip: Sample, s: Stop) => stopArt(s, aroundOf(trip)) ?? OWN_PIC;
+const art = (trip: Sample, s: Stop) => stopArt(s, aroundOf(trip, s.id)) ?? OWN_PIC;
 
 /** One day of it, looking as a day does on the Plan. A tap opens and closes it; there is nothing to change here. */
 function SampleDay({ trip, day, n, first }: { trip: Sample; day: Day; n: number; first: boolean }) {
