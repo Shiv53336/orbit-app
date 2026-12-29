@@ -1315,6 +1315,22 @@
 .pl-g2 > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
+/*
+ * A card as wide as the page: its picture is a small square one, so it stands whole on the right, sharp, and fades into
+ * the navy where the words are. Stretched over the width it was blurry, and a tower lost its top and its foot.
+ */
+.pl-g2 > .pl-pk:last-child:nth-child(odd) > img {
+  left: auto;
+  width: min(58%, 240px);
+  -webkit-mask: linear-gradient(90deg, #0000, #000 45%);
+  mask: linear-gradient(90deg, #0000, #000 45%);
+}
+.pl-g2 > .pl-pk:last-child:nth-child(odd)::before {
+  background: linear-gradient(90deg, rgba(20, 33, 61, 0.6), rgba(20, 33, 61, 0) 62%);
+}
+.pl-g2 > .pl-pk:last-child:nth-child(odd) > span {
+  padding-right: 42%;
+}
 .pl-pk {
   position: relative;
   display: flex;
@@ -1424,7 +1440,8 @@
   position: relative;
   display: flex;
   align-items: flex-end;
-  height: 128px;
+  /* Taller for a long name in large text */
+  min-height: 128px;
   margin-top: 5px;
   border-radius: 22px;
   overflow: hidden;
@@ -1432,21 +1449,25 @@
   color: #fff;
 }
 .pl-apk > img {
-  object-position: center 40%;
+  left: auto;
+  width: min(58%, 240px);
+  object-position: center 42%;
+  -webkit-mask: linear-gradient(90deg, #0000, #000 45%);
+  mask: linear-gradient(90deg, #0000, #000 45%);
 }
 .pl-apk::before {
   content: "";
   position: absolute;
   z-index: 1;
-  inset: 20% 0 0;
-  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.94) 85%);
+  inset: 0;
+  background: linear-gradient(90deg, rgba(20, 33, 61, 0.75), rgba(20, 33, 61, 0) 66%);
 }
 .pl-apk > span {
   position: relative;
   z-index: 2;
   flex: 1;
   min-width: 0;
-  padding: 0 0 13px 16px;
+  padding: 14px 0 13px 16px;
 }
 .pl-apk b {
   display: -webkit-box;

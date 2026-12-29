@@ -39,6 +39,13 @@ describe("dayArt: the drawing on a day's card", () => {
     expect(dayArt([{ place: "Kachori breakfast" }, { place: "Train home", marked: true }])).toBe("/art/p-train.jpg");
   });
 
+  it("is the same picture the stop has in the list, and never the drive before it", () => {
+    const pilgrims = [{ place: "Leave Hyderabad" }, { place: "Mannanur checkpost" }, { place: "Mallikarjuna Swamy darshan" }, { place: "Mahanandi — check-in" }];
+    expect(dayArt(pilgrims, { lat: 16.07, lng: 78.87 })).toBe("/art/p-temple-4.jpg");
+    expect(dayArt([{ place: "Castle visit" }], { lat: 51.5, lng: -0.12 })).toBe("/art/p-castle.jpg");
+    expect(dayArt([{ place: "किल्ला", placeEn: "The fort" }])).toBe("/art/p-fort.jpg");
+  });
+
   it("is nothing for a day no drawing fits, or an empty one", () => {
     expect(dayArt([{ place: "Meet Ravi" }])).toBeNull();
     expect(dayArt([])).toBeNull();

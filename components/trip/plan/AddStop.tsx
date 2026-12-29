@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
-import { sceneFor } from "@/lib/cover-scene";
 import { dayDate, fmtTime, sortStops, tripPhase } from "@/lib/dates";
 import { bestTime, freeTimes, nearestTime, timeClash } from "@/lib/freeTime";
 import { dayRoute, fmtKm, nearestKnownCoords } from "@/lib/geo";
@@ -10,7 +9,7 @@ import { currentDocs, deleteStop, editStop, linksOf, restoreStop, saveStop, stil
 import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { dateOf, sayDay, sayStop, weekdayOf } from "@/lib/planWords";
 import { repo } from "@/lib/repo";
-import { aroundOf, OWN_PIC, sightArt, stopArt } from "@/lib/stopArt";
+import { aroundOf, OWN_PIC, stopArt } from "@/lib/stopArt";
 import { stopPatch } from "@/lib/stopEdit";
 import { edgeOfDay, nudgeTime, suggestTime } from "@/lib/stopTime";
 import { tripMinutes } from "@/lib/tripClock";
@@ -225,12 +224,10 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
   const extra = now.km - was.km;
   const kmLine = !now.known || (!more.coords && !was.known) ? "" : !more.coords || !was.known || !touched ? `${fmtKm(now.km, now.estimated)} in all` : extra < 1 ? `Still ${fmtKm(now.km, now.estimated)}` : `${fmtKm(extra, now.estimated)} more, ${fmtKm(now.km)} in all`;
 
-  // Its drawing, as wide as the page: what it is, else the scene of the place; the map with a pin when nothing fits
+  // The picture it has everywhere else: in the list it was picked from, and on the plan
   const called = stop && more.name === stop.place ? stopPlace(stop, true) : more.name;
-  const around = aroundOf(trip);
-  const art = stopArt({ place: called, coords: more.coords }, around)
-    ? sightArt({ name: called, about: found?.kind === "sight" ? found.about : "", coords: more.coords, around }, sceneFor({ ...trip, badge: undefined }, toDay))
-    : OWN_PIC;
+  const around = aroundOf(trip, toDay);
+  const art = stopArt(stop ? { ...stop, place: called, placeEn: undefined, note, noteEn: undefined, coords: more.coords } : { place: called, note: found?.kind === "sight" ? found.about : "", coords: more.coords }, around) ?? OWN_PIC;
 
   const following = list[list.findIndex((s) => s.id === id) + 1];
   /** Editing: just the fields that are different now */
