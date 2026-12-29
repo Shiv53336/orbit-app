@@ -9,7 +9,7 @@ import { formatBytes } from "@/lib/money";
 import { deleteDoc } from "@/lib/ops";
 import { forVault } from "@/lib/paperFile";
 import { isPlainName, nameFromFile, namesFor } from "@/lib/paperName";
-import { seenBy, whoRuns } from "@/lib/papers";
+import { paperNoun, seenBy, whoRuns } from "@/lib/papers";
 import { mayDeleteDoc } from "@/lib/whose";
 import { repo } from "@/lib/repo";
 import { readTicket, type TicketRead } from "@/lib/ticketRead";
@@ -33,6 +33,8 @@ export interface DocPreset {
   title?: string;
   category?: VaultCategory;
   stopId?: string | null;
+  /** A whole day, for a booking with no stop */
+  day?: number | null;
   /** Prep booking this doc is the ticket for */
   bookingId?: string;
   /** An agency ticket for one traveller: their member id, and their name for the sheet's heading */
@@ -104,7 +106,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
   const [category, setCategory] = useState<VaultCategory>(doc?.category ?? preset?.category ?? "Tickets & Darshan");
   const [code, setCode] = useState(doc?.code ?? "");
   // A stop, or "d:4" for a day with no stop
-  const first = doc ? (doc.stopId ?? (doc.day ? dayPick(doc.day) : "")) : (preset?.stopId ?? "");
+  const first = doc ? (doc.stopId ?? (doc.day ? dayPick(doc.day) : "")) : (preset?.stopId ?? (preset?.day ? dayPick(preset.day) : ""));
   const [pick, setPick] = useState(first);
   const [visibility, setVisibility] = useState<DocVisibility>(doc?.visibility ?? (preset?.category === "Personal IDs" ? "private" : "shared"));
   const [details, setDetails] = useState(doc?.details ?? "");
@@ -352,7 +354,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
 
   if (picking)
     return (
-      <Sheet open onClose={onClose} title={who ? `Tickets for ${who}` : preset?.bookingId && preset.title ? `Ticket for ${preset.title}` : "Add to the Vault"}>
+      <Sheet open onClose={onClose} title={who ? `Tickets for ${who}` : preset?.bookingId && preset.title ? `${{ ticket: "Ticket", confirmation: "Confirmation", paper: "Paper" }[paperNoun(category)]} for ${preset.title}` : "Add to the Vault"}>
         <div>
           {SOURCES.map(source)}
           <button type="button" onClick={() => setPasting(true)} className="td-o">
@@ -466,7 +468,7 @@ export function DocSheet({ doc, preset, onClose, onSaved }: { doc: TripDoc | nul
           <div>
             <p className="td-lab">Is “{forBooking.title}” fully booked now?</p>
             <Choice label="Where this booking stands" options={BOOKING_STATUSES.map((k) => ({ key: k, label: STATUS_LABEL[k] }))} value={mark} onChange={setMark} />
-            <p className="td-hint mt-2">Pick In progress if more tickets are still to come.</p>
+            <p className="td-hint mt-2">Pick In progress if more is still to come.</p>
           </div>
         )}
 

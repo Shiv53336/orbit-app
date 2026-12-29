@@ -142,7 +142,7 @@ export function VaultTab() {
           <QuietTicket title="No ticket to show next" note="Link a paper to a stop on the plan, and it comes up here when you need it." action="Add a ticket" onAdd={() => setAdd({})} />
         )}
 
-        <MissingTickets stops={stops} now={now} onAdd={(b) => setAdd({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} />
+        <MissingTickets stops={stops} now={now} onAdd={(b) => setAdd({ title: b.title, category: b.category, stopId: b.stopId && stops.has(b.stopId) ? b.stopId : null, day: b.day, bookingId: b.id })} />
 
         {!n && (
           <>

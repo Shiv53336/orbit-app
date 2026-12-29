@@ -115,6 +115,14 @@ export const VAULT_CATEGORY_DESC: Record<VaultCategory, string> = {
   Other: "Activities, tours, reservations & anything else",
 };
 
+/** The kinds a booking can be, in the words of someone who books: an ID card or a plan is not booked */
+export const BOOKING_DESC: Partial<Record<VaultCategory, string>> = {
+  "Hotels & Stays": "Hotels, homestays, apartments and camps",
+  "Tickets & Darshan": "Trains, flights, ferries, entry and shows",
+  "Car & Road": "Cabs, drivers, rentals and parking",
+  Other: "Tours, guides, restaurants and insurance",
+};
+
 /** Rule chips arrive as text with an emoji in front ("🎟️ ₹300 Ticket"): show the common ones as line icons. */
 const CHIP_ICONS: [RegExp, IconName][] = [
   [/^(?:🎟\uFE0F?|🎫)\s*/u, "ticket"],

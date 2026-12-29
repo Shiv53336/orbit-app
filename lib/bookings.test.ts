@@ -41,6 +41,16 @@ describe("bookings in trip order", () => {
     expect(sortBookings(list, stops).map((b) => b.id)).toEqual(["car", "sheeghra", "hotel", "darshan"]);
   });
 
+  it("puts a booking for a whole day on that day, and one whose stop was deleted too (TOD-6, TOD-15)", () => {
+    const list = [
+      { id: "day2", stopId: null, day: 2, createdAt: 1 },
+      { id: "gone", stopId: "removed-stop", day: 3, createdAt: 2 },
+      { id: "car", stopId: null, createdAt: 3 },
+      { id: "sheeghra", stopId: "srisailam", createdAt: 4 },
+    ];
+    expect(sortBookings(list, stops).map((b) => b.id)).toEqual(["car", "sheeghra", "day2", "gone"]);
+  });
+
   it("keeps the order they were added in for the same stop, and treats a deleted stop as whole trip", () => {
     const list = [
       { id: "b", stopId: "srisailam", createdAt: 2 },

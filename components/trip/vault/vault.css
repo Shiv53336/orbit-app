@@ -153,8 +153,13 @@
 }
 
 /* ---------- Bookings with no ticket here ---------- */
-.vt-miss {
+.vt-miss,
+.vt-wallet {
   position: relative;
+  /* Over the ticket's soft shadow */
+  z-index: 3;
+}
+.vt-miss {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

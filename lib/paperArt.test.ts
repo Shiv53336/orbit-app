@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { paperLook } from "./paperArt";
+import { bookingArt, paperLook } from "./paperArt";
 import type { Stop, VaultCategory } from "./types";
 
 const stop = (place: string, extra: Partial<Stop> = {}): Stop => ({ id: "x", time: "09:00", place, note: "", ...extra });
@@ -18,4 +18,10 @@ it("draws the other papers by their kind, and leaves an ID card its sign", () =>
   expect(look("Vehicle booking", undefined, "Car & Road").art).toBe("/art/p-car.jpg");
   expect(look("Asha's passport", undefined, "Personal IDs")).toEqual({ tone: "id", art: null });
   expect(look("Insurance", undefined, "Other").art).toBe("/art/m-form.jpg");
+});
+it("draws every booking: a bed for a hotel at any stop, a clipboard for insurance (TOD-16, TOD-39)", () => {
+  const temple = stop("Meenakshi Temple");
+  expect(bookingArt({ title: "Hotel Stay", category: "Hotels & Stays" }, temple)).toBe("/art/p-hotel.jpg");
+  expect(bookingArt({ title: "Timed entry tickets", category: "Tickets & Darshan" })).toMatch(/^\/art\/tix-/);
+  expect(bookingArt({ title: "Travel insurance", category: "Other" })).toBe("/art/m-form.jpg");
 });

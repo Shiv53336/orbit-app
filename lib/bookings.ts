@@ -22,14 +22,19 @@ export function ticketsOf(b: Pick<Booking, "id" | "docId">, docs: TripDoc[]): Tr
   return docs.filter((d) => d.id === b.docId || d.bookingId === b.id).sort((x, y) => x.createdAt - y.createdAt);
 }
 
+/** The stop a booking is for and its day; for a whole day, or a stop that was deleted since, the day alone. */
+export function bookingAt(b: Pick<Booking, "stopId"> & Partial<Pick<Booking, "day">>, stops: Map<string, { stop: Stop; day: number }>): { stop: Stop; day: number } | undefined {
+  return (b.stopId ? stops.get(b.stopId) : undefined) ?? (b.day ? { stop: { id: "", time: "", place: "", note: "" }, day: b.day } : undefined);
+}
+
 /**
  * Bookings in the order of the trip: by the day of the stop they are for, then that
  * stop's time, then when they were added. Whole-trip bookings come first, since they
  * are usually the ones to sort out before leaving (flights, the car).
  */
-export function sortBookings<B extends Pick<Booking, "stopId" | "createdAt">>(bookings: B[], stops: Map<string, { stop: Stop; day: number }>): B[] {
+export function sortBookings<B extends Pick<Booking, "stopId" | "createdAt"> & Partial<Pick<Booking, "day">>>(bookings: B[], stops: Map<string, { stop: Stop; day: number }>): B[] {
   const key = (b: B) => {
-    const at = b.stopId ? stops.get(b.stopId) : undefined;
+    const at = bookingAt(b, stops);
     return { day: at ? at.day : 0, time: at?.stop.time || "" };
   };
   return [...bookings].sort((a, b) => {

@@ -1,6 +1,6 @@
 import { ticketKind, type TicketKind } from "./groups/ticketSets";
 import { kindFile, stopKind, type StopKind } from "./silhouette";
-import type { LatLng, Stop, TripDoc, VaultCategory } from "./types";
+import type { Booking, LatLng, Stop, TripDoc, VaultCategory } from "./types";
 
 /** What a paper is for, by its look: the name of its colour (vault.css) and its drawing. An ID card has a sign and no drawing. */
 export type PaperTone = TicketKind | "hotel" | "car" | "plan" | "id" | "other";
@@ -18,7 +18,7 @@ const AT: Partial<Record<StopKind, TicketKind>> = {
 };
 const LEG = { train: "train", flight: "flight", boat: "boat" } as const;
 
-function ticketFor(doc: Pick<TripDoc, "title" | "facts">, stop: Stop | undefined, around?: LatLng | null): TicketKind {
+function ticketFor(doc: Pick<TripDoc, "title"> & Partial<Pick<TripDoc, "facts">>, stop: Stop | undefined, around?: LatLng | null): TicketKind {
   const named = (name: string, coords?: LatLng | null): TicketKind => {
     const kind = ticketKind(name);
     return kind !== "ticket" ? kind : (AT[stopKind({ name, coords, around })] ?? "ticket");
@@ -38,18 +38,23 @@ const FILED: Partial<Record<VaultCategory, PaperLook>> = {
   "Car & Road": { tone: "car", art: kindFile("car") },
   "Itinerary & Plans": { tone: "plan", art: kindFile("own-stop") },
   "Personal IDs": { tone: "id", art: null },
+  // A bed, whatever stop it is linked to: a hotel booking for the day of a temple is still a hotel
+  "Hotels & Stays": { tone: "hotel", art: kindFile("hotel") },
   Other: { tone: "other", art: "/art/m-form.jpg" },
 };
-/** A hotel is a room with a bed, unless its name says it is a palace or the like */
-const GRAND = new Set<StopKind>(["palace", "castle", "fort"]);
 
-export function paperLook(doc: Pick<TripDoc, "title" | "category" | "facts">, stop?: Stop, around?: LatLng | null): PaperLook {
+export function paperLook(doc: Pick<TripDoc, "title" | "category"> & Partial<Pick<TripDoc, "facts">>, stop?: Stop, around?: LatLng | null): PaperLook {
   const filed = FILED[doc.category];
   if (filed) return filed;
-  if (doc.category === "Hotels & Stays") {
-    const kind = stopKind({ name: doc.title, around });
-    return { tone: "hotel", art: kindFile(GRAND.has(kind) ? kind : "hotel") };
-  }
   const tone = ticketFor(doc, stop, around);
   return { tone, art: `/art/tix-${tone}.jpg` };
+}
+
+/** The drawing beside a booking: the same as its paper gets. A dinner or a tour, filed under Other, is drawn by its name. */
+export function bookingArt(b: Pick<Booking, "title" | "category">, stop?: Stop, around?: LatLng | null): string {
+  if (b.category === "Other") {
+    const kind = stopKind({ name: b.title, around: stop?.coords ?? around });
+    if (kind !== "own-stop") return kindFile(kind);
+  }
+  return paperLook(b, stop, around).art ?? "/art/m-id.jpg";
 }
