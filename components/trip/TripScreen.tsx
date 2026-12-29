@@ -4,6 +4,7 @@ import { asTravellerView, canEditPlan, canManage, canSeeDoc } from "@/lib/agency
 import { linesFor } from "@/lib/checklist";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useRef, useState, useEffect } from "react";
+import { useFit } from "../ui/useFit";
 import { tripPhase } from "@/lib/dates";
 import { useCollection, useLoadedCollection, useStuck, useTrip } from "@/lib/hooks";
 import { navigate, switchTab } from "@/lib/router";
@@ -25,6 +26,7 @@ import { PhotosTab } from "./PhotosTab";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { TodoTab } from "./TodoTab";
 import { PaywallHost } from "./PaywallHost";
+import { hintLanguage } from "../ui/languages";
 import { resetTripStatusIcons } from "./parts";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
@@ -101,6 +103,11 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const [attempt, setAttempt] = useState(0);
   const trip = useTrip(tripId, attempt);
   const stuck = useStuck(trip === undefined, attempt);
+  const planLanguage = trip?.planLanguage;
+  useEffect(() => {
+    hintLanguage(planLanguage);
+    return () => hintLanguage(undefined);
+  }, [planLanguage]);
   const allPhotos = useCollection(tripId, "photos");
   // null until the first answer: an empty list and one still on its way say different things in Expenses
   const loaded = useLoadedCollection(tripId, "expenses");
@@ -128,6 +135,8 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     if (trip) noteTrip(trip, allPhotos.length);
   }, [trip, allPhotos.length]);
   const me = trip?.members.find((m) => m.userId === user.id);
+  // The names in the bar at the foot: all five of one size, clear of each other at any text size
+  const tabRow = useFit<HTMLDivElement>(!!trip && !!me, me && trip ? canManage(trip, user.id) : 0);
   // Photos that were still being added when Orbit was closed: go on with them
   const resumed = useRef("");
   useEffect(() => {
@@ -214,6 +223,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
         {/* Wide: a column; on Plan, when the map sits beside the days (desk/PlanAside), the two share a wider frame */}
         <div
           key={shown}
+          data-trip-page
           className={cn(
             "flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]",
             WIDE_COLUMN,
@@ -236,7 +246,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
         </div>
 
         <nav aria-label="Trip sections" className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[var(--safe-b)] md:static md:order-first md:shrink-0 md:border-t-0 md:border-b md:pb-0">
-          <div className={cn("relative flex items-stretch px-1", WIDE_COLUMN, "@2xl/trip:px-2 @2xl/trip:gap-1")}>
+          <div ref={tabRow} className={cn("relative flex items-stretch px-1", WIDE_COLUMN, "@2xl/trip:px-2 @2xl/trip:gap-1")}>
             {tabs.map((t) => {
               const active = t.key === shown;
               // One nudge per thing: a missing ticket is listed in the Vault, without a second number on the bar
@@ -261,7 +271,9 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                       <span className="absolute -top-0.5 left-[calc(50%+8px)] w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
                     ) : null}
                   </span>
-                  <span>{t.label}</span>
+                  <span className="pp-tb-l">
+                    <span data-fit>{t.label}</span>
+                  </span>
                   {badge && <span className="sr-only">, {badge.say}</span>}
                 </button>
               );

@@ -247,7 +247,7 @@ export function DocViewer({
 
   const kind = paperKind(d);
   const state = paperState(trip, d, linked, now);
-  const look = paperLook(d, linked?.stop, aroundOf(trip));
+  const look = paperLook(d, linked?.stop, aroundOf(trip, d.stopId ?? d.day ?? undefined));
   const stay = stayDays(trip, d, linked);
   const when = paperWhen(trip, d, linked, now);
   const under = when || (isPrivate ? "Only you can open it" : d.category === "Other" ? "" : vaultCategoryLabel(d.category));

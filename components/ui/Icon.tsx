@@ -1,5 +1,10 @@
 import type { ReactNode } from "react";
 
+/** The signs of the trip's tabs. Wherever else the app shows a day, a picture or a lock it is the same drawing. */
+const CALENDAR = <path d="M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1M4 10h16M8 3v4M16 3v4" />;
+const PICTURE = <path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M4 16l4.5-4.5L13 16l3-3 4 4M15.5 9h.01" />;
+const LOCK = <path d="M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1M8 11V8a4 4 0 0 1 8 0v3" />;
+
 const PATHS: Record<string, ReactNode> = {
   alert: (
     <>
@@ -37,12 +42,7 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   minus: <path d="M5 12h14" />,
-  lock: (
-    <>
-      <rect x="3" y="11" width="18" height="11" rx="2" />
-      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-    </>
-  ),
+  lock: LOCK,
   search: (
     <>
       <circle cx="11" cy="11" r="8" />
@@ -155,13 +155,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M6 20v-6" />
     </>
   ),
-  image: (
-    <>
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <circle cx="8.5" cy="8.5" r="1.5" />
-      <polyline points="21 15 16 10 5 21" />
-    </>
-  ),
+  image: PICTURE,
   /** The wallet of the Expenses tab (tabMoney), not a bank card: that is `card` */
   wallet: <path d="M5 6h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h10M16 12.5h.01" />,
   file: (
@@ -243,14 +237,7 @@ const PATHS: Record<string, ReactNode> = {
       <line x1="21" y1="12" x2="9" y2="12" />
     </>
   ),
-  calendar: (
-    <>
-      <rect x="3" y="4" width="18" height="18" rx="2" />
-      <line x1="16" y1="2" x2="16" y2="6" />
-      <line x1="8" y1="2" x2="8" y2="6" />
-      <line x1="3" y1="10" x2="21" y2="10" />
-    </>
-  ),
+  calendar: CALENDAR,
   external: (
     <>
       <path d="M15 3h6v6" />
@@ -456,23 +443,31 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   // The trip's tabs at the foot of the screen
-  tabPlan: <path d="M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1M4 10h16M8 3v4M16 3v4" />,
+  tabPlan: CALENDAR,
   tabTodo: <path d="M4 6.5 5.5 8 8 5M4 13l1.5 1.5L8 11.5M12 7h8M12 13.5h8M4 19.5h16" />,
-  tabPhotos: <path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M4 16l4.5-4.5L13 16l3-3 4 4M15.5 9h.01" />,
+  tabPhotos: PICTURE,
   tabMoney: <path d="M5 6h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h10M16 12.5h.01" />,
-  tabVault: <path d="M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1M8 11V8a4 4 0 0 1 8 0v3" />,
+  tabVault: LOCK,
 };
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, className = "w-4 h-4", strokeWidth = 2.2 }: { name: IconName; className?: string; strokeWidth?: number }) {
+/**
+ * The app draws its signs in one weight, as the approved pages do. A tick, a cross or a plus in a small round mark is
+ * the exception: it is all there is to see there, so it is heavier. What a screen asks for is taken to one of the two.
+ */
+const LINE = 1.9;
+const MARK = 2.8;
+const MARKS = new Set<IconName>(["check", "x", "plus", "minus"]);
+
+export function Icon({ name, className = "w-4 h-4", strokeWidth = LINE }: { name: IconName; className?: string; strokeWidth?: number }) {
   return (
     <svg
       className={className}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={strokeWidth}
+      strokeWidth={strokeWidth >= 2.5 && MARKS.has(name) ? MARK : LINE}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

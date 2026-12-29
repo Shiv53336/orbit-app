@@ -5,12 +5,13 @@ import { Icon } from "./Icon";
 import { cn } from "./cn";
 
 /**
- * On/off for a setting: 44 × 28 px, role="switch". Give it `label` (spoken) or point
+ * On/off for a setting: 50 × 30 px and green when on, as in the approved pages, role="switch". Every setting has this one. Give it `label` (spoken) or point
  * `labelledBy` at the visible text of its row.
  */
-export function Switch({ checked, onChange, label, labelledBy, describedBy, disabled, className }: { checked: boolean; onChange: (on: boolean) => void; label?: string; labelledBy?: string; describedBy?: string; disabled?: boolean; className?: string }) {
+export function Switch({ id, checked, onChange, label, labelledBy, describedBy, disabled, className }: { id?: string; checked: boolean; onChange: (on: boolean) => void; label?: string; labelledBy?: string; describedBy?: string; disabled?: boolean; className?: string }) {
   return (
     <button
+      id={id}
       type="button"
       role="switch"
       aria-checked={checked}
@@ -20,20 +21,18 @@ export function Switch({ checked, onChange, label, labelledBy, describedBy, disa
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        "relative w-11 h-7 rounded-full shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orbit-600 disabled:opacity-45 disabled:pointer-events-none before:absolute before:-inset-2 before:content-['']",
-        checked ? "bg-orbit-600" : "bg-control",
+        "pp-sw focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orbit-600 disabled:opacity-45 disabled:pointer-events-none before:absolute before:-inset-2 before:content-['']",
         className,
       )}
-    >
-      <span className={cn("absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow-sm transition-transform", checked && "translate-x-4")} aria-hidden />
-    </button>
+    />
   );
 }
 
-/** A setting row: title, optional description, and a Switch; the text is the switch's name. */
+/** A setting row: title, optional description, and a Switch; the text is the switch's name, and a tap on it works too. */
 export function SwitchRow({ id, title, description, checked, onChange, disabled }: { id: string; title: ReactNode; description?: ReactNode; checked: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
   return (
-    <div className="flex items-center justify-between gap-3">
+    // The words are the button's label, so a tap anywhere on the row is a tap on the switch
+    <label htmlFor={`${id}-switch`} className={cn("flex items-center justify-between gap-3 min-h-11", disabled && "cursor-default")}>
       <span className="min-w-0">
         <span id={`${id}-title`} className="block t-label font-semibold text-ink">
           {title}
@@ -44,8 +43,8 @@ export function SwitchRow({ id, title, description, checked, onChange, disabled 
           </span>
         )}
       </span>
-      <Switch checked={checked} onChange={onChange} labelledBy={`${id}-title`} describedBy={description != null ? `${id}-desc` : undefined} disabled={disabled} />
-    </div>
+      <Switch id={`${id}-switch`} checked={checked} onChange={onChange} labelledBy={`${id}-title`} describedBy={description != null ? `${id}-desc` : undefined} disabled={disabled} />
+    </label>
   );
 }
 

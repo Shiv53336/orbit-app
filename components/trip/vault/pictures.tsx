@@ -7,7 +7,7 @@ import { repo } from "@/lib/repo";
 import { VAULT_STYLE } from "@/lib/theme";
 import type { PaperLook } from "@/lib/paperArt";
 import { Icon } from "../../ui/Icon";
-import { useFit } from "../expenses/parts";
+import { useFit } from "../../ui/useFit";
 
 /** What a paper is for, as a drawing: a train, a temple, a bed. An ID card has the sign of one. */
 export function PaperIcon({ look }: { look: PaperLook }) {

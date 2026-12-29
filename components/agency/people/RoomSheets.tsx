@@ -243,13 +243,13 @@ export function PersonRoomSheet({ ctx, memberId, onSave, onClose, onAddRoom }: {
       {(m.name !== firstName(m.name) || twins.has(m.id)) && <p className="tv-p">{[m.name, twins.get(m.id)].filter(Boolean).join(", ")}</p>}
       {kin.length > 0 && !allFit && <p className="tv-tint">{`No free room has beds for ${nameLine([memberId, ...kin].map((id) => firstName(name(id))))} together.`}</p>}
       {kin.length > 0 && allFit && (
-        <div className="flex items-center gap-3 min-h-14">
+        <label htmlFor="rm-along-sw" className="flex items-center gap-3 min-h-14">
           <span className="flex-1 min-w-0" id="rm-along">
             <b className="tv-name">{family!.name} together</b>
             <span className="tv-sub">With {nameLine(kin.map(name))}</span>
           </span>
-          <Switch checked={along} onChange={setAlong} labelledBy="rm-along" />
-        </div>
+          <Switch id="rm-along-sw" checked={along} onChange={setAlong} labelledBy="rm-along" />
+        </label>
       )}
       {refused && (
         <p role="alert" className="tv-err">
@@ -498,13 +498,13 @@ export function HotelForm({ trip, stays, all, onSave, onClose }: { trip: Trip; s
           <Step title="Nights" n={nights} min={1} max={60} onChange={(by) => setNights(nights + by)} less="One night less" more="One night more" />
         </div>
         {last && (
-          <div className="flex items-center gap-3 min-h-14">
+          <label htmlFor="st-carry-sw" className="flex items-center gap-3 min-h-14">
             <span className="flex-1 min-w-0" id="st-carry">
               <b className="tv-name">Same people together</b>
               <span className="tv-sub">Copies the rooms from {stayNames(stays).get(last.id)}. You add the new numbers later.</span>
             </span>
-            <Switch checked={carry} onChange={setCarry} labelledBy="st-carry" />
-          </div>
+            <Switch id="st-carry-sw" checked={carry} onChange={setCarry} labelledBy="st-carry" />
+          </label>
         )}
         {!same && (
           <>

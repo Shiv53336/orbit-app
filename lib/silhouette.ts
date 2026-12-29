@@ -17,7 +17,7 @@ export type Scene = (typeof SCENES)[number];
 /** The small square pictures, /art/p-<kind>.jpg. "own-stop" is the map with a pin, for a stop nothing fits. */
 export const KINDS = [
   "temple", "temple-2", "temple-3", "temple-4", "temple-5", "temple-6", "temple-7", "temple-8", "temple-9", "temple-10", "temple-11", "temple-12", "temple-13", "temple-14", "temple-15", "stupa", "shrine", "church", "mosque", "pagoda", "fort", "castle", "palace", "ruins", "columns", "monument", "statue", "museum", "tower", "clock", "keep", "spire", "minar", "lighthouse", "bridge", "street", "market", "market-2",
-  "park", "stadium", "beach", "sea", "island", "lake", "waterfall", "river", "ghat", "mountain", "snow", "desert", "forest", "bamboo", "cave", "view", "trek", "city",
+  "park", "stadium", "beach", "sea", "island", "lake", "waterfall", "river", "ghat", "ghat-2", "ghat-3", "mountain", "snow", "desert", "forest", "bamboo", "cave", "view", "trek", "city",
   "cafe", "food", "thali", "chaat", "drink", "night", "show", "theatre", "hotel", "train", "bus", "flight", "car", "road", "ship",
 ] as const;
 export type StopKind = (typeof KINDS)[number] | "own-stop";
@@ -424,7 +424,10 @@ const SIGHTS: [Sort, string][] = [
   ["temple-2", "durga kund|durga temple|kamakhya|dakshineswar"],
   ["temple-3", "birla mandir|birla temple|akshardham|somnath|jagannath|lingaraj|dwarkadhish|dilwara|ranakpur"],
   ["show", "ganga aarti"],
-  ["ghat", "dashashwamedh|assi|manikarnika|har ki pauri|triveni sangam|dasaswamedh"],
+  // The great ones of Varanasi stand side by side in a list: each has its own picture
+  ["ghat-2", "dashashwamedh|dasaswamedh|dashashwamedha|har ki pauri"],
+  ["ghat-3", "manikarnika|harishchandra ghat|scindia ghat|panchganga"],
+  ["ghat", "assi|triveni sangam"],
   ["stupa", "sarnath|dhamek|sanchi|boudhanath|boudha|swayambhunath|borobudur|shwedagon|global vipassana pagoda|namo buddha"],
   ["shrine", "fushimi inari|meiji jingu|itsukushima|heian jingu|yasaka"],
   ["bamboo", "arashiyama"],
@@ -785,6 +788,6 @@ export function sightScene(stop: StopInput, place?: Scene): Scene {
   const at = stop.coords ?? stop.around ?? null;
   // A ghat and a fort have a scene only where the drawing was made
   const south = !at || inAny(at, SOUTH_ASIA);
-  const fits = kind === "ghat" || kind === "river" ? (south ? "river" : undefined) : kind === "fort" || kind === "castle" ? (south ? "palace" : at && inAny(at, EUROPE) ? "castle" : undefined) : BIG[kind];
+  const fits = kind.startsWith("ghat") || kind === "river" ? (south ? "river" : undefined) : kind === "fort" || kind === "castle" ? (south ? "palace" : at && inAny(at, EUROPE) ? "castle" : undefined) : BIG[kind];
   return fits ?? place ?? placeScene({ name: "", coords: at });
 }

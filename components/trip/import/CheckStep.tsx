@@ -119,8 +119,10 @@ export function CheckStep({
   const said = new Map(fromLine.flatMap((k, i) => (k ? [[k, lines[i].trim().replace(/^[\s\-–•*·]+/, "").replace(/\*+$/, "")] as const] : [])));
 
   // Each stop's drawing, as everywhere else in the app
-  const around = stops.find((s) => s.coords)?.coords ?? aroundOf(trip);
-  const artOf = (s: ReviewStop) => stopArt({ ...s, chips: s.mode === "stop" ? [] : [modeChip(s.mode)] }, around) ?? OWN_PIC;
+  const pinOn = (n?: number) => stops.find((s) => s.coords && (n === undefined || dayOf(s, plan) === n))?.coords;
+  /** Where the group is on a day, as the Plan will have it once these stops are in it (lib/stopArt.ts aroundOf) */
+  const around = (n: number) => ((trip.destinations?.length ?? 0) > 1 ? (pinOn(n) ?? aroundOf(trip, n)) : (aroundOf(trip, n) ?? pinOn(n) ?? pinOn()));
+  const artOf = (s: ReviewStop) => stopArt({ ...s, chips: s.mode === "stop" ? [] : [modeChip(s.mode)] }, around(dayOf(s, plan))) ?? OWN_PIC;
 
   const total = Math.max(trip.days.length + plan.extraDays, ...stops.map((s) => dayOf(s, plan)));
   const dateOf = (n: number) => toISODate(addDays(parseISODate(plan.startDate), n - 1));

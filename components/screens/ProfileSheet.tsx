@@ -3,13 +3,14 @@
 import { useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { openAgencySetup, setHomeMode, useAgencyState } from "@/lib/agency";
 import { paidPlansEnabled, useEntitlement } from "@/lib/billing";
-import { sortTripsByPhase, tripPhase } from "@/lib/dates";
+import { useClock24 } from "@/lib/clock";
+import { fmtClock, sortTripsByPhase, tripPhase } from "@/lib/dates";
 import { useMyTrips, useNow } from "@/lib/hooks";
 import { CONTACT_EMAIL, PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import { isNative } from "@/lib/native";
 import { isProActive } from "@/lib/plans";
 import { namesOf, profileStats } from "@/lib/profileStats";
-import { getPrefs, setPrefs, subscribePrefs, type ThemeMode } from "@/lib/storage";
+import { getPrefs, setPrefs, subscribePrefs, type Prefs, type ThemeMode } from "@/lib/storage";
 import type { AppUser, Trip } from "@/lib/types";
 import { usesUpi } from "@/lib/upi";
 import { Facts, Img, PaperPage, Ticket, useTripPicture } from "../paper";
@@ -28,6 +29,13 @@ const LOOKS: { key: ThemeMode; label: string }[] = [
   { key: "light", label: "Light" },
   { key: "dark", label: "Dark" },
   { key: "auto", label: "Auto" },
+];
+
+/** The clock, each choice as it looks */
+const CLOCKS: { key: NonNullable<Prefs["clock"]> | "auto"; label: string; say: string }[] = [
+  { key: "12", label: "4:30 PM", say: "12-hour clock, 4:30 PM" },
+  { key: "24", label: "16:30", say: "24-hour clock, 16:30" },
+  { key: "auto", label: "Auto", say: "Auto, like the phone" },
 ];
 
 /** How each stamp lies: a little crooked, as if put on by hand */
@@ -61,6 +69,12 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
     () => getPrefs().theme,
     () => "auto" as ThemeMode,
   );
+  const clock = useSyncExternalStore(
+    subscribePrefs,
+    () => getPrefs().clock ?? "auto",
+    () => "auto" as const,
+  );
+  useClock24();
   const entitlement = useEntitlement(user.id);
   const pro = isProActive(entitlement);
   const passes = Math.max(0, entitlement?.passCredits ?? 0);
@@ -132,6 +146,17 @@ export function ProfileSheet({ user, onClose }: { user: AppUser; onClose: () => 
                 ))}
               </div>
               {theme === "auto" && <p className="pp-note mt-2">Light or dark, as your phone is set.</p>}
+            </div>
+            <div className="pf-look">
+              <b id="pf-clock">Times</b>
+              <div className="pp-tabs" role="radiogroup" aria-labelledby="pf-clock" onKeyDown={radioKeys}>
+                {CLOCKS.map((c) => (
+                  <button key={c.key} type="button" role="radio" aria-checked={clock === c.key} tabIndex={clock === c.key ? 0 : -1} aria-label={c.say} onClick={() => setPrefs({ clock: c.key === "auto" ? undefined : c.key })}>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              {clock === "auto" && <p className="pp-note mt-2">As your phone is set: now {fmtClock(now)}.</p>}
             </div>
           </div>
         </section>

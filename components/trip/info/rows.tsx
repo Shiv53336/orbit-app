@@ -6,7 +6,7 @@ import { initialOf } from "../../ui/Avatar";
 import { Icon, type IconName } from "../../ui/Icon";
 import { OVERLAY_ROOT_ID } from "../../ui/Sheet";
 import { cn } from "../../ui/cn";
-import { useFit } from "../expenses/parts";
+import { useFit } from "../../ui/useFit";
 import "./info.css";
 
 /** The paper look's own shade for each person's colour */

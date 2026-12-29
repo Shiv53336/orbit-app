@@ -3,6 +3,8 @@
  * one with a clock tower, one of canals and one under a castle (before them every European city had the same old
  * town), and the temple ruins, which were a smaller file than the rest and looked soft on a phone.
  * Same size, sky, sun, water and colours as the other scenes. Run: node scripts/draw-covers.mjs [folder]
+ * All scenes are saved 1290 px wide: at 860 a phone of today had to stretch them, and their edges went soft. The ones
+ * that were drawn elsewhere are brought up to that size here, with their edges made crisp again.
  */
 import sharp from "sharp";
 
@@ -337,6 +339,14 @@ for (const [name, draw] of Object.entries({ tower, clock, canal, castle, ruins }
   const file = `${out}/${name}.jpg`;
   // Drawn at twice the size and brought down, so thin lines stay clean
   const big = await sharp(Buffer.from(draw()), { density: 144 }).png().toBuffer();
-  const { size } = await sharp(big).resize(W, H).jpeg({ quality: 82, mozjpeg: true }).toFile(file);
+  const { size } = await sharp(big).resize(W * 1.5, H * 1.5).jpeg({ quality: 82, mozjpeg: true }).toFile(file);
   console.log(file, `${Math.round(size / 1024)} KB`);
+}
+
+for (const name of ["canal", "castle", "city", "clock", "coast", "columns", "desert", "forest", "hills", "island", "lake", "mosque", "oldtown", "pagoda", "palace", "river", "road", "ruins", "snow", "temple", "tower"]) {
+  const file = `${out}/${name}.jpg`;
+  const was = await sharp(file).toBuffer();
+  if ((await sharp(was).metadata()).width !== W) continue; // it has the size already
+  const { size } = await sharp(was).resize(W * 1.5, H * 1.5, { kernel: "lanczos3" }).sharpen({ sigma: 1.3, m1: 0, m2: 2.6 }).jpeg({ quality: 80, mozjpeg: true }).toFile(file);
+  console.log(file, `${Math.round(size / 1024)} KB, enlarged`);
 }

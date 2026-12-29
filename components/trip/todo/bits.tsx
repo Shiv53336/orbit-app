@@ -28,9 +28,9 @@ export function SheetLine({ icon, label, sub, red, onClick }: { icon: IconName; 
   );
 }
 
-export function SwitchLine({ label, checked, onChange }: { label: ReactNode; checked: boolean; onChange: (on: boolean) => void }) {
+export function SwitchLine({ label, red, checked, onChange }: { label: ReactNode; /** For Urgent; every other switch is green when it is on */ red?: boolean; checked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="td-sw">
+    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className={cn("td-sw", red && "td-sw-red")}>
       <span>{label}</span>
       <i aria-hidden />
     </button>

@@ -172,6 +172,10 @@ export class LocalRepository implements Repository {
     return trip;
   }
 
+  async lookUp(): Promise<{ gone: null }> {
+    return { gone: null };
+  }
+
   unsent(): boolean {
     return typeof navigator !== "undefined" && navigator.onLine === false;
   }

@@ -204,7 +204,7 @@ export function ItemSheet({ item, onTick, onClose }: { item: ChecklistItem; onTi
         {mine && (!trip.agency || canEdit) && <WhoPicker trip={trip} value={item.who ?? null} onChange={(who) => void repo().update(trip.id, "checklist", item.id, { who })} />}
         {mine && (
         <div>
-          <SwitchLine label="Urgent" checked={!!item.urgent} onChange={(urgent) => void repo().update(trip.id, "checklist", item.id, { urgent })} />
+          <SwitchLine red label="Urgent" checked={!!item.urgent} onChange={(urgent) => void repo().update(trip.id, "checklist", item.id, { urgent })} />
           {trip.agency && canEdit && (item.staff || tickedApart(trip, item)) && <SwitchLine label="Only for us, not the travellers" checked={!!item.staff} onChange={(staff) => void repo().update(trip.id, "checklist", item.id, { staff })} />}
           <SheetLine icon="pencil" label="Change the words" onClick={() => setDraft((d) => d ?? item.text)} />
           <SheetLine icon="calendar" label={link ? "Change its day or stop" : "Link it to a day or stop"} sub={link || "Shows when it is needed"} onClick={() => setLinking(true)} />

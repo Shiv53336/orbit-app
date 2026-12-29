@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SAVE_FAILED, saved } from "./saved";
+import { SAVE_FAILED, saved, saveFailedWords } from "./saved";
 
 const never = () => new Promise<void>(() => undefined);
 const heard: unknown[] = [];
@@ -43,13 +43,19 @@ describe("saved", () => {
   });
   it("announces a refusal that comes after the screen moved on", async () => {
     let refuse!: (e: Error) => void;
-    const p = saved(new Promise<void>((_, r) => (refuse = r)));
+    const p = saved(new Promise<void>((_, r) => (refuse = r)), "t1");
     await vi.advanceTimersByTimeAsync(1000);
     await p;
     const e = new Error("denied");
     refuse(e);
     await vi.advanceTimersByTimeAsync(0);
-    expect(heard).toEqual([[SAVE_FAILED, e]]);
+    expect(heard).toEqual([[SAVE_FAILED, { error: e, tripId: "t1" }]]);
+  });
+  it("doesn't send anyone to a trip that is gone", () => {
+    expect(saveFailedWords("Tirth Yatra", true)).toBe(`"Tirth Yatra" was deleted, or you are no longer on it. Your last change to it wasn't saved.`);
+    expect(saveFailedWords(undefined, true)).toMatch(/^The trip you changed was deleted/);
+    expect(saveFailedWords("Goa", false)).toBe(`A change to "Goa" couldn't be saved. Open the trip and check it.`);
+    expect(saveFailedWords(undefined, null)).toBe("One change couldn't be saved. Open the trip and check it.");
   });
   it("a quick answer doesn't make later saves impatient", async () => {
     await saved(Promise.resolve());

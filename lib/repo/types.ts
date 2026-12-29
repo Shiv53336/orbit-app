@@ -60,6 +60,8 @@ export interface Repository {
   updateTrip(tripId: string, patch: TripPatch, base?: Trip): Promise<void>;
   /** Whether a change this person made to the trip is still only on this phone: no signal, or a slow one. */
   unsent(tripId: string): boolean;
+  /** Asks the server whether this person can still open a trip (null: it gave no answer), with the trip's name if known */
+  lookUp(tripId: string): Promise<{ name?: string; gone: boolean | null }>;
   deleteTrip(tripId: string): Promise<void>;
   /**
    * The trip as it is saved now, when nothing was ever added to it (photo, expense, document, booking, to-do);

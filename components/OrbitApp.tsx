@@ -28,7 +28,9 @@ import { LoginFlow } from "./login/LoginFlow";
 import { HubScreen } from "./screens/HubScreen";
 import { TripScreen } from "./trip/TripScreen";
 import { OVERLAY_ROOT_ID } from "./ui/Sheet";
-import { SAVE_FAILED } from "@/lib/repo/saved";
+import { SAVE_FAILED, saveFailedWords, type SaveFailed } from "@/lib/repo/saved";
+import { followClock, useClock24 } from "@/lib/clock";
+import { installLanguages } from "./ui/languages";
 import { toast, toastError } from "./ui/Toast";
 
 const INTRO_KEY = "orbit.v1.introSeen";
@@ -113,6 +115,18 @@ function Router() {
   const route = useRoute();
   const outcome = useOutcome();
   const signedIn = user?.id ?? null;
+  // The screens below are drawn again with it, so every time on them follows the phone's clock
+  useClock24();
+  // A full phone is said once, when a file could not be saved, on whatever screen: files are added inside trips.
+  // It stays until it is closed, since what is at stake are the photos themselves
+  useEffect(() => {
+    let told = 0;
+    return onStorageFull(() => {
+      if (Date.now() - told < 5 * 60_000) return;
+      told = Date.now();
+      toastError("This phone is out of storage. New photos and files are kept only until Orbit closes: free some space, and keep Orbit open until they are uploaded.");
+    });
+  }, []);
   // Google Play hands over any purchase that wasn't counted yet (app closed mid-purchase) once billing starts
   useEffect(() => {
     if (signedIn && paidPlansEnabled()) void initPurchases();
@@ -161,15 +175,6 @@ function Router() {
 /** Home is the person's own trips, or their agency's trips when they run one and have switched to it. */
 function Home({ user }: { user: AppUser }) {
   const { agency, mode, setup } = useAgencyState(user.id);
-  // A full phone is said once, when a file could not be saved: until then it failed without a word
-  useEffect(() => {
-    let told = 0;
-    return onStorageFull(() => {
-      if (Date.now() - told < 5 * 60_000) return;
-      told = Date.now();
-      toast("This phone is out of storage. New photos and files are kept only until Orbit closes: free some space, and keep Orbit open until they are uploaded.");
-    });
-  }, []);
   useEffect(() => {
     if (repo().kind !== "firebase") return;
     // A new phone brings the agency back from the account; and details changed on another device reach
@@ -230,9 +235,19 @@ export function OrbitApp() {
   useSheetHistory();
   useInviteLinks();
   useEffect(() => installErrorReporting(), []);
+  useEffect(() => installLanguages(document.getElementById("app-shell")), []);
+  useEffect(() => followClock(), []);
   useEffect(() => {
     // A change that was saved on the phone, and that the server then refused
-    const failed = () => toastError("One change couldn't be saved. Open the trip and check it.");
+    const failed = (e: Event) => {
+      const { tripId, name } = (e as CustomEvent<SaveFailed>).detail ?? {};
+      if (!tripId) return toastError(saveFailedWords(name, null));
+      // Refused mostly because the trip was deleted, or this person was taken off it: then there is nothing to open
+      void repo()
+        .lookUp(tripId)
+        .catch(() => ({ name: undefined, gone: null }))
+        .then((now) => toastError(saveFailedWords(now.name ?? name, now.gone)));
+    };
     // The agency's own details (or their removal), which are on the person's account and on no trip
     const agency = (e: Event) =>
       toastError(

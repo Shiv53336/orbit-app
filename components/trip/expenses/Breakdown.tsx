@@ -12,7 +12,8 @@ import { cn } from "../../ui/cn";
 import { useTripData } from "../TripContext";
 import { useFold } from "./BigSettle";
 import { CATEGORY_ORDER } from "./look";
-import { Bar, Picture, Sec, useFit, useNames } from "./parts";
+import { useFit } from "../../ui/useFit";
+import { Bar, Picture, Sec, useNames } from "./parts";
 
 /** Up to this many days, each has its line; a longer trip lists the days with spending */
 const ALL_DAYS = 10;

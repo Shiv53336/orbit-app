@@ -23,7 +23,6 @@ export interface Saved {
 /** The papers standing in a wallet, each showing its top edge; a tap takes one out. The pocket in front says whether they open with no signal. */
 export function Wallet({ docs, stops, now, isHere, saved, onOpen }: { docs: TripDoc[]; stops: Map<string, StopAt>; now: Date; isHere: (d: TripDoc) => boolean; saved: Saved; onOpen: (d: TripDoc) => void }) {
   const { trip, me } = useTripData();
-  const around = aroundOf(trip);
 
   /** The day first: it is what a paper is looked for by. Whose it is goes on a line of its own, so neither is cut off. */
   function lines(d: TripDoc): string[] {
@@ -41,7 +40,7 @@ export function Wallet({ docs, stops, now, isHere, saved, onOpen }: { docs: Trip
         {docs.map((d) => {
           const closed = d.visibility === "private" || !!d.forMemberId;
           const at = stopOf(d, stops);
-          const look = paperLook(d, at?.stop, around);
+          const look = paperLook(d, at?.stop, aroundOf(trip, d.stopId ?? d.day ?? undefined));
           const state = paperState(trip, d, at, now);
           return (
             <li key={d.id}>

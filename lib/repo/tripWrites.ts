@@ -14,6 +14,8 @@ interface Waiting extends TripChange {
   id: string;
   uid: UserId;
   tripId: string;
+  /** What the trip was called, to say so if the change is refused once the trip is gone */
+  name?: string;
   at: number;
 }
 
@@ -26,7 +28,7 @@ export interface TripWritesDeps {
   /** A trip's waiting changes are different now: show it again */
   changed(tripId: string): void;
   /** The server refused a change for good, after the screen had moved on */
-  lost(error: unknown): void;
+  lost(error: unknown, tripId: string, name?: string): void;
   /** There is a connection, and this person is the one signed in to the server */
   ready(uid: UserId): boolean;
   newId(): string;
@@ -102,7 +104,7 @@ export class TripWrites {
 
     const last = this.queue.filter((w) => w.tripId === tripId && w.uid === uid).at(-1);
     const joined = last && !this.inFlight.has(last.id) ? joinChanges(last, change) : null;
-    const entry: Waiting = { ...(joined ?? change), id: this.deps.newId(), uid, tripId, at: Date.now() };
+    const entry: Waiting = { ...(joined ?? change), id: this.deps.newId(), uid, tripId, name: base.name, at: Date.now() };
     const done = new Promise<void>((resolve, reject) => this.results.set(entry.id, { resolve, reject }));
     if (joined && last) {
       const earlier = this.results.get(last.id);
@@ -157,7 +159,7 @@ export class TripWrites {
         this.finish(next, false);
         const waiter = this.results.get(next.id);
         if (waiter) waiter.reject(e);
-        else this.deps.lost(e);
+        else this.deps.lost(e, next.tripId, next.name);
       } finally {
         this.inFlight.delete(next.id);
         if (!this.queue.includes(next)) this.results.delete(next.id);

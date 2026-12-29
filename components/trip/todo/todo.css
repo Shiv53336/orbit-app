@@ -7,7 +7,6 @@
   --td-mark: #cfc8b8;
   --td-red-a: #b93f35;
   --td-red-b: #8e2219;
-  --td-off: #cbc4b3;
   --td-green: #dff0e6;
   --td-blue: #e2eaf8;
   --td-blue-ink: #1f3a68;
@@ -18,7 +17,6 @@
   --td-mark: #4a5878;
   --td-red-a: #a3372e;
   --td-red-b: #7a1d15;
-  --td-off: #4a5878;
   --td-green: rgba(111, 211, 165, 0.16);
   --td-blue: rgba(106, 135, 189, 0.22);
   --td-blue-ink: #c3d1ea;
@@ -705,7 +703,7 @@ textarea.td-wf {
   width: 50px;
   height: 30px;
   border-radius: 15px;
-  background: var(--td-off);
+  background: var(--pp-off);
   transition: background 0.2s;
 }
 .td-sw > i::after {
@@ -721,6 +719,10 @@ textarea.td-wf {
   transition: translate 0.2s;
 }
 .td-sw[aria-checked="true"] > i {
+  background: var(--pp-on);
+}
+/* Urgent is the red one */
+.td-sw-red[aria-checked="true"] > i {
   background: var(--pp-warn);
 }
 .td-sw[aria-checked="true"] > i::after {

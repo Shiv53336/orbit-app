@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Icon } from "./Icon";
+import { useSheetOpen } from "./Sheet";
 import { cn } from "./cn";
 
 interface ToastItem {
@@ -86,9 +87,11 @@ export function ToastHost() {
     () => current,
     () => null,
   );
+  // Over a sheet its place at the foot is where the choices are: it stands at the top then, over the dimmed page
+  const sheet = useSheetOpen();
   return (
     <div
-      className="absolute bottom-[calc(max(var(--safe-b),1.5rem)+4.5rem)] inset-x-0 z-[80] flex justify-center px-4 pointer-events-none"
+      className={cn("absolute inset-x-0 z-[80] flex justify-center px-4 pointer-events-none", sheet ? "top-[calc(var(--safe-t)+0.375rem)]" : "bottom-[calc(max(var(--safe-b),1.5rem)+4.5rem)]")}
       role="status"
       aria-live="polite"
     >
@@ -109,11 +112,7 @@ function Note({ t }: { t: ToastItem }) {
       className={cn("pp-toast animate-toast", solid && "pointer-events-auto")}
     >
       {t.error && (
-        <Icon
-          name="x"
-          className="w-4 h-4 shrink-0 text-danger-bright"
-          strokeWidth={2.6}
-        />
+        <Icon name="alert" className="w-5 h-5 shrink-0 text-danger-bright" />
       )}
       {t.progress && <b className="sr-only">{t.progress.label}</b>}
       <span aria-hidden={t.progress ? true : undefined}>{t.msg}</span>
@@ -136,7 +135,7 @@ function Note({ t }: { t: ToastItem }) {
           aria-label="Dismiss"
           className="w-11 h-11 rounded-full hover:bg-white/15 flex items-center justify-center shrink-0"
         >
-          <Icon name="x" className="w-4 h-4" strokeWidth={2.4} />
+          <Icon name="x" className="w-5 h-5" />
         </button>
       )}
     </div>

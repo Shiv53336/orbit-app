@@ -110,7 +110,7 @@ describe("stopKind: the small picture of a stop", () => {
     kinds(VARANASI, {
       hotel: ["Check in at BrijRama Palace", "Night stay · Mahanandi"],
       show: ["Ganga Aarti, Dashashwamedh Ghat"],
-      ghat: ["Assi Ghat", "Manikarnika Ghat"],
+      ghat: ["Assi Ghat"], "ghat-2": ["Dashashwamedh Ghat"], "ghat-3": ["Manikarnika Ghat"],
       temple: ["Kashi Vishwanath Temple"],
       stupa: ["Sarnath, Dhamek Stupa", "Chaukhandi Stupa"],
       fort: ["Ramnagar Fort"],

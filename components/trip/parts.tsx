@@ -14,6 +14,7 @@ import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { setPageIcons } from "../ui/statusIcons";
 import { DayBars, HeroText, People, PlaceHero, RoundButton, StatusPill, useTripPicture } from "../paper";
+import { useBar } from "../paper/useBar";
 import { InviteScreen } from "./InviteScreen";
 import { useTripData } from "./TripContext";
 import { TripMenu } from "./info/TripMenu";
@@ -104,22 +105,12 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
   const picture = useTripPicture(trip, phase.phase === "live" ? phase.day : undefined);
   // The picture (and the navy bar that replaces it on scroll) runs under the status bar: white icons there
   useEffect(() => setPageIcons("photo"), []);
-  const barRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const [compact, setCompact] = useState(false);
-  useEffect(() => {
-    const el = titleRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    // The bar takes over once the words have gone up under it (its height includes the status bar)
-    const barH = Math.round(barRef.current?.offsetHeight || 60);
-    const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting), { root: el.closest("main"), rootMargin: `-${barH}px 0px 0px 0px` });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+  const { bar: barRef, cls: barCls } = useBar(titleRef);
 
   return (
     <>
-      <div ref={barRef} className={cn("pp-bar", compact && "pp-bar-on")}>
+      <div ref={barRef} className={barCls}>
         <RoundButton label="Back to Home" icon="chevronLeft" onClick={() => navigate({ name: "hub" })} />
         <p className="pp-bar-title" aria-hidden>
           {bar ?? trip.name}
