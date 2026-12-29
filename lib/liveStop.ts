@@ -1,5 +1,6 @@
 import { tripMinutes } from "./tripClock";
 import { sortStops, stopStatuses, tripPhase } from "./dates";
+import { closingMin } from "./dayTimes";
 import type { Stop, Trip } from "./types";
 
 export interface LiveStop {
@@ -7,6 +8,8 @@ export interface LiveStop {
   stop: Stop | null;
   /** True when its time has come */
   here: boolean;
+  /** An earlier stop nobody ticked, offered once the day's last one is done */
+  earlier: boolean;
   /** Stops planned today; 0 is a free day rather than a finished one */
   count: number;
   nowMin: number;
@@ -14,21 +17,30 @@ export interface LiveStop {
   tomorrow: Stop | null;
 }
 
-/** What a live trip is doing now. Home and the Plan both read it, so they always name the same stop. */
-export function liveStop(trip: Pick<Trip, "startDate" | "days">, now: Date): LiveStop | null {
+/**
+ * What a live trip is doing now. Home and the Plan both read it, so they always name the same stop.
+ * `canEdit`: true for someone who can tick stops: after the last one, those still open come up again. False for
+ * someone who can't: a place that has closed is behind them, though nobody ticked it. Left out: neither.
+ */
+export function liveStop(trip: Pick<Trip, "startDate" | "days">, now: Date, canEdit?: boolean): LiveStop | null {
   const phase = tripPhase(trip as Trip, now);
   if (phase.phase !== "live") return null;
   const day = trip.days[phase.day - 1];
   const stops = sortStops(day?.stops ?? []);
   const statuses = day ? stopStatuses(trip, phase.day, { ...day, stops }, now) : [];
   const at = statuses.indexOf("now");
-  const here = at >= 0 && !stops[at].done;
-  const stop = here ? stops[at] : (stops.find((s, i) => !s.done && statuses[i] === "upcoming") ?? null);
+  const nowMin = tripMinutes(trip, now);
+  const shut = canEdit === false && at >= 0 && (closingMin(stops[at]) ?? Infinity) <= nowMin;
+  const here = at >= 0 && !stops[at].done && !shut;
+  const next = here ? stops[at] : stops.find((s, i) => !s.done && statuses[i] === "upcoming");
+  const open = !next && canEdit ? stops.find((s) => !s.done) : undefined;
+  const stop = next ?? open ?? null;
   return {
     stop,
     here,
+    earlier: !!open,
     count: stops.length,
-    nowMin: tripMinutes(trip, now),
+    nowMin,
     tomorrow: sortStops(trip.days[phase.day]?.stops ?? [])[0] ?? null,
   };
 }

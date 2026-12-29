@@ -106,7 +106,7 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
       return;
     }
     // The stop on the ticket tears it off, when the ticket is on screen to be seen
-    const onTicket = tick.done && liveStop(trip, new Date())?.stop?.id === stop.id;
+    const onTicket = tick.done && liveStop(trip, new Date(), canEdit)?.stop?.id === stop.id;
     const box = document.querySelector("[data-plan-ticket]")?.getBoundingClientRect();
     if (!onTicket || !ticket.current || !box || box.bottom <= 100) {
       void save(tick);

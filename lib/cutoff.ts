@@ -469,10 +469,10 @@ const CLOSES_SOON = 60;
 
 /**
  * What a ticket says about the stop the group is at or goes to next, on Home and on the Plan alike. `over`: it has
- * most likely moved on, so the ticket asks. `closes`: the closing time is worth a line.
+ * most likely moved on, or the stop is an earlier one still open (`earlier`), so the ticket asks. `closes`: the closing time is worth a line.
  */
-export function ticketSays(stop: Pick<Stop, "time" | "closesAt" | "stayMin" | "done">, here: boolean, nowMin: number, canEdit: boolean): { over: boolean; closes: boolean; kick: string } {
-  const over = canEdit && here && probablyOver(stop, nowMin);
+export function ticketSays(stop: Pick<Stop, "time" | "closesAt" | "stayMin" | "done">, here: boolean, nowMin: number, canEdit: boolean, earlier = false): { over: boolean; closes: boolean; kick: string } {
+  const over = canEdit && (earlier || (here && probablyOver(stop, nowMin)));
   const closing = closingMin(stop);
   const closes = closing !== null && !over && (nowMin < minutesOf(stop.time) ? closesTooSoon(stop) : closing - nowMin <= CLOSES_SOON);
   return { over, closes, kick: over ? "Done with this stop?" : here ? "Here now" : "Next stop" };

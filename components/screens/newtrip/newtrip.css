@@ -602,7 +602,7 @@
   margin: 0;
 }
 
-/* "Got a plan already?" and "More options" */
+/* "Import a plan" and "More options" */
 .nt-import {
   display: flex;
   align-items: center;

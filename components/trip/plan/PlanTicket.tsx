@@ -3,6 +3,7 @@
 import { useMemo, type Ref } from "react";
 import { minutesOf, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
 import { ticketSays } from "@/lib/cutoff";
+import { todayOver } from "@/lib/homeTrip";
 import { tripTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm, mapsPlaceUrl } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
@@ -41,7 +42,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
   const online = useOnline();
   const now = useNow();
   const phase = tripPhase(trip, now);
-  const live = useMemo(() => liveStop(trip, now), [trip, now]);
+  const live = useMemo(() => liveStop(trip, now, canEdit), [trip, now, canEdit]);
   const empty = trip.days.every((d) => !d.stops.length);
   const place = useTripSpot(trip, online && empty);
 
@@ -183,7 +184,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
         {pic}
         <div className="pl-tk-body">
           <Kick tint={next ? fmtTime(next.time) : undefined}>{next ? "Tomorrow" : last ? "Last day" : "Today"}</Kick>
-          <h2 className="pp-tk-title">{live.count ? "Today is done" : "A free day"}</h2>
+          <h2 className="pp-tk-title">{live.count ? todayOver(trip.days[day - 1].stops) : "A free day"}</h2>
           <p className="pp-note">{next ? `You start at ${stopPlace(next, en)}.` : last ? "That was the last stop of the trip." : "Nothing is planned for tomorrow yet."}</p>
         </div>
       </Ticket>
@@ -196,6 +197,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
       stop={s}
       day={day}
       here={live.here}
+      earlier={live.earlier}
       nowMin={live.nowMin}
       en={en}
       pic={pic}
@@ -215,8 +217,8 @@ function wayTo(dayStops: Stop[], stop: Stop, unit: ReturnType<typeof useDistance
   return leg && !leg.suspect ? fmtKm(leg.km, leg.estimated, unit) : "";
 }
 
-function LiveTicket({ stop, day, here, nowMin, en, pic, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; nowMin: number; en: boolean; pic: React.ReactNode; far: string; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
-  const { over, closes, kick } = ticketSays(stop, here, nowMin, canEdit);
+function LiveTicket({ stop, day, here, earlier, nowMin, en, pic, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; earlier: boolean; nowMin: number; en: boolean; pic: React.ReactNode; far: string; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
+  const { over, closes, kick } = ticketSays(stop, here, nowMin, canEdit, earlier);
   const place = stopPlace(stop, en);
   const at = minutesOf(stop.time);
   // One thing that can't wait stays in view: the booking to show at the gate, a closing time close by, a rule ("No phones")
@@ -256,7 +258,7 @@ function LiveTicket({ stop, day, here, nowMin, en, pic, far, docs, acts, canEdit
       <button type="button" className="pl-tk-open" onClick={() => acts.openStop(stop, day)}>
         {pic}
         <span className="pl-tk-body block">
-          <Kick tint={here ? undefined : `in ${fmtClimbTime(at - nowMin)}`}>{kick}</Kick>
+          <Kick tint={here || earlier ? undefined : `in ${fmtClimbTime(at - nowMin)}`}>{kick}</Kick>
           <span className="pp-tk-title pl-tk-3">{place}</span>
           <span className="pp-note block">
             {[fmtTime(stop.time), far].filter(Boolean).join(", ")}

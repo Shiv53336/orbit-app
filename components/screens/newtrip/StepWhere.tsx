@@ -195,10 +195,10 @@ export function StepWhere({
           {hint && ideas && <p className="nt-note">{hint}</p>}
           {onImport && (
             <button type="button" onClick={onImport} className="nt-import">
-              <Icon name="file" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+              <Icon name="plan" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
               <span>
-                <b>Got a plan already?</b>
-                <small>Import a PDF, screenshot or message</small>
+                <b>Import a plan</b>
+                <small>From a PDF, photo or message</small>
               </span>
               <Icon name="chevronRight" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
             </button>

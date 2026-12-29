@@ -68,13 +68,13 @@ export function PlaceTicket({ greeting, first, onStart }: { greeting: ReactNode;
 }
 
 /** Most people already have a plan somewhere, or a code from a friend. */
-export function OtherWays({ busy, onImport, onJoin }: { busy: boolean; onImport: () => void; onJoin: () => void }) {
+export function OtherWays({ busy, onImport, onJoin, onSample }: { busy: boolean; onImport: () => void; onJoin: () => void; /** For somebody who has not made a trip yet */ onSample?: () => void }) {
   return (
     <section className="pp-blk" aria-labelledby="hm-ways">
       <PaperHead id="hm-ways" title="Already have a plan?" />
       <div className="hm-ways">
         <button type="button" className="hm-o" onClick={onJoin}>
-          <HomeIcon name="ticket" />
+          <Icon name="ticket" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
           <span>
             <b>Join with a code</b>
             <small>Someone invited you to their trip</small>
@@ -82,13 +82,23 @@ export function OtherWays({ busy, onImport, onJoin }: { busy: boolean; onImport:
           <Icon name="chevronRight" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
         </button>
         <button type="button" className="hm-o" onClick={onImport} disabled={busy} aria-busy={busy || undefined}>
-          <HomeIcon name="page" />
+          <Icon name="plan" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
           <span>
             <b>{busy ? "Getting ready…" : "Import a plan"}</b>
             <small>From a PDF, photo or message</small>
           </span>
           <Icon name="chevronRight" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
         </button>
+        {onSample && (
+          <button type="button" className="hm-o" onClick={onSample}>
+            <Icon name="map" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+            <span>
+              <b>Look at a sample trip</b>
+              <small>See how a finished plan works</small>
+            </span>
+            <Icon name="chevronRight" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+          </button>
+        )}
       </div>
     </section>
   );

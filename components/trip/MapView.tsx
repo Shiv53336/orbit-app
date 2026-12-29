@@ -121,7 +121,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
       ];
 
   // A day on the map always has one of its stops on the card: the one that was tapped, else where the group goes next
-  const next = useMemo(() => liveStop(trip, now)?.stop?.id, [trip, now]);
+  const next = useMemo(() => liveStop(trip, now, canEdit)?.stop?.id, [trip, now, canEdit]);
   const standing = useMemo(() => {
     const pinned = focus !== null ? sortedDays[focus - 1].stops.filter((s) => s.coords) : [];
     return (pinned.find((s) => s.id === next) ?? pinned.find((s) => !s.done) ?? pinned[0])?.id ?? null;

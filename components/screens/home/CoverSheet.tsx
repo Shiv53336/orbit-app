@@ -42,6 +42,9 @@ export function CoverSheet({ trip, onClose }: { trip: Trip; onClose: () => void 
   const now = useTripPicture(trip);
   const place = useTripPicture({ ...trip, badge: undefined });
   const drawn = isDrawnCover(trip) ? now.sources[0] : null;
+  // The drawing of the place is offered already, as the place itself: not a second time below
+  const others = DRAWN_COVERS.filter((d) => artOf(d.icon) !== place.sources[0]);
+  const asPlace = !own && now.sources[0] === place.sources[0];
   const best = useMemo(() => [...photos].sort((a, b) => (b.favBy?.length ?? 0) - (a.favBy?.length ?? 0) || b.uploadedAt - a.uploadedAt).slice(0, own ? 4 : 5), [photos, own]);
 
   async function use(run: () => Promise<CoverUndo | null>) {
@@ -69,9 +72,9 @@ export function CoverSheet({ trip, onClose }: { trip: Trip; onClose: () => void 
             <span>The cover now</span>
           </button>
         )}
-        <button type="button" aria-pressed={!own && !drawn} disabled={busy} onClick={() => (own || drawn ? void use(() => ownPlaceCover(trip)) : onClose())}>
+        <button type="button" aria-pressed={asPlace} disabled={busy} onClick={() => (asPlace ? onClose() : void use(() => ownPlaceCover(trip)))}>
           <Img sources={place.sources} eager />
-          <span>{trip.destinations?.[0]?.name || "The place"}</span>
+          <span dir="auto">{trip.destinations?.[0]?.name || "The place"}</span>
         </button>
         {best.map((p) => (
           <Choice key={p.id} photo={p} disabled={busy} onPick={() => void use(() => photoCover(trip, p))} />
@@ -93,7 +96,7 @@ export function CoverSheet({ trip, onClose }: { trip: Trip; onClose: () => void 
       </label>
       <h3 className="hm-sub">Orbit&apos;s drawings</h3>
       <div className="in-covers hm-covers pb-1">
-        {DRAWN_COVERS.map((d) => (
+        {others.map((d) => (
           <button key={d.icon} type="button" aria-pressed={drawn === artOf(d.icon)} disabled={busy} onClick={() => (drawn === artOf(d.icon) ? onClose() : void use(() => drawnCover(trip, d.icon)))}>
             <Img sources={[artOf(d.icon)]} eager />
             <span>{d.label}</span>

@@ -44,7 +44,7 @@ export function OrbitEditorSheet({
   agency?: TripAgency;
   /** Open "Import a plan" as soon as the new trip opens */
   thenImport?: boolean;
-  /** "Got a plan already?" in the first step: skips the rest, and takes the name and dates from the plan */
+  /** "Import a plan" in the first step: skips the rest, and takes the name and dates from the plan */
   onImport?: () => void;
   onClose: () => void;
 }) {

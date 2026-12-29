@@ -6,7 +6,7 @@ import { canEditPlan } from "@/lib/agency";
 import { ticketSays } from "@/lib/cutoff";
 import { dayProgress, fmtSpan, fmtTime, minutesOf, tripEndISO } from "@/lib/dates";
 import { fmtKm, mapsPlaceUrl } from "@/lib/geo";
-import { dayView, inWords, shortClock, todayView, type TodayView } from "@/lib/homeTrip";
+import { dayView, inWords, oneLine, shortClock, todayOver, todayView, type TodayView } from "@/lib/homeTrip";
 import { patchStop, patchStopNow } from "@/lib/ops";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import type { AppUser, Stop, Trip } from "@/lib/types";
@@ -87,7 +87,7 @@ function restOfTrip(trip: Trip, today: TodayView, canEdit: boolean, en: boolean)
   const last = today.day >= trip.days.length;
   const next = today.at.tomorrow;
   return {
-    title: today.at.count ? "Today is done" : "Nothing planned today",
+    title: today.at.count ? todayOver(today.stops) : "Nothing planned today",
     note: next ? `You start tomorrow at ${stopPlace(next, en)}.` : last ? "This is the last day of the trip." : "Nothing is planned for tomorrow yet.",
     next,
     // One useful step: fill an empty today, look at tomorrow, or fill an empty tomorrow
@@ -115,13 +115,13 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
   const [en] = usePlanEnglish(trip);
   const unit = useDistanceUnit();
   const ticket = useRef<TicketHandle>(null);
+  const canEdit = canEditPlan(trip, user.id);
   const { shown, markDone } = useTicks(trip, ticket, useCallback((s: Stop) => stopPlace(s, en), [en]));
-  const today = todayView(shown, now);
+  const today = todayView(shown, now, canEdit);
   const picture = useTripPicture(trip, today?.day);
   if (!today) return null;
-  const canEdit = canEditPlan(trip, user.id);
-  const { stop, here, nowMin } = today.at;
-  const says = stop && ticketSays(stop, here, nowMin, canEdit);
+  const { stop, here, earlier, nowMin } = today.at;
+  const says = stop && ticketSays(stop, here, nowMin, canEdit, earlier);
   const note = stop ? stopNote(stop, en) : "";
   const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
   const ahead = rest?.next ? dayView(trip, today.day + 1) : null;
@@ -142,6 +142,7 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
       />
       <Ticket
         ref={ticket}
+        onPull={stop && canEdit ? () => markDone(stop) : undefined}
         live
         label={stop ? "Next stop" : "Today"}
         stub={
@@ -159,15 +160,21 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
         {stop ? (
           <>
             <Kick tint={says?.over ? undefined : here ? `since ${fmtTime(stop.time)}` : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{says?.kick}</Kick>
-            <h3 className="pp-tk-title">{stopPlace(stop, en)}</h3>
-            {note && <p className="pp-note line-clamp-2">{note}</p>}
+            <h3 className="pp-tk-title" dir="auto">
+                {stopPlace(stop, en)}
+              </h3>
+            {note && (
+                <p className="pp-note line-clamp-2" dir="auto">
+                  {note}
+                </p>
+              )}
             {says?.closes && <Closes stop={stop} />}
             <Facts
               items={[
-                { label: "Time", value: fmtTime(stop.time) },
+                { label: "Time", value: oneLine(fmtTime(stop.time)) },
                 // Left out when Orbit can't know it: the day's first stop, a stop without a pin
-                ...(today.leg ? [{ label: "Distance", value: fmtKm(today.leg.km, today.leg.estimated, unit) }] : []),
-                { label: "Stop", value: `${today.index + 1} of ${today.stops.length}` },
+                ...(today.leg ? [{ label: "Distance", value: oneLine(fmtKm(today.leg.km, today.leg.estimated, unit)) }] : []),
+                { label: "Stop", value: oneLine(`${today.index + 1} of ${today.stops.length}`) },
               ]}
             />
           </>
@@ -180,8 +187,8 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
               <Facts
                 items={[
                   { label: "Stops", value: ahead.stops.length },
-                  ...(ahead.route ? [{ label: "Distance", value: fmtKm(ahead.route.km, ahead.route.estimated, unit) }] : []),
-                  { label: "Day", value: `${ahead.day} of ${trip.days.length}` },
+                  ...(ahead.route ? [{ label: "Distance", value: oneLine(fmtKm(ahead.route.km, ahead.route.estimated, unit)) }] : []),
+                  { label: "Day", value: oneLine(`${ahead.day} of ${trip.days.length}`) },
                 ]}
               />
             )}
@@ -210,19 +217,21 @@ function Route({ today }: { today: TodayView }) {
   const { index, stops, done } = today;
   useEffect(() => {
     const el = box.current;
-    const dot = el?.children[Math.max(0, index)] as HTMLElement | undefined;
+    const dot = el?.firstElementChild?.children[Math.max(0, index)] as HTMLElement | undefined;
     if (el && dot && el.scrollWidth > el.clientWidth + 1) el.scrollLeft = dot.offsetLeft - el.offsetLeft - el.clientWidth / 2 + dot.offsetWidth / 2;
   }, [index, stops.length]);
   return (
     <div ref={box} className="hm-route" role="img" aria-label={`${done} of ${stops.length} ${stops.length === 1 ? "stop" : "stops"} done`}>
-      {stops.map((s, i) => (
-        <span key={s.id} className={s.done ? "hm-d" : i === index ? "hm-n" : undefined}>
-          <i>
-            <Icon name="check" className="w-[13px] h-[13px]" strokeWidth={3} />
-          </i>
-          {shortClock(s.time)}
-        </span>
-      ))}
+      <div>
+        {stops.map((s, i) => (
+          <span key={s.id} className={s.done ? "hm-d" : i === index ? "hm-n" : undefined}>
+            <i>
+              <Icon name="check" className="w-[13px] h-[13px]" strokeWidth={3} />
+            </i>
+            {shortClock(s.time)}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -232,13 +241,13 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
   const [en] = usePlanEnglish(trip);
   const unit = useDistanceUnit();
   const ticket = useRef<TicketHandle>(null);
+  const canEdit = canEditPlan(trip, user.id);
   const { shown, markDone } = useTicks(trip, ticket, useCallback((s: Stop) => stopPlace(s, en), [en]));
-  const today = todayView(shown, now);
+  const today = todayView(shown, now, canEdit);
   const picture = useTripPicture(trip, today?.day);
   if (!today) return null;
-  const canEdit = canEditPlan(trip, user.id);
-  const { stop, here, nowMin } = today.at;
-  const says = stop && ticketSays(stop, here, nowMin, canEdit);
+  const { stop, here, earlier, nowMin } = today.at;
+  const says = stop && ticketSays(stop, here, nowMin, canEdit, earlier);
   const rest = stop ? null : restOfTrip(trip, today, canEdit, en);
   const note = stop ? stopNote(stop, en) : "";
   const places = placesOf(trip);
@@ -250,7 +259,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
           <div className="min-w-0 flex-1">
             <StatusPill live>{`Live, day ${today.day} of ${trip.days.length}`}</StatusPill>
             <h2 className="hm-also-name">
-              <button type="button" onClick={() => openTrip(trip)} aria-label={`Open ${trip.name}`}>
+              <button type="button" dir="auto" onClick={() => openTrip(trip)} aria-label={`Open ${trip.name}`}>
                 {trip.name}
               </button>
             </h2>
@@ -271,6 +280,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
       </div>
       <Ticket
         ref={ticket}
+        onPull={stop && canEdit ? () => markDone(stop) : undefined}
         live
         flat
         row
@@ -293,13 +303,19 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
         <div className="min-w-0 flex-1">
           {stop ? (
             <>
-              <Kick tint={here ? undefined : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{says?.kick}</Kick>
-              <h3 className="pp-tk-title">{stopPlace(stop, en)}</h3>
+              <Kick tint={here || earlier ? undefined : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{says?.kick}</Kick>
+              <h3 className="pp-tk-title" dir="auto">
+                {stopPlace(stop, en)}
+              </h3>
               <p className="pp-note">
                 {here && !says?.over ? `Since ${fmtTime(stop.time)}` : fmtTime(stop.time)}
                 {today.leg && `, ${fmtKm(today.leg.km, today.leg.estimated, unit)}`}
               </p>
-              {note && <p className="pp-note line-clamp-2">{note}</p>}
+              {note && (
+                <p className="pp-note line-clamp-2" dir="auto">
+                  {note}
+                </p>
+              )}
               {says?.closes && <Closes stop={stop} />}
             </>
           ) : (

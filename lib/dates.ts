@@ -251,6 +251,11 @@ export function fmtSpan(startISO: string, endISO: string): string {
   return locale === "en-GB" ? `${a.getDate()} to ${word(b, "long")}` : `${word(a, "long")} to ${b.getDate()}`;
 }
 
+/** "30 Dec 2025", or "Dec 30, 2025" where the month comes first */
+export function fmtDayYear(iso: string): string {
+  return parseISODate(iso).toLocaleDateString(fmtStyle().locale, { day: "numeric", month: "short", year: "numeric" });
+}
+
 /** How far each day of the trip has got, 0 to 1: a day that is over is 1, today is the share of its stops ticked off. */
 export function dayProgress(trip: Pick<Trip, "startDate" | "days">, now: Date): number[] {
   const phase = tripPhase(trip as Trip, now);

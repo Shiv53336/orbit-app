@@ -136,6 +136,9 @@ describe("what a ticket says about the stop, on Home and on the Plan", () => {
     // Someone who can't tick it off is not asked
     expect(say(11, 5, false).kick).toBe("Here now");
   });
+  it("asks about an earlier stop that is still open", () => {
+    expect(ticketSays({ time: "17:00" }, false, at(18), true, true)).toMatchObject({ over: true, kick: "Done with this stop?" });
+  });
   it("asks three hours on where nothing closes", () => {
     expect([ticketSays({ time: "19:30" }, true, at(21), true).over, ticketSays({ time: "19:30" }, true, at(23, 30), true).over]).toEqual([false, true]);
   });

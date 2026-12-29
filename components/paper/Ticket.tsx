@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useRef, type ReactNode } from "react";
+import { forwardRef, useImperativeHandle, useRef, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { cn } from "../ui/cn";
 import { reducedMotion } from "../ui/motion";
 
@@ -9,12 +9,17 @@ export interface TicketHandle {
   tear: (change: () => void) => Promise<void>;
 }
 
+/** How far the stub is pulled, in px, before letting go tears it off; and the first few, which may still be a tap */
+const TEARS = 90;
+const STARTS = 10;
+
 /**
  * A paper ticket: what it says on top, and a stub with its one gold button below a dashed line.
  * It lies over the foot of the picture above it; `flat` puts it on the page instead.
+ * `onPull`: the stub can be pulled off sideways with a finger. It should do what a button on the stub does, and `tear`.
  */
-export const Ticket = forwardRef<TicketHandle, { children: ReactNode; stub?: ReactNode; label?: string; live?: boolean; flat?: boolean; row?: boolean; className?: string }>(function Ticket(
-  { children, stub, label, live, flat, row, className },
+export const Ticket = forwardRef<TicketHandle, { children: ReactNode; stub?: ReactNode; label?: string; live?: boolean; flat?: boolean; row?: boolean; className?: string; onPull?: () => void }>(function Ticket(
+  { children, stub, label, live, flat, row, className, onPull },
   ref,
 ) {
   const root = useRef<HTMLElement>(null);
@@ -26,12 +31,17 @@ export const Ticket = forwardRef<TicketHandle, { children: ReactNode; stub?: Rea
       const t = top.current;
       const s = foot.current;
       if (busy.current) return;
-      if (reducedMotion() || !t || !s || !s.animate) return change();
+      // Pulled with a finger: it goes on from where it was let go
+      const from = s?.style.transform || "none";
+      if (reducedMotion() || !t || !s || !s.animate) {
+        letGo();
+        return change();
+      }
       busy.current = true;
       root.current?.classList.add("pp-tk-torn");
       s.style.zIndex = "3";
       try {
-        const off = s.animate([{ transform: "none" }, { transform: "translate(4px,8px) rotate(3deg)", offset: 0.3 }, { transform: "translate(70px,210px) rotate(16deg)", opacity: 0 }], {
+        const off = s.animate([{ transform: from }, { transform: from === "none" ? "translate(4px,8px) rotate(3deg)" : from, offset: 0.3 }, { transform: "translate(70px,210px) rotate(16deg)", opacity: 0 }], {
           duration: 430,
           easing: "cubic-bezier(.45,.05,.8,.5)",
           fill: "forwards",
@@ -47,6 +57,7 @@ export const Ticket = forwardRef<TicketHandle, { children: ReactNode; stub?: Rea
         change();
         // One frame, so the new words are there before they slide in
         await new Promise((r) => requestAnimationFrame(() => r(null)));
+        s.style.transform = "";
         off.cancel();
         out.cancel();
         t.animate(
@@ -70,13 +81,55 @@ export const Ticket = forwardRef<TicketHandle, { children: ReactNode; stub?: Rea
       }
     },
   }));
+  /** Under a finger: where it came down, how far it went, and whether it is a pull by now */
+  const pull = useRef<{ x: number; dx: number; on: boolean } | null>(null);
+  /** The click that ends a pull is not a tap on a button */
+  const pulled = useRef(false);
+  function letGo() {
+    if (foot.current) foot.current.style.transform = "";
+    root.current?.classList.remove("pp-tk-torn");
+  }
+  function onDown(e: PointerEvent) {
+    pulled.current = false;
+    if (!busy.current && e.isPrimary && e.button === 0) pull.current = { x: e.clientX, dx: 0, on: false };
+  }
+  function onMove(e: PointerEvent<HTMLElement>) {
+    const p = pull.current;
+    const s = foot.current;
+    if (!p || !s) return;
+    p.dx = Math.max(0, e.clientX - p.x);
+    if (!p.on && p.dx > STARTS) {
+      p.on = true;
+      s.setPointerCapture(e.pointerId);
+      root.current?.classList.add("pp-tk-torn");
+    }
+    if (p.on) s.style.transform = `translate(${p.dx * 0.55}px, ${p.dx * 0.2}px) rotate(${Math.min(11, p.dx * 0.07)}deg)`;
+  }
+  function onEnd(off: boolean) {
+    const p = pull.current;
+    const s = foot.current;
+    pull.current = null;
+    if (!p?.on || !s) return;
+    pulled.current = off;
+    if (off && p.dx > TEARS && onPull) return onPull();
+    const from = s.style.transform;
+    letGo();
+    if (!reducedMotion()) s.animate?.([{ transform: from }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.9,.3,1)" });
+  }
+  function onClickCapture(e: MouseEvent) {
+    if (!pulled.current) return;
+    pulled.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  const byHand = onPull && { onPointerDown: onDown, onPointerMove: onMove, onPointerUp: () => onEnd(true), onPointerCancel: () => onEnd(false), onClickCapture, onDragStart: (e: { preventDefault: () => void }) => e.preventDefault() };
   return (
     <section ref={root} aria-label={label} className={cn("pp-tk", flat && "pp-tk-flat", !stub && "pp-tk-whole", className)}>
       <div ref={top} className={cn("pp-tk-top", row && "pp-tk-row")} aria-live={live ? "polite" : undefined}>
         {children}
       </div>
       {stub && (
-        <div ref={foot} className="pp-tk-stub">
+        <div ref={foot} className={cn("pp-tk-stub", onPull && "pp-tk-pull")} {...byHand}>
           {stub}
         </div>
       )}

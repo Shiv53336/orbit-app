@@ -78,7 +78,7 @@ export function TripMenu({ open, onClose, onInvite, onVideo, onPack, onInfo, onI
             chevron
             onClick={run(onInfo)}
           />
-          {canEdit && <OptRow icon="file" title="Import a plan" sub="From a PDF, photo or message" chevron onClick={run(onImport)} />}
+          {canEdit && <OptRow icon="plan" title="Import a plan" sub="From a PDF, photo or message" chevron onClick={run(onImport)} />}
           {(canEdit || track) && <OptRow icon="map" title={track ? "Trek track" : "Add a trek track"} sub={track ? "The line your group follows, with heights" : "A route you recorded on a trek"} chevron onClick={run(onTrack)} />}
           {/* Only while the pack is not simply off or on: paused, saving, or a part missing */}
           {!saved && pack.phase !== "idle" && <OptRow icon="wifiOff" title="Trip pack" sub={packLine(pack)} chevron onClick={run(onPack)} />}

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { dateStyle, forgetDateStyle } from "./dates";
-import { asksEarlier, dayView, firstEmptyDay, inWords, prepLines, shortClock, spanOf, todayView } from "./homeTrip";
+import { asksEarlier, dayView, firstEmptyDay, inWords, leadFirst, plannedWords, prepLines, shortClock, spanOf, todayOver, todayView } from "./homeTrip";
 import type { Booking, ChecklistItem, Stop, Trip } from "./types";
 
 const stop = (id: string, time: string, o: Partial<Stop> = {}) => ({ id, time, place: id, note: "", done: false, ...o }) as Stop;
@@ -34,6 +34,13 @@ describe("today on Home", () => {
   it("counts what is left once every stop is ticked", () => {
     const t = todayView(trip([stop("a", "05:30", { done: true })], [stop("fort", "09:30")]), now(20))!;
     expect([t.at.stop, t.index, t.done, t.at.tomorrow?.id]).toEqual([null, -1, 1, "fort"]);
+  });
+});
+
+describe("two trips on at once", () => {
+  it("lets the one with a stop to come lead, then the one that is done, then the empty one", () => {
+    const [empty, done, due] = [trip([]), trip([stop("a", "05:30", { done: true })]), trip([stop("b", "18:00")])];
+    expect(leadFirst([empty, done, due], now(9))).toEqual([due, done, empty]);
   });
 });
 
@@ -73,9 +80,23 @@ describe("words", () => {
   it("drops AM and PM from the row of dots, and keeps a 24 hour clock as it is", () => {
     expect(shortClock("13:30")).toBe(dateStyle().h24 ? "13:30" : "1:30");
   });
-  it("adds the year to a trip from an earlier one only", () => {
+  it("adds the year to a trip from an earlier one, or more than a year ahead", () => {
     expect(spanOf(trip([]), now(8))).not.toContain("2026");
     expect(spanOf(trip([]), new Date(2027, 3, 1))).toMatch(/, 2026$/);
+    expect(spanOf({ ...trip([]), startDate: "2027-01-23" }, now(8))).not.toContain("2027");
+    expect(spanOf({ ...trip([]), startDate: "2028-01-23" }, now(8))).toMatch(/, 2028$/);
+  });
+  it("gives each end of a trip over New Year its own year", () => {
+    const over = { ...trip([], [], []), startDate: "2025-12-30" };
+    expect(spanOf(over, now(8))).toMatch(/2025 to .*2026$/);
+    expect(spanOf({ ...over, startDate: "2026-12-30" }, now(8))).not.toMatch(/202/);
+  });
+  it("counts the planned days the way people say it", () => {
+    expect([plannedWords(0, 1), plannedWords(0, 4), plannedWords(1, 1), plannedWords(2, 2), plannedWords(3, 3), plannedWords(2, 5)]).toEqual(["Nothing planned yet", "Nothing planned yet", "The day is planned", "Both days planned", "All 3 days planned", "2 of 5 days planned"]);
+  });
+  it("calls a day done only when every stop is", () => {
+    expect(todayOver([{ done: true }, { done: true }])).toBe("Today is done");
+    expect(todayOver([{ done: true }, { done: false }])).not.toContain("done");
   });
 });
 
