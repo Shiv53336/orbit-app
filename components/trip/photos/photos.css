@@ -656,9 +656,9 @@ button.ph-print:active {
   overflow: hidden;
 }
 /* ---------- Picking several ---------- */
+/* No z-index: what it asks ("Delete 1 photo?") comes after it and lies over it */
 .ph-pickbar {
   position: absolute;
-  z-index: 30;
   left: 12px;
   right: 12px;
   bottom: calc(4.75rem + var(--safe-b) + var(--share-bar, 0rem));
