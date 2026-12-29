@@ -251,7 +251,8 @@ export function DeskChrome({ user, agency, trips, openId }: { user: AppUser; age
                   <p className="t-label text-muted">{query ? "Check the spelling, or clear the search to see every trip." : view === "finished" ? "Trips move here the day after they end." : "Start a new client trip and it shows here."}</p>
                 </div>
               )}
-              <p className="t-label text-muted">Arrow keys move along the list and Enter opens a trip. Press / to search and N for a new trip.</p>
+              {/* Only where a mouse says there is most likely a keyboard: not on a tablet held in the hand */}
+              <p className="desk-keys t-label text-muted">Arrow keys move along the list and Enter opens a trip. Press / to search and N for a new trip.</p>
             </>
           )}
         </div>

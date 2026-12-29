@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useNow } from "@/lib/hooks";
+import { doneByWords, lineToSave, mayChangeLine, tickedApart } from "@/lib/checklist";
 import { repo } from "@/lib/repo";
 import { dayLong } from "@/lib/soon";
 import type { ChecklistItem } from "@/lib/types";
@@ -11,16 +12,17 @@ import { useFlip } from "../../ui/motion";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
-import { useStopIndex } from "../parts";
 import { StopPickerSheet, dayPick, parsePick } from "../StopPicker";
 import { useTripData } from "../TripContext";
-import { SheetLine } from "./bits";
+import { useShownStops } from "../useShownStops";
+import { SheetLine, SwitchLine, useSteady } from "./bits";
 import { GroupCard } from "./GroupCard";
+import { Face, WhoPicker } from "./Who";
 
 /** "Tuesday 29 December, Ramnagar Fort" for an item tied to a stop, the day alone for a whole day, "" when it isn't linked. */
-function useItemLink(): (item: ChecklistItem) => string {
+export function useItemLink(): (item: ChecklistItem) => string {
   const { trip } = useTripData();
-  const stops = useStopIndex();
+  const stops = useShownStops();
   const now = useNow(60_000);
   return (item) => {
     const at = item.stopId ? stops.get(item.stopId) : undefined;
@@ -29,41 +31,59 @@ function useItemLink(): (item: ChecklistItem) => string {
   };
 }
 
-/** A checklist: tick what is done, tap the words for more, and the last row adds the next thing. */
-export function ListCard({ name, items, unfold, onTick, onAdd }: { name: string; items: ChecklistItem[]; /** See GroupCard */ unfold?: number; onTick: (item: ChecklistItem, done: boolean) => void; onAdd: (text: string) => void }) {
+/** Words typed into "Add to this list" and not added yet, by trip and list: they are still there after a look at another tab */
+const drafts = new Map<string, string>();
+
+/**
+ * A checklist: tick what is done, tap the words for more, and the last row adds the next thing. `only`: the lines to
+ * show ("Just me", and not the urgent ones, which have a red card); the count is always of all of them.
+ */
+export function ListCard({ name, items, only, none, unfold, onTick, onAdd, onOpen, onManage }: { name: string; items: ChecklistItem[]; only: (i: ChecklistItem) => boolean; /** What to say when nothing is left to show */ none: string; /** See GroupCard */ unfold?: number; onTick: (item: ChecklistItem, done: boolean) => void; onAdd: (text: string) => void; onOpen: (item: ChecklistItem) => void; /** Rename or remove the list; not for someone whose list it isn't */ onManage?: () => void }) {
+  const { trip, canEdit: editsPlan } = useTripData();
+  const canEdit = editsPlan || !trip.agency;
   const link = useItemLink();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [typing, setTyping] = useState(false);
-  const [text, setText] = useState("");
+  const key = `${trip.id}|${name}`;
+  const [text, setWords] = useState(() => drafts.get(key) ?? "");
+  const [typing, setTyping] = useState(() => !!text);
+  // Opened again with words in it: the keyboard stays down until the field is tapped
+  const [fresh, setFresh] = useState(false);
+  function setText(t: string) {
+    setWords(t);
+    if (t.trim()) drafts.set(key, t);
+    else drafts.delete(key);
+  }
   const list = useRef<HTMLUListElement>(null);
   const done = items.filter((i) => i.done).length;
   // What is done goes to the end; within that, the order it was added
-  const shown = [...items].sort((a, b) => Number(a.done) - Number(b.done) || a.createdAt - b.createdAt);
+  const sorted = useMemo(() => [...items].sort((a, b) => Number(a.done) - Number(b.done) || a.createdAt - b.createdAt), [items]);
+  const [steady, hold] = useSteady(sorted);
+  const shown = steady.filter(only);
   useFlip(list, [shown.map((i) => i.id).join("|")]);
-  const open = items.find((i) => i.id === openId);
 
   return (
     <GroupCard title={name} done={done} total={items.length} startFolded={done === items.length} unfold={unfold}>
       <ul ref={list}>
         {shown.map((item) => {
-          const sub = link(item);
+          const sub = [canEdit ? doneByWords(trip, item) : "", item.staff ? "Only for us" : "", link(item)].filter(Boolean).join(", ");
           return (
             <li key={item.id} data-flip={item.id} className={cn("td-tr", item.done && "td-done")}>
-              <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.text} onClick={() => onTick(item, !item.done)} className="td-ck">
+              <button type="button" role="checkbox" aria-checked={item.done} aria-label={item.text} onClick={() => (hold(), onTick(item, !item.done))} className="td-ck">
                 <i aria-hidden>
                   <Icon name="check" className="w-[15px] h-[15px]" strokeWidth={3} />
                 </i>
               </button>
-              <button type="button" onClick={() => setOpenId(item.id)} className="td-main">
+              <button type="button" onClick={() => onOpen(item)} className="td-main">
                 <span>
                   <b>{item.text}</b>
                   {sub && <small>{sub}</small>}
                 </span>
+                <Face trip={trip} id={item.who} />
               </button>
             </li>
           );
         })}
       </ul>
+      {!shown.length && <p className="td-none">{none}</p>}
       {typing ? (
         <form
           className="td-more"
@@ -77,28 +97,47 @@ export function ListCard({ name, items, unfold, onTick, onAdd }: { name: string;
           <span aria-hidden>
             <Icon name="plus" className="w-5 h-5" strokeWidth={1.9} />
           </span>
-          <input autoFocus value={text} maxLength={120} onChange={(e) => setText(e.target.value)} onBlur={() => !text.trim() && setTyping(false)} onKeyDown={(e) => e.key === "Escape" && setTyping(false)} placeholder="What else?" aria-label={`Add to ${name}`} enterKeyHint="done" />
+          <input autoFocus={fresh} value={text} maxLength={120} onChange={(e) => setText(e.target.value)} onBlur={() => !text.trim() && setTyping(false)} onKeyDown={(e) => e.key === "Escape" && (setText(""), setTyping(false))} placeholder="What else?" aria-label={`Add to ${name}`} enterKeyHint="done" />
           <button type="submit" disabled={!text.trim()} className="disabled:opacity-45">
             Add
           </button>
         </form>
       ) : (
-        <button type="button" onClick={() => setTyping(true)} aria-label={`Add to ${name}`} className="td-more">
-          <span aria-hidden>
-            <Icon name="plus" className="w-5 h-5" strokeWidth={1.9} />
-          </span>
-          Add to this list
-        </button>
+        <div className="td-more">
+          <button
+            type="button"
+            onClick={() => {
+              setFresh(true);
+              setTyping(true);
+            }}
+            aria-label={`Add to ${name}`}
+            className="td-more-add"
+          >
+            <span aria-hidden>
+              <Icon name="plus" className="w-5 h-5" strokeWidth={1.9} />
+            </span>
+            Add to this list
+          </button>
+          {onManage && (
+            <button type="button" onClick={onManage} aria-label={`Rename or remove ${name}`} className="td-more-dots">
+              <Icon name="more" className="w-5 h-5" strokeWidth={2} />
+            </button>
+          )}
+        </div>
       )}
-      {open && <ItemSheet name={name} item={open} link={link(open)} onTick={onTick} onClose={() => setOpenId(null)} />}
     </GroupCard>
   );
 }
 
 /** One thing on a checklist: tick it, change its words, say what day or stop it is for, or take it off. */
-function ItemSheet({ name, item, link, onTick, onClose }: { name: string; item: ChecklistItem; link: string; onTick: (item: ChecklistItem, done: boolean) => void; onClose: () => void }) {
-  const { trip } = useTripData();
-  const stops = useStopIndex();
+export function ItemSheet({ item, onTick, onClose }: { item: ChecklistItem; onTick: (item: ChecklistItem, done: boolean) => void; onClose: () => void }) {
+  const { trip, user, canEdit: editsPlan } = useTripData();
+  const canEdit = editsPlan || !trip.agency;
+  const stops = useShownStops();
+  const link = useItemLink()(item);
+  /** A traveller ticks what the agency put on the list, and changes only their own */
+  const mine = mayChangeLine(trip, item, user.id, canEdit);
+  const words = canEdit ? doneByWords(trip, item) : "";
   const [draft, setDraft] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
 
@@ -114,7 +153,7 @@ function ItemSheet({ name, item, link, onTick, onClose }: { name: string; item: 
   async function remove() {
     onClose();
     await repo().remove(trip.id, "checklist", item.id);
-    toast(`Removed “${item.text}”`, { label: "Undo", run: () => void repo().add(trip.id, "checklist", item) });
+    toast(`Removed “${item.text}”`, { label: "Undo", run: () => void repo().add(trip.id, "checklist", lineToSave(trip, item, user.id)) });
   }
 
   return (
@@ -125,13 +164,15 @@ function ItemSheet({ name, item, link, onTick, onClose }: { name: string; item: 
           rename(true);
           onClose();
         }}
-        title={name}
+        title={item.group}
       >
         {draft === null ? (
           <div className="td-sh">
             <span>
               <b>{item.text}</b>
               {link && <small>{link}</small>}
+              {words && <small>{words}</small>}
+              {!mine && <small>From the agency. Your tick is only yours</small>}
             </span>
           </div>
         ) : (
@@ -160,11 +201,16 @@ function ItemSheet({ name, item, link, onTick, onClose }: { name: string; item: 
           {!item.done && <Icon name="check" className="w-5 h-5 shrink-0" strokeWidth={2} />}
           {item.done ? "Not done yet" : "Mark done"}
         </button>
+        {mine && (!trip.agency || canEdit) && <WhoPicker trip={trip} value={item.who ?? null} onChange={(who) => void repo().update(trip.id, "checklist", item.id, { who })} />}
+        {mine && (
         <div>
+          <SwitchLine red label="Urgent" checked={!!item.urgent} onChange={(urgent) => void repo().update(trip.id, "checklist", item.id, { urgent })} />
+          {trip.agency && canEdit && (item.staff || tickedApart(trip, item)) && <SwitchLine label="Only for us, not the travellers" checked={!!item.staff} onChange={(staff) => void repo().update(trip.id, "checklist", item.id, { staff })} />}
           <SheetLine icon="pencil" label="Change the words" onClick={() => setDraft((d) => d ?? item.text)} />
           <SheetLine icon="calendar" label={link ? "Change its day or stop" : "Link it to a day or stop"} sub={link || "Shows when it is needed"} onClick={() => setLinking(true)} />
           <SheetLine icon="trash" label="Remove from the list" red onClick={() => void remove()} />
         </div>
+        )}
       </Sheet>
       {linking && (
         <StopPickerSheet
@@ -182,5 +228,46 @@ function ItemSheet({ name, item, link, onTick, onClose }: { name: string; item: 
         />
       )}
     </>
+  );
+}
+
+/** A list's own page: a new name for it, or the whole list gone. Undo brings back either. */
+export function ListSheet({ name, items, others, onClose }: { name: string; items: ChecklistItem[]; others: string[]; onClose: () => void }) {
+  const { trip, user } = useTripData();
+  const [draft, setDraft] = useState(name);
+  const same = others.find((o) => o.toLowerCase() === draft.trim().toLowerCase());
+  const move = (to: string) => Promise.all(items.map((i) => repo().update(trip.id, "checklist", i.id, { group: to })));
+
+  function rename(e: FormEvent) {
+    e.preventDefault();
+    const to = same ?? draft.trim().slice(0, 40);
+    onClose();
+    if (!to || to === name) return;
+    void move(to);
+    toast(same ? `${name} is now part of ${same}` : `${name} is now ${to}`, { label: "Undo", run: () => void move(name) });
+  }
+  function remove() {
+    onClose();
+    const kept = items.map((i) => lineToSave(trip, i, user.id));
+    void Promise.all(items.map((i) => repo().remove(trip.id, "checklist", i.id)));
+    toast(`Removed ${name}, ${items.length} ${items.length === 1 ? "thing" : "things"}`, { label: "Undo", run: () => kept.forEach((i) => void repo().add(trip.id, "checklist", i)) });
+  }
+
+  return (
+    <Sheet open guard onClose={onClose} title={name}>
+      <form onSubmit={rename}>
+        <label className="td-lab" htmlFor="td-list-name">
+          Name of the list
+        </label>
+        <div className="td-rename">
+          <input id="td-list-name" value={draft} maxLength={40} onChange={(e) => setDraft(e.target.value)} className="td-wf min-w-0" />
+          <button type="submit" disabled={!draft.trim() || draft.trim() === name} className={paperBtn("navy")}>
+            Save
+          </button>
+        </div>
+        {same && <p className="td-hint mt-2">There is a list with this name already. What is on this one goes there.</p>}
+      </form>
+      <SheetLine icon="trash" label="Remove the whole list" sub={`${items.length} ${items.length === 1 ? "thing" : "things"} on it`} red onClick={remove} />
+    </Sheet>
   );
 }

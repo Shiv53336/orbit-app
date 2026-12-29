@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type PointerEvent } from "react";
-import { SIG_H, SIG_W, strokesToPath, type Stroke } from "@/lib/safetyFile/signature";
+import { SIG_H, SIG_W, pathToStrokes, strokesToPath, type Stroke } from "@/lib/safetyFile/signature";
 import type { Signature } from "@/lib/safetyFile/types";
 import { cn } from "../../ui/cn";
 
@@ -27,6 +27,7 @@ export function SignatureInk({ signature, className }: { signature: Signature; c
  */
 export function SignaturePad({ value, onChange, label }: { value: string; onChange: (path: string) => void; label: string }) {
   const box = useRef<SVGSVGElement>(null);
+  /** In the units of the box, not of the screen: the drawing outlives this pad and may go on at another size */
   const strokes = useRef<Stroke[]>([]);
   const drawing = useRef<number | null>(null);
   /** The stroke under the finger, as a path in the box's own units, for drawing while it moves */
@@ -34,28 +35,23 @@ export function SignaturePad({ value, onChange, label }: { value: string; onChan
 
   const at = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+    return { x: ((e.clientX - r.left) / (r.width || 1)) * SIG_W, y: ((e.clientY - r.top) / (r.height || 1)) * SIG_H };
   };
-  const pathNow = () => {
-    const r = box.current!.getBoundingClientRect();
-    return strokesToPath(strokes.current, { w: r.width, h: r.height });
-  };
+  const pathNow = () => strokesToPath(strokes.current, { w: SIG_W, h: SIG_H });
 
   function down(e: PointerEvent<SVGSVGElement>) {
     if (drawing.current !== null) return;
-    // A pad emptied from outside (Clear) starts again
-    if (!value) strokes.current = [];
+    // Goes on from what the pad shows: nothing after Clear, and the strokes so far when the pad was away and came back
+    strokes.current = pathToStrokes(value);
     drawing.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const p = at(e);
-    strokes.current.push([{ x: p.x, y: p.y }]);
+    strokes.current.push([at(e)]);
     setLive(pathNow());
     e.preventDefault();
   }
   function move(e: PointerEvent<SVGSVGElement>) {
     if (drawing.current !== e.pointerId) return;
-    const p = at(e);
-    strokes.current[strokes.current.length - 1].push({ x: p.x, y: p.y });
+    strokes.current[strokes.current.length - 1].push(at(e));
     setLive(pathNow());
   }
   function up(e: PointerEvent<SVGSVGElement>) {

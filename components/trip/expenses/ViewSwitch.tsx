@@ -1,7 +1,7 @@
 "use client";
 
 import type { KeyboardEvent, Ref } from "react";
-import { useFit } from "./parts";
+import { useFit } from "../../ui/useFit";
 
 /**
  * Expenses, Balances, Breakdown: a white pill that slides to the chosen view, and stays under the bar while the

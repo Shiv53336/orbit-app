@@ -69,7 +69,7 @@ export function SeeTap({ pic, title, text, go, done, onTap }: { pic: ReactNode; 
   );
 }
 
-export type Drawing = "room" | "tkt" | "lead" | "pay" | "form";
+export type Drawing = "room" | "tkt" | "lead" | "pay" | "form" | "id";
 /** Orbit's own small drawings (public/art) */
 export function RowPic({ name }: { name: Drawing }) {
   // eslint-disable-next-line @next/next/no-img-element

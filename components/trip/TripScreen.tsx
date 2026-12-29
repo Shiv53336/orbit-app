@@ -1,8 +1,10 @@
 "use client";
 
 import { asTravellerView, canEditPlan, canManage, canSeeDoc } from "@/lib/agency";
+import { linesFor } from "@/lib/checklist";
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useRef, useState, useEffect } from "react";
+import { useFit } from "../ui/useFit";
 import { tripPhase } from "@/lib/dates";
 import { useCollection, useLoadedCollection, useStuck, useTrip } from "@/lib/hooks";
 import { navigate, switchTab } from "@/lib/router";
@@ -24,6 +26,7 @@ import { PhotosTab } from "./PhotosTab";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { TodoTab } from "./TodoTab";
 import { PaywallHost } from "./PaywallHost";
+import { hintLanguage } from "../ui/languages";
 import { resetTripStatusIcons } from "./parts";
 import { TripProvider, type TripData } from "./TripContext";
 import { useRoadRoutes } from "./useRoadRoutes";
@@ -68,7 +71,7 @@ function TripLoading({ stuck, onRetry }: { stuck: boolean; onRetry: () => void }
         <div className="px-3 pt-2">
           <RoundButton label="Back to Home" icon="chevronLeft" onClick={() => navigate({ name: "hub" }, { replace: true })} />
         </div>
-        <div className="pp-hero-text space-y-2.5">
+        <div className="pp-hero-text space-y-2.5 !pt-0">
           <div className="h-7 w-52 rounded-lg bg-white/15 animate-pulse" />
           <div className="h-4 w-32 rounded-lg bg-white/15 animate-pulse" />
         </div>
@@ -100,6 +103,11 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const [attempt, setAttempt] = useState(0);
   const trip = useTrip(tripId, attempt);
   const stuck = useStuck(trip === undefined, attempt);
+  const planLanguage = trip?.planLanguage;
+  useEffect(() => {
+    hintLanguage(planLanguage);
+    return () => hintLanguage(undefined);
+  }, [planLanguage]);
   const allPhotos = useCollection(tripId, "photos");
   // null until the first answer: an empty list and one still on its way say different things in Expenses
   const loaded = useLoadedCollection(tripId, "expenses");
@@ -107,7 +115,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const payments = useCollection(tripId, "payments");
   const allDocs = useCollection(tripId, "docs");
   const allBookings = useCollection(tripId, "bookings");
-  const checklist = useCollection(tripId, "checklist");
+  const allLines = useCollection(tripId, "checklist");
   const roadsBusy = useRoadRoutes(trip && canEditPlan(trip, user.id) ? trip : null);
   // Pins an import could not place are looked for again (usePinSearch.ts)
   usePinSearch(trip && canEditPlan(trip, user.id) ? trip : null);
@@ -127,6 +135,8 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     if (trip) noteTrip(trip, allPhotos.length);
   }, [trip, allPhotos.length]);
   const me = trip?.members.find((m) => m.userId === user.id);
+  // The names in the bar at the foot: all five of one size, clear of each other at any text size
+  const tabRow = useFit<HTMLDivElement>(!!trip && !!me, me && trip ? canManage(trip, user.id) : 0);
   // Photos that were still being added when Orbit was closed: go on with them
   const resumed = useRef("");
   useEffect(() => {
@@ -151,6 +161,9 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   // chased): its clients don't see it and can't change it. The security rules refuse their writes too.
   const staff = view.canEdit;
   const bookings = useMemo(() => (staff ? allBookings : []), [staff, allBookings]);
+
+  // On an agency trip each traveller has ticks of their own, and the agency's own jobs stay with it (lib/checklist.ts)
+  const checklist = useMemo(() => (trip ? linesFor(trip, allLines, user.id, runsIt) : allLines), [trip, allLines, user.id, runsIt]);
 
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   // The trip's headers set the status-bar icons; leaving the trip puts the app's own back
@@ -183,7 +196,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   // Isolation boundary: only members ever render a trip.
   if (!trip || !me || !data || !trip.memberUserIds.includes(user.id)) return <Unavailable />;
   // One "needs you" signal per tab: a number on To-do, a dot on Photos, nothing on Vault. Nothing is left to book once the trip is over.
-  const badges = tabBadges({ meMemberId: me.id, members: trip.members, photos, bookings: tripPhase(trip, new Date()).phase === "done" ? [] : bookings });
+  const badges = tabBadges({ meMemberId: me.id, members: trip.members, photos, ...(tripPhase(trip, new Date()).phase === "done" ? { bookings: [] } : { bookings, checklist }) });
   // The agency and its tour leaders get Manage and leave the group's own cost-splitting to the group
   const tabs = runsIt ? [MANAGE, ...TABS.filter((t) => t.key !== "expenses")] : TABS;
   const shown: TabKey = tabs.some((t) => t.key === tab) ? tab : "itinerary";
@@ -192,11 +205,12 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     <TripProvider value={data}>
       <div data-trip-frame className="flex-1 flex flex-col overflow-hidden relative min-h-0 bg-warmbg md:bg-well md:@container/trip has-[[data-share-dock]>*]:[--share-bar:7.5rem]">
         {view.preview && (
-          <div role="status" className="shrink-0 bg-navy text-white px-4 pt-[max(0.5rem,var(--safe-t))] pb-2 flex items-center gap-3">
-            <p className="flex-1 min-w-0 t-label font-semibold">You are seeing this trip as your travellers do. Nothing can be changed here.</p>
+          <div role="status" className="shrink-0 bg-navy text-white px-4 pt-[max(0.5rem,var(--safe-t))] pb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            {/* The button goes under the words when they have no room beside it */}
+            <p className="flex-[1_1_12em] min-w-0 t-label font-semibold">You are seeing this trip as your travellers do. Nothing can be changed here.</p>
             <button
               type="button"
-              className="shrink-0 min-h-11 px-3 rounded-xl bg-white/15 t-label font-bold"
+              className="shrink-0 ml-auto min-h-11 px-3 rounded-xl bg-white/15 t-label font-bold"
               onClick={() => {
                 setUI({ asTraveller: false });
                 switchTab(trip.id, "manage");
@@ -209,9 +223,12 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
         {/* Wide: a column; on Plan, when the map sits beside the days (desk/PlanAside), the two share a wider frame */}
         <div
           key={shown}
+          data-trip-page
           className={cn(
             "flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]",
             WIDE_COLUMN,
+            // The navy line above already leaves room for the phone's clock: once is enough
+            view.preview && "[--safe-t:0px]",
             "md:bg-warmbg @2xl/trip:border-x @2xl/trip:border-line md:has-[[data-plan-aside]]:max-w-[68rem] md:has-[[data-plan-aside]]:flex-row",
           )}
         >
@@ -229,7 +246,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
         </div>
 
         <nav aria-label="Trip sections" className="absolute bottom-0 inset-x-0 z-30 bg-card border-t border-line pb-[var(--safe-b)] md:static md:order-first md:shrink-0 md:border-t-0 md:border-b md:pb-0">
-          <div className={cn("relative flex items-stretch px-1", WIDE_COLUMN, "@2xl/trip:px-2 @2xl/trip:gap-1")}>
+          <div ref={tabRow} className={cn("relative flex items-stretch px-1", WIDE_COLUMN, "@2xl/trip:px-2 @2xl/trip:gap-1")}>
             {tabs.map((t) => {
               const active = t.key === shown;
               // One nudge per thing: a missing ticket is listed in the Vault, without a second number on the bar
@@ -254,7 +271,9 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
                       <span className="absolute -top-0.5 left-[calc(50%+8px)] w-2.5 h-2.5 rounded-full bg-gold-400 ring-2 ring-card" aria-hidden />
                     ) : null}
                   </span>
-                  <span>{t.label}</span>
+                  <span className="pp-tb-l">
+                    <span data-fit>{t.label}</span>
+                  </span>
                   {badge && <span className="sr-only">, {badge.say}</span>}
                 </button>
               );

@@ -11,7 +11,7 @@ import type { JoinRequest, Trip, UserId } from "./types";
  *   users/{uid}/joinRequests/{tripId}     -> the requester's own view (read-only for them)
  */
 
-export type InviteOp = "register" | "lookup" | "join" | "request" | "approve" | "decline" | "withdraw" | "rotate" | "peek";
+export type InviteOp = "register" | "lookup" | "join" | "request" | "approve" | "decline" | "withdraw" | "rotate" | "handover" | "peek";
 
 export type JoinRequestStatus = "pending" | "approved" | "declined";
 

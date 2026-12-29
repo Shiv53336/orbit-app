@@ -4,7 +4,6 @@ import { useEntitlement } from "@/lib/billing";
 import { newId } from "@/lib/ids";
 import { formatMoney } from "@/lib/money";
 import { closeUnlock, useUnlockRequest } from "@/lib/paywall";
-import { tripHasPro } from "@/lib/plans";
 import { repo } from "@/lib/repo";
 import type { AppUser } from "@/lib/types";
 import { priceCurrency, readPrice } from "../screens/priceText";
@@ -49,10 +48,9 @@ export function PaywallHost({ user }: { user: AppUser }) {
       user={user}
       reason="unlock"
       tripId={req.tripId}
-      tripName={trip.id === req.tripId ? trip.name : undefined}
+      // Its people and plan decide which tickets help (lib/paywallOffer.ts)
+      trip={trip.id === req.tripId ? trip : undefined}
       feature={req.feature}
-      // An unlocked trip only has more people to gain; a client trip has its own pass
-      big={req.feature === "people" || (!!trip.agency && (trip.terms ?? 0) >= 2) || (tripHasPro(trip) && !trip.big)}
       entitlement={entitlement}
       onClose={closeUnlock}
       onDone={(bought) => {

@@ -1,6 +1,7 @@
 package com.minionlabs.orbit;
 
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -50,6 +51,17 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
         // Only a fresh launch: after a rotation or a restore the share was already taken
         if (savedInstanceState == null) takeShare(getIntent());
+    }
+
+    /**
+     * The phone turned light or dark while Orbit is open. The activity isn't restarted for that (uiMode is in
+     * configChanges), so its DayNight theme is read again here, before the web view looks at it: that is
+     * where the web view's prefers-color-scheme comes from (Look: Auto, in Profile).
+     */
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        getTheme().applyStyle(R.style.AppTheme_NoActionBar, true);
+        super.onConfigurationChanged(newConfig);
     }
 
     @Override

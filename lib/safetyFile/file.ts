@@ -1,5 +1,5 @@
 import { travellers } from "../agency";
-import { fmtDateRange, tripEndISO } from "../dates";
+import { fmtDateRange, fmtDayYear, fmtTime, toISODate, tripEndISO } from "../dates";
 import { recordOf } from "../people";
 import type { Trip } from "../types";
 import { answerText, flagsOf, formKey } from "./form";
@@ -32,14 +32,17 @@ export interface FileInput {
 }
 
 export interface FileFormat {
-  /** A date and time for a reader: "2 Feb 2027, 7:42 pm" */
+  /** A date and time for a reader, in the phone's own style: "2 Feb 2027, 7:42 PM", "Feb 2, 2027, 7:42 PM" */
   when(ms: number): string;
   /** The time zone the times are written in, when known: "Asia/Kolkata" */
   zone?: string;
 }
 
 export const DEFAULT_FORMAT: FileFormat = {
-  when: (ms) => new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }),
+  when: (ms) => {
+    const d = new Date(ms);
+    return `${fmtDayYear(toISODate(d))}, ${fmtTime(`${d.getHours()}:${d.getMinutes()}`)}`;
+  },
 };
 
 export interface FileSummary {
@@ -84,7 +87,7 @@ export function fileSummary(input: FileInput): FileSummary {
       (left ? ` ${plural(left, "person", "people")} of those ${left === 1 ? "is" : "are"} no longer on the traveller list.` : ""),
     ...(form && o.old.length ? [`${plural(o.old.length, "person", "people")} signed before the form's wording was last changed and ${o.old.length === 1 ? "has" : "have"} not signed the new wording.`] : []),
     form && o.total ? (notSigned.length ? `Not signed: ${notSigned.join(", ")}.` : `Every traveller on the list has signed.`) : `No travellers have been asked to sign.`,
-    ...(o.look.length ? [`${plural(o.look.length, "person", "people")} answered yes to a health question. Their answers are in their forms.`] : []),
+    ...(o.look.length ? [`${plural(o.look.length, "person", "people")} answered yes to a question. Their answers are in their forms.`] : []),
     `Roll calls: ${plural(rolls.length, "roll call")}, each with its time, the place, who counted, who was there and who was missing.`,
     `The incident log: ${plural(log.length, "entry", "entries")}${notes ? ` and ${plural(notes, "follow-up note")}` : ""}.`,
     ...(unsent ? [`${plural(unsent, "record")} in this file ${unsent === 1 ? "was" : "were"} still waiting on this phone for a signal and had not reached Orbit when the file was made.`] : []),
@@ -159,7 +162,7 @@ function signedHtml(input: FileInput, s: SignedForm, n: number, of: number, f: F
     of > 1 ? `Version ${n} of ${of}` : "",
     standing ? "" : "Replaced by a later version",
     standing && currentKey && formKey(s.form) !== currentKey ? "Signed before the wording was changed" : "",
-    flags.length ? "Answered yes to a health question" : "",
+    flags.length ? "Answered yes to a question" : "",
   ].filter(Boolean);
   const parts = s.form.parts
     .map((p) => {
@@ -269,7 +272,7 @@ ${
           const rec = recordOf(trip, m.id);
           const row = state.get(m.id);
           const staff = !!m.userId && !!agency?.leaders?.includes(m.userId);
-          return `<tr><td>${esc(m.name)}${staff ? ' <span class="muted small">(tour leader)</span>' : ""}</td><td>${esc(rec.phone)}</td><td>${esc(rec.emergency)}</td><td>${row ? esc(form ? SIGN_WORD[row.state] : row.latest ? "Signed" : "") : ""}${row?.flags.length ? '<br><span class="small">Answered yes to a health question</span>' : ""}</td></tr>`;
+          return `<tr><td>${esc(m.name)}${staff ? ' <span class="muted small">(tour leader)</span>' : ""}</td><td>${esc(rec.phone)}</td><td>${esc(rec.emergency)}</td><td>${row ? esc(form ? SIGN_WORD[row.state] : row.latest ? "Signed" : "") : ""}${row?.flags.length ? '<br><span class="small">Answered yes to a question</span>' : ""}</td></tr>`;
         })
         .join("")}</tbody></table>`
     : `<p class="muted">No travellers on the list.</p>`

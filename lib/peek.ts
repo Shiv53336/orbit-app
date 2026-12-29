@@ -1,4 +1,4 @@
-import { addDays, fmtDateRange, parseISODate, toISODate } from "./dates";
+import { addDays, fmtSpan, hasDates, parseISODate, toISODate } from "./dates";
 import { normalizeCode } from "./ids";
 import { peekOf, type InvitePeek } from "./invites";
 
@@ -13,8 +13,10 @@ export async function peekInvite(code: string): Promise<InvitePeek | null> {
   return (await callFunction<{ peek: InvitePeek | null }>("invite", { op: "peek", code: normalizeCode(code) }, 12_000)).peek;
 }
 
+/** "3 to 5 April", as on Home; "4 days, dates to pick" for a trip without dates */
 export function peekDates(p: InvitePeek): string {
-  return fmtDateRange(p.startDate, toISODate(addDays(parseISODate(p.startDate), Math.max(0, p.dayCount - 1))));
+  if (!hasDates(p)) return `${p.dayCount} ${p.dayCount === 1 ? "day" : "days"}, dates to pick`;
+  return fmtSpan(p.startDate, toISODate(addDays(parseISODate(p.startDate), Math.max(0, p.dayCount - 1))));
 }
 
 /** "Asha, Rohan and 3 others are going" */

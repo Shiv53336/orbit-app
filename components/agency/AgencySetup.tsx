@@ -185,7 +185,7 @@ export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | 
       title={agency ? "Agency details" : "Set up your agency"}
       onClose={() => void leave()}
       // It takes Home's place, so it does not slide in over it
-      className="!animate-none"
+      className="!animate-none ag-page"
       picture={picture}
       pill={!agency ? "Takes 1 minute" : opened ? "You are open" : "Your agency"}
       heading={agency ? <span className={cn("su-name", textWidth(agency.name) > ONE_LINE && "su-name-long")}>{agency.name}</span> : "Set up your agency"}

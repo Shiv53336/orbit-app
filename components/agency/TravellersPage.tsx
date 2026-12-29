@@ -10,12 +10,14 @@ import { useNow } from "@/lib/hooks";
 import { formatMoney } from "@/lib/money";
 import { findsPerson } from "@/lib/names";
 import { saveFile } from "@/lib/native";
+import { fileStem } from "@/lib/pay/export";
 import { LONG_LIST, idsMissing, recordOf } from "@/lib/people";
 import type { Member } from "@/lib/types";
 import { useTripData } from "../trip/TripContext";
 import { PageAction, PaperButton, PaperPage, People, Ticket } from "../paper";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
+import { paperOf } from "@/lib/paperAsked";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { reducedMotion, useFlip } from "../ui/motion";
@@ -26,6 +28,7 @@ import { AskSheet } from "./people/AskSheet";
 import { LeadersPage } from "./leaders/LeadersPage";
 import { TripLeaders } from "./leaders/LeadSheet";
 import { FIRST_ROWS, Face, MenuLine, SheetTitle, SoftButton, datesOf, many, nameLine, useSentLog } from "./people/parts";
+import { PaperSheet } from "./people/PaperSheet";
 import { saveRecord, undoing, useLatest } from "./people/records";
 import { outgoing, sendInvite, useDevice, useDialCountries, useShares } from "./share";
 import { TravellerPage } from "./TravellerPage";
@@ -33,7 +36,7 @@ import { TravellerPage } from "./TravellerPage";
 export type Show = "all" | "in" | "out" | "owes" | "ids";
 /** Part of the list, from the menu or from the screen that opened this one */
 type Only = Extract<Show, "in" | "out" | "owes">;
-type Open = null | "add" | "ask" | "invite" | "menu" | "only" | "leads" | "leaders";
+type Open = null | "add" | "ask" | "invite" | "menu" | "only" | "leads" | "leaders" | "paper";
 
 /**
  * Everyone on the agency's list: whose photo ID has come in, who is in the app, and one page for each of them.
@@ -69,6 +72,8 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
   const owing = useMemo(() => new Map([...(pay?.overdue ?? []), ...(pay?.pending ?? [])].map((r) => [r.member.id, r])), [pay]);
   const fmt = (n: number) => formatMoney(n, trip.pay?.currency ?? "INR");
 
+  /** What each of them sends: a photo ID, a passport or a consent form */
+  const paper = paperOf(trip);
   const none = all.length === 0;
   const every = !none && missing.length === 0;
   const showing = every || none ? "every" : tab;
@@ -99,7 +104,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
     if (going.includes(m.id)) return;
     const save = () => {
       setGoing((g) => g.filter((id) => id !== m.id));
-      void saveRecord(live.current, m.id, { idReceived: true }).then((step) => step && toast(`${m.name}: photo ID is in`, { label: "Undo", run: undoing(trip.id, [step]) }));
+      void saveRecord(live.current, m.id, { idReceived: true }).then((step) => step && toast(`${m.name}: ${paper.one} is in`, { label: "Undo", run: undoing(trip.id, [step]) }));
     };
     if (reducedMotion()) return save();
     setGoing((g) => [...g, m.id]);
@@ -107,7 +112,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
   }
 
   async function saveList() {
-    const r = await saveFile(new Blob([namesCsv(trip)], { type: "text/csv;charset=utf-8" }), `${trip.name.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 40) || "trip"}-travellers.csv`, `${trip.name}: travellers`);
+    const r = await saveFile(new Blob([namesCsv(trip)], { type: "text/csv;charset=utf-8" }), `${fileStem(trip.name)}-travellers.csv`, `${trip.name}: travellers`);
     if (r === "failed") toastError("Couldn't save the list");
     else if (r === "downloaded") toast("List saved. Names only.");
   }
@@ -130,7 +135,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
   return (
     <>
       <PaperPage
-        className="tv-page"
+        className="tv-page ag-page"
         title="Travellers"
         backLabel="Back to Manage"
         onClose={onClose}
@@ -157,7 +162,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
                   Save the list
                 </PaperButton>
               ) : (
-                <PaperButton tone="gold" icon="chat" onClick={pick("ask")} aria-label={`Ask ${many(missing.length, "person", "people")} for their photo ID`}>
+                <PaperButton tone="gold" icon="chat" onClick={pick("ask")} aria-label={`Ask ${many(missing.length, "person", "people")} for their ${paper.one}`}>
                   Ask {missing.length}
                 </PaperButton>
               )}
@@ -178,14 +183,14 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
                 <Icon name="check" className="w-7 h-7" strokeWidth={2.6} />
               </i>
               <div>
-                <h2 className="tv-h">Every photo ID is in</h2>
+                <h2 className="tv-h">Every {paper.one} is in</h2>
                 <p className="pp-note">{joined < all.length ? `${joined} of ${all.length} have joined.` : all.length === 1 ? "They have joined." : `All ${all.length} travellers have joined.`}</p>
               </div>
             </div>
           ) : (
             <dl className="tv-two">
               <div>
-                <dt>Photo IDs</dt>
+                <dt>{paper.More}</dt>
                 <dd>
                   <b className="tv-neg">{missing.length}</b>
                   <small>still missing</small>
@@ -224,7 +229,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
             )}
             {searches && (
               <div className={cn("px-4", every ? "pt-5" : "pt-2")}>
-                <SearchBox value={query} onChange={setQuery} label={showing === "miss" ? `Find one of ${missing.length} travellers whose photo ID is missing` : `Find one of ${all.length} travellers by name or number`} placeholder="Find a traveller" />
+                <SearchBox value={query} onChange={setQuery} label={showing === "miss" ? `Find one of ${missing.length} travellers whose ${paper.one} is missing` : `Find one of ${all.length} travellers by name or number`} placeholder="Find a traveller" />
               </div>
             )}
             {showing === "every" && only && (
@@ -249,7 +254,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
                           <span className="tv-sub">{[asked.words(m.id, now) ?? (m.userId ? "Not asked yet" : "Not joined yet"), twins.get(m.id)].filter(Boolean).join(", ")}</span>
                         </span>
                       </button>
-                      <SoftButton ok={going.includes(m.id)} onClick={() => received(m)} aria-label={`Photo ID of ${m.name} received`}>
+                      <SoftButton ok={going.includes(m.id)} onClick={() => received(m)} aria-label={`${paper.One} of ${m.name} received`}>
                         {going.includes(m.id) ? "In" : "Received"}
                       </SoftButton>
                     </div>
@@ -278,7 +283,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
                           {owing.get(m.id)?.late ? "overdue" : "to pay"}
                         </span>
                       ) : (
-                        <span className={cn("tv-end tv-end-id", noId.has(m.id) ? "tv-neg" : "tv-pos")}>{noId.has(m.id) ? "Photo ID missing" : "Photo ID in"}</span>
+                        <span className={cn("tv-end tv-end-id", noId.has(m.id) ? "tv-neg" : "tv-pos")}>{noId.has(m.id) ? `${paper.One} missing` : `${paper.One} in`}</span>
                       )}
                     </button>
                   ),
@@ -313,7 +318,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
             </div>
           </section>
         )}
-        <p className="tv-foot">Only your agency and its tour leaders see this. Orbit never keeps the photo ID itself, only that it came in.</p>
+        <p className="tv-foot">Only your agency and its tour leaders see this. Orbit never keeps the {paper.one} itself, only that it came in.</p>
       </PaperPage>
 
       {viewing && <TravellerPage memberId={viewing} onClose={() => setViewing(null)} asked={asked} />}
@@ -334,6 +339,11 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
             <MenuLine icon="flag" onClick={pick("leads")} note={leaders.length ? nameLine(leaders.map((m) => m.name)) : "Nobody chosen yet"}>
               Tour leaders
             </MenuLine>
+            {trip.agency?.ownerId === user.id && (
+              <MenuLine icon="idCard" onClick={pick("paper")} note={paper.One}>
+                What you ask them for
+              </MenuLine>
+            )}
             {!none && (
               <MenuLine icon="download" onClick={() => (setOpen(null), void saveList())} note="Names only, for a hotel or a bus">
                 Save the list
@@ -347,6 +357,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
           </div>
         </Sheet>
       )}
+      {open === "paper" && <PaperSheet onClose={pick(null)} />}
       {open === "leads" && <TripLeaders onAll={trip.agency?.ownerId === user.id ? pick("leaders") : undefined} onClose={pick(null)} />}
       {open === "leaders" && <LeadersPage user={user} onClose={pick(null)} backLabel="Back to Travellers" />}
       {open === "only" && (
@@ -357,7 +368,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
             </MenuLine>
             {!every && (
               <MenuLine icon="idCard" onClick={() => (go("miss"), setOpen(null))}>
-                Photo ID missing, {missing.length}
+                {paper.One} missing, {missing.length}
               </MenuLine>
             )}
             {(["in", "out", ...(pay ? (["owes"] as const) : [])] as const).map((k) => (

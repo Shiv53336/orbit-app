@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { canEditPlan } from "@/lib/agency";
+import { canEditPlan, sharesBookings } from "@/lib/agency";
 import { bookingStatus, statusPatch } from "@/lib/bookings";
+import { linesFor, tickLine } from "@/lib/checklist";
 import { dayDate, hasDates, ticketDay, tripPhase } from "@/lib/dates";
 import { useLoadedCollection } from "@/lib/hooks";
 import { firstEmptyDay, plannedWords, prepLines, type PrepLine } from "@/lib/homeTrip";
@@ -101,7 +102,9 @@ function BeforeYouGo({ trip, user }: { trip: Trip; user: AppUser }) {
   const order = useRef(new Map<string, number>());
   if (!bookings || !checklist) return null;
   // On an agency trip the bookings are the agency's own work list: its clients see the checklists only
-  const lines = prepLines(canEditPlan(trip, user.id) ? bookings : [], checklist);
+  const runs = sharesBookings(trip, user.id);
+  const mine = linesFor(trip, checklist, user.id, runs);
+  const lines = prepLines(runs ? bookings : [], mine);
   const open = lines.filter((l) => !l.done || l.id in ticked);
   if (!open.length) return null;
   // Ticking a line must not move it
@@ -114,7 +117,7 @@ function BeforeYouGo({ trip, user }: { trip: Trip; user: AppUser }) {
     const was = ticked[l.id];
     const booking = bookings!.find((b) => b.id === l.id);
     if (!l.done) setTicked((t) => ({ ...t, [l.id]: booking ? bookingStatus(booking) : "open" }));
-    const save = l.kind === "booking" ? repo().update(trip.id, "bookings", l.id, statusPatch(l.done ? (was ?? "open") : "booked")) : repo().update(trip.id, "checklist", l.id, { done: !l.done });
+    const save = l.kind === "booking" ? repo().update(trip.id, "bookings", l.id, statusPatch(l.done ? (was ?? "open") : "booked")) : tickLine(trip, mine.find((c) => c.id === l.id)!, user.id, !l.done);
     save.catch((e) => toastError(`Couldn't save it: ${(e as Error).message}`));
   }
 

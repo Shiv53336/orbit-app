@@ -110,7 +110,7 @@ describe("stopKind: the small picture of a stop", () => {
     kinds(VARANASI, {
       hotel: ["Check in at BrijRama Palace", "Night stay · Mahanandi"],
       show: ["Ganga Aarti, Dashashwamedh Ghat"],
-      ghat: ["Assi Ghat", "Manikarnika Ghat"],
+      ghat: ["Assi Ghat"], "ghat-2": ["Dashashwamedh Ghat"], "ghat-3": ["Manikarnika Ghat"],
       temple: ["Kashi Vishwanath Temple"],
       stupa: ["Sarnath, Dhamek Stupa", "Chaukhandi Stupa"],
       fort: ["Ramnagar Fort"],
@@ -123,7 +123,8 @@ describe("stopKind: the small picture of a stop", () => {
       train: ["Train home"],
       flight: ["Flight to Mumbai"],
       bus: ["Bus to Prayagraj"],
-      car: ["Cab to airport", "Petrol stop", "Drive to Sarnath"],
+      car: ["Cab to airport", "Petrol stop"],
+      road: ["Drive to Sarnath", "Leave Hyderabad", "Leave for Mahanandi", "To Madurai", "Reach Varanasi", "Leave after breakfast", "After breakfast, to Prayagraj"],
     });
   });
 
@@ -134,7 +135,7 @@ describe("stopKind: the small picture of a stop", () => {
       museum: ["Train museum"],
       cafe: ["Bus stand tea"],
       market: ["Anjuna flea market"],
-      tower: ["Fort Aguada Lighthouse"],
+      lighthouse: ["Fort Aguada Lighthouse"],
       church: ["Basilica of Bom Jesus"],
       trek: ["Everest Base Camp"],
     });
@@ -147,7 +148,7 @@ describe("stopKind: the small picture of a stop", () => {
   it("knows sights whose names say nothing, or something else", () => {
     kinds(PARIS, { tower: ["Eiffel Tower"], church: ["Notre-Dame", "Sacré-Cœur"], museum: ["Louvre", "Palace of Versailles"], street: ["Champs-Élysées"], bridge: ["Pont Neuf"], monument: ["Arc de Triomphe"], park: ["Villa Borghese"] });
     kinds(KYOTO, { shrine: ["Fushimi Inari", "Yasaka Shrine"], bamboo: ["Arashiyama Bamboo Grove"], pagoda: ["Kinkaku-ji", "Nijo Castle"] });
-    kinds(null, { mosque: ["Taj Mahal"], temple: ["Golden Temple"], "temple-4": ["Meenakshi Amman Temple"], columns: ["Colosseum", "Temple of Zeus"], ruins: ["Angkor Wat"], beach: ["Marine Drive"] });
+    kinds(null, { mosque: ["Taj Mahal"], temple: ["Golden Temple"], "temple-6": ["Meenakshi Amman Temple"], columns: ["Colosseum", "Temple of Zeus"], ruins: ["Angkor Wat"], beach: ["Marine Drive"] });
   });
 
   it("draws an Indian plate, palace or stage only where there is one", () => {
@@ -156,7 +157,7 @@ describe("stopKind: the small picture of a stop", () => {
     expect(stopKind({ name: "Lunch", around: VARANASI })).toBe("thali");
     expect(stopKind({ name: "Thali at a friend's in London", coords: { lat: 51.5, lng: -0.1 } })).toBe("thali");
     expect(stopKind({ name: "Grand Palace", coords: PARIS })).toBe("museum");
-    expect(stopKind({ name: "The Lion King musical", coords: { lat: 51.5, lng: -0.1 } })).toBe("night");
+    expect(stopKind({ name: "The Lion King musical", coords: { lat: 51.5, lng: -0.1 } })).toBe("theatre");
   });
 
   it("reads the line Wikipedia has about a sight", () => {
@@ -173,9 +174,53 @@ describe("stopKind: the small picture of a stop", () => {
     expect(got).not.toContain("temple-4");
     expect(names.map((name) => stopKind({ name, coords: VARANASI }))).toEqual(got);
     // In the south most temples have a gate tower
-    const south = Array.from({ length: 30 }, (_, i) => stopKind({ name: `Temple ${i}`, coords: MADURAI }));
-    expect(south.filter((k) => k === "temple-4").length).toBeGreaterThan(15);
-    expect(new Set(south).size).toBe(2);
+    const south = Array.from({ length: 60 }, (_, i) => stopKind({ name: `${String.fromCharCode(97 + (i % 26))}${i % 7}amman Temple`, coords: { lat: 10.5, lng: 78.5 } }));
+    expect(south).not.toContain("temple-3");
+    expect(new Set(south).size).toBeGreaterThan(7);
+  });
+
+  it("keeps one picture for one temple, whatever the visit is called", () => {
+    const at = { lat: 15.471, lng: 78.624 };
+    const same = ["Mahanandeeswara darshan", "Mahanandeeswara morning darshan", "Darshan slot", "Reach the temple"].map((name) => stopKind({ name, coords: at }));
+    expect(new Set(same)).toEqual(new Set(["temple-11"]));
+    expect(stopKind({ name: "Kodandarama temple", coords: { lat: 14.39, lng: 79.03 } })).toBe(stopKind({ name: "Kodandarama evening darshan", coords: { lat: 14.39, lng: 79.03 } }));
+    // The well-known ones differ from each other
+    const known = ["Mallikarjuna darshan", "Venkateswara Swamy", "Meenakshi temple", "Brihadeeswara temple", "Ramanathaswamy", "Ranganathaswamy", "Padmanabhaswamy", "Srikalahasteeswara", "Veerabhadra temple"].map((name) => stopKind({ name, coords: { lat: 12, lng: 79 } }));
+    expect(new Set(known).size).toBe(known.length);
+  });
+
+  it("draws the temple towns of the north as they are", () => {
+    kinds(null, { temple: ["Amritsar"], "temple-3": ["Shirdi"], "temple-12": ["Srikalahasti"] });
+  });
+
+  it("gives a famous tower its own look, and never the Eiffel Tower's to another", () => {
+    kinds(null, { clock: ["Big Ben", "Clock tower"], spire: ["Burj Khalifa"], minar: ["Qutub Minar"], lighthouse: ["Point Reyes Lighthouse"], keep: ["Belem Tower"], tower: ["Eiffel Tower", "Tokyo Tower"], "own-stop": ["Leaning Tower of Pisa"], statue: ["Statue of Liberty"] });
+  });
+
+  it("knows a stadium from a camp, and an opera house from a street stall", () => {
+    kinds({ lat: 41.38, lng: 2.12 }, { stadium: ["Camp Nou", "Olympic Stadium"], theatre: ["Sydney Opera House"] });
+  });
+
+  it("lets the word beside a sight's name decide: museum, shop, park", () => {
+    kinds(VARANASI, { museum: ["Sarnath Museum"], stupa: ["Dhamek Stupa", "Sarnath"], "market-2": ["Banarasi silk shop"], park: ["Sri Venkateswara Zoological Park"], mountain: ["Natural Arch, Tirumala hills"] });
+  });
+
+  it("shows sunrise over the sea on the coast, over the hills inland", () => {
+    expect(stopKind({ name: "Sunrise", coords: { lat: 8.078, lng: 77.555 } })).toBe("sea");
+    expect(stopKind({ name: "Sunrise", coords: { lat: 32.24, lng: 77.19 } })).toBe("view");
+    expect(stopKind({ name: "Agni Theertham (sea) bath" })).toBe("sea");
+  });
+
+  it("reads the everyday words of other languages", () => {
+    kinds(VARANASI, { hotel: ["होटल"], thali: ["दोपहर का भोजन"], ghat: ["अस्सी घाट"] });
+    kinds({ lat: 35.66, lng: 139.75 }, { tower: ["東京タワー"], shrine: ["明治神宮"], museum: ["国立博物館"], train: ["京都駅"], city: ["東京スカイツリー展望デッキ"] });
+    kinds(PARIS, { museum: ["متحف اللوفر أبوظبي", "Museo del Prado", "Музей"], beach: ["Playa de Palma"], flight: ["Aeropuerto de Barajas"], food: ["Mittagessen"], church: ["Église Saint-Sulpice"] });
+    for (const name of ["東京タワー", "होटल", "Hôtel"]) expect(stopKind({ name })).not.toBe("own-stop");
+  });
+
+  it("draws no Indian temple, fort or palace for one in Paris", () => {
+    kinds(PARIS, { "own-stop": ["Temple visit"], church: ["Shrine visit"], castle: ["The castle"], museum: ["Royal palace"] });
+    kinds(KYOTO, { pagoda: ["Temple visit"], shrine: ["Shrine visit"] });
   });
 
   it("goes by what it was filed as when the name says nothing", () => {
@@ -184,9 +229,10 @@ describe("stopKind: the small picture of a stop", () => {
     expect(stopKind({ name: "Vande Bharat return", category: "Tickets & Darshan" })).toBe("train");
   });
 
-  it("shows the place around a stop nobody can place, and the map with a pin when that isn't known either", () => {
-    expect(stopKind({ name: "Meet Ravi", coords: VARANASI })).toBe("river");
-    expect(stopKind({ name: "Meet Ravi", coords: PARIS })).toBe("street");
+  it("shows the map with a pin for a stop nobody can place, never the sight it is near", () => {
+    kinds(VARANASI, { "own-stop": ["Meet Ravi", "ATM", "Pharmacy"] });
+    kinds({ lat: 16.07, lng: 78.87 }, { "own-stop": ["Mannanur checkpost", "Srisailam — parking"] });
+    expect(stopKind({ name: "Meet Ravi", coords: PARIS })).toBe("own-stop");
     expect(stopKind({ name: "Meet Ravi" })).toBe("own-stop");
     expect(stopKind({ name: "Meet Ravi", around: VARANASI })).toBe("own-stop");
     expect(stopKind({ name: "Doctor appointment", coords: { lat: 10, lng: -40 } })).toBe("own-stop");
@@ -206,6 +252,9 @@ describe("a stop's file", () => {
   it("is its drawing, from its English name; null when none fits", () => {
     expect(stopArt({ place: "काशी विश्वनाथ", placeEn: "Kashi Vishwanath Temple" })).toBe("/art/p-temple.jpg");
     expect(stopArt({ place: "Meet Ravi" })).toBeNull();
+    // The line of a sight that was picked stays with it as its note
+    expect(stopArt({ place: "Silathoranam", note: "Natural arch in Andhra Pradesh, India" })).toBe("/art/p-mountain.jpg");
+    expect(stopArt({ place: "Meet Ravi", note: "Meet him at the temple gate" })).toBeNull();
     expect(stopArt({ place: "6E-412 Pune to Varanasi", leg: { mode: "flight", at: "from" } })).toBe("/art/p-flight.jpg");
   });
 
@@ -219,6 +268,9 @@ describe("a stop's file", () => {
     const d = (coords: typeof PARIS, id: string) => ({ id, name: id, coords, fromDay: 1, toDay: 1 });
     expect(aroundOf({ days: [], destinations: [d(PARIS, "a")] })).toEqual(PARIS);
     expect(aroundOf({ days: [], destinations: [d(PARIS, "a"), d(KYOTO, "b")] })).toBeNull();
+    // …where its day says which
+    const two = { days: [{ title: "", stops: [{ id: "x", time: "", place: "Temple visit", note: "", coords: null }] }, { title: "", stops: [{ id: "y", time: "", place: "Temple visit", note: "", coords: null }] }], destinations: [d(PARIS, "a"), { ...d(KYOTO, "b"), fromDay: 2, toDay: 2 }] };
+    expect([aroundOf(two, "x"), aroundOf(two, "y"), aroundOf(two, 2), aroundOf(two, "gone")]).toEqual([PARIS, KYOTO, KYOTO, null]);
     expect(aroundOf({ days: [{ title: "", stops: [{ id: "s", time: "", place: "Louvre", note: "", coords: PARIS }] }] })).toEqual(PARIS);
   });
 });

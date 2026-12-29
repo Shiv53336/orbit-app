@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { Trip } from "@/lib/types";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../ui/Sheet";
 import { cn } from "../ui/cn";
 import { useOverlayStatusIcons } from "../ui/statusIcons";
 import { PlaceHero, useTripPicture, type TripPicture } from "./Picture";
+import { useBar } from "./useBar";
 import { Dock, HeroText, RoundButton, StatusPill } from "./parts";
 
 /**
@@ -63,8 +64,7 @@ export function PaperPage({
   const own = useTripPicture(trip ?? { name: "", days: [] });
   const titleId = useId();
   const head = useRef<HTMLHeadingElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
-  const [gone, setGone] = useState(false);
+  const { bar, cls: barCls } = useBar(head);
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const root = document.getElementById(OVERLAY_ROOT_ID);
@@ -83,18 +83,11 @@ export function PaperPage({
       });
     };
   }, []);
-  useEffect(() => {
-    const el = head.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(([e]) => setGone(!e.isIntersecting), { root: el.closest("[data-paper-scroll]"), rootMargin: `-${Math.round(bar.current?.offsetHeight || 60)}px 0px 0px 0px` });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
   return (
     <Overlay>
       <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={cn("absolute inset-0 isolate bg-warmbg text-ink flex flex-col animate-drawer motion-reduce:animate-none", className)}>
         <div data-paper-scroll className={cn("flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain no-scrollbar", dock ? "pb-6" : "pb-[max(2rem,var(--safe-b))]")}>
-          <div ref={bar} className={cn("pp-bar", gone && "pp-bar-on")}>
+          <div ref={bar} className={barCls}>
             <RoundButton label={backLabel} icon="chevronLeft" onClick={onClose} />
             <p className="pp-bar-title" aria-hidden>
               {title}

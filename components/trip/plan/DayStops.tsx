@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { closingSaid, saysClosingTime } from "@/lib/closingWords";
 import { closingAlert } from "@/lib/cutoff";
 import { fmtTime } from "@/lib/dates";
 import { fmtKm, mapsDirectionsUrl, type dayRoute, type LegInfo } from "@/lib/geo";
@@ -11,8 +12,10 @@ import { oneLine } from "@/lib/homeTrip";
 import { stopNote, stopPlace } from "@/lib/planText";
 import { chipParts, chipToneFor, VAULT_STYLE } from "@/lib/theme";
 import { legMode, travelChip } from "@/lib/travel";
+import { going, isSkipped } from "@/lib/skipped";
 import type { Stop, StopChip, TripDoc } from "@/lib/types";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
+import { edgeScroll } from "../../ui/edgeScroll";
 import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 import { SwipeDone } from "../SwipeDone";
@@ -83,13 +86,35 @@ export function DayStops(p: DayStopsProps) {
   const trouble = useMemo(() => (began ? closingTrouble(began, list.filter((s) => !s.done)) : []), [began, list]);
   const locked = useMemo(() => (sorting ? [...fixedStops(stops)].filter((id) => !stops.find((s) => s.id === id)?.done) : []), [sorting, stops]);
   const free = sorting ? movable(stops).length : 0;
+  // The way runs past a skipped stop, from the one before it to the one after: `route` knows the others only
+  const on = useMemo(() => going(list), [list]);
+  const at = useMemo(() => new Map(on.map((s, i) => [s.id, i])), [on]);
+  /** The line under a stop: how far the next one is, or only the dots while a skipped stop is in between */
+  const way = (i: number) => {
+    const to = list[i + 1];
+    if (!to) return null;
+    const n = at.get(to.id);
+    if (!n) return <div className="pl-km" aria-hidden />;
+    return <Way from={on[n - 1]} to={to} leg={p.route.legs[n - 1]} drive={p.route.drives.find((d) => d.from === n - 1)} pin={pinAfter(n - 1)} {...p} />;
+  };
+  /** The pin to check on the line under the stop at `n`: each wrong one once, on the way to it, or on the way from it when the day starts there */
+  const pinAfter = (n: number): Stop | null => {
+    const wrong = (s: Stop | undefined) => !!s && p.route.wrong.includes(s.id);
+    return wrong(on[n + 1]) ? on[n + 1] : n === 0 && wrong(on[0]) ? on[0] : null;
+  };
+  /** The line says how the group travels only beside a distance; without one "Car" stays a tag of the stop */
+  const told = (s: Stop): boolean => {
+    const n = at.get(s.id);
+    const leg = n === undefined ? null : p.route.legs[n];
+    return (!!leg && !leg.suspect) || p.route.drives.some((d) => d.from === n);
+  };
   return (
     <>
       <ol ref={drag.box}>
         {list.map((stop, i) => (
-          <li key={stop.id} data-stop={stop.id} data-open-stop={sorting && !stop.done && !locked.includes(stop.id) ? "" : undefined} className={cn("pl-stp", stop.done && "pl-over", stop.id === p.nextId && "pl-next")}>
-            <Row {...p} stop={stop} next={list[i + 1]} hold={hold} grip={!sorting || stop.done ? null : locked.includes(stop.id) ? <Lock time={stop.time} /> : drag.grip(stop)} />
-            {!sorting && i < list.length - 1 && <Way from={stop} to={list[i + 1]} leg={p.route.legs[i]} drive={p.route.drives.find((d) => d.from === i)} before={p.route.legs[i - 1]} {...p} />}
+          <li key={stop.id} data-stop={stop.id} data-open-stop={sorting && !stop.done && !locked.includes(stop.id) ? "" : undefined} className={cn("pl-stp", stop.done && "pl-over", isSkipped(stop) && "pl-out", stop.id === p.nextId && "pl-next")}>
+            <Row {...p} stop={stop} next={at.has(stop.id) ? on[at.get(stop.id)! + 1] : undefined} told={told(stop)} hold={hold} grip={!sorting || stop.done ? null : locked.includes(stop.id) ? <Lock time={stop.time} /> : drag.grip(stop)} />
+            {!sorting && way(i)}
           </li>
         ))}
       </ol>
@@ -124,16 +149,17 @@ export function ClosingTrouble({ list, en, className }: { list: ReturnType<typeo
   );
 }
 
-function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsByStop, acts, nextId, hold, grip }: DayStopsProps & { stop: Stop; next: Stop | undefined; hold: ReturnType<typeof useHold>; grip: ReactNode }) {
+function Row({ stop, next, told, dayNum, isToday, nowMin, en, canEdit, sorting, docsByStop, acts, nextId, hold, grip }: DayStopsProps & { stop: Stop; next: Stop | undefined; /** The line under it says how the group travels on */ told: boolean; hold: ReturnType<typeof useHold>; grip: ReactNode }) {
   const place = stopPlace(stop, en);
   const note = stopNote(stop, en);
+  const skipped = isSkipped(stop);
   const docs = docsByStop.get(stop.id) ?? NO_DOCS;
   // "Car" on a stop says how the group gets to the next one: it goes on the line between them
   const ride = travelChip(stop.chips);
-  const onward = ride && next && legMode(stop, next) === ride.mode ? ride.chip : null;
-  const chips = (stop.chips ?? []).filter((c) => c !== onward && !(stop.closesAt && /^(?:⏰\s*)?closes\b/i.test(c.text)));
+  const onward = ride && told && next && legMode(stop, next) === ride.mode ? ride.chip : null;
+  const chips = (stop.chips ?? []).filter((c) => c !== onward && !(stop.closesAt && saysClosingTime(c.text)));
   // The closing time stands beside the stop's own, unless its note already says it
-  const said = stop.closesAt ? `${note} ${chips.map((c) => c.text).join(" ")}`.includes(fmtTime(stop.closesAt).replace(/\s?[AP]M$/, "")) : false;
+  const said = !!stop.closesAt && [note, ...chips.map((c) => c.text)].some((t) => closingSaid(t, stop.closesAt!));
   const tight = closingAlert(stop, isToday ? nowMin : null);
   // How long the group stays, while it ends the same day
   const stay = stop.stayMin && toMin(stop.time) + stop.stayMin < 24 * 60 ? stop.stayMin : 0;
@@ -148,25 +174,40 @@ function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsBy
             </span>
             <span>
               <span className="pl-tm">
-                {fmtTime(stop.time)}
-                {stay > 0 && ` to ${fmtTime(clockOf(toMin(stop.time) + stay))}`}
+                {skipped ? "Skipped" : oneLine(fmtTime(stop.time))}
+                {!skipped && stay > 0 && ` to ${oneLine(fmtTime(clockOf(toMin(stop.time) + stay)))}`}
               </span>
-              {stop.closesAt && (!said || tight) && <span className={cn("pl-shut", tight && "pl-shut-bad")}>closes {fmtTime(stop.closesAt)}</span>}
+              {stop.closesAt && !skipped && (!said || tight) && <span className={cn("pl-shut", tight && "pl-shut-bad")}>closes {oneLine(fmtTime(stop.closesAt))}</span>}
               <b>{place}</b>
               {note && <small>{note}</small>}
             </span>
           </button>
-          {grip ?? (
-            <button type="button" className="pl-ck" onClick={() => acts.toggleDone(stop)} aria-label={stop.done ? `Mark ${place} not done` : `Mark ${place} done`} aria-pressed={!!stop.done} disabled={!canEdit}>
-              <i>
-                <Icon name="check" strokeWidth={3} />
-              </i>
-            </button>
-          )}
+          {grip ??
+            (skipped ? null : canEdit ? (
+              <button type="button" className="pl-ck" onClick={() => acts.toggleDone(stop)} aria-label={stop.done ? `Mark ${place} not done` : `Mark ${place} done`} aria-pressed={!!stop.done}>
+                <i>
+                  <Icon name="check" strokeWidth={3} />
+                </i>
+              </button>
+            ) : (
+              // Someone who can't tick sees what is done, and no empty circle that does nothing
+              stop.done && (
+                <span className="pl-ck pl-ck-on" role="img" aria-label="Done">
+                  <i>
+                    <Icon name="check" strokeWidth={3} />
+                  </i>
+                </span>
+              )
+            ))}
         </div>
       </SwipeDone>
-      {!sorting && (chips.length > 0 || docs.length > 0) && (
+      {!sorting && ((skipped && canEdit) || chips.length > 0 || docs.length > 0) && (
         <div className="pl-ex">
+          {skipped && canEdit && (
+            <button type="button" className="pl-doc pl-back" onClick={() => acts.putBack(stop)} aria-label={`Put ${place} back in the plan`}>
+              Put it back
+            </button>
+          )}
           {chips.length > 0 && <Tags chips={chips} />}
           {docs.map((d) => (
             <button key={d.id} type="button" onClick={() => acts.viewDoc(d)} className="pl-doc">
@@ -202,26 +243,30 @@ function Tags({ chips }: { chips: StopChip[] }) {
   );
 }
 
-/** How far to the next stop, on the dotted line between the two: a tap opens the way there. A distance that can't be right for the times asks to check the pin instead. */
-function Way({ from, to, leg, drive, before, dayNum, en, canEdit, acts }: DayStopsProps & { from: Stop; to: Stop; leg: LegInfo | null | undefined; /** The plan's own drive that starts here and runs past the next stop */ drive: { km: number; minutes: number } | undefined; before: LegInfo | null | undefined }) {
+/**
+ * How far to the next stop, on the dotted line between the two: a tap opens the way there. Only a distance stands here;
+ * when none is known the line stays empty. A pin that can't be right is asked about once, on a button that looks like one.
+ */
+function Way({ from, to, leg, drive, pin, dayNum, en, canEdit, acts }: DayStopsProps & { from: Stop; to: Stop; leg: LegInfo | null | undefined; /** The plan's own drive that starts here and runs past the next stop */ drive: { km: number; minutes: number } | undefined; pin: Stop | null }) {
   const unit = useDistanceUnit();
-  const words = drive && from.drive ? `${fmtKm(drive.km, false, unit)}${drive.minutes ? `, ${fmtClimbTime(drive.minutes)}` : ""} to ${from.drive.to}` : legWords(from, to, leg, unit);
-  // Which pin to check: when the ways on both sides of this stop look wrong, it's this stop's pin; otherwise the next one's
-  const pinOf = before?.suspect ? from : to;
-  if (leg?.suspect && canEdit && !drive)
-    return (
-      <div className="pl-km">
-        {words && `${words}, `}
-        <button type="button" onClick={() => acts.editStop(pinOf, dayNum, { pin: true })} aria-label={`Check the map pin of ${stopPlace(pinOf, en)}: the distance doesn't fit the times`}>
+  const known = !!leg && !leg.suspect;
+  const words = drive && from.drive ? `${fmtKm(drive.km, false, unit)}${drive.minutes ? `, ${fmtClimbTime(drive.minutes)}` : ""} to ${from.drive.to}` : known ? legWords(from, to, leg, unit) : "";
+  const url = words ? mapsDirectionsUrl(from, to, legMode(from, to)) : null;
+  const check = pin && canEdit && !drive;
+  return (
+    <div className="pl-km" aria-hidden={!words && !check ? true : undefined}>
+      {check ? (
+        <button type="button" className="pl-pin" onClick={() => acts.editStop(pin, dayNum, { pin: true })} aria-label={`Check the map pin of ${stopPlace(pin, en)}: the distance doesn't fit the times`}>
+          <Icon name="pin" strokeWidth={2.2} />
           Check pin
         </button>
-      </div>
-    );
-  return (
-    <div className="pl-km">
-      <a href={mapsDirectionsUrl(from, to, legMode(from, to))} target="_blank" rel="noopener noreferrer" aria-label={`Directions to ${stopPlace(to, en)}${words ? `, ${words}` : ""}`}>
-        {words || "Directions"}
-      </a>
+      ) : url ? (
+        <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Directions to ${stopPlace(to, en)}, ${words}`}>
+          {words}
+        </a>
+      ) : (
+        words
+      )}
     </div>
   );
 }
@@ -236,7 +281,7 @@ function useDragOrder({ stops: saved, sorting, dayNum, en, onOrder }: DayStopsPr
   const [held, setHeld] = useState<Stop[] | null>(null);
   useEffect(() => setHeld(null), [saved, sorting]);
   const stops = held ?? saved;
-  const g = useRef<{ row: HTMLElement; rows: HTMLElement[]; tops: number[]; from: number; to: number; y: number; gap: (k: number) => number } | null>(null);
+  const g = useRef<{ row: HTMLElement; rows: HTMLElement[]; tops: number[]; from: number; to: number; y: number; at: number; gap: (k: number) => number; scroller: HTMLElement | null; scrolled: number; edge: ReturnType<typeof edgeScroll> | null } | null>(null);
   const refocus = useRef<string | null>(null);
   useEffect(() => {
     if (!refocus.current) return;
@@ -257,6 +302,7 @@ function useDragOrder({ stops: saved, sorting, dayNum, en, onOrder }: DayStopsPr
     const d = g.current;
     g.current = null;
     if (!d) return null;
+    d.edge?.stop();
     for (const r of d.rows) {
       r.style.transform = "";
       r.classList.remove("pl-sl", "pl-up");
@@ -279,7 +325,12 @@ function useDragOrder({ stops: saved, sorting, dayNum, en, onOrder }: DayStopsPr
       const touch = k > at ? rows[k].previousElementSibling === rows[beside] : rows[k].nextElementSibling === rows[beside];
       return touch ? (k > at ? -1 : 1) * row.offsetHeight : tops[beside] - tops[k];
     };
-    g.current = { row, rows, tops, from: at, to: at, y: e.clientY, gap };
+    // A stop held at the edge of the screen takes the page along: the bar with Days, Map and Notes covers its top, the tabs its foot
+    const scroller = row.closest<HTMLElement>("main");
+    const foot = document.querySelector('nav[aria-label="Trip sections"]')?.getBoundingClientRect();
+    const box_ = scroller?.getBoundingClientRect();
+    const covered = { top: 120, bottom: foot && box_ && foot.top > box_.top + box_.height / 2 ? Math.max(0, box_.bottom - foot.top) : 0 };
+    g.current = { row, rows, tops, from: at, to: at, y: e.clientY, at: e.clientY, gap, scroller, scrolled: scroller?.scrollTop ?? 0, edge: scroller && edgeScroll(scroller, follow, covered) };
     row.classList.add("pl-up");
     for (const r of rows) if (r !== row) r.classList.add("pl-sl");
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -287,7 +338,15 @@ function useDragOrder({ stops: saved, sorting, dayNum, en, onOrder }: DayStopsPr
   function drag(e: ReactPointerEvent) {
     const d = g.current;
     if (!d) return;
-    const dy = e.clientY - d.y;
+    d.at = e.clientY;
+    d.edge?.drag(e.clientY);
+    follow();
+  }
+  /** The row under the finger, and the others making room, after the finger moved or the page did */
+  function follow() {
+    const d = g.current;
+    if (!d) return;
+    const dy = d.at - d.y + (d.scroller?.scrollTop ?? 0) - d.scrolled;
     d.row.style.transform = `translateY(${dy}px) scale(1.02)`;
     // The place whose middle the dragged row's middle has reached
     const mid = d.tops[d.from] + dy;

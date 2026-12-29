@@ -108,7 +108,11 @@ describe("updates to the group", () => {
     expect(fmtAgo(now - 20_000, now)).toBe("Just now");
     expect(fmtAgo(now - 10 * 60_000, now)).toBe("10 min ago");
     expect(fmtAgo(now - 3 * 3_600_000, now)).toBe("3 h ago");
-    expect(fmtAgo(now - 30 * 3_600_000, now)).toBe("Yesterday");
+    // Yesterday is the day before, not any time up to two days ago; the date is in the words the rest of Orbit uses
+    const [asked, today] = [new Date(2026, 11, 27, 11, 30).getTime(), (d: number, h: number) => new Date(2026, 11, d, h).getTime()];
+    expect(fmtAgo(asked, today(28, 12))).toBe("Yesterday");
+    expect(fmtAgo(asked, today(29, 10))).toMatch(/^(27 December|December 27)$/);
+    expect(fmtAgo(asked, new Date(2027, 0, 5).getTime())).toMatch(/2026$/);
   });
 });
 

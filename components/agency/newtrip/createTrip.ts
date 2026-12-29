@@ -1,4 +1,4 @@
-import { copyExtras, copyPlan } from "@/lib/agency";
+import { copyExtras, copyPlan, guests } from "@/lib/agency";
 import { track } from "@/lib/analytics";
 import { reserveTrip, tripMade } from "@/lib/billing";
 import { daysFromPlan, type ReadStop } from "@/lib/clientTrip";
@@ -25,6 +25,8 @@ export interface NewClientTrip {
   startDate: string;
   plan: NewPlan;
   people: PastedPerson[];
+  /** How many can come, when the agency has said */
+  seats?: number | null;
   /** The price for the trip, with the payment plan a copy brought along; null: payments are not set up */
   pay: TripPay | null;
 }
@@ -60,8 +62,9 @@ async function copyLists(src: Trip, to: Trip, ids: Map<string, string>, user: Ap
   // One line that is refused doesn't hold back the others
   const refused = async (adds: Promise<unknown>[]) => (await Promise.allSettled(adds)).filter((r) => r.status === "rejected").length;
   const [noBooking, noLine] = await Promise.all([
-    refused(b.items.map(async (x, i) => repo().add(to.id, "bookings", { ...x, id: newId(), tripId: to.id, stopId: stopOf(x.stopId), booked: false, status: "open", docId: null, createdAt: now + i, createdBy: user.id }))),
-    refused(c.items.map(async (x, i) => repo().add(to.id, "checklist", { ...x, id: newId(), tripId: to.id, stopId: stopOf(x.stopId), done: false, createdAt: now + i, createdBy: user.id }))),
+    refused(b.items.map(async (x, i) => repo().add(to.id, "bookings", { ...x, id: newId(), tripId: to.id, stopId: stopOf(x.stopId), ...(x.day ? { day: x.day } : {}), who: null, booked: false, status: "open", docId: null, createdAt: now + i, createdBy: user.id }))),
+    // What a traveller added for themselves stays with the old trip
+    refused(c.items.filter((x) => !guests(src).some((m) => m.userId === x.createdBy)).map(async (x, i) => repo().add(to.id, "checklist", { ...x, id: newId(), tripId: to.id, stopId: stopOf(x.stopId), done: false, doneBy: [], who: null, createdAt: now + i, createdBy: user.id }))),
   ]);
   if (noBooking || noLine) {
     const what = [noBooking ? lines(noBooking, "booking") : "", noLine ? lines(noLine, "checklist line") : ""].filter(Boolean).join(" and ");
@@ -80,7 +83,7 @@ export async function createClientTrip(user: AppUser, stamp: TripAgency, input: 
   const { plan } = input;
   const slot = await reserveTrip(user.id, true);
   const name = input.name.trim();
-  const base = { ...slot, name, startDate: input.startDate, travelerNames: input.people.map((p) => p.name), agency: stamp };
+  const base = { ...slot, name, startDate: input.startDate, travelerNames: input.people.map((p) => p.name), agency: input.seats ? { ...stamp, seats: input.seats } : stamp };
   const copied = plan.src === "copy" ? copyPlan(plan.trip.days) : null;
   let created: Trip;
   if (plan.src === "copy") {

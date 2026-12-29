@@ -21,7 +21,8 @@ import { SummarySheet } from "./expenses/SummarySheet";
 import { UpiSheet, type UpiTarget } from "./expenses/UpiSheet";
 import { ViewSwitch } from "./expenses/ViewSwitch";
 import "./expenses/money.css";
-import { useExpenseArt, useFit } from "./expenses/parts";
+import { useExpenseArt } from "./expenses/parts";
+import { useFit } from "../ui/useFit";
 import { Removed } from "./expenses/Removed";
 import { SoloBills } from "./expenses/SoloBills";
 import { AddButton, TabBody, TripHeader } from "./parts";
@@ -60,6 +61,14 @@ export function ExpensesTab() {
     setBill({ first: null });
     setUI({ settleOpen: false });
   }, [ui.settleOpen, setUI]);
+
+  // A line in Notifications about one expense opens that one, once the expenses are here
+  useEffect(() => {
+    const e = ui.openExpense && expenses.find((x) => x.id === ui.openExpense);
+    if (!e) return;
+    setDetail(e);
+    setUI({ openExpense: null });
+  }, [ui.openExpense, expenses, setUI]);
 
   const currencies = useMemo(() => tripCurrencies(expenses, payments, phoneCurrency()), [expenses, payments]);
   const many = currencies.length > 1;

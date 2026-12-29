@@ -91,7 +91,7 @@ describe("settle-ups, photos and joining", () => {
     expect(invitePush("joined", friends, "u3")).toEqual({ title: "Goa", body: "Imran joined the trip", tab: "itinerary", to: ["agent", "u1"] });
     expect(invitePush("joined", friends, "stranger")).toBeNull();
     const asked = trip({ agency: undefined, name: "Goa", ownerId: "u1", joinRequests: [{ userId: "new", name: "Kiran Rao", email: null, requestedAt: NOW }] } as Partial<Trip>);
-    expect(invitePush("request", asked, "new")).toEqual({ title: "Goa", body: "Kiran asked to join. Open the trip to let them in.", tab: "itinerary", to: ["u1"] });
+    expect(invitePush("request", asked, "new")).toEqual({ title: "Goa", body: "Kiran asked to join. Open the trip to let them in.", tab: "itinerary", open: "requests", to: ["u1"] });
     expect(invitePush("request", friends, "new")).toBeNull();
     expect(invitePush("approved", friends, "u3")).toEqual({ title: "Goa", body: "You're in. Open the trip to see the plan.", tab: "itinerary", to: ["u3"] });
     expect(invitePush("approved", friends, "new")).toBeNull();

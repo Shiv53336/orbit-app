@@ -4,7 +4,7 @@
  * into words here. Pure: `today` is passed in as YYYY-MM-DD and `fmt` formats an amount in the trip's currency.
  */
 import { guests, type PayRow, type PayState } from "../agency";
-import { diffDays, fmtMonthDay, fmtSpan, parseISODate, tripEndISO } from "../dates";
+import { diffDays, fmtMonthDay, fmtSpan, hasDates, parseISODate, tripEndISO } from "../dates";
 import { asciiDigits } from "../digits";
 import { amountNote, currencyMeta, formatMoney, parseRupees } from "../money";
 import { greetName } from "../names";
@@ -80,6 +80,20 @@ export interface PayTotals {
 export function payTotals(state: Pick<PayState, "overdue" | "pending" | "full" | "leading">): PayTotals {
   const all = [...state.overdue, ...state.pending, ...state.full];
   return { price: sum(all.map((r) => r.price)) + sum(state.leading.map((r) => r.paid)), over: sum(all.map((r) => r.over)), overPeople: all.filter((r) => r.over > 0).length, late: sum(all.map((r) => r.late)) };
+}
+
+/**
+ * Those who owe nothing, apart: who paid, and who had nothing to pay (a free place, or cancelled before paying). A trip
+ * where every price is 0 has nobody who paid.
+ */
+export function paidAndFree(state: Pick<PayState, "full">): { paid: PayRow[]; free: PayRow[] } {
+  const had = (r: PayRow) => r.price > 0 || r.paid > 0;
+  return { paid: state.full.filter(had), free: state.full.filter((r) => !had(r)) };
+}
+
+/** A to Z, as in Travellers: a name is looked for by its letters, not by when it was added. */
+export function byName(rows: PayRow[]): PayRow[] {
+  return [...rows].sort((a, b) => a.member.name.localeCompare(b.member.name));
 }
 
 export interface PayGroup {
@@ -230,7 +244,7 @@ export function receiptOf(trip: Pick<Trip, "name" | "startDate" | "days"> & Peop
     ...(r.ref?.trim() ? { ref: r.ref.trim() } : {}),
   });
   return {
-    trip: [trip.name, trip.startDate && trip.days.length ? fmtSpan(trip.startDate, tripEndISO(trip)) : ""].filter(Boolean).join(", "),
+    trip: [trip.name, hasDates(trip) && trip.days.length ? fmtSpan(trip.startDate, tripEndISO(trip)) : ""].filter(Boolean).join(", "),
     price: !client ? null : { label: s.own ? (s.why ? `Price, ${s.why.toLowerCase()}` : "Your price") : "Trip price", amount: fmt(s.price) },
     payments: [...(loose > 0 ? [{ label: "Recorded earlier", amount: fmt(loose) }] : []), ...records.map(line)],
     bottom,

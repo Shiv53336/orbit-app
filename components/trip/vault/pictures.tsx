@@ -2,53 +2,28 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEscape } from "../../ui/Sheet";
-import { RoundButton } from "../../paper";
+import { Img, RoundButton } from "../../paper";
 import { repo } from "@/lib/repo";
 import { VAULT_STYLE } from "@/lib/theme";
-import type { TripDoc } from "@/lib/types";
+import type { PaperLook } from "@/lib/paperArt";
 import { Icon } from "../../ui/Icon";
+import { useFit } from "../../ui/useFit";
 
-/** Small copies made for the wallet, by file. A ticket photo is several megabytes, and thirty of them at full size would be heavy for a phone. */
-const small = new Map<string, Promise<string | null>>();
-
-function smallPicture(key: string): Promise<string | null> {
-  let p = small.get(key);
-  if (!p) {
-    p = (async () => {
-      const blob = await repo().getBlob(key);
-      if (!blob) return null;
-      const bmp = await createImageBitmap(blob, { resizeWidth: 160, resizeQuality: "medium" });
-      const canvas = document.createElement("canvas");
-      canvas.width = bmp.width;
-      canvas.height = bmp.height;
-      canvas.getContext("2d")!.drawImage(bmp, 0, 0);
-      bmp.close();
-      return canvas.toDataURL("image/jpeg", 0.8);
-    })().catch(() => null);
-    small.set(key, p);
-    // Not on this phone yet: look again next time
-    void p.then((u) => !u && small.delete(key));
-  }
-  return p;
-}
-
-/** A paper's own picture, small, or what kind of paper it is. A private paper never shows its picture here. */
-export function PaperIcon({ doc }: { doc: TripDoc }) {
-  const key = doc.file?.mime.startsWith("image/") && doc.visibility !== "private" && doc.category !== "Personal IDs" ? doc.file.blobKey : null;
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    setUrl(null);
-    if (key) void smallPicture(key).then((u) => alive && setUrl(u));
-    return () => {
-      alive = false;
-    };
-  }, [key]);
+/** What a paper is for, as a drawing: a train, a temple, a bed. An ID card has the sign of one. */
+export function PaperIcon({ look }: { look: PaperLook }) {
   return (
     <span className="vt-im" aria-hidden>
-      <Icon name={VAULT_STYLE[doc.category]?.icon ?? "ticket"} className="w-6 h-6" strokeWidth={1.8} />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {url && <img src={url} alt="" draggable={false} />}
+      {look.art ? <Img sources={[look.art]} eager /> : <Icon name={VAULT_STYLE["Personal IDs"].icon} className="w-6 h-6" strokeWidth={1.8} />}
+    </span>
+  );
+}
+
+/** A ticket's number on one line, however large the phone's text is: broken in two it reads as two numbers. */
+export function FitCode({ code }: { code: string }) {
+  const box = useFit<HTMLSpanElement>(code);
+  return (
+    <span ref={box} className="vt-fit">
+      <span data-fit>{code}</span>
     </span>
   );
 }
@@ -153,18 +128,21 @@ export interface PdfPages {
   /** How many the file has */
   total: number;
   reading: boolean;
+  /** Why its pages can't be shown here */
+  trouble?: "password" | "invalid" | "load" | null;
   /** Reads the next few */
   more: () => void;
 }
 
 /** A PDF's pages as pictures, read on the phone (lib/import/pdf.ts), so a ticket shows with no other app and no signal. */
 export function usePdfPages(blobKey: string | null): PdfPages {
-  const [state, setState] = useState({ key: blobKey, pages: [] as string[], total: 0, reading: !!blobKey });
+  const [state, setState] = useState({ key: blobKey, pages: [] as string[], total: 0, reading: !!blobKey, trouble: null as PdfPages["trouble"] });
   const [want, setWant] = useState(PDF_PAGES);
   useEffect(() => {
     if (!blobKey) return;
     let alive = true;
-    setState((s) => (s.key === blobKey ? { ...s, reading: true } : { key: blobKey, pages: [], total: 0, reading: true }));
+    let trouble: PdfPages["trouble"] = null;
+    setState((s) => (s.key === blobKey ? { ...s, reading: true } : { key: blobKey, pages: [], total: 0, reading: true, trouble: null }));
     void (async () => {
       const blob = await repo().getBlob(blobKey);
       if (!blob || !alive) return { pages: [], total: 0 };
@@ -173,12 +151,16 @@ export function usePdfPages(blobKey: string | null): PdfPages {
       // Only a full batch can have more behind it. Asked for no text, this gives the number of pages alone.
       return { pages, total: pages.length < want ? pages.length : (await readPdfText(blob, 0)).pages };
     })()
-      // A PDF this can't read (locked, damaged) still opens with its button; pages already here stay
-      .catch(() => null)
-      .then((r) => alive && setState((s) => (r ? { ...s, ...r, reading: false } : { ...s, total: s.pages.length, reading: false })));
+      // A PDF this can't read (locked, damaged) still opens with its button, and the paper says why; pages already here stay
+      .catch((e: unknown) => {
+        const code = (e as { code?: string }).code;
+        trouble = code === "password" || code === "load" ? code : "invalid";
+        return null;
+      })
+      .then((r) => alive && setState((s) => (r ? { ...s, ...r, reading: false, trouble: null } : { ...s, total: s.pages.length, reading: false, trouble })));
     return () => {
       alive = false;
     };
   }, [blobKey, want]);
-  return { pages: state.pages, total: state.total, reading: state.reading, more: () => setWant((n) => n + PDF_PAGES) };
+  return { pages: state.pages, total: state.total, reading: state.reading, trouble: state.trouble, more: () => setWant((n) => n + PDF_PAGES) };
 }

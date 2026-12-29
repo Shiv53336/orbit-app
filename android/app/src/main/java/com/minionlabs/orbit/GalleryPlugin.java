@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.text.format.DateFormat;
 import android.util.Size;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -27,6 +28,7 @@ import java.io.OutputStream;
  * to put it, and read a HEIC picture, which many phones' cameras make. Files come and go through the app's own
  * cache/shared folder. No permission is needed: Android 10 and later let an app add its own pictures to the gallery,
  * and on older phones the web app opens the share sheet instead.
+ * And one thing it isn't told: whether the phone's clock is set to 24 hours (lib/clock.ts).
  */
 @CapacitorPlugin(name = "OrbitGallery")
 public class GalleryPlugin extends Plugin {
@@ -40,6 +42,13 @@ public class GalleryPlugin extends Plugin {
         JSObject out = new JSObject();
         out.put("gallery", Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q);
         out.put("heic", Build.VERSION.SDK_INT >= Build.VERSION_CODES.P);
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void clock(PluginCall call) {
+        JSObject out = new JSObject();
+        out.put("h24", DateFormat.is24HourFormat(getContext()));
         call.resolve(out);
     }
 

@@ -8,8 +8,12 @@
   --pp-dash: #c9c3b4;
   --pp-edge: #cfc9ba;
   --pp-tan: #e9e4d7;
+  --pp-tab: #ffffff;
   --pp-tint: #fbf0cf;
   --pp-tint-ink: #14213d;
+  --pp-tk: var(--color-card);
+  --pp-off: #8f8771;
+  --pp-on: var(--color-paper-success);
   --pp-warn: #b4443c;
   --pp-warn-ink: #a3362e;
   --pp-shade: 14, 26, 52;
@@ -18,8 +22,13 @@
   --pp-dash: #3a4766;
   --pp-edge: #4a5878;
   --pp-tan: #1a2540;
+  --pp-tab: #3a4b72;
   --pp-tint: rgba(233, 196, 106, 0.16);
   --pp-tint-ink: #f0dfae;
+  /* Lighter than the page and the picture's foot: the ticket has its shape in the dark too */
+  --pp-tk: #213155;
+  --pp-off: #74819c;
+  --pp-on: #2f8a61;
   --pp-warn: #e0665e;
   --pp-warn-ink: #ffb4ae;
 }
@@ -37,8 +46,17 @@
   flex: none;
   isolation: isolate;
 }
+/* As tall as its words need: at a larger text size a long name went up under Back and Add, and the dates behind the ticket */
 .pp-hero-sm {
-  height: clamp(236px, 37dvh, 268px);
+  height: auto;
+  min-height: clamp(236px, 37dvh, 268px);
+}
+.pp-hero-sm .pp-hero-text {
+  padding-top: 64px;
+}
+/* Two or three lines reach the light part of the picture */
+.pp-hero-sm .pp-hero-title {
+  text-shadow: 0 1px 10px rgba(var(--pp-shade), 0.75);
 }
 .pp-hero-img {
   position: absolute;
@@ -230,6 +248,10 @@
 .pp-bar-on .pp-bar-title {
   opacity: 1;
 }
+/* Words of the page have reached the bar: it is solid from there on, and takes the name once that has gone under it */
+.pp-bar-over {
+  background: var(--color-navy);
+}
 
 /* ---------- The ticket: a top part and a stub, with half-circle notches where they meet ---------- */
 .pp-tk {
@@ -245,7 +267,8 @@
   position: absolute;
   inset: 20px 20px 6px;
   border-radius: 24px;
-  box-shadow: 0 22px 40px 4px rgba(20, 33, 61, 0.28);
+  /* Under the ticket and narrower than it: beside it, the shadow showed through the round cut-outs as grey dots */
+  box-shadow: 0 26px 30px -13px rgba(20, 33, 61, 0.42);
   transition: opacity 0.14s;
 }
 .pp-tk-torn::before {
@@ -254,7 +277,7 @@
 .pp-tk-top,
 .pp-tk-stub {
   position: relative;
-  background: var(--color-card);
+  background: var(--pp-tk);
   color: var(--color-ink);
   --n: 10px;
 }
@@ -417,6 +440,16 @@
   background: var(--color-orbit-600);
   color: #fff;
 }
+/* It deletes, or throws away */
+.pp-btn-red {
+  background: #b4443c;
+  color: #fff;
+}
+/* Under a question: two buttons of one size, one under the other when the words are large */
+.pp-acts-ask > .pp-btn {
+  flex: 1 1 8em;
+  overflow-wrap: anywhere;
+}
 .pp-btn-text {
   flex: none;
   color: var(--color-orbit-600);
@@ -460,10 +493,21 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 0.8125rem;
-  line-height: 1.2;
+  padding-inline: 3px;
   font-weight: 600;
   color: var(--color-muted);
+}
+/* The names stay on one line and clear of each other: with large text all five are as large as the longest one can be (--k, ui/useFit) */
+.pp-tb-l {
+  display: block;
+  width: 100%;
+  text-align: center;
+  white-space: nowrap;
+  font-size: calc(0.8125rem * var(--k, 1));
+  line-height: 1.2;
+}
+.pp-tb-l > span {
+  display: inline-block;
 }
 .pp-tb[aria-current] {
   color: var(--color-orbit-600);
@@ -476,14 +520,13 @@
   position: absolute;
   top: -5px;
   left: calc(50% + 6px);
-  min-width: 19px;
-  height: 19px;
-  padding: 0 5px;
-  border-radius: 10px;
+  padding: 0 0.38em;
+  border-radius: 1em;
   background: var(--pp-warn);
   color: #fff;
-  font-size: 0.8125rem;
-  line-height: 19px;
+  font-size: calc(0.8125rem * var(--k, 1));
+  min-width: 1.46em;
+  line-height: 1.46;
   font-weight: 700;
   text-align: center;
 }
@@ -534,28 +577,111 @@
 }
 /* Two or three views of one page */
 .pp-tabs {
+  position: relative;
+  isolation: isolate;
   display: flex;
   padding: 3px;
   border-radius: 14px;
   background: var(--pp-tan);
 }
 .pp-tabs button {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 44px;
+  padding: 4px 3px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
   border-radius: 11px;
   text-align: center;
   font-size: 0.9375rem;
   font-weight: 600;
   color: var(--color-muted);
 }
-.pp-tabs button[aria-pressed="true"],
-.pp-tabs button[aria-selected="true"] {
-  background: var(--color-card);
+.pp-tabs button:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) {
+  /* Lighter than its row in both themes: darker, it reads as switched off */
+  background: var(--pp-tab);
   color: var(--color-ink);
   font-weight: 700;
   box-shadow: 0 1px 4px rgba(20, 33, 61, 0.15);
 }
+/* The white card slides to the view that was picked. Its place is read from the buttons, which are all as wide as each other */
+@supports selector(:has(*)) {
+  .pp-tabs:not(.sf-tabs) {
+    --n: 2;
+    --at: 0;
+  }
+  .pp-tabs:has(> button:nth-child(3)) {
+    --n: 3;
+  }
+  .pp-tabs:has(> button:nth-child(4)) {
+    --n: 4;
+  }
+  .pp-tabs:has(> button:nth-child(2):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"])) {
+    --at: 1;
+  }
+  .pp-tabs:has(> button:nth-child(3):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"])) {
+    --at: 2;
+  }
+  .pp-tabs:has(> button:nth-child(4):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"])) {
+    --at: 3;
+  }
+  .pp-tabs:not(.sf-tabs):has(> button:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]))::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc((100% - 6px) / var(--n));
+    border-radius: 11px;
+    background: var(--pp-tab);
+    box-shadow: 0 1px 4px rgba(20, 33, 61, 0.15);
+    transform: translateX(calc(var(--at) * 100%));
+    transition: transform 0.42s var(--ease-spring);
+  }
+  .pp-tabs:not(.sf-tabs) button:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) {
+    background: none;
+    box-shadow: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-tabs::before,
+  .pp-sw,
+  .pp-sw::after {
+    transition: none !important;
+  }
+}
+
+/* ---------- On or off ---------- */
+.pp-sw {
+  flex: none;
+  position: relative;
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+  background: var(--pp-off);
+  transition: background 0.2s;
+}
+.pp-sw::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.27);
+  transition: translate 0.2s;
+}
+.pp-sw[aria-checked="true"] {
+  background: var(--pp-on);
+}
+.pp-sw[aria-checked="true"]::after {
+  translate: 20px 0;
+}
+
 /* A small picture beside a row */
 .pp-thumb {
   flex: none;
@@ -737,4 +863,52 @@
   padding: 0 14px;
   color: var(--color-gold-400);
   font-weight: 700;
+}
+
+/* ---------- A phone on its side ---------- */
+/* Two bars, one over the other, left the page less than two thirds of a low screen (and the map none): the trip's tabs stand at the side */
+@media (max-height: 480px) and (min-width: 560px) {
+  [data-trip-frame] {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
+  }
+  [data-trip-frame] > [role="status"] {
+    grid-column: 1 / -1;
+  }
+  [data-trip-frame] > [data-trip-page] {
+    grid-area: 2 / 2;
+  }
+  [data-trip-frame] > nav {
+    grid-area: 2 / 1;
+    position: static;
+    width: calc(76px + var(--safe-l));
+    padding: var(--safe-t) 0 var(--safe-b) var(--safe-l);
+    overflow-y: auto;
+    border-block: 0;
+    border-right: 1px solid var(--color-line);
+  }
+  [data-trip-frame] > nav > div {
+    flex-direction: column;
+    gap: 0;
+    min-height: 100%;
+    max-width: none;
+    padding: 4px 2px;
+  }
+  [data-trip-frame] > nav .pp-tb {
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 52px;
+    margin: 0;
+  }
+  [data-trip-frame] > [data-share-dock] {
+    left: calc(88px + var(--safe-l));
+    bottom: 0.75rem;
+  }
+}
+
+/* ---------- Words in other languages (lib/script.ts) ---------- */
+/* Arabic, Urdu and Hebrew start at the right, where the row itself says "left" */
+[data-rtl] {
+  text-align: right;
 }

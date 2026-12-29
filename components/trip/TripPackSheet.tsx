@@ -61,6 +61,9 @@ function PackBody() {
   const now = useNow();
   const over = tripPhase(trip, now).phase === "done";
   const sum = packSummary(state);
+  // What a part's own row says is not said a second time in the box above it
+  const told = (["plan", "contacts", "tickets", "map"] as PartId[]).filter((id) => rowSays(state.parts[id])).map((id) => partTrouble(state.parts[id]));
+  const missing = sum.missing.filter((line) => !told.includes(line));
   const progress = packProgress(state);
   const { parts } = state;
   const started = state.phase !== "idle";
@@ -123,9 +126,9 @@ function PackBody() {
         </div>
       </div>
 
-      {sum.missing.length > 0 && (
+      {missing.length > 0 && (
         <ul className="rounded-2xl bg-gold-50 border border-gold-200 px-4 py-3 space-y-1.5" aria-label="What is missing">
-          {sum.missing.map((line) => (
+          {missing.map((line) => (
             <li key={line} className="t-label text-gold-800 flex gap-2">
               <Icon name="alert" className="w-4 h-4 shrink-0 mt-0.5" />
               <span className="min-w-0 break-words">{line}</span>
@@ -240,9 +243,12 @@ function PackBody() {
   );
 }
 
+/** A part's row says itself what is wrong when it failed or can't be saved */
+const rowSays = (part: PartState) => part.status === "unavailable" || part.status === "failed";
+
 function PartRow({ part, icon, title, detail, started }: { part: PartState; icon: IconName; title: string; detail: string; started: boolean }) {
   // A sentence about what is wrong replaces the detail only when the part is in trouble, not while it is still on its way
-  const trouble = part.status === "unavailable" || part.status === "failed" ? partTrouble(part) : null;
+  const trouble = rowSays(part) ? partTrouble(part) : null;
   const pct = part.total ? Math.round((Math.min(part.done, part.total) / part.total) * 100) : 0;
   return (
     <div className="min-h-16 px-4 py-3.5 flex items-center gap-3">

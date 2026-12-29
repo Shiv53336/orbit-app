@@ -7,9 +7,11 @@
  * Every tap is saved on the phone first, so a count works with no signal; when the phone is back its ticks join the
  * other leaders' (lib/groups/sync.ts). Each count is also kept in the safety file (safety/useSafety.ts).
  */
+import { going } from "@/lib/skipped";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { fmtTime, tripPhase } from "@/lib/dates";
 import { NO_GROUP, beginCount, carriesOn, countsByGroup, groupStatus, myGroups, rollByGroup, rollSummary, setAway, tickAll, toggleTick, undoCount, untickAll, withTicks, type GroupRoll } from "@/lib/groups/roll";
+import { nameFit } from "@/lib/groups/nameFit";
 import { SEATS_MAX, doneByLeaving, labelFor, seatOrder, shortNames } from "@/lib/groups/seats";
 import { useNow, useOnline } from "@/lib/hooks";
 import { liveStop } from "@/lib/liveStop";
@@ -242,7 +244,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
         backLabel="Back to the trip"
         onClose={onClose}
         trip={trip}
-        className="mg-roll"
+        className="mg-roll ag-page"
         pill={<span className="max-w-[16rem] truncate">{trip.name}</span>}
         heading={heading}
         sub={sub || (roll.total ? `Counting ${many(roll.total, "traveller")}` : "")}
@@ -351,7 +353,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
                     <u aria-hidden>
                       <Icon name="check" className="w-[13px] h-[13px]" strokeWidth={3.4} />
                     </u>
-                    <span>{names.get(m.id)}</span>
+                    <span style={nameFit(names.get(m.id) ?? "")}>{names.get(m.id)}</span>
                   </button>
                 ))}
               </div>
@@ -429,7 +431,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
       {tool === "where" && (
         <WhereSheet
           label={label}
-          stops={live ? (trip.days[dayOf(trip, now)]?.stops ?? []).map((s) => inShort(stopPlace(s, en))) : []}
+          stops={live ? going(trip.days[dayOf(trip, now)]?.stops ?? []).map((s) => inShort(stopPlace(s, en))) : []}
           point={live ? currentMeetingPoint(trip, now)?.name : undefined}
           onSave={(next) => {
             count.rename(next);

@@ -35,7 +35,8 @@ export function removeKey(key: string): void {
   }
 }
 
-export type ThemeMode = "light" | "dark";
+/** "auto": as the phone is set, also when it changes while Orbit is open */
+export type ThemeMode = "light" | "dark" | "auto";
 
 export interface Prefs {
   theme: ThemeMode;
@@ -45,6 +46,8 @@ export interface Prefs {
   planEnglish?: Record<string, boolean>;
   /** Trips (by id) where this person closed the "Invite your group" card on the Plan */
   inviteCardDismissed?: Record<string, boolean>;
+  /** Phone alerts were turned off in Orbit on this phone (the phone itself still allows them) */
+  alertsOff?: boolean;
   /** "Not now" on the notifications card */
   pushCardDismissed?: boolean;
   /** "Not now" on the notifications card: when it may show again, and how often it was said (lib/pushAsk.ts) */
@@ -57,23 +60,49 @@ export interface Prefs {
   oweLater?: Record<string, number>;
   /** Distances in km or miles on this device; not set = what the phone's region uses (lib/units.ts) */
   distanceUnit?: "km" | "mi";
+  /** 4:30 PM or 16:30 on this device; not set = as the phone is set (lib/clock.ts) */
+  clock?: "12" | "24";
 }
 
 const PREFS_KEY = "orbit.v1.prefs";
 const prefListeners = new Set<() => void>();
 
 export function getPrefs(): Prefs {
-  return { theme: "light", ...readJSON<Partial<Prefs>>(PREFS_KEY, {}) };
+  return { theme: "auto", ...readJSON<Partial<Prefs>>(PREFS_KEY, {}) };
+}
+
+const PHONE_DARK = "(prefers-color-scheme: dark)";
+/** Sent when Orbit turns light or dark, so the phone's status icons can follow (components/ui/statusIcons.ts) */
+export const THEME_CHANGED = "orbit:theme";
+
+/** Whether Orbit is dark with this choice, on this phone, now */
+export function isDark(mode: ThemeMode): boolean {
+  if (mode !== "auto") return mode === "dark";
+  return typeof window !== "undefined" && !!window.matchMedia?.(PHONE_DARK).matches;
 }
 
 export function applyThemeMode(mode: ThemeMode): void {
   if (typeof document === "undefined") return;
-  document.documentElement.classList.toggle("dark", mode === "dark");
+  const root = document.documentElement;
+  const was = root.classList.contains("dark");
+  root.classList.toggle("dark", isDark(mode));
+  if (was !== isDark(mode)) window.dispatchEvent(new Event(THEME_CHANGED));
+}
+
+/** Follows the phone while the choice is Auto. Returns how to stop. */
+export function followPhoneTheme(): () => void {
+  const query = typeof window === "undefined" ? null : window.matchMedia?.(PHONE_DARK);
+  const apply = () => applyThemeMode(getPrefs().theme);
+  apply();
+  query?.addEventListener("change", apply);
+  return () => query?.removeEventListener("change", apply);
 }
 
 export function setPrefs(patch: Partial<Prefs>): Prefs {
-  const next = { ...getPrefs(), ...patch };
-  writeJSON(PREFS_KEY, next);
+  // Only what was chosen is kept: the look stays "not picked yet" when something else is saved
+  const saved = { ...readJSON<Partial<Prefs>>(PREFS_KEY, {}), ...patch };
+  writeJSON(PREFS_KEY, saved);
+  const next = { ...getPrefs(), ...saved };
   if (patch.theme) applyThemeMode(next.theme);
   prefListeners.forEach((l) => l());
   return next;

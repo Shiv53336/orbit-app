@@ -5,7 +5,6 @@
 :root {
   --in-red: #a3261b;
   --in-red-ink: #a3261b;
-  --in-off: #cbc4b3;
   --in-chev: #9a937f;
   --in-a0: #3f5a8a;
   --in-a1: #8d3a4d;
@@ -19,7 +18,6 @@
 .dark {
   --in-red: #b23a30;
   --in-red-ink: #ffb4ae;
-  --in-off: #4a5670;
   --in-chev: #7f8ba5;
 }
 
@@ -81,7 +79,9 @@
 /* The code is as big as its length allows: short ones fill the ticket, "ORB-GOA7K2MX9QP" still stands on one line */
 .in-code {
   margin-top: 3px;
-  font-size: min(clamp(2.1875rem, 11vw, 2.6875rem), calc((min(100vw, 40rem) - 74px) / (var(--n, 6) * 0.86)));
+  --fs: min(clamp(2.1875rem, 11vw, 2.6875rem), calc((min(100vw, 40rem) - 74px) / (var(--n, 6) * 0.86)));
+  /* --k: what it has to shrink by to stand whole on the ticket (useFit), 1 while it fits */
+  font-size: calc(var(--fs) * var(--k, 1));
   line-height: 1.15;
   font-weight: 800;
   letter-spacing: 0.09em;
@@ -89,7 +89,22 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--color-ink);
+  max-width: 100%;
+}
+.in-code > span {
+  display: inline-block;
   user-select: all;
+}
+/* A white label with a long name in it breaks onto two lines and stays inside the picture */
+.in-page .pp-pill,
+.in-invite .pp-pill {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* One row that needs a card of its own */
+.in-own {
+  margin-top: 18px;
 }
 .in-head {
   display: flex;
@@ -221,7 +236,7 @@ button.in-row:disabled {
   width: 50px;
   height: 30px;
   border-radius: 15px;
-  background: var(--in-off);
+  background: var(--pp-off);
   transition: background 0.2s;
 }
 .in-switch > i::after {
@@ -237,10 +252,7 @@ button.in-row:disabled {
   transition: translate 0.2s;
 }
 .in-switch[aria-checked="true"] > i {
-  background: var(--color-paper-success);
-}
-.dark .in-switch[aria-checked="true"] > i {
-  background: #2f8a61;
+  background: var(--pp-on);
 }
 .in-switch[aria-checked="true"] > i::after {
   translate: 20px 0;
@@ -256,15 +268,39 @@ button.in-row:disabled {
   margin-top: 11px;
 }
 .in-url {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin-bottom: 12px;
-  padding: 11px 13px;
+  padding: 3px 4px 3px 13px;
   border-radius: 13px;
   background: var(--color-warmbg);
   font-size: 0.875rem;
   line-height: 1.4;
   overflow-wrap: anywhere;
   word-break: break-all;
+}
+.in-url > p {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
   user-select: all;
+}
+.in-url > button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--color-orbit-600);
+}
+.dark .in-url > button {
+  color: var(--color-orbit-300);
+}
+.in-url svg {
+  width: 20px;
+  height: 20px;
 }
 /* Someone wants to join */
 .pp-card.in-ask {
@@ -435,6 +471,39 @@ button.in-row:disabled {
   color: var(--in-red-ink);
 }
 
+/* Two choices side by side, or one under the other when the words need the room: what someone may do */
+.in-lab {
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.in-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.in-seg button {
+  flex: 1;
+  min-width: fit-content;
+  min-height: 50px;
+  padding: 6px 14px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 15px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.in-seg button[aria-checked="true"] {
+  border-color: var(--color-navy);
+  background: var(--color-navy);
+  color: #fff;
+}
+.dark .in-seg button[aria-checked="true"] {
+  border-color: var(--color-gold-400);
+}
+
 /* The trip menu */
 .in-menu-t {
   display: flex;
@@ -449,13 +518,22 @@ button.in-row:disabled {
   height: 54px;
   border-radius: 16px;
 }
+/* As large as its longest word leaves room for beside the picture and the X */
 .in-menu-t b {
   display: block;
-  font-size: 1.1875rem;
+  font-size: calc(clamp(0.9375rem, calc((min(100vw, 40rem) - 168px) / (var(--w, 1) * 0.58)), 1.1875rem) * var(--k, 1));
   line-height: 1.2;
   font-weight: 800;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+}
+/* Its longest word on one line, only to be measured (MenuHead) */
+.in-menu-w {
+  display: none;
+  position: absolute;
+  visibility: hidden;
+  white-space: nowrap;
+  font-style: normal;
 }
 .in-menu-t small {
   display: block;
@@ -465,10 +543,11 @@ button.in-row:disabled {
   letter-spacing: 0;
   color: var(--color-muted);
 }
+/* All in one row; two by two when the phone's text is too large for that (an em grows with the text, the row doesn't) */
 .in-quick {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  font-size: 0.8125rem;
+  grid-template-columns: repeat(auto-fit, minmax(clamp(25% - 8px, (22em + 24px - 100%) * 999, 50% - 6px), 1fr));
   gap: 8px;
 }
 .in-quick button {
@@ -545,6 +624,22 @@ button.in-row:disabled {
 .in-covers button:disabled {
   opacity: 0.6;
 }
+/* A photo that is not on this phone yet */
+.in-covers .in-cover-wait {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  background: var(--color-well);
+  color: var(--color-muted);
+  opacity: 1;
+}
+.in-covers em {
+  font-style: normal;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  font-weight: 600;
+  text-align: center;
+}
 .in-covers-h {
   margin: 4px 0 10px;
   font-size: 1rem;
@@ -616,7 +711,9 @@ button.in-row:disabled {
 }
 .in-invite .in-code {
   margin-top: 4px;
-  font-size: min(clamp(1.75rem, 8.4vw, 2.125rem), calc((min(100vw, 40rem) - 74px) / (var(--n, 6) * 0.86)));
+  /* As wide as the ticket, not as its own letters: measured in a box that shrinks with them, their size went back and forth */
+  align-self: stretch;
+  --fs: min(clamp(1.75rem, 8.4vw, 2.125rem), calc((min(100vw, 40rem) - 74px) / (var(--n, 6) * 0.86)));
 }
 .in-in {
   display: flex;

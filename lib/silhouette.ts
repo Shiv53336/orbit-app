@@ -1,5 +1,6 @@
 import { haversineKm } from "./haversine"; // not from geo.ts: the server reads this file too (lib/shareLink.ts), and geo.ts brings the screens along
 import type { LatLng } from "./types";
+import { inEnglish } from "./words";
 
 /**
  * Which of Orbit's own drawings stands for a place. No place is shown with a photo from the web: a trip, a town or a
@@ -15,9 +16,9 @@ export type Scene = (typeof SCENES)[number];
 
 /** The small square pictures, /art/p-<kind>.jpg. "own-stop" is the map with a pin, for a stop nothing fits. */
 export const KINDS = [
-  "temple", "temple-2", "temple-3", "temple-4", "stupa", "shrine", "church", "mosque", "pagoda", "fort", "castle", "palace", "ruins", "columns", "monument", "museum", "tower", "bridge", "street", "market", "market-2",
-  "park", "beach", "island", "lake", "waterfall", "river", "ghat", "mountain", "snow", "desert", "forest", "bamboo", "cave", "view", "trek", "city",
-  "cafe", "food", "thali", "chaat", "drink", "night", "show", "hotel", "train", "bus", "flight", "car", "ship",
+  "temple", "temple-2", "temple-3", "temple-4", "temple-5", "temple-6", "temple-7", "temple-8", "temple-9", "temple-10", "temple-11", "temple-12", "temple-13", "temple-14", "temple-15", "stupa", "shrine", "church", "mosque", "pagoda", "fort", "castle", "palace", "ruins", "columns", "monument", "statue", "museum", "tower", "clock", "keep", "spire", "minar", "lighthouse", "bridge", "street", "market", "market-2",
+  "park", "stadium", "beach", "sea", "island", "lake", "waterfall", "river", "ghat", "ghat-2", "ghat-3", "mountain", "snow", "desert", "forest", "bamboo", "cave", "view", "trek", "city",
+  "cafe", "food", "thali", "chaat", "drink", "night", "show", "theatre", "hotel", "train", "bus", "flight", "car", "road", "ship",
 ] as const;
 export type StopKind = (typeof KINDS)[number] | "own-stop";
 
@@ -389,16 +390,44 @@ export const placeScene = (place: PlaceInput): Scene => knownScene(place) ?? "hi
 
 // ---------- the small picture of a stop ----------
 
-type Sort = StopKind | "holy" | "island?" | "palace?" | "monastery" | "meal" | "boat" | "stage" | "shrine?" | "bazaar";
+type Sort = StopKind | "holy" | "island?" | "palace?" | "monastery" | "meal" | "boat" | "stage" | "festival" | "shrine?" | "bazaar";
+
+/**
+ * The temples of the south, each with a picture of its own: its names, the town it stands in, and where it is. A visit
+ * is known by any of them: "Darshan slot" pinned at the Padmanabhaswamy temple shows that temple.
+ */
+const TEMPLES: [kind: StopKind, names: string, towns: string, pins: [number, number][]][] = [
+  ["temple-4", "mallikarjuna|bhramaramba|nataraja|ekambareswarar|ekambaranathar|kamakshi", "srisailam|chidambaram|kanchipuram", [[16.0741, 78.8681], [11.3992, 79.6934], [12.8475, 79.6997]]],
+  ["temple-5", "venkateswara|venkateshwara|tirupati balaji|sripuram", "tirumala|tirupati", [[13.6833, 79.3472]]],
+  ["temple-6", "meenakshi|sundareswarar|sundareshwarar", "madurai", [[9.9195, 78.1193]]],
+  ["temple-7", "brihadeeswarar|brihadeeswara|brihadisvara|brihadeshwara|gangaikonda cholapuram|bhoga nandeeshwara|nandeeshwara", "thanjavur|tanjore|kumbakonam", [[10.7828, 79.1318]]],
+  ["temple-8", "ramanathaswamy|ramanatha swamy", "rameswaram|rameshwaram", [[9.2881, 79.3174]]],
+  ["temple-9", "ranganathaswamy|ranganatha swamy", "srirangam|trichy|tiruchirappalli", [[10.8625, 78.69]]],
+  ["temple-10", "padmanabhaswamy|padmanabha swamy", "guruvayur", [[8.4828, 76.9436]]],
+  ["temple-11", "mahanandeeswara|mahanandishwara", "mahanandi|ahobilam", [[15.471, 78.624]]],
+  ["temple-12", "srikalahasteeswara|kalahasteeswara|arunachaleswarar|arunachaleshwar|annamalaiyar", "srikalahasti|kalahasti|tiruvannamalai", [[13.7498, 79.6984], [12.2319, 79.0677]]],
+  ["temple-13", "kumari amman|kanyakumari amman|devi kanyakumari|bhagavathy amman|shore temple|murudeshwara", "tiruchendur", [[8.078, 77.555], [12.6165, 80.1993]]],
+  ["temple-14", "veerabhadra|virupaksha|vittala|chennakesava|hoysaleswara|kodandarama", "lepakshi|belur|halebidu|vontimitta|ontimitta", [[13.803, 77.608], [15.335, 76.4585], [14.39, 79.03]]],
+  ["temple-15", "kapaleeshwarar|kapaleeswarar|parthasarathy|sakshi ganapati", "palani|udupi", [[13.0337, 80.2699], [16.083, 78.896]]],
+  ["temple-2", "jogulamba|nava brahma|navabrahma", "alampur", [[15.877, 78.133]]],
+  // Not of the south, but known by one picture too
+  ["temple", "harmandir sahib|hazur sahib", "amritsar|nanded", [[31.62, 74.8765], [19.1527, 77.3189]]],
+  ["temple-3", "sai baba", "shirdi|puri|dwarka|somnath", [[19.7668, 74.4773]]],
+];
+/** A visit pinned this near is a visit to that temple */
+const SAME_TEMPLE_KM = 0.6;
 
 /** Sights people name without saying what they are, or whose name says something else */
 const SIGHTS: [Sort, string][] = [
-  ["temple", "kashi vishwanath|vishwanath temple|golden temple|harmandir sahib|harmandir|siddhivinayak|sripuram|pashupatinath"],
+  ...TEMPLES.map(([kind, names]): [Sort, string] => [kind, names]),
+  ["temple", "kashi vishwanath|vishwanath temple|golden temple|harmandir|siddhivinayak|pashupatinath"],
   ["temple-2", "durga kund|durga temple|kamakhya|dakshineswar"],
   ["temple-3", "birla mandir|birla temple|akshardham|somnath|jagannath|lingaraj|dwarkadhish|dilwara|ranakpur"],
-  ["temple-4", "meenakshi|brihadeeswarar|brihadeeswara|brihadisvara|ramanathaswamy|venkateswara|venkateshwara|tirupati balaji|tirumala|padmanabhaswamy|virupaksha|vittala|chennakesava|kapaleeshwarar|nataraja|arunachaleswarar|ranganathaswamy|ekambareswarar|srikalahasti|mallikarjuna"],
   ["show", "ganga aarti"],
-  ["ghat", "dashashwamedh|assi|manikarnika|har ki pauri|triveni sangam|dasaswamedh"],
+  // The great ones of Varanasi stand side by side in a list: each has its own picture
+  ["ghat-2", "dashashwamedh|dasaswamedh|dashashwamedha|har ki pauri"],
+  ["ghat-3", "manikarnika|harishchandra ghat|scindia ghat|panchganga"],
+  ["ghat", "assi|triveni sangam"],
   ["stupa", "sarnath|dhamek|sanchi|boudhanath|boudha|swayambhunath|borobudur|shwedagon|global vipassana pagoda|namo buddha"],
   ["shrine", "fushimi inari|meiji jingu|itsukushima|heian jingu|yasaka"],
   ["bamboo", "arashiyama"],
@@ -410,19 +439,29 @@ const SIGHTS: [Sort, string][] = [
   ["desert", "petra|abu simbel|sphinx|great sphinx|giza"],
   ["mountain", "machu picchu"],
   ["monument", "stonehenge"],
-  ["tower", "eiffel tower|tour eiffel|tokyo tower|tokyo skytree|skytree|cn tower|space needle|big ben|burj khalifa|leaning tower|qutub minar|qutb minar|empire state building|petronas|the shard|taipei 101"],
+  ["tower", "eiffel tower|tour eiffel|tokyo tower"],
+  ["clock", "big ben|elizabeth tower"],
+  ["spire", "burj khalifa|empire state building|empire state|the shard|shanghai tower|lotte world tower|one world trade center"],
+  ["minar", "qutub minar|qutb minar|qutab minar"],
+  // Towers of a shape no drawing has: the skyline they stand in is true
+  ["city", "cn tower|space needle|skytree|tokyo skytree|petronas|petronas towers|taipei 101|sky tower|oriental pearl tower|berlin tv tower|fernsehturm"],
+  // Leaning is what it is known for: a straight one would be a mistake
+  ["own-stop", "leaning tower|leaning tower of pisa|tower of pisa"],
+  ["statue", "statue of liberty|christ the redeemer|cristo redentor|statue of unity|adiyogi|big buddha|great buddha|giant buddha|thiruvalluvar statue"],
+  ["stadium", "camp nou|old trafford|wembley|anfield|bernabeu|santiago bernabeu|san siro|allianz arena|maracana|eden gardens|wankhede|chepauk|chinnaswamy|lord s|narendra modi stadium|melbourne cricket ground|the mcg|yankee stadium|fenway park|madison square garden|wimbledon"],
+  ["sea", "agni theertham|agnitheertham|agni teertham"],
   ["bridge", "bandra worli sea link|ponte vecchio|ram jhula|lakshman jhula|laxman jhula|rialto"],
-  ["monument", "india gate|gateway of india|charminar|arc de triomphe|brandenburg gate|statue of liberty|christ the redeemer|mount rushmore|trevi|jallianwala bagh|lotus temple|victoria memorial|jantar mantar|statue of unity"],
+  ["monument", "india gate|gateway of india|charminar|arc de triomphe|brandenburg gate|trevi|jallianwala bagh|lotus temple|victoria memorial|jantar mantar"],
   ["church", "notre dame|sagrada familia|st peter s basilica|st paul s|sistine chapel|westminster abbey|sacre coeur|duomo|bom jesus|santa maria novella"],
   ["museum", "louvre|pantheon|uffizi|prado|hermitage|smithsonian|moma|rijksmuseum|versailles|buckingham palace|alhambra|topkapi|madame tussauds|salar jung"],
   ["palace", "hawa mahal|city palace|umaid bhawan|amber palace|jag mandir"],
   ["fort", "amer|amber fort|red fort|lal qila|mehrangarh|golconda|tower of london|edinburgh castle|neuschwanstein"],
-  ["beach", "marine drive|worli sea face|promenade beach"],
+  ["beach", "marine drive|worli sea face|promenade beach|dhanushkodi"],
   ["city", "times square|shibuya|shibuya crossing|marina bay sands|shinjuku|akihabara"],
   ["park", "lodhi garden|hyde park|central park|cubbon park|lalbagh|gardens by the bay|jardin du luxembourg|park guell|villa borghese|disneyland|disney world|universal studios"],
   ["night", "khaosan road|khao san road|bourbon street"],
   ["waterfall", "niagara|iguazu|jog falls|dudhsagar|athirappilly|athirapally|jogini"],
-  ["mountain", "table mountain|arthur s seat|sugarloaf|mount fuji|mt fuji|vesuvius|adams peak|adam s peak"],
+  ["mountain", "mount rushmore|table mountain|arthur s seat|sugarloaf|mount fuji|mt fuji|vesuvius|adams peak|adam s peak"],
   ["street", "la rambla|las ramblas|champs elysees|grafton street|piazza navona|trastevere|montmartre"],
 ];
 let sights: Map<string, Sort> | null = null;
@@ -444,7 +483,9 @@ const PLAIN: [RegExp, Sort][] = [
   [/\b(?:thali|biryani|dhaba|bhojanalaya|dosa|dosas|idli|idlis|sadya|prasadam|langar)\b/, "thali"],
   [/\b(?:base camp|camp site|campsite|camping|bonfire)\b/, "trek"],
   [/\bbamboo\b/, "bamboo"],
-  [/^(?:long |scenic )?drive (?:to|home|back|from|up|down)\b|^(?:long|scenic|coastal|night|morning|evening) drive$/, "car"],
+  [/^(?:sleep|overnight)\b/, "hotel"],
+  [/\b(?:sea|ocean) (?:bath|dip|snan)\b/, "sea"],
+  [/^(?:long |scenic )?drive (?:to|home|back|from|up|down)\b|^(?:long|scenic|coastal|night|morning|evening) drive$/, "road"],
 ];
 
 /**
@@ -452,58 +493,71 @@ const PLAIN: [RegExp, Sort][] = [
  * "Church Street" a street, "Train Museum" a museum), and the longest of those that end together ("night market").
  */
 const NOUNS: [string, Sort][] = [
-  ["hotel|hotels|resort|lodge|homestay|home stay|hostel|inn|guest house|guesthouse|villa|airbnb|cottage|cottages|apartment|motel|marriott|hyatt|hilton|sheraton|novotel|ibis|radisson|zostel|oyo", "hotel"],
+  ["hotel|hotels|resort|lodge|homestay|home stay|hostel|inn|guest house|guesthouse|villa|airbnb|cottage|cottages|apartment|motel|marriott|hyatt|hilton|sheraton|novotel|ibis|radisson|zostel|oyo|ryokan|pension|posada|parador|pousada|albergue|albergo|gasthof|ferienwohnung|hospedaje|khach san", "hotel"],
   ["tent|tents|camp|trek|treks|trekking|hike|hiking|trail|climb|summit", "trek"],
-  ["breakfast|lunch|dinner|brunch|supper|meal|restaurant|food|snacks|snack|diner|bistro|trattoria|pizzeria|pizza|sushi|ramen|barbecue|bbq|grill|kitchen|canteen|buffet|eatery|ristorante|osteria|tapas|noodles|steakhouse|beach shack|shack|bhandar|food court", "meal"],
-  ["coffee|cafe|tea|chai|bakery|ice cream|gelato|patisserie|tea stall|tea room|tea house|dessert|desserts|waffles|croissant|croissants", "cafe"],
+  ["breakfast|lunch|dinner|brunch|supper|meal|restaurant|food|snacks|snack|diner|bistro|trattoria|pizzeria|pizza|sushi|ramen|barbecue|bbq|grill|kitchen|canteen|buffet|eatery|ristorante|osteria|tapas|noodles|steakhouse|beach shack|shack|bhandar|food court|desayuno|almuerzo|cena|comida|restaurante|dejeuner|petit dejeuner|brasserie|fruhstuck|mittagessen|abendessen|pranzo|colazione|almoco|jantar|cafe da manha|taverna|nha hang", "meal"],
+  ["coffee|cafe|tea|chai|bakery|ice cream|gelato|patisserie|tea stall|tea room|tea house|dessert|desserts|waffles|croissant|croissants|kaffee|cafeteria|gelateria|heladeria|eisdiele|boulangerie|panaderia|konditorei", "cafe"],
   ["lassi|juice|bar|pub|brewery|winery|wine|wines|cocktails|beer|taproom|toddy|distillery|vineyard|vineyards|wine tasting|thandai", "drink"],
   ["night club|nightclub|club|nightlife|night life|disco|party|casino|karaoke|night market|night bazaar|night out|concert|circus|cinema|movie|movies|movie night|bar crawl|pub crawl", "night"],
-  ["flight|flights|fly|airport|airlines|plane|indigo|air india|spicejet|akasa air|vistara", "flight"],
-  ["train|trains|railway station|train station|railway|metro|metro station|tram|vande bharat|rajdhani|shatabdi|eurostar|shinkansen|junction|central station|gare|bahnhof|hauptbahnhof|stazione", "train"],
-  ["bus|coach|bus stand|bus station|bus stop|shuttle|minibus", "bus"],
-  ["car|cab|taxi|uber|ola|toll|toll plaza|parking|car park|petrol|petrol pump|diesel|fuel|gas station|charging|jeep|scooter|bike|auto|rickshaw|tuk tuk|car rental|bike rental|pickup|pick up from|pick up at|airport pick up|hotel pick up|airport drop|airport transfer|transfer|self drive", "car"],
-  ["ferry|cruise|ship|yacht|catamaran|sailing|jetty|pier|harbour|harbor|speedboat|speed boat|boat to|ferry terminal", "ship"],
+  ["flight|flights|fly|airport|airlines|plane|indigo|air india|spicejet|akasa air|vistara|vuelo|aeropuerto|aeroport|aeroporto|flughafen|flug|volo|voo|san bay", "flight"],
+  ["train|trains|railway station|train station|railway|metro|metro station|tram|vande bharat|rajdhani|shatabdi|eurostar|shinkansen|junction|central station|gare|bahnhof|hauptbahnhof|stazione|estacion|estacao|tren|treno|trem|zug|subway|underground", "train"],
+  ["bus|coach|bus stand|bus station|bus stop|shuttle|minibus|autobus|autocar|onibus", "bus"],
+  ["car|cab|taxi|uber|ola|petrol|petrol pump|diesel|fuel|gas station|charging|jeep|scooter|bike|auto|rickshaw|tuk tuk|car rental|bike rental|pickup|pick up from|pick up at|airport pick up|hotel pick up|airport drop|airport transfer|transfer|self drive", "car"],
+  ["ferry|cruise|ship|yacht|catamaran|sailing|jetty|pier|harbour|harbor|speedboat|speed boat|boat to|ferry terminal|traghetto|fahre|bateau|crucero|kreuzfahrt|transbordador", "ship"],
+  // Errands, and places on the way: no picture says "pharmacy", and the temple or the beach it is near is a wrong one
+  ["parking|car park|parking lot|checkpost|check post|checkpoint|toll|toll plaza|toll gate|toll booth|atm|pharmacy|chemist|medical store|hospital|clinic|police station|post office|laundry|embassy|consulate|visa office", "own-stop"],
+  ["ghat road|ghat roads|highway|expressway|motorway|autobahn|scenic route|road trip", "road"],
   ["boat|boats|boat ride|boating|kayak|kayaking|canoe|gondola|shikara|rowing|rafting|river|riverfront|riverside|sangam", "boat"],
-  ["houseboat|house boat|lake|lakes|lagoon|pond|dam|reservoir|backwater|backwaters|kund|sarovar|talab|loch|fjord", "lake"],
-  ["waterfall|waterfalls|falls|cascade|cascades", "waterfall"],
-  ["ghat|ghats", "ghat"],
+  ["houseboat|house boat|lake|lakes|lagoon|pond|dam|reservoir|backwater|backwaters|kund|sarovar|talab|loch|fjord|lago|lac|laguna", "lake"],
+  ["waterfall|waterfalls|falls|cascade|cascades|cascada|cascata|cachoeira|wasserfall|chutes", "waterfall"],
+  ["ghat|ghats|snan|holy dip|holy bath", "ghat"],
   ["aarti|arti|deepotsav", "show"],
-  ["show|theatre|theater|opera|dance|performance|puppet show|kathakali|musical|sound and light|light show|laser show", "stage"],
-  ["market|markets|bazaar|bazar|shop|shops|shopping|mall|souvenir|souvenirs|souk|store|boutique|haat|outlet|outlets|supermarket|mart|emporium|mercado|mercato|marche|flea market|spice market|flower market|weekend market", "bazaar"],
-  ["weaver|weavers|silk|silks|saree|sarees|sari|saris|textile|textiles|fabric|handloom|looms|carpets", "market-2"],
-  ["street|road|lane|lanes|gali|galli|marg|avenue|boulevard|alley|old city|old town|city walk|heritage walk|walking tour|old city walk|square|plaza|piazza|chowk|quarter|rue|calle|rua|strasse|drive|circle|promenade|ghetto|medina", "street"],
-  ["bridge|setu|viaduct|ponte|pont|puente|footbridge", "bridge"],
-  ["museum|museums|gallery|galleries|planetarium|aquarium|science centre|science center|exhibition|library|art centre|museo|musee|university|observatory|palazzo|town hall|city hall|parliament|train museum|railway museum", "museum"],
-  ["temple|temples|mandir|kovil|devasthanam|jyotirlinga|darshan|gurdwara|gurudwara|math|mutt|ashram", "holy"],
+  ["festival|jatara|mela|carnival|utsav|jatra", "festival"],
+  ["stadium|arena|cricket ground|football ground|ballpark|velodrome|estadio|stadion|stadio|stade", "stadium"],
+  ["show|theatre|theater|teatro|theater|opera|opera house|dance|performance|puppet show|kathakali|musical|sound and light|light show|laser show", "stage"],
+  ["market|markets|bazaar|bazar|shop|shops|shopping|mall|souvenir|souvenirs|souk|store|boutique|haat|outlet|outlets|supermarket|mart|emporium|mercado|mercato|marche|flea market|spice market|flower market|weekend market|markt|mercat|feira|souq", "bazaar"],
+  ["weaver|weavers|silk|silks|saree|sarees|sari|saris|textile|textiles|fabric|handloom|looms|carpets|silk shop|silk store|silk house|silk emporium|silk market|saree shop|sari shop|saree store|carpet shop|carpet store", "market-2"],
+  ["street|road|lane|lanes|gali|galli|marg|avenue|boulevard|alley|old city|old town|city walk|heritage walk|walking tour|old city walk|square|plaza|piazza|chowk|quarter|rue|calle|rua|strasse|drive|circle|promenade|ghetto|medina|platz|praca|avenida|paseo|gasse|altstadt|barrio|centro historico|vieille ville", "street"],
+  ["bridge|setu|viaduct|ponte|pont|puente|brucke|footbridge", "bridge"],
+  ["museum|museums|gallery|galleries|planetarium|aquarium|science centre|science center|exhibition|library|art centre|museo|musee|museu|pinacoteca|bao tang|university|observatory|palazzo|town hall|city hall|parliament|train museum|railway museum", "museum"],
+  ["temple|temples|mandir|kovil|devasthanam|jyotirlinga|darshan|gurdwara|gurudwara|math|mutt|ashram|theertham|teertham|theertha", "holy"],
   ["shrine|jinja|jingu|torii", "shrine?"],
   ["stupa|chorten|gompa|vihara|vihar", "stupa"],
   ["monastery|convent|lamasery", "monastery"],
   ["pagoda|wat|zen garden|buddhist temple|shinto|zen temple", "pagoda"],
-  ["church|cathedral|basilica|chapel|chapelle|abbey|minster|iglesia|eglise|kirche|catedral", "church"],
+  ["church|cathedral|basilica|chapel|chapelle|abbey|minster|iglesia|eglise|kirche|catedral|kathedrale|cathedrale|igreja|chiesa|kloster|nha tho", "church"],
   ["mosque|masjid|dargah|jama masjid|imambara|madrasa", "mosque"],
   ["fort|fortress|citadel|qila|killa|castle|castillo|castello|schloss|bastion|fortification", "fort"],
-  ["palace|mahal|haveli|havelis|rajwada", "palace?"],
+  ["palace|mahal|haveli|havelis|rajwada|palacio|palais|palast", "palace?"],
   ["chateau|manor|mansion", "museum"],
-  ["ruins|ruin|archaeological site|archaeological park|excavation|amphitheatre|amphitheater|pyramid|pyramids|stepwell|baoli|rock cut temple|ancient city|ancient theatre|ancient temple", "ruins"],
-  ["monument|monuments|memorial|statue|tomb|mausoleum|arch|gate|gateway|obelisk|cenotaph|cenotaphs|chhatri|chhatris|samadhi|fountain|cemetery|war memorial|triumphal arch|mausoleums", "monument"],
-  ["tower|towers|minar|lighthouse|clock tower|skyscraper|torre|observation tower|television tower", "tower"],
+  ["ruins|ruin|archaeological site|archaeological park|excavation|amphitheatre|amphitheater|pyramid|pyramids|stepwell|baoli|rock cut temple|ancient city|ancient theatre|ancient temple|ruinas|rovine|ruines", "ruins"],
+  ["monument|monuments|memorial|tomb|mausoleum|arch|gate|gateway|obelisk|cenotaph|cenotaphs|chhatri|chhatris|samadhi|fountain|cemetery|war memorial|triumphal arch|mausoleums", "monument"],
+  ["statue|statues|idol|colossus|estatua|statua", "statue"],
+  // The iron tower of Paris is no picture of a lighthouse, or of any other tower
+  ["tower|towers|torre|turm|watchtower|watch tower|bell tower|torreon", "keep"],
+  ["clock tower|clocktower|ghanta ghar", "clock"],
+  ["minar|minaret|minarets", "minar"],
+  ["lighthouse|light house|faro|phare|leuchtturm|farol", "lighthouse"],
+  ["skyscraper|skyscrapers", "spire"],
+  ["observation tower|television tower|tv tower", "city"],
   ["skyline|downtown|city centre|city center", "city"],
-  ["park|gardens|garden|bagh|zoo|picnic|playground|theme park|water park|amusement park|botanical garden|botanic garden|botanic gardens|jardin|giardino|parque|parc|national museum park|deer park|zoological park|rock garden|orchard", "park"],
+  ["park|gardens|garden|bagh|zoo|picnic|playground|theme park|water park|amusement park|botanical garden|botanic garden|botanic gardens|jardin|giardino|parque|parc|national museum park|deer park|zoological park|rock garden|orchard|zoological garden|garten|tiergarten|jardim|jardines|parco", "park"],
   ["forest|jungle|woods|safari|night safari|national park|wildlife sanctuary|bird sanctuary|sanctuary|tiger reserve|nature reserve|nature walk|mangroves|wildlife", "forest"],
-  ["beach|beaches|seashore|bay|cove|sea face|seaface|marina|coast|seaside|plage|playa|praia|spiaggia|snorkeling|snorkelling|scuba|scuba diving|diving|surfing|coral reef", "beach"],
-  ["island|islands|isle", "island?"],
+  ["beach|beaches|seashore|bay|cove|sea face|seaface|marina|coast|seaside|plage|playa|praia|spiaggia|snorkeling|snorkelling|scuba|scuba diving|diving|surfing|coral reef|platja|bai bien", "beach"],
+  ["island|islands|isle|isla|isola|insel|ilha", "island?"],
   ["snow|ski|skiing|glacier|snow point|ski resort|cable car|gondola ride|ropeway", "snow"],
   ["desert|dunes|sand dunes|camel ride|camel safari|desert safari|oasis", "desert"],
-  ["cave|caves|cavern|caverns|grotto|catacombs", "cave"],
-  ["hill|hills|peak|mount|mountain|mountains|valley|pass|ridge|volcano|crater|meadow|meadows|canyon|gorge|cliffs|highlands", "mountain"],
-  ["viewpoint|view point|view|lookout|sunset point|sunrise point|observation deck|skywalk|cliff|tea garden|tea gardens|tea estate|tea plantation|coffee estate|coffee plantation|plantation|spice plantation|point", "view"],
+  ["cave|caves|cavern|caverns|grotto|catacombs|cueva|cuevas|grotte|gruta|hohle", "cave"],
+  ["hill|hills|peak|mount|mountain|mountains|valley|pass|ridge|volcano|crater|meadow|meadows|canyon|gorge|cliffs|highlands|natural arch|geological monument|geological site|unconformity|cliff|rock arch|rock formation|rock formations|montana|montagne|monte|cerro|volcan|vulcano", "mountain"],
+  ["viewpoint|view point|mirador|miradouro|belvedere|view|lookout|sunset point|sunrise point|observation deck|skywalk|cliff|tea garden|tea gardens|tea estate|tea plantation|coffee estate|coffee plantation|plantation|spice plantation|point", "view"],
 ];
 /** Only when nothing else in the name says more: what one does there, not what it is */
 const LOOSE: [RegExp, Sort][] = [
   [/\b(?:sunrise|sunset|stargazing|photo ?shoot)\b/, "view"],
   [/\b(?:walk|stroll|wander|walking)\b/, "street"],
   [/\b(?:swim|swimming|surf)\b/, "beach"],
-  [/\b(?:drive|drop|road trip)\b/, "car"],
+  [/\b(?:drive|road trip)\b/, "road"],
+  [/\bdrop\b/, "car"],
   [/(?<!\b(?:police|fire|power|space|hill) )\bstation\b/, "train"],
 ];
 
@@ -521,11 +575,13 @@ function lastNoun(t: string): Sort | null {
 }
 
 /** What comes before "in", "at", "of": "Lunch at Fort Kochi" is lunch, "Basilica of Bom Jesus" a basilica */
-const beforeOf = (t: string): string => t.split(/\s(?:of|at|in|near|on|by|with|from|for|behind|opposite|overlooking|to|and)\s/)[0];
+const beforeOf = (t: string): string => t.split(/\s(?:of|at|in|near|on|by|with|from|for|behind|opposite|overlooking|to|and|de|del|della|dello|di|du|des|do|dos|da|von|vom)\s/)[0];
 const said = (t: string): Sort | null => lastNoun(beforeOf(t)) ?? lastNoun(t);
 
 /** What people go to do or how they get there, rather than a sight: the name is right about these, whatever stands near them */
-const SERVICE = new Set<Sort>(["hotel", "meal", "thali", "chaat", "cafe", "drink", "night", "flight", "train", "bus", "car", "ship", "bazaar", "market-2", "stage"]);
+const SERVICE = new Set<Sort>(["hotel", "meal", "thali", "chaat", "cafe", "drink", "night", "flight", "train", "bus", "car", "road", "ship", "bazaar", "market-2", "stage", "own-stop"]);
+/** Something beside a sight that carries its name: the Sarnath Museum is a museum, and Dhamek the stupa */
+const BESIDE = new Set<Sort>(["museum", "park", "lake", "waterfall", "beach", "bridge", "street", "cave", "forest", "mountain", "view", "stadium"]);
 
 /** The same number for the same name, on every phone */
 function hash(s: string): number {
@@ -535,6 +591,29 @@ function hash(s: string): number {
   h ^= h >>> 15;
   return Math.imul(h, 2246822519) >>> 0;
 }
+
+/** Words around a temple's name: two visits to one temple are the same place */
+const VISIT = /\b(?:sri|shri|shree|sree|lord|darshan|morning|evening|afternoon|night|early|late|sunrise|sunset|visit|temple|temples|mandir|kovil|devasthanam|devi|swamy|swami|the|at|in|to|and|of|for|reach|queue|slot|optional|again|special|entry|ticket|puja|pooja|abhishekam|main|gate|day|\d+)\b/g;
+/** Those with a gate tower or a stone pyramid, for a temple of the south that has no picture of its own. The two by the sea are left out. */
+const SOUTHERN: StopKind[] = ["temple-4", "temple-5", "temple-6", "temple-7", "temple-9", "temple-10", "temple-11", "temple-12", "temple-14", "temple-15"];
+const NORTHERN: StopKind[] = ["temple", "temple-2", "temple-3"];
+/** Not Maharashtra: Kolhapur and Pandharpur lie as far south, and build as the north does */
+const gateTowers = (at: LatLng): boolean => inAny(at, SOUTH_INDIA) && !(at.lat > 15.7 && at.lng < 76.3);
+
+/** Which of the Hindu temples: its own picture, else one that goes with its name and stays with it */
+function temple(name: string, at: LatLng | null): StopKind {
+  const t = ` ${plain(name)} `;
+  for (const [kind, names, towns] of TEMPLES) if (`${names}|${towns}`.split("|").some((n) => t.includes(` ${n} `))) return kind;
+  const here = at && TEMPLES.find(([, , , spots]) => spots.some(([lat, lng]) => haversineKm({ lat, lng }, at) < SAME_TEMPLE_KM));
+  if (here) return here[0];
+  const own = plain(name).replace(VISIT, " ").replace(/\s+/g, " ").trim();
+  const n = hash(own || (at ? `${at.lat.toFixed(3)},${at.lng.toFixed(3)}` : ""));
+  const from = at && gateTowers(at) ? SOUTHERN : NORTHERN;
+  return from[n % from.length];
+}
+
+/** On the coast: the sun rises and sets over the sea there */
+const byTheSea = (at: LatLng): boolean => ["coast", "island"].includes(nearScene(at) ?? landOf(at) ?? "");
 
 /** From the sort of thing it is to the picture that is true where it stands */
 function settle(sort: Sort, name: string, about: string, at: LatLng | null): StopKind {
@@ -550,10 +629,9 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
       if (/\b(?:zen|shinto)\b/.test(text) || (at && !southAsia && (inAny(at, EAST_ASIA) || inAny(at, JAPAN)))) return "pagoda";
       if (at && /\b(?:buddhist|tibetan|burmese)\b/.test(text)) return "stupa";
       if (/\bgopurams?\b/.test(text)) return "temple-4";
-      const n = hash(name);
-      // Three of the four are how a temple looks anywhere in India; in the south most have a gate tower
-      if (at && inAny(at, SOUTH_INDIA)) return n % 3 === 0 ? "temple-2" : "temple-4";
-      return (["temple", "temple-2", "temple-3"] as const)[n % 3];
+      // Anywhere else a temple may be of any faith: one of India only when its name says so
+      if (at && !southAsia && !/\b(?:hindu|mandir|swaminarayan|iskcon|balaji|sri|shri|shree|devi|ganesh|shiva|vishnu|krishna|murugan|darshan|venkateswara)\b/.test(text)) return "own-stop";
+      return temple(name, at);
     }
     case "shrine?":
       return at && inAny(at, JAPAN) ? "shrine" : /\b(?:shinto|jinja|jingu|torii)\b/.test(text) ? "shrine" : at && inAny(at, EUROPE) ? "church" : settle("holy", name, about, at);
@@ -575,7 +653,11 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
       return "river";
     // The lamps of an evening aarti: a play in London is a night out
     case "stage":
+      return southAsia ? "show" : "theatre";
+    case "festival":
       return southAsia ? "show" : "night";
+    case "view":
+      return at && /\b(?:sunrise|sunset)\b/.test(text) && byTheSea(at) ? "sea" : "view";
     case "bazaar":
       return "market";
     // The Buddhist temples of Sarnath and Bodh Gaya stand among stupas
@@ -591,14 +673,18 @@ function settle(sort: Sort, name: string, about: string, at: LatLng | null): Sto
 }
 
 /** The small picture that goes with a scene, for a stop that is known only by where it is */
-const SMALL: Record<Scene, StopKind> = { river: "river", coast: "beach", island: "island", temple: "temple-4", ruins: "ruins", columns: "columns", hills: "mountain", palace: "palace", city: "city", oldtown: "street", pagoda: "pagoda", mosque: "mosque", desert: "desert", snow: "snow", lake: "lake", forest: "forest", road: "view", tower: "street", clock: "street", canal: "street", castle: "street" };
+const SMALL: Record<Scene, StopKind> = { river: "river", coast: "beach", island: "island", temple: "temple-4", ruins: "ruins", columns: "columns", hills: "mountain", palace: "palace", city: "city", oldtown: "street", pagoda: "pagoda", mosque: "mosque", desert: "desert", snow: "snow", lake: "lake", forest: "forest", road: "road", tower: "street", clock: "street", canal: "street", castle: "street" };
+
+/** The small picture of a town */
+const townKind = (scene: Scene, name: string, at: LatLng | null): StopKind => (scene === "temple" ? (at ? temple(name, at) : "temple-4") : SMALL[scene]);
 
 /** What something was filed as, when its name says nothing */
 const FILED: Record<string, StopKind> = { "hotels & stays": "hotel", stay: "hotel", "car & road": "car", "car/parking": "car", "fuel & fastag": "car", food: "food" };
 
 /**
- * The small picture of a stop: what its name says it is, else the line about it, else the well-known place it is or
- * stands near. A name nobody can place ("Meet Ravi") gets the map with a pin rather than a guess.
+ * The small picture of a stop: what its name says it is, else the line about it, else the well-known place it is. A
+ * name nobody can place ("Meet Ravi", "Pharmacy") gets the map with a pin rather than a guess: the famous temple it
+ * happens to stand near is a wrong picture of it.
  */
 export function stopKind(stop: StopInput): StopKind {
   const at = (c?: LatLng | null) => (c ? `${c.lat},${c.lng}` : "");
@@ -613,47 +699,83 @@ export function stopKind(stop: StopInput): StopKind {
 /** A list asks again each time it is drawn */
 const asked = new Map<string, StopKind>();
 
-function workOut({ name, about = "", coords = null, around = null, category = "" }: StopInput): StopKind {
+/** "Leave for Mahanandi", "To Madurai", "After breakfast, to Kochi": the group sets off */
+const SETS_OFF = /^(?:(?:after|post) \w+ (?:to|leave|leaving|depart|drive|start)|leave|leaving|depart|departs|departure|set off|setting off|start (?:for|from|to|driving)|salida|abfahrt|partenza|partida)\b/;
+const BY: [RegExp, StopKind][] = [[/\bby (?:flight|plane|air)\b/, "flight"], [/\bby (?:train|rail)\b/, "train"], [/\bby (?:bus|coach)\b/, "bus"], [/\bby (?:ferry|boat|ship)\b/, "ship"], [/\bby (?:cab|taxi)\b/, "car"]];
+const RIDE = new Set<Sort>(["flight", "train", "bus", "ship"]);
+/** The way somewhere: the road, or what the name says the group goes by. Null for a stop that is not one. */
+function onTheWay(all: string): Sort | null {
+  const by = () => BY.find(([re]) => re.test(all))?.[1];
+  if (SETS_OFF.test(all)) {
+    // "Departure flight" is a flight; "Leave for the airport" is the road to it
+    const what = lastNoun(all.split(/\s(?:for|to)\s/)[0]);
+    return by() ?? (what && RIDE.has(what) ? what : "road");
+  }
+  const to = /^to (?!do\b|be\b)(.+)$/.exec(all)?.[1];
+  if (to) {
+    const what = said(to);
+    return by() ?? (what && SERVICE.has(what) && !RIDE.has(what) ? what : "road");
+  }
+  // "Reach Tirumala" is the last of the drive there; "Reach the temple" is the temple
+  const reach = /^reach (.+)$/.exec(all)?.[1];
+  return reach && (places().has(reach) || !(said(reach) ?? sight(reach))) ? "road" : null;
+}
+
+function workOut({ name: given, about = "", coords = null, around = null, category = "" }: StopInput): StopKind {
+  const name = inEnglish(given);
   // "Sarnath, Dhamek Stupa": the first part is the stop, the rest says more about it
-  const parts = name.split(/\s[—–-]\s|[,(:·|]/).map((part) => plain(part).replace(/\bmeeting point\b|\bgate \d+\b/g, "").trim()).filter(Boolean);
+  const parts = name.replace(/&/g, " and ").split(/\s[—–-]\s|[,(:·|;]/).map((part) => plain(part).replace(/\bmeeting point\b|\bgate \d+\b/g, "").trim()).filter(Boolean);
   const all = parts.join(" ");
   const out = (sort: Sort) => settle(sort, name, about, coords ?? around);
 
   const outright = PLAIN.find(([re]) => re.test(all));
   if (outright) return out(outright[1]);
+  const way = onTheWay(all);
+  if (way) return out(way);
   const known = sight(all);
   // Named in full it is the sight itself, whatever its name says: Villa Borghese is a park, not a place to stay
   if (known && sights?.has(parts[0])) return out(known);
-  // A town whose name has such a word in it is a town: Fort Kochi, Port Blair, Mount Abu
-  const town = parts.length && !known ? (places().get(parts[0])?.scene ?? null) : null;
-  if (town) return SMALL[town];
+  // A town whose name has such a word in it is a town: Fort Kochi, Port Blair, Mount Abu. What comes after says more: "Srisailam — parking"
+  const town = parts.length && !known ? (places().get(parts[0]) ?? null) : null;
+  const more = () => {
+    for (const part of parts.slice(1)) {
+      const sort = places().has(part) ? null : said(part);
+      if (sort) return sort;
+    }
+    return null;
+  };
+  if (town) {
+    const sort = more();
+    return sort ? out(sort) : townKind(town.scene, parts[0], town.at);
+  }
   const first = parts.length ? said(parts[0]) : null;
   if (first && SERVICE.has(first)) return out(first);
-  if (known) return out(known);
+  if (known) {
+    const itself = lastNoun(beforeOf(parts[0]));
+    return out(itself && BESIDE.has(itself) ? itself : known);
+  }
   // "Kinkaku-ji", "Hase-dera": temples of Japan carry it at the end of their names
   if (/\p{L}-(?:ji|dera|in)\b/iu.test(name) && coords && inAny(coords, JAPAN)) return "pagoda";
   const article = about ? said(plain(about.replace(EVERY_TOWN, " "))) : null;
   if (article) return out(article);
   if (first) return out(first);
-  for (const part of parts.slice(1)) {
-    const more = said(part);
-    if (more) return out(more);
-  }
+  const rest = more();
+  if (rest) return out(rest);
   const mapClass = /^[a-z_]+:[a-z_]+$/.test(category) ? said(plain(category.split(":")[1])) : null;
   if (mapClass) return out(mapClass);
   const loose = LOOSE.find(([re]) => re.test(all));
   if (loose) return out(loose[1]);
   const filed = FILED[category.toLowerCase()];
   if (filed) return filed;
-  const place = named(parts[0] ?? "")?.scene ?? (coords ? nearScene(coords) : null);
-  return place ? SMALL[place] : "own-stop";
+  const place = named(parts[0] ?? "");
+  return place ? townKind(place.scene, parts[0], place.at ?? coords) : "own-stop";
 }
 
 // ---------- a sight at the size of a card ----------
 
 /** The scene that is true for a kind of stop anywhere its small picture is */
 const BIG: Partial<Record<StopKind, Scene>> = {
-  temple: "temple", "temple-2": "temple", "temple-3": "temple", "temple-4": "temple", church: "oldtown", mosque: "mosque", pagoda: "pagoda", shrine: "pagoda", palace: "palace", ruins: "ruins", columns: "columns", beach: "coast", island: "island", lake: "lake",
+  ...Object.fromEntries(KINDS.filter((k) => k.startsWith("temple")).map((k) => [k, "temple" as const])), church: "oldtown", mosque: "mosque", pagoda: "pagoda", shrine: "pagoda", palace: "palace", ruins: "ruins", columns: "columns", beach: "coast", sea: "coast", road: "road", island: "island", lake: "lake",
   mountain: "hills", trek: "hills", snow: "snow", desert: "desert", forest: "forest", bamboo: "forest", city: "city",
 };
 
@@ -666,6 +788,6 @@ export function sightScene(stop: StopInput, place?: Scene): Scene {
   const at = stop.coords ?? stop.around ?? null;
   // A ghat and a fort have a scene only where the drawing was made
   const south = !at || inAny(at, SOUTH_ASIA);
-  const fits = kind === "ghat" || kind === "river" ? (south ? "river" : undefined) : kind === "fort" || kind === "castle" ? (south ? "palace" : at && inAny(at, EUROPE) ? "castle" : undefined) : BIG[kind];
+  const fits = kind.startsWith("ghat") || kind === "river" ? (south ? "river" : undefined) : kind === "fort" || kind === "castle" ? (south ? "palace" : at && inAny(at, EUROPE) ? "castle" : undefined) : BIG[kind];
   return fits ?? place ?? placeScene({ name: "", coords: at });
 }

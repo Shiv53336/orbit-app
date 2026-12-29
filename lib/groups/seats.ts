@@ -56,16 +56,27 @@ export function doneByLeaving(stop: { place: string; placeEn?: string }, here: b
 
 const LINKS = /\s+(?:by|the|to|of|at|and|in|on|for|with|from|via|a|an|&)$/i;
 
+/** The first `max` signs of a name written without spaces (Thai, Chinese), with dots: never half a letter with its mark missing */
+function cutInside(name: string, max: number): string {
+  const signs = typeof Intl !== "undefined" && "Segmenter" in Intl ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name)].map((s) => s.segment) : [...name];
+  let out = "";
+  for (const s of signs) {
+    if (out.length + s.length > max - 1) break;
+    out += s;
+  }
+  return `${out.trimEnd()}…`;
+}
+
 /** A stop's name as the name of a roll call: whole when it fits, else its first part, cut between words and never after "by the". */
 export function labelFor(place: string, max: number): string {
   const full = place.trim();
   if (full.length <= max) return full;
   let out = full.split(/\s[—–-]\s|,|\(/)[0].trim() || full;
-  if (out.length > max)
-    out = out
-      .slice(0, max + 1)
-      .replace(/\s+\S*$/, "")
-      .slice(0, max);
+  if (out.length > max) {
+    const whole = out.slice(0, max + 1).replace(/\s+\S*$/, "");
+    if (whole.length > max) return cutInside(out, max);
+    out = whole;
+  }
   while (LINKS.test(out)) out = out.replace(LINKS, "");
   return out;
 }

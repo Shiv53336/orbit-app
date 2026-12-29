@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { canEditPlan, travellers } from "@/lib/agency";
+import { canEditPlan } from "@/lib/agency";
 import { fmtTime, tripPhase, tripSpan } from "@/lib/dates";
 import { liveStop } from "@/lib/liveStop";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { initialPack, packLine } from "@/lib/tripPack/machine";
 import { loadPack } from "@/lib/tripPack/records";
 import type { AppUser, Trip } from "@/lib/types";
-import { TripThumb } from "../../paper";
 import { InviteScreen } from "../../trip/InviteScreen";
 import { useShareLink } from "../../trip/ShareLinkCard";
+import { MenuHead } from "../../trip/info/MenuHead";
 import { OptRow, PersonPlus, SheetTitle } from "../../trip/info/rows";
 import { ViewLink } from "../../trip/info/ViewLink";
 import { Icon } from "../../ui/Icon";
@@ -31,7 +31,6 @@ export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip:
   const asks = owner ? (trip.joinRequests ?? []).length : 0;
   const phase = tripPhase(trip, now);
   const tomorrow = phase.phase === "live" ? liveStop(trip, now)?.tomorrow : null;
-  const n = travellers(trip).length;
   const span = tripSpan(trip);
   const pack = loadPack(trip.id)?.state ?? initialPack();
   const saved = pack.phase === "ready";
@@ -54,19 +53,7 @@ export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip:
     <Sheet
       open
       onClose={onClose}
-      title={
-        <span className="in-menu-t">
-          <TripThumb trip={trip} className="in-menu-pic" />
-          <span>
-            <b dir="auto" style={{ textAlign: "start" }}>
-              {trip.name}
-            </b>
-            <small>
-              {span}, {n} {n === 1 ? "person" : "people"}
-            </small>
-          </span>
-        </span>
-      }
+      title={<MenuHead trip={trip} />}
     >
       <div className="in-quick">
         <button type="button" onClick={() => setView("invite")}>
@@ -90,7 +77,7 @@ export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip:
         </button>
       </div>
       <div className="in-opts">
-        <OptRow icon="pencil" title="Trip info" sub={asks ? `${asks} ${asks === 1 ? "person wants" : "people want"} to join` : owner ? "Name, dates, people and sharing" : "Dates, places and people"} tag={asks || undefined} chevron onClick={run(() => openTrip(trip, { infoOpen: true }))} />
+        <OptRow icon="pencil" title="Trip info" sub={asks ? `${asks} ${asks === 1 ? "person wants" : "people want"} to join` : owner ? "Name, dates, people and sharing" : link.allowed ? "Dates, places, people and sharing" : "Dates, places and people"} tag={asks || undefined} chevron onClick={run(() => openTrip(trip, { infoOpen: true }))} />
         {canEdit && <OptRow icon="plan" title="Import a plan" sub="From a PDF, photo or message" chevron onClick={run(() => openTrip(trip, { importOpen: true }))} />}
         {(canEdit || track) && <OptRow icon="map" title={track ? "Trek track" : "Add a trek track"} sub={track ? "The line your group follows, with heights" : "A route you recorded on a trek"} chevron onClick={run(() => openTrip(trip, { trackOpen: true }))} />}
         {!saved && pack.phase !== "idle" && <OptRow icon="wifiOff" title="Trip pack" sub={packLine(pack)} chevron onClick={run(() => openTrip(trip, { packOpen: true }))} />}

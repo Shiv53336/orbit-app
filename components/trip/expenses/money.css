@@ -268,7 +268,7 @@
 }
 /* In the dark the chosen one is the lighter one, as in the light */
 .dark .mn-seg > i {
-  background: var(--color-line);
+  background: var(--pp-tab);
 }
 .mn-seg > button {
   position: relative;

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { tripPhase } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import { isNative } from "@/lib/native";
-import { nextPaper, walletOrder } from "@/lib/papers";
+import { nextPaper, stopOf, walletOrder } from "@/lib/papers";
 import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
 import { vaultCategoryLabel } from "@/lib/theme";
@@ -15,9 +16,10 @@ import { reducedMotion } from "../ui/motion";
 import { toast } from "../ui/Toast";
 import { DocSheet, type DocPreset } from "./DocSheet";
 import { DocViewer } from "./DocViewer";
-import { AddButton, TabBody, TripHeader, useStopIndex } from "./parts";
+import { AddButton, TabBody, TripHeader } from "./parts";
 import "./todo/todo.css";
 import { useTripData } from "./TripContext";
+import { useShownStops } from "./useShownStops";
 import { FindPapers } from "./vault/FindPapers";
 import { LinkedStopSheet } from "./vault/LinkedStopSheet";
 import { MissingTickets } from "./vault/MissingTickets";
@@ -75,7 +77,7 @@ const MANY = 8;
 export function VaultTab() {
   const { trip, docs, canEdit } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
-  const stops = useStopIndex();
+  const stops = useShownStops();
   const now = useNow(60_000);
   const [query, setQuery] = useState("");
   const filtering = ui.vaultScope !== "all" || ui.vaultCategory !== "All";
@@ -92,6 +94,13 @@ export function VaultTab() {
   const [view, setView] = useState<TripDoc | null>(null);
   const [stopSheet, setStopSheet] = useState<TripDoc | null>(null);
   const [persisted, persist] = usePersisted();
+  // A line in Notifications about one paper opens that one, once the papers are here
+  useEffect(() => {
+    const d = ui.openDoc && docs.find((x) => x.id === ui.openDoc);
+    if (!d) return;
+    setView(d);
+    setUI({ openDoc: null });
+  }, [ui.openDoc, docs, setUI]);
 
   const fileKeys = useMemo(() => docs.filter((d) => d.file).map((d) => d.file!.blobKey), [docs]);
   const cached = useCachedKeys(fileKeys);
@@ -106,7 +115,7 @@ export function VaultTab() {
   const sub = checking ? "Saving to this phone" : missing ? `${missing} not on this phone yet` : "Works with no internet";
 
   const next = useMemo(() => nextPaper(trip, docs, stops, now), [trip, docs, stops, now]);
-  const linkedSome = docs.some((d) => d.stopId && stops.has(d.stopId));
+  const linkedSome = docs.some((d) => !!stopOf(d, stops));
 
   const find = findOpen ?? (n > MANY || filtering);
   const q = find ? query.trim().toLowerCase() : "";
@@ -119,7 +128,7 @@ export function VaultTab() {
     if (ui.vaultCategory !== "All" && d.category !== ui.vaultCategory) return false;
     if (!q) return true;
     const at = d.stopId ? stops.get(d.stopId) : undefined;
-    const hay = `${d.title} ${d.code} ${d.code.replace(/\s+/g, "")} ${d.category} ${vaultCategoryLabel(d.category)} ${d.details} ${at ? `day ${at.day} ${at.stop.place}` : ""}`.toLowerCase();
+    const hay = `${d.title} ${d.code} ${d.code.replace(/\s+/g, "")} ${d.category} ${vaultCategoryLabel(d.category)} ${d.details} ${at ? `day ${at.day} ${at.stop.place} ${at.stop.placeEn ?? ""}` : ""}`.toLowerCase();
     return hay.includes(q);
   });
   function stopLooking() {
@@ -127,12 +136,15 @@ export function VaultTab() {
     setUI({ vaultScope: "all", vaultCategory: "All" });
   }
 
+  // Nobody needs a train ticket any more
+  const over = tripPhase(trip, now).phase === "done";
+
   return (
     <>
       <TabBody>
         <TripHeader title="Vault" bar="Vault" pill={trip.name} heading={<span className="td-big">{heading}</span>} sub={sub} people={false} action={<AddButton onClick={() => setAdd({})} label="Add a paper" />} />
         {!n ? (
-          <QuietTicket title="Keep your papers close" note="Tickets, hotel bookings and IDs, ready to show even with no signal." action="Add the first one" onAdd={() => setAdd({})} />
+          <QuietTicket title="Keep your papers close" note={over ? "This trip is over. Papers you want to keep from it can go here." : "Tickets, hotel bookings and IDs, ready to show even with no signal."} action={over ? "Add a paper" : "Add the first one"} onAdd={() => setAdd({})} />
         ) : next ? (
           <NextPaperTicket key={next.doc.id} next={next} now={now} here={isHere(next.doc)} onShow={setView} />
         ) : linkedSome ? (
@@ -141,9 +153,9 @@ export function VaultTab() {
           <QuietTicket title="No ticket to show next" note="Link a paper to a stop on the plan, and it comes up here when you need it." action="Add a ticket" onAdd={() => setAdd({})} />
         )}
 
-        <MissingTickets stops={stops} now={now} onAdd={(b) => setAdd({ title: b.title, category: b.category, stopId: b.stopId, bookingId: b.id })} />
+        <MissingTickets stops={stops} now={now} onAdd={(b) => setAdd({ title: b.title, category: b.category, stopId: b.stopId && stops.has(b.stopId) ? b.stopId : null, day: b.day, bookingId: b.id })} />
 
-        {!n && (
+        {!n && !over && (
           <>
             <div className="td-sec">
               <PaperHead title="Good to keep here" />

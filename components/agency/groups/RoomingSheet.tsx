@@ -116,7 +116,7 @@ export function RoomingSheet({ onClose }: { onClose: () => void }) {
   return (
     <>
       <PaperPage
-        className="tv-page"
+        className="tv-page ag-page"
         title="Rooms"
         backLabel="Back to Manage"
         onClose={onClose}

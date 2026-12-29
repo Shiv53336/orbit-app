@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RECENT_SIGN_IN_MS, signedInRecently, wantsFreshSignIn, deletionWarnings, planDeparture } from "./account";
+import { RECENT_SIGN_IN_MS, signedInRecently, wantsFreshSignIn, deletionWarnings, leavesBehind, planDeparture } from "./account";
 import type { Member, Trip } from "./types";
 
 const member = (id: string, userId: string | null, role: Member["role"] = "member", upiId: string | null = null): Member => ({ id, name: id.toUpperCase(), color: "indigo", userId, role, upiId });
@@ -166,3 +166,21 @@ describe("deleting an account needs a sign-in made just now", () => {
   });
 });
 
+
+describe("PRO-2: what is said before an account is deleted", () => {
+  const many = (over: Partial<Trip>) => trip({ memberUserIds: ["a", "b", "c"], members: [member("ma", "a", "owner"), member("mb", "b"), member("mc", "c")], ...over });
+  it("names client trips that go for everyone, trips that go alone, and who takes the others over", () => {
+    const agency = { ownerId: "a", name: "Tours", city: "", phone: "" } as unknown as Trip["agency"];
+    const client = many({ id: "client", agency });
+    const led = many({ id: "led", agency: { ...agency!, leaders: ["c"] } });
+    const friends = many({ id: "friends" });
+    const guest = many({ id: "guest", ownerId: "b" });
+    const alone = trip({ id: "alone" });
+    const asked = trip({ id: "asked", ownerId: "z", memberUserIds: ["z"], joinRequests: [{ userId: "a", name: "A", email: null, requestedAt: 1 }] as Trip["joinRequests"] });
+    const r = leavesBehind([client, led, friends, guest, alone, asked], "a");
+    expect(r.forAll.map((t) => t.id)).toEqual(["client"]);
+    expect(r.alone.map((t) => t.id)).toEqual(["alone"]);
+    expect(r.passed.map((p) => [p.trip.id, p.to])).toEqual([["led", "MC"], ["friends", "MB"]]);
+    expect(r.left.map((t) => t.id)).toEqual(["guest"]);
+  });
+});

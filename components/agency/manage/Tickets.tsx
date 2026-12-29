@@ -7,7 +7,7 @@ import { feedbackSummary, rollCallState } from "@/lib/agency";
 import { carriesOn } from "@/lib/groups/roll";
 import type { LiveStop } from "@/lib/liveStop";
 import { labelFor } from "@/lib/groups/seats";
-import { meetingFor, noteLine } from "@/lib/manage";
+import { isRideStop, meetingFor, noteLine } from "@/lib/manage";
 import { fmtWait } from "@/lib/location/meetingPoint";
 import { ROLL_FRESH_MS } from "@/lib/people";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -91,8 +91,8 @@ export function JoinTicket({ onRemind, onAdd, onUpdate }: { /** Each one who has
 
 /** Orbit's drawing of the stop (a tour's own ride is its bus), else the trip's own picture */
 function StopPicture({ trip, stop }: { trip: Trip; stop: Stop | null }) {
-  if (stop && /\b(bus|coach|cab|taxi|jeep|van|transfer|drive)\b/i.test(stop.place)) return <Pic src={drawing("m-bus")} />;
-  const art = stop && stopArt(stop, aroundOf(trip));
+  if (stop && isRideStop(stop.placeEn ?? stop.place)) return <Pic src={drawing("m-bus")} />;
+  const art = stop && stopArt(stop, aroundOf(trip, stop.id));
   return art ? <Pic src={art} /> : <TripThumb trip={trip} className="pp-tk-pic" />;
 }
 const Pic = ({ src }: { src: string }) => (
@@ -154,13 +154,13 @@ export function DoneTicket({ onFeedback, onCopy }: { onFeedback: () => void; onC
     <Ticket
       label="After the trip"
       stub={
-        <div className="pp-acts">
+        <div className="pp-acts mg-one-line">
           <PaperButton tone="gold" icon="star" onClick={onFeedback}>
             {some ? "See feedback" : "Ask for feedback"}
           </PaperButton>
           {onCopy && (
             <PaperButton icon="copy" onClick={onCopy}>
-              Copy trip
+              Copy this trip
             </PaperButton>
           )}
         </div>

@@ -2,9 +2,10 @@
 
 import { useRef, useState } from "react";
 import { LOGO_COLOURS, LOGO_KINDS, LOGO_MARKS, logoInitials, type LogoPick } from "@/lib/agencySetup";
+import { fillAt, placeLogo, startPlace, type LogoPlace } from "@/lib/logoPlace";
 import { cn } from "../../ui/cn";
 import { Icon } from "../../ui/Icon";
-import { photoLogo } from "./logoImage";
+import { openPhoto, placedPhoto, type LogoPhoto } from "./logoImage";
 
 /** The logo as it will look, drawn live from what is picked. Its size comes from the class. */
 export function LogoTile({ pick, name, className }: { pick: LogoPick; name: string; className?: string }) {
@@ -25,21 +26,61 @@ export function LogoTile({ pick, name, className }: { pick: LogoPick; name: stri
   );
 }
 
+const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+
+/** Under a photo that was just picked: how much of it shows on the tile, and which part. The tile above is the preview. */
+function PlaceLogo({ photo, place, onPlace }: { photo: LogoPhoto; place: LogoPlace; onPlace: (next: LogoPlace) => void }) {
+  const { width: w, height: h } = photo.picture;
+  const fill = fillAt(w, h);
+  const { wide, high } = placeLogo(w, h, place, 128);
+  const slider = (label: string, key: keyof LogoPlace, text?: string) => (
+    <label className="su-slide">
+      <span>{label}</span>
+      <input type="range" min={0} max={1} step={0.01} value={place[key]} aria-valuetext={text} onChange={(e) => onPlace({ ...place, [key]: +e.target.value })} />
+    </label>
+  );
+  return (
+    <div className="su-place" role="group" aria-label="How your logo sits">
+      {/* On a square logo the two are the same */}
+      {fill > 0.02 && (
+        <div className="su-fits">
+          <button type="button" aria-pressed={near(place.size, 0)} onClick={() => onPlace({ size: 0, x: 0.5, y: 0.5 })}>
+            Whole logo
+          </button>
+          <button type="button" aria-pressed={near(place.size, fill)} onClick={() => onPlace({ ...place, size: fill })}>
+            Fill the square
+          </button>
+        </div>
+      )}
+      {slider("Size", "size", near(place.size, 0) ? "Whole logo" : `${Math.round(place.size * 100)}%`)}
+      {wide && slider("Left or right", "x")}
+      {high && slider("Up or down", "y")}
+    </div>
+  );
+}
+
 /** Picks the logo: a photo of their own, or initials or a drawing in a colour. The colour is also the shop's. */
 export function LogoPicker({ pick, name, onPick: use }: { pick: LogoPick; name: string; onPick: (next: LogoPick) => void }) {
   const file = useRef<HTMLInputElement>(null);
   const [unread, setUnread] = useState(false);
+  /** The photo picked just now, still whole: it can be placed until another logo is picked. A saved one is only its small square. */
+  const [placing, setPlacing] = useState<{ photo: LogoPhoto; place: LogoPlace } | null>(null);
   const own = pick.kind === "photo";
 
   function onPick(next: LogoPick) {
     setUnread(false);
     use(next);
   }
+  function put(photo: LogoPhoto, place: LogoPlace) {
+    setPlacing({ photo, place });
+    onPick({ kind: "photo", colour: pick.colour, src: placedPhoto(photo, place) });
+  }
   async function read(f: File | undefined) {
     if (!f) return;
     setUnread(false);
     try {
-      onPick({ kind: "photo", colour: pick.colour, src: await photoLogo(f) });
+      const photo = await openPhoto(f);
+      put(photo, startPlace(photo.picture.width, photo.picture.height));
     } catch {
       setUnread(true);
     }
@@ -78,6 +119,7 @@ export function LogoPicker({ pick, name, onPick: use }: { pick: LogoPick; name: 
           Couldn&apos;t read that picture. Try another one, or pick a logo below.
         </p>
       )}
+      {own && placing && <PlaceLogo photo={placing.photo} place={placing.place} onPlace={(next) => put(placing.photo, next)} />}
       <div className="su-kinds" role="group" aria-label="Pick a logo">
         {LOGO_KINDS.map((kind) => (
           <button key={kind} type="button" aria-pressed={pick.kind === kind} aria-label={kind === "initials" ? "Your initials" : LOGO_MARKS[kind].name} onClick={() => onPick({ kind, colour: pick.colour })}>

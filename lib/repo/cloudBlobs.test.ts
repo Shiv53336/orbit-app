@@ -96,6 +96,54 @@ describe("a document switched from shared to private", () => {
   });
 });
 
+describe("a file deleted with no signal (VLT-14)", () => {
+  it("is deleted from the cloud when the signal is back", async () => {
+    const blobs = new CloudBlobs();
+    await blobs.put(KEY, new Blob(["passport"]), "private");
+    await blobs.flush();
+    expect([...cloud.files]).toEqual([PRIVATE]);
+    cloud.offline = true;
+    await blobs.delete(KEY);
+    expect([...cloud.files]).toEqual([PRIVATE]);
+    // Signing out now would lose the delete, so the phone says not everything is saved
+    expect(blobs.waitingAll()).toBeGreaterThan(0);
+    cloud.offline = false;
+    await blobs.flush();
+    expect([...cloud.files]).toEqual([]);
+    expect(blobs.waitingAll()).toBe(0);
+  });
+
+  it("is deleted after Orbit was closed in between, and not when it was put back", async () => {
+    const before = new CloudBlobs();
+    await before.put(KEY, new Blob(["passport"]), "private");
+    await before.flush();
+    cloud.offline = true;
+    // Closed right after the tap: nothing is waited for
+    void before.delete(KEY);
+    const after = new CloudBlobs();
+    cloud.offline = false;
+    await after.flush();
+    expect([...cloud.files]).toEqual([]);
+
+    cloud.offline = true;
+    await after.delete(KEY);
+    await after.put(KEY, new Blob(["passport"]), "private");
+    cloud.offline = false;
+    await after.flush();
+    expect([...cloud.files]).toEqual([PRIVATE]);
+  });
+
+  it("does not come back when it was still on its way up", async () => {
+    const blobs = new CloudBlobs();
+    await blobs.put(KEY, new Blob(["passport"]), "private");
+    const going = blobs.flush();
+    await blobs.delete(KEY);
+    await going;
+    await blobs.flush();
+    expect([...cloud.files]).toEqual([]);
+  });
+});
+
 describe("photos that can't go up for a long time (PHO-35)", () => {
   it("are never given up, and go when the signal is good", async () => {
     vi.useFakeTimers({ now: 1_800_000_000_000 });

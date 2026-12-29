@@ -8,7 +8,8 @@
 import { guests } from "../agency";
 import { memberNow } from "../money";
 import { nameWords } from "../names";
-import type { Member, Trip, TripDoc, UserId } from "../types";
+import { kindFile, stopKind, type StopKind } from "../silhouette";
+import type { LatLng, Member, Trip, TripDoc, UserId } from "../types";
 
 export interface TicketSet {
   /** The first document's id: the card's key */
@@ -28,7 +29,7 @@ export interface TicketSet {
 
 type TripLike = Pick<Trip, "members" | "agency" | "ownerId">;
 
-/** "Train tickets 2/4" is the second file of "Train tickets" (lib/bookings.ts ticketTitles) */
+/** "Train tickets 2/4" is the second file of "Train tickets" (lib/paperName.ts) */
 const withoutPart = (title: string) => title.replace(/\s+\d+\/\d+$/, "").trim();
 
 /** "Train tickets for", once the name after it is gone */
@@ -128,19 +129,44 @@ export function forEveryone(set: Pick<TicketSet, "who" | "for">, trip: TripLike)
   return all.length > 0 && all.every((m) => has.has(m.id));
 }
 
-export type TicketKind = "train" | "flight" | "boat" | "bus" | "temple" | "museum" | "show" | "ticket";
-const KINDS: [TicketKind, RegExp][] = [
-  ["train", /\b(train|trains|rail|railway|express|metro|irctc)\b/],
-  ["flight", /\b(flight|flights|fly|air|airline|airlines|airport|plane|boarding)\b/],
-  ["boat", /\b(boat|boats|ferry|ferries|cruise|ship)\b/],
-  ["bus", /\b(bus|buses|coach|cab|taxi)\b/],
-  ["temple", /\b(temple|darshan|puja|pooja|mosque|church|shrine|cathedral|monastery)\b/],
-  ["show", /\b(show|shows|dance|concert|event|theatre|theater|cinema|festival|aarti)\b/],
-  ["museum", /\b(museum|entry|entrance|fort|palace|monument|park|zoo|gallery)\b/],
-];
+export type TicketKind = "train" | "flight" | "boat" | "bus" | "taxi" | "aarti" | "museum" | "show" | "temple" | "church" | "mosque" | "shrine" | "pagoda" | "stupa" | "fort" | "castle" | "palace" | "park" | "tower" | "monument" | "ticket";
 
-/** What a ticket is for, from the words of its title: only for its picture and colour. */
-export function ticketKind(title: string): TicketKind {
+/** What the title says outright, in this order: an airport cab is a cab, and a boat to the aarti is a boat */
+const SAID: [TicketKind, RegExp][] = [
+  ["taxi", /\b(?:cabs?|taxis?|uber|chauffeur|car (?:hire|rental)|(?:airport|hotel|station) (?:transfer|pick ?up|drop))\b/],
+  ["train", /\b(?:trains?|rail|railway|express|metro|irctc|eurostar)\b/],
+  ["flight", /\b(?:flights?|fly|air|airlines?|airport|plane|boarding)\b/],
+  ["boat", /\b(?:boats?|ferry|ferries|cruise|ship)\b/],
+  ["bus", /\b(?:bus|buses|coach)\b/],
+  ["aarti", /\b(?:aarti|arti)\b/],
+  ["museum", /\b(?:museums?|gallery|galleries)\b/],
+  ["temple", /\b(?:darshan|puja|pooja)\b/],
+  ["show", /\b(?:shows?|dance|concerts?|events?|theat(?:re|er)|cinema|festival|opera|musical|match)\b/],
+];
+/** Words that only say it is a ticket: "Theme park day pass" is about a park, and no mountain pass */
+const TICKETY = /\b(?:(?:day |season )?pass(?:es)?|tickets?|entry|entrance|entries|admission|bookings?|vouchers?|skip the line)\b/g;
+/** Sights with a picture of their own (lib/silhouette.ts knows them by word and by name) */
+const SIGHTS: Partial<Record<StopKind, TicketKind>> = {
+  church: "church", mosque: "mosque", shrine: "shrine", pagoda: "pagoda", stupa: "stupa",
+  fort: "fort", castle: "castle", palace: "palace", museum: "museum", park: "park", tower: "tower", monument: "monument", train: "train", bus: "bus", flight: "flight", ship: "boat", minar: "tower", keep: "tower", spire: "tower", ruins: "monument", columns: "monument", clock: "monument", statue: "monument", theatre: "show", stadium: "show",
+};
+/** Temples have a drawing for each style (temple-2 and on): on a ticket they are all a temple */
+export const sightTicket = (kind: StopKind): TicketKind | undefined => (/^temple(-\d+)?$/.test(kind) ? "temple" : SIGHTS[kind]);
+
+/** What a ticket is for and its drawing, from the words of its title (or of the place it is for): only for its picture and colour. */
+export function ticketLook(title: string, coords?: LatLng | null, around?: LatLng | null): { kind: TicketKind; art: string } {
   const t = title.toLowerCase();
-  return KINDS.find(([, re]) => re.test(t))?.[0] ?? "ticket";
+  const kind = SAID.find(([, re]) => re.test(t))?.[0];
+  if (kind) return { kind, art: kindArt(kind) };
+  const about = t.replace(TICKETY, " ").replace(/\s{2,}/g, " ").trim();
+  const sight = about ? stopKind({ name: about, coords, around }) : "own-stop";
+  const of = sightTicket(sight) ?? "ticket";
+  // A minar is no Eiffel Tower: a sight without a ticket of its own is drawn as it is on the Plan
+  return { kind: of, art: DRAWN[of] ? kindArt(of) : kindFile(sight) };
 }
+export const ticketKind = (title: string): TicketKind => ticketLook(title).kind;
+export const ticketArt = (title: string): string => ticketLook(title).art;
+
+/** The pictures drawn for tickets; every other kind has the one its place has on the Plan */
+const DRAWN: Partial<Record<TicketKind, string>> = { train: "tix-train", flight: "tix-flight", boat: "tix-boat", bus: "tix-bus", taxi: "p-car", temple: "tix-temple", aarti: "tix-show", show: "tix-ticket", ticket: "tix-ticket" };
+export const kindArt = (kind: TicketKind): string => `/art/${DRAWN[kind] ?? `p-${kind}`}.jpg`;

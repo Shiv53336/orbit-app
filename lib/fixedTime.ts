@@ -1,6 +1,6 @@
 import { minutesOf } from "./dates";
 import { leavingBy } from "./planWords";
-import { arrivalMode, travelChip, type TravelMode } from "./travel";
+import { arrivalMode, legMode, travelChip, type TravelMode } from "./travel";
 import type { Stop } from "./types";
 
 /**
@@ -17,14 +17,17 @@ const LEAVES_FROM = /\b(?:airport|station|junction|terminal|terminus|jetty|pier|
 
 export const keepsTime = (stop: Pick<Stop, "place" | "placeEn" | "leg" | "chips" | "fixedTime">): boolean => stop.fixedTime ?? isRide(stop);
 
+/** The same with the stop that follows: an airport the group flies out of leaves at its time, though its name says only "JFK Airport" */
+export const keepsTimeBefore = (stop: Stop, next: Stop | undefined): boolean => stop.fixedTime ?? (isRide(stop) || (!!next && legMode(stop, next) === "flight"));
+
 /** The stop is a train, a flight or a boat itself */
 export function isRide(stop: Pick<Stop, "place" | "placeEn" | "leg" | "chips">): boolean {
   if (stop.leg || RIDES.includes(arrivalMode(stop))) return true;
   const by = leavingBy(stop);
   if (by && by !== "bus") return true;
   const chip = travelChip(stop.chips);
-  // A metro comes every few minutes
-  return !!chip && RIDES.includes(chip.mode) && !/metro/i.test(chip.word) && LEAVES_FROM.test(stop.placeEn || stop.place);
+  // A metro or a tram comes every few minutes
+  return !!chip && RIDES.includes(chip.mode) && !/metro|subway|underground|tube|tram|streetcar|trolley|light rail|monorail|[ml]rt|bts|[su]-bahn|cable car|gondola|funicular|ropeway|water taxi|vaporetto/i.test(chip.word) && LEAVES_FROM.test(stop.placeEn || stop.place);
 }
 
 const BY = /\b(?:by|before)\s+(\d{1,2})(?:[:.]([0-5]\d))?(?:\s*([ap])\.?\s?m\b)?/gi;

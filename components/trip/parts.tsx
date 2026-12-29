@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { dayProgress, fmtTime, tripPhase, tripSpan, tripStatusText } from "@/lib/dates";
+import { saysClosingTime } from "@/lib/closingWords";
 import { useNow, useOnline } from "@/lib/hooks";
 import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
@@ -13,6 +14,7 @@ import { Icon } from "../ui/Icon";
 import { cn } from "../ui/cn";
 import { setPageIcons } from "../ui/statusIcons";
 import { DayBars, HeroText, People, PlaceHero, RoundButton, StatusPill, useTripPicture } from "../paper";
+import { useBar } from "../paper/useBar";
 import { InviteScreen } from "./InviteScreen";
 import { useTripData } from "./TripContext";
 import { TripMenu } from "./info/TripMenu";
@@ -85,28 +87,30 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
     setUI({ infoOpen: false, videoOpen: false, packOpen: false });
   }, [ui.infoOpen, ui.videoOpen, ui.packOpen, setUI]);
 
+  // An alert that someone asked to join: it can be here before the request itself is
+  useEffect(() => {
+    if (!ui.askOpen) return;
+    if (pendingRequests) {
+      setInfo(true);
+      setUI({ askOpen: false });
+      return;
+    }
+    const t = setTimeout(() => setUI({ askOpen: false }), 15_000);
+    return () => clearTimeout(t);
+  }, [ui.askOpen, pendingRequests, setUI]);
+
   const online = useOnline();
   const now = useNow(60_000);
   const phase = tripPhase(trip, now);
   const picture = useTripPicture(trip, phase.phase === "live" ? phase.day : undefined);
   // The picture (and the navy bar that replaces it on scroll) runs under the status bar: white icons there
   useEffect(() => setPageIcons("photo"), []);
-  const barRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const [compact, setCompact] = useState(false);
-  useEffect(() => {
-    const el = titleRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    // The bar takes over once the words have gone up under it (its height includes the status bar)
-    const barH = Math.round(barRef.current?.offsetHeight || 60);
-    const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting), { root: el.closest("main"), rootMargin: `-${barH}px 0px 0px 0px` });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
+  const { bar: barRef, cls: barCls } = useBar(titleRef);
 
   return (
     <>
-      <div ref={barRef} className={cn("pp-bar", compact && "pp-bar-on")}>
+      <div ref={barRef} className={barCls}>
         <RoundButton label="Back to Home" icon="chevronLeft" onClick={() => navigate({ name: "hub" })} />
         <p className="pp-bar-title" aria-hidden>
           {bar ?? trip.name}
@@ -237,13 +241,13 @@ export function DayBadge({ day, children }: { day: number; children?: ReactNode 
 
 /** "1 pin to check": legs whose km can't be right for the times (lib/geo legLooksWrong), left out of a km total */
 export function pinsToCheck(n: number): string {
-  return `${n} pin${n === 1 ? "" : "s"} to check`;
+  return `${n}\u00a0pin${n === 1 ? "" : "s"}\u00a0to\u00a0check`;
 }
 
 /** A stop's rule chips: the group's own tags, plus the closing time when one is set. */
 export function stopChips(stop: Stop): StopChip[] {
   const chips = [...(stop.chips ?? [])];
-  if (stop.closesAt && !chips.some((c) => /close|exit|⏰/i.test(c.text))) chips.push({ text: `⏰ Closes ${fmtTime(stop.closesAt)}`, tone: "amber" });
+  if (stop.closesAt && !chips.some((c) => saysClosingTime(c.text) || /exit|⏰/i.test(c.text))) chips.push({ text: `⏰ Closes ${fmtTime(stop.closesAt)}`, tone: "amber" });
   return chips;
 }
 

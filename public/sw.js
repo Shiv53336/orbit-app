@@ -1,13 +1,13 @@
 /* Orbit service worker — makes the app shell open with no signal.
    Trip data, photos and vault files already live on the device (localStorage + IndexedDB),
    so caching the shell is all that's needed for a fully offline vault. */
-const VERSION = "orbit-v0-3";
+const VERSION = "orbit-v0-4";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 
-/* The small drawings of stops (lib/silhouette.ts KINDS, about 900 KB): a stop typed with no signal has its picture too.
+/* The small drawings of stops (lib/silhouette.ts KINDS, about 1.4 MB): a stop typed with no signal has its picture too.
    The big scenes are kept as they are seen. */
 const KINDS =
-  "temple temple-2 temple-3 temple-4 stupa shrine church mosque pagoda fort castle palace ruins columns monument museum tower bridge street market market-2 park beach island lake waterfall river ghat mountain snow desert forest bamboo cave view trek city cafe food thali chaat drink night show hotel train bus flight car ship";
+  "temple temple-2 temple-3 temple-4 temple-5 temple-6 temple-7 temple-8 temple-9 temple-10 temple-11 temple-12 temple-13 temple-14 temple-15 stupa shrine church mosque pagoda fort castle palace ruins columns monument statue museum tower clock keep spire minar lighthouse bridge street market market-2 park stadium beach sea island lake waterfall river ghat ghat-2 ghat-3 mountain snow desert forest bamboo cave view trek city cafe food thali chaat drink night show theatre hotel train bus flight car road ship";
 const ART = ["/art/own-stop.jpg", ...KINDS.split(" ").map((k) => `/art/p-${k}.jpg`)];
 
 self.addEventListener("install", (event) => {

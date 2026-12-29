@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { copyText, shareOrCopy } from "@/lib/clipboard";
 import { track } from "@/lib/analytics";
 import { auth } from "@/lib/auth";
@@ -27,6 +28,12 @@ export async function sharedCode(trip: Pick<Trip, "id" | "code">): Promise<strin
 export async function copyInvite(trip: Pick<Trip, "id" | "code">) {
   const code = await sharedCode(trip);
   toast((await copyText(code)) ? `Invite code ${code} copied!` : `Invite code: ${code}`);
+}
+
+/** Copy code, and whether it is still asking the server for the code: the button says so at once. */
+export function useCopyCode(trip: Pick<Trip, "id" | "code">): [boolean, () => void] {
+  const [busy, setBusy] = useState(false);
+  return [busy, () => (setBusy(true), void copyInvite(trip).finally(() => setBusy(false)))];
 }
 
 /** What a "share the invite" row says: where the device can't share, the tap copies the invite. */
