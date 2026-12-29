@@ -151,7 +151,7 @@ export function ItemSheet({ item, onTick, onClose }: { item: ChecklistItem; onTi
   async function remove() {
     onClose();
     await repo().remove(trip.id, "checklist", item.id);
-    toast(`Removed “${item.text}”`, { label: "Undo", run: () => void repo().add(trip.id, "checklist", lineToSave(trip, item)) });
+    toast(`Removed “${item.text}”`, { label: "Undo", run: () => void repo().add(trip.id, "checklist", lineToSave(trip, item, user.id)) });
   }
 
   return (
@@ -231,7 +231,7 @@ export function ItemSheet({ item, onTick, onClose }: { item: ChecklistItem; onTi
 
 /** A list's own page: a new name for it, or the whole list gone. Undo brings back either. */
 export function ListSheet({ name, items, others, onClose }: { name: string; items: ChecklistItem[]; others: string[]; onClose: () => void }) {
-  const { trip } = useTripData();
+  const { trip, user } = useTripData();
   const [draft, setDraft] = useState(name);
   const same = others.find((o) => o.toLowerCase() === draft.trim().toLowerCase());
   const move = (to: string) => Promise.all(items.map((i) => repo().update(trip.id, "checklist", i.id, { group: to })));
@@ -246,7 +246,7 @@ export function ListSheet({ name, items, others, onClose }: { name: string; item
   }
   function remove() {
     onClose();
-    const kept = items.map((i) => lineToSave(trip, i));
+    const kept = items.map((i) => lineToSave(trip, i, user.id));
     void Promise.all(items.map((i) => repo().remove(trip.id, "checklist", i.id)));
     toast(`Removed ${name}, ${items.length} ${items.length === 1 ? "thing" : "things"}`, { label: "Undo", run: () => kept.forEach((i) => void repo().add(trip.id, "checklist", i)) });
   }
