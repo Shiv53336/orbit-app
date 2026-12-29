@@ -716,7 +716,8 @@
   flex: 1;
   min-width: 0;
 }
-.nt-opt > .nt-face {
+.nt-opt > .nt-face,
+.nt-opt > .in-av {
   flex: none;
 }
 .nt-opt b {
