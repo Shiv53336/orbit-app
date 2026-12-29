@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipParts, DAY_COLORS, dayColor, expenseCategoryLabel, vaultCategoryLabel } from "./theme";
+import { chipParts, DAY_COLORS, dayColor, expenseCategoryLabel, MEMBER_HEX, vaultCategoryLabel } from "./theme";
 
 /** WCAG contrast ratio of two #rrggbb colours. */
 function contrast(a: string, b: string): number {
@@ -14,6 +14,10 @@ function contrast(a: string, b: string): number {
 describe("day colours", () => {
   it("every day colour reads with white text (4.5:1)", () => {
     for (const c of DAY_COLORS) expect(contrast(c, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("so does every person's colour", () => {
+    for (const [name, c] of Object.entries(MEMBER_HEX)) expect(contrast(c, "#ffffff"), name).toBeGreaterThanOrEqual(4.5);
   });
 
   it("wraps after the last colour", () => {

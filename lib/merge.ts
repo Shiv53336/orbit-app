@@ -1,7 +1,7 @@
 import { sortStops } from "./dates";
 import { mergeGroups, mergeRollCall } from "./groups/sync";
 import { trimLog } from "./planLog";
-import type { Day, PlanChange, Stay, Stop, SubGroup, Trip, TripUpdate } from "./types";
+import type { Day, Member, PlanChange, Stay, Stop, SubGroup, Trip, TripUpdate } from "./types";
 
 /**
  * Three-way merge for a trip document, so two people (or a phone that was offline for hours) can
@@ -193,6 +193,16 @@ function oneRoomEach(before: Stay[], after: Stay[], merged: Stay[]): Stay[] {
   });
 }
 
+/**
+ * The people on the trip. A name I took off the list stays when someone has joined under it meanwhile: they hold the
+ * trip's code and an account on it, and without their place on the list the trip would not open for them.
+ */
+function mergeMembers(before: Member[], after: Member[], theirs: Member[]): Member[] {
+  const [had, kept] = [new Map(before.map((m) => [m.id, m])), new Set(after.map((m) => m.id))];
+  const out = mergeRows(before as unknown as Row[], after as unknown as Row[], theirs as unknown as Row[]) as unknown as Member[];
+  return [...out, ...theirs.filter((m) => m.userId && !kept.has(m.id) && had.get(m.id)?.userId === null)];
+}
+
 type Pay = NonNullable<Trip["pay"]>;
 type Roll = NonNullable<Trip["rollCall"]>;
 type Agency = NonNullable<Trip["agency"]>;
@@ -206,10 +216,12 @@ export function mergeField<K extends keyof Trip>(key: K, before: Trip[K], after:
       case "days":
         return theirs ? mergeDays((before ?? []) as Day[], (after ?? []) as Day[], theirs as Day[]) : after;
       case "memberUserIds":
+      case "lookers":
         return mergeSet((before ?? []) as string[], (after ?? []) as string[], (theirs ?? []) as string[]);
       case "stays":
         return oneRoomEach((before ?? []) as Stay[], (after ?? []) as Stay[], mergeRows((before ?? []) as unknown as Row[], (after ?? []) as unknown as Row[], (theirs ?? []) as unknown as Row[]) as unknown as Stay[]);
       case "members":
+        return mergeMembers((before ?? []) as Member[], (after ?? []) as Member[], (theirs ?? []) as Member[]);
       case "contacts":
       case "info":
       case "meetingPoints":

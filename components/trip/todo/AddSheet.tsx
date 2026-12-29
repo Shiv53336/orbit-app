@@ -33,7 +33,8 @@ const NEW = " new";
  * Someone who can't change the trip's bookings (an agency's client) is offered the checklists alone.
  */
 export function AddSheet({ lists, onBooking, onMore, onItem, onClose }: { lists: string[]; onBooking: (title: string, more: AddMore) => void; onMore: (d: BookingDraft) => void; onItem: (list: string, text: string, more: AddMore) => void; onClose: () => void }) {
-  const { trip, canEdit } = useTripData();
+  const { trip, canEdit: editsPlan } = useTripData();
+  const canEdit = editsPlan || !trip.agency;
   const have = new Set(lists.map((l) => l.toLowerCase()));
   // "Pack" and "Packing" are the same list to a person: only offer what the trip has nothing like
   const usual = lists.length < 3 ? USUAL.filter((u) => ![...have].some((h) => h.startsWith(u.toLowerCase().slice(0, 4)))) : [];

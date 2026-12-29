@@ -35,6 +35,7 @@ async function announce(event: InviteEvent, tripId: string, subject: string): Pr
  *   approve / decline {tripId, userId}       owner
  *   withdraw {tripId}                        the requester
  *   rotate   {tripId}                        owner: a new code; links with the old one stop working
+ *   handover {tripId, userId}                owner of a friends' trip: someone on it runs it from now on
  */
 
 const lookups = makeLimiter(20, 10 * 60_000);
@@ -92,6 +93,8 @@ export const invite = onCall({ region: "asia-south1", memory: "256MiB", timeoutS
         return await ops.withdraw(uid, str(data.tripId, "trip"));
       case "rotate":
         return await ops.rotate(uid, str(data.tripId, "trip"));
+      case "handover":
+        return await ops.handover(uid, str(data.tripId, "trip"), str(data.userId, "user"));
       default:
         throw new InviteError("invalid-argument", "Unknown invite action");
     }

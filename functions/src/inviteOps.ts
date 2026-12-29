@@ -1,7 +1,7 @@
 import type { DocumentReference, Firestore } from "firebase-admin/firestore";
 import { makeInviteCode, normalizeCode } from "../../lib/ids";
 import { maskEmail, peekOf, previewTrip, type InvitePeek, withoutRequest, withRequest, type JoinRequestRecord } from "../../lib/invites";
-import { addMember } from "../../lib/members";
+import { addMember, handOver } from "../../lib/members";
 import { NAME_MAX } from "../../lib/names";
 import type { JoinRequest, Trip } from "../../lib/types";
 
@@ -122,6 +122,21 @@ export function inviteOps(db: Firestore) {
     });
   }
 
+  /** The organiser of a friends' trip lets someone on it run it (lib/members.ts handOver). The old one stays on the trip. */
+  async function handover(uid: string, tripId: string, to: string): Promise<{ ok: true }> {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(trips().doc(tripId));
+      if (!snap.exists) throw new InviteError("not-found", "This trip no longer exists");
+      const t = snap.data() as Trip;
+      if (t.ownerId !== uid) throw new InviteError("permission-denied", "Only the organiser can hand the trip over");
+      if (t.agency) throw new InviteError("failed-precondition", "A client trip stays with its agency");
+      const patch = handOver(t, to);
+      if (!patch) throw new InviteError("failed-precondition", "They have to join the trip first");
+      tx.update(snap.ref, { ...patch, updatedAt: Date.now() });
+    });
+    return { ok: true };
+  }
+
   /**
    * Tickets the agency added for a traveller before they joined: now their account is known, so the
    * security rules can let them (and nobody else) read those.
@@ -227,5 +242,5 @@ export function inviteOps(db: Firestore) {
     return { ok: true };
   }
 
-  return { register, rotate, lookup, peek, join, request, decide, withdraw };
+  return { register, rotate, handover, lookup, peek, join, request, decide, withdraw };
 }

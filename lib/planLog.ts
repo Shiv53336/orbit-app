@@ -1,4 +1,4 @@
-import { hasDates } from "./dates";
+import { addDays, daysInFront, hasDates, parseISODate, toISODate } from "./dates";
 import { newId } from "./ids";
 import type { Day, PlanChange, Trip, UserId } from "./types";
 
@@ -16,10 +16,10 @@ const EACH = 8;
 
 type What = Pick<PlanChange, "what" | "stop" | "place" | "day" | "time">;
 
-/** The stops that came, went, moved to another day, or got another time or name. */
-export function planChanges(before: Day[], after: Day[]): What[] {
+/** The stops that came, went, moved to another day, or got another time or name. `front`: days added before the plan, which move no stop off its date. */
+export function planChanges(before: Day[], after: Day[], front = 0): What[] {
   const at = (days: Day[]) => new Map(days.flatMap((d, i) => d.stops.map((s) => [s.id, { s, day: i + 1 }] as const)));
-  const was = at(before);
+  const was = new Map([...at(before)].map(([id, w]) => [id, { ...w, day: w.day + front }] as const));
   const now = at(after);
   const out: What[] = [];
   for (const [id, { s, day }] of now) {
@@ -39,7 +39,9 @@ export function planChanges(before: Day[], after: Day[]): What[] {
  */
 export function planLogAfter(from: Trip, patch: Partial<Pick<Trip, "days" | "startDate" | "lastShift">>, uid: UserId | null, now = Date.now()): PlanChange[] | undefined {
   if (!uid || from.memberUserIds.length < 2 || (patch.lastShift && patch.lastShift.at !== from.lastShift?.at)) return undefined;
-  const list: What[] = patch.days ? planChanges(from.days, patch.days) : [];
+  // A day added at the start gives every stop another number and none another date
+  const front = patch.days && patch.startDate ? daysInFront(from, patch.startDate, toISODate(addDays(parseISODate(patch.startDate), patch.days.length - 1))) : 0;
+  const list: What[] = patch.days ? planChanges(from.days, patch.days, front) : [];
   if (patch.startDate && patch.startDate !== from.startDate && hasDates({ startDate: patch.startDate })) list.push({ what: "dates", stop: "", place: "", day: 0 });
   if (!list.length) return undefined;
   const days = new Set(list.map((c) => c.day));

@@ -125,6 +125,20 @@ export function withoutMemberAccess(trip: Pick<Trip, "members" | "memberUserIds"
   };
 }
 
+/**
+ * A friends' trip goes to someone else on it: they run it from now on, and the one who did stays on as everyone else.
+ * A trip that has Pro from the one who made it keeps it from them (Trip.proBy), as before. Null when it can't be done.
+ */
+export function handOver(trip: Trip, to: UserId): Partial<Trip> | null {
+  if (trip.agency || to === trip.ownerId || !trip.memberUserIds.includes(to) || !trip.members.some((m) => m.userId === to)) return null;
+  return {
+    ownerId: to,
+    members: trip.members.map((m) => (m.userId === to ? { ...m, role: "owner" as const } : m.role === "owner" ? { ...m, role: "member" as const } : m)),
+    ...(trip.lookers?.includes(to) ? { lookers: trip.lookers.filter((id) => id !== to) } : {}),
+    ...(trip.plan === "pro" && !trip.proBy ? { proBy: trip.ownerId } : {}),
+  };
+}
+
 type Listed = Pick<Trip, "members" | "people" | "stays" | "groups">;
 
 /**

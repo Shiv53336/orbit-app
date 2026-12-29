@@ -7,7 +7,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { bookingStatus } from "./bookings";
-import { addDays, diffDays, parseISODate, toISODate, tripPhase } from "./dates";
+import { addDays, diffDays, fmtSpan, fmtSpanYear, parseISODate, startOfDay, toISODate, tripPhase } from "./dates";
 import { newId } from "./ids";
 import { paidIndex, standing, type Standing } from "./pay/plan";
 import { readJSON, writeJSON } from "./storage";
@@ -416,15 +416,17 @@ export function updateMessage(trip: Pick<Trip, "name" | "agency">, kind: UpdateK
   return `${trip.name}: ${UPDATE_LABEL[kind].toLowerCase()}${from}\n\n${text.trim()}`;
 }
 
-/** "10 min ago", "3 h ago", "Yesterday", or the date. */
+/** "10 min ago", "3 h ago", "Yesterday", or the date: "27 December". Yesterday is the day before today, not any time up to two days ago. */
 export function fmtAgo(at: number, now: number): string {
   const min = Math.max(0, Math.round((now - at) / 60_000));
   if (min < 1) return "Just now";
   if (min < 60) return `${min} min ago`;
   const h = Math.round(min / 60);
   if (h < 24) return `${h} h ago`;
-  if (h < 48) return "Yesterday";
-  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const [then, today] = [startOfDay(new Date(at)), startOfDay(new Date(now))];
+  if (diffDays(today, then) === 1) return "Yesterday";
+  const day = toISODate(then);
+  return then.getFullYear() === today.getFullYear() ? fmtSpan(day, day) : fmtSpanYear(day, day);
 }
 
 /**
@@ -491,9 +493,18 @@ export function asTravellerView(runs: boolean, canEdit: boolean, preview: boolea
   return on ? { runs: false, canEdit: false, preview: true } : { runs, canEdit, preview: false };
 }
 
-/** Friends plan together; on an agency trip only the agency and its tour leaders change the plan (the security rules say the same). */
-export function canEditPlan(trip: Pick<Trip, "agency" | "ownerId">, uid: UserId): boolean {
-  return !trip.agency || trip.ownerId === uid || canManage(trip, uid);
+/**
+ * Friends plan together, all but those whoever runs the trip lets only look at it (Trip.lookers); on an agency trip only
+ * the agency and its tour leaders change the plan (the security rules say the same).
+ */
+export function canEditPlan(trip: Pick<Trip, "agency" | "ownerId" | "lookers">, uid: UserId): boolean {
+  if (trip.ownerId === uid) return true;
+  return trip.agency ? canManage(trip, uid) : !trip.lookers?.includes(uid);
+}
+
+/** Bookings are an agency's own work list, which its clients don't see. On a friends' trip they are everyone's, also of someone who may only look at the plan. */
+export function sharesBookings(trip: Pick<Trip, "agency" | "ownerId">, uid: UserId): boolean {
+  return !trip.agency || canEditPlan(trip, uid);
 }
 
 /**

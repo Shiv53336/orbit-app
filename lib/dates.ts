@@ -165,6 +165,21 @@ export function tripEndISO(trip: Pick<Trip, "startDate" | "days">): string {
   return toISODate(addDays(parseISODate(trip.startDate), Math.max(1, trip.days.length) - 1));
 }
 
+/**
+ * How many days come in front of the plan at new dates (minus: how many go). The trip of 20 to 28 January that starts on
+ * the 19th gets its empty day at the start, so what was planned for the 20th stays on the 20th. A trip that moves as a
+ * whole, both ends the same way, takes its plan along: 0, day 1 stays day 1.
+ */
+export function daysInFront(trip: Pick<Trip, "startDate" | "days">, start: string, end: string): number {
+  if (!hasDates(trip) || !hasDates({ startDate: start })) return 0;
+  const front = spanDays(start, trip.startDate) - 1;
+  const last = tripEndISO(trip);
+  const back = spanDays(last, end) - 1;
+  // No day in common, or both ends later, or both earlier: the whole trip has moved
+  if (!front || start > last || end < trip.startDate || (front < 0 && back > 0) || (front > 0 && back < 0)) return 0;
+  return front;
+}
+
 /** Where a trip stands, in the same words everywhere: "Live · Day 3 of 9", "Starts in 7 days", "Trip done". */
 export function tripStatusText(trip: Pick<Trip, "startDate" | "days">, now: Date): string {
   const p = tripPhase(trip, now);
@@ -223,14 +238,10 @@ export function fmtDuration(min: number): string {
   return r ? `${h} h ${r} min` : `${h} h`;
 }
 
+/** "29 Dec, 4:30 AM": the time as everywhere else, with no zero in front */
 export function fmtDateTime(ts: number): string {
-  return new Date(ts).toLocaleString(fmtStyle().locale, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: !fmtStyle().h24,
-  });
+  const d = new Date(ts);
+  return `${fmtMonthDay(d)}, ${fmtClock(d)}`;
 }
 
 export function minutesOf(hhmm: string): number {

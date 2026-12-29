@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { canEditPlan } from "@/lib/agency";
+import { canEditPlan, sharesBookings } from "@/lib/agency";
 import { bookingStatus, statusPatch } from "@/lib/bookings";
 import { linesFor, tickLine } from "@/lib/checklist";
 import { dayDate, hasDates, ticketDay, tripPhase } from "@/lib/dates";
@@ -102,7 +102,7 @@ function BeforeYouGo({ trip, user }: { trip: Trip; user: AppUser }) {
   const order = useRef(new Map<string, number>());
   if (!bookings || !checklist) return null;
   // On an agency trip the bookings are the agency's own work list: its clients see the checklists only
-  const runs = canEditPlan(trip, user.id);
+  const runs = sharesBookings(trip, user.id);
   const mine = linesFor(trip, checklist, user.id, runs);
   const lines = prepLines(runs ? bookings : [], mine);
   const open = lines.filter((l) => !l.done || l.id in ticked);

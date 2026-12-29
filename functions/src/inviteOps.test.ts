@@ -275,6 +275,22 @@ describe("invite function", () => {
     expect(get<Trip>("trips/t1")!.memberUserIds).toEqual(["owner"]);
   });
 
+  it("hands a friends' trip to someone who is on it, and nothing else", async () => {
+    await ops.join("u2", {}, "t1", "ORB-GOA7K2M", null);
+    expect(await errCode(ops.handover("u2", "t1", "u2"))).toBe("permission-denied");
+    expect(await errCode(ops.handover("owner", "t1", "stranger"))).toBe("failed-precondition");
+    expect(await errCode(ops.handover("owner", "gone", "u2"))).toBe("not-found");
+    expect(await ops.handover("owner", "t1", "u2")).toEqual({ ok: true });
+    const t = get<Trip>("trips/t1")!;
+    expect(t.ownerId).toBe("u2");
+    expect(t.members.filter((m) => m.role === "owner").map((m) => m.userId)).toEqual(["u2"]);
+    expect(t.memberUserIds).toEqual(["owner", "u2"]);
+    // It is not theirs to give any more
+    expect(await errCode(ops.handover("owner", "t1", "owner"))).toBe("permission-denied");
+    put("trips/t1", trip({ agency: { ownerId: "owner", name: "Sahyadri Tours" }, memberUserIds: ["owner", "u2"] }));
+    expect(await errCode(ops.handover("owner", "t1", "u2"))).toBe("failed-precondition");
+  });
+
   it("on an agency trip a joiner never takes a client's name, tickets or place: they join beside the list", async () => {
     put("trips/t1", trip({ agency: { ownerId: "owner", name: "Sahyadri Tours" } }));
     put("trips/t1/tickets/d1", { id: "d1", forMemberId: "m2", forUid: null });

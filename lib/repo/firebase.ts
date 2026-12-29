@@ -696,6 +696,17 @@ export class FirebaseRepository implements Repository {
     await Promise.all(forgetTripWaiting(tripId).map((k) => this.blobs.delete(k).catch(() => undefined)));
   }
 
+  async handOverTrip(tripId: string, userId: UserId): Promise<void> {
+    needsSignal("hand the trip over");
+    try {
+      await invite("handover", { tripId, userId });
+    } catch (e) {
+      // A server from before this could be done answers that it doesn't know what is asked
+      if (/unknown invite action/i.test((e as Error).message)) throw new Error("Orbit's server has to be updated first. Try again in a few days");
+      throw e;
+    }
+  }
+
   async removeMember(tripId: string, userId: UserId): Promise<void> {
     needsSignal("remove someone");
     const ref = doc(this.db(), "trips", tripId);

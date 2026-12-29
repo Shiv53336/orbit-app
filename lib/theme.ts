@@ -7,13 +7,14 @@ import type { BadgeColor, ChipTone, ExpenseCategory, MemberColor, VaultCategory 
 // (members, trip badges, expense categories, document bands). Status colours never come from
 // here: they use the tokens in globals.css (success, danger, live).
 
+/** White letters stand on these, small ones too: each is dark enough for them (4.5 to 1, lib/theme.test.ts) */
 export const MEMBER_COLOR_CLASS: Record<MemberColor, string> = {
   indigo: "bg-orbit-600 text-white",
   violet: "bg-violet-600 text-white",
-  sky: "bg-sky-600 text-white",
+  sky: "bg-sky-700 text-white",
   rose: "bg-rose-600 text-white",
-  amber: "bg-amber-600 text-white",
-  emerald: "bg-emerald-600 text-white",
+  amber: "bg-amber-700 text-white",
+  emerald: "bg-emerald-700 text-white",
   pink: "bg-pink-600 text-white",
   // Stored name kept for older trips; the colour is no longer teal
   teal: "bg-orange-700 text-white",
@@ -23,10 +24,10 @@ export const MEMBER_COLOR_CLASS: Record<MemberColor, string> = {
 export const MEMBER_HEX: Record<MemberColor, string> = {
   indigo: "#1F3A68",
   violet: "#7F22FE",
-  sky: "#0084D1",
+  sky: "#0069A8",
   rose: "#EC003F",
-  amber: "#E17100",
-  emerald: "#009966",
+  amber: "#BB4D00",
+  emerald: "#007A55",
   pink: "#E60076",
   teal: "#CA3500",
 };

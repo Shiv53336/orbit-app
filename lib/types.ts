@@ -457,6 +457,8 @@ export interface Trip {
    * ask, and the admin approves, as on an approval-only trip. Cleared for a person once they are approved.
    */
   removed?: UserId[];
+  /** On a friends' trip, the people who may look at the plan and not change it. Kept by whoever runs the trip. Missing: everyone may change it. */
+  lookers?: UserId[];
   /** Pending requests for approval-only trips */
   joinRequests?: JoinRequest[];
   /**
@@ -466,6 +468,8 @@ export interface Trip {
   plan?: TripPlan;
   /** A trip made with Pro has its paid features until then (the creator's Pro, kept up to date by the server) */
   proUntil?: number;
+  /** Whose Pro it has, when that is not the organiser's. Set by the server. */
+  proBy?: UserId | null;
   /** The terms it was made under (lib/plans.ts). Missing: made before photo and people limits, which it doesn't have. Set by the server. */
   terms?: number;
   /** Unlocked with a Big Group Pass: the bigger people limit (lib/plans.ts PEOPLE_LIMIT.big). Set by the server. */

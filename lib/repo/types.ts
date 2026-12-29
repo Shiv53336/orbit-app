@@ -37,7 +37,7 @@ export interface PendingFiles {
   held: number;
 }
 
-export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates" | "rollCall" | "groups" | "stays" | "contacts" | "info" | "pay" | "people" | "meetingPoints">>;
+export type TripPatch = Partial<Pick<Trip, "name" | "startDate" | "days" | "members" | "theme" | "joinPolicy" | "lookers" | "badge" | "planLanguage" | "destinations" | "lastShift" | "agency" | "updates" | "rollCall" | "groups" | "stays" | "contacts" | "info" | "pay" | "people" | "meetingPoints">>;
 
 /**
  * Everything the UI needs from storage. v0 ships LocalRepository
@@ -77,6 +77,8 @@ export interface Repository {
   leaveTrip(tripId: string, user: AppUser): Promise<void>;
   /** Admin only: a new invite code; links with the old one stop working. Returns the new code. */
   resetInviteCode(tripId: string): Promise<string>;
+  /** Admin only, on a friends' trip: someone who has joined runs it from now on. The old organiser stays on it, and can then leave. */
+  handOverTrip(tripId: string, userId: UserId): Promise<void>;
   /** Admin only: takes away someone's access. Their name stays on old expenses and photos. */
   removeMember(tripId: string, userId: UserId): Promise<void>;
 

@@ -112,6 +112,18 @@ describe("other shared lists", () => {
     const b = [{ id: "a", name: "Asha" }];
     expect(mergeRows(b, [...b, { id: "r", name: "Ravi" }], [...b, { id: "p", name: "Priya" }]).map((m) => m.id)).toEqual(["a", "r", "p"]);
   });
+  it("someone who joins under a name just as it is taken off the list stays on the trip", () => {
+    const m = (id: string, name: string, userId: string | null = null) => ({ id, name, color: "indigo", userId, role: "member" }) as Trip["members"][number];
+    const before = [m("a", "Asha", "u1"), m("r", "Ravi"), m("k", "Kiran")];
+    // The organiser, with no signal, takes both names off; Ravi joins meanwhile, Kiran doesn't
+    const theirs = [m("a", "Asha", "u1"), m("r", "Ravi", "u2"), m("k", "Kiran")];
+    expect(mergeField("members", before, [before[0]], theirs)!.map((x) => [x.id, x.userId])).toEqual([["a", "u1"], ["r", "u2"]]);
+    // Someone who had joined already and is taken off goes
+    expect(mergeField("members", theirs, [theirs[0], theirs[2]], theirs)!.map((x) => x.id)).toEqual(["a", "k"]);
+  });
+  it("two people let look only at once both stay", () => {
+    expect(mergeField("lookers", ["x"], ["x", "a"], ["x", "b"])).toEqual(["x", "b", "a"]);
+  });
   it("payments recorded for different travellers by two leaders both stay", () => {
     const pay = (paid: Record<string, number>) => ({ price: 100, currency: "INR", paid }) as Trip["pay"];
     expect(mergeField("pay", pay({ a: 10 }), pay({ a: 10, b: 50 }), pay({ a: 60 }))).toEqual(pay({ a: 60, b: 50 }));

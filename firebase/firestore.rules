@@ -88,7 +88,7 @@ service cloud.firestore {
       //  - ownership, the invite code and the paid plan never change (the server does that)
       //  - nobody adds an account to the trip (the invite function does), and only the owner takes
       //    someone else's away; anyone can leave
-      //  - who may join is the owner's choice; the agency's details, payments and messages belong to
+      //  - who may join, and who may only look at a friends' plan, is the owner's choice; the agency's details, payments and messages belong to
       //    the people who run the trip
       //  - an agency's plan is changed only by the people who run it: its travellers can change their own
       //    name on it and leave. Their own row on the list, no one else's: whoever stands on a row is sent
@@ -143,7 +143,10 @@ service cloud.firestore {
         // a member could pad the list past the people limit and stop photo sharing for everyone.
         && (!('memberUserIds' in changed()) || request.resource.data.memberUserIds.size() == request.resource.data.memberUserIds.toSet().size())
         && (resource.data.ownerId == request.auth.uid || left().hasOnly([request.auth.uid]))
-        && (!changed().hasAny(['joinPolicy', 'joinRequests', 'removed']) || resource.data.ownerId == request.auth.uid)
+        && (!changed().hasAny(['joinPolicy', 'joinRequests', 'removed', 'lookers']) || resource.data.ownerId == request.auth.uid)
+        // Someone who may only look at a friends' trip changes nothing but the list of people, as far as othersRowsKept allows
+        && (resource.data.get('agency', null) != null || !(request.auth.uid in resource.data.get('lookers', [])) || resource.data.ownerId == request.auth.uid
+          || changed().hasOnly(['members', 'memberUserIds', 'updatedAt']))
         && (!changed().hasAny(['agency', 'pay', 'updates', 'stays', 'contacts', 'info', 'rollCall', 'groups']) || runs(resource.data))
         && (resource.data.get('agency', null) == null || !('agency' in changed()) || sameAgency())
         && (resource.data.get('agency', null) != null || resource.data.ownerId == request.auth.uid || !('members' in changed()) || othersRowsKept())

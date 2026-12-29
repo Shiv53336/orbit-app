@@ -1,4 +1,4 @@
-import { canEditPlan } from "./agency";
+import { sharesBookings } from "./agency";
 import { fmtTime, tripPhase } from "./dates";
 import { currencyOf, expenseShares, formatMoney } from "./money";
 import { editLine, removalLine, removals } from "./moneyTrace";
@@ -193,7 +193,7 @@ export function activityFor(
     }
 
   // Still to book: for whoever can book it (on a client trip the agency and its leaders), and only until the trip is over
-  const urgent = canEditPlan(trip, userId) ? data.bookings.filter((b) => !b.booked && b.tag === "Urgent") : [];
+  const urgent = sharesBookings(trip, userId) ? data.bookings.filter((b) => !b.booked && b.tag === "Urgent") : [];
   if (urgent.length && tripPhase(trip, new Date(now)).phase !== "done")
     for (const b of urgent) out.push({ id: `bk-${b.id}`, tripId: trip.id, at: b.createdAt, title: `${b.title} is urgent`, sub: `To-do · ${trip.name}`, tab: "todo", icon: "check", ...(b.createdBy === userId ? { mine: true } : {}) });
 

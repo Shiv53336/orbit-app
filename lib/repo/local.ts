@@ -2,7 +2,7 @@ import { makeInviteCode, newId } from "../ids";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
 import { readJSON, writeJSON } from "../storage";
 import { planLogAfter } from "../planLog";
-import { addMember, nextColor, withoutMemberAccess } from "../members";
+import { addMember, handOver, nextColor, withoutMemberAccess } from "../members";
 import {
   type AppUser,
   type CollectionMap,
@@ -278,6 +278,12 @@ export class LocalRepository implements Repository {
     const t = this.requireTrip(tripId);
     if (t.ownerId === user.id) throw new Error("The owner can't leave — delete the trip instead.");
     this.patchTrip(tripId, (trip) => ({ ...trip, ...withoutMemberAccess(trip, user.id) }));
+  }
+
+  async handOverTrip(tripId: string, userId: UserId): Promise<void> {
+    const patch = handOver(this.requireTrip(tripId), userId);
+    if (!patch) throw new Error("They have to join the trip first");
+    this.patchTrip(tripId, (trip) => ({ ...trip, ...patch }));
   }
 
   async removeMember(tripId: string, userId: UserId): Promise<void> {

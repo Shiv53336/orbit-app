@@ -58,7 +58,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
       return (
         <Ticket label="The plan">
           <h2 className="pp-tk-title !mt-0">The plan is on its way</h2>
-          <p className="pp-note">{trip.agency?.name ?? "Your agency"} is still putting it together. It shows here as soon as it&apos;s ready.</p>
+          <p className="pp-note">{trip.agency?.name ?? "The organiser"} is still putting it together. It shows here as soon as it&apos;s ready.</p>
         </Ticket>
       );
     // A trip to several places starts with the first of them

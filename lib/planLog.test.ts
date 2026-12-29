@@ -174,6 +174,14 @@ describe("alerts for the others", () => {
   });
 });
 
+it("a day added at the start is a change of dates, not of every stop", () => {
+  const t = trip();
+  const log = planLogAfter(t, { startDate: "2026-12-04", days: [D(), ...t.days] }, "u1", NOW)!;
+  expect(log.map((c) => c.what)).toEqual(["dates"]);
+  // One that was moved in the same save is still said
+  expect(planChanges(t.days, [D(S("fort")), D(S("beach", "11:00")), D(S("market"))], 1).map((c) => [c.what, c.stop, c.day])).toEqual([["moved", "fort", 1]]);
+});
+
 describe("who this phone has seen on a trip", () => {
   const store = new Map<string, string>();
   const g = globalThis as unknown as { window?: unknown; localStorage?: unknown };

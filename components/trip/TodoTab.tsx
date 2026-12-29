@@ -48,8 +48,9 @@ const NONE_MINE = "Nothing here for you.";
 
 /** Bookings to make and lists to tick, shared with the whole group. */
 export function TodoTab() {
-  // canEdit is false only for an agency's clients: bookings are the agency's, so they get the checklists alone
-  const { trip, me, user, bookings: saved, checklist: savedLines, docs, canEdit } = useTripData();
+  const { trip, me, user, bookings: saved, checklist: savedLines, docs, canEdit: editsPlan } = useTripData();
+  // Bookings are an agency's own list: its clients get the checklists alone. Among friends everyone has both.
+  const canEdit = editsPlan || !trip.agency;
   const stops = useShownStops();
   const now = useNow(60_000);
   const [adding, setAdding] = useState(false);

@@ -47,12 +47,25 @@ describe("trip pack state machine", () => {
     expect(sum.body).toContain("Saved so far: plan, contacts.");
   });
 
-  it("is never ready while the owners have no map server, and still keeps the rest", () => {
-    const s = run([{ type: "start" }, { type: "checking" }, { type: "checked", parts: allSaved({ map: part("map", "unavailable", { problem: "no-server", total: null }) }), at: 1 }]);
+  it("with no server for maps it is saved all the same, and says once that the map needs a signal", () => {
+    const parts = allSaved({ map: part("map", "unavailable", { problem: "no-server", total: null }) });
+    const s = run([{ type: "start" }, { type: "checking" }, { type: "checked", parts, at: 1 }]);
+    expect(s.phase).toBe("ready");
+    // Not "Ready": the headline names what is on the phone, and only the map's own row says what is not
+    expect(packSummary(s)).toEqual({ title: "Saved for no signal", body: "Everything below but the map is on this phone and checked.", tone: "ready", missing: [] });
+    expect(partTrouble(s.parts.map)).toBe("Can't be saved yet. The map needs a signal.");
+    expect(packLine(s)).toBe("Saved for no signal");
+    // A pack that older versions called not ready for this reason alone
+    expect(restorePack({ ...s, phase: "incomplete" }).phase).toBe("ready");
+  });
+
+  it("with no server for maps, something else that is missing is still said, and the map is not counted", () => {
+    const parts = allSaved({ map: part("map", "unavailable", { problem: "no-server", total: null }), tickets: part("tickets", "failed", { problem: "missing", missing: ["Flight to Lukla"] }) });
+    const s = run([{ type: "start" }, { type: "checking" }, { type: "checked", parts, at: 1 }]);
     expect(s.phase).toBe("incomplete");
-    expect(packSummary(s).missing).toEqual(["The map can't be saved yet. Orbit's map downloads are not switched on."]);
-    expect(s.parts.plan.status).toBe("saved");
-    expect(s.parts.tickets.status).toBe("saved");
+    expect(packSummary(s).missing).toEqual(["1 file is not on this phone: Flight to Lukla."]);
+    expect(packSummary(s).body).toContain("One thing is missing.");
+    expect(packLine(s)).toBe("Not ready: 1 part missing");
   });
 
   it("keeps the bytes of an interrupted download and goes on from there", () => {

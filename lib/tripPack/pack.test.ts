@@ -156,13 +156,13 @@ describe("a trip pack, end to end with a stand-in server and vault", () => {
     expect(w.records.get("t1")).toMatchObject({ tripName: "Everest Base Camp trek", endISO: "2026-12-21" });
   });
 
-  it("without a map server it says so, saves the rest, and is not ready", async () => {
+  it("without a map server it saves the rest, and says that the map needs a signal", async () => {
     const { pack, w } = await world({ server: false });
     await pack.setInput(input());
     expect(pack.state.parts.map).toMatchObject({ status: "unavailable", problem: "no-server" });
     await pack.save();
-    expect(pack.state.phase).toBe("incomplete");
-    expect(packSummary(pack.state).missing).toEqual(["The map can't be saved yet. Orbit's map downloads are not switched on."]);
+    expect(pack.state.phase).toBe("ready");
+    expect(packSummary(pack.state)).toMatchObject({ title: "Saved for no signal", missing: [] });
     expect(pack.state.parts.plan.status).toBe("saved");
     expect(pack.state.parts.tickets.status).toBe("saved");
     expect(pack.state.parts.contacts.status).toBe("saved");

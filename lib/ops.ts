@@ -1,12 +1,12 @@
 "use client";
 
-import { MAX_TRIP_DAYS, sortStops, spanDays } from "./dates";
+import { daysInFront, MAX_TRIP_DAYS, sortStops, spanDays } from "./dates";
 import { forgetBlobUrl } from "./hooks";
 import { same } from "./merge";
 import { photosForNewDates } from "./photoDay";
 import { withTimes } from "./reorder";
 import { repo } from "./repo";
-import { autoTitle } from "./planText";
+import { AUTO_TITLE, autoTitle } from "./planText";
 import type { TripPatch } from "./repo/types";
 import { readJSON, writeJSON } from "./storage";
 import type { Booking, CollectionMap, CollectionName, Day, Expense, Photo, Stop, Trip, TripDoc } from "./types";
@@ -78,15 +78,69 @@ export function shrinkBlocker(trip: Pick<Trip, "days">, n: number, refs: { photo
   return `${range} still ${n + 1 === trip.days.length ? "has" : "have"} stops, photos, expenses or docs. Move them first.`;
 }
 
+/** The plan with `front` days put before it (or taken off its beginning), at `n` days in all */
+export function shiftDays(days: Day[], front: number, n: number): Day[] {
+  const empty = Array.from({ length: Math.max(0, front) }, () => ({ title: AUTO, stops: [] as Stop[] }));
+  // Names nobody wrote say the number of the day: they are given again
+  const at = [...empty, ...days.slice(Math.max(0, -front))].map((d, i) => (d.title === AUTO || AUTO_TITLE.test(d.title) ? { ...d, title: autoTitle(i + 1) } : d));
+  return resizeDays(at, n);
+}
+const AUTO = autoTitle(0);
+
+/** Why the first `n` days can't be taken off, or null when they can. */
+export function frontBlocker(trip: Pick<Trip, "days">, n: number, refs: { photos: Photo[]; expenses: Expense[]; docs: TripDoc[] }): string | null {
+  const gone = (day: number | null | undefined) => !!day && day <= n;
+  if (!trip.days.slice(0, n).some((d) => d.stops.length > 0) && ![...refs.photos, ...refs.expenses, ...refs.docs].some((x) => gone(x.day))) return null;
+  return `${n === 1 ? "Day 1 still has" : `Days 1–${n} still have`} stops, photos, expenses or docs. Move them first.`;
+}
+
+/** Everything on the trip record that names a day by its number, `front` days further on. */
+function shiftedRecord(trip: Trip, front: number, n: number): TripPatch {
+  const on = (day: number) => day + front;
+  const there = (day: number) => on(day) >= 1 && on(day) <= n;
+  const places = (trip.destinations ?? []).map((d, i) => ({ ...d, fromDay: i ? Math.max(1, on(d.fromDay)) : 1, toDay: Math.min(n, on(d.toDay)) })).filter((d) => d.toDay >= d.fromDay);
+  if (places.length) places[places.length - 1].toDay = n;
+  return {
+    ...(trip.destinations?.length ? { destinations: places } : {}),
+    ...(trip.meetingPoints?.length ? { meetingPoints: trip.meetingPoints.filter((p) => there(p.day)).map((p) => ({ ...p, day: on(p.day) })) } : {}),
+    ...(trip.lastShift ? { lastShift: there(trip.lastShift.day) ? { ...trip.lastShift, day: on(trip.lastShift.day) } : null } : {}),
+  };
+}
+
 /** Moves the trip to new dates; returns why not (days that still hold things) instead of cutting them. */
 export async function setTripDates(trip: Trip, start: string, end: string, refs: { photos: Photo[]; expenses: Expense[]; docs: TripDoc[] }): Promise<string | null> {
   const n = Math.min(MAX_TRIP_DAYS, spanDays(start, end));
+  const front = daysInFront(trip, start, end);
+  if (front) return shiftDates(trip, start, n, front, refs);
   const refused = shrinkBlocker(trip, n, refs);
   if (refused) return refused;
   const days = resizeDays(trip.days, n);
   await repo().updateTrip(trip.id, { startDate: start, days }, trip);
   // The photos go with their dates (a photo of Monday stood under Sunday when the trip began a day earlier)
   for (const { id, ...to } of photosForNewDates(trip, { startDate: start, days }, refs.photos)) await repo().update(trip.id, "photos", id, to).catch(() => undefined);
+  return null;
+}
+
+/** New dates that add days at the start of the trip or take some off: every date keeps what stands on it. */
+async function shiftDates(trip: Trip, start: string, n: number, front: number, refs: { photos: Photo[]; expenses: Expense[]; docs: TripDoc[] }): Promise<string | null> {
+  const refused = (front < 0 ? frontBlocker(trip, -front, refs) : null) ?? shrinkBlocker(trip, n - front, refs);
+  if (refused) return refused;
+  const days = shiftDays(trip.days, front, n);
+  const [bookings, lines] = await Promise.all([current(trip.id, "bookings"), current(trip.id, "checklist")]);
+  await repo().updateTrip(trip.id, { startDate: start, days, ...shiftedRecord(trip, front, n) }, trip);
+  // What is kept beside the trip names its day by number too. A photo of a day the trip did not have yet finds it by its date.
+  const newDay = new Map(photosForNewDates(trip, { startDate: start, days }, refs.photos.filter((p) => p.day === null)).map(({ id, ...to }) => [id, to]));
+  const on = (day: number) => (day + front >= 1 ? day + front : null);
+  const move = <K extends "photos" | "expenses" | "docs" | "bookings" | "checklist">(name: K, list: { id: string; day?: number | null }[]) =>
+    list.flatMap((x) => (x.day ? [repo().update(trip.id, name, x.id, { day: on(x.day) } as Partial<CollectionMap[K]>).catch(() => undefined)] : []));
+  await Promise.all([
+    ...refs.photos.flatMap((p) => (newDay.has(p.id) ? [repo().update(trip.id, "photos", p.id, newDay.get(p.id)!).catch(() => undefined)] : [])),
+    ...move("photos", refs.photos),
+    ...move("expenses", refs.expenses),
+    ...move("docs", refs.docs),
+    ...move("bookings", bookings ?? []),
+    ...move("checklist", lines ?? []),
+  ]);
   return null;
 }
 
@@ -123,11 +177,14 @@ async function moveDocs(tripId: string, stopId: string, day: number, docs: TripD
 }
 
 /** The trip's documents as they are now, or null when they can't be read */
-export function currentDocs(tripId: string): Promise<TripDoc[] | null> {
+export const currentDocs = (tripId: string): Promise<TripDoc[] | null> => current(tripId, "docs");
+
+/** One of the trip's lists as it is now */
+function current<K extends CollectionName>(tripId: string, name: K): Promise<CollectionMap[K][] | null> {
   return new Promise((resolve) => {
     let off: (() => void) | null = null;
     let settled = false;
-    off = repo().listen(tripId, "docs", (list) => {
+    off = repo().listen(tripId, name, (list) => {
       if (settled) return;
       settled = true;
       resolve(list);
