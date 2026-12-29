@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { delayOutcome, latestSafeExit, liveDelay } from "./cutoff";
+import { atRisk, closingAlert, delayOutcome, latestSafeExit, liveDelay } from "./cutoff";
 import { dayRoute, fmtDrive, legBetween, parseLatLng } from "./geo";
 import { migrateDB, migrateDoc, migrateExpense } from "./migrate";
 import { computeLedger, expenseShares, splitLabel } from "./money";
@@ -9,85 +9,102 @@ import type { Expense, Member, Stop, Trip, TripDoc } from "./types";
 const stop = (id: string, time: string, extra: Partial<Stop> = {}): Stop => ({ id, time, place: id, note: "", ...extra });
 
 describe("cutoff guard", () => {
-  // Day 1 of the South India circuit: leave 04:00, Srisailam darshan exit by 14:00
+  // Day 1 of the Vidarbha circuit: leave 04:00, Chandrapur darshan exit by 14:00
   const day1 = [
     stop("depart", "04:00", { done: true }),
-    stop("mannanur", "06:45"),
-    stop("srisailam", "09:30", { closesAt: "14:00" }),
-    stop("mahanandi", "17:30", { closesAt: "19:30" }),
+    stop("warora", "06:45"),
+    stop("chandrapur", "09:30", { closesAt: "14:00" }),
+    stop("asifabad", "17:30", { closesAt: "19:30" }),
   ];
 
-  it("latest safe exit = first remaining stop + tightest buffer", () => {
-    // remaining starts at 06:45; buffers: srisailam 270m, mahanandi 120m -> 06:45 + 2h = 08:45
-    expect(latestSafeExit(day1)).toMatchObject({ minutes: 8 * 60 + 45, bottleneck: { id: "mahanandi" } });
+  it("latest safe exit = first remaining stop + the least time to spare once everyone is done there", () => {
+    // remaining starts at 06:45; asifabad closes 120 min after it is reached, and an hour of that is the visit
+    expect(latestSafeExit(day1)).toMatchObject({ minutes: 7 * 60 + 45, bottleneck: { id: "asifabad" } });
     expect(latestSafeExit([stop("a", "08:00")])).toBeNull();
+    // Too short a visit as planned: the plan's own time, never one before it
+    expect(latestSafeExit([stop("a", "08:00"), stop("b", "10:00", { closesAt: "10:30" })])).toMatchObject({ minutes: 8 * 60 });
+  });
+
+  it("warns by the same rule as Edit stop: there, and done, before it closes", () => {
+    const sarnath = [stop("lunch", "13:00"), stop("sarnath", "15:30", { closesAt: "17:00" })];
+    const at = (delay: number, stops = sarnath) => delayOutcome(stops, delay, null).checks[0];
+    expect([at(30), at(60), at(90), at(91)].map((c) => [atRisk(c), c.buffer < 0])).toEqual([[false, false], [true, false], [true, false], [true, true]]);
+    // The organiser's own length of the visit counts, not the usual hour
+    expect(atRisk(at(60, [sarnath[0], { ...sarnath[1], stayMin: 30 }]))).toBe(false);
+  });
+
+  it("marks a closing time on the plan when there is no time to be done, or half an hour left", () => {
+    const s = { time: "15:30", closesAt: "17:00" };
+    expect([closingAlert(s, null), closingAlert({ ...s, time: "16:00" }, null), closingAlert({ ...s, time: "16:15" }, null)]).toEqual([false, false, true]);
+    expect([closingAlert(s, 15 * 60), closingAlert(s, 16 * 60 + 20), closingAlert(s, 16 * 60 + 40), closingAlert({ ...s, done: true }, 16 * 60 + 40)]).toEqual([false, false, true, false]);
   });
 
   it("grades delays green → amber → red", () => {
     expect(delayOutcome(day1, 30, 2).level).toBe("green");
-    expect(delayOutcome(day1, 100, 2)).toMatchObject({ level: "amber", title: "Tight at mahanandi" });
+    expect(delayOutcome(day1, 60, 2).level).toBe("green");
+    expect(delayOutcome(day1, 100, 2)).toMatchObject({ level: "amber", title: "Tight at asifabad" });
     const red = delayOutcome(day1, 150, 2);
     expect(red.level).toBe("red");
     expect(red.detail).toContain("Move it to Day 2");
-    expect(red.last).toMatchObject({ stop: { id: "mahanandi" }, eta: 17 * 60 + 30 + 150 });
+    expect(red.last).toMatchObject({ stop: { id: "asifabad" }, eta: 17 * 60 + 30 + 150 });
   });
 
   it("knows how late the group is right now", () => {
-    expect(liveDelay(day1, 7 * 60 + 30)).toBe(45); // 07:30, Mannanur planned 06:45
+    expect(liveDelay(day1, 7 * 60 + 30)).toBe(45); // 07:30, Warora planned 06:45
     expect(liveDelay(day1, 6 * 60)).toBe(0);
   });
 });
 
 describe("route legs", () => {
-  const hyd = stop("hyd", "04:00", { coords: { lat: 17.385, lng: 78.4867 } });
-  const srisailam = stop("srisailam", "09:30", { coords: { lat: 16.0733, lng: 78.8687 } });
+  const hyd = stop("hyd", "04:00", { coords: { lat: 21.145, lng: 79.0867 } });
+  const chandrapur = stop("chandrapur", "09:30", { coords: { lat: 19.8333, lng: 79.4687 } });
 
   it("typed drives win over estimates", () => {
-    expect(legBetween({ ...hyd, legOverride: { km: 210, minutes: 290 } }, srisailam)).toEqual({ km: 210, minutes: 290, estimated: false });
+    expect(legBetween({ ...hyd, legOverride: { km: 210, minutes: 290 } }, chandrapur)).toEqual({ km: 210, minutes: 290, estimated: false });
   });
 
   it("a typed drive goes stale when a stop is inserted before its target", () => {
-    const typed = { ...hyd, legOverride: { km: 210, minutes: 290, toStopId: "srisailam" } };
-    expect(legBetween(typed, srisailam)?.estimated).toBe(false);
-    expect(legBetween(typed, { ...srisailam, id: "coffee" })?.estimated).toBe(true);
+    const typed = { ...hyd, legOverride: { km: 210, minutes: 290, toStopId: "chandrapur" } };
+    expect(legBetween(typed, chandrapur)?.estimated).toBe(false);
+    expect(legBetween(typed, { ...chandrapur, id: "coffee" })?.estimated).toBe(true);
   });
 
   it("estimates from coordinates when nothing is typed", () => {
-    const leg = legBetween(hyd, srisailam)!;
+    const leg = legBetween(hyd, chandrapur)!;
     expect(leg.estimated).toBe(true);
     expect(leg.km).toBeGreaterThan(180);
     expect(leg.km).toBeLessThan(220);
-    expect(legBetween(stop("a", "08:00"), srisailam)).toBeNull();
+    expect(legBetween(stop("a", "08:00"), chandrapur)).toBeNull();
   });
 
   it("sums a day and formats it", () => {
-    const r = dayRoute([{ ...hyd, legOverride: { km: 210, minutes: 290 } }, { ...srisailam, legOverride: { km: 115, minutes: 230 } }, stop("x", "18:00")]);
+    const r = dayRoute([{ ...hyd, legOverride: { km: 210, minutes: 290 } }, { ...chandrapur, legOverride: { km: 115, minutes: 230 } }, stop("x", "18:00")]);
     expect(r).toMatchObject({ km: 325, minutes: 520, estimated: false, known: true });
     expect(fmtDrive(520)).toBe("8h 40m");
     expect(fmtDrive(55)).toBe("55m");
   });
 
   it("parses pasted coordinates", () => {
-    expect(parseLatLng("17.385, 78.4867")).toEqual({ lat: 17.385, lng: 78.4867 });
-    expect(parseLatLng("Srisailam")).toBeNull();
+    expect(parseLatLng("21.145, 79.0867")).toEqual({ lat: 21.145, lng: 79.0867 });
+    expect(parseLatLng("Chandrapur")).toBeNull();
   });
 });
 
 describe("photo → stop", () => {
   const trip = {
     days: [
-      { title: "Day 1", stops: [stop("srisailam", "09:30", { coords: { lat: 16.0733, lng: 78.8687 } }), stop("mahanandi", "17:30", { coords: { lat: 15.4712, lng: 78.6345 } })] },
+      { title: "Day 1", stops: [stop("chandrapur", "09:30", { coords: { lat: 19.8333, lng: 79.4687 } }), stop("asifabad", "17:30", { coords: { lat: 19.2312, lng: 79.2345 } })] },
     ],
   } as Pick<Trip, "days">;
-  const at = (hh: number, mm: number) => new Date(2027, 0, 23, hh, mm).getTime();
+  const at = (hh: number, mm: number) => new Date(2027, 2, 13, hh, mm).getTime();
 
   it("GPS picks the nearest stop", () => {
-    expect(stopForPhoto(trip, 1, at(10, 0), { lat: 15.48, lng: 78.63 })).toBe("mahanandi");
+    expect(stopForPhoto(trip, 1, at(10, 0), { lat: 19.24, lng: 79.23 })).toBe("asifabad");
   });
   it("otherwise the stop that had started", () => {
-    expect(stopForPhoto(trip, 1, at(12, 15), null)).toBe("srisailam");
-    expect(stopForPhoto(trip, 1, at(18, 0), null)).toBe("mahanandi");
-    expect(stopForPhoto(trip, 1, at(7, 0), null)).toBe("srisailam");
+    expect(stopForPhoto(trip, 1, at(12, 15), null)).toBe("chandrapur");
+    expect(stopForPhoto(trip, 1, at(18, 0), null)).toBe("asifabad");
+    expect(stopForPhoto(trip, 1, at(7, 0), null)).toBe("chandrapur");
   });
 });
 
@@ -184,6 +201,14 @@ describe("running late: shift the day", () => {
     const s = ruleSuggestions(day, 90, 3);
     expect(s[0]).toMatchObject({ kind: "move", stopId: "falls", toDay: 3 });
     expect(s.some((x) => x.kind === "skip" && x.stopId === "lunch")).toBe(true);
-    expect(ruleSuggestions(day, 10, 3)).toEqual([]);
+    expect(ruleSuggestions(day, 0, 3)).toEqual([]);
+  });
+
+  it("helps the stop that has it worst first, then the others", async () => {
+    const { ruleSuggestions } = await import("./cutoff");
+    // 90 minutes late: half an hour is left at the temple, and Sarnath closes as the group gets there
+    const two = [stop("temple", "09:00", { closesAt: "11:00" }), stop("lunch", "13:00"), stop("sarnath", "15:30", { closesAt: "17:00" })];
+    expect(ruleSuggestions(two, 90, 3).map((x) => x.id)).toEqual(["move-sarnath", "skip-lunch", "move-temple"]);
+    expect(ruleSuggestions(two, 60, 3).map((x) => x.id)).toEqual(["skip-lunch", "move-sarnath"]);
   });
 });

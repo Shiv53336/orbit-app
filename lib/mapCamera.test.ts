@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { between, fit, isClear, kmPerPx, pan, project, unproject, zoomAt } from "./mapCamera";
+
+const size = { w: 360, h: 430 };
+const none = { top: 0, right: 0, bottom: 0, left: 0 };
+const PARIS = { lat: 48.8566, lng: 2.3522 };
+const cam = { center: PARIS, zoom: 12 };
+
+describe("the map's camera", () => {
+  it("puts the centre in the middle and finds a spot again", () => {
+    expect(project(PARIS, cam, size)).toEqual({ x: 180, y: 215 });
+    const back = unproject({ x: 20, y: 400 }, cam, size);
+    const p = project(back, cam, size);
+    expect(p.x).toBeCloseTo(20, 4);
+    expect(p.y).toBeCloseTo(400, 4);
+  });
+
+  it("agrees with the ground: a degree of latitude is about 111 km", () => {
+    const at = { center: { lat: 0, lng: 0 }, zoom: 8 };
+    const p = project({ lat: 1, lng: 0 }, at, size);
+    expect((215 - p.y) * kmPerPx(at)).toBeCloseTo(111.3, 0);
+  });
+
+  it("fits every point inside the free part of the map", () => {
+    const points = [{ lat: 21.12, lng: 79.07 }, { lat: 8.08, lng: 77.55 }, { lat: 17.44, lng: 79.95 }];
+    const insets = { top: 60, right: 72, bottom: 140, left: 40 };
+    const c = fit(points, size, insets, 16)!;
+    for (const p of points.map((x) => project(x, c, size))) {
+      expect(p.x).toBeGreaterThanOrEqual(39.9);
+      expect(p.x).toBeLessThanOrEqual(288.1);
+      expect(p.y).toBeGreaterThanOrEqual(59.9);
+      expect(p.y).toBeLessThanOrEqual(290.1);
+    }
+    // One stop, or stops on one spot: as near as allowed, not to the end of the zoom
+    expect(fit([PARIS], size, none, 15)).toMatchObject({ zoom: 15 });
+    expect(fit([], size, none, 15)).toBeNull();
+  });
+
+  it("still fits when the card and the buttons ask for more than the map has", () => {
+    const c = fit([PARIS, { lat: 48.9, lng: 2.4 }], { w: 320, h: 200 }, { top: 64, right: 72, bottom: 260, left: 48 }, 16)!;
+    expect(Number.isFinite(c.zoom)).toBe(true);
+    const p = project(PARIS, c, { w: 320, h: 200 });
+    expect(p.y).toBeGreaterThan(0);
+    expect(p.y).toBeLessThan(200);
+  });
+
+  it("zooms about the finger, pans with it, and glides between two views", () => {
+    const at = { x: 90, y: 100 };
+    const under = unproject(at, cam, size);
+    const closer = zoomAt(cam, 2, at, size);
+    expect(project(under, closer, size).x).toBeCloseTo(90, 3);
+    expect(project(PARIS, pan(cam, 30, -10), size)).toMatchObject({ x: expect.closeTo(210, 3), y: expect.closeTo(205, 3) });
+    expect(between(cam, closer, 1).center.lat).toBeCloseTo(closer.center.lat, 6);
+    expect(between(cam, closer, 0)).toMatchObject({ zoom: 12 });
+  });
+
+  it("knows a spot under a button", () => {
+    expect(isClear({ x: 330, y: 100 }, size, none, [{ x: 302, y: 10, w: 48, h: 200 }])).toBe(false);
+    expect(isClear({ x: 180, y: 100 }, size, none, [{ x: 302, y: 10, w: 48, h: 200 }])).toBe(true);
+  });
+});

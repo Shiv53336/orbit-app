@@ -1,126 +1,465 @@
 "use client";
 
 /**
- * Roll call. On a trip with no buses it is the one list it has always been. On a trip split into buses each bus is
- * counted on its own: its leader opens straight onto their bus, marks everyone here and unticks the missing, and
- * the organiser sees every bus together with who is missing and a button to call them.
+ * Roll call: tap people as they come and the bus fills up. On a trip split into buses each bus is counted on its
+ * own: its leader opens straight onto their bus, and the organiser sees every bus together with who is missing.
  *
  * Every tap is saved on the phone first, so a count works with no signal; when the phone is back its ticks join the
- * other leaders' (lib/groups/sync.ts).
+ * other leaders' (lib/groups/sync.ts). Each count is also kept in the safety file (safety/useSafety.ts).
  */
-import { useState } from "react";
-import { guests, roomsOf } from "@/lib/agency";
-import { isBigGroup } from "@/lib/groups/bigSplit";
-import { NO_GROUP, countsByGroup, groupStatus, myGroups, rollByGroup, rollSummary, tickAll, toggleTick, untickAll, withTicks, type GroupRoll } from "@/lib/groups/roll";
-import { useOnline } from "@/lib/hooks";
+import { going } from "@/lib/skipped";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { fmtTime, tripPhase } from "@/lib/dates";
+import { NO_GROUP, beginCount, carriesOn, countsByGroup, groupStatus, myGroups, rollByGroup, rollSummary, setAway, tickAll, toggleTick, undoCount, untickAll, withTicks, type GroupRoll } from "@/lib/groups/roll";
+import { nameFit } from "@/lib/groups/nameFit";
+import { SEATS_MAX, doneByLeaving, labelFor, seatOrder, shortNames } from "@/lib/groups/seats";
+import { useNow, useOnline } from "@/lib/hooks";
+import { liveStop } from "@/lib/liveStop";
+import { currentMeetingPoint } from "@/lib/location/meetingPoint";
+import { meetingFor, noteLine } from "@/lib/manage";
 import { findsPerson } from "@/lib/names";
+import { currentTrip, patchStopNow } from "@/lib/ops";
 import { ROLL_FRESH_MS, recordOf } from "@/lib/people";
+import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { repo } from "@/lib/repo";
-import type { Member, RollCall } from "@/lib/types";
+import type { Member, RollCall, Stop, Trip } from "@/lib/types";
+import { PageAction, PaperButton, PaperPage, Ticket } from "../../paper";
 import { useTripData } from "../../trip/TripContext";
-import { Button } from "../../ui/Button";
-import { TextField } from "../../ui/Field";
 import { Icon } from "../../ui/Icon";
+import { reducedMotion } from "../../ui/motion";
 import { Sheet } from "../../ui/Sheet";
-import { RollingNumber } from "../../ui/SlidingTabs";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
-import { useListSearch } from "../People";
-import { CARD, Chip, GOLD_BAR, IconTile, Progress, firstName } from "../kit";
-import { CallButton, Face, LINK, Note, Tick } from "./parts";
+import { EveryoneHere } from "../EveryoneHere";
+import { SearchBox } from "../People";
+import { firstName } from "../kit";
+import { TripLeaders } from "../leaders/LeadSheet";
+import { Face, Glyph, Option, PicRow, SheetTitle, many } from "../manage/bits";
+import { HelpSheet } from "../manage/HelpSheet";
+import { LateSheet } from "../manage/LateSheet";
+import { PackSheet } from "../PackSheet";
+import { UpdateSheet } from "../UpdateSheet";
+import { GroupsSheet } from "./GroupsSheet";
+import { MissingSheet } from "./MissingSheet";
+import { RollBus } from "./RollBus";
 
-/** How long a roll call stays "the current one": after that, opening the sheet starts a fresh count. */
-const ROLL_CALL_KEEP_MS = ROLL_FRESH_MS;
-/** Missing people listed under a bus before "Show more" */
-const SHOW_MISSING = 4;
-
-const int = (n: number) => String(Math.round(n));
+/** From this many people the search box is always there; under it, it opens from the magnifier. */
+const SEARCH_OPEN = 40;
+const ALL = "all";
+/** A stop's note this short fits under the heading ("Meet in the hotel lobby at 9:45 AM") */
+const NOTE_SHORT = 48;
+/** As long as a count's name may be (the same as the field it can be typed in) */
+const LABEL_MAX = 40;
+const inShort = (place: string) => labelFor(place, LABEL_MAX);
 const groupKey = (g: GroupRoll) => g.group?.id ?? NO_GROUP;
 
 /** Tells one saved state of the count from the next */
-const stamp = (r: RollCall | null) => (r ? `${r.started ?? ""}:${r.at}:${r.here.length}` : "none");
+const stamp = (r: RollCall | null) => (r ? `${r.started ?? ""}:${r.at}:${r.here.length}:${r.away?.length ?? 0}:${r.left ?? 0}` : "none");
 
-/** The count in progress and how to save a tap on it. Shared by the one-list roll call and the one by bus. */
-function useCount(place?: string) {
+/** The count in progress and how to save a tap on it. Every change gives back what takes it back again (Undo). */
+function useCount(place: string, now: Date) {
   const { trip, user } = useTripData();
-  const stale = !trip.rollCall || Date.now() - trip.rollCall.at > ROLL_CALL_KEEP_MS;
-  const [label, setLabel] = useState(stale ? (place ?? "") : (trip.rollCall?.label ?? ""));
-  const [started, setStarted] = useState(!stale);
-  // What this sheet last saved, shown until the trip itself shows it: a quick second tap builds on the first
-  const [local, setLocal] = useState<{ rec: RollCall; over: string } | null>(null);
   const onTrip = trip.rollCall ?? null;
+  // Once a count is going it stays on screen, also when another leader is the one who begins it
+  const [seen, setSeen] = useState(false);
+  const started = seen || carriesOn(onTrip, now.getTime(), ROLL_FRESH_MS);
+  if (started !== seen) setSeen(started);
+  const [typed, setTyped] = useState(place);
+  // What this screen last saved, shown until the trip itself shows it: a quick second tap builds on the first
+  const [local, setLocal] = useState<{ rec: RollCall; over: string } | null>(null);
   const live = local && stamp(onTrip) === local.over ? local.rec : onTrip;
   // Before the first tap of a new count nobody is ticked, whatever the last count said
   const current: RollCall | null = started ? live : null;
-  const here = current?.here ?? [];
-  /** Every tap is saved, so a second leader or the office sees the same count */
-  function save(next: string[], groupId?: string | null, from: RollCall | null = current) {
-    const rec = withTicks(from, next, { label, by: user.id, at: Date.now(), groupId });
-    setStarted(true);
-    setLocal({ rec, over: stamp(onTrip) });
+  const label = current?.label ?? typed;
+  const tick = () => ({ label, by: user.id, at: Date.now() });
+  const fresh = () => beginCount(live, tick());
+  /** What the screen shows before the first tap: nobody here yet, and whoever is not coming today already out */
+  const blank = useMemo(() => beginCount(live, { label: typed, by: user.id, at: now.getTime() }), [live, typed, user.id, now]);
+
+  /** Takes one change back, from the count as it stands when Undo is tapped */
+  const undo = (was: RollCall, done: RollCall) => async () => {
+    try {
+      const t = await currentTrip(trip.id);
+      const rec = t && undoCount(was, done, t.rollCall, tick());
+      if (rec) await repo().updateTrip(trip.id, { rollCall: rec }, t);
+      else toast("A new count has begun since, so this one stays as it is");
+    } catch (e) {
+      toastError((e as Error).message || "Couldn't undo it");
+    }
+  };
+  /** Saves against what was last saved, not against the trip this screen began from: only then is an untick a change */
+  function put(was: RollCall, done: RollCall) {
+    setSeen(true);
+    setLocal({ rec: done, over: stamp(onTrip) });
     void repo()
-      .updateTrip(trip.id, { rollCall: rec }, trip)
+      .updateTrip(trip.id, { rollCall: done }, { ...trip, rollCall: live })
       .catch((e: Error) => toastError(e.message || "Couldn't save the roll call"));
+    return undo(was, done);
   }
-  return { trip, user, label, setLabel, started, current, here, save };
+  /** Every tap is saved, so a second leader or the office sees the same count */
+  function save(here: string[], groupId?: string | null) {
+    const was = current ?? fresh();
+    return put(was, withTicks(was, here, { ...tick(), groupId }));
+  }
+  function saveAway(list: Member[], on: boolean) {
+    const was = current ?? fresh();
+    const ids = list.map((m) => m.id);
+    return put(was, setAway(was, ids, on, tick()));
+  }
+  const again = () => put(current ?? blank, fresh());
+  const leave = () => put(current ?? blank, { ...(current ?? blank), left: Date.now() });
+  function rename(next: string) {
+    setTyped(next);
+    if (current) put(current, withTicks(current, current.here, { ...tick(), label: next }));
+  }
+  return { count: current ?? blank, going: !!current, label, rename, save, saveAway, again, leave };
 }
+
+type Tool = null | "missing" | "menu" | "where" | "late" | "help" | "numbers" | "say" | "groups" | "map" | "leaders";
 
 export function RollCallSheet({ place, onClose }: { place?: string; onClose: () => void }) {
-  const { trip } = useTripData();
-  return countsByGroup(trip) ? <BusRollCall place={place} onClose={onClose} /> : <PlainRollCall place={place} onClose={onClose} />;
-}
+  const { trip, user } = useTripData();
+  const [en] = usePlanEnglish(trip);
+  const now = useNow(30_000);
+  const live = liveStop(trip, now);
+  // The stop the group is at or going to: what this roll call is for, until the leader says otherwise
+  const [stop] = useState<Stop | null>(() => live?.stop ?? null);
+  const [here0] = useState(() => !!live?.here);
+  const stopName = stop ? inShort(stopPlace(stop, en)) : inShort(place ?? "");
+  const count = useCount(stopName, now);
+  const { count: rec, label, save } = count;
+  const here = rec.here;
+  const roll = useMemo(() => rollByGroup({ ...trip, rollCall: rec }), [trip, rec]);
+  const byBus = countsByGroup(trip);
+  const owner = trip.agency?.ownerId === user.id;
+  const mine = myGroups(trip, user.id);
+  // A bus leader lands on their own bus; the organiser lands on everyone
+  const [view, setView] = useState<string>(() => (byBus && !owner && mine.length === 1 ? mine[0].id : ALL));
+  const group = view === ALL ? null : (roll.groups.find((g) => groupKey(g) === view) ?? null);
+  const [tool, setTool] = useState<Tool>(null);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const bus = useRef<SVGSVGElement>(null);
+  const [leaving, setLeaving] = useState(false);
 
-/** One list for the whole trip: the roll call as it was before buses. */
-function PlainRollCall({ place, onClose }: { place?: string; onClose: () => void }) {
-  const { trip, label, setLabel, started, here, save } = useCount(place);
-  const everyone = guests(trip);
-  const isHere = new Set(here);
-  const present = everyone.filter((m) => isHere.has(m.id));
-  const missing = everyone.length - present.length;
-  const ticked = present.map((m) => m.id);
-  const search = useListSearch(everyone.length, `Search ${everyone.length} travellers`);
-  const listed = everyone.filter((m) => findsPerson(search.query, m.name, recordOf(trip, m.id).phone));
+  // What is counted in this view: one bus, or everyone
+  const at = group ?? { here: roll.groups.flatMap((g) => g.here), missing: roll.missing, away: roll.away, total: roll.total, name: "Everyone" };
+  const people = useMemo(() => [...at.here, ...at.missing].sort((a, b) => a.name.localeCompare(b.name)), [at.here, at.missing]);
+  const seats = useMemo(() => seatOrder(trip, people), [trip, people]);
+  const names = useMemo(() => shortNames(people), [people]);
+  const isHere = useMemo(() => new Set(here), [here]);
+  const allIn = at.total > 0 && !at.missing.length;
+  const everyoneIn = roll.total > 0 && !roll.missing.length;
+  // On a trip with buses "Everyone" is the buses side by side; a list of names is one bus's
+  const overview = byBus && !group;
+  const listed = query ? people.filter((m) => findsPerson(query, m.name, recordOf(trip, m.id).phone)) : people;
+  const gid = byBus ? (group ? groupKey(group) : null) : null;
+  const busOf = (m: Member) => (byBus ? groupKey(roll.groups.find((g) => g.here.includes(m) || g.missing.includes(m) || g.away.includes(m)) ?? roll.groups[0]) : null);
+
+  const point = meetingFor(trip, live, now);
+  const heading = label.trim() || "Roll call";
+  const onPlan = !!stop && label.trim() === stopName;
+  const note = onPlan && !point ? noteLine(trip, dayOf(trip, now) + 1, stopNote(stop, en)) : "";
+  const meet = point ? `${inShort(point.name)}${point.leavesAt ? ` at ${fmtTime(point.leavesAt)}` : ""}` : "";
+  const time = onPlan && stop.time ? fmtTime(stop.time) : "";
+  const sub = meet ? [time, meet].filter(Boolean).join(", ") : [time, note.length <= NOTE_SHORT ? note : ""].filter(Boolean).join(". ");
+
+  function everyone() {
+    const undo = save(tickAll(here, at.missing), gid);
+    toast(group ? `Everyone on ${group.name} marked here` : "Everyone marked here", { label: "Undo", run: undo });
+  }
+  function again() {
+    const undo = group ? save(untickAll(here, [...group.here, ...group.missing]), gid) : count.again();
+    setTool(null);
+    toast(group ? `${group.name}: starting from nobody` : "Count started again", { label: "Undo", run: undo });
+  }
+  function away(list: Member[]) {
+    const undo = count.saveAway(list, true);
+    setTool(null);
+    toast(list.length === 1 ? `${firstName(list[0].name)} is not coming` : `${list.length} people are not coming`, { label: "Undo", run: undo });
+  }
+
+  /** Everyone is on: the bus drives off, the stop is ticked when it is behind the group, and the next count starts fresh. */
+  async function letsGo() {
+    if (!count.going || leaving) return;
+    setLeaving(true);
+    const svg = bus.current;
+    if (svg && !reducedMotion()) {
+      svg.closest("[data-paper-scroll]")?.scrollTo({ top: 0, behavior: "smooth" });
+      await svg
+        .animate([{ transform: "none" }, { transform: "translateX(-7px)", offset: 0.22, easing: "cubic-bezier(.5,0,.9,.4)" }, { transform: "translateX(115%)" }], { duration: 950, easing: "ease-out", fill: "forwards" })
+        .finished.catch(() => undefined);
+    }
+    const undo = count.leave();
+    const tick = onPlan && doneByLeaving(stop, here0);
+    if (tick) void patchStopNow(trip.id, stop!.id, { done: true }).catch((e: Error) => toastError(e.message || "Couldn't tick off the stop"));
+    const next = nextAfter(trip, now, tick ? stop!.id : null);
+    onClose();
+    toast(next ? `Next: ${inShort(stopPlace(next, en))}${next.time ? `, ${fmtTime(next.time)}` : ""}` : "Everyone is on board", {
+      label: "Undo",
+      run: async () => {
+        await undo();
+        if (tick) await patchStopNow(trip.id, stop!.id, { done: false }).catch((e: Error) => toastError(e.message || "Couldn't put the stop back"));
+      },
+    });
+  }
+
+  let stub: ReactNode;
+  if (!roll.total)
+    stub = (
+      <PaperButton tone="gold" className="w-full" onClick={onClose}>
+        Back to the trip
+      </PaperButton>
+    );
+  else if (everyoneIn)
+    stub = (
+      <PaperButton tone="gold" className="w-full" disabled={leaving} onClick={() => void letsGo()}>
+        <Glyph name="bus" />
+        Let&apos;s go
+      </PaperButton>
+    );
+  else if (allIn || !at.total)
+    stub = (
+      <PaperButton className="w-full" onClick={() => setView(ALL)}>
+        See the whole group
+      </PaperButton>
+    );
+  else
+    stub = (
+      <div className="pp-acts">
+        <PaperButton tone="gold" onClick={() => setTool(at.here.length ? "missing" : "say")}>
+          <Glyph name={at.here.length ? "phone" : "chat"} />
+          {at.here.length ? `${at.missing.length} missing` : "Message all"}
+        </PaperButton>
+        <PaperButton icon="check" onClick={everyone}>
+          All here
+        </PaperButton>
+      </div>
+    );
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Roll call"
-      snapPoints={["half", "full"]}
-      initialSnap="full"
-      footer={
-        <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" size="lg" disabled={!missing} onClick={() => save(everyone.map((m) => m.id))}>
-              Everyone is here
-            </Button>
-            <Button size="lg" onClick={onClose}>
-              Done
-            </Button>
+    <>
+      <PaperPage
+        title="Roll call"
+        backLabel="Back to the trip"
+        onClose={onClose}
+        trip={trip}
+        className="mg-roll ag-page"
+        pill={<span className="max-w-[16rem] truncate">{trip.name}</span>}
+        heading={heading}
+        sub={sub || (roll.total ? `Counting ${many(roll.total, "traveller")}` : "")}
+        action={
+          <button type="button" className="pp-add" onClick={() => setTool("help")}>
+            <Glyph name="phone" />
+            <span>Help</span>
+          </button>
+        }
+        onMenu={() => setTool("menu")}
+        menuLabel="More for roll call"
+      >
+        <Ticket label="The count" stub={stub}>
+          <div className="mg-count">
+            <p aria-live="polite">
+              {!at.total ? (
+                <b className="mg-sm">{at.away.length ? "Nobody is coming" : "Nobody to count yet"}</b>
+              ) : allIn ? (
+                <b className={at.away.length || (group?.name.length ?? 0) > 12 ? "mg-sm" : undefined}>{group ? `${group.name} is all here` : "Everyone is here"}</b>
+              ) : (
+                <>
+                  <b>{at.here.length}</b> of {at.total} are here
+                </>
+              )}
+            </p>
+            {at.away.length > 0 && <span className="mg-pill mg-info">{at.away.length} not coming</span>}
           </div>
-          <p className="t-label text-muted text-center">Names come from your list, app or no app.</p>
-        </div>
-      }
-    >
-      <div className="space-y-3">
-        <p className="t-label font-semibold text-muted">Count the group before the bus moves. Tap each person who is here.</p>
-        <TextField id="rc-label" label="Where" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} onBlur={() => started && save(ticked)} placeholder="e.g., Hotel lobby" />
-        <div className="text-center space-y-2 py-1">
-          <p className="flex items-baseline justify-center gap-1.5" aria-live="polite">
-            <RollingNumber value={present.length} format={int} className="t-hero text-ink" />
-            <span className="t-body font-bold text-muted">of {everyone.length} here</span>
-          </p>
-          <Progress value={present.length} total={everyone.length} fill={{ background: "var(--color-success)" }} label={`${present.length} of ${everyone.length} travellers are here`} />
-          <p className={cn("t-label font-bold", missing ? "text-gold-800" : "text-success")}>{everyone.length === 0 ? "" : missing ? `${missing} missing` : "Everyone is here"}</p>
-        </div>
-        {everyone.length === 0 && <p className="t-label text-muted">Add travellers to the trip first: the roll call uses that list.</p>}
+          {!at.total ? (
+            <p className="pp-note">
+              {at.away.length ? "If someone comes after all, tap Coming below." : group ? "Nobody is on this bus yet. Add people in Buses and groups." : "Add travellers to the trip first. The roll call uses that list."}
+            </p>
+          ) : overview || people.length > SEATS_MAX ? (
+            <div className={cn("mg-bar", allIn && "mg-bar-ok")} aria-hidden>
+              <i style={{ transform: `scaleX(${at.total ? at.here.length / at.total : 0})` }} />
+            </div>
+          ) : (
+            <RollBus ref={bus} people={seats} here={isHere} />
+          )}
+        </Ticket>
+
         <Offline />
-        {search.box}
-        {search.query && listed.length === 0 && <p className="t-label text-muted">No one by that name on this trip.</p>}
-        <TickGrid people={listed} here={isHere} onToggle={(m) => save(toggleTick(ticked, m.id))} wrap={isBigGroup(everyone.length)} />
-      </div>
-    </Sheet>
+
+        {byBus && roll.groups.length > 1 && (
+          <div className="mg-who mg-chips" role="group" aria-label="Which bus">
+            <button type="button" aria-pressed={!group} onClick={() => (setView(ALL), setQuery(""))} className="press">
+              Everyone, {roll.total}
+            </button>
+            {roll.groups.map((g) => (
+              <button key={groupKey(g)} type="button" aria-pressed={group === g} onClick={() => (setView(groupKey(g)), setQuery(""))} className="press">
+                {g.name}, {g.total}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {overview ? (
+          <section aria-label="Bus by bus">
+            <div className="mg-sec">
+              <h2>Bus by bus</h2>
+            </div>
+            <div className="pp-card mg-box" style={{ marginTop: 6 }}>
+              {roll.groups.map((g) => {
+                const s = groupStatus(g);
+                const who = !g.group ? "no bus yet" : mine.some((x) => x.id === g.group?.id) ? "yours to count" : g.leader ? `with ${firstName(g.leader.name)}` : "no leader yet";
+                return (
+                  <PicRow
+                    key={groupKey(g)}
+                    pic="m-bus"
+                    title={g.name}
+                    stand={{ text: `${g.total || !g.away.length ? `${g.here.length} of ${g.total}` : many(g.away.length, "traveller")}, ${who}`, pill: s.text, tone: s.tone === "ok" ? "good" : s.tone === "warn" ? "warn" : "info" }}
+                    onClick={() => setView(groupKey(g))}
+                  />
+                );
+              })}
+            </div>
+            <p className="sr-only" aria-live="polite">
+              {rollSummary(roll)}
+            </p>
+          </section>
+        ) : (
+          at.total > 0 && (
+            <section aria-label={group ? `People on ${group.name}` : "Travellers"}>
+              <div className="mg-sec">
+                <h2>Tap people as they come</h2>
+                {people.length > 12 && people.length < SEARCH_OPEN && (
+                  <button
+                    type="button"
+                    aria-expanded={searching}
+                    aria-label="Find a person"
+                    className="mg-do mg-do-round press"
+                    onClick={() => {
+                      setQuery("");
+                      setSearching((v) => !v);
+                    }}
+                  >
+                    <Icon name={searching ? "x" : "search"} className="w-[18px] h-[18px]" strokeWidth={2} />
+                  </button>
+                )}
+              </div>
+              {(searching || people.length >= SEARCH_OPEN) && <SearchBox value={query} onChange={setQuery} label={`Search ${people.length} people`} placeholder={`Search ${people.length} names`} className="mx-4 mb-2" />}
+              {query && !listed.length && <p className="mg-say px-5 py-2">No one by that name {group ? `on ${group.name}` : "on this trip"}.</p>}
+              <div className={cn("mg-grid", people.length > 60 && "mg-grid-long")} role="group" aria-label="Travellers">
+                {listed.map((m) => (
+                  <button key={m.id} type="button" aria-pressed={isHere.has(m.id)} aria-label={m.name} onClick={() => save(toggleTick(here, m.id), gid)}>
+                    <Face name={m.name} />
+                    <u aria-hidden>
+                      <Icon name="check" className="w-[13px] h-[13px]" strokeWidth={3.4} />
+                    </u>
+                    <span style={nameFit(names.get(m.id) ?? "")}>{names.get(m.id)}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )
+        )}
+
+        {at.away.length > 0 && (
+          <section aria-label="Not coming">
+            <div className="mg-sec">
+              <h2>Not coming today</h2>
+            </div>
+            <div className="pp-card mg-box" style={{ marginTop: 6 }}>
+              {at.away.map((m) => (
+                <div key={m.id} className="mg-p">
+                  <Face name={m.name} />
+                  <span className="mg-row-t">
+                    <b>{m.name}</b>
+                  </span>
+                  <button type="button" className="mg-do press" aria-label={`${m.name} is coming after all`} onClick={() => count.saveAway([m], false)}>
+                    Coming
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <p className="mg-foot">Every leader on the trip sees the same count. Names come from your list, in the app or not. Tour leaders are not counted.</p>
+      </PaperPage>
+
+      {tool === "missing" && at.missing.length > 0 && (
+        <MissingSheet
+          people={at.missing}
+          label={label}
+          onHere={(m) => {
+            save(toggleTick(here, m.id), busOf(m));
+            if (at.missing.length === 1) setTool(null);
+          }}
+          onAway={away}
+          onClose={() => setTool(null)}
+        />
+      )}
+      {tool === "say" && <UpdateSheet start="meeting" text={`Please come now${label.trim() ? `: ${label.trim()}` : ""}. We are counting everyone.`} onClose={() => setTool(null)} />}
+      {tool === "menu" && (
+        <Sheet open onClose={() => setTool(null)} title={<SheetTitle>Roll call</SheetTitle>}>
+          <div>
+            {live && (
+              <Option icon="clock" onClick={() => setTool("late")}>
+                Running late
+              </Option>
+            )}
+            <Option icon="pin" onClick={() => setTool("where")}>
+              Change the place
+            </Option>
+            {here.length > 0 && (
+              <Option icon="minus" onClick={again}>
+                {group ? `Start ${group.name} again` : "Start the count again"}
+              </Option>
+            )}
+            {live && (
+              <Option icon="map" onClick={() => setTool("map")}>
+                See who is here on a map
+              </Option>
+            )}
+            <Option glyph="bus" onClick={() => setTool("groups")}>
+              {byBus ? "Buses and groups" : "Split into buses"}
+            </Option>
+            <Option glyph="flag" onClick={() => setTool("leaders")}>
+              Tour leaders on this trip
+            </Option>
+          </div>
+        </Sheet>
+      )}
+      {tool === "where" && (
+        <WhereSheet
+          label={label}
+          stops={live ? going(trip.days[dayOf(trip, now)]?.stops ?? []).map((s) => inShort(stopPlace(s, en))) : []}
+          point={live ? currentMeetingPoint(trip, now)?.name : undefined}
+          onSave={(next) => {
+            count.rename(next);
+            setTool(null);
+          }}
+          onClose={() => setTool(null)}
+        />
+      )}
+      {tool === "late" && live && <LateSheet day={dayOf(trip, now) + 1} onMessage={() => setTool("say")} onClose={() => setTool(null)} />}
+      {tool === "help" && <HelpSheet dayIdx={Math.max(0, dayOf(trip, now))} onEdit={() => setTool("numbers")} onClose={() => setTool(null)} />}
+      {tool === "numbers" && <PackSheet onClose={() => setTool(null)} />}
+      {tool === "groups" && <GroupsSheet onClose={() => setTool(null)} />}
+      {tool === "map" && <EveryoneHere onRollCall={() => setTool(null)} onClose={() => setTool(null)} />}
+      {tool === "leaders" && <TripLeaders onClose={() => setTool(null)} />}
+    </>
   );
+}
+
+/** The trip day it is, from 0, where the trip is */
+function dayOf(trip: Trip, now: Date): number {
+  const p = tripPhase(trip, now);
+  return p.phase === "live" ? p.day - 1 : 0;
+}
+
+/** The stop after this one today, as the plan stands once `ticked` is done */
+function nextAfter(trip: Trip, now: Date, ticked: string | null): Stop | null {
+  const days = ticked ? trip.days.map((d) => ({ ...d, stops: d.stops.map((s) => (s.id === ticked ? { ...s, done: true } : s)) })) : trip.days;
+  return liveStop({ ...trip, days }, now)?.stop ?? null;
 }
 
 /** With no signal the count still works: say so, so the leader does not wait for a bar that is not coming. */
@@ -128,263 +467,43 @@ function Offline() {
   const online = useOnline();
   if (online) return null;
   return (
-    <p role="status" className="flex items-start gap-2.5 px-3.5 py-3 rounded-2xl bg-gold-50 border border-gold-200 t-label font-bold text-gold-800">
-      <Icon name="wifiOff" className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2.2} />
-      <span>No signal. Keep counting: your ticks are saved on this phone and join the others when it is back.</span>
-    </p>
-  );
-}
-
-function TickGrid({ people, here, onToggle, wrap }: { people: Member[]; here: Set<string>; onToggle: (m: Member) => void; /** Long names run onto a second line instead of being cut: "Abdul Rahman bin…" is six people on one bus */ wrap?: boolean }) {
-  const { trip } = useTripData();
-  const room = (m: Member) => {
-    const r = roomsOf(trip, m.id);
-    return r.length === 1 && r[0].room.no ? `Room ${r[0].room.no}` : undefined;
-  };
-  return (
-    <div className="grid grid-cols-2 gap-1.5">
-      {people.map((m) => {
-        const on = here.has(m.id);
-        const r = room(m);
-        return (
-          <button
-            key={m.id}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onToggle(m)}
-            className={cn("press min-h-12 px-3 py-1.5 rounded-xl border-[1.5px] flex items-center gap-2 text-left transition-colors duration-200", on ? "bg-success-tint border-success-line text-success" : "bg-card border-line text-ink")}
-          >
-            <Tick on={on} />
-            <span className="min-w-0">
-              <span className={cn("block t-label font-bold", wrap ? "[overflow-wrap:anywhere]" : "truncate")}>{m.name}</span>
-              {r && <span className="block t-label text-muted truncate">{r}</span>}
-            </span>
-          </button>
-        );
-      })}
+    <div role="status" className="mg-last">
+      <small className="flex items-center gap-2">
+        <Icon name="wifiOff" className="w-4 h-4 shrink-0" strokeWidth={2.2} />
+        No signal
+      </small>
+      <p>Keep counting. Your taps are saved on this phone and join the others when it is back.</p>
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// By bus
-// ---------------------------------------------------------------------------
-
-function BusRollCall({ place, onClose }: { place?: string; onClose: () => void }) {
-  const { trip, user, label, setLabel, started, current, here, save } = useCount(place);
-  const roll = rollByGroup({ ...trip, rollCall: current });
-  const mine = myGroups(trip, user.id);
-  const owner = trip.agency?.ownerId === user.id;
-  // A bus leader lands on their own bus; the organiser lands on all of them
-  const [openKey, setOpenKey] = useState<string | null>(!owner && mine.length === 1 ? mine[0].id : null);
-  const open = roll.groups.find((g) => groupKey(g) === openKey) ?? null;
-  const done = roll.total > 0 && roll.here === roll.total;
-
-  const all = (g: GroupRoll) => save(tickAll(here, g.missing), groupKey(g));
-  function again(g: GroupRoll) {
-    const before = here;
-    save(untickAll(here, [...g.here, ...g.missing]), groupKey(g));
-    toast(`${g.name}: starting from nobody`, { label: "Undo", run: () => save(before, groupKey(g)) });
-  }
-  function fresh() {
-    save([], null, null);
-    toast("A new count has started");
-  }
-
-  if (open)
-    return (
-      <BusCount
-        g={open}
-        here={here}
-        onToggle={(m) => save(toggleTick(here, m.id), groupKey(open))}
-        onAll={() => all(open)}
-        onAgain={() => again(open)}
-        onBack={() => setOpenKey(null)}
-        onClose={onClose}
-        total={rollSummary(roll)}
-      />
-    );
-
-  // The bus the footer offers: mine when it is not complete, else the first one with someone missing
-  const next = mine.map((g) => roll.groups.find((r) => r.group?.id === g.id)).find((g) => g?.missing.length) ?? roll.groups.find((g) => g.missing.length) ?? null;
-
+/** What this count is for: a stop of today, the meeting point, or the leader's own words. */
+function WhereSheet({ label, stops, point, onSave, onClose }: { label: string; stops: string[]; point?: string; onSave: (label: string) => void; onClose: () => void }) {
+  const [text, setText] = useState(label);
+  const ideas = [...new Set([...(point ? [point] : []), ...stops])].slice(0, 8);
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Roll call"
-      snapPoints={["half", "full"]}
-      initialSnap="full"
-      footer={
-        <div className="flex gap-2">
-          {next && (
-            <button type="button" onClick={() => setOpenKey(groupKey(next))} className="press flex-1 min-w-0 min-h-[54px] px-4 rounded-2xl bg-gold-400 text-ongold t-body font-bold inline-flex items-center justify-center gap-2">
-              <Icon name="flag" className="w-[18px] h-[18px] shrink-0" strokeWidth={2.2} />
-              <span className="truncate">Count {next.name}</span>
-            </button>
-          )}
-          <Button variant={next ? "secondary" : "primary"} size="lg" className={cn("min-h-[54px]", !next && "flex-1")} onClick={onClose}>
-            Done
-          </Button>
-        </div>
-      }
-    >
-      <div className="space-y-3">
-        <section aria-label="Everyone" className="rounded-card bg-hero text-white p-4 space-y-3">
-          <p aria-live="polite">
-            <RollingNumber value={roll.here} format={int} className="t-hero tabular-nums" /> <span className="t-title text-white/80">of {roll.total} here</span>
-          </p>
-          <p className="t-label text-white/80 -mt-2 [overflow-wrap:anywhere]">{label.trim() || "Count each bus before it moves"}</p>
-          <Progress value={roll.here} total={roll.total} fill={GOLD_BAR} track="bg-white/15" height="h-2" label={rollSummary(roll)} />
-        </section>
-
-        <TextField id="rc-label" label="Where" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} onBlur={() => started && save(here)} placeholder="e.g., Hotel lobby" />
-        <Offline />
-
-        {roll.groups.map((g) => (
-          <BusCard key={groupKey(g)} g={g} mine={mine.some((x) => x.id === g.group?.id)} onOpen={() => setOpenKey(groupKey(g))} onHere={(m) => save(toggleTick(here, m.id), groupKey(g))} />
-        ))}
-
-        {done && <Note>Everyone is on board.</Note>}
-        {started && roll.here > 0 && (
-          <button type="button" onClick={fresh} className={cn(LINK, "w-full justify-center")}>
-            Start a new count
-          </button>
-        )}
-        <p className="t-label text-muted text-center">Names come from your list, app or no app. Tour leaders are not counted.</p>
-      </div>
-    </Sheet>
-  );
-}
-
-/** One bus on the organiser's screen: its count, its leader, and who is missing with a way to call them. */
-function BusCard({ g, mine, onOpen, onHere }: { g: GroupRoll; mine: boolean; onOpen: () => void; onHere: (m: Member) => void }) {
-  const { trip } = useTripData();
-  const [all, setAll] = useState(false);
-  const status = groupStatus(g);
-  // Before a bus is counted its whole list is "missing": that is a list for the count screen, not for this card
-  const counting = g.here.length > 0 || !!g.counted;
-  const shown = counting ? (all ? g.missing : g.missing.slice(0, SHOW_MISSING)) : [];
-  const where = (m: Member) => {
-    const r = roomsOf(trip, m.id);
-    if (r.length !== 1) return m.userId ? "" : "Not in the app";
-    const { room, stay } = r[0];
-    return [room.no ? `Room ${room.no}` : "", stay.hotel].filter(Boolean).join(", ");
-  };
-  return (
-    <section aria-label={g.name} className={cn(CARD, "overflow-hidden")}>
-      <button type="button" onClick={onOpen} className="press w-full min-h-[72px] p-3.5 flex items-center gap-3 text-left">
-        <IconTile icon={g.group ? "car" : "users"} tone="gold" big />
-        <span className="flex-1 min-w-0">
-          <span className="block t-title font-bold text-ink break-words">{g.name}</span>
-          <span className="block t-label text-muted">{g.group ? (g.leader ? `Leader: ${g.leader.name}${mine ? " (you)" : ""}` : "No leader yet") : "Counted by the organiser"}</span>
-        </span>
-        <span className="flex flex-col items-end gap-1 shrink-0">
-          <span className="t-title font-extrabold text-ink tabular-nums">
-            {g.here.length} / {g.total}
-          </span>
-          <Chip tone={status.tone === "ok" ? "ok" : status.tone === "warn" ? "warn" : "navy"} icon={status.tone === "ok" ? "check" : undefined}>
-            {status.text}
-          </Chip>
-        </span>
-      </button>
-      {shown.length > 0 && (
-        <div className="border-t border-line divide-y divide-line">
-          {shown.map((m) => (
-            <div key={m.id} className="pl-3.5 pr-3 py-2.5 flex items-center gap-3">
-              <Face name={m.name} />
-              <span className="flex-1 min-w-0">
-                <span className="block t-body font-semibold text-ink break-words">{m.name}</span>
-                {where(m) && <span className="block t-label text-muted">{where(m)}</span>}
-              </span>
-              <CallButton phone={recordOf(trip, m.id).phone} who={m.name} />
-              <button type="button" onClick={() => onHere(m)} aria-label={`${m.name} is here`} className="press w-12 h-12 rounded-full bg-success-tint text-success flex items-center justify-center shrink-0">
-                <Icon name="check" className="w-[18px] h-[18px]" strokeWidth={2.6} />
+    <Sheet open onClose={onClose} title={<SheetTitle>Where are you counting?</SheetTitle>}>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave(text.trim());
+        }}
+      >
+        <input className="mg-field" aria-label="Place" maxLength={LABEL_MAX} value={text} onChange={(e) => setText(e.target.value)} placeholder="Hotel lobby" />
+        {ideas.length > 0 && (
+          <div className="mg-chips" role="group" aria-label="Today's places">
+            {ideas.map((x) => (
+              <button key={x} type="button" aria-pressed={x === text} onClick={() => setText(x)} className="press max-w-full">
+                {x}
               </button>
-            </div>
-          ))}
-          {g.missing.length > SHOW_MISSING && (
-            <button type="button" onClick={() => setAll((v) => !v)} className="w-full min-h-12 t-label font-semibold text-orbit-600">
-              {all ? "Show fewer" : `Show ${g.missing.length - SHOW_MISSING} more`}
-            </button>
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** One bus being counted, on its leader's phone. */
-function BusCount({ g, here, total, onToggle, onAll, onAgain, onBack, onClose }: { g: GroupRoll; here: string[]; /** The whole trip in a line */ total: string; onToggle: (m: Member) => void; onAll: () => void; onAgain: () => void; onBack: () => void; onClose: () => void }) {
-  const { trip } = useTripData();
-  const people = [...g.here, ...g.missing].sort((a, b) => a.name.localeCompare(b.name));
-  const search = useListSearch(people.length, `Search ${people.length} people on ${g.name}`);
-  const listed = people.filter((m) => findsPerson(search.query, m.name, recordOf(trip, m.id).phone));
-  const isHere = new Set(here);
-  // Once most are ticked, the few who are not get a row each with a call button
-  const few = g.here.length > 0 && g.missing.length > 0 && g.missing.length <= 8;
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title={g.name}
-      snapPoints={["half", "full"]}
-      initialSnap="full"
-      footer={
-        <div className="grid grid-cols-2 gap-2">
-          {g.missing.length ? (
-            <Button variant="secondary" size="lg" onClick={onAll}>
-              Everyone is here
-            </Button>
-          ) : (
-            <Button variant="secondary" size="lg" onClick={onAgain} disabled={!g.total}>
-              Count again
-            </Button>
-          )}
-          <Button size="lg" onClick={onBack}>
-            Done
-          </Button>
-        </div>
-      }
-    >
-      <div className="space-y-3">
-        <button type="button" onClick={onBack} className={LINK}>
-          <Icon name="chevronLeft" className="w-4 h-4" strokeWidth={2.4} />
-          All buses
-        </button>
-        <div className="text-center space-y-2">
-          <p className="flex items-baseline justify-center gap-1.5" aria-live="polite">
-            <RollingNumber value={g.here.length} format={int} className="t-hero text-ink" />
-            <span className="t-body font-bold text-muted">of {g.total} here</span>
-          </p>
-          <Progress value={g.here.length} total={g.total} fill={{ background: "var(--color-success)" }} label={`${g.here.length} of ${g.total} on ${g.name} are here`} />
-          <p className={cn("t-label font-bold", g.missing.length ? "text-gold-800" : "text-success")}>{g.total === 0 ? "Nobody is on this bus yet" : g.missing.length ? `${g.missing.length} missing` : `Everyone on ${g.name} is here`}</p>
-          <p className="t-label text-muted">Whole trip: {total}</p>
-        </div>
-        <p className="t-label font-semibold text-muted">Tap “Everyone is here”, then untick anyone who is missing. Or tap each person as they board.</p>
-        <Offline />
-
-        {few && (
-          <section aria-label="Not here yet" className={cn(CARD, "overflow-hidden divide-y divide-line border-l-[5px] border-l-gold-400")}>
-            <h3 className="pl-4 pr-3 min-h-12 flex items-center t-title text-ink">Not here yet</h3>
-            {g.missing.map((m) => (
-              <div key={m.id} className="pl-4 pr-3 py-2.5 flex items-center gap-3">
-                <span className="flex-1 min-w-0 t-body font-semibold text-ink break-words">{m.name}</span>
-                <CallButton phone={recordOf(trip, m.id).phone} who={m.name} label={`Call ${firstName(m.name)}`} />
-              </div>
             ))}
-          </section>
+          </div>
         )}
-
-        {search.box}
-        {search.query && listed.length === 0 && <p className="t-label text-muted">No one by that name on this bus.</p>}
-        <TickGrid people={listed} here={isHere} onToggle={onToggle} wrap />
-        {g.missing.length > 0 && g.here.length > 0 && (
-          <button type="button" onClick={onAgain} className={cn(LINK, "w-full justify-center")}>
-            Count {g.name} again from nobody
-          </button>
-        )}
-      </div>
+        <PaperButton type="submit" tone="navy" className="w-full">
+          Save
+        </PaperButton>
+      </form>
     </Sheet>
   );
 }

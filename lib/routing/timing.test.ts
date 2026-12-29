@@ -308,7 +308,7 @@ describe("from a trip's stops", () => {
     const b = stop("b", "12:00", "Trek to Namche Bazaar", 27.8069, 86.714);
     const c = stop("c", "15:00", "Train to Agra", 27.18, 78.01);
     const input = dayInput([a, b, c], (s) => s.place.replace(/^Trek to /, ""));
-    expect(input.legs[0]).toEqual({ minutes: 360, kind: "hike", estimate: false });
+    expect(input.legs[0]).toEqual({ minutes: 360, kind: "hike", estimate: false, own: true });
     expect(input.legs[1]).toMatchObject({ kind: "train", estimate: true });
     expect(input.stops.map((s) => [s.name, s.fixed])).toEqual([
       ["Phakding", false],
@@ -351,5 +351,14 @@ describe("from a trip's stops", () => {
     await dayTiming([road(amber, lunch, 35), lunch], { router: VALHALLA, http: f.http });
     await dayTiming([{ ...day[3], coords: null }, day[2], day[0], lunch], { router: VALHALLA, http: f.http });
     expect(f.asked).toEqual([]);
+  });
+});
+
+describe("the plan's own drive times", () => {
+  const stops = [{ id: "a", name: "Hotel", time: "08:00" }, { id: "b", name: "Temple", time: "09:30" }];
+  it("5 minutes more than the clock times leave is the plan's rounding, 10 is not", () => {
+    expect(checkDay(stops, [{ minutes: 95, own: true }])).toMatchObject({ headline: null, detail: null, tooLongLegs: 0 });
+    expect(checkDay(stops, [{ minutes: 95 }]).headline).toBe("This day runs 5 minutes over");
+    expect(checkDay(stops, [{ minutes: 100, own: true }]).headline).toBe("This day runs 10 minutes over");
   });
 });

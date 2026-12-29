@@ -109,7 +109,7 @@
 - **P-03 Place search is a separate step.** Type the name, then tap **Find**, then pick; no suggestions while typing (`ScheduleView.tsx:534-549`). [Code]
 - **P-04 Running late.** (a) It only shows on today's next-stop card or on days with a "Closes at" stop (`ScheduleView.tsx:198`, `278`); otherwise it is invisible. (b) The sheet computes ETAs per stop but **can't apply** the shift, although its copy says it "Shifts the rest of the day" (`ScheduleView.tsx:444`). (c) The title is in Title Case, "Running Late?". [Runtime] `screens/05-…png`
 - **P-05 Oversized live card.** The "Happening now" card holds 4 rule chips + a ticket chip + Navigate + Running late (about 400 px), which pushes the next stop below the fold on a 390 × 844 screen. [Runtime] `screens/04-plan-and-todo.png`
-- **P-06 Clipped chips.** Linked-ticket chips are clipped mid-word ("Tirumala ₹300 Special Entry D", "Srirangam Grand Residenc"): `truncate` on an `inline-flex` button doesn't produce an ellipsis (`ScheduleView.tsx:225`). [Runtime]
+- **P-06 Clipped chips.** Linked-ticket chips are clipped mid-word ("Temple ₹300 Special Entry D", "Riverside Grand Residenc"): `truncate` on an `inline-flex` button doesn't produce an ellipsis (`ScheduleView.tsx:225`). [Runtime]
 - **P-07 Cryptic day pills.** "D1 · 6", "D2 · 7" (`ScheduleView.tsx:135`) are hard to read; the planned-dot is gold and identical for every day. [Runtime]
 - **P-08 Places only once.** Pick places is offered only while the plan is empty (`ScheduleView.tsx:48`), and only for the trip name, one destination. [Code]
 - **P-09 No contextual actions on a stop.** Every change opens the full sheet; deletion needs the sheet plus a confirm modal. [Code]

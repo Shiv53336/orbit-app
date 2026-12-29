@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { departureRows, deskShortcut, filterRows, joinedText, nextRowIndex, paidText, sectionOf, shellLayout, shortRange, type ShellFacts } from "./desk";
+import { departureRows, deskShortcut, filterRows, joinedText, nextRowIndex, paidText, sectionOf, shellLayout, shortRange, type DeparturePay, type ShellFacts } from "./desk";
 import { formatMoney } from "./money";
 import { doToday } from "./people";
 import type { Member, Trip } from "./types";
@@ -62,10 +62,17 @@ describe("the departures table", () => {
     expect(joinedText(rows[0])).toBe("2 of 3 joined");
   });
 
+  it("counts clients only: a tour leader, and one still to be confirmed, are the agency's own people", () => {
+    const [row] = departureRows([trip({ agency: { ...AGENCY, leaders: ["u3"], toLead: [{ id: "c1", member: "m2" }] } })], NOW);
+    expect(row).toMatchObject({ joined: 1, total: 1, leader: "Joseph Mollel" });
+    // Still found by name in the search box
+    expect(row.haystack).toContain("daniel harris");
+  });
+
   it("adds up what was paid from the trip's own records, and counts who is late", () => {
     const pay = { price: 420000, currency: "USD" as const, due: "2027-01-20", paid: { m1: 420000, m2: 100000 } };
     const [row] = departureRows([trip({ pay })], NOW);
-    expect(row.pay).toEqual({ received: 520000, total: 1260000, currency: "USD", overdue: 2 });
+    expect(row.pay).toEqual({ received: 520000, due: 740000, over: 0, total: 1260000, people: 3, currency: "USD", overdue: 2 });
     expect(paidText(row.pay, formatMoney)).toBe("$5,200 of $12,600");
     // Not yet due: nobody is late
     expect(departureRows([trip({ pay: { ...pay, due: "2027-02-01" } })], NOW)[0].pay?.overdue).toBe(0);
@@ -73,11 +80,21 @@ describe("the departures table", () => {
 
   it("words the paid column without inventing a figure", () => {
     const fmt = (n: number) => `$${n / 100}`;
+    const pay = (over: Partial<DeparturePay>): DeparturePay => ({ received: 0, due: 0, over: 0, total: 0, people: 0, currency: "USD", overdue: 0, ...over });
     expect(paidText(null, fmt)).toBe("No price set");
-    expect(paidText({ received: 0, total: 0, currency: "USD", overdue: 0 }, fmt)).toBe("No one to pay yet");
-    expect(paidText({ received: 0, total: 900, currency: "USD", overdue: 0 }, fmt)).toBe("Nothing of $9");
-    expect(paidText({ received: 400, total: 900, currency: "USD", overdue: 0 }, fmt)).toBe("$4 of $9");
-    expect(paidText({ received: 900, total: 900, currency: "USD", overdue: 0 }, fmt)).toBe("Paid in full");
+    expect(paidText(pay({}), fmt)).toBe("No one to pay yet");
+    expect(paidText(pay({ people: 3 }), fmt)).toBe("Nothing to pay");
+    expect(paidText(pay({ due: 900, total: 900, people: 2 }), fmt)).toBe("Nothing of $9");
+    expect(paidText(pay({ received: 400, due: 500, total: 900, people: 2 }), fmt)).toBe("$4 of $9");
+    expect(paidText(pay({ received: 900, total: 900, people: 2 }), fmt)).toBe("Paid in full");
+    expect(paidText(pay({ received: 1000, over: 100, total: 900, people: 2 }), fmt)).toBe("Paid in full, $1 to give back");
+  });
+
+  it("one traveller who paid twice never makes up for another who paid nothing", () => {
+    const [row] = departureRows([trip({ pay: { price: 420000, currency: "USD", due: null, paid: { m1: 840000, m2: 420000 } } })], NOW);
+    expect(row.pay).toMatchObject({ received: 1260000, total: 1260000, due: 420000, over: 420000 });
+    expect(paidText(row.pay, formatMoney)).toBe("$8,400 of $12,600, $4,200 to give back");
+    expect(paidText(departureRows([trip({ pay: { price: 0, currency: "USD", due: null, paid: {} } })], NOW)[0].pay, formatMoney)).toBe("Nothing to pay");
   });
 
   it("lists what needs attention from the same list as Do today, on the right trip only", () => {
@@ -87,7 +104,7 @@ describe("the departures table", () => {
     const rows = departureRows([a, b], NOW, todo);
     expect(rows[0].attention.map((x) => [x.kind, x.text])).toEqual([
       ["pay", "$12,600 overdue"],
-      ["ids", "3 IDs missing"],
+      ["ids", "3 photo IDs missing"],
     ]);
     expect(rows[1].attention).toEqual([]);
   });
@@ -103,6 +120,13 @@ describe("the departures table", () => {
   it("names the tour leader once they have joined", () => {
     const [row] = departureRows([trip({ agency: { ...AGENCY, leaders: ["u3"] } })], NOW);
     expect(row.leader).toBe("Joseph Mollel");
+  });
+
+  it("names every tour leader, and shortens a long list without losing anyone", () => {
+    const lead = (uids: string[]) => departureRows([trip({ members: [m("m0", "Office", "agent", "owner"), m("m1", "Asha", "u1"), m("m2", "Baraka", "u2"), m("m3", "Joseph Mollel", "u3")], agency: { ...AGENCY, leaders: uids } })], NOW)[0];
+    expect(lead(["u1", "u3"])).toMatchObject({ leader: "Asha and Joseph Mollel", leaders: ["Asha", "Joseph Mollel"] });
+    expect(lead(["u1", "u2", "u3"])).toMatchObject({ leader: "Asha +2", leaders: ["Asha", "Baraka", "Joseph Mollel"] });
+    expect(lead([])).toMatchObject({ leader: null, leaders: [] });
   });
 
   it("sorts trips into the desk's two sections", () => {

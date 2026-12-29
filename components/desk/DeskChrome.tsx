@@ -3,14 +3,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { agencyTotals, openAgencySetup, setHomeMode, type Agency } from "@/lib/agency";
 import { sortTripsByPhase } from "@/lib/dates";
+import { needLabel } from "@/lib/clientTrip";
 import { departureRows, deskShortcut, filterRows, sectionOf, type DeskSection } from "@/lib/desk";
 import { useNow } from "@/lib/hooks";
-import { formatMoney } from "@/lib/money";
-import { doToday, type DoToday } from "@/lib/people";
+import type { DoToday } from "@/lib/people";
 import { navigate } from "@/lib/router";
 import type { AppUser, Trip } from "@/lib/types";
 import { AgencyLogo } from "../agency/AgencyLogo";
 import { TODO_ICON, openDoToday, useNewTrip } from "../agency/AgencyHome";
+import { useNeeds } from "../agency/home/Needs";
+import { useNews } from "../agency/home/useNews";
+import { LeadersPage } from "../agency/leaders/LeadersPage";
 import { buttonCls } from "../ui/Button";
 import { fieldCls } from "../ui/Field";
 import { Icon, type IconName } from "../ui/Icon";
@@ -66,7 +69,7 @@ function TodoRow({ d, compact }: { d: DoToday; compact?: boolean }) {
         <span className="block t-body font-semibold text-ink">{d.title}</span>
         <span className="block t-label text-muted [overflow-wrap:anywhere]">{d.text}</span>
       </span>
-      <button type="button" onClick={() => openDoToday(d)} aria-label={`${d.action}: ${d.title}, ${d.text}`} className={buttonCls({ variant: "secondary", size: "md", className: "shrink-0 min-h-12" })}>
+      <button type="button" onClick={() => openDoToday(d)} aria-label={needLabel(d)} className={buttonCls({ variant: "secondary", size: "md", className: "shrink-0 min-h-12" })}>
         {d.action}
       </button>
     </div>
@@ -85,7 +88,10 @@ export function DeskChrome({ user, agency, trips, openId }: { user: AppUser; age
   const search = useRef<HTMLInputElement>(null);
 
   const sorted = useMemo(() => sortTripsByPhase(trips ?? [], now), [trips, now]);
-  const todo = useMemo(() => doToday(sorted, now, (n, t) => formatMoney(n, t.pay?.currency ?? "INR")), [sorted, now]);
+  // The same list as the phone's Home, urgent bookings too
+  const { needs: todo, watch } = useNeeds(sorted, now);
+  const news = useNews(sorted, user.id, now);
+  const [leaders, setLeaders] = useState(false);
   const rows = useMemo(() => departureRows(sorted, now, todo), [sorted, now, todo]);
   const totals = useMemo(() => agencyTotals(sorted, now), [sorted, now]);
   const newTrip = useNewTrip(user, agency, sorted);
@@ -152,8 +158,10 @@ export function DeskChrome({ user, agency, trips, openId }: { user: AppUser; age
           </div>
         </div>
         <RailItem icon="calendar" label="Departures" count={coming.length} active={view === "departures"} onClick={() => setView("departures")} />
-        <RailItem icon="bell" label="Do today" count={todo.length} nudge active={view === "today"} onClick={() => setView("today")} />
+        <RailItem icon="clock" label="Do today" count={todo.length} nudge active={view === "today"} onClick={() => setView("today")} />
         <RailItem icon="check" label="Finished" count={finished.length} active={view === "finished"} onClick={() => setView("finished")} />
+        <RailItem icon="flag" label="Tour leaders" onClick={() => setLeaders(true)} />
+        <RailItem icon="bell" label="Notifications" count={news.unread} nudge onClick={news.open} />
         <div className="mt-auto pt-4 space-y-1">
           <RailItem icon="compass" label="My own trips" onClick={() => setHomeMode(user.id, "own")} />
           <RailItem icon="settings" label="Agency details" onClick={() => openAgencySetup(user.id, true)} />
@@ -186,7 +194,8 @@ export function DeskChrome({ user, agency, trips, openId }: { user: AppUser; age
                     if (query) setQuery("");
                     else e.currentTarget.blur();
                   }}
-                  placeholder="Search trips and travellers"
+                  // Short enough for the box beside an open trip; the label says it in full
+                  placeholder="Trip or traveller"
                   className={cn(fieldCls, "min-h-12 pl-10 bg-card")}
                 />
               </label>
@@ -242,13 +251,16 @@ export function DeskChrome({ user, agency, trips, openId }: { user: AppUser; age
                   <p className="t-label text-muted">{query ? "Check the spelling, or clear the search to see every trip." : view === "finished" ? "Trips move here the day after they end." : "Start a new client trip and it shows here."}</p>
                 </div>
               )}
-              <p className="t-label text-muted">Arrow keys move along the list and Enter opens a trip. Press / to search and N for a new trip.</p>
+              {/* Only where a mouse says there is most likely a keyboard: not on a tablet held in the hand */}
+              <p className="desk-keys t-label text-muted">Arrow keys move along the list and Enter opens a trip. Press / to search and N for a new trip.</p>
             </>
           )}
         </div>
       </section>
 
-      {newTrip.sheets}
+      {watch}
+      {news.page}
+      {leaders && <LeadersPage user={user} onClose={() => setLeaders(false)} />}
     </div>
   );
 }

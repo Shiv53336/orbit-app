@@ -26,14 +26,34 @@ const NOT_CALLED = new Set([
   ...["de", "van", "von", "da", "di", "le", "la"],
 ]);
 
+/**
+ * Family names that stand in front in Vietnam, Korea and China: "Hi Nguyen" is like calling someone "Hi Smith". Which of
+ * the other words is the one in use can't be told, and Kim or Lee may be a first name too: the whole name is right for all.
+ */
+const FAMILY_FIRST = new Set([
+  ...["nguyen", "tran", "pham", "huynh", "hoang", "phan", "vu", "vo", "dang", "bui", "do", "ho", "ngo", "duong", "ly", "dinh", "truong", "luong", "luu", "trinh", "dao", "doan", "vuong", "ta"],
+  ...["kim", "lee", "yi", "park", "bak", "choi", "jung", "jeong", "chung", "kang", "cho", "yoon", "yun", "jang", "lim", "han", "oh", "shin", "seo", "kwon", "hwang", "ahn", "song", "hong", "yoo", "ko", "moon", "bae", "baek", "nam", "noh"],
+  ...["wang", "li", "zhang", "liu", "chen", "yang", "huang", "zhao", "wu", "zhou", "xu", "sun", "ma", "zhu", "hu", "guo", "he", "lin", "gao", "luo", "zheng", "liang", "xie", "tang", "deng", "cao", "peng", "zeng", "xiao", "tian", "dong", "pan", "yuan", "cai", "jiang", "yu", "du", "ye", "cheng", "wei", "su", "lu", "ding", "ren", "shen", "yao", "cui", "zhong"],
+  ...["wong", "chan", "cheung", "lau", "leung", "ng", "kwok", "lam", "chow", "tsang", "yip", "tan", "ong", "goh", "teo", "koh", "chua", "hsu", "tsai", "yeh"],
+]);
+/** Names in these letters are written with the family name first */
+const FAMILY_FIRST_LETTERS = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
 /** "bin", "binti", "s/o": what follows is a parent's name */
 const CHILD_OF = new Set(["bin", "binti", "bt", "bte", "ibn", "bint", "a/l", "a/p", "s/o", "d/o", "w/o", "anak"]);
 
-const fold = (s: string) =>
+/** Letters that are one sign with their stroke or tail, so taking accents off leaves them as they are */
+const PLAIN: Record<string, string> = { ł: "l", ø: "o", đ: "d", ð: "d", ß: "ss", æ: "ae", œ: "oe", þ: "th", ħ: "h", ŧ: "t", ı: "i", ŋ: "n" };
+/** Marks that may be written or left out in the same name: accents, the dot under a Hindi or Bengali letter, short vowels in Arabic and Hebrew */
+const OPTIONAL_MARKS = /[\u0300-\u036f\u093c\u09bc\u0a3c\u0abc\u0b3c\u064b-\u065f\u0670\u0591-\u05c7]/g;
+
+/** A name for comparing: "Łukasz" and "lukasz", "Søren" and "soren", "José" and "jose" are the same. */
+export const fold = (s: string) =>
   s
     .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+    .replace(OPTIONAL_MARKS, "")
+    .toLowerCase()
+    .replace(/[łøđðßæœþħŧıŋ]/g, (c) => PLAIN[c]);
 const bare = (word: string) => fold(word).replace(/[.'’`]/g, "");
 const words = (name: string) =>
   name
@@ -53,25 +73,49 @@ export function dropTitles(name: string): string {
 
 /**
  * What to call someone in a message: "Henry" for "Dr. Henry Whitfield", "Asha" for "Asha Kulkarni".
- * When the first word is not what they are called (an initial, "Nik", "Muhammad"), or there is a title and one name
+ * When the first word is not what they are called (an initial, "Nik", "Muhammad", the family name in "Nguyễn Văn An"), or there is a title and one name
  * ("Dr. Whitfield"), the name is used as written, without the parent's name: guessing wrong is ruder than being formal.
  */
 export function greetName(name: string): string {
-  const full = words(name).join(" ");
+  // "😀 Priya" is Priya; a name of signs only stays as it is
+  const said = words(name).filter((x) => /[\p{L}\p{N}]/u.test(x));
+  const full = (said.length ? said : words(name)).join(" ");
   const w = dropTitles(full).split(" ").filter(Boolean);
   if (w.length <= 1) return full;
   const first = bare(w[0]);
-  const sure = first.length > 1 && !NOT_CALLED.has(first) && !w[0].includes(",");
+  const sure = first.length > 1 && !NOT_CALLED.has(first) && !FAMILY_FIRST.has(first) && !FAMILY_FIRST_LETTERS.test(w[0]) && !w[0].includes(",");
   if (sure) return w[0];
   const cut = w.findIndex((x, i) => i > 0 && CHILD_OF.has(fold(x)));
   return (cut > 0 ? w.slice(0, cut) : w).join(" ");
 }
 
-/** The words of a name for comparing: no titles, capitals, accents or punctuation. */
+/** The one letter in someone's circle: the first letter of the name, or its first sign when there is none ("😀"). */
+export function initialOf(name: string): string {
+  // "Dr. Priya" is P: half a group of travellers can be "Mrs" or "Shri"
+  const letter = dropTitles(name).match(/[\p{L}\p{N}]/u)?.[0];
+  return (letter ?? firstSign(name.trim()) ?? "?").toUpperCase();
+}
+/** A sign can be several characters long (a flag, a family): cut in half it shows as a box */
+function firstSign(s: string): string | undefined {
+  if (typeof Intl !== "undefined" && "Segmenter" in Intl) for (const { segment } of new Intl.Segmenter().segment(s)) return segment;
+  return [...s][0];
+}
+
+/** "Asha, Ravi and Mei", or for a big group "Asha, Ravi and 36 others" */
+export function namesInShort(names: string[]): string {
+  const first = names.map(greetName);
+  if (first.length > 3) return `${first[0]}, ${first[1]} and ${first.length - 2} others`;
+  return first.length > 1 ? `${first.slice(0, -1).join(", ")} and ${first[first.length - 1]}` : (first[0] ?? "");
+}
+
+/**
+ * The words of a name for comparing: no titles, capitals, accents or punctuation. The vowel signs of Hindi, Tamil or
+ * Thai stay: without them सीता and सती are the same name.
+ */
 export function nameWords(name: string): string[] {
   return dropTitles(name)
     .split(" ")
-    .map((x) => bare(x).replace(/[^\p{L}\p{N}/]/gu, ""))
+    .map((x) => bare(x).replace(/[^\p{L}\p{M}\p{N}/]/gu, ""))
     .filter(Boolean);
 }
 

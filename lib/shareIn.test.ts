@@ -4,7 +4,7 @@ import { base64ToBlob, holdShared, labelOfText, shareKind, takeHeldShared } from
 
 describe("share to Orbit", () => {
   it("names shared text by its subject or first words", () => {
-    expect(labelOfText("Day 1 Srisailam darshan at 6am then drive to Mahanandi for lunch")).toBe("Day 1 Srisailam darshan at 6am then drive…");
+    expect(labelOfText("Day 1 Chandrapur darshan at 6am then drive to Asifabad for lunch")).toBe("Day 1 Chandrapur darshan at 6am then drive…");
     expect(labelOfText("Goa plan", "  Trip plan from Ravi ")).toBe("Trip plan from Ravi");
   });
 
@@ -33,8 +33,16 @@ describe("share to Orbit", () => {
   });
 
   it("hands the item over once, between picking the trip and its import opening", () => {
-    holdShared({ text: "plan", label: "plan" });
-    expect(takeHeldShared()?.text).toBe("plan");
-    expect(takeHeldShared()).toBeNull();
+    holdShared("t1", { text: "plan", label: "plan" });
+    expect(takeHeldShared("t1")?.text).toBe("plan");
+    expect(takeHeldShared("t1")).toBeNull();
+  });
+
+  it("never opens one trip's file in another", () => {
+    holdShared("t1", { text: "north", label: "north" });
+    holdShared("t2", { text: "south", label: "south" });
+    expect(takeHeldShared("t3")).toBeNull();
+    expect(takeHeldShared("t1")?.text).toBe("north");
+    expect(takeHeldShared("t2")?.text).toBe("south");
   });
 });

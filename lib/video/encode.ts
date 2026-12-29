@@ -15,21 +15,50 @@ export const FPS = 30;
 
 type Img = ImageBitmap;
 
-/** The photos a story shows, decoded once and scaled for 1080p cards. */
-export async function loadImages(story: Story, getBlob: (key: string) => Promise<Blob | undefined>): Promise<Map<string, Img>> {
-  const out = new Map<string, Img>();
-  const keys = [...new Set(story.days.flatMap((d) => d.stops.flatMap((s) => s.photos.map((p) => p.blobKey))))];
-  await Promise.all(
-    keys.map(async (key) => {
-      try {
-        const blob = await getBlob(key);
-        if (blob) out.set(key, await createImageBitmap(blob, { resizeWidth: 900, resizeQuality: "high" }));
-      } catch {
-        /* a missing photo just shows as a blank card */
-      }
-    }),
-  );
-  return out;
+/** The files of the photos a story shows, the small copy beside each */
+export const storyPhotos = (story: Story): { key: string; thumb: string }[] => {
+  const all = new Map(story.days.flatMap((d) => d.photos.flatMap((g) => g.photos.map((p) => [p.blobKey, p.thumbKey] as const))));
+  return [...all].map(([key, thumb]) => ({ key, thumb }));
+};
+
+/** The trip's drawing, behind the first and the last card; navy alone when it can't be had */
+export async function loadCover(url: string): Promise<Img | null> {
+  try {
+    return await createImageBitmap(await (await fetch(url)).blob());
+  } catch {
+    return null;
+  }
+}
+
+/** A small copy this wide or more can stand in the film for a photo that isn't on the phone */
+const GOOD_ENOUGH = 700;
+/** With a small copy in hand, a full photo that takes longer than this is not waited for */
+const WAIT_MS = 20_000;
+
+/**
+ * One photo, decoded and scaled for a 1080p card. `soon` gets the small copy first, so the preview has something to show.
+ * Null when the photo can't be had: the film is then made without it, and never with a grey box in its place.
+ */
+export async function loadPhoto({ key, thumb }: { key: string; thumb: string }, getBlob: (key: string) => Promise<Blob | undefined>, soon: (img: Img) => void): Promise<Img | null> {
+  const open = async (k: string, resize?: ImageBitmapOptions) => {
+    try {
+      const blob = await getBlob(k);
+      return blob ? await createImageBitmap(blob, resize) : null;
+    } catch {
+      return null;
+    }
+  };
+  const small = open(thumb).then((img) => {
+    if (img) soon(img);
+    return img;
+  });
+  const big = open(key, { resizeWidth: 960, resizeQuality: "high" });
+  const standIn = async () => {
+    const img = await small;
+    return img && Math.max(img.width, img.height) >= GOOD_ENOUGH ? img : null;
+  };
+  const late = new Promise<null>((done) => setTimeout(() => done(null), WAIT_MS)).then(async () => (await standIn()) ?? big);
+  return (await Promise.race([big, late])) ?? (await standIn());
 }
 
 export function appFont(): string {
@@ -46,17 +75,20 @@ export async function fontsReady(font: string) {
 }
 
 export class VideoUnsupportedError extends Error {}
+const CANT = "This phone can't make video files.";
 
-/** Can this device encode a 1080×1920 video at all? */
-export async function canMakeVideo(): Promise<boolean> {
+/** Can this phone make the film at all, in the size it would be made in? */
+export async function canMakeVideo(hd: boolean): Promise<boolean> {
   if (typeof VideoEncoder === "undefined") return false;
   try {
     const mb = await import("mediabunny");
-    return !!(await mb.getFirstEncodableVideoCodec(["avc", "vp9", "av1"], { width: OUT_W, height: OUT_H }));
+    const [width, height] = frameSize(hd);
+    return !!(await mb.getFirstEncodableVideoCodec(["avc", "vp9", "av1"], { width, height }));
   } catch {
     return false;
   }
 }
+const frameSize = (hd: boolean): [number, number] => (hd ? [OUT_W, OUT_H] : [Math.round((VW * 4) / 3), Math.round((VH * 4) / 3)]);
 
 export async function encodeVideo(
   story: Story,
@@ -71,16 +103,15 @@ export async function encodeVideo(
     mark?: boolean;
   } = {},
 ): Promise<Blob> {
-  if (typeof VideoEncoder === "undefined") throw new VideoUnsupportedError("This phone can't make videos (no video encoder in its browser)");
+  if (typeof VideoEncoder === "undefined") throw new VideoUnsupportedError(CANT);
   const mb = await import("mediabunny");
   const hd = opts.hd ?? true;
-  const W = hd ? OUT_W : Math.round((VW * 4) / 3);
-  const H = hd ? OUT_H : Math.round((VH * 4) / 3);
+  const [W, H] = frameSize(hd);
   const codec = await mb.getFirstEncodableVideoCodec(["avc", "vp9", "av1"], { width: W, height: H });
-  if (!codec) throw new VideoUnsupportedError("This phone can't encode HD video");
+  if (!codec) throw new VideoUnsupportedError(CANT);
   const canvas: OffscreenCanvas | HTMLCanvasElement = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(W, H) : Object.assign(document.createElement("canvas"), { width: W, height: H });
   const ctx = canvas.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
-  if (!ctx) throw new VideoUnsupportedError("Couldn't draw the video");
+  if (!ctx) throw new VideoUnsupportedError(CANT);
   const font = opts.font ?? appFont();
   await fontsReady(font);
   const renderer = new VideoRenderer(story, images, font, { mark: opts.mark ?? true });
@@ -107,6 +138,6 @@ export async function encodeVideo(
   }
   opts.onProgress?.(total, total, canvas);
   const buf = output.target.buffer;
-  if (!buf) throw new Error("The video came out empty");
+  if (!buf) throw new Error("The video came out empty. Try again.");
   return new Blob([buf], { type: "video/mp4" });
 }

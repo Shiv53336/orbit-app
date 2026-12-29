@@ -1,6 +1,8 @@
 "use client";
 
+import { memberNow } from "@/lib/money";
 import { createContext, useContext } from "react";
+import type { PinSearch } from "./usePinSearch";
 import type { AppUser, Booking, ChecklistItem, Expense, Member, Payment, Photo, Trip, TripDoc } from "@/lib/types";
 
 export interface TripData {
@@ -12,7 +14,11 @@ export interface TripData {
   /** May change the plan: everyone on a friends' trip, only the agency and its tour leaders on an agency trip */
   canEdit: boolean;
   photos: Photo[];
+  /** How many photos the trip shares: also those of people this person has hidden, which count against its room */
+  photoCount: number;
   expenses: Expense[];
+  /** The expenses are still on their way: nothing is known about them yet */
+  expensesLoading?: boolean;
   payments: Payment[];
   /** Shared docs + this user's private ones (others' private docs never reach the UI) */
   docs: TripDoc[];
@@ -20,6 +26,8 @@ export interface TripData {
   checklist: ChecklistItem[];
   /** Road routes being fetched in the background */
   roadsBusy?: boolean;
+  /** Stops whose place on the map is still being looked for (usePinSearch.ts) */
+  pinSearch?: PinSearch | null;
   pendingRequests: number;
   openSettings: () => void;
 }
@@ -35,5 +43,6 @@ export function useTripData(): TripData {
 }
 
 export function memberName(trip: Trip, id: string): string {
-  return trip.members.find((m) => m.id === id)?.name ?? "Former member";
+  // Also the person who had this id as a name on the list before being linked to their account
+  return memberNow(trip.members, id)?.name ?? "Former member";
 }

@@ -8,6 +8,11 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const root = new URL("..", import.meta.url).pathname;
 
+// `npm run preview:local`: the app on this device's own storage, with no account and no cloud, so a screen can
+// be opened with made-up trips (what the design checks use). Written to its own file.
+const local = process.argv.includes("--local");
+const outFile = `${root}.preview/${local ? "local" : "index"}.html`;
+
 const js = await build({
   entryPoints: [`${root}scripts/preview-entry.tsx`],
   bundle: true,
@@ -30,6 +35,7 @@ const js = await build({
     "process.env.NEXT_PUBLIC_DISABLE_SW": '"1"',
     "process.env.NEXT_PUBLIC_STATIC_EXPORT": '"1"',
     "process.env.NEXT_PUBLIC_ROUTER_URL": '""',
+    ...(local ? { "process.env.NEXT_PUBLIC_AUTH_PROVIDER": '"device"', "process.env.NEXT_PUBLIC_REPO_PROVIDER": '"local"' } : {}),
   },
 });
 
@@ -43,6 +49,9 @@ const componentCss = output(".css");
 const font = await readFile(`${root}node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2`);
 const fontFace = `@font-face{font-family:"Plus Jakarta Sans Variable";font-style:normal;font-display:swap;font-weight:100 900;src:url(data:font/woff2;base64,${font.toString("base64")}) format("woff2")}`;
 
+const hand = await readFile(`${root}node_modules/@fontsource-variable/caveat/files/caveat-latin-wght-normal.woff2`);
+const handFace = `@font-face{font-family:"Caveat Variable";font-style:normal;font-display:swap;font-weight:400 700;src:url(data:font/woff2;base64,${hand.toString("base64")}) format("woff2")}`;
+
 const script = output(".js").replace(/<\/script/gi, "<\\/script");
 const html = `<!DOCTYPE html>
 <html lang="en">
@@ -51,7 +60,7 @@ const html = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213D">
 <title>Orbit v0 preview</title>
-<style>${fontFace}${css}${componentCss}</style>
+<style>${fontFace}${handFace}${css}${componentCss}</style>
 </head>
 <body class="font-sans text-slate-800 antialiased">
 <div id="root"></div>
@@ -61,5 +70,5 @@ const html = `<!DOCTYPE html>
 `;
 
 await mkdir(`${root}.preview`, { recursive: true });
-await writeFile(`${root}.preview/index.html`, html);
-console.log(`.preview/index.html  ${(html.length / 1024).toFixed(0)} KB`);
+await writeFile(outFile, html);
+console.log(`${outFile.slice(root.length)}  ${(html.length / 1024).toFixed(0)} KB`);

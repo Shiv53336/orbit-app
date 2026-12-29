@@ -3,11 +3,17 @@
 import { useMemo, useState } from "react";
 import { canManage } from "@/lib/agency";
 import { latestOf, overviewLine, signOverview } from "@/lib/safetyFile/signed";
-import { formKey } from "@/lib/safetyFile/form";
+import { formKey, takes } from "@/lib/safetyFile/form";
+import type { SafetyForm, SignedForm } from "@/lib/safetyFile/types";
+import { notYetClients } from "@/lib/toLead";
+import { signWords } from "@/lib/travellerView";
+import { PaperButton } from "../../paper";
 import { useTripData } from "../../trip/TripContext";
-import { Button, buttonCls } from "../../ui/Button";
+import { buttonCls } from "../../ui/Button";
+import { Sheet } from "../../ui/Sheet";
 import { cn } from "../../ui/cn";
-import { CARD, Chip, IconTile, LinkRow } from "../kit";
+import { CARD, IconTile, LinkRow } from "../kit";
+import { RowPic, SeeTap } from "../see/parts";
 import { fmtWhen } from "./parts";
 import { PersonSheet, SafetyPage, SignedSheet } from "./SafetyPage";
 import { SignRemindSheet } from "./Remind";
@@ -32,68 +38,70 @@ export function SafetyEntry() {
   );
 }
 
+/** Where one traveller stands with the trip's form: not signed, signed, or signed before the agency changed its words. */
+export function formStand(form: Pick<SafetyForm, "title" | "parts">, signed: SignedForm[], unsent: string[], memberId: string) {
+  const mine = latestOf(signed, memberId);
+  const old = !!mine && formKey(mine.form) !== formKey(form);
+  return { mine, old, ok: !!mine && !old, waiting: !!mine && unsent.includes(mine.id) };
+}
+
+/** The form as one row among the traveller's own: what to do and a button, or that it is signed, with a tick. */
+export function SafetyRow({ form, agency, stand, onTap }: { form: Pick<SafetyForm, "title" | "parts">; agency: string; stand: ReturnType<typeof formStand>; onTap: () => void }) {
+  const { mine, old, waiting } = stand;
+  const signed = mine && !old;
+  return (
+    <SeeTap
+      pic={<RowPic name="form" />}
+      title={signed ? `${form.title} signed` : old ? `${signWords(form.title)} again` : signWords(form.title)}
+      text={signed ? (waiting ? "Saved on this phone. Sends when you have signal" : fmtWhen(mine.signedAt)) : old ? `${agency} changed it after you signed` : takes(form)}
+      go="Sign"
+      done={!!signed}
+      onTap={onTap}
+    />
+  );
+}
+
 /**
- * The traveller's own card, at the top of their Plan on a trip an agency runs: fill in and sign the form,
- * read what they signed, and change an answer by signing again. Someone with no phone signs on the leader's.
- * Nothing shows until the agency has set up a form.
+ * The traveller's own row, on their Plan on a trip an agency runs: fill in and sign the form; once signed, a tap
+ * opens what they signed or lets them change an answer by signing again. Someone with no phone signs on the
+ * leader's. Nothing shows until the agency has set up a form.
  */
 export function SafetyCard() {
   const { trip, user, me } = useTripData();
   const data = useSafety();
-  const [filling, setFilling] = useState<string | null>(null);
-  const [viewing, setViewing] = useState<string | null>(null);
+  const [open, setOpen] = useState<null | "choose" | "read" | "fill">(null);
   const form = data.form;
-  // The people who run the trip have the whole file on their Manage tab
-  if (!trip.agency || canManage(trip, user.id) || !form) return null;
-  const mine = latestOf(data.signed, me.id);
-  const old = !!mine && formKey(mine.form) !== formKey(form);
-  const waiting = !!mine && data.unsent.includes(mine.id);
+  // The people who run the trip have the whole file on their Manage tab; one who is picked to and not confirmed is no client
+  if (!trip.agency || canManage(trip, user.id) || notYetClients(trip).has(me.id) || !form) return null;
+  const stand = formStand(form, data.signed, data.unsent, me.id);
 
   return (
     <>
-      <section aria-label={form.title} className={cn(CARD, "p-3.5 space-y-3")}>
-        <div className="flex items-start gap-3">
-          <IconTile icon="shield" tone={mine && !old ? "navy" : "gold"} />
-          <div className="flex-1 min-w-0">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="t-body font-bold text-ink [overflow-wrap:anywhere]">{form.title}</span>
-              {mine && !old && (
-                <Chip tone="ok" icon="check">
-                  Signed
-                </Chip>
-              )}
-            </p>
-            <p className="t-label text-muted [overflow-wrap:anywhere]" aria-live="polite">
-              {!mine ? (
-                `${trip.agency.name} asks every traveller to fill this in and sign it before the trip.`
-              ) : old ? (
-                `${trip.agency.name} changed the form after you signed. Please read it and sign again.`
-              ) : (
-                <>
-                  You signed <span className="tabular-nums">{fmtWhen(mine.signedAt)}</span>. {waiting ? "Saved on this phone. Sends when you have signal." : ""}
-                </>
-              )}
-            </p>
-          </div>
-        </div>
-        {!mine || old ? (
-          <Button size="lg" full onClick={() => setFilling(me.id)}>
-            {old ? "Read and sign again" : "Fill in and sign"}
-          </Button>
-        ) : (
-          <div className="grid grid-cols-2 gap-2.5">
-            <Button variant="secondary" size="lg" full onClick={() => setViewing(me.id)}>
-              Read it
-            </Button>
-            <Button variant="secondary" size="lg" full onClick={() => setFilling(me.id)}>
-              Change an answer
-            </Button>
-          </div>
-        )}
+      <section aria-label={form.title}>
+        <SafetyRow form={form} agency={trip.agency.name} stand={stand} onTap={() => setOpen(stand.ok ? "choose" : "fill")} />
       </section>
 
-      {filling && <SignFlow memberId={filling} onClose={() => setFilling(null)} />}
-      {viewing && <SignedSheet memberId={viewing} data={data} onClose={() => setViewing(null)} />}
+      {open === "choose" && stand.mine && (
+        <Sheet
+          open
+          onClose={() => setOpen(null)}
+          title={form.title}
+          footer={
+            <div className="pp-acts">
+              <PaperButton onClick={() => setOpen("fill")}>Change an answer</PaperButton>
+              <PaperButton tone="navy" onClick={() => setOpen("read")}>
+                Read it
+              </PaperButton>
+            </div>
+          }
+        >
+          <p className="t-body text-muted">
+            You signed <span className="tabular-nums">{fmtWhen(stand.mine.signedAt)}</span>. {stand.waiting ? "Saved on this phone. Sends when you have signal. " : ""}To change an answer you sign again. {trip.agency.name} keeps both.
+          </p>
+        </Sheet>
+      )}
+      {open === "fill" && <SignFlow memberId={me.id} onClose={() => setOpen(null)} />}
+      {open === "read" && <SignedSheet memberId={me.id} data={data} onClose={() => setOpen(null)} />}
     </>
   );
 }

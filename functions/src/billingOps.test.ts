@@ -1,6 +1,6 @@
 import type { Firestore } from "firebase-admin/firestore";
 import { beforeEach, describe, expect, it } from "vitest";
-import { accountTag, PRODUCTS } from "../../lib/plans";
+import { TERMS, accountTag, PRODUCTS } from "../../lib/plans";
 import { BillingError, billingOps, tokenHash } from "./billingOps";
 import type { PlayApi, ProductPurchase, SubscriptionPurchase } from "./play";
 
@@ -40,6 +40,9 @@ class FakeRef {
     const cur = this.db.store.get(this.path);
     if (!cur) throw new Error("NOT_FOUND");
     this.db.store.set(this.path, { ...cur, ...data });
+  }
+  async delete() {
+    this.db.store.delete(this.path);
   }
 }
 
@@ -139,6 +142,87 @@ describe("verifyPurchase", () => {
   });
 });
 
+describe("a purchase with no account on it", () => {
+  const LATER = Date.UTC(2027, 2, 1);
+  it("is taken while older app versions still work, and refused after: nobody can be shown to have made it", async () => {
+    play.products.set("old", { purchaseState: 0 });
+    await ops.verifyPurchase("u1", PRODUCTS.tripPass, "old");
+    expect(ent("u1")).toMatchObject({ passCredits: 1 });
+
+    const later = billingOps(db as unknown as Firestore, play as unknown as PlayApi, () => LATER);
+    play.products.set("loose", { purchaseState: 0 });
+    await expect(later.verifyPurchase("u2", PRODUCTS.tripPass, "loose")).rejects.toThrow(/isn't tied to an Orbit account/);
+    expect(ent("u2")).toBeUndefined();
+    // One already on a person's books stays theirs, and is not given twice
+    await later.verifyPurchase("u1", PRODUCTS.tripPass, "old");
+    expect(ent("u1")).toMatchObject({ passCredits: 1 });
+    // With the buyer's tag on it, it goes to the buyer and to nobody else
+    play.products.set("tagged", { purchaseState: 0, obfuscatedExternalAccountId: await accountTag("u2") });
+    await expect(later.verifyPurchase("u3", PRODUCTS.tripPass, "tagged")).rejects.toThrow(/another Orbit account/);
+    await later.verifyPurchase("u2", PRODUCTS.tripPass, "tagged");
+    expect(ent("u2")).toMatchObject({ passCredits: 1 });
+  });
+});
+
+describe("an agency trying out its free client trip", () => {
+  it("gets it back when the trip is deleted the same day before anyone joined; a paid one, or a shared one, is not returned", async () => {
+    const first = await ops.claimTrip("ag", "a1", { terms: TERMS, agency: true });
+    expect(first).toMatchObject({ plan: "pass", big: true });
+    expect(ent("ag")).toMatchObject({ agencyTripUsed: true });
+    db.store.set("trips/a1", { ownerId: "ag", memberUserIds: ["ag"], plan: "pass" });
+    await ops.returnFreeTrip("ag", "a1");
+    expect(ent("ag")).toMatchObject({ agencyTripUsed: false });
+    expect(db.store.has("trips/a1")).toBe(false);
+    expect(db.store.has("tripSlots/a1")).toBe(false);
+
+    // Used again; this time a traveller joined before it was deleted
+    await ops.claimTrip("ag", "a2", { terms: TERMS, agency: true });
+    db.store.set("trips/a2", { ownerId: "ag", memberUserIds: ["ag", "client"], plan: "pass" });
+    await expect(ops.returnFreeTrip("ag", "a2")).rejects.toThrow(/can't be swapped/);
+    // The next one is paid for with a Big Group Pass: deleting it gives no free trip
+    db.store.set("entitlements/ag", { ...ent("ag"), bigCredits: 1 });
+    await ops.claimTrip("ag", "a3", { terms: TERMS, agency: true });
+    db.store.set("trips/a3", { ownerId: "ag", memberUserIds: ["ag"], plan: "pass" });
+    await expect(ops.returnFreeTrip("ag", "a3")).rejects.toThrow(/can't be swapped/);
+    expect(ent("ag")).toMatchObject({ agencyTripUsed: true, bigCredits: 0 });
+  });
+});
+
+describe("a payment that takes a while", () => {
+  it("is credited when Google Play says it went through, without waiting for the app", async () => {
+    play.products.set("slow", { purchaseState: 2 });
+    await expect(ops.verifyPurchase("u1", PRODUCTS.tripPass, "slow")).rejects.toThrow(/pending/);
+    expect(ent("u1")).toBeUndefined();
+    // A notice while it is still pending changes nothing
+    await ops.handleNotification({ oneTimeProductNotification: { purchaseToken: "slow", sku: PRODUCTS.tripPass, notificationType: 1 } });
+    expect(ent("u1")).toBeUndefined();
+    // Paid
+    play.products.set("slow", { purchaseState: 0 });
+    await ops.handleNotification({ oneTimeProductNotification: { purchaseToken: "slow", sku: PRODUCTS.tripPass, notificationType: 1 } });
+    expect(ent("u1")).toMatchObject({ passCredits: 1 });
+    // The notice again, and the app reporting it afterwards: still one pass
+    await ops.handleNotification({ oneTimeProductNotification: { purchaseToken: "slow", sku: PRODUCTS.tripPass, notificationType: 1 } });
+    await ops.verifyPurchase("u1", PRODUCTS.tripPass, "slow");
+    expect(ent("u1")).toMatchObject({ passCredits: 1 });
+  });
+
+  it("dropped before it was paid: nothing is given, and nothing is taken back", async () => {
+    play.products.set("slow", { purchaseState: 2 });
+    await expect(ops.verifyPurchase("u1", PRODUCTS.tripPass, "slow")).rejects.toThrow(/pending/);
+    await ops.handleNotification({ oneTimeProductNotification: { purchaseToken: "slow", notificationType: 2 } });
+    expect(db.store.has(`purchases/${tokenHash("slow")}`)).toBe(false);
+    // A purchase the app never reported is left for the app
+    await ops.handleNotification({ oneTimeProductNotification: { purchaseToken: "unknown", notificationType: 1 } });
+    expect([...db.store.keys()].filter((k) => k.startsWith("entitlements/"))).toEqual([]);
+    // Refunded while still pending: no pass goes negative
+    play.products.set("p2", { purchaseState: 2 });
+    db.store.set("entitlements/u1", { passCredits: 1 });
+    await expect(ops.verifyPurchase("u1", PRODUCTS.tripPass, "p2")).rejects.toThrow(/pending/);
+    await ops.handleNotification({ voidedPurchaseNotification: { purchaseToken: "p2" } });
+    expect(ent("u1")).toMatchObject({ passCredits: 1 });
+  });
+});
+
 describe("notifications", () => {
   it("ends Pro when Google Play says the subscription expired", async () => {
     const expiry = new Date(NOW + 86_400_000).toISOString();
@@ -153,6 +237,23 @@ describe("notifications", () => {
     await ops.verifyPurchase("u1", PRODUCTS.tripPass, "tok");
     await ops.handleNotification({ voidedPurchaseNotification: { purchaseToken: "tok" } });
     expect(ent("u1")).toMatchObject({ passCredits: 0 });
+  });
+  it("a refund or renewal notice for someone who deleted their account writes nothing back", async () => {
+    play.products.set("tok", { purchaseState: 0 });
+    await ops.verifyPurchase("u1", PRODUCTS.tripPass, "tok");
+    const expiry = new Date(NOW + 86_400_000).toISOString();
+    play.subs.set("sub", { subscriptionState: "SUBSCRIPTION_STATE_ACTIVE", lineItems: [{ productId: PRODUCTS.pro, expiryTime: expiry }] });
+    await ops.verifyPurchase("u1", PRODUCTS.pro, "sub");
+    // What account deletion leaves behind (accountOps.ts)
+    db.store.delete("entitlements/u1");
+    for (const k of [`purchases/${tokenHash("tok")}`, `subscriptions/${tokenHash("sub")}`]) db.store.set(k, { ...db.store.get(k), uid: null, accountDeleted: true });
+
+    await ops.handleNotification({ voidedPurchaseNotification: { purchaseToken: "tok" } });
+    await ops.handleNotification({ subscriptionNotification: { purchaseToken: "sub" } });
+    expect([...db.store.keys()].filter((k) => k.startsWith("entitlements/"))).toEqual([]);
+    expect(db.store.get(`purchases/${tokenHash("tok")}`)).toMatchObject({ voided: true, uid: null });
+    // And the used token still can't be redeemed by another account
+    await expect(ops.verifyPurchase("u2", PRODUCTS.tripPass, "tok")).rejects.toThrow(/another Orbit account/);
   });
 });
 

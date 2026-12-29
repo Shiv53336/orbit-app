@@ -1,8 +1,11 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { HttpsError, onCall, type FunctionsErrorCode } from "firebase-functions/https";
 import { defineSecret } from "firebase-functions/params";
+import { hasStops } from "../../lib/import/draft";
+import { validateInput } from "../../lib/import/gemini";
 import { istDay, rateLimited, runImport, takeSlot, type ImportErrorCode, type UsageDoc } from "../../lib/import/server";
 import { adviceRateLimited, runLateAdvice } from "../../lib/late/advice";
+import { aiCaps, capsFromEnv } from "./aiCaps";
 import { BillingError, billingOps } from "./billingOps";
 import { db as firestore } from "./db";
 import { playApi } from "./play";
@@ -39,6 +42,10 @@ const STATUS: Record<ImportErrorCode, FunctionsErrorCode> = {
   failed: "unknown",
 };
 
+/** Ceilings on what the AI calls can cost in a day (aiCaps.ts). Override in functions/.env. */
+const caps = aiCaps(firestore, capsFromEnv(process.env));
+const AI_RESTING = "AI is resting for today";
+
 /** Counts one import against today's cap; false when the cap is reached. */
 async function takeDailySlot(uid: string, limit: number): Promise<boolean> {
   const db = firestore();
@@ -70,17 +77,21 @@ export const importItinerary = onCall(
     if (!uid) throw new HttpsError("unauthenticated", "Sign in to use AI reading");
     if (rateLimited(uid)) throw new HttpsError("resource-exhausted", "Too many imports — try again in a few minutes", { code: "busy" });
     const tripId = typeof req.data?.tripId === "string" ? req.data.tripId : "";
+    // Before anything is counted: a request that can't be read at all uses up none of the day's imports
+    const bad = validateInput(req.data);
+    if (typeof bad === "string") throw new HttpsError("invalid-argument", bad, { code: "bad_input" });
     // Free trips get a couple of AI imports; after that it's a Pro feature.
     if (tripId && !(await proCheck(() => billingOps(firestore(), playApi).canAiImport(uid, tripId)))) {
       throw new HttpsError("permission-denied", "This trip has used its free AI imports. Unlock it with a Trip Pass or Orbit Pro — the offline reader still works", { code: "pro_required" });
     }
+    if (await caps.budgetSpent()) throw new HttpsError("resource-exhausted", `${AI_RESTING} — the offline reader still works`, { code: "busy" });
     const limit = tripId ? DAILY_LIMIT : Math.min(DAILY_LIMIT, NO_TRIP_DAILY_LIMIT);
     if (!(await takeDailySlot(uid, limit))) throw new HttpsError("resource-exhausted", `You've used today's ${limit} AI imports — the offline reader still works`, { code: "busy" });
 
     const result = await runImport(req.data, { GEMINI_API_KEY: GEMINI_API_KEY.value(), GEMINI_MODEL: process.env.GEMINI_MODEL });
     if (!result.ok) throw new HttpsError(STATUS[result.code], result.error, { code: result.code });
-    // Only a plan that was read counts against a free trip
-    if (tripId) await billingOps(firestore(), playApi).countAiImport(uid, tripId).catch((e) => console.error("countAiImport", e));
+    // Only a plan that was read counts against a free trip: a reply with no stops in it is not one
+    if (tripId && hasStops(result.draft)) await billingOps(firestore(), playApi).countAiImport(uid, tripId).catch((e) => console.error("countAiImport", e));
     return { draft: result.draft, model: result.model };
   },
 );
@@ -99,6 +110,10 @@ export const lateAdvice = onCall(
     if (tripId && !(await proCheck(() => billingOps(firestore(), playApi).tripIsPro(uid, tripId)))) {
       throw new HttpsError("permission-denied", "AI suggestions are part of Orbit Pro", { code: "pro_required" });
     }
+    // A cap per person per day, far smaller when no trip is named (nothing says that call is on a paid trip),
+    // and the day's ceiling for everyone. The app falls back to Orbit's own suggestions on any refusal.
+    if (await caps.adviceSpent(uid, !!tripId)) throw new HttpsError("resource-exhausted", "You've had today's AI suggestions", { code: "busy" });
+    if (await caps.budgetSpent()) throw new HttpsError("resource-exhausted", AI_RESTING, { code: "busy" });
     const result = await runLateAdvice(req.data, { GEMINI_API_KEY: GEMINI_API_KEY.value(), GEMINI_MODEL: process.env.GEMINI_MODEL });
     if (!result.ok) throw new HttpsError(result.status === "bad_input" ? "invalid-argument" : result.status === "not_configured" ? "failed-precondition" : "unavailable", result.error);
     return { suggestions: result.suggestions };

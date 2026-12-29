@@ -4,7 +4,11 @@ import {
   deleteField,
   doc,
   getDocFromCache,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
+  arrayRemove,
+  arrayUnion,
   increment,
   onSnapshot,
   query,
@@ -19,7 +23,7 @@ import {
   type Query,
 } from "firebase/firestore";
 import { canManage } from "../agency";
-import { moveOut, payChange, peopleChange, withPrivate, type AgencyPrivate } from "../agencyPrivate";
+import { moveOut, payChange, peopleChange, withPrivate, type AgencyPrivate, type OwnCopy } from "../agencyPrivate";
 import { callFunction } from "../cloud";
 import { firebaseAuth, firebaseDb } from "../firebase";
 import { makeInviteCode, newId } from "../ids";
@@ -29,12 +33,14 @@ import { nextColor, withoutMemberAccess } from "../members";
 import { same } from "../merge";
 import { copiesToSend } from "../pay/copies";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
+import { planChanged, planLogAfter } from "../planLog";
 import { FREE_TRIP_RETURN_MS } from "../plans";
 import { readJSON, writeJSON } from "../storage";
 import { forgetSafety } from "../safetyFile/phone";
 import { filesOf, forgetTripWaiting, waitingPhotos } from "../waitingPhotos";
 import {
   type AppUser,
+  type ChecklistItem,
   type CollectionMap,
   type CollectionName,
   type Day,
@@ -51,8 +57,10 @@ const TRIP_COLLECTIONS: readonly CollectionName[] = ["photos", "expenses", "paym
 /** Collections from features that were removed (Polls, Ideas). Only cleaned up when a trip is deleted. */
 const LEGACY_COLLECTIONS = ["polls", "pollNotes", "ideas"] as const;
 import { CloudBlobs } from "./cloudBlobs";
-import { SAVE_FAILED, saved } from "./saved";
-import { TripWrites } from "./tripWrites";
+import { saved, saveFailed } from "./saved";
+import { lineHome, mergeLines, staffLineId, type LineHome } from "./staffLines";
+import { TripWrites, forServer } from "./tripWrites";
+import { autoTitle } from "../planText";
 import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
 
 const LOCAL_DB_KEY = "orbit.v1.db";
@@ -69,7 +77,7 @@ interface LocalDBShape {
 
 function defaultDays(count: number): Day[] {
   return Array.from({ length: count }, (_, i) => ({
-    title: i === 0 ? "Arrival & Kickoff" : count > 1 && i === count - 1 ? "Wrap-up & Departure" : `Day ${i + 1} Highlights`,
+    title: autoTitle(i + 1),
     stops: [],
   }));
 }
@@ -137,7 +145,7 @@ export class FirebaseRepository implements Repository {
     load: () => readJSON(WRITES_KEY, []),
     save: (list) => void writeJSON(WRITES_KEY, list),
     changed: (tripId) => this.refresh.forEach((r) => r(tripId)),
-    lost: (e) => window.dispatchEvent(new CustomEvent(SAVE_FAILED, { detail: e })),
+    lost: (error, tripId, name) => saveFailed({ error, tripId, name }),
     newId,
   });
 
@@ -158,6 +166,12 @@ export class FirebaseRepository implements Repository {
     setInterval(() => this.writes.waiting() && send(), 30_000);
   }
 
+  async allSaved(timeoutMs = 3000): Promise<boolean> {
+    if (this.writes.waiting() || this.blobs.waitingAll() > 0) return false;
+    // Edits Firestore still holds for the server: given a moment to go, then counted as not saved
+    return Promise.race([waitForPendingWrites(this.db()).then(() => true, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), timeoutMs))]);
+  }
+
   /** Merges one change into the trip as it is on the server now. Needs a connection: TripWrites keeps it until there is one. */
   private async commitTrip(tripId: string, merge: (server: Trip) => Partial<Trip>): Promise<void> {
     const db = this.db();
@@ -170,7 +184,7 @@ export class FirebaseRepository implements Repository {
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) throw Object.assign(new Error("This trip no longer exists"), { code: "not-found" });
-      tx.update(ref, clean(merge(snap.data() as Trip)) as Record<string, unknown>);
+      tx.update(ref, forServer(merge(snap.data() as Trip), clean, deleteField()));
     });
   }
 
@@ -198,7 +212,7 @@ export class FirebaseRepository implements Repository {
     if (!entry) {
       const db = this.db();
       const made = { data: { pay: null, feedback: {} } as AgencyPrivate, users: new Set<() => void>(), stop: (() => {}) as Unsubscribe, copies: undefined as (() => void) | undefined };
-      const fresh = { pay: false, feedback: false };
+      const fresh = { pay: false, feedback: false, people: false };
       const got = (part: "pay" | "feedback", fromCache: boolean) => {
         if (!fromCache) fresh[part] = true;
         made.users.forEach((u) => u());
@@ -207,13 +221,13 @@ export class FirebaseRepository implements Repository {
       if (key.endsWith("runs")) {
         // Each traveller's own copy of their payments (lib/pay/copies.ts): kept in step from this phone,
         // once the record and the copies have both come from the server
-        let copies: Record<string, TripPay> | null = null;
+        let copies: Record<string, OwnCopy> | null = null;
         const sent = new Map<string, string>();
         let sending = false;
         made.copies = () => {
           const now = this.raw.get(trip.id);
-          if (!fresh.pay || !copies || sending || !now?.agency) return;
-          const { set, drop } = copiesToSend({ ...now, pay: made.data.pay }, copies);
+          if (!fresh.pay || !fresh.people || !copies || sending || !now?.agency) return;
+          const { set, drop } = copiesToSend({ ...now, pay: made.data.pay, people: made.data.people ?? now.people }, copies);
           // Sent once already and still not there: refused, so it is left for the next time the trip opens
           const todo = [...Object.entries(set).filter(([id, c]) => sent.get(id) !== JSON.stringify(c)), ...drop.filter((id) => sent.get(id) !== "").map((id) => [id, null] as const)].slice(0, 400);
           if (!todo.length) return;
@@ -240,7 +254,7 @@ export class FirebaseRepository implements Repository {
                 { includeMetadataChanges: true },
                 (s) => {
                   if (s.metadata.fromCache && !copies) return;
-                  copies = Object.fromEntries(s.docs.map((d) => [d.id, d.data() as TripPay]));
+                  copies = Object.fromEntries(s.docs.map((d) => [d.id, d.data() as OwnCopy]));
                   made.copies?.();
                 },
                 onError,
@@ -265,9 +279,12 @@ export class FirebaseRepository implements Repository {
             (onError) =>
               onSnapshot(
                 doc(db, "trips", trip.id, "private", "people"),
+                { includeMetadataChanges: true },
                 (s) => {
                   made.data = { ...made.data, people: (s.data() as Pick<AgencyPrivate, "people"> | undefined)?.people ?? {} };
+                  if (!s.metadata.fromCache) fresh.people = true;
                   made.users.forEach((u) => u());
+                  made.copies?.();
                 },
                 onError,
               ),
@@ -308,7 +325,7 @@ export class FirebaseRepository implements Repository {
               onSnapshot(
                 doc(db, "trips", trip.id, "statements", uid),
                 (s) => {
-                  made.data = { ...made.data, mine: (s.data() as TripPay | undefined) ?? null };
+                  made.data = { ...made.data, mine: (s.data() as OwnCopy | undefined) ?? null };
                   made.users.forEach((u) => u());
                 },
                 onError,
@@ -530,9 +547,10 @@ export class FirebaseRepository implements Repository {
       ownerId: owner.id,
       memberUserIds: [owner.id],
       members,
-      joinPolicy: "open",
+      // A client trip holds tickets, payments and health answers: the agency approves who comes in, unless it turns that off
+      joinPolicy: input.agency ? "approval" : "open",
       joinRequests: [],
-      ...(input.destinations && input.destinations.length > 1 ? { destinations: input.destinations } : {}),
+      ...(input.destinations?.length ? { destinations: input.destinations } : {}),
       ...(input.agency ? { agency: input.agency } : {}),
       ...(input.plan ? { plan: input.plan } : {}),
       ...(input.proUntil ? { proUntil: input.proUntil } : {}),
@@ -541,7 +559,7 @@ export class FirebaseRepository implements Repository {
       createdAt: now,
       updatedAt: now,
     };
-    await saved(setDoc(doc(this.db(), "trips", trip.id), clean(trip)));
+    await saved(setDoc(doc(this.db(), "trips", trip.id), clean(trip)), trip.id);
     // In the background: the server only changes the code if another trip already has it.
     void registerInviteCode(trip.id);
     return trip;
@@ -551,15 +569,34 @@ export class FirebaseRepository implements Repository {
    * Saves what changed between `base` (the trip the person was looking at) and `patch`, merged into
    * whatever the trip has become on the server (lib/merge.ts). Never overwrites other people's edits.
    */
+  unsent(tripId: string): boolean {
+    return this.writes.waiting(tripId) > 0;
+  }
+
+  async lookUp(tripId: string): Promise<{ name?: string; gone: boolean | null }> {
+    const name = (await this.latest(tripId))?.name;
+    const uid = currentUid();
+    try {
+      const now = (await getDocFromServer(doc(this.db(), "trips", tripId))).data() as Trip | undefined;
+      return { name: now?.name ?? name, gone: !now || !uid || !now.memberUserIds.includes(uid) };
+    } catch (e) {
+      // Only someone on a trip may read it: a refusal is the answer. No answer isn't one.
+      return { name, gone: codeOf(e) === "permission-denied" ? true : null };
+    }
+  }
+
   async updateTrip(tripId: string, patch: TripPatch, base?: Trip): Promise<void> {
     const from = base ?? (await this.latest(tripId));
     if (!from) throw new Error("This trip isn't on this phone yet. Connect to the internet and try again.");
     const { pay, people, ...rest } = patch;
     // Never on the trip itself, which every traveller's phone downloads
-    if (people && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "people"), { people: clean(peopleChange(from.people, people)) }, { merge: true }));
-    if (pay && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "pay"), clean(payChange(from.pay, pay)), { merge: true }));
+    if (people && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "people"), { people: clean(peopleChange(from.people, people)) }, { merge: true }), tripId);
+    if (pay && from.agency) await saved(setDoc(doc(this.db(), "trips", tripId, "private", "pay"), clean(payChange(from.pay, pay)), { merge: true }), tripId);
     else if (pay !== undefined) (rest as TripPatch).pay = pay;
-    if (Object.keys(rest).length) await saved(this.writes.write(tripId, from, rest));
+    // What changed in the plan goes along with it, for the others' Notifications
+    const planLog = planLogAfter(from, rest, currentUid());
+    if (Object.keys(rest).length) await saved(this.writes.write(tripId, from, planLog ? { ...rest, planLog } : rest), tripId);
+    if (planLog) planChanged(tripId);
   }
 
   /** The trip as it was last shown. */
@@ -575,7 +612,24 @@ export class FirebaseRepository implements Repository {
   }
 
   async saveFeedback(tripId: string, userId: UserId, _memberId: string, value: TripFeedback): Promise<void> {
-    await saved(setDoc(doc(this.db(), "trips", tripId, "feedback", userId), clean(value)));
+    await saved(setDoc(doc(this.db(), "trips", tripId, "feedback", userId), clean(value)), tripId);
+  }
+
+  async tripIfBare(tripId: string): Promise<Trip | null> {
+    const db = this.db();
+    const uid = currentUid();
+    if (!uid || waitingPhotos().some((p) => p.tripId === tripId)) return null;
+    // A read that fails throws: "can't tell" must never look like "nothing in it"
+    const [saved, ...parts] = await Promise.all([
+      getDocFromServer(doc(db, "trips", tripId)),
+      getDocsFromServer(query(collection(db, "users", uid, "tripDocs"), where("tripId", "==", tripId))),
+      ...[...TRIP_COLLECTIONS, ...LEGACY_COLLECTIONS].map((name) => getDocsFromServer(collection(db, "trips", tripId, name))),
+    ]);
+    if (!saved.exists() || parts.some((s) => !s.empty)) return null;
+    const trip = saved.data() as Trip;
+    // The agency's own list lines are kept apart (staffLines.ts)
+    const own = trip.agency && canManage(trip, uid) ? await getDocsFromServer(query(collection(db, "trips", tripId, "private"), where("staff", "==", true))) : null;
+    return !own || own.empty ? trip : null;
   }
 
   async deleteTrip(tripId: string): Promise<void> {
@@ -627,7 +681,8 @@ export class FirebaseRepository implements Repository {
     }
 
     // A free trip made today and never shared was a try-out: the server deletes it and gives the free trip back
-    const tryOut = trip?.plan === "free" && trip.memberUserIds.length === 1 && Date.now() - trip.createdAt < FREE_TRIP_RETURN_MS;
+    // (an agency's free client trip counts as one too: the server knows whether this trip was that)
+    const tryOut = !!trip && (trip.plan === "free" || !!trip.agency) && trip.memberUserIds.length === 1 && Date.now() - trip.createdAt < FREE_TRIP_RETURN_MS;
     const returned = tryOut ? await callFunction("billing", { op: "returnFreeTrip", tripId }).then(() => true, () => false) : false;
     if (!returned) await deleteDoc(doc(db, "trips", tripId));
     this.raw.delete(tripId);
@@ -666,14 +721,26 @@ export class FirebaseRepository implements Repository {
     await Promise.all(forgetTripWaiting(tripId).map((k) => this.blobs.delete(k).catch(() => undefined)));
   }
 
+  async handOverTrip(tripId: string, userId: UserId): Promise<void> {
+    needsSignal("hand the trip over");
+    try {
+      await invite("handover", { tripId, userId });
+    } catch (e) {
+      // A server from before this could be done answers that it doesn't know what is asked
+      if (/unknown invite action/i.test((e as Error).message)) throw new Error("Orbit's server has to be updated first. Try again in a few days");
+      throw e;
+    }
+  }
+
   async removeMember(tripId: string, userId: UserId): Promise<void> {
     needsSignal("remove someone");
     const ref = doc(this.db(), "trips", tripId);
     await runTransaction(this.db(), async (tx) => {
       const found = (await tx.get(ref)).data() as Trip | undefined;
       if (!found) return;
-      if (found.ownerId !== currentUid()) throw new Error("Only the trip's admin can remove members");
-      tx.update(ref, { ...withoutMemberAccess(found, userId), updatedAt: Date.now() });
+      if (found.ownerId !== currentUid()) throw new Error("Only the organiser can remove people");
+      // Remembered on the trip, so the old invite link doesn't let them straight back in (the server checks it)
+      tx.update(ref, { ...withoutMemberAccess(found, userId), removed: [...new Set([...(found.removed ?? []), userId])], updatedAt: Date.now() });
     });
   }
 
@@ -712,13 +779,15 @@ export class FirebaseRepository implements Repository {
         if (!this.raw.has(raw.id)) this.raw.set(raw.id, raw);
         const t = this.writes.overlay(raw);
         const members = t.members.map((m) => (m.userId === user.id ? { ...m, name: user.name, upiId: user.upiId ?? null } : m));
-        return saved(this.writes.write(t.id, t, { members }));
+        return saved(this.writes.write(t.id, t, { members }), t.id);
       }),
     );
   }
 
   /** Where each Vault document on screen is kept, and what it holds: a change goes straight to the right place, with or without signal. */
   private docHomes = new Map<string, { home: DocHome; doc: TripDoc }>();
+  /** Where each checklist line was last seen (staffLines.ts) */
+  private lineHomes = new Map<string, { home: LineHome; item: ChecklistItem }>();
 
   private docRef(tripId: string, id: string, home: DocHome): DocumentReference {
     const db = this.db();
@@ -761,8 +830,80 @@ export class FirebaseRepository implements Repository {
     };
   }
 
+  private lineRef(tripId: string, id: string, home: LineHome): DocumentReference {
+    return home === "staff" ? doc(this.db(), "trips", tripId, "private", staffLineId(id)) : doc(this.db(), "trips", tripId, "checklist", id);
+  }
+
+  private async findLine(tripId: string, id: string): Promise<{ home: LineHome; item: ChecklistItem } | null> {
+    const known = this.lineHomes.get(id);
+    if (known) return known;
+    for (const home of ["staff", "shared"] as const) {
+      const d = await getDocFromCache(this.lineRef(tripId, id, home)).catch(() => null);
+      if (d?.exists()) return { home, item: d.data() as ChecklistItem };
+    }
+    return null;
+  }
+
+  /** The checklist, and for whoever runs an agency trip also the lines for its own people (staffLines.ts). */
+  private listenLines(tripId: string, cb: (items: ChecklistItem[]) => void): Unsubscribe {
+    const db = this.db();
+    const parts: Record<LineHome, ChecklistItem[]> = { shared: [], staff: [] };
+    /** The list is shown once both places have answered, so no line comes in after the others */
+    const waiting = new Set<LineHome>(["shared"]);
+    const emit = () => {
+      for (const home of ["shared", "staff"] as const) for (const item of parts[home]) this.lineHomes.set(item.id, { home, item });
+      if (!waiting.size) cb(mergeLines(parts.shared, parts.staff));
+    };
+    const follow = (home: LineHome, q: Query) =>
+      this.watch(
+        (onError) =>
+          onSnapshot(
+            q,
+            (snap) => {
+              parts[home] = snap.docs.map((d) => d.data() as ChecklistItem);
+              waiting.delete(home);
+              emit();
+            },
+            onError,
+          ),
+        () => {
+          parts[home] = [];
+          waiting.delete(home);
+          emit();
+        },
+      );
+    const stopShared = follow("shared", collection(db, "trips", tripId, "checklist"));
+    let stopStaff: Unsubscribe = () => {};
+    let stopWho: Unsubscribe = () => {};
+    let listeningFor: string | null = null;
+    const forPerson = (uid: string | null) => {
+      if (uid === listeningFor) return;
+      listeningFor = uid;
+      stopStaff();
+      stopWho();
+      parts.staff = [];
+      waiting.delete("staff");
+      stopStaff = () => {};
+      if (!uid) return emit();
+      stopWho = this.onTrip(tripId, (t) => {
+        if (!t.agency || !canManage(t, uid)) return;
+        waiting.add("staff");
+        stopStaff = follow("staff", query(collection(db, "trips", tripId, "private"), where("staff", "==", true)));
+      });
+    };
+    forPerson(currentUid());
+    const stopAuth = firebaseAuth().onAuthStateChanged((u) => forPerson(u?.uid ?? null));
+    return () => {
+      stopShared();
+      stopStaff();
+      stopWho();
+      stopAuth();
+    };
+  }
+
   listen<K extends CollectionName>(tripId: string, name: K, cb: (items: CollectionMap[K][]) => void): Unsubscribe {
     const db = this.db();
+    if (name === "checklist") return this.listenLines(tripId, cb as (items: ChecklistItem[]) => void);
     if (name !== "docs") {
       return this.watch(
         (onError) =>
@@ -847,7 +988,7 @@ export class FirebaseRepository implements Repository {
       }
       this.docHomes.set(d.id, { home, doc: d });
       try {
-        await saved(setDoc(this.docRef(tripId, d.id, home), clean(d)));
+        await saved(setDoc(this.docRef(tripId, d.id, home), clean(d)), tripId);
       } catch (e) {
         this.docHomes.delete(d.id);
         if (home === "ticket" && codeOf(e) === "permission-denied") throw new Error("Private tickets need Orbit's server update. Until then, share the ticket with everyone or send it another way.");
@@ -855,7 +996,14 @@ export class FirebaseRepository implements Repository {
       }
       return;
     }
-    await saved(setDoc(doc(this.db(), "trips", tripId, name, item.id), clean(item)));
+    if (name === "checklist") {
+      const line = item as ChecklistItem;
+      const home = lineHome(line, await this.latest(tripId));
+      this.lineHomes.set(line.id, { home, item: line });
+      await saved(setDoc(this.lineRef(tripId, line.id, home), clean(line)), tripId);
+      return;
+    }
+    await saved(setDoc(doc(this.db(), "trips", tripId, name, item.id), clean(item)), tripId);
   }
 
   async update<K extends CollectionName>(tripId: string, name: K, id: string, patch: Partial<CollectionMap[K]>): Promise<void> {
@@ -867,26 +1015,59 @@ export class FirebaseRepository implements Repository {
       const home: DocHome = next.visibility === "private" ? "private" : next.forMemberId ? "ticket" : "shared";
       this.docHomes.set(id, { home, doc: next });
       if (home === found.home) {
-        await saved(updateDoc(this.docRef(tripId, id, home), clean(patch) as Record<string, unknown>));
+        await saved(updateDoc(this.docRef(tripId, id, home), clean(patch) as Record<string, unknown>), tripId);
         return;
       }
       // Switched between shared and private: into the new place first, then out of the old one
-      await saved(setDoc(this.docRef(tripId, id, home), clean(next)));
-      await saved(deleteDoc(this.docRef(tripId, id, found.home)));
+      await saved(setDoc(this.docRef(tripId, id, home), clean(next)), tripId);
+      await saved(deleteDoc(this.docRef(tripId, id, found.home)), tripId);
       if (next.file?.blobKey) void this.blobs.move(next.file.blobKey, SCOPE[found.home], SCOPE[home]);
       return;
     }
-    await saved(updateDoc(doc(this.db(), "trips", tripId, name, id), clean(patch) as Record<string, unknown>));
+    if (name === "checklist") {
+      const found = await this.findLine(tripId, id);
+      if (found) {
+        const next: ChecklistItem = { ...found.item, ...(patch as Partial<ChecklistItem>) };
+        const home = lineHome(next, await this.latest(tripId));
+        this.lineHomes.set(id, { home, item: next });
+        if (home !== found.home) {
+          // "Only for us" switched on or off: out of one place and into the other in one step
+          const batch = writeBatch(this.db());
+          batch.set(this.lineRef(tripId, id, home), clean(next));
+          batch.delete(this.lineRef(tripId, id, found.home));
+          await saved(batch.commit(), tripId);
+          return;
+        }
+        await saved(updateDoc(this.lineRef(tripId, id, home), clean(patch) as Record<string, unknown>), tripId);
+        return;
+      }
+    }
+    await saved(updateDoc(doc(this.db(), "trips", tripId, name, id), clean(patch) as Record<string, unknown>), tripId);
+  }
+
+  async setLike(tripId: string, photoId: string, userId: string, on: boolean): Promise<void> {
+    // The server adds or removes this one id, whatever the list is by then
+    await saved(updateDoc(doc(this.db(), "trips", tripId, "photos", photoId), { favBy: on ? arrayUnion(userId) : arrayRemove(userId) }), tripId);
+  }
+
+  async setTick(tripId: string, itemId: string, userId: string, on: boolean): Promise<void> {
+    await saved(updateDoc(doc(this.db(), "trips", tripId, "checklist", itemId), { doneBy: on ? arrayUnion(userId) : arrayRemove(userId) }), tripId);
   }
 
   async remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void> {
     if (name === "docs") {
       const found = await this.findDoc(tripId, id);
       this.docHomes.delete(id);
-      await saved(deleteDoc(this.docRef(tripId, id, found?.home ?? "shared"))).catch(() => undefined);
+      await saved(deleteDoc(this.docRef(tripId, id, found?.home ?? "shared")), tripId).catch(() => undefined);
       return;
     }
-    await saved(deleteDoc(doc(this.db(), "trips", tripId, name, id))).catch(() => undefined);
+    if (name === "checklist") {
+      const found = await this.findLine(tripId, id);
+      this.lineHomes.delete(id);
+      await saved(deleteDoc(this.lineRef(tripId, id, found?.home ?? "shared")), tripId).catch(() => undefined);
+      return;
+    }
+    await saved(deleteDoc(doc(this.db(), "trips", tripId, name, id)), tripId).catch(() => undefined);
   }
 
   /** Straight to the server, with nothing kept or shown here until it answers: a refusal must not look like a photo that vanished. */
@@ -910,8 +1091,8 @@ export class FirebaseRepository implements Repository {
     if (opts?.phoneOnly) return this.blobs.local.put(key, blob);
     return this.blobs.put(key, blob, opts?.private ? "private" : opts?.ticket ? "ticket" : "trip");
   }
-  getBlob(key: string, opts?: { once?: boolean }) {
-    return this.blobs.get(key, opts?.once);
+  getBlob(key: string, opts?: { once?: boolean; here?: boolean }) {
+    return this.blobs.get(key, opts?.once, opts?.here);
   }
   sendBlob(key: string, opts?: { big?: boolean }) {
     this.blobs.enqueue(key, "trip", opts?.big);
@@ -923,8 +1104,8 @@ export class FirebaseRepository implements Repository {
   deleteBlob(key: string) {
     return this.blobs.delete(key);
   }
-  onPendingUploads(cb: (pending: PendingFiles) => void): Unsubscribe {
-    return this.blobs.onPending(cb);
+  onPendingUploads(cb: (pending: PendingFiles) => void, photosOf?: string): Unsubscribe {
+    return this.blobs.onPending(cb, photosOf);
   }
 
   /**
@@ -1010,6 +1191,8 @@ export async function migrateLocalTripsToCloud(user: AppUser, onProgress?: (msg:
       for (const item of Object.values(col)) {
         if (colName === "docs" && (item as TripDoc).visibility === "private") {
           await setDoc(doc(fs, "users", user.id, "tripDocs", item.id), clean(item));
+        } else if (colName === "checklist" && lineHome(item as ChecklistItem, t) === "staff") {
+          await setDoc(doc(fs, "trips", t.id, "private", staffLineId(item.id)), clean(item));
         } else {
           await setDoc(doc(fs, "trips", t.id, colName, item.id), clean(item));
         }

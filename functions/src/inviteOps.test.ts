@@ -136,7 +136,7 @@ describe("invite function", () => {
     put("trips/t2", trip({ id: "t2", ownerId: "o2", memberUserIds: ["o2"] }));
     const { code } = await ops.register("o2", "t2");
     expect(code).not.toBe("ORB-GOA7K2M");
-    expect(code).toMatch(/^ORB-GOA[A-Z2-9]{4}$/);
+    expect(code).toMatch(/^ORB-GOA[A-Z2-9]{8}$/);
     expect(get<Trip>("trips/t2")?.code).toBe(code);
     expect(get("inviteCodes/" + code)).toMatchObject({ tripId: "t2" });
     expect(await errCode(ops.register("stranger", "t1"))).toBe("permission-denied");
@@ -155,11 +155,12 @@ describe("invite function", () => {
 
   it("joins an open trip with the code, claiming a traveller slot", async () => {
     expect(await errCode(ops.join("u2", {}, "t1", "ORB-WRONG1", null))).toBe("not-found");
-    await ops.join("u2", {}, "t1", "ORB-GOA7K2M", "m2");
+    // Says that they really came in now, so the others are told once: a repeated call announces nothing
+    expect(await ops.join("u2", {}, "t1", "ORB-GOA7K2M", "m2")).toEqual({ tripId: "t1", joined: true });
     const t = get<Trip>("trips/t1")!;
     expect(t.memberUserIds).toEqual(["owner", "u2"]);
     expect(t.members[1]).toMatchObject({ id: "m2", userId: "u2", upiId: "ravi@upi" });
-    await ops.join("u2", {}, "t1", "ORB-GOA7K2M", null);
+    expect(await ops.join("u2", {}, "t1", "ORB-GOA7K2M", null)).toEqual({ tripId: "t1" });
     expect(get<Trip>("trips/t1")!.members).toHaveLength(2);
   });
 
@@ -199,18 +200,60 @@ describe("invite function", () => {
     expect(rec.trip.joinRequests?.map((r) => r.userId)).toEqual(["u2"]);
 
     expect(await errCode(ops.decide("u2", "t1", "u2", true))).toBe("permission-denied");
-    await ops.decide("owner", "t1", "u2", false);
+    expect(await ops.decide("owner", "t1", "u2", false)).toEqual({ ok: true });
     expect(get<Trip>("trips/t1")!.joinRequests).toEqual([]);
     expect(get<JoinRequestRecord>("users/u2/joinRequests/t1")!.status).toBe("declined");
 
     await ops.request("u2", {}, "t1", "ORB-GOA7K2M");
-    await ops.decide("owner", "t1", "u2", true);
+    expect(await ops.decide("owner", "t1", "u2", true)).toEqual({ ok: true, approved: true });
     const t = get<Trip>("trips/t1")!;
     expect(t.memberUserIds).toEqual(["owner", "u2"]);
     expect(t.members.find((m) => m.userId === "u2")).toMatchObject({ id: "m2", name: "Ravi" });
     expect(t.joinRequests).toEqual([]);
     expect(get<JoinRequestRecord>("users/u2/joinRequests/t1")!.status).toBe("approved");
     expect(await ops.request("u2", {}, "t1", "ORB-GOA7K2M")).toEqual({ status: "member" });
+  });
+
+  it("someone the admin removed can't walk back in with the old code: they ask, and approval lets them in again", async () => {
+    put("trips/t1", trip({ removed: ["u2"] }));
+    // Their app is shown an approval-only trip, and a plain join is refused
+    expect((await ops.lookup("u2", "ORB-GOA7K2M")).trip?.joinPolicy).toBe("approval");
+    expect(await errCode(ops.join("u2", {}, "t1", "ORB-GOA7K2M", null))).toBe("failed-precondition");
+    expect(get<Trip>("trips/t1")!.memberUserIds).toEqual(["owner"]);
+    // Anyone else still joins the open trip with the same code
+    put("users/u3", { name: "Meera" });
+    await ops.join("u3", {}, "t1", "ORB-GOA7K2M", null);
+    expect(get<Trip>("trips/t1")!.memberUserIds).toEqual(["owner", "u3"]);
+    // Asking and being approved brings them back, and takes them off the list
+    expect(await ops.request("u2", {}, "t1", "ORB-GOA7K2M")).toEqual({ status: "pending" });
+    await ops.decide("owner", "t1", "u2", true);
+    const t = get<Trip>("trips/t1")!;
+    expect(t.memberUserIds).toEqual(["owner", "u3", "u2"]);
+    expect(t.removed).toEqual([]);
+  });
+
+  it("a join request carries the address the sign-in proved, never one typed into the profile", async () => {
+    put("trips/t1", trip({ joinPolicy: "approval" }));
+    put("users/u2", { name: "Ravi", email: "the.owner@agency.com" });
+    await ops.request("u2", { email: "ravi@e.com", email_verified: true }, "t1", "ORB-GOA7K2M");
+    // The proven address, with its middle hidden: the trip's record is read by every member
+    const req = get<Trip>("trips/t1")!.joinRequests!;
+    expect(req).toMatchObject([{ userId: "u2", email: "r•••i@e.com" }]);
+    // And no UPI ID on it at all: that comes from their own profile if they are let in
+    expect(Object.keys(req[0])).not.toContain("upiId");
+    // No proven address: none is shown, rather than the profile's
+    put("trips/t1", trip({ joinPolicy: "approval" }));
+    await ops.request("u2", { email: "ravi@e.com", email_verified: false }, "t1", "ORB-GOA7K2M");
+    expect(get<Trip>("trips/t1")!.joinRequests).toMatchObject([{ userId: "u2", email: null }]);
+  });
+
+  it("someone let in gets their UPI ID from their own profile, as it is then", async () => {
+    put("trips/t1", trip({ joinPolicy: "approval" }));
+    put("users/u2", { name: "Ravi", upiId: "old@upi" });
+    await ops.request("u2", {}, "t1", "ORB-GOA7K2M");
+    put("users/u2", { name: "Ravi", upiId: "new@upi" });
+    await ops.decide("owner", "t1", "u2", true);
+    expect(get<Trip>("trips/t1")!.members.find((m) => m.userId === "u2")).toMatchObject({ upiId: "new@upi" });
   });
 
   it("lets the requester withdraw", async () => {
@@ -232,12 +275,52 @@ describe("invite function", () => {
     expect(get<Trip>("trips/t1")!.memberUserIds).toEqual(["owner"]);
   });
 
-  it("hands a traveller their own tickets when they join an agency trip", async () => {
+  it("hands a friends' trip to someone who is on it, and nothing else", async () => {
+    await ops.join("u2", {}, "t1", "ORB-GOA7K2M", null);
+    expect(await errCode(ops.handover("u2", "t1", "u2"))).toBe("permission-denied");
+    expect(await errCode(ops.handover("owner", "t1", "stranger"))).toBe("failed-precondition");
+    expect(await errCode(ops.handover("owner", "gone", "u2"))).toBe("not-found");
+    expect(await ops.handover("owner", "t1", "u2")).toEqual({ ok: true });
+    const t = get<Trip>("trips/t1")!;
+    expect(t.ownerId).toBe("u2");
+    expect(t.members.filter((m) => m.role === "owner").map((m) => m.userId)).toEqual(["u2"]);
+    expect(t.memberUserIds).toEqual(["owner", "u2"]);
+    // It is not theirs to give any more
+    expect(await errCode(ops.handover("owner", "t1", "owner"))).toBe("permission-denied");
+    put("trips/t1", trip({ agency: { ownerId: "owner", name: "Sahyadri Tours" }, memberUserIds: ["owner", "u2"] }));
+    expect(await errCode(ops.handover("owner", "t1", "u2"))).toBe("failed-precondition");
+  });
+
+  it("on an agency trip a joiner never takes a client's name, tickets or place: they join beside the list", async () => {
     put("trips/t1", trip({ agency: { ownerId: "owner", name: "Sahyadri Tours" } }));
     put("trips/t1/tickets/d1", { id: "d1", forMemberId: "m2", forUid: null });
     put("trips/t1/tickets/d2", { id: "d2", forMemberId: "m9", forUid: null });
+    // Asking for Ravi's row by id, and (from the profile) under Ravi's own name
     await ops.join("u2", {}, "t1", "ORB-GOA7K2M", "m2");
-    expect(get("trips/t1/tickets/d1")).toMatchObject({ forUid: "u2" });
+    const t = get<Trip>("trips/t1")!;
+    expect(t.members.find((m) => m.id === "m2")).toMatchObject({ name: "Ravi", userId: null });
+    expect(t.members.filter((m) => m.userId === "u2")).toHaveLength(1);
+    expect(t.members).toHaveLength(3);
+    // The tickets stay with the name until the agency links the person to it
+    expect(get("trips/t1/tickets/d1")).toMatchObject({ forUid: null });
     expect(get("trips/t1/tickets/d2")).toMatchObject({ forUid: null });
+  });
+
+  it("on an agency trip the code shows a stranger no client names", async () => {
+    put("trips/t1", trip({ agency: { ownerId: "owner", name: "Sahyadri Tours" } }));
+    const seen = (await ops.lookup("u2", "ORB-GOA7K2M")).trip!;
+    expect(seen.members.map((m) => m.name)).toEqual(["Shiv"]);
+    // A friends' trip still lists the names, so someone can say which one they are
+    put("trips/t1", trip());
+    expect((await ops.lookup("u2", "ORB-GOA7K2M")).trip!.members.map((m) => m.name)).toEqual(["Shiv", "Ravi"]);
+  });
+
+  it("an approved request on an agency trip joins beside the list too", async () => {
+    put("trips/t1", trip({ agency: { ownerId: "owner", name: "Sahyadri Tours" }, joinPolicy: "approval" }));
+    await ops.request("u2", {}, "t1", "ORB-GOA7K2M");
+    await ops.decide("owner", "t1", "u2", true);
+    const t = get<Trip>("trips/t1")!;
+    expect(t.members.find((m) => m.id === "m2")).toMatchObject({ userId: null });
+    expect(t.memberUserIds).toEqual(["owner", "u2"]);
   });
 });

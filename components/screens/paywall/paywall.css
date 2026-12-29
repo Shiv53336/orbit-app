@@ -1,0 +1,336 @@
+/*
+ * The tickets at the counter: the paywall, the page about what you have, and the receipt's frame. Navy in both themes,
+ * with white paper tickets on it. Sizes are rem and em, so they follow the phone's text size.
+ */
+.tk-page {
+  --tk-ground: #101b36;
+  background: var(--tk-ground);
+  color: #fff;
+}
+.tk-bar {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  flex: none;
+  padding: calc(var(--safe-t) + 8px) 12px 6px;
+  background: var(--tk-ground);
+}
+.tk-body {
+  width: 100%;
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 4px 16px 18px;
+}
+.tk-h {
+  margin: 0 6px;
+  font-size: clamp(1.5625rem, 7.4vw, 1.875rem);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.tk-lead {
+  margin: 8px 6px 16px;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: #c9d4ea;
+  overflow-wrap: anywhere;
+}
+/* One ticket: a head to pick it by, and under a dashed line what it gives */
+.tk {
+  position: relative;
+  margin-top: 12px;
+  border-radius: 22px;
+  color: var(--color-paper-ink);
+}
+.tk-on {
+  box-shadow:
+    0 0 0 3px var(--tk-ground),
+    0 0 0 6px var(--color-gold-400);
+}
+.tk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 13px;
+  width: 100%;
+  min-height: 72px;
+  padding: 15px 18px;
+  border-radius: 22px;
+  background: var(--color-paper);
+  text-align: left;
+}
+.tk-on .tk-head {
+  border-radius: 22px 22px 0 0;
+}
+.tk-dot {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid #8b8574;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.tk-on .tk-dot {
+  border-color: var(--color-paper-success);
+  background: var(--color-paper-success);
+}
+.tk-dot svg {
+  width: 15px;
+  height: 15px;
+}
+.tk-name {
+  flex: 1 1 8.5rem;
+  min-width: 0;
+}
+.tk-name b {
+  display: block;
+  font-size: 1.1875rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.tk-name small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--color-paper-muted);
+  overflow-wrap: anywhere;
+}
+.tk-name .tk-not {
+  color: #8a3b12;
+  font-weight: 600;
+}
+.tk-price {
+  flex: none;
+  max-width: 100%;
+  margin-left: auto;
+  text-align: right;
+  font-size: 0.875rem;
+  color: var(--color-paper-muted);
+}
+.tk-price strong {
+  display: block;
+  font-size: 1.625rem;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-paper-ink);
+}
+.tk-have {
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: #ddeee4;
+  color: #14513a;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.tk-in {
+  position: relative;
+  padding: 15px 18px 17px;
+  border-radius: 0 0 22px 22px;
+  background: var(--color-paper);
+}
+.tk-in::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: -1px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, #c9c3b4 0 6px, #0000 6px 12px);
+}
+.tk-in::after {
+  content: "";
+  position: absolute;
+  inset: -9px -9px auto;
+  height: 18px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle 9px at 9px 9px, var(--tk-ground) 98%, #0000),
+    radial-gradient(circle 9px at calc(100% - 9px) 9px, var(--tk-ground) 98%, #0000);
+}
+.tk-in ul {
+  display: grid;
+  gap: 9px;
+}
+.tk-in li {
+  display: flex;
+  gap: 11px;
+  font-size: 0.96875rem;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.tk-in li > span {
+  text-wrap: pretty;
+  min-width: 0;
+}
+.tk-in li svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin-top: 1px;
+  color: var(--color-paper-success);
+}
+.tk-warn {
+  margin-bottom: 13px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  background: #fbf0cf;
+  color: #4a3500;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.tk-per {
+  display: flex;
+  margin-bottom: 11px;
+  padding: 3px;
+  border-radius: 14px;
+  background: #ece7da;
+}
+.tk-per button {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 7px;
+  min-height: 44px;
+  padding: 4px 6px;
+  border-radius: 11px;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  font-weight: 600;
+  color: #4b5261;
+}
+.tk-per button[aria-checked="true"] {
+  background: #fff;
+  color: var(--color-paper-ink);
+  font-weight: 700;
+  box-shadow: 0 2px 6px -2px rgba(20, 33, 61, 0.3);
+}
+.tk-save {
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--color-gold-400);
+  color: var(--color-ongold);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.tk-when {
+  margin-bottom: 13px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--color-paper-success);
+}
+.tk-wait {
+  display: inline-block;
+  width: 4.5rem;
+  height: 1.75rem;
+  border-radius: 9px;
+  background: var(--color-paper-well);
+}
+.tk-free {
+  margin: 16px 6px 0;
+  font-size: 0.90625rem;
+  line-height: 1.45;
+  color: #c9d4ea;
+}
+.tk-free b {
+  color: #fff;
+}
+.tk-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 6px auto 0;
+  padding: 0 14px;
+  color: var(--color-gold-400);
+  font-size: 0.90625rem;
+  font-weight: 700;
+  text-align: center;
+}
+.tk-link:disabled {
+  opacity: 0.45;
+}
+.tk-say {
+  margin: 4px 6px 0;
+  padding: 13px 15px;
+  border-radius: 16px;
+  background: #1c2a4d;
+  color: #fff;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.tk-say button {
+  display: block;
+  min-height: 44px;
+  margin: 2px 0 -9px;
+  color: var(--color-gold-400);
+  font-weight: 700;
+}
+.tk-bad {
+  background: #5b211d;
+}
+.tk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 6px;
+}
+.tk-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+  color: #c9d4ea;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tk-dock {
+  position: sticky;
+  z-index: 3;
+  bottom: 0;
+  flex: none;
+  margin-top: auto;
+  padding: 10px 16px max(12px, var(--safe-b));
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--tk-ground);
+}
+.tk-dock > * {
+  max-width: 32rem;
+  margin-inline: auto;
+}
+.tk-dock .pp-btn {
+  width: 100%;
+  min-height: 54px;
+  font-size: 1rem;
+}
+.tk-dock p {
+  margin-top: 9px;
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #c9d4ea;
+}
+/* The heading takes focus for screen readers; it isn't something to press. */
+.tk-page h2:focus-visible {
+  outline: none;
+}
+.tk-page :not(h2):focus-visible {
+  outline: 2px solid var(--color-gold-400);
+  outline-offset: 2px;
+}
+.tk-page .tk-head:focus-visible {
+  outline-offset: -5px;
+  outline-color: #1f3a68;
+}

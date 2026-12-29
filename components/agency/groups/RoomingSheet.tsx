@@ -1,457 +1,394 @@
 "use client";
 
 /**
- * Rooming, for a group of any size. Rooms come first, then people: pick several travellers and tap a room, start
- * the next hotel from the last one, room families together in one tap, and see who still has no room. A room
- * type that says how many it holds (Twin, Triple, Quad) takes no more than that.
+ * Rooms: a full page for each hotel of the trip, for a group of any size. Who has no room yet and which rooms
+ * still have beds; filling room by room, families together in one tap, the next hotel started from the last one,
+ * and the list for the hotel. A room type that says how many it holds (Twin, Triple, Quad) takes no more than that.
  */
-import { useMemo, useState, type FormEvent } from "react";
-import { placeInRoom, stayState, travellers } from "@/lib/agency";
+import { useMemo, useRef, useState } from "react";
+import { guests, stayState, travellers } from "@/lib/agency";
+import { mapsPlaceUrl } from "@/lib/geo";
 import { groupsOf } from "@/lib/groups/groups";
-import { bedsFree, carryRooms, overfull, placeFamilies, placeMany, roomCapacity, roomFill, roomName, roomingListText, splitFamilies, staysOf, unplacedBlocks } from "@/lib/groups/rooming";
+import { familyNews, stayNames, wantsPeople } from "@/lib/groups/hotel";
+import { carryRooms, overfull, placeFamilies, roomCapacity, roomName, staysOf, unplacedBlocks } from "@/lib/groups/rooming";
+import { twinNotes } from "@/lib/groups/twins";
 import { newId } from "@/lib/ids";
 import { findsPerson } from "@/lib/names";
 import { LONG_LIST } from "@/lib/people";
 import { repo } from "@/lib/repo";
-import type { Member, Room, Stay } from "@/lib/types";
+import { stepOf, type Step } from "@/lib/takeBack";
+import type { Room, Stay } from "@/lib/types";
 import { useTripData } from "../../trip/TripContext";
-import { Segmented } from "../../trip/parts";
-import { Button, buttonCls } from "../../ui/Button";
-import { FilterChip } from "../../ui/Chip";
-import { TextField } from "../../ui/Field";
-import { Icon } from "../../ui/Icon";
+import { PageAction, PaperButton, PaperPage, Ticket } from "../../paper";
 import { Sheet } from "../../ui/Sheet";
-import { SwitchRow } from "../../ui/Toggle";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
 import { SearchBox } from "../People";
-import { Chip, Progress } from "../kit";
-import { shareOut, useDevice, useShares } from "../share";
+import { firstName } from "../kit";
+import { FIRST_ROWS, Face, MenuLine, SheetTitle, SoftButton, datesOf, many, nameLine, people } from "../people/parts";
+import { undoing, useLatest } from "../people/records";
+import { RoomList } from "../people/RoomList";
+import { HotelFront, KeyTag, freeWords, roomLine } from "../people/RoomParts";
+import { FillSheet, HotelEdit, HotelForm, ListFilter, PersonRoomSheet, RoomForm, RoomSheet, type RoomsCtx } from "../people/RoomSheets";
+import { sendInvite, useDevice, useShares } from "../share";
 import { GroupsSheet } from "./GroupsSheet";
-import { Block, LINK, Note, Tick } from "./parts";
 
-const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
+type Open = null | { is: "menu" | "hotel" | "rename" | "list" | "groups" } | { is: "fill"; room: string | null } | { is: "person"; id: string } | { is: "room"; id: string } | { is: "form"; id: string | null };
 
 export function RoomingSheet({ onClose }: { onClose: () => void }) {
   const { trip } = useTripData();
+  const live = useLatest(trip);
   const device = useDevice();
-  // One rule for share-or-copy on every screen: the button says what will happen here
   const shares = useShares();
   const stays = useMemo(() => staysOf(trip), [trip]);
   const [stayId, setStayId] = useState(stays[0]?.id ?? "");
-  const [addingStay, setAddingStay] = useState(stays.length === 0);
-  const [hotel, setHotel] = useState("");
-  const [when, setWhen] = useState("");
-  const [carry, setCarry] = useState(true);
-  const [addingRoom, setAddingRoom] = useState(false);
-  const [no, setNo] = useState("");
-  const [kind, setKind] = useState("Twin");
-  const [picked, setPicked] = useState<string[]>([]);
-  const [choosing, setChoosing] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [filter, setFilter] = useState("");
+  const [tab, setTab] = useState<"left" | "rooms">("left");
+  const [open, setOpen] = useState<Open>(null);
+  const [whole, setWhole] = useState(false);
   const [query, setQuery] = useState("");
-  const [groupsOpen, setGroupsOpen] = useState(false);
+  const [list, setList] = useState("");
   const stay = stays.find((s) => s.id === stayId) ?? stays[0];
   const all = useMemo(() => travellers(trip), [trip]);
-  const name = (id: string) => trip.members.find((m) => m.id === id)?.name ?? "Removed";
   const groups = useMemo(() => groupsOf(trip), [trip]);
-  const families = groups.filter((g) => g.kind === "family");
+  const families = useMemo(() => groups.filter((g) => g.kind === "family"), [groups]);
   // Lists and buses narrow the people still to place: "Women", "Bus A"
-  const filters = groups.filter((g) => g.kind !== "family" && g.members.length);
-  /** The last hotel that has rooms: where a new stay starts from */
-  const last = [...stays].reverse().find((s) => s.rooms.some((r) => r.members.length));
+  const lists = groups.filter((g) => g.kind !== "family" && g.members.length);
+  const twins = useMemo(() => twinNotes(trip, all), [trip, all]);
+  const name = (id: string) => all.find((m) => m.id === id)?.name ?? "";
+  const close = () => setOpen(null);
 
-  const save = (next: Stay[]) =>
-    repo()
-      .updateTrip(trip.id, { stays: next }, trip)
-      .catch((e: Error) => toastError(e.message || "Couldn't save the rooming list"));
+  /** What was done while the room by room sheet was open: one Undo for all of it when it closes */
+  const filled = useRef<Step[]>([]);
+  const names = useMemo(() => stayNames(stays), [stays]);
 
-  function addStay(e: FormEvent) {
-    e.preventDefault();
-    if (!hotel.trim()) return;
-    const rooms = carry && last ? carryRooms(last, all, newId) : [];
-    const s: Stay = { id: newId(), hotel: hotel.trim(), when: when.trim(), rooms };
-    void save([...stays, s]);
-    setStayId(s.id);
-    setHotel("");
-    setWhen("");
-    setAddingStay(false);
-    setPicked([]);
-    setAddingRoom(!rooms.length);
-    if (rooms.length) toast(`${rooms.length} rooms copied from ${last!.hotel}`);
+  /** Saves the rooms. With `say` it also says so, and Undo takes back this one change: a person placed since keeps their bed. */
+  function save(next: Stay[], say?: string): Step {
+    const was = live.current;
+    const step = stepOf(was, { stays: next });
+    void repo()
+      .updateTrip(was.id, { stays: next }, was)
+      .catch((e: Error) => toastError(e.message || "Couldn't save the rooms"));
+    if (say) toast(say, { label: "Undo", run: undoing(was.id, [step]) });
+    return step;
   }
+  const setRooms = (rooms: Room[], say: string) => save(stays.map((s) => (s.id === stay!.id ? { ...s, rooms } : s)), say);
 
-  function addRoom(e: FormEvent) {
-    e.preventDefault();
-    if (!stay || !no.trim()) return;
-    void save(stays.map((s) => (s.id === stay.id ? { ...s, rooms: [...s.rooms, { id: newId(), no: no.trim(), kind: kind.trim(), members: [] }] } : s)));
-    // The next room number is usually the next one up
-    setNo(/^\d+$/.test(no.trim()) ? String(Number(no.trim()) + 1) : "");
-  }
-
-  function put(roomId: string): string | null {
-    if (!stay) return null;
-    const out = placeMany(stays, stay.id, roomId, picked);
-    if (!out.ok) return out.reason;
-    void save(out.stays);
-    setPicked([]);
-    setChoosing(false);
-    return null;
-  }
-
-  function together() {
-    if (!stay) return;
-    const out = placeFamilies(stays, stay.id, families);
-    if (out.placed.length) void save(out.stays);
-    const left = out.left.map((f) => f.name);
-    const said = out.placed.length ? `${out.placed.length} ${out.placed.length === 1 ? "family" : "families"} roomed together.` : "";
-    const rest = left.length ? ` No empty room is big enough for ${left.slice(0, 3).join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}. Add rooms, then try again.` : "";
-    if (left.length) toastError((said + rest).trim());
-    else if (said) toast(said);
-    else toast("Every family already shares a room");
-    setPicked([]);
-  }
-
-  /** Copies who shares with whom from the last hotel into this one, which has no rooms yet. */
-  function copyFrom(from: Stay) {
-    if (!stay) return;
-    const rooms = carryRooms(from, all, newId);
-    void save(stays.map((s) => (s.id === stay.id ? { ...s, rooms } : s)));
-    toast(`${rooms.length} rooms copied from ${from.hotel}`);
+  function openStay(id: string) {
+    setStayId(id);
+    setTab("left");
+    setWhole(false);
+    setQuery("");
   }
 
   const st = stay ? stayState(trip, stay) : null;
-  const before = stay ? [...stays.slice(0, stays.indexOf(stay))].reverse().find((s) => s.rooms.some((r) => r.members.length)) : undefined;
-  const inFilter = filters.find((g) => g.id === filter);
-  const pool = st ? st.unplaced.filter((m) => (!inFilter || inFilter.members.includes(m.id)) && findsPerson(query, m.name)) : [];
-  const blocks = unplacedBlocks(pool, families);
-  const on = new Set(picked);
-  const toggle = (ids: string[]) => setPicked((cur) => (ids.every((id) => cur.includes(id)) ? cur.filter((id) => !ids.includes(id)) : [...cur, ...ids.filter((id) => !cur.includes(id))]));
-  const split = stay ? splitFamilies(stay, families) : [];
+  const left = st?.unplaced ?? [];
+  const none = !stay;
+  // Travellers only: a leader with no room is not somebody left over, and can still be given one
+  const total = st?.total ?? guests(trip).length;
+  const settled = !!stay && total > 0 && left.length === 0;
+  const showing = left.length ? tab : "rooms";
+  const inList = lists.find((g) => g.id === list);
+  const ctx: RoomsCtx | null = stay ? { trip, stays, stay, all, unplaced: left, staff: st?.staff ?? [], families, lists, twins } : null;
+  /** The last hotel before this one that has people in its rooms: an empty hotel can start from it */
+  const before = stay && !stay.rooms.length ? [...stays.slice(0, stays.indexOf(stay))].reverse().find((s) => s.rooms.some((r) => r.members.length)) : undefined;
   const over = stay ? overfull(stay) : [];
-  const waitingFamilies = st ? families.filter((f) => f.members.length > 1 && f.members.some((id) => st.unplaced.some((m) => m.id === id))).length : 0;
+  const { apart, can, cannot } = useMemo(() => familyNews(stays, stay?.id ?? "", families), [stays, stay?.id, families]);
+
+  /** Each family that can be put in one room is; the button is there only when at least one can (familyNews). */
+  function together() {
+    if (!stay) return;
+    const { stays: next, placed } = placeFamilies(stays, stay.id, families);
+    if (placed.length) save(next, placed.length === 1 ? `${placed[0].name} is in one room` : `${placed.length} families have a room each`);
+  }
+
+  const blocks = unplacedBlocks(
+    left.filter((m) => (!inList || inList.members.includes(m.id)) && findsPerson(query, m.name)),
+    families,
+  );
+  const queue = blocks.flatMap((b) => b.people.map((m) => ({ m, family: b.family })));
+  // Rooms that still want people come first, in the hotel's own order otherwise
+  const rooms = stay ? [...stay.rooms].sort((a, b) => Number(wantsPeople(b)) - Number(wantsPeople(a))).filter((r) => !query || r.no.toLowerCase().includes(query.trim().toLowerCase()) || r.members.some((id) => findsPerson(query, name(id)))) : [];
+  const count = showing === "left" ? queue.length : rooms.length;
+  const cut = whole || query ? count : FIRST_ROWS;
+  const long = showing === "left" ? left.length > LONG_LIST : (stay?.rooms.length ?? 0) > LONG_LIST * 2;
+  const bedCount = stay ? stay.rooms.reduce((n, r) => n + (roomCapacity(r.kind) ?? r.members.length), 0) : 0;
 
   return (
     <>
-      <Sheet
-        open
+      <PaperPage
+        className="tv-page ag-page"
+        title="Rooms"
+        backLabel="Back to Manage"
         onClose={onClose}
-        title="Rooming"
-        snapPoints={["half", "full"]}
-        initialSnap="full"
-        footer={
-          stay && !addingStay ? (
-            picked.length ? (
-              <div className="flex gap-2">
-                <button type="button" onClick={() => setChoosing(true)} className={buttonCls({ variant: "primary", size: "lg", className: "flex-1 min-w-0" })}>
-                  <Icon name="bed" className="w-4 h-4 shrink-0" strokeWidth={2.2} />
-                  <span className="truncate">Choose a room for {picked.length}</span>
-                </button>
-                <Button variant="secondary" size="lg" onClick={() => setPicked([])}>
-                  Clear
-                </Button>
+        trip={trip}
+        pill={<span className="truncate max-w-[70vw]">{trip.name}</span>}
+        heading={stay ? <span className="rm-name">{stay.hotel}</span> : "Rooms"}
+        sub={stay ? stay.when || many(stay.rooms.length, "room") : datesOf(trip)}
+        action={none ? undefined : <PageAction label="Add a room" onClick={() => setOpen({ is: "form", id: null })}>Add</PageAction>}
+        onMenu={() => setOpen({ is: "menu" })}
+        menuLabel="More for rooms"
+      >
+        <Ticket
+          live
+          label="Rooms so far"
+          stub={
+            none ? (
+              <PaperButton tone="gold" className="w-full" onClick={() => setOpen({ is: "hotel" })}>
+                Add the hotel
+              </PaperButton>
+            ) : (
+              <div className="pp-acts">
+                {!total ? (
+                  <PaperButton tone="gold" icon={shares ? "users" : "copy"} onClick={() => void sendInvite(trip, device)}>
+                    {shares ? "Invite" : "Copy invite"}
+                  </PaperButton>
+                ) : !stay.rooms.length && before ? (
+                  <PaperButton tone="gold" icon="copy" onClick={() => setRooms(carryRooms(before, all, newId), `Rooms copied from ${names.get(before.id)}`)}>
+                    Copy the rooms
+                  </PaperButton>
+                ) : settled ? (
+                  <PaperButton tone="gold" icon={shares ? "send" : "copy"} onClick={() => setOpen({ is: "list" })}>
+                    {shares ? "Send to hotel" : "Copy for hotel"}
+                  </PaperButton>
+                ) : (
+                  <PaperButton tone="gold" icon="bed" onClick={() => setOpen(stay.rooms.length ? { is: "fill", room: null } : { is: "form", id: null })}>
+                    {stay.rooms.length ? `Place ${left.length}` : "Add rooms"}
+                  </PaperButton>
+                )}
+                <PaperButton icon="plus" onClick={() => setOpen({ is: "form", id: null })}>
+                  Add room
+                </PaperButton>
+              </div>
+            )
+          }
+        >
+          {none ? (
+            <>
+              <h2 className="tv-h">No hotel yet</h2>
+              <p className="pp-note">Add the hotel and its rooms, then put people in them.</p>
+            </>
+          ) : (
+            <div className="tv-side">
+              <div>
+                <h2 className="tv-h">{!total ? `${many(stay.rooms.length, "room")} ready` : settled ? "Everyone has a room" : left.length === 1 ? "1 person needs a room" : `${left.length} people need a room`}</h2>
+                <p className="pp-note">
+                  {!total ? "Names show here as people join." : settled ? `${people(st!.heads)} in ${many(stay.rooms.filter((r) => r.members.length).length, "room")}` : !stay.rooms.length ? (before ? `Start from ${names.get(before.id)}, or add its rooms` : "This hotel has no rooms yet") : left.length === total ? "Nobody is placed yet" : `${total - left.length} of ${total} have one`}
+                </p>
+              </div>
+              <HotelFront rooms={stay.rooms} />
+            </div>
+          )}
+        </Ticket>
+
+        {stay && (
+          <div>
+            {stays.length > 1 && (
+              <div className="tv-pick px-4 pt-[18px]" role="group" aria-label="Which hotel">
+                {stays.map((s) => (
+                  <button key={s.id} type="button" aria-pressed={s.id === stay.id} onClick={() => openStay(s.id)}>
+                    {names.get(s.id)}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {left.length > 0 ? (
+              <div className="tv-tabs">
+                <div role="group" aria-label="What to show" className="pp-tabs">
+                  <button type="button" aria-pressed={showing === "left"} onClick={() => (setTab("left"), setWhole(false), setQuery(""))}>
+                    No room, {left.length}
+                  </button>
+                  <button type="button" aria-pressed={showing === "rooms"} onClick={() => (setTab("rooms"), setWhole(false), setQuery(""))}>
+                    Rooms, {stay.rooms.length}
+                  </button>
+                </div>
               </div>
             ) : (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const r = await shareOut(device, { title: `${trip.name}: rooming list`, text: roomingListText(trip, stay) });
-                    if (r === "copied") toast("Rooming list copied");
-                  }}
-                  className={buttonCls({ variant: "primary", size: "lg", className: "flex-1" })}
-                >
-                  <Icon name={shares ? "share" : "copy"} className="w-4 h-4" strokeWidth={2.2} />
-                  {shares ? "Share with the hotel" : "Copy for the hotel"}
-                </button>
-                <Button variant="secondary" size="lg" onClick={() => setAddingRoom(true)}>
-                  Add room
-                </Button>
+              stay.rooms.length > 0 && (
+                <p className="tv-line pt-5">
+                  {many(stay.rooms.length, "room")} <b>{many(bedCount, "bed")}</b>
+                </p>
+              )
+            )}
+
+            {(over.length > 0 || apart.length > 0) && (
+              <div className="tv-tint mx-4 mt-2.5 space-y-1" role="status">
+                {over.map((r) => (
+                  <p key={r.id}>
+                    {roomName(r, stay.rooms.indexOf(r))} has {people(r.members.length)}; a {r.kind.trim()} holds {roomCapacity(r.kind)}.
+                  </p>
+                ))}
+                {apart.map((s) => (
+                  <p key={s.family.id}>
+                    {s.family.name} is not together: {[...s.rooms.map((r) => roomName(r, stay.rooms.indexOf(r))), ...(s.unplaced ? [`${s.unplaced} with no room`] : [])].join(", ")}.
+                  </p>
+                ))}
               </div>
-            )
-          ) : undefined
-        }
-      >
-        <div className="space-y-3">
-          {stays.length > 1 && !addingStay && <Segmented label="Hotel stay" value={stay?.id ?? ""} onChange={(id) => (setStayId(id), setPicked([]))} options={stays.map((s) => ({ key: s.id, label: s.when ? `${s.hotel} · ${s.when}` : s.hotel }))} />}
+            )}
 
-          {addingStay ? (
-            <form onSubmit={addStay} className="bg-card rounded-2xl border border-line p-4 space-y-3">
-              <h3 className="t-title text-ink">{stays.length ? "Another hotel stay" : "Which hotel?"}</h3>
-              <TextField id="st-hotel" label="Hotel" required maxLength={50} value={hotel} onChange={(e) => setHotel(e.target.value)} placeholder="e.g., Hotel Ganges View" autoFocus />
-              <TextField id="st-when" label="Nights" maxLength={30} value={when} onChange={(e) => setWhen(e.target.value)} placeholder="e.g., 2 nights, Dec 18 – 20" />
-              {last && <SwitchRow id="st-carry" title={`Start from ${last.hotel}`} description="The same people share again. You add the new room numbers when the hotel sends them." checked={carry} onChange={setCarry} />}
-              <div className="flex gap-2">
-                <Button type="submit" size="lg" className="flex-1" disabled={!hotel.trim()}>
-                  Add stay
-                </Button>
-                {stays.length > 0 && (
-                  <Button variant="secondary" size="lg" onClick={() => setAddingStay(false)}>
-                    Cancel
-                  </Button>
-                )}
+            {can.length > 0 && (
+              <div className="tv-tint mx-4 mt-2.5 flex items-center gap-3">
+                <p className="flex-1 min-w-0">{can.length === 1 ? `${can[0].name} can share a room.` : `${can.length} families can share a room each.`}</p>
+                <SoftButton solid onClick={together} aria-label={can.length === 1 ? `Put ${can[0].name} in one room` : `Put ${can.length} families in a room each`}>
+                  Room together
+                </SoftButton>
               </div>
-            </form>
-          ) : (
-            stay &&
-            st && (
-              <>
-                <div className="bg-card rounded-2xl border border-line shadow-xs p-4 space-y-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="t-title text-ink truncate">{stay.hotel}</span>
-                    <span className={cn("t-label font-semibold shrink-0", st.unplaced.length ? "text-gold-800" : "text-success")}>
-                      {st.placed} of {st.total} placed
-                    </span>
-                  </div>
-                  <Progress value={st.placed} total={st.total} height="h-2" label={`${st.placed} of ${st.total} travellers have a room`} />
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="t-label text-muted">{[stay.when, `${stay.rooms.length} room${stay.rooms.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</span>
-                    <button type="button" onClick={() => setAddingStay(true)} className={LINK}>
-                      Add another stay
-                    </button>
-                  </div>
-                </div>
+            )}
+            {showing === "left" && cannot.length > 0 && <p className="tv-tint mx-4 mt-2.5">{`No empty room is big enough for ${nameLine(cannot.map((f) => f.name))}.`}</p>}
 
-                {stay.rooms.length === 0 && before && (
-                  <div className="bg-card rounded-2xl border border-line p-4 space-y-2.5">
-                    <h3 className="t-title text-ink">Start from {before.hotel}?</h3>
-                    <p className="t-label text-muted">Copies who shares with whom, {before.rooms.filter((r) => r.members.length).length} rooms. You add this hotel&apos;s room numbers afterwards.</p>
-                    <Button size="lg" full onClick={() => copyFrom(before)}>
-                      Copy the rooms from {before.hotel}
-                    </Button>
-                  </div>
-                )}
+            {long && (
+              <div className="px-4 pt-2.5">
+                <SearchBox value={query} onChange={setQuery} label={showing === "left" ? "Search travellers with no room yet" : "Search rooms by number or name"} placeholder={showing === "left" ? "Find a traveller" : "Find a room or a name"} />
+              </div>
+            )}
+            {showing === "left" && lists.length > 0 && (
+              <div className="px-4 pt-3">
+                <ListFilter lists={lists} value={list} onChange={setList} />
+              </div>
+            )}
 
-                {(over.length > 0 || split.length > 0) && (
-                  <div className="rounded-2xl bg-gold-50 border border-gold-200 px-3.5 py-3 space-y-1">
-                    {over.map((r) => (
-                      <Note key={r.id} tone="warn">
-                        {roomName(r, stay.rooms.indexOf(r))} has {r.members.length} people; a {r.kind.trim()} holds {roomCapacity(r.kind)}.
-                      </Note>
-                    ))}
-                    {split.map((s) => (
-                      <Note key={s.family.id} tone="warn">
-                        {s.family.name} is not together: {[...s.rooms.map((r) => roomName(r, stay.rooms.indexOf(r))), ...(s.unplaced ? [`${s.unplaced} with no room`] : [])].join(", ")}.
-                      </Note>
-                    ))}
-                  </div>
-                )}
-
-                {addingRoom && (
-                  <form onSubmit={addRoom} className="bg-card rounded-2xl border border-line p-4 space-y-3">
-                    <div className="flex gap-2">
-                      <div className="flex-1">
-                        <TextField id="rm-no" label="Room" required maxLength={12} value={no} onChange={(e) => setNo(e.target.value)} placeholder="e.g., 201" autoFocus />
-                      </div>
-                      <div className="flex-1">
-                        <TextField id="rm-kind" label="Type" maxLength={16} value={kind} onChange={(e) => setKind(e.target.value)} placeholder="Twin, Triple…" />
-                      </div>
-                    </div>
-                    <Note>{roomCapacity(kind) ? `A ${kind.trim()} takes up to ${roomCapacity(kind)}.` : "Twin, Triple and Quad set how many the room takes."}</Note>
-                    <div className="flex gap-2">
-                      <Button type="submit" size="lg" className="flex-1" disabled={!no.trim()}>
-                        Add room
-                      </Button>
-                      <Button variant="secondary" size="lg" onClick={() => setAddingRoom(false)}>
-                        Done
-                      </Button>
-                    </div>
-                  </form>
-                )}
-
-                {st.unplaced.length > 0 && (
-                  <Block edge="gold" title="No room yet" count={`${st.unplaced.length} left`}>
-                    <div className="p-3 space-y-2.5">
-                      {stay.rooms.length > 0 && <p className="t-label font-semibold text-muted">Tap the people who share, then choose their room.</p>}
-                      {st.unplaced.length > LONG_LIST && <SearchBox value={query} onChange={setQuery} label="Search travellers with no room yet" />}
-                      {filters.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show only">
-                          <FilterChip active={!inFilter} onClick={() => setFilter("")}>
-                            All
-                          </FilterChip>
-                          {filters.map((g) => (
-                            <FilterChip key={g.id} active={inFilter?.id === g.id} onClick={() => setFilter(g.id)}>
-                              {g.name}
-                            </FilterChip>
-                          ))}
-                        </div>
-                      )}
-                      <div className="flex flex-wrap items-center gap-x-3">
-                        {waitingFamilies > 0 && stay.rooms.length > 0 && (
-                          <button type="button" onClick={together} className={LINK}>
-                            <Icon name="users" className="w-4 h-4" strokeWidth={2.2} />
-                            Room {waitingFamilies === 1 ? "the family" : `${waitingFamilies} families`} together
-                          </button>
-                        )}
-                        <button type="button" onClick={() => setGroupsOpen(true)} className={LINK}>
-                          {families.length ? "Families and pairs" : "Set up families and pairs"}
+            {count > 0 ? (
+              <div className={cn("pp-card tv-box", showing === "left" && !long && !lists.length && !can.length && !cannot.length && !over.length && !apart.length && "mt-1.5")}>
+                {showing === "left"
+                  ? queue.slice(0, cut).map(({ m, family }) => (
+                      <div key={m.id} className="tv-row">
+                        <button type="button" onClick={() => setOpen({ is: "person", id: m.id })} className="tv-who">
+                          <Face name={m.name} />
+                          <span>
+                            <b className="tv-name">{m.name}</b>
+                            <span className="tv-sub">{[family?.name ?? "No room yet", twins.get(m.id)].filter(Boolean).join(", ")}</span>
+                          </span>
                         </button>
+                        <SoftButton onClick={() => setOpen({ is: "person", id: m.id })} aria-label={`Choose a room for ${m.name}`}>
+                          Place
+                        </SoftButton>
                       </div>
-                    </div>
-                    {pool.length === 0 && <p className="px-4 py-3 t-label text-muted">{query ? "No one by that name is waiting for a room." : "Nobody in this list is waiting for a room."}</p>}
-                    {blocks.map((b) => (
-                      <div key={b.family?.id ?? "rest"}>
-                        {b.family && (
-                          <button type="button" onClick={() => toggle(b.people.map((m) => m.id))} aria-pressed={b.people.every((m) => on.has(m.id))} className="press w-full min-h-12 pl-4 pr-3 flex items-center justify-between gap-2 bg-well text-left">
-                            <span className="t-label font-bold text-ink min-w-0 truncate">{b.family.name}</span>
-                            <span className="t-label font-semibold text-orbit-700 shrink-0">{b.people.every((m) => on.has(m.id)) ? "Picked" : `Pick all ${b.people.length}`}</span>
-                          </button>
-                        )}
-                        {b.people.map((m) => (
-                          <PersonTick key={m.id} m={m} on={on.has(m.id)} onToggle={() => toggle([m.id])} />
-                        ))}
-                      </div>
-                    ))}
-                  </Block>
+                    ))
+                  : rooms.slice(0, cut).map((r) => {
+                      const free = freeWords(r);
+                      const inside = r.members.map(name).filter(Boolean);
+                      const called = roomName(r, stay.rooms.indexOf(r));
+                      return (
+                        <button key={r.id} type="button" onClick={() => setOpen({ is: "room", id: r.id })} className="tv-ex" aria-label={`${called}, ${inside.length ? nameLine(inside, 9) : "empty"}, ${roomLine(r)}, ${free.text}`}>
+                          <KeyTag no={r.no} />
+                          <span>
+                            <b className="tv-name">{inside.length ? nameLine(inside.map(firstName), 4) : r.no.trim() ? "Empty" : called}</b>
+                            <span className="tv-sub">{roomLine(r)}</span>
+                          </span>
+                          <span className={cn("tv-end", free.tone || "text-muted")}>{free.text}</span>
+                        </button>
+                      );
+                    })}
+                {cut < count && (
+                  <button type="button" onClick={() => setWhole(true)} className="tv-more">
+                    Show {count - cut} more
+                  </button>
                 )}
-
-                {stay.rooms.length > 0 ? (
-                  <Block edge="green" title="Rooms" count={`${stay.rooms.filter((r) => r.members.length).length} filled`}>
-                    {stay.rooms.map((r, i) =>
-                      editing === r.id ? (
-                        <RoomEdit
-                          key={r.id}
-                          room={r}
-                          onSave={(patch) => (void save(stays.map((s) => (s.id === stay.id ? { ...s, rooms: s.rooms.map((x) => (x.id === r.id ? { ...x, ...patch } : x)) } : s))), setEditing(null))}
-                          onRemove={r.members.length ? undefined : () => (void save(stays.map((s) => (s.id === stay.id ? { ...s, rooms: s.rooms.filter((x) => x.id !== r.id) } : s))), setEditing(null))}
-                          onCancel={() => setEditing(null)}
-                        />
-                      ) : (
-                        <div key={r.id} className="pl-4 pr-1.5 py-2 space-y-2">
-                          <div className="flex items-center gap-2">
-                            <span className="flex-1 min-w-0">
-                              <span className="block t-body font-semibold text-ink break-words">{roomName(r, i)}</span>
-                              <span className="block t-label text-muted">{[r.no.trim() ? r.kind : "No number yet", roomFill(r)].filter(Boolean).join(" · ")}</span>
-                            </span>
-                            {(bedsFree(r) ?? 0) < 0 && <Chip tone="warn">Too many</Chip>}
-                            <button type="button" onClick={() => setEditing(r.id)} aria-label={`Change ${roomName(r, i)}`} className="press w-12 h-12 rounded-full text-muted flex items-center justify-center shrink-0">
-                              <Icon name="pencil" className="w-4 h-4" strokeWidth={2.2} />
-                            </button>
-                          </div>
-                          {r.members.length > 0 ? (
-                            <div className="flex flex-wrap gap-1.5 pr-2 pb-1">
-                              {r.members.map((id) => (
-                                <button key={id} type="button" onClick={() => void save(placeInRoom(stays, stay.id, id, null))} aria-label={`Take ${name(id)} out of ${roomName(r, i)}`} className="press min-h-12 max-w-full pl-3.5 pr-2.5 rounded-full bg-orbit-50 text-ink t-label font-semibold inline-flex items-center gap-1.5">
-                                  <span className="min-w-0 truncate">{name(id)}</span>
-                                  <Icon name="x" className="w-3.5 h-3.5 text-muted shrink-0" strokeWidth={2.4} />
-                                </button>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="t-label text-muted pb-1">Empty. Pick people above, then choose this room.</p>
-                          )}
-                        </div>
-                      ),
-                    )}
-                  </Block>
-                ) : (
-                  !addingRoom && <p className="t-label text-muted">Add the rooms the hotel has given you, then place each traveller.</p>
-                )}
-              </>
-            )
-          )}
-        </div>
-      </Sheet>
-
-      {choosing && stay && <RoomChooser stay={stay} count={picked.length} names={picked.map(name)} onPick={put} onClose={() => setChoosing(false)} />}
-      {groupsOpen && <GroupsSheet start="family" onClose={() => setGroupsOpen(false)} />}
-    </>
-  );
-}
-
-function PersonTick({ m, on, onToggle }: { m: Member; on: boolean; onToggle: () => void }) {
-  return (
-    <button type="button" role="checkbox" aria-checked={on} onClick={onToggle} className={cn("press w-full min-h-14 pl-4 pr-3 py-2 flex items-center gap-3 text-left border-t border-line transition-colors duration-200", on && "bg-success-tint")}>
-      <Tick on={on} square />
-      <span className="flex-1 min-w-0 t-body font-semibold text-ink break-words">{m.name}</span>
-    </button>
-  );
-}
-
-/** The room's number and type, changed in place: a room copied from the last hotel has no number yet. */
-function RoomEdit({ room, onSave, onRemove, onCancel }: { room: Room; onSave: (patch: Pick<Room, "no" | "kind">) => void; onRemove?: () => void; onCancel: () => void }) {
-  const [no, setNo] = useState(room.no);
-  const [kind, setKind] = useState(room.kind);
-  const cap = roomCapacity(kind);
-  const tooSmall = cap != null && room.members.length > cap;
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!tooSmall) onSave({ no: no.trim(), kind: kind.trim() });
-      }}
-      className="p-4 space-y-3"
-    >
-      <div className="flex gap-2">
-        <div className="flex-1">
-          <TextField id={`re-no-${room.id}`} label="Room" maxLength={12} value={no} onChange={(e) => setNo(e.target.value)} placeholder="e.g., 201" autoFocus />
-        </div>
-        <div className="flex-1">
-          <TextField id={`re-kind-${room.id}`} label="Type" maxLength={16} value={kind} onChange={(e) => setKind(e.target.value)} placeholder="Twin, Triple…" />
-        </div>
-      </div>
-      {tooSmall && (
-        <Note tone="bad">
-          A {kind.trim()} holds {cap}, and {people(room.members.length)} are in this room. Take someone out first.
-        </Note>
-      )}
-      <div className="flex gap-2">
-        <Button type="submit" size="lg" className="flex-1" disabled={tooSmall}>
-          Save
-        </Button>
-        <Button variant="secondary" size="lg" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-      {onRemove && (
-        <button type="button" onClick={onRemove} className="press w-full min-h-12 t-label font-semibold text-danger">
-          Remove this room
-        </button>
-      )}
-    </form>
-  );
-}
-
-/** The rooms of a stay, to put the picked people in. A room that cannot take them says why and stays as it is. */
-function RoomChooser({ stay, count, names, onPick, onClose }: { stay: Stay; count: number; names: string[]; onPick: (roomId: string) => string | null; onClose: () => void }) {
-  const { trip } = useTripData();
-  const [refused, setRefused] = useState<string | null>(null);
-  const name = (id: string) => trip.members.find((m) => m.id === id)?.name ?? "Removed";
-  // Rooms with space for all of them first
-  const rooms = stay.rooms.map((room, index) => ({ room, index, free: bedsFree(room) })).sort((a, b) => Number((b.free ?? 99) >= count) - Number((a.free ?? 99) >= count));
-  return (
-    <Sheet open onClose={onClose} title={`A room for ${people(count)}`} snapPoints={["half", "full"]} initialSnap="full">
-      <div className="space-y-3">
-        <p className="t-label font-semibold text-muted [overflow-wrap:anywhere]">
-          {names.slice(0, 4).join(", ")}
-          {names.length > 4 ? ` and ${names.length - 4} more` : ""}
-        </p>
-        {refused && (
-          <p role="alert" className="flex items-start gap-2.5 px-3.5 py-3 rounded-2xl bg-danger-tint t-label font-bold text-danger">
-            <Icon name="alert" className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2.2} />
-            <span>{refused}</span>
-          </p>
+              </div>
+            ) : (
+              (query || inList || showing === "rooms") && <p className="tv-line pt-4">{query ? "Nothing here by that name." : showing === "rooms" ? "No rooms yet." : "Nobody in this list is waiting for a room."}</p>
+            )}
+          </div>
         )}
-        <div className="bg-card rounded-2xl border border-line divide-y divide-line overflow-hidden">
-          {rooms.map(({ room, index, free }) => {
-            const fits = free == null || free >= count;
-            return (
-              <button key={room.id} type="button" onClick={() => setRefused(onPick(room.id))} className={cn("press w-full min-h-16 pl-4 pr-3 py-2.5 flex items-center gap-3 text-left", !fits && "opacity-60")}>
-                <span className="flex-1 min-w-0">
-                  <span className="block t-body font-semibold text-ink break-words">
-                    {roomName(room, index)}
-                    {room.no.trim() && room.kind ? ` · ${room.kind}` : ""}
-                  </span>
-                  <span className="block t-label text-muted [overflow-wrap:anywhere]">{room.members.length ? room.members.map(name).join(", ") : "Empty"}</span>
-                </span>
-                <Chip tone={!fits ? "warn" : room.members.length ? "navy" : "ok"}>{free == null ? people(room.members.length) : free <= 0 ? "Full" : `${free} free`}</Chip>
-              </button>
+        <p className="tv-foot">Each traveller sees only their own room.</p>
+      </PaperPage>
+
+      {open?.is === "menu" && (
+        <Sheet open onClose={close} title={<SheetTitle>Rooms</SheetTitle>}>
+          <div className="tv-menu">
+            {stay && (
+              <MenuLine icon={shares ? "send" : "copy"} onClick={() => setOpen({ is: "list" })}>
+                {shares ? "Send the list to the hotel" : "Copy the list for the hotel"}
+              </MenuLine>
+            )}
+            <MenuLine icon="plus" onClick={() => setOpen({ is: "hotel" })}>
+              {stay ? "Add another hotel" : "Add the hotel"}
+            </MenuLine>
+            {stay && (
+              <MenuLine icon="pencil" onClick={() => setOpen({ is: "rename" })}>
+                Change the hotel&apos;s name or nights
+              </MenuLine>
+            )}
+            <MenuLine icon="users" onClick={() => setOpen({ is: "groups" })} note={families.length ? `${many(families.length, "family or pair", "families and pairs")}` : "People who share a room, placed in one tap"}>
+              {families.length ? "Families and pairs" : "Set up families and pairs"}
+            </MenuLine>
+            {stay && (
+              <MenuLine icon="navigate" href={mapsPlaceUrl({ place: stay.hotel, coords: null })} onClick={close}>
+                Find the hotel on Google Maps
+              </MenuLine>
+            )}
+          </div>
+        </Sheet>
+      )}
+      {open?.is === "hotel" && (
+        <HotelForm
+          trip={trip}
+          stays={stays}
+          all={all}
+          onClose={close}
+          onSave={(s, say) => {
+            save([...stays, s], say);
+            openStay(s.id);
+          }}
+        />
+      )}
+      {open?.is === "rename" && stay && <HotelEdit stay={stay} onClose={close} onSave={(patch) => save(stays.map((s) => (s.id === stay.id ? { ...s, ...patch } : s)), "Hotel saved")} />}
+      {open?.is === "list" && stay && <RoomList stay={stay} onClose={close} />}
+      {open?.is === "groups" && <GroupsSheet start="family" onClose={close} />}
+      {ctx && open?.is === "fill" && (
+        <FillSheet
+          key={open.room ?? "next"}
+          ctx={ctx}
+          start={open.room}
+          onSave={(next) => void filled.current.push(save(next))}
+          onDone={(changed) => {
+            close();
+            const steps = filled.current.splice(0);
+            if (changed) toast(left.length ? `${people(left.length)} still ${left.length === 1 ? "needs" : "need"} a room` : "Everyone has a room", { label: "Undo", run: undoing(trip.id, steps) });
+          }}
+          onAddRoom={() => {
+            filled.current = [];
+            setOpen({ is: "form", id: null });
+          }}
+        />
+      )}
+      {ctx && open?.is === "person" && <PersonRoomSheet key={open.id} ctx={ctx} memberId={open.id} onSave={save} onClose={close} onAddRoom={() => setOpen({ is: "form", id: null })} />}
+      {ctx && open?.is === "room" && (
+        <RoomSheet
+          ctx={ctx}
+          roomId={open.id}
+          onClose={close}
+          onMove={(id) => setOpen({ is: "person", id })}
+          onFill={() => setOpen({ is: "fill", room: open.id })}
+          onEdit={() => setOpen({ is: "form", id: open.id })}
+          onRemove={() => {
+            const r = stay!.rooms.find((x) => x.id === open.id)!;
+            setRooms(
+              stay!.rooms.filter((x) => x.id !== r.id),
+              `${roomName(r, stay!.rooms.indexOf(r))} removed`,
             );
-          })}
-        </div>
-        <p className="t-label text-muted">A Twin holds 2, a Triple 3, a Quad 4. A type without a size, like Suite, takes whoever you put in it.</p>
-      </div>
-    </Sheet>
+            close();
+          }}
+        />
+      )}
+      {stay && open?.is === "form" && (
+        <RoomForm
+          stay={stay}
+          room={stay.rooms.find((r) => r.id === open.id) ?? null}
+          onClose={close}
+          onSave={(patch, again) => {
+            const old = stay.rooms.find((r) => r.id === open.id);
+            // The sheet stays open for the next room and says it itself: a note at the bottom would lie over its buttons
+            if (!old && again) {
+              const step = save(stays.map((s) => (s.id === stay.id ? { ...s, rooms: [...s.rooms, { id: newId(), ...patch, members: [] }] } : s)));
+              return undoing(trip.id, [step]);
+            }
+            if (old) setRooms(stay.rooms.map((r) => (r.id === old.id ? { ...r, ...patch } : r)), `${patch.no ? `Room ${patch.no}` : "Room"} saved`);
+            else setRooms([...stay.rooms, { id: newId(), ...patch, members: [] }], `Room ${patch.no} added`);
+            close();
+          }}
+        />
+      )}
+    </>
   );
 }

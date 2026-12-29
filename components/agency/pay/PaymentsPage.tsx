@@ -1,174 +1,364 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { guests, payState, type PayRow } from "@/lib/agency";
+import { twinNotes } from "@/lib/groups/twins";
 import { findsPerson } from "@/lib/names";
-import { howSummary, planLine, standingLine } from "@/lib/pay/lines";
+import { saveFile } from "@/lib/native";
+import { fileStem, payCsv } from "@/lib/pay/export";
+import { howSummary, planLine } from "@/lib/pay/lines";
 import { stepsFor } from "@/lib/pay/plan";
+import { byName, leadingLine, owingGroups, owingLine, paidAndFree, paidLine, payTotals } from "@/lib/pay/view";
 import { recordOf } from "@/lib/people";
-import { Icon } from "../../ui/Icon";
+import { PageAction, PaperButton, PaperPage, People, Ticket } from "../../paper";
+import { Icon, type IconName } from "../../ui/Icon";
+import { Sheet } from "../../ui/Sheet";
 import { RollingNumber } from "../../ui/SlidingTabs";
-import { cn } from "../../ui/cn";
-import { AgencyPage, CARD, DOCK_BTN, GOLD_BAR, LinkRow, NAVY_BTN, Progress, Slab } from "../kit";
-import { useListSearch } from "../People";
-import { TripHowSheet } from "./HowSheet";
-import { Avatar, Legend } from "./parts";
+import { toast, toastError } from "../../ui/Toast";
+import { AgencyHowSheet, TripHowSheet } from "./HowSheet";
+import { Face, FindBox, FitAmount, amountSize } from "./parts";
 import { PersonPaySheet } from "./PersonPay";
-import { PlanPage } from "./PlanPage";
+import { PriceSheet } from "./PriceSheet";
 import { RecordSheet } from "./RecordSheet";
 import { RemindSheet } from "./RemindSheet";
 import { usePay } from "./usePay";
 
+/** How many people a list shows before "Show more": a trip of 150 opens as fast as a trip of 8 */
+const FIRST = 8;
+const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
+const travellers = (n: number) => (n === 1 ? "1 traveller" : `${n} travellers`);
+
+type Open = { kind: "price" | "how" | "menu" } | { kind: "add"; who: string } | { kind: "remind"; rows: PayRow[] } | { kind: "person"; id: string };
+
 /**
  * Who has paid, who still owes, and what is due now: the trip's payments. A record only: Orbit never collects
- * or holds money. Each traveller's row opens their own payments; the plan and how travellers pay are set here.
+ * or holds money. The ticket has the two numbers that matter and one gold button; each traveller's row opens
+ * their own payments; the price, how travellers pay and the saved list are behind the menu.
  */
 export function PaymentsSheet({ onClose }: { onClose: () => void }) {
-  const { trip, pay, today, fmt, date, how, currency } = usePay();
-  const [setup, setSetup] = useState(!pay);
-  const [recording, setRecording] = useState<string | null>(null);
-  const [reminding, setReminding] = useState<PayRow[] | null>(null);
-  const [person, setPerson] = useState<string | null>(null);
-  const [howOpen, setHowOpen] = useState(false);
-  const [showFull, setShowFull] = useState(true);
-  const state = useMemo(() => payState(trip, today), [trip, today]);
+  const { trip, user, agency, owner, pay, today, fmt, day, how, currency } = usePay();
+  const [open, setOpen] = useState<Open | null>(null);
+  const [tab, setTab] = useState<"owe" | "paid">("owe");
+  const [whole, setWhole] = useState(false);
+  const [query, setQuery] = useState("");
+  const state = useMemo(() => {
+    const s = payState(trip, today);
+    return { ...s, overdue: byName(s.overdue), pending: byName(s.pending), full: byName(s.full) };
+  }, [trip, today]);
+  const total = useMemo(() => payTotals(state), [state]);
+  const { paid: paidUp, free } = useMemo(() => paidAndFree(state), [state]);
   const all = guests(trip);
+  /** Which of two people with the same name: "number ends 0037" */
+  const twins = useMemo(() => twinNotes(trip, guests(trip)), [trip]);
   const owing = [...state.overdue, ...state.pending];
-  const total = state.received + state.due;
-  const search = useListSearch(all.length, `Search ${all.length} travellers`);
-  const found = (list: PayRow[]) => (search.query ? list.filter((r) => findsPerson(search.query, r.member.name, recordOf(trip, r.member.id).phone)) : list);
-  const overdue = found(state.overdue);
-  const pending = found(state.pending);
-  const full = found(state.full);
+  const everyone = !!pay && all.length > 0 && owing.length === 0;
+  const some = !!pay && owing.length > 0;
+  const add = () => setOpen({ kind: "add", who: (owing[0]?.member ?? all[0]).id });
 
-  if (setup || !pay) return <PlanPage onClose={pay ? () => setSetup(false) : onClose} onSaved={() => setSetup(false)} />;
+  const has = (r: PayRow) => findsPerson(query.trim(), r.member.name, recordOf(trip, r.member.id).phone);
+  // Whoever is on the tab that is left empty is on the other one
+  const onPaid = tab === "paid" ? state.full.length > 0 || !owing.length : !owing.length;
+  // Money to give back needs doing: those people are first among the ones who have paid
+  const full = [...paidUp.filter((r) => r.over > 0), ...paidUp.filter((r) => r.over === 0), ...free];
+  /** Every price is 0, or cancelled: nobody paid, and nobody has to */
+  const nothing = everyone && !paidUp.length;
+  const list = onPaid ? full : owing;
+  const long = list.length > FIRST;
+  const finding = long && !!query.trim();
+  const limit = whole || finding ? Infinity : FIRST;
 
-  const plan = planLine(stepsFor(pay, pay.price), fmt, date);
-  const ownPrices = all.filter((m) => pay.own?.[m.id]).length;
-  const lateSum = state.overdue.reduce((n, r) => n + r.late, 0);
+  async function saveList() {
+    setOpen(null);
+    // Every traveller's standing and every payment and refund, as a file a spreadsheet opens
+    const file = new Blob([payCsv(trip, today)], { type: "text/csv;charset=utf-8" });
+    const r = await saveFile(file, `${fileStem(trip.name)}-payments-${today}.csv`, `${trip.name}: payments`);
+    if (r === "failed") toastError("Couldn't save the file");
+    else if (r === "downloaded") toast("The list is saved as a spreadsheet");
+  }
 
-  const row = (r: PayRow, i: number) => (
-    <div key={r.member.id} style={{ "--i": Math.min(i, 12) } as React.CSSProperties} className="min-h-[62px] pl-3.5 pr-2.5 flex items-center gap-1">
-      <button type="button" onClick={() => setPerson(r.member.id)} aria-label={`${r.member.name}'s payments`} className="press flex-1 min-w-0 min-h-[62px] py-2.5 flex items-center gap-3 text-left">
-        <Avatar name={r.member.name} />
-        <span className="flex-1 min-w-0">
-          <span className="block t-body font-semibold text-ink break-words">{r.member.name}</span>
-          <span className="block t-caption font-medium text-muted tabular-nums">
-            {standingLine(r, fmt, date)}
-            {r.own ? ` · ${r.why || "own price"}` : ""}
-          </span>
+  const row = (r: PayRow, paid: boolean) => {
+    const own = r.own && !/^cancel/i.test(r.why) ? ` · ${r.why || "own price"}` : "";
+    return (
+      <button key={r.member.id} type="button" onClick={() => setOpen({ kind: "person", id: r.member.id })} className="py-ex">
+        <Face member={r.member} />
+        <span>
+          <b>{r.member.name}</b>
+          <small>
+            {twins.has(r.member.id) && `${twins.get(r.member.id)} · `}
+            {paid ? paidLine(pay!, r, r.member.id, fmt, day) : owingLine(r, fmt, day)}
+            {own}
+          </small>
+        </span>
+        <span className="py-side">
+          <b>{fmt(paid ? r.paid : r.owes)}</b>
+          {paid ? (
+            r.over > 0 ? (
+              <small className="py-neg">{fmt(r.over)} over</small>
+            ) : (
+              // Someone who cancelled and has everything back is not a free place: there is nothing left to settle
+              <small className={/^cancel/i.test(r.why) ? undefined : "py-pos"}>{/^cancel/i.test(r.why) ? (r.paid ? "Kept" : "Settled") : r.price === 0 ? "Free" : "Paid"}</small>
+            )
+          ) : (
+            <small className={r.late > 0 && r.late === r.owes ? "py-neg" : undefined}>{r.late > 0 && r.late === r.owes ? "overdue" : "to pay"}</small>
+          )}
         </span>
       </button>
-      <span className="flex items-center gap-0.5 shrink-0">
-        <button type="button" onClick={() => setReminding([r])} aria-label={`Remind ${r.member.name}`} className="press min-h-12 px-2.5 rounded-full text-orbit-600 dark:text-orbit-300 t-caption font-bold">
-          Remind
-        </button>
-        <button type="button" onClick={() => setRecording(r.member.id)} aria-label={`Record a payment from ${r.member.name}`} className={cn("press min-h-12 px-3.5 rounded-full t-caption font-bold", NAVY_BTN)}>
-          Record
-        </button>
-      </span>
-    </div>
-  );
+    );
+  };
+
+  /** The groups under the tabs, cut to the first few people over all of them together */
+  function lists(): ReactNode {
+    const settled = (fits: (r: PayRow) => boolean) => [
+      { title: "Paid in full", late: false, rows: full.filter((r) => !free.includes(r) && fits(r)), sum: 0, paid: true },
+      { title: "Nothing to pay", late: false, rows: free.filter(fits), sum: 0, paid: true },
+    ];
+    const groups = finding
+      ? // A name is looked for in both lists, whichever is open
+        [...owingGroups({ overdue: state.overdue.filter(has), pending: state.pending.filter(has) }, day).map((g) => ({ ...g, paid: false })), ...settled(has)]
+      : onPaid
+        ? settled(() => true)
+        : owingGroups(state, day).map((g) => ({ ...g, paid: false }));
+    let room = limit;
+    const shown = groups.filter((g) => g.rows.length).map((g) => {
+      const rows = g.rows.slice(0, room);
+      room -= rows.length;
+      return { ...g, shown: rows };
+    });
+    const hidden = finding ? 0 : list.length - Math.min(list.length, limit);
+    if (!shown.length) return <p className="py-empty">No one by that name on this trip.</p>;
+    return shown
+      .filter((g) => g.shown.length)
+      .map((g, i, seen) => (
+        <section key={g.title} aria-label={g.title}>
+          <div className="py-gh">
+            <h2 className={g.late ? "py-neg" : undefined}>{g.title}</h2>
+            <b>{fmt(g.paid ? g.rows.reduce((n, r) => n + r.paid, 0) : g.sum)}</b>
+          </div>
+          <div className="pp-card py-box">
+            {g.shown.map((r) => row(r, g.paid))}
+            {hidden > 0 && i === seen.length - 1 && (
+              <button type="button" className="py-more" onClick={() => setWhole(true)}>
+                Show {hidden} more
+              </button>
+            )}
+          </div>
+        </section>
+      ));
+  }
+
+  // Without what someone paid too much: that belongs to them, and would hide what another still owes
+  const received = fmt(state.received - total.over);
+  const due = fmt(state.due);
+  const ownPrices = all.filter((m) => pay?.own?.[m.id]).length;
+  const plan = pay ? planLine(stepsFor(pay, pay.price), fmt, day) : "";
 
   return (
     <>
-      <AgencyPage
+      <PaperPage
         title="Payments"
-        backLabel="Back to Manage"
+        className="py-page"
+        backLabel="Back to the trip"
         onClose={onClose}
-        dock={
-          owing.length > 0 && (
-            <button type="button" onClick={() => setReminding(owing)} className={DOCK_BTN}>
-              <Icon name="bell" className="w-[18px] h-[18px]" strokeWidth={2.2} />
-              Remind everyone who owes
-            </button>
-          )
+        trip={trip}
+        action={some && <PageAction label="Add a payment" onClick={add}>Add</PageAction>}
+        onMenu={() => setOpen({ kind: "menu" })}
+        menuLabel="More for payments"
+        pill={<span className="truncate max-w-[70vw]">{trip.name}</span>}
+        heading={
+          <span className="py-total" data-size={amountSize(received)}>
+            <span className="sr-only">Payments, </span>
+            <FitAmount>
+              <RollingNumber value={state.received - total.over} format={fmt} />
+            </FitAmount>
+          </span>
         }
+        sub={!all.length ? "No travellers yet" : !pay ? travellers(all.length) : nothing ? "nothing to pay" : everyone ? "received, in full" : `received out of ${fmt(total.price)}`}
+        side={pay && all.length > 0 && <People trip={{ ...trip, members: all }} />}
       >
-        <div className="space-y-3 pt-1.5">
-          <section aria-label="Received so far" className={cn(CARD, "px-4 pt-4 pb-4")}>
-            <div className="flex items-start justify-between gap-2">
-              <p className="t-caption font-medium text-muted">Received so far</p>
-              <button type="button" onClick={() => setSetup(true)} aria-label="Change the price, the dates or the plan" className="-mt-3.5 -mr-2 min-h-12 px-2 t-label font-bold text-orbit-600 dark:text-orbit-300">
-                Change
-              </button>
+        {!pay ? (
+          <Ticket
+            label="Price"
+            stub={
+              <PaperButton tone="gold" className="w-full" onClick={() => setOpen({ kind: "price" })}>
+                Set the price
+              </PaperButton>
+            }
+          >
+            <h2 className="py-h3">No price yet</h2>
+            <p className="pp-note">Set what each person pays, and Orbit keeps track of who has paid.</p>
+          </Ticket>
+        ) : all.length === 0 ? (
+          <Ticket
+            label="Payments"
+            stub={
+              <PaperButton className="w-full" onClick={() => setOpen({ kind: "price" })}>
+                Change price
+              </PaperButton>
+            }
+          >
+            <h2 className="py-h3">Nobody to pay yet</h2>
+            <p className="pp-note">{`Each person pays ${fmt(pay.price)}. Add travellers to the trip, and they show here.`}</p>
+          </Ticket>
+        ) : everyone ? (
+          <Ticket
+            label="Payments"
+            live
+            stub={
+              <div className="pp-acts py-acts">
+                <PaperButton tone="gold" icon="download" onClick={() => void saveList()}>
+                  Save the list
+                </PaperButton>
+                <PaperButton onClick={() => setOpen({ kind: "price" })}>Change price</PaperButton>
+              </div>
+            }
+          >
+            <div className="py-ok">
+              <i aria-hidden>
+                <Icon name="check" className="w-7 h-7" strokeWidth={2.6} />
+              </i>
+              <div>
+                <h2 className="py-h3">{nothing ? "Nobody has anything to pay" : "Everyone has paid"}</h2>
+                <p className="pp-note">
+                  {nothing ? "Each price on this trip is 0. No money has come in." : all.length === 1 ? "Your one traveller, in full." : free.length ? `${people(paidUp.length)} in full. ${free.length === 1 ? "1 has" : `${free.length} have`} nothing to pay.` : `All ${all.length} travellers, in full.`}
+                </p>
+              </div>
             </div>
-            <RollingNumber value={state.received} format={fmt} className="block t-hero font-bold text-ink -mt-2.5" />
-            <p className="t-caption font-medium text-muted tabular-nums mt-0.5">
-              of {fmt(total)} · {fmt(pay.price)} per person{ownPrices ? ` · ${ownPrices} with their own price` : ""}
-            </p>
-            <Progress value={state.received} total={total} fill={GOLD_BAR} height="h-1.5" className="mt-3.5" label={`${fmt(state.received)} of ${fmt(total)} received`} />
-            {state.due > 0 && <p className="t-label font-semibold text-ink tabular-nums mt-3">{`${fmt(state.due)} still to come from ${owing.length} traveller${owing.length === 1 ? "" : "s"}${lateSum ? `, ${fmt(lateSum)} of it overdue` : ""}`}</p>}
-            <div className="flex flex-wrap gap-x-3.5 gap-y-1 mt-3">
-              <Legend dot="bg-gold-500">{`${state.full.length} paid in full`}</Legend>
-              {state.overdue.length > 0 && <Legend dot="bg-danger">{`${state.overdue.length} overdue`}</Legend>}
-              {state.pending.length > 0 && <Legend dot="bg-orbit-400">{`${state.pending.length} still to pay`}</Legend>}
-              {plan && <Legend dot="bg-control/50">{plan}</Legend>}
-            </div>
-          </section>
+          </Ticket>
+        ) : (
+          <Ticket
+            label="Payments"
+            live
+            stub={
+              <div className="pp-acts py-acts">
+                <PaperButton tone="gold" icon="chat" aria-label={`Remind ${people(owing.length)} who still owe`} onClick={() => setOpen({ kind: "remind", rows: owing })}>
+                  Remind {owing.length}
+                </PaperButton>
+                <PaperButton icon="plus" onClick={add}>
+                  Add payment
+                </PaperButton>
+              </div>
+            }
+          >
+            <dl className="py-two">
+              <div>
+                <dt>Still due</dt>
+                <dd className="py-neg" data-size={amountSize(`${due}..`)}>
+                  <FitAmount>{due}</FitAmount>
+                </dd>
+                <dd className="py-sub">
+                  from {people(owing.length)}
+                  {total.late > 0 && <b className="py-neg">{total.late === state.due ? "all overdue" : `${state.overdue.length} overdue, ${fmt(total.late)}`}</b>}
+                </dd>
+              </div>
+              <div>
+                <dt>Paid in full</dt>
+                <dd className={paidUp.length ? "py-pos" : "py-nil"}>{paidUp.length}</dd>
+                <dd className="py-sub">of {travellers(all.length)}</dd>
+              </div>
+            </dl>
+          </Ticket>
+        )}
 
-          <div className={cn(CARD, "overflow-hidden")}>
-            <LinkRow icon="wallet" title="How travellers pay you" text={howSummary(how, currency === "INR")} onClick={() => setHowOpen(true)} />
-          </div>
-
-          <p className="flex items-start gap-2 mx-1 t-caption font-medium text-muted">
-            <Icon name="info" className="w-4 h-4 shrink-0 mt-px" strokeWidth={2} />
-            <span>A record only. Orbit never collects or holds money. Travellers pay you the way they always do.</span>
+        {pay && total.over > 0 && (
+          <p className="py-note" role="status">
+            {`${fmt(total.over)} to give back to ${people(total.overPeople)}: more came in than their price. It is not counted above. When you have returned it, add the refund to their payments.`}
           </p>
+        )}
+        {pay && state.fromLeft.amount > 0 && (
+          <p className="py-note" role="status">
+            {`Also ${fmt(state.fromLeft.amount)} received from ${people(state.fromLeft.people)} no longer on this trip. It is not counted above: give it back, or keep it as you agreed.`}
+          </p>
+        )}
 
-          {all.length === 0 && <p className="t-label text-muted">Add travellers to the trip first.</p>}
-          {search.box}
-          {search.query && overdue.length + pending.length + full.length === 0 && <p className="t-label text-muted">No one by that name on this trip.</p>}
-          {overdue.length > 0 && (
-            <section className="space-y-2">
-              <Slab title="Overdue" note={overdue.length} />
-              <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")}>{overdue.map((r, i) => row(r, i))}</div>
-            </section>
-          )}
-          {pending.length > 0 && (
-            <section className="space-y-2">
-              <Slab title="Still to pay" note={pending.length} />
-              <div className={cn(CARD, "overflow-hidden divide-y divide-line stagger")}>{pending.map((r, i) => row(r, i))}</div>
-            </section>
-          )}
-          {full.length > 0 && (
-            <section className="space-y-1">
-              <button type="button" onClick={() => setShowFull((v) => !v)} aria-expanded={showFull} className="w-full min-h-12 px-1 flex items-center justify-between gap-2">
-                <span className="t-title font-bold text-ink">Paid in full</span>
-                <span className="inline-flex items-center gap-1 t-label font-semibold text-muted">
-                  {full.length}
-                  <Icon name="chevronDown" className={cn("w-4 h-4 transition-transform duration-300 motion-reduce:transition-none", showFull && "rotate-180")} strokeWidth={2.2} />
-                </span>
+        {state.leading.length > 0 && (
+          <div className="py-note py-note-list">
+            {state.leading.map((r) => (
+              <button key={r.member.id} type="button" onClick={() => setOpen({ kind: "person", id: r.member.id })}>
+                <span>{leadingLine(trip, r.member, r.paid, fmt)}</span>
+                <Icon name="chevronRight" className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
               </button>
-              <div className="fold" data-open={showFull}>
-                <div>
-                  <div className={cn("fold-in overflow-hidden divide-y divide-line", CARD)}>
-                    {full.map((r) => (
-                      <button key={r.member.id} type="button" onClick={() => setPerson(r.member.id)} aria-label={`${r.member.name}'s payments`} className="press w-full min-h-[62px] pl-3.5 pr-4 py-2 flex items-center gap-3 text-left">
-                        <Avatar name={r.member.name} />
-                        <span className="flex-1 min-w-0">
-                          <span className="block t-body font-semibold text-ink break-words">{r.member.name}</span>
-                          <span className="block t-caption font-medium text-muted tabular-nums">
-                            {standingLine(r, fmt, date)}
-                            {r.own ? ` · ${r.why || "own price"}` : ""}
-                          </span>
-                        </span>
-                        <span className="text-success shrink-0">
-                          <Icon name="check" className="w-5 h-5" strokeWidth={2.6} />
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+            ))}
+            <p>This is counted above. Keep it as you agreed, or give it back.</p>
+          </div>
+        )}
+
+        {pay && all.length > 0 && (
+          <>
+            {owing.length > 0 && state.full.length > 0 ? (
+              <div className="py-tabs">
+                <div className="pp-tabs" role="group" aria-label="Which travellers">
+                  {(
+                    [
+                      ["owe", `To pay, ${owing.length}`],
+                      ["paid", paidUp.length ? `Paid, ${paidUp.length}` : `Nothing to pay, ${free.length}`],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={onPaid === (key === "paid")}
+                      onClick={() => {
+                        setTab(key);
+                        setWhole(false);
+                        setQuery("");
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
               </div>
-            </section>
-          )}
-        </div>
-      </AgencyPage>
-      {person && <PersonPaySheet memberId={person} onClose={() => setPerson(null)} />}
-      {recording && <RecordSheet who={recording} choices={owing.length ? owing.map((r) => r.member) : all} onClose={() => setRecording(null)} />}
-      {reminding && <RemindSheet rows={reminding} onClose={() => setReminding(null)} />}
-      {howOpen && <TripHowSheet onClose={() => setHowOpen(false)} />}
+            ) : (
+              <div className="h-3" />
+            )}
+            {long && <FindBox value={query} onChange={setQuery} />}
+            {lists()}
+          </>
+        )}
+        <p className="py-end">A record only. Orbit never touches the money.</p>
+      </PaperPage>
+
+      {open?.kind === "menu" && (
+        <Sheet open onClose={() => setOpen(null)} title="Payments">
+          <div className="pb-1">
+            {everyone && (
+              <MenuLine icon="plus" title="Add a payment" onClick={add}>
+                Someone paid more, or paid again
+              </MenuLine>
+            )}
+            <MenuLine icon="pencil" title={pay ? "Change the price or due date" : "Set the price"} onClick={() => setOpen({ kind: "price" })}>
+              {pay ? `${fmt(pay.price)} for each person${plan ? `. ${plan}` : ""}${ownPrices ? `. ${people(ownPrices)} with a price of their own` : ""}` : "What each person pays, and by when"}
+            </MenuLine>
+            {(pay || (owner && agency)) && (
+              <MenuLine icon="wallet" title="How travellers pay you" onClick={() => setOpen({ kind: "how" })}>
+                {howSummary(how, currency === "INR")}
+              </MenuLine>
+            )}
+            {pay && (
+              <MenuLine icon="download" title="Save the list" onClick={() => void saveList()}>
+                Everyone and every payment, as a spreadsheet
+              </MenuLine>
+            )}
+          </div>
+        </Sheet>
+      )}
+      {open?.kind === "price" && <PriceSheet onClose={() => setOpen(null)} />}
+      {open?.kind === "how" && (pay ? <TripHowSheet onClose={() => setOpen(null)} /> : agency && <AgencyHowSheet uid={user.id} agency={agency} onClose={() => setOpen(null)} />)}
+      {open?.kind === "person" && <PersonPaySheet memberId={open.id} onClose={() => setOpen(null)} />}
+      {open?.kind === "add" && <RecordSheet who={open.who} choices={owing.length ? owing.map((r) => r.member) : all} onClose={() => setOpen(null)} />}
+      {open?.kind === "remind" && <RemindSheet rows={open.rows} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+function MenuLine({ icon, title, children, onClick }: { icon: IconName; title: string; children: ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" className="py-o" onClick={onClick}>
+      <Icon name={icon} className="w-[22px] h-[22px] shrink-0 text-ink" strokeWidth={1.9} />
+      <span>
+        {title}
+        <small>{children}</small>
+      </span>
+    </button>
   );
 }

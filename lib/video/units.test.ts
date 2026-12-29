@@ -17,11 +17,11 @@ const trip = {
   updatedAt: 0,
   days: [
     {
-      title: "Hyderabad to Srisailam",
+      title: "Nagpur to Chandrapur",
       stops: [
-        { id: "s1", time: "05:30", place: "Hyderabad", note: "", coords: { lat: 17.385, lng: 78.4867 }, legOverride: { km: 213, minutes: 270 } },
-        { id: "s2", time: "10:00", place: "Srisailam", note: "", coords: { lat: 16.0726, lng: 78.8686 }, legOverride: { km: 75, minutes: 120 } },
-        { id: "s3", time: "16:00", place: "Mahanandi", note: "", coords: { lat: 15.47, lng: 78.62 } },
+        { id: "s1", time: "05:30", place: "Nagpur", note: "", coords: { lat: 21.145, lng: 79.0867 }, legOverride: { km: 213, minutes: 270 } },
+        { id: "s2", time: "10:00", place: "Chandrapur", note: "", coords: { lat: 19.8326, lng: 79.4686 }, legOverride: { km: 75, minutes: 120 } },
+        { id: "s3", time: "16:00", place: "Asifabad", note: "", coords: { lat: 19.23, lng: 79.22 } },
       ],
     },
   ],

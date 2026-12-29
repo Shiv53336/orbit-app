@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { copyText, shareOrCopy } from "@/lib/clipboard";
 import { track } from "@/lib/analytics";
 import { auth } from "@/lib/auth";
@@ -29,6 +30,12 @@ export async function copyInvite(trip: Pick<Trip, "id" | "code">) {
   toast((await copyText(code)) ? `Invite code ${code} copied!` : `Invite code: ${code}`);
 }
 
+/** Copy code, and whether it is still asking the server for the code: the button says so at once. */
+export function useCopyCode(trip: Pick<Trip, "id" | "code">): [boolean, () => void] {
+  const [busy, setBusy] = useState(false);
+  return [busy, () => (setBusy(true), void copyInvite(trip).finally(() => setBusy(false)))];
+}
+
 /** What a "share the invite" row says: where the device can't share, the tap copies the invite. */
 export function inviteLabel(): string {
   return shareLabel("Share invite", "Copy invite");
@@ -55,11 +62,12 @@ export async function inviteShare(trip: Invitable, planLinkId?: string | null): 
   return { title: `Join ${trip.name} on Orbit`, text: withPlanLink(inviteMessage(trip.name, code, inviteLink(code), trip.agency?.name), linkId, code), code };
 }
 
-/** Says how sending the invite went, and counts it. */
-export function inviteSent(result: "shared" | "copied" | "failed", code: string) {
+/** Says how sending the invite went, and counts it. `saved`: what the same tap has just saved, said along with it so its Undo stays. */
+export function inviteSent(result: "shared" | "copied" | "failed", code: string, saved?: { say: string; undo?: { label: string; run: () => void } }) {
   if (result !== "failed") track("invite_sent", { via: result });
-  if (result === "copied") toast("Invite copied: paste it in your chat");
-  if (result === "failed") toast(`Invite code: ${code}`);
+  const first = saved ? `${saved.say}. ` : "";
+  if (result === "copied") toast(`${first}Invite copied: paste it in your chat`, saved?.undo);
+  if (result === "failed") toast(`${first}Invite code: ${code}`, saved?.undo);
 }
 
 /**
@@ -82,14 +90,14 @@ export async function copyWithToast(text: string, label = text) {
 /** The admin takes the invite link out of use (it was shared too widely, or someone was removed). */
 export async function resetInvite(trip: Pick<Trip, "id">, ask: { title?: string; message?: string } = {}) {
   const ok = await confirmAction({
-    title: ask.title ?? "Reset the invite link?",
-    message: ask.message ?? "The old link and code stop working. People already on the trip stay.",
-    confirmLabel: "Reset link",
+    title: ask.title ?? "Get a new code?",
+    message: ask.message ?? "The old code and link stop working. People already on the trip stay.",
+    confirmLabel: "Get a new code",
   });
   if (!ok) return;
   try {
     toast(`New invite code: ${await repo().resetInviteCode(trip.id)}`);
   } catch (e) {
-    toastError(`Couldn't reset the link: ${(e as Error).message}`);
+    toastError(`Couldn't get a new code: ${(e as Error).message}`);
   }
 }

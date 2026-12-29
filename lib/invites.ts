@@ -11,7 +11,7 @@ import type { JoinRequest, Trip, UserId } from "./types";
  *   users/{uid}/joinRequests/{tripId}     -> the requester's own view (read-only for them)
  */
 
-export type InviteOp = "register" | "lookup" | "join" | "request" | "approve" | "decline" | "withdraw" | "rotate" | "peek";
+export type InviteOp = "register" | "lookup" | "join" | "request" | "approve" | "decline" | "withdraw" | "rotate" | "handover" | "peek";
 
 export type JoinRequestStatus = "pending" | "approved" | "declined";
 
@@ -30,8 +30,8 @@ export const JOINED = "joined";
 
 /**
  * What someone holding the invite code sees before joining: the trip's name,
- * dates, look and traveller names (to claim their slot). No stops, notes, UPI IDs
- * or other people's user ids.
+ * dates, look and traveller names (to claim their slot; not on an agency's trip).
+ * No stops, notes, UPI IDs or other people's user ids.
  */
 export function previewTrip(t: Trip, viewer: UserId): Trip {
   const member = t.memberUserIds.includes(viewer);
@@ -46,8 +46,15 @@ export function previewTrip(t: Trip, viewer: UserId): Trip {
     ...(t.badge ? { badge: t.badge } : {}),
     ownerId: t.ownerId === viewer ? viewer : JOINED,
     memberUserIds: member ? [viewer] : [],
-    members: t.members.map((m) => ({ id: m.id, name: m.name, color: m.color, role: m.role, userId: m.userId === viewer ? viewer : m.userId ? JOINED : null })),
-    joinPolicy: t.joinPolicy ?? "open",
+    // A client trip's travellers don't know each other, and a name on the agency's list is not for a joiner to pick:
+    // someone who isn't in the trip sees only the organiser and themselves
+    members: t.members
+      .filter((m) => !t.agency || member || m.role === "owner" || m.userId === viewer)
+      // Someone holding the code sees who has joined by first name only. A name nobody has joined as stays whole:
+      // it is theirs to pick if it is them.
+      .map((m) => ({ id: m.id, name: member || !m.userId || m.userId === viewer ? m.name : m.name.trim().split(/\s+/)[0], color: m.color, role: m.role, userId: m.userId === viewer ? viewer : m.userId ? JOINED : null })),
+    // Someone the admin removed is shown the trip as approval-only, so their app offers "Request access"
+    joinPolicy: (t.removed ?? []).includes(viewer) ? "approval" : (t.joinPolicy ?? "open"),
     joinRequests: own,
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
@@ -115,3 +122,16 @@ export function makeLimiter(max: number, windowMs: number) {
     },
   };
 }
+
+/**
+ * An address as it is kept on a join request: "k•••o@gmail.com". The trip's record is read by every member,
+ * so the whole address of someone who only asked to join does not belong on it. With the name, this much
+ * still lets the admin tell who is asking.
+ */
+export function maskEmail(email: string | null | undefined): string | null {
+  const at = email?.lastIndexOf("@") ?? -1;
+  if (!email || at < 1) return null;
+  const local = email.slice(0, at);
+  return `${local[0]}•••${local.length > 2 ? local[local.length - 1] : ""}${email.slice(at)}`;
+}
+

@@ -1,5 +1,7 @@
+import { adding, forgetTripAdding } from "./inbox";
 import { readJSON, writeJSON } from "./storage";
 import type { Photo } from "./types";
+import { forgetWaitingPlan } from "./waitingPlan";
 
 /**
  * Photos added on this phone that the group can't see yet: no signal, or the trip has no room for more.
@@ -33,11 +35,12 @@ export function doneWaiting(ids: string[]) {
   if (waitingPhotos().some((p) => ids.includes(p.id))) set(waitingPhotos().filter((p) => !ids.includes(p.id)));
 }
 
-/** Forgets a trip that's gone from this phone; returns the files to delete. */
+/** Forgets what waits for a trip that's gone from this phone, its photos and an itinerary to read; returns the files to delete. */
 export function forgetTripWaiting(tripId: string): string[] {
   const gone = waitingPhotos().filter((p) => p.tripId === tripId);
   doneWaiting(gone.map((p) => p.id));
-  return gone.flatMap(filesOf);
+  forgetTripAdding(tripId);
+  return [...gone.flatMap(filesOf), ...forgetWaitingPlan(tripId)];
 }
 
 export function subscribeWaiting(cb: () => void): () => void {
@@ -49,3 +52,6 @@ export function subscribeWaiting(cb: () => void): () => void {
 
 /** Every file a photo has. */
 export const filesOf = (p: Pick<Photo, "blobKey" | "thumbKey" | "originalKey">): string[] => [p.blobKey, p.thumbKey, ...(p.originalKey ? [p.originalKey] : [])];
+
+/** Photos that would be lost if this phone's copy were cleared: not shared yet, or not even read */
+export const hasWaitingPhotos = (): boolean => waitingPhotos().length > 0 || adding().some((a) => !a.lost);

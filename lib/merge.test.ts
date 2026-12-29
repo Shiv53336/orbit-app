@@ -45,6 +45,18 @@ describe("mergeDays", () => {
     expect(places(mergeDays(before, edited, theirs))).toEqual([["fort"], []]);
   });
 
+  it("a stop they deleted comes back with what I wrote on it meanwhile (STP-17)", () => {
+    const theirs = [before[0], D("Two")];
+    const wrote = [before[0], D("Two", S("beach", "10:00", { note: "Park behind the church, the gate code is 4471" }))];
+    const out = mergeDays(before, wrote, theirs);
+    expect(places(out)).toEqual([["fort"], ["beach"]]);
+    expect(out[1].stops[0].note).toContain("4471");
+    // Again on the result it changes nothing; a tick or a pin that was looked up does not bring one back
+    expect(places(mergeDays(before, wrote, out))).toEqual([["fort"], ["beach"]]);
+    const ticked = [before[0], D("Two", S("beach", "10:00", { done: true, coords: { lat: 1, lng: 2 } }))];
+    expect(places(mergeDays(before, ticked, theirs))).toEqual([["fort"], []]);
+  });
+
   it("does not cut a day that someone put a stop on while I shortened the trip", () => {
     const start = [...before, D("Three")];
     const mine = before;
@@ -100,6 +112,18 @@ describe("other shared lists", () => {
     const b = [{ id: "a", name: "Asha" }];
     expect(mergeRows(b, [...b, { id: "r", name: "Ravi" }], [...b, { id: "p", name: "Priya" }]).map((m) => m.id)).toEqual(["a", "r", "p"]);
   });
+  it("someone who joins under a name just as it is taken off the list stays on the trip", () => {
+    const m = (id: string, name: string, userId: string | null = null) => ({ id, name, color: "indigo", userId, role: "member" }) as Trip["members"][number];
+    const before = [m("a", "Asha", "u1"), m("r", "Ravi"), m("k", "Kiran")];
+    // The organiser, with no signal, takes both names off; Ravi joins meanwhile, Kiran doesn't
+    const theirs = [m("a", "Asha", "u1"), m("r", "Ravi", "u2"), m("k", "Kiran")];
+    expect(mergeField("members", before, [before[0]], theirs)!.map((x) => [x.id, x.userId])).toEqual([["a", "u1"], ["r", "u2"]]);
+    // Someone who had joined already and is taken off goes
+    expect(mergeField("members", theirs, [theirs[0], theirs[2]], theirs)!.map((x) => x.id)).toEqual(["a", "k"]);
+  });
+  it("two people let look only at once both stay", () => {
+    expect(mergeField("lookers", ["x"], ["x", "a"], ["x", "b"])).toEqual(["x", "b", "a"]);
+  });
   it("payments recorded for different travellers by two leaders both stay", () => {
     const pay = (paid: Record<string, number>) => ({ price: 100, currency: "INR", paid }) as Trip["pay"];
     expect(mergeField("pay", pay({ a: 10 }), pay({ a: 10, b: 50 }), pay({ a: 60 }))).toEqual(pay({ a: 60, b: 50 }));
@@ -135,11 +159,55 @@ it("does not join changes when someone else's edit arrived in between", () => {
   expect(joinChanges(one, two)).toBeNull();
 });
 
+describe("two people moving the same traveller to different rooms", () => {
+  const stay = (r1: string[], r2: string[], r3: string[]) => [
+    { id: "s", hotel: "Makkah", when: "", rooms: [{ id: "r1", no: "201", kind: "Twin", members: r1 }, { id: "r2", no: "202", kind: "Twin", members: r2 }, { id: "r3", no: "203", kind: "Twin", members: r3 }] },
+  ];
+  const where = (stays: unknown, who: string) => (stays as ReturnType<typeof stay>)[0].rooms.filter((r) => r.members.includes(who)).map((r) => r.no);
+
+  it("the traveller ends up in one room, the one chosen by whoever saves now", () => {
+    const before = stay(["p", "q"], [], []);
+    // I move p to 202; meanwhile (or while I was offline) someone moved p to 203
+    const out = mergeField("stays", before, stay(["q"], ["p"], []), stay(["q"], [], ["p"]));
+    expect(where(out, "p")).toEqual(["202"]);
+    expect(where(out, "q")).toEqual(["201"]);
+  });
+
+  it("other people's moves made meanwhile are kept", () => {
+    const before = stay(["p", "q"], ["x"], []);
+    const out = mergeField("stays", before, stay(["q"], ["x", "p"], []), stay(["p"], ["x"], ["q"]));
+    // I moved p to 202, they moved q to 203: both stand, and nobody is listed twice
+    expect(where(out, "p")).toEqual(["202"]);
+    expect(where(out, "q")).toEqual(["203"]);
+    expect(where(out, "x")).toEqual(["202"]);
+  });
+});
+
 describe("two people working on the rooming list", () => {
   it("both keep whom they placed in the same room", () => {
     const stay = (members: string[], no = "201") => [{ id: "s", hotel: "Makkah", when: "", rooms: [{ id: "r", no, kind: "Quad", members }] }];
     const out = mergeField("stays", stay(["a"]), stay(["a", "b"]), stay(["a", "c"], "305"));
     expect(out).toEqual(stay(["a", "c", "b"], "305"));
     expect(mergeField("stays", stay(["a", "b"]), stay(["b"]), stay(["a", "b", "c"]))).toEqual(stay(["b", "c"]));
+  });
+});
+
+describe("two people giving one day a new order at once", () => {
+  const day = (a: string, b: string, c: string) => [D("One", S("fort", a), S("tea", b), S("lake", c))];
+  const times = (d: Day[]) => Object.fromEntries(d[0].stops.map((s) => [s.id, s.time]));
+  const before = day("09:00", "11:00", "13:00");
+
+  it("leaves one of the two orders whole, never two stops at one time", () => {
+    // I swap the last two; the first two were swapped meanwhile
+    const mine = day("09:00", "13:00", "11:00");
+    const out = mergeDays(before, mine, day("11:00", "09:00", "13:00"));
+    expect(times(out)).toEqual({ fort: "09:00", tea: "13:00", lake: "11:00" });
+    expect(out[0].stops.map((s) => s.id)).toEqual(["fort", "lake", "tea"]);
+    // The same change again changes nothing
+    expect(mergeDays(before, mine, out)).toEqual(out);
+  });
+
+  it("keeps a time someone else gave one stop", () => {
+    expect(times(mergeDays(before, day("11:00", "09:00", "13:00"), day("09:00", "11:00", "15:00")))).toEqual({ fort: "11:00", tea: "09:00", lake: "15:00" });
   });
 });

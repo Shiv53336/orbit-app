@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { payState, roomsOf } from "./agency";
 import { staysOf } from "./groups/rooming";
-import { addMember, linkHints, linkMember, putBack, slotFor, withoutMember, withoutMemberAccess } from "./members";
+import { canEditPlan, sharesBookings } from "./agency";
+import { addMember, handOver, linkHints, linkMember, putBack, slotFor, withoutMember, withoutMemberAccess } from "./members";
 import { applyChange } from "./merge";
 import type { Member, Trip } from "./types";
 
@@ -133,5 +134,40 @@ describe("taking a traveller off the list", () => {
     const led = trip({ memberUserIds: ["agent", "u4", "u5"], members: full.members, agency: { ownerId: "agent", name: "Al-Hidayah", leaders: ["u4", "u5"] } });
     expect(withoutMemberAccess(led, "u4").agency?.leaders).toEqual(["u5"]);
     expect("agency" in withoutMemberAccess(trip({ members: full.members, memberUserIds: ["agent", "u4"] }), "u4")).toBe(false);
+  });
+});
+
+describe("a friends' trip and who may do what on it", () => {
+  const list: Member[] = [{ ...m("m1", "Asha", "u1"), role: "owner" }, m("m2", "Vikram", "u2"), m("m3", "Meera", "u3"), m("m4", "Ravi")];
+  const friends = (over: Partial<Trip> = {}) => ({ id: "t", name: "Goa", ownerId: "u1", memberUserIds: ["u1", "u2", "u3"], members: list, ...over }) as Trip;
+
+  it("goes to someone else on it, and the one who ran it stays", () => {
+    const patch = handOver(friends({ lookers: ["u2", "u3"] }), "u2")!;
+    expect(patch.ownerId).toBe("u2");
+    expect(patch.members!.map((x) => [x.name, x.role, x.userId])).toEqual([["Asha", "member", "u1"], ["Vikram", "owner", "u2"], ["Meera", "member", "u3"], ["Ravi", "member", null]]);
+    // Whoever runs it can always change it
+    expect(patch.lookers).toEqual(["u3"]);
+    // The old organiser can leave now
+    expect(withoutMemberAccess({ ...friends(), ...patch }, "u1").memberUserIds).toEqual(["u2", "u3"]);
+  });
+
+  it("stays with an agency, and with an organiser who names no one that joined", () => {
+    expect(handOver(friends({ agency: { ownerId: "u1", name: "Tours" } }), "u2")).toBeNull();
+    expect(handOver(friends(), "u1")).toBeNull();
+    expect(handOver(friends(), "u9")).toBeNull();
+  });
+
+  it("keeps the Pro of the one who made it", () => {
+    expect(handOver(friends({ plan: "pro", proUntil: 5 }), "u2")).toMatchObject({ proBy: "u1" });
+    expect(handOver(friends({ plan: "pro", proBy: "u3" }), "u2")).not.toHaveProperty("proBy");
+    expect(handOver(friends({ plan: "free" }), "u2")).not.toHaveProperty("proBy");
+  });
+
+  it("lets some only look at the plan; to-do and bookings stay everyone's", () => {
+    const t = friends({ lookers: ["u1", "u2"] });
+    expect(["u1", "u2", "u3"].map((u) => canEditPlan(t, u))).toEqual([true, false, true]);
+    expect(sharesBookings(t, "u2")).toBe(true);
+    // On an agency trip the agency's own rule holds
+    expect(canEditPlan({ ...t, agency: { ownerId: "u1", name: "Tours" } }, "u3")).toBe(false);
   });
 });

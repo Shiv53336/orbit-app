@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RollCall } from "../types";
 import { trek } from "./fixtures";
-import { SAME_ROLL_MS, countedBy, countedByGroup, keepRoll, nameIn, parseRoll, rollHistory, rollLine } from "./rolls";
+import { SAME_ROLL_MS, allHere, countedBy, countedByGroup, keepRoll, nameIn, parseRoll, rollHistory, rollLine } from "./rolls";
 import type { RollEntry } from "./types";
 
 const HOUR = 60 * 60_000;
@@ -35,6 +35,24 @@ describe("keeping every roll call", () => {
       missing: ["m-meera", "m-kid"],
       names: { "m-asha": "Asha Kulkarni", "m-james": "James Whitfield", "m-meera": "Meera Joshi", "m-kid": "Arjun Kulkarni" },
     });
+  });
+
+  it("someone marked not coming is kept as that, not as missing", () => {
+    const first: RollCall = { ...roll("Base village", ["m-asha", "m-james"], T0), away: ["m-kid"] };
+    const [e] = play([first]);
+    expect([e.missing, e.away]).toEqual([["m-meera"], ["m-kid"]]);
+    expect(rollLine(e)).toBe("2 of 3 here, 1 missing, 1 not coming");
+    expect(parseRoll(JSON.parse(JSON.stringify(e)))).toEqual(e);
+    // They come after all, in the same count
+    const [later] = play([first, { ...roll("Base village", ["m-asha", "m-james", "m-kid"], T0 + 60_000), away: [] }]);
+    expect([later.here, later.missing, later.away]).toEqual([["m-asha", "m-james", "m-kid"], ["m-meera"], []]);
+  });
+
+  it("says everyone was here only when everyone on the list was", () => {
+    expect(allHere({ here: ["m-asha", "m-james"] })).toBe("Everyone on the list was here.");
+    expect(allHere({ here: ["m-asha"], away: [] })).toBe("Everyone on the list was here.");
+    expect(allHere({ here: ["m-asha"], away: ["m-kid"] })).toBe("Everyone who was coming was here.");
+    expect(allHere({ here: [], away: ["m-kid"] })).toBe("Nobody on the list was coming.");
   });
 
   it("taps in one count are one roll call, with its first and last time", () => {

@@ -348,6 +348,38 @@ describe("sharing with the leader", () => {
     expect(p.watching).toBe(1);
     expect(sharer.state.paused).toBeUndefined();
   });
+  it("refused for good: says so, so the marker can point to the phone's settings, and goes on once it is allowed there", async () => {
+    const { p, sharer, window, show } = setup("granted", someone());
+    sharer.hold(window);
+    await sharer.start(window);
+    show(false);
+    p.access = "denied";
+    show(true);
+    await settle();
+    expect(sharer.state).toMatchObject({ on: true, paused: "permission", blocked: true });
+    await sharer.allow(); // a tap changes nothing, and it still says where to go
+    await settle();
+    expect(p.asks).toBe(0);
+    expect(sharer.state).toMatchObject({ paused: "permission", blocked: true });
+    show(false);
+    p.access = "granted";
+    show(true);
+    await settle();
+    expect(sharer.state.paused).toBeUndefined();
+    expect(sharer.state.blocked).toBeUndefined();
+    expect(p.watching).toBe(1);
+  });
+  it("still able to ask: not called refused for good", async () => {
+    const { p, sharer, window, show } = setup("granted", someone());
+    sharer.hold(window);
+    await sharer.start(window);
+    show(false);
+    p.access = "ask";
+    show(true);
+    await settle();
+    expect(sharer.state.paused).toBe("permission");
+    expect(sharer.state.blocked).toBeUndefined();
+  });
   it("approximate location only: it still works, and says the leader sees an area", async () => {
     const { p, sharer, window } = setup("rough", someone());
     p.accuracy = 1800;

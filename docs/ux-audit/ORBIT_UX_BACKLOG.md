@@ -209,7 +209,7 @@ Commit `dda8d83`. Finding IDs (N-, P-, O-, I-, V-, A-, PF-, G-, C-, D-) refer to
 - **Acceptance criteria:**
   - [ ] Rename = 2 taps + typing; change cover from inside the trip = 2–3 taps.
   - [ ] The invite code has one layout across Home card menu, Trip info and settings.
-  - [ ] The trip name button has an accessible name ("Trip info for South India Circuit").
+  - [ ] The trip name button has an accessible name ("Trip info for Vidarbha Circuit").
 
 ### UX-15 · "Invite your group" card after creating a trip
 **P1 · S · I-05 · [Code]**
@@ -321,7 +321,7 @@ Commit `dda8d83`. Finding IDs (N-, P-, O-, I-, V-, A-, PF-, G-, C-, D-) refer to
 
 ### UX-27 · Plan headings, Segmented semantics, persistent errors
 **P1 · S · A-05, A-06, A-07 · [Runtime] / [Code]**
-- **Proposed solution:** Give each day card an `h2` ("Day 3 · Tue, Dec 8 · Tirumala Darshan → Srirangam"). Make `Segmented` a `radiogroup` for filters, or a real `tablist` with `aria-controls` panels for views. Error toasts stay until dismissed and carry a Close button; non-error toasts keep 2.6 s.
+- **Proposed solution:** Give each day card an `h2` ("Day 3 · Tue, Dec 8 · Temple Visit → Pandharpur"). Make `Segmented` a `radiogroup` for filters, or a real `tablist` with `aria-controls` panels for views. Error toasts stay until dismissed and carry a Close button; non-error toasts keep 2.6 s.
 - **Acceptance criteria:**
   - [ ] Screen-reader heading navigation lists every day on the Plan.
   - [ ] axe-core (run ad hoc in Playwright, not added as a dependency) reports no `aria-required-children` or `tabpanel` issues on the tabs.
@@ -374,19 +374,19 @@ Commit `dda8d83`. Finding IDs (N-, P-, O-, I-, V-, A-, PF-, G-, C-, D-) refer to
 
 ### UX-35 · Trips with several places
 **P1 · L · P-08, L-07 · [Code] · prototype first · decided 8 Dec: in the next release**
-- **Problem:** A trip has one place, its name. The place photo, "Pick your places" and the Wikipedia lookup all use `trip.name` (`NewOrbitSheet.tsx:97-146`, `ScheduleView.tsx:48`), so a trip such as Srisailam → Mahanandi → Tirupati can't get sights or photos per city.
+- **Problem:** A trip has one place, its name. The place photo, "Pick your places" and the Wikipedia lookup all use `trip.name` (`NewOrbitSheet.tsx:97-146`, `ScheduleView.tsx:48`), so a trip such as Chandrapur → Asifabad → Nashik can't get sights or photos per city.
 - **Proposed solution:**
   - **Data:** add optional `destinations?: Destination[]` to `Trip` (`lib/types.ts`), where `Destination = { id, name, coords?, photo?: { blobKey, credit }, fromDay, toDay }`. `lib/migrate.ts` gives an existing trip one destination from its name when a place photo was found; trips without one stay as they are. `name` stays the trip title. No Firestore rules change is needed (trip fields aren't restricted).
-  - **New trip:** under the trip name, a "Places" field adds places as chips, each looked up with `fetchPlacePhoto` and shown with its photo. Days are split evenly across the places in order and can be adjusted (e.g. Srisailam Day 1–2, Mahanandi Day 3, Tirupati Day 4–5).
+  - **New trip:** under the trip name, a "Places" field adds places as chips, each looked up with `fetchPlacePhoto` and shown with its photo. Days are split evenly across the places in order and can be adjusted (e.g. Chandrapur Day 1–2, Asifabad Day 3, Nashik Day 4–5).
   - **Pick your places:** runs per destination, centred on its coordinates, and offers to place the picks within that destination's days ("Plan the days for me" works within the range).
-  - **Plan:** day cards show their destination ("Day 3 · Mahanandi"); the day card Add menu offers "Pick places near Mahanandi" (UX-28).
+  - **Plan:** day cards show their destination ("Day 3 · Asifabad"); the day card Add menu offers "Pick places near Asifabad" (UX-28).
   - **Home cover:** the first destination's photo (unchanged look); the hero shows "3 places" under the dates.
   - **Editing:** places are added, removed and re-ordered in Trip info (UX-14); removing a place keeps its stops.
 - **Expected outcome:** A several-city trip gets photos and sights for each city in n + 3 taps per city, instead of adding every sight by hand (≈ 8 taps each).
 - **Affected components:** `lib/types.ts`, `lib/migrate.ts` (+ test), `screens/NewOrbitSheet.tsx`, `trip/PlacePicker.tsx`, `lib/placePhoto.ts`, `lib/usePlacePhotos.ts`, `trip/ScheduleView.tsx`, `screens/HubScreen.tsx`, `ui/TripCover.tsx`, `lib/repo/firebase.ts` and `lib/repo/local.ts` (pass the field through), the Trip info sheet (UX-14).
 - **Acceptance criteria:**
-  - [ ] Creating "South India" with Srisailam, Mahanandi and Tirupati over 5 days shows three photo chips and a day split of 2 / 1 / 2 that can be changed.
-  - [ ] Pick places for Mahanandi lists sights near Mahanandi and adds them only to its days.
+  - [ ] Creating "Vidarbha" with Chandrapur, Asifabad and Nashik over 5 days shows three photo chips and a day split of 2 / 1 / 2 that can be changed.
+  - [ ] Pick places for Asifabad lists sights near Asifabad and adds them only to its days.
   - [ ] Existing trips open unchanged; a trip opened in an older build still shows its name, dates and plan.
   - [ ] Offline, places can be added by name; photos and sights load later when online.
 

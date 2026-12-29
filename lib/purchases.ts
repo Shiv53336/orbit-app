@@ -22,7 +22,7 @@ interface Offer {
   id: string;
   pricingPhases: PricingPhase[];
   canPurchase: boolean;
-  order(additionalData?: { applicationUsername?: string }): Promise<{ code?: number; message?: string } | undefined>;
+  order(additionalData?: { googlePlay?: { accountId?: string } }): Promise<{ code?: number; message?: string } | undefined>;
 }
 interface Product {
   id: string;
@@ -37,6 +37,8 @@ interface Transaction {
 }
 interface Store {
   obfuscator?: unknown;
+  /** Whose purchase the next order is: Google Play keeps it with the purchase, and the server checks it */
+  applicationUsername?: string | (() => string | undefined);
   register(p: { id: string; type: string; platform: string }[]): void;
   when(): { approved(cb: (t: Transaction) => void): unknown; productUpdated(cb: (p: Product) => void): unknown };
   initialize(platforms: string[]): Promise<unknown[]>;
@@ -159,7 +161,12 @@ export async function buy(kind: PurchaseKind, uid: string): Promise<Entitlement 
   if (!offer) throw new Error("This isn't on sale yet. Try again later.");
   track("purchase_started", { product: productId, plan: kind });
   const done = new Promise<Entitlement | null>((resolve, reject) => waiting.set(productId, { resolve, reject }));
-  const err = await offer.order({ applicationUsername: await accountTag(uid) });
+  // The purchase is tied to this Orbit account. The plugin reads the account from the store, not from the
+  // order: passed with the order alone it was dropped (and said so in its log), so no purchase carried an
+  // account and whichever account reported a token first was given it.
+  const tag = await accountTag(uid);
+  cdv.store.applicationUsername = tag;
+  const err = await offer.order({ googlePlay: { accountId: tag } });
   if (err) {
     waiting.delete(productId);
     const cancelled = cdv.ErrorCode?.PAYMENT_CANCELLED !== undefined && err.code === cdv.ErrorCode.PAYMENT_CANCELLED;

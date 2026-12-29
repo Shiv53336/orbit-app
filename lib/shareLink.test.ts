@@ -37,8 +37,8 @@ function fullTrip(over: Partial<Trip> = {}): Trip {
       {
         title: "Kathmandu to Phakding",
         stay: "Night in Phakding, 2,610 m",
-        titleEn: "SECRET title in English",
-        stayEn: "SECRET stay in English",
+        titleEn: "To Phakding",
+        stayEn: "Night in Phakding",
         stops: [
           {
             id: "SECRETstop1",
@@ -52,10 +52,11 @@ function fullTrip(over: Partial<Trip> = {}): Trip {
             coords: { lat: 27.6869, lng: 86.7314 },
             legOverride: { km: 987, minutes: 654, toStopId: "SECRETstop2" },
             road: { key: "SECRETroadkey", km: 9, minutes: 30, line: "SECRETpolyline" },
-            placeEn: "SECRET place in English",
+            placeEn: "Fly to Lukla",
             noteEn: "SECRET note in English",
           },
-          { id: "SECRETstop2", time: "09:00", place: "Trek to Phakding, 3 hours", note: "" },
+          { id: "SECRETstop2", time: "09:00", place: "Trek to Phakding, 3 hours", note: "", coords: { lat: 27.7401, lng: 86.7128 }, placeEn: "Trek to Phakding, 3 hours", chips: [{ text: "🥾 Walk", tone: "amber" }] },
+          { id: "SECRETstop4", time: "", place: "Tea house", note: "", coords: { lat: 27.7411, lng: 86.7125 } },
         ],
       },
       { title: "Phakding to Namche Bazaar", stops: [{ id: "SECRETstop3", time: "07:30", place: "Trek to Namche Bazaar, 6 hours", note: "SECRET" }] },
@@ -77,7 +78,7 @@ function fullTrip(over: Partial<Trip> = {}): Trip {
     big: true,
     keepUntil: 1893456000001,
     photosGone: 1893456000002,
-    planLanguage: "SECRETlanguage",
+    planLanguage: "Nepali",
     lastShift: { by: "SECRETowneruid", day: 1, minutes: 30, stops: 2, at: 6 },
     destinations: [{ id: "SECRETdest", name: "SECRET destination", coords: { lat: 1.2345, lng: 2.3456 }, fromDay: 1, toDay: 2 }],
     agency: { ownerId: "SECRETowneruid", name: "Sample Himal Treks", city: "SECRETcity", phone: "+977 SECRET 5550100", logo: LOGO, leaders: ["SECRETleaderuid"] },
@@ -112,16 +113,20 @@ describe("what a view-only link shares", () => {
       v: 1,
       name: "Everest Base Camp trek",
       startDate: "2027-03-14",
-      cover: "hills",
+      cover: "snow",
       by: "Sample Himal Treks",
       agency: { name: "Sample Himal Treks", logo: LOGO },
+      lang: "Nepali",
       days: [
         {
           title: "Kathmandu to Phakding",
           stay: "Night in Phakding, 2,610 m",
+          titleEn: "To Phakding",
+          stayEn: "Night in Phakding",
           stops: [
-            { time: "06:15", place: "Flight Kathmandu to Lukla" },
-            { time: "09:00", place: "Trek to Phakding, 3 hours" },
+            { time: "06:15", place: "Flight Kathmandu to Lukla", placeEn: "Fly to Lukla" },
+            { time: "09:00", place: "Trek to Phakding, 3 hours", km: 987 },
+            { time: "", place: "Tea house", km: 0, about: true },
           ],
         },
         { title: "Phakding to Namche Bazaar", stops: [{ time: "07:30", place: "Trek to Namche Bazaar, 6 hours" }] },
@@ -135,13 +140,14 @@ describe("what a view-only link shares", () => {
     expect(keys.trip).toEqual([...SHARED_FIELDS.trip].sort());
     expect(keys.agency).toEqual([...SHARED_FIELDS.agency].sort());
     expect(keys.day).toEqual([...SHARED_FIELDS.day].sort());
-    expect(keys.stop).toEqual([...SHARED_FIELDS.stop].sort());
+    // "to" stands only on a drive with stops on the way
+    expect(keys.stop).toEqual(SHARED_FIELDS.stop.filter((k) => k !== "to").sort());
   });
 
   it("lets nothing else out: no names, numbers, money, notes, pins, ids or codes", () => {
     const out = JSON.stringify(sharedView(fullTrip()));
     expect(out).not.toContain("SECRET");
-    for (const leak of ["5550", "@upi", "@example", "7777700", "3333300", "27.6869", "86.7314", "1.2345", "ORB-", "badge-", "Asha", "Ravi", "Meera", "Rao", "Twin", "1893456", "1111111111111", "2222222222222"]) {
+    for (const leak of ["5550", "@upi", "@example", "7777700", "3333300", "27.6869", "86.7314", "27.74", "86.71", "1.2345", "ORB-", "badge-", "Asha", "Ravi", "Meera", "Rao", "Twin", "1893456", "1111111111111", "2222222222222"]) {
       expect(out, leak).not.toContain(leak);
     }
   });
@@ -163,7 +169,13 @@ describe("what a view-only link shares", () => {
 
   it("opens an old trip that has no agency, badge or stays", () => {
     const old = { id: "t", name: "Goa", code: "ORB-GOA", startDate: "2026-12-20", days: [{ title: "Arrive", stops: [] }], theme: "orbit", ownerId: "o", memberUserIds: ["o"], members: [], createdAt: 1, updatedAt: 1 } as Trip;
-    expect(sharedView(old, 1)).toEqual({ v: 1, name: "Goa", startDate: "2026-12-20", cover: "beach", by: "the organiser", days: [{ title: "Arrive", stops: [] }], updatedAt: 1 });
+    expect(sharedView(old, 1)).toEqual({ v: 1, name: "Goa", startDate: "2026-12-20", cover: "coast", by: "the organiser", days: [{ title: "Arrive", stops: [] }], updatedAt: 1 });
+  });
+
+  it("has no English names on a plan that is in English, whatever is left on its stops", () => {
+    const v = sharedView(fullTrip({ planLanguage: undefined }));
+    expect(v.lang).toBeUndefined();
+    expect(JSON.stringify(v)).not.toMatch(/titleEn|stayEn|placeEn/);
   });
 
   it("only changes when something shared changes", () => {
@@ -199,7 +211,7 @@ describe("reading a copy", () => {
       v: 1,
       name: "Odd",
       startDate: "",
-      cover: "orbit",
+      cover: "hills",
       by: "",
       days: [
         { title: "", stops: [] },
@@ -207,6 +219,13 @@ describe("reading a copy", () => {
       ],
       updatedAt: 0,
     });
+  });
+
+  it("still reads the covers of copies made when there were eight drawings", () => {
+    const cover = (v: string, name = "Trip") => parseShared({ v: 1, name, days: [], cover: v })?.cover;
+    expect(["beach", "hills", "temple", "ruins", "river", "road", "city"].map((v) => cover(v))).toEqual(["coast", "hills", "temple", "ruins", "river", "road", "city"]);
+    // "orbit" was a trip nothing was known about: its name may say more now
+    expect([cover("orbit"), cover("orbit", "Kyoto in spring"), cover("mosque")]).toEqual(["hills", "pagoda", "mosque"]);
   });
 
   it("reads Firestore's REST answer", () => {
@@ -230,7 +249,7 @@ describe("reading a copy", () => {
       v: 1,
       name: "Goa",
       startDate: "2026-12-20",
-      cover: "beach",
+      cover: "coast",
       by: "Shiv",
       days: [
         { title: "Arrive", stay: "Palolem", stops: [{ time: "10:00", place: "Airport" }] },

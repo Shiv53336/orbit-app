@@ -1,4 +1,5 @@
 import { clear, createStore } from "idb-keyval";
+import { wipeAdding } from "./inbox";
 
 /** localStorage keys kept after a wipe: appearance and "intro already seen", nothing personal. */
 const KEEP = new Set(["orbit.v1.prefs", "orbit.v1.introSeen"]);
@@ -26,6 +27,7 @@ export async function wipeLocalData(opts: { firestore: boolean }): Promise<void>
   try {
     if (typeof indexedDB !== "undefined") {
       await clear(createStore("orbit-blobs", "blobs"));
+      await wipeAdding();
       // Trip packs: saved maps and the packs' copies of plans and contacts (lib/tripPack/store.ts)
       await clear(createStore("orbit-packs", "pieces"));
     }
@@ -40,3 +42,13 @@ export async function wipeLocalData(opts: { firestore: boolean }): Promise<void>
     /* localStorage blocked. */
   }
 }
+
+/**
+ * Does signing out clear this phone's copy? Yes for an account kept in the cloud once everything has been
+ * uploaded: nothing is lost, and a shared or borrowed phone keeps no trips, photos or vault files of the
+ * person who left. A profile that lives only on the phone, or one with changes still waiting, keeps its data.
+ */
+export function signOutClears(cloud: boolean, allSaved: boolean): boolean {
+  return cloud && allSaved;
+}
+

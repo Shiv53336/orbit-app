@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeInviteCode } from "./ids";
-import { JOINED, makeLimiter, peekOf, previewTrip, tripFromRequest, withoutRequest, withRequest, type JoinRequestRecord } from "./invites";
+import { maskEmail, JOINED, makeLimiter, peekOf, previewTrip, tripFromRequest, withoutRequest, withRequest, type JoinRequestRecord } from "./invites";
 import { addMember } from "./members";
 import type { Trip } from "./types";
 
@@ -75,8 +75,30 @@ describe("invites", () => {
   });
 
   it("makes longer codes and limits lookups", () => {
-    expect(makeInviteCode("Goa Trip")).toMatch(/^ORB-GOA[A-Z2-9]{4}$/);
+    expect(makeInviteCode("Goa Trip")).toMatch(/^ORB-GOA[A-Z2-9]{8}$/);
+    // Long enough not to be found by trying, short enough for every place a code is read (ORB- plus up to 12)
+    expect(makeInviteCode("A")).toMatch(/^ORB-AOR[A-Z2-9]{8}$/);
+    expect(new Set(Array.from({ length: 200 }, () => makeInviteCode("Goa"))).size).toBe(200);
     const limit = makeLimiter(2, 1000);
     expect([limit.hit("a", 0), limit.hit("a", 1), limit.hit("a", 2), limit.hit("b", 2), limit.hit("a", 1500)]).toEqual([false, false, true, false, false]);
   });
 });
+
+describe("what the trip's record and a code lookup give away", () => {
+  it("an address on a join request keeps its ends and its domain, not its middle", () => {
+    expect(maskEmail("kiran.rao@gmail.com")).toBe("k•••o@gmail.com");
+    expect(maskEmail("ab@x.com")).toBe("a•••@x.com");
+    expect(maskEmail("a@x.com")).toBe("a•••@x.com");
+    expect(maskEmail(null)).toBeNull();
+    expect(maskEmail("not an address")).toBeNull();
+  });
+
+  it("someone holding the code sees who joined by first name; a name nobody joined as stays whole, to pick", () => {
+    const m = (id: string, name: string, userId: string | null, role: "owner" | "member" = "member") => ({ id, name, color: "indigo", userId, role });
+    const t = { id: "t1", name: "Goa", code: "ORB-X", startDate: "2027-01-10", days: [], theme: "beach", ownerId: "o", memberUserIds: ["o", "u2"], members: [m("m1", "Asha Rao", "o", "owner"), m("m2", "Ravi Kulkarni", "u2"), m("m3", "Meera Joshi", null)], createdAt: 1, updatedAt: 1 } as unknown as Parameters<typeof previewTrip>[0];
+    expect(previewTrip(t, "stranger").members.map((x) => x.name)).toEqual(["Asha", "Ravi", "Meera Joshi"]);
+    // A member sees everyone as they are
+    expect(previewTrip(t, "u2").members.map((x) => x.name)).toEqual(["Asha Rao", "Ravi Kulkarni", "Meera Joshi"]);
+  });
+});
+

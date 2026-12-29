@@ -1,5 +1,10 @@
 import type { ReactNode } from "react";
 
+/** The signs of the trip's tabs. Wherever else the app shows a day, a picture or a lock it is the same drawing. */
+const CALENDAR = <path d="M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1M4 10h16M8 3v4M16 3v4" />;
+const PICTURE = <path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M4 16l4.5-4.5L13 16l3-3 4 4M15.5 9h.01" />;
+const LOCK = <path d="M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1M8 11V8a4 4 0 0 1 8 0v3" />;
+
 const PATHS: Record<string, ReactNode> = {
   alert: (
     <>
@@ -37,12 +42,7 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   minus: <path d="M5 12h14" />,
-  lock: (
-    <>
-      <rect x="3" y="11" width="18" height="11" rx="2" />
-      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-    </>
-  ),
+  lock: LOCK,
   search: (
     <>
       <circle cx="11" cy="11" r="8" />
@@ -51,7 +51,7 @@ const PATHS: Record<string, ReactNode> = {
   ),
   bell: (
     <>
-      <path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z" />
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8" />
       <path d="M10 20a2 2 0 0 0 4 0" />
     </>
   ),
@@ -104,6 +104,27 @@ const PATHS: Record<string, ReactNode> = {
       <circle cx="17" cy="17" r="2" />
     </>
   ),
+  // The ways to travel, for the tags an imported plan carries
+  plane: <path d="M12 3c.9 0 1.5 1 1.5 2.5V9l7.5 4.5V16l-7.5-2.3v4L16 19.5V21l-4-1-4 1v-1.5l2.5-1.8v-4L3 16v-2.5L10.5 9V5.5C10.5 4 11.1 3 12 3z" />,
+  train: (
+    <>
+      <rect x="5" y="3" width="14" height="14" rx="3" />
+      <path d="M5 11h14M12 3v8M8.5 17 6.5 21M15.5 17l2 4M9 14h.01M15 14h.01" />
+    </>
+  ),
+  bus: (
+    <>
+      <rect x="4" y="4" width="16" height="13" rx="2.5" />
+      <path d="M4 11h16M8 14h.01M16 14h.01M7 17v3M17 17v3M9 7h6" />
+    </>
+  ),
+  boat: <path d="M4 14h16l-2.5 4.5h-11zM11 3v11M11 4l6.5 7H11M3 21.5h18" />,
+  walk: (
+    <>
+      <circle cx="13" cy="4.2" r="1.7" />
+      <path d="m9 21 2.5-5.5L10 12l1.5-4.5L14.5 10l3 1M11.5 7.5 8 9.5l-.5 3M11.5 15.5 14 17.5l1 3.5" />
+    </>
+  ),
   wifiOff: (
     <>
       <line x1="2" y1="2" x2="22" y2="22" />
@@ -134,25 +155,17 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M6 20v-6" />
     </>
   ),
-  image: (
-    <>
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <circle cx="8.5" cy="8.5" r="1.5" />
-      <polyline points="21 15 16 10 5 21" />
-    </>
-  ),
-  wallet: (
-    <>
-      <rect x="2" y="5" width="20" height="14" rx="2" />
-      <line x1="2" y1="10" x2="22" y2="10" />
-    </>
-  ),
+  image: PICTURE,
+  /** The wallet of the Expenses tab (tabMoney), not a bank card: that is `card` */
+  wallet: <path d="M5 6h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h10M16 12.5h.01" />,
   file: (
     <>
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
       <polyline points="14 2 14 8 20 8" />
     </>
   ),
+  /** A page with lines on it: a plan to import */
+  plan: <path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M14 3v5h5M9 13h6M9 17h4" />,
   upload: (
     <>
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -168,7 +181,7 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   check: <polyline points="20 6 9 17 4 12" />,
-  phone: <path d="M6 4h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 4 6a2 2 0 0 1 2-2z" />,
+  phone: <path d="M6.5 4h3l1.5 4-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A15.5 15.5 0 0 1 4.5 6.2 2 2 0 0 1 6.5 4z" />,
   x: (
     <>
       <path d="M18 6 6 18" />
@@ -187,14 +200,7 @@ const PATHS: Record<string, ReactNode> = {
       <circle cx="12" cy="10" r="3" />
     </>
   ),
-  ticket: (
-    <>
-      <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
-      <path d="M13 5v2" />
-      <path d="M13 17v2" />
-      <path d="M13 11v2" />
-    </>
-  ),
+  ticket: <path d="M3 9a3 3 0 0 0 0 6v3a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-3a3 3 0 0 1 0-6V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1zM14 5v3M14 11v2M14 16v3" />,
   trash: (
     <>
       <path d="M3 6h18" />
@@ -231,14 +237,7 @@ const PATHS: Record<string, ReactNode> = {
       <line x1="21" y1="12" x2="9" y2="12" />
     </>
   ),
-  calendar: (
-    <>
-      <rect x="3" y="4" width="18" height="18" rx="2" />
-      <line x1="16" y1="2" x2="16" y2="6" />
-      <line x1="8" y1="2" x2="8" y2="6" />
-      <line x1="3" y1="10" x2="21" y2="10" />
-    </>
-  ),
+  calendar: CALENDAR,
   external: (
     <>
       <path d="M15 3h6v6" />
@@ -327,6 +326,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M10 2h4" />
     </>
   ),
+  locate: (
+    <>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+    </>
+  ),
   navigate: <path d="M3 11 22 2l-9 19-2-8-8-2Z" />,
   expand: (
     <>
@@ -344,7 +350,26 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m3 21 7-7" />
     </>
   ),
-  chat: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
+  /** The office of a travel agency, as on the sign-in screen */
+  agency: <path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M2.5 21h19M8 8h3M8 12h3M8 16h3M18 13v.01M18 17v.01" />,
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M9.4 9.2a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 3.8M12 17.3v.01" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </>
+  ),
+  chat: (
+    <>
+      <path d="M4 19.5l1.2-4A8 8 0 1 1 8.5 18.7z" />
+      <path d="M9 11.5h.01M12.2 11.5h.01M15.4 11.5h.01" strokeWidth="2.6" />
+    </>
+  ),
   send: (
     <>
       <path d="m22 2-11 11" />
@@ -415,8 +440,7 @@ const PATHS: Record<string, ReactNode> = {
   ),
   flag: (
     <>
-      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-      <path d="M4 22v-7" />
+      <path d="M6 21V4M6 5h11l-2.5 3.5L17 12H6" />
     </>
   ),
   video: (
@@ -425,18 +449,32 @@ const PATHS: Record<string, ReactNode> = {
       <rect x="2" y="6" width="14" height="12" rx="2" />
     </>
   ),
+  // The trip's tabs at the foot of the screen
+  tabPlan: CALENDAR,
+  tabTodo: <path d="M4 6.5 5.5 8 8 5M4 13l1.5 1.5L8 11.5M12 7h8M12 13.5h8M4 19.5h16" />,
+  tabPhotos: PICTURE,
+  tabMoney: <path d="M5 6h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h10M16 12.5h.01" />,
+  tabVault: LOCK,
 };
 
 export type IconName = keyof typeof PATHS;
 
-export function Icon({ name, className = "w-4 h-4", strokeWidth = 2.2 }: { name: IconName; className?: string; strokeWidth?: number }) {
+/**
+ * The app draws its signs in one weight, as the approved pages do. A tick, a cross or a plus in a small round mark is
+ * the exception: it is all there is to see there, so it is heavier. What a screen asks for is taken to one of the two.
+ */
+const LINE = 1.9;
+const MARK = 2.8;
+const MARKS = new Set<IconName>(["check", "x", "plus", "minus"]);
+
+export function Icon({ name, className = "w-4 h-4", strokeWidth = LINE }: { name: IconName; className?: string; strokeWidth?: number }) {
   return (
     <svg
       className={className}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={strokeWidth}
+      strokeWidth={strokeWidth >= 2.5 && MARKS.has(name) ? MARK : LINE}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -447,12 +485,12 @@ export function Icon({ name, className = "w-4 h-4", strokeWidth = 2.2 }: { name:
 }
 
 /** Orbit mark: a gold world inside an open orbit, the white moon leading (same drawing as public/icons/icon.svg). */
-export function OrbitMark({ className = "w-9 h-9", moon = true }: { className?: string; moon?: boolean }) {
+export function OrbitMark({ className = "w-9 h-9", moon = true, onPaper = false }: { className?: string; moon?: boolean; /** On a light ground: its moon is navy, as white can't be seen there */ onPaper?: boolean }) {
   return (
     <svg className={className} viewBox="0 0 40 40" fill="none" aria-hidden="true">
       <path d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93" stroke="#E9C46A" strokeWidth="3.84" strokeLinecap="round" />
       <circle cx="20" cy="20" r="10.17" fill="#E9C46A" />
-      {moon && <circle cx="29.04" cy="4.34" r="3.39" fill="#fff" />}
+      {moon && <circle cx="29.04" cy="4.34" r="3.39" fill={onPaper ? "#14213d" : "#fff"} />}
     </svg>
   );
 }

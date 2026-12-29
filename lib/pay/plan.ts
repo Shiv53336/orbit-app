@@ -58,6 +58,15 @@ function caughtUp(pay: TripPay, memberId: string): TripPay {
   return extra ? { ...pay, records: { ...pay.records, [extra.id]: extra }, tallied: { ...pay.tallied, [memberId]: whole(pay.paid[memberId]) } } : pay;
 }
 
+/** What a record adds to what the traveller has paid: a payment adds, a refund takes away. */
+export function netOf(r: Pick<PayRecord, "amount" | "refund">): number {
+  return whole(r.amount) - whole(r.refund);
+}
+
+export function isRefund(r: Pick<PayRecord, "refund">): boolean {
+  return whole(r.refund) > 0;
+}
+
 /** Their payments, oldest first. Deleted ones are left out. */
 export function recordsOf(pay: Money, memberId: string): PayRecord[] {
   const extra = fromOldApp(pay, memberId);
@@ -73,9 +82,10 @@ export function paidIndex(pay: Pick<TripPay, "paid" | "records" | "tallied">): (
   const byRecords = new Map<string, number>();
   for (const r of Object.values(pay.records ?? {})) {
     if (!r) continue;
-    byRecords.set(r.memberId, (byRecords.get(r.memberId) ?? 0) + (r.gone ? 0 : whole(r.amount)));
+    // What came in, less what was given back
+    byRecords.set(r.memberId, (byRecords.get(r.memberId) ?? 0) + (r.gone ? 0 : netOf(r)));
   }
-  return (memberId) => (byRecords.has(memberId) ? byRecords.get(memberId)! + (fromOldApp(pay, memberId)?.amount ?? 0) : whole(pay.paid?.[memberId]));
+  return (memberId) => (byRecords.has(memberId) ? Math.max(0, byRecords.get(memberId)! + (fromOldApp(pay, memberId)?.amount ?? 0)) : whole(pay.paid?.[memberId]));
 }
 
 export function paidOf(pay: Pick<TripPay, "paid" | "records" | "tallied">, memberId: string): number {
@@ -133,6 +143,8 @@ export interface Standing {
   paid: number;
   /** Everything still to come from them */
   owes: number;
+  /** What came in beyond their price: money to give back, or a slip of the finger. 0 for most people. */
+  over: number;
   steps: StepNow[];
   /** Overdue: still unpaid although its date has passed */
   late: number;
@@ -140,9 +152,10 @@ export interface Standing {
   ask: number;
   /** The date that goes with `ask`: when it was due, or when it is due by */
   askBy: string | null;
-  /** Not due yet: what comes after `ask` */
+  /** Not due yet: everything that comes after `ask`, in all */
   later: number;
-  laterBy: string | null;
+  /** The same, step by step: each amount belongs to its own date and is never said with another one's */
+  rest: { amount: number; due: string | null }[];
 }
 
 /** Where a traveller stands on `today` (YYYY-MM-DD). `paid` can be passed from paidIndex() when doing many. */
@@ -173,8 +186,8 @@ export function standing(pay: Pick<TripPay, "price" | "due" | "parts" | "own" | 
   const next = steps.find((s) => s.state === "due");
   const ask = late > 0 ? late : (next?.left ?? 0);
   const askBy = late > 0 ? (lateSteps.find((s) => s.due)?.due ?? null) : (next?.due ?? null);
-  const after = steps.find((s) => s.state === "later");
-  return { price, why: own?.why?.trim() ?? "", own: !!own, paid, owes, steps, late, ask, askBy, later: owes - ask, laterBy: after?.due ?? null };
+  const rest = steps.filter((s) => s.state === "later").map((s) => ({ amount: s.left, due: s.due }));
+  return { price, why: own?.why?.trim() ?? "", own: !!own, paid, owes, over: Math.max(0, paid - price), steps, late, ask, askBy, later: owes - ask, rest };
 }
 
 /** Which of the three reminders fits: something is overdue, something is due by a date, or it has no date. */
@@ -230,7 +243,7 @@ export function withRecord(before: TripPay, record: PayRecord): TripPay {
   if (earlier > 0 && !hasRecords(pay, record.memberId)) records[earlierId(record.memberId)] = earlierRecord(record.memberId, earlier);
   // Every field is written, even when empty: the database merges a record field by field, so a reference that
   // was taken out in an edit has to be written as empty to go away
-  records[record.id] = { ...record, amount: whole(record.amount), ref: (record.ref ?? "").trim().slice(0, REF_MAX), note: (record.note ?? "").trim().slice(0, NOTE_MAX), gone: false };
+  records[record.id] = { ...record, amount: whole(record.amount), ...(whole(record.refund) > 0 ? { refund: whole(record.refund), amount: 0 } : { refund: 0 }), ref: (record.ref ?? "").trim().slice(0, REF_MAX), note: (record.note ?? "").trim().slice(0, NOTE_MAX), gone: false };
   return settled({ ...pay, records }, record.memberId);
 }
 
@@ -272,4 +285,13 @@ export function movePay(before: TripPay, fromId: string, toId: string): TripPay 
   // The organiser set the price for the name on their list: it follows the name
   if (own) next.own = { ...(pay.own ?? {}), [toId]: own, [fromId]: null };
   return next;
+}
+
+/**
+ * Has any money been written down on this trip? Once it has, the currency stays: switching it would turn
+ * every amount already recorded into the same number of another currency.
+ */
+export function hasPayments(pay: Pick<TripPay, "paid" | "records"> | null | undefined): boolean {
+  if (!pay) return false;
+  return Object.values(pay.records ?? {}).some((r) => r && !r.gone && (whole(r.amount) > 0 || whole(r.refund) > 0)) || Object.values(pay.paid ?? {}).some((v) => whole(v) > 0);
 }

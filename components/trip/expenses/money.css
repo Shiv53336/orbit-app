@@ -1,0 +1,1830 @@
+/*
+ * The Expenses tab: the total on the picture, the ticket with what you owe, the three views, and the bill that
+ * Settle up prints out of a machine (Bill.tsx). Sizes are those of the approved design.
+ * Colours are the tokens in app/globals.css and components/paper/paper.css; the few that only money uses are here.
+ */
+:root {
+  --mn-neg: #a3261b;
+  --mn-nil: #696353;
+  --mn-track: #efeadd;
+  --mn-mid: #9b9483;
+}
+.dark {
+  --mn-neg: #ffb4ae;
+  --mn-nil: #9aa6bd;
+  --mn-track: #26324d;
+  --mn-mid: #6b7a9a;
+}
+.mn-neg {
+  color: var(--mn-neg);
+}
+.mn-pos {
+  color: var(--color-success);
+}
+.mn-nil {
+  color: var(--mn-nil);
+}
+
+/* ---------- The total on the picture ---------- */
+/* Figures are set as large as their box allows: --k is measured on the page (parts.tsx useFit) */
+.mn-fit {
+  display: block;
+  min-width: 0;
+}
+.mn-total {
+  display: block;
+  font-size: calc(2.875rem * var(--k, 1));
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* With the phone's text set large the total and your share need more height: the picture grows instead of losing them
+   behind the buttons above and the ticket below */
+.pp-hero-sm:has(.mn-total) {
+  height: auto;
+  min-height: clamp(236px, 37dvh, 268px);
+}
+.pp-hero-sm:has(.mn-total) .pp-hero-text {
+  padding-top: 58px;
+}
+
+/* The design's reading weight is 500; anything heavier says so itself */
+:is(.mn-two, .mn-box, .mn-big, .mn-sec, .mn-note, .mn-sh, .mn-lt, .mn-small, .mn-pap, .mn-acts, .mn-sub, .mn-purse) {
+  font-weight: 500;
+}
+
+/* ---------- The ticket ---------- */
+/* Over the switch below it, so its shadow falls there too */
+.mn-tk {
+  z-index: 4;
+}
+.mn-tk .pp-btn {
+  padding-inline: 8px;
+}
+/* "Add expense" where it fits on one line, "Add" where it doesn't: the second word drops to a line that isn't shown */
+.mn-tk .pp-btn span:has(> .mn-wide) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  min-width: 0;
+  height: 1.3em;
+  line-height: 1.3;
+  overflow: hidden;
+}
+.mn-wide {
+  margin-left: 0.28em;
+}
+/* While the expenses are on their way */
+.mn-wait {
+  width: 5em;
+  height: 1.08em;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.28);
+  animation: mn-wait 1.1s ease-in-out infinite alternate;
+}
+.mn-wait-tk i {
+  display: block;
+  height: 18px;
+  width: 38%;
+  border-radius: 9px;
+  background: var(--color-well);
+  animation: mn-wait 1.1s ease-in-out infinite alternate;
+}
+.mn-wait-tk i + i {
+  margin-top: 12px;
+  width: 64%;
+}
+.mn-wait-tk i:last-child {
+  height: 48px;
+  width: 100%;
+  border-radius: 16px;
+}
+@keyframes mn-wait {
+  to {
+    opacity: 0.45;
+  }
+}
+.mn-solo {
+  margin-top: 16px;
+}
+.mn-two {
+  display: flex;
+}
+.mn-two > div {
+  flex: 1;
+  min-width: 0;
+}
+.mn-two > div + div {
+  border-left: 2px dotted var(--pp-dash);
+  padding-left: 18px;
+}
+.mn-two span.mn-k {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--color-muted);
+  font-weight: 600;
+}
+.mn-two b {
+  display: flex;
+  align-items: center;
+  font-size: calc(1.6875rem * var(--k, 1));
+  line-height: 1.2;
+  min-height: 2.025rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mn-two small {
+  display: block;
+  padding-right: 8px;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.mn-sq {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.mn-sq > i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--color-paper-success);
+  color: #fff;
+}
+.mn-h3 {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Several currencies: small cards in a stack, the open one in front ---------- */
+.mn-purse {
+  position: relative;
+  z-index: 1;
+  margin: 18px 16px 0;
+}
+.mn-purse > div {
+  position: relative;
+  /* The cards are measured in this (CurrencyWallet.tsx) */
+  font-size: 1rem;
+}
+.mn-cur {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 10px 18px;
+  border-radius: 20px;
+  text-align: left;
+  color: #fff;
+  overflow: hidden;
+  transform-origin: 50% 0;
+  box-shadow: 0 10px 22px -12px rgba(20, 33, 61, 0.55);
+}
+.mn-cur > span {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.mn-cur b {
+  font-size: 1.125rem;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mn-cur em {
+  min-width: 0;
+  font-style: normal;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mn-cur small {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  opacity: 0.86;
+  font-variant-numeric: tabular-nums;
+}
+.mn-cur::after {
+  content: "";
+  position: absolute;
+  right: -34px;
+  top: -52px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+}
+.mn-cur-gold {
+  color: var(--color-ongold);
+}
+
+/* ---------- Expenses, Balances, Breakdown ---------- */
+/* Stays under the bar while the list scrolls */
+.mn-tabs {
+  position: sticky;
+  z-index: 3;
+  top: calc(60px + var(--safe-t));
+  padding: 18px 16px 8px;
+  background: var(--color-warmbg);
+}
+/* The ticket's shadow falls on the paper beside the tabs, as on the rest of the page */
+.mn-seg {
+  position: relative;
+  display: grid;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--pp-tan);
+}
+.mn-seg > i {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 11px;
+  background: var(--color-card);
+  box-shadow: 0 1px 4px rgba(20, 33, 61, 0.15);
+}
+/* In the dark the chosen one is the lighter one, as in the light */
+.dark .mn-seg > i {
+  background: var(--pp-tab);
+}
+.mn-seg > button {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  min-height: 42px;
+  border-radius: 11px;
+  text-align: center;
+  font-size: calc(0.9375rem * var(--k, 1));
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.mn-seg > button > span {
+  display: inline-block;
+  padding-inline: 5px;
+  white-space: nowrap;
+}
+/* 42 to see, 48 to tap */
+.mn-seg > button::before {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+.mn-seg > button[aria-checked="true"] {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+
+/* ---------- Lists on white cards ---------- */
+.mn-box {
+  margin: 8px 16px 0;
+  border-radius: 22px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+  overflow: hidden;
+}
+.mn-box > * {
+  border-bottom: 1px solid var(--color-line);
+}
+.mn-box > :last-child {
+  border-bottom: 0;
+}
+.mn-sec {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 18px 20px 2px;
+}
+.mn-sec-first {
+  padding-top: 8px;
+}
+.mn-sec h2 {
+  font-size: 1.125rem;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+.mn-sec > span {
+  flex: none;
+  max-width: 55%;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mn-note {
+  margin: 8px 20px 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+/* A day, and what it cost */
+.mn-gh {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  padding: 14px 20px 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.mn-gh h3 {
+  min-width: 0;
+}
+.mn-gh b {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* One expense */
+.mn-ex {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 16px 10px 12px;
+  text-align: left;
+}
+.mn-ex:active {
+  background: var(--color-well);
+}
+/* The name has room for its longest word (--n characters of it). Where the amount doesn't fit beside that, it stands under it */
+.mn-ex-in {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 10px;
+}
+.mn-ex-in > span:first-child {
+  flex: 1 1 max(5.8em, calc(var(--n, 8) * 0.62em));
+  min-width: 0;
+  font-size: 1rem;
+}
+.mn-ex b {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+.mn-ex small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.mn-ex .mn-amt {
+  flex: 0 1 auto;
+  max-width: 100%;
+  margin-left: auto;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mn-ex small.mn-pos {
+  font-weight: 600;
+  color: var(--color-success);
+}
+/* A long name has the whole line, and the amounts stand under it */
+.mn-ex-long .mn-ex-in > span:first-child {
+  flex-basis: 100%;
+}
+.mn-ex-long .mn-amt {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 10px;
+}
+.mn-nb {
+  white-space: nowrap;
+}
+.mn-pic {
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+}
+/* Which types of expense the list shows */
+.mn-chips {
+  display: flex;
+  gap: 7px;
+  padding: 6px 16px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mn-chips::-webkit-scrollbar {
+  display: none;
+}
+.mn-chips button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 14px;
+  background: var(--color-card);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 3px 10px -6px rgba(20, 33, 61, 0.3);
+}
+.mn-chips button[aria-pressed="true"],
+.mn-chips button[aria-checked="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+  font-weight: 700;
+}
+/* The quiet lines under a list */
+.mn-foot {
+  padding: 8px 20px 0;
+}
+/* ---------- People ---------- */
+.mn-av {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--mn-who, #3f5a8a);
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.mn-av[data-c="violet"] {
+  --mn-who: #6a4a8c;
+}
+.mn-av[data-c="sky"] {
+  --mn-who: #2f6787;
+}
+.mn-av[data-c="rose"] {
+  --mn-who: #8d3a4d;
+}
+.mn-av[data-c="amber"] {
+  --mn-who: #9a5a14;
+}
+.mn-av[data-c="emerald"] {
+  --mn-who: #1d6b4a;
+}
+.mn-av[data-c="pink"] {
+  --mn-who: #96407c;
+}
+.mn-av[data-c="teal"] {
+  --mn-who: #a04a22;
+}
+
+/* ---------- Balances ---------- */
+/* A payment: its one button stands beside the names, as in the design, and under them where a name would be squeezed */
+.mn-pay {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 11px 12px;
+  padding: 13px 14px;
+  font-size: 1rem;
+}
+.mn-pay-row {
+  flex: 999 1 11.5em;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mn-who {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.mn-who .mn-av + .mn-av {
+  margin-left: -9px;
+  box-shadow: 0 0 0 3px var(--color-card);
+}
+.mn-pay-row > span:not(.mn-who) {
+  flex: 1;
+  min-width: 0;
+}
+.mn-pay b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.mn-pay small {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mn-pay time {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.mn-btn {
+  flex: none;
+  min-height: 44px;
+  padding: 4px 15px;
+  border-radius: 14px;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  font-weight: 700;
+  text-align: center;
+}
+.mn-btn-gold {
+  background: var(--color-gold-400);
+  color: var(--color-ongold);
+}
+.mn-btn-line {
+  border: 1.5px solid var(--pp-edge);
+  color: var(--color-ink);
+}
+.mn-btn:active {
+  opacity: 0.82;
+}
+.mn-pay-acts {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.mn-pay-acts > .mn-btn {
+  flex: 1 1 auto;
+  min-width: calc(50% - 5px);
+}
+.mn-paid {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.mn-paid em {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-style: normal;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-success);
+}
+.mn-paid button {
+  min-height: 44px;
+  margin: -6px -8px -14px 0;
+  padding: 0 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.dark .mn-paid button,
+.dark .mn-text {
+  color: var(--color-orbit-300);
+}
+.mn-text {
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.mn-pn {
+  padding: 13px 16px;
+}
+.mn-pn > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+/* Below eight letters' room the balance goes under it, at the right */
+.mn-pn > div > div {
+  flex: 1 1 8em;
+  min-width: 0;
+  max-width: calc(100% - 52px);
+  font-size: 1rem;
+}
+.mn-pn b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.mn-pn small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mn-pn em {
+  flex: none;
+  margin-left: auto;
+  font-style: normal;
+  text-align: right;
+  font-size: 1rem;
+  line-height: 1.25;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.mn-pn em small {
+  font-weight: 600;
+  line-height: 1.35;
+  color: inherit;
+}
+/* From the middle: owes to the left, gets back to the right */
+.mn-dv {
+  position: relative;
+  height: 9px;
+  margin-top: 11px;
+  border-radius: 5px;
+  background: var(--mn-track);
+}
+.mn-dv::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--mn-mid);
+}
+.mn-dv i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 5px;
+}
+
+/* ---------- Breakdown ---------- */
+.mn-big {
+  display: flex;
+  gap: 12px;
+  margin: 10px 16px 0;
+}
+.mn-big > div {
+  flex: 1;
+  min-width: 0;
+  padding: 15px 16px;
+  border-radius: 20px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.mn-big b {
+  display: block;
+  font-size: calc(1.4375rem * var(--k, 1));
+  line-height: 1.25;
+  min-height: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.mn-br {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 11px 16px 11px 12px;
+  text-align: left;
+}
+.mn-br-bare {
+  padding-left: 16px;
+}
+.mn-br > .pp-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+}
+.mn-br > div {
+  flex: 1;
+  min-width: 0;
+}
+.mn-br p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.mn-br p > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mn-br p b {
+  flex: none;
+  margin-left: auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mn-br p small {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.mn-bar {
+  position: relative;
+  display: block;
+  height: 9px;
+  margin-top: 7px;
+  border-radius: 5px;
+  background: var(--mn-track);
+}
+.mn-bar > span {
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.mn-bar > span > i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--color-orbit-600);
+  transform: translateX(calc(max(var(--w), 9px) - 100%));
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Whose own share it was: a line across the bar */
+.mn-bar > u {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--mn-mid);
+}
+.mn-fold-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 11px 14px 11px 16px;
+  text-align: left;
+}
+.mn-fold-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.mn-sub {
+  margin: 0 16px 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--color-warmbg);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.mn-sub p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+.mn-sub p > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mn-sub p > :last-child {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.mn-sub p.mn-sub-h {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+/* ---------- In a sheet ---------- */
+/* The design's sheet is one piece of paper: its buttons stand on the same ground as the rest */
+.sheet-panel > div:has(> .mn-dock) {
+  background: var(--color-warmbg);
+  border-top-color: transparent;
+}
+/* The design's sheet heading; the shared sheet's own is smaller */
+.mn-st {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.mn-sh {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.mn-sh > .pp-thumb {
+  width: 76px;
+  height: 76px;
+  border-radius: 18px;
+}
+.mn-sh > div {
+  flex: 1;
+  min-width: 0;
+}
+.mn-sh b {
+  display: block;
+  font-size: 1.1875rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.mn-sh small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.mn-due {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 10px;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  font-weight: 700;
+}
+.mn-due > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* A long figure is set smaller, so it stays on the line with its name */
+.mn-due b {
+  margin-left: auto;
+  font-size: calc(2rem * min(1, 9 / var(--l, 1)));
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mn-lt > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.mn-lt > div:last-child {
+  border: 0;
+}
+.mn-lt span {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.mn-lt span small {
+  margin-left: 6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.mn-lt b {
+  flex: none;
+  min-width: 68px;
+  text-align: right;
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mn-h4 {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.mn-small {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.mn-bin {
+  color: var(--mn-neg);
+}
+
+/* ---------- Add an expense ---------- */
+/* The amount in the middle; the currency at the right, where a long amount pushes it no further than its own column */
+.mn-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  min-height: 74px;
+  padding-bottom: 6px;
+  color: var(--color-navy);
+  border-bottom: 2px solid transparent;
+}
+.dark .mn-amount {
+  color: var(--color-ink);
+}
+.mn-amount:focus-within {
+  border-color: var(--color-orbit-600);
+}
+.mn-amount-in {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.13em;
+  width: max-content;
+  font-size: calc(2.875rem * var(--k, 1));
+  line-height: 1.4;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+/* As wide and as high as the figure in it: an unseen copy of it sets both */
+.mn-amount-num {
+  position: relative;
+  min-width: 0.7em;
+  font-variant-numeric: tabular-nums;
+}
+.mn-amount-num > span {
+  visibility: hidden;
+  padding-right: 0.08em;
+}
+.mn-amount-in input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+/* The line under the whole row shows the focus, on a wide window too (components/desk/desk.css) */
+.mn-amount-in input:focus-visible:not([tabindex="-1"]) {
+  outline: none;
+}
+.mn-amount-in input::placeholder {
+  color: #847d6c;
+  opacity: 1;
+}
+.mn-amount-cur {
+  grid-column: 3;
+  justify-self: end;
+}
+.mn-curpick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px 0 12px;
+  border-radius: 14px;
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  font-weight: 700;
+  color: var(--color-muted);
+  background: var(--pp-tan);
+}
+.mn-curpick:focus-within {
+  outline: 2px solid var(--color-gold-400);
+  outline-offset: 2px;
+}
+.mn-curpick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.mn-curs {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+.mn-curs button {
+  min-height: 44px;
+  min-width: 58px;
+  padding: 0 14px;
+  border-radius: 14px;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-muted);
+  background: var(--pp-tan);
+}
+.mn-curs button[aria-checked="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+.mn-wf {
+  width: 100%;
+  height: 54px;
+  margin-top: 14px;
+  padding: 0 16px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 16px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.mn-wf::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+}
+.mn-wf:focus {
+  outline: 2px solid var(--color-orbit-600);
+  outline-offset: -1px;
+}
+.mn-lab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: 8px;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.mn-lab .mn-text {
+  flex: none;
+}
+/* What it was for: a picture each */
+.mn-cats {
+  display: grid;
+  /* Four in a row, or as many as have room for the longest word (--n letters) when the phone's text is set large */
+  font-size: 0.8125rem;
+  grid-template-columns: repeat(auto-fill, minmax(max(22%, calc(var(--n, 8) * 0.6em + 4px)), 1fr));
+  align-items: start;
+  gap: 3px;
+  margin-top: 14px;
+}
+.mn-cats button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 0 7px;
+  border-radius: 15px;
+  text-align: center;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--color-muted);
+}
+.mn-cats .pp-thumb {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 5px;
+}
+.mn-cats [aria-checked="true"],
+.mn-g4 :is([aria-checked="true"]) {
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-weight: 700;
+  box-shadow: 0 0 0 2px var(--color-orbit-600);
+}
+.dark .mn-cats [aria-checked="true"],
+.dark .mn-g4 :is([aria-checked="true"]) {
+  box-shadow: 0 0 0 2px var(--color-orbit-300);
+}
+/* People to pick from: four in a row, fewer where a first name needs more room */
+.mn-g4 {
+  display: grid;
+  font-size: 0.875rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(22%, calc(var(--n, 6) * 0.55em + 6px))), 1fr));
+  gap: 8px;
+}
+.mn-g4 button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 76px;
+  padding: 6px 3px;
+  border-radius: 16px;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-muted);
+}
+.mn-g4 button > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.mn-g4 .mn-av {
+  opacity: 0.45;
+}
+.mn-g4 [aria-checked="true"] .mn-av {
+  opacity: 1;
+}
+/* A bigger group in one row that scrolls */
+.mn-g4-row {
+  display: flex;
+  overflow-x: auto;
+  margin-inline: -20px;
+  padding: 2px 20px;
+  scrollbar-width: none;
+}
+.mn-g4-row::-webkit-scrollbar {
+  display: none;
+}
+.mn-g4-row button {
+  flex: none;
+  width: max(80px, calc(var(--n, 6) * 0.55em + 6px));
+}
+/* Find a name, in a group too big to look through */
+.mn-find {
+  position: relative;
+  display: block;
+  margin-bottom: 10px;
+  color: var(--color-muted);
+}
+.mn-find svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.mn-find input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px 0 42px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 14px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.mn-find input::placeholder {
+  color: var(--color-placeholder);
+}
+.mn-find input:focus {
+  outline: 2px solid var(--color-orbit-600);
+  outline-offset: -1px;
+}
+.mn-all {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mn-all button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 14px;
+  background: var(--pp-tan);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.mn-all button:disabled {
+  opacity: 0.45;
+}
+/* Who paid and who shares it, over the button while the keyboard hides both */
+.mn-who-line {
+  display: none;
+  margin-bottom: 8px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-muted);
+}
+@media (max-height: 600px) {
+  .mn-who-line {
+    display: block;
+  }
+}
+/* A receipt in the expense, and over the whole screen */
+.mn-rcpt {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  border-radius: 16px;
+}
+.mn-rcpt > span {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--color-navy);
+  color: #fff;
+}
+.mn-view {
+  position: absolute;
+  inset: 0;
+  background: #0b1222;
+}
+.mn-view > [role="region"] {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  display: flex;
+  padding: calc(68px + var(--safe-t)) 0 calc(16px + var(--safe-b));
+  outline: none;
+}
+.mn-view img {
+  flex: none;
+  width: min(100%, 720px);
+  height: auto;
+  margin: auto;
+  cursor: zoom-in;
+}
+.mn-view img.mn-near {
+  width: 220%;
+  max-width: none;
+  margin: 0;
+  cursor: zoom-out;
+}
+.mn-view-x {
+  position: absolute;
+  right: 12px;
+  top: calc(12px + var(--safe-t));
+}
+/* A payment button that doesn't take a tap yet (holdTaps.ts) looks it */
+[data-money-wait] [data-money],
+[data-money-held] {
+  opacity: 0.45;
+}
+.mn-shr > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  border-bottom: 1px solid var(--color-line);
+}
+.mn-shr > div:last-child {
+  border: 0;
+}
+.mn-shr > div > span:not(.mn-av) {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.mn-shr small {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.mn-shr b {
+  flex: none;
+  width: 22px;
+  text-align: center;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mn-shr button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--color-card);
+  border: 1.5px solid var(--pp-edge);
+  display: grid;
+  place-items: center;
+}
+.mn-shr button:disabled {
+  opacity: 0.35;
+}
+.mn-shr input {
+  flex: none;
+  width: 116px;
+  height: 46px;
+  padding: 0 12px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 14px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  text-align: right;
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mn-shr input:focus {
+  outline: 2px solid var(--color-orbit-600);
+  outline-offset: -1px;
+}
+.mn-err {
+  margin-top: 10px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--mn-neg);
+}
+/* Day, place and receipt: filled in already, and one tap away */
+.mn-more {
+  margin-top: 14px;
+  border-radius: 18px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -10px rgba(20, 33, 61, 0.2);
+}
+.mn-days {
+  display: flex;
+  gap: 7px;
+  margin-inline: -14px;
+  padding: 2px 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mn-days::-webkit-scrollbar {
+  display: none;
+}
+.mn-days button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--pp-tan);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.mn-days button[aria-checked="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ---------- The bill, and the machine that prints it ---------- */
+.mn-bill {
+  position: absolute;
+  inset: 0;
+  /* Its paper and machine are stacked inside it, under any sheet that opens over the bill */
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-navy);
+  color: #fff;
+  --mn-m: max(12px, (100% - 26rem) / 2);
+}
+.mn-bill > header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: calc(12px + var(--safe-t)) 12px 6px 20px;
+}
+.mn-bill h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  outline: none;
+}
+.mn-again {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--color-gold-400);
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: opacity 0.2s;
+}
+.mn-busy .mn-again {
+  opacity: 0;
+  visibility: hidden;
+}
+.mn-out {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  padding: 2px calc(var(--mn-m) + 14px) 14px;
+  scrollbar-width: none;
+}
+.mn-out::-webkit-scrollbar {
+  display: none;
+}
+.mn-busy .mn-out {
+  overflow: hidden;
+}
+/* Longer than the screen: it scrolls here, and fades at both ends to say so */
+.mn-long:not(.mn-busy) .mn-out {
+  -webkit-mask: linear-gradient(#0000, #000 26px, #000 calc(100% - 26px), #0000);
+  mask: linear-gradient(#0000, #000 26px, #000 calc(100% - 26px), #0000);
+}
+.mn-pap {
+  flex: none;
+  margin: auto 0;
+  padding: 20px 20px 24px;
+  background: #fffdf5;
+  color: var(--color-paper-ink);
+  transform-origin: 50% 100%;
+  --z:
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 50% 100%/18px 9px repeat-x, conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) 50% 0/18px 9px repeat-x,
+    linear-gradient(#000 0 0) 0 50%/100% calc(100% - 17px) no-repeat;
+  -webkit-mask: var(--z);
+  mask: var(--z);
+}
+/* The paper is measured right after its lines close up (Bill.tsx fit). With reduced motion the app gives every
+   element a very short transition, and a size read in the same moment would still be the old one. */
+.mn-pap,
+.mn-pap * {
+  transition: none !important;
+}
+.mn-pap .mn-lg {
+  display: grid;
+  place-items: center;
+  margin: 0 auto 5px;
+}
+.mn-pap h3 {
+  text-align: center;
+  font-size: 1.125rem;
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.mn-pap > p {
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-paper-muted);
+  overflow-wrap: anywhere;
+}
+.mn-pap > p.mn-in {
+  font-weight: 700;
+  color: var(--color-paper-ink);
+}
+.mn-pap hr {
+  height: 2px;
+  border: 0;
+  margin: 10px 0 8px;
+  background: repeating-linear-gradient(90deg, #bdb6a5 0 6px, #0000 6px 12px);
+}
+.mn-ln {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 2.5px 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.mn-ln::before {
+  content: "";
+  order: 1;
+  flex: 1;
+  min-width: 12px;
+  border-bottom: 2px dotted #cfc8b8;
+  transform: translateY(-3px);
+}
+/* A name breaks between its words; the amount goes under it where there is no room beside */
+.mn-ln > span {
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+.mn-ln b {
+  order: 2;
+  flex: none;
+  margin-left: auto;
+  font-weight: 600;
+}
+.mn-ln-t,
+.mn-ln-t b {
+  font-weight: 800;
+}
+/* The payment that was just marked */
+.mn-ln-new,
+.mn-ln-new b {
+  font-weight: 700;
+  color: var(--color-paper-success);
+}
+/* The big ₹0: with the other figures' tight setting the sign ran into it */
+.mn-due b.mn-zero {
+  letter-spacing: 0;
+}
+.mn-pap .mn-neg {
+  color: #a3261b;
+}
+.mn-pap .mn-pos {
+  color: var(--color-paper-success);
+}
+/* Many people to settle with: each line a little smaller, so they can be read together */
+.mn-many .mn-due {
+  font-size: 0.9375rem;
+  padding: 3px 0;
+}
+.mn-many .mn-due b {
+  font-size: calc(1.25rem * min(1, 11 / var(--l, 1)));
+  letter-spacing: -0.02em;
+}
+.mn-tight {
+  padding: 16px 18px 19px;
+}
+.mn-tight .mn-lg svg {
+  height: 28px;
+}
+.mn-tight .mn-lg {
+  margin-bottom: 3px;
+}
+.mn-tight h3 {
+  font-size: 1.0625rem;
+  line-height: 1.25;
+}
+.mn-tight > p {
+  line-height: 1.35;
+}
+.mn-tight hr {
+  margin: 7px 0 5px;
+}
+.mn-tight .mn-ln {
+  padding: 1px 0;
+  line-height: 1.38;
+}
+.mn-tight .mn-due {
+  line-height: 1.2;
+}
+.mn-tight:not(.mn-many) .mn-due b {
+  font-size: calc(1.8125rem * min(1, 9 / var(--l, 1)));
+}
+.mn-stamp {
+  width: max-content;
+  max-width: 82%;
+  margin: 16px auto 6px;
+  padding: 5px 15px 6px;
+  border: 4px solid var(--color-paper-success);
+  border-radius: 12px;
+  color: var(--color-paper-success);
+  font-size: 1.9375rem;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  transform: rotate(-7deg);
+  opacity: 0.9;
+}
+.mn-stamp small {
+  display: block;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  font-weight: 700;
+}
+.mn-tight .mn-stamp {
+  margin: 8px auto 2px;
+  font-size: 1.625rem;
+}
+/* The machine: a top face with a dark mouth, and a front that hides the paper still inside.
+   It takes no room of its own: it stands where the buttons go, and drops away once the bill is out. */
+.mn-back,
+.mn-front {
+  transform: translateY(150px);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 0.34s cubic-bezier(0.3, 0.8, 0.3, 1),
+    opacity 0.2s,
+    visibility 0s 0.34s;
+}
+.mn-busy .mn-back,
+.mn-busy .mn-front {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.mn-back {
+  flex: none;
+  position: relative;
+  height: 20px;
+  margin: -20px var(--mn-m) 0;
+  background: linear-gradient(#4a5f8f, #3d5180);
+  clip-path: polygon(22px 0, calc(100% - 22px) 0, 100% 100%, 0 100%);
+}
+.mn-back::after {
+  content: "";
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  bottom: 0;
+  height: 9px;
+  border-radius: 5px 5px 0 0;
+  background: #050a15;
+}
+.mn-front {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 66px;
+  margin: 0 var(--mn-m) -66px;
+}
+.mn-front > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 9px 8px 0 18px;
+  border-radius: 3px 3px 20px 20px;
+  background: linear-gradient(#3b4e7c, #25345a 55%, #1b2748);
+  box-shadow:
+    inset 0 2px 0 #7f96c9,
+    0 18px 30px -12px rgba(0, 0, 0, 0.73);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  color: #e6ecf7;
+}
+.mn-front > button::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 11px;
+  height: 1px;
+  background: #0b1328;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.11);
+}
+.mn-front i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-gold-400);
+  box-shadow: 0 0 0 3px rgba(11, 19, 40, 0.4);
+}
+.mn-busy .mn-front i {
+  animation: mn-led 0.5s steps(2, jump-none) infinite;
+}
+.mn-busy .mn-front > button,
+.mn-busy .mn-back {
+  animation: mn-hum 0.11s linear infinite alternate;
+}
+@keyframes mn-led {
+  to {
+    opacity: 0.3;
+  }
+}
+@keyframes mn-hum {
+  to {
+    transform: translateY(0.8px);
+  }
+}
+/* The print head runs along the mouth and writes the line above it */
+.mn-head {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: -7px;
+  width: 34px;
+  height: 9px;
+  border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(#ffe6a3, var(--color-gold-400));
+  box-shadow: 0 0 12px 3px rgba(233, 196, 106, 0.55);
+  opacity: 0;
+}
+.mn-acts {
+  flex: none;
+  padding: 16px var(--mn-m) max(16px, var(--safe-b));
+  transition:
+    opacity 0.3s,
+    transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mn-acts > * {
+  margin-inline: 4px;
+}
+.mn-acts .pp-btn {
+  padding-inline: 8px;
+}
+.mn-busy .mn-acts {
+  opacity: 0;
+  transform: translateY(14px);
+}
+.mn-acts .pp-btn-line {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+.mn-acts > p {
+  margin-top: 10px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: #c3cde0;
+  text-align: center;
+}
+/* A word to whoever still owes you */
+.mn-remind {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: calc(100% - 8px);
+  min-height: 44px;
+  margin-top: 6px;
+  margin-bottom: -8px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-gold-400);
+}
+/* More than one person to pay: whom the buttons are about */
+.mn-payees {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mn-payees::-webkit-scrollbar {
+  display: none;
+}
+.mn-payees button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 86%;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.26);
+  color: #dfe6f3;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* A long name is cut, never the amount */
+.mn-payees span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mn-payees button[aria-checked="true"] {
+  background: #fff;
+  border-color: #fff;
+  color: var(--color-paper-ink);
+  font-weight: 700;
+}

@@ -1,10 +1,11 @@
 import { sortStops } from "./dates";
-import { dayRoute, tripRoute, type DayRoute, type LegInfo } from "./geo";
-import { dayLegs, decodePolyline, roadFor, type DayLeg } from "./roads";
+import { dayRoute, legBetween, tripRoute, type DayRoute, type LegInfo } from "./geo";
+import { dayLegs, decodePolyline, legLine, morningFrom, roadFor, type DayLeg } from "./roads";
 import { hikeSeconds, unpackProfile } from "./routing/estimate";
 import { legKind } from "./routing/kinds";
 import { distances, heightAt, metresBetween, placesAlong, pointAlong, pointsOf, profileOfTrack, type DayTrack, type HeightProfile } from "./track";
 import type { Day, LatLng, Stop, Trip } from "./types";
+import { going } from "./skipped";
 
 /**
  * What a day adds up to, for the map: distance, hours, climb, the line to draw and the height graph.
@@ -51,15 +52,59 @@ function coveredLegs(stops: Stop[], line: LatLng[]): Set<string> {
   return out;
 }
 
+export type DayLine = Pick<DayLeg, "line" | "dashed" | "guess"> & Partial<Pick<DayLeg, "from" | "to">>;
+
 /** The lines to draw for a day: its own track where it has one, else each leg as lib/roads.ts gives it. */
-export function dayLines(day: Pick<Day, "stops" | "track">): Pick<DayLeg, "line" | "dashed">[] {
-  const legs = dayLegs(day.stops);
-  if (!day.track) return legs.map(({ line, dashed }) => ({ line, dashed }));
+export function dayLines(day: Pick<Day, "stops" | "track">): DayLine[] {
+  const legs = dayLegs(going(day.stops));
+  if (!day.track) return legs;
   const line = decodePolyline(day.track.line);
-  if (line.length < 2) return legs.map(({ line, dashed }) => ({ line, dashed }));
-  const covered = coveredLegs(sortStops(day.stops).filter((s) => s.coords), line);
-  return [{ line, dashed: false }, ...legs.filter((l) => !covered.has(`${l.from}|${l.to}`)).map(({ line, dashed }) => ({ line, dashed }))];
+  if (line.length < 2) return legs;
+  const covered = coveredLegs(sortStops(going(day.stops)).filter((s) => s.coords), line);
+  return [{ line, dashed: false }, ...legs.filter((l) => !covered.has(`${l.from}|${l.to}`))];
 }
+
+/** The way from where the group slept to the day's first stop, when that is another place */
+export interface MorningLeg {
+  from: Stop;
+  to: Stop;
+  leg: LegInfo;
+  line: DayLeg;
+}
+
+/**
+ * Day 1 ends in Chandrapur and Day 2 starts in Karimnagar: the 230 km between them are on neither day's list. They belong to
+ * the day that starts with them. The times say nothing here (a night lies between), so only the distance is held against
+ * what can be; null when it can't be right, or when the day starts where the last one ended.
+ */
+export function morningLeg(days: Pick<Day, "stops">[], dayIdx: number): MorningLeg | null {
+  const from = morningFrom(days, dayIdx);
+  const to = from && sortStops(going(days[dayIdx].stops)).find((s) => s.coords);
+  if (!from || !to) return null;
+  const leg = legBetween({ ...from, time: "", legOverride: null, legTime: null }, { ...to, time: "" });
+  return leg && !leg.suspect && leg.km >= 1 ? { from, to, leg, line: legLine(from, to) } : null;
+}
+
+/** A day's totals with the way from last night's place counted in */
+export function totalsWith(r: DayRoute, morning: MorningLeg | null): DayRoute {
+  if (!morning) return r;
+  const { leg } = morning;
+  const km = r.km + leg.km;
+  const own = dayTimeOf(leg);
+  const time = (had: number) => (own && (had > 0 || r.km < 1) ? had + own.minutes : 0);
+  return {
+    ...r,
+    km: r.estimated || leg.estimated ? Math.round(km) : Math.round(km * 10) / 10,
+    minutes: r.minutes + leg.minutes,
+    travelMinutes: own?.about ? 0 : time(r.travelMinutes),
+    ...(r.aboutMinutes || own?.about ? { aboutMinutes: time(r.aboutMinutes ?? r.travelMinutes) || undefined } : {}),
+    estimated: r.estimated || leg.estimated,
+    known: true,
+  };
+}
+
+/** What a day of the trip adds up to, the way from last night's place included */
+export const dayTotalsIn = (days: Pick<Day, "stops" | "track">[], dayIdx: number): DayRoute => totalsWith(dayTotals(days[dayIdx]), morningLeg(days, dayIdx));
 
 /** Hours for the stretch the track covers: the organiser's own first, then the recording's, then the walking rule. */
 function trackTime(track: DayTrack, legs: (LegInfo | null)[], onFoot: boolean): { minutes: number; about: boolean } | null {
@@ -74,7 +119,7 @@ function trackTime(track: DayTrack, legs: (LegInfo | null)[], onFoot: boolean): 
 
 /** A day's totals for the words under it (lib/geo.ts fmtRoute), with its own track counted in place of the legs it covers. */
 export function dayTotals(day: Pick<Day, "stops" | "track">): DayRoute {
-  const stops = sortStops(day.stops);
+  const stops = sortStops(going(day.stops));
   const plain = dayRoute(stops);
   if (!day.track) return plain;
   const covered = coveredLegs(stops, decodePolyline(day.track.line));
@@ -90,14 +135,10 @@ export function dayTotals(day: Pick<Day, "stops" | "track">): DayRoute {
   let about = !!time?.about;
   let known = !!time;
   let estimated = false;
-  let suspect = 0;
   for (const leg of rest) {
     if (!leg) continue;
-    if (leg.suspect) {
-      suspect++;
-      continue;
-    }
-    km += leg.km;
+    if (leg.suspect) continue;
+    km += leg.short ?? leg.km;
     estimated ||= leg.estimated;
     const alone = dayTimeOf(leg);
     if (alone === null) known &&= leg.km < 1;
@@ -107,7 +148,7 @@ export function dayTotals(day: Pick<Day, "stops" | "track">): DayRoute {
     }
   }
   const round = km >= 100 ? Math.round(km) : Math.round(km * 10) / 10;
-  return { legs: plain.legs, km: round, minutes, travelMinutes: known && !about ? minutes : 0, ...(known && about ? { aboutMinutes: minutes } : {}), estimated, known: true, suspect };
+  return { legs: plain.legs, drives: [], km: round, minutes, travelMinutes: known && !about ? minutes : 0, ...(known && about ? { aboutMinutes: minutes } : {}), estimated, known: true, suspect: plain.suspect, wrong: plain.wrong, unpinned: 0 };
 }
 
 /** One leg's time when it can be shown (see legTimeKnown in lib/geo.ts); null when it is only a guess for a flight or a walk */
@@ -120,8 +161,9 @@ function dayTimeOf(leg: LegInfo): { minutes: number; about: boolean } | null {
 /** The whole trip's totals, with every day's own track counted. */
 export function tripTotals(trip: Pick<Trip, "days">): ReturnType<typeof tripRoute> {
   const plain = tripRoute(trip, sortStops);
-  if (!trip.days.some((d) => d.track)) return plain;
-  const days = trip.days.map(dayTotals);
+  const mornings = trip.days.map((_, i) => morningLeg(trip.days, i));
+  if (!trip.days.some((d) => d.track) && !mornings.some(Boolean)) return plain;
+  const days = trip.days.map((d, i) => totalsWith(dayTotals(d), mornings[i]));
   const about = days.some((d) => d.aboutMinutes);
   const unknown = days.some((d) => d.km >= 1 && !(d.aboutMinutes ?? d.travelMinutes));
   const minutes = days.reduce((t, d) => t + (d.aboutMinutes ?? d.travelMinutes), 0);
@@ -155,7 +197,7 @@ export interface DayClimb {
 /** Metres climbed and descended on the day's own track, or on its walks when every one of them has a climb. */
 export function dayClimb(day: Pick<Day, "stops" | "track">): DayClimb | null {
   if (day.track) return day.track.up !== undefined ? { up: day.track.up, down: day.track.down ?? 0 } : null;
-  const stops = sortStops(day.stops);
+  const stops = sortStops(going(day.stops));
   const foot = dayRoute(stops).legs.filter((_, i) => ["walk", "hike"].includes(legKind(stops[i], stops[i + 1])));
   if (!foot.length || foot.some((l) => !l || l.up === undefined || l.suspect)) return null;
   return { up: foot.reduce((t, l) => t + l!.up!, 0), down: foot.reduce((t, l) => t + (l!.down ?? 0), 0) };
@@ -163,7 +205,7 @@ export function dayClimb(day: Pick<Day, "stops" | "track">): DayClimb | null {
 
 /** The day's height graph: along its own track, else along its longest run of walks that a server routed with heights. */
 export function dayHeights(day: Pick<Day, "stops" | "track">, name: (s: Stop) => string): DayHeights | null {
-  const stops = sortStops(day.stops).filter((s) => s.coords);
+  const stops = sortStops(going(day.stops)).filter((s) => s.coords);
   if (day.track) {
     const profile = profileOfTrack(day.track);
     if (!profile) return null;

@@ -1,0 +1,914 @@
+/*
+ * Orbit's paper look: a big picture of the place, and a paper ticket lying over its lower edge.
+ * Shared by every screen (components/paper). Loaded by app/layout.tsx, before every screen's own stylesheet.
+ * Colours are the tokens in app/globals.css, so the dark theme follows; the few paper-only ones are here.
+ * A screen's own rules go in a stylesheet beside that screen, not here.
+ */
+:root {
+  --pp-dash: #c9c3b4;
+  --pp-edge: #cfc9ba;
+  --pp-tan: #e9e4d7;
+  --pp-tab: #ffffff;
+  --pp-tint: #fbf0cf;
+  --pp-tint-ink: #14213d;
+  --pp-tk: var(--color-card);
+  --pp-off: #8f8771;
+  --pp-on: var(--color-paper-success);
+  --pp-warn: #b4443c;
+  --pp-warn-ink: #a3362e;
+  --pp-shade: 14, 26, 52;
+}
+.dark {
+  --pp-dash: #3a4766;
+  --pp-edge: #4a5878;
+  --pp-tan: #1a2540;
+  --pp-tab: #3a4b72;
+  --pp-tint: rgba(233, 196, 106, 0.16);
+  --pp-tint-ink: #f0dfae;
+  /* Lighter than the page and the picture's foot: the ticket has its shape in the dark too */
+  --pp-tk: #213155;
+  --pp-off: #74819c;
+  --pp-on: #2f8a61;
+  --pp-warn: #e0665e;
+  --pp-warn-ink: #ffb4ae;
+}
+
+/* ---------- The picture ---------- */
+.pp-hero {
+  position: relative;
+  height: clamp(292px, 47dvh, 372px);
+  padding-top: var(--safe-t);
+  color: #fff;
+  background: var(--color-navy);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  flex: none;
+  isolation: isolate;
+}
+/* As tall as its words need: at a larger text size a long name went up under Back and Add, and the dates behind the ticket */
+.pp-hero-sm {
+  height: auto;
+  min-height: clamp(236px, 37dvh, 268px);
+}
+.pp-hero-sm .pp-hero-text {
+  padding-top: 64px;
+}
+/* Two or three lines reach the light part of the picture */
+.pp-hero-sm .pp-hero-title {
+  text-shadow: 0 1px 10px rgba(var(--pp-shade), 0.75);
+}
+.pp-hero-img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 88%;
+}
+.pp-hero-photo {
+  object-position: center;
+}
+.pp-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(rgba(var(--pp-shade), 0.77), rgba(var(--pp-shade), 0) 27%, rgba(var(--pp-shade), 0) 42%, rgba(var(--pp-shade), 0.85) 76%, rgb(var(--pp-shade)));
+}
+/* The words at the foot of the picture; the ticket covers the last 40 px */
+.pp-hero-text {
+  margin-top: auto;
+  padding: 0 20px 58px;
+}
+.pp-hero-title {
+  font-size: clamp(1.5625rem, 7.2vw, 1.8125rem);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+/* Kept to two lines: a little room below, or the tails of y and g are cut off */
+.pp-hero-title .line-clamp-2 {
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+}
+.pp-hero-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  margin-top: 4px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #dfe6f3;
+  font-weight: 500;
+}
+/* The people going, as overlapping initials */
+.pp-ppl {
+  flex: none;
+  display: flex;
+  padding-left: 7px;
+}
+.pp-ppl b {
+  /* As large as two letters are wide, so it grows with the phone's text and always holds the one in it */
+  min-width: 28px;
+  aspect-ratio: 1;
+  padding: 0 2px;
+  margin-left: -7px;
+  border-radius: 9999px;
+  border: 2px solid #17264a;
+  background: #3f5a8a;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+.pp-ppl b::before {
+  content: "HH";
+  height: 0;
+  visibility: hidden;
+}
+/* "+ Add" on the picture */
+.pp-add {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 16px 0 12px;
+  border-radius: 22px;
+  background: #fff;
+  color: var(--color-navy);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+/* Round buttons on the picture */
+.pp-round {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(var(--pp-shade), 0.5);
+}
+.pp-round-white {
+  background: #fff;
+  color: var(--color-paper-ink);
+}
+/* Something new */
+.pp-new {
+  position: absolute;
+  top: 10px;
+  right: 11px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-gold-400);
+  border: 1.5px solid var(--color-navy);
+}
+.pp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 3px 11px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--color-paper-ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.pp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-paper-success);
+}
+/* One bar per day of the trip, filled in gold as the days go by */
+.pp-days {
+  display: flex;
+  gap: 5px;
+  margin-top: 10px;
+}
+.pp-days i {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+}
+.pp-days i::after {
+  content: "";
+  display: block;
+  height: 100%;
+  width: var(--p, 0%);
+  background: var(--color-gold-400);
+  border-radius: 2px;
+  transition: width 0.5s;
+}
+/* The bar that stays at the top while a page scrolls: clear over the picture, navy once it is gone */
+.pp-bar {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  flex: none;
+  height: calc(60px + var(--safe-t));
+  margin-bottom: calc(-60px - var(--safe-t));
+  padding: var(--safe-t) 12px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+  transition: background 0.2s;
+}
+.pp-bar-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.pp-bar-on {
+  background: var(--color-navy);
+}
+.pp-bar-on .pp-bar-title {
+  opacity: 1;
+}
+/* Words of the page have reached the bar: it is solid from there on, and takes the name once that has gone under it */
+.pp-bar-over {
+  background: var(--color-navy);
+}
+
+/* ---------- The ticket: a top part and a stub, with half-circle notches where they meet ---------- */
+.pp-tk {
+  position: relative;
+  z-index: 2;
+  margin: -40px 16px 0;
+}
+.pp-tk-flat {
+  margin-top: 12px;
+}
+.pp-tk::before {
+  content: "";
+  position: absolute;
+  inset: 20px 20px 6px;
+  border-radius: 24px;
+  /* Under the ticket and narrower than it: beside it, the shadow showed through the round cut-outs as grey dots */
+  box-shadow: 0 26px 30px -13px rgba(20, 33, 61, 0.42);
+  transition: opacity 0.14s;
+}
+.pp-tk-torn::before {
+  opacity: 0;
+}
+.pp-tk-top,
+.pp-tk-stub {
+  position: relative;
+  background: var(--pp-tk);
+  color: var(--color-ink);
+  --n: 10px;
+}
+.pp-tk-top {
+  border-radius: 22px 22px 0 0;
+  padding: 18px 20px;
+  -webkit-mask:
+    radial-gradient(circle var(--n) at 0 100%, #0000 97%, #000) 0 0/51% 100% no-repeat,
+    radial-gradient(circle var(--n) at 100% 100%, #0000 97%, #000) 100% 0/51% 100% no-repeat;
+  mask:
+    radial-gradient(circle var(--n) at 0 100%, #0000 97%, #000) 0 0/51% 100% no-repeat,
+    radial-gradient(circle var(--n) at 100% 100%, #0000 97%, #000) 100% 0/51% 100% no-repeat;
+}
+.pp-tk-stub {
+  border-radius: 0 0 22px 22px;
+  padding: 16px;
+  transform-origin: 0 0;
+  -webkit-mask:
+    radial-gradient(circle var(--n) at 0 0, #0000 97%, #000) 0 0/51% 100% no-repeat,
+    radial-gradient(circle var(--n) at 100% 0, #0000 97%, #000) 100% 0/51% 100% no-repeat;
+  mask:
+    radial-gradient(circle var(--n) at 0 0, #0000 97%, #000) 0 0/51% 100% no-repeat,
+    radial-gradient(circle var(--n) at 100% 0, #0000 97%, #000) 100% 0/51% 100% no-repeat;
+}
+.pp-tk-stub::before {
+  content: "";
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: -1px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--pp-dash) 0 6px, #0000 6px 12px);
+}
+/* A stub that can be pulled off: sideways is the ticket's, up and down is the page's */
+.pp-tk-pull {
+  touch-action: pan-y;
+}
+/* A ticket with nothing to tear off */
+.pp-tk-whole .pp-tk-top {
+  border-radius: 22px;
+  -webkit-mask: none;
+  mask: none;
+}
+/* The small ticket: a picture on the left */
+.pp-tk-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+}
+.pp-tk-pic {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  border-radius: 16px;
+  object-fit: cover;
+  background: var(--color-well);
+  overflow: hidden;
+}
+/* "Next stop" on the left, "in 40 min" in a gold tint on the right */
+.pp-kick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.pp-tint {
+  flex: none;
+  color: var(--pp-tint-ink);
+  background: var(--pp-tint);
+  border-radius: 9px;
+  padding: 3px 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pp-tk-title {
+  margin-top: 7px;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.pp-tk-row .pp-tk-title {
+  margin-top: 4px;
+  font-size: 1.125rem;
+}
+.pp-note {
+  margin-top: 3px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+/* Time, distance, stop: three facts in a row, or fewer where the words need the room */
+.pp-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 15px;
+}
+.pp-facts > div {
+  flex: 1;
+  min-width: min-content;
+}
+.pp-facts dt {
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.pp-facts dd {
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Buttons: one gold per ticket ---------- */
+.pp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pp-btn {
+  flex: 1;
+  /* Side by side while the words fit, else one under the other */
+  min-width: fit-content;
+  min-height: 50px;
+  padding: 6px 14px;
+  border-radius: 15px;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  transition: opacity 0.15s;
+}
+.pp-btn:active {
+  opacity: 0.82;
+}
+.pp-btn:disabled {
+  opacity: 0.45;
+}
+.pp-btn-gold {
+  background: var(--color-gold-400);
+  color: var(--color-ongold);
+}
+.pp-btn-line {
+  border: 1.5px solid var(--pp-edge);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.pp-btn-navy {
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+/* It deletes, or throws away */
+.pp-btn-red {
+  background: #b4443c;
+  color: #fff;
+}
+/* Under a question: two buttons of one size, one under the other when the words are large */
+.pp-acts-ask > .pp-btn {
+  flex: 1 1 8em;
+  overflow-wrap: anywhere;
+}
+.pp-btn-text {
+  flex: none;
+  color: var(--color-orbit-600);
+}
+/* The bar with the page's main button, at the bottom of the screen */
+.pp-dock {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 16px max(12px, var(--safe-b));
+  background: var(--color-warmbg);
+  border-top: 1px solid var(--color-line);
+}
+/* Alone on its line it stands in the middle */
+.pp-dock > .pp-btn-text {
+  margin-inline: auto;
+}
+/* A quiet gold-tinted button beside a heading ("Running late?") */
+.pp-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  background: var(--pp-tint);
+  color: var(--pp-tint-ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+/* ---------- The trip's tabs at the foot of the screen ---------- */
+.pp-tb {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding-inline: 3px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+/* The names stay on one line and clear of each other: with large text all five are as large as the longest one can be (--k, ui/useFit) */
+.pp-tb-l {
+  display: block;
+  width: 100%;
+  text-align: center;
+  white-space: nowrap;
+  font-size: calc(0.8125rem * var(--k, 1));
+  line-height: 1.2;
+}
+.pp-tb-l > span {
+  display: inline-block;
+}
+.pp-tb[aria-current] {
+  color: var(--color-orbit-600);
+  font-weight: 800;
+}
+.dark .pp-tb[aria-current] {
+  color: var(--color-orbit-300);
+}
+.pp-tb-n {
+  position: absolute;
+  top: -5px;
+  left: calc(50% + 6px);
+  padding: 0 0.38em;
+  border-radius: 1em;
+  background: var(--pp-warn);
+  color: #fff;
+  font-size: calc(0.8125rem * var(--k, 1));
+  min-width: 1.46em;
+  line-height: 1.46;
+  font-weight: 700;
+  text-align: center;
+}
+.dark .pp-tb-n {
+  color: #14213d;
+}
+
+/* ---------- Under the ticket ---------- */
+.pp-blk {
+  padding: 26px 20px 0;
+}
+.pp-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--color-ink);
+}
+.pp-hd h2 {
+  font-size: 1.125rem;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.pp-hd > span {
+  font-size: 0.875rem;
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.pp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  color: var(--color-orbit-600);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-align: left;
+}
+/* A white card on the paper page */
+.pp-card {
+  border-radius: 22px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+}
+/* Two or three views of one page */
+.pp-tabs {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--pp-tan);
+}
+.pp-tabs button {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 3px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  border-radius: 11px;
+  text-align: center;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.pp-tabs button:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) {
+  /* Lighter than its row in both themes: darker, it reads as switched off */
+  background: var(--pp-tab);
+  color: var(--color-ink);
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(20, 33, 61, 0.15);
+}
+/* The white card slides to the view that was picked. Its place is read from the buttons, which are all as wide as each other */
+@supports selector(:has(*)) {
+  .pp-tabs:not(.sf-tabs) {
+    --n: 2;
+    --at: 0;
+  }
+  .pp-tabs:has(> button:nth-child(3)) {
+    --n: 3;
+  }
+  .pp-tabs:has(> button:nth-child(4)) {
+    --n: 4;
+  }
+  .pp-tabs:has(> button:nth-child(2):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"])) {
+    --at: 1;
+  }
+  .pp-tabs:has(> button:nth-child(3):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"])) {
+    --at: 2;
+  }
+  .pp-tabs:has(> button:nth-child(4):is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"])) {
+    --at: 3;
+  }
+  .pp-tabs:not(.sf-tabs):has(> button:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]))::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc((100% - 6px) / var(--n));
+    border-radius: 11px;
+    background: var(--pp-tab);
+    box-shadow: 0 1px 4px rgba(20, 33, 61, 0.15);
+    transform: translateX(calc(var(--at) * 100%));
+    transition: transform 0.42s var(--ease-spring);
+  }
+  .pp-tabs:not(.sf-tabs) button:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) {
+    background: none;
+    box-shadow: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-tabs::before,
+  .pp-sw,
+  .pp-sw::after {
+    transition: none !important;
+  }
+}
+
+/* ---------- On or off ---------- */
+.pp-sw {
+  flex: none;
+  position: relative;
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+  background: var(--pp-off);
+  transition: background 0.2s;
+}
+.pp-sw::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.27);
+  transition: translate 0.2s;
+}
+.pp-sw[aria-checked="true"] {
+  background: var(--pp-on);
+}
+.pp-sw[aria-checked="true"]::after {
+  translate: 20px 0;
+}
+
+/* A small picture beside a row */
+.pp-thumb {
+  flex: none;
+  position: relative;
+  overflow: hidden;
+  background: var(--color-well);
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+}
+.pp-thumb > img,
+.pp-thumb > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* An upcoming trip: a small ticket lying on its side */
+.pp-mini {
+  position: relative;
+  display: flex;
+  width: 100%;
+  margin-top: 12px;
+  text-align: left;
+  filter: drop-shadow(0 6px 12px rgba(20, 33, 61, 0.11));
+}
+.pp-mini > * {
+  --n: 8px;
+}
+.pp-mini-pic {
+  flex: none;
+  width: 104px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px 0 0 18px;
+  background: var(--color-navy);
+  -webkit-mask:
+    radial-gradient(circle var(--n) at 100% 0, #0000 97%, #000) 0 0/100% 51% no-repeat,
+    radial-gradient(circle var(--n) at 100% 100%, #0000 97%, #000) 0 100%/100% 51% no-repeat;
+  mask:
+    radial-gradient(circle var(--n) at 100% 0, #0000 97%, #000) 0 0/100% 51% no-repeat,
+    radial-gradient(circle var(--n) at 100% 100%, #0000 97%, #000) 0 100%/100% 51% no-repeat;
+}
+.pp-mini-pic img,
+.pp-mem > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pp-mini-text {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  padding: 14px 16px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  border-radius: 0 18px 18px 0;
+  -webkit-mask:
+    radial-gradient(circle var(--n) at 0 0, #0000 97%, #000) 0 0/100% 51% no-repeat,
+    radial-gradient(circle var(--n) at 0 100%, #0000 97%, #000) 0 100%/100% 51% no-repeat;
+  mask:
+    radial-gradient(circle var(--n) at 0 0, #0000 97%, #000) 0 0/100% 51% no-repeat,
+    radial-gradient(circle var(--n) at 0 100%, #0000 97%, #000) 0 100%/100% 51% no-repeat;
+}
+.pp-mini-text::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  background: repeating-linear-gradient(var(--pp-dash) 0 5px, #0000 5px 10px);
+}
+.pp-mini-text b {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pp-mini-text small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.pp-mini-text em {
+  display: block;
+  margin-top: 6px;
+  font-style: normal;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+/* A finished trip: its picture with the name on it */
+.pp-mem {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  min-height: 170px;
+  padding-top: 56px;
+  margin-top: 12px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--color-navy);
+  color: #fff;
+  text-align: left;
+}
+.pp-mem > span {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-width: 0;
+  padding: 0 18px 15px;
+  font-size: 0.875rem;
+}
+/* The shade belongs to the words: it starts above their first line, however many there are */
+.pp-mem > span::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -56px 0 0;
+  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.62) 56px, rgba(20, 33, 61, 0.92));
+}
+.pp-mem b {
+  display: block;
+  font-size: 1.1875rem;
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+/* Handwriting: only on things made of paper (a printed bill, a taped photo) */
+.pp-hand {
+  font-family: "Caveat Variable", "Caveat", cursive;
+  font-weight: 600;
+}
+/* Links and buttons in navy read on the dark ground in the light blue, as everywhere else */
+.dark :is(.pp-row, .pp-btn-text, .pp-mini-text em) {
+  color: var(--color-orbit-300);
+}
+
+/* ---------- The note at the bottom ("Kashi Vishwanath Temple done", Undo) ---------- */
+.pp-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 28rem;
+  min-height: 52px;
+  padding: 6px 8px 6px 18px;
+  border-radius: 16px;
+  background: var(--color-navy);
+  color: #fff;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  font-weight: 600;
+  box-shadow: 0 12px 30px -8px rgba(11, 18, 32, 0.6);
+}
+.dark .pp-toast {
+  background: #26386a;
+}
+.pp-toast > span {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.pp-toast-act {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--color-gold-400);
+  font-weight: 700;
+}
+
+/* ---------- A phone on its side ---------- */
+/* Two bars, one over the other, left the page less than two thirds of a low screen (and the map none): the trip's tabs stand at the side */
+@media (max-height: 480px) and (min-width: 560px) {
+  [data-trip-frame] {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
+  }
+  [data-trip-frame] > [role="status"] {
+    grid-column: 1 / -1;
+  }
+  [data-trip-frame] > [data-trip-page] {
+    grid-area: 2 / 2;
+  }
+  [data-trip-frame] > nav {
+    grid-area: 2 / 1;
+    position: static;
+    width: calc(76px + var(--safe-l));
+    padding: var(--safe-t) 0 var(--safe-b) var(--safe-l);
+    overflow-y: auto;
+    border-block: 0;
+    border-right: 1px solid var(--color-line);
+  }
+  [data-trip-frame] > nav > div {
+    flex-direction: column;
+    gap: 0;
+    min-height: 100%;
+    max-width: none;
+    padding: 4px 2px;
+  }
+  [data-trip-frame] > nav .pp-tb {
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 52px;
+    margin: 0;
+  }
+  [data-trip-frame] > [data-share-dock] {
+    left: calc(88px + var(--safe-l));
+    bottom: 0.75rem;
+  }
+}
+
+/* ---------- Words in other languages (lib/script.ts) ---------- */
+/* Arabic, Urdu and Hebrew start at the right, where the row itself says "left" */
+[data-rtl] {
+  text-align: right;
+}

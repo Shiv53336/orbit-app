@@ -7,9 +7,10 @@
  * how to pay (set once for the agency, changed per trip), and the agency's name and number.
  */
 import { signOff } from "../agency";
+import { andList } from "../crew";
 import { fmtMonthDay, parseISODate } from "../dates";
 import { greetName } from "../names";
-import { isValidUpi, normalizeUpi, upiPayUrl } from "../upi";
+import { clipText, isValidUpi, normalizeUpi, upiPayUrl } from "../upi";
 import type { CurrencyCode, PayHow, PayMethod, PayRecord, Trip } from "../types";
 import { situationOf, type Situation, type Standing } from "./plan";
 
@@ -36,6 +37,10 @@ export interface RemindValues {
   paid: string;
   later: string;
   laterDate: string;
+  /** When several steps are overdue, `date` names all their dates ("Jan 10 and Feb 1"); here they are one by one */
+  dates?: string[];
+  /** The steps after that one, when the plan has more: each amount with its own date */
+  more?: { later: string; laterDate: string }[];
 }
 
 const TOKENS = ["name", "amount", "date", "trip", "paid", "later", "laterDate"] as const;
@@ -58,6 +63,12 @@ export function wordingFor(wording: Wording | null | undefined, situation: Situa
 
 const TOKEN_RE = /\{(name|amount|date|trip|paid|later|laterDate)\}/g;
 
+/** The details as they read for each step still to come, the next one first. */
+const stepsOf = (v: RemindValues): RemindValues[] => [v, ...(v.more ?? []).map((m) => ({ ...v, ...m }))];
+
+/** A line only about what comes later: it is said once for each step still to come, so no amount gets another one's date. */
+const ofSteps = (line: string): boolean => /\{later\}/.test(line) && /\{laterDate\}/.test(line) && !/\{(name|amount|date|paid)\}/.test(line);
+
 /** Whether a line can be said about this traveller: every detail it names is there. */
 function lineFits(line: string, v: RemindValues): boolean {
   return [...line.matchAll(TOKEN_RE)].every((m) => v[m[1] as Token] !== "");
@@ -67,14 +78,75 @@ function lineFits(line: string, v: RemindValues): boolean {
 export function fillWording(template: string, v: RemindValues): string {
   return template
     .split("\n")
-    .filter((line) => lineFits(line, v))
-    .map((line) => line.replace(TOKEN_RE, (_, t: Token) => v[t]))
+    .flatMap((line) => (ofSteps(line) ? stepsOf(v) : [v]).filter((x) => lineFits(line, x)).map((x) => line.replace(TOKEN_RE, (_, t: Token) => x[t])))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** One detail of a message. `step`: which of the steps still to come it is about, 0 for the next one and for everything else. */
+interface Detail {
+  token: Token;
+  step: number;
+}
+const keyOf = (token: string, step: number) => `{${token}${step || ""}}`;
+/** A private-use character stands for each detail while the others are looked for */
+const MARK = 0xe000;
+const MARKS = /[\ue000-\ue0ff]/g;
+const sentences = (text: string): string[] => text.split(/[.!?;\n।。]+/);
+
+/**
+ * Which detail each amount in an edited message is, when several read the same: ₹9,250 paid and ₹9,250 still to
+ * pay. The words near it say so, compared with the words around each of them in the wording before; only where those
+ * say nothing does the order decide. `can`: what each mark in the text can stand for.
+ */
+function tellApart(text: string, can: Detail[][], previous: string): Detail[] {
+  const marks = [...text.matchAll(MARKS)].map((m) => can[m[0].charCodeAt(0) - MARK]);
+  const found: (Detail | null)[] = marks.map((c) => (c.length === 1 ? c[0] : null));
+  const said = sentences(previous).map((x) => [...new Set((x.match(/\{\w+\}|\p{L}+/gu) ?? ([] as string[])).map((w) => (w[0] === "{" ? w : w.toLowerCase())))]);
+
+  /** How much of what the wording says around this detail is also near the amount */
+  const score = (d: Detail, near: Set<string>): number => {
+    const about = said.filter((x) => x.includes(keyOf(d.token, 0)));
+    const same = about.map((x) =>
+      x.reduce((n, w) => {
+        if (w === keyOf(d.token, 0)) return n;
+        if (w[0] !== "{") return n + (near.has(w) ? 1 : 0);
+        // A date goes with its own amount, and says more than the words do. A name can stand anywhere: it says nothing
+        return n + (/date/i.test(w) && near.has(w === "{laterDate}" ? keyOf("laterDate", d.step) : w) ? 4 : 0);
+      }, 0),
+    );
+    return Math.max(0, ...same);
+  };
+
+  let seen = 0;
+  for (const sentence of sentences(text)) {
+    const parts = (sentence.match(/[\ue000-\ue0ff]|\p{L}+/gu) ?? ([] as string[])).map((x) => (x.charCodeAt(0) >= MARK && x.charCodeAt(0) <= MARK + 0xff ? { mark: seen++, word: "" } : { mark: -1, word: x.toLowerCase() }));
+    const open = parts.flatMap((p, j) => (p.mark >= 0 && marks[p.mark].length > 1 ? [j] : []));
+    for (const j of open) {
+      const near = new Set<string>();
+      parts.forEach((p, k) => {
+        // Closer to another amount that reads the same: said about that one
+        if (open.some((o) => Math.abs(k - o) < Math.abs(k - j))) return;
+        const d = p.mark >= 0 && k !== j ? found[p.mark] : null;
+        if (d) near.add(keyOf(d.token, d.step));
+        else if (p.word) near.add(p.word);
+      });
+      const options = marks[parts[j].mark];
+      const scores = options.map((d) => score(d, near));
+      const best = Math.max(...scores);
+      if (scores.filter((x) => x === best).length === 1) found[parts[j].mark] = options[scores.indexOf(best)];
+    }
+  }
+  const taken = new Set(found.flatMap((d) => (d ? [keyOf(d.token, d.step)] : [])));
+  return found.map((d, n) => {
+    const it = d ?? marks[n].find((x) => !taken.has(keyOf(x.token, x.step))) ?? marks[n][0];
+    taken.add(keyOf(it.token, it.step));
+    return it;
+  });
+}
 
 /**
  * Turns a message the organiser edited back into wording for everyone: this traveller's name, amounts, dates
@@ -83,44 +155,83 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * kept, in their place, for the travellers they do apply to.
  */
 export function learnWording(edited: string, v: RemindValues, previous: string): string {
+  const reads = new Map<string, Detail[]>();
+  const add = (text: string, d: Detail) => {
+    if (text) reads.set(text, [...(reads.get(text) ?? []), d]);
+  };
+  for (const token of TOKENS) add(v[token], { token, step: 0 });
+  for (const d of v.dates ?? []) add(d, { token: "date", step: 0 });
+  (v.more ?? []).forEach((m, i) => {
+    add(m.later, { token: "later", step: i + 1 });
+    add(m.laterDate, { token: "laterDate", step: i + 1 });
+  });
   // Longest first, so a trip called "Asha's Kashi yatra" is not cut up by the name Asha
-  const order = [...TOKENS].filter((t) => v[t] !== "").sort((a, b) => v[b].length - v[a].length || TOKENS.indexOf(a) - TOKENS.indexOf(b));
-  // A private-use character stands for each detail while the others are looked for
-  const mark = (t: Token) => String.fromCharCode(0xe000 + TOKENS.indexOf(t));
-  let text = edited.replace(/\r/g, "");
-  const done = new Set<Token>();
-  for (const t of order) {
-    if (done.has(t)) continue;
-    // Two details that read the same (the amount due now and the amount due later): the first one in the text is the first one of them
-    const alike = TOKENS.filter((x) => v[x] === v[t]);
-    alike.forEach((x) => done.add(x));
-    // Whole words and whole numbers only: "Li" is not found inside "Lisbon", "$1,150" not inside "$1,1500"
-    const re = new RegExp(`(?<![\\p{L}\\p{N}])${esc(v[t])}(?![\\p{L}\\p{N}])`, "gu");
-    let n = 0;
-    text = text.replace(re, () => mark(alike[Math.min(n++, alike.length - 1)]));
-  }
-  const lines = text.split("\n").map((line) => line.replace(/[\ue000-\ue006]/g, (c) => `{${TOKENS[c.charCodeAt(0) - 0xe000]}}`));
+  const order = [...reads].sort((a, b) => b[0].length - a[0].length);
+  let text = edited.replace(/\r/g, "").replace(MARKS, "");
+  order.forEach(([value], i) => {
+    // Whole words and whole numbers only: "Li" is not found inside "Lisbon", "$1,150" not inside "$1,1500" or "$1,150.50"
+    text = text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc(value)}(?![\\p{L}\\p{N}]|[.,]\\d)`, "gu"), String.fromCharCode(MARK + i));
+  });
+  const found = tellApart(
+    text,
+    order.map(([, d]) => d),
+    previous,
+  );
+  // The first step that was said: one without a date has no line of its own
+  const first = Math.max(
+    0,
+    stepsOf(v).findIndex((x) => x.later && x.laterDate),
+  );
+  let n = 0;
+  const lines = text.split("\n").flatMap((line) => {
+    const marks = [...line.matchAll(MARKS)].map((m) => ({ at: m.index, d: found[n++] }));
+    const later = marks.filter((m) => m.d.token === "later" || m.d.token === "laterDate");
+    const next = later.filter((m) => m.d.step <= first);
+    const after = later.filter((m) => m.d.step > first);
+    // What is said of a further step is said again by the line about the first one (fillWording): it is not wording of its own
+    if (after.length && !next.length && later.length === marks.filter((m) => m.d.token !== "trip").length) return [];
+    const cut = after.length && next.length && after[0].at > next[next.length - 1].at ? ([next[next.length - 1].at + 1, after[after.length - 1].at + 1] as const) : null;
+    let out = "";
+    let from = 0;
+    for (const m of marks) {
+      if (cut && m.at >= cut[0] && m.at < cut[1]) continue;
+      out += line.slice(from, m.at) + `{${m.d.token}}`;
+      from = m.at + 1;
+      if (cut && from === cut[0]) from = cut[1];
+    }
+    return [out + line.slice(from)];
+  });
   // Lines the organiser never saw, because they did not apply to this traveller, go back where they were
   let kept = 0;
   const hidden: { after: number; line: string }[] = [];
   for (const line of previous.split("\n")) {
-    if (lineFits(line, v)) kept++;
+    if ((ofSteps(line) ? stepsOf(v) : [v]).some((x) => lineFits(line, x))) kept++;
     else hidden.push({ after: kept, line });
   }
   for (const h of hidden.reverse()) lines.splice(Math.min(h.after, lines.length), 0, h.line);
   return lines.join("\n").trim().slice(0, WORDING_MAX);
 }
 
+/** When what is asked for now was due, or is due by: every date that has passed, for an amount made up of several steps. */
+function askDates(s: Standing, today: string): string[] {
+  const passed = s.late > 0 ? s.steps.filter((x) => x.state === "late" && x.due && x.due < today).map((x) => x.due!) : [];
+  return (passed.length ? passed : s.askBy ? [s.askBy] : []).map((d) => payDate(d, today));
+}
+
 /** This traveller's details for the wording. `fmt` formats an amount in the trip's currency. */
 export function remindValues(trip: Pick<Trip, "name">, name: string, s: Standing, fmt: (minor: number) => string, today: string): RemindValues {
+  const dates = askDates(s, today);
+  const later = s.rest.map((r) => ({ later: fmt(r.amount), laterDate: r.due ? payDate(r.due, today) : "" }));
   return {
     name: greetName(name),
     amount: fmt(s.ask),
-    date: s.askBy ? payDate(s.askBy, today) : "",
+    date: andList(dates),
     trip: trip.name,
     paid: s.paid > 0 ? fmt(s.paid) : "",
-    later: s.later > 0 ? fmt(s.later) : "",
-    laterDate: s.later > 0 && s.laterBy ? payDate(s.laterBy, today) : "",
+    later: later[0]?.later ?? "",
+    laterDate: later[0]?.laterDate ?? "",
+    ...(dates.length > 1 ? { dates } : {}),
+    ...(later.length > 1 ? { more: later.slice(1) } : {}),
   };
 }
 
@@ -174,11 +285,12 @@ export function withHow<P extends { how?: PayHow | null }>(pay: P, usual: PayHow
 export function upiNote(travellerName: string, tripName: string): string {
   const plain = (s: string) =>
     s
-      .replace(/[^\p{L}\p{N} .'-]/gu, " ")
+      // The vowel signs of Hindi, Tamil or Thai (\p{M}) are part of the word: सुनीता, not "स न त"
+      .replace(/[^\p{L}\p{M}\p{N} .'-]/gu, " ")
       .replace(/\s+/g, " ")
       .trim();
-  const name = plain(travellerName).slice(0, 30).trim();
-  return `${name}, ${plain(tripName)}`.slice(0, 50).trim();
+  const name = clipText(plain(travellerName), 30).trim();
+  return clipText(`${name}, ${plain(tripName)}`, 50).trim();
 }
 
 export interface HowToPay {
@@ -250,12 +362,20 @@ export function groupReminder(trip: Pick<Trip, "name" | "agency" | "pay">, nextD
 export const METHOD_LABEL: Record<PayMethod, string> = { cash: "Cash", bank: "Bank transfer", upi: "UPI", card: "Card", other: "Other" };
 const METHOD_PHRASE: Record<PayMethod, string> = { cash: " in cash", bank: " by bank transfer", upi: " by UPI", card: " by card", other: "" };
 
-/** The receipt for one payment, to send to that traveller: what came in, what that makes, and what is left. `s` is where they stand after it. */
-export function receiptText(trip: Pick<Trip, "name" | "agency">, name: string, record: Pick<PayRecord, "amount" | "date" | "method" | "ref">, s: Standing, fmt: (minor: number) => string, today: string): string {
+/** The receipt for one payment, to send to that traveller: what came in, what that makes, and what is left. `s` is where they stand after it. `price` false: they have no price to pay (someone who leads the trip now). */
+export function receiptText(trip: Pick<Trip, "name" | "agency">, name: string, record: Pick<PayRecord, "amount" | "date" | "method" | "ref" | "refund">, s: Standing, fmt: (minor: number) => string, today: string, price = true): string {
+  if (record.refund) {
+    // Money given back: said as that, with what stands after it
+    const back = `Hi ${greetName(name)}, we have refunded ${fmt(record.refund)}${METHOD_PHRASE[record.method] ?? ""}${record.date ? ` on ${payDate(record.date, today)}` : ""} for ${trip.name}.`;
+    const ref = record.ref?.trim() ? `Reference: ${record.ref.trim()}` : "";
+    const now = !price ? `Paid so far: ${fmt(s.paid)}.` : s.over > 0 ? `Still to come back to you: ${fmt(s.over)}.` : s.owes > 0 ? `Paid so far: ${fmt(s.paid)} of ${fmt(s.price)}.` : s.paid > 0 ? `That leaves ${fmt(s.paid)} with us, as agreed.` : "Nothing is left to settle.";
+    return blocks([back, ref, now].filter(Boolean).join("\n"), signOff(trip));
+  }
   const got = `Hi ${greetName(name)}, we have received ${fmt(record.amount)}${METHOD_PHRASE[record.method] ?? ""}${record.date ? ` on ${payDate(record.date, today)}` : ""} for ${trip.name}. Thank you!`;
   const ref = record.ref?.trim() ? `Reference: ${record.ref.trim()}` : "";
+  if (!price) return blocks([got, ref, `Paid so far: ${fmt(s.paid)}.`].filter(Boolean).join("\n"), signOff(trip));
   const sofar = `Paid so far: ${fmt(s.paid)} of ${fmt(s.price)}.`;
-  const by = s.askBy ? payDate(s.askBy, today) : "";
+  const by = andList(askDates(s, today));
   const still = `Still to pay: ${fmt(s.owes)}`;
   const left = s.owes === 0 ? "Paid in full." : s.late > 0 && by ? `${still}. ${fmt(s.late)} was due on ${by}.` : by ? (s.ask < s.owes ? `${still}. Next: ${fmt(s.ask)} by ${by}.` : `${still}, by ${by}.`) : `${still}.`;
   return blocks([got, ref, sofar, left].filter(Boolean).join("\n"), signOff(trip));

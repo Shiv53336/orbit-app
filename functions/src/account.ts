@@ -1,7 +1,7 @@
 import { getAuth } from "firebase-admin/auth";
 import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/https";
-import { DELETE_CONFIRMATION } from "../../lib/account";
+import { DELETE_CONFIRMATION, RECENT_SIGN_IN_REASON, signedInRecently } from "../../lib/account";
 import { deleteAccountData } from "./accountOps";
 import { db } from "./db";
 
@@ -15,6 +15,10 @@ export const deleteAccount = onCall({ region: "asia-south1", memory: "256MiB", t
   if (!uid) throw new HttpsError("unauthenticated", "Sign in to delete your account");
   if ((req.data as { confirm?: unknown } | null)?.confirm !== DELETE_CONFIRMATION) {
     throw new HttpsError("invalid-argument", `Type ${DELETE_CONFIRMATION} to confirm`);
+  }
+  // Only with a sign-in made a moment ago (lib/account.ts). The app signs the person in again and retries.
+  if (!signedInRecently(req.auth?.token?.auth_time, Date.now())) {
+    throw new HttpsError("failed-precondition", "For your safety, sign in again and then delete your account.", { reason: RECENT_SIGN_IN_REASON });
   }
 
   const bucket = getStorage().bucket();

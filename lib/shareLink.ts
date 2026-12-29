@@ -1,7 +1,10 @@
-import { sceneFor, type CoverScene } from "./cover-scene";
+import { sceneFor } from "./cover-scene";
 import { addDays, fmtDateRange, parseISODate, toISODate } from "./dates";
 import { SITE_URL } from "./legal";
+import { placeScene, SCENES, type Scene } from "./silhouette";
+import { waysTo } from "./shareWays";
 import type { Trip, UserId } from "./types";
+import { going } from "./skipped";
 
 /**
  * View-only links: a trip's plan opened from a link, with no sign-in and no app.
@@ -24,12 +27,23 @@ export interface SharedStop {
   /** 24h "HH:mm", or "" when the stop has no time */
   time: string;
   place: string;
+  /** Its English name, on a plan written in another language */
+  placeEn?: string;
+  /** How far it is from the stop before, in km, as the Plan says it. Missing when that is not known. */
+  km?: number;
+  /** The km are a straight-line guess */
+  about?: boolean;
+  /** The km are those of a drive with stops on the way: where it ends */
+  to?: string;
 }
 
 export interface SharedDay {
   title: string;
   /** Where the group sleeps that night */
   stay?: string;
+  /** The same two in English, on a plan written in another language */
+  titleEn?: string;
+  stayEn?: string;
   stops: SharedStop[];
 }
 
@@ -39,12 +53,14 @@ export interface SharedTrip {
   name: string;
   /** "YYYY-MM-DD" of Day 1 */
   startDate: string;
-  /** Which drawn cover to show. The trip's cover photo is never shared: it may show people. */
-  cover: CoverScene;
+  /** Which of Orbit's drawings to show. The trip's cover photo is never shared: it may show people. */
+  cover: Scene;
   /** Who shared it: the agency on a client trip, otherwise the organiser's first name */
   by: string;
   /** Set on a client trip. No phone number and no city. */
   agency?: { name: string; logo?: string };
+  /** The language the plan is written in ("Hindi") when it isn't English and has English names beside its own */
+  lang?: string;
   days: SharedDay[];
   /** When the copy was last made (ms) */
   updatedAt: number;
@@ -56,13 +72,13 @@ export interface SharedTrip {
  *
  * Not shared, among others: travellers' names, phone numbers, emergency contacts, payments, expenses,
  * photos (the cover photo too), tickets and documents, rooming, roll call, the invite code, the
- * agency's phone, stop notes, chips, map pins, ticks, updates, "Good to know" and feedback.
+ * agency's phone, stop notes, chips, map pins (only the km between two stops), ticks, updates, "Good to know" and feedback.
  */
 export const SHARED_FIELDS = {
-  trip: ["v", "name", "startDate", "cover", "by", "agency", "days", "updatedAt"],
+  trip: ["v", "name", "startDate", "cover", "by", "agency", "lang", "days", "updatedAt"],
   agency: ["name", "logo"],
-  day: ["title", "stay", "stops"],
-  stop: ["time", "place"],
+  day: ["title", "stay", "titleEn", "stayEn", "stops"],
+  stop: ["time", "place", "placeEn", "km", "about", "to"],
 } as const;
 
 /** tripShares/{tripId}: the link that is on for a trip. */
@@ -79,7 +95,6 @@ const MAX_STOPS = 80;
 /** An agency logo is a small square data URL (about 5 KB). Anything else is left out. */
 const LOGO = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_LOGO = 60_000;
-const COVERS: CoverScene[] = ["beach", "hills", "temple", "ruins", "river", "road", "city", "orbit"];
 
 const text = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const clock = (v: unknown): string => (typeof v === "string" && /^\d{1,2}:\d{2}$/.test(v.trim()) ? v.trim() : "");
@@ -103,22 +118,32 @@ export function sharedBy(trip: Pick<Trip, "agency" | "members" | "ownerId">): st
 export function sharedView(t: Trip, now: number = Date.now()): SharedTrip {
   const agencyName = text(t.agency?.name, 80);
   const logo = logoOf(t.agency?.logo);
+  const lang = text(t.planLanguage, 40);
+  /** The English copy of something, only where the plan has another language and the copy says something else */
+  const en = <K extends string>(key: K, own: unknown, copy: unknown) => {
+    const v = lang ? text(copy, 160) : "";
+    return (v && v !== text(own, 160) ? { [key]: v } : {}) as { [k in K]?: string };
+  };
   return {
     v: SHARE_VERSION,
     name: text(t.name, 120) || "Trip",
     startDate: /^\d{4}-\d{2}-\d{2}$/.test(t.startDate) ? t.startDate : "",
-    cover: sceneFor({ name: t.name, days: t.days, badge: t.badge }),
+    cover: sceneFor({ name: t.name, days: t.days, badge: t.badge, destinations: t.destinations }),
     by: sharedBy(t),
     ...(agencyName ? { agency: { name: agencyName, ...(logo ? { logo } : {}) } } : {}),
+    ...(lang ? { lang } : {}),
     days: (t.days ?? []).slice(0, MAX_DAYS).map((d) => {
       const stay = text(d.stay, 160);
+      const stops = going(d.stops ?? [])
+        .slice(0, MAX_STOPS)
+        .filter((s) => text(s.place, 160));
+      const far = waysTo(stops);
       return {
         title: text(d.title, 160),
         ...(stay ? { stay } : {}),
-        stops: (d.stops ?? [])
-          .slice(0, MAX_STOPS)
-          .map((s) => ({ time: clock(s.time), place: text(s.place, 160) }))
-          .filter((s) => s.place),
+        ...en("titleEn", d.title, d.titleEn),
+        ...en("stayEn", d.stay, d.stayEn),
+        stops: stops.map((s, i) => ({ time: clock(s.time), place: text(s.place, 160), ...en("placeEn", s.place, s.placeEn), ...far[i], ...(far[i].to ? { to: text(far[i].to, 160) } : {}) })),
       };
     }),
     updatedAt: now,
@@ -128,6 +153,15 @@ export function sharedView(t: Trip, now: number = Date.now()): SharedTrip {
 /** Whether two copies show the same thing (when they were made doesn't count). */
 export function sameShared(a: SharedTrip, b: SharedTrip): boolean {
   return JSON.stringify({ ...a, updatedAt: 0 }) === JSON.stringify({ ...b, updatedAt: 0 });
+}
+
+/**
+ * The drawing a copy asks for. A copy made before there was one for every kind of place may say "beach", or "orbit"
+ * for a trip nothing was known about; that one is worked out again from what the copy shows.
+ */
+function coverOf(v: unknown, name: string, days: SharedDay[]): Scene {
+  if (SCENES.includes(v as Scene)) return v as Scene;
+  return v === "beach" ? "coast" : placeScene({ name, days: days.map((d) => d.title) });
 }
 
 /**
@@ -143,28 +177,36 @@ export function parseShared(raw: unknown): SharedTrip | null {
   const a = r.agency && typeof r.agency === "object" ? (r.agency as Record<string, unknown>) : null;
   const agencyName = text(a?.name, 80);
   const logo = logoOf(a?.logo);
+  const lang = text(r.lang, 40);
+  const days = r.days.slice(0, MAX_DAYS).map((d): SharedDay => {
+    const day = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
+    const stay = text(day.stay, 160);
+    const [titleEn, stayEn] = [text(day.titleEn, 160), text(day.stayEn, 160)];
+    return {
+      title: text(day.title, 160),
+      ...(stay ? { stay } : {}),
+      ...(titleEn ? { titleEn } : {}),
+      ...(stayEn ? { stayEn } : {}),
+      stops: (Array.isArray(day.stops) ? day.stops : [])
+        .slice(0, MAX_STOPS)
+        .map((s) => {
+          const stop = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
+          const [placeEn, to] = [text(stop.placeEn, 160), text(stop.to, 160)];
+          const km = typeof stop.km === "number" && Number.isFinite(stop.km) && stop.km >= 0 ? stop.km : null;
+          return { time: clock(stop.time), place: text(stop.place, 160), ...(placeEn ? { placeEn } : {}), ...(km !== null ? { km, ...(stop.about === true ? { about: true } : {}), ...(to ? { to } : {}) } : {}) };
+        })
+        .filter((s) => s.place),
+    };
+  });
   return {
     v: SHARE_VERSION,
     name,
     startDate: typeof r.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.startDate) ? r.startDate : "",
-    cover: COVERS.includes(r.cover as CoverScene) ? (r.cover as CoverScene) : "orbit",
+    cover: coverOf(r.cover, name, days),
     by: text(r.by, 80),
     ...(agencyName ? { agency: { name: agencyName, ...(logo ? { logo } : {}) } } : {}),
-    days: r.days.slice(0, MAX_DAYS).map((d) => {
-      const day = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
-      const stay = text(day.stay, 160);
-      return {
-        title: text(day.title, 160),
-        ...(stay ? { stay } : {}),
-        stops: (Array.isArray(day.stops) ? day.stops : [])
-          .slice(0, MAX_STOPS)
-          .map((s) => {
-            const stop = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
-            return { time: clock(stop.time), place: text(stop.place, 160) };
-          })
-          .filter((s) => s.place),
-      };
-    }),
+    ...(lang ? { lang } : {}),
+    days,
     updatedAt: typeof r.updatedAt === "number" && Number.isFinite(r.updatedAt) ? r.updatedAt : 0,
   };
 }

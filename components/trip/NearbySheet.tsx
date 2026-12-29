@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { canManage, withUpdate } from "@/lib/agency";
 import { shareOrCopy } from "@/lib/clipboard";
-import { dayDate } from "@/lib/dates";
+import { dayDate, fmtMonthDay } from "@/lib/dates";
 import { mapsPlaceUrl } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import {
@@ -23,22 +23,27 @@ import {
   NearbyError,
   OWN_PER_STOP_MAX,
   OWN_TEXT_MAX,
-  WIDE_RADIUS_M,
+  KEEP_PER_KIND,
   type NearbyKind,
   type NearbyResult,
   type NearPlace,
+  type OwnPlace,
 } from "@/lib/nearby";
+import type { Day } from "@/lib/types";
 import { currentTrip } from "@/lib/ops";
+import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { notifyTrip } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import { shareLabel } from "@/lib/share";
 import { restorePackPlaces } from "@/lib/tripPack/usePack";
+import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { Button, IconButton } from "../ui/Button";
 import { TextField } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
+import { reducedMotion } from "../ui/motion";
 import { shortPlace } from "./placeName";
 import { useTripData } from "./TripContext";
 
@@ -50,13 +55,16 @@ import { useTripData } from "./TripContext";
  *
  * It looks the stop up once (one Overpass query), keeps the answer on the phone, and shows the
  * kept answer from then on, offline too. `kind` opens it on one kind. `onPlaces` is told which map
- * places are listed (numbered 1, 2, 3 in that order), so a map can pin them. "Send these to the
+ * places are listed (numbered 1, 2, 3 in that order), so a map can pin them; `picked` is the one tapped there, which the
+ * list shows. "Send these to the
  * group" posts a trip update when the person runs the trip (lib/agency.ts withUpdate), and opens
  * the phone's share sheet otherwise; `onSend` replaces both.
  */
-export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, onSend }: { open: boolean; onClose: () => void; stopId: string | null; kind?: NearbyKind; onPlaces?: (places: NearPlace[]) => void; onSend?: (text: string) => void | Promise<void> }) {
+export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, picked, onSend }: { open: boolean; onClose: () => void; stopId: string | null; kind?: NearbyKind; onPlaces?: (places: NearPlace[]) => void; picked?: string | null; onSend?: (text: string) => void | Promise<void> }) {
   const { trip, user, canEdit } = useTripData();
   const online = useOnline();
+  const [en] = usePlanEnglish(trip);
+  const unit = useDistanceUnit();
   const [kind, setKind] = useState<NearbyKind | null>(startKind ?? null);
   const [result, setResult] = useState<NearbyResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -128,13 +136,27 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
   const listed = useMemo(() => ofKind(places, shown), [places, shown]);
   const mine = own.filter((o) => o.kind === shown);
   const info = KINDS[shown];
-  const name = stop ? shortPlace(stop.place) || stop.place : "";
+  // In the language the plan is read in
+  const full = stop ? stopPlace(stop, en) : "";
+  const name = shortPlace(full) || full;
   const weekday = found ? (dayDate(trip, found.day).getDay() + 6) % 7 : undefined;
 
   useEffect(() => {
     if (open) onPlaces?.(listed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, listed]);
+
+  // The chosen kind stands in sight in its row, and the place tapped on the map in the list
+  const kinds = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const row = kinds.current;
+    const on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row && on) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: reducedMotion() ? "auto" : "smooth" });
+  }, [open, shown]);
+  useEffect(() => {
+    if (picked) list.current?.querySelector(`[data-place="${CSS.escape(picked)}"]`)?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+  }, [picked]);
 
   async function add() {
     if (!stop || !text.trim()) return;
@@ -152,11 +174,20 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
     }
   }
 
-  async function removeOwn(id: string) {
+  /** It goes for the whole group, so there is a way back */
+  async function removeOwn(gone: OwnPlace) {
     if (!stop) return;
-    try {
+    const at = stop.id;
+    const save = async (change: (days: Day[]) => Day[]) => {
       const fresh = await currentTrip(trip.id);
-      if (fresh) await repo().updateTrip(trip.id, { days: withoutOwnPlace(fresh.days, stop.id, id) }, fresh);
+      if (fresh) await repo().updateTrip(trip.id, { days: change(fresh.days) }, fresh);
+    };
+    try {
+      await save((days) => withoutOwnPlace(days, at, gone.id));
+      toast("Removed for everyone on the trip", {
+        label: "Undo",
+        run: () => void save((days) => withOwnPlace(days, at, gone.kind, gone.text, gone.by, gone.at, gone.id)).catch(() => toastError("Couldn't put it back. Try again.")),
+      });
     } catch {
       toastError("Couldn't remove that. Try again.");
     }
@@ -165,7 +196,7 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
   const manages = canManage(trip, user.id);
   async function send() {
     if (!stop) return;
-    const message = nearbyMessage(name, shown, own, places, { weekday });
+    const message = nearbyMessage(name, shown, own, places, { weekday, unit, ...(trip.agency ? {} : { from: "our own tip" }) });
     try {
       if (onSend) return void (await onSend(message));
       if (manages) {
@@ -184,8 +215,10 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
   }
 
   const rows = mine.length + listed.length;
-  const heading = !rows ? null : `${rows} ${rows === 1 ? info.one : info.many} ${info.radius === WIDE_RADIUS_M ? "within 3 km" : "nearby"}`;
-  const looked = result ? new Date(result.fetchedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : null;
+  // Only the nearest ones are kept, so a full list says that it is not all there is
+  const cut = listed.length >= KEEP_PER_KIND;
+  const heading = !rows ? null : cut ? `The ${KEEP_PER_KIND} nearest ${info.many}${mine.length ? `, and ${mine.length} of your own` : ""}` : `${rows} ${rows === 1 ? info.one : info.many} nearby`;
+  const looked = result ? fmtMonthDay(new Date(result.fetchedAt)) : null;
 
   return (
     <Sheet
@@ -197,7 +230,7 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
       initialSnap={onPlaces ? "half" : "full"}
       besideMap={!!onPlaces}
       headerExtra={
-        <div className="-mx-5 px-5 flex gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="What to look for">
+        <div ref={kinds} className="relative -mx-5 px-5 flex gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="What to look for">
           {NEARBY_KINDS.map((k) => (
             <button
               key={k}
@@ -207,7 +240,7 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
               className={cn("shrink-0 min-h-12 px-4 rounded-full border t-label font-semibold transition whitespace-nowrap", k === shown ? "bg-orbit-600 text-white border-orbit-600" : "bg-card text-ink border-line")}
             >
               {KINDS[k].label}
-              {total(k) > 0 && <span className={cn("ml-1.5 font-medium", k === shown ? "text-white/80" : "text-muted")}>{total(k)}</span>}
+              {total(k) > 0 && <span className={cn("ml-1.5 font-medium", k === shown ? "text-white/80" : "text-muted")}>{total(k)}{counts[k] >= KEEP_PER_KIND ? "+" : ""}</span>}
             </button>
           ))}
         </div>
@@ -228,7 +261,7 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
       )}
 
       {rows > 0 && (
-        <ul className="divide-y divide-line">
+        <ul ref={list} className="divide-y divide-line">
           {mine.map((o) => (
             <li key={o.id} className="flex items-center gap-3 py-2.5 min-h-14">
               <span className="w-8 h-8 shrink-0 rounded-full bg-gold-400 text-ongold flex items-center justify-center" aria-hidden>
@@ -236,14 +269,14 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block t-body font-semibold text-ink break-words">{o.text}</span>
-                <span className="block t-label text-muted">From your leader</span>
+                <span className="block t-label text-muted">{trip.agency ? "From your leader" : `Added by ${trip.members.find((m) => m.userId === o.by)?.name.split(/\s+/)[0] ?? "your group"}`}</span>
               </span>
-              {canEdit && <IconButton icon="trash" label={`Remove "${o.text}"`} tone="plain" className="w-12 h-12" onClick={() => void removeOwn(o.id)} />}
+              {canEdit && <IconButton icon="trash" label={`Remove "${o.text}"`} tone="plain" className="w-12 h-12" onClick={() => void removeOwn(o)} />}
             </li>
           ))}
           {listed.map((p, i) => (
-            <li key={p.id}>
-              <a href={mapsPlaceUrl({ place: p.name, coords: { lat: p.lat, lng: p.lng } })} target="_blank" rel="noopener noreferrer" aria-label={`${i + 1}. ${p.name}, ${walkText(p.metres)} walk. Opens in Google Maps`} className="flex items-center gap-3 py-2.5 min-h-14 rounded-xl hover:bg-well transition">
+            <li key={p.id} data-place={p.id} className={cn("-mx-2 px-2 rounded-xl transition-colors", picked === p.id && "bg-gold-50")}>
+              <a href={mapsPlaceUrl({ place: p.name, coords: { lat: p.lat, lng: p.lng } })} target="_blank" rel="noopener noreferrer" aria-label={`${i + 1}. ${p.name}, ${walkText(p.metres, unit)} walk. Opens in Google Maps`} className="flex items-center gap-3 py-2.5 min-h-14 rounded-xl hover:bg-well transition">
                 <span className="w-8 h-8 shrink-0 rounded-full bg-orbit-700 text-warmbg flex items-center justify-center t-label font-semibold" aria-hidden>
                   {i + 1}
                 </span>
@@ -251,7 +284,7 @@ export function NearbySheet({ open, onClose, stopId, kind: startKind, onPlaces, 
                   <span className="block t-body font-semibold text-ink break-words">{p.name}</span>
                   <span className="block t-label text-muted">{[...(p.facts ?? []), hoursLine(p.hours, weekday)].join(" · ")}</span>
                 </span>
-                <span className="shrink-0 t-label font-semibold text-ink text-right">{walkText(p.metres)}</span>
+                <span className="shrink-0 t-label font-semibold text-ink text-right">{walkText(p.metres, unit)}</span>
               </a>
             </li>
           ))}

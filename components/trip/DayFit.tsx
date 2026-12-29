@@ -1,20 +1,23 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { fmtTime, fmtWeekdayMonthDay, dayDate, sortStops, tripPhase } from "@/lib/dates";
+import { fmtTime, dayDate, sortStops, tripPhase } from "@/lib/dates";
+import { sayDay } from "@/lib/planWords";
 import { useNow, useOnline } from "@/lib/hooks";
 import { currentTrip } from "@/lib/ops";
 import { stopPlace } from "@/lib/planText";
+import { dayClocks } from "@/lib/tripClock";
 import { repo } from "@/lib/repo";
 import { backToOrder, dayFit, fitWithOrder, inNewOrder, span, type DayTiming, type OrderSuggestion } from "@/lib/routing";
 import type { LatLng, Stop, Trip } from "@/lib/types";
-import { Button } from "../ui/Button";
+import { PaperButton } from "../paper";
 import { StatusChip } from "../ui/Chip";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
 import { shortPlace } from "./placeName";
+import { going } from "@/lib/skipped";
 
 /**
  * "This day runs 50 minutes over": the timing check (lib/routing/fit.ts) for the people who can change the
@@ -32,7 +35,9 @@ export function useDayFits(trip: Trip, canEdit: boolean, en: boolean): (DayTimin
   return useMemo(
     () =>
       trip.days.map((d, i) => {
-        if (!canEdit || i + 1 < from || d.stops.length < 2 || d.stops.every((s) => s.done)) return null;
+        if (!canEdit || i + 1 < from || going(d.stops).length < 2 || d.stops.every((s) => s.done)) return null;
+        // Through two time zones the plan's clock times don't say how long the way may take
+        if (dayClocks(d.stops)) return null;
         const t = dayFit(d.stops, nameOf(en));
         return t.headline ? t : null;
       }),
@@ -42,13 +47,12 @@ export function useDayFits(trip: Trip, canEdit: boolean, en: boolean): (DayTimin
 
 export function DayFitBanner({ fit, onOpen, className }: { fit: DayTiming; onOpen: () => void; className?: string }) {
   return (
-    <button type="button" onClick={onOpen} className={cn("press w-full min-h-14 px-3 py-2.5 rounded-2xl bg-danger-tint border border-danger-line text-left flex items-center gap-3", className)}>
-      <Icon name="timer" className="w-5 h-5 text-danger shrink-0" strokeWidth={2} />
-      <span className="min-w-0 flex-1">
-        <span className="block t-label font-semibold text-danger text-pretty [overflow-wrap:anywhere]">{fit.headline}</span>
-        {fit.detail && <span className="block t-caption text-ink">{fit.detail}</span>}
+    <button type="button" onClick={onOpen} className={cn("pl-wrn w-full text-left", className)}>
+      <span>
+        {fit.headline}
+        {fit.detail && <small>{fit.detail}</small>}
       </span>
-      <Icon name="chevronRight" className="w-4 h-4 text-danger shrink-0" strokeWidth={2.4} />
+      <Icon name="chevronRight" className="w-5 h-5 text-muted shrink-0" strokeWidth={1.9} />
     </button>
   );
 }
@@ -92,7 +96,7 @@ function OrderSketch({ stops, order, names }: { stops: Stop[]; order: string[]; 
 export function DayFitSheet({ trip, day, en, onClose, onEditStop }: { trip: Trip; day: number; en: boolean; onClose: () => void; onEditStop?: (stop: Stop) => void }) {
   const online = useOnline();
   const titleId = useId();
-  const stops = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
+  const stops = useMemo(() => sortStops(going(trip.days[day - 1]?.stops ?? [])), [trip.days, day]);
   const base = useMemo(() => dayFit(stops, nameOf(en)), [stops, en]);
   const [better, setBetter] = useState<OrderSuggestion | null>(null);
   const [busy, setBusy] = useState(false);
@@ -136,17 +140,15 @@ export function DayFitSheet({ trip, day, en, onClose, onEditStop }: { trip: Trip
       snapPoints={["half", "full"]}
       initialSnap="full"
       title={
-        <span>
-          <span className="block">{base.headline ?? "This day fits the plan"}</span>
-          <span className="block t-label font-semibold text-muted mt-0.5">
-            Day {day} · {fmtWeekdayMonthDay(dayDate(trip, day))}
-          </span>
+        <span className="pl-sht">
+          {base.headline ?? "This day fits the plan"}
+          <small>{sayDay(dayDate(trip, day))}</small>
         </span>
       }
     >
       <div className="space-y-4 pb-2">
         {base.detail && <p className="t-body text-ink">{base.detail}</p>}
-        <ol className="rounded-2xl border border-line bg-card px-3 py-1" aria-label="The day, stop by stop">
+        <ol className="pp-card px-4 py-1.5" aria-label="The day, stop by stop">
           {base.stops.map((s, i) => {
             const leg = base.legs[i];
             const stop = stops[i];
@@ -156,8 +158,8 @@ export function DayFitSheet({ trip, day, en, onClose, onEditStop }: { trip: Trip
                   <span className="w-[4.5rem] shrink-0 t-label font-semibold text-ink tabular-nums">{fmtTime(stop.time)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block t-body font-semibold text-ink [overflow-wrap:anywhere]">{s.name}</span>
-                    <span className="block t-caption text-muted">
-                      {[s.stayKnown && s.stayMin > 0 ? `${span(s.stayMin)} there` : "", stop.fixedTime ? "Fixed time" : "", s.lateText ? `arrives ${s.arriveText.replace(" ", "\u00a0")}` : ""].filter(Boolean).join(" · ")}
+                    <span className="block t-label text-muted">
+                      {[s.stayKnown && s.stayMin > 0 ? `${span(s.stayMin)} there` : "", stop.fixedTime ? "Fixed time" : "", s.lateText ? `arrives ${s.arriveText.replace(" ", "\u00a0")}` : ""].filter(Boolean).join(", ")}
                     </span>
                   </span>
                   {s.lateText && (
@@ -184,7 +186,7 @@ export function DayFitSheet({ trip, day, en, onClose, onEditStop }: { trip: Trip
         </ol>
 
         {better && (
-          <section aria-labelledby={titleId} className="rounded-2xl border border-line bg-card p-3.5">
+          <section aria-labelledby={titleId} className="pp-card p-4">
             <h3 id={titleId} className="t-body font-semibold text-ink">
               {better.title}
             </h3>
@@ -199,13 +201,13 @@ export function DayFitSheet({ trip, day, en, onClose, onEditStop }: { trip: Trip
                   </li>
                 ))}
             </ul>
-            <div className="mt-3 flex flex-wrap gap-2.5">
-              <Button variant="secondary" size="md" className="flex-1 min-w-36 min-h-12 whitespace-nowrap" onClick={onClose}>
+            <div className="pp-acts pl-wrap mt-3.5">
+              <PaperButton onClick={onClose}>
                 Keep my order
-              </Button>
-              <Button variant="primary" size="md" className="flex-1 min-w-36 min-h-12 whitespace-nowrap" loading={busy} onClick={() => void change(better)}>
+              </PaperButton>
+              <PaperButton tone="navy" loading={busy} onClick={() => void change(better)}>
                 Change the order
-              </Button>
+              </PaperButton>
             </div>
           </section>
         )}

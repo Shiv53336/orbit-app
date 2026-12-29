@@ -32,7 +32,7 @@ export function SlidingTabs<T extends string>({
   onChange: (v: T) => void;
   label: string;
   className?: string;
-  /** navy: white text on a navy pill (trip page). card: a raised white pill (inside a card).
+  /** navy: white text on a navy pill (trip page). card: a raised white pill in a grey well (the Plan's Days / Map / Notes).
    *  chips: each tab its own small white chip, the open one solid navy (the trip page under the photo). */
   tone?: "navy" | "card" | "chips";
   /** When set, each tab gets id `${idPrefix}-tab-${key}` and points at `${idPrefix}-panel-${key}` */
@@ -73,7 +73,7 @@ export function SlidingTabs<T extends string>({
       role="tablist"
       aria-label={label}
       onKeyDown={onKey}
-      className={cn("relative grid", chips ? "gap-2" : "gap-1 p-1.5 rounded-card", tone === "navy" && "bg-well", tone === "card" && "bg-well border border-line", className)}
+      className={cn("relative grid", chips ? "gap-2" : tone === "card" ? "p-[3px] rounded-2xl bg-well" : "gap-1 p-1.5 rounded-card bg-well", className)}
       style={cols}
     >
       {chips && (
@@ -89,8 +89,8 @@ export function SlidingTabs<T extends string>({
           aria-hidden
           className={cn(
             "slide-pill absolute left-0",
-            chips ? "top-0 bottom-0 rounded-2xl bg-orbit-700 dark:bg-orbit-600 shadow-[0_6px_14px_-6px_rgba(20,33,61,0.55)]" : "top-1.5 bottom-1.5 rounded-2xl",
-            !chips && (navy ? "bg-orbit-700 dark:bg-orbit-600 shadow-[0_8px_18px_-6px_rgba(20,33,61,0.55)]" : "bg-card shadow-xs"),
+            chips ? "top-0 bottom-0 rounded-2xl bg-orbit-700 dark:bg-orbit-600 shadow-[0_6px_14px_-6px_rgba(20,33,61,0.55)]" : navy ? "top-1.5 bottom-1.5 rounded-2xl" : "top-[3px] bottom-[3px] rounded-xl",
+            !chips && (navy ? "bg-orbit-700 dark:bg-orbit-600 shadow-[0_8px_18px_-6px_rgba(20,33,61,0.55)]" : "bg-card dark:bg-line shadow-[0_1px_2px_rgba(17,24,39,0.10)]"),
           )}
           style={{ width: pill.w, transform: `translateX(${pill.x}px)` }}
         />
@@ -109,7 +109,7 @@ export function SlidingTabs<T extends string>({
             onClick={() => onChange(t.key)}
             className={cn(
               "relative z-[1] flex flex-col items-center justify-center transition-colors duration-200",
-              chips ? "rounded-2xl gap-1 t-caption font-semibold min-h-[58px]" : "rounded-2xl gap-0.5 t-label font-semibold",
+              chips ? "rounded-2xl gap-1 t-caption font-semibold min-h-[58px]" : navy ? "rounded-2xl gap-0.5 t-label font-semibold" : cn("rounded-xl gap-0.5 t-label", on && "font-semibold"),
               !chips && (t.icon ? "min-h-14" : "min-h-11"),
               on ? (navy ? "text-white" : "text-ink") : chips ? "text-ink/80 hover:text-ink" : "text-muted hover:text-ink",
             )}

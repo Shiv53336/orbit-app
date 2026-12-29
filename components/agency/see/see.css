@@ -1,0 +1,339 @@
+/*
+ * What a traveller sees on a trip an agency runs (components/agency/AgencyBanner.tsx), inside the Plan.
+ * It takes the width it is given: the Plan's own page has the 16px at the sides.
+ */
+.see {
+  color: var(--color-ink);
+  font-weight: 500;
+}
+.see .pp-tk {
+  margin-left: 0;
+  margin-right: 0;
+}
+.see > * + * {
+  margin-top: 14px;
+}
+.see > .pp-tk + * {
+  margin-top: 20px;
+}
+
+/* The agency's name and logo in the white label on the picture */
+.see-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: min(74vw, 22rem);
+  margin-left: -6px;
+}
+.see-pill > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The initials in it are a picture of the logo, not something to read: the name is beside them */
+.see-pill-logo {
+  width: 22px;
+  height: 22px;
+  font-size: 0.625rem;
+}
+
+/* The latest message from the agency */
+.see-up {
+  padding: 13px 16px 14px;
+  border-radius: 18px;
+  border-left: 5px solid var(--color-gold-500);
+  background: var(--pp-tint);
+}
+.see-up small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 600;
+  text-wrap: balance;
+  color: var(--color-gold-800);
+}
+.see-up p {
+  margin-top: 2px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  font-weight: 600;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* A white card of rows: "Before you go", "Yours" */
+.see-box {
+  overflow: hidden;
+}
+.see-bh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 14px 0 16px;
+}
+.see-bh h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.see-bh span {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.see-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 11px 14px 11px 12px;
+}
+button.see-row {
+  width: 100%;
+  text-align: left;
+}
+.see-row > :first-child {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  object-fit: cover;
+}
+.see-words {
+  flex: 1;
+  min-width: 0;
+}
+.see-words b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.see-words small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  font-weight: 500;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.see-do {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 76px;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 14px;
+  background: var(--color-orbit-50);
+  color: var(--color-orbit-600);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.dark .see-do {
+  color: var(--color-orbit-300);
+}
+.see-go,
+.dark .see-go {
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+.see-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--color-paper-success);
+  color: #fff;
+}
+/* "See it as a traveller": whose screen this is */
+.see-as {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+}
+.see-as p {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.see-as b {
+  font-weight: 700;
+}
+/* The payment and the safety form bring their own card (pay/MyPayment, safety/SafetyEntry): in here each is a row */
+.see .see-slot > * {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.see-slot:empty {
+  display: none;
+}
+.see-bh ~ .see-row,
+.see-bh ~ .see-slot,
+.see-row ~ .see-row,
+.see-row ~ .see-slot,
+.see-slot ~ .see-slot,
+.see-slot ~ .see-row {
+  border-top: 1px solid var(--color-line);
+}
+
+/* Good to know: a heading on the page, then a card of things that open */
+.see-sec {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 4px 4px 2px;
+}
+.see-sec h2 {
+  font-size: 1.125rem;
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.see-sec span {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.see-kn + .see-kn {
+  border-top: 1px solid var(--color-line);
+}
+.see-kn > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 0 16px;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: left;
+}
+.see-kn > button span {
+  min-width: 0;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.see-kn > button svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-muted);
+  transition: rotate 0.2s;
+}
+.see-kn > button[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+.see-say {
+  padding: 0 16px 15px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--color-ink) 78%, var(--color-muted));
+  overflow-wrap: anywhere;
+}
+ul.see-say {
+  padding-left: 34px;
+  list-style: disc;
+}
+ul.see-say li + li {
+  margin-top: 2px;
+}
+.see-end {
+  padding: 4px 16px 6px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* The rating ticket */
+.see-five {
+  display: flex;
+  justify-content: space-between;
+  margin: 10px -4px 0;
+}
+.see-five button {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  height: 54px;
+}
+.see-five svg {
+  width: 42px;
+  height: 42px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--fb-star-tap);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.see-ok {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.see-ok > i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--color-paper-success);
+  color: #fff;
+}
+.see-ok p {
+  margin-top: 4px;
+  line-height: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .see-kn > button svg {
+    transition: none;
+  }
+}
+
+/* ---------- "See it as": picking a traveller ---------- */
+.see-kn > .see-who {
+  justify-content: flex-start;
+  min-height: 62px;
+  padding: 9px 14px 9px 12px;
+}
+.see-who > :first-child {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.see-kn > .see-who span {
+  padding: 0;
+}
+.see-now {
+  flex: none;
+  padding: 5px 11px;
+  border-radius: 12px;
+  background: var(--color-success-tint);
+  color: var(--color-success);
+  font-size: 0.84375rem;
+  font-weight: 700;
+}

@@ -1,0 +1,1285 @@
+/*
+ * Payments (components/agency/pay): the list of who has paid, one traveller's payments, adding a payment, the
+ * reminders and the printed receipt. Paper look: sizes and colours follow the approved design; the colours are the
+ * tokens in app/globals.css and components/paper/paper.css. Everything here starts with py-.
+ */
+:root {
+  /* The receipt is paper in both themes, like the printed thing */
+  --py-bill: #fffdf5;
+  --py-bill-red: #a3261b;
+}
+
+/* ---------- The page ---------- */
+/* With large text the words need more room than the picture has: it grows, and they stay clear of the buttons on top.
+   Every full page of the agency does this (ag-page). */
+:is(.py-page, .ag-page) .pp-hero-sm {
+  height: auto;
+  min-height: clamp(236px, 37dvh, 268px);
+}
+.ag-page .pp-hero:not(.pp-hero-sm) {
+  height: auto;
+  min-height: clamp(292px, 47dvh, 372px);
+}
+:is(.py-page, .ag-page) .pp-hero-text {
+  padding-top: 66px;
+}
+.py-fit {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.py-fit > span {
+  display: inline-block;
+}
+.py-total {
+  display: block;
+  font-size: 2.875rem;
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.py-total[data-size="m"] {
+  font-size: 2.25rem;
+}
+.py-total[data-size="s"] {
+  font-size: 1.75rem;
+}
+/*
+ * Still due on the left, paid in full on the right. An amount stays on one line, so with a large amount or large text
+ * the second number goes under the first. Its dotted line is then outside the box on the left, and not drawn.
+ */
+.py-two {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 38px;
+  overflow: hidden;
+}
+.py-two > div {
+  flex: 1 1 auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.py-two > div:first-child {
+  flex-grow: 1.2;
+}
+.py-two > div + div {
+  position: relative;
+}
+.py-two > div + div::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -20px;
+  border-left: 2px dotted var(--pp-dash);
+}
+.py-two dt {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.py-two dd {
+  overflow-wrap: anywhere;
+  font-size: 1.6875rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.py-two dd[data-size="m"] {
+  font-size: 1.375rem;
+}
+.py-two dd[data-size="s"] {
+  font-size: 1.125rem;
+}
+/* As wide as the amount over it leaves room for: the words wrap, and never push the two numbers apart */
+.py-two dd.py-sub {
+  width: 0;
+  min-width: 100%;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--color-muted);
+}
+.py-two dd.py-sub b {
+  display: block;
+  font-weight: 700;
+}
+.py-neg {
+  color: var(--pp-warn-ink) !important;
+}
+.py-pos {
+  color: var(--color-success) !important;
+}
+.py-nil {
+  color: var(--color-control);
+}
+/* "Everyone has paid" */
+.py-ok {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.py-ok > i {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--color-paper-success);
+  color: #fff;
+}
+.py-h3 {
+  font-size: 1.375rem;
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+/* Something about the money that the ticket's two numbers do not say */
+.py-note {
+  display: flex;
+  gap: 10px;
+  margin: 14px 16px 0;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: var(--pp-tint);
+  color: var(--color-gold-800);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 600;
+}
+/* One line for each person, which opens their payments */
+.py-note-list {
+  display: block;
+  padding-block: 4px 12px;
+}
+.py-note-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  font-weight: 700;
+}
+.py-note-list button > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.py-tabs {
+  position: sticky;
+  z-index: 3;
+  top: calc(60px + var(--safe-t));
+  padding: 18px 16px 8px;
+  background: var(--color-warmbg);
+}
+.py-find {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 56px;
+  margin: 8px 16px 0;
+  padding: 0 4px 0 16px;
+  border-radius: 18px;
+  background: var(--color-card);
+  box-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
+  color: var(--color-orbit-600);
+}
+.py-find:focus-within {
+  box-shadow: 0 0 0 2px var(--color-orbit-600);
+}
+.py-find input {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  outline: 0;
+  background: none;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.py-find input::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+}
+.py-find input::-webkit-search-cancel-button {
+  display: none;
+}
+.py-find button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--color-muted);
+}
+/* The same box inside a sheet, over its list */
+.py-in {
+  margin: 0 0 10px;
+}
+.py-gh {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 20px 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.py-gh h2 {
+  font: inherit;
+}
+.py-gh b {
+  color: var(--color-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.py-box {
+  margin: 8px 16px 0;
+  overflow: hidden;
+}
+.py-box > * + *,
+.py-box > ul > * + * {
+  border-top: 1px solid var(--color-line);
+}
+.py-ex {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 16px 10px 12px;
+  text-align: left;
+}
+.py-ex > span:not(.py-av, .py-side) {
+  flex: 1;
+  min-width: 0;
+}
+.py-ex > .py-side {
+  flex: none;
+  max-width: 45%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.py-ex b {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.py-ex small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  font-weight: 500;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.py-ex small.py-neg,
+.py-ex small.py-pos {
+  font-weight: 600;
+}
+.py-more {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  text-align: center;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.py-end {
+  padding: 22px 20px 24px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  font-weight: 500;
+  color: var(--color-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+.py-empty {
+  padding: 16px 20px 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+/* A person's initial on their own colour: mg-h0 to mg-h4 in ../manage.css, the same as in Travellers and Roll call */
+.py-av {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.py-av-s {
+  width: 40px;
+  height: 40px;
+  font-size: 0.9375rem;
+}
+
+/* Where someone stands, in a word, beside the heading on their own page */
+.py-state {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 9px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  background: var(--pp-tint);
+  color: var(--pp-tint-ink);
+}
+.py-state[data-tone="ok"] {
+  background: var(--color-success-tint);
+  color: var(--color-success);
+}
+.py-state[data-tone="bad"] {
+  background: color-mix(in srgb, var(--pp-warn) 13%, transparent);
+  color: var(--pp-warn-ink);
+}
+
+/* ---------- Sheets ---------- */
+/* The one big amount: "Left to pay" and how much */
+.py-due {
+  color: var(--color-ink);
+}
+.py-due > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.py-due span {
+  min-width: 0;
+}
+.py-due p {
+  margin-top: 1px;
+  text-wrap: pretty;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.py-due b {
+  flex: none;
+  font-size: 2rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.py-due b[data-size="m"] {
+  font-size: 1.625rem;
+}
+.py-due b[data-size="s"] {
+  font-size: 1.25rem;
+}
+/* Lines of the account: what on the left, how much on the right */
+.py-lt > * + * {
+  border-top: 1px solid var(--color-line);
+}
+.py-lt > li,
+.py-ln-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 7px 0;
+  text-align: left;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+.py-lt > li:has(> .py-ln-btn) {
+  padding: 0;
+}
+.py-lt .py-what {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.py-lt small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.py-lt b {
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.py-lt em {
+  flex: none;
+  min-width: 62px;
+  text-align: right;
+  font-style: normal;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.py-lt .py-go {
+  flex: none;
+  margin-right: -6px;
+  color: var(--color-control);
+}
+.py-link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.py-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 26px;
+}
+.py-lab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.py-lab small {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.py-hint {
+  margin-top: 6px;
+  text-wrap: pretty;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+/* The first words of a sheet, right under its title */
+.py-hint-top {
+  margin-top: -6px;
+}
+.py-none {
+  padding: 13px 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.py-err {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--pp-warn-ink);
+}
+.py-wf {
+  display: block;
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--color-control);
+  border-radius: 16px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 1rem;
+  line-height: 1.45;
+  font-weight: 600;
+  text-align: left;
+}
+.py-wf::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+}
+.py-wf:focus {
+  outline: 2px solid var(--color-orbit-600);
+  outline-offset: -1px;
+}
+.py-wf[aria-invalid="true"] {
+  border-color: var(--pp-warn);
+}
+textarea.py-wf {
+  resize: none;
+  font-weight: 500;
+}
+select.py-wf {
+  appearance: none;
+}
+/* The amount, as big as it is on the ticket */
+.py-amt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 2.875rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--color-navy);
+}
+.dark .py-amt {
+  color: var(--color-ink);
+}
+.py-amt[data-size="m"] {
+  font-size: 2.25rem;
+}
+.py-amt[data-size="s"] {
+  font-size: 1.625rem;
+}
+.py-amt input {
+  height: 64px;
+  max-width: 78%;
+  outline: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.py-amt input::placeholder {
+  color: var(--color-placeholder);
+  opacity: 0.6;
+}
+.py-amt:focus-within {
+  box-shadow: 0 2px 0 var(--color-orbit-600);
+}
+/* "for each person, in Indian Rupee": the currency is part of the sentence */
+.py-cur {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 6px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+/* The words are drawn, and the phone's own picker lies over them unseen: a picker alone is as wide as its longest name */
+.py-cur span {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: 10px;
+  font-weight: 700;
+  color: var(--color-orbit-600);
+}
+.py-cur span:focus-within {
+  outline: 2px solid var(--color-orbit-600);
+}
+.py-cur select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+/* What the amount means, and the amounts to pick from */
+.py-read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 14px;
+  min-height: 44px;
+  padding-top: 4px;
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.py-read .py-err {
+  margin: 0;
+}
+/* Who paid: up to five faces side by side */
+.py-faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: 4px;
+}
+.py-faces[data-n="2"],
+.py-faces[data-n="3"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.py-faces button {
+  min-width: 0;
+  min-height: 76px;
+  padding: 9px 4px 8px;
+  border-radius: 16px;
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--color-muted);
+  overflow: hidden;
+}
+.py-faces span:not(.py-av) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.py-faces .py-av {
+  margin: 0 auto 5px;
+  opacity: 0.45;
+}
+.py-faces [aria-checked="true"] {
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--color-orbit-600);
+}
+.py-faces [aria-checked="true"] .py-av {
+  opacity: 1;
+}
+/* Who paid, on a bigger trip: the name in a field that opens the list */
+.py-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px 6px 8px;
+}
+.py-who > span:not(.py-av) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* How they paid */
+.py-hows {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.py-hows button {
+  padding: 6px 0 7px;
+  border-radius: 15px;
+  text-align: center;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.py-hows svg {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 5px;
+  border-radius: 14px;
+}
+.py-hows [aria-checked="true"] {
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--color-orbit-600);
+}
+.py-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.py-pick button {
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 22px;
+  background: var(--color-well);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.py-pick button[aria-pressed="true"] {
+  background: var(--color-orbit-600);
+  color: #fff;
+}
+/* A row of a sheet that opens something */
+.py-o {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 0;
+  text-align: left;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.py-o + .py-o {
+  border-top: 1px solid var(--color-line);
+}
+.py-o > span {
+  flex: 1;
+  min-width: 0;
+}
+.py-o small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+/* The sheet's main button stays in reach while its fields scroll */
+.py-stk {
+  position: sticky;
+  z-index: 2;
+  bottom: calc(-1 * max(1.25rem, var(--safe-b)));
+  margin: 0 -20px calc(-1 * max(1.25rem, var(--safe-b)));
+  padding: 16px 20px max(1.25rem, var(--safe-b));
+  background: linear-gradient(transparent, var(--color-warmbg) 14px);
+}
+/* One person to remind */
+.py-rem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+}
+.py-rem > button:first-child {
+  /* The words keep this much room: the Send button goes under them at the largest text */
+  font-size: 0.9375rem;
+  flex: 1 1 calc(66px + 6.4em);
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 66px;
+  padding: 10px 0 10px 14px;
+  text-align: left;
+}
+.py-rem b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.py-rem small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.py-rem > .py-send {
+  margin: 6px 0 6px auto;
+}
+.py-send {
+  flex: none;
+  min-width: 76px;
+  min-height: 44px;
+  padding: 0 15px;
+  border-radius: 14px;
+  background: var(--color-orbit-600);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.py-send[data-sent] {
+  background: var(--color-success-tint);
+  color: var(--color-success);
+  box-shadow: inset 0 0 0 1px var(--color-success-line);
+}
+.py-send[data-soft] {
+  background: var(--color-orbit-50);
+  color: var(--color-orbit-600);
+}
+/* How to pay: a code or bank details on a white card */
+.py-upi {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--color-card);
+}
+.py-upi > div {
+  min-width: 0;
+}
+.py-upi-col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+.py-upi b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+}
+.py-upi small {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+/* A pay link makes a dense code: any smaller and an older camera can't read it */
+.py-qr {
+  flex: none;
+  width: 132px;
+  height: 132px;
+  border-radius: 8px;
+}
+
+/* ---------- A traveller's own payment ---------- */
+.py-mine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px 11px 12px;
+}
+.py-mine > svg {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+}
+.py-mine > span:not(.py-tick, .py-send) {
+  flex: 1;
+  min-width: 0;
+}
+.py-mine b {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.py-mine small {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  font-weight: 500;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.py-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--color-paper-success);
+  color: #fff;
+}
+/* Inside someone else's card it is one of its rows, not a card in a card */
+.pp-card .py-mine-card {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* ---------- The printed receipt ---------- */
+.py-rcp {
+  position: absolute;
+  /* Over the page it was opened from, whose ticket and bar have layers of their own */
+  z-index: 10;
+  isolation: isolate;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-navy);
+  color: #fff;
+}
+.py-rcp header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: calc(12px + var(--safe-t)) 12px 6px 20px;
+}
+.py-rcp h1 {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.py-again {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-gold-400);
+  transition: opacity 0.2s;
+}
+.py-busy .py-again {
+  opacity: 0;
+  visibility: hidden;
+}
+.py-out {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  display: flex;
+  flex-direction: column;
+  padding: 2px 26px 14px;
+  scrollbar-width: none;
+}
+.py-out::-webkit-scrollbar {
+  display: none;
+}
+.py-busy .py-out {
+  overflow: hidden;
+}
+/* The paper, with a zigzag edge at the top and the bottom */
+.py-pap {
+  flex: none;
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+  padding: 20px 20px 24px;
+  background: var(--py-bill);
+  color: var(--color-paper-ink);
+  transform-origin: 50% 100%;
+  --z: conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 50% 100%/18px 9px repeat-x, conic-gradient(from 135deg at 50% 0, #000 90deg, #0000 0) 50% 0/18px 9px repeat-x, linear-gradient(#000 0 0) 0 50%/100% calc(100% - 17px) no-repeat;
+  -webkit-mask: var(--z);
+  mask: var(--z);
+}
+/* Each line is covered by paper until the printer's head has passed over it */
+.py-pap > * {
+  position: relative;
+}
+.py-pap > *::after {
+  content: "";
+  position: absolute;
+  inset: -4px -6px;
+  background: var(--py-bill);
+  transform: scaleX(0);
+  transform-origin: 100% 50%;
+  pointer-events: none;
+}
+/* The words that go with the receipt, as they will be sent */
+.py-msg {
+  flex: none;
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+  padding: 16px 18px;
+  border-radius: 20px 20px 6px 20px;
+  background: var(--py-bill);
+  color: var(--color-paper-ink);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  font-weight: 500;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.py-pap[hidden] {
+  display: none;
+}
+.py-logo {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 8px;
+  border-radius: 13px;
+  overflow: hidden;
+  background: var(--color-navy);
+  color: var(--color-gold-400);
+  font-size: 1rem;
+  font-weight: 800;
+}
+.py-pap h2 {
+  text-align: center;
+  font-size: 1.125rem;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.py-pap > p {
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-weight: 500;
+  color: var(--color-paper-muted);
+  overflow-wrap: anywhere;
+}
+.py-cut {
+  height: 2px;
+  margin: 10px 0 8px;
+  background: repeating-linear-gradient(90deg, #bdb6a5 0 6px, #0000 6px 12px);
+}
+.py-ln {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2.5px 0;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.py-ln > span {
+  max-width: 72%;
+  /* Only a word longer than its line is broken: a long name beside it never breaks "Traveller" */
+  overflow-wrap: break-word;
+}
+.py-ln i {
+  flex: 1;
+  min-width: 12px;
+  border-bottom: 2px dotted #cfc8b8;
+  transform: translateY(-3px);
+}
+.py-ln > b {
+  min-width: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.py-ln-now > span,
+.py-ln-now > b {
+  font-weight: 800;
+}
+.py-ref {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--color-paper-muted);
+  overflow-wrap: anywhere;
+}
+.py-pap .py-due {
+  color: var(--color-paper-ink);
+}
+.py-pap .py-due p {
+  color: var(--color-paper-muted);
+}
+.py-pap .py-due .py-neg {
+  color: var(--py-bill-red) !important;
+}
+/* The stamp under it is what is green */
+.py-pap .py-due .py-pos {
+  color: var(--color-paper-ink) !important;
+}
+.py-stamp {
+  width: max-content;
+  margin: 16px auto 6px;
+  padding: 5px 15px 6px;
+  border: 4px solid var(--color-paper-success);
+  border-radius: 12px;
+  color: var(--color-paper-success);
+  font-size: 1.9375rem;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  transform: rotate(-7deg);
+  opacity: 0.9;
+}
+.py-stamp small {
+  display: block;
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  font-weight: 700;
+}
+/* A short phone, or a long list of payments: the paper is set a little closer */
+.py-tight .py-pap {
+  padding: 16px 18px 20px;
+}
+.py-tight .py-logo {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  border-radius: 11px;
+}
+.py-tight .py-cut {
+  margin: 7px 0 5px;
+}
+.py-tight .py-ln {
+  padding: 1px 0;
+}
+.py-tight .py-stamp {
+  margin-top: 10px;
+  font-size: 1.5rem;
+}
+.py-foot {
+  flex: none;
+  padding: 6px 16px max(12px, var(--safe-b));
+  transition:
+    opacity 0.3s,
+    transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.py-foot > div,
+.py-foot > p {
+  max-width: 420px;
+  margin-inline: auto;
+}
+.py-foot > p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+  min-height: 44px;
+  padding-top: 6px;
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #c3cde0;
+}
+.py-foot .py-link {
+  color: var(--color-gold-400);
+}
+.py-foot .pp-btn-line {
+  color: #fff;
+  border-color: #6f7fa3;
+}
+.py-busy .py-foot {
+  opacity: 0;
+  transform: translateY(14px);
+}
+/* The printer: a slot at the back and the machine in front of it, up only while it prints */
+.py-back,
+.py-prn {
+  transform: translateY(150px);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 0.34s cubic-bezier(0.3, 0.8, 0.3, 1),
+    opacity 0.2s,
+    visibility 0s 0.34s;
+}
+.py-busy .py-back,
+.py-busy .py-prn {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.py-back {
+  flex: none;
+  position: relative;
+  height: 20px;
+  margin: -20px 12px 0;
+  background: linear-gradient(#4a5f8f, #3d5180);
+  clip-path: polygon(22px 0, calc(100% - 22px) 0, 100% 100%, 0 100%);
+}
+.py-back::after {
+  content: "";
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  bottom: 0;
+  height: 9px;
+  border-radius: 5px 5px 0 0;
+  background: #050a15;
+}
+.py-prn {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 66px;
+  margin: 0 12px -66px;
+  padding: 9px 8px 0 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 3px 3px 20px 20px;
+  background: linear-gradient(#3b4e7c, #25345a 55%, #1b2748);
+  box-shadow:
+    inset 0 2px 0 #7f96c9,
+    0 18px 30px -12px #000b;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #e6ecf7;
+}
+.py-prn::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 11px;
+  height: 1px;
+  background: #0b1328;
+  box-shadow: 0 1px 0 #ffffff1c;
+}
+.py-prn i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #59c08d;
+  box-shadow: 0 0 0 3px #0b132866;
+}
+.py-busy .py-prn i {
+  background: var(--color-gold-400);
+  animation: py-led 0.5s steps(2, jump-none) infinite;
+}
+@keyframes py-led {
+  to {
+    opacity: 0.3;
+  }
+}
+/* The glowing head that runs along the line being printed */
+.py-head {
+  position: absolute;
+  left: 0;
+  top: -7px;
+  width: 34px;
+  height: 9px;
+  border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(#ffe6a3, var(--color-gold-400));
+  box-shadow: 0 0 12px 3px #e9c46a8c;
+  opacity: 0;
+}
+.dark :is(.py-more, .py-link:not(.py-foot .py-link), .py-find, .py-cur span, .py-send[data-soft]) {
+  color: var(--color-orbit-300);
+}
+@media (max-width: 380px) {
+  .py-hows svg {
+    width: 42px;
+    height: 42px;
+  }
+  .py-send {
+    min-width: 68px;
+    padding: 0 12px;
+  }
+  /* "Add payment" stays on one line beside the other button */
+  .py-acts .pp-btn {
+    padding-inline: 8px;
+    gap: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .py-back,
+  .py-prn,
+  .py-foot,
+  .py-again {
+    transition: none;
+  }
+}

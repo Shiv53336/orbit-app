@@ -4,18 +4,22 @@ import { useEffect, useState } from "react";
 import { installErrorReporting } from "@/lib/analytics";
 import { paidPlansEnabled } from "@/lib/billing";
 import { useAuthUser, useMounted } from "@/lib/hooks";
-import { installBackButton, installLinkHandler, isNative } from "@/lib/native";
+import { clearShared, installBackButton, installLinkHandler, isNative } from "@/lib/native";
+import { resumePurges } from "@/lib/ops";
+import { resumeAll } from "@/lib/photos";
 import { initPurchases } from "@/lib/purchases";
 import { useOutcome } from "@/lib/onboarding";
 import { codeFromLink, installSheetHistory, navigate, useRoute } from "@/lib/router";
-import { applyThemeMode, getPrefs } from "@/lib/storage";
+import { followPhoneTheme } from "@/lib/storage";
 import { DELETED_FLAG } from "@/lib/wipe";
-import { restoreAgency, useAgencyState } from "@/lib/agency";
+import { AGENCY_SAVE_FAILED, syncAgency, useAgencyState } from "@/lib/agency";
+import { onStorageFull } from "@/lib/repo/blobs";
 import { startPush } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import type { AppUser } from "@/lib/types";
 import { AgencyHome } from "./agency/AgencyHome";
 import { AgencySetup } from "./agency/AgencySetup";
+import { NewClientTripHost } from "./agency/newtrip/open";
 import { AppShell } from "./AppShell";
 import { ShareInSheet } from "./ShareInSheet";
 import { JoinInviteScreen } from "./login/JoinInviteScreen";
@@ -24,7 +28,9 @@ import { LoginFlow } from "./login/LoginFlow";
 import { HubScreen } from "./screens/HubScreen";
 import { TripScreen } from "./trip/TripScreen";
 import { OVERLAY_ROOT_ID } from "./ui/Sheet";
-import { SAVE_FAILED } from "@/lib/repo/saved";
+import { SAVE_FAILED, saveFailedWords, type SaveFailed } from "@/lib/repo/saved";
+import { followClock, useClock24 } from "@/lib/clock";
+import { installLanguages } from "./ui/languages";
 import { toast, toastError } from "./ui/Toast";
 
 const INTRO_KEY = "orbit.v1.introSeen";
@@ -109,10 +115,41 @@ function Router() {
   const route = useRoute();
   const outcome = useOutcome();
   const signedIn = user?.id ?? null;
+  // The screens below are drawn again with it, so every time on them follows the phone's clock
+  useClock24();
+  // A full phone is said once, when a file could not be saved, on whatever screen: files are added inside trips.
+  // It stays until it is closed, since what is at stake are the photos themselves
+  useEffect(() => {
+    let told = 0;
+    return onStorageFull(() => {
+      if (Date.now() - told < 5 * 60_000) return;
+      told = Date.now();
+      toastError("This phone is out of storage. New photos and files are kept only until Orbit closes: free some space, and keep Orbit open until they are uploaded.");
+    });
+  }, []);
   // Google Play hands over any purchase that wasn't counted yet (app closed mid-purchase) once billing starts
   useEffect(() => {
     if (signedIn && paidPlansEnabled()) void initPurchases();
   }, [signedIn]);
+  // Photos that were still being added when Orbit was closed. Not in the first moment, which belongs to the screen
+  useEffect(() => {
+    if (!signedIn) return;
+    const t = setTimeout(() => {
+      void resumeAll().then((left) => {
+        const first = left[0];
+        if (first) toast(`${first.lost} ${first.lost === 1 ? "photo wasn't" : "photos weren't"} added to ${first.trip.name} before Orbit closed`, { label: "See which", run: () => navigate({ name: "trip", tripId: first.trip.id, tab: "photos" }) });
+      });
+      void clearShared();
+      resumePurges();
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [signedIn]);
+
+  // Phone alerts, on whichever screen Orbit opens: a tapped alert or an invite doesn't pass Home
+  const ready = user?.profileCompletedAt ? user.id : null;
+  useEffect(() => {
+    if (ready) void startPush(ready, (title, body) => toast(body ? `${title}: ${body}` : title));
+  }, [ready]);
 
   // Login, first-time profile and the welcome / access-requested screens
   if (!user || !user.profileCompletedAt || outcome) {
@@ -129,6 +166,8 @@ function Router() {
       )}
       {/* A PDF, screenshot or text shared to Orbit from another app (Android) */}
       <ShareInSheet user={user} />
+      {/* New client trip, whichever screen opened it: it stays when a tablet is turned and Home becomes the desk */}
+      <NewClientTripHost user={user} />
     </>
   );
 }
@@ -137,9 +176,18 @@ function Router() {
 function Home({ user }: { user: AppUser }) {
   const { agency, mode, setup } = useAgencyState(user.id);
   useEffect(() => {
-    // A new phone: bring the agency back from the account
-    if (repo().kind === "firebase") void restoreAgency(user.id);
-    void startPush(user.id, (title, body) => toast(body ? `${title}: ${body}` : title));
+    if (repo().kind !== "firebase") return;
+    // A new phone brings the agency back from the account; and details changed on another device reach
+    // this one at start and when the app comes back to the front (at most once a minute)
+    let last = Date.now();
+    void syncAgency(user.id);
+    const onFront = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 60_000) return;
+      last = Date.now();
+      void syncAgency(user.id);
+    };
+    document.addEventListener("visibilitychange", onFront);
+    return () => document.removeEventListener("visibilitychange", onFront);
   }, [user.id]);
   if (setup) return <AgencySetup user={user} agency={agency} />;
   if (agency && mode === "agency") return <AgencyHome user={user} agency={agency} />;
@@ -187,15 +235,34 @@ export function OrbitApp() {
   useSheetHistory();
   useInviteLinks();
   useEffect(() => installErrorReporting(), []);
+  useEffect(() => installLanguages(document.getElementById("app-shell")), []);
+  useEffect(() => followClock(), []);
   useEffect(() => {
     // A change that was saved on the phone, and that the server then refused
-    const failed = () => toastError("One change couldn't be saved. Open the trip and check it.");
+    const failed = (e: Event) => {
+      const { tripId, name } = (e as CustomEvent<SaveFailed>).detail ?? {};
+      if (!tripId) return toastError(saveFailedWords(name, null));
+      // Refused mostly because the trip was deleted, or this person was taken off it: then there is nothing to open
+      void repo()
+        .lookUp(tripId)
+        .catch(() => ({ name: undefined, gone: null }))
+        .then((now) => toastError(saveFailedWords(now.name ?? name, now.gone)));
+    };
+    // The agency's own details (or their removal), which are on the person's account and on no trip
+    const agency = (e: Event) =>
+      toastError(
+        (e as CustomEvent<{ removed: boolean }>).detail?.removed
+          ? "Your agency is gone on this phone, but not from your account yet. Orbit will try again."
+          : "Your agency's details couldn't be saved to your account. They are kept on this phone, and Orbit will try again.",
+      );
     window.addEventListener(SAVE_FAILED, failed);
-    return () => window.removeEventListener(SAVE_FAILED, failed);
+    window.addEventListener(AGENCY_SAVE_FAILED, agency);
+    return () => {
+      window.removeEventListener(SAVE_FAILED, failed);
+      window.removeEventListener(AGENCY_SAVE_FAILED, agency);
+    };
   }, []);
-  useEffect(() => {
-    applyThemeMode(getPrefs().theme);
-  }, []);
+  useEffect(() => followPhoneTheme(), []);
   useEffect(() => {
     // Shown once on the sign-in screen after Profile → Delete account reloads the app.
     try {

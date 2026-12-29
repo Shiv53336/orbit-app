@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPush } from "./notify";
+import { buildPush, invitePush } from "./notify";
 import type { Member, Trip } from "./types";
 
 const NOW = 1_800_000_000_000;
@@ -62,3 +62,39 @@ describe("who hears about what", () => {
     expect(buildPush("update", solo, "agent", NOW)).toBeNull();
   });
 });
+
+describe("settle-ups, photos and joining", () => {
+  const friends = trip({ agency: undefined, name: "Goa", ownerId: "u1" } as Partial<Trip>);
+
+  it("a settle-up is told to the two people it is between, not the whole group and not the one who marked it", () => {
+    const paid = { from: "m1", to: "m3", amountPaise: 50000, currency: "INR" as const, createdBy: "u1", createdAt: NOW - 1000 };
+    expect(buildPush("payment", friends, "u1", NOW, paid)).toEqual({ title: "Goa", body: "Asha marked as paid: Asha to Imran, ₹500", tab: "expenses", to: ["u3"] });
+    // Marked by a third person for the two of them: both hear
+    const byRavi = { ...paid, createdBy: "agent" };
+    expect(buildPush("payment", friends, "agent", NOW, byRavi)?.to).toEqual(["u1", "u3"]);
+    // To someone with no account: nobody to tell. Old, or someone else's record: nothing.
+    expect(buildPush("payment", friends, "u1", NOW, { ...paid, to: "m2" })).toBeNull();
+    expect(buildPush("payment", friends, "u1", NOW, { ...paid, createdAt: NOW - 11 * 60_000 })).toBeNull();
+    expect(buildPush("payment", friends, "u3", NOW, paid)).toBeNull();
+    expect(buildPush("payment", friends, "u1", NOW, null)).toBeNull();
+  });
+
+  it("a batch of photos is one notification, and only for the sender's own new photo", () => {
+    const photo = { uploaderMemberId: "m1", uploaderUid: "u1", uploadedAt: NOW - 1000 };
+    expect(buildPush("photos", friends, "u1", NOW, photo, 12)).toEqual({ title: "Goa", body: "Asha added 12 photos", tab: "photos", to: ["agent", "u3"] });
+    expect(buildPush("photos", friends, "u1", NOW, { uploaderMemberId: "m1", uploadedAt: NOW - 1000 })?.body).toBe("Asha added a photo");
+    expect(buildPush("photos", friends, "u3", NOW, photo, 12)).toBeNull();
+    expect(buildPush("photos", friends, "u1", NOW, { ...photo, uploadedAt: NOW - 3_600_000 }, 12)).toBeNull();
+  });
+
+  it("joining: the others hear of a new member, the admin of a request, the asker of being let in", () => {
+    expect(invitePush("joined", friends, "u3")).toEqual({ title: "Goa", body: "Imran joined the trip", tab: "itinerary", to: ["agent", "u1"] });
+    expect(invitePush("joined", friends, "stranger")).toBeNull();
+    const asked = trip({ agency: undefined, name: "Goa", ownerId: "u1", joinRequests: [{ userId: "new", name: "Kiran Rao", email: null, requestedAt: NOW }] } as Partial<Trip>);
+    expect(invitePush("request", asked, "new")).toEqual({ title: "Goa", body: "Kiran asked to join. Open the trip to let them in.", tab: "itinerary", open: "requests", to: ["u1"] });
+    expect(invitePush("request", friends, "new")).toBeNull();
+    expect(invitePush("approved", friends, "u3")).toEqual({ title: "Goa", body: "You're in. Open the trip to see the plan.", tab: "itinerary", to: ["u3"] });
+    expect(invitePush("approved", friends, "new")).toBeNull();
+  });
+});
+

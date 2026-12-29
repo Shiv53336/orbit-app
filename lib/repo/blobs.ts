@@ -1,5 +1,15 @@
 import { createStore, del, get, keys, set, type UseStore } from "idb-keyval";
 
+const fullListeners = new Set<() => void>();
+
+/** Told when a file could not be written because the phone is out of space. Returns the way to stop listening. */
+export function onStorageFull(cb: () => void): () => void {
+  fullListeners.add(cb);
+  return () => void fullListeners.delete(cb);
+}
+
+const isFull = (e: unknown) => /quota|no space|disk.?full/i.test(`${(e as Error)?.name ?? ""} ${(e as Error)?.message ?? ""}`);
+
 /**
  * Binary storage for photos and vault files. IndexedDB on device (offline by
  * nature); falls back to memory where IndexedDB is unavailable.
@@ -7,6 +17,7 @@ import { createStore, del, get, keys, set, type UseStore } from "idb-keyval";
 export class BlobStore {
   private store: UseStore | null = null;
   private memory = new Map<string, Blob>();
+  /** IndexedDB can't be opened at all here. A write that fails does not set this: see put(). */
   private failed = false;
 
   private db(): UseStore | null {
@@ -23,14 +34,21 @@ export class BlobStore {
     return this.store;
   }
 
+  /**
+   * Saves a file. One failed write (a full phone, mostly) used to switch the whole store to memory for the
+   * session: everything already saved became unreadable, and every later photo lived in memory only, so its
+   * upload was lost when the app closed. Now only the file that could not be written is kept in memory, the
+   * next write tries the disk again, and a full phone is said out loud (onStorageFull).
+   */
   async put(key: string, blob: Blob): Promise<void> {
     const store = this.db();
     if (store) {
       try {
         await set(key, blob, store);
+        this.memory.delete(key);
         return;
-      } catch {
-        this.failed = true;
+      } catch (e) {
+        if (isFull(e)) fullListeners.forEach((l) => l());
       }
     }
     this.memory.set(key, blob);

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Day } from "../types";
-import { applyImport, planEndDate, planImport, type PickedStop } from "./apply";
-import { normalizeDraft, type ImportDraft } from "./draft";
-import { buildGeminiRequest, buildPrompt, parseModelJson, responseText, validateInput } from "./gemini";
-import { itemsToLines } from "./pdf";
-import { fallbackQuery } from "./pins";
-import { AiError, aiErrorFrom } from "./aiErrors";
+import { applyImport, legEnds, planEndDate, planImport, type PickedStop } from "./apply";
+import { hasStops, normalizeDraft, type ImportDraft } from "./draft";
+import { MAX_TEXT_SENT, buildGeminiRequest, buildPrompt, parseModelJson, responseText, validateInput } from "./gemini";
+import { pageLines } from "./layout";
+import { simplerName } from "./pins";
+import { AiError, aiErrorFrom, plainProblem } from "./aiErrors";
 import { istDay, rateLimited, resetRateLimit, runImport, takeSlot } from "./server";
 
 const emptyDays = (n: number): Day[] => Array.from({ length: n }, () => ({ title: "", stops: [] }));
@@ -66,6 +66,65 @@ describe("planImport", () => {
   });
 });
 
+describe("a stop imported without a pin", () => {
+  it("keeps its map search, so it can be found later; a pinned stop keeps none", () => {
+    const d: ImportDraft = { title: "", days: [{ day: 1, date: null, title: "Pune", stay: "", stops: [] }] };
+    const trip = { startDate: "2026-12-27", days: emptyDays(1) };
+    const pick = (place: string, time: string, extra: Partial<PickedStop> = {}): PickedStop => ({ day: 1, time, place, note: "", mode: "stop", estimated: false, coords: null, ...extra });
+    const r = applyImport(trip, d, planImport(trip, d), [
+      pick("Shaniwar Wada", "09:00", { mapQuery: "Shaniwar Wada, Pune" }),
+      pick("Aga Khan Palace", "11:00", { mapQuery: "Aga Khan Palace, Pune", coords: { lat: 18.55, lng: 73.9 } }),
+      pick("Lunch", "13:00"),
+    ]);
+    expect(r.days[0].stops.map((s) => [s.place, s.pinQuery, !!s.coords])).toEqual([
+      ["Shaniwar Wada", "Shaniwar Wada, Pune", false],
+      ["Aga Khan Palace", undefined, true],
+      ["Lunch", undefined, false],
+    ]);
+  });
+});
+
+describe("importing a plan again", () => {
+  const d: ImportDraft = { title: "", days: [{ day: 1, date: null, title: "Jaipur", stay: "", stops: [] }] };
+  const pick = (place: string, time: string, extra: Partial<PickedStop> = {}): PickedStop => ({ day: 1, time, place, note: "", mode: "stop", estimated: false, coords: null, ...extra });
+  const AMBER = { lat: 26.9855, lng: 75.8513 };
+  const first = [pick("Hotel", "08:00"), pick("Amber Fort", "09:30", { coords: AMBER }), pick("Lunch at LMB", "13:00"), pick("Hotel", "21:00")];
+  const start = { startDate: "2026-12-27", days: emptyDays(1) };
+  const once = applyImport(start, d, planImport(start, d), first);
+  const trip = { startDate: "2026-12-27", days: once.days };
+  const again = (picks: PickedStop[], days = trip.days) => applyImport({ ...trip, days }, d, planImport({ ...trip, days }, d), picks);
+
+  it("the first import keeps both visits to the hotel", () => {
+    expect(once.days[0].stops.map((s) => `${s.time} ${s.place}`)).toEqual(["08:00 Hotel", "09:30 Amber Fort", "13:00 Lunch at LMB", "21:00 Hotel"]);
+  });
+
+  it("adds nothing when the same plan comes in a second time", () => {
+    const r = again(first);
+    expect(r.added).toBe(0);
+    expect(r.skipped).toBe(4);
+    expect(r.days[0].stops).toHaveLength(4);
+  });
+
+  it("a stop whose time the organiser changed is still the same stop", () => {
+    const moved = trip.days.map((day) => ({ ...day, stops: day.stops.map((s) => (s.place === "Amber Fort" ? { ...s, time: "10:15" } : s)) }));
+    const r = again(first, moved);
+    expect(r.added).toBe(0);
+    expect(r.days[0].stops.filter((s) => s.place === "Amber Fort")).toHaveLength(1);
+  });
+
+  it("so is one the reader words a little differently, by its pin or by its time", () => {
+    const r = again([pick("Visit the Amber Fort (morning)", "09:45", { coords: { lat: 26.9857, lng: 75.8515 } }), pick("Lunch — LMB", "13:00")]);
+    expect(r.added).toBe(0);
+    expect(r.days[0].stops).toHaveLength(4);
+  });
+
+  it("a stop that really is new is added, also at a time something else has", () => {
+    const r = again([...first, pick("City Palace", "13:00"), pick("Jal Mahal photo stop", "17:00")]);
+    expect(r.added).toBe(2);
+    expect(r.days[0].stops.map((s) => s.place)).toEqual(expect.arrayContaining(["City Palace", "Jal Mahal photo stop"]));
+  });
+});
+
 describe("a stop the plan gave no time for", () => {
   it("lands under the stop it followed and says its clock is not from the plan", () => {
     const d: ImportDraft = { title: "", days: [{ day: 1, date: null, title: "Madinah", stay: "", stops: [] }] };
@@ -116,14 +175,16 @@ describe("Gemini request", () => {
       generationConfig: { responseFormat: { text: { mimeType: string; schema: { required: string[] } } } };
     };
     const prompt = body.contents[0].parts[0].text as string;
-    expect(prompt).toContain("on or after 2026-12-18");
+    expect(prompt).toContain("nearest to 2026-12-18");
     expect(prompt).toContain('"Kashi"');
     expect(prompt).toContain("Day 1 …");
     expect(prompt).toContain("attached as images");
     expect(body.contents[0].parts[1]).toEqual({ inlineData: { mimeType: "image/jpeg", data: "QUJD" } });
     expect(body.generationConfig.responseFormat.text.mimeType).toBe("application/json");
-    expect(body.generationConfig.responseFormat.text.schema.required).toEqual(["title", "language", "days"]);
-    expect(buildPrompt({ text: "x" })).not.toContain("on or after");
+    expect(body.generationConfig.responseFormat.text.schema.required).toEqual(["title", "language", "days", "bookings", "carry"]);
+    expect(buildPrompt({ text: "x" })).not.toContain("nearest to");
+    // Never "on or after": a plan for 2 Jan read on 28 Dec, on a trip that stands in at 4 Jan, belongs to this January
+    expect(buildPrompt({ text: "x", startDate: "2027-01-04", today: "2026-12-28" })).not.toContain("on or after");
     // Map searches stay in English for plans in other languages, and durations aren't times
     expect(prompt).toMatch(/mapQuery: always in English/);
     expect(prompt).toContain("४ ता. ५० मि.");
@@ -139,7 +200,7 @@ describe("Gemini request", () => {
   it("validates what the app sends", () => {
     expect(validateInput({})).toBe("Nothing to read");
     expect(validateInput({ images: ["not base64!"] })).toMatch(/base64/);
-    expect(validateInput({ text: "x".repeat(60_001) })).toBe("Text is too long");
+    expect(validateInput({ text: "x".repeat(MAX_TEXT_SENT + 1) })).toBe("Text is too long");
     expect(validateInput({ text: " plan ", startDate: "bad", today: "2026-12-05" })).toEqual({ text: "plan", images: undefined, startDate: undefined, today: "2026-12-05", tripName: undefined });
   });
 });
@@ -173,7 +234,7 @@ describe("import function", () => {
     expect(res.ok).toBe(true);
     const second = JSON.parse((f.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
     expect(second.generationConfig.responseMimeType).toBe("application/json");
-    expect(second.generationConfig.responseJsonSchema.required).toEqual(["title", "language", "days"]);
+    expect(second.generationConfig.responseJsonSchema.required).toEqual(["title", "language", "days", "bookings", "carry"]);
     expect(second.generationConfig.responseFormat).toBeUndefined();
   });
 
@@ -209,6 +270,8 @@ describe("import function", () => {
     const fe = (code: string, message = "", details?: unknown) => Object.assign(new Error(message), { code: `functions/${code}`, details });
     expect(aiErrorFrom(fe("failed-precondition", "x", { code: "not_configured" }))).toMatchObject({ code: "off", sticky: true });
     expect(aiErrorFrom(fe("not-found", "NOT FOUND"))).toMatchObject({ code: "off", sticky: true });
+    // The trip was made a moment ago and isn't on the server yet: the AI itself is fine
+    expect(aiErrorFrom(fe("not-found", "That trip doesn't exist anymore"))).toMatchObject({ code: "network", sticky: false });
     expect(aiErrorFrom(fe("unavailable", "AI reading is paused for now", { code: "paused" }))).toMatchObject({ code: "off", sticky: true });
     expect(aiErrorFrom(fe("unauthenticated", "Sign in"))).toMatchObject({ code: "off", sticky: false });
     expect(aiErrorFrom(fe("resource-exhausted", "You've used today's 25 AI imports"))).toMatchObject({ code: "busy", message: "You've used today's 25 AI imports" });
@@ -218,21 +281,76 @@ describe("import function", () => {
     expect(failed).toMatchObject({ code: "failed", message: "Text is too long" });
     expect(aiErrorFrom(fe("internal", "internal")).message).toBe("The AI couldn't read this file");
   });
+  it("are said in plain sentences, without a reader that could not help", () => {
+    expect(plainProblem("The AI took too long — try a shorter file")).toBe("The AI took too long. Try a shorter file.");
+    expect(plainProblem("You've used today's 3 AI imports — the offline reader still works")).toBe("You've used today's 3 AI imports.");
+  });
 });
 
 describe("helpers", () => {
   it("rebuilds PDF lines from positioned text", () => {
-    const lines = itemsToLines([
+    const lines = pageLines([
       { str: "Flight", x: 80, y: 700, h: 10, eol: false },
       { str: "07:15 AM", x: 20, y: 701, h: 10, eol: false },
       { str: "Day 1", x: 20, y: 740, h: 12, eol: true },
       { str: " ", x: 0, y: 600, h: 10, eol: false },
     ]);
-    expect(lines).toEqual(["Day 1", "07:15 AM Flight"]);
+    expect(lines).toEqual(["Day 1", "07:15 AM\tFlight"]);
   });
 
   it("simplifies a place for a second map search", () => {
-    expect(fallbackQuery("Kashi Vishwanath Darshan (Gate 4)")).toBe("Kashi Vishwanath");
-    expect(fallbackQuery("Assi Ghat")).toBeNull();
+    expect(simplerName("Kashi Vishwanath Darshan (Gate 4)")).toBe("Kashi Vishwanath");
+    expect(simplerName("Assi Ghat")).toBe("Assi Ghat");
   });
 });
+
+describe("which end of a flight or train the pin is on", () => {
+  const PUNE_HOTEL = { lat: 18.5204, lng: 73.8567 };
+  const PUNE_AIRPORT = { lat: 18.5793, lng: 73.9089 };
+  const VARANASI = { lat: 25.3069, lng: 83.0107 };
+  const pick = (time: string, place: string, mode: PickedStop["mode"], coords: PickedStop["coords"], day = 1): PickedStop => ({ day, time, place, note: "", mode, estimated: false, coords });
+
+  it("pinned at the departure airport: the leg runs on from the stop", () => {
+    const stops = [pick("07:00", "Cab to Pune airport", "cab", PUNE_HOTEL), pick("09:30", "Flight to Varanasi", "flight", PUNE_AIRPORT), pick("13:00", "BrijRama Palace", "stop", VARANASI)];
+    expect([...legEnds(stops)]).toEqual([[1, { mode: "flight", at: "from" }]]);
+    const trip = { startDate: "2026-12-16", days: emptyDays(1) };
+    const d = draft([null]);
+    const r = applyImport(trip, d, planImport(trip, d), stops);
+    const saved = r.days[0].stops.map((s) => [s.place, s.leg ?? null]);
+    expect(saved).toEqual([["Cab to Pune airport", null], ["Flight to Varanasi", { mode: "flight", at: "from" }], ["BrijRama Palace", null]]);
+  });
+
+  it("pinned where it lands: the leg runs into the stop", () => {
+    const stops = [pick("06:00", "Hotel in Pune", "stop", PUNE_HOTEL), pick("09:30", "Vande Bharat to Varanasi", "train", VARANASI), pick("19:00", "BrijRama Palace", "stop", VARANASI)];
+    expect([...legEnds(stops)]).toEqual([[1, { mode: "train", at: "to" }]]);
+  });
+
+  it("looks across days, and by time, not by the order the stops arrive in", () => {
+    const stops = [pick("10:00", "BrijRama Palace", "stop", VARANASI, 2), pick("22:00", "Night flight to Varanasi", "flight", PUNE_AIRPORT, 1), pick("20:00", "Dinner", "stop", PUNE_HOTEL, 1)];
+    expect(legEnds(stops).get(1)).toEqual({ mode: "flight", at: "from" });
+  });
+
+  it("says nothing without a pin, without a far neighbour, or for a road leg", () => {
+    expect(legEnds([pick("09:30", "Flight to Varanasi", "flight", null), pick("13:00", "Hotel", "stop", VARANASI)]).size).toBe(0);
+    expect(legEnds([pick("09:30", "Flight to Varanasi", "flight", PUNE_AIRPORT), pick("13:00", "Hotel", "stop", PUNE_HOTEL)]).size).toBe(0);
+    expect(legEnds([pick("09:30", "Bus to Varanasi", "bus", PUNE_AIRPORT), pick("23:00", "Hotel", "stop", VARANASI)]).size).toBe(0);
+  });
+});
+
+describe("what counts as an AI import", () => {
+  it("long text is read up to the limit, not refused; only something far too long to be a plan is", () => {
+    const long = validateInput({ text: "Day 1 " + "x".repeat(170_000) });
+    expect(typeof long).toBe("object");
+    expect((long as { text: string }).text.length).toBe(150_000);
+    expect(validateInput({ text: "x".repeat(400_001) })).toBe("Text is too long");
+    expect(validateInput({})).toBe("Nothing to read");
+  });
+
+  it("a reply with no stops is not a plan", () => {
+    expect(hasStops({ days: [] })).toBe(false);
+    expect(hasStops({ days: [{ day: 1, date: null, title: "", stay: "", stops: [] }] })).toBe(false);
+    expect(hasStops(null)).toBe(false);
+    expect(hasStops(draft(["2026-12-18"]))).toBe(true);
+  });
+});
+

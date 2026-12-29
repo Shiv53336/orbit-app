@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipParts, DAY_COLORS, dayColor, expenseCategoryLabel, vaultCategoryLabel } from "./theme";
+import { chipParts, DAY_COLORS, DAY_COLORS_DARK, dayColor, expenseCategoryLabel, MEMBER_HEX, vaultCategoryLabel } from "./theme";
 
 /** WCAG contrast ratio of two #rrggbb colours. */
 function contrast(a: string, b: string): number {
@@ -14,6 +14,12 @@ function contrast(a: string, b: string): number {
 describe("day colours", () => {
   it("every day colour reads with white text (4.5:1)", () => {
     for (const c of DAY_COLORS) expect(contrast(c, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    for (const c of DAY_COLORS_DARK) expect(contrast(c, "#0b1220")).toBeGreaterThanOrEqual(6);
+    expect(DAY_COLORS_DARK).toHaveLength(DAY_COLORS.length);
+  });
+
+  it("so does every person's colour", () => {
+    for (const [name, c] of Object.entries(MEMBER_HEX)) expect(contrast(c, "#ffffff"), name).toBeGreaterThanOrEqual(4.5);
   });
 
   it("wraps after the last colour", () => {
@@ -34,6 +40,8 @@ describe("chipParts", () => {
 
   it("leaves other text as it is", () => {
     expect(chipParts("🌲 Gate opens 6 AM")).toEqual({ icon: null, label: "🌲 Gate opens 6 AM" });
+    // Every way to travel an import writes (lib/import/draft.ts MODE_META)
+    expect(["✈️ Flight", "🚆 Train", "🚌 Bus", "🚕 Cab", "🚤 Boat", "🥾 Walk"].map((t) => chipParts(t).icon)).toEqual(["plane", "train", "bus", "car", "boat", "walk"]);
     expect(chipParts("30 km/h limit")).toEqual({ icon: null, label: "30 km/h limit" });
   });
 });

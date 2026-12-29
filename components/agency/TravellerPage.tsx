@@ -1,172 +1,278 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { guests, roomsOf, signOff } from "@/lib/agency";
-import { roomIn } from "@/lib/groups/rooming";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { guests, roomsOf, ticketsFor } from "@/lib/agency";
+import { toISODate } from "@/lib/dates";
+import { stayNames } from "@/lib/groups/hotel";
+import { roomIn, staysOf } from "@/lib/groups/rooming";
+import { twinNotes } from "@/lib/groups/twins";
+import { useNow } from "@/lib/hooks";
+import { formatMoney } from "@/lib/money";
 import { NAME_MAX } from "@/lib/names";
+import { standing } from "@/lib/pay/plan";
 import { recordOf, tidyPhone } from "@/lib/people";
-import { repo } from "@/lib/repo";
 import type { TravellerRecord } from "@/lib/types";
 import { useTripData } from "../trip/TripContext";
-import { Button, buttonCls } from "../ui/Button";
-import { TextField } from "../ui/Field";
-import { Icon } from "../ui/Icon";
+import { PaperButton } from "../paper";
 import { Sheet } from "../ui/Sheet";
-import { toast, toastError } from "../ui/Toast";
 import { cn } from "../ui/cn";
-import { AgencyPage, CARD, IconTile, TopAction, firstName } from "./kit";
+import { paperOf } from "@/lib/paperAsked";
+import { reducedMotion } from "../ui/motion";
 import { LinkSheet } from "./Linking";
-import { removeTraveller } from "./removal";
+import { TripLeaders } from "./leaders/LeadSheet";
+import { PaymentsSheet } from "./pay/PaymentsPage";
 import { PersonPay } from "./pay/PersonPay";
+import { useAskId } from "./people/AskSheet";
+import { BarAction, Face, Field, HeldUp, MenuLine, SheetTitle, nameLine, useSentLog, type SentLog } from "./people/parts";
+import { saveRecord, useLatest } from "./people/records";
+import { paidByLeaver, removeTraveller } from "./removal";
 import { TravellerSafety } from "./safety/SafetyEntry";
-import { outgoing, send, sendInvite, useDevice, useDialCountries, useShares } from "./share";
+import { firstName } from "./kit";
+import { outgoing, sendInvite, useDevice, useDialCountries, useShares } from "./share";
 
-/** One traveller, everything the agency knows about them: how to reach them, money, room, food and ID. */
-export function TravellerPage({ memberId, onClose }: { memberId: string; onClose: () => void }) {
+/**
+ * One traveller, held up like the card in the Vault: whether their photo ID came in, how to reach them, food, room
+ * and money. A tour leader has the same card without the ID and the money: they are the agency's own people.
+ */
+export function TravellerPage({ memberId, onClose, asked }: { memberId: string; onClose: () => void; /** When they were last asked for their ID, shared with the list behind */ asked?: SentLog }) {
   const data = useTripData();
-  const { trip } = data;
+  const { trip, docs } = data;
+  const live = useLatest(trip);
   const [editing, setEditing] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [open, setOpen] = useState<null | "leads" | "leaving" | "pay">(null);
+  const stamp = useRef<HTMLParagraphElement>(null);
+  const now = useNow(60_000);
   const device = useDevice();
   const shares = useShares();
   const countries = useDialCountries(trip);
+  const own = useSentLog(trip.id, "id");
+  const log = asked ?? own;
+  const askId = useAskId(log);
   const member = trip.members.find((m) => m.id === memberId);
   if (!member) return null;
+
+  const paper = paperOf(trip);
   const rec = recordOf(trip, member.id);
   const rooms = roomsOf(trip, member.id);
-  const pay = trip.pay ?? null;
-  /** Only the paying travellers have payments: the agency's own people don't */
+  /** Only the paying travellers have payments, and only they are asked for an ID: the agency's own people are not */
   const isGuest = guests(trip).some((m) => m.id === member.id);
+  const pay = trip.pay && isGuest ? standing(trip.pay, member.id, toISODate(now)) : null;
+  const fmt = (n: number) => formatMoney(n, trip.pay?.currency ?? "INR");
   // Their chat, only when the number says which country it is from: never a guess (lib/phone.ts)
   const wa = outgoing(rec.phone, "", countries, device).url;
-  const first = firstName(member.name);
   const staff = [trip.agency?.ownerId, ...(trip.agency?.leaders ?? [])];
   /** Joined with the invite while names on the list are still waiting: they may be one of those names */
   const canLink = !!member.userId && !staff.includes(member.userId) && trip.members.some((m) => m.userId === null);
+  // Only the trip's owner can take someone's access away; a name nobody has joined as can be taken off by a leader too
+  const canRemove = !member.userId || data.isOwner;
+  const tix = ticketsFor(member.id, docs);
+  const said = log.of(member.id)?.how;
+  const paid = paidByLeaver(data, member);
+  const twin = twinNotes(trip).get(member.id);
 
-  const save = (patch: Partial<TravellerRecord>, name?: string) =>
-    repo()
-      .updateTrip(trip.id, { people: { ...trip.people, [member.id]: { ...rec, ...patch } }, ...(name && name !== member.name ? { members: trip.members.map((m) => (m.id === member.id ? { ...m, name } : m)) } : {}) }, trip)
-      .catch((e: Error) => toastError(e.message || "Couldn't save"));
+  const save = (patch: Partial<TravellerRecord>, name?: string) => saveRecord(live.current, member.id, patch, name);
 
-  async function askId() {
-    const text = `Hi ${first}, please send us a photo ID for ${trip.name}. Thank you!${signOff(trip)}`;
-    if ((await send(outgoing(rec.phone, text, countries, device), { title: "Photo ID", text })) === "copied") toast("Message copied: paste it in your chat");
+  async function received() {
+    await save({ idReceived: true });
+    if (reducedMotion()) return;
+    // The stamp comes down on the card
+    requestAnimationFrame(() =>
+      stamp.current?.animate(
+        [
+          { transform: "rotate(-3deg) scale(2.3)", opacity: 0 },
+          { transform: "rotate(8deg) scale(0.94)", opacity: 1, offset: 0.75 },
+          { transform: "rotate(8deg)", opacity: 0.9 },
+        ],
+        { duration: 260, easing: "cubic-bezier(.5,0,.9,.5)" },
+      ),
+    );
   }
 
-  async function remove() {
-    if (await removeTraveller(data, member!)) onClose();
+  async function remove(asked = false) {
+    // Their money first: once they are off the list, what they paid is no longer in the payments
+    if (paid > 0 && !asked) return setOpen("leaving");
+    setOpen(null);
+    if (await removeTraveller(data, member!, { asked })) onClose();
   }
 
-  const facts: [string, string][] = [
+  const hotels = stayNames(staysOf(trip));
+
+  const facts: [string, ReactNode][] = [
     ["Mobile", rec.phone],
     ["Food", rec.food],
-    ["Emergency contact", rec.emergency],
-    ...rooms.map(({ stay, room, mates }): [string, string] => [stay.hotel || "Room", [room.no.trim() ? `${room.no}${room.kind ? `, ${room.kind}` : ""}` : roomIn(stay, room), mates.length ? `with ${mates.map((x) => x.name).join(", ")}` : ""].filter(Boolean).join(", ")]),
+    ["Emergency", rec.emergency],
+    ...(rooms.length
+      ? rooms.map(({ stay, room, mates }): [string, ReactNode] => [
+          rooms.length > 1 ? hotels.get(stay.id) || stay.hotel || "Room" : "Room",
+          <>
+            {room.no.trim() ? room.no : roomIn(stay, room)}
+            {(room.kind.trim() || mates.length > 0) && <small>{[room.kind.trim(), mates.length ? `with ${nameLine(mates.map((x) => x.name))}` : ""].filter(Boolean).join(", ")}</small>}
+          </>,
+        ])
+      : (trip.stays ?? []).length
+        ? ([["Room", ""]] as [string, ReactNode][])
+        : []),
+    ...(tix.own + tix.shared ? ([
+          [
+            "Tickets",
+            <>
+              {tix.own + tix.shared}
+              {tix.own > 0 && <small>{tix.own} just for them</small>}
+            </>,
+          ],
+        ] as [string, ReactNode][]) : []),
+    ...(pay ? ([["Payment", pay.owes > 0 ? `${fmt(pay.owes)} to pay` : pay.over > 0 ? `${fmt(pay.over)} to give back` : pay.price ? "Paid in full" : "Nothing to pay"]] as [string, ReactNode][]) : []),
   ];
 
   return (
     <>
-      <AgencyPage title={member.name} backLabel="Back to Travellers" onClose={onClose} action={<TopAction icon="pencil" label="Edit" aria={`Edit ${member.name}'s details`} onClick={() => setEditing(true)} />}>
-        <div className="space-y-3 pt-1">
-          <p className="t-label font-semibold text-muted">
-            {trip.name} · {member.userId ? "In the app" : "Not in the app yet"}
-          </p>
-          {rec.phone ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <a href={`tel:${rec.phone}`} className={buttonCls({ variant: "secondary", size: "lg", full: true })}>
-                <Icon name="phone" className="w-[18px] h-[18px]" strokeWidth={2} />
-                Call
-              </a>
-              {wa ? (
-                <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonCls({ variant: "primary", size: "lg", full: true })}>
-                  <Icon name="send" className="w-[18px] h-[18px]" strokeWidth={2} />
-                  WhatsApp
-                </a>
-              ) : (
-                <Button variant="secondary" size="lg" full onClick={() => setEditing(true)}>
-                  Add country code
-                </Button>
-              )}
-              {!wa && <p className="col-span-2 t-label text-muted">WhatsApp needs the country code to find this number. Save it with the code in front, like +44.</p>}
-            </div>
-          ) : (
-            <Button variant="secondary" size="lg" full onClick={() => setEditing(true)}>
-              <Icon name="plus" className="w-[18px] h-[18px]" strokeWidth={2.2} />
-              Add a mobile number
-            </Button>
-          )}
-
-          {pay && isGuest && (
-            <section aria-label="Payment" className={cn(CARD, "p-4")}>
-              <PersonPay memberId={member.id} />
-            </section>
-          )}
-
-          <section aria-label="Details" className={cn(CARD, "p-4")}>
-            <h2 className="t-title font-bold text-ink mb-1">Details</h2>
-            <dl className="divide-y divide-line">
-              {facts.map(([k, v], i) => (
-                <div key={`${k}-${i}`} className="py-2.5 flex items-baseline justify-between gap-4">
-                  <dt className="t-label text-muted shrink-0">{k}</dt>
-                  <dd className={cn("t-body text-right min-w-0 [overflow-wrap:anywhere]", v ? "font-semibold text-ink" : "text-muted")}>{v || "Not added"}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-
-          <TravellerSafety memberId={member.id} />
-
-          <section aria-label="Photo ID" className={cn(CARD, "p-3.5 flex flex-wrap items-center gap-3")}>
-            <IconTile icon="idCard" tone={rec.idReceived ? "navy" : "gold"} />
-            <span className="flex-1 min-w-[7rem]">
-              <span className="block t-body font-semibold text-ink">Photo ID</span>
-              <span className="block t-label text-muted">{rec.idReceived ? "Received" : "Not received yet"}</span>
-            </span>
-            {!rec.idReceived && (
-              <Button variant="secondary" size="md" onClick={() => void askId()}>
-                Ask
-              </Button>
+      <HeldUp
+        title="Traveller"
+        onClose={onClose}
+        foot={
+          <div className="tv-bar">
+            {wa ? (
+              <BarAction icon="chat" href={wa} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${member.name}`}>
+                WhatsApp
+              </BarAction>
+            ) : (
+              <BarAction icon="chat" onClick={() => setEditing(true)} aria-label={rec.phone ? `Add the country code to ${member.name}'s number for WhatsApp` : `Add a mobile number for ${member.name}`}>
+                WhatsApp
+              </BarAction>
             )}
-            <Button variant="secondary" size="md" onClick={() => void save({ idReceived: !rec.idReceived })}>
-              {rec.idReceived ? "Undo" : "Received"}
-            </Button>
-          </section>
-          <p className="rounded-2xl bg-orbit-50 text-orbit-700 p-3.5 flex items-start gap-2.5 t-label font-semibold">
-            <Icon name="lock" className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={2} />
-            <span>Only your agency and this trip&apos;s tour leader can see this. Orbit notes that an ID came in; don&apos;t type ID numbers here.</span>
-          </p>
+            {rec.phone ? (
+              <BarAction icon="phone" href={`tel:${rec.phone}`} aria-label={`Call ${member.name}`}>
+                Call
+              </BarAction>
+            ) : (
+              <BarAction icon="phone" onClick={() => setEditing(true)} aria-label={`Add a mobile number for ${member.name}`}>
+                Call
+              </BarAction>
+            )}
+            <BarAction icon="pencil" onClick={() => setEditing(true)} aria-label={`Edit ${member.name}'s details`}>
+              Edit
+            </BarAction>
+            {canRemove && (
+              <BarAction icon="trash" onClick={() => void remove()} aria-label={`Remove ${member.name} from this trip`}>
+                Remove
+              </BarAction>
+            )}
+          </div>
+        }
+      >
+        <div className="tv-held-in tv-held-more no-scrollbar">
+          <div className="tv-held-first">
+            <section aria-label={member.name} className="tv-card">
+              <div className="tv-card-top">
+                <div className="tv-band">
+                  <div>
+                    <h2>{isGuest ? paper.One : "Tour leader"}</h2>
+                    <small>{trip.name}</small>
+                  </div>
+                  {!rec.idReceived && isGuest && <span className="tv-miss">Missing</span>}
+                </div>
+                <div className={cn("tv-id", isGuest && rec.idReceived && "tv-id-stamped")}>
+                  <Face name={member.name} />
+                  <div>
+                    <strong>{member.name}</strong>
+                    <span className="tv-sub">{[member.userId ? "In the app" : "Not joined yet", twin].filter(Boolean).join(", ")}</span>
+                  </div>
+                </div>
+                {isGuest && rec.idReceived && (
+                  <p ref={stamp} className="tv-stamp">
+                    RECEIVED
+                  </p>
+                )}
+                <dl className="tv-facts">
+                  {facts.map(([k, v], i) => (
+                    <div key={`${k}-${i}`}>
+                      <dt>{k}</dt>
+                      <dd className={cn(!v && "tv-no")}>{v || "Not added"}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <div className="tv-card-foot">
+                {!isGuest ? (
+                  <PaperButton className="w-full" onClick={() => setOpen("leads")}>
+                    Who leads this trip
+                  </PaperButton>
+                ) : rec.idReceived ? (
+                  <PaperButton className="w-full" onClick={() => void save({ idReceived: false })}>
+                    Mark as missing
+                  </PaperButton>
+                ) : (
+                  <>
+                    <div className="pp-acts">
+                      <PaperButton tone="gold" icon="check" onClick={() => void received()}>
+                        Received
+                      </PaperButton>
+                      <PaperButton icon="chat" onClick={() => void askId(member)} aria-label={said ? `${log.words(member.id, now)}. Ask ${member.name} again` : `Ask ${member.name} for their ${paper.one}`}>
+                        {said ? "Ask again" : "Ask"}
+                      </PaperButton>
+                    </div>
+                    {said && (
+                      <p className="tv-asked" role="status">
+                        {log.words(member.id, now)}.
+                        {said !== "sent" && (
+                          <button type="button" className="tv-lnk tv-said" onClick={() => log.mark(member.id, "sent")}>
+                            I sent it
+                          </button>
+                        )}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            </section>
+          </div>
 
-          {canLink && (
-            <button type="button" onClick={() => setLinking(true)} className="min-h-12 px-1 t-label font-semibold text-orbit-600 text-left">
-              On your list under another name? Link them
-            </button>
-          )}
-          {!member.userId && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <button type="button" onClick={() => void sendInvite(trip, device, rec.phone, countries)} className="min-h-12 px-1 t-label font-semibold text-orbit-600">
+          <div className="tv-under">
+            {pay && (
+              <section aria-label="Payment" className="pp-card p-4">
+                <PersonPay memberId={member.id} />
+              </section>
+            )}
+            <TravellerSafety memberId={member.id} />
+            {!member.userId && (
+              <button type="button" onClick={() => void sendInvite(trip, device, rec.phone, countries)} className="tv-night-link">
                 {wa ? "Send the invite on WhatsApp" : shares ? "Send the invite" : "Copy the invite"}
               </button>
-              <button type="button" onClick={() => void remove()} className="min-h-12 px-1 t-label font-semibold text-danger">
-                Remove from the list
+            )}
+            {canLink && (
+              <button type="button" onClick={() => setLinking(true)} className="tv-night-link">
+                On your list under another name? Link them
               </button>
-            </div>
-          )}
-          {/* Only the trip's owner can take someone's access away */}
-          {member.userId && data.isOwner && (
-            <button type="button" onClick={() => void remove()} className="min-h-12 px-1 t-label font-semibold text-danger text-left block">
-              Remove from this trip
-            </button>
-          )}
+            )}
+            <p className="tv-note">Only your agency and this trip&apos;s tour leaders can see this.{isGuest && " Orbit notes that an ID came in; don\u2019t type ID numbers here."}</p>
+          </div>
         </div>
-      </AgencyPage>
-      {editing && <EditSheet name={member.name} rec={rec} onSave={save} onClose={() => setEditing(false)} />}
+      </HeldUp>
+      {editing && <EditSheet name={member.name} rec={rec} noCode={!!rec.phone && !wa} onSave={save} onClose={() => setEditing(false)} />}
+      {open === "leads" && <TripLeaders onClose={() => setOpen(null)} />}
+      {open === "pay" && <PaymentsSheet onClose={() => setOpen(null)} />}
+      {open === "leaving" && (
+        <Sheet open onClose={() => setOpen(null)} title={<SheetTitle>Remove {firstName(member.name)}?</SheetTitle>}>
+          <p className="tv-p">
+            {member.name} has paid {fmt(paid)}. Once they are removed, your payments no longer count it. If you give it back, write it in Payments first.{member.userId ? " They lose access right away." : ""}
+          </p>
+          <PaperButton tone="navy" icon="wallet" className="w-full" onClick={() => setOpen("pay")}>
+            Open Payments
+          </PaperButton>
+          <div className="tv-menu">
+            <MenuLine icon="trash" red onClick={() => void remove(true)}>
+              Remove {firstName(member.name)} from this trip
+            </MenuLine>
+          </div>
+        </Sheet>
+      )}
       {linking && <LinkSheet joined={member} onClose={() => setLinking(false)} />}
     </>
   );
 }
 
-function EditSheet({ name: saved, rec, onSave, onClose }: { name: string; rec: TravellerRecord; onSave: (p: Partial<TravellerRecord>, name?: string) => Promise<unknown>; onClose: () => void }) {
+function EditSheet({ name: saved, rec, noCode, onSave, onClose }: { name: string; rec: TravellerRecord; /** There is a number, but its country can't be told */ noCode: boolean; onSave: (p: Partial<TravellerRecord>, name?: string) => Promise<unknown>; onClose: () => void }) {
   const [name, setName] = useState(saved);
   const [phone, setPhone] = useState(rec.phone);
   const [food, setFood] = useState(rec.food);
@@ -179,19 +285,31 @@ function EditSheet({ name: saved, rec, onSave, onClose }: { name: string; rec: T
   return (
     <Sheet
       open
+      guard
       onClose={onClose}
-      title="Traveller details"
+      title={<SheetTitle>{saved}</SheetTitle>}
       footer={
-        <Button type="submit" form="traveller-edit" size="lg" full>
+        <PaperButton tone="navy" type="submit" form="traveller-edit" className="w-full">
           Save
-        </Button>
+        </PaperButton>
       }
     >
-      <form id="traveller-edit" onSubmit={submit} className="space-y-3">
-        <TextField id="tr-name" label="Full name" required maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} helper="As it should read on the rooming list and in reminders." autoComplete="off" />
-        <TextField id="tr-phone" label="Mobile" type="tel" maxLength={24} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="With country code" autoFocus />
-        <TextField id="tr-food" label="Food" maxLength={60} value={food} onChange={(e) => setFood(e.target.value)} placeholder="Veg, Jain, no nuts" />
-        <TextField id="tr-emergency" label="Emergency contact" maxLength={80} value={emergency} onChange={(e) => setEmergency(e.target.value)} placeholder="Name and number" />
+      <form id="traveller-edit" onSubmit={submit} className="space-y-4">
+        <Field
+          id="tr-phone"
+          label="Mobile"
+          type="tel"
+          inputMode="tel"
+          maxLength={24}
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="With country code"
+          autoFocus
+          help={noCode ? "WhatsApp needs the country code to find this number. Put it in front, like +44." : undefined}
+        />
+        <Field id="tr-food" label="Food" maxLength={60} value={food} onChange={(e) => setFood(e.target.value)} placeholder="Veg, Jain, no nuts" />
+        <Field id="tr-emergency" label="Emergency contact" maxLength={80} value={emergency} onChange={(e) => setEmergency(e.target.value)} placeholder="Name and number" />
+        <Field id="tr-name" label="Full name" required maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} help="As it should read on the room list and in reminders." />
       </form>
     </Sheet>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, ticketsFor, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
+import { asTravellerView, agencyInitials, agencyTotals, agencyTrips, canSeeDoc, copyExtras, copyPlan, fmtAgo, joinedCount, latestUpdate, needsAttention, splitByDefault, ticketsFor, tripsToRefresh, travellers, tripAgency, updateMessage, withUpdate } from "./agency";
 import type { Member, Trip } from "./types";
 
 const m = (id: string, name: string, userId: string | null, role: Member["role"] = "member"): Member => ({ id, name, color: "indigo", userId, role });
@@ -108,7 +108,11 @@ describe("updates to the group", () => {
     expect(fmtAgo(now - 20_000, now)).toBe("Just now");
     expect(fmtAgo(now - 10 * 60_000, now)).toBe("10 min ago");
     expect(fmtAgo(now - 3 * 3_600_000, now)).toBe("3 h ago");
-    expect(fmtAgo(now - 30 * 3_600_000, now)).toBe("Yesterday");
+    // Yesterday is the day before, not any time up to two days ago; the date is in the words the rest of Orbit uses
+    const [asked, today] = [new Date(2026, 11, 27, 11, 30).getTime(), (d: number, h: number) => new Date(2026, 11, d, h).getTime()];
+    expect(fmtAgo(asked, today(28, 12))).toBe("Yesterday");
+    expect(fmtAgo(asked, today(29, 10))).toMatch(/^(27 December|December 27)$/);
+    expect(fmtAgo(asked, new Date(2027, 0, 5).getTime())).toMatch(/2026$/);
   });
 });
 
@@ -127,3 +131,67 @@ describe("copying an earlier trip", () => {
     expect(days[0].stops[0].done).toBe(true);
   });
 });
+
+describe("who a new expense starts split between", () => {
+  const m = (id: string, userId: string | null): Member => ({ id, name: id, color: "indigo", userId, role: "member" });
+  it("on an agency trip: the travellers, without the agency and its tour leaders", () => {
+    const trip = { ownerId: "agency", agency: { ownerId: "agency", name: "Sahyadri", leaders: ["lead"] }, members: [m("m0", "agency"), m("m1", "lead"), m("m2", "asha"), m("m3", null)] } as unknown as Trip;
+    expect([...splitByDefault(trip)].sort()).toEqual(["m2", "m3"]);
+  });
+  it("on a friends trip: everyone", () => {
+    const trip = { ownerId: "asha", members: [m("m1", "asha"), m("m2", "ravi"), m("m3", null)] } as unknown as Trip;
+    expect([...splitByDefault(trip)].sort()).toEqual(["m1", "m2", "m3"]);
+  });
+});
+
+describe("changing the agency's details", () => {
+  const now = new Date(2027, 0, 10, 12);
+  const t = (id: string, startDate: string, agency: object | undefined) => ({ id, startDate, days: [{ title: "", stops: [] }, { title: "", stops: [] }], agency }) as unknown as Trip;
+  const was = { ownerId: "ag", name: "Shree Yatra", phone: "+919822011111", leaders: ["lead"] };
+  const next = { name: "Shree Yatra Travels", city: "Pune", phone: "+919822099999", createdAt: 1 } as never;
+
+  it("reaches the trips still to come or under way, keeps their tour leaders, and leaves finished trips as they were", () => {
+    const trips = [t("soon", "2027-02-01", was), t("live", "2027-01-10", was), t("over", "2026-12-01", was), t("mine", "2027-02-01", undefined), t("theirs", "2027-02-01", { ...was, ownerId: "other" })];
+    const out = tripsToRefresh(trips, "ag", next, now);
+    expect(out.map((o) => o.trip.id)).toEqual(["soon", "live"]);
+    expect(out[0].agency).toEqual({ ownerId: "ag", name: "Shree Yatra Travels", city: "Pune", phone: "+919822099999", leaders: ["lead"] });
+    // Nothing changed: nothing to save
+    expect(tripsToRefresh([t("soon", "2027-02-01", out[0].agency)], "ag", next, now)).toEqual([]);
+  });
+});
+
+describe("what a copied trip brings besides its plan", () => {
+  const src = {
+    startDate: "2027-01-10",
+    pay: { price: 1850000, currency: "INR", due: "2027-01-05", parts: [{ amount: 500000, due: "2026-12-20" }], how: { upi: "agency@upi" }, paid: { m1: 500000 }, own: { m1: { price: 900000, why: "Child" } }, records: { r1: { id: "r1", memberId: "m1", amount: 500000, date: "2026-12-18", method: "upi", at: 1 } }, tallied: { m1: 500000 } },
+    contacts: [{ id: "c1", name: "Driver Raju", note: "MH12 AB 1234", phone: "+919822011111" }],
+    stays: [{ id: "s1", hotel: "Hotel Ganges View", when: "Jan 10 – 12", rooms: [{ id: "r1", no: "201", kind: "Twin", members: ["m1", "m2"] }] }],
+    info: [{ id: "i1", title: "Dress code", text: "Covered shoulders at the temples" }],
+  } as unknown as Trip;
+
+  it("the price and its instalments move with the dates; no payment, own price or room list comes along", () => {
+    const out = copyExtras(src, "2027-03-10");
+    // 59 days later
+    expect(out.pay).toEqual({ price: 1850000, currency: "INR", due: "2027-03-05", parts: [{ amount: 500000, due: "2027-02-17" }], how: { upi: "agency@upi" }, paid: {} });
+    expect(out.contacts).toMatchObject([{ name: "Driver Raju", phone: "+919822011111" }]);
+    expect(out.contacts![0].id).not.toBe("c1");
+    expect(out.stays).toMatchObject([{ hotel: "Hotel Ganges View", when: "", rooms: [{ no: "201", kind: "Twin", members: [] }] }]);
+    expect(out.info).toMatchObject([{ title: "Dress code", text: "Covered shoulders at the temples" }]);
+  });
+
+  it("a trip with none of these brings nothing", () => {
+    expect(copyExtras({ startDate: "2027-01-10" } as Trip, "2027-03-10")).toEqual({});
+  });
+});
+
+describe("seeing a trip as a traveller", () => {
+  it("gives whoever runs the trip a client's rights: nothing to edit, no Manage", () => {
+    expect(asTravellerView(true, true, true)).toEqual({ runs: false, canEdit: false, preview: true });
+    expect(asTravellerView(true, true, false)).toEqual({ runs: true, canEdit: true, preview: false });
+  });
+  it("means nothing for someone who doesn't run the trip: a friend planning with friends keeps editing", () => {
+    expect(asTravellerView(false, true, true)).toEqual({ runs: false, canEdit: true, preview: false });
+    expect(asTravellerView(false, false, true)).toEqual({ runs: false, canEdit: false, preview: false });
+  });
+});
+

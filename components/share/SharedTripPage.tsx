@@ -1,16 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { addDays, fmtDateTime, fmtTime, fmtWeekdayMonthDay, parseISODate } from "@/lib/dates";
-import { PLAY_STORE_URL } from "@/lib/legal";
-import { readShareLink, sharedDates, type SharedDay, type SharedTrip } from "@/lib/shareLink";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { addDays, fmtDateTime, fmtMonthDay, fmtTime, hasDates, parseISODate, tripPhase, tripWhen } from "@/lib/dates";
+import { fmtKm, mapsName } from "@/lib/geo";
+import { APP_ID, PLAY_STORE_URL } from "@/lib/legal";
+import { AUTO_TITLE, languageLabel } from "@/lib/planText";
+import { readShareLink, type SharedDay, type SharedStop, type SharedTrip } from "@/lib/shareLink";
+import { readsLanguage, sharedDay, sharedPlace } from "@/lib/sharedWords";
 import { cachedShared, cacheShared, fetchShared } from "@/lib/shareView";
-import { buttonCls } from "../ui/Button";
+import { knownPin, sceneFile } from "@/lib/silhouette";
+import { OWN_PIC, stopArt } from "@/lib/stopArt";
+import type { LatLng } from "@/lib/types";
+import { PaperButton, paperBtn, StatusPill } from "../paper";
 import { Icon, OrbitMark } from "../ui/Icon";
-import { sceneSvg } from "../ui/coverScene";
-
-/** Days shown before "N more days" */
-const FOLD = 3;
+import "./shared.css";
 
 type Status =
   /** Looking for the plan, with nothing to show yet */
@@ -25,10 +28,13 @@ type Status =
   /** No answer from the server and nothing saved */
   | "error";
 
+/** Opens Orbit on an Android phone that has it; Chrome sends the others to Google Play */
+const OPEN_ORBIT = `intent://join#Intent;scheme=${APP_ID};package=${APP_ID};S.browser_fallback_url=${encodeURIComponent(PLAY_STORE_URL)};end`;
+
 /**
  * A trip's plan, opened from a view-only link: no sign-in, no app. It shows only the cleaned copy
  * (lib/shareLink.ts): the trip's name, dates and drawn cover, the agency on a client trip, and each
- * day's stops, times and night stay. The words "Opening the plan" are in the page as it is served,
+ * day's stops, times, distances and night stay. During the trip it is open at today, the days before it folded. The words "Opening the plan" are in the page as it is served,
  * so something reads before any script has run.
  */
 export function SharedTripPage() {
@@ -36,7 +42,6 @@ export function SharedTripPage() {
   const [trip, setTrip] = useState<SharedTrip | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [android, setAndroid] = useState(false);
-  const [open, setOpen] = useState(false);
 
   const load = useCallback((id: string, alive: () => boolean = () => true) => {
     const saved = cachedShared(id);
@@ -59,7 +64,6 @@ export function SharedTripPage() {
       const mine = ++current;
       const found = readShareLink(window.location);
       setLink(found);
-      setOpen(false);
       if (found) load(found.id, () => mine === current);
       else setStatus("bad");
     };
@@ -76,90 +80,164 @@ export function SharedTripPage() {
     if (trip) document.title = `${trip.name} · Orbit`;
   }, [trip]);
 
-  const days = trip?.days ?? [];
-  const folded = !open && days.length > FOLD + 1;
-  const shown = folded ? days.slice(0, FOLD) : days;
-
   return (
-    <main className="min-h-dvh bg-warmbg text-ink">
-      <div className="max-w-md mx-auto px-4 pt-4 pb-56">
-        {trip ? (
-          <>
-            <Cover trip={trip} />
-            {trip.agency && (
-              <div className="mt-4 px-1 flex items-center gap-3">
-                <AgencyMark name={trip.agency.name} logo={trip.agency.logo} />
-                <p className="min-w-0">
-                  <span className="block t-title text-ink [overflow-wrap:anywhere]">{trip.agency.name}</span>
-                  <span className="block t-label text-muted">Organises this trip</span>
-                </p>
-              </div>
-            )}
-            {status === "saved" && (
-              <p role="status" className="mt-4 rounded-2xl border border-gold-200 bg-gold-50 px-4 py-3 t-label font-semibold text-gold-800">
-                No connection. This is the plan as it was on {fmtDateTime(trip.updatedAt)}.
-              </p>
-            )}
-            <div className="mt-4 space-y-3">
-              {shown.map((d, i) => (
-                <DayCard key={i} day={d} n={i + 1} startDate={trip.startDate} />
-              ))}
-              {folded && (
-                <button type="button" onClick={() => setOpen(true)} className="w-full min-h-14 px-5 rounded-3xl bg-card border border-line flex items-center justify-between gap-3 t-body font-semibold text-ink hover:bg-well transition">
-                  {days.length - FOLD} more days
-                  <Icon name="chevronDown" className="w-5 h-5 text-muted" />
-                </button>
-              )}
-              {days.length === 0 && <p className="px-1 t-body text-muted">No days planned yet.</p>}
-            </div>
-            <p className="mt-4 px-1 t-label text-muted">
-              This link shows the plan only: no names, phone numbers, payments, photos or tickets.
-              {trip.updatedAt > 0 && status !== "saved" ? ` Last changed ${fmtDateTime(trip.updatedAt)}.` : ""}
-            </p>
-          </>
-        ) : (
-          <Notice status={status} onRetry={() => link && load(link.id)} />
-        )}
-      </div>
-
-      <div className="fixed inset-x-0 bottom-0 bg-warmbg border-t border-line">
-        <div className="max-w-md mx-auto px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {/* Nothing is on show when the link is off or broken, so nothing is said about who can see it */}
-          {trip && <p className="t-label text-muted">{trip.by ? `Shared by ${trip.by}. ` : ""}Only people with this link can see it.</p>}
-          <div className="mt-3 min-h-[52px]">
+    <main className="sp-page">
+      {trip ? <Plan key={link?.id} trip={trip} saved={status === "saved"} /> : <Notice status={status} onRetry={() => link && load(link.id)} />}
+      {status !== "loading" && (
+        <div className="sp-dock">
+          <div>
             {link?.invite && status !== "gone" ? (
-              <a href={`/join?code=${encodeURIComponent(link.invite)}`} className={buttonCls({ variant: "accent", size: "lg", full: true, className: "no-underline" })}>
-                <Icon name="users" className="w-5 h-5" />
+              <a href={`/join?code=${encodeURIComponent(link.invite)}`} className={paperBtn("navy")}>
+                <Icon name="users" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
                 Join this trip
               </a>
             ) : (
-              status !== "loading" && (
-                <a href={android ? PLAY_STORE_URL : "/"} className={buttonCls({ variant: "accent", size: "lg", full: true, className: "no-underline" })}>
-                  <span className="w-6 h-6 rounded-full bg-navy flex items-center justify-center" aria-hidden>
-                    <OrbitMark className="w-4 h-4" />
-                  </span>
-                  Get Orbit
-                </a>
-              )
+              <a href={android ? OPEN_ORBIT : "/"} className={paperBtn("navy")}>
+                <OrbitMark className="w-5 h-5 shrink-0" />
+                {android ? "Open Orbit" : "Get Orbit"}
+              </a>
             )}
           </div>
+          {android && !link?.invite && (
+            <a href={PLAY_STORE_URL} className="sp-get">
+              Don&apos;t have it? Get it on Google Play
+            </a>
+          )}
         </div>
-      </div>
+      )}
     </main>
   );
 }
 
-function Cover({ trip }: { trip: SharedTrip }) {
-  const dates = sharedDates(trip);
-  const n = trip.days.length;
+/** More days than this behind the group are one row */
+const PAST = 2;
+
+function Plan({ trip, saved }: { trip: SharedTrip; saved: boolean }) {
+  const { days, startDate, lang, agency } = trip;
+  const now = useMemo(() => new Date(), []);
+  const dated = !!startDate && hasDates({ startDate });
+  const at = { startDate, days: days.map(() => ({ title: "", stops: [] })) };
+  const phase = dated && days.length ? tripPhase(at, now) : null;
+  const today = phase?.phase === "live" ? phase.day : 0;
+  // In the reader's own language when the plan is written in it, else in English; either way both are one tap away
+  const [en, setEn] = useState(() => !!lang && !readsLanguage(lang, navigator.languages ?? [navigator.language]));
+  /** The days before today that somebody opened, and whether the row they are behind was */
+  const [opened, setOpened] = useState<number[]>([]);
+  const [before, setBefore] = useState(false);
+  const behind = today > PAST + 1 && !before;
+  const [here, setHere] = useState(today || 1);
+  const body = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const around = useMemo(() => knownPin(trip.name), [trip.name]);
+
+  // The day on screen is the one marked in the strip
+  useEffect(() => {
+    const read = () => {
+      const list = [...(body.current?.querySelectorAll<HTMLElement>("[data-day]") ?? [])];
+      if (!list.length || window.scrollY < 40) return setHere(today || 1);
+      const line = (strip.current?.getBoundingClientRect().bottom ?? 0) + 60;
+      const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      const on = end ? list[list.length - 1] : (list.filter((e) => e.getBoundingClientRect().top <= line).pop() ?? list[0]);
+      setHere(Number(on.dataset.day));
+    };
+    window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
+  }, [today]);
+  useEffect(() => {
+    const row = strip.current;
+    const on = row?.querySelector<HTMLElement>(`[data-go="${here}"]`);
+    if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.clientWidth) / 2;
+  }, [here]);
+
+  function go(n: number) {
+    if (n < today) {
+      setBefore(true);
+      setOpened((list) => (list.includes(n) ? list : [...list, n]));
+    }
+    // After the day has opened
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`day-${n}`)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })));
+  }
+  const dateOf = (n: number) => (dated ? addDays(parseISODate(startDate), n - 1) : null);
+  const span = dated && days.length ? tripWhen(at, now) : days.length ? `${days.length} ${days.length === 1 ? "day" : "days"}` : "";
+
   return (
-    <header className="rounded-3xl overflow-hidden bg-hero text-white animate-fade-up">
-      <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice" className="block w-full h-36" aria-hidden dangerouslySetInnerHTML={{ __html: sceneSvg(trip.cover, "shared-sky") }} />
-      <div className="px-5 pt-4 pb-5">
-        <h1 className="t-hero [overflow-wrap:anywhere]">{trip.name}</h1>
-        <p className="mt-1 t-body text-hero-muted">{[dates, n > 0 ? `${n} ${n === 1 ? "day" : "days"}` : ""].filter(Boolean).join(" · ")}</p>
+    <>
+      <header className="pp-hero pp-hero-sm">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={sceneFile(trip.cover)} alt="" className="pp-hero-img" />
+        <div className="pp-hero-text sp-hero">
+          <StatusPill>View only</StatusPill>
+          <h1 className="pp-hero-title" dir="auto">
+            {trip.name}
+          </h1>
+          <p className="pp-hero-sub">{[span, trip.by && !agency ? `shared by ${trip.by}` : ""].filter(Boolean).join(", ")}</p>
+        </div>
+      </header>
+      {agency && (
+        <div className="pp-card sp-agency">
+          <AgencyMark name={agency.name} logo={agency.logo} />
+          <p>
+            <b>{agency.name}</b>
+            <small>Organises this trip</small>
+          </p>
+        </div>
+      )}
+      {saved && (
+        <p role="status" className="sp-saved">
+          <Icon name="wifiOff" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+          <span>No connection. This is the plan as it was on {fmtDateTime(trip.updatedAt)}.</span>
+        </p>
+      )}
+      {lang && (
+        <div className="pp-tabs sp-lang" role="group" aria-label="Language of the plan">
+          <button type="button" aria-pressed={!en} onClick={() => setEn(false)}>
+            {languageLabel(lang)}
+          </button>
+          <button type="button" aria-pressed={en} onClick={() => setEn(true)}>
+            English
+          </button>
+        </div>
+      )}
+      {days.length > 1 && (
+        <div ref={strip} className="sp-strip" role="group" aria-label="Go to a day">
+          {days.map((_, i) => {
+            const d = dateOf(i + 1);
+            return (
+              <button key={i} type="button" data-go={i + 1} aria-pressed={here === i + 1} aria-label={`Day ${i + 1}${d ? `, ${fmtMonthDay(d)}` : ""}${today === i + 1 ? ", today" : ""}`} onClick={() => go(i + 1)}>
+                {d ? d.toLocaleDateString("en-GB", { weekday: "short" }) : "Day"}
+                <b>{d ? d.getDate() : i + 1}</b>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div ref={body}>
+        {behind && (
+          <button type="button" className="sp-fold" onClick={() => setBefore(true)}>
+            <b>Days 1 to {today - 1}</b>
+            <small>Already over</small>
+            <Icon name="chevronRight" strokeWidth={1.9} />
+          </button>
+        )}
+        {days.map((d, i) => {
+          const n = i + 1;
+          if (behind && n < today) return null;
+          const past = n < today;
+          const open = !past || opened.includes(n);
+          return (
+            <Day key={n} day={d} n={n} date={dateOf(n)} en={en && !!lang} today={n === today} around={around} open={open} onToggle={past ? () => setOpened((l) => (l.includes(n) ? l.filter((x) => x !== n) : [...l, n])) : undefined} />
+          );
+        })}
+        {days.length === 0 && <p className="sp-none">No days planned yet.</p>}
       </div>
-    </header>
+      <div className="pp-card sp-note">
+        <Icon name="lock" strokeWidth={1.9} />
+        <p>
+          This page changes when the plan does. Only people with this link can see it. Costs, photos and tickets stay private to the group, and travellers&apos; names are not shown.
+          {trip.updatedAt > 0 && !saved ? ` Last changed ${fmtDateTime(trip.updatedAt)}.` : ""}
+        </p>
+      </div>
+    </>
   );
 }
 
@@ -182,50 +260,92 @@ function AgencyMark({ name, logo }: { name: string; logo?: string }) {
   );
 }
 
-function DayCard({ day, n, startDate }: { day: SharedDay; n: number; startDate: string }) {
-  const date = startDate ? fmtWeekdayMonthDay(addDays(parseISODate(startDate), n - 1)) : "";
+/** One day: its name, its date, and its stops with the way between them. A day that is over is a row that opens. */
+function Day({ day, n, date, en, today, around, open, onToggle }: { day: SharedDay; n: number; date: Date | null; en: boolean; today: boolean; around: LatLng | null; open: boolean; onToggle?: () => void }) {
+  const { title, stay } = sharedDay(day, en);
+  const name = AUTO_TITLE.test(title) ? "" : title;
+  const when = [name ? `Day ${n}` : "", date ? fmtMonthDay(date) : ""].filter(Boolean).join(", ");
+  const count = `${day.stops.length} ${day.stops.length === 1 ? "stop" : "stops"}`;
   return (
-    <section aria-labelledby={`day-${n}`} className="rounded-3xl bg-card border border-line px-5 py-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id={`day-${n}`} className="t-headline text-ink">
-          Day {n}
+    <section id={`day-${n}`} data-day={n} aria-labelledby={`day-h-${n}`} className="sp-day">
+      {onToggle ? (
+        <h2 id={`day-h-${n}`}>
+          <button type="button" className="sp-fold" aria-expanded={open} onClick={onToggle}>
+            <b dir="auto">{name || `Day ${n}`}</b>
+            <small>{count}</small>
+            <Icon name="chevronRight" strokeWidth={1.9} />
+          </button>
         </h2>
-        {date && <p className="t-label text-muted shrink-0">{date}</p>}
-      </div>
-      {day.title && <p className="mt-0.5 t-body text-muted [overflow-wrap:anywhere]">{day.title}</p>}
-      {day.stops.length > 0 ? (
-        <ol className="mt-3 space-y-2.5">
-          {day.stops.map((s, i) => (
-            <li key={i} className="flex gap-3">
-              <span className="w-[4.5rem] shrink-0 t-label leading-[1.375rem] text-muted">{s.time ? <time dateTime={s.time}>{fmtTime(s.time)}</time> : ""}</span>
-              <span className="min-w-0 t-body font-semibold text-ink [overflow-wrap:anywhere]">{s.place}</span>
-            </li>
-          ))}
-        </ol>
       ) : (
-        <p className="mt-3 t-label text-muted">Nothing planned for this day yet.</p>
+        <h2 id={`day-h-${n}`} className="sp-h">
+          <span dir="auto">{name || `Day ${n}`}</span> {today ? <em>Today</em> : null}
+          {when && <small>{when}</small>}
+        </h2>
       )}
-      {day.stay && (
-        <p className="mt-3 flex items-start gap-2.5 t-label text-muted">
-          <Icon name="bed" className="w-[18px] h-[18px] shrink-0" strokeWidth={2} />
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            <span className="sr-only">Night stay: </span>
-            {day.stay}
-          </span>
-        </p>
+      {open && (
+        <div className="pp-card sp-stops">
+          {day.stops.length ? (
+            <ol>
+              {day.stops.map((s, i) => (
+                <Stop key={i} stop={s} first={!i} en={en} around={around} />
+              ))}
+            </ol>
+          ) : (
+            <p className="sp-none">Nothing planned for this day yet.</p>
+          )}
+          {stay && (
+            <p className="sp-stay">
+              <Icon name="bed" strokeWidth={1.9} />
+              <span dir="auto">
+                <span className="sr-only">Night stay: </span>
+                {stay}
+              </span>
+            </p>
+          )}
+        </div>
       )}
     </section>
   );
 }
 
+function Stop({ stop, first, en, around }: { stop: SharedStop; first: boolean; en: boolean; around: LatLng | null }) {
+  // By its name only: the pin is not shared. None for "Dinner, rest", which is no place on a map.
+  const where = mapsName(stop);
+  const inside = (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={stopArt(stop, around) ?? OWN_PIC} alt="" draggable={false} loading="lazy" decoding="async" />
+      <span>
+        {stop.time && (
+          <time className="sp-time" dateTime={stop.time}>
+            {fmtTime(stop.time)}
+          </time>
+        )}
+        <b dir="auto">{sharedPlace(stop, en)}</b>
+      </span>
+    </>
+  );
+  return (
+    <li>
+      {!first && <p className="sp-km">{stop.km !== undefined ? `${fmtKm(stop.km, !!stop.about)}${stop.to ? ` to ${stop.to}` : ""}` : "\u00a0"}</p>}
+      {where ? (
+        <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`} target="_blank" rel="noopener noreferrer" aria-label={`${stop.time ? `${fmtTime(stop.time)}, ` : ""}${sharedPlace(stop, en)}. Open in Google Maps`} className="sp-stop">
+          {inside}
+          <Icon name="pin" strokeWidth={1.9} />
+        </a>
+      ) : (
+        <div className="sp-stop">{inside}</div>
+      )}
+    </li>
+  );
+}
+
 function Notice({ status, onRetry }: { status: Status; onRetry: () => void }) {
   const box = (title: string, body: ReactNode, extra?: ReactNode) => (
-    <div className="pt-10">
-      <span className="w-12 h-12 rounded-2xl bg-navy flex items-center justify-center" aria-hidden>
-        <OrbitMark className="w-7 h-7" />
-      </span>
-      <h1 className="mt-6 t-hero text-ink">{title}</h1>
-      <p className="mt-3 t-body text-ink/80">{body}</p>
+    <div className="sp-notice" role={status === "loading" ? "status" : undefined}>
+      <i aria-hidden>{status === "loading" ? <OrbitMark className="w-10 h-10" /> : <Icon name={status === "error" ? "wifiOff" : "link"} strokeWidth={1.9} />}</i>
+      <h1>{title}</h1>
+      <p>{body}</p>
       {extra}
     </div>
   );
@@ -235,17 +355,9 @@ function Notice({ status, onRetry }: { status: Status; onRetry: () => void }) {
     return box(
       "The plan didn't open",
       "Check your connection and try again.",
-      <button type="button" onClick={onRetry} className={buttonCls({ variant: "secondary", size: "lg", className: "mt-6" })}>
+      <PaperButton onClick={onRetry} className="mt-6 !flex-none px-8">
         Try again
-      </button>,
+      </PaperButton>,
     );
-  return (
-    <div role="status" className="pt-10">
-      <span className="w-12 h-12 rounded-2xl bg-navy flex items-center justify-center" aria-hidden>
-        <OrbitMark className="w-7 h-7" />
-      </span>
-      <h1 className="mt-6 t-hero text-ink">Opening the plan</h1>
-      <p className="mt-3 t-body text-ink/80">A trip plan shared with you on Orbit. No sign-in needed.</p>
-    </div>
-  );
+  return box("Opening the plan", "A trip plan shared with you on Orbit. No sign-in needed.");
 }

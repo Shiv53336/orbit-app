@@ -1,8 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { sceneFor } from "@/lib/cover-scene";
 import { useBlobUrlState } from "@/lib/hooks";
 import { defaultBadge } from "@/lib/migrate";
+import { sceneFile } from "@/lib/silhouette";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
 import type { BadgeIcon, Trip, TripBadge } from "@/lib/types";
 import { cn } from "./cn";
@@ -22,7 +24,7 @@ export const BADGE_ICON_META: Record<BadgeIcon, { label: string; path: ReactNode
     ),
   },
   car: {
-    label: "Roadtrip",
+    label: "Road trip",
     path: (
       <>
         <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2" />
@@ -31,7 +33,7 @@ export const BADGE_ICON_META: Record<BadgeIcon, { label: string; path: ReactNode
       </>
     ),
   },
-  mountain: { label: "Mountain", path: <path d="m8 3 4 8 5-5 5 15H2L8 3z" /> },
+  mountain: { label: "Mountains", path: <path d="m8 3 4 8 5-5 5 15H2L8 3z" /> },
   waves: {
     label: "Beach",
     path: (
@@ -107,7 +109,8 @@ export function BadgeTile({ badge, previewUrl, fallback, className = "w-12 h-12 
   );
 }
 
-/** The one trip badge, used everywhere a trip is shown: Home, Join, Requested, Welcome. */
+/** The one trip badge, for the people being invited: Join, Requested, Welcome. A cover once made from a photo on Wikipedia (it carries a credit) shows the drawing of the place. */
 export function TripBadgeTile({ trip, className }: { trip: Trip; className?: string }) {
+  if (trip.badge?.kind === "photo" && trip.badge.credit) return <BadgeTile badge={trip.badge} previewUrl={sceneFile(sceneFor(trip))} className={className} />;
   return <BadgeTile badge={trip.badge ?? defaultBadge(trip.theme)} fallback={defaultBadge(trip.theme)} className={className} />;
 }

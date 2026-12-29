@@ -1,3 +1,5 @@
+import { fmtDistance, getDistanceUnit, type DistanceUnit } from "../units";
+
 /**
  * Walking time from a straight-line distance. It is an estimate and is always shown as one.
  *
@@ -16,10 +18,9 @@ export function walkMinutes(metres: number): number {
   return Math.max(1, Math.ceil((metres * WALK_FACTOR) / GROUP_M_PER_MIN));
 }
 
-/** "about 5 min" or, when it is far, "about 2.4 km" (the distance to walk, with the factor in) */
-export function walkText(metres: number): string {
+/** "about 5 min" or, when it is far, "about 2.4 km" or "about 1.5 mi" (the distance to walk, with the factor in) */
+export function walkText(metres: number, unit: DistanceUnit = getDistanceUnit()): string {
   const min = walkMinutes(metres);
   if (min <= WALK_SHOWN_UP_TO_MIN) return `about ${min} min`;
-  const km = (metres * WALK_FACTOR) / 1000;
-  return `about ${km >= 10 ? Math.round(km) : Math.round(km * 10) / 10} km`;
+  return `about ${fmtDistance((metres * WALK_FACTOR) / 1000, false, unit)}`;
 }

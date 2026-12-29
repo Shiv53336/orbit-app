@@ -1,146 +1,247 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
-import { openAgencySetup, saveAgency, type Agency } from "@/lib/agency";
-import { squareCover } from "@/lib/image";
-import { howSummary } from "@/lib/pay/lines";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { agencyNow, openAgencySetup, saveAgency, type Agency } from "@/lib/agency";
+import { changeDetails, sayDetails, showOnTrips } from "@/lib/agencyDetails";
+import { needsNoPicture, readLogo, type LogoPick } from "@/lib/agencySetup";
+import { useMyTrips } from "@/lib/hooks";
+import { callableProblem } from "@/lib/phone";
 import { repo } from "@/lib/repo";
+import { parseHash } from "@/lib/router";
 import type { AppUser } from "@/lib/types";
-import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
+import { PaperButton, PaperPage, Ticket, type TripPicture } from "../paper";
+import { cn } from "../ui/cn";
+import { confirmAction } from "../ui/Confirm";
+import { reducedMotion } from "../ui/motion";
+import { OVERLAY_ROOT_ID } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
-import { TripCover } from "../ui/TripCover";
-import { AgencyLogo } from "./AgencyLogo";
-import { AgencyInput, LinkRow } from "./kit";
 import { AgencyHowSheet } from "./pay/HowSheet";
+import { Details, Seen } from "./setup/Details";
+import { CodeFix, DETAILS, Field, nameProblem, type DetailKey } from "./setup/fields";
+import { LogoPicker } from "./setup/Logo";
+import { NotSaved } from "./setup/NotSaved";
+import { logoToSave, textWidth } from "./setup/logoImage";
+import { Opened } from "./setup/Opened";
+import { ShopFront } from "./setup/ShopFront";
+import "./setup.css";
 
-/** A stand-in trip for the preview's cover strip */
-const PREVIEW_TRIP = { name: "Kashi yatra", days: [], badge: undefined };
+const drawing = (name: string): TripPicture => ({ sources: [`/art/${name}.jpg`], photo: false });
+const HILLS = drawing("hills");
+const PALACE = drawing("palace");
 
-const LOGO_PX = 128;
-
-function toDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(blob);
-  });
+interface Draft {
+  name: string;
+  city: string;
+  phone: string;
+  pick: LogoPick;
 }
+const BLANK: Draft = { name: "", city: "", phone: "", pick: { kind: "initials", colour: 0 } };
 
-/** First-time setup, and later edits: the name, logo and number travellers see on every trip the agency runs. */
+/** About as much as fits on one line of the picture, in letter heights. A longer name is written smaller, on two. */
+const ONE_LINE = 12;
+
+const cloud = () => repo().kind === "firebase";
+const offline = () => cloud() && navigator.onLine === false;
+
+/**
+ * The agency's own page: a small shop with its name over the door. The first time, the shop fills in while its
+ * details are typed, and "Open my agency" rolls up the shutter. After that every detail is a row to change.
+ */
 export function AgencySetup({ user, agency }: { user: AppUser; agency: Agency | null }) {
-  const [name, setName] = useState(agency?.name ?? "");
-  const [city, setCity] = useState(agency?.city ?? "");
-  const [phone, setPhone] = useState(agency?.phone ?? "");
-  const [logo, setLogo] = useState<string | null>(agency?.logo ?? null);
-  const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const [draft, setDraft] = useState<Draft>(BLANK);
+  const [trying, setTrying] = useState<LogoPick | null>(null);
   const [howOpen, setHowOpen] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
-  const valid = name.trim().length >= 2;
+  const [busy, setBusy] = useState(false);
+  const [phoneSeen, setPhoneSeen] = useState(false);
+  const page = useRef<HTMLDivElement>(null);
+  const phone = useRef<HTMLInputElement>(null);
+  const trips = useMyTrips(user.id);
+  const latestTrips = useRef(trips);
+  useLayoutEffect(() => {
+    latestTrips.current = trips;
+  });
+  /** Changes still being sent: only after them is a trip with other details one that did not take them */
+  const [sending, setSending] = useState(0);
+  /** The latest change: an earlier one that took longer does not put its words over it */
+  const last = useRef<object | null>(null);
 
-  async function pickLogo(f: File | undefined) {
-    if (!f) return;
-    try {
-      setLogo(await toDataUrl(await squareCover(f, LOGO_PX)));
-    } catch {
-      toastError("Couldn't read that image");
-    }
+  // Leaving for a trip (the first one, or "As a traveller") closes this page, so Home is there on the way back
+  const isAgency = !!agency;
+  // Someone who signed in as an agency lands here on the app's first draw, before the layer for full pages is there
+  const [ready, setReady] = useState(() => !!document.getElementById(OVERLAY_ROOT_ID));
+  useLayoutEffect(() => setReady(true), []);
+  useEffect(
+    () => () => {
+      if (isAgency && parseHash(window.location.hash).name !== "hub") openAgencySetup(user.id, false);
+    },
+    [isAgency, user.id],
+  );
+  // The next picture is ready before the shutter goes up
+  useEffect(() => {
+    if (!isAgency) new Image().src = PALACE.sources[0];
+  }, [isAgency]);
+  // Just opened: back to the top, and a screen reader hears the new heading
+  useEffect(() => {
+    if (!opened) return;
+    const dialog = page.current?.closest<HTMLElement>("[role=dialog]");
+    dialog?.querySelector("[data-paper-scroll]")?.scrollTo({ top: 0 });
+    dialog?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+  }, [opened]);
+
+  async function leave() {
+    const typed = !agency && (draft.name.trim() || draft.city.trim() || draft.phone.trim() || draft.pick !== BLANK.pick);
+    if (typed && !(await confirmAction({ title: "Discard what you typed?", message: "Your agency has not been opened yet.", confirmLabel: "Discard", danger: true }))) return;
+    openAgencySetup(user.id, false);
   }
 
-  async function submit(e: FormEvent) {
+  const phoneProblem = callableProblem(draft.phone);
+  async function openShop(e: FormEvent) {
     e.preventDefault();
-    if (!valid) return;
+    if (busy || nameProblem(draft.name)) return;
+    if (phoneProblem) {
+      setPhoneSeen(true);
+      phone.current?.focus({ preventScroll: true });
+      phone.current?.scrollIntoView({ block: "center" });
+      return;
+    }
     setBusy(true);
     try {
-      // What is set elsewhere (how travellers pay, the reminder wording) is kept
-      await saveAgency(user.id, { ...agency, name: name.trim(), city: city.trim(), phone: phone.trim(), logo, createdAt: agency?.createdAt ?? Date.now() }, repo().kind === "firebase");
-      toast(agency ? "Agency details saved" : `${name.trim()} is set up`);
+      const name = draft.name.trim();
+      const next: Agency = { name, city: draft.city.trim(), phone: draft.phone.trim(), logo: await logoToSave(draft.pick, name), createdAt: Date.now() };
+      // Saved on this phone at once; the account's copy follows when it can (lib/agency.ts). Saving closes this
+      // page, and here it stays open to show the shop
+      const saving = saveAgency(user.id, next, cloud());
+      openAgencySetup(user.id, true);
+      // Someone who was an agency before has trips from then
+      const onTrips = showOnTrips(repo(), latestTrips.current ?? [], user.id, next).saved;
+      setOpened(true);
+      // Said once the shutter is up; not over the note that it could not be saved to the account
+      window.setTimeout(() => void saving.then((account) => account !== "failed" && toast(`${name} is open`)), reducedMotion() ? 0 : 900);
+      void watch(onTrips);
+    } catch {
+      toastError("Couldn't open your agency. Try again.");
     } finally {
       setBusy(false);
     }
   }
 
+  async function watch<T>(saved: Promise<T>): Promise<T> {
+    setSending((n) => n + 1);
+    try {
+      return await saved;
+    } finally {
+      setSending((n) => n - 1);
+    }
+  }
+  /** Saves a change here, on the account and on the trips. It shows at once; the words come when it is known where it got to. */
+  async function save(patch: Partial<Agency>, done = "Saved") {
+    const change = changeDetails(repo(), latestTrips.current ?? [], user.id, patch);
+    if (!change) return;
+    last.current = change;
+    const say = sayDetails(await watch(change.saved), done, offline());
+    if (!say || (last.current !== change && !say.problem)) return;
+    if (say.problem) toastError(say.text);
+    else
+      toast(say.text, {
+        label: "Undo",
+        run: () => {
+          void watch(change.undo()).then((back) => {
+            const said = sayDetails(back, "Changed back", offline());
+            if (said?.problem) toastError(said.text);
+          });
+        },
+      });
+  }
+  async function saveDetail(field: DetailKey, value: string) {
+    const patch: Partial<Agency> = { [field]: value };
+    // Initials drawn into a picture follow the new name
+    const logo = agencyNow(user.id)?.logo;
+    const pick = readLogo(logo);
+    if (field === "name" && pick.kind === "initials" && (logo || !needsNoPicture(pick, value))) patch.logo = await logoToSave(pick, value).catch(() => null);
+    await save(patch, value ? "Saved" : `${DETAILS[field].label} removed`);
+  }
+  async function saveLogo(pick: LogoPick) {
+    try {
+      const logo = await logoToSave(pick, agencyNow(user.id)?.name ?? "");
+      // The page shows it from here on, so what was tried can go
+      const saved = save({ logo }, "Logo saved");
+      setTrying(null);
+      await saved;
+    } catch {
+      setTrying(null);
+      toastError("Couldn't save that logo. Try again.");
+    }
+  }
+
+  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const pick = trying ?? readLogo(agency?.logo);
+  const picture = agency && opened ? PALACE : HILLS;
+  const notice = agency && <NotSaved user={user} agency={agency} trips={trips} sending={sending > 0} watch={watch} />;
+
+  if (!ready) return null;
   return (
-    <section className="flex-1 flex flex-col overflow-hidden bg-warmbg">
-      <header className="px-4 pt-[max(1rem,calc(var(--safe-t)+0.5rem))] pb-1.5 flex items-center gap-2.5 shrink-0">
-        <button type="button" onClick={() => openAgencySetup(user.id, false)} aria-label="Back" className="press w-11 h-11 rounded-full bg-card border border-line text-ink flex items-center justify-center shrink-0">
-          <Icon name="chevronLeft" className="w-5 h-5" strokeWidth={2.4} />
-        </button>
-        <h1 className="flex-1 min-w-0 t-title font-extrabold text-ink truncate">{agency ? "Agency details" : "Your agency"}</h1>
-      </header>
-
-      <form id="agency-form" onSubmit={submit} className="flex-1 overflow-y-auto no-scrollbar px-4 pt-2 pb-4 space-y-4">
-        <h2 className="t-hero text-ink tracking-[-0.03em]">{agency ? "Your agency" : "Set up your agency"}</h2>
-        <p className="t-body font-semibold text-muted -mt-3">Takes a minute. Your clients see this name and logo on every trip you run.</p>
-
-        <div className="flex items-center gap-3.5 pt-1">
-          <button type="button" onClick={() => file.current?.click()} aria-label={logo ? "Change your logo" : "Add your logo"} className="press relative shrink-0 rounded-card">
-            <AgencyLogo name={name} logo={logo} className="w-[72px] h-[72px] rounded-card t-display font-extrabold" />
-            <span aria-hidden className="absolute -right-1 -bottom-1 w-7 h-7 rounded-full bg-card border border-line text-orbit-700 flex items-center justify-center">
-              <Icon name="camera" className="w-3.5 h-3.5" strokeWidth={2.2} />
-            </span>
-          </button>
-          <div className="min-w-0">
-            <p className="t-body font-bold text-ink">Your logo</p>
-            <p className="t-label font-semibold text-muted">Optional. Your initials show until you add one.</p>
-            <div className="flex gap-2 mt-1.5">
-              <button type="button" onClick={() => file.current?.click()} className="press min-h-11 px-3 rounded-xl bg-orbit-50 text-orbit-600 dark:text-orbit-700 t-label font-extrabold">
-                {logo ? "Change logo" : "Add your logo"}
-              </button>
-              {logo && (
-                <button type="button" onClick={() => setLogo(null)} className="min-h-11 px-2 t-label font-semibold text-muted">
-                  Remove
-                </button>
-              )}
-            </div>
-          </div>
-          <input ref={file} type="file" accept="image/*" className="hidden" onChange={(e) => void pickLogo(e.target.files?.[0])} />
-        </div>
-
-        <AgencyInput id="ag-name" label="Agency name" required maxLength={50} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Shree Yatra Travels" autoComplete="organization" />
-        <AgencyInput id="ag-city" label="City" maxLength={40} value={city} onChange={(e) => setCity(e.target.value)} placeholder="e.g., Pune" autoComplete="address-level2" />
-        <AgencyInput
-          id="ag-phone"
-          label="Contact number"
-          type="tel"
-          inputMode="tel"
-          maxLength={20}
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder="With country code"
-          autoComplete="tel"
-          helper="Clients can call this number from their trip."
-        />
-
-        {agency && (
-          <div className="bg-card rounded-card border border-line shadow-xs overflow-hidden">
-            <LinkRow icon="wallet" title="How travellers pay you" text={howSummary(agency.how, true)} onClick={() => setHowOpen(true)} />
-          </div>
-        )}
-
-        <div className="space-y-2 pt-1">
-          <p className="t-label font-medium text-muted mx-0.5">How clients will see it</p>
-          <div className="bg-card rounded-card border border-line shadow-lift overflow-hidden">
-            <TripCover trip={PREVIEW_TRIP} className="h-[86px]" />
-            <div className="px-3.5 py-3 flex items-center gap-2.5">
-              <AgencyLogo name={name} logo={logo} className="w-9 h-9 rounded-xl t-label" />
-              <div className="min-w-0">
-                <p className="t-label font-semibold text-muted">Trip by</p>
-                <p className="t-body font-bold text-ink truncate">{name.trim() || "Your agency"}</p>
+    <PaperPage
+      title={agency ? "Agency details" : "Set up your agency"}
+      onClose={() => void leave()}
+      // It takes Home's place, so it does not slide in over it
+      className="!animate-none ag-page"
+      picture={picture}
+      pill={!agency ? "Takes 1 minute" : opened ? "You are open" : "Your agency"}
+      heading={agency ? <span className={cn("su-name", textWidth(agency.name) > ONE_LINE && "su-name-long")}>{agency.name}</span> : "Set up your agency"}
+      sub={!agency ? "Travellers see this on every trip you run" : <span className="su-under">{[agency.city, agency.phone].filter(Boolean).join(", ") || "No city or number yet"}</span>}
+      dock={
+        agency ? undefined : (
+          <PaperButton type="submit" form="su-form" tone="navy" className="su-go" disabled={!!nameProblem(draft.name)} loading={busy}>
+            Open my agency
+          </PaperButton>
+        )
+      }
+    >
+      <div ref={page}>
+        {!agency ? (
+          <>
+            <Ticket label="Your shop so far">
+              <ShopFront name={draft.name} pick={draft.pick} open={false} />
+            </Ticket>
+            <form id="su-form" onSubmit={(e) => void openShop(e)} noValidate>
+              <div className="su-fields">
+                {(Object.keys(DETAILS) as DetailKey[]).map((k) => (
+                  <div key={k}>
+                    <label htmlFor={`su-${k}`}>
+                      {DETAILS[k].label} {k !== "name" && <small>optional</small>}
+                    </label>
+                    <Field
+                      ref={k === "phone" ? phone : undefined}
+                      id={`su-${k}`}
+                      {...DETAILS[k].input}
+                      required={k === "name"}
+                      value={draft[k]}
+                      onChange={(e) => set({ [k]: e.target.value })}
+                      onBlur={k === "phone" ? () => setPhoneSeen(!!draft.phone.trim()) : undefined}
+                      hint={k === "phone" ? DETAILS.phone.hint : undefined}
+                      problem={k === "phone" && phoneSeen ? phoneProblem : null}
+                      after={k === "phone" && phoneSeen && phoneProblem && <CodeFix phone={draft.phone} onFix={(p) => set({ phone: p })} />}
+                    />
+                  </div>
+                ))}
               </div>
-            </div>
-          </div>
-        </div>
-      </form>
-
-      {howOpen && agency && <AgencyHowSheet uid={user.id} agency={agency} onClose={() => setHowOpen(false)} />}
-
-      <div className="shrink-0 px-4 pt-2 pb-[max(1.25rem,var(--safe-b))] bg-warmbg">
-        <Button type="submit" form="agency-form" size="lg" full disabled={!valid} loading={busy} className="min-h-14 rounded-2xl font-extrabold shadow-lift">
-          {agency ? "Save" : "Create agency"}
-        </Button>
+              <div className="su-head">
+                <h2>Your logo</h2>
+              </div>
+              <div className="pp-card su-logos">
+                <LogoPicker pick={draft.pick} name={draft.name} onPick={(p) => set({ pick: p })} />
+              </div>
+            </form>
+            <Seen trip={null} name={draft.name} pick={draft.pick} />
+          </>
+        ) : opened ? (
+          <Opened user={user} agency={agency} trips={trips} pick={pick} notice={notice} onHow={() => setHowOpen(true)} />
+        ) : (
+          <Details user={user} agency={agency} trips={trips} pick={pick} notice={notice} onPick={setTrying} onSaveLogo={(p) => void saveLogo(p)} onSave={(f, v) => void saveDetail(f, v)} onHow={() => setHowOpen(true)} />
+        )}
       </div>
-    </section>
+      {howOpen && agency && <AgencyHowSheet uid={user.id} agency={agency} onClose={() => setHowOpen(false)} />}
+    </PaperPage>
   );
 }

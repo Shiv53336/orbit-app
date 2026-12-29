@@ -1,23 +1,24 @@
-import type { ExpenseCategory } from "@/lib/types";
+import type { CSSProperties } from "react";
+import { EXPENSE_CATEGORIES, type ExpenseCategory } from "@/lib/types";
 
-/**
- * Category icon tiles in the mockup's colours (CATS in the mockup), on theme tokens so dark mode
- * follows: fuel and tickets gold, stay and car navy, food green, misc red.
- */
-export const CAT_TINT: Record<ExpenseCategory, string> = {
-  "Fuel & FASTag": "bg-gold-50 text-gold-800",
-  Stay: "bg-orbit-50 text-orbit-600",
-  Food: "bg-success-tint text-success",
-  Tickets: "bg-gold-50 text-gold-800",
-  "Car/Parking": "bg-orbit-100 text-orbit-600",
-  Misc: "bg-danger-tint text-danger",
+/** Orbit's own drawing for each type of expense (public/art, made for this app: no credit needed). Each says its type anywhere in the world. */
+export const CATEGORY_ART: Record<ExpenseCategory, string> = {
+  Food: "/art/cost-food.jpg",
+  Stay: "/art/cost-stay.jpg",
+  Travel: "/art/cost-travel.jpg",
+  Tickets: "/art/cost-tickets.jpg",
+  Shopping: "/art/cost-shopping.jpg",
+  "Car/Parking": "/art/cost-car.jpg",
+  "Fuel & FASTag": "/art/cost-fuel.jpg",
+  Misc: "/art/cost-other.jpg",
 };
 
-/** The sheet's small field labels */
-export const fieldLabel = "block t-label font-semibold text-muted mt-3.5 mb-2 mx-0.5";
+/** The order they are offered in: the everyday ones first. Any type added later comes after them. */
+const FIRST: ExpenseCategory[] = ["Food", "Stay", "Travel", "Tickets", "Shopping", "Car/Parking", "Fuel & FASTag", "Misc"];
+export const CATEGORY_ORDER: ExpenseCategory[] = [...FIRST, ...EXPENSE_CATEGORIES.filter((c) => !FIRST.includes(c))];
 
-/** A white card with the warm edge (.card) */
-export const listCard = "bg-card rounded-card border border-line shadow-xs";
+/** How many characters a figure has, for the styles that size it to its box (money.css). */
+export const len = (text: string): CSSProperties => ({ "--l": Math.max(1, text.length) }) as CSSProperties;
 
-/** A section title over a card (.slab h4) */
-export const slab = "flex items-baseline justify-between gap-2 mx-1 mb-2";
+/** The longest word in these names, for the grids that must not break one in two (money.css .mn-cats, .mn-g4). */
+export const longest = (names: string[]): CSSProperties => ({ "--n": Math.min(14, Math.max(4, ...names.flatMap((n) => n.split(/[\s/]+/).map((w) => w.length)))) }) as CSSProperties;

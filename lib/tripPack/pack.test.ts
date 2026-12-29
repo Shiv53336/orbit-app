@@ -156,13 +156,13 @@ describe("a trip pack, end to end with a stand-in server and vault", () => {
     expect(w.records.get("t1")).toMatchObject({ tripName: "Everest Base Camp trek", endISO: "2026-12-21" });
   });
 
-  it("without a map server it says so, saves the rest, and is not ready", async () => {
+  it("without a map server it saves the rest, and says that the map needs a signal", async () => {
     const { pack, w } = await world({ server: false });
     await pack.setInput(input());
     expect(pack.state.parts.map).toMatchObject({ status: "unavailable", problem: "no-server" });
     await pack.save();
-    expect(pack.state.phase).toBe("incomplete");
-    expect(packSummary(pack.state).missing).toEqual(["The map can't be saved yet. Orbit's map downloads are not switched on."]);
+    expect(pack.state.phase).toBe("ready");
+    expect(packSummary(pack.state)).toMatchObject({ title: "Saved for no signal", missing: [] });
     expect(pack.state.parts.plan.status).toBe("saved");
     expect(pack.state.parts.tickets.status).toBe("saved");
     expect(pack.state.parts.contacts.status).toBe("saved");
@@ -293,6 +293,17 @@ describe("a trip pack, end to end with a stand-in server and vault", () => {
     expect(pack.state.parts.tickets.count).toBe(3);
     expect(w.ranges).toEqual([]); // the stops did not move: the map was not fetched again
     expect(JSON.parse(await (await readWhole(w.store, "t1/plan.json"))!.text()).days).toHaveLength(3);
+  });
+
+  it("saves the plan again when it changed while it was being saved", async () => {
+    const { pack } = await world({ server: false });
+    await pack.setInput(input());
+    const saving = pack.save();
+    // The road between two stops comes in while the first copy is being written
+    await pack.setInput(input({ trip: trip({ days: trip().days.map((d) => ({ ...d, stops: d.stops.map((x) => ({ ...x, note: "By road" })) })) }) }));
+    await saving;
+    expect(pack.state.phase).toBe("ready");
+    expect(pack.state.parts.plan.status).toBe("saved");
   });
 
   it("asks for a new map when a stop moves outside the saved one", async () => {

@@ -176,12 +176,21 @@ export class TripPack {
   /** Start, or carry on. Safe to call again while it runs. */
   save(): Promise<void> {
     if (!this.input) return Promise.resolve();
-    this.running ??= this.run(this.input).finally(() => {
+    this.running ??= this.runAll().finally(() => {
       this.running = null;
       this.stop = null;
       this.persist();
     });
     return this.running;
+  }
+
+  /** The trip can change while it is being saved (a road between two stops comes in): the copy just written is then out of date, so once more. */
+  private async runAll(): Promise<void> {
+    for (;;) {
+      const input = this.input!;
+      await this.run(input);
+      if (this.input === input || this.state.phase !== "incomplete" || !PART_IDS.some((id) => this.state.parts[id].status === "todo")) return;
+    }
   }
 
   /** Stops the download. What arrived stays. */

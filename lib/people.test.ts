@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withPrivate } from "./agencyPrivate";
-import { deviceFrom, doToday, idsMissing, parsePeople, sendWay, tidyPhone, tripDialCountries, whatsappUrl } from "./people";
+import { deviceFrom, doToday, idsMissing, parsePeople, readPeople, sendWay, tidyPhone, tripDialCountries, whatsappUrl } from "./people";
 import type { Member, Trip } from "./types";
 
 const m = (id: string, userId: string | null = null): Member => ({ id, name: id, color: "indigo", userId, role: "member" });
@@ -146,7 +146,145 @@ describe("traveller records", () => {
     const live = trip({ id: "l", startDate: "2026-12-25", rollCall: { label: "Bus", here: ["b"], at: now.getTime() - 60_000, by: "agent" } });
     expect(doToday([trip({ people }), live], now, String).map((d) => [d.kind, d.title])).toEqual([
       ["roll", "1 not here yet"],
-      ["ids", "1 ID missing"],
+      ["ids", "1 photo ID missing"],
+      // The trip that is on now still waits for its two (AGH-8)
+      ["ids", "2 photo IDs missing"],
+    ]);
+  });
+});
+
+describe("money that is still to come in", () => {
+  const now = new Date(2026, 11, 28, 9);
+  const lines = (over: Partial<Trip>) => doToday([trip({ startDate: "2027-03-01", ...over })], now, String).map((d) => [d.kind, d.title, d.text.replace(/^.*?, /, "")]);
+  const pay = { price: 500, currency: "INR" as const, due: "2027-01-08", paid: { b: 200 } };
+
+  it("is said two weeks before its date, with how many people it is from", () => {
+    expect(lines({ pay })).toEqual([["due", "800 still to come in", "from 2 people"]]);
+    expect(lines({ pay: { ...pay, paid: { b: 500, c: 100 } } })).toEqual([["due", "400 still to come in", "from 1 person"]]);
+    // Two weeks away counts, a day more does not, and neither does a price with no date
+    expect(lines({ pay: { ...pay, due: "2027-01-11" } })).toHaveLength(1);
+    expect(lines({ pay: { ...pay, due: "2027-01-12" } })).toEqual([]);
+    expect(lines({ pay: { ...pay, due: null } })).toEqual([]);
+    expect(lines({ pay: { ...pay, paid: { b: 500, c: 500 } } })).toEqual([]);
+  });
+
+  it("adds up to what Payments calls still due, or says it is a part of it", () => {
+    const texts = (over: Partial<Trip>) => doToday([trip({ startDate: "2027-03-01", ...over })], now, String).map((d) => `${d.title}. ${d.text}`);
+    const steps = (first: string, last: string) => ({ ...pay, paid: {}, parts: [{ amount: 100, due: first }], due: last });
+    // Two people, 500 each: 100 of it late, the balance in the next two weeks. 200 and 800 are the whole 1,000
+    expect(texts({ pay: steps("2026-12-20", "2027-01-08") })).toEqual(["200 overdue. Kashi, 2 travellers", "800 still to come in. Kashi, from 2 people"]);
+    // The balance is far off: what is late, and what is near, are said to be a part
+    expect(texts({ pay: steps("2026-12-20", "2027-02-20") })).toEqual(["200 overdue. Kashi, 2 travellers, of 1000 still to come in"]);
+    expect(texts({ pay: steps("2027-01-02", "2027-02-20") })).toEqual(["200 due soon. Kashi, from 2 people, of 1000 still to come in"]);
+    // Both steps within two weeks: all of it
+    expect(texts({ pay: steps("2027-01-02", "2027-01-09") })).toEqual(["1000 still to come in. Kashi, from 2 people"]);
+    // One late with the first step, one who paid it; the balance is near for both
+    expect(texts({ pay: { ...steps("2026-12-20", "2027-01-08"), paid: { b: 100 } } })).toEqual(["100 overdue. Kashi, 1 traveller", "800 still to come in. Kashi, from 2 people"]);
+  });
+
+  it("asks only for the step whose date is near, and overdue money keeps its own line", () => {
+    expect(lines({ pay: { ...pay, due: "2027-02-20", parts: [{ amount: 100, due: "2027-01-02" }], paid: {} } })).toEqual([["due", "200 due soon", "from 2 people, of 1000 still to come in"]]);
+    expect(lines({ pay: { ...pay, due: "2026-12-20" } })).toEqual([["pay", "800 overdue", "2 travellers"]]);
+  });
+});
+
+it("reads a number in Arabic, Persian or Hindi figures (STP-3)", () => {
+  expect(parsePeople("أحمد السيد, ٠٥٠١٢٣٤٥٦٧\nسارة علي، +٩٧١ ٥٠ ١٢٣ ٤٥٦٧\nरवि, ९८२२०१११११")).toEqual([
+    { name: "أحمد السيد", phone: "0501234567" },
+    { name: "سارة علي", phone: "+971501234567" },
+    { name: "रवि", phone: "9822011111" },
+  ]);
+});
+
+describe("a pasted list never loses a person unseen", () => {
+  it("two travellers with the same name and different numbers are both added", () => {
+    const { people, skipped } = readPeople("Rahul Sharma, 98220 11111\nPriya Nair\nRahul Sharma, 98220 22222");
+    expect(people).toEqual([
+      { name: "Rahul Sharma", phone: "9822011111" },
+      { name: "Priya Nair", phone: "" },
+      { name: "Rahul Sharma 2", phone: "9822022222" },
+    ]);
+    expect(skipped).toEqual([]);
+  });
+
+  it("the same name with the same number, or with none, is listed as written twice; a name on the trip as already there", () => {
+    const { people, skipped } = readPeople("Asha Rao, 98220 11111\nAsha Rao, 98220 11111\nRavi\nravi\nMeera Joshi, 98220 33333", ["MEERA JOSHI"]);
+    expect(people.map((p) => p.name)).toEqual(["Asha Rao", "Ravi"]);
+    expect(skipped).toEqual([
+      { name: "Asha Rao", why: "twice" },
+      { name: "ravi", why: "twice" },
+      { name: "Meera Joshi", why: "on_trip" },
+    ]);
+  });
+
+  it("'Smith, John, +44 7700 900123' is one person, not two", () => {
+    expect(readPeople("Smith, John, +44 7700 900123\nO'Brien, Mary; 07700 900456").people).toEqual([
+      { name: "John Smith", phone: "+447700900123" },
+      { name: "Mary O'Brien", phone: "07700900456" },
+    ]);
+    // Two names and no number are still two people; so are two people each with a number
+    expect(readPeople("Asha, Ravi").people.map((p) => p.name)).toEqual(["Asha", "Ravi"]);
+    expect(readPeople("Asha 98220 11111, Ravi 98220 22222").people).toEqual([
+      { name: "Asha", phone: "9822011111" },
+      { name: "Ravi", phone: "9822022222" },
+    ]);
+    // A full name with its number is not turned round, and where they live is nobody
+    expect(readPeople("Vikram Nair, Pune, 98220 11111").people).toEqual([{ name: "Vikram Nair", phone: "9822011111" }]);
+  });
+});
+
+
+describe("the number travellers call", () => {
+  it("needs its country code, or it rings nothing from abroad", async () => {
+    const { callableProblem } = await import("./phone");
+    expect(callableProblem("98220 11111")).toMatch(/country code/);
+    expect(callableProblem("+91 98220 11111")).toBeNull();
+    expect(callableProblem("0044 7700 900123")).toBeNull();
+    expect(callableProblem("+91 12")).toMatch(/too short/);
+    // Left empty is allowed: an agency may give none
+    expect(callableProblem("  ")).toBeNull();
+  });
+});
+
+describe("a pasted list is read as a person would (AGT-3 to 11)", () => {
+  const names = (text: string, on: Parameters<typeof readPeople>[1] = []) => readPeople(text, on).people.map((p) => p.name);
+
+  it("double surnames, and surnames first in any script", () => {
+    expect(readPeople("Martinez Garcia, Ana Maria, +34 600 111 222").people).toEqual([{ name: "Ana Maria Martinez Garcia", phone: "+34600111222" }]);
+    expect(names("शर्मा, मीना, +91 98220 11111")).toEqual(["मीना शर्मा"]);
+    expect(names("van Dijk, Jan Willem, +31 6 1234 5678")).toEqual(["Jan Willem van Dijk"]);
+    // Two whole names stay two people
+    expect(names("Asha Kulkarni, Ravi Patil, 98220 11111")).toEqual(["Asha Kulkarni", "Ravi Patil"]);
+    expect(names("Asha, Ravi")).toEqual(["Asha", "Ravi"]);
+  });
+
+  it("someone with a name that is on the trip is added when the number is another one", () => {
+    const on = [{ name: "Rahul Patil", phone: "+91 98200 10001" }];
+    expect(readPeople("Rahul Patil, 98220 99999", on).people).toEqual([{ name: "Rahul Patil 2", phone: "9822099999" }]);
+    // The same number, with or without its code: the same person
+    expect(readPeople("Rahul Patil, 98200 10001", on)).toEqual({ people: [], skipped: [{ name: "Rahul Patil", why: "on_trip" }] });
+    expect(readPeople("Rahul Patil", on).skipped).toEqual([{ name: "Rahul Patil", why: "on_trip" }]);
+    expect(readPeople("Rahul Patil, 98220 99999", [{ name: "Rahul Patil", phone: "" }]).skipped).toEqual([{ name: "Rahul Patil", why: "no_number" }]);
+  });
+
+  it("a heading row and details are no people", () => {
+    expect(names("Name, Phone, Email\nAsha Kulkarni, 98220 11111, asha@example.com")).toEqual(["Asha Kulkarni"]);
+    expect(names("Name, City\n1. Asha Kulkarni, Pune\n2 Ravi Patil, Satara")).toEqual(["Asha Kulkarni", "Ravi Patil"]);
+    expect(names("First name\tLast name\tCity\nAsha\tKulkarni\tPune")).toEqual(["Asha Kulkarni"]);
+    expect(names("Asha Kulkarni, 98220 11111, 34, Female, Veg")).toEqual(["Asha Kulkarni"]);
+    expect(readPeople("Asha, 98220 11111, Baramati").skipped).toEqual([{ name: "Baramati", why: "detail" }]);
+  });
+
+  it("a one letter name counts where one letter is a name, and is named when it is left out", () => {
+    expect(names("Ana Silva\n李")).toEqual(["Ana Silva", "李"]);
+    expect(readPeople("Ana Silva\nX").skipped).toEqual([{ name: "X", why: "short" }]);
+  });
+
+  it("chat times, list numbers and stray signs are taken off", () => {
+    expect(names("[12/01/2027, 10:22] Asha: hi\n12/01/2027, 10:23 - Ravi Patil: ok\n[12/01/2027, 10:24] Asha: see you")).toEqual(["Asha", "Ravi Patil"]);
+    expect(readPeople("1 Asha Kulkarni\nMeera Joshi - 98220 11111 / 98220 22222").people).toEqual([
+      { name: "Asha Kulkarni", phone: "" },
+      { name: "Meera Joshi", phone: "9822011111" },
     ]);
   });
 });
