@@ -363,13 +363,13 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
           <button type="button" onClick={() => nudge(-15)} aria-label="15 minutes earlier">
             −15
           </button>
+          <button type="button" onClick={() => nudge(15)} aria-label="15 minutes later">
+            +15
+          </button>
           <span className="pl-big">
             <b aria-hidden>{fmtTime(time)}</b>
             <input type="time" required value={time} onChange={(e) => e.target.value && setTyped(e.target.value)} aria-label="Time" />
           </span>
-          <button type="button" onClick={() => nudge(15)} aria-label="15 minutes later">
-            +15
-          </button>
         </div>
         <span className="sr-only" aria-live="polite">
           {fmtTime(time)}

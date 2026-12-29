@@ -138,7 +138,7 @@ export function MoreFields({ f, stop, toDay, checkPin, near }: { f: ReturnType<t
       <div data-pin className="scroll-mt-4">
         <span className="pl-lab">On the map</span>
         {checkPin && <p className="pl-p !text-gold-800 mx-1 mb-2">The distance to this stop doesn&apos;t fit the times in the plan, so its pin is probably in the wrong place. Find it again, or paste its coordinates.</p>}
-        <div className="flex items-center justify-between gap-2 mx-1 min-h-11">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 mx-1 min-h-11">
           {f.coords ? (
             <>
               <PinWords at={f.coords} place={f.name} online={online} />
