@@ -65,6 +65,7 @@
 /* ---------- The ticket ---------- */
 .fb-big {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
 }
@@ -78,6 +79,8 @@
 .fb-big > div {
   min-width: 0;
   font-size: 0.9375rem;
+  /* Beside the score while there is room for whole words, else under it */
+  flex: 1 1 9.5em;
   line-height: 1.45;
 }
 
