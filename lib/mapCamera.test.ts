@@ -22,7 +22,7 @@ describe("the map's camera", () => {
   });
 
   it("fits every point inside the free part of the map", () => {
-    const points = [{ lat: 17.36, lng: 78.47 }, { lat: 8.08, lng: 77.55 }, { lat: 13.68, lng: 79.35 }];
+    const points = [{ lat: 21.12, lng: 79.07 }, { lat: 8.08, lng: 77.55 }, { lat: 17.44, lng: 79.95 }];
     const insets = { top: 60, right: 72, bottom: 140, left: 40 };
     const c = fit(points, size, insets, 16)!;
     for (const p of points.map((x) => project(x, c, size))) {

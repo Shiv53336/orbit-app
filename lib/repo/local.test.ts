@@ -81,9 +81,9 @@ describe("syncMemberProfile", () => {
   it("updates the user's name and UPI ID in every trip they belong to", async () => {
     const a = await newTrip("open");
     const b = await newTrip("open");
-    await repo.syncMemberProfile({ ...shiv, name: "Shivprakash", upiId: "shiv@ybl" });
+    await repo.syncMemberProfile({ ...shiv, name: "Shivam", upiId: "shiv@ybl" });
     for (const id of [a.id, b.id]) {
-      expect((await tripOf(id)).members[0]).toMatchObject({ name: "Shivprakash", upiId: "shiv@ybl" });
+      expect((await tripOf(id)).members[0]).toMatchObject({ name: "Shivam", upiId: "shiv@ybl" });
     }
   });
 });

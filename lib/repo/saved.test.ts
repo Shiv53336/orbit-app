@@ -52,7 +52,7 @@ describe("saved", () => {
     expect(heard).toEqual([[SAVE_FAILED, { error: e, tripId: "t1" }]]);
   });
   it("doesn't send anyone to a trip that is gone", () => {
-    expect(saveFailedWords("Tirth Yatra", true)).toBe(`"Tirth Yatra" was deleted, or you are no longer on it. Your last change to it wasn't saved.`);
+    expect(saveFailedWords("Konkan Trip", true)).toBe(`"Konkan Trip" was deleted, or you are no longer on it. Your last change to it wasn't saved.`);
     expect(saveFailedWords(undefined, true)).toMatch(/^The trip you changed was deleted/);
     expect(saveFailedWords("Goa", false)).toBe(`A change to "Goa" couldn't be saved. Open the trip and check it.`);
     expect(saveFailedWords(undefined, null)).toBe("One change couldn't be saved. Open the trip and check it.");

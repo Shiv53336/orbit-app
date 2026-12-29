@@ -14,7 +14,7 @@ const PUNE = hit("Pune", "place:city", "Pune, Maharashtra, India", at(18.52, 73.
 const PUNE_AIRPORT = hit("Pune Airport", "aeroway:aerodrome", "Pune, Maharashtra, India", at(18.5793, 73.9089));
 const DXB = hit("Dubai International Airport", "aeroway:aerodrome", "Dubai, United Arab Emirates", at(25.2532, 55.3657));
 const BURJ = hit("Burj Khalifa", "tourism:attraction", "Dubai, United Arab Emirates", at(25.1972, 55.2744));
-const SRISAILAM = hit("Srisailam", "place:town", "Srisailam Mandal, Andhra Pradesh, India", at(16.075, 78.873));
+const CHANDRAPUR = hit("Chandrapur", "place:town", "Chandrapur Taluka, Maharashtra, India", at(19.835, 79.473));
 
 /** Answers each search from a table of query → hits. One near a town answers only what stands there. */
 async function pins(queries: PinQuery[], table: Record<string, PlaceHit[]>, start: LatLng | null = null) {
@@ -44,41 +44,41 @@ describe("pins for an imported plan", () => {
   });
 
   it("the namesake in another state loses, even when the map lists it first", async () => {
-    const kerala = hit("Mannanur", "place:village", "Ottappalam, Kerala, India", at(10.752, 76.324));
-    const telangana = hit("Mannanur", "place:village", "Amrabad mandal, Telangana, India", at(16.373, 78.758));
-    const like = hit("Manganur", "place:village", "Bijinapalle mandal, Telangana, India", at(16.573, 78.159));
-    const out = await pins([q("m", "Mannanur, Telangana, India")], { "Mannanur, Telangana, India": [kerala, like, telangana] }, at(17.36, 78.47));
-    expect(out.m).toEqual(telangana.coords);
+    const kerala = hit("Warora", "place:village", "Ottappalam, Kerala, India", at(10.752, 76.324));
+    const maharashtra = hit("Warora", "place:village", "Bhadravati taluka, Maharashtra, India", at(20.133, 79.358));
+    const like = hit("Warula", "place:village", "Hinganghat taluka, Maharashtra, India", at(20.333, 78.759));
+    const out = await pins([q("m", "Warora, Maharashtra, India")], { "Warora, Maharashtra, India": [kerala, like, maharashtra] }, at(21.12, 79.07));
+    expect(out.m).toEqual(maharashtra.coords);
   });
 
   it("a place whose name says something else is no hit", async () => {
-    const out = await pins([q("t", "Mallikarjuna Temple, Srisailam, Andhra Pradesh, India")], {
-      "Mallikarjuna Temple, Srisailam, Andhra Pradesh, India": [hit("Srisailam Bus Stop", "highway:bus_stop", "Srisailam, Andhra Pradesh, India", at(16.08, 78.87))],
-      "Srisailam, Andhra Pradesh, India": [SRISAILAM],
+    const out = await pins([q("t", "Mahakali Temple, Chandrapur, Maharashtra, India")], {
+      "Mahakali Temple, Chandrapur, Maharashtra, India": [hit("Chandrapur Bus Stop", "highway:bus_stop", "Chandrapur, Maharashtra, India", at(19.84, 79.47))],
+      "Chandrapur, Maharashtra, India": [CHANDRAPUR],
     });
-    expect(out.t).toEqual(SRISAILAM.coords);
-    expect(out.towns.t).toBe("Srisailam");
+    expect(out.t).toEqual(CHANDRAPUR.coords);
+    expect(out.towns.t).toBe("Chandrapur");
   });
 
   it("looks again by name alone round the town, before it settles for the town", async () => {
-    const temple = hit("Sri Mallikarjuna Swamy Temple", "amenity:place_of_worship", "Srisailam, Andhra Pradesh, India", at(16.074, 78.868));
-    const out = await pins([q("t", "Mallikarjuna Temple, Srisailam, Andhra Pradesh, India")], {
-      "Srisailam, Andhra Pradesh, India": [SRISAILAM],
-      "Mallikarjuna Temple": [hit("Mallikarjuna Temple", "amenity:place_of_worship", "Hampi, Karnataka, India", at(15.33, 76.46)), temple],
+    const temple = hit("Sri Mahakali Temple", "amenity:place_of_worship", "Chandrapur, Maharashtra, India", at(19.834, 79.468));
+    const out = await pins([q("t", "Mahakali Temple, Chandrapur, Maharashtra, India")], {
+      "Chandrapur, Maharashtra, India": [CHANDRAPUR],
+      "Mahakali Temple": [hit("Mahakali Temple", "amenity:place_of_worship", "Hampi, Karnataka, India", at(15.33, 76.46)), temple],
     });
     expect(out.t).toEqual(temple.coords);
     expect(out.towns.t).toBeUndefined();
   });
 
   it("a town is its own dot, not a street or a station with its name", async () => {
-    const out = await pins([q("k", "Kadapa, Andhra Pradesh, India")], {
-      "Kadapa, Andhra Pradesh, India": [
-        hit("Kadapa Road", "highway:trunk", "Andhra Pradesh, India", at(14.9, 78)),
-        hit("Kadapa", "railway:station", "Andhra Pradesh, India", at(14.452, 78.829)),
-        hit("Kadapa", "place:city", "Kadapa Mandal, Andhra Pradesh, India", at(14.475, 78.822)),
+    const out = await pins([q("k", "Karimnagar, Maharashtra, India")], {
+      "Karimnagar, Maharashtra, India": [
+        hit("Karimnagar Road", "highway:trunk", "Maharashtra, India", at(18.66, 78.6)),
+        hit("Karimnagar", "railway:station", "Maharashtra, India", at(18.212, 79.429)),
+        hit("Karimnagar", "place:city", "Karimnagar Taluka, Maharashtra, India", at(18.235, 79.422)),
       ],
     });
-    expect(out.k).toEqual(at(14.475, 78.822));
+    expect(out.k).toEqual(at(18.235, 79.422));
   });
 
   it("the way home matches the first part of the route again", async () => {
@@ -97,14 +97,14 @@ describe("pins for an imported plan", () => {
 });
 
 describe("stops with nothing but a name", () => {
-  const KADIRI = hit("Alampur", "place:village", "Kadiri Mandal, Andhra Pradesh, India", at(14.195, 78.165));
-  const ALAMPUR = hit("Alampur", "place:town", "Alampur mandal, Telangana, India", at(15.88, 78.135));
-  const ANANTAPUR = hit("Anantapur", "place:city", "Anantapur Mandal, Andhra Pradesh, India", at(14.678, 77.607));
-  const HYDERABAD = hit("Hyderabad", "place:city", "Hyderabad, Telangana, India", at(17.36, 78.474));
+  const AKOT = hit("Rampur", "place:village", "Akot Taluka, Maharashtra, India", at(17.955, 78.765));
+  const RAMPUR = hit("Rampur", "place:town", "Rampur taluka, Maharashtra, India", at(19.64, 78.735));
+  const AKOLA = hit("Akola", "place:city", "Akola Taluka, Maharashtra, India", at(18.438, 78.207));
+  const NAGPUR = hit("Nagpur", "place:city", "Nagpur, Maharashtra, India", at(21.12, 79.074));
 
-  it("of a dozen Alampurs, the one on the day's way", async () => {
-    const out = await pins([{ key: "a", query: "Alampur — lunch", place: "Alampur — lunch", around: ["Anantapur", "Alampur", "Hyderabad"] }], { Anantapur: [ANANTAPUR], Alampur: [KADIRI, ALAMPUR], Hyderabad: [HYDERABAD] }, at(13.8, 77.6));
-    expect(out.a).toEqual(ALAMPUR.coords);
+  it("of a dozen Rampurs, the one on the day's way", async () => {
+    const out = await pins([{ key: "a", query: "Rampur — lunch", place: "Rampur — lunch", around: ["Akola", "Rampur", "Nagpur"] }], { Akola: [AKOLA], Rampur: [AKOT, RAMPUR], Nagpur: [NAGPUR] }, at(17.56, 78.2));
+    expect(out.a).toEqual(RAMPUR.coords);
   });
 
   it("meals and rest are never asked for", async () => {
@@ -130,11 +130,11 @@ describe("stops with nothing but a name", () => {
 describe("names and towns", () => {
   it("simplerName keeps the place", () => {
     expect(simplerName("Kashi Vishwanath Darshan (Gate 4)")).toBe("Kashi Vishwanath");
-    expect(simplerName("Tirunelveli area — tea")).toBe("Tirunelveli");
+    expect(simplerName("Wardha area — tea")).toBe("Wardha");
   });
 
   it("the towns of a day, from its title and its stay", () => {
-    expect(townsOf({ title: "Hyderabad → Srisailam → Mahanandi", stay: "Mahanandi" })).toEqual(["Hyderabad", "Srisailam", "Mahanandi"]);
+    expect(townsOf({ title: "Nagpur → Chandrapur → Asifabad", stay: "Asifabad" })).toEqual(["Nagpur", "Chandrapur", "Asifabad"]);
     expect(townsOf({ title: "Day 3", stay: "" })).toEqual([]);
   });
 });

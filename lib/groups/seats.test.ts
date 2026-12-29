@@ -41,7 +41,7 @@ it("Let's go ticks off a ride or a stop the group is at, not one still ahead", (
 
 it("names a count after its stop, cut between words", () => {
   expect(labelFor("Bus up to Tirumala", 40)).toBe("Bus up to Tirumala");
-  expect(labelFor("Srisailam Temple, main gate by the river and the market", 40)).toBe("Srisailam Temple");
+  expect(labelFor("Chandrapur Temple, main gate by the river and the market", 40)).toBe("Chandrapur Temple");
   expect(labelFor("Bus up to Tirumala Venkateswara Temple by the second ghat road", 40)).toBe("Bus up to Tirumala Venkateswara Temple");
   expect(labelFor("x".repeat(60), 40)).toHaveLength(40);
 });

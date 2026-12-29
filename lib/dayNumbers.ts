@@ -73,7 +73,7 @@ export interface MorningLeg {
 }
 
 /**
- * Day 1 ends in Srisailam and Day 2 starts in Kadapa: the 230 km between them are on neither day's list. They belong to
+ * Day 1 ends in Chandrapur and Day 2 starts in Karimnagar: the 230 km between them are on neither day's list. They belong to
  * the day that starts with them. The times say nothing here (a night lies between), so only the distance is held against
  * what can be; null when it can't be right, or when the day starts where the last one ended.
  */

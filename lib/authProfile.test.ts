@@ -6,7 +6,7 @@ import type { AppUser } from "./types";
  * Signing in on a new phone: the account's saved profile has to arrive before the first-time profile step opens.
  * A quick "Continue to Orbit" used to write the Google name over the person's own and erase their UPI ID.
  */
-const google = { uid: "u1", displayName: "Shivprakash G", email: "shiv@example.com", metadata: {}, providerData: [] };
+const google = { uid: "u1", displayName: "Shivam G", email: "shiv@example.com", metadata: {}, providerData: [] };
 const fake = vi.hoisted(() => ({
   notify: (_: unknown) => {},
   current: null as unknown,
@@ -80,7 +80,7 @@ describe("the saved profile on a new phone", () => {
     await tick();
     fake.reads[0].resolve(null);
     const u = await signing;
-    expect(u).toMatchObject({ name: "Shivprakash G", profileCompletedAt: null });
+    expect(u).toMatchObject({ name: "Shivam G", profileCompletedAt: null });
     expect(u).not.toHaveProperty("profileCheck");
     await svc.updateProfile({ name: "Shiv" });
     expect(fake.writes[0]).toMatchObject({ name: "Shiv" });

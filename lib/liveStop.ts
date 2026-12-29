@@ -21,7 +21,7 @@ export interface LiveStop {
   tomorrow: Stop | null;
 }
 
-/** Once "Leave Hyderabad" is this many minutes ago the group is on the road, and the next stop is what counts */
+/** Once "Leave Nagpur" is this many minutes ago the group is on the road, and the next stop is what counts */
 const LEFT_AFTER = 15;
 
 /**

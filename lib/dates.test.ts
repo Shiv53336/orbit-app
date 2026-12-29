@@ -69,8 +69,8 @@ describe("trip date ranges", () => {
   });
 
   it("finds the last day of a trip", () => {
-    expect(tripEndISO({ startDate: "2027-01-23", days: Array.from({ length: 9 }, () => ({ title: "", stops: [] })) })).toBe("2027-01-31");
-    expect(tripEndISO({ startDate: "2027-01-23", days: [] })).toBe("2027-01-23");
+    expect(tripEndISO({ startDate: "2027-02-25", days: Array.from({ length: 7 }, () => ({ title: "", stops: [] })) })).toBe("2027-03-03");
+    expect(tripEndISO({ startDate: "2027-02-25", days: [] })).toBe("2027-02-25");
   });
 
   it("writes a range with and without the year", () => {

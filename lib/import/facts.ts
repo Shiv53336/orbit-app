@@ -13,7 +13,7 @@ const wordsOf = (s: string): string[] => fold(s).match(/[\p{L}\p{M}\p{N}]+/gu) ?
 const names = (s: string) => wordsOf(s).filter((w) => w.length > 3 && !COMMON.has(w));
 const bare = (s: string) => s.replace(/\([^)]*\)/g, " ").trim();
 
-/** Does a text name this place? One of its own words is enough: "Bhoga Nandeeshwara temple darshan" names "Bhoga Nandeeshwara, Nandi". */
+/** Does a text name this place? One of its own words is enough: "Someshwar temple darshan" names "Someshwar, Gangapur". */
 function naming(text: string, place: string): boolean {
   const own = names(place).length ? names(place) : wordsOf(place).filter((w) => w.length > 2);
   const said = new Set(wordsOf(text));
@@ -81,12 +81,12 @@ function fitPlaces(d: DraftDay): string[] {
     const at = (words: string) => d.stops.filter((s) => !departs(s) && naming(textOf(s), words));
     let found = d.stops.filter((s) => !departs(s) && naming(own(s), name));
     if (!found.length) found = at(name);
-    // "Ranganathaswamy, Srirangam", and the day says "Vishwaroopa Seva darshan", a word that stands with its hours
+    // "Vitthal temple, Pandharpur", and the day says "Kakad Aarti", a word that stands with its hours
     if (!found.length) found = d.stops.filter((s) => !departs(s) && names(`${p.hours} ${p.info}`).filter((w) => w.length > 6).some((w) => wordsOf(own(s)).includes(w)));
     if (!found.length && town.length) found = at(town.join(" ")).filter((s) => !/check-?\s?in|check-?\s?out|lunch|dinner/i.test(s.place)).slice(0, 1);
     const words = placeWords(p);
     if (!found.length || !addNote(found[0], words)) left.push(`${p.name}: ${words}.`);
-    // Hours for one part of the visit ("Vishwaroopa 6–7:15; Sarva darshan 9–12") are not when the place shuts
+    // Hours for one part of the visit ("Kakad Aarti 6–7:15; Open darshan 9–12") are not when the place shuts
     if (!/^~?\d/.test(p.hours)) continue;
     for (const s of found) if (!s.closesAt && !s.noTime) {
       const shuts = closingAt(p.hours, s.time);

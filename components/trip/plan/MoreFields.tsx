@@ -98,7 +98,7 @@ export function MoreFields({ f, stop, toDay, checkPin, near }: { f: ReturnType<t
     try {
       const res = await searchPlaces(q, anchorOf(trip.days, toDay - 1));
       setHits(res);
-      if (!res.length) setProblem("Nothing found. Try a town close by, or paste its coordinates, like 16.07, 78.86.");
+      if (!res.length) setProblem("Nothing found. Try a town close by, or paste its coordinates, like 18.92, 72.83.");
     } catch {
       setHits(null);
       setProblem(online ? "The place search can't be reached right now. Paste its coordinates (lat, lng) instead." : "You're offline. Paste its coordinates (lat, lng) from your maps app instead.");

@@ -64,8 +64,8 @@ describe("a name or a closing time that says when", () => {
   });
 
   it("keeps a gap that starts on the road apart from the one after getting there (STP-33)", () => {
-    expect([sayGap("Leave for Mahanandi", "Mahanandi check-in"), sayGap("Mahanandi — check-in", null), sayGap(null, "Lunch at Taj"), sayGap(null, null)]).toEqual(["On the way to Mahanandi", "After Mahanandi", "Before lunch", "Free all day"]);
-    expect(timeClash([s("Leave for Mahanandi", "13:30")], "13:45", { coords: null })?.text).toContain("Too soon after leaving for Mahanandi");
+    expect([sayGap("Leave for Asifabad", "Asifabad check-in"), sayGap("Asifabad — check-in", null), sayGap(null, "Lunch at Taj"), sayGap(null, null)]).toEqual(["On the way to Asifabad", "After Asifabad", "Before lunch", "Free all day"]);
+    expect(timeClash([s("Leave for Asifabad", "13:30")], "13:45", { coords: null })?.text).toContain("Too soon after leaving for Asifabad");
   });
 });
 

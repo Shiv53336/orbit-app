@@ -23,12 +23,12 @@ describe("routes", () => {
     expect(routeHash({ name: "trip", tripId: "abc123", tab: "itinerary" })).toBe("#trip-abc123");
   });
   it("shares invites as a public link, also from the Android app", () => {
-    expect(inviteLink("ORB-TIRPFT6")).toBe("https://orbit-7ae96.web.app/join/ORB-TIRPFT6");
-    const msg = inviteMessage("Tirth Yatra", "ORB-TIRPFT6", inviteLink("ORB-TIRPFT6"));
+    expect(inviteLink("ORB-KON4QX8")).toBe("https://orbit-7ae96.web.app/join/ORB-KON4QX8");
+    const msg = inviteMessage("Konkan Trip", "ORB-KON4QX8", inviteLink("ORB-KON4QX8"));
     // The link sits on its own line so WhatsApp makes it tappable
-    expect(msg.split("\n")).toContain("https://orbit-7ae96.web.app/join/ORB-TIRPFT6");
-    expect(msg).toContain("Invite code: ORB-TIRPFT6");
-    expect(codeFromInput(msg)).toBe("ORB-TIRPFT6");
+    expect(msg.split("\n")).toContain("https://orbit-7ae96.web.app/join/ORB-KON4QX8");
+    expect(msg).toContain("Invite code: ORB-KON4QX8");
+    expect(codeFromInput(msg)).toBe("ORB-KON4QX8");
   });
   it("names the agency in a client trip's invite", () => {
     const link = inviteLink("ORB-NOR6R2X");
@@ -40,9 +40,9 @@ describe("routes", () => {
     expect(inviteMessage("Goa", "ORB-GOA7K2M", "L", null)).toBe("Join our private trip circle “Goa” on Orbit:\nL\n\nInvite code: ORB-GOA7K2M");
   });
   it("reads the code from links that open the app", () => {
-    expect(codeFromLink("https://orbit-7ae96.web.app/join/ORB-TIRPFT6")).toBe("ORB-TIRPFT6");
-    expect(codeFromLink("https://orbit-7ae96.web.app/join/orb-tirpft6?utm=wa")).toBe("ORB-TIRPFT6");
-    expect(codeFromLink("com.minionlabs.orbit://join/ORB-TIRPFT6")).toBe("ORB-TIRPFT6");
+    expect(codeFromLink("https://orbit-7ae96.web.app/join/ORB-KON4QX8")).toBe("ORB-KON4QX8");
+    expect(codeFromLink("https://orbit-7ae96.web.app/join/orb-kon4qx8?utm=wa")).toBe("ORB-KON4QX8");
+    expect(codeFromLink("com.minionlabs.orbit://join/ORB-KON4QX8")).toBe("ORB-KON4QX8");
     expect(codeFromLink("https://orbit.example/#join-ORB-HIM42")).toBe("ORB-HIM42");
     expect(codeFromLink("https://orbit-7ae96.web.app/privacy")).toBeNull();
     expect(codeFromLink("https://orbit-7ae96.web.app/join/")).toBeNull();

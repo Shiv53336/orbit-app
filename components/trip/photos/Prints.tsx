@@ -144,7 +144,7 @@ export function DayHead({ weekday, date, title, count, side }: { weekday: string
         <b>{date}</b>
       </span>
       <h2>
-        {/* "Hyderabad → Srisailam": an arrow goes with the place it points to, never on a line of its own */}
+        {/* "Nagpur → Chandrapur": an arrow goes with the place it points to, never on a line of its own */}
         {title.split(/ (?=[→➔➜] )/).map((part, i) => (
           <Fragment key={i}>
             {i > 0 && " "}

@@ -22,8 +22,8 @@ export function weekdayOf(d: Date, form: "short" | "long" = "short"): string {
 export const dateOf = (d: Date): number => dayWithoutDate(d) || d.getDate();
 
 /**
- * Whether what someone typed means this day of the trip, in any order and with long or short names: "Jan 23",
- * "23 january", "sat 23", "day 2". Every word has to fit, a word by how it starts and a number in full. `query` in small letters.
+ * Whether what someone typed means this day of the trip, in any order and with long or short names: "Mar 13",
+ * "13 march", "sat 13", "day 2". Every word has to fit, a word by how it starts and a number in full. `query` in small letters.
  */
 export function saysDay(query: string, n: number, date: Date | null): boolean {
   const words = query.match(/[\p{L}]+|\d+/gu) ?? [];
@@ -48,20 +48,20 @@ export function sayStop(place: string): string {
   return base.length <= 34 && base.toLowerCase().startsWith(short.toLowerCase()) ? base : short;
 }
 
-/** A stop that sets off for somewhere: "Leave for Mahanandi", not "Tea stop on the way" */
+/** A stop that sets off for somewhere: "Leave for Asifabad", not "Tea stop on the way" */
 const setsOff = (place: string): boolean => onTheWay(place) && !/\bon the way\b/i.test(place);
 
-/** The same after "after", "before" and "close to": setting off for a place is not being there, so "leaving for Mahanandi" */
+/** The same after "after", "before" and "close to": setting off for a place is not being there, so "leaving for Asifabad" */
 export const sayWhen = (place: string): string => (setsOff(place) ? `leaving for ${shortPlace(place)}` : sayStop(place));
 
-/** Which part of the day a free time is in: "After lunch", "On the way to Mahanandi", "Before dinner", "Free all day" */
+/** Which part of the day a free time is in: "After lunch", "On the way to Asifabad", "Before dinner", "Free all day" */
 export function sayGap(after: string | null, before: string | null): string {
   if (after !== null) return setsOff(after) ? `On the way to ${shortPlace(after)}` : `After ${sayStop(after)}`;
   return before !== null ? `Before ${sayWhen(before)}` : "Free all day";
 }
 
 /**
- * A day in a sentence or on a button: "Saturday", and "Sat 23 January" on a trip that has two of them. `dated` always
+ * A day in a sentence or on a button: "Saturday", and "Sat 13 March" on a trip that has two of them. `dated` always
  * gives the date, where the day is far from the one on screen.
  */
 export function sayTripDay(trip: Pick<Trip, "startDate" | "days">, n: number, dated = false): string {
@@ -96,7 +96,7 @@ export function leavingBy(stop: Pick<Stop, "place" | "placeEn" | "leg">): string
 }
 
 /**
- * The stop is setting off, not a place to be at: "Leave Hyderabad", "Leave for Mahanandi", "Depart from the hotel". Once
+ * The stop is setting off, not a place to be at: "Leave Nagpur", "Leave for Asifabad", "Depart from the hotel". Once
  * its time has come the group is on the road, whether anyone ticked it or not.
  */
 export const isSettingOff = (stop: Pick<Stop, "place" | "placeEn">): boolean =>

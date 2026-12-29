@@ -82,7 +82,7 @@ export const timeIsGuessed = (s: Pick<Stop, "chips" | "said">): boolean => !!s.s
 /**
  * True when km between a and b can't be covered in the time between them, by road or the way these stops are reached.
  * Only times the plan really gave are held against the km. With a guessed time on either stop the speed
- * says nothing (Hyderabad 09:00 to Srisailam "10:00", 197 km, is a real drive, and was hidden from the day's
+ * says nothing (Nagpur 09:00 to Chandrapur "10:00", 197 km, is a real drive, and was hidden from the day's
  * km as a wrong pin), so the leg is judged as if it had no times: by distance alone.
  */
 export function legLooksWrong(a: Stop, b: Stop, km: number): boolean {
@@ -355,7 +355,7 @@ export function fmtDrive(minutes: number): string {
   return m ? `${h}h ${String(m).padStart(2, "0")}m` : `${h}h`;
 }
 
-/** "17.385, 78.4867" or "17.385,78.4867" (as copied from Google Maps). */
+/** "21.145, 79.0867" or "21.145,79.0867" (as copied from Google Maps). */
 export function parseLatLng(input: string): LatLng | null {
   const m = input.trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)$/);
   if (!m) return null;
@@ -365,11 +365,11 @@ export function parseLatLng(input: string): LatLng | null {
   return { lat, lng };
 }
 
-/** What a stop asks for on its way there: "Leave for Mahanandi" and "To Madurai" are about the town */
+/** What a stop asks for on its way there: "Leave for Asifabad" and "To Nashik" are about the town */
 const TOWARDS = /^(?:.*?\s)?(?:for|to|towards?)\s+(?=\S)/i;
 /**
  * The name to look a stop without a pin up by, or "" when its words name no place ("Dinner, rest"): Google was asked
- * for the way to "Leave for Mahanandi" as if there were a place called that.
+ * for the way to "Leave for Asifabad" as if there were a place called that.
  */
 export function mapsName(s: Pick<Stop, "place"> & Partial<Pick<Stop, "placeEn" | "pinQuery">>): string {
   if (s.pinQuery?.trim()) return s.pinQuery.trim();

@@ -15,7 +15,7 @@ it("gives each ticket the drawing and colour of what it is for (VLT-10, VLT-26)"
   expect(look("PNR 88")).toEqual({ tone: "ticket", art: "/art/tix-ticket.jpg" });
 });
 it("draws the other papers by their kind, and leaves an ID card its sign", () => {
-  expect(look("Haritha stay", undefined, "Hotels & Stays")).toEqual({ tone: "hotel", art: "/art/p-hotel.jpg" });
+  expect(look("Tadoba stay", undefined, "Hotels & Stays")).toEqual({ tone: "hotel", art: "/art/p-hotel.jpg" });
   expect(look("Vehicle booking", undefined, "Car & Road").art).toBe("/art/p-car.jpg");
   expect(look("Asha's passport", undefined, "Personal IDs")).toEqual({ tone: "id", art: null });
   expect(look("Insurance", undefined, "Other").art).toBe("/art/m-form.jpg");

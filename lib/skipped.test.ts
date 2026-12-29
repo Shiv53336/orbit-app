@@ -47,9 +47,9 @@ describe("Running late", () => {
   });
 
   it("never offers to skip setting off, getting there or a check-in", () => {
-    for (const place of ["Leave Hyderabad", "Leave for Mahanandi", "To Madurai", "Drive to Goa", "Reach Tirumala", "Hotel check-in", "Check out", "Train to Agra"]) expect([place, canSkip({ place })]).toEqual([place, false]);
+    for (const place of ["Leave Nagpur", "Leave for Asifabad", "To Nashik", "Drive to Goa", "Reach Tirumala", "Hotel check-in", "Check out", "Train to Agra"]) expect([place, canSkip({ place })]).toEqual([place, false]);
     for (const place of ["Charminar", "Lunch", "Tomb of Humayun", "Goa beach"]) expect([place, canSkip({ place })]).toEqual([place, true]);
-    expect(ruleSuggestions([S("Leave Hyderabad", "09:00"), museum], 60, 2, at(8, 30)).map((x) => x.kind)).toEqual(["move"]);
+    expect(ruleSuggestions([S("Leave Nagpur", "09:00"), museum], 60, 2, at(8, 30)).map((x) => x.kind)).toEqual(["move"]);
   });
 
   it("names the stops as the reader sees them", () => {
@@ -64,7 +64,7 @@ describe("Running late", () => {
   });
 
   it("knows where the bed is", () => {
-    const day = [S("Check out of the hotel", "12:30"), S("Tirupati check-in", "18:35"), S("Sleep early", "22:35")];
+    const day = [S("Check out of the hotel", "12:30"), S("Nashik check-in", "18:35"), S("Sleep early", "22:40")];
     expect(bedStop(day)?.time).toBe("18:35");
     expect(bedStop([S("Fort", "15:00"), S("Dinner", "20:00")])).toBeNull();
   });
@@ -81,8 +81,8 @@ describe("Notes", () => {
     for (const n of ["Carry ID", "39 km of ghat road, shut at night", "2 tickets", "Gate 4", "1–2 hours on weekends"]) expect([n, tellsSomething(n)]).toEqual([n, true]);
   });
   it("finds a day however its date is typed", () => {
-    const d = new Date(2027, 0, 23);
-    for (const q of ["jan 23", "23 jan", "january 23", "sat 23", "saturday", "23rd january", "day 1"]) expect([q, saysDay(q, 1, d)]).toEqual([q, true]);
-    for (const q of ["jan 2", "day 2", "sunset", "museum", "feb 23"]) expect([q, saysDay(q, 1, d)]).toEqual([q, false]);
+    const d = new Date(2027, 2, 13);
+    for (const q of ["mar 13", "13 mar", "march 13", "sat 13", "saturday", "13th march", "day 1"]) expect([q, saysDay(q, 1, d)]).toEqual([q, true]);
+    for (const q of ["mar 1", "day 2", "sunset", "museum", "feb 13"]) expect([q, saysDay(q, 1, d)]).toEqual([q, false]);
   });
 });

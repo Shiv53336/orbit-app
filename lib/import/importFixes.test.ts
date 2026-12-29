@@ -72,8 +72,8 @@ describe("days (IMP-8, 11 to 14, 16, 17, 21, 33, 45, 63 to 65)", () => {
     expect(read("1日目 京都", "9:00 金閣寺", "2日目 大阪", "10:00 大阪城").days.map((x) => x.day)).toEqual([1, 2]);
   });
   it("the stay under its heading, a long hotel name, a greeting", () => {
-    expect(read("Day 1", "9 am Darshan", "Night stay", "Mahanandi").days[0]).toMatchObject({ stay: "Mahanandi", stops: [{ note: "" }] });
-    expect(read("Day 1", "9 am Darshan", "Hotel: AP Tourism's Haritha Hotel (near the bus stand; parking and meals available)").days[0]).toMatchObject({ stay: "AP Tourism's Haritha Hotel", stayNote: "Near the bus stand; parking and meals available" });
+    expect(read("Day 1", "9 am Darshan", "Night stay", "Asifabad").days[0]).toMatchObject({ stay: "Asifabad", stops: [{ note: "" }] });
+    expect(read("Day 1", "9 am Darshan", "Hotel: State Tourism's Tadoba Hotel (near the bus stand; parking and meals available)").days[0]).toMatchObject({ stay: "State Tourism's Tadoba Hotel", stayNote: "Near the bus stand; parking and meals available" });
     expect(read("Hi all, here is the final plan for our trip", "Day 1", "9 am Louvre").title).toBe("");
   });
 });
@@ -148,10 +148,10 @@ describe("a plan with tables (IMP-5 to 6, 15, 26, 34 to 40, 62)", () => {
     expect(d.carry).toEqual(["Original IDs."]);
   });
   it("tables whose cells ran together", () => {
-    const f = read("Day 1", "Distance Driving Night stay", "325 km 8 h 45 min Mahanandi", "From To km Driving", "Hyderabad Srisailam 210 4 h 50 min", "Srisailam Mahanandi 115 3 h 50 min", "4:00 AM Leave Hyderabad", "9:15 AM Srisailam");
-    expect(brief(f)).toEqual([[1, "04:00 Leave Hyderabad", "09:15 Srisailam"]]);
-    expect(f.days[0].stay).toBe("Mahanandi");
-    expect(f.days[0].stops[0].drive).toMatchObject({ km: 210, over: 1 });
+    const f = read("Day 1", "Distance Driving Night stay", "275 km 6 h 40 min Asifabad", "From To km Driving", "Nagpur Chandrapur 155 3 h 30 min", "Chandrapur Asifabad 120 3 h 10 min", "5:00 AM Leave Nagpur", "8:45 AM Chandrapur");
+    expect(brief(f)).toEqual([[1, "05:00 Leave Nagpur", "08:45 Chandrapur"]]);
+    expect(f.days[0].stay).toBe("Asifabad");
+    expect(f.days[0].stops[0].drive).toMatchObject({ km: 155, over: 1 });
   });
   it("goes into the trip, counts the km once, and comes out again", () => {
     const trip = { startDate: "2027-03-04", name: "A", days: [{ title: "", stops: [] }] };

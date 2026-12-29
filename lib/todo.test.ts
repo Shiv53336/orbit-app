@@ -104,10 +104,10 @@ describe("the punch card", () => {
 
 describe("hotelIn", () => {
   it("names a hotel booking after its stop", () => {
-    expect(hotelIn("Madurai", "Madurai — check-in")).toBe("Hotel in Madurai");
+    expect(hotelIn("Nashik", "Nashik — check-in")).toBe("Hotel in Nashik");
     expect(hotelIn("Tirupati")).toBe("Hotel in Tirupati");
     expect(hotelIn("Eiffel Tower")).toBe("Hotel near Eiffel Tower");
-    expect(hotelIn("Haritha Hotel", "Haritha Hotel check-in")).toBe("Haritha Hotel");
+    expect(hotelIn("Tadoba Hotel", "Tadoba Hotel check-in")).toBe("Tadoba Hotel");
     expect(hotelIn("Lunch on the way")).toBe("Hotel stay");
     expect(hotelIn("")).toBe("Hotel stay");
   });

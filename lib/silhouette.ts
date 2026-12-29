@@ -699,7 +699,7 @@ export function stopKind(stop: StopInput): StopKind {
 /** A list asks again each time it is drawn */
 const asked = new Map<string, StopKind>();
 
-/** "Leave for Mahanandi", "To Madurai", "After breakfast, to Kochi": the group sets off */
+/** "Leave for Asifabad", "To Nashik", "After breakfast, to Kochi": the group sets off */
 const SETS_OFF = /^(?:(?:after|post) \w+ (?:to|leave|leaving|depart|drive|start)|leave|leaving|depart|departs|departure|set off|setting off|start (?:for|from|to|driving)|salida|abfahrt|partenza|partida)\b/;
 const BY: [RegExp, StopKind][] = [[/\bby (?:flight|plane|air)\b/, "flight"], [/\bby (?:train|rail)\b/, "train"], [/\bby (?:bus|coach)\b/, "bus"], [/\bby (?:ferry|boat|ship)\b/, "ship"], [/\bby (?:cab|taxi)\b/, "car"]];
 const RIDE = new Set<Sort>(["flight", "train", "bus", "ship"]);
@@ -735,7 +735,7 @@ function workOut({ name: given, about = "", coords = null, around = null, catego
   const known = sight(all);
   // Named in full it is the sight itself, whatever its name says: Villa Borghese is a park, not a place to stay
   if (known && sights?.has(parts[0])) return out(known);
-  // A town whose name has such a word in it is a town: Fort Kochi, Port Blair, Mount Abu. What comes after says more: "Srisailam — parking"
+  // A town whose name has such a word in it is a town: Fort Kochi, Port Blair, Mount Abu. What comes after says more: "Chandrapur — parking"
   const town = parts.length && !known ? (places().get(parts[0]) ?? null) : null;
   const more = () => {
     for (const part of parts.slice(1)) {

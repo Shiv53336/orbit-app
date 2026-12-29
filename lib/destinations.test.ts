@@ -5,11 +5,11 @@ import { addPlaces } from "./arrange";
 describe("trips with several places", () => {
   it("turns stays into day ranges", () => {
     const d = toDestinations([
-      { id: "a", name: "Srisailam", days: 2 },
-      { id: "b", name: "Mahanandi", days: 1 },
-      { id: "c", name: "Tirupati", coords: { lat: 13.6, lng: 79.4 }, days: 2 },
+      { id: "a", name: "Chandrapur", days: 2 },
+      { id: "b", name: "Asifabad", days: 1 },
+      { id: "c", name: "Nashik", coords: { lat: 13.6, lng: 79.4 }, days: 2 },
     ]);
-    expect(d.map((x) => [x.name, x.fromDay, x.toDay])).toEqual([["Srisailam", 1, 2], ["Mahanandi", 3, 3], ["Tirupati", 4, 5]]);
+    expect(d.map((x) => [x.name, x.fromDay, x.toDay])).toEqual([["Chandrapur", 1, 2], ["Asifabad", 3, 3], ["Nashik", 4, 5]]);
     expect(d[2].coords).toEqual({ lat: 13.6, lng: 79.4 });
     expect("coords" in d[0]).toBe(false);
     expect([spanLabel(3, 3), spanLabel(1, 2)]).toEqual(["Day 3", "Days 1–2"]);

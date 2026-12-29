@@ -15,7 +15,8 @@ const st = (time: string, place: string, c?: [number, number] | null, x: Partial
 const trip = (startDate: string, ...days: Stop[][]) => ({ startDate, days: days.map((stops) => ({ title: "", stops })) }) as unknown as Trip;
 const names = (l: Stop[]) => l.map((s) => s.place);
 const JFK: [number, number] = [40.6413, -73.7781], LHR: [number, number] = [51.47, -0.4543], HND: [number, number] = [35.549, 139.78], LAX: [number, number] = [33.94, -118.4];
-const HYD: [number, number] = [17.385, 78.4867], SRI: [number, number] = [16.074, 78.868], KERALA: [number, number] = [11.75, 75.5];
+const HYD: [number, number] = [17.385, 78.4867], CHD: [number, number] = [19.834, 79.468], KERALA: [number, number] = [11.75, 75.5];
+const NGP: [number, number] = [21.145, 79.087];
 const at = (iso: string) => {
   vi.setSystemTime(new Date(iso));
   return new Date(iso);
@@ -87,12 +88,12 @@ describe("a day with a flight in it", () => {
 });
 
 describe("km that are true", () => {
-  const road = (pin: [number, number] | null) => [st("04:00", "Leave Hyderabad", HYD), st("06:45", "Mannanur checkpost", pin), st("09:15", "Srisailam, parking", SRI)];
+  const road = (pin: [number, number] | null) => [st("04:00", "Leave Nagpur", NGP), st("06:45", "Warora checkpost", pin), st("09:15", "Chandrapur, parking", CHD)];
 
   it("PLN-1: says how many places have no pin, and counts no meal among them", () => {
-    const r = dayRoute([...road([16.36, 78.71]), st("13:30", "Leave for Mahanandi"), st("17:30", "Mahanandi check-in"), st("20:00", "Dinner, rest")]);
+    const r = dayRoute([...road([20.12, 79.31]), st("13:30", "Leave for Asifabad"), st("17:30", "Asifabad check-in"), st("20:00", "Dinner, rest")]);
     expect(r.unpinned).toBe(2);
-    expect(dayRoute(road(HYD)).unpinned).toBe(0);
+    expect(dayRoute(road(NGP)).unpinned).toBe(0);
   });
 
   it("PLN-2, 24, 32: one wrong pin takes no road out of the day, and is one pin to check", () => {
@@ -117,11 +118,11 @@ describe("km that are true", () => {
 });
 
 describe("words", () => {
-  it("PLN-6, 33: Google is asked for a town and the way there, never for 'Leave for Mahanandi' or 'Dinner, rest'", () => {
-    expect(["Leave for Mahanandi", "Leave Hyderabad", "To Madurai", "Mahanandi — check-in", "Lunch at Kashi Chat Bhandar", "Drive to Goa"].map((place) => mapsName({ place }))).toEqual(["Mahanandi", "Hyderabad", "Madurai", "Mahanandi", "Kashi Chat Bhandar", "Goa"]);
+  it("PLN-6, 33: Google is asked for a town and the way there, never for 'Leave for Asifabad' or 'Dinner, rest'", () => {
+    expect(["Leave for Asifabad", "Leave Nagpur", "To Nashik", "Asifabad — check-in", "Lunch at Kashi Chat Bhandar", "Drive to Goa"].map((place) => mapsName({ place }))).toEqual(["Asifabad", "Nagpur", "Nashik", "Asifabad", "Kashi Chat Bhandar", "Goa"]);
     for (const place of ["Dinner, rest", "Lunch", "Sleep early", "Breakfast", "Tea stop on the way"]) expect(navigateUrl({ place, coords: null })).toBeNull();
     expect(navigateUrl({ place: "x", coords: { lat: 1, lng: 2 } })).toBe("https://www.google.com/maps/dir/?api=1&destination=1%2C2");
-    expect(mapsDirectionsUrl({ place: "Lunch", coords: null }, { place: "Leave for Mahanandi", coords: null })).toBe("https://www.google.com/maps/dir/?api=1&destination=Mahanandi&travelmode=driving");
+    expect(mapsDirectionsUrl({ place: "Lunch", coords: null }, { place: "Leave for Asifabad", coords: null })).toBe("https://www.google.com/maps/dir/?api=1&destination=Asifabad&travelmode=driving");
     expect(mapsDirectionsUrl({ place: "Fort", coords: null }, { place: "Dinner, rest", coords: null })).toBeNull();
   });
 
@@ -146,13 +147,13 @@ describe("words", () => {
     expect(["Tuk-tuk", "tuk tuk", "Uber", "Grab"].map(mode)).toEqual(Array(4).fill("drive"));
   });
 
-  it("PLN-35: once it is time, 'Leave Hyderabad' is behind the group", () => {
-    expect(["Leave Hyderabad", "Depart from hotel", "Set off for Pune", "Leave for Mahanandi"].every((place) => isSettingOff({ place }))).toBe(true);
+  it("PLN-35: once it is time, 'Leave Nagpur' is behind the group", () => {
+    expect(["Leave Nagpur", "Depart from hotel", "Set off for Pune", "Leave for Asifabad"].every((place) => isSettingOff({ place }))).toBe(true);
     expect(["Departure lounge", "Leaven Bakery", "Start"].some((place) => isSettingOff({ place }))).toBe(false);
-    const t = trip("2026-12-28", [st("04:00", "Leave Hyderabad", HYD), st("06:45", "Mannanur checkpost", [16.36, 78.71]), st("09:15", "Srisailam", SRI)]);
-    expect(liveStop(t, at("2026-12-28T04:05:00+05:30"))).toMatchObject({ here: true, stop: { place: "Leave Hyderabad" } });
+    const t = trip("2026-12-28", [st("04:00", "Leave Nagpur", NGP), st("06:45", "Warora checkpost", [20.12, 79.31]), st("09:15", "Chandrapur", CHD)]);
+    expect(liveStop(t, at("2026-12-28T04:05:00+05:30"))).toMatchObject({ here: true, stop: { place: "Leave Nagpur" } });
     const later = at("2026-12-28T05:30:00+05:30");
-    expect(liveStop(t, later)).toMatchObject({ here: false, wait: 75, stop: { place: "Mannanur checkpost" } });
+    expect(liveStop(t, later)).toMatchObject({ here: false, wait: 75, stop: { place: "Warora checkpost" } });
     // Half the way is behind it, so it is not told that it is late
     expect(dayLateLine(t.days[0].stops, dayRoute(t.days[0].stops).legs, 330, false)?.tone).toBe("ok");
   });

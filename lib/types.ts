@@ -105,7 +105,7 @@ export interface Stop {
   /** Drive from this stop to the next one on the same day */
   legOverride?: Leg | null;
   /**
-   * A drive that the imported plan gives as one, with stops on the way: "Hyderabad to Srisailam, 210 km" with a
+   * A drive that the imported plan gives as one, with stops on the way: "Nagpur to Chandrapur, 155 km" with a
    * checkpost between. It counts once for the day (lib/geo.ts) while the stop it ends at comes after this one.
    */
   drive?: { km: number; minutes: number; to: string; toStopId: string } | null;
@@ -161,7 +161,7 @@ export interface RoadLeg {
 }
 
 export interface Day {
-  /** The day's route, e.g. "Hyderabad → Srisailam → Mahanandi" */
+  /** The day's route, e.g. "Nagpur → Chandrapur → Asifabad" */
   title: string;
   stops: Stop[];
   /** Where the group sleeps that night */
