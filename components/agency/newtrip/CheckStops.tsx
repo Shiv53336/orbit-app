@@ -13,7 +13,7 @@ import { SwitchRow } from "../../ui/Toggle";
 import { cn } from "../../ui/cn";
 
 /** A stop from the itinerary while it is being checked */
-export type CheckStop = ReadStop & { key: string; included: boolean; looking: boolean };
+export type CheckStop = ReadStop & { key: string; included: boolean; looking: boolean; /** Only this town was found: the pin stands on it */ town?: string };
 
 function StopRow({ s, out, editing, onEdit, update }: { s: CheckStop; /** Ticked, and still not saved: why */ out: string; editing: boolean; onEdit: (on: boolean) => void; update: (p: Partial<CheckStop>) => void }) {
   const mode = MODE_META[s.mode];

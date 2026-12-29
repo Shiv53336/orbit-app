@@ -50,7 +50,19 @@ describe("the journey picture", () => {
     expect(k.places.map((p) => p.name)).toEqual(["Fly to Delhi", "Jaipur", "Agra"]);
     expect(k.stats[0]).toEqual(j.stats[0]);
     const middle = { ...trip, days: [a, { ...b, stops: [b.stops[0], stop("s8", "Fly to Ajmer", 26.45, 74.64)] }, c] } as unknown as Trip;
-    expect(journeyOf(middle, (s) => s.place, "km")!.days[1].lines.length).toBe(1);
+    // The way from last night's place, and the flight
+    expect(journeyOf(middle, (s) => s.place, "km")!.days[1].lines.map((l) => l.dashed)).toEqual([false, true]);
+  });
+
+  it("marks two hotels of one name in two cities, and keeps to one side of the Pacific", () => {
+    const two = { ...trip, days: [{ title: "", stops: [stop("a", "Jaipur Fort", 26.92, 75.8), stop("b", "Hotel", 26.9, 75.8)] }, { title: "", stops: [stop("c", "Taj Mahal", 27.17, 78.04), stop("d", "Hotel", 27.16, 78.05)] }] } as unknown as Trip;
+    const k = journeyOf(two, (s) => s.place, "km")!;
+    expect(k.places.map((p) => `${p.day} ${p.name}`)).toEqual(["1 Jaipur Fort", "1 Hotel", "2 Hotel"]);
+    // The way from last night's hotel is drawn too
+    expect(k.days[1].lines[0].line[0]).toEqual({ lat: 26.9, lng: 75.8 });
+    const over = journeyOf({ ...trip, days: [{ title: "", stops: [stop("a", "Auckland", -36.85, 174.76), stop("b", "Fly to Honolulu", 21.3, -157.86)] }] } as unknown as Trip, (s) => s.place, "km")!;
+    expect(over.places[1].at.lng).toBeCloseTo(202.14, 1);
+    expect(Math.max(...over.days[0].lines[0].line.map((c) => c.lng))).toBeLessThan(204);
   });
 
   it("credits OpenStreetMap when the line follows its roads", () => {

@@ -263,7 +263,7 @@ export function CheckStep({
                   if (s.drive) driven = Math.max(driven, at + s.drive.over);
                   const way = s.drive ? `${fmtKm(s.drive.km)}${s.drive.minutes ? `, ${fmtDrive(s.drive.minutes)}` : ""} to ${s.drive.to}` : "";
                   if (on && s.coords) prev = s;
-                  const where = s.pin === "none" ? "Not on the map" : s.pin === "offline" ? "On the map once you're online" : "";
+                  const where = s.pin === "none" ? "Not on the map" : s.pin === "offline" ? "On the map once you're online" : s.pin === "later" ? "Still to be found on the map" : s.town ? `On the map at ${s.town}` : "";
                   const raw = said.get(s.key);
                   const about = [s.mode !== "stop" ? MODE_META[s.mode].label : "", way, s.note, far, where].map((x) => x.replace(/[.\s]+$/, "")).filter(Boolean).join(". ");
                                   const name = s.place || "Unnamed stop";

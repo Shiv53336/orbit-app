@@ -32,10 +32,6 @@ export const CATEGORY_STYLE: Record<ExpenseCategory, { icon: IconName; bar: stri
 };
 
 /**
- * Day colours on the route map, day chips and day badges. Every one passes 4.5:1 with white
- * text, and neighbouring days differ in hue and lightness (design rules board, card 03).
- */
-/**
  * What a category is called on screen. The stored values stay as they were ("Fuel & FASTag",
  * "Tickets & Darshan"), so trips saved by older builds and the closed-test app keep working;
  * only the wording people see is worldwide.
@@ -51,10 +47,18 @@ export function vaultCategoryLabel(c: VaultCategory): string {
   return VAULT_CATEGORY_LABEL[c] ?? c;
 }
 
+/**
+ * Day colours on the route map, day chips and day badges. Every one passes 4.5:1 with white
+ * text, and neighbouring days differ in hue and lightness (design rules board, card 03).
+ */
 export const DAY_COLORS = ["#C9480A", "#0B7285", "#364FC7", "#C2255C", "#A15C00", "#237032", "#862E9C", "#7D5E52", "#343A40", "#1864AB", "#087F5B", "#B02A37"];
 
-export function dayColor(day: number): string {
-  return DAY_COLORS[(day - 1) % DAY_COLORS.length];
+/** The same days on the dark theme: lighter, so they stand out on navy and hold dark figures (MAP-91) */
+export const DAY_COLORS_DARK = ["#F59E6B", "#5CC8DB", "#8FA5FF", "#F27DA8", "#E0A84A", "#6FCB80", "#D08BE0", "#C9A89B", "#B4BCC8", "#6DB1F0", "#4FCBA6", "#F08A93"];
+
+export function dayColor(day: number, dark = false): string {
+  const list = dark ? DAY_COLORS_DARK : DAY_COLORS;
+  return list[(day - 1) % list.length];
 }
 
 export const CHIP_CLASS: Record<ChipTone, string> = {

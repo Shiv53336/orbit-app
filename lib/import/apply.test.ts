@@ -4,7 +4,7 @@ import { applyImport, legEnds, planEndDate, planImport, type PickedStop } from "
 import { hasStops, normalizeDraft, type ImportDraft } from "./draft";
 import { MAX_TEXT_SENT, buildGeminiRequest, buildPrompt, parseModelJson, responseText, validateInput } from "./gemini";
 import { pageLines } from "./layout";
-import { fallbackQuery } from "./pins";
+import { simplerName } from "./pins";
 import { AiError, aiErrorFrom, plainProblem } from "./aiErrors";
 import { istDay, rateLimited, resetRateLimit, runImport, takeSlot } from "./server";
 
@@ -299,8 +299,8 @@ describe("helpers", () => {
   });
 
   it("simplifies a place for a second map search", () => {
-    expect(fallbackQuery("Kashi Vishwanath Darshan (Gate 4)")).toBe("Kashi Vishwanath");
-    expect(fallbackQuery("Assi Ghat")).toBeNull();
+    expect(simplerName("Kashi Vishwanath Darshan (Gate 4)")).toBe("Kashi Vishwanath");
+    expect(simplerName("Assi Ghat")).toBe("Assi Ghat");
   });
 });
 

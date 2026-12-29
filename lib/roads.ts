@@ -1,3 +1,4 @@
+import { nightStop } from "./nightStop";
 import { sortStops } from "./dates";
 import { PROVIDERS, canRoute, routeChain } from "./routing/engine";
 import { legKind } from "./routing/kinds";
@@ -5,6 +6,7 @@ import { isRouted, type RoutedKind } from "./routing/types";
 import { arcLine, isRoadMode, legMode, type TravelMode } from "./travel";
 import type { Day, LatLng, RoadLeg, Stop } from "./types";
 import { going } from "./skipped";
+import { haversineKm } from "./haversine";
 
 /**
  * Routes between stops. A day's stops with map pins are sent to the route server as one
@@ -209,8 +211,33 @@ export function missingChains(days: Day[], router: Router = ROUTER): RoadChain[]
       run.push(s);
     }
     flush();
+    // The way from where the group slept to the day's first stop (MAP-9)
+    const from = i ? morningFrom(days, i) : null;
+    const to = from && firstPinned(stops);
+    if (!from || !to || roadFor(from, to)) return;
+    const way = legKind(from, to);
+    if (isRouted(way) && canRoute(way, router)) out.push({ day: i + 1, stops: [from, to], key: roadKey(from, to) + (way === "drive" ? "" : `;${way}`), kind: way });
   });
   return out;
+}
+
+const firstPinned = (sorted: Stop[]): Stop | null => sorted.find((s) => s.coords) ?? null;
+
+/** Closer than this, the night's place and the morning's first stop are one: nothing to drive, draw or count */
+const SAME_PLACE_KM = 1;
+
+/**
+ * The stop a day sets out from when that is not its own first one: where the group slept the night before (nightStop; on
+ * the last day before that has any pin), if the day's first pin is somewhere else. Null when they are the same place.
+ */
+export function morningFrom(days: Pick<Day, "stops">[], dayIdx: number): Stop | null {
+  const first = firstPinned(sortStops(going(days[dayIdx]?.stops ?? [])));
+  if (!first) return null;
+  for (let i = dayIdx - 1; i >= 0; i--) {
+    const last = nightStop(days[i]);
+    if (last) return haversineKm(last.coords!, first.coords!) >= SAME_PLACE_KM ? last : null;
+  }
+  return null;
 }
 
 /** One drive per leg of the chain, from an OSRM /route response. */
@@ -285,13 +312,18 @@ export async function fetchChain(chain: Stop[], signal?: AbortSignal, router: Ro
 /** Saves fetched roads onto the stops they start from — only where the stops still match. */
 export function applyRoads(days: Day[], roads: { stopId: string; road: RoadLeg }[]): Day[] {
   const byId = new Map(roads.map((r) => [r.stopId, r.road]));
+  /** For the last stop of a day: the first one of the day it sets out for */
+  const over = new Map(days.flatMap((d, i) => {
+    const from = i ? morningFrom(days, i) : null;
+    return from ? [[from.id, firstPinned(sortStops(going(d.stops)))!] as const] : [];
+  }));
   return days.map((d) => {
     const sorted = sortStops(going(d.stops));
     let changed = false;
     const stops = d.stops.map((s) => {
       const road = byId.get(s.id);
       if (!road) return s;
-      const next = sorted[sorted.findIndex((x) => x.id === s.id) + 1];
+      const next = over.get(s.id) ?? sorted[sorted.findIndex((x) => x.id === s.id) + 1];
       if (!next?.coords || !s.coords || roadKey(s, next) !== road.key || (road.kind ?? "drive") !== legKind(s, next)) return s;
       changed = true;
       return { ...s, road };
@@ -324,6 +356,8 @@ export interface DayLeg {
   mode: TravelMode | null;
   /** Not a drive: drawn dashed, never along a road */
   dashed: boolean;
+  /** A drive whose road isn't known (yet): the line is straight, so it is drawn as the guess it is */
+  guess?: boolean;
   line: LatLng[];
 }
 
@@ -334,16 +368,15 @@ export interface DayLeg {
  */
 export function dayLegs(stops: Stop[]): DayLeg[] {
   const sorted = sortStops(going(stops)).filter((s) => s.coords);
-  const out: DayLeg[] = [];
-  for (let i = 0; i < sorted.length - 1; i++) {
-    const a = sorted[i];
-    const b = sorted[i + 1];
-    const mode = legMode(a, b);
-    const drive = isRoadMode(mode);
-    // A walk or trek routed on foot follows its path, and stays dashed
-    const road = roadFor(a, b);
-    const line = road ? [a.coords!, ...decodePolyline(road.line).slice(1)] : mode === "flight" ? arcLine(a.coords!, b.coords!) : [a.coords!, b.coords!];
-    out.push({ from: a.id, to: b.id, mode, dashed: !drive, line });
-  }
-  return out;
+  return sorted.slice(1).map((b, i) => legLine(sorted[i], b));
+}
+
+/** One leg as it is drawn */
+export function legLine(a: Stop, b: Stop): DayLeg {
+  const mode = legMode(a, b);
+  const drive = isRoadMode(mode);
+  // A walk or trek routed on foot follows its path, and stays dashed
+  const road = roadFor(a, b);
+  const line = road ? [a.coords!, ...decodePolyline(road.line).slice(1)] : mode === "flight" ? arcLine(a.coords!, b.coords!) : [a.coords!, b.coords!];
+  return { from: a.id, to: b.id, mode, dashed: !drive, ...(drive && !road && haversineKm(a.coords!, b.coords!) > 0.3 ? { guess: true } : {}), line };
 }

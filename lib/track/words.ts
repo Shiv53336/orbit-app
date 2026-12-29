@@ -18,6 +18,8 @@ export function fmtHeight(metres: number, unit: Units = "km"): string {
 /** Metres along a trail: "11 km", "2.4 km", "800 m"; with miles "6.8 mi", "0.5 mi" */
 export function fmtDistance(metres: number, unit: Units = "km"): string {
   if (unit === "km" && metres < 950) return `${Math.max(0, Math.round(metres / 10) * 10)} m`;
+  // A tenth of a mile is 161 m: below that the length is told in feet
+  if (unit === "mi" && metres < 160) return `${Math.max(0, Math.round((metres * FEET_PER_METRE) / 10) * 10)} ft`;
   const v = inUnit(metres / 1000, unit);
   return `${v.toLocaleString("en-US")} ${unitWord(unit)}`;
 }

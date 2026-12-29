@@ -9,6 +9,7 @@ import type { Day, LatLng, Leg, Stop, Trip } from "./types";
 import { fmtDistance, getDistanceUnit, type DistanceUnit } from "./units";
 import { haversineKm } from "./haversine";
 import { going } from "./skipped";
+import { askPlaces } from "./placeServer";
 
 export { haversineKm };
 
@@ -28,6 +29,8 @@ export interface LegInfo extends Leg {
   estimated: boolean;
   /** Measured along the real road (router) */
   road?: boolean;
+  /** A guessed hop under 1 km (its `km` is 0): its length, so a day of short walks in one city still adds up */
+  short?: number;
   /**
    * The distance can't be right for the time between the two stops (a pin is
    * probably on the wrong place). The UI asks to check the pin instead of
@@ -143,8 +146,9 @@ function computedLeg(a: Stop, b: Stop): LegInfo | null {
   }
   const road = roadFor(a, b);
   if (road) return withCheck(a, b, { km: road.km, minutes: road.minutes, estimated: false, road: true, mode });
-  const km = Math.round(haversineKm(a.coords, b.coords) * ROAD_FACTOR);
-  if (km < 1) return { km: 0, minutes: 5, estimated: true, mode };
+  const far = haversineKm(a.coords, b.coords) * ROAD_FACTOR;
+  const km = Math.round(far);
+  if (km < 1) return { km: 0, short: far, minutes: 5, estimated: true, mode };
   return withCheck(a, b, { km, minutes: Math.max(5, Math.round((km / AVG_KMH) * 60 / 5) * 5), estimated: true, mode });
 }
 
@@ -255,7 +259,7 @@ export function dayRoute(stops: Stop[]): DayRoute {
     legs.push(leg);
     if (inDrive(i)) continue;
     if (leg && !leg.suspect) {
-      km += leg.km;
+      km += leg.short ?? leg.km;
       minutes += leg.minutes;
       if (legTimeKnown(leg)) travelMinutes += leg.minutes;
       else if (leg.km >= 1) timeUnknown = true;
@@ -276,7 +280,7 @@ export function dayRoute(stops: Stop[]): DayRoute {
     if (from >= 0 && i - from > 1 && !Array.from({ length: i - from }, (_, k) => from + k).some(inDrive) && legs.slice(from, i).every((l) => !l || l.suspect)) {
       const across = legBetween(stops[from], s);
       if (across && !across.suspect) {
-        km += across.km;
+        km += across.short ?? across.km;
         minutes += across.minutes;
         if (across.km >= 1) timeUnknown = aboutUnknown = true;
         estimated = true;
@@ -297,7 +301,7 @@ export function dayRoute(stops: Stop[]): DayRoute {
   // To a tenth, so a day with one 2 mile way says 2 miles too; a guessed distance stays whole
   // Only places: "Dinner, rest" is nowhere on a map, and the organiser's own km need no pin
   const unpinned = stops.filter((s, i) => !s.coords && !(legs[i - 1] || legs[i]) && !(inDrive(i - 1) || inDrive(i)) && mapsName(s)).length;
-  return { legs, drives, km: estimated ? Math.round(km) : Math.round(km * 10) / 10, minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect: wrong.size, wrong: [...wrong].map((i) => stops[i].id), unpinned };
+  return { legs, drives, km: !estimated ? Math.round(km * 10) / 10 : km < 1 ? 0 : Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect: wrong.size, wrong: [...wrong].map((i) => stops[i].id), unpinned };
 }
 
 /** "212 km · 4h 30m" for a day or the trip, "about 5h" with a trek in it; the time is left out when none is known. */
@@ -421,6 +425,8 @@ export const MAX_WAYPOINTS = 9;
 export interface DayLink {
   url: string;
   whole: boolean;
+  /** How many stops the link holds */
+  stops: number;
 }
 
 /**
@@ -445,7 +451,7 @@ export function mapsDayLink(dayStops: Stop[]): DayLink | null {
   const travel = dayMapsTravel(pinned);
   const via = between.length ? `&waypoints=${encodeURIComponent(between.map(where).join("|"))}` : "";
   const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(where(pinned[0]))}&destination=${encodeURIComponent(where(pinned[pinned.length - 1]))}${via}${travel ? `&travelmode=${travel}` : ""}`;
-  return { url, whole: runs.length === 1 };
+  return { url, whole: runs.length === 1, stops: between.length + 2 };
 }
 
 export const mapsDayUrl = (stops: Stop[]): string | null => mapsDayLink(stops)?.url ?? null;
@@ -464,6 +470,8 @@ export interface PlaceHit {
   coords: LatLng;
   /** OpenStreetMap class, e.g. "place:town" or "amenity:place_of_worship" */
   kind?: string;
+  /** Every part of its address: quarter, town, district, state, country */
+  area?: string;
 }
 
 /** How town-like a result is, for a trip's places: towns and cities first, then villages, regions, the rest. */
@@ -478,56 +486,74 @@ function townRank(h: PlaceHit): number {
 
 /** Answers already fetched this session, so retyping or going back to a word is instant */
 const searchCache = new Map<string, PlaceHit[]>();
-const MAX_CACHED = 80;
+const MAX_CACHED = 300;
 
-function cacheKey(q: string, near: LatLng | null | undefined, towns: boolean): string {
-  return `${towns ? "t" : "a"}|${q.trim().toLowerCase()}|${near ? `${near.lat.toFixed(1)},${near.lng.toFixed(1)}` : ""}`;
+/** Only places inside a square round a point */
+export interface Within {
+  at: LatLng;
+  km: number;
+}
+
+const degrees = ({ at, km }: Within) => {
+  const dLat = km / 111.32;
+  const dLng = km / (111.32 * Math.max(0.1, Math.cos((at.lat * Math.PI) / 180)));
+  return [at.lng - dLng, at.lat - dLat, at.lng + dLng, at.lat + dLat].map((n) => n.toFixed(3)).join(",");
+};
+
+function cacheKey(q: string, near: LatLng | null | undefined, towns: boolean, within?: Within): string {
+  return `${towns ? "t" : "a"}|${q.trim().toLowerCase()}|${within ? degrees(within) : near ? `${near.lat.toFixed(1)},${near.lng.toFixed(1)}` : ""}`;
 }
 
 /** Results for this text that were already fetched (no network), or undefined. */
-export function cachedPlaces(query: string, near?: LatLng | null, opts: { towns?: boolean } = {}): PlaceHit[] | undefined {
+export function cachedPlaces(query: string, near?: LatLng | null, opts: { towns?: boolean; within?: Within } = {}): PlaceHit[] | undefined {
   const direct = parseLatLng(query);
   if (direct) return [{ label: `${direct.lat.toFixed(5)}, ${direct.lng.toFixed(5)}`, detail: "Coordinates", coords: direct }];
-  return searchCache.get(cacheKey(query, near, !!opts.towns));
+  return searchCache.get(cacheKey(query, near, !!opts.towns, opts.within));
 }
 
 /** Turns Photon's answer into hits: duplicates dropped, and for a trip's places, towns first. */
 export function placeHits(json: { features?: { geometry?: { coordinates?: [number, number] }; properties?: Record<string, string | undefined> }[] }, towns: boolean): PlaceHit[] {
   const hits: PlaceHit[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   for (const f of json.features ?? []) {
     const c = f.geometry?.coordinates;
     const p = f.properties ?? {};
     if (!c || !p.name) continue;
     const detail = [p.city ?? p.county ?? p.district, p.state, p.country].filter((x) => x && x !== p.name).join(", ");
     const key = `${p.name}|${detail}`.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    hits.push({ label: p.name, detail, coords: { lat: c[1], lng: c[0] }, kind: p.osm_key ? `${p.osm_key}:${p.osm_value ?? ""}` : undefined });
+    const hit: PlaceHit = { label: p.name, detail, coords: { lat: c[1], lng: c[0] }, kind: p.osm_key ? `${p.osm_key}:${p.osm_value ?? ""}` : undefined, area: [p.locality, p.district, p.city, p.county, p.state, p.country].filter(Boolean).join(", ") };
+    const twin = seen.get(key);
+    // A town, its station and its district read the same: the town itself
+    if (twin !== undefined) {
+      if (!/^place/.test(hits[twin].kind ?? "") && /^place/.test(hit.kind ?? "")) hits[twin] = hit;
+      continue;
+    }
+    seen.set(key, hits.length);
+    hits.push(hit);
   }
   if (towns) hits.sort((a, b) => townRank(a) - townRank(b));
   return hits;
 }
 
 /**
- * Place search via Photon (OpenStreetMap data, free, no key). Online only;
- * typing "lat, lng" works offline. `towns` puts towns and cities first (a trip's places).
+ * Place search in OpenStreetMap's data, by the server lib/placeServer.ts names (Photon, free, no key). Online only;
+ * typing "lat, lng" works offline. `towns` puts towns and cities first (a trip's places). `within` looks in one area
+ * only. `own`: Orbit looks by itself, so it waits for what people type.
  */
-export async function searchPlaces(query: string, near?: LatLng | null, signal?: AbortSignal, opts: { towns?: boolean } = {}): Promise<PlaceHit[]> {
+export async function searchPlaces(query: string, near?: LatLng | null, signal?: AbortSignal, opts: { towns?: boolean; within?: Within; own?: boolean } = {}): Promise<PlaceHit[]> {
   const known = cachedPlaces(query, near, opts);
   if (known) return known;
   const q = query.trim();
   if (q.length < 2) return [];
-  const params = new URLSearchParams({ q, limit: opts.towns ? "8" : "6", lang: "en" });
-  if (near) {
-    params.set("lat", String(near.lat));
-    params.set("lon", String(near.lng));
+  const params = new URLSearchParams({ q, limit: opts.towns ? "8" : opts.own ? "10" : "6", lang: "en" });
+  const bias = opts.within?.at ?? near;
+  if (bias) {
+    params.set("lat", String(bias.lat));
+    params.set("lon", String(bias.lng));
   }
-  const res = await fetch(`https://photon.komoot.io/api/?${params}`, { signal });
-  if (!res.ok) throw new Error(`Search failed (${res.status})`);
-  const hits = placeHits(await res.json(), !!opts.towns);
-  const key = cacheKey(query, near, !!opts.towns);
-  searchCache.set(key, hits);
+  if (opts.within) params.set("bbox", degrees(opts.within));
+  const hits = placeHits((await askPlaces(params, { signal, typed: !opts.own })) as Parameters<typeof placeHits>[0], !!opts.towns);
+  searchCache.set(cacheKey(query, near, !!opts.towns, opts.within), hits);
   if (searchCache.size > MAX_CACHED) searchCache.delete(searchCache.keys().next().value!);
   return hits;
 }

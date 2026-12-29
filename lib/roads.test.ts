@@ -35,7 +35,16 @@ describe("what to fetch", () => {
   it("chains pinned stops by time and breaks at a stop with no pin", () => {
     const days = [day([stop("c", "12:00", SRI), stop("a", "06:00", HYD), stop("b", "09:00", KAL)]), day([stop("x", "08:00", HYD), stop("y", "09:00", null), stop("z", "10:00", KAL)])];
     const chains = missingChains(days);
-    expect(chains.map((c) => [c.day, c.stops.map((s) => s.id)])).toEqual([[1, ["a", "b", "c"]]]);
+    expect(chains.map((c) => [c.day, c.stops.map((s) => s.id)])).toEqual([
+      [1, ["a", "b", "c"]],
+      // And the way from where Day 1 ended to where Day 2 starts (MAP-9)
+      [2, ["c", "x"]],
+    ]);
+    // It is saved on the last stop of the evening before
+    const road = { key: roadKey(days[0].stops[0], days[1].stops[0]), km: 180, minutes: 240, line: encodePolyline([SRI, HYD]) };
+    const saved = applyRoads(days, [{ stopId: "c", road }]);
+    expect(saved[0].stops.find((s) => s.id === "c")?.road).toEqual(road);
+    expect(missingChains(saved).map((c) => c.day)).toEqual([1]);
   });
 
   it("a day with more pinned stops than the router takes is routed in pieces, to the last stop", () => {

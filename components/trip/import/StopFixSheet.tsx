@@ -74,7 +74,7 @@ export function StopFixSheet({
     over.current = want - minutesOfClock(time);
     setTime(time);
   };
-  const where = s.pin === "looking" ? "Looking for it on the map." : s.pin === "offline" ? "It goes on the map once you're online." : s.pin === "none" ? "It isn't on the map, so it has no distance." : "";
+  const where = s.pin === "looking" ? "Looking for it on the map." : s.pin === "offline" ? "It goes on the map once you're online." : s.pin === "none" ? "It isn't on the map, so it has no distance." : s.pin === "later" ? "Orbit goes on looking for it once it is in your plan." : s.town ? `Only the town was found. Its pin stands on ${s.town} until you move it.` : "";
   return (
     <Sheet
       open

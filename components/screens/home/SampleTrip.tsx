@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { fmtTime, fmtWeekdayMonthDay, tripSpan } from "@/lib/dates";
-import { dayTotals } from "@/lib/dayNumbers";
+import { dayTotalsIn } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm } from "@/lib/geo";
 import { sampleDate, sampleTrip, type SampleTrip as Sample } from "@/lib/sampleTrip";
 import { aroundOf, OWN_PIC, stopArt } from "@/lib/stopArt";
@@ -21,7 +21,7 @@ function SampleDay({ trip, day, n, first }: { trip: Sample; day: Day; n: number;
   const date = sampleDate(trip, n);
   const [wd, dn] = [date.toLocaleDateString("en", { weekday: "short" }), date.getDate()];
   const route = dayRoute(day.stops);
-  const total = dayTotals(day);
+  const total = dayTotalsIn(trip.days, n - 1);
   return (
     <section className="pl-day" data-state="upcoming" aria-labelledby={`sample-h-${n}`}>
       <div className="pl-dh">

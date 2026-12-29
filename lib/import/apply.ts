@@ -1,3 +1,4 @@
+import { photoPlace } from "../../components/trip/placeName";
 import { MAX_TRIP_DAYS, addDays, dayDate, dayWithoutDate, diffDays, fmtMonthDay, hasDates, parseISODate, sortStops, toISODate } from "../dates";
 import { haversineKm } from "../geo";
 import { newId } from "../ids";
@@ -72,6 +73,8 @@ export interface PickedStop {
   /** The plan gave no time: `time` only keeps the stop's place in the day (see DraftStop.noTime) */
   noTime?: boolean;
   coords: LatLng | null;
+  /** Only this town was found: the pin stands on it */
+  town?: string;
   /** What to search on the map for it; kept on a stop saved without a pin, so it can be found later */
   mapQuery?: string;
   /** What else the plan says of it (see DraftStop); `planDrive` names the stop it ends at by its place in the list */
@@ -156,11 +159,13 @@ const words = (s: string) => new Set(norm(s).split(" ").filter((w) => w.length >
  *  - pins within 150 m of each other, within two hours;
  *  - the same time, with names that are mostly the same words ("Amber Fort" and "Visit Amber Fort").
  */
-export function sameStop(old: Pick<Stop, "time" | "place" | "placeEn" | "coords">, incoming: Pick<PickedStop, "time" | "place" | "placeEn" | "coords">): boolean {
+export function sameStop(old: Pick<Stop, "time" | "place" | "placeEn" | "coords" | "pin">, incoming: Pick<PickedStop, "time" | "place" | "placeEn" | "coords" | "town">): boolean {
   const names = (x: { place: string; placeEn?: string }) => [x.place, x.placeEn ?? ""].map(norm).filter(Boolean);
   if (names(old).some((a) => names(incoming).includes(a))) return true;
   const apart = Math.abs(minutes(old.time) - minutes(incoming.time));
-  if (old.coords && incoming.coords && haversineKm(old.coords, incoming.coords) <= 0.15 && apart <= 120) return true;
+  // "Lunch" and "Check-out" stand on their town, as every other stop there may: that makes them no twins
+  const itself = (x: { place: string; placeEn?: string }) => !!photoPlace(x.placeEn || x.place);
+  if (old.coords && incoming.coords && !old.pin?.in && !incoming.town && itself(old) && itself(incoming) && haversineKm(old.coords, incoming.coords) <= 0.15 && apart <= 120) return true;
   if (apart !== 0) return false;
   return [old.place, old.placeEn ?? ""].some((a) =>
     [incoming.place, incoming.placeEn ?? ""].some((b) => {
@@ -238,7 +243,7 @@ export function applyImport(
       ...(s.placeEn?.trim() ? { placeEn: s.placeEn.trim() } : {}),
       ...(s.placeEn?.trim() && s.noteEn?.trim() ? { noteEn: s.noteEn.trim() } : {}),
       ...(chips.length ? { chips } : {}),
-      ...(s.coords ? { coords: s.coords } : s.mapQuery?.trim() ? { pinQuery: s.mapQuery.trim().slice(0, 120) } : {}),
+      ...(s.coords ? { coords: s.coords, ...(s.town ? { pin: { for: s.place.trim(), in: s.town } } : {}) } : s.mapQuery?.trim() ? { pinQuery: s.mapQuery.trim().slice(0, 120) } : {}),
       ...(legs.has(at) ? { leg: legs.get(at) } : {}),
       ...(s.closesAt && s.closesAt > s.time ? { closesAt: s.closesAt } : {}),
       ...(stay > 0 ? { stayMin: stay } : {}),

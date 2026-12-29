@@ -8,7 +8,7 @@ import type { DistanceUnit } from "./units";
 /**
  * What a map can show on top of the route: my own dot, the spot a finger is at on the height graph,
  * the places near a stop, the meeting point, and the people who share where they are. The route itself
- * (lib/mapMarkers.ts) knows nothing of these. Data and words only; components/trip/mapOverlay.tsx draws it.
+ * (lib/mapMarkers.ts) knows nothing of these. Data and words only; components/trip/map/Marks.tsx draws it.
  */
 
 /** here, way (on the way), far: a position from the last few minutes. old: seen a while ago, drawn faded with its age. */
@@ -17,8 +17,8 @@ export type MarkTone = "here" | "way" | "far" | "old";
 export interface MapMark {
   id: string;
   coords: LatLng;
-  /** near: a place near a stop, numbered. target: the stop it is near. meeting: the meeting point's flag. person, leader, bus: someone's shared position. */
-  kind: "near" | "target" | "meeting" | "person" | "leader" | "bus";
+  /** near: a place near a stop, numbered. other: a stop of the day beside the pin being placed, a small dot. meeting: the meeting point's flag. person, leader, bus: someone's shared position. */
+  kind: "near" | "other" | "meeting" | "person" | "leader" | "bus";
   /** The number or initials inside */
   text?: string;
   /** Shown under the mark */

@@ -18,6 +18,11 @@ it("names the open-map places service and the owners' map server, with what each
   expect(all).toMatch(/own map server.*area around the trip's stops.*IP address/);
 });
 
+it("names the map and the place search the app was built with", () => {
+  expect(mapServices("osrm")[0]).toMatch(/^OpenFreeMap .*Photon \(komoot\)/);
+  expect(mapServices("osrm", { map: "https://tiles.example.com/x", places: "https://places.example.com/api/" })[0]).toMatch(/^Orbit's own map service .*Orbit's own place search/);
+});
+
 it("is what the privacy page shows", () => {
   const page = readFileSync("app/privacy/page.tsx", "utf8");
   expect(page).toContain("mapServices()");

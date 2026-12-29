@@ -7,7 +7,7 @@
  */
 export const PACK_SOURCE = "pack";
 
-interface Palette {
+export interface Palette {
   land: string;
   park: string;
   wood: string;
@@ -29,7 +29,7 @@ interface Palette {
   halo: string;
 }
 
-const LIGHT: Palette = {
+export const LIGHT: Palette = {
   land: "#f4f1ea",
   park: "#dfe9d3",
   wood: "#d3e2c8",
@@ -51,7 +51,7 @@ const LIGHT: Palette = {
   halo: "#ffffff",
 };
 
-const DARK: Palette = {
+export const DARK: Palette = {
   land: "#111a2c",
   park: "#15283a",
   wood: "#14303a",

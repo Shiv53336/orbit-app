@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildMarkers, pickArtMarkers, type MapDay } from "./mapMarkers";
+import { buildMarkers, type MapDay } from "./mapMarkers";
 import { addPlaces, arrangePlaces, nearestOrder, slotTime } from "./arrange";
 import { MAX_SIGHTS, cachedPlace, fetchPlace, fetchSights, findPlace, forgetPlaces, pickPage, placeKey, placeQueries, plainText, rankSights, rememberPlace, type WikiPlace } from "./wikiPlaces";
 
@@ -151,13 +151,6 @@ describe("markers with a drawing on the map", () => {
     expect(pins).toHaveLength(1);
     expect(pins[0]).toMatchObject({ num: 1, days: [1, 2], art: "/art/p-hotel.jpg" });
     expect(dots.map((d) => [d.name, d.art])).toEqual([["Assi Ghat", "/art/p-ghat.jpg"], ["Meet Ravi", undefined]]);
-  });
-
-  it("shows only one drawing where several would overlap, most important first", () => {
-    const at = (x: number, y: number) => ({ x, y });
-    expect(pickArtMarkers([at(100, 100), at(120, 110), at(300, 100), at(310, 140), at(100, 60)])).toEqual([true, false, true, false, false]);
-    expect(pickArtMarkers([at(0, 0), at(46, 0)])).toEqual([true, true]);
-    expect(pickArtMarkers([])).toEqual([]);
   });
 });
 

@@ -69,6 +69,7 @@ export interface ReviewItem {
   place: string;
   placeEn?: string;
   coords: LatLng | null;
+  town?: string;
 }
 
 /**
@@ -100,6 +101,8 @@ export interface CheckedStop {
   place: string;
   placeEn?: string;
   coords: LatLng | null;
+  /** Only this town was found: the pin stands on it */
+  town?: string;
 }
 
 /** The trip's day a stop goes on */
@@ -117,7 +120,7 @@ export function checkPlan<T extends CheckedStop>(trip: Pick<Trip, "startDate" | 
   const plan = { ...read, extraDays: last - trip.days.length };
   const there = alreadyThere(
     trip.days,
-    ticked.map((s) => ({ key: s.key, day: dayOf(s, plan), time: s.time, place: s.place, placeEn: s.placeEn, coords: s.coords })),
+    ticked.map((s) => ({ key: s.key, day: dayOf(s, plan), time: s.time, place: s.place, placeEn: s.placeEn, coords: s.coords, town: s.town })),
   );
   return { plan, ticked, there, count: ticked.length - there.size };
 }

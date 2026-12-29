@@ -326,6 +326,13 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M10 2h4" />
     </>
   ),
+  locate: (
+    <>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+    </>
+  ),
   navigate: <path d="M3 11 22 2l-9 19-2-8-8-2Z" />,
   expand: (
     <>

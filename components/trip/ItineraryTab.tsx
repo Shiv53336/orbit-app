@@ -91,8 +91,9 @@ export function ItineraryTab() {
     const first = v === "map" && !mapSeen.current && today !== null && getTripUI(trip.id).mapDay === null;
     if (v === "map") mapSeen.current = true;
     setUI({ planView: v, ...(first ? { mapDay: today } : {}) });
-    // From far down one view, the next one starts at its top
+    // From far down one view, the next one starts at its top. The map needs the room the header and the ticket take.
     const at = tabsRef.current;
+    if (v === "map") return void requestAnimationFrame(() => at?.scrollIntoView({ block: "start", behavior: smooth() }));
     if (at && at.getBoundingClientRect().top < (at.closest("main")?.getBoundingClientRect().top ?? 0) + 60) requestAnimationFrame(() => at.scrollIntoView({ block: "start" }));
   }
   /** A day card's Map button, or the whole trip */

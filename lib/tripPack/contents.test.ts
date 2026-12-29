@@ -53,7 +53,7 @@ describe("what goes into a pack", () => {
     expect(list).toEqual([
       { id: "o1", kind: "toilet", title: "Clean toilets at the east gate, free", sub: "Near A, Day 1 · from your leader", coords: { lat: 27, lng: 78 }, day: 1 },
       { id: "node/2", kind: "cash", title: "Near Bank", sub: "Near A, Day 1 · about 5 min walk", coords: { lat: 27.001, lng: 78 }, day: 1 },
-      { id: "node/3", kind: "clinic", title: "Clinic", sub: "Near A, Day 1 · about 2.6 km walk", coords: { lat: 27.02, lng: 78 }, day: 1 },
+      { id: "node/3", kind: "clinic", title: "Clinic", sub: "Near A, Day 1 · about 2.6\u00a0km walk", coords: { lat: 27.02, lng: 78 }, day: 1 },
     ]); // the same machine found again from another stop is one row
     expect(markedPlaces({ days: [{ title: "", stops: [stop("a", 27)] }] }, {}, (s) => s.place)).toEqual([]);
   });

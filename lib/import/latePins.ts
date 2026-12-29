@@ -1,4 +1,5 @@
-import type { Day, LatLng } from "../types";
+import type { Day, Stop } from "../types";
+import { townsOf, type FoundPin } from "./pins";
 
 /**
  * Pins the import could not place, found later. Review searches the map for a limited time and not at all
@@ -9,7 +10,14 @@ import type { Day, LatLng } from "../types";
 export interface PendingDay {
   dayIdx: number;
   stops: { id: string; query: string; place: string }[];
+  /** The towns this day goes through, for the stops whose search names none */
+  around: string[];
 }
+
+const waits = (s: Stop): boolean => !!s.pinQuery && !s.coords;
+
+/** How many stops Orbit is still looking for */
+export const waitingPins = (days: Day[]): number => days.reduce((n, d) => n + d.stops.filter(waits).length, 0);
 
 /** At most this many stops in one go: the map service is shared and asks for few requests */
 export const PINS_PER_RUN = 12;
@@ -18,10 +26,10 @@ export const PINS_PER_RUN = 12;
 export function pendingPins(days: Day[], ready: (stopId: string) => boolean = () => true): PendingDay | null {
   for (let dayIdx = 0; dayIdx < days.length; dayIdx++) {
     const stops = days[dayIdx].stops
-      .filter((s) => s.pinQuery && !s.coords && ready(s.id))
+      .filter((s) => waits(s) && ready(s.id))
       .slice(0, PINS_PER_RUN)
       .map((s) => ({ id: s.id, query: s.pinQuery!, place: s.placeEn || s.place }));
-    if (stops.length) return { dayIdx, stops };
+    if (stops.length) return { dayIdx, stops, around: townsOf(days[dayIdx]) };
   }
   return null;
 }
@@ -31,7 +39,7 @@ export function pendingPins(days: Day[], ready: (stopId: string) => boolean = ()
  * the search ran and found nothing, so it stops waiting (the organiser can still pin it by hand). A stop not
  * in `results` could not be searched and keeps waiting. A stop pinned or removed meanwhile is left alone.
  */
-export function withPins(days: Day[], results: Map<string, LatLng | null>): Day[] {
+export function withPins(days: Day[], results: Map<string, FoundPin | null>): Day[] {
   if (!results.size) return days;
   return days.map((d) => {
     if (!d.stops.some((s) => results.has(s.id) && s.pinQuery)) return d;
@@ -40,8 +48,8 @@ export function withPins(days: Day[], results: Map<string, LatLng | null>): Day[
       stops: d.stops.map((s) => {
         if (!results.has(s.id) || !s.pinQuery) return s;
         const { pinQuery: _done, ...rest } = s;
-        const coords = results.get(s.id);
-        return coords && !s.coords ? { ...rest, coords } : rest;
+        const hit = results.get(s.id);
+        return hit && !s.coords ? { ...rest, coords: hit.coords, pin: { for: s.place, ...(hit.town ? { in: hit.town } : {}) } } : rest;
       }),
     };
   });

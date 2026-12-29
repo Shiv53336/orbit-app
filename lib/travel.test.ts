@@ -145,11 +145,11 @@ describe("flights, trains, boats and walks are kept away from the car router", (
     expect(leg.km).toBeLessThan(11);
     expect(leg.minutes).toBeGreaterThan(120);
     expect(leg.rule).toBe(true);
-    expect(fmtLeg(leg, "km")).toMatch(/^≈ \d+(\.\d)? km · about \dh( \d\dm)?$/);
+    expect(fmtLeg(leg, "km")).toMatch(/^≈\u00a0\d+(\.\d)?\u00a0km · about \dh( \d\dm)?$/);
     // It is not a known time, so nothing that needs one uses it; on screen the day's total says "about" too
     expect(dayRoute([a, b]).travelMinutes).toBe(0);
     expect(dayRoute([a, b]).aboutMinutes).toBe(leg.minutes);
-    expect(fmtRoute(dayRoute([a, b]), "km")).toMatch(/^≈ \d+ km · about \dh( \d\dm)?$/);
+    expect(fmtRoute(dayRoute([a, b]), "km")).toMatch(/^≈\u00a0\d+\u00a0km · about \dh( \d\dm)?$/);
   });
 
   it("a guessed walk in town still shows only its distance", () => {
@@ -157,7 +157,7 @@ describe("flights, trains, boats and walks are kept away from the car router", (
     const b = stop("b", "15:00", "Namche Bazaar", NAMCHE);
     const leg = legBetween(a, b)!;
     expect(leg.rule).toBeUndefined();
-    expect(fmtLeg(leg, "km")).toMatch(/^≈ \d+(\.\d)? km$/);
+    expect(fmtLeg(leg, "km")).toMatch(/^≈\u00a0\d+(\.\d)?\u00a0km$/);
     expect(dayRoute([a, b]).aboutMinutes).toBeUndefined();
   });
 
@@ -166,8 +166,8 @@ describe("flights, trains, boats and walks are kept away from the car router", (
     const b = stop("b", "15:00", "Trek to Namche Bazaar", NAMCHE);
     const leg = legBetween(a, b)!;
     expect(leg).toMatchObject({ km: 11, minutes: 360, estimated: false, mode: "walk" });
-    expect(fmtLeg(leg, "km")).toBe("11 km · 6h");
-    expect(fmtRoute(dayRoute([a, b]), "km")).toBe("11 km · 6h");
+    expect(fmtLeg(leg, "km")).toBe("11\u00a0km · 6h");
+    expect(fmtRoute(dayRoute([a, b]), "km")).toBe("11\u00a0km · 6h");
   });
 
   it("a flight is never taken for a wrong pin", () => {
@@ -195,11 +195,11 @@ describe("drive time, per leg and per day", () => {
 
   it("a leg measured on the road shows km and time", () => {
     const from = { ...a, road: { key: roadKey(a, b), km: 212, minutes: 270, line: encodePolyline([a.coords!, b.coords!]) } };
-    expect(fmtLeg(legBetween(from, b)!, "km")).toBe("212 km · 4h 30m");
+    expect(fmtLeg(legBetween(from, b)!, "km")).toBe("212\u00a0km · 4h 30m");
   });
 
   it("a guessed drive keeps its ≈ in front of both", () => {
-    expect(fmtLeg(legBetween(a, b)!, "km")).toMatch(/^≈ \d+ km · \dh( \d\dm)?$/);
+    expect(fmtLeg(legBetween(a, b)!, "km")).toMatch(/^≈\u00a0\d+\u00a0km · \dh( \d\dm)?$/);
   });
 
   it("a day adds its legs up", () => {
@@ -207,8 +207,8 @@ describe("drive time, per leg and per day", () => {
     const mid = { ...b, legOverride: { km: 110, minutes: 150, toStopId: "c" } };
     const r = dayRoute([from, mid, c]);
     expect(r.travelMinutes).toBe(270);
-    expect(fmtRoute(r, "km")).toBe("200 km · 4h 30m");
-    expect(fmtRoute(r, "mi")).toBe("124 mi · 4h 30m");
+    expect(fmtRoute(r, "km")).toBe("200\u00a0km · 4h 30m");
+    expect(fmtRoute(r, "mi")).toBe("124\u00a0mi · 4h 30m");
   });
 
   it("a day with a guessed flight or walk in it shows its km without a time: part of a day's time would mislead", () => {
@@ -218,7 +218,7 @@ describe("drive time, per leg and per day", () => {
     const r = dayRoute([hotel, fly, tea]);
     expect(r.legs[1]).toMatchObject({ estimated: true });
     expect(r.travelMinutes).toBe(0);
-    expect(fmtRoute(r, "km")).toMatch(/^≈ \d+ km$/);
+    expect(fmtRoute(r, "km")).toMatch(/^≈\u00a0\d+\u00a0km$/);
     // and so does the whole trip
     expect(tripRoute({ days: [day([a, { ...b, legOverride: null }]), day([hotel, fly, tea])] }, (s) => s).travelMinutes).toBe(0);
     expect(tripRoute({ days: [day([a, b])] }, (s) => s).travelMinutes).toBeGreaterThan(0);
@@ -226,7 +226,7 @@ describe("drive time, per leg and per day", () => {
 
   it("stops next to each other show no time", () => {
     const near = stop("n", "07:00", "Next door", { lat: 17.3851, lng: 78.4868 });
-    expect(fmtLeg(legBetween(a, near)!, "km")).toBe("under 1 km");
+    expect(fmtLeg(legBetween(a, near)!, "km")).toBe("under 1\u00a0km");
   });
 });
 

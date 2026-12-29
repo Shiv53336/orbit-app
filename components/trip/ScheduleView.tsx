@@ -1,6 +1,7 @@
 "use client";
 
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { morningLeg } from "@/lib/dayNumbers";
 import { addDays, dayDate, fmtDuration, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, MAX_TRIP_DAYS, sortStops, toISODate, tripPhase } from "@/lib/dates";
 import { dayArt, markedStop } from "@/lib/dayPicture";
 import { destinationRange } from "@/lib/destinations";
@@ -117,6 +118,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
 
   // Each day's content as text, so a day card draws again only when its own day changed
   const zoned = zonesReady();
+  const mornings = useMemo(() => trip.days.map((_, i) => morningLeg(trip.days, i)), [trip.days]);
   const daySigs = useMemo(() => trip.days.map((d) => `${JSON.stringify(d)}${zoned ? "z" : ""}`), [trip.days, zoned]);
   // The time where the trip is, not on this phone (lib/tripClock.ts)
   const nowMin = tripMinutes(trip, now);
@@ -271,6 +273,8 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
               dayNum={n}
               day={trip.days[n - 1]}
               sig={daySigs[n - 1]}
+              morningKm={mornings[n - 1]?.leg.km ?? 0}
+              morningGuess={!!mornings[n - 1]?.leg.estimated}
               wd={weekdayOf(date)}
               dn={String(dateOf(date))}
               date={fmtWeekdayMonthDay(date)}

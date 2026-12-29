@@ -1,573 +1,491 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import type { Map as MLMap, Marker, ScaleControl } from "maplibre-gl";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
+import type { Map as MLMap } from "maplibre-gl";
 import { useOnline } from "@/lib/hooks";
-import type { SavedMap } from "@/lib/tripPack/mapSource";
-import { useSavedMap } from "@/lib/tripPack/useSavedMap";
-import { PIN_ART_PX, buildMarkers, pickLabels, pickArtMarkers, scaleBar, type Box, type DayStop, type MapDay, type Pin, type StopDot } from "@/lib/mapMarkers";
+import { fit, isClear, kmPerPx, zoomAt, type Insets } from "@/lib/mapCamera";
 import type { MapExtras } from "@/lib/mapExtras";
+import { buildMarkers, scaleBar, unwrapDays, type Box, type MapDay } from "@/lib/mapMarkers";
+import { MAP_SOURCE } from "@/lib/mapStyle";
+import { nearLng } from "@/lib/travel";
+import { useSavedMap } from "@/lib/tripPack/useSavedMap";
 import type { LatLng } from "@/lib/types";
 import type { DistanceUnit } from "@/lib/units";
+import { Icon, type IconName } from "../ui/Icon";
+import { addSign, askAgain, loadMapLibre, startMap, styleFor, useDark } from "./map/core";
+import { Marks } from "./map/Marks";
+import { Sketch } from "./map/Sketch";
+import { Stage } from "./map/stage";
+import "./map/map.css";
+import { WAYS, drawWays, waysOf, type Way } from "./map/ways";
 
 export type { MapDay } from "@/lib/mapMarkers";
-import { Icon } from "../ui/Icon";
-import { cn } from "../ui/cn";
-import { SketchOverlay, useMapOverlay } from "./mapOverlay";
 
-/** OpenFreeMap: free vector tiles, no API key. */
-export const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+/** Not closer than this when the map is brought to a day by itself: a street or two round one stop */
+const NEAR_ZOOM = 16;
+/** Round the marks, so their pictures and names are inside the map too */
+const ROOM = { top: 40, side: 34, bottom: 52 };
+/** Pieces of the map that did not come are asked for again after this long */
+const AGAIN_MS = 20_000;
 
-export type MapLibre = typeof import("maplibre-gl");
-let mapLibre: Promise<MapLibre> | null = null;
-
-/** MapLibre is served from /vendor (see scripts/copy-vendor.mjs) and loaded only when a map is shown. */
-export function loadMapLibre(): Promise<MapLibre> {
-  if (!mapLibre) {
-    const base = document.baseURI;
-    mapLibre = import(/* webpackIgnore: true */ /* turbopackIgnore: true */ new URL("vendor/maplibre-gl.js", base).href).then((ml: MapLibre) => {
-      ml.setWorkerUrl(new URL("vendor/maplibre-gl-worker.js", base).href);
-      return ml;
-    });
-    mapLibre.catch(() => {
-      mapLibre = null;
-    });
-  }
-  return mapLibre;
+export interface MapTool {
+  icon: IconName;
+  label: string;
+  onClick: () => void;
+  on?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 }
 
-/** Show place names in English (the free tiles default to each country's own script). */
-export function applyEnglishLabels(map: MLMap) {
-  try {
-    for (const layer of map.getStyle().layers) {
-      if (layer.type !== "symbol" || !map.getLayoutProperty(layer.id, "text-field")) continue;
-      map.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:en"], ["get", "name_en"], ["get", "name:latin"], ["get", "name"]]);
-    }
-  } catch {
-    // A style without these fields keeps its own labels.
-  }
-}
-
-/** The compact credits start open and cover the map until it's moved: start them closed (the "i" opens them). */
-export function closeCredits(el: HTMLElement | null) {
-  el?.querySelectorAll(".maplibregl-compact-show").forEach((n) => n.classList.remove("maplibregl-compact-show"));
+/** A pin stands still in the middle and the map moves under it (PinDrop) */
+export interface Aim {
+  /** Where the map opens */
+  start: LatLng;
+  zoom: number;
+  /** Go there: once for each new key */
+  to?: { key: string; at: LatLng; zoom: number } | null;
+  /** The place under the pin, each time the map comes to rest */
+  onAim: (at: LatLng) => void;
 }
 
 export interface RouteMapProps {
   days: MapDay[];
-  /** The picked day: its stops are numbered and named, the other days dimmed. Null: the whole trip. */
+  /** The picked day: its stops are numbered and named, the other days faint. Null: the whole trip. */
   focus: number | null;
-  /** The stop whose card is open: its marker is ringed */
+  /** The stop whose card is open: its mark is ringed */
   selected: string | null;
-  /** A marker was tapped (its stop and day), or the map itself (null) */
+  /** It was tapped just now: the map brings it into view (a stop that stands on the card by itself does not move the map) */
+  tapped?: boolean;
+  /** A mark was tapped (its stop and day), or the map itself (null) */
   onSelect: (stopId: string | null, day?: number) => void;
   /** km or miles on the distance scale */
   unit: DistanceUnit;
-  /** Full screen: the zoom buttons sit at the top, where nothing else is */
-  full?: boolean;
   /** With it, the map draws from the trip pack's saved map file when the online map can't be had */
   tripId?: string;
   /** What to show on top of the route: my dot, the meeting point, places near a stop, people (lib/mapExtras.ts) */
   extras?: MapExtras;
+  /** A numbered place near a stop was tapped */
+  onMark?: (id: string) => void;
+  /** Round buttons of the screen the map is on, over and under the zoom buttons */
+  above?: MapTool[];
+  below?: MapTool[];
+  /** How much of the map's foot a card covers (px) */
+  bottom?: number;
+  /** Shown instead of the map when nothing has a place yet */
+  empty?: ReactNode;
+  aim?: Aim;
 }
 
-/** The trip's map. It fills the box it is put in: the real map when it loads, else the route drawn from saved stops. */
-export function RouteMap({ days, focus, selected, onSelect, unit, full = false, tripId, extras }: RouteMapProps) {
+/** How the real map is doing */
+type Live = "waiting" | "on" | "gone";
+
+/**
+ * The trip's map. It fills the box it is put in. The route is there at once, drawn from the saved stops; the real map
+ * comes in under it when it has loaded, and what stands on the map is the same in both (map/Marks.tsx).
+ */
+export function RouteMap({ days: given, focus, selected, tapped = false, onSelect, unit, tripId, extras, onMark, above = [], below = [], bottom = 0, empty, aim }: RouteMapProps) {
   const online = useOnline();
-  // The trip pack's map file, if this phone has one: drawn when there is no signal or the online map fails
-  const saved = useSavedMap(tripId);
-  const [netFailed, setNetFailed] = useState(false);
-  const fromPack = !!saved && (!online || netFailed);
-  const [mode, setMode] = useState<"loading" | "live" | "sketch">(online ? "loading" : "sketch");
+  const dark = useDark();
+  const days = useMemo(() => unwrapDays(given), [given]);
   const { pins, dots, stops } = useMemo(() => buildMarkers(days, focus), [days, focus]);
-  const hasPoints = days.some((d) => d.points.length > 0 || !!d.legs?.length) || !!extras?.marks?.length;
+  const saved = useSavedMap(tripId);
+  /** Pieces of the online map are missing on the screen */
+  const [gaps, setGaps] = useState(false);
+  /** The online map let us down while the trip's own map is on this phone: that one, until the signal comes back */
+  const [netBad, setNetBad] = useState(false);
+  const pack = saved && (!online || netBad) ? saved : null;
+  useEffect(() => setNetBad(false), [online]);
+  const [live, setLive] = useState<Live>("waiting");
+  const [attempt, setAttempt] = useState(0);
+  /** Moved or zoomed by hand since it was last brought to a view */
+  const [moved, setMoved] = useState(false);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const box = useRef<HTMLDivElement>(null);
+  const glass = useRef<HTMLDivElement>(null);
+  const [holder, setHolder] = useState<HTMLElement | null>(null);
+  const map = useRef<MLMap | null>(null);
+  const [started, setStarted] = useState<MLMap | null>(null);
+  const failed = useRef(new Map<string, { z: number; x: number; y: number }>());
+  const now = useRef({ tap: (_: LatLng) => {}, dark, saved, ways: [] as Way[], styled: false });
+  Object.assign(now.current, { dark, saved });
 
-  useEffect(() => {
-    if (!online && !saved) setMode("sketch");
-    else setMode((m) => (m === "sketch" ? "loading" : m));
-    if (online) setNetFailed(false);
-  }, [online, saved]);
+  // What the map is about: the picked day, else everything
+  const spots = useMemo<LatLng[]>(() => {
+    const day = focus === null ? undefined : days.find((d) => d.day === focus && d.points.length);
+    return (day ? [day] : days).flatMap((d) => [...d.points.map((p) => p.coords), ...(d.night && !day ? [d.night.coords] : [])]);
+  }, [days, focus]);
+  const lines = useMemo<LatLng[]>(() => {
+    const day = focus === null ? undefined : days.find((d) => d.day === focus && d.points.length);
+    return (day ? [day] : days).flatMap((d) => (d.legs ?? []).flatMap((l) => l.line));
+  }, [days, focus]);
+  const markSpots = extras?.marks;
+  const about = useMemo(() => (spots.length ? spots : (markSpots ?? []).map((m) => m.coords)), [spots, markSpots]);
+  const has = about.length > 0 || !!extras?.me || !!aim;
 
-  if (!hasPoints) {
-    return (
-      <div className="w-full h-full flex flex-col items-center justify-center text-center p-5 bg-well">
-        <p className="t-label text-ink">No stops on the map yet</p>
-        <p className="t-label text-muted mt-1 max-w-[260px]">Open a stop in Days and set its map location. The route then draws itself.</p>
-      </div>
-    );
-  }
+  const [stage] = useState(() => {
+    if (aim) return new Stage({ center: aim.start, zoom: aim.zoom });
+    const start = fit(about.length ? about : [{ lat: 20, lng: 15 }], { w: 360, h: 430 }, { top: ROOM.top, right: 90, bottom: 150, left: ROOM.side }, about.length ? NEAR_ZOOM : 1);
+    return new Stage(start ?? { center: { lat: 20, lng: 15 }, zoom: 1 });
+  });
+  stage.side = aim ? aim.start.lng : about.length ? (Math.min(...about.map((c) => c.lng)) + Math.max(...about.map((c) => c.lng))) / 2 : stage.side;
 
-  return (
-    <div className="relative w-full h-full bg-well">
-      {mode !== "sketch" && (
-        <LiveMap key={fromPack ? "pack" : "net"} saved={fromPack ? saved : null} days={days} pins={pins} dots={dots} stops={stops} focus={focus} selected={selected} unit={unit} full={full} extras={extras} onSelect={onSelect} onFail={() => (saved && !fromPack ? (setNetFailed(true), setMode("loading")) : setMode("sketch"))} onReady={() => setMode("live")} />
-      )}
-      {mode === "sketch" && <SketchMap days={days} pins={pins} dots={dots} stops={stops} focus={focus} selected={selected} unit={unit} extras={extras} onSelect={onSelect} />}
-      {mode === "sketch" && (
-        // Its own strip at the bottom: the sketch keeps the route clear of it
-        <span className="absolute bottom-2.5 left-2.5 z-10 px-2.5 py-1 rounded-lg bg-card/90 border border-line t-label text-muted">
-          {online ? "Route sketch · map tiles unavailable" : "Offline route · from saved stops"}
-        </span>
-      )}
-      {mode === "live" && fromPack && <span className="absolute top-2.5 left-2.5 z-10 px-2.5 py-1 rounded-lg bg-card/90 border border-line t-label text-muted pointer-events-none">Saved map · no signal needed</span>}
-      {mode === "loading" && <div className="absolute inset-0 flex items-center justify-center t-label text-muted pointer-events-none">Loading map…</div>}
-    </div>
-  );
-}
+  // A tap on the map itself puts the open card away; while a pin is placed it brings that spot under the pin
+  now.current.tap = (at) => (aim ? stage.go({ center: at, zoom: stage.cam.zoom }, 300) : onSelect(null));
 
-interface Drawn {
-  days: MapDay[];
-  pins: Pin[];
-  dots: StopDot[];
-  stops: DayStop[];
-  focus: number | null;
-  selected: string | null;
-  unit: DistanceUnit;
-  extras?: MapExtras;
-  onSelect: (stopId: string | null, day?: number) => void;
-}
-
-const rectOf = (el: Element): Box => {
-  const r = el.getBoundingClientRect();
-  return { x: r.left, y: r.top, w: r.width, h: r.height };
-};
-
-function LiveMap({ days, pins, dots, stops, focus, selected, unit, full, extras, onSelect, onFail, onReady, saved }: Drawn & { full: boolean; onFail: () => void; onReady: () => void; saved: SavedMap | null }) {
-  const el = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<MLMap | null>(null);
-  const markers = useRef<Marker[]>([]);
-  const scale = useRef<ScaleControl | null>(null);
-  const lib = useRef<MapLibre | null>(null);
-  const fitted = useRef("");
-  const [ready, setReady] = useState(false);
-  const cb = useRef({ onFail, onReady, onSelect, selected });
-  cb.current = { onFail, onReady, onSelect, selected };
-
-  useEffect(() => {
-    let cancelled = false;
-    let loaded = false;
-    const timer = setTimeout(() => !loaded && cb.current.onFail(), 12_000);
-    (async () => {
-      try {
-        const ml = await loadMapLibre();
-        if (cancelled || !el.current) return;
-        lib.current = ml;
-        const map = new ml.Map({ container: el.current, style: saved ? (saved.style(ml as never, { dark: document.documentElement.classList.contains("dark") }) as never) : STYLE_URL, center: [78.4, 13], zoom: 4.5, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
-        map.touchZoomRotate.disableRotation();
-        mapRef.current = map;
-        map.on("load", () => {
-          loaded = true;
-          clearTimeout(timer);
-          if (cancelled) return;
-          applyEnglishLabels(map);
-          closeCredits(el.current);
-          scale.current = new ml.ScaleControl({ maxWidth: 90, unit: unit === "mi" ? "imperial" : "metric" });
-          map.addControl(scale.current, "bottom-left");
-          setReady(true);
-          cb.current.onReady();
-        });
-        // A tap on the map itself puts the open card away
-        map.on("click", () => cb.current.onSelect(null));
-        map.on("error", () => {
-          if (!loaded) {
-            clearTimeout(timer);
-            cb.current.onFail();
-          }
-        });
-      } catch {
-        clearTimeout(timer);
-        if (!cancelled) cb.current.onFail();
-      }
-    })();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      markers.current.forEach((m) => m.remove());
-      markers.current = [];
-      mapRef.current?.remove();
-      mapRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  /** The buttons, the scale and the card, where they are on the map */
+  const blocked = useCallback((): Box[] => {
+    const frame = box.current?.getBoundingClientRect();
+    if (!frame) return [];
+    const over = [...((box.current?.closest(".om-host") ?? box.current?.parentElement)?.querySelectorAll("[data-map-over]") ?? [])].map((el) => el.getBoundingClientRect());
+    return over.filter((r) => r.width && r.height).map((r) => ({ x: r.left - frame.left - 3, y: r.top - frame.top - 3, w: r.width + 6, h: r.height + 6 }));
   }, []);
+  /** The map did not come: a line at the top of it says so and stays there */
+  const trouble = !pack && !aim && (live === "gone" || gaps || (!online && live !== "on"));
+  const over = useRef({ foot: bottom, head: 0 });
+  over.current = { foot: bottom, head: trouble ? 38 : 0 };
+  const insets = useCallback((foot = over.current.foot): Insets => ({ top: ROOM.top + over.current.head, right: 58 + ROOM.side - 6, bottom: foot + ROOM.bottom, left: ROOM.side }), []);
 
-  useEffect(() => {
-    if (ready) scale.current?.setUnit(unit === "mi" ? "imperial" : "metric");
-  }, [ready, unit]);
-
-  /** Rings the marker whose card is open */
-  const markSelected = (id: string | null) => {
-    for (const m of markers.current) {
-      const node = m.getElement();
-      node.classList.toggle("orbit-pin-on", !!id && (node.dataset.ids ?? "").split(" ").includes(id));
-    }
-  };
-
-  // Draw (and redraw on focus / data change)
-  useEffect(() => {
-    const map = mapRef.current;
-    const ml = lib.current;
-    if (!ready || !map || !ml) return;
-    markers.current.forEach((m) => m.remove());
-    markers.current = [];
-    for (const id of map.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith("orbit-day-"))) map.removeLayer(id);
-    for (const id of Object.keys(map.getStyle().sources).filter((id) => id.startsWith("orbit-day-"))) map.removeSource(id);
-
-    const bounds = new ml.LngLatBounds();
-    const lngLat = (c: LatLng) => [c.lng, c.lat] as [number, number];
-    for (const d of days) {
-      const legs = d.legs ?? [{ line: d.line ?? d.points.map((p) => p.coords), dashed: false }];
-      const dim = focus !== null && focus !== d.day;
-      if (!dim) legs.forEach((l) => l.line.forEach((c) => bounds.extend(lngLat(c))));
-      // Drives are a solid line; a flight, train, boat or walk is dashed (it follows no road)
-      for (const dashed of [false, true]) {
-        const lines = legs.filter((l) => l.dashed === dashed && l.line.length >= 2).map((l) => l.line.map(lngLat));
-        if (!lines.length) continue;
-        const id = `orbit-day-${d.day}${dashed ? "-dash" : ""}`;
-        map.addSource(id, { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: lines } } });
-        map.addLayer({
-          id,
-          type: "line",
-          source: id,
-          layout: { "line-join": "round", "line-cap": dashed ? "butt" : "round" },
-          paint: { "line-color": d.color, "line-width": focus === d.day ? 4.5 : 3, "line-opacity": dim ? 0.2 : 0.9, ...(dashed ? { "line-dasharray": [1.6, 1.6] } : {}) },
-        });
-      }
-    }
-    // Markers that carry a drawing, most important first: the picked day's stops or the night stays, then the dots
-    const withArt: { marker: Marker; node: HTMLElement; coords: LatLng; pin: boolean }[] = [];
-    /** A round drawing inside the marker. Hidden until `orbit-show-photo` is set; if it fails to load, the plain marker stays. */
-    const addArt = (node: HTMLElement, art: string, ring: string, badge?: string) => {
-      const wrap = document.createElement("span");
-      wrap.className = badge ? "orbit-pin-photo" : "orbit-pin-photo orbit-pin-photo-sm";
-      wrap.style.borderColor = ring;
-      const img = document.createElement("img");
-      img.alt = "";
-      img.decoding = "async";
-      img.src = art;
-      img.addEventListener("error", () => {
-        node.dataset.photo = "broken";
-        node.classList.remove("orbit-show-photo");
-      });
-      wrap.appendChild(img);
-      if (badge) {
-        const b = document.createElement("span");
-        b.className = "orbit-pin-photo-num";
-        b.style.background = ring;
-        b.textContent = badge;
-        wrap.appendChild(b);
-      }
-      node.prepend(wrap);
-    };
-    /** A marker is a button: a tap opens its stop's card */
-    const button = (ids: string[], day: number, label: string, dimmed: boolean) => {
-      const node = document.createElement("button");
-      node.type = "button";
-      node.className = "orbit-pin";
-      node.dataset.ids = ids.join(" ");
-      node.style.opacity = dimmed ? "0.3" : "1";
-      node.setAttribute("aria-label", label);
-      node.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        cb.current.onSelect(ids[0], day);
-      });
-      return node;
-    };
-    const dotMarkers: typeof withArt = [];
-    /** Markers that carry a name under them (a night stay on a short trip, every stop of the picked day) */
-    const named: { node: HTMLElement; label: HTMLElement }[] = [];
-    for (const d of dots) {
-      const node = button([d.id], d.day, `Day ${d.day}: ${d.name}`, focus !== null);
-      const dot = document.createElement("span");
-      dot.className = "orbit-stop-dot";
-      dot.style.color = d.color;
-      node.appendChild(dot);
-      const marker = new ml.Marker({ element: node }).setLngLat(lngLat(d.coords)).addTo(map);
-      markers.current.push(marker);
-      if (focus === null) {
-        bounds.extend(lngLat(d.coords));
-        if (d.art) {
-          addArt(node, d.art, d.color);
-          dotMarkers.push({ marker, node, coords: d.coords, pin: false });
-        }
-      }
-    }
-    for (const p of pins) {
-      const node = button([p.id], p.days[0], `Day ${p.days.join(" and ")} night stay: ${p.name}`, focus !== null);
-      const dot = document.createElement("span");
-      dot.className = "orbit-pin-dot";
-      dot.style.background = p.color;
-      dot.textContent = String(p.num);
-      node.appendChild(dot);
-      if (focus === null && pins.length <= 6) {
-        const label = document.createElement("span");
-        label.className = "orbit-pin-label";
-        label.textContent = p.name;
-        node.appendChild(label);
-        named.push({ node, label });
-      }
-      const marker = new ml.Marker({ element: node, anchor: "top", offset: [0, -12] }).setLngLat(lngLat(p.coords)).addTo(map);
-      markers.current.push(marker);
-      if (focus === null) {
-        bounds.extend(lngLat(p.coords));
-        if (p.art) {
-          addArt(node, p.art, p.color, String(p.num));
-          withArt.push({ marker, node, coords: p.coords, pin: true });
-        }
-      }
-    }
-    // The picked day: every stop numbered in visit order, with its name
-    for (const s of stops) {
-      const node = button(s.ids, s.day, `Stop ${s.nums.join(" and ")}: ${s.name}`, false);
-      const dot = document.createElement("span");
-      dot.className = "orbit-pin-dot orbit-pin-num";
-      dot.style.background = s.color;
-      dot.textContent = s.label;
-      node.appendChild(dot);
-      const label = document.createElement("span");
-      label.className = "orbit-pin-label";
-      label.textContent = s.name;
-      node.appendChild(label);
-      named.push({ node, label });
-      const marker = new ml.Marker({ element: node, anchor: "top", offset: [0, -14] }).setLngLat(lngLat(s.coords)).addTo(map);
-      markers.current.push(marker);
-      bounds.extend(lngLat(s.coords));
-      if (s.art) {
-        addArt(node, s.art, s.color, s.label);
-        withArt.push({ marker, node, coords: s.coords, pin: true });
-      }
-    }
-    withArt.push(...dotMarkers);
-    const declutter = () => {
-      // Drawings that would overlap fall back to their plain marker until the map is zoomed in
-      const live = withArt.filter((m) => m.node.dataset.photo !== "broken");
-      const show = pickArtMarkers(live.map((m) => map.project([m.coords.lng, m.coords.lat])));
-      live.forEach((m, i) => {
-        m.node.classList.toggle("orbit-show-photo", show[i]);
-        if (m.pin) m.marker.setOffset([0, show[i] ? -PIN_ART_PX / 2 : m.node.querySelector(".orbit-pin-num") ? -14 : -12]);
-      });
-      // A name that would cover another name or another stop's number waits until there is room; a tap still gives it
-      if (named.length) {
-        const heads = named.map(({ node }) => rectOf(node.querySelector(".orbit-show-photo .orbit-pin-photo") ?? node.querySelector(".orbit-pin-dot")!));
-        const fits = pickLabels(named.map(({ label }) => rectOf(label)), heads);
-        named.forEach(({ label }, i) => label.classList.toggle("orbit-pin-label-off", !fits[i]));
-      }
-    };
-    declutter();
-    map.on("moveend", declutter);
-    map.on("zoomend", declutter);
-    markSelected(cb.current.selected);
-    // Fit the route once per view (a day picked, a stop moved), not each time the plan is saved: the person may have zoomed.
-    // Room for the buttons (top and right) and the names under the pins, no more, so the route fills the box
-    const view = `${focus}|${bounds.isEmpty() ? "" : bounds.toArray().flat().map((n) => n.toFixed(4)).join(",")}`;
-    if (!bounds.isEmpty() && view !== fitted.current) {
-      fitted.current = view;
-      map.fitBounds(bounds, { padding: { top: 64, bottom: 48, left: 56, right: 64 }, maxZoom: 13, duration: 600 });
-    }
-    return () => {
-      map.off("moveend", declutter);
-      map.off("zoomend", declutter);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, days, pins, dots, stops, focus]);
-
-  useMapOverlay(ready, mapRef, lib, extras);
-
-  // The stop whose card opened: ring it, and bring it out from under the card if it sits there
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!ready || !map) return;
-    markSelected(selected);
-    if (!selected) return;
-    const at = stops.find((s) => s.ids.includes(selected))?.coords ?? pins.find((p) => p.id === selected)?.coords ?? dots.find((d) => d.id === selected)?.coords;
-    if (!at) return;
-    const p = map.project([at.lng, at.lat]);
-    const { clientWidth: w, clientHeight: h } = map.getContainer();
-    // ...or from under the zoom buttons in the top corner
-    const underButtons = p.x > w - 84 && p.y < (full ? 130 : 190);
-    if (underButtons || p.x < 24 || p.x > w - 24 || p.y < 60 || p.y > h - (full ? 240 : 40)) map.easeTo({ center: [at.lng, at.lat], offset: [0, -Math.min(60, h / 6)], duration: 350 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, ready]);
-
-  const zoomBtn = "w-12 h-12 flex items-center justify-center text-ink hover:bg-well active:bg-well transition";
-  // MapLibre makes its container position:relative, so it gets its own full-size box.
-  return (
-    <div className="absolute inset-0">
-      <div ref={el} className="w-full h-full" />
-      {ready && (
-        <div className={cn("absolute right-2.5 z-10 flex flex-col rounded-2xl overflow-hidden bg-card/95 border border-line shadow-md divide-y divide-line", full ? "top-2.5" : "top-[68px]")}>
-          <button type="button" onClick={() => mapRef.current?.zoomIn()} aria-label="Zoom in" title="Zoom in" className={zoomBtn}>
-            <Icon name="plus" className="w-5 h-5" strokeWidth={2.4} />
-          </button>
-          <button type="button" onClick={() => mapRef.current?.zoomOut()} aria-label="Zoom out" title="Zoom out" className={zoomBtn}>
-            <Icon name="minus" className="w-5 h-5" strokeWidth={2.4} />
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** The size of a box on screen, kept up to date, so the sketch is drawn in real pixels at any size (full screen too). */
-function useBoxSize() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 360, h: 300 });
-  useEffect(() => {
-    const node = ref.current;
+  // The size of the box, kept up to date (full screen, a card that comes and goes, the phone turned)
+  useLayoutEffect(() => {
+    const node = box.current;
     if (!node) return;
     const read = () => {
-      const { width, height } = node.getBoundingClientRect();
-      if (width > 0 && height > 0) setSize((s) => (Math.abs(s.w - width) < 1 && Math.abs(s.h - height) < 1 ? s : { w: width, h: height }));
+      const { width: w, height: h } = node.getBoundingClientRect();
+      if (!w || !h) return;
+      stage.size = { w, h };
+      setSize((s) => (Math.abs(s.w - w) < 1 && Math.abs(s.h - h) < 1 ? s : { w, h }));
     };
     read();
-    if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(read);
     ro.observe(node);
     return () => ro.disconnect();
-  }, []);
-  return [ref, size] as const;
-}
+  }, [stage, has]);
 
-/** A drawn marker that acts as a button: tap, Enter or Space. The tap doesn't also reach the map behind it. */
-/** A pressable mark in the sketch: the keyboard focus shows as a round ring, not the browser's box around the name too. */
-const HIT = "cursor-pointer outline-none [&:focus-visible>circle:first-child]:stroke-current [&:focus-visible>circle:first-child]:stroke-2";
+  // The real map, under the marks once it has something to show
+  useEffect(() => {
+    if (!has) return;
+    let gone = false;
+    let got = false;
+    let pieces = false;
+    let mine: MLMap | null = null;
+    setLive("waiting");
+    setGaps(false);
+    failed.current.clear();
+    (async () => {
+      try {
+        const ml = await loadMapLibre();
+        if (gone || !glass.current) return;
+        const m = startMap(ml, glass.current, { saved: null, dark: now.current.dark, camera: stage.cam });
+        mine = map.current = m;
+        now.current.styled = false;
+        // With every look, the first one too: the road signs' plate and the route's lines go on again
+        m.on("style.load", () => {
+          now.current.styled = true;
+          addSign(m, now.current.dark);
+          drawWays(m, now.current.ways, now.current.dark);
+        });
+        const show = () => {
+          if (gone || got || !m.loaded()) return;
+          got = true;
+          // It takes over where the drawn route is
+          stage.stop();
+          m.jumpTo({ center: [stage.cam.center.lng, stage.cam.center.lat], zoom: stage.cam.zoom });
+          stage.map = m;
+          setHolder(m.getCanvasContainer());
+          setLive("on");
+        };
+        m.on("move", () => stage.map === m && stage.follow({ center: { lat: m.getCenter().lat, lng: m.getCenter().lng }, zoom: m.getZoom() }));
+        m.on("moveend", () => stage.map === m && stage.settle());
+        m.on("movestart", (e) => stage.map === m && (e as { originalEvent?: unknown }).originalEvent && setMoved(true));
+        m.on("click", (e) => !(e.originalEvent.target as Element | null)?.closest?.("[data-m],[data-tap]") && now.current.tap({ lat: e.lngLat.lat, lng: e.lngLat.lng }));
+        m.on("sourcedata", (e) => {
+          const tile = (e as { tile?: { hasData?: () => boolean } }).tile;
+          if (e.sourceId !== WAYS && tile?.hasData?.()) pieces = true;
+        });
+        // One piece that did not come is a gap, not the end of the map: it is asked for again
+        m.on("error", (e) => {
+          const at = (e as { tile?: { tileID?: { canonical: { z: number; x: number; y: number } } } }).tile?.tileID?.canonical;
+          if (!at) return;
+          failed.current.set(`${at.z}/${at.x}/${at.y}`, { z: at.z, x: at.x, y: at.y });
+          setGaps(true);
+          if (now.current.saved && navigator.onLine) setNetBad(true);
+        });
+        m.on("idle", () => {
+          if (pieces) show();
+          if (!failed.current.size) setGaps(false);
+        });
+        setStarted(m);
+      } catch {
+        if (!gone) setLive("gone");
+      }
+    })();
+    return () => {
+      gone = true;
+      stage.map = null;
+      map.current = null;
+      setHolder(null);
+      setStarted(null);
+      mine?.remove();
+    };
+  }, [has, attempt, stage]);
 
-const press = (run: () => void) => ({
-  role: "button" as const,
-  tabIndex: 0,
-  onClick: (e: MouseEvent) => {
-    e.stopPropagation();
-    run();
-  },
-  onKeyDown: (e: KeyboardEvent) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    e.preventDefault();
-    run();
-  },
-});
+  // Its look: by day or in the dark, the online map or the trip's saved one
+  const look = useRef<string>("");
+  const ways = useMemo(() => waysOf(days, focus), [days, focus]);
+  now.current.ways = ways;
+  useEffect(() => {
+    if (!started) return void (look.current = "");
+    const want = `${pack ? "pack" : "net"}|${dark}`;
+    const first = !look.current;
+    if (look.current !== want) {
+      look.current = want;
+      if (first && !pack) return;
+      failed.current.clear();
+      now.current.styled = false;
+      void loadMapLibre().then((ml) => map.current === started && started.setStyle(styleFor(ml, pack, dark), { diff: false }));
+    }
+  }, [started, dark, pack]);
+  useEffect(() => {
+    if (started && now.current.styled) drawWays(started, ways, now.current.dark);
+  }, [started, ways]);
 
-/**
- * Offline / no-WebGL fallback: the route drawn from the saved coordinates on squared paper. No land, no roads,
- * no towns: only what the plan itself knows, with a distance scale. The label beside it says so.
- */
-function SketchMap({ days, pins, dots, stops, focus, selected, unit, extras, onSelect }: Drawn) {
-  const [box, { w: W, h: H }] = useBoxSize();
-  // The bottom strip is kept free for the "map unavailable" label; the scale sits top left, clear of it at any width
-  const pad = { t: 40, r: 40, b: 64, l: 40 };
-  const visible = stops.length ? stops.map((s) => s.coords) : focus === null ? [...pins.map((p) => p.coords), ...dots.map((d) => d.coords)] : [];
-  const over = [...(extras?.view?.points ?? []), ...(extras?.marks ?? []).map((m) => m.coords)];
-  const track = days.filter((d) => focus !== null && d.day === focus).flatMap((d) => (d.legs ?? []).flatMap((l) => l.line));
-  const pts = extras?.view?.points.length ? over : visible.length ? [...visible, ...track, ...over] : over.length ? over : [...pins.map((p) => p.coords), ...dots.map((d) => d.coords), ...days.flatMap((d) => d.points.map((p) => p.coords))];
-  const lats = pts.map((c) => c.lat);
-  const lngs = pts.map((c) => c.lng);
-  const midLat = (Math.min(...lats) + Math.max(...lats)) / 2;
-  const kx = Math.cos((midLat * Math.PI) / 180);
-  const minX = Math.min(...lngs) * kx;
-  const maxX = Math.max(...lngs) * kx;
-  const minY = Math.min(...lats);
-  const maxY = Math.max(...lats);
-  const span = Math.max(maxX - minX, maxY - minY, 0.02);
-  const scale = Math.min((W - pad.l - pad.r) / Math.max(maxX - minX, span * 0.3), (H - pad.t - pad.b) / Math.max(maxY - minY, span * 0.3));
-  const cx = (minX + maxX) / 2;
-  const cy = (minY + maxY) / 2;
-  const midX = (pad.l + W - pad.r) / 2;
-  const midY = (pad.t + H - pad.b) / 2;
-  const proj = (c: LatLng) => [midX + (c.lng * kx - cx) * scale, midY - (c.lat - cy) * scale] as const;
-  // One degree of latitude is about 111.32 km
-  const bar = scaleBar(111.32 / scale, 90, unit);
-  const nameW = (name: string) => name.length * 6.2 + 12;
-  // A name near the edge slides sideways so it is never cut off
-  const slide = (name: string, x: number) => Math.min(Math.max(x, nameW(name) / 2 + 4), Math.max(W - nameW(name) / 2 - 4, nameW(name) / 2 + 4)) - x;
-  const stopAt = stops.map((s) => proj(s.coords));
-  const stopNames = pickLabels(
-    stops.map((s, i) => ({ x: stopAt[i][0] + slide(s.name, stopAt[i][0]) - nameW(s.name) / 2, y: stopAt[i][1] + 16, w: nameW(s.name), h: 16 })),
-    stopAt.map(([x, y]) => ({ x: x - 13, y: y - 13, w: 26, h: 26 })),
+  // The missing pieces again: at once when the signal is back, then every little while
+  useEffect(() => {
+    if (!started || !gaps || !online) return;
+    askAgain(started, failed.current);
+    const t = setInterval(() => askAgain(started, failed.current), AGAIN_MS);
+    return () => clearInterval(t);
+  }, [started, gaps, online]);
+
+  // Until it is on show the real map loads what the drawn route is looking at
+  const followDrawn = useCallback(() => {
+    if (stage.map || !map.current) return;
+    map.current.jumpTo({ center: [stage.cam.center.lng, stage.cam.center.lat], zoom: stage.cam.zoom });
+  }, [stage]);
+
+  // The whole route in view: once per view (a day picked), never because a road arrived or the plan was saved while the
+  // person looks somewhere else
+  const whole = useCallback(
+    (ms = 500) => {
+      const to = fit([...about, ...(spots.length ? lines : [])], stage.size, insets(), NEAR_ZOOM);
+      if (to) stage.go(to, ms);
+      setMoved(false);
+    },
+    [about, lines, spots, stage, insets],
   );
-  const on = (ids: string[]) => !!selected && ids.includes(selected);
-  const label = (name: string, dy: number, x: number) => (
-    <g transform={`translate(${slide(name, x)},${dy})`}>
-      <rect x={-nameW(name) / 2} y="0" width={nameW(name)} height="16" rx="4" fill="rgba(19,32,31,0.88)" />
-      <text textAnchor="middle" y="11.5" fontSize="10" fontWeight="700" fill="#fff">
-        {name}
-      </text>
-    </g>
+  const fitted = useRef({ view: "", spots: "", w: 0, h: 0, over: "", at: 0 });
+  const opened = useRef(0);
+  const view = extras?.view ?? null;
+  const viewKey = view?.points.length ? view.key : null;
+  useEffect(() => {
+    if (!size.w || !about.length || aim) return;
+    const was = fitted.current;
+    // A tapped stop's card comes and goes over the view as it is
+    const covered = `${bottom}|${trouble}`;
+    const now = { over: tapped ? was.over : covered, at: performance.now(), view: `${focus}`, spots: about.map((c) => `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`).join("|"), w: size.w, h: size.h };
+    fitted.current = now;
+    if (!was.view) opened.current = now.at;
+    if (viewKey && was.view === now.view) return;
+    if (was.view !== now.view) return whole(was.view ? 500 : 0);
+    if (moved) return;
+    if (was.spots !== now.spots) whole(500);
+    else if (was.w !== now.w || was.h !== now.h) whole(0);
+    // The day's card is measured just after the day was picked: the glide goes on to where the stops clear it
+    else if (was.over !== now.over) whole(opened.current && now.at - opened.current < 1200 ? 0 : 400);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [size, focus, about, viewKey, bottom, trouble, tapped]);
+
+  // Somewhere a button of the page sends the map, and back again when that is over
+  useEffect(() => {
+    if (!view || !viewKey || !stage.size.w) return;
+    const before = view.back ? stage.cam : null;
+    const to = fit(view.points, stage.size, insets(view.bottom), NEAR_ZOOM);
+    if (to) stage.go(to);
+    setMoved(true);
+    return () => {
+      if (before) stage.go(before, 400);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey, stage, size.w > 0]);
+
+  const to = aim?.to ?? null;
+  useEffect(() => {
+    if (to) stage.go({ center: to.at, zoom: to.zoom }, 600);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [to?.key, stage]);
+
+  // The stop somebody tapped comes out from under the card and the buttons
+  useEffect(() => {
+    if (!tapped || !selected || !stage.size.w) return;
+    const at = [...stops.map((s) => ({ ids: s.ids, c: s.coords })), ...pins.map((p) => ({ ids: [p.id], c: p.coords })), ...dots.map((d) => ({ ids: [d.id], c: d.coords }))].find((m) => m.ids.includes(selected))?.c;
+    if (!at) return;
+    const room = { top: 34, right: 34, bottom: bottom + 40, left: 34 };
+    if (isClear(stage.at(at), stage.size, room, blocked())) return;
+    // To the middle of the part that is free
+    const c = fit([at], stage.size, insets(), stage.cam.zoom);
+    if (c) stage.go(c, 350);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, tapped, bottom]);
+
+  // What lies over the map moved: the names are laid out again once it stands there, and once the app's font is in
+  useEffect(() => {
+    const t = requestAnimationFrame(() => stage.settle());
+    return () => cancelAnimationFrame(t);
+  }, [stage, bottom, trouble, moved, live]);
+  useEffect(() => {
+    let on = true;
+    void document.fonts?.ready.then(() => on && stage.settle());
+    return () => {
+      on = false;
+    };
+  }, [stage]);
+
+  // The finger on the height graph may point outside the map
+  const finger = extras?.scrub ?? null;
+  useEffect(() => {
+    if (finger && !isClear(stage.at(finger), stage.size, { top: 8, right: 8, bottom: bottom + 8, left: 8 })) stage.go({ ...stage.cam, center: { lat: finger.lat, lng: nearLng(finger.lng, stage.side) } }, 250);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finger]);
+
+  const bar = useRef<HTMLDivElement>(null);
+  const aimed = useRef("");
+  const onAim = useRef(aim?.onAim);
+  onAim.current = aim?.onAim;
+  const onRest = useCallback(() => {
+    followDrawn();
+    const { lat, lng } = stage.cam.center;
+    const at = `${lat.toFixed(6)},${lng.toFixed(6)}`;
+    if (onAim.current && at !== aimed.current) {
+      aimed.current = at;
+      // Not in the middle of drawing
+      queueMicrotask(() => onAim.current?.({ lat, lng: ((((lng + 180) % 360) + 360) % 360) - 180 }));
+    }
+    const s = scaleBar(kmPerPx(stage.cam), 84, unit);
+    const node = bar.current;
+    if (!node) return;
+    node.hidden = !s;
+    if (!s) return;
+    node.style.setProperty("--w", `${Math.round(s.px)}px`);
+    node.firstElementChild!.textContent = s.label;
+    node.setAttribute("aria-label", `Scale: this line is ${s.label}`);
+  }, [stage, unit, followDrawn]);
+
+  if (!has) return <div className="om-none">{empty ?? <p className="t-label text-ink">Nothing on the map yet</p>}</div>;
+
+  const zoom = (by: number) => {
+    setMoved(true);
+    stage.go(zoomAt(stage.cam, by, { x: stage.size.w / 2, y: (stage.size.h - bottom) / 2 }, stage.size), 250);
+  };
+  const tool = (t: MapTool) => (
+    <button key={t.label} ref={t.ref} type="button" onClick={t.onClick} aria-label={t.label} title={t.label} aria-pressed={t.on} className="om-tool">
+      <Icon name={t.icon} strokeWidth={2} />
+    </button>
   );
+  const marks = (
+    <Marks
+      stage={stage}
+      days={days}
+      pins={pins}
+      dots={dots}
+      stops={stops}
+      focus={focus}
+      selected={selected}
+      extras={extras}
+      insets={insets}
+      blocked={blocked}
+      onSelect={onSelect}
+      onMark={onMark}
+      onSpread={() => setMoved(true)}
+      onRest={onRest}
+      around={`${bottom}|${trouble}|${moved}`}
+    />
+  );
+  const again = () => {
+    if (live === "gone") setAttempt((n) => n + 1);
+    else if (started) askAgain(started, failed.current);
+  };
+  const say = pack
+    ? live === "on" && { text: "Saved map, no signal needed" }
+    : live === "gone"
+      ? { text: "The map can't be shown now", again: true }
+      : !online
+        ? { text: live === "on" ? (gaps ? "No signal. The rest of the map comes later" : "") : "No signal. This is your route" }
+        : gaps
+          ? { text: "Part of the map did not load", again: true }
+          : live === "waiting" && { text: "Loading the map" };
 
   return (
-    <div ref={box} className="absolute inset-0 text-ink">
-      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="block" role="group" aria-label="Route sketch drawn from the saved stops" onClick={() => onSelect(null)}>
-        <defs>
-          <pattern id="orbit-sketch-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-            <path d="M24 0H0V24" fill="none" stroke="currentColor" strokeOpacity="0.12" strokeWidth="0.6" />
-          </pattern>
-        </defs>
-        <rect width={W} height={H} fill="url(#orbit-sketch-grid)" />
-        {days.flatMap((d) => {
-          const dim = focus !== null && focus !== d.day;
-          const legs = d.legs ?? [{ line: d.line ?? d.points.map((p) => p.coords), dashed: false }];
-          return legs
-            .filter((l) => l.line.length >= 2)
-            .map((l, i) => (
-              <polyline
-                key={`${d.day}-${i}`}
-                points={l.line.map((c) => proj(c).join(",")).join(" ")}
-                fill="none"
-                stroke={d.color}
-                strokeWidth={focus === d.day ? 4 : 2.6}
-                strokeLinecap={l.dashed ? "butt" : "round"}
-                strokeLinejoin="round"
-                strokeDasharray={l.dashed ? "7 6" : undefined}
-                opacity={dim ? 0.18 : 0.9}
-              />
-            ));
-        })}
-        {dots.map((d) => {
-          const [x, y] = proj(d.coords);
-          return (
-            <g key={`dot-${d.id}`} transform={`translate(${x},${y})`} opacity={focus === null ? 1 : 0.3} className={HIT} aria-label={`Day ${d.day}: ${d.name}`} {...press(() => onSelect(d.id, d.day))}>
-              <circle r="24" fill="transparent" />
-              {on([d.id]) && <circle r="9" fill="none" stroke={d.color} strokeWidth="2" />}
-              <circle r="4" fill="#fff" stroke={d.color} strokeWidth="2" />
-            </g>
-          );
-        })}
-        {pins.map((p) => {
-          const [x, y] = proj(p.coords);
-          return (
-            <g key={`pin-${p.id}`} transform={`translate(${x},${y})`} opacity={focus === null ? 1 : 0.3} className={HIT} aria-label={`Day ${p.days.join(" and ")} night stay: ${p.name}`} {...press(() => onSelect(p.id, p.days[0]))}>
-              <circle r="24" fill="transparent" />
-              {on([p.id]) && <circle r="15" fill="none" stroke={p.color} strokeWidth="2.5" />}
-              <circle r="11" fill={p.color} stroke="#fff" strokeWidth="2" />
-              <text textAnchor="middle" dy="3.8" fontSize="11" fontWeight="800" fill="#fff">
-                {p.num}
-              </text>
-              {focus === null && pins.length <= 6 && label(p.name, 14, x)}
-            </g>
-          );
-        })}
-        {stops.map((s, i) => {
-          const [x, y] = stopAt[i];
-          return (
-            <g key={`stop-${s.ids[0]}`} transform={`translate(${x},${y})`} className={HIT} aria-label={`Stop ${s.nums.join(" and ")}: ${s.name}`} {...press(() => onSelect(s.ids[0], s.day))}>
-              <circle r="24" fill="transparent" />
-              {on(s.ids) && <circle r="17" fill="none" stroke={s.color} strokeWidth="2.5" />}
-              <circle r="13" fill={s.color} stroke="#fff" strokeWidth="2" />
-              <text textAnchor="middle" dy="4.2" fontSize={s.label.length > 2 ? 9 : 12} fontWeight="800" fill="#fff">
-                {s.label}
-              </text>
-              {stopNames[i] && label(s.name, 16, x)}
-            </g>
-          );
-        })}
-        <SketchOverlay extras={extras} proj={proj} perMetre={scale / 111_320} />
-        {bar && (
-          <g transform="translate(12,26)" aria-label={`Scale: ${bar.label}`}>
-            <path d={`M0 -5V0H${bar.px}V-5`} fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.7" />
-            <text x={bar.px / 2} y="-7" textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor" opacity="0.8">
-              {bar.label}
-            </text>
-          </g>
+    <div ref={box} className="om">
+      <div ref={glass} className="om-glass" data-on={live === "on" || undefined} />
+      {live === "on" && holder ? (
+        createPortal(marks, holder)
+      ) : (
+        <Sketch stage={stage} days={days} focus={focus} onUser={() => setMoved(true)} onTap={(p) => now.current.tap(stage.where(p))}>
+          {marks}
+        </Sketch>
+      )}
+      <div className="om-top">
+        {moved && !aim && (spots.length > 0 || !!about.length) && (
+          <button type="button" data-map-over className="om-pill" onClick={() => whole()}>
+            {focus === null || !stops.length ? "Whole route" : "Whole day"}
+          </button>
         )}
-      </svg>
+        {say && say.text && (
+          <p data-map-over role="status" className="om-say">
+            {say.text}
+            {"again" in say && say.again && (
+              <button type="button" onClick={again}>
+                Try again
+              </button>
+            )}
+          </p>
+        )}
+      </div>
+      <div className="om-tools" data-map-over>
+        {above.map(tool)}
+        {tool({ icon: "plus", label: "Zoom in", onClick: () => zoom(1) })}
+        {tool({ icon: "minus", label: "Zoom out", onClick: () => zoom(-1) })}
+        {below.map(tool)}
+      </div>
+      <div className="om-foot" style={{ bottom }}>
+        <div ref={bar} data-map-over role="img" className="om-scale">
+          <span />
+        </div>
+        <Credit pack={!!pack} />
+      </div>
     </div>
+  );
+}
+
+/** Whose map it is. The short form is always in sight, a tap gives the rest. */
+function Credit({ pack }: { pack: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span data-map-over className="om-credit">
+      {open ? (
+        <>
+          Map data ©{" "}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+            OpenStreetMap
+          </a>
+          {!pack && (
+            <>
+              ,{" "}
+              <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">
+                OpenMapTiles
+              </a>
+              ,{" "}
+              <a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">
+                OpenFreeMap
+              </a>
+            </>
+          )}
+        </>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} aria-label="Map data by OpenStreetMap. Show all credits">
+          © OpenStreetMap
+        </button>
+      )}
+    </span>
   );
 }

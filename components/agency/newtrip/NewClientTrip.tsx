@@ -9,7 +9,7 @@ import { useNow, useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import type { ImportDraft } from "@/lib/import/draft";
 import { PdfReadError } from "@/lib/import/pdf";
-import { matchPins } from "@/lib/import/pins";
+import { matchPins, townsOf } from "@/lib/import/pins";
 import { planProblem } from "@/lib/pay/plan";
 import { phoneCurrency, paiseToInput, parseRupees } from "@/lib/money";
 import { readPeople } from "@/lib/people";
@@ -213,12 +213,12 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
   }, [blank]);
 
   /** Finds the stops on the map while the other questions are answered; what is not found by then is looked for on the trip */
-  async function findPins(list: CheckStop[], ctrl: AbortController) {
+  async function findPins(list: CheckStop[], days: ImportDraft["days"], ctrl: AbortController) {
     const cap = setTimeout(() => ctrl.abort(), pinSearchMs(list.length));
     await matchPins(
-      list.map((s) => ({ key: s.key, query: s.mapQuery ?? "", place: s.placeEn || s.place })),
+      list.map((s) => ({ key: s.key, query: s.mapQuery ?? "", place: s.placeEn || s.place, around: townsOf(days[s.dayIdx]) })),
       null,
-      (key, coords) => setStops((all) => all.map((s) => (s.key === key ? { ...s, coords, looking: false } : s))),
+      (key, coords, _unsure, town) => setStops((all) => all.map((s) => (s.key === key ? { ...s, coords, town, looking: false } : s))),
       ctrl.signal,
     ).catch(() => undefined);
     clearTimeout(cap);
@@ -253,7 +253,7 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
       }
       setReading(null);
       if (got.aiProblem) toast(`${got.aiProblem} Orbit read it on this device instead.`);
-      if (online) void findPins(list, ctrl);
+      if (online) void findPins(list, got.draft.days, ctrl);
     } catch (e) {
       if (ctrl.signal.aborted) return;
       setReading(null);

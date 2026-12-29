@@ -55,7 +55,7 @@ describe("the organiser's own track on a day", () => {
     // 11 km at 4 km/h and 830 m up: about four hours
     expect(t.aboutMinutes).toBeGreaterThan(220);
     expect(t.aboutMinutes).toBeLessThan(270);
-    expect(fmtRoute(t, "km")).toMatch(/^11 km · about 4h/);
+    expect(fmtRoute(t, "km")).toMatch(/^11\u00a0km · about 4h/);
   });
 
   it("uses the recording's hours when it has them, still as about, and the organiser's own time before both", () => {

@@ -159,6 +159,6 @@ describe("words", () => {
 
   it("PLN-45: distances have the figures of the times beside them", () => {
     for (const l of ["bn-BD", "ar-EG", "fa-IR", "mr-IN"]) expect((12.5).toLocaleString(l, { numberingSystem: "latn" })).toMatch(/^12[.,]5$/);
-    expect(fmtDistance(1234)).toBe("1,234 km");
+    expect(fmtDistance(1234)).toBe("1,234\u00a0km");
   });
 });

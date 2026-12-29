@@ -27,7 +27,8 @@ export function fmtMeters(meters: number, unit: DistanceUnit = getDistanceUnit()
     if (mi < 0.1) return `${Math.max(50, Math.round((m * 3.28084) / 50) * 50)} ft`;
     return `${mi >= 10 ? Math.round(mi) : Math.round(mi * 10) / 10} mi`;
   }
-  if (m < 1000) return `${Math.max(10, Math.round(m / 10) * 10)} m`;
+  // From 995 m on it rounds to a whole kilometre
+  if (m < 995) return `${Math.max(10, Math.round(m / 10) * 10)} m`;
   const km = m / 1000;
   return `${km >= 10 ? Math.round(km) : Math.round(km * 10) / 10} km`;
 }
