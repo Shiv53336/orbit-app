@@ -1,22 +1,23 @@
 "use client";
 
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
 import { fmtDateTime } from "@/lib/dates";
 import { useCollection } from "@/lib/hooks";
-import { balanceCounts, settlePlan } from "@/lib/groups/bigSplit";
-import { computeLedger, currencyMeta, currencyOf, formatMoney, stillOwed, type Ledger, type Transfer } from "@/lib/money";
-import { removalLine, removals } from "@/lib/moneyTrace";
+import { BIG_SPLIT, balanceCounts, settlePlan } from "@/lib/groups/bigSplit";
+import { computeLedger, currencyOf, formatMoney, stillOwed, type Ledger, type Transfer } from "@/lib/money";
+import { removals } from "@/lib/moneyTrace";
 import type { CurrencyCode, Payment } from "@/lib/types";
 import { PaperRow } from "../../paper";
+import { confirmAction } from "../../ui/Confirm";
 import { Icon } from "../../ui/Icon";
 import { useFlip } from "../../ui/motion";
 import { RollingNumber } from "../../ui/SlidingTabs";
 import { useTripData } from "../TripContext";
 import { CollectOnBus, useFold } from "./BigSettle";
-import { sentenceCase } from "./CurrencyWallet";
 import { waitForQuiet } from "./holdTaps";
 import { Face, Sec, useNames } from "./parts";
-import { useSettle, useTakeBack } from "./useSettle";
+import { Removed } from "./Removed";
+import { useSettle, useTakeBack, useTakeBackAll } from "./useSettle";
 
 /** Who pays whom, what has been paid, and where each person stands. */
 export function Balances({ ledger, cur, onSettle, onCollect, onShare }: { ledger: Ledger; cur: CurrencyCode; /** Your own payment: the bill, open on it */ onSettle: (t: Transfer) => void; /** Someone pays you by UPI: your QR code */ onCollect: (t: Transfer) => void; onShare: () => void }) {
@@ -37,14 +38,18 @@ export function Balances({ ledger, cur, onSettle, onCollect, onShare }: { ledger
   const done = payments.filter((p) => currencyOf(p) === cur).sort((a, b) => b.createdAt - a.createdAt);
   // A big group: many people paying one person are one line to collect on the bus, with the names a tap away
   const plan = settlePlan(sorted);
-  const [showNames, setShowNames] = useState(false);
   // What I owe stays in view with the names folded away, with its own button
-  const rows = showNames ? sorted : sorted.filter((t) => t.from === me.id || plan.rest.includes(t));
-  const paidFold = useFold(done.length, "payments");
-  const balanceFold = useFold(trip.members.length, "balances");
+  const rows = sorted.filter((t) => t.from === me.id || plan.rest.includes(t));
+  // Dozens marked paid in one tap are one line, and are taken back in one
+  const paid = batches(done);
+  const paidFold = useFold(paid.length, "payments");
   const counts = balanceCounts(ledger.balances);
   // My own balance stays in view when the long list is folded
-  const people = balanceFold.more ? [...trip.members.filter((m) => m.id === me.id), ...trip.members.filter((m) => m.id !== me.id)] : trip.members;
+  // Someone who paid and was taken off the list meanwhile is still in the books
+  const gone = Object.keys(ledger.balances).filter((id) => !trip.members.some((m) => m.id === id) && (ledger.balances[id] || ledger.paid[id])).map((id) => ({ id, name: names.plain(id) }));
+  const everyone: { id: string; name: string }[] = [...trip.members, ...gone];
+  const balanceFold = useFold(everyone.length, "balances");
+  const people = balanceFold.more ? [...everyone.filter((m) => m.id === me.id), ...everyone.filter((m) => m.id !== me.id)] : everyone;
   // The bars keep their scale as people settle: measured against the balances before any payment
   const before = computeLedger(trip.members, expenses, [], cur).balances;
   const widest = Math.max(1, ...Object.values(ledger.balances).map(Math.abs), ...Object.values(before).map(Math.abs));
@@ -59,66 +64,33 @@ export function Balances({ ledger, cur, onSettle, onCollect, onShare }: { ledger
   }, [list]);
   useFlip(box, [sorted.map((t) => `${t.from}-${t.to}`).join(), done.length], cur);
 
+  const row = (t: Transfer) => <PayRow key={`${t.from}-${t.to}`} t={t} cur={cur} upi={upi} onSettle={onSettle} onCollect={onCollect} onPaid={() => void markPaid(t, cur)} />;
   const small = !ledger.transfers.length && owed.length > 0;
   const n = ledger.transfers.length;
 
   return (
     <>
-      <Sec first title={n ? `${n} payment${n > 1 ? "s settle" : " settles"} everything` : small ? "Only small change is left" : "Everything is settled"} />
+      <Sec first title={n ? `${n} payment${n > 1 ? "s settle" : " settles"} ${owed.length ? "all but small change" : "everything"}` : small ? "Only small change is left" : "Everything is settled"} />
       {small ? (
         // No single debt is worth a payment, but together they are: said as it is, not as "settled up"
         <p className="mn-note !mt-0">{owed.map((o) => `${o.id === me.id ? "You are" : `${names.plain(o.id)} is`} still owed ${fm(o.amountPaise)}`).join(". ")}, in shares too small to pay one by one. Round it up between you.</p>
       ) : (
-        !n && !done.length && <p className="mn-note !mt-0">Nothing left to pay in {sentenceCase(currencyMeta(cur).name)}.</p>
+        !n && !done.length && <p className="mn-note !mt-0">Nothing left to pay in {cur}.</p>
       )}
       {plan.collections.map((c) => (
-        <CollectOnBus key={c.to} c={c} cur={cur} lines={showNames} onLines={() => setShowNames((v) => !v)} />
+        <CollectOnBus key={c.to} c={c} cur={cur}>
+          {sorted.filter((t) => t.to === c.to && t.from !== me.id).map(row)}
+        </CollectOnBus>
       ))}
       {(rows.length > 0 || done.length > 0) && (
         <div ref={box} className="mn-box !mt-1">
-          {rows.map((t) => {
-            const toMe = t.to === me.id;
-            const fromMe = t.from === me.id;
-            return (
-              <div key={`${t.from}-${t.to}`} data-flip={`t-${t.from}-${t.to}`} className="mn-pay">
-                <div className="mn-pay-row">
-                  <Pair from={t.from} to={t.to} />
-                  <span>
-                    <b>
-                      {fromMe ? "You pay" : `${names.plain(t.from)} pays`} {names.you(t.to)}
-                    </b>
-                    <small>{fm(t.amountPaise)}</small>
-                  </span>
-                  {fromMe ? (
-                    <button type="button" onClick={() => onSettle(t)} className="mn-btn mn-btn-gold">
-                      Settle up
-                    </button>
-                  ) : (
-                    !(toMe && upi) && (
-                      <button type="button" data-money onClick={() => void markPaid(t, cur)} className="mn-btn mn-btn-line">
-                        {toMe ? "Mark received" : "Mark paid"}
-                      </button>
-                    )
-                  )}
-                </div>
-                {toMe && upi && (
-                  <div className="mn-pay-acts">
-                    <button type="button" onClick={() => onCollect(t)} className="mn-btn mn-btn-line">
-                      Show my UPI QR
-                    </button>
-                    <button type="button" data-money onClick={() => void markPaid(t, cur)} className="mn-btn mn-btn-line">
-                      Mark received
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {done.slice(0, paidFold.shown).map((p) => (
-            <PaidRow key={p.id} p={p} />
-          ))}
+          {rows.map(row)}
+          {paid.slice(0, paidFold.shown).map((list) => (list.length > 1 ? <PaidBatch key={list[0].id} list={list} /> : <PaidRow key={list[0].id} p={list[0]} />))}
           {paidFold.more}
         </div>
+      )}
+      {n > 0 && owed.length > 0 && (
+        <p className="mn-note">{owed.map((o) => `After that, ${o.id === me.id ? "you are" : `${names.plain(o.id)} is`} still owed ${fm(o.amountPaise)}`).join(". ")}, in shares too small to pay one by one.</p>
       )}
       <div className="mn-foot">
         <PaperRow onClick={onShare}>Share who pays whom</PaperRow>
@@ -130,12 +102,12 @@ export function Balances({ ledger, cur, onSettle, onCollect, onShare }: { ledger
           const net = ledger.balances[m.id] ?? 0;
           const you = m.id === me.id;
           const open = Math.abs(net) >= 50;
-          const gotBack = done.filter((p) => names.member(p.to)?.id === m.id).reduce((a, p) => a + p.amountPaise, 0);
-          const paidBack = done.filter((p) => names.member(p.from)?.id === m.id).reduce((a, p) => a + p.amountPaise, 0);
+          const gotBack = done.filter((p) => (names.member(p.to)?.id ?? p.to) === m.id).reduce((a, p) => a + p.amountPaise, 0);
+          const paidBack = done.filter((p) => (names.member(p.from)?.id ?? p.from) === m.id).reduce((a, p) => a + p.amountPaise, 0);
           return (
             <div key={m.id} className="mn-pn">
               <div>
-                <Face member={m} />
+                <Face member={names.member(m.id)} name={m.name} />
                 <div>
                   <b>{you ? "You" : m.name}</b>
                   <small>
@@ -161,21 +133,58 @@ export function Balances({ ledger, cur, onSettle, onCollect, onShare }: { ledger
         {balanceFold.more}
       </div>
 
-      {removed.length > 0 && (
-        <>
-          <Sec title="Removed" side="Kept so nothing leaves unseen" />
-          <div className="mn-box !mt-1">
-            {removed.slice(0, 8).map((l) => (
-              <p key={l.id} className="px-4 py-3 t-body text-ink">
-                {removalLine(l, trip.members)}
-                <span className="block t-label text-muted">{fmtDateTime(l.at)}</span>
-              </p>
-            ))}
-          </div>
-        </>
-      )}
+      <Removed list={removed} />
     </>
   );
+}
+
+/** One payment still to be made. The names have the whole width; the buttons stand under them. */
+function PayRow({ t, cur, upi, onSettle, onCollect, onPaid }: { t: Transfer; cur: CurrencyCode; upi: boolean; onSettle: (t: Transfer) => void; onCollect: (t: Transfer) => void; onPaid: () => void }) {
+  const { me } = useTripData();
+  const names = useNames();
+  const toMe = t.to === me.id;
+  const fromMe = t.from === me.id;
+  return (
+    <div data-flip={`t-${t.from}-${t.to}`} className="mn-pay">
+      <div className="mn-pay-row">
+        <Pair from={t.from} to={t.to} />
+        <span>
+          <b>
+            {fromMe ? "You pay" : `${names.plain(t.from)} pays`} {names.you(t.to)}
+          </b>
+          <small>{formatMoney(t.amountPaise, cur)}</small>
+        </span>
+      </div>
+      <div className="mn-pay-acts">
+        {fromMe ? (
+          <button type="button" onClick={() => onSettle(t)} className="mn-btn mn-btn-gold">
+            Settle up
+          </button>
+        ) : (
+          <>
+            {toMe && upi && (
+              <button type="button" onClick={() => onCollect(t)} className="mn-btn mn-btn-line">
+                Show my UPI QR
+              </button>
+            )}
+            <button type="button" data-money onClick={onPaid} className="mn-btn mn-btn-line">
+              {toMe ? "Mark received" : "Mark paid"}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Payments as they are listed: those one person marked paid together, to the same person, are one entry. */
+function batches(done: Payment[]): Payment[][] {
+  const by = new Map<string, Payment[]>();
+  for (const p of done) {
+    const key = `${p.createdAt}|${p.createdBy}|${p.to}`;
+    by.set(key, [...(by.get(key) ?? []), p]);
+  }
+  return [...by.values()].flatMap((l) => (l.length >= BIG_SPLIT ? [l] : l.map((p) => [p])));
 }
 
 /** The two people of a payment, as overlapping faces */
@@ -183,8 +192,8 @@ function Pair({ from, to }: { from: string; to: string }) {
   const names = useNames();
   return (
     <span className="mn-who" aria-hidden>
-      <Face member={names.member(from)} />
-      <Face member={names.member(to)} />
+      <Face member={names.member(from)} name={names.plain(from)} />
+      <Face member={names.member(to)} name={names.plain(to)} />
     </span>
   );
 }
@@ -212,6 +221,40 @@ function PaidRow({ p }: { p: Payment }) {
           </em>
           <button type="button" aria-label={`Undo this payment of ${amount}`} onClick={() => void takeBack(p)}>
             Undo
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Many payments marked in one tap (BigSettle.tsx): one line, and one Undo that stays. */
+function PaidBatch({ list }: { list: Payment[] }) {
+  const names = useNames();
+  const takeBackAll = useTakeBackAll();
+  const amount = formatMoney(list.reduce((n, p) => n + p.amountPaise, 0), currencyOf(list[0]));
+  async function undo() {
+    if (!(await confirmAction({ title: `Take back ${list.length} payments?`, message: `${list.length} people owe ${names.you(list[0].to)} again, ${amount} in all.`, confirmLabel: "Take them back" }))) return;
+    await takeBackAll(list);
+  }
+  return (
+    <div data-flip={`p-${list[0].id}`} className="mn-pay">
+      <div className="mn-pay-row">
+        <Face member={names.member(list[0].to)} name={names.plain(list[0].to)} />
+        <span>
+          <b>
+            {list.length} people paid {names.you(list[0].to)}
+          </b>
+          <small>{amount}</small>
+          <time dateTime={new Date(list[0].createdAt).toISOString()}>{fmtDateTime(list[0].createdAt)}</time>
+        </span>
+        <div className="mn-paid">
+          <em>
+            <Icon name="check" className="w-4 h-4" strokeWidth={2.4} />
+            Paid
+          </em>
+          <button type="button" aria-label={`Undo these ${list.length} payments of ${amount}`} onClick={() => void undo()}>
+            Undo all
           </button>
         </div>
       </div>

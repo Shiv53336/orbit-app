@@ -22,7 +22,7 @@ describe("reading a store price", () => {
     expect(read("LKR 1,500.00").currency).toBe("LKR");
     // A three-letter code is taken as the code, for every currency Orbit has; one it doesn't have stays unknown
     expect(read("MURs 450.00").currency).toBe("MUR");
-    expect(read("SCRs 450.00").currency).toBeNull();
+    expect(read("XXRs 450.00").currency).toBeNull();
     expect(read("RM 9.90").currency).toBe("MYR");
     expect(read("24,99 €").currency).toBe("EUR");
     expect(read("A$7.99").currency).toBe("AUD");
@@ -38,7 +38,7 @@ describe("reading a store price", () => {
     expect(priceCurrency(read("Rs 450.00"), "en-MU")).toBe("MUR");
     // Rupees in a country that doesn't use them, and a code Orbit has no currency for: not booked
     expect(priceCurrency(read("Rs 450.00"), "en-SC")).toBeNull();
-    expect(priceCurrency(read("SCRs 450.00"), "en-IN")).toBeNull();
+    expect(priceCurrency(read("XXRs 450.00"), "en-IN")).toBeNull();
     expect(priceCurrency(read("$4.99"), "en-CA")).toBe("CAD");
     expect(priceCurrency(read("¥30"), "zh-CN")).toBe("CNY");
     expect(priceCurrency(read("$4.99"), "en-US")).toBe("USD");

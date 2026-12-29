@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { computeLedger, currencyOf, formatMoney, tripCurrencies, type Transfer } from "@/lib/money";
+import { useCollection } from "@/lib/hooks";
+import { computeLedger, currencyOf, formatMoney, phoneCurrency, tripCurrencies, type Transfer } from "@/lib/money";
+import { removals } from "@/lib/moneyTrace";
 import type { CurrencyCode, Expense } from "@/lib/types";
 import { useTripUI, type ExpenseView } from "@/lib/ui-state";
-import { PaperRow } from "../paper";
+import { PaperRow, Ticket } from "../paper";
 import { RollingNumber } from "../ui/SlidingTabs";
 import { shareInvite } from "./actions";
 import { BalanceTicket } from "./expenses/BalanceTicket";
@@ -18,9 +20,10 @@ import { ExpenseSheet } from "./expenses/ExpenseSheet";
 import { SummarySheet } from "./expenses/SummarySheet";
 import { UpiSheet, type UpiTarget } from "./expenses/UpiSheet";
 import { ViewSwitch } from "./expenses/ViewSwitch";
-import { len } from "./expenses/look";
 import "./expenses/money.css";
-import { useExpenseArt } from "./expenses/parts";
+import { useExpenseArt, useFit } from "./expenses/parts";
+import { Removed } from "./expenses/Removed";
+import { SoloBills } from "./expenses/SoloBills";
 import { AddButton, TabBody, TripHeader } from "./parts";
 import { useTripData } from "./TripContext";
 
@@ -35,7 +38,7 @@ const VIEWS: { key: ExpenseView; label: string }[] = [
  * expenses by day, the balances, and what it went on. The pieces are in ./expenses.
  */
 export function ExpensesTab() {
-  const { trip, me, expenses, payments } = useTripData();
+  const { trip, me, expenses, expensesLoading, payments } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [edit, setEdit] = useState<Expense | "new" | null>(null);
   /** "Add expense here" on a stop in the Plan: the new expense starts on that stop */
@@ -58,7 +61,7 @@ export function ExpensesTab() {
     setUI({ settleOpen: false });
   }, [ui.settleOpen, setUI]);
 
-  const currencies = useMemo(() => tripCurrencies(expenses, payments), [expenses, payments]);
+  const currencies = useMemo(() => tripCurrencies(expenses, payments, phoneCurrency()), [expenses, payments]);
   const many = currencies.length > 1;
   const cur = ui.expCurrency && currencies.includes(ui.expCurrency) ? ui.expCurrency : currencies[0];
   // The trip's books, one per currency: nothing is converted
@@ -71,10 +74,27 @@ export function ExpensesTab() {
   const billCurrencies = useMemo(() => [cur, ...currencies.filter((c) => c !== cur)], [cur, currencies]);
 
   const none = !expenses.length && !payments.length;
+  const loading = !!expensesLoading && none;
+  // Who deleted what stays to be read, also when it was all of it
+  const moneyLog = useCollection(trip.id, "moneyLog");
+  const removed = useMemo(() => removals(moneyLog), [moneyLog]);
   // Just one person on the trip: there's nothing to split yet, so it shows what was spent
   const solo = trip.members.length === 1;
   const artOf = useExpenseArt();
-  const total = formatMoney(ledger.totalPaise, cur);
+  const heading = useFit<HTMLSpanElement>(ledger.totalPaise, cur, loading);
+  // Just saved: shown, whatever the list was showing before
+  const landOn = useRef<string | null>(null);
+  function saved(e: Pick<Expense, "id" | "category">) {
+    landOn.current = e.id;
+    if (ui.expCategory !== "All" && ui.expCategory !== e.category) setUI({ expCategory: "All" });
+  }
+  useEffect(() => {
+    if (!landOn.current || edit) return;
+    const row = document.querySelector(`[data-flip="${CSS.escape(landOn.current)}"]`);
+    if (!row) return;
+    landOn.current = null;
+    row.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [expenses, edit, ui.expCategory, ui.expCurrency]);
 
   const bar = useRef<HTMLDivElement>(null);
   /** Where to scroll to once the next view is on the page (setting it sooner is lost while the old one goes) */
@@ -106,17 +126,23 @@ export function ExpensesTab() {
           action={<AddButton onClick={() => setEdit("new")} label="Add expense" />}
           pill={many ? `Trip total in ${cur}` : "Trip total"}
           heading={
-            <span className="mn-fit">
-              <span className="mn-total" style={len(total)}>
-                {/* key: another currency starts fresh instead of rolling from this one's figure */}
-                <RollingNumber key={cur} value={ledger.totalPaise} format={(n) => formatMoney(Math.round(n), cur)} />
+            loading ? (
+              <span className="mn-total mn-wait" role="status" aria-label="Loading the expenses" />
+            ) : (
+              <span ref={heading} className="mn-fit">
+                <span data-fit className="mn-total">
+                  {/* key: another currency starts fresh instead of rolling from this one's figure */}
+                  <RollingNumber key={cur} value={ledger.totalPaise} format={(n) => formatMoney(Math.round(n), cur)} />
+                </span>
               </span>
-            </span>
+            )
           }
           // With nothing logged, or nobody to share with, the trip's dates as on the other tabs
           sub={none || solo ? undefined : `Your share is ${formatMoney(ledger.shares[me.id] ?? 0, cur)}`}
         />
-        <BalanceTicket ledger={ledger} cur={cur} many={many} count={counts.get(cur) ?? 0} open={open} onSettle={() => setBill({ first: null })} onAdd={() => setEdit("new")} onInvite={() => void shareInvite(trip)} />
+        {loading ? <TicketWait /> : <BalanceTicket ledger={ledger} cur={cur} many={many} count={counts.get(cur) ?? 0} open={open} emptied={removed.length > 0} onSettle={() => setBill({ first: null })} onAdd={() => setEdit("new")} onInvite={() => void shareInvite(trip)} />}
+        <SoloBills />
+        {none && !loading && <Removed list={removed} />}
         {!none && (
           <>
             {many && <CurrencyWallet cards={cards} value={cur} onChange={(c) => setUI({ expCurrency: c })} />}
@@ -146,6 +172,7 @@ export function ExpensesTab() {
           expense={edit === "new" ? null : edit}
           atStop={edit === "new" ? presetStop : null}
           startCurrency={none ? null : cur}
+          onSaved={saved}
           onClose={() => {
             setEdit(null);
             setPresetStop(null);
@@ -180,5 +207,17 @@ export function ExpensesTab() {
       {upi && <UpiSheet target={upi} quiet={!!bill} onClose={() => setUpi(null)} />}
       {summary && <SummarySheet currencies={currencies} onClose={() => setSummary(false)} />}
     </>
+  );
+}
+
+/** The ticket while the expenses are on their way: no word about them, since nothing is known yet. */
+function TicketWait() {
+  return (
+    <Ticket className="mn-tk" stub={<div className="mn-wait-tk"><i /></div>}>
+      <div className="mn-wait-tk" aria-hidden>
+        <i />
+        <i />
+      </div>
+    </Ticket>
   );
 }

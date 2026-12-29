@@ -37,7 +37,7 @@ export function PaywallHost({ user }: { user: AppUser }) {
     if (!ok) return;
     try {
       const id = newId();
-      await repo().add(trip.id, "expenses", { id, tripId: trip.id, title: `Orbit ${name}`, amountPaise, currency, category: "Misc", paidBy: me.id, splitMode: "equal", splitAmong: trip.members.map((m) => m.id), exactShares: null, shareUnits: null, day: null, stopId: null, receipt: null, createdAt: Date.now(), createdBy: user.id });
+      await repo().add(trip.id, "expenses", { id, tripId: trip.id, title: `Orbit ${name}`, amountPaise, currency, category: "Misc", paidBy: me.id, paidByName: me.name, splitMode: "equal", splitAmong: trip.members.map((m) => m.id), exactShares: null, shareUnits: null, day: null, stopId: null, receipt: null, createdAt: Date.now(), createdBy: user.id });
       toast("Added to expenses, split across the group");
     } catch (e) {
       toastError((e as Error).message);
