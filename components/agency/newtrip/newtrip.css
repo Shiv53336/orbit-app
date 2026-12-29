@@ -4,10 +4,13 @@
  */
 
 /* ---------- The page ---------- */
+/* Lower than other pages. It grows with large text, so the question stays clear of the bar */
 .ah-new .pp-hero {
-  height: clamp(176px, 28dvh, 214px);
+  height: auto;
+  min-height: clamp(176px, 28dvh, 214px);
 }
 .ah-new .pp-hero-text {
+  padding-top: 66px;
   padding-bottom: 56px;
 }
 .ah-new .pp-hero-title {
