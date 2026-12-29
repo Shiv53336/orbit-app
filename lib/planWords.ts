@@ -1,7 +1,7 @@
-import { dayWithoutDate, fmtSpan, fmtTime, toISODate } from "./dates";
-import { shortPlace } from "../components/trip/placeName";
+import { dayDate, dayWithoutDate, fmtSpan, fmtTime, toISODate } from "./dates";
+import { onTheWay, shortPlace } from "../components/trip/placeName";
 import type { IconName } from "../components/ui/Icon";
-import type { Stop } from "./types";
+import type { Stop, Trip } from "./types";
 
 /** Short words for the Plan: a day in full, a stop as people say it, and the picture that stands for it. */
 
@@ -33,6 +33,27 @@ export function sayStop(place: string): string {
   const base = place.split(/\s[—–-]\s|,|\(/)[0].trim();
   const short = shortPlace(place);
   return base.length <= 34 && base.toLowerCase().startsWith(short.toLowerCase()) ? base : short;
+}
+
+/** A stop that sets off for somewhere: "Leave for Mahanandi", not "Tea stop on the way" */
+const setsOff = (place: string): boolean => onTheWay(place) && !/\bon the way\b/i.test(place);
+
+/** The same after "after", "before" and "close to": setting off for a place is not being there, so "leaving for Mahanandi" */
+export const sayWhen = (place: string): string => (setsOff(place) ? `leaving for ${shortPlace(place)}` : sayStop(place));
+
+/** Which part of the day a free time is in: "After lunch", "On the way to Mahanandi", "Before dinner", "Free all day" */
+export function sayGap(after: string | null, before: string | null): string {
+  if (after !== null) return setsOff(after) ? `On the way to ${shortPlace(after)}` : `After ${sayStop(after)}`;
+  return before !== null ? `Before ${sayWhen(before)}` : "Free all day";
+}
+
+/**
+ * A day in a sentence or on a button: "Saturday", and "Sat 23 January" on a trip that has two of them. `dated` always
+ * gives the date, where the day is far from the one on screen.
+ */
+export function sayTripDay(trip: Pick<Trip, "startDate" | "days">, n: number, dated = false): string {
+  const d = dayDate(trip, n);
+  return dated || trip.days.length > 7 ? sayDay(d) : weekdayOf(d, "long");
 }
 
 /** What a stop that leaves for somewhere else is: "train" for "Train home". Null for any other stop. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bestTime, freeTimes, nearestTime, timeClash } from "./freeTime";
+import { bestTime, freeTimes, hoursOf, nearestTime, timeClash } from "./freeTime";
+import { sayGap } from "./planWords";
 import type { Stop } from "./types";
 
 const at = (lat: number, lng: number) => ({ lat, lng });
@@ -40,6 +41,31 @@ describe("freeTimes", () => {
   });
   it("still offers a time after a late last stop", () => {
     expect(freeTimes([s("Dinner", "20:30")], { coords: null }).at(-1)).toMatchObject({ time: "21:30", after: { id: "Dinner" } });
+  });
+});
+
+describe("a name or a closing time that says when", () => {
+  it("offers the evening to a bar that closes after midnight, and not the morning (STP-4)", () => {
+    const dinner = [s("Dinner", "19:00")];
+    const list = freeTimes(dinner, { coords: null, closesAt: "01:00", name: "Jazz bar" });
+    expect(list.map((f) => [f.time, f.after?.id ?? null])).toEqual([["18:00", null], ["20:00", "Dinner"]]);
+    expect(bestTime(list, "Jazz bar")?.time).toBe("20:00");
+    expect(timeClash(dinner, "20:00", { coords: null, closesAt: "01:00" })).toBeNull();
+    // A place that shuts at 1 PM is still a morning place
+    expect(freeTimes([], { coords: null, closesAt: "13:00" })[0].time).toBe("09:00");
+  });
+
+  it("offers a dinner in the evening and a lunch at midday (STP-16)", () => {
+    const busy = [s("Temple", "08:00"), s("Museum", "16:00"), s("Walk", "17:00")];
+    const pick = (name: string) => bestTime(freeTimes(busy, { coords: null, name }), name)?.time;
+    expect([pick("Dinner with cousins"), pick("Lunch"), pick("Cena con amigos"), pick("Tea with cousins")]).toEqual(["19:30", "13:00", "19:30", "09:00"]);
+    expect(bestTime(freeTimes([], { coords: null, name: "Dinner" }), "Dinner")?.time).toBe("19:30");
+    expect(hoursOf("Sunset Point hotel")).toBeNull();
+  });
+
+  it("keeps a gap that starts on the road apart from the one after getting there (STP-33)", () => {
+    expect([sayGap("Leave for Mahanandi", "Mahanandi check-in"), sayGap("Mahanandi — check-in", null), sayGap(null, "Lunch at Taj"), sayGap(null, null)]).toEqual(["On the way to Mahanandi", "After Mahanandi", "Before lunch", "Free all day"]);
+    expect(timeClash([s("Leave for Mahanandi", "13:30")], "13:45", { coords: null })?.text).toContain("Too soon after leaving for Mahanandi");
   });
 });
 

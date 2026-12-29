@@ -1,19 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import { sceneFor } from "@/lib/cover-scene";
 import { dayDate, fmtTime, sortStops, tripPhase } from "@/lib/dates";
 import { bestTime, freeTimes, nearestTime, timeClash } from "@/lib/freeTime";
-import { dayRoute, fmtKm, nearestKnownCoords } from "@/lib/geo";
+import { dayRoute, fmtKm } from "@/lib/geo";
 import { newId } from "@/lib/ids";
-import { currentDocs, deleteStop, editStop, linksOf, restoreStop, saveStop, stillSo } from "@/lib/ops";
+import { currentDocs, deleteStop, editStop, linkDoc, linksOf, restoreStop, saveStop, stillSo } from "@/lib/ops";
 import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
-import { dateOf, sayDay, sayStop, weekdayOf } from "@/lib/planWords";
+import { dateOf, sayDay, sayGap, sayTripDay, weekdayOf } from "@/lib/planWords";
 import { repo } from "@/lib/repo";
 import { aroundOf, OWN_PIC, sightArt, stopArt } from "@/lib/stopArt";
 import { stopPatch } from "@/lib/stopEdit";
 import { edgeOfDay, nudgeTime, suggestTime } from "@/lib/stopTime";
-import { tripMinutes } from "@/lib/tripClock";
+import { anchorOf, tripMinutes } from "@/lib/tripClock";
 import type { LatLng, Stop } from "@/lib/types";
 import { Img, PaperButton } from "../../paper";
 import { Icon } from "../../ui/Icon";
@@ -57,6 +57,9 @@ interface Draft {
   note: string;
   time: string | null;
 }
+
+/** The longest note the group gets. A longer one stays in the box with a word about it, and is never cut. */
+const NOTE_MAX = 600;
 
 /** Android Back and the bar's arrow do what Escape does: a page on top closes first, and typed words are asked about */
 const pressEscape = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
@@ -154,6 +157,16 @@ function DayTabs({ day, onDay }: { day: number; onDay: (n: number) => void }) {
     if (at) el.scrollLeft = at.offsetLeft - 16;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // A day picked at the edge slides in until it is seen whole
+  useEffect(() => {
+    const el = box.current;
+    const on = el?.children[day - 1] as HTMLElement | undefined;
+    if (!el || !on) return;
+    const left = on.offsetLeft - 16;
+    const right = on.offsetLeft + on.offsetWidth + 16 - el.clientWidth;
+    const to = el.scrollLeft > left ? left : el.scrollLeft < right ? right : null;
+    if (to !== null) el.scrollTo({ left: to, behavior: reducedMotion() ? "auto" : "smooth" });
+  }, [day]);
   if (total < 2) return null;
   return (
     <div ref={box} className="pl-ady no-scrollbar relative" role="radiogroup" aria-label="Day" style={{ "--pl-n": cols } as React.CSSProperties}>
@@ -176,7 +189,7 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
   const { trip, docs } = data;
   const [en] = usePlanEnglish(trip);
   const more = useMoreFields(trip, stop, day, toDay, found);
-  const [note, setNote] = useState(stop?.note ?? draft.current.note);
+  const [note, setNote] = useState(stop?.note ?? (draft.current.note || found?.note || ""));
   const [open, setOpen] = useState(() => checkPin || timing || more.used);
   /** The time picked by hand; null: the best free one */
   const [typed, setTypedTime] = useState<string | null>(stop?.time ?? draft.current.time);
@@ -203,12 +216,12 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
   const total = trip.days.length;
   const onDay = useCallback((n: number) => sortStops(trip.days[n - 1]?.stops ?? []).filter((s) => s.id !== id), [trip.days, id]);
   const others = useMemo(() => onDay(toDay), [onDay, toDay]);
-  const here = { coords: more.coords, stayMin: more.stayMin, closesAt: more.closesAt || null };
+  const here = { coords: more.coords, stayMin: more.stayMin, closesAt: more.closesAt || null, name: more.name };
   const nameOf = (s: Stop) => stopPlace(s, en);
   const dayNow = { nowMin, lastDay: toDay === total };
   const times = freeTimes(others, here, dayNow);
   // With no gap long enough, the time after the day's last stop, as the plan has always offered
-  const time = typed ?? bestTime(times)?.time ?? suggestTime(others, more.coords, nowMin).time;
+  const time = typed ?? bestTime(times, more.name)?.time ?? suggestTime(others, more.coords, nowMin).time;
   // A stop that stays where it is has nothing to say about its time
   const touched = !stop || toDay !== day || time !== stop.time || (more.closesAt || null) !== (stop.closesAt ?? null) || (more.stayMin ?? null) !== (stop.stayMin ?? null);
   const clash = touched ? timeClash(others, time, here, { ...dayNow, name: nameOf }) : null;
@@ -217,13 +230,15 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
   const other = full ? trip.days.map((_, i) => i + 1).filter((n) => n !== toDay && n >= (today ?? 1) && freeTimes(onDay(n), here, { nowMin: n === today ? tripMinutes(trip, new Date()) : null, lastDay: n === total }).length).sort((a, b) => Math.abs(a - toDay) - Math.abs(b - toDay))[0] : undefined;
   const fix = clash && times.length ? nearestTime(times, time) : null;
   const weekday = weekdayOf(dayDate(trip, toDay), "long");
+  /** With its date on a trip that has this weekday twice */
+  const dayName = sayTripDay(trip, toDay);
 
   const mine: Stop = { id, time, place: more.name, note: "", coords: more.coords };
   const list = sortStops([...others, mine]);
   const was = dayRoute(others);
   const now = dayRoute(list);
   const extra = now.km - was.km;
-  const kmLine = !now.known || (!more.coords && !was.known) ? "" : !more.coords || !was.known || !touched ? `${fmtKm(now.km, now.estimated)} in all` : extra < 1 ? `Still ${fmtKm(now.km, now.estimated)}` : `${fmtKm(extra, now.estimated)} more, ${fmtKm(now.km)} in all`;
+  const kmLine = !now.known || (!more.coords && !was.known) ? "" : !more.coords || !was.known || !touched ? `${fmtKm(now.km, now.estimated)} in all` : extra < 1 ? `Still ${fmtKm(now.km, now.estimated)}` : `${fmtKm(extra, now.estimated)} more, ${fmtKm(now.km, now.estimated)} in all`;
 
   // Its drawing, as wide as the page: what it is, else the scene of the place; the map with a pin when nothing fits
   const called = stop && more.name === stop.place ? stopPlace(stop, true) : more.name;
@@ -236,10 +251,18 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
   /** Editing: just the fields that are different now */
   const patch = stop && stopPatch(stop, { ...more.toForm(), note, time, newNext: toDay !== day || following?.id !== more.nextStop?.id });
   const dirty = more.changed || (patch ? toDay !== day || Object.keys(patch).length > 0 : typed !== null || !!note.trim());
-  const label = stop ? "Save changes" : clash || full ? "Add anyway" : `Add to ${weekday}`;
+  const label = stop ? "Save changes" : clash || full ? "Add anyway" : `Add to ${dayName}`;
   useEffect(() => onFoot({ label, busy, dirty }), [label, busy, dirty, onFoot]);
 
-  const noteBox = useRef<HTMLInputElement>(null);
+  const noteBox = useRef<HTMLTextAreaElement>(null);
+  // The note's box is as high as what is in it
+  useLayoutEffect(() => {
+    const el = noteBox.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 3}px`;
+  }, [note]);
+  const noteOver = note.trim().length - NOTE_MAX;
   const moreBox = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!checkPin && !timing && !toNote) return;
@@ -268,18 +291,31 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
       setOpen(true);
       return toastError("Give the stop a name.");
     }
+    if (more.tagsProblem) {
+      setOpen(true);
+      requestAnimationFrame(() => document.getElementById("stop-tags")?.focus());
+      return toastError(more.tagsProblem);
+    }
+    if (noteOver > 0) {
+      noteBox.current?.focus();
+      return toastError(`The note is ${noteOver} ${noteOver === 1 ? "letter" : "letters"} too long.`);
+    }
     // Saved with nothing changed: there is nothing to write, to tell or to undo
     if (stop && !dirty) return onClose();
     setBusy(true);
     const ticket = docs.find((d) => d.id === more.attach);
+    const off = docs.filter((d) => more.unlink.includes(d.id));
+    // The line a suggested sight was picked for stays with it as long as nobody writes a note of their own
+    const says = note.trim() || (!stop && found?.kind === "sight" ? found.about : "");
     let undoStop: () => Promise<void>;
     try {
       if (stop && patch) undoStop = await editStop(trip.id, stop, day, patch, toDay !== day ? toDay : null, docs);
       else {
-        await saveStop(trip, toDay, { id, time, place: name, note: note.trim(), done: false, coords: more.coords, ...more.toNew() });
+        await saveStop(trip, toDay, { id, time, place: name, note: says, done: false, coords: more.coords, ...more.toNew() });
         undoStop = () => deleteStop(trip, id, { docs: [], photos: [], expenses: [], bookings: [] });
       }
       onSaved(toDay, id);
+      for (const d of off) await linkDoc(trip, d, null);
       if (ticket) await repo().update(trip.id, "docs", ticket.id, { stopId: id, day: toDay });
     } catch (err) {
       setBusy(false);
@@ -288,10 +324,12 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
     onClose();
     const undo = async () => {
       await undoStop();
+      const now = off.length ? await currentDocs(trip.id) : null;
+      for (const d of off) if (stillSo(now, d.id, { stopId: null })) await repo().update(trip.id, "docs", d.id, { stopId: d.stopId ?? null, day: d.day ?? null });
       // The ticket goes back to the stop and the day it had, unless someone has put it elsewhere since
       if (ticket && stillSo(await currentDocs(trip.id), ticket.id, { stopId: id })) await repo().update(trip.id, "docs", ticket.id, { stopId: ticket.stopId ?? null, day: ticket.day ?? null });
     };
-    toast(stop ? (toDay !== day ? `${name} moved to ${weekday}` : `${name} updated`) : `${name} added to ${weekday}`, { label: "Undo", run: () => void undo() });
+    toast(stop ? (toDay !== day ? `${name} moved to ${sayTripDay(trip, toDay, true)}` : `${name} updated`) : `${name} added to ${dayName}`, { label: "Undo", run: () => void undo() });
   }
 
   async function remove() {
@@ -325,13 +363,13 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
           <button type="button" onClick={() => nudge(-15)} aria-label="15 minutes earlier">
             −15
           </button>
+          <button type="button" onClick={() => nudge(15)} aria-label="15 minutes later">
+            +15
+          </button>
           <span className="pl-big">
             <b aria-hidden>{fmtTime(time)}</b>
             <input type="time" required value={time} onChange={(e) => e.target.value && setTyped(e.target.value)} aria-label="Time" />
           </span>
-          <button type="button" onClick={() => nudge(15)} aria-label="15 minutes later">
-            +15
-          </button>
         </div>
         <span className="sr-only" aria-live="polite">
           {fmtTime(time)}
@@ -346,7 +384,7 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
             {times.map((f) => (
               <button key={f.time + (f.after?.id ?? "")} type="button" onClick={() => setTyped(f.time)} aria-pressed={f.time === time}>
                 <b>{fmtTime(f.time)}</b>
-                <span>{f.after ? `After ${sayStop(nameOf(f.after))}` : f.before ? `Before ${sayStop(nameOf(f.before))}` : "Free all day"}</span>
+                <span>{sayGap(f.after && nameOf(f.after), f.before && nameOf(f.before))}</span>
               </button>
             ))}
           </div>
@@ -356,7 +394,7 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
       <div role="status">
         {full ? (
           <div className="pl-wrn">
-            <span>{weekday} has no free time for this.</span>
+            <span>{dayName} has no free time for this.</span>
             {other && (
               <button
                 type="button"
@@ -366,7 +404,7 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
                   setDay(other);
                 }}
               >
-                Try {weekdayOf(dayDate(trip, other), "long")}
+                Try {trip.days.length > 7 ? `${weekdayOf(dayDate(trip, other))} ${dateOf(dayDate(trip, other))}` : weekdayOf(dayDate(trip, other), "long")}
               </button>
             )}
           </div>
@@ -399,10 +437,13 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
         </ol>
       </section>
 
-      <input ref={noteBox} className="pl-wf mt-3.5" maxLength={140} value={note} onChange={(e) => {
+      <textarea ref={noteBox} rows={1} className="pl-wf pl-note mt-3.5" value={note} onChange={(e) => {
           setNote(e.target.value);
           if (!stop) draft.current.note = e.target.value;
-        }} autoComplete="off" placeholder="Note for the group (optional)" aria-label="Note for the group" />
+        }} autoComplete="off" placeholder="Note for the group (optional)" aria-label="Note for the group" aria-invalid={noteOver > 0} aria-describedby="stop-note-say" />
+      <p id="stop-note-say" role="status" className={cn("pl-p mx-1", noteOver > 0 && "!text-gold-800 mt-1.5")}>
+        {noteOver > 0 && `${noteOver} ${noteOver === 1 ? "letter" : "letters"} over the ${NOTE_MAX} a note can have.`}
+      </p>
       {en && stop?.noteEn && note === stop.note && <p className="pl-hint !mt-1.5">{stopNote(stop, en)}</p>}
 
       <button type="button" className="pl-o mt-1.5" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
@@ -414,7 +455,7 @@ function Place({ stop, day, toDay, setDay, place: found, checkPin = false, timin
       </button>
       {open && (
         <div ref={moreBox}>
-          <MoreFields f={more} stop={stop} day={day} toDay={toDay} checkPin={checkPin} near={nearby(toDay)?.at ?? nearestKnownCoords(trip.days, toDay - 1)} />
+          <MoreFields f={more} stop={stop} day={day} toDay={toDay} checkPin={checkPin} near={nearby(toDay)?.at ?? anchorOf(trip.days, toDay - 1)} />
         </div>
       )}
       {stop && (

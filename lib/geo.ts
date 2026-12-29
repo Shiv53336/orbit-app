@@ -90,10 +90,13 @@ export function legBetween(a: Stop, b: Stop): LegInfo | null {
   return leg && own !== null ? { ...leg, minutes: own, timeTyped: true, rule: undefined } : leg;
 }
 
+/** Minutes for a distance typed without a time */
+const minutesFor = (km: number, mode: TravelMode | undefined): number => Math.max(5, Math.round(((km / (mode && mode !== "drive" ? OFF_ROAD[mode].kmh : AVG_KMH)) * 60) / 5) * 5);
+
 function computedLeg(a: Stop, b: Stop): LegInfo | null {
   const mode = legMode(a, b) ?? undefined;
   const typed = a.legOverride;
-  if (typed && (!typed.toStopId || typed.toStopId === b.id)) return { km: typed.km, minutes: typed.minutes, estimated: false, mode };
+  if (typed && (!typed.toStopId || typed.toStopId === b.id)) return { km: typed.km, minutes: typed.minutes || minutesFor(typed.km, mode), estimated: false, mode };
   if (!a.coords || !b.coords) return null;
   if (mode && mode !== "drive") {
     // A walk or trek the route server worked out on foot: the real path, with its climb
@@ -239,7 +242,8 @@ export function dayRoute(stops: Stop[]): DayRoute {
     } else timeUnknown = aboutUnknown = true;
     known = true;
   }
-  return { legs, drives, km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect };
+  // To a tenth, so a day with one 2 mile way says 2 miles too; a guessed distance stays whole
+  return { legs, drives, km: estimated ? Math.round(km) : Math.round(km * 10) / 10, minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect };
 }
 
 /** "212 km · 4h 30m" for a day or the trip, "about 5h" with a trek in it; the time is left out when none is known. */
