@@ -1,0 +1,1 @@
+return { dark: document.documentElement.classList.contains("dark"), phone: matchMedia("(prefers-color-scheme: dark)").matches, picked: JSON.parse(localStorage.getItem("orbit.v1.prefs") || "{}").theme ?? "nothing" };

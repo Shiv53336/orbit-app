@@ -205,3 +205,10 @@
 .pf-gone li {
   font-weight: 700;
 }
+/* A long address wraps under the name; it never runs off the picture. */
+.pf-page .pp-hero-sub,
+.pf-page .pp-hero-sub > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
