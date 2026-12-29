@@ -25,7 +25,7 @@ import { Chev, Glyph, SheetEnd, SheetTitle, many } from "../manage/bits";
 import { undoing, useLatest } from "../people/records";
 import { Block, Face, LINK, Note, PeoplePicker } from "./parts";
 
-const PLURAL: Record<GroupKind, string> = { bus: "Buses", family: "Families", list: "Lists" };
+const PLURAL: Record<GroupKind, string> = { bus: "Buses", family: "Fami\u00ADlies", list: "Lists" };
 const ADD: Record<GroupKind, string> = { bus: "Add a bus", family: "Add a family or pair", list: "Add a list" };
 
 const people = (n: number) => many(n, "person", "people");

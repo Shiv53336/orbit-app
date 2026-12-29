@@ -63,8 +63,9 @@
 /* How many have joined, as a ring */
 .mg-ring {
   flex: none;
-  width: 54px;
-  height: 54px;
+  /* Grows with the text, so the number stays inside */
+  width: 3.6em;
+  height: 3.6em;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -289,13 +290,15 @@
 }
 .mg-box-h {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-height: 56px;
   padding: 4px 12px 4px 16px;
 }
 .mg-box-h h2 {
-  flex: 1;
+  flex: 1 1 4.6em;
+  min-width: min-content;
   font-size: 1.0625rem;
   font-weight: 800;
   letter-spacing: -0.01em;
@@ -518,11 +521,13 @@
 }
 .mg-line-wrap > button > span:nth-child(2) {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
 .mg-line-wrap > button > span:nth-child(2) > span:last-child {
-  flex: 1;
+  /* Under the title when there is no room for whole words beside it */
+  flex: 1 1 9em;
   font-size: 0.875rem;
   text-align: right;
 }
@@ -675,10 +680,10 @@
   border-bottom: 1px solid var(--color-line);
 }
 /* A button goes under a name before it breaks the name in two */
-.mg-p {
+.mg-p:has(> .mg-do:last-child) {
   flex-wrap: wrap;
 }
-.mg-p > .mg-row-t {
+.mg-p:has(> .mg-do:last-child) > .mg-row-t {
   flex: 1 1 5.6em;
   font-size: 0.96875rem;
 }

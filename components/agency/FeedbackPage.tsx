@@ -107,6 +107,7 @@ export function FeedbackSheet({ onClose, onCopy }: { onClose: () => void; onCopy
 
   return (
     <PaperPage
+      className="ag-page"
       title="Feedback"
       backLabel="Back to Manage"
       onClose={onClose}

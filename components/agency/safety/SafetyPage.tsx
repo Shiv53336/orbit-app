@@ -58,7 +58,7 @@ export function SafetyPage({ data, onClose }: { data: SafetyData; onClose: () =>
 
   return (
     <>
-      <PaperPage title="Safety file" onClose={onClose} trip={trip} pill={<span className="truncate max-w-[70vw]">{trip.name}</span>} heading="Safety file" sub={datesOf(trip)} side={o.total ? <Faces trip={trip} /> : undefined}>
+      <PaperPage className="ag-page" title="Safety file" onClose={onClose} trip={trip} pill={<span className="truncate max-w-[70vw]">{trip.name}</span>} heading="Safety file" sub={datesOf(trip)} side={o.total ? <Faces trip={trip} /> : undefined}>
         <Ticket
           live
           label="The form travellers sign"

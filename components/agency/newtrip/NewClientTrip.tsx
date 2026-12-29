@@ -409,7 +409,7 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
     // No box of its own: it only hears the taps on the page and its sheets, which are drawn elsewhere
     <div className="contents" onClickCapture={onClickCapture}>
       <PaperPage
-        className="ah-page ah-new"
+        className="ah-page ah-new ag-page"
         title="New client trip"
         backLabel={at ? `Back to ${QUESTION[STEPS[at - 1]].toLowerCase()}` : "Back"}
         onClose={() => void back()}

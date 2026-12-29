@@ -47,6 +47,7 @@ export function LeadersPage({ user, onClose, backLabel = "Back" }: { user: AppUs
   return (
     <>
       <PaperPage
+        className="ag-page"
         title="Tour leaders"
         onClose={onClose}
         backLabel={backLabel}
