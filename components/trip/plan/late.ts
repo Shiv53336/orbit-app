@@ -52,6 +52,14 @@ export function trainWords({ missed, unsure }: Pick<ShiftPlan, "missed" | "unsur
   return { bad: false, text: `${nameOf(unsure.stop)} is at ${oneLine(fmtTime(unsure.stop.time))}. ${unsure.left >= 5 ? `You have about ${oneLine(fmtDuration(unsure.left))} to get there. ` : ""}Leave in good time.` };
 }
 
+const BED = /\bcheck[\s-]?in\b|\b(?:hotel|resort|lodge|homestay|hostel|guest ?house|night (?:stay|halt))\b/i;
+const NOT_BED = /\b(?:check[\s-]?out|leave|leaving|depart\p{L}*|breakfast|lunch|brunch|tea|coffee)\b/iu;
+/** The stop where the group gets to its bed for the night: the day's last check-in or hotel after noon; null when no stop says so. */
+export function bedStop(stops: Stop[]): Stop | null {
+  const names = (s: Stop) => s.placeEn || s.place;
+  return stops.filter((s) => minutesOf(s.time) >= 12 * 60 && BED.test(names(s)) && !NOT_BED.test(names(s))).at(-1) ?? null;
+}
+
 /** How late the group is now: behind the plan at the next stop, or behind once the drive is counted. Rounded up to 5 min. */
 export function lateBy(stops: Stop[], nowMin: number, en: boolean): number {
   const legs = dayRoute(stops).legs;
