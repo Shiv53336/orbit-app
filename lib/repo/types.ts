@@ -103,6 +103,8 @@ export interface Repository {
    * lost a like whenever two people tapped at the same moment: the second write was made from a stale list.
    */
   setLike(tripId: string, photoId: string, userId: string, on: boolean): Promise<void>;
+  /** One person's own tick on a checklist line of an agency trip (lib/checklist.ts), written on its own like a like. */
+  setTick(tripId: string, itemId: string, userId: string, on: boolean): Promise<void>;
 
   /**
    * Saves a photo / file. opts.private: a private vault file (only its owner may read it).

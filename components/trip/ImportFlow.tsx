@@ -12,6 +12,7 @@ import { plainProblem } from "@/lib/import/aiErrors";
 import { applyImport, bookingsOf, carryOf, withDriveEnds, withoutImport } from "@/lib/import/apply";
 import { withoutDateTitles } from "@/lib/import/dateTitles";
 import { draftStats, nameForPlan, type ImportDraft } from "@/lib/import/draft";
+import { nameFromFile } from "@/lib/paperName";
 import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
 import { draftStartDate } from "@/lib/import/parse";
 import { readText, withText } from "@/lib/import/read";
@@ -330,14 +331,15 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
     else refuse("Orbit reads PDFs, photos and text files.");
   }
 
-  async function saveToVault(src: PdfSource, details: string): Promise<string> {
+  async function saveToVault(src: PdfSource, details: string, planName?: string): Promise<string> {
     const id = newId();
     const blobKey = `doc-${trip.id}-${id}-${Date.now().toString(36)}`;
     await repo().putBlob(blobKey, src.file);
     await repo().add(trip.id, "docs", {
       id,
       tripId: trip.id,
-      title: src.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 60) || "Itinerary",
+      // The plan's own title, once it has been read: a file's name is mostly dates and digits
+      title: planName?.trim().slice(0, 60) || nameFromFile(src.name).slice(0, 60) || "Itinerary",
       category: "Itinerary & Plans",
       stopId: null,
       day: null,
@@ -435,7 +437,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
       // The stops are saved by now: a file that can't be kept is said on its own, not as a failed import
       const vaultFailed =
         saveVault && source?.kind === "pdf" && !source.doc
-          ? await saveToVault(source, `Imported ${r.added} stop${r.added === 1 ? "" : "s"} into the plan`)
+          ? await saveToVault(source, `Imported ${r.added} stop${r.added === 1 ? "" : "s"} into the plan`, draft.title)
               .then((id) => ((vaultId = id), false))
               .catch(() => true)
           : false;

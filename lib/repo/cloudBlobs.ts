@@ -40,6 +40,14 @@ type Stored = Omit<Pending, "scope"> & { scope?: BlobScope; private?: boolean };
 const loadQueue = (): Pending[] => readJSON<Stored[]>(QUEUE_KEY, []).map(({ private: p, scope, ...rest }) => ({ ...rest, scope: scope ?? (p ? "private" : "trip") }));
 
 const QUEUE_KEY = "orbit.v1.uploads";
+/** A deleted file's place in Cloud Storage, until the server has deleted it too: an ID removed with no signal must not stay there for good */
+interface Drop {
+  path: string;
+  uid: string;
+  tries: number;
+  after?: number;
+}
+const DROPS_KEY = "orbit.v1.drops";
 const PARALLEL = 3;
 /** From this many failures on, the minute between two tries grows, up to half an hour. It never gives up: the group would see a grey picture for good. */
 const PATIENT = 10;
@@ -48,7 +56,7 @@ const waitAfter = (tries: number) => (tries < PATIENT ? 0 : Math.min(LONGEST_WAI
 /** Bigger files go up in pieces, so a dropped connection repeats a piece and not the file */
 const IN_PIECES = 1024 * 1024;
 
-const failedOnce = (p: Pending): Pick<Pending, "tries" | "after"> => {
+const failedOnce = (p: Pick<Pending, "tries">): Pick<Pending, "tries" | "after"> => {
   const tries = p.tries + 1;
   const wait = waitAfter(tries);
   return { tries, ...(wait ? { after: Date.now() + wait } : {}) };
@@ -57,6 +65,7 @@ const failedOnce = (p: Pending): Pick<Pending, "tries" | "after"> => {
 export class CloudBlobs {
   readonly local = new BlobStore();
   private queue: Pending[] = loadQueue();
+  private drops: Drop[] = readJSON<Drop[]>(DROPS_KEY, []);
   private running: Promise<void> | null = null;
   private reading = new Map<string, Promise<Blob | undefined>>();
   private listeners = new Map<(pending: PendingFiles) => void, string | undefined>();
@@ -113,6 +122,7 @@ export class CloudBlobs {
   /** A better connection may have come: what failed often is tried again at once */
   private freshStart() {
     if (this.queue.some((p) => p.after)) this.queue = this.queue.map(({ after: _, ...p }) => p);
+    if (this.drops.some((d) => d.after)) this.drops = this.drops.map(({ after: _, ...d }) => d);
   }
 
   /** What may go up now: originals wait for Wi-Fi, and go last. */
@@ -135,9 +145,14 @@ export class CloudBlobs {
     this.tell();
   }
 
-  /** How many files are waiting on this phone in all, whoever they belong to. */
+  private saveDrops(next: Drop[]) {
+    this.drops = next;
+    writeJSON(DROPS_KEY, next);
+  }
+
+  /** How many files are waiting on this phone in all, to go up or to be deleted, whoever they belong to. */
   waitingAll(): number {
-    return this.queue.length;
+    return this.queue.length + this.drops.length;
   }
 
   /** Files still waiting to upload from this phone, or only one trip's photos (`photosOf`). */
@@ -154,6 +169,11 @@ export class CloudBlobs {
     const drop = thenDrop ?? this.queue.find((p) => p.key === key)?.thenDrop;
     const uid = this.uid();
     const keep = drop && uid && drop !== uploadPath(key, uid, scope) ? { thenDrop: drop } : {};
+    // Put back after it was deleted
+    if (uid && this.drops.length) {
+      const back = new Set(readPaths(key, uid));
+      if (this.drops.some((d) => back.has(d.path))) this.saveDrops(this.drops.filter((d) => !back.has(d.path)));
+    }
     this.queue = [...this.queue.filter((p) => p.key !== key), { key, scope, uid: uid ?? undefined, tries: 0, ...(big ? { big } : {}), ...keep }];
     this.save();
   }
@@ -192,14 +212,35 @@ export class CloudBlobs {
   }
 
   async delete(key: string): Promise<void> {
-    await this.local.delete(key);
+    // Written down before anything is waited for: the app may be closing
     if (this.queue.some((p) => p.key === key)) {
       this.queue = this.queue.filter((p) => p.key !== key);
       this.save();
     }
+    this.toDrop(key);
+    await this.local.delete(key);
+    await this.dropAll();
+    this.retryLater();
+  }
+
+  private toDrop(key: string) {
     const uid = this.uid();
     if (!uid) return;
-    await Promise.all(readPaths(key, uid).map((path) => deleteObject(ref(firebaseStorage(), path)).catch(() => undefined)));
+    const paths = readPaths(key, uid);
+    this.saveDrops([...this.drops.filter((d) => !paths.includes(d.path)), ...paths.map((path) => ({ path, uid, tries: 0 }))]);
+  }
+
+  /** Deletes what this person removed, from the cloud too. What fails for a passing reason stays on the list. */
+  private async dropAll(): Promise<void> {
+    const uid = this.uid();
+    if (!uid || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+    const now = this.drops.filter((d) => d.uid === uid && (d.after ?? 0) <= Date.now());
+    if (!now.length) return;
+    const gone = new Set<string>();
+    await Promise.all(now.map(async (d) => (await this.dropOld(d.path)) && gone.add(d.path)));
+    const tried = new Set(now.map((d) => d.path));
+    // Another delete may have been added meanwhile: it stays as it is
+    this.saveDrops(this.drops.filter((d) => !gone.has(d.path)).map((d) => (tried.has(d.path) ? { ...d, ...failedOnce(d) } : d)));
   }
 
   /** A vault file switched between shared and private: upload it to the new place, then drop the old copy. */
@@ -239,7 +280,8 @@ export class CloudBlobs {
   /** Something failed for a passing reason (network, server busy): try again in a minute. */
   private retryLater() {
     // A file on a longer wait is looked at each minute too, and goes when its time has come
-    if (this.retryTimer || !this.mine().some((p) => !p.big || p.now || freeData()) || typeof window === "undefined") return;
+    const uid = this.uid();
+    if (this.retryTimer || !(this.drops.some((d) => d.uid === uid) || this.mine().some((p) => !p.big || p.now || freeData())) || typeof window === "undefined") return;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
       void this.flush();
@@ -247,6 +289,7 @@ export class CloudBlobs {
   }
 
   private async drain(): Promise<void> {
+    await this.dropAll();
     const tried = new Set<string>();
     for (let guard = 0; guard < 1000; guard++) {
       const uid = this.uid();
@@ -280,6 +323,11 @@ export class CloudBlobs {
       };
       const at = ref(firebaseStorage(), path);
       await (blob.size > IN_PIECES ? uploadBytesResumable(at, blob, meta) : uploadBytes(at, blob, meta));
+      // Deleted while it was on its way up: it goes again
+      if (!this.queue.some((p) => p.key === item.key)) {
+        this.toDrop(item.key);
+        return this.dropAll();
+      }
       if (item.big) await this.local.delete(item.key);
       if (item.thenDrop && !(await this.dropOld(item.thenDrop))) return again();
       return drop();

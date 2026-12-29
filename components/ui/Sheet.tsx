@@ -597,7 +597,8 @@ export function Sheet({ open, onClose, title, children, variant = "bottom", head
           aria-labelledby={title != null ? titleId : undefined}
           aria-label={title == null ? label : undefined}
           onFocus={snap.on ? snap.onFocusIn : undefined}
-          onInputCapture={guard ? () => (typed.current = true) : undefined}
+          // React hands over what is typed in a sheet opened from this one too: a search for a stop there changes nothing here
+          onInputCapture={guard ? (e) => void (panel.current?.contains(e.target as Node) && (typed.current = true)) : undefined}
           className={cn(
             "sheet-panel relative w-full bg-warmbg text-ink border-t border-line rounded-t-3xl shadow-2xl animate-sheet flex flex-col outline-none",
             snap.on ? "max-h-[98%] will-change-[height]" : "max-h-[92%]",

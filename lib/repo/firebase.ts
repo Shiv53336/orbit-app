@@ -917,6 +917,10 @@ export class FirebaseRepository implements Repository {
     await saved(updateDoc(doc(this.db(), "trips", tripId, "photos", photoId), { favBy: on ? arrayUnion(userId) : arrayRemove(userId) }));
   }
 
+  async setTick(tripId: string, itemId: string, userId: string, on: boolean): Promise<void> {
+    await saved(updateDoc(doc(this.db(), "trips", tripId, "checklist", itemId), { doneBy: on ? arrayUnion(userId) : arrayRemove(userId) }));
+  }
+
   async remove<K extends CollectionName>(tripId: string, name: K, id: string): Promise<void> {
     if (name === "docs") {
       const found = await this.findDoc(tripId, id);
