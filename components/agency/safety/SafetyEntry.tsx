@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { canManage } from "@/lib/agency";
 import { latestOf, overviewLine, signOverview } from "@/lib/safetyFile/signed";
-import { formKey } from "@/lib/safetyFile/form";
+import { formKey, takes } from "@/lib/safetyFile/form";
 import type { SafetyForm, SignedForm } from "@/lib/safetyFile/types";
 import { notYetClients } from "@/lib/toLead";
 import { signWords } from "@/lib/travellerView";
@@ -46,14 +46,14 @@ export function formStand(form: Pick<SafetyForm, "title" | "parts">, signed: Sig
 }
 
 /** The form as one row among the traveller's own: what to do and a button, or that it is signed, with a tick. */
-export function SafetyRow({ form, agency, stand, onTap }: { form: Pick<SafetyForm, "title">; agency: string; stand: ReturnType<typeof formStand>; onTap: () => void }) {
+export function SafetyRow({ form, agency, stand, onTap }: { form: Pick<SafetyForm, "title" | "parts">; agency: string; stand: ReturnType<typeof formStand>; onTap: () => void }) {
   const { mine, old, waiting } = stand;
   const signed = mine && !old;
   return (
     <SeeTap
       pic={<RowPic name="form" />}
       title={signed ? `${form.title} signed` : old ? `${signWords(form.title)} again` : signWords(form.title)}
-      text={signed ? (waiting ? "Saved on this phone. Sends when you have signal" : fmtWhen(mine.signedAt)) : old ? `${agency} changed it after you signed` : "Takes 1 minute"}
+      text={signed ? (waiting ? "Saved on this phone. Sends when you have signal" : fmtWhen(mine.signedAt)) : old ? `${agency} changed it after you signed` : takes(form)}
       go="Sign"
       done={!!signed}
       onTap={onTap}

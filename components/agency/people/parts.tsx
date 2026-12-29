@@ -5,15 +5,15 @@
  * menu sheet, a labelled field, and a card held up over a dark ground.
  */
 import { useEffect, useId, useRef, useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
-import { fmtMonthDay, fmtSpan, tripEndISO } from "@/lib/dates";
+import { fmtMonthDay, tripSpan } from "@/lib/dates";
 import { readJSON, writeJSON } from "@/lib/storage";
-import type { Trip } from "@/lib/types";
 import { markWords, nextMark, readMark, type Mark, type Went } from "@/lib/went";
 import { initialOf } from "../../ui/Avatar";
 import { Icon, type IconName } from "../../ui/Icon";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../../ui/Sheet";
 import { cn } from "../../ui/cn";
 import { useOverlayStatusIcons } from "../../ui/statusIcons";
+import { Glyph } from "../manage/bits";
 import "./people.css";
 
 /** Rows a long list shows before "Show 24 more" */
@@ -21,7 +21,7 @@ export const FIRST_ROWS = 8;
 
 export const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 export const people = (n: number) => many(n, "person", "people");
-export const datesOf = (trip: Pick<Trip, "startDate" | "days">) => fmtSpan(trip.startDate, tripEndISO(trip));
+export const datesOf = tripSpan;
 
 /** "Asha", "Asha and Ravi", "Asha, Ravi and 3 others" */
 export function nameLine(names: string[], max = 3): string {
@@ -44,10 +44,10 @@ export function Face({ name, large }: { name: string; large?: boolean }) {
 export const SheetTitle = ({ children }: { children: ReactNode }) => <span className="tv-sheet-title">{children}</span>;
 
 /** One line of a menu sheet. With `href` it is a link that opens outside the app. */
-export function MenuLine({ icon, children, note, red, href, onClick }: { icon: IconName; children: ReactNode; note?: ReactNode; red?: boolean; href?: string; onClick?: () => void }) {
+export function MenuLine({ icon, glyph, children, note, red, href, onClick }: { icon?: IconName; /** One of the agency's own icons instead */ glyph?: "eye"; children: ReactNode; note?: ReactNode; red?: boolean; href?: string; onClick?: () => void }) {
   const inner = (
     <>
-      <Icon name={icon} className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+      {glyph ? <Glyph name={glyph} /> : <Icon name={icon!} className="w-5 h-5 shrink-0" strokeWidth={1.9} />}
       <span>
         {children}
         {note && <small>{note}</small>}
@@ -176,7 +176,7 @@ export interface SentLog {
   words: (memberId: string, now: Date) => string | null;
 }
 
-export function useSentLog(tripId: string, what: "id" | "invite"): SentLog {
+export function useSentLog(tripId: string, what: "id" | "invite" | "pay"): SentLog {
   const key = `orbit.v1.asked.${what}.${tripId}`;
   const [log, setLog] = useState<Record<string, unknown>>(() => readJSON<Record<string, unknown>>(key, {}));
   const of = (id: string) => readMark(log[id]);

@@ -4,12 +4,14 @@
  *
  * Pure: no storage and no browser APIs.
  */
-import { guests, payState, stayState, ticketsFor } from "./agency";
+import { guests, payState, stayState } from "./agency";
 import { andList, leadsOf, type CrewLeader } from "./crew";
 import { minutesOf, sortStops } from "./dates";
+import { forEveryone, ticketSets, type TicketSet } from "./groups/ticketSets";
 import type { LiveStop } from "./liveStop";
 import { currentMeetingPoint, fmtWait } from "./location/meetingPoint";
 import { greetName } from "./names";
+import { paidAndFree, payTotals } from "./pay/view";
 import { idsMissing } from "./people";
 import type { Day, MeetingPoint, Stay, Trip, TripContact, TripDoc } from "./types";
 
@@ -27,12 +29,17 @@ const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one
 export function payStand(trip: People & Pick<Trip, "pay">, today: string, fmt: (minor: number) => string): Stand {
   if (!trip.pay) return { text: "No price set" };
   const s = payState(trip, today);
-  const payers = s.full.length + s.pending.length + s.overdue.length;
+  const { paid, free } = paidAndFree(s);
+  const payers = paid.length + s.pending.length + s.overdue.length;
+  // Every price is 0: nobody paid, and nobody has to
+  if (!payers && free.length) return { text: "Nothing to pay" };
   if (!payers) return { text: trip.pay.price ? `${fmt(trip.pay.price)} each` : "No price set" };
   const late = s.overdue.reduce((n, r) => n + r.late, 0);
-  const text = `${s.full.length} of ${payers} paid`;
+  const text = `${paid.length} of ${payers} paid`;
   if (late > 0) return { text: `${text}, ${fmt(late)} late`, pill: `${fmt(s.due)} due`, tone: "bad" };
-  return s.due > 0 ? { text, pill: `${fmt(s.due)} due`, tone: "warn" } : { text, pill: "All paid", tone: "good" };
+  if (s.due > 0) return { text, pill: `${fmt(s.due)} due`, tone: "warn" };
+  const { over } = payTotals(s);
+  return over > 0 ? { text, pill: `${fmt(over)} to give back`, tone: "warn" } : { text, pill: "All paid", tone: "good" };
 }
 
 export function idStand(trip: People & Pick<Trip, "people">): Stand {
@@ -47,22 +54,44 @@ export function roomStand(trip: People & Pick<Trip, "stays">): Stand {
   const stays = trip.stays ?? [];
   if (!stays.length) return { text: "No hotel yet" };
   const worst = stays.map((s) => stayState(trip, s)).sort((a, b) => b.unplaced.length - a.unplaced.length)[0];
-  const rooms = stays[0].rooms.length;
-  if (!worst.total) return { text: rooms ? `${many(rooms, "room")} ready` : "No rooms yet" };
+  const rooms = stays.reduce((n, s) => n + s.rooms.length, 0);
+  if (!worst.total) return { text: rooms ? `${many(rooms, "room")} ready${stays.length > 1 ? ` in ${stays.length} hotels` : ""}` : "No rooms yet" };
   if (!worst.placed) return { text: "Nobody placed yet", pill: "To start", tone: "info" };
   return { text: `${worst.placed} of ${worst.total} placed`, ...(worst.unplaced.length ? { pill: `${worst.unplaced.length} left`, tone: "warn" as const } : { pill: "Done", tone: "good" as const }) };
 }
 
-/** `soon`: the trip starts within days, so tickets nobody has yet are something to do. */
-export function ticketStand(trip: People, docs: Pick<TripDoc, "forMemberId" | "visibility" | "file" | "category">[], soon: boolean): Stand {
+/**
+ * `soon`: the trip starts within days, so tickets nobody has yet are something to do. It counts what the Tickets page
+ * counts (lib/groups/ticketSets.ts), a booking number without a file too. A ticket that some have and others do not is
+ * said by name, whatever else the whole group shares.
+ */
+export function ticketStand(trip: People, docs: TripDoc[], soon: boolean): Stand {
   const all = guests(trip);
-  const tickets = docs.filter((d) => d.visibility !== "private" && !!d.file && (d.forMemberId || d.category === "Tickets & Darshan"));
-  if (!tickets.length) return { text: "Nothing shared yet", ...(soon && all.length ? { pill: "To share", tone: "info" as const } : {}) };
-  // One ticket for the whole group is everyone's
-  if (tickets.some((d) => !d.forMemberId)) return { text: "Everyone has theirs", pill: "Shared", tone: "good" };
-  const without = all.filter((m) => !ticketsFor(m.id, tickets).own).length;
+  const sets = ticketSets(
+    // A hotel's voucher is on that page too, but it is no ticket somebody could miss
+    docs.filter((d) => d.visibility !== "private" && (d.forMemberId || d.category === "Tickets & Darshan")),
+    trip,
+    "",
+  ).filter((s) => !s.gone);
+  if (!sets.length) return { text: "Nothing shared yet", ...(soon && all.length ? { pill: "To share", tone: "info" as const } : {}) };
+  const has = (s: TicketSet) => all.filter((m) => s.for.includes(m.id)).length;
+  // The one most of the group still waits for
+  const short = sets.filter((s) => s.who === "each" && has(s) < all.length).sort((a, b) => has(a) - has(b))[0];
+  if (short) return { text: `${short.title}: ${has(short)} of ${all.length} have one`, pill: `${all.length - has(short)} without`, tone: "warn" };
+  if (sets.some((s) => forEveryone(s, trip))) return { text: "Everyone has theirs", pill: "Shared", tone: "good" };
+  const without = all.filter((m) => !sets.some((s) => s.for.includes(m.id))).length;
   return without ? { text: `${many(without, "person", "people")} without one`, pill: `${without} missing`, tone: "warn" } : { text: "Everyone has theirs", pill: "Shared", tone: "good" };
 }
+
+/** Who still has no bed at one hotel: what the row for tonight says, whatever is left to do at the next one. */
+export function nightStand(trip: People, stay: Stay | null): Pick<Stand, "pill" | "tone"> {
+  if (!stay?.rooms.length) return {};
+  const left = stayState(trip, stay).unplaced.length;
+  return left ? { pill: `${left} left`, tone: "warn" } : {};
+}
+
+/** The trip is over: what was arranged, with nothing left to do. */
+export const afterwards = (stand: Stand): Stand => ({ text: stand.text });
 
 export function leadStand(trip: Parameters<typeof leadsOf>[0], crew?: CrewLeader[]): Stand & { title: string } {
   const leads = leadsOf(trip, crew);
@@ -82,8 +111,11 @@ export function leadStand(trip: Parameters<typeof leadsOf>[0], crew?: CrewLeader
 export function tonight(trip: Pick<Trip, "stays">, day: Pick<Day, "stay"> | undefined): { hotel: string; rooms: number; stay: Stay | null } | null {
   const named = day?.stay?.trim() ?? "";
   const stays = trip.stays ?? [];
-  const same = (a: string, b: string) => !!a && !!b && (a.toLowerCase().includes(b.toLowerCase()) || b.toLowerCase().includes(a.toLowerCase()));
-  const stay = stays.find((s) => same(s.hotel, named)) ?? null;
+  const low = (s: string) => s.trim().toLowerCase();
+  // "Taj View Palace" is that hotel, and only without one the "Taj": the name that says the most of the other wins
+  const near = stays.filter((s) => low(s.hotel) && named && (low(named).includes(low(s.hotel)) || low(s.hotel).includes(low(named))));
+  const off = (s: Stay) => Math.abs(low(s.hotel).length - low(named).length);
+  const stay = near.sort((a, b) => off(a) - off(b))[0] ?? null;
   if (!named) return null;
   return { hotel: named, rooms: stay?.rooms.filter((r) => r.members.length).length ?? 0, stay };
 }
@@ -103,11 +135,21 @@ export function meetingFor(trip: Parameters<typeof currentMeetingPoint>[0] & Pic
   return next?.time && minutesOf(next.time) < minutesOf(point.leavesAt) ? null : point;
 }
 
-const DRIVES = /\b(driver|bus|coach|cab|taxi|jeep|van|car|chauffeur)\b/i;
+const DRIVES = /\b(driver|bus|coach|cab|taxi|jeep|car|chauffeur|mini ?van)\b/i;
+/** "Van" is a car at the end of a name or before what it does ("Van 2", "Van hire"), and a family name in "Van der Berg" and "Van Gogh" */
+const VAN = /\bvan(?=\s*$|\s*[,.:;()/&#\d-]|\s+(?:and|for|to|from|with|no|number|hire|rental|service|owner|transfer|leaves|pick|drop)\b)/i;
+
+/** Whether these words are about a bus, a cab or a van: a museum, a hotel or a street that only sounds like one is not. */
+export const isRide = (words: string): boolean => DRIVES.test(words) || VAN.test(words);
+/** A ride as a stop of the plan: "Transfer to the hotel", "Drive to Agra", never "Marine Drive" */
+export const isRideStop = (place: string): boolean => (isRide(place) && !/\b(?:museum|gallery|car park)\b/i.test(place)) || /\btransfer\b|\bdrive (?:to|from|back|on)\b/i.test(place);
+/** A place to ring, not a person who drives, unless the driver is named */
+const DESK = /\b(?:hotel|resort|hostel|desk|reception|hospital|clinic|police|restaurant|guide)\b/i;
 
 /** The driver among the trip's contacts: who the leader rings most on the day. */
 export function driverOf(contacts: TripContact[] | undefined): TripContact | null {
-  return (contacts ?? []).find((c) => !!c.phone && (DRIVES.test(c.name) || DRIVES.test(c.note))) ?? null;
+  const drives = (c: TripContact) => /\b(?:driver|chauffeur)\b/i.test(`${c.name} ${c.note}`) || (!DESK.test(c.name) && (isRide(c.name) || isRide(c.note)));
+  return (contacts ?? []).find((c) => !!c.phone && drives(c)) ?? null;
 }
 
 /**

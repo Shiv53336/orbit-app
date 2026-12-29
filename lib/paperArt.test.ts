@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { bookingArt, paperLook } from "./paperArt";
 import type { Stop, VaultCategory } from "./types";
@@ -24,4 +25,13 @@ it("draws every booking: a bed for a hotel at any stop, a clipboard for insuranc
   expect(bookingArt({ title: "Hotel Stay", category: "Hotels & Stays" }, temple)).toBe("/art/p-hotel.jpg");
   expect(bookingArt({ title: "Timed entry tickets", category: "Tickets & Darshan" })).toMatch(/^\/art\/tix-/);
   expect(bookingArt({ title: "Travel insurance", category: "Other" })).toBe("/art/m-form.jpg");
+});
+it("has a drawing in the app and a colour in the Vault for every ticket, and a minar is no Eiffel Tower", () => {
+  const css = readFileSync("components/trip/vault/vault.css", "utf8");
+  for (const t of ["Airport cab", "Ganga aarti", "Notre-Dame Cathedral", "Blue Mosque entry", "Red Fort entry", "Neuschwanstein Castle", "Mysore Palace", "Theme park day pass", "Eiffel Tower", "Qutub Minar entry", "Concert", "PNR 88", "Meenakshi Temple"]) {
+    const { tone, art } = look(t);
+    expect(existsSync(`public${art}`), `${t}: ${art}`).toBe(true);
+    expect(css.includes(`[data-look="${tone}"]`), `${t}: ${tone}`).toBe(true);
+  }
+  expect([look("Qutub Minar entry").art, look("Eiffel Tower").art, look("Notre-Dame Cathedral").art]).toEqual(["/art/p-minar.jpg", "/art/p-tower.jpg", "/art/p-church.jpg"]);
 });

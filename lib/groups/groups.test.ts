@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { linkMember } from "../members";
 import type { Member, SubGroup, Trip } from "../types";
-import { addGroup, assign, groupOf, groupsOf, leaderOf, leadersOf, matchPasted, nextGroupName, removeGroup, renameGroup, setLeader, splitEvenly, unassign, ungrouped } from "./groups";
+import { addGroup, assign, groupOf, groupsOf, leaderOf, leadersOf, matchPasted, nextGroupName, removeGroup, renameGroup, setLeader, sizesLine, splitEvenly, unassign, ungrouped } from "./groups";
 
 const M = (id: string, name = id, userId: string | null = null): Member => ({ id, name, color: "indigo", userId, role: "member" });
 const people = (n: number) => Array.from({ length: n }, (_, i) => M(`m${i + 1}`, `Traveller ${i + 1}`));
@@ -72,6 +72,12 @@ describe("groups", () => {
     expect(splitEvenly([G("a", "bus"), G("b", "bus"), G("c", "bus")], people(120)).map((x) => x.members.length)).toEqual([40, 40, 40]);
     // No bus yet: nothing happens
     expect(splitEvenly([G("f", "family", ["m1"])], all)).toEqual([G("f", "family", ["m1"])]);
+  });
+
+  it("a tour leader who still stands on a bus is no seat, in the split and in the note (AGC-3)", () => {
+    const all = people(39);
+    const g = splitEvenly([G("a", "bus", ["m-hafiz", ...all.slice(0, 5).map((m) => m.id)], "Bus 1"), G("b", "bus", [], "Bus 2")], all);
+    expect(sizesLine(g, all)).toBe("Bus 1 20, Bus 2 19");
   });
 
   it("reads a pasted list of names as travellers of this trip", () => {

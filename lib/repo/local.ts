@@ -171,6 +171,10 @@ export class LocalRepository implements Repository {
     return trip;
   }
 
+  unsent(): boolean {
+    return typeof navigator !== "undefined" && navigator.onLine === false;
+  }
+
   async updateTrip(tripId: string, patch: TripPatch): Promise<void> {
     this.patchTrip(tripId, (t) => ({ ...t, ...patch }));
   }

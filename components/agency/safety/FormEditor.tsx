@@ -3,18 +3,21 @@
 import { useState } from "react";
 import { newId } from "@/lib/ids";
 import { safetyStore, saveDefaultForm } from "@/lib/safetyFile/cloud";
-import { FORM_TITLE_MAX, HEADING_MAX, PART_HELP, PART_LABEL, PART_MAX, TEXT_MAX, formKey, formProblem, movePart, newPart, starterForm, tidyForm, type StarterKind } from "@/lib/safetyFile/form";
+import { FORM_TITLE_MAX, HEADING_MAX, PART_HELP, PART_LABEL, PART_MAX, TEXT_MAX, formEdited, formKey, formProblem, movePart, newPart, starterForm, tidyForm, type StarterKind } from "@/lib/safetyFile/form";
 import { PART_KINDS, type FormPart, type PartKind, type SafetyForm } from "@/lib/safetyFile/types";
+import { PaperButton } from "../../paper";
 import { useTripData } from "../../trip/TripContext";
-import { Button, IconButton } from "../../ui/Button";
+import { IconButton } from "../../ui/Button";
+import { confirmAction } from "../../ui/Confirm";
 import { TextArea, TextField } from "../../ui/Field";
 import { Icon, type IconName } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { SwitchRow } from "../../ui/Toggle";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
-import { AgencyPage, CARD, EYEBROW, IconTile } from "../kit";
-import { Note } from "./parts";
+import { AgencyPage, EYEBROW, IconTile } from "../kit";
+import { SheetTitle } from "../people/parts";
+import { CARD, DrawnCard, Note } from "./parts";
 
 const PART_ICON: Record<PartKind, IconName> = { text: "file", agree: "check", yesno: "heart", short: "pencil", contact: "phone" };
 const TEXT_LABEL: Record<PartKind, string> = { text: "Your words", agree: "The statement", yesno: "The question", short: "What to ask for", contact: "What to ask for" };
@@ -31,7 +34,7 @@ export function StartForm({ own, onPick }: { own: SafetyForm | null; onPick: (fo
   const { user } = useTripData();
   const start = (kind: StarterKind) => onPick(starterForm(kind, user.id, Date.now(), newId));
   const row = (icon: IconName, title: string, text: string, run: () => void) => (
-    <button type="button" onClick={run} className="press w-full min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3 text-left">
+    <button type="button" onClick={run} className="sf-row press">
       <IconTile icon={icon} />
       <span className="flex-1 min-w-0">
         <span className="block t-body font-semibold text-ink">{title}</span>
@@ -41,7 +44,7 @@ export function StartForm({ own, onPick }: { own: SafetyForm | null; onPick: (fo
     </button>
   );
   return (
-    <div className={cn(CARD, "overflow-hidden divide-y divide-line")}>
+    <div className={cn(CARD, "sf-rows")}>
       {own && row("star", "Your agency's form", `“${own.title}”, as you last saved it`, () => onPick({ ...own, parts: own.parts.map((p) => ({ ...p })), updatedAt: Date.now(), updatedBy: user.id }))}
       {row("flag", "Start from a trek form", "Risks of the trek, health questions, medicines, emergency contact", () => start("trek"))}
       {row("map", "Start from a general tour form", "Shorter: a few statements, health, emergency contact", () => start("tour"))}
@@ -74,6 +77,14 @@ export function FormEditor({ initial, isNew, signedCount, onClose }: { initial: 
     requestAnimationFrame(() => document.getElementById(`fe-${id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
 
+  /** Back, Escape and Android's Back all come through here: a form is long, so what was written is never dropped without asking */
+  async function leave() {
+    if (busy) return;
+    const lost = asDefault || formEdited(initial, draft);
+    if (lost && !(await confirmAction({ title: "Discard your changes?", message: isNew ? "This form has not been saved yet. If you leave now, what you wrote is lost." : "If you leave now, the form stays as it was before you opened it.", confirmLabel: "Discard", danger: true }))) return;
+    onClose();
+  }
+
   async function save() {
     setTried(true);
     if (problem) {
@@ -98,15 +109,15 @@ export function FormEditor({ initial, isNew, signedCount, onClose }: { initial: 
     <>
       <AgencyPage
         title={isNew ? "Set up the form" : "Edit the form"}
-        onClose={onClose}
+        onClose={() => void leave()}
         footer={
-          <Button size="lg" full loading={busy} onClick={() => void save()}>
+          <PaperButton tone="navy" className="w-full" loading={busy} onClick={() => void save()}>
             Save for this trip
-          </Button>
+          </PaperButton>
         }
       >
         <div className="space-y-3 pt-1">
-          <Note icon="info">These are your own words. Write them in the language your travellers read: Orbit does not translate or check them. Change, move or remove anything.</Note>
+          <DrawnCard pic="form" title="Your own words" text="Write them in the language your travellers read: Orbit does not translate or check them. Change, move or remove anything." />
 
           <TextField label="Name of the form" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={FORM_TITLE_MAX} placeholder="Risk form" className="min-h-[52px] bg-card" />
 
@@ -141,9 +152,9 @@ export function FormEditor({ initial, isNew, signedCount, onClose }: { initial: 
           </ol>
 
           {parts.length < PART_MAX ? (
-            <Button variant="secondary" size="lg" full icon="plus" onClick={() => setAdding(true)}>
+            <PaperButton className="w-full" icon="plus" onClick={() => setAdding(true)}>
               Add a part
-            </Button>
+            </PaperButton>
           ) : (
             <p className="t-label text-muted">A form holds up to {PART_MAX} parts.</p>
           )}
@@ -169,8 +180,8 @@ export function FormEditor({ initial, isNew, signedCount, onClose }: { initial: 
       </AgencyPage>
 
       {adding && (
-        <Sheet open onClose={() => setAdding(false)} title="Add a part">
-          <div className={cn(CARD, "overflow-hidden divide-y divide-line")}>
+        <Sheet open onClose={() => setAdding(false)} title={<SheetTitle>Add a part</SheetTitle>}>
+          <div className={cn(CARD, "sf-rows")}>
             {PART_KINDS.map((kind) => (
               <button
                 key={kind}
@@ -181,7 +192,7 @@ export function FormEditor({ initial, isNew, signedCount, onClose }: { initial: 
                   setAdding(false);
                   setTimeout(() => document.getElementById(`fe-${part.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 250);
                 }}
-                className="press w-full min-h-[62px] pl-3.5 pr-3 py-2.5 flex items-center gap-3 text-left"
+                className="sf-row press"
               >
                 <IconTile icon={PART_ICON[kind]} />
                 <span className="flex-1 min-w-0">

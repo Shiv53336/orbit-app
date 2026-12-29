@@ -28,6 +28,7 @@ import { SwitchRow } from "../ui/Toggle";
 import { cn } from "../ui/cn";
 import { PinDrop } from "./PinDrop";
 import { shortPlace } from "./placeName";
+import { repo } from "@/lib/repo";
 import { useTripData } from "./TripContext";
 
 /**
@@ -153,6 +154,8 @@ export function TodayMeetingPoint({ day, onMap }: { day: number; onMap: () => vo
       {point ? (
         <MeetingPointCard key={point.id} point={point} onMap={onMap} onEdit={canEdit ? () => setEditing(point) : undefined} />
       ) : (
+        // Not in "See it as a traveller": no traveller has this button
+        canEdit &&
         canManage(trip, user.id) && (
           <PaperButton icon="flag" className="w-full" onClick={() => setEditing("new")}>
             Set today&apos;s meeting point
@@ -212,7 +215,7 @@ export function MeetingPointSheet({ day, point, onClose }: { day: number; point:
       await saveMeetingPoint(trip.id, { id, day, name: name.trim(), coords: draft.coords, leavesAt: draft.leavesAt, note: note.trim(), photo: file, by: user.id, at: Date.now() }, tell ? { by: user.id } : null);
       if (fresh) URL.revokeObjectURL(fresh.url);
       onClose();
-      toast(tell ? "Meeting point saved and sent to the group" : "Meeting point saved");
+      toast(!tell ? "Meeting point saved" : repo().unsent(trip.id) ? "Meeting point saved. The group gets it when this phone is online" : "Meeting point saved and sent to the group");
     } catch (err) {
       toastError(`Couldn't save the meeting point: ${(err as Error).message}`);
       setBusy(false);

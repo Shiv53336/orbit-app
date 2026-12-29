@@ -51,7 +51,7 @@ const PATHS: Record<string, ReactNode> = {
   ),
   bell: (
     <>
-      <path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z" />
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8" />
       <path d="M10 20a2 2 0 0 0 4 0" />
     </>
   ),
@@ -162,12 +162,8 @@ const PATHS: Record<string, ReactNode> = {
       <polyline points="21 15 16 10 5 21" />
     </>
   ),
-  wallet: (
-    <>
-      <rect x="2" y="5" width="20" height="14" rx="2" />
-      <line x1="2" y1="10" x2="22" y2="10" />
-    </>
-  ),
+  /** The wallet of the Expenses tab (tabMoney), not a bank card: that is `card` */
+  wallet: <path d="M5 6h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h10M16 12.5h.01" />,
   file: (
     <>
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -191,7 +187,7 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   check: <polyline points="20 6 9 17 4 12" />,
-  phone: <path d="M6 4h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3a2 2 0 0 1-2 2A15 15 0 0 1 4 6a2 2 0 0 1 2-2z" />,
+  phone: <path d="M6.5 4h3l1.5 4-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 4 1.5v3a2 2 0 0 1-2.2 2A15.5 15.5 0 0 1 4.5 6.2 2 2 0 0 1 6.5 4z" />,
   x: (
     <>
       <path d="M18 6 6 18" />
@@ -360,7 +356,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="m3 21 7-7" />
     </>
   ),
-  chat: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
+  chat: (
+    <>
+      <path d="M4 19.5l1.2-4A8 8 0 1 1 8.5 18.7z" />
+      <path d="M9 11.5h.01M12.2 11.5h.01M15.4 11.5h.01" strokeWidth="2.6" />
+    </>
+  ),
   send: (
     <>
       <path d="m22 2-11 11" />
@@ -431,8 +432,7 @@ const PATHS: Record<string, ReactNode> = {
   ),
   flag: (
     <>
-      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-      <path d="M4 22v-7" />
+      <path d="M6 21V4M6 5h11l-2.5 3.5L17 12H6" />
     </>
   ),
   video: (

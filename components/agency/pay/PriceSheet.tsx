@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { addDays, parseISODate, toISODate } from "@/lib/dates";
+import { addDays, hasDates, parseISODate, toISODate } from "@/lib/dates";
 import { currencyChoices, currencyMeta, formatMoney, phoneCurrency } from "@/lib/money";
 import { MAX_PARTS, hasPayments, planParts, planProblem, stepLabels } from "@/lib/pay/plan";
 import { amountText, payDay, typedAmount, typedNote } from "@/lib/pay/view";
@@ -39,7 +39,7 @@ export function PriceSheet({ onClose }: { onClose: () => void }) {
   const [due, setDue] = useState(pay?.due ?? "");
   const [steps, setSteps] = useState(saved.length > 0);
   const [rows, setRows] = useState<Row[]>(saved.length ? saved.map((p) => ({ amount: amountText(p.amount, pay!.currency), due: p.due ?? "" })) : [{ amount: "", due: "" }]);
-  const quick = BEFORE.map(([days, label]) => ({ label, iso: trip.startDate ? toISODate(addDays(parseISODate(trip.startDate), -days)) : "" }))
+  const quick = BEFORE.map(([days, label]) => ({ label, iso: hasDates(trip) ? toISODate(addDays(parseISODate(trip.startDate), -days)) : "" }))
     // A day that has already gone would make everyone overdue at once
     .filter((q) => q.iso && (q.iso >= today || q.iso === pay?.due));
   /** The date field shows once it is asked for, or when the date is not one of the usual ones */

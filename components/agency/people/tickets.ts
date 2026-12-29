@@ -8,14 +8,14 @@ import { useMemo } from "react";
 import { guests } from "@/lib/agency";
 import { bookingStatus, statusPatch } from "@/lib/bookings";
 import { dayDate, fmtTime, fmtWeekdayMonthDay } from "@/lib/dates";
-import { MAX_ALERTS, alertsFor, ticketKind, type TicketSet } from "@/lib/groups/ticketSets";
+import { MAX_ALERTS, alertsFor, ticketArt, type TicketSet } from "@/lib/groups/ticketSets";
 import { memberNow } from "@/lib/money";
 import { notifyTrip } from "@/lib/push";
 import { repo } from "@/lib/repo";
 import type { Booking, BookingStatus, Member, Trip, TripDoc } from "@/lib/types";
 import { people } from "./parts";
 
-export const kindArt = (title: string) => `/art/tix-${ticketKind(title)}.jpg`;
+export const kindArt = ticketArt;
 
 interface When {
   /** To put the cards in the order of the trip; tickets for no stop come last */

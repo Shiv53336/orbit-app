@@ -111,6 +111,7 @@ export function EveryoneHere({ onClose, onRollCall }: { onClose: () => void; /**
   const remindable = !!point && manages && !!roll && roll.counts.here < roll.total;
   return (
     <PaperPage
+      className="ag-page"
       title="Who is here"
       backLabel="Back to the trip"
       onClose={onClose}

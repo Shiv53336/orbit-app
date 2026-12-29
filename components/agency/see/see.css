@@ -283,7 +283,11 @@ ul.see-say li + li {
 .see-five svg {
   width: 42px;
   height: 42px;
-  fill: var(--fb-star-off);
+  overflow: visible;
+  fill: none;
+  stroke: var(--fb-star-tap);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
 }
 .see-ok {
   display: flex;

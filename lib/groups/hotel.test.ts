@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Room, Stay, SubGroup } from "../types";
-import { after, bedsIn, bedsLine, countsFor, familyNews, hasSpaceFor, kindForBeds, nextRoom, nextRoomNo, planStay, roomsFrom, stayNames, stayWhen, wantsPeople, windowColumns } from "./hotel";
+import { after, bedsIn, bedsLine, countsFor, familyNews, hasSpaceFor, hotelWindows, kindForBeds, nextRoom, nextRoomNo, planStay, roomsFrom, stayNames, stayWhen, wantsPeople, windowColumns } from "./hotel";
 import { placeFamilies } from "./rooming";
 
 const R = (id: string, kind: string, members: string[] = [], no = id): Room => ({ id, no, kind, members });
@@ -112,4 +112,14 @@ describe("families that are not in one room", () => {
     expect(placeFamilies(rooms, "s", [kale, F("Shah", ["4", "5", "6"])]).placed).toEqual(n.can);
     expect(familyNews(stay([]), "s", [kale]).cannot).toEqual([]);
   });
+});
+
+it("a big hotel that is partly full does not look full (AGR-8)", () => {
+  const rooms = (full: number, all: number) => Array.from({ length: all }, (_, i): 0 | 2 => (i < full ? 2 : 0));
+  expect(hotelWindows(rooms(3, 10))).toEqual(rooms(3, 10));
+  const big = hotelWindows(rooms(24, 40));
+  expect(big).toHaveLength(24);
+  // 24 of 40 rooms: 14 of the 24 windows, and one that is half lit
+  expect([2, 1, 0].map((n) => big.filter((x) => x === n).length)).toEqual([14, 1, 9]);
+  expect(hotelWindows(rooms(40, 40)).every((x) => x === 2)).toBe(true);
 });

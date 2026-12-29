@@ -25,6 +25,8 @@ export interface NewClientTrip {
   startDate: string;
   plan: NewPlan;
   people: PastedPerson[];
+  /** How many can come, when the agency has said */
+  seats?: number | null;
   /** The price for the trip, with the payment plan a copy brought along; null: payments are not set up */
   pay: TripPay | null;
 }
@@ -81,7 +83,7 @@ export async function createClientTrip(user: AppUser, stamp: TripAgency, input: 
   const { plan } = input;
   const slot = await reserveTrip(user.id, true);
   const name = input.name.trim();
-  const base = { ...slot, name, startDate: input.startDate, travelerNames: input.people.map((p) => p.name), agency: stamp };
+  const base = { ...slot, name, startDate: input.startDate, travelerNames: input.people.map((p) => p.name), agency: input.seats ? { ...stamp, seats: input.seats } : stamp };
   const copied = plan.src === "copy" ? copyPlan(plan.trip.days) : null;
   let created: Trip;
   if (plan.src === "copy") {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerProblem, answerText, flagsOf, formKey, formProblem, movePart, newPart, parseForm, problemsIn, starterForm, stepsOf, tidyAnswers, tidyForm } from "./form";
+import { answerProblem, answerText, flagsOf, formEdited, formKey, formProblem, minutesFor, movePart, newPart, parseForm, problemsIn, starterForm, stepsOf, takes, tidyAnswers, tidyForm } from "./form";
 import type { FormPart, SafetyForm } from "./types";
 
 const ids = () => {
@@ -8,6 +8,29 @@ const ids = () => {
 };
 const trek = () => starterForm("trek", "agent", 1, ids());
 const form = (parts: FormPart[], title = "Risk form"): SafetyForm => ({ v: 1, title, parts, updatedAt: 1, updatedBy: "agent" });
+
+describe("leaving the editor", () => {
+  const f = trek();
+  it("asks after any change: typing, moving, adding or taking away a part", () => {
+    expect(formEdited(f, trek())).toBe(false);
+    expect(formEdited(f, { ...f, title: "Risk form 2" })).toBe(true);
+    expect(formEdited(f, { ...f, parts: f.parts.map((p, i) => (i ? p : { ...p, text: "Steep" })) })).toBe(true);
+    expect(formEdited(f, { ...f, parts: f.parts.slice(1) })).toBe(true);
+    expect(formEdited(f, { ...f, parts: movePart(f.parts, "p2", 1) })).toBe(true);
+    // A part just added is not kept until it has words, but the person did add it
+    expect(formEdited(f, { ...f, parts: [...f.parts, newPart("yesno", "new")] })).toBe(true);
+  });
+});
+
+describe("how long a form takes", () => {
+  it("goes by what is in it", () => {
+    const one: FormPart = { id: "a", kind: "agree", text: "I follow the tour leader." };
+    expect(takes(form([one]))).toBe("Takes 1 minute");
+    expect(takes(tidyForm(trek()))).toBe("Takes about 3 minutes");
+    expect(minutesFor(form(Array.from({ length: 13 }, (_, i) => ({ ...one, id: `${i}`, kind: i < 8 ? ("agree" as const) : ("yesno" as const) }))))).toBe(3);
+    expect(minutesFor(form([{ id: "t", kind: "text", text: "word ".repeat(700) }, one]))).toBe(4);
+  });
+});
 
 describe("starter forms", () => {
   it("a trek form has statements to tick, health questions, short answers, an emergency contact and room for the operator's own text", () => {
@@ -109,7 +132,7 @@ describe("filling the form in", () => {
     });
   });
 
-  it("flags every health question answered yes, with the traveller's own words", () => {
+  it("flags every question answered yes, with the traveller's own words", () => {
     expect(flagsOf(f, { h: { yes: true, text: "Stent in 2024" } })).toEqual([{ question: "Any heart condition?", details: "Stent in 2024" }]);
     expect(flagsOf(f, { h: { yes: false } })).toEqual([]);
   });

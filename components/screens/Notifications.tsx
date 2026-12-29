@@ -15,6 +15,7 @@ import { OWE_LATER_MS, oweItems, oweTime } from "@/lib/owe";
 import { usePlanEnglish } from "@/lib/planText";
 import { askPush, pushState } from "@/lib/push";
 import { repo } from "@/lib/repo";
+import { bookingPic } from "@/lib/paperArt";
 import { aroundOf, stopArt } from "@/lib/stopArt";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
 import { tripMinutes } from "@/lib/tripClock";
@@ -128,8 +129,8 @@ function useScreen(heading: RefObject<HTMLElement | null>, onClose: () => void) 
 }
 
 /** The drawing of the stop, as on the map; the trip's own picture when there is no stop, or none that fits. */
-function StopThumb({ stop, trip }: { stop?: Stop; trip: Trip }) {
-  const art = stop && stopArt(stop, aroundOf(trip, stop.id));
+function StopThumb({ stop, trip, art: own }: { stop?: Stop; trip: Trip; art?: string | null }) {
+  const art = own ?? (stop && stopArt(stop, aroundOf(trip, stop.id)));
   if (!art) return <TripThumb trip={trip} />;
   return (
     <span className="pp-thumb" aria-hidden>
@@ -211,7 +212,7 @@ function UrgentCard({ item, booking, trip, now, many, userId, go }: { item: Face
     }
   }
   return (
-    <NeedCard red picture={<StopThumb stop={at?.stop} trip={trip} />} title={booking.title} sub={[was === "progress" ? "Booking in progress" : "Still to book", due].filter(Boolean).join(". ")} trip={many ? trip.name : undefined} onOpen={todo}>
+    <NeedCard red picture={<StopThumb stop={at?.stop} trip={trip} art={bookingPic(booking, trip)} />} title={booking.title} sub={[was === "progress" ? "Booking in progress" : "Still to book", due].filter(Boolean).join(". ")} trip={many ? trip.name : undefined} onOpen={todo}>
       {/* An agency's clients see what is urgent; only the agency books it */}
       {canEditPlan(trip, userId) && (
         <PaperButton tone="gold" onClick={() => void book()}>

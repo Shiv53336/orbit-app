@@ -196,11 +196,12 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
     <TripProvider value={data}>
       <div data-trip-frame className="flex-1 flex flex-col overflow-hidden relative min-h-0 bg-warmbg md:bg-well md:@container/trip has-[[data-share-dock]>*]:[--share-bar:7.5rem]">
         {view.preview && (
-          <div role="status" className="shrink-0 bg-navy text-white px-4 pt-[max(0.5rem,var(--safe-t))] pb-2 flex items-center gap-3">
-            <p className="flex-1 min-w-0 t-label font-semibold">You are seeing this trip as your travellers do. Nothing can be changed here.</p>
+          <div role="status" className="shrink-0 bg-navy text-white px-4 pt-[max(0.5rem,var(--safe-t))] pb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            {/* The button goes under the words when they have no room beside it */}
+            <p className="flex-[1_1_12em] min-w-0 t-label font-semibold">You are seeing this trip as your travellers do. Nothing can be changed here.</p>
             <button
               type="button"
-              className="shrink-0 min-h-11 px-3 rounded-xl bg-white/15 t-label font-bold"
+              className="shrink-0 ml-auto min-h-11 px-3 rounded-xl bg-white/15 t-label font-bold"
               onClick={() => {
                 setUI({ asTraveller: false });
                 switchTab(trip.id, "manage");
@@ -216,6 +217,8 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
           className={cn(
             "flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]",
             WIDE_COLUMN,
+            // The navy line above already leaves room for the phone's clock: once is enough
+            view.preview && "[--safe-t:0px]",
             "md:bg-warmbg @2xl/trip:border-x @2xl/trip:border-line md:has-[[data-plan-aside]]:max-w-[68rem] md:has-[[data-plan-aside]]:flex-row",
           )}
         >

@@ -96,5 +96,8 @@ export async function stopPush(uid: UserId): Promise<void> {
 export function notifyTrip(tripId: string, kind: NotifyKind, extra: { id?: string; count?: number } = {}): void {
   if (repo().kind !== "firebase") return;
   // It still never holds up the action, but a failure is no longer silent: it goes to the error reports
-  void callFunction("notify", { tripId, kind, ...extra }, 20_000).catch((e) => reportError(e, `notify:${kind}`));
+  const tell = () => void callFunction("notify", { tripId, kind, ...extra }, 20_000).catch((e) => reportError(e, `notify:${kind}`));
+  // With no signal the change itself waits on this phone: people are told once it has gone, a moment after the signal is back
+  if (typeof navigator !== "undefined" && navigator.onLine === false && typeof window !== "undefined") window.addEventListener("online", () => setTimeout(tell, 4000), { once: true });
+  else tell();
 }
