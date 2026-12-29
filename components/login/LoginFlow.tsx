@@ -151,9 +151,9 @@ function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null }: 
 
   return (
     <section className={page}>
-      <div className="flex-1 flex flex-col justify-between gap-4 animate-fade-up">
+      <div className="flex-1 flex flex-col justify-between gap-3 animate-fade-up">
         <div className="space-y-5">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 pt-1">
             <OrbitLogo />
             <span className="t-headline text-ink">Orbit</span>
           </div>
