@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { sortStops } from "@/lib/dates";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
+import { stopName, tellsSomething } from "@/lib/stopNotes";
 import { Icon } from "../../ui/Icon";
 import { StopPickerSheet } from "../StopPicker";
 import { useTripData } from "../TripContext";
@@ -19,7 +20,7 @@ export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop
     () =>
       trip.days.flatMap((d, i) =>
         sortStops(d.stops)
-          .filter((s) => s.note?.trim())
+          .filter((s) => tellsSomething(s.note))
           .map((s) => ({ s, day: i + 1 })),
       ),
     [trip.days],
@@ -44,7 +45,7 @@ export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop
           </span>
           <span>
             <b className="line-clamp-4">{d.notes?.join("\n") || d.late || d.stayNote}</b>
-            <small>Day {day}, the whole day</small>
+            <small>Day{"\u00a0"}{day}, the whole day</small>
           </span>
           <Icon name="chevronRight" strokeWidth={1.9} />
         </button>
@@ -55,7 +56,7 @@ export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop
           <span>
             <b>{stopNote(s, en)}</b>
             <small>
-              {stopPlace(s, en).split(/\s[—–-]\s|,|\(/)[0].trim()}, day {day}
+              {stopName(stopPlace(s, en))}, day{"\u00a0"}{day}
             </small>
           </span>
           <Icon name="chevronRight" strokeWidth={1.9} />
@@ -64,7 +65,9 @@ export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop
       {!notes.length && !ofDays.length && (
         <div className="pp-card mt-2.5 p-5">
           <p className="t-title text-ink">No notes yet</p>
-          <p className="pl-p mt-1">Notes you add to a stop, like what to carry or a dress code, show up here.</p>
+          <p className="pl-p mt-1">
+            {canEdit ? "Notes you add to a stop, like what to carry or a dress code, show up here." : `What ${trip.agency?.name ?? "the organiser"} writes about a stop, like what to carry or a dress code, shows up here.`}
+          </p>
         </div>
       )}
       {picking && (

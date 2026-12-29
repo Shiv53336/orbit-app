@@ -12,6 +12,7 @@ import { switchTab } from "@/lib/router";
 import { edgeOfDay, nudgeTime } from "@/lib/stopTime";
 import { closingSaid, saysClosingTime } from "@/lib/closingWords";
 import { VAULT_STYLE } from "@/lib/theme";
+import { isSkipped } from "@/lib/skipped";
 import type { Stop } from "@/lib/types";
 import { saveScroll, useTripUI } from "@/lib/ui-state";
 import { PaperButton, paperBtn } from "../../paper";
@@ -44,6 +45,8 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   /** "15 min later" would be tomorrow: said here, and nothing is changed */
   const [edge, setEdge] = useState(false);
   const name = stopPlace(stop, en);
+  /** Left out today by Running late: the one thing to do is to put it back */
+  const skipped = isSkipped(stop);
   const note = stopNote(stop, en);
   const stops = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
   const linked = docs.filter((d) => d.stopId === stop.id);
@@ -144,7 +147,7 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
           <span>
             <b>{name}</b>
             <small>
-              {fmtTime(stop.time)}
+              {skipped ? `Skipped, was at ${fmtTime(stop.time)}` : fmtTime(stop.time)}
               {stop.closesAt && !said && `, closes ${fmtTime(stop.closesAt)}`}
               {note && `\n${note}`}
             </small>
@@ -152,11 +155,22 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
         </div>
         {chips.length > 0 && <Chips chips={chips} className="pb-3" />}
         <div className="pp-acts pb-2">
-          <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" onClick={onClose} className={paperBtn("gold")}>
+          {skipped && canEdit && (
+            <PaperButton
+              tone="gold"
+              onClick={() => {
+                onClose();
+                acts.putBack(stop);
+              }}
+            >
+              Put it back
+            </PaperButton>
+          )}
+          <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" onClick={onClose} className={paperBtn(skipped && canEdit ? "line" : "gold")}>
             <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
             Navigate
           </a>
-          {canEdit && (
+          {canEdit && !skipped && (
             <PaperButton
               tone="line"
               icon={stop.done ? undefined : "check"}

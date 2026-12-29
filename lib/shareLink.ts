@@ -3,6 +3,7 @@ import { addDays, fmtDateRange, parseISODate, toISODate } from "./dates";
 import { SITE_URL } from "./legal";
 import { placeScene, SCENES, type Scene } from "./silhouette";
 import type { Trip, UserId } from "./types";
+import { going } from "./skipped";
 
 /**
  * View-only links: a trip's plan opened from a link, with no sign-in and no app.
@@ -115,7 +116,7 @@ export function sharedView(t: Trip, now: number = Date.now()): SharedTrip {
       return {
         title: text(d.title, 160),
         ...(stay ? { stay } : {}),
-        stops: (d.stops ?? [])
+        stops: going(d.stops ?? [])
           .slice(0, MAX_STOPS)
           .map((s) => ({ time: clock(s.time), place: text(s.place, 160) }))
           .filter((s) => s.place),

@@ -21,6 +21,19 @@ export function weekdayOf(d: Date, form: "short" | "long" = "short"): string {
 /** The number under it: the day of the month, or of the trip while it has no dates */
 export const dateOf = (d: Date): number => dayWithoutDate(d) || d.getDate();
 
+/**
+ * Whether what someone typed means this day of the trip, in any order and with long or short names: "Jan 23",
+ * "23 january", "sat 23", "day 2". Every word has to fit, a word by how it starts and a number in full. `query` in small letters.
+ */
+export function saysDay(query: string, n: number, date: Date | null): boolean {
+  const words = query.match(/[\p{L}]+|\d+/gu) ?? [];
+  if (!words.length) return false;
+  if (words[0] === "day") return words.length === 1 || (words.length === 2 && words[1] === String(n));
+  if (!date) return false;
+  const names = [date.toLocaleDateString("en-US", { weekday: "long" }), date.toLocaleDateString("en-US", { month: "long" })].map((w) => w.toLowerCase());
+  return words.every((w) => (/\d/.test(w) ? w === String(date.getDate()) || w === String(date.getFullYear()) : /^(?:st|nd|rd|th)$/.test(w) || (w.length > 2 && names.some((x) => x.startsWith(w)))));
+}
+
 const MEAL = /\b(breakfast|brunch|lunch|dinner)\b/i;
 
 /**

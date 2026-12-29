@@ -4,6 +4,7 @@ import { memo, useMemo, useState } from "react";
 import { sortStops } from "@/lib/dates";
 import { dayTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm } from "@/lib/geo";
+import { going } from "@/lib/skipped";
 import type { DayTiming } from "@/lib/routing";
 import { dayStay, dayTitle, shortDayTitle, softBreaks, stopPlace } from "@/lib/planText";
 import { lastRide } from "@/lib/planWords";
@@ -83,7 +84,9 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   // A folded day draws only its header; its stops are made the first time it opens (a long trip stays quick)
   const [seen, setSeen] = useState(open);
   if (open && !seen) setSeen(true);
-  const stops = useMemo(() => sortStops(day.stops), [day.stops]);
+  // Skipped stops stay in the list; everything that is counted or worked out is about the others (lib/skipped.ts)
+  const all = useMemo(() => sortStops(day.stops), [day.stops]);
+  const stops = useMemo(() => going(all), [all]);
   const route = useMemo(() => dayRoute(stops), [stops]);
   const isToday = state === "live";
   const n = stops.length;
@@ -106,12 +109,12 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   const named = dayTitle(day, en);
   const night = dayStay(day, en);
   // Without a route name of its own, the day is called by its places
-  const places = stops.map((x) => stopPlace(x, en).split(/\s[—–-]\s|,|\(/)[0].trim()).filter(Boolean);
+  const places = all.map((x) => stopPlace(x, en).split(/\s[—–-]\s|,|\(/)[0].trim()).filter(Boolean);
   const heading = named ? shortDayTitle(named) : fewPlaces(places) || `Day ${dayNum}`;
   const behind = isToday && nowMin !== null && done < n ? dayLateLine(stops, route.legs, nowMin, en) : null;
   // An empty day has nothing to open: the whole card adds its first stop
-  const adds = !n && canEdit;
-  const pickHere = canEdit && !!stay && online && dayNum === stay.range.from && !n;
+  const adds = !all.length && canEdit;
+  const pickHere = canEdit && !!stay && online && dayNum === stay.range.from && !all.length;
   return (
     <section data-day={dayNum} data-state={state} aria-labelledby={`day-h-${dayNum}`} className="pl-day">
       <div className="pl-dh">
@@ -210,10 +213,10 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
                   {named && heading !== named && <p className="pl-full">{named}</p>}
                   {!sorting && <DayNotes day={day} onOpen={() => acts.dayNotes(dayNum)} />}
                   {fit && <DayFitBanner fit={fit} onOpen={() => acts.fit(dayNum)} className="pl-wrn-in !mt-0" />}
-                  {n > 0 ? (
+                  {all.length > 0 ? (
                     <DayStops
                       dayNum={dayNum}
-                      stops={stops}
+                      stops={all}
                       route={route}
                       nextId={p.nextId}
                       isToday={isToday}

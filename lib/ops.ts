@@ -9,6 +9,7 @@ import { repo } from "./repo";
 import { autoTitle } from "./planText";
 import type { TripPatch } from "./repo/types";
 import type { Booking, CollectionMap, CollectionName, Day, Expense, Photo, Stop, Trip, TripDoc } from "./types";
+import { isSkipped, PUT_BACK } from "./skipped";
 
 /** Writes that touch more than one record, kept in one place so every screen does them the same way. */
 
@@ -100,7 +101,9 @@ export async function saveStop(trip: Trip, day: number, stop: Stop) {
   await repo().updateTrip(now.id, { days: withStop(now.days, day, stop) }, now);
 }
 
-export async function patchStop(trip: Trip, stopId: string, patch: Partial<Stop>) {
+export async function patchStop(trip: Trip, stopId: string, change: Partial<Stop>) {
+  // Ticked or unticked by hand, a stop is not a skipped one any more (lib/skipped.ts)
+  const patch: Partial<Stop> = "done" in change && !("skipped" in change) ? { ...change, skipped: undefined } : change;
   const now = await latest(trip);
   const days = now.days.map((d) => (d.stops.some((s) => s.id === stopId) ? { ...d, stops: d.stops.map((s) => (s.id === stopId ? { ...s, ...patch } : s)) } : d));
   await repo().updateTrip(now.id, { days }, now);
@@ -327,7 +330,8 @@ export async function moveStopToDay(tripId: string, stopId: string, toDay: numbe
   const trip = await currentTrip(tripId);
   const at = trip && findStop(trip, stopId);
   if (!trip || !at || !trip.days[toDay - 1] || at.day === toDay) return async () => undefined;
-  const patch: Partial<Stop> = {};
+  // Skipped today and moved to tomorrow: it is planned again
+  const patch: Partial<Stop> = isSkipped(at.stop) ? { ...PUT_BACK } : {};
   if (at.stop.legOverride && !at.stop.legOverride.toStopId) patch.legOverride = null;
   if (at.stop.legTime && !at.stop.legTime.toStopId) patch.legTime = null;
   return editStop(tripId, at.stop, at.day, patch, toDay, docs);

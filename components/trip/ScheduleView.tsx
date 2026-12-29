@@ -177,6 +177,8 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
     const sh = trip.lastShift;
     if (!sh || sh.day !== n || sh.by === user.id || now.getTime() - sh.at > 12 * 3_600_000) return null;
     const who = trip.members.find((m) => m.userId === sh.by)?.name.split(" ")[0] ?? "Someone";
+    // What was skipped won all of the time back: no stop has another time
+    if (sh.minutes <= 0) return sh.skipped ? `${who} skipped ${sh.skipped === 1 ? "a stop" : `${sh.skipped} stops`} today` : null;
     return `${who} moved the rest of today by ${fmtDuration(sh.minutes)}`;
   }
 

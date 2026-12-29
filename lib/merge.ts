@@ -90,6 +90,32 @@ function byId(days: Day[]): Map<string, { day: number; stop: Stop }> {
 const WRITTEN: (keyof Stop)[] = ["place", "note", "chips", "closesAt", "stayMin"];
 const wroteOn = (before: Stop, after: Stop): boolean => WRITTEN.some((k) => !same(before[k] || null, after[k] || null));
 
+/**
+ * Two people gave one day a new order at the same time, each swapping other stops: put together stop by stop that left
+ * two stops at one time and none at another, an order nobody chose. An order is one thing: mine, saved last, stands
+ * whole, on the day's times as they are now (so a day the other one moved by half an hour stays moved).
+ */
+function reordered(before: Day[], after: Day[], theirs: Day[]): Map<number, Map<string, string>> {
+  const out = new Map<number, Map<string, string>>();
+  after.forEach((a, i) => {
+    const [b, t] = [before[i], theirs[i]];
+    if (!b || !t) return;
+    const was = new Map(b.stops.map((s) => [s.id, s.time]));
+    const now = new Map(t.stops.map((s) => [s.id, s.time]));
+    const shared = sortStops(a.stops.filter((s) => was.has(s.id) && now.has(s.id)));
+    const slots = (list: (string | undefined)[]) => [...list].sort().join();
+    const mine = shared.some((s) => was.get(s.id) !== s.time) && slots(shared.map((s) => s.time)) === slots(shared.map((s) => was.get(s.id)));
+    if (!mine) return;
+    // Stop by stop, what I changed is mine and the rest is theirs: only two stops that end up at one time are a mix nobody chose
+    const both = shared.map((s) => (was.get(s.id) !== s.time ? s.time : now.get(s.id)!));
+    const clash = shared.some((s, j) => shared.some((o, k) => k > j && both[j] === both[k] && s.time !== o.time && now.get(s.id) !== now.get(o.id)));
+    if (!clash) return;
+    const free = shared.map((s) => now.get(s.id)!).sort();
+    out.set(i, new Map(shared.map((s, k) => [s.id, free[k]])));
+  });
+  return out;
+}
+
 /** The plan: stops are followed by id across days, so a tick, a move and three new stops can all land. */
 export function mergeDays(before: Day[], after: Day[], theirs: Day[]): Day[] {
   if (same(before, after)) return theirs;
@@ -121,6 +147,11 @@ export function mergeDays(before: Day[], after: Day[], theirs: Day[]): Day[] {
       place(a.day, a.stop);
       resort.add(a.day);
     }
+
+  for (const [i, times] of reordered(before, after, theirs)) {
+    slots[i] = (slots[i] ?? []).map((s) => (times.has(s.id) && times.get(s.id) !== s.time ? { ...s, time: times.get(s.id)! } : s));
+    resort.add(i);
+  }
 
   // A trip I shortened keeps any day someone else has put a stop on
   const wanted = after.length !== before.length ? after.length : theirs.length;

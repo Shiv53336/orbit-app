@@ -3,6 +3,7 @@ import { closesTooSoon, closingMin, clock, visitMin as stayOf } from "./dayTimes
 import { fmtTime, sortStops } from "./dates";
 import { leavingBy, sayWhen } from "./planWords";
 import type { LatLng, Stop } from "./types";
+import { going } from "./skipped";
 
 /**
  * Add a stop: where a new place fits in a day, and what is wrong with a time that doesn't.
@@ -74,7 +75,7 @@ export interface Gap {
 
 /** Every gap of a day a place fits in, earliest first. `stops` without the stop being edited. */
 export function gapsFor(dayStops: Stop[], place: NewPlace, { nowMin = null, lastDay = false }: DayNow = {}): Gap[] {
-  const stops = sortStops(dayStops);
+  const stops = sortStops(going(dayStops));
   const stay = stayOf(place);
   const shuts = place.closesAt ? toMin(place.closesAt) : null;
   // Open past midnight: the whole evening is free, and the morning is not (lib/dayTimes.ts closingMin)
@@ -163,7 +164,7 @@ export interface TimeClash {
 export function timeClash(dayStops: Stop[], time: string, place: NewPlace, { nowMin = null, lastDay = false, name = (s: Stop) => s.place }: DayNow & { name?: (s: Stop) => string } = {}): TimeClash | null {
   const at = toMin(time);
   const stay = stayOf(place);
-  const stops = sortStops(dayStops);
+  const stops = sortStops(going(dayStops));
   const a = stops.filter((s) => toMin(s.time) <= at).pop();
   const b = stops.find((s) => toMin(s.time) > at);
   if (nowMin !== null && at < nowMin) return { text: "That time has already passed." };

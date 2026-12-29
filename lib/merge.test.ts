@@ -179,3 +179,23 @@ describe("two people working on the rooming list", () => {
     expect(mergeField("stays", stay(["a", "b"]), stay(["b"]), stay(["a", "b", "c"]))).toEqual(stay(["b", "c"]));
   });
 });
+
+describe("two people giving one day a new order at once", () => {
+  const day = (a: string, b: string, c: string) => [D("One", S("fort", a), S("tea", b), S("lake", c))];
+  const times = (d: Day[]) => Object.fromEntries(d[0].stops.map((s) => [s.id, s.time]));
+  const before = day("09:00", "11:00", "13:00");
+
+  it("leaves one of the two orders whole, never two stops at one time", () => {
+    // I swap the last two; the first two were swapped meanwhile
+    const mine = day("09:00", "13:00", "11:00");
+    const out = mergeDays(before, mine, day("11:00", "09:00", "13:00"));
+    expect(times(out)).toEqual({ fort: "09:00", tea: "13:00", lake: "11:00" });
+    expect(out[0].stops.map((s) => s.id)).toEqual(["fort", "lake", "tea"]);
+    // The same change again changes nothing
+    expect(mergeDays(before, mine, out)).toEqual(out);
+  });
+
+  it("keeps a time someone else gave one stop", () => {
+    expect(times(mergeDays(before, day("11:00", "09:00", "13:00"), day("09:00", "11:00", "15:00")))).toEqual({ fort: "11:00", tea: "09:00", lake: "15:00" });
+  });
+});

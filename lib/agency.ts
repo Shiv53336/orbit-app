@@ -457,7 +457,7 @@ export function copyPlan(days: Trip["days"]): { days: Trip["days"]; ids: Map<str
   const copy = days.map((d) => ({
     ...d,
     stops: d.stops.map((s) => {
-      const { done: _done, docId: _docId, road: _road, ...rest } = s;
+      const { done: _done, skipped: _skipped, docId: _docId, road: _road, ...rest } = s;
       const id = newId();
       ids.set(s.id, id);
       return { ...rest, id };
