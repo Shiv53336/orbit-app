@@ -5,7 +5,7 @@ import { plainProblem } from "@/lib/import/aiErrors";
 import { withoutDateTitles } from "@/lib/import/dateTitles";
 import { hasStops, type ImportDraft } from "@/lib/import/draft";
 import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
-import { parseItineraryText } from "@/lib/import/parse";
+import { readText, withText } from "@/lib/import/read";
 import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
 import { formatBytes } from "@/lib/money";
 import type { SharedIn } from "@/lib/shareIn";
@@ -74,7 +74,7 @@ export async function readPlan(src: PlanSource, opts: { signal: AbortSignal; onD
     scanned = !r.hasText;
     // Scanned pages, or an Indian-script PDF whose text layer can't be trusted for spelling
     const indic = !scanned && needsPageImages(text);
-    if ((scanned || indic) && useAi) images = await renderPdfPages(src.file, indic ? MAX_IMAGES : 6, indic ? 1000 : 1100, MAX_IMAGES_TOTAL_B64, (n, of) => onDetail(`Preparing page ${n} of ${of}`));
+    if ((scanned || indic) && useAi) images = await renderPdfPages(src.file, MAX_IMAGES, indic ? 1000 : 1100, MAX_IMAGES_TOTAL_B64, (n, of) => onDetail(`Preparing page ${n} of ${of}`));
     onDetail(images.length > 4 ? "Long plans can take up to 2 minutes" : "");
   } else {
     scanned = true;
@@ -96,9 +96,10 @@ export async function readPlan(src: PlanSource, opts: { signal: AbortSignal; onD
     }
   }
   signal.throwIfAborted();
-  if (hasStops(draft)) return { draft: withoutDateTitles(draft!), by: "ai" };
+  const end = { end: toISODate(addDays(new Date(), 365)) };
+  if (hasStops(draft)) return { draft: withoutDateTitles(withText(draft!, text, trip?.startDate ?? today, end)), by: "ai" };
   if (text) {
-    const local = parseItineraryText(text, today, { end: toISODate(addDays(new Date(), 365)) });
+    const local = readText(text, today, end);
     if (hasStops(local)) return { draft: withoutDateTitles(local), by: "offline", ...(aiProblem ? { aiProblem } : {}) };
   }
 

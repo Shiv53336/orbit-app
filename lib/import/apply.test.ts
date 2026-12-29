@@ -3,7 +3,7 @@ import type { Day } from "../types";
 import { applyImport, legEnds, planEndDate, planImport, type PickedStop } from "./apply";
 import { hasStops, normalizeDraft, type ImportDraft } from "./draft";
 import { MAX_TEXT_SENT, buildGeminiRequest, buildPrompt, parseModelJson, responseText, validateInput } from "./gemini";
-import { itemsToLines } from "./pdf";
+import { pageLines } from "./layout";
 import { fallbackQuery } from "./pins";
 import { AiError, aiErrorFrom, plainProblem } from "./aiErrors";
 import { istDay, rateLimited, resetRateLimit, runImport, takeSlot } from "./server";
@@ -181,7 +181,7 @@ describe("Gemini request", () => {
     expect(prompt).toContain("attached as images");
     expect(body.contents[0].parts[1]).toEqual({ inlineData: { mimeType: "image/jpeg", data: "QUJD" } });
     expect(body.generationConfig.responseFormat.text.mimeType).toBe("application/json");
-    expect(body.generationConfig.responseFormat.text.schema.required).toEqual(["title", "language", "days"]);
+    expect(body.generationConfig.responseFormat.text.schema.required).toEqual(["title", "language", "days", "bookings", "carry"]);
     expect(buildPrompt({ text: "x" })).not.toContain("nearest to");
     // Never "on or after": a plan for 2 Jan read on 28 Dec, on a trip that stands in at 4 Jan, belongs to this January
     expect(buildPrompt({ text: "x", startDate: "2027-01-04", today: "2026-12-28" })).not.toContain("on or after");
@@ -234,7 +234,7 @@ describe("import function", () => {
     expect(res.ok).toBe(true);
     const second = JSON.parse((f.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
     expect(second.generationConfig.responseMimeType).toBe("application/json");
-    expect(second.generationConfig.responseJsonSchema.required).toEqual(["title", "language", "days"]);
+    expect(second.generationConfig.responseJsonSchema.required).toEqual(["title", "language", "days", "bookings", "carry"]);
     expect(second.generationConfig.responseFormat).toBeUndefined();
   });
 
@@ -289,13 +289,13 @@ describe("import function", () => {
 
 describe("helpers", () => {
   it("rebuilds PDF lines from positioned text", () => {
-    const lines = itemsToLines([
+    const lines = pageLines([
       { str: "Flight", x: 80, y: 700, h: 10, eol: false },
       { str: "07:15 AM", x: 20, y: 701, h: 10, eol: false },
       { str: "Day 1", x: 20, y: 740, h: 12, eol: true },
       { str: " ", x: 0, y: 600, h: 10, eol: false },
     ]);
-    expect(lines).toEqual(["Day 1", "07:15 AM Flight"]);
+    expect(lines).toEqual(["Day 1", "07:15 AM\tFlight"]);
   });
 
   it("simplifies a place for a second map search", () => {
@@ -339,9 +339,9 @@ describe("which end of a flight or train the pin is on", () => {
 
 describe("what counts as an AI import", () => {
   it("long text is read up to the limit, not refused; only something far too long to be a plan is", () => {
-    const long = validateInput({ text: "Day 1 " + "x".repeat(70_000) });
+    const long = validateInput({ text: "Day 1 " + "x".repeat(170_000) });
     expect(typeof long).toBe("object");
-    expect((long as { text: string }).text.length).toBe(60_000);
+    expect((long as { text: string }).text.length).toBe(150_000);
     expect(validateInput({ text: "x".repeat(400_001) })).toBe("Text is too long");
     expect(validateInput({})).toBe("Nothing to read");
   });

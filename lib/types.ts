@@ -94,6 +94,13 @@ export interface Stop {
   pinQuery?: string;
   /** Drive from this stop to the next one on the same day */
   legOverride?: Leg | null;
+  /**
+   * A drive that the imported plan gives as one, with stops on the way: "Hyderabad to Srisailam, 210 km" with a
+   * checkpost between. It counts once for the day (lib/geo.ts) while the stop it ends at comes after this one.
+   */
+  drive?: { km: number; minutes: number; to: string; toStopId: string } | null;
+  /** The plan's own words for when, where it gives no clock time ("Morning (slot)"): `time` is a guess then */
+  said?: string;
   /** Road route to the next stop (fetched from the router); stale once either stop moves */
   road?: RoadLeg | null;
   /**
@@ -152,6 +159,12 @@ export interface Day {
   /** English copy of title / stay for a plan imported in another language. Dropped on edit. */
   titleEn?: string;
   stayEn?: string;
+  /** What the plan says of that night: which hotel, book ahead, parking */
+  stayNote?: string;
+  /** Warnings and advice for the whole day ("The forest road is closed at night"), one each */
+  notes?: string[];
+  /** What the plan says to do when the group leaves late */
+  late?: string;
   /** The organiser's own recorded track for this day, as a light copy (lib/track): the line, its heights, km and climb */
   track?: import("./track/types").DayTrack;
 }

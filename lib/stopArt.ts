@@ -4,12 +4,33 @@ import {
   sightScene,
   stopKind,
   type Scene,
+  type StopKind,
   type StopInput,
 } from "./silhouette";
 import type { LatLng, Stop, Trip } from "./types";
 
 type Drawn = Pick<Stop, "place"> &
-  Partial<Pick<Stop, "placeEn" | "coords" | "leg">>;
+  Partial<Pick<Stop, "placeEn" | "coords" | "leg" | "chips">>;
+
+/** What the import calls a stop that is a way of travelling (lib/import/apply.ts), and its drawing */
+const RIDES: [RegExp, StopKind][] = [
+  [/^(?:✈️\s*)?flight$/iu, "flight"],
+  [/^(?:🚆\s*)?train$/iu, "train"],
+  [/^(?:🚌\s*)?bus$/iu, "bus"],
+  [/^(?:🚗|🚕)?\s*(?:car|cab)$/iu, "car"],
+  [/^(?:🚤\s*)?boat$/iu, "ship"],
+];
+/** A name that says the group is on its way: "Leave Hyderabad", "To Madurai", "IndiGo 6E-412 Pune → Varanasi". A temple with a "Car" tag is a temple. */
+const ON_THE_WAY =
+  /^(?:(?:after|post) \p{L}+,? )?(?:leave|leaving|depart\w*|drive|driving|set off|head|start|to|fly|flight|train|bus|cab|taxi|car|ferry|boat|cruise|transfer|pick-?up|drop)\b|→|->|\b(?:flight|express|ferry|boat ride|transfer|airways|airlines|indigo|volvo)\b|\b[A-Z0-9]{2}-?\d{3,4}\b/iu;
+const rideOf = (stop: Drawn): StopKind | null => {
+  if (!stop.chips?.length || !ON_THE_WAY.test(stop.placeEn || stop.place)) return null;
+  for (const c of stop.chips) {
+    const hit = RIDES.find(([re]) => re.test(c.text.trim()));
+    if (hit) return hit[1];
+  }
+  return null;
+};
 
 /** The map with a pin: a stop of the group's own that no drawing fits */
 export const OWN_PIC = kindFile("own-stop");
@@ -38,6 +59,8 @@ export function stopArt(stop: Drawn, around?: LatLng | null): string | null {
   // A flight, train or boat the import knew for what it is
   if (stop.leg)
     return kindFile(stop.leg.mode === "boat" ? "ship" : stop.leg.mode);
+  const ride = rideOf(stop);
+  if (ride) return kindFile(ride);
   const kind = stopKind({
     name: stop.placeEn || stop.place,
     coords: stop.coords,

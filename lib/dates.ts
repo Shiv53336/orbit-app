@@ -274,6 +274,11 @@ export function fmtSpan(startISO: string, endISO: string): string {
   return locale === "en-GB" ? `${a.getDate()} to ${word(b, "long")}` : `${word(a, "long")} to ${b.getDate()}`;
 }
 
+/** The same with its year: "5 to 6 January 2024" */
+export function fmtSpanYear(startISO: string, endISO: string): string {
+  return dayWithoutDate(parseISODate(startISO)) ? fmtSpan(startISO, endISO) : `${fmtSpan(startISO, endISO)}${fmtStyle().locale === "en-GB" ? "" : ","} ${endISO.slice(0, 4)}`;
+}
+
 /** The dates of a whole trip: "27 to 30 December", or "4 days, dates to pick" */
 export function tripSpan(trip: Pick<Trip, "startDate" | "days">): string {
   const n = trip.days.length;

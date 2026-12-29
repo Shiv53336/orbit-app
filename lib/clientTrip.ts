@@ -8,7 +8,7 @@ import { MAX_TRIP_DAYS, addDays, diffDays, fmtMonthDay, fmtSpan, parseISODate, t
 import { applyImport, planImport, type PickedStop } from "./import/apply";
 import { alreadyThere } from "./import/review";
 import { draftStartDate } from "./import/parse";
-import { nameForPlan, type ImportDraft } from "./import/draft";
+import { nameForPlan, type DraftStop, type ImportDraft } from "./import/draft";
 import { planProblem } from "./pay/plan";
 import type { DoToday, PastedPerson, SkippedPerson } from "./people";
 import type { Booking, CurrencyCode, Day, Trip, TripPay } from "./types";
@@ -82,7 +82,7 @@ export function planDays(draft: ImportDraft): { targets: number[]; count: number
 }
 
 /** A stop as the reader found it, with the index of its day in the draft and the map pin found so far. */
-export type ReadStop = Omit<PickedStop, "day"> & { dayIdx: number };
+export type ReadStop = Omit<PickedStop, "day" | "planDrive"> & { dayIdx: number; drive?: DraftStop["drive"] };
 
 /**
  * The stops of a plan put on the trip's days, the plan's first day on day 1 whatever date it had, with days added
@@ -96,7 +96,11 @@ export function addPlan(trip: Pick<Trip, "startDate" | "days">, draft: ImportDra
     trip,
     flat,
     planImport(trip, flat),
-    stops.map(({ dayIdx, ...s }) => ({ ...s, day: targets[dayIdx] })),
+    stops.map(({ dayIdx, drive, ...s }, at) => {
+      // The plan's own km from here to a stop further on, while every stop of that day goes in
+      const whole = !!drive && stops.filter((x) => x.dayIdx === dayIdx).length === draft.days[dayIdx].stops.length && stops[at + drive.over]?.dayIdx === dayIdx;
+      return { ...s, day: targets[dayIdx], ...(whole ? { planDrive: { km: drive.km, minutes: drive.minutes, to: drive.to, end: at + drive.over } } : {}) };
+    }),
   );
 }
 

@@ -3,7 +3,7 @@
  * Functions can use it too: lib/cutoff.ts runs on the server for Running late.
  */
 
-const toMin = (t: string) => {
+export const toMin = (t: string): number => {
   const [h, m] = t.split(":").map(Number);
   return (h || 0) * 60 + (m || 0);
 };

@@ -6,7 +6,9 @@ import { minutesOfClock, parseClock, type ImportDraft } from "./draft";
 /** What "Check the plan" shows about the stops that were read, before anything is saved. No screens here. */
 
 const FILLER = new Set(["the", "and", "with", "from", "into", "visit", "tour", "trip", "for", "day"]);
-const words = (s: string): string[] => (s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter((w) => w.length > 2 && !FILLER.has(w));
+/** Chinese, Japanese and Korean write a whole name in two letters: "故宫" */
+const HAN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const words = (s: string): string[] => (s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter((w) => (w.length > 2 || HAN.test(w)) && !FILLER.has(w));
 
 /** Every clock time a line gives, as "HH:mm": "11 am", "11.45", "0715 hrs". */
 function clocks(line: string): string[] {

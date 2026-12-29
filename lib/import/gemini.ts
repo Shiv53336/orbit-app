@@ -20,7 +20,7 @@ export interface ExtractInput {
   today?: string;
 }
 
-export const MAX_TEXT = 60_000;
+export const MAX_TEXT = 150_000;
 /** Longer text than MAX_TEXT is read up to there (the prompt cuts it); past this it is refused as not a plan at all. */
 export const MAX_TEXT_SENT = 400_000;
 export const MAX_IMAGES = 12;
@@ -36,13 +36,16 @@ const stopSchema = {
     time: { type: "string", description: "24-hour HH:mm" },
     estimated: { type: "boolean", description: "true when the document gives no clock time and you estimated it" },
     place: { type: "string", description: "Short name a traveller would use, at most 60 characters, in the document's language and spelling" },
-    note: { type: "string", description: "Useful detail only (booking ref, gate, pickup point, dress code), at most 100 characters, or empty" },
+    note: { type: "string", description: "Everything else the document says about this stop, in its own words and complete: warnings, opening and speed rules, ticket prices, dress code, ID needed, booking ref, gate, pickup point, phone number. At most 500 characters, or empty" },
+    until: { type: "string", description: "24-hour HH:mm when the document says the visit ends ('9:30 AM – 12:00 PM'), or empty" },
+    said: { type: "string", description: "Only when estimated: the document's own words for when, e.g. 'Morning (slot)', 'After darshan', or empty" },
+    closesAt: { type: "string", description: "24-hour HH:mm when the place closes for somebody there at that time, from the opening hours the document gives anywhere, or empty" },
     mode: { type: "string", enum: [...TRANSPORT_MODES] },
     mapQuery: { type: "string", description: "In English: search text that finds where the group is at that time on a map, with town and state" },
     placeEn: { type: "string", description: "place in English, or empty when the document is in English" },
     noteEn: { type: "string", description: "note in English, or empty when the document is in English" },
   },
-  required: ["time", "estimated", "place", "note", "mode", "mapQuery", "placeEn", "noteEn"],
+  required: ["time", "estimated", "place", "note", "mode", "mapQuery", "until", "said", "closesAt", "placeEn", "noteEn"],
 };
 
 export const DRAFT_SCHEMA = {
@@ -60,14 +63,29 @@ export const DRAFT_SCHEMA = {
           stay: { type: "string", description: "Hotel or town where the group sleeps that night, or empty" },
           titleEn: { type: "string", description: "title in English, or empty when the document is in English" },
           stayEn: { type: "string", description: "stay in English, or empty when the document is in English" },
+          stayNote: { type: "string", description: "What the document says about that night's stay besides its name: hotel advice, book ahead, parking. Or empty" },
+          notes: { type: "array", items: { type: "string" }, description: "The document's warnings and advice for the whole day ('Remember', 'Note'), one each, in its own words" },
+          late: { type: "string", description: "What the document says to do when the group leaves late that day, and the latest departure it gives. Or empty" },
+          legs: {
+            type: "array",
+            description: "Each drive the document gives a distance for that day, in order",
+            items: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, km: { type: "number" }, minutes: { type: "integer", description: "0 when not given" } }, required: ["from", "to", "km", "minutes"] },
+          },
+          places: {
+            type: "array",
+            description: "Each place the document gives opening hours, ticket prices or entry rules for that day",
+            items: { type: "object", properties: { name: { type: "string" }, hours: { type: "string", description: "As printed, or empty" }, info: { type: "string", description: "Prices and rules as printed, or empty" } }, required: ["name", "hours", "info"] },
+          },
           stops: { type: "array", items: stopSchema },
         },
-        required: ["day", "date", "title", "stay", "titleEn", "stayEn", "stops"],
+        required: ["day", "date", "title", "stay", "titleEn", "stayEn", "stayNote", "notes", "late", "legs", "places", "stops"],
       },
     },
+    bookings: { type: "array", items: { type: "string" }, description: "The document's own list of what to book in advance, one line each, in its order and words. Empty when it has none" },
+    carry: { type: "array", items: { type: "string" }, description: "The document's own list of what to carry or pack, one line each. Empty when it has none" },
     language: { type: "string", description: "The document's main language, in English, e.g. 'English', 'Marathi', 'Hindi'" },
   },
-  required: ["title", "language", "days"],
+  required: ["title", "language", "days", "bookings", "carry"],
 };
 
 export function buildPrompt(input: ExtractInput): string {
@@ -81,17 +99,19 @@ export function buildPrompt(input: ExtractInput): string {
     "Rules:",
     "- One entry per trip day, in order. Use the document's own day numbers when it has them.",
     `- date: the day's date as YYYY-MM-DD when the document gives one${ref ? `; if the year is missing, pick the year that puts the trip's first day nearest to ${ref}` : ""}. Otherwise null.`,
-    "- stops: every visit, activity, meal stop, check-in and travel leg, in time order. time is 24-hour HH:mm. When the document gives no time (or only 'morning'/'evening'), estimate a sensible time and set estimated to true.",
+    "- stops: every visit, activity, meal stop, check-in and travel leg, in time order. time is 24-hour HH:mm. When the document gives no time (or only 'morning'/'evening'), estimate a sensible time, set estimated to true and put its own words for when in said.",
     "- place: short, e.g. 'Kashi Vishwanath Darshan' or 'IndiGo 6E-412 Pune → Varanasi'. Keep flight/train numbers and coach/seat info in place or note.",
     "- Write place, note, title and stay in the document's own language and script, spelled exactly as printed. When page images are attached, copy names from the pages: the extracted text of Indian-script PDFs often drops vowel signs and splits words.",
     "- Times are clock times only. Durations such as '4 hr 50 min', '4h 50m' or '४ ता. ५० मि.' are not times.",
-    "- Take stops from each day's timed schedule. Distance or driving-time tables, route overviews, maps, day lists, booking lists, packing lists and 'if you leave late' alternatives are not stops.",
+    "- Take stops from each day's timed schedule. Distance or driving-time tables, route overviews, maps, day lists, booking lists, packing lists and 'if you leave late' alternatives are not stops: they go in legs, places, bookings, carry and late instead.",
+    "- Lose nothing the traveller needs: distances, opening hours, ticket prices, entry rules, warnings, advice for leaving late, hotel advice and phone numbers each have a field. Copy them as printed, complete, and never shorten a warning to a part of it.",
+    "- Every fact must stand in the document. Leave a field empty rather than fill it from what you know: no opening hours, distances or prices of your own.",
     "- mode: flight, train, bus or boat for a travel leg; car when the group drives its own car (a self-drive road trip); cab for a hired taxi or driver; stop for everything else.",
     "- mapQuery: always in English, even when the document isn't: where the group physically is at that time, as the place's usual English name with town and state, e.g. 'Srikalahasti Temple, Srikalahasti, Andhra Pradesh' (for a flight, train or boat leg, the place it leaves from: the departure airport, station or jetty).",
     "- stay: where the group sleeps that night (hotel name, or the town).",
     "- title: the day's route only, no prices or ticket details.",
     "- When the document isn't in English, also fill placeEn, noteEn, titleEn and stayEn with English versions, using the usual English spellings of places (Srisailam, Tirumala, Kanyakumari). When it is in English, leave them empty.",
-    "- Skip prices, inclusions/exclusions, payment, cancellation and terms, contact details and marketing text.",
+    "- Skip the package price, inclusions/exclusions, payment, cancellation and terms, and marketing text.",
     "- Never invent stops that aren't in the document. If it isn't an itinerary, return no days.",
     input.images?.length ? "The document's pages are attached as images." : "",
     input.text ? `Document text:\n"""\n${input.text.slice(0, MAX_TEXT)}\n"""` : "",
@@ -141,7 +161,7 @@ export function validateInput(body: unknown): ExtractInput | string {
   const whole = typeof b.text === "string" ? b.text.trim() : "";
   const images = Array.isArray(b.images) ? b.images : [];
   if (whole.length > MAX_TEXT_SENT) return "Text is too long";
-  // A long plan is read as far as the AI takes it, not turned away: its first 60,000 characters hold the days
+  // A long plan is read as far as the AI takes it, not turned away: its first 150,000 characters hold the days
   const text = whole.slice(0, MAX_TEXT);
   if (images.length > MAX_IMAGES) return `At most ${MAX_IMAGES} pages`;
   if (images.some((i) => typeof i !== "string" || i.length > MAX_IMAGE_B64 || !/^[A-Za-z0-9+/=]+$/.test(i))) return "Pages must be base64 JPEGs under 500 KB";

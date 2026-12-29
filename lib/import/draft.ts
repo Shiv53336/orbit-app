@@ -40,6 +40,31 @@ export interface DraftStop {
   /** English place / note when the source is in another language ("" otherwise) */
   placeEn?: string;
   noteEn?: string;
+  /** The plan's own words for when, where it gives no clock time: "Morning (slot)", "Evening" */
+  said?: string;
+  /** "HH:mm" the plan says the visit ends */
+  until?: string;
+  /** "HH:mm" the place shuts, from the hours the plan gives */
+  closesAt?: string;
+  /** The drive that starts here, as the plan gives it: to which place, and how many stops further on that is (facts.ts) */
+  drive?: { km: number; minutes: number; to: string; over: number };
+}
+
+/** A line of the plan's table of drives: "Hyderabad, Srisailam, 210, 4 h 50 min" */
+export interface PlanLeg {
+  from: string;
+  to: string;
+  km: number;
+  minutes: number;
+  /** The plan says it is driven */
+  drive?: boolean;
+}
+
+/** A line of the plan's table of places: its hours, and tickets or rules */
+export interface PlanPlace {
+  name: string;
+  hours: string;
+  info: string;
 }
 
 export interface DraftDay {
@@ -52,6 +77,15 @@ export interface DraftDay {
   /** English title / stay when the source is in another language ("" otherwise) */
   titleEn?: string;
   stayEn?: string;
+  /** What the plan says about that night: which hotel, book ahead, parking */
+  stayNote?: string;
+  /** The plan's warnings for the whole day ("The forest road is closed at night") */
+  notes?: string[];
+  /** What the plan says to do when the group leaves late */
+  late?: string;
+  /** The plan's tables for the day, until facts.ts has put them on the stops */
+  legs?: PlanLeg[];
+  places?: PlanPlace[];
   stops: DraftStop[];
 }
 
@@ -62,10 +96,15 @@ export interface ImportDraft {
   days: DraftDay[];
   /** Days at the end of the plan that did not fit in a trip (LIMITS.days) and were dropped; missing when all fit */
   daysLeftOut?: number;
+  /** The plan's "Book in advance" and "Carry with you" lists, a line each */
+  bookings?: string[];
+  carry?: string[];
+  /** Lines of the plan that went nowhere, as they stand in it */
+  unused?: string[];
 }
 
 /** `title` is the plan's own name; a day's title (`dayTitle`) is kept in full, so it gets more room. */
-export const LIMITS = { days: MAX_TRIP_DAYS, stopsPerDay: 25, place: 80, note: 140, title: 60, dayTitle: 120, stay: 60, mapQuery: 120 };
+export const LIMITS = { days: MAX_TRIP_DAYS, stopsPerDay: 60, place: 80, note: 600, title: 60, dayTitle: 120, stay: 60, stayNote: 500, said: 40, dayNote: 700, dayNotes: 12, late: 3000, list: 40, line: 240, mapQuery: 120 };
 
 /** Where a day starts when nothing in it has a time: the same 09:00 a new stop on an empty day gets. */
 export const DAY_START = "09:00";
@@ -113,8 +152,40 @@ export function clockOf(minutes: number): string {
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
+/** Cut at a word, with "…" to show it, and no bracket left open. */
+export function shorten(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const at = text.lastIndexOf(" ", max - 1);
+  let cut = text.slice(0, at > max * 0.5 ? at : max - 1);
+  if ((cut.match(/\(/g) ?? []).length > (cut.match(/\)/g) ?? []).length && cut.lastIndexOf("(") > max * 0.3) cut = cut.slice(0, cut.lastIndexOf("("));
+  return `${cut.replace(/[\s,;:–—(-]+$/u, "")}…`;
+}
+
 function str(v: unknown, max: number): string {
-  return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max).trim() : "";
+  return typeof v === "string" ? shorten(v.replace(/\s+/g, " ").trim(), max) : "";
+}
+
+/** Words told line by line: each line tidied, the lines kept apart */
+const lines = (v: unknown, max: number): string => (typeof v === "string" ? v.split(/\n+/).map((l) => str(l, max)).filter(Boolean).join("\n").slice(0, max).trimEnd() : "");
+const list = (v: unknown, max: number, each: number): string[] => (Array.isArray(v) ? v.map((x) => str(x, each)).filter(Boolean).slice(0, max) : []);
+const num = (v: unknown, max: number): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v * 10) / 10 : null);
+
+/** The day's own facts beside its stops; nothing for the ones the plan doesn't have. */
+function dayFacts(d: Record<string, unknown>): Pick<DraftDay, "stayNote" | "notes" | "late" | "legs" | "places"> {
+  const stayNote = str(d.stayNote, LIMITS.stayNote);
+  const late = lines(d.late, LIMITS.late);
+  const notes = list(d.notes, LIMITS.dayNotes, LIMITS.dayNote);
+  const rows = (v: unknown) => (Array.isArray(v) ? v.slice(0, 40).filter((x): x is Record<string, unknown> => !!x && typeof x === "object") : []);
+  const legs = rows(d.legs).flatMap((l) => {
+    const [km, minutes] = [num(l.km, 20_000), num(l.minutes, 6000)];
+    const to = str(l.to, LIMITS.place);
+    return to && km ? [{ from: str(l.from, LIMITS.place), to, km, minutes: minutes ?? 0, ...(l.drive === true ? { drive: true } : {}) }] : [];
+  });
+  const places = rows(d.places).flatMap((x) => {
+    const row = { name: str(x.name, LIMITS.place), hours: str(x.hours, 200), info: str(x.info, 300) };
+    return row.name && (row.hours || row.info) ? [row] : [];
+  });
+  return { ...(stayNote ? { stayNote } : {}), ...(notes.length ? { notes } : {}), ...(late ? { late } : {}), ...(legs.length ? { legs } : {}), ...(places.length ? { places } : {}) };
 }
 
 function isoDate(v: unknown): string | null {
@@ -122,6 +193,18 @@ function isoDate(v: unknown): string | null {
   const [y, m, d] = v.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? v : null;
+}
+
+/** A stop's own facts: what the plan says of its time, when the visit ends and when the place shuts. */
+function stopFacts(s: Record<string, unknown>, time: string, guessed: boolean): Pick<DraftStop, "said" | "until" | "closesAt" | "drive"> {
+  const said = guessed ? str(s.said, LIMITS.said) : "";
+  const clock = (v: unknown) => (typeof v === "string" ? parseClock(v) : null);
+  const until = guessed ? null : clock(s.until);
+  const closesAt = clock(s.closesAt);
+  const d = s.drive && typeof s.drive === "object" ? (s.drive as Record<string, unknown>) : null;
+  const km = d && num(d.km, 20_000);
+  const drive = d && km && typeof d.over === "number" && d.over >= 1 ? { km, minutes: num(d.minutes, 6000) ?? 0, to: str(d.to, LIMITS.place), over: Math.round(d.over) } : null;
+  return { ...(said ? { said } : {}), ...(until && minutesOfClock(until) > minutesOfClock(time) ? { until } : {}), ...(closesAt && closesAt !== time ? { closesAt } : {}), ...(drive ? { drive } : {}) };
 }
 
 /**
@@ -148,7 +231,7 @@ export function normalizeDraft(raw: unknown): ImportDraft {
     // The plan has no such day: they get one of their own, or stay at the end of the last day when the trip is full
     if (c.day <= MAX_TRIP_DAYS && days.length < LIMITS.days) return void days.push({ day: c.day, date: c.date, title: "", stay: "", stops: c.stops });
     const last = days[days.length - 1];
-    c.stops.forEach((s, i) => last.stops.push({ ...s, note: `Next day ${s.time}. ${s.note}`.trim().slice(0, LIMITS.note), time: clockOf(LAST_MINUTE - 5 * (c.stops.length - 1 - i)), estimated: true }));
+    c.stops.forEach((s, i) => last.stops.push({ ...s, note: shorten(`Next day ${s.time}. ${s.note}`.trim(), LIMITS.note), time: clockOf(LAST_MINUTE - 5 * (c.stops.length - 1 - i)), estimated: true }));
   };
   for (const rd of rawDays) {
     if (!rd || typeof rd !== "object") continue;
@@ -167,13 +250,14 @@ export function normalizeDraft(raw: unknown): ImportDraft {
       const time = clock ?? (noTime ? (prev === null ? DAY_START : clockOf(prev)) : clockOf(prev === null ? 9 * 60 : prev + 60));
       prev = minutesOfClock(time);
       const mode = TRANSPORT_MODES.includes(s.mode as TransportMode) ? (s.mode as TransportMode) : "stop";
-      stops.push({ time, estimated: !clock || noTime || s.estimated === true, ...(noTime ? { noTime } : {}), place, note, mode, mapQuery: str(s.mapQuery, LIMITS.mapQuery) || placeEn || place, ...(placeEn ? { placeEn, noteEn } : {}) });
+      stops.push({ time, estimated: !clock || noTime || s.estimated === true, ...(noTime ? { noTime } : {}), place, note, mode, mapQuery: str(s.mapQuery, LIMITS.mapQuery) || placeEn || place, ...(placeEn ? { placeEn, noteEn } : {}), ...stopFacts(s, time, !clock || noTime || s.estimated === true) });
     }
     const title = fitTitle(str(d.title, 400));
     const stay = str(d.stay, LIMITS.stay);
     const titleEn = fitTitle(str(d.titleEn, 400));
     const stayEn = str(d.stayEn, LIMITS.stay);
-    if (!stops.length && !title && !stay) continue;
+    const facts = dayFacts(d);
+    if (!stops.length && !title && !stay && !Object.keys(facts).length) continue;
     const n = typeof d.day === "number" && Number.isInteger(d.day) && d.day > lastDay && d.day <= MAX_TRIP_DAYS ? d.day : lastDay + 1;
     // A day ends at midnight in a trip. What this one lists after midnight (dinner 18:00, flight 23:30, arrival
     // 01:15) belongs to the next day; sorted by clock time it came out first, before the dinner.
@@ -185,13 +269,19 @@ export function normalizeDraft(raw: unknown): ImportDraft {
     if (late.length) carry = { day: n + 1, date: date ? toISODate(addDays(parseISODate(date), 1)) : null, stops: late };
     lastDay = n;
     stops.sort((a, b) => minutesOfClock(a.time) - minutesOfClock(b.time));
-    days.push({ day: n, date, title, stay, ...(titleEn ? { titleEn } : {}), ...(stayEn ? { stayEn } : {}), stops });
+    days.push({ day: n, date, title, stay, ...(titleEn ? { titleEn } : {}), ...(stayEn ? { stayEn } : {}), ...facts, stops });
   }
   settle();
   const language = str(r.language, 30);
   const translated = days.some((d) => d.titleEn || d.stops.some((s) => s.placeEn));
   const lang = translated && !/^english$/i.test(language) ? language || "Original" : "";
-  return { title: str(r.title, LIMITS.title), ...(lang ? { language: lang } : {}), days, ...(leftOut ? { daysLeftOut: leftOut } : {}) };
+  const [bookings, packing] = [list(r.bookings, LIMITS.list, LIMITS.line), list(r.carry, LIMITS.list, LIMITS.line)];
+  const cut = rawDays.reduce((n: string[], d) => {
+    const all = (d as { stops?: unknown } | null)?.stops;
+    return Array.isArray(all) ? [...n, ...all.slice(LIMITS.stopsPerDay).map((x) => str((x as { place?: unknown } | null)?.place, LIMITS.line))] : n;
+  }, []);
+  const unused = [...list(r.unused, 200, LIMITS.line), ...cut.filter(Boolean)];
+  return { title: str(r.title, LIMITS.title), ...(lang ? { language: lang } : {}), days, ...(leftOut ? { daysLeftOut: leftOut } : {}), ...(bookings.length ? { bookings } : {}), ...(packing.length ? { carry: packing } : {}), ...(unused.length ? { unused } : {}) };
 }
 
 const LAST_MINUTE = 23 * 60 + 59;
@@ -216,9 +306,7 @@ function pastMidnight(stops: DraftStop[]): number {
 
 /** A day's title is kept whole; only a paragraph-long one is cut, at a word, with "…". */
 function fitTitle(title: string): string {
-  if (title.length <= LIMITS.dayTitle) return title;
-  const cut = title.lastIndexOf(" ", LIMITS.dayTitle - 1);
-  return `${title.slice(0, cut > 60 ? cut : LIMITS.dayTitle - 1).trim()}…`;
+  return shorten(title, LIMITS.dayTitle);
 }
 
 /** A long place name keeps its first words; the rest moves to the front of the note. */
@@ -226,7 +314,7 @@ function fitPlace(place: string, note: string): [string, string] {
   if (place.length <= LIMITS.place) return [place, note];
   const cut = place.lastIndexOf(" ", LIMITS.place - 1);
   const head = place.slice(0, cut > 30 ? cut : LIMITS.place - 1);
-  return [head.trim(), [place.slice(head.length).trim(), note].filter(Boolean).join(" • ").slice(0, LIMITS.note)];
+  return [head.trim(), shorten([place.slice(head.length).trim(), note].filter(Boolean).join(" • "), LIMITS.note)];
 }
 
 /** `estimated`: stops whose time is a guess. `noTime`: stops the plan gave no time for, left without one. */
@@ -243,5 +331,5 @@ export function draftStats(draft: ImportDraft): { days: number; stops: number; l
 /** A name for a trip made from a plan: the plan's own title, else its first day's route, else when it starts ("Dec 18 trip"). */
 export function nameForPlan(draft: ImportDraft, startISO: string): string {
   const day = draft.days.map((d) => (d.titleEn || d.title).trim()).find((t) => t && !/^day\s*\d+$/i.test(t));
-  return (draft.title.trim() || day || `${fmtMonthDay(parseISODate(startISO))} trip`).slice(0, LIMITS.title);
+  return shorten(draft.title.trim() || day || `${fmtMonthDay(parseISODate(startISO))} trip`, LIMITS.title);
 }
