@@ -716,6 +716,8 @@ button.in-row:disabled {
 }
 .in-invite .in-code {
   margin-top: 4px;
+  /* As wide as the ticket, not as its own letters: measured in a box that shrinks with them, their size went back and forth */
+  align-self: stretch;
   --fs: min(clamp(1.75rem, 8.4vw, 2.125rem), calc((min(100vw, 40rem) - 74px) / (var(--n, 6) * 0.86)));
 }
 .in-in {

@@ -151,7 +151,7 @@ export function Travellers({ onInvite }: { onInvite: () => void }) {
 
   async function letRun(m: Member) {
     const them = greetName(m.name);
-    if (!(await confirmAction({ title: `Let ${them} run the trip?`, message: `${them} can then change its name and dates, let people in, remove them and delete the trip. You stay on it as a traveller. Only ${them} can give it back to you.`, confirmLabel: `Let ${them} run it` }))) return;
+    if (!(await confirmAction({ title: `Let ${them} run the trip?`, message: `${them} can then change its name and dates, let people in, remove them and delete the trip. You stay on it as a traveller. Only ${them} can give it back to you.`, confirmLabel: "Hand it over" }))) return;
     try {
       await repo().handOverTrip(trip.id, m.userId!);
       toast(`${them} runs the trip now`);
