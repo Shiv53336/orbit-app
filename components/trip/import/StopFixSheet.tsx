@@ -3,11 +3,30 @@
 import { useEffect, useRef, useState } from "react";
 import { fmtTime, parseISODate } from "@/lib/dates";
 import { dateOf as dayOfMonth, sayDay, weekdayOf } from "@/lib/planWords";
-import { clockOf, minutesOfClock, MODE_META, TRANSPORT_MODES } from "@/lib/import/draft";
+import { clockOf, LIMITS, minutesOfClock, MODE_META, TRANSPORT_MODES, type TransportMode } from "@/lib/import/draft";
 import { PaperButton } from "../../paper";
-import { Icon } from "../../ui/Icon";
+import { Icon, type IconName } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import type { ReviewStop } from "./model";
+
+/** The app's own line drawings; a train, a bus and a boat are drawn here, as the shared set has none */
+const KIND_ICON: Partial<Record<TransportMode, IconName>> = { stop: "pin", car: "car", cab: "car" };
+const KIND_LINE: Partial<Record<TransportMode, string>> = {
+  flight: "M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z",
+  train: "M7 3h10a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a2 2 0 0 1 2-2ZM5 10h14M9 13.5h.01M15 13.5h.01M8.5 17 6.5 21M15.5 17l2 4",
+  bus: "M6 4h12a2 2 0 0 1 2 2v11H4V6a2 2 0 0 1 2-2ZM4 11h16M7 17v2.5M17 17v2.5M7.5 14h.01M16.5 14h.01",
+  boat: "M3 17c1.5 1.5 3 1.5 4.5 0s3-1.5 4.5 0 3 1.5 4.5 0 3-1.5 4.5 0M5 14l-1-4h16l-1.5 4M12 10V4l5 6",
+  walk: "M13 5.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM12.5 8.5 10 14l3 2.5V21M10 14l-2.5 6.5M12.5 8.5 9 10v3M12.5 8.5l2 3 3 1",
+};
+function KindIcon({ mode }: { mode: TransportMode }) {
+  const name = KIND_ICON[mode];
+  if (name) return <Icon name={name} className="w-[18px] h-[18px]" strokeWidth={1.9} />;
+  return (
+    <svg className="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={KIND_LINE[mode]} />
+    </svg>
+  );
+}
 
 /** One stop of a plan being checked: its day, its time, what it is called and how it is reached. Changes show at once behind it. */
 export function StopFixSheet({
@@ -45,8 +64,16 @@ export function StopFixSheet({
     const on = row.current?.querySelector<HTMLElement>("[aria-pressed=true]");
     if (on && row.current) row.current.scrollLeft = on.offsetLeft - row.current.offsetLeft - row.current.clientWidth / 2 + on.offsetWidth / 2;
   }, []);
-  const setTime = (time: string) => onChange({ time, estimated: false, noTime: undefined });
-  const nudge = (by: number) => setTime(clockOf(minutesOfClock(s.time) + by));
+  // The end of a visit goes with its start: an hour and a half stays an hour and a half
+  const setTime = (time: string) => onChange({ time, estimated: false, noTime: undefined, said: undefined, ...(s.until ? { until: clockOf(minutesOfClock(s.until) + minutesOfClock(time) - minutesOfClock(s.time)) } : {}) });
+  // Steps past the end of the day are counted, though it shows 11:59 PM: 15 later and 15 earlier is where it began
+  const over = useRef(0);
+  const nudge = (by: number) => {
+    const want = minutesOfClock(s.time) + over.current + by;
+    const time = clockOf(want);
+    over.current = want - minutesOfClock(time);
+    setTime(time);
+  };
   const where = s.pin === "looking" ? "Looking for it on the map." : s.pin === "offline" ? "It goes on the map once you're online." : s.pin === "none" ? "It isn't on the map, so it has no distance." : "";
   return (
     <Sheet
@@ -118,7 +145,7 @@ export function StopFixSheet({
           </label>
           <label className="im-field">
             Note
-            <input value={s.note} maxLength={140} placeholder="Add a note" onChange={(e) => onChange({ note: e.target.value, noteEn: undefined })} />
+            <textarea value={s.note} rows={Math.min(6, Math.max(2, Math.ceil(s.note.length / 38)))} maxLength={LIMITS.note} placeholder="Add a note" onChange={(e) => onChange({ note: e.target.value, noteEn: undefined })} />
           </label>
           <div>
             <p className="im-field" id="im-kind">
@@ -127,7 +154,7 @@ export function StopFixSheet({
             <div className="im-kinds" role="radiogroup" aria-labelledby="im-kind">
               {["stop" as const, ...TRANSPORT_MODES.filter((m) => m !== "stop")].map((m) => (
                 <button key={m} type="button" role="radio" aria-checked={s.mode === m} onClick={() => onChange({ mode: m })}>
-                  <span aria-hidden>{MODE_META[m].icon} </span>
+                  <KindIcon mode={m} />
                   {MODE_META[m].label}
                 </button>
               ))}

@@ -14,6 +14,7 @@
   --im-gold: #6a5000;
   --im-track: #e4decf;
   --im-soft: #eef1f7;
+  --im-out-ink: #5a5648;
 }
 .dark {
   --im-paper: #16203a;
@@ -27,6 +28,7 @@
   --im-gold: #e9c46a;
   --im-track: #26324d;
   --im-soft: #1e2a47;
+  --im-out-ink: #c3cde0;
 }
 .pp-bar.im-bar {
   margin-bottom: 0;
@@ -89,6 +91,14 @@
   background:
     repeating-linear-gradient(#0000 0 23px, var(--im-rule) 23px 24px) 0 9px,
     var(--im-paper);
+}
+/* The sheet grows with the writing at large text, and the picture beside it keeps up */
+.im-how > i.im-hand {
+  width: max-content;
+  min-width: 118px;
+  max-width: 62%;
+  height: auto;
+  min-height: 136px;
 }
 .im-how > i:last-child {
   rotate: 2deg;
@@ -281,7 +291,7 @@
 }
 .im-paper mark.im-s {
   --k: var(--im-out);
-  color: var(--color-muted);
+  color: var(--im-out-ink);
 }
 @keyframes im-mark {
   from {
@@ -546,6 +556,8 @@
   overflow-wrap: anywhere;
 }
 .im-opt {
+  width: 100%;
+  text-align: left;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -556,6 +568,135 @@
 .im-opt > span:first-child {
   flex: 1;
   min-width: 0;
+}
+
+.im-opt small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* The one kind of tick this page has */
+.im-rnd {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  border: 2px solid var(--color-control);
+  color: transparent;
+}
+[aria-checked="true"] > .im-rnd {
+  background: var(--color-paper-success);
+  border-color: var(--color-paper-success);
+  color: #fff;
+}
+.im-name {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 3px;
+  padding: 0 12px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 13px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.im-trip > span:last-child {
+  flex: 1;
+}
+
+/* Lines of the plan that went nowhere */
+.im-left {
+  margin: 16px 0 0;
+  border-radius: 18px;
+  background: var(--pp-tint);
+  color: var(--pp-tint-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.im-leftb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  text-align: left;
+  font-weight: 600;
+}
+.im-leftb > span {
+  flex: 1;
+  min-width: 0;
+}
+.im-leftb > svg {
+  flex: none;
+}
+.im-left ul {
+  padding: 0 16px 12px 42px;
+}
+.im-left li {
+  overflow-wrap: anywhere;
+}
+.im-left li + li {
+  margin-top: 6px;
+}
+
+/* What the plan says of a day beside its stops: the night stay, warnings, leaving late */
+.im-facts {
+  position: relative;
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 12px 42px 12px 14px;
+  border-radius: 18px;
+  background: var(--pp-tint);
+  color: var(--pp-tint-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: left;
+}
+.im-facts > span {
+  display: flex;
+  gap: 9px;
+}
+.im-facts > span > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+}
+.im-facts > span > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.im-facts > span > span {
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.im-facts > .im-pen {
+  position: absolute;
+  top: 13px;
+  right: 14px;
+  width: 17px;
+  height: 17px;
+}
+.im-open small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.im-open em > span {
+  margin-left: 8px;
+  color: var(--color-muted);
 }
 
 /* Changing one stop */
@@ -593,7 +734,7 @@
 }
 .im-days [aria-pressed="true"] {
   background: var(--color-orbit-600);
-  color: #dfe6f3;
+  color: #fff;
 }
 .im-days [aria-pressed="true"] b {
   color: #fff;
@@ -653,7 +794,7 @@
   font-weight: 600;
   color: var(--color-muted);
 }
-.im-field input {
+.im-field :is(input, textarea) {
   display: block;
   width: 100%;
   min-height: 50px;
@@ -666,13 +807,19 @@
   font-size: 1rem;
   font-weight: 600;
 }
-.im-field input::placeholder {
+.im-field textarea {
+  min-height: 78px;
+  padding: 11px 14px;
+  line-height: 1.45;
+  resize: none;
+}
+.im-field :is(input, textarea)::placeholder {
   color: var(--color-placeholder);
   font-weight: 500;
   opacity: 1;
 }
-.im-field input:focus,
-.im-field input:focus-visible {
+.im-field :is(input, textarea):focus,
+.im-field :is(input, textarea):focus-visible {
   outline: 2px solid var(--color-gold-400);
   outline-offset: 2px;
 }
@@ -689,6 +836,9 @@
 }
 .im-kinds button {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   min-height: 44px;
   padding: 0 14px;
   border-radius: 22px;

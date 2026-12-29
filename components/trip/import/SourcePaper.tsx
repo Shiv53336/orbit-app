@@ -27,7 +27,8 @@ function usePhotoUrls(source: Source | null): string[] {
  */
 export function SourcePaper({ source, lines, marks, cut }: { source: Source | null; lines: string[]; marks?: (LineMark | null)[]; cut?: boolean }) {
   const photos = usePhotoUrls(source);
-  const shown = useMemo(() => lines.slice(0, MAX_LINES), [lines]);
+  // Cells of a table's row are set apart by tabs
+  const shown = useMemo(() => lines.slice(0, MAX_LINES).map((l) => l.replace(/\t+/g, "   ")), [lines]);
   if (source?.kind === "image")
     return (
       <div className={cn("im-paper im-photo", cut && "im-cut")}>

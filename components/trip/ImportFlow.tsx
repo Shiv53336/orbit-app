@@ -2,17 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { track } from "@/lib/analytics";
-import { hasDates, toISODate, tripEndISO } from "@/lib/dates";
+import { addDays, hasDates, parseISODate, toISODate, tripEndISO } from "@/lib/dates";
+import { currentTrip } from "@/lib/ops";
 import { nearestKnownCoords } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { aiConfigured, aiExtract, type AiError } from "@/lib/import/ai";
 import { plainProblem } from "@/lib/import/aiErrors";
-import { applyImport } from "@/lib/import/apply";
+import { applyImport, bookingsOf, carryOf, withDriveEnds, withoutImport } from "@/lib/import/apply";
 import { withoutDateTitles } from "@/lib/import/dateTitles";
 import { draftStats, nameForPlan, type ImportDraft } from "@/lib/import/draft";
 import { MAX_IMAGES, MAX_IMAGES_TOTAL_B64 } from "@/lib/import/gemini";
-import { parseItineraryText } from "@/lib/import/parse";
+import { draftStartDate } from "@/lib/import/parse";
+import { readText, withText } from "@/lib/import/read";
 import { dayOf } from "@/lib/import/review";
 import { imageToJpeg, needsPageImages, readPdfText, renderPdfPages } from "@/lib/import/pdf";
 import { matchPins } from "@/lib/import/pins";
@@ -21,13 +23,14 @@ import { openUnlock } from "@/lib/paywall";
 import { FREE_AI_IMPORTS_PER_TRIP, tripHasPro } from "@/lib/plans";
 import { repo } from "@/lib/repo";
 import { switchTab } from "@/lib/router";
-import type { SharedIn } from "@/lib/shareIn";
+import { isPhotoFile, type SharedIn } from "@/lib/shareIn";
 import type { TripDoc } from "@/lib/types";
 import { getTripUI, useTripUI } from "@/lib/ui-state";
 import { PaperButton, RoundButton } from "../paper";
 import { ReportSheet } from "../safety/ReportSheet";
 import { FullPage } from "../screens/newtrip/FullPage";
 import { useQuiet } from "../screens/newtrip/useQuiet";
+import { confirmAction } from "../ui/Confirm";
 import { toast, toastError } from "../ui/Toast";
 import "../screens/newtrip/newtrip.css";
 import { CheckStep, useChecked } from "./import/CheckStep";
@@ -88,6 +91,12 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
   const [stops, setStops] = useState<ReviewStop[]>([]);
   const [moveStart, setMoveStart] = useState(true);
   const [saveVault, setSaveVault] = useState(true);
+  /** What the trip is called, once somebody has typed a name over the plan's own */
+  const [named, setNamed] = useState<string | null>(null);
+  const [addBookings, setAddBookings] = useState(true);
+  const [addCarry, setAddCarry] = useState(true);
+  /** Said over the plan when a part of the file was not read */
+  const [cut, setCut] = useState("");
   const [busy, setBusy] = useState(false);
   const [reporting, setReporting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -145,20 +154,25 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
     setLocked(false);
     setProgress(0);
     setDetail("");
+    setCut("");
+    setNamed(null);
     setStep("reading");
     const useAi = aiConfigured() && navigator.onLine;
     try {
       let pdfText = "";
       let images: string[] = [];
       let scanned = false;
+      let short = "";
       if (src.kind === "pdf") {
         const r = await readPdfText(src.file);
         pdfText = r.text;
         scanned = !r.hasText;
         if (r.hasText) setLines(linesOf(r.text));
+        if (r.hasText && r.read < r.pages) short = `Orbit read the first ${r.read} of ${r.pages} pages. Add what comes after them yourself.`;
         // Scanned pages, or an Indian-script PDF whose text layer can't be trusted for spelling
         const indic = !scanned && needsPageImages(pdfText);
-        if ((scanned || indic) && useAi) images = await renderPdfPages(src.file, indic ? MAX_IMAGES : 6, indic ? 1000 : 1100, MAX_IMAGES_TOTAL_B64, (n, of) => setDetail(`Preparing page ${n} of ${of}`));
+        if ((scanned || indic) && useAi) images = await renderPdfPages(src.file, MAX_IMAGES, indic ? 1000 : 1100, MAX_IMAGES_TOTAL_B64, (n, of) => setDetail(`Preparing page ${n} of ${of}`));
+        if (scanned && images.length && images.length < r.pages) short = `Orbit read the first ${images.length} of ${r.pages} pages. Send the rest as photos, or add those days yourself.`;
         setDetail(images.length > 4 ? "Long plans can take up to 2 minutes" : "");
       } else if (src.kind === "image") {
         scanned = true;
@@ -191,8 +205,11 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
         }
       }
       const hasStops = (d: ImportDraft | null) => !!d?.days.some((x) => x.stops.length);
-      if (!hasStops(result) && pdfText) {
-        const local = hasDates(trip) ? parseItineraryText(pdfText, trip.startDate, { end: tripEndISO(trip) }) : parseItineraryText(pdfText, toISODate(new Date()));
+      // A trip made for this plan has stand-in dates: they say nothing about the plan's year
+      const dates: [string, { end?: string }] = hasDates(trip) && !getTripUI(trip.id).nameFromPlan ? [trip.startDate, { end: tripEndISO(trip) }] : [toISODate(new Date()), {}];
+      if (hasStops(result)) result = withText(result!, pdfText, ...dates);
+      else if (pdfText) {
+        const local = readText(pdfText, ...dates);
         if (hasStops(local)) {
           result = local;
           by = "offline";
@@ -224,7 +241,13 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
       setReader(by);
       setStops(review);
       // An itinerary kept since its trip was made: the agency picked that trip's dates, whatever the plan is dated
-      setMoveStart(!onRead);
+      const starts = draftStartDate(result);
+      const over = !!starts && toISODate(addDays(parseISODate(starts), result.days.length - 1)) < toISODate(new Date());
+      // Nor does a plan from an earlier year move the trip into the past, unless somebody wants just that
+      setMoveStart(!onRead && !over);
+      setAddBookings(true);
+      setAddCarry(true);
+      setCut(short);
       setSaveVault(src.kind === "pdf" && !src.doc);
       setProgress(3);
       await new Promise((r) => setTimeout(r, 250));
@@ -274,6 +297,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
       setText(shared.text);
       void start({ kind: "text", text: shared.text });
     }
+    else if (shared.files) void start({ kind: "image", files: shared.files, name: shared.label });
     else if (shared.file) takeFile(shared.file);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared]);
@@ -281,7 +305,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
   function onFile(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
-    const photos = files.filter((f) => f.type.startsWith("image/"));
+    const photos = files.filter(isPhotoFile);
     if (photos.length > 1 && photos.length === files.length) {
       const big = photos.find((f) => f.size > MAX_FILE);
       if (big) return refuse(`${big.name} is ${formatBytes(big.size)}. The limit is 25 MB.`);
@@ -301,12 +325,12 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
     if (file.size > MAX_FILE) return refuse(`That file is ${formatBytes(file.size)}. The limit is 25 MB.`);
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
     if (isPdf) void start({ kind: "pdf", file, name: file.name });
-    else if (file.type.startsWith("image/")) void start({ kind: "image", files: [file], name: file.name || "Photo" });
+    else if (isPhotoFile(file)) void start({ kind: "image", files: [file], name: file.name || "Photo" });
     else if (file.type.startsWith("text/") || /\.txt$/i.test(file.name)) void file.text().then((t) => start({ kind: "text", text: t }));
     else refuse("Orbit reads PDFs, photos and text files.");
   }
 
-  async function saveToVault(src: PdfSource, details: string): Promise<void> {
+  async function saveToVault(src: PdfSource, details: string): Promise<string> {
     const id = newId();
     const blobKey = `doc-${trip.id}-${id}-${Date.now().toString(36)}`;
     await repo().putBlob(blobKey, src.file);
@@ -324,11 +348,14 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
       createdAt: Date.now(),
       createdBy: user.id,
     });
+    return id;
   }
 
   /** Back, Escape and Android's back button */
-  function back() {
+  async function back() {
     if (busy) return;
+    // The checked list is nowhere else, and reading it again may use up one of the trip's AI imports
+    if (step === "review" && !(await confirmAction({ title: "Leave this plan?", message: "Nothing has been added to the trip yet. What you checked and changed here will be lost.", confirmLabel: "Leave" }))) return;
     run.current?.abort();
     if (step === "pick" || fromDoc) onClose();
     else setStep("pick");
@@ -342,10 +369,17 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
     el.click();
   };
   const paste = (sample?: boolean) => {
-    if (sample) setText(SAMPLE);
+    if (sample) takeSample();
     setError(null);
     setStep("paste");
   };
+  /** The sample stands in place of what was typed, which one tap brings back */
+  function takeSample() {
+    const typed = text;
+    setText(SAMPLE);
+    setError(null);
+    if (typed.trim() && typed !== SAMPLE) toast("The sample is in place of your text", { label: "Undo", run: () => setText(typed) });
+  }
   function readPasted() {
     if (!text.trim()) return setError("Paste or type your plan first.");
     void start({ kind: "text", text });
@@ -369,15 +403,17 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
   }
 
   /** What is being read is what this was opened with, not another file picked instead */
-  const isShared = () => !!shared && !!source && (source.kind === "text" ? !!shared.text : source.kind === "pdf" ? source.file === shared.file : source.files[0] === shared.file);
+  const isShared = () => !!shared && !!source && (source.kind === "text" ? !!shared.text : source.kind === "pdf" ? source.file === shared.file : shared.files ? source.files === shared.files : source.files[0] === shared.file);
 
   async function bringIn() {
     const { plan, ticked } = checked;
     setBusy(true);
     try {
-      const picked = ticked.map((s) => ({ day: dayOf(s, plan), time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, noTime: s.noTime, coords: s.coords, mapQuery: s.mapQuery }));
+      const drives = withDriveEnds(stops, ticked);
+      const picked = ticked.map((s, i) => ({ day: dayOf(s, plan), time: s.time, place: s.place, note: s.note, placeEn: s.placeEn, noteEn: s.noteEn, mode: s.mode, estimated: s.estimated, noTime: s.noTime, coords: s.coords, mapQuery: s.mapQuery, said: s.said, until: s.until, closesAt: s.closesAt, planDrive: drives[i] }));
       const r = applyImport(trip, draft, plan, picked);
-      const name = getTripUI(trip.id).nameFromPlan ? nameForPlan(draft, r.startDate) : trip.name;
+      const fromPlan = getTripUI(trip.id).nameFromPlan;
+      const name = fromPlan ? named?.trim() || nameForPlan(draft, r.startDate) : trip.name;
       await repo().updateTrip(
         trip.id,
         {
@@ -389,20 +425,37 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
         trip,
       );
       setUI({ nameFromPlan: false });
+      const by = { tripId: trip.id, by: user.id, at: Date.now() };
+      const bookings = addBookings ? bookingsOf(draft.bookings ?? [], by) : [];
+      const carry = addCarry ? carryOf(draft.carry ?? [], by) : [];
+      const listsFailed = await Promise.all([...bookings.map((b) => repo().add(trip.id, "bookings", b)), ...carry.map((c) => repo().add(trip.id, "checklist", c))])
+        .then(() => false)
+        .catch(() => true);
+      let vaultId: string | null = null;
       // The stops are saved by now: a file that can't be kept is said on its own, not as a failed import
       const vaultFailed =
         saveVault && source?.kind === "pdf" && !source.doc
           ? await saveToVault(source, `Imported ${r.added} stop${r.added === 1 ? "" : "s"} into the plan`)
-              .then(() => false)
+              .then((id) => ((vaultId = id), false))
               .catch(() => true)
           : false;
       if (isShared()) onRead?.();
       run.current?.abort();
       setUI({ day: r.firstDay ?? 1 });
       switchTab(trip.id, "itinerary");
+      const undo = async () => {
+        const now = await currentTrip(trip.id);
+        if (now) await repo().updateTrip(trip.id, withoutImport(now, trip, { days: r.days, startDate: r.startDate, name }), now);
+        await Promise.all([...bookings.map((b) => repo().remove(trip.id, "bookings", b.id)), ...carry.map((c) => repo().remove(trip.id, "checklist", c.id)), ...(vaultId ? [repo().remove(trip.id, "docs", vaultId)] : [])]);
+        toast("The import is undone");
+      };
       const there = r.skipped === 1 ? "1 was there already" : `${r.skipped} were there already`;
       if (vaultFailed) toastError(`${r.added} stop${r.added === 1 ? " is" : "s are"} in ${name}, but the PDF couldn't be kept in the Vault. You can add it there yourself.`);
-      else toast(r.added ? `${r.added} stop${r.added === 1 ? "" : "s"} added to ${name}${r.skipped ? `. ${there}` : ""}` : `Nothing new. ${there}`);
+      else if (listsFailed) toastError(`${r.added} stop${r.added === 1 ? " is" : "s are"} in ${name}, but the plan's lists couldn't be put in To-do. You can add them there yourself.`);
+      else {
+        const on = new Set(picked.map((s) => s.day)).size;
+        toast(r.added ? `${r.added} stop${r.added === 1 ? "" : "s"} added over ${on} day${on === 1 ? "" : "s"}${r.skipped ? `. ${there}` : ""}` : `Nothing new. ${there}`, r.added ? { label: "Undo", run: () => void undo().catch((e) => toastError(`Couldn't undo: ${(e as Error).message}`)) } : undefined);
+      }
       onClose();
     } catch (e) {
       toastError(`Couldn't import: ${(e as Error).message}`);
@@ -414,10 +467,10 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
   const stats = useMemo(() => draftStats(draft), [draft]);
   const sample = () => paste(true);
   return (
-    <FullPage labelledBy="im-title" onBack={back} onClickCapture={onClickCapture}>
+    <FullPage labelledBy="im-title" onBack={() => void back()} onClickCapture={onClickCapture}>
       <div ref={scroller} className="nt-scroll">
         <div className="pp-bar pp-bar-on nt-bar im-bar">
-          <RoundButton label={step === "reading" ? "Stop reading" : step === "pick" || fromDoc ? "Close" : "Back to the start"} icon="chevronLeft" onClick={back} />
+          <RoundButton label={step === "reading" ? "Stop reading" : step === "pick" || fromDoc ? "Close" : "Back to the start"} icon="chevronLeft" onClick={() => void back()} />
           <p className="pp-bar-title">Import a plan</p>
         </div>
         <div className="im-body">
@@ -430,13 +483,10 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
                 setError(null);
               }}
               error={error}
-              onSample={() => {
-                setText(SAMPLE);
-                setError(null);
-              }}
+              onSample={takeSample}
             />
           )}
-          {step === "reading" && <ReadingStep source={source ?? (fromDoc ? { kind: "pdf", file: new Blob(), name: fromDoc.title } : null)} lines={lines} stage={progress} detail={detail} elapsed={elapsed} ai={ai} onCancel={back} />}
+          {step === "reading" && <ReadingStep source={source ?? (fromDoc ? { kind: "pdf", file: new Blob(), name: fromDoc.title } : null)} lines={lines} stage={progress} detail={detail} elapsed={elapsed} ai={ai} onCancel={() => void back()} />}
           {step === "fail" && <FailStep trouble={trouble} locked={locked} imports={FREE_AI_IMPORTS_PER_TRIP} onUnlock={() => openUnlock(trip.id, "ai_import")} onFiles={pickFiles} onPaste={() => paste()} onAgain={source && trouble.wait === "soon" ? () => void start(source) : undefined} onAdd={addByHand} onSave={trouble.saveable ? keepPdf : null} />}
           {step === "review" && (
             <CheckStep
@@ -448,7 +498,13 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
               checked={checked}
               source={source}
               lines={lines}
+              onDay={(i, patch) => setDraft((d) => ({ ...d, days: d.days.map((x, k) => (k === i ? { ...x, ...patch } : x)) }))}
+              cut={cut}
               newTrip={getTripUI(trip.id).nameFromPlan}
+              name={named}
+              onName={setNamed}
+              lists={{ bookings: draft.bookings?.length ? addBookings : null, carry: draft.carry?.length ? addCarry : null }}
+              onLists={(p) => (p.bookings !== undefined && setAddBookings(p.bookings), p.carry !== undefined && setAddCarry(p.carry))}
               moveStart={moveStart}
               onMoveStart={setMoveStart}
               saveVault={source?.kind === "pdf" && !source.doc ? saveVault : null}
