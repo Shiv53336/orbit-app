@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { canEditPlan } from "@/lib/agency";
 import { ticketSays } from "@/lib/cutoff";
 import { dayProgress, fmtTime, minutesOf, tripSpan } from "@/lib/dates";
-import { fmtKm, mapsPlaceUrl } from "@/lib/geo";
+import { fmtKm, navigateUrl } from "@/lib/geo";
 import { dayView, inWords, oneLine, shortClock, todayOver, todayView, type TodayView } from "@/lib/homeTrip";
 import { patchStop, patchStopNow } from "@/lib/ops";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -53,8 +53,10 @@ function useTicks(trip: Trip, ticket: RefObject<TicketHandle | null>, name: (s: 
 
 /** The button that takes the group to the stop, in the maps app */
 function NavigateLink({ stop, tone }: { stop: Stop; tone: "gold" | "line" }) {
+  const way = navigateUrl(stop);
+  if (!way) return null;
   return (
-    <a href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={paperBtn(tone)}>
+    <a href={way} target="_blank" rel="noopener noreferrer" className={paperBtn(tone)}>
       <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
       Navigate
     </a>
@@ -159,7 +161,7 @@ export function LiveTrip({ trip, now, user, greeting, onMenu, onDates, children 
       >
         {stop ? (
           <>
-            <Kick tint={says?.over ? undefined : here ? `since ${fmtTime(stop.time)}` : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{says?.kick}</Kick>
+            <Kick tint={says?.over ? undefined : here ? `since ${fmtTime(stop.time)}` : <Countdown minutes={today.at.wait} />}>{says?.kick}</Kick>
             <h3 className="pp-tk-title" dir="auto">
                 {stopPlace(stop, en)}
               </h3>
@@ -303,7 +305,7 @@ export function AlsoLive({ trip, now, user, onMenu, onDates }: LiveProps) {
         <div className="min-w-0 flex-1">
           {stop ? (
             <>
-              <Kick tint={here || earlier ? undefined : <Countdown minutes={minutesOf(stop.time) - nowMin} />}>{says?.kick}</Kick>
+              <Kick tint={here || earlier ? undefined : <Countdown minutes={today.at.wait} />}>{says?.kick}</Kick>
               <h3 className="pp-tk-title" dir="auto">
                 {stopPlace(stop, en)}
               </h3>

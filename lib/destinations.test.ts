@@ -51,8 +51,15 @@ describe("trips with several places", () => {
     // An empty day still starts at 9:00, and a place already on the day leaves no gap
     expect(addPlaces(days, more, "day1", { from: 2, to: 2 }).days[1].stops.map((s) => s.time)).toEqual(["09:00", "11:00"]);
     expect(addPlaces(days, [{ title: "Temple", at: at(13.6, 79.4) }, ...more], "day1").days[0].stops.map((s) => s.time)).toEqual(["09:00", "12:15", "13:30", "15:30"]);
-    // Late in the evening there is no later slot than 22:00
-    expect(addPlaces(days, more, "day1", { from: 3, to: 3 }).days[2].stops.map((s) => s.time)).toEqual(["21:30", "22:00", "22:00"]);
+    // A day that ends late has its free hours before that: they go there, and not all at 10:00 PM (STP-15)
+    expect(addPlaces(days, more, "day1", { from: 3, to: 3 }).days[2].stops.map((s) => s.time)).toEqual(["21:30", "09:00", "11:00"]);
+    // Today, nothing at an hour that has passed
+    expect(addPlaces(days, more, "day1", { from: 3, to: 3 }, { day: 3, nowMin: 14 * 60 }).days[2].stops.map((s) => s.time)).toEqual(["21:30", "15:30", "17:30"]);
+    // A day with no gap left: after everything else, each at its own time
+    const full = Array.from({ length: 16 }, (_, i) => stop(`${String(7 + i).padStart(2, "0")}:00`, `S${i}`));
+    const late = addPlaces([{ title: "", stops: full }], more, "day1").days[0].stops.slice(-2).map((s) => s.time);
+    expect(new Set(late).size).toBe(2);
+    expect(late.every((t) => t > "22:00")).toBe(true);
   });
 });
 

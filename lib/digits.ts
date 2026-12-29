@@ -12,3 +12,6 @@ export function asciiDigits(s: string): string {
     return zero === undefined ? c : String(code - zero);
   });
 }
+
+/** The first `max` figures of what was typed in a box for a whole number, whatever script they are in. */
+export const digitsOnly = (s: string, max: number): string => asciiDigits(s).replace(/\D/g, "").slice(0, max);

@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { dayDate, fmtTime, hasDates, sortStops } from "@/lib/dates";
 import { dayTitle, stopPlace, usePlanEnglish } from "@/lib/planText";
-import { sayDay } from "@/lib/planWords";
+import { sayDay, saysDay } from "@/lib/planWords";
 import { knownTime } from "@/lib/soon";
 import type { Trip } from "@/lib/types";
 import { Icon } from "../ui/Icon";
@@ -121,8 +121,8 @@ export function StopPickerSheet({
       trip.days.map((d, i) => {
         const n = i + 1;
         const header = hasDates(trip) ? `Day ${n}, ${sayDay(dayDate(trip, n))}` : `Day ${n}`;
-        // "day 2" / "nov 29" finds the whole day; anything else matches stop names.
-        const dayHit = !query || plain(header).includes(query);
+        // "day 2", "nov 29" or "29 november" finds the whole day; anything else matches stop names.
+        const dayHit = !query || plain(header).includes(query) || saysDay(query, n, hasDates(trip) ? dayDate(trip, n) : null);
         // Both names of a translated stop are looked through: people know a place by either
         const stops = sortStops(d.stops).filter((s) => dayHit || plain(`${s.place} ${s.placeEn ?? ""}`).includes(query));
         return { n, header, title: dayTitle(d, en), stops, showDay: allowDays && (dayHit || plain(`${d.title} ${d.titleEn ?? ""}`).includes(query)) };

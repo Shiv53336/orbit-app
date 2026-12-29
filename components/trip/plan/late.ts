@@ -6,6 +6,9 @@ import { dueAt, keepsTime } from "@/lib/fixedTime";
 import { asksEarlier, oneLine, todayView } from "@/lib/homeTrip";
 import { currentMeetingPoint, meetingPointsOn } from "@/lib/location/meetingPoint";
 import { stopNote, stopPlace } from "@/lib/planText";
+import { isSettingOff } from "@/lib/planWords";
+import { isRoadMode } from "@/lib/travel";
+import { untilOf } from "@/lib/tripClock";
 import type { MeetingPoint, Stop, Trip } from "@/lib/types";
 import { shortPlace } from "../placeName";
 
@@ -13,17 +16,22 @@ type Legs = ReturnType<typeof dayRoute>["legs"];
 
 /** Where the group is (the last stop whose time has come) and the next one to reach, with the drive between them. */
 export function headingTo(stops: Stop[], legs: Legs, nowMin: number): { next: Stop; drive: number | null } | null {
+  const until = untilOf(stops, nowMin);
   let at = -1;
   stops.forEach((s, i) => {
-    if (s.done || minutesOf(s.time) <= nowMin) at = i;
+    if (s.done || until(s) <= 0) at = i;
   });
   const to = stops.findIndex((s, i) => i > at && !s.done);
   if (at < 0 || to < 0) return null;
   let drive: number | null = 0;
   for (let i = at; i < to; i++) {
     const leg = legs[i];
-    drive = drive === null || !leg || leg.suspect ? null : drive + leg.minutes;
+    // In the air, on a train or on a boat nobody can hurry, and how long it takes is a guess
+    drive = drive === null || !leg || leg.suspect || (i === at && !isRoadMode(leg.mode) && leg.mode !== "walk") ? null : drive + leg.minutes;
   }
+  // Setting off is no stop to be at: the group left when its time came, so that much of the way is behind it,
+  // and the time the plan gives the way is a better guess than a straight line
+  if (drive !== null && until(stops[at]) < 0 && isSettingOff(stops[at])) drive = Math.max(0, Math.min(drive, until(stops[to]) - until(stops[at])) + until(stops[at]));
   return { next: stops[to], drive };
 }
 
@@ -50,6 +58,14 @@ export function trainWords({ missed, unsure }: Pick<ShiftPlan, "missed" | "unsur
   if (missed) return { bad: true, text: `You may miss ${at(missed.stop)}. ${missed.before ? skip : "Leave now."}` };
   if (!unsure) return null;
   return { bad: false, text: `${nameOf(unsure.stop)} is at ${oneLine(fmtTime(unsure.stop.time))}. ${unsure.left >= 5 ? `You have about ${oneLine(fmtDuration(unsure.left))} to get there. ` : ""}Leave in good time.` };
+}
+
+const BED = /\bcheck[\s-]?in\b|\b(?:hotel|resort|lodge|homestay|hostel|guest ?house|night (?:stay|halt))\b/i;
+const NOT_BED = /\b(?:check[\s-]?out|leave|leaving|depart\p{L}*|breakfast|lunch|brunch|tea|coffee)\b/iu;
+/** The stop where the group gets to its bed for the night: the day's last check-in or hotel after noon; null when no stop says so. */
+export function bedStop(stops: Stop[]): Stop | null {
+  const names = (s: Stop) => s.placeEn || s.place;
+  return stops.filter((s) => minutesOf(s.time) >= 12 * 60 && BED.test(names(s)) && !NOT_BED.test(names(s))).at(-1) ?? null;
 }
 
 /** How late the group is now: behind the plan at the next stop, or behind once the drive is counted. Rounded up to 5 min. */

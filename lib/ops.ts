@@ -6,9 +6,11 @@ import { same } from "./merge";
 import { photosForNewDates } from "./photoDay";
 import { withTimes } from "./reorder";
 import { repo } from "./repo";
+import { autoTitle } from "./planText";
 import type { TripPatch } from "./repo/types";
 import { readJSON, writeJSON } from "./storage";
 import type { Booking, CollectionMap, CollectionName, Day, Expense, Photo, Stop, Trip, TripDoc } from "./types";
+import { isSkipped, PUT_BACK } from "./skipped";
 
 /** Writes that touch more than one record, kept in one place so every screen does them the same way. */
 
@@ -56,7 +58,7 @@ export function withStop(days: Day[], day: number, stop: Stop): Day[] {
 /** The trip's days at a new length: kept from the start, with empty days added at the end. */
 export function resizeDays(days: Day[], n: number): Day[] {
   if (n <= days.length) return days.slice(0, n);
-  return [...days, ...Array.from({ length: n - days.length }, (_, i) => ({ title: `Day ${days.length + i + 1} Highlights`, stops: [] }))];
+  return [...days, ...Array.from({ length: n - days.length }, (_, i) => ({ title: autoTitle(days.length + i + 1), stops: [] }))];
 }
 
 /** True when a day after `n` still has stops, photos, expenses or docs, so the trip can't be cut to `n` days. */
@@ -100,7 +102,9 @@ export async function saveStop(trip: Trip, day: number, stop: Stop) {
   await repo().updateTrip(now.id, { days: withStop(now.days, day, stop) }, now);
 }
 
-export async function patchStop(trip: Trip, stopId: string, patch: Partial<Stop>) {
+export async function patchStop(trip: Trip, stopId: string, change: Partial<Stop>) {
+  // Ticked or unticked by hand, a stop is not a skipped one any more (lib/skipped.ts)
+  const patch: Partial<Stop> = "done" in change && !("skipped" in change) ? { ...change, skipped: undefined } : change;
   const now = await latest(trip);
   const days = now.days.map((d) => (d.stops.some((s) => s.id === stopId) ? { ...d, stops: d.stops.map((s) => (s.id === stopId ? { ...s, ...patch } : s)) } : d));
   await repo().updateTrip(now.id, { days }, now);
@@ -178,6 +182,14 @@ export async function deleteStop(trip: Trip, stopId: string, refs: { docs: TripD
   for (const p of refs.photos) if (p.stopId === stopId) await repo().update(trip.id, "photos", p.id, { stopId: null });
   for (const e of refs.expenses) if (e.stopId === stopId) await repo().update(trip.id, "expenses", e.id, { stopId: null });
   for (const b of refs.bookings) if (b.stopId === stopId) await repo().update(trip.id, "bookings", b.id, { stopId: null, day: dayOfStop(now, stopId) ?? b.day ?? null });
+}
+
+/** Undo for several stops added at once: they go again, wherever they are by now. */
+export async function dropStops(tripId: string, ids: string[]) {
+  const now = await currentTrip(tripId);
+  if (!now) return;
+  const gone = new Set(ids);
+  await repo().updateTrip(tripId, { days: now.days.map((d) => (d.stops.some((s) => gone.has(s.id)) ? { ...d, stops: d.stops.filter((s) => !gone.has(s.id)) } : d)) }, now);
 }
 
 export async function linkDoc(trip: Trip, doc: TripDoc, stopId: string | null) {
@@ -344,7 +356,8 @@ export async function moveStopToDay(tripId: string, stopId: string, toDay: numbe
   const trip = await currentTrip(tripId);
   const at = trip && findStop(trip, stopId);
   if (!trip || !at || !trip.days[toDay - 1] || at.day === toDay) return async () => undefined;
-  const patch: Partial<Stop> = {};
+  // Skipped today and moved to tomorrow: it is planned again
+  const patch: Partial<Stop> = isSkipped(at.stop) ? { ...PUT_BACK } : {};
   if (at.stop.legOverride && !at.stop.legOverride.toStopId) patch.legOverride = null;
   if (at.stop.legTime && !at.stop.legTime.toStopId) patch.legTime = null;
   return editStop(tripId, at.stop, at.day, patch, toDay, docs);

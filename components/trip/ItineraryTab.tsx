@@ -136,9 +136,10 @@ export function ItineraryTab() {
     if (getTripUI(trip.id).planView !== "notes") return reveal(day, stopId);
     bringTo(() => document.querySelector<HTMLElement>(`[data-note="${CSS.escape(stopId)}"]`), true);
   }
-  /** The header's "Add": a stop today, the picked day, or Day 1; from another tab it opens on the plan */
+  /** The header's "Add": on the day that is open, else today, else Day 1; from another tab it opens on the plan. A day gone by is not one to add to. */
   function addStop() {
-    setUI({ planView: "plan", addStopDay: today ?? (typeof ui.day === "number" ? ui.day : 1) });
+    const open = planList.current?.openDay() ?? (typeof ui.day === "number" ? ui.day : null);
+    setUI({ planView: "plan", addStopDay: open && open >= (today ?? 1) && open <= trip.days.length ? open : (today ?? 1) });
   }
 
   // Photos live only in the bottom bar's Photos section; a stale "photos" view falls back to the days

@@ -59,6 +59,7 @@ import { CloudBlobs } from "./cloudBlobs";
 import { SAVE_FAILED, saved } from "./saved";
 import { lineHome, mergeLines, staffLineId, type LineHome } from "./staffLines";
 import { TripWrites, forServer } from "./tripWrites";
+import { autoTitle } from "../planText";
 import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
 
 const LOCAL_DB_KEY = "orbit.v1.db";
@@ -75,7 +76,7 @@ interface LocalDBShape {
 
 function defaultDays(count: number): Day[] {
   return Array.from({ length: count }, (_, i) => ({
-    title: i === 0 ? "Arrival & Kickoff" : count > 1 && i === count - 1 ? "Wrap-up & Departure" : `Day ${i + 1} Highlights`,
+    title: autoTitle(i + 1),
     stops: [],
   }));
 }

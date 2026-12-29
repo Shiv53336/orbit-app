@@ -14,6 +14,8 @@ export interface PlanActs {
   viewDoc: (d: TripDoc) => void;
   /** Tick or untick a stop, with Undo. The stop on the ticket tears it. */
   toggleDone: (stop: Stop) => void;
+  /** A stop that Running late skipped is in the day again, with Undo */
+  putBack: (stop: Stop) => void;
   /** Running late: shift today, or a preview for another day */
   late: (day: number) => void;
   /** The timing check of a day that does not fit */

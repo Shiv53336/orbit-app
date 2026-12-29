@@ -43,8 +43,8 @@ export function startProblem(result: StartResult, native = isNative()): string |
 }
 
 const PAUSE_TEXT: Partial<Record<SharePause, string>> = {
-  permission: "Sharing is paused: Orbit isn't allowed to use your location any more.",
-  "location-off": "Sharing is paused: your phone's location is switched off.",
+  permission: "Orbit isn't allowed to use your location any more.",
+  "location-off": "Your phone's location is switched off.",
   "no-position": "Sharing is on, but your phone can't find where you are right now.",
   "no-signal": "Sharing is on, waiting for signal.",
 };

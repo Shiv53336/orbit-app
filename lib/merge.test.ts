@@ -45,6 +45,18 @@ describe("mergeDays", () => {
     expect(places(mergeDays(before, edited, theirs))).toEqual([["fort"], []]);
   });
 
+  it("a stop they deleted comes back with what I wrote on it meanwhile (STP-17)", () => {
+    const theirs = [before[0], D("Two")];
+    const wrote = [before[0], D("Two", S("beach", "10:00", { note: "Park behind the church, the gate code is 4471" }))];
+    const out = mergeDays(before, wrote, theirs);
+    expect(places(out)).toEqual([["fort"], ["beach"]]);
+    expect(out[1].stops[0].note).toContain("4471");
+    // Again on the result it changes nothing; a tick or a pin that was looked up does not bring one back
+    expect(places(mergeDays(before, wrote, out))).toEqual([["fort"], ["beach"]]);
+    const ticked = [before[0], D("Two", S("beach", "10:00", { done: true, coords: { lat: 1, lng: 2 } }))];
+    expect(places(mergeDays(before, ticked, theirs))).toEqual([["fort"], []]);
+  });
+
   it("does not cut a day that someone put a stop on while I shortened the trip", () => {
     const start = [...before, D("Three")];
     const mine = before;
@@ -165,5 +177,25 @@ describe("two people working on the rooming list", () => {
     const out = mergeField("stays", stay(["a"]), stay(["a", "b"]), stay(["a", "c"], "305"));
     expect(out).toEqual(stay(["a", "c", "b"], "305"));
     expect(mergeField("stays", stay(["a", "b"]), stay(["b"]), stay(["a", "b", "c"]))).toEqual(stay(["b", "c"]));
+  });
+});
+
+describe("two people giving one day a new order at once", () => {
+  const day = (a: string, b: string, c: string) => [D("One", S("fort", a), S("tea", b), S("lake", c))];
+  const times = (d: Day[]) => Object.fromEntries(d[0].stops.map((s) => [s.id, s.time]));
+  const before = day("09:00", "11:00", "13:00");
+
+  it("leaves one of the two orders whole, never two stops at one time", () => {
+    // I swap the last two; the first two were swapped meanwhile
+    const mine = day("09:00", "13:00", "11:00");
+    const out = mergeDays(before, mine, day("11:00", "09:00", "13:00"));
+    expect(times(out)).toEqual({ fort: "09:00", tea: "13:00", lake: "11:00" });
+    expect(out[0].stops.map((s) => s.id)).toEqual(["fort", "lake", "tea"]);
+    // The same change again changes nothing
+    expect(mergeDays(before, mine, out)).toEqual(out);
+  });
+
+  it("keeps a time someone else gave one stop", () => {
+    expect(times(mergeDays(before, day("11:00", "09:00", "13:00"), day("09:00", "11:00", "15:00")))).toEqual({ fort: "11:00", tea: "09:00", lake: "15:00" });
   });
 });
