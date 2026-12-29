@@ -10,12 +10,17 @@
 }
 
 /* ---------- The page ---------- */
-/* With large text the words need more room than the picture has: it grows, and they stay clear of the buttons on top */
-.py-page .pp-hero-sm {
+/* With large text the words need more room than the picture has: it grows, and they stay clear of the buttons on top.
+   Every full page of the agency does this (ag-page). */
+:is(.py-page, .ag-page) .pp-hero-sm {
   height: auto;
   min-height: clamp(236px, 37dvh, 268px);
 }
-.py-page .pp-hero-text {
+.ag-page .pp-hero:not(.pp-hero-sm) {
+  height: auto;
+  min-height: clamp(292px, 47dvh, 372px);
+}
+:is(.py-page, .ag-page) .pp-hero-text {
   padding-top: 66px;
 }
 .py-fit {

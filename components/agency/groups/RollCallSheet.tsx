@@ -243,7 +243,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
         backLabel="Back to the trip"
         onClose={onClose}
         trip={trip}
-        className="mg-roll"
+        className="mg-roll ag-page"
         pill={<span className="max-w-[16rem] truncate">{trip.name}</span>}
         heading={heading}
         sub={sub || (roll.total ? `Counting ${many(roll.total, "traveller")}` : "")}

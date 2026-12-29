@@ -135,7 +135,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
   return (
     <>
       <PaperPage
-        className="tv-page"
+        className="tv-page ag-page"
         title="Travellers"
         backLabel="Back to Manage"
         onClose={onClose}

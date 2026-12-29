@@ -87,7 +87,7 @@ export function TicketsSheet({ onClose }: { onClose: () => void; onPick?: (prese
   return (
     <>
       <PaperPage
-        className="tv-page"
+        className="tv-page ag-page"
         title="Tickets"
         backLabel="Back to Manage"
         onClose={onClose}

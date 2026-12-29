@@ -42,7 +42,7 @@ export function MenuRow({
           <span className="t-body font-semibold text-ink">{label}</span>
           {tag && <span className="px-1.5 py-0.5 rounded-md bg-gold-50 text-gold-800 t-label font-semibold leading-none">{tag}</span>}
         </span>
-        <span className="block t-label text-muted line-clamp-2">{sub}</span>
+        <span className="block t-label text-muted line-clamp-2 [overflow-wrap:anywhere]">{sub}</span>
       </span>
       {!!badge && <span className="min-w-6 h-6 px-1.5 rounded-full bg-orbit-600 text-white t-label flex items-center justify-center shrink-0">{badge}</span>}
       <Icon name="chevronRight" className="w-4 h-4 text-muted shrink-0" strokeWidth={2.2} />
