@@ -41,6 +41,6 @@ describe("liveStop", () => {
 
 describe("guessCategory", () => {
   it("reads the usual words", () => {
-    expect(["Petrol", "Auto to station", "Dinner at dhaba", "Hotel room", "Museum tickets", "Gifts", "Carpet"].map(guessCategory)).toEqual(["Fuel & FASTag", "Travel", "Food", "Stay", "Tickets", "Shopping", null]);
+    expect(["Petrol", "Auto to station", "Dinner at dhaba", "Hotel room", "Museum tickets", "Gifts", "Carpet"].map(guessCategory)).toEqual(["Fuel & FASTag", "Car/Parking", "Food", "Stay", "Tickets", null, null]);
   });
 });

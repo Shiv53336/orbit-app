@@ -168,7 +168,7 @@ describe("day words", () => {
   it("follow the phone's order of day and month", () => {
     expect(dayLabel(d, "en-GB")).toBe("Monday 28 December");
     expect(dayLabel(d, "en-US")).toBe("Monday, December 28");
-    expect(dayShort(d, 9, "en-GB")).toBe("Monday 28");
+    expect(dayShort(d, "en-GB")).toBe("Monday 28");
     expect(stampDate(d.getTime(), "en-GB")).toBe("28 Dec 2026");
   });
 });

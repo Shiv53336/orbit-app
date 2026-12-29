@@ -2,10 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import { addDays, parseISODate, toISODate } from "@/lib/dates";
-import { currencyChoices, currencyMeta, formatMoney, phoneCurrency } from "@/lib/money";
+import { currencyForLocale, currencyMeta, formatMoney } from "@/lib/money";
 import { MAX_PARTS, hasPayments, planParts, planProblem, stepLabels } from "@/lib/pay/plan";
 import { amountText, payDay, typedAmount, typedNote } from "@/lib/pay/view";
-import { type CurrencyCode, type PayPart } from "@/lib/types";
+import { CURRENCIES, type CurrencyCode, type PayPart } from "@/lib/types";
 import { PaperButton } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
@@ -35,7 +35,7 @@ export function PriceSheet({ onClose }: { onClose: () => void }) {
   const { trip, pay, today, savePay } = usePay();
   const saved = pay ? planParts(pay) : [];
   const [price, setPrice] = useState(pay ? amountText(pay.price, pay.currency) : "");
-  const [currency, setCurrency] = useState<CurrencyCode>(pay?.currency ?? phoneCurrency());
+  const [currency, setCurrency] = useState<CurrencyCode>(pay?.currency ?? currencyForLocale(typeof navigator === "undefined" ? undefined : navigator.language));
   const [due, setDue] = useState(pay?.due ?? "");
   const [steps, setSteps] = useState(saved.length > 0);
   const [rows, setRows] = useState<Row[]>(saved.length ? saved.map((p) => ({ amount: amountText(p.amount, pay!.currency), due: p.due ?? "" })) : [{ amount: "", due: "" }]);
@@ -103,7 +103,7 @@ export function PriceSheet({ onClose }: { onClose: () => void }) {
               {currencyMeta(currency).name}
               <Icon name="chevronDown" className="w-4 h-4" strokeWidth={2.4} />
               <select id="pay-cur" aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value as CurrencyCode)}>
-                {currencyChoices().rest.map((c) => (
+                {CURRENCIES.map((c) => (
                   <option key={c} value={c}>
                     {`${currencyMeta(c).name}, ${currencyMeta(c).symbol.trim()}`}
                   </option>

@@ -11,7 +11,7 @@ import type { ImportDraft } from "@/lib/import/draft";
 import { PdfReadError } from "@/lib/import/pdf";
 import { matchPins } from "@/lib/import/pins";
 import { planProblem } from "@/lib/pay/plan";
-import { phoneCurrency, paiseToInput, parseRupees } from "@/lib/money";
+import { currencyForLocale, paiseToInput, parseRupees } from "@/lib/money";
 import { readPeople } from "@/lib/people";
 import { navigate } from "@/lib/router";
 import { knownScene } from "@/lib/silhouette";
@@ -92,7 +92,7 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
   const [view, setView] = useState(() => monthOf(today));
   const [days, setDays] = useState(3);
   const [names, setNames] = useState("");
-  const usual = useMemo(() => lastCurrency(trips) ?? phoneCurrency(), [trips]);
+  const usual = useMemo(() => lastCurrency(trips) ?? currencyForLocale(typeof navigator === "undefined" ? undefined : navigator.language), [trips]);
   const [currency, setCurrency] = useState<CurrencyCode>(first?.pay?.currency ?? usual);
   const [price, setPrice] = useState(first?.pay ? paiseToInput(first.pay.price) : "");
   /** Pay by, asked only when the date a copy brought along has gone */

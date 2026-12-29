@@ -160,18 +160,11 @@ export async function coverPicture(file: Blob): Promise<Blob> {
   }
 }
 
-/** The narrowest a receipt's photo is kept, as long as it was that wide: below it the small print of a long bill can't be read */
-const RECEIPT_WIDTH = 900;
-const RECEIPT_LONGEST = 5200;
-
-/** Receipt photo: readable text at a fraction of the size (longest side 1280 px; a long bill keeps its width instead). */
+/** Receipt photo: readable text at a fraction of the size (longest side 1280px). */
 export async function compressReceipt(file: Blob): Promise<{ blob: Blob; width: number; height: number }> {
   const { source, width, height, release } = await decode(file);
   try {
-    const short = Math.min(width, height);
-    const small = 1280 / Math.max(width, height);
-    const scale = Math.min(1, Math.max(small, Math.min(RECEIPT_WIDTH / short, RECEIPT_LONGEST / Math.max(width, height))));
-    const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
+    const [w, h] = fit(width, height, 1280);
     const blob = await render(source, w, h, 0.72);
     return { blob: blob.size < file.size || file.type !== "image/jpeg" ? blob : file, width: w, height: h };
   } finally {

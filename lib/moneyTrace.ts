@@ -1,5 +1,4 @@
 import { formatMoney, memberNow } from "./money";
-import { shortNames } from "./moneyView";
 import type { Expense, ExpenseEdit, Member, MoneyLogEntry, Payment, UserId } from "./types";
 
 /**
@@ -35,34 +34,26 @@ export function withEdit(edits: ExpenseEdit[] | undefined, edit: ExpenseEdit): E
   return [...(edits ?? []), edit].slice(-EDITS_KEPT);
 }
 
-/** Two people called Ravi are told apart, as everywhere else in Expenses. `you`: the person reading it. */
-const nameOfUser = (members: Member[], uid: UserId, you?: UserId) => {
-  if (you && uid === you) return "You";
-  const m = members.find((x) => x.userId === uid);
-  return (m && shortNames(members)(m.id)) || "Someone";
-};
-const nameOfMember = (members: Member[], id: string | undefined, you?: UserId) => {
-  const m = id ? memberNow(members, id) : undefined;
-  if (you && m?.userId === you) return "you";
-  return (m && shortNames(members)(m.id)) || "Someone";
-};
+const first = (name: string | undefined) => name?.split(/\s+/)[0] || "Someone";
+const nameOfUser = (members: Member[], uid: UserId) => first(members.find((m) => m.userId === uid)?.name);
+const nameOfMember = (members: Member[], id: string | undefined) => first(id ? memberNow(members, id)?.name : undefined);
 
 /**
  * One edit in words: "Asha changed the amount from ₹500 to ₹5,000". `next` is what the expense said after
  * this edit: the edit that follows it, or the expense as it stands for the newest one.
  */
-export function editLine(edit: ExpenseEdit, next: Pick<Expense, "amountPaise" | "currency" | "title" | "paidBy">, members: Member[], you?: UserId): string {
-  const who = nameOfUser(members, edit.by, you);
+export function editLine(edit: ExpenseEdit, next: Pick<Expense, "amountPaise" | "currency" | "title" | "paidBy">, members: Member[]): string {
+  const who = nameOfUser(members, edit.by);
   const parts: string[] = [];
   if (edit.amountPaise !== undefined) parts.push(`the amount from ${formatMoney(edit.amountPaise, edit.currency ?? next.currency ?? "INR")} to ${formatMoney(next.amountPaise, next.currency ?? "INR")}`);
-  if (edit.paidBy !== undefined) parts.push(`who paid from ${nameOfMember(members, edit.paidBy, you)} to ${nameOfMember(members, next.paidBy, you)}`);
+  if (edit.paidBy !== undefined) parts.push(`who paid from ${nameOfMember(members, edit.paidBy)} to ${nameOfMember(members, next.paidBy)}`);
   if (edit.split) parts.push("how it is split");
-  if (edit.title !== undefined) parts.push(`the name from “${edit.title}” to “${next.title}”`);
-  return `${who} changed ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "it"}`;
+  if (edit.title !== undefined) parts.push(`the name from “${edit.title}”`);
+  return `${who} changed ${parts.join(", ") || "it"}`;
 }
 
 /** The expense's history, newest first, each edit in words with its time. */
-export function editLines(e: Expense, members: Member[], you?: UserId): { at: number; text: string }[] {
+export function editLines(e: Expense, members: Member[]): { at: number; text: string }[] {
   const edits = e.edits ?? [];
   return edits
     .map((edit, i) => {
@@ -75,7 +66,7 @@ export function editLines(e: Expense, members: Member[], you?: UserId): { at: nu
         if (later.title !== undefined) next.title = later.title;
         if (later.paidBy !== undefined) next.paidBy = later.paidBy;
       }
-      return { at: edit.at, text: editLine(edit, next, members, you) };
+      return { at: edit.at, text: editLine(edit, next, members) };
     })
     .reverse();
 }
@@ -98,11 +89,9 @@ export function removals(log: MoneyLogEntry[]): MoneyLogEntry[] {
 }
 
 /** A removal in words: "Asha deleted Dinner (₹1,200, paid by Ravi)", "Asha removed a settle-up: Ravi to Meera, ₹300". */
-export function removalLine(l: MoneyLogEntry, members: Member[], you?: UserId): string {
-  const who = nameOfUser(members, l.by, you);
+export function removalLine(l: MoneyLogEntry, members: Member[]): string {
+  const who = nameOfUser(members, l.by);
   const money = formatMoney(l.amountPaise, l.currency ?? "INR");
-  // Many payments marked in one tap are taken back in one, and written down as one (expenses/useSettle.ts)
-  if (l.kind.startsWith("payment") && l.title) return `${who} took back ${l.title} to ${nameOfMember(members, l.to, you)}, ${money}`;
-  if (l.kind.startsWith("payment")) return `${who} removed a settle-up: ${nameOfMember(members, l.from, you)} to ${nameOfMember(members, l.to, you)}, ${money}`;
-  return `${who} deleted ${l.title || "an expense"} (${money}, paid by ${nameOfMember(members, l.from, you)})`;
+  if (l.kind.startsWith("payment")) return `${who} removed a settle-up: ${nameOfMember(members, l.from)} to ${nameOfMember(members, l.to)}, ${money}`;
+  return `${who} deleted ${l.title || "an expense"} (${money}, paid by ${nameOfMember(members, l.from)})`;
 }

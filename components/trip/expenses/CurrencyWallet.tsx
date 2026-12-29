@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import { currencyName, formatMoney } from "@/lib/money";
+import { currencyMeta, formatMoney } from "@/lib/money";
 import type { CurrencyCode } from "@/lib/types";
 import { cn } from "../../ui/cn";
 
@@ -20,13 +20,12 @@ const FACES: { bg: string; gold?: boolean }[] = [
   { bg: "linear-gradient(135deg, var(--color-money-gold), var(--color-money-gold-hi))", gold: true },
 ];
 
-/** In em, of the text in the wallet: with the phone's text set large the cards grow with their words (74 px at the usual size) */
-const CARD_H = 4.625;
+const CARD_H = 74;
 /** How far each card behind the front one peeks out below it, and how much smaller it is */
-const PEEK = 0.75;
+const PEEK = 12;
 const SHRINK = 0.05;
 /** Fanned out: the gap from one card's top to the next */
-const FAN_STEP = 5.125;
+const FAN_STEP = 82;
 
 /** The wallet's spring: a little overshoot, as the cards settle */
 const SPRING = "cubic-bezier(0.3, 1.25, 0.5, 1)";
@@ -58,11 +57,11 @@ export function CurrencyWallet({ cards, value, onChange }: { cards: WalletCard[]
 
   return (
     <div className="mn-purse">
-      <div role="group" aria-label="Currencies on this trip" style={{ height: `${height}em` }}>
+      <div role="group" aria-label="Currencies on this trip" style={{ height }}>
         {cards.map((card, i) => {
           const pos = order.indexOf(i);
           const face = FACES[i % FACES.length];
-          const name = currencyName(card.currency);
+          const meta = currencyMeta(card.currency);
           const shown = Math.min(pos, 2);
           const y = fan ? i * FAN_STEP : shown * PEEK;
           const scale = fan ? 1 : 1 - shown * SHRINK;
@@ -70,8 +69,8 @@ export function CurrencyWallet({ cards, value, onChange }: { cards: WalletCard[]
           const status = card.myNet >= 50 ? `you get back ${formatMoney(card.myNet, card.currency)}` : card.myNet <= -50 ? `you owe ${formatMoney(-card.myNet, card.currency)}` : "settled";
           const style: CSSProperties = {
             background: face.bg,
-            height: `${CARD_H}em`,
-            transform: `translateY(${y}em) scale(${scale})`,
+            height: CARD_H,
+            transform: `translateY(${y}px) scale(${scale})`,
             zIndex: fan ? i + 1 : 10 - pos,
             transitionDelay: `${pos * 45}ms`,
             transitionTimingFunction: SPRING,
@@ -84,13 +83,13 @@ export function CurrencyWallet({ cards, value, onChange }: { cards: WalletCard[]
               onClick={() => tap(i)}
               tabIndex={!fan && pos > 2 ? -1 : undefined}
               aria-pressed={many ? front : undefined}
-              aria-label={`${name}: ${formatMoney(card.totalMinor, card.currency)} spent, ${card.count} ${card.count === 1 ? "expense" : "expenses"}, ${status}${many ? (front ? (fan ? "" : ". Show all currencies") : `. Show ${card.currency}`) : ""}`}
+              aria-label={`${meta.name}: ${formatMoney(card.totalMinor, card.currency)} spent, ${card.count} ${card.count === 1 ? "expense" : "expenses"}, ${status}${many ? (front ? (fan ? "" : ". Show all currencies") : `. Show ${card.currency}`) : ""}`}
               className={cn("mn-cur motion-safe:transition-[transform,opacity] motion-safe:duration-500", face.gold && "mn-cur-gold")}
               style={style}
             >
               <span>
                 <em>
-                  {card.currency} <small>{name}</small>
+                  {card.currency} <small>{sentenceCase(meta.name)}</small>
                 </em>
                 <b>{formatMoney(card.totalMinor, card.currency)}</b>
               </span>
@@ -111,4 +110,10 @@ export function CurrencyWallet({ cards, value, onChange }: { cards: WalletCard[]
       )}
     </div>
   );
+}
+
+/** "Indian Rupee" → "Indian rupee" */
+export function sentenceCase(s: string) {
+  const [first, ...rest] = s.split(" ");
+  return [first, ...rest.map((w) => w.toLowerCase())].join(" ");
 }
