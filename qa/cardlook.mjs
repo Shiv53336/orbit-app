@@ -3,14 +3,7 @@ import http from "node:http"; import fs from "node:fs"; import { launch, phone, 
 const br = await launch(), res = [];
 const names = (s) => { const t = s["orbit.v1.db"].trips.tirth; t.days[4].stops = []; t.days[4].title = "Rest day"; t.days[8].stay = "The Shangri-La Rasa Sayang Resort and Spa, Batu Ferringhi"; };
 const sm = { w: 360, h: 640 }, lg = {};
-const L = [
-  ["top", {}, null], ["top", { ...sm }, null], ["top", { ...sm, z: 2, dark: true }, null], ["top", { z: 2 }, null], ["top", { dark: true }, null],
-  ["days", {}, '[data-day="3"]'], ["days", { ...sm }, '[data-day="3"]'], ["days", { ...sm, z: 1.3 }, '[data-day="3"]'], ["days", { ...sm, z: 2 }, '[data-day="3"]'], ["days", { dark: true }, '[data-day="5"]'], ["days", { z: 2, dark: true }, '[data-day="5"]'],
-  ["open", {}, '[data-day="2"]'], ["open", { ...sm, z: 2 }, '[data-day="2"]'], ["open", { ...sm, dark: true }, '[data-day="2"]'],
-  ["client", { world: "client", hash: "#trip-varan" }, null], ["client", { world: "client", hash: "#trip-varan", ...sm, z: 2 }, '[data-day="2"]'],
-  ["invite", { world: "empty", hash: "#trip-empty", ...sm }, "section[aria-labelledby^=invite]"], ["invite", { world: "empty", hash: "#trip-empty", ...sm, z: 2, dark: true }, "section[aria-labelledby^=invite]"],
-  ["form", {}, null, "f"], ["form", { ...sm, z: 2, dark: true }, null, "f"], ["menu", { ...sm }, null, "m"],
-];
+const L = [["days", { ...sm, z: 2 }, '[data-day="3"]'], ["days", { ...sm, z: 1.7 }, '[data-day="3"]'], ["days", { z: 1.5 }, '[data-day="3"]'], ["open", { ...sm, z: 2 }, '[data-day="2"]']];
 const srv = {}; const q = [...L];
 await Promise.all([0, 1, 2].map(async () => { for (let x; (x = q.shift()); ) { const [name, o, see, act] = x; const z = o.z ?? 1; srv[z] ??= serve(z); const s = await srv[z]; const id = `${name}-${o.w ?? 412}${z > 1 ? "-z" + z : ""}${o.dark ? "-dark" : ""}`;
   try { const ph = await phone(br, s.url, { world: "tirth", patch: o.world ? undefined : names, ...o }); await ph.fresh(o.hash ?? "#trip-tirth"); const p = ph.page; await p.waitForTimeout(900);
