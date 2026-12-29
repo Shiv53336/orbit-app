@@ -1,57 +1,19 @@
-name: Test APK, a look
-# Opens the APK that an earlier run built. Nothing is sent to Google Play and nothing is deployed.
+name: Update test
+# Installs one released file over another on a throwaway emulator. Nothing is sent to Google Play and nothing is deployed.
 on:
   push:
     branches: ["test/redesign-apk-**"]
 permissions:
   contents: read
-  actions: read
 jobs:
-  open:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v7
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run download 52521341817 -n orbit-test-apk -R "$GITHUB_REPOSITORY"
-      - run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk
-          sudo apt-get install -y -q imagemagick > /dev/null
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disk-size: 3500M
-          emulator-boot-timeout: 360
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          disable-animations: false
-          script: bash qa/open.sh orbit-test.apk
-  back:
+  update:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      NEXT_PUBLIC_AUTH_PROVIDER: device
-      NEXT_PUBLIC_REPO_PROVIDER: local
-      NEXT_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 21
-      - run: npm ci --no-audit --no-fund
       - run: |
-          sed -i 's/webContentsDebuggingEnabled: false/webContentsDebuggingEnabled: true/' capacitor.config.ts && npm run build:android
-          (cd android && ./gradlew assembleDebug -q)
-      - run: |
+          B=https://github.com/ngandewa01/Orbit/releases/download
+          curl -fsSL -o 1002.apk $B/v0.10.2/orbit-v0.10.2.apk; curl -fsSL -o 101.apk $B/v0.11.1-closed.2/orbit-v0.11.1-closed.2.apk; curl -fsSL -o 120.apk $B/v0.12.0-closed.1/orbit-v0.12.0-closed.1.apk; ls -la *.apk
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk
           sudo apt-get install -y -q imagemagick > /dev/null
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
@@ -65,4 +27,4 @@ jobs:
           emulator-boot-timeout: 360
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: bash qa/back.sh android/app/build/outputs/apk/debug/app-debug.apk
+          script: bash qa/upd.sh

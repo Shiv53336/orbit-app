@@ -1,0 +1,1 @@
+localStorage.setItem("qa-kept", "kept"); const r = await navigator.serviceWorker.register("/sw.js").catch((e) => String(e)); await new Promise((x) => setTimeout(x, 6000)); return typeof r === "string" ? r : { scope: r.scope, active: !!r.active, caches: await caches.keys() };
