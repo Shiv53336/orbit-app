@@ -64,6 +64,12 @@ export function inUnit(km: number, unit: DistanceUnit): number {
   return v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
 }
 
+/** A distance kept in km, always whole: "1,234 km" or "767 mi". For the big numbers of the trip video, which count up. */
+export function fmtWhole(km: number, unit: DistanceUnit = getDistanceUnit(), locale?: string): string {
+  return `${Math.round(unit === "mi" ? km / KM_PER_MILE : km).toLocaleString(locale, FIGURES)} ${unitWord(unit)}`;
+}
+
+/** A number typed in the unit, as km for saving: to the metre, so that 2 miles come back as 2 and not as 1.9. */
 export function toKm(value: number, unit: DistanceUnit): number {
   return Math.round((unit === "mi" ? value * KM_PER_MILE : value) * 1000) / 1000;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dayRoute, legBetween } from "./geo";
-import { applyRoads, dayLine, decodePolyline, encodePolyline, legsFromOsrm, missingChains, roadFor, roadKey, simplify } from "./roads";
+import { applyRoads, dayLine, dayLineWithStops, decodePolyline, encodePolyline, legsFromOsrm, missingChains, roadFor, roadKey, simplify } from "./roads";
 import type { Day, Stop } from "./types";
 
 const HYD = { lat: 17.385, lng: 78.4867 };
@@ -109,6 +109,7 @@ describe("OSRM reply", () => {
     const days = applyRoads([{ title: "", stops: [a, b, c] }], legs);
     expect(days[0].stops.every((s, i) => i === 2 || !!s.road)).toBe(true);
     expect(dayLine(days[0].stops)).toEqual([HYD, mid, KAL, mid2, SRI]);
+    expect(dayLineWithStops(days[0].stops).at).toEqual({ a: 0, b: 2, c: 4 });
     expect(legBetween(days[0].stops[0], days[0].stops[1])).toEqual({ km: 96, minutes: 115, estimated: false, road: true });
     expect(dayRoute(days[0].stops)).toMatchObject({ km: 213, minutes: 265, estimated: false });
     // a typed leg still wins

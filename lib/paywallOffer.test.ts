@@ -27,7 +27,7 @@ describe("which tickets are offered", () => {
     expect(kinds(offerFor({ ...base, feature: "menu", trip: trip(3, { agency: {} }) }))).toBe("big");
     expect(kinds(offerFor({ reason: "new-trip", big: true, entitlement: null, now: NOW }))).toBe("big");
   });
-  it("for an import in a big group, the cheaper ones stay first and still warn", () => {
+  it("for an import or the video in a big group, the cheaper ones stay first and still warn", () => {
     const o = offerFor({ ...base, feature: "ai_import", trip: trip(30) });
     expect(kinds(o)).toBe("pass pro big");
     expect(o.tickets[0].tooMany).toBe(30);

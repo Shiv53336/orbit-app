@@ -12,7 +12,7 @@ import "./paywall.css";
 
 export const TICKET_NAME: Record<TicketKind, string> = { pass: "Trip Pass", big: "Big Group Pass", pro: "Orbit Pro" };
 
-const PASS = [`${PHOTO_LIMIT.pass} photos in original quality`, "Photos kept online for 6 months after the trip", `AI import of PDFs and screenshots, up to ${AI_IMPORTS_PER_DAY} a day`, "AI help when you're running late"];
+const PASS = [`${PHOTO_LIMIT.pass} photos in original quality`, "Photos kept online for 6 months after the trip", `AI import of PDFs and screenshots, up to ${AI_IMPORTS_PER_DAY} a day`, "AI help when you're running late", "Trip video in full HD, without the Orbit mark"];
 
 /** What each ticket gives, as store/BILLING.md has it */
 export const PERKS: Record<TicketKind, string[]> = {

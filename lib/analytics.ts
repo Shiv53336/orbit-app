@@ -12,6 +12,7 @@ export type OrbitEvent =
   | "trip_created"
   | "trip_joined"
   | "ai_import_used"
+  | "video_made"
   | "paywall_shown"
   | "purchase_started"
   | "purchase_done"

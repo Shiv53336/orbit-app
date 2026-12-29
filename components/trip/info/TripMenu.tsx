@@ -12,10 +12,10 @@ import { OptRow, PersonPlus, SheetTitle } from "./rows";
 import { ViewLink } from "./ViewLink";
 
 /**
- * The menu behind the three dots on every tab of a trip: which trip this is, the things people come for, and
+ * The menu behind the three dots on every tab of a trip: which trip this is, the four things people come for, and
  * below them Trip info, the import and the trek track. Each `on...` runs once the menu has gone.
  */
-export function TripMenu({ open, onClose, onInvite, onPack, onInfo, onImport, onTrack }: { open: boolean; onClose: () => void; onInvite: () => void; /** Saving the trip on the phone (TripPackSheet) */ onPack: () => void; onInfo: () => void; onImport: () => void; onTrack: () => void }) {
+export function TripMenu({ open, onClose, onInvite, onVideo, onPack, onInfo, onImport, onTrack }: { open: boolean; onClose: () => void; onInvite: () => void; onVideo: () => void; /** Saving the trip on the phone (TripPackSheet) */ onPack: () => void; onInfo: () => void; onImport: () => void; onTrack: () => void }) {
   const { trip, isOwner, canEdit, pendingRequests } = useTripData();
   const link = useShareLink(trip);
   const [sharing, setSharing] = useState(false);
@@ -45,6 +45,10 @@ export function TripMenu({ open, onClose, onInvite, onPack, onInfo, onImport, on
               Share plan
             </button>
           )}
+          <button type="button" onClick={run(onVideo)}>
+            <Icon name="video" strokeWidth={1.9} />
+            Trip video
+          </button>
           <button type="button" onClick={run(onPack)} className={saved ? "in-quick-on" : undefined}>
             <Icon name={saved ? "check" : "download"} strokeWidth={1.9} />
             {saved ? "Saved offline" : "Save offline"}

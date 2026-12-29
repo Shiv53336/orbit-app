@@ -174,7 +174,7 @@ export async function heicToJpeg(file: Blob): Promise<Blob | null> {
 }
 
 /**
- * Photos kept on the phone, many or large ones too (an album's originals): each one is loaded only when its
+ * Photos and videos kept on the phone, many or large ones too (an album's originals): each one is loaded only when its
  * turn comes and let go once it is written, so the phone never holds the whole album in memory (lib/zipStream.ts).
  * - App: straight into the gallery, in an album called Orbit; on Android 9 and older one share sheet with every file
  * - Browser: a single file downloads as it is; more come as one .zip

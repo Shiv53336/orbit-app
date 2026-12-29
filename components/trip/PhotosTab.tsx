@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
-import { albumDays, albumFrom, photoSays } from "@/lib/album";
+import { albumDays, albumFrom, clock, photoSays, soFar } from "@/lib/album";
 import { dateStyle, dayDate, fmtMonthDay, fmtTime, fmtWeekdayMonthDay, hasDates, minutesOf, tripPhase } from "@/lib/dates";
 import { dateOf } from "@/lib/planWords";
-import { useNow } from "@/lib/hooks";
+import { useBlobUrl, useNow } from "@/lib/hooks";
 import { formatBytes } from "@/lib/money";
 import { greetName } from "@/lib/names";
 import { freeData } from "@/lib/net";
@@ -18,6 +18,7 @@ import { viewMorph } from "@/lib/router";
 import type { Photo } from "@/lib/types";
 import { useTripUI } from "@/lib/ui-state";
 import { zonesReady } from "@/lib/tripClock";
+import { buildStory, videoDays } from "@/lib/video/story";
 import { mayDeletePhoto } from "@/lib/whose";
 import { PaperButton, Ticket } from "../paper";
 import { confirmAction } from "../ui/Confirm";
@@ -35,6 +36,7 @@ import { removePhotos, savePhotos, sharePhotos } from "./photos/takeOut";
 import { Viewer } from "./photos/Viewer";
 import { onTheWay, photoPlace, shortPlace } from "./placeName";
 import { useTripData } from "./TripContext";
+import { VideoSheet } from "./VideoSheet";
 import "./photos/photos.css";
 
 /** Album: prints by day. All: every photo in small squares, with search and filters. Loved: the group's favourites. */
@@ -51,7 +53,7 @@ const left = new Map<string, AlbumView>();
 type Picked = { photoDay: number | "all"; photoStop: string | null };
 const NOTHING: Picked = { photoDay: "all", photoStop: null };
 
-/** A love is shared with the group: the count shows on every photo. */
+/** A love is shared with the group: the count shows on every photo and decides which go in the trip video. */
 const lovesOf = (p: Photo) => p.favBy?.length ?? 0;
 
 /** Two sliders: "find photos" */
@@ -62,6 +64,22 @@ function SlidersIcon() {
       <circle cx="16" cy="7" r="2" />
       <circle cx="8" cy="17" r="2" />
     </svg>
+  );
+}
+
+/** The photo on the ticket: the one the group loves most, as the video begins with the best of each stop */
+function Poster({ photo, onPlay }: { photo: Photo | undefined; onPlay: () => void }) {
+  const url = useBlobUrl(photo?.thumbKey);
+  return (
+    <button type="button" onClick={onPlay} aria-label="Play the trip video" className="ph-poster">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {url && <img src={url} alt="" draggable={false} />}
+      <i>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 4l14 8-14 8z" />
+        </svg>
+      </i>
+    </button>
   );
 }
 
@@ -86,6 +104,7 @@ export function PhotosTab() {
   const [finding, setFinding] = useState(false);
   const [moving, setMoving] = useState<string[] | null>(null);
   const [open, setOpen] = useState<{ id: string; list: string[] } | null>(null);
+  const [video, setVideo] = useState(false);
   const [query, setQuery] = useState("");
   const page = useRef<HTMLElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
@@ -272,6 +291,20 @@ export function PhotosTab() {
   }
   const fileOf = (part: string) => `${trip.name}-${part}`.replace(/[^\p{L}\p{M}\p{N}_-]+/gu, "-");
 
+  // ---------- The ticket: the trip video
+  const poster = loved[0] ?? days[0]?.items.at(-1) ?? photos[0];
+  const film = useMemo(() => {
+    const part = soFar(trip, now, photos);
+    const of = part ?? trip;
+    if (!videoDays(of, photos).length) return null;
+    const story = buildStory(of, photos, { scope: "trip", photos: true, userId: user.id, plan: trip });
+    const length = clock(story.duration);
+    // The stops you will see: one without a place on the map isn't driven to
+    const { stops, planned, days } = story.totals;
+    const n = !stops ? many(days, "day") : stops < planned ? `${stops} of ${many(planned, "stop")}` : many(stops, "stop");
+    return part ? `${n} so far, ${length}` : tripPhase(trip, now).phase === "done" ? `The whole trip, ${length}` : `${n}, ${length}`;
+  }, [trip, photos, now, user.id]);
+
   // Photos added while this page is open drop onto it, one after another (a few, not a hundred)
   const opened = useRef(Date.now());
   const landed = useRef(new Map<string, number>());
@@ -291,7 +324,7 @@ export function PhotosTab() {
     }
     setTab(next);
     // Far down one view, the next one starts at its own top, with the tabs just under the bar. Measured from the
-    // header above them, as the tabs themselves move with the page while they stick.
+    // ticket above them, as the tabs themselves move with the page while they stick.
     const main = page.current;
     const over = tabs.current?.previousElementSibling;
     const bar = main?.querySelector<HTMLElement>(".pp-bar");
@@ -339,21 +372,47 @@ export function PhotosTab() {
           action={<AddButton onClick={() => setAdding(true)} label="Add photos" />}
         />
         {none ? (
-          <>
-            <Ticket
-              label="The album"
-              stub={
-                <PaperButton tone="gold" icon="plus" onClick={() => setAdding(true)} className="ph-wide-btn">
-                  Add the first photos
+          <Ticket
+            label="The album"
+            stub={
+              <PaperButton tone="gold" icon="plus" onClick={() => setAdding(true)} className="ph-wide-btn">
+                Add the first photos
+              </PaperButton>
+            }
+            className="ph-ticket"
+          >
+            <div className="ph-ticket-t">
+              <h2>One album for everyone</h2>
+              <p className="pp-note">Anyone on the trip can add photos. Orbit sorts them by day.</p>
+            </div>
+          </Ticket>
+        ) : (
+          <Ticket
+            label="Your trip video"
+            stub={
+              <div className="pp-acts">
+                {film && (
+                  <PaperButton tone="gold" onClick={() => setVideo(true)}>
+                    Play video
+                  </PaperButton>
+                )}
+                <PaperButton tone={film ? "line" : "gold"} icon="plus" onClick={() => setAdding(true)}>
+                  Add photos
                 </PaperButton>
-              }
-              className="ph-ticket"
-            >
-              <div className="ph-ticket-t">
-                <h2>One album for everyone</h2>
-                <p className="pp-note">Anyone on the trip can add photos. Orbit sorts them by day.</p>
               </div>
-            </Ticket>
+            }
+            className="ph-ticket"
+          >
+            <Poster photo={poster} onPlay={() => setVideo(true)} />
+            <div className="ph-ticket-t">
+              <h2>Your trip video</h2>
+              <p className="pp-note">{film ?? "It follows the stops on your plan. Add some first."}</p>
+            </div>
+          </Ticket>
+        )}
+
+        {none ? (
+          <>
             {says}
             <GhostPrints />
           </>
@@ -504,6 +563,7 @@ export function PhotosTab() {
 
       {finding && <FindSheet query={query} onQuery={setQuery} tiles={tiles} total={found.length} found={all.length} onClose={() => setFinding(false)} />}
       {adding && <AddPhotosSheet onAdded={() => show("album")} onClose={() => setAdding(false)} />}
+      {video && <VideoSheet onClose={() => setVideo(false)} />}
       {open && <Viewer startId={open.id} list={open.list} onShow={(id) => setOpen((o) => (o && o.id !== id ? { ...o, id } : o))} onClose={closePhoto} placeOf={placeOf} onMove={(id) => setMoving([id])} onShare={(p) => void share([p])} onSave={(p) => void save([p], photoName(p))} />}
       {moving && (
         <MoveSheet

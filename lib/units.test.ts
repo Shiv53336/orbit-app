@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { fmtKm } from "./geo";
 import { getPrefs, setPrefs } from "./storage";
-import { fmtDistance, getDistanceUnit, inUnit, setDistanceUnit, toKm, unitForRegion } from "./units";
+import { fmtDistance, fmtWhole, getDistanceUnit, inUnit, setDistanceUnit, toKm, unitForRegion } from "./units";
 
 describe("miles or kilometres", () => {
   afterEach(() => setPrefs({ distanceUnit: undefined }));
@@ -62,6 +62,12 @@ describe("miles or kilometres", () => {
     expect(fmtDistance(2.4, false, "km")).toBe("2.4\u00a0km");
     expect(fmtDistance(0, false, "km")).toBe("under 1\u00a0km");
     expect(fmtDistance(0.4, true, "mi")).toBe("under 0.5\u00a0mi");
+  });
+
+  it("writes a whole distance for the trip video's counters", () => {
+    expect(fmtWhole(1234.4, "km", "en-US")).toBe("1,234 km");
+    expect(fmtWhole(1234.4, "mi", "en-US")).toBe("767 mi");
+    expect(fmtWhole(0, "mi")).toBe("0 mi");
   });
 
   it("turns a typed distance back into km for saving", () => {

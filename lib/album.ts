@@ -1,6 +1,8 @@
+import { tripPhase } from "./dates";
 import { memberNow } from "./money";
 import { greetName } from "./names";
-import type { Member, Photo } from "./types";
+import type { Member, Photo, Trip } from "./types";
+import { going } from "./skipped";
 
 /**
  * The photo album as pages of taped prints: which prints share a row, how each one is tilted, and the words
@@ -82,10 +84,29 @@ export function albumFrom(photos: Pick<Photo, "uploaderMemberId">[], meId: strin
   return one ? `From ${greetName(one.name)}` : "From one person";
 }
 
+/**
+ * The part of a trip that has happened: the stops ticked off, while the trip is on. Null before and after the
+ * trip, when nothing is ticked yet and when everything is, as then it is the same as the whole trip. A day with
+ * photos has happened too, though nobody ticked its stops (lib/video/story.ts videoDays).
+ */
+export function soFar<T extends Pick<Trip, "startDate" | "days">>(trip: T, now: Date, photos: Pick<Photo, "day">[] = []): T | null {
+  if (tripPhase(trip, now).phase !== "live") return null;
+  const all = trip.days.reduce((n, d) => n + going(d.stops).length, 0);
+  const days = trip.days.map((d) => ({ ...d, stops: going(d.stops).filter((s) => s.done) }));
+  const seen = days.reduce((n, d) => n + d.stops.length, 0);
+  return (seen > 0 || photos.some((p) => p.day !== null)) && seen < all ? { ...trip, days } : null;
+}
+
 /** A photo in words, for someone who can't see it: what is written on it or where it is, and whose it is. Never its file name. */
 export function photoSays(p: Pick<Photo, "caption" | "uploaderMemberId">, place: string, members: Pick<Member, "id" | "name">[], meId: string): string {
   const by = members.find((m) => m.id === p.uploaderMemberId);
   return `${p.caption || (place ? `Photo at ${place}` : "Photo")}, by ${p.uploaderMemberId === meId ? "you" : by ? greetName(by.name) : "a former member"}`;
+}
+
+/** "0:23" */
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 /**

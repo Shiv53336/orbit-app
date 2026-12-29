@@ -5,14 +5,14 @@ import { drawJourney, JOURNEY_H, JOURNEY_W } from "@/lib/journey/draw";
 import type { Journey } from "@/lib/journey/model";
 import { saveFile } from "@/lib/native";
 import { tripHasPro } from "@/lib/plans";
-import { appFont, fontsReady } from "@/lib/canvasFont";
+import { appFont, fontsReady } from "@/lib/video/encode";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { toast, toastError } from "../ui/Toast";
 import { useTripData } from "./TripContext";
 
 /** A finished trip's route as one picture, drawn on this phone and shared only from the button. */
-export function JourneySheet({ journey, onClose }: { journey: Journey; onClose: () => void }) {
+export function JourneySheet({ journey, onVideo, onClose }: { journey: Journey; onVideo: () => void; onClose: () => void }) {
   const { trip } = useTripData();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
@@ -53,9 +53,14 @@ export function JourneySheet({ journey, onClose }: { journey: Journey; onClose: 
       onClose={onClose}
       title="Our journey"
       footer={
-        <Button variant="accent" size="lg" icon="share" className="w-full whitespace-nowrap" loading={busy} disabled={!ready} onClick={() => void share()}>
-          Share the map
-        </Button>
+        <div className="flex gap-2.5">
+          <Button variant="secondary" size="lg" icon="video" className="flex-1 whitespace-nowrap" onClick={onVideo}>
+            Make a video
+          </Button>
+          <Button variant="accent" size="lg" icon="share" className="flex-1 whitespace-nowrap" loading={busy} disabled={!ready} onClick={() => void share()}>
+            Share the map
+          </Button>
+        </div>
       }
     >
       <canvas ref={canvas} width={JOURNEY_W} height={JOURNEY_H} role="img" aria-label={said} className="block mx-auto w-full max-w-sm h-auto rounded-2xl border border-line shadow-xs" />
