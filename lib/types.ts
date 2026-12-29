@@ -85,6 +85,8 @@ export interface Stop {
   closesAt?: string | null;
   /** Ticked off on the timeline */
   done?: boolean;
+  /** Left out today, and kept in the day so it can be put back. Saved with `done` (lib/skipped.ts). */
+  skipped?: boolean;
   coords?: LatLng | null;
   /**
    * The map search for a stop the import saved without a pin: it was not found in time, or the plan was
@@ -466,6 +468,8 @@ export interface Trip {
     minutes: number;
     /** How late that day is by now, when it was moved more than once (lib/lateDay.ts) */
     total?: number;
+    /** Stops left out to win time back */
+    skipped?: number;
     stops: number;
     at: number;
   } | null;

@@ -4,8 +4,9 @@ import { memo, useMemo, useState } from "react";
 import { sortStops } from "@/lib/dates";
 import { dayTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm } from "@/lib/geo";
+import { going } from "@/lib/skipped";
 import type { DayTiming } from "@/lib/routing";
-import { dayTitle, stopPlace } from "@/lib/planText";
+import { dayStay, dayTitle, shortDayTitle, softBreaks, stopPlace } from "@/lib/planText";
 import { lastRide } from "@/lib/planWords";
 import { fmtClimbTime } from "@/lib/track";
 import type { Day, Destination, LatLng, Stop, TripDoc } from "@/lib/types";
@@ -16,7 +17,7 @@ import { RollingNumber } from "../../ui/SlidingTabs";
 import { cn } from "../../ui/cn";
 import { DayFitBanner } from "../DayFit";
 import { pinsToCheck } from "../parts";
-import { DEFAULT_TITLE, type PlanActs } from "./acts";
+import type { PlanActs } from "./acts";
 import { DayStops, type DayStopsProps } from "./DayStops";
 import { dayLateLine } from "./late";
 import { LineIcon } from "./StopPic";
@@ -83,14 +84,17 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   // A folded day draws only its header; its stops are made the first time it opens (a long trip stays quick)
   const [seen, setSeen] = useState(open);
   if (open && !seen) setSeen(true);
-  const stops = useMemo(() => sortStops(day.stops), [day.stops]);
+  // Skipped stops stay in the list; everything that is counted or worked out is about the others (lib/skipped.ts)
+  // `sig` changes with the table of time zones too: a flight day is put in order by it (lib/tripClock.ts)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const all = useMemo(() => sortStops(day.stops), [day.stops, p.sig]);
+  const stops = useMemo(() => going(all), [all]);
   const route = useMemo(() => dayRoute(stops), [stops]);
   const isToday = state === "live";
   const n = stops.length;
   const done = stops.filter((s) => s.done).length;
-  // The live day counts down: once a leg is behind the group, the km still to go (to a stop that isn't done yet)
-  const inDrive = (i: number) => route.drives.some((d) => i >= d.from && i < d.to);
-  const left = isToday ? route.legs.reduce((t, l, i) => t + (l && !l.suspect && !inDrive(i) && !stops[i + 1]?.done ? l.km : 0), 0) + route.drives.reduce((t, d) => t + (stops[d.to].done ? 0 : d.km), 0) : 0;
+  // The live day counts down: the way from the last stop behind the group to the end of the day
+  const left = useMemo(() => (isToday ? dayRoute(stops.slice(Math.max(0, stops.findLastIndex((s) => s.done)))).km : 0), [isToday, stops]);
   const total = dayTotals(day);
   const under = isToday && done < n && route.known && left < route.km - 0.5;
   // A day gone by is told by its stops; its km are in the Map view
@@ -101,17 +105,18 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   ) : (
     fmtKm(total.km, total.estimated, unit)
   );
+  const missing = state === "done" || !route.unpinned ? "" : route.known ? `${route.unpinned} not on the map yet` : route.unpinned === n ? "not on the map yet" : `${route.unpinned} not on the map yet`;
   const ride = p.last && state !== "done" ? lastRide(stops) : null;
   const count = isToday ? `${done} of ${n} done` : `${state === "done" && done > 0 ? `${done} of ` : ""}${n} ${n === 1 ? "stop" : "stops"}`;
-  const title = dayTitle(day, en);
-  const named = title && !DEFAULT_TITLE.test(title) ? title : "";
+  const named = dayTitle(day, en);
+  const night = dayStay(day, en);
   // Without a route name of its own, the day is called by its places
-  const places = stops.map((x) => stopPlace(x, en).split(/\s[—–-]\s|,|\(/)[0].trim()).filter(Boolean);
-  const heading = named || places.slice(0, 3).join(", ") || `Day ${dayNum}`;
+  const places = all.map((x) => stopPlace(x, en).split(/\s[—–-]\s|,|\(/)[0].trim()).filter(Boolean);
+  const heading = named ? shortDayTitle(named) : fewPlaces(places) || `Day ${dayNum}`;
   const behind = isToday && nowMin !== null && done < n ? dayLateLine(stops, route.legs, nowMin, en) : null;
   // An empty day has nothing to open: the whole card adds its first stop
-  const adds = !n && canEdit;
-  const pickHere = canEdit && !!stay && online && dayNum === stay.range.from && !n;
+  const adds = !all.length && canEdit;
+  const pickHere = canEdit && !!stay && online && dayNum === stay.range.from && !all.length;
   return (
     <section data-day={dayNum} data-state={state} aria-labelledby={`day-h-${dayNum}`} className="pl-day">
       <div className="pl-dh">
@@ -128,7 +133,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
               {named || places.length ? `Day ${dayNum}, ` : ""}
               {p.date}:{" "}
             </span>
-            {heading}
+            {softBreaks(heading)}
           </h3>
           <small>
             {n ? (
@@ -143,16 +148,27 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
             ) : (
               "Nothing planned"
             )}
-            {route.suspect > 0 && (
+            {/* The km are short of these: said once, for whoever can put them on the map and whoever reads the km */}
+            {missing && `, ${missing}`}
+            {canEdit && route.suspect > 0 && (
               <>
                 , <b>{pinsToCheck(route.suspect)}</b>
               </>
             )}
           </small>
           {stay && (
-            <span className="pl-say !text-orbit-600">
+            <span className="pl-say pl-say-at">
               <Icon name="pin" strokeWidth={2.2} />
-              <span className="min-w-0">{stay.d.name}</span>
+              <span className="min-w-0">{softBreaks(stay.d.name)}</span>
+            </span>
+          )}
+          {night && night !== stay?.d.name && (
+            <span className="pl-say pl-say-night">
+              <Icon name="bed" strokeWidth={2} />
+              <span className="min-w-0">
+                <span className="sr-only">Night stay: </span>
+                {softBreaks(night)}
+              </span>
             </span>
           )}
           {meet && (
@@ -175,9 +191,15 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
           )}
         </button>
         {adds ? (
-          <span className="pl-plus" aria-hidden>
-            <Icon name="plus" className="w-5 h-5" strokeWidth={1.9} />
-          </span>
+          <>
+            <span className="pl-plus" aria-hidden>
+              <Icon name="plus" className="w-5 h-5" strokeWidth={1.9} />
+            </span>
+            {/* A rest day can have a name and a hotel without a stop on it */}
+            <button type="button" onClick={() => acts.dayMenu(dayNum)} aria-label={`More for Day ${dayNum}`} className="pl-plus pl-plus-dots">
+              <Icon name="more" className="w-[18px] h-[18px]" strokeWidth={3} />
+            </button>
+          </>
         ) : (
           p.art && <DayPic art={p.art} />
         )}
@@ -191,12 +213,14 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
             {seen && (
               <div>
                 <div className="pl-ls">
+                  {/* The card's name is a short one: the whole of it is here */}
+                  {named && heading !== named && <p className="pl-full">{named}</p>}
                   {!sorting && <DayNotes day={day} onOpen={() => acts.dayNotes(dayNum)} />}
                   {fit && <DayFitBanner fit={fit} onOpen={() => acts.fit(dayNum)} className="pl-wrn-in !mt-0" />}
-                  {n > 0 ? (
+                  {all.length > 0 ? (
                     <DayStops
                       dayNum={dayNum}
-                      stops={stops}
+                      stops={all}
                       route={route}
                       nextId={p.nextId}
                       isToday={isToday}
@@ -278,6 +302,13 @@ function DayNotes({ day, onOpen }: { day: Day; onOpen: () => void }) {
   );
 }
 
+/** A day nobody named is called by its first places, as many as fit in two lines: "Fish market, Harbour walk" */
+function fewPlaces(places: string[]): string {
+  let out = places[0] ?? "";
+  for (const p of places.slice(1, 3)) if (`${out}, ${p}`.length <= 44) out = `${out}, ${p}`;
+  return shortDayTitle(out);
+}
+
 /** A card draws again only when something it shows has changed */
 function same(a: DayCardProps, b: DayCardProps): boolean {
   const keys: (keyof DayCardProps)[] = ["dayNum", "sig", "wd", "dn", "date", "state", "last", "open", "only", "sorting", "en", "online", "canEdit", "nowMin", "nextId", "meet", "late", "shiftNote", "stayKey", "art", "hasPhotos", "docsByStop", "acts", "list"];
@@ -296,7 +327,7 @@ function PickNear({ name, at, online, onPick }: { name: string; at: LatLng | nul
     <div className={cn("pl-da", "border-t border-line !mt-0 !mb-0")}>
       <button type="button" onClick={() => onPick(where)}>
         <Icon name="sparkles" strokeWidth={2} />
-        Pick places near {name}
+        <span>Pick places near {softBreaks(name)}</span>
       </button>
     </div>
   );

@@ -9,13 +9,14 @@ import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import type { Trip } from "@/lib/types";
 import { Facts, Kick, PaperButton, Ticket } from "../../paper";
 import { sendInvite, useDevice, useShares } from "../share";
+import { going } from "@/lib/skipped";
 
 /** The trip that is on: where the group goes next, and one gold button, the roll call. */
 export function LiveTicket({ trip, now, onRollCall, onOpen }: { trip: Trip; now: Date; onRollCall: () => void; onOpen: () => void }) {
   const [en] = usePlanEnglish(trip);
   const phase = tripPhase(trip, now);
   const at = liveStop(trip, now);
-  const stops = phase.phase === "live" ? sortStops(trip.days[phase.day - 1]?.stops ?? []) : [];
+  const stops = phase.phase === "live" ? sortStops(going(trip.days[phase.day - 1]?.stops ?? [])) : [];
   const stop = at?.stop ?? null;
   const note = stop ? stopNote(stop, en) : at?.tomorrow ? `Tomorrow, ${fmtTime(at.tomorrow.time)}: ${stopPlace(at.tomorrow, en)}` : "";
   const people = guests(trip).length;
@@ -37,7 +38,7 @@ export function LiveTicket({ trip, now, onRollCall, onOpen }: { trip: Trip; now:
       }
     >
       {stop && at ? (
-        <Kick tint={at.here ? `since ${fmtTime(stop.time)}` : `in ${longDuration(minutesOf(stop.time) - at.nowMin)}`}>{at.here ? "Here now" : "Next stop"}</Kick>
+        <Kick tint={at.here ? `since ${fmtTime(stop.time)}` : `in ${longDuration(at.wait)}`}>{at.here ? "Here now" : "Next stop"}</Kick>
       ) : (
         <Kick>Today</Kick>
       )}

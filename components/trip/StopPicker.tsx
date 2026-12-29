@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { dayDate, fmtTime, hasDates, sortStops } from "@/lib/dates";
-import { sayDay } from "@/lib/planWords";
+import { sayDay, saysDay } from "@/lib/planWords";
 import type { Trip } from "@/lib/types";
 import { Icon } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
@@ -98,8 +98,8 @@ export function StopPickerSheet({
       trip.days.map((d, i) => {
         const n = i + 1;
         const header = hasDates(trip) ? `Day ${n}, ${sayDay(dayDate(trip, n))}` : `Day ${n}`;
-        // "day 2" / "nov 29" finds the whole day; anything else matches stop names.
-        const dayHit = !query || header.toLowerCase().includes(query);
+        // "day 2", "nov 29" or "29 november" finds the whole day; anything else matches stop names.
+        const dayHit = !query || header.toLowerCase().includes(query) || saysDay(query, n, hasDates(trip) ? dayDate(trip, n) : null);
         const stops = sortStops(d.stops).filter((s) => dayHit || s.place.toLowerCase().includes(query));
         return { n, header, title: d.title, stops, showDay: allowDays && (dayHit || d.title.toLowerCase().includes(query)) };
       }),

@@ -17,6 +17,7 @@ import {
 import { forgetSafety } from "../safetyFile/phone";
 import { filesOf, forgetTripWaiting, waitingPhotos } from "../waitingPhotos";
 import { BlobStore } from "./blobs";
+import { autoTitle } from "../planText";
 import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
 
 const DB_KEY = "orbit.v1.db";
@@ -46,7 +47,7 @@ function sameArray<T>(a: T[] | undefined, b: T[]): boolean {
 
 export function defaultDays(count: number): Day[] {
   return Array.from({ length: count }, (_, i) => ({
-    title: i === 0 ? "Arrival & Kickoff" : count > 1 && i === count - 1 ? "Wrap-up & Departure" : `Day ${i + 1} Highlights`,
+    title: autoTitle(i + 1),
     stops: [],
   }));
 }

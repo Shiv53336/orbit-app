@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyImport, planImport } from "./import/apply";
 import { normalizeDraft } from "./import/draft";
 import { needsPageImages } from "./import/pdf";
-import { dayStay, dayTitle, editedDay, keptEnglish, languageLabel, stopNote, stopPlace } from "./planText";
+import { autoTitle, dayStay, dayTitle, editedDay, keptEnglish, languageLabel, shortDayTitle, softBreaks, stopNote, stopPlace } from "./planText";
 import type { Day, Stop } from "./types";
 
 const stop: Stop = { id: "s1", time: "09:30", place: "मल्लिकार्जुन दर्शन", note: "शीघ्र दर्शन तिकीट", placeEn: "Mallikarjuna Darshan", noteEn: "Quick darshan ticket" };
@@ -38,7 +38,9 @@ describe("English copy of an imported plan", () => {
   it("names languages in their own script", () => {
     expect(languageLabel("Marathi")).toBe("मराठी");
     expect(languageLabel("tamil")).toBe("தமிழ்");
-    expect(languageLabel("Swahili")).toBe("Swahili");
+    expect(languageLabel("German")).toBe("Deutsch"); // PLN-41
+    expect(languageLabel("Japanese")).toBe("日本語");
+    expect(languageLabel("Klingon")).toBe("Klingon");
   });
 });
 
@@ -93,3 +95,30 @@ describe("importing a Marathi plan", () => {
   });
 });
 
+
+describe("a day's name", () => {
+  it("is empty while nobody has given one", () => {
+    for (const title of [autoTitle(1), "Day 12", "Arrival & Kickoff", "Wrap-up & Departure"]) expect(dayTitle({ title }, false)).toBe("");
+    expect(dayTitle({ title: "Day 2 in the hills" }, false)).toBe("Day 2 in the hills");
+    expect(dayTitle({ title: "Arrival" }, false)).toBe("Arrival");
+  });
+
+  it("is short on the card", () => {
+    expect(shortDayTitle("Temples and Sarnath")).toBe("Temples and Sarnath");
+    expect(shortDayTitle("Madurai → Hosur (Anjaneya)")).toBe("Madurai → Hosur (Anjaneya)");
+    expect(shortDayTitle("Hosur → Bhoga Nandeeshwara → Adiyogi → Lepakshi → Anantapur")).toBe("Hosur to Anantapur");
+    expect(shortDayTitle("Kanyakumari → Thiruvananthapuram (Padmanabhaswamy) → Madurai")).toBe("Kanyakumari to Madurai");
+    expect(shortDayTitle("Queenstown -> Glenorchy -> Paradise -> Queenstown")).toBe("Queenstown and back");
+    expect(shortDayTitle("Old town walk, the harbour, the fort at sunset and dinner with the whole family")).toBe("Old town walk, the harbour, the fort at…");
+    expect(shortDayTitle("(all of this name stands in brackets, so it stays)")).toMatch(/^\(all of this/);
+  });
+
+  it("breaks a very long name inside a word, never near its ends", () => {
+    expect(softBreaks("Hyderabad to Madurai")).toBe("Hyderabad to Madurai");
+    const parts = softBreaks("Thiruvananthapuram").split("\u00ad");
+    expect(parts.join("")).toBe("Thiruvananthapuram");
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts[0].length).toBeGreaterThanOrEqual(4);
+    expect(parts.at(-1)!.length).toBeGreaterThanOrEqual(4);
+  });
+});

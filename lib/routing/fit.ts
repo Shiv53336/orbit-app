@@ -5,6 +5,7 @@ import type { Day, LatLng, Stop } from "../types";
 import { sortStops } from "../dates";
 import { canRoute, matrixFor, type EngineOptions } from "./engine";
 import { checkDay, dayInput, MAX_MOVABLE, type DayInput, type DayTiming } from "./timing";
+import { going } from "../skipped";
 
 /**
  * The timing check as the plan and the map show it. An alarm never rests on a guess: a leg whose time is
@@ -17,7 +18,7 @@ type NameOf = (s: Stop) => string;
 
 export function fitInput(dayStops: Stop[], nameOf?: NameOf): DayInput {
   const input = dayInput(dayStops, nameOf);
-  const sorted = sortStops(dayStops);
+  const sorted = sortStops(going(dayStops));
   const legs = input.legs.map((leg, i) => {
     const own = legBetween(sorted[i], sorted[i + 1]);
     // The organiser's own time stands, also where the distance looks wrong for the plan
