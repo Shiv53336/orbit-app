@@ -436,12 +436,6 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M6 21V4M6 5h11l-2.5 3.5L17 12H6" />
     </>
   ),
-  video: (
-    <>
-      <path d="m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.89a.5.5 0 0 0-.76-.43L16 10.5" />
-      <rect x="2" y="6" width="14" height="12" rx="2" />
-    </>
-  ),
   // The trip's tabs at the foot of the screen
   tabPlan: CALENDAR,
   tabTodo: <path d="M4 6.5 5.5 8 8 5M4 13l1.5 1.5L8 11.5M12 7h8M12 13.5h8M4 19.5h16" />,

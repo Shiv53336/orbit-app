@@ -9,7 +9,7 @@ import { going } from "./skipped";
 /**
  * Routes between stops. A day's stops with map pins are sent to the route server as one
  * request per run of legs travelled the same way; the answer is split per leg, simplified and
- * saved on the stop it starts from, so the map, the schedule and trip videos follow real roads
+ * saved on the stop it starts from, so the map and the schedule follow real roads
  * and paths — offline too. A flight, a train or a boat (travel.ts) is never sent and is drawn
  * as a dashed line. A walk or a trek is sent only to a server that can route on foot
  * (Valhalla, OpenRouteService); the car-only OSRM server is never asked for one.
@@ -302,18 +302,11 @@ export function applyRoads(days: Day[], roads: { stopId: string; road: RoadLeg }
 
 /** The day's way as points: road shapes where saved, straight hops elsewhere. */
 export function dayLine(stops: Stop[]): LatLng[] {
-  return dayLineWithStops(stops).line;
-}
-
-/** dayLine plus where each pinned stop sits on it (index into line, by stop id). */
-export function dayLineWithStops(stops: Stop[]): { line: LatLng[]; at: Record<string, number> } {
   const sorted = sortStops(going(stops)).filter((s) => s.coords);
   const line: LatLng[] = [];
-  const at: Record<string, number> = {};
   for (let i = 0; i < sorted.length; i++) {
     const a = sorted[i];
     if (!line.length) line.push(a.coords!);
-    at[a.id] = line.length - 1;
     const b = sorted[i + 1];
     if (!b) break;
     // A road saved before the leg became a flight or a walk is not that leg's shape (roadFor checks)
@@ -321,7 +314,7 @@ export function dayLineWithStops(stops: Stop[]): { line: LatLng[]; at: Record<st
     if (road) line.push(...decodePolyline(road.line).slice(1));
     else line.push(b.coords!);
   }
-  return { line, at };
+  return line;
 }
 
 export interface DayLeg {

@@ -50,7 +50,6 @@ import { NearbySheet } from "./NearbySheet";
 import { PinDrop } from "./PinDrop";
 import { RouteMap, type MapDay } from "./RouteMap";
 import { TrackSheet } from "./TrackSheet";
-import { VideoSheet } from "./VideoSheet";
 import { pinsToCheck, Segmented } from "./parts";
 import { shortPlace } from "./placeName";
 import { useTripData } from "./TripContext";
@@ -75,7 +74,6 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   const [picked, setPicked] = useState<string | null>(null);
   /** The stop whose pin is being moved */
   const [moving, setMoving] = useState<string | null>(null);
-  const [video, setVideo] = useState(false);
   const mapCard = useRef<HTMLDivElement>(null);
   /** Where a finger is on the day's height graph */
   const [scrub, setScrub] = useState<LatLng | null>(null);
@@ -466,26 +464,8 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
         <JourneySheet
           journey={journey}
           onClose={() => setPicture(false)}
-          onVideo={() => {
-            setPicture(false);
-            setVideo(true);
-          }}
         />
       )}
-      {total.stops > 0 && (
-        <button type="button" onClick={() => setVideo(true)} className="pl-nt !mt-0">
-          <span className="pl-pic pl-pic-tile" aria-hidden>
-            <Icon name="video" strokeWidth={1.8} />
-          </span>
-          <span>
-            <b>Make a trip video</b>
-            <small>Your route, the drive and photos at each stop, for WhatsApp Status and Reels</small>
-          </span>
-          <Icon name="chevronRight" strokeWidth={1.9} />
-        </button>
-      )}
-      {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
-
       <section className="pp-card overflow-hidden" aria-labelledby="pl-days-h">
         <h2 id="pl-days-h" className="px-4 pt-3.5 pb-1 t-title text-ink">
           Day by day

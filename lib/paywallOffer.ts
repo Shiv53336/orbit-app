@@ -48,8 +48,8 @@ export function offerFor(o: { reason: PaywallReason; feature?: ProFeature; /** A
   if (over) {
     // Pro that is running does everything a pass does, at no cost
     const others: TicketOffer[] = pro ? [ticket("pro", joined)] : [ticket("pass", joined), ticket("pro", joined)];
-    // Opened for a thing the smaller ones give too (an import, the video): those stay first, as they cost less
-    const small = o.feature === "ai_import" || o.feature === "late_ai" || o.feature === "video_hd";
+    // Opened for a thing the smaller ones give too (an import, help when late): those stay first, as they cost less
+    const small = o.feature === "ai_import" || o.feature === "late_ai";
     const tickets = small ? [...others, ticket("big")] : [ticket("big"), ...others];
     return { tickets, first: tickets[0].kind };
   }

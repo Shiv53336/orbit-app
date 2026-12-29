@@ -44,7 +44,6 @@
     "firebase": "^12.19.0",
     "idb-keyval": "^6.2.1",
     "maplibre-gl": "^6.23.1",
-    "mediabunny": "^1.66.8",
     "next": "^16.5.3",
     "pdfjs-dist": "^6.5.438",
     "pmtiles": "^4.5.0",

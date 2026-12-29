@@ -21,7 +21,6 @@ import { TripMenu } from "./info/TripMenu";
 import { TripInfoSheet } from "./TripInfoSheet";
 import { TrackSheet } from "./TrackSheet";
 import { TripPackSheet } from "./TripPackSheet";
-import { VideoSheet } from "./VideoSheet";
 
 /** The dot beside a trip's status, the same on every screen: green live, gold coming up, grey done */
 export const STATUS_DOT = { live: "bg-success", upcoming: "bg-gold-500", done: "bg-muted" } as const;
@@ -63,7 +62,6 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
   const { trip, pendingRequests } = useTripData();
   const [ui, setUI] = useTripUI(trip.id);
   const [menu, setMenu] = useState(false);
-  const [video, setVideo] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [info, setInfo] = useState(false);
   const [pack, setPack] = useState(false);
@@ -78,14 +76,13 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
     setTrack(true);
   }, [ui.trackOpen, setUI, trip.id]);
 
-  // Asked for from another screen (Trip settings, the trip's menu and the finished trip's card on Home)
+  // Asked for from another screen (Trip settings and the trip's menu on Home)
   useEffect(() => {
-    if (!ui.infoOpen && !ui.videoOpen && !ui.packOpen) return;
+    if (!ui.infoOpen && !ui.packOpen) return;
     if (ui.infoOpen) setInfo(true);
-    if (ui.videoOpen) setVideo(true);
     if (ui.packOpen) setPack(true);
-    setUI({ infoOpen: false, videoOpen: false, packOpen: false });
-  }, [ui.infoOpen, ui.videoOpen, ui.packOpen, setUI]);
+    setUI({ infoOpen: false, packOpen: false });
+  }, [ui.infoOpen, ui.packOpen, setUI]);
 
   // An alert that someone asked to join: it can be here before the request itself is
   useEffect(() => {
@@ -151,7 +148,6 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
         open={menu}
         onClose={() => setMenu(false)}
         onInvite={() => setInviting(true)}
-        onVideo={() => setVideo(true)}
         onPack={() => setPack(true)}
         onInfo={() => setInfo(true)}
         onTrack={() => setTrack(true)}
@@ -162,7 +158,6 @@ export function TripHeader({ title, action, pill, heading, sub, bars = false, pe
       />
 
       {inviting && <InviteScreen trip={trip} onClose={() => setInviting(false)} />}
-      {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
       {info && <TripInfoSheet onClose={() => setInfo(false)} />}
       {track && <TrackSheet open file={trackFile} onClose={() => {
             setTrack(false);

@@ -32,7 +32,6 @@ PHOTOS, SORTED FOR YOU
 • Everyone adds their photos to one trip album, in original quality
 • Photos are sorted by day and stop automatically, using the time and place saved in each photo
 • Like favourites, filter by who added them, download or share in a batch
-• Make a trip video: the route drawn on the map with your best photos at each stop, made on your phone
 
 SPLIT EXPENSES WITHOUT ARGUMENTS
 • Split equally, by exact amounts or by shares (a couple can count as 2)

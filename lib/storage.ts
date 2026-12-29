@@ -54,8 +54,8 @@ export interface Prefs {
   pushCardLater?: { until: number; times: number };
   /** "Keep" on the card that offers to remove the demo trips of older versions */
   keepDemoTrips?: boolean;
-  /** Finished trips (by id): how far this person is with the card on Home */
-  wrapUp?: Record<string, "video" | "closed">;
+  /** Finished trips (by id) whose card on Home this person put away. Older versions also kept a step in between here. */
+  wrapUp?: Record<string, string>;
   /** Trips (by id) where "You owe ..." in Notifications was put off: when it may show again (lib/owe.ts) */
   oweLater?: Record<string, number>;
   /** Distances in km or miles on this device; not set = what the phone's region uses (lib/units.ts) */

@@ -26,8 +26,6 @@ const js = await build({
   jsx: "automatic",
   tsconfig: `${root}tsconfig.json`,
   logLevel: "error",
-  // the video encoder is loaded on demand in the app; the one-file preview leaves it out
-  external: ["mediabunny"],
   define: {
     // Any setting not named below reads as not set, as it does in a build without it
     "process.env": "{}",

@@ -20,18 +20,6 @@ export const MEMBER_COLOR_CLASS: Record<MemberColor, string> = {
   teal: "bg-orange-700 text-white",
 };
 
-/** The same colours where there are no classes: the trip video, painted on a canvas */
-export const MEMBER_HEX: Record<MemberColor, string> = {
-  indigo: "#1F3A68",
-  violet: "#7F22FE",
-  sky: "#0069A8",
-  rose: "#EC003F",
-  amber: "#BB4D00",
-  emerald: "#007A55",
-  pink: "#E60076",
-  teal: "#CA3500",
-};
-
 export const CATEGORY_STYLE: Record<ExpenseCategory, { icon: IconName; bar: string; soft: string }> = {
   "Fuel & FASTag": { icon: "fuel", bar: "bg-amber-500", soft: "bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300" },
   Stay: { icon: "bed", bar: "bg-violet-600", soft: "bg-violet-50 dark:bg-violet-500/15 text-violet-800 dark:text-violet-300" },

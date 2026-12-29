@@ -143,7 +143,7 @@ export function TripInfoSheet({ onClose }: { onClose: () => void }) {
 
         {!tripHasPro(trip) && (
           <div className="in-box in-own pp-card">
-            <InfoRow label={trip.plan === "pro" ? "Pro has ended" : "Free trip"} title="Unlock it for the whole group" sub="More photos, AI import, HD video" onClick={() => openUnlock(trip.id, "menu")} />
+            <InfoRow label={trip.plan === "pro" ? "Pro has ended" : "Free trip"} title="Unlock it for the whole group" sub="More photos and AI import" onClick={() => openUnlock(trip.id, "menu")} />
           </div>
         )}
 
