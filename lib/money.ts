@@ -552,7 +552,14 @@ export function stillOwed(balances: Record<string, number>, transfers: Transfer[
  */
 export function sampleOwed(locale: string | undefined): string {
   const cur = currencyForLocale(locale);
-  const round: Partial<Record<string, number>> = { INR: 800, JPY: 2000, KRW: 20000, IDR: 150000, VND: 250000, THB: 400, PHP: 600, LKR: 3000, NPR: 1500, PKR: 3000, BDT: 1200, HUF: 4000, CLP: 10000, COP: 40000, ISK: 2000, AED: 40, SAR: 40, MYR: 50, ZAR: 200, MXN: 200, TRY: 400, EGP: 500, KES: 1500, NGN: 15000, TZS: 25000 };
+  const round: Partial<Record<string, number>> = {
+    ...{ INR: 800, LKR: 3000, NPR: 1500, PKR: 3000, BDT: 1200, BTN: 800, MVR: 150, MUR: 500 },
+    ...{ JPY: 2000, KRW: 20000, CNY: 100, HKD: 150, TWD: 400 },
+    ...{ THB: 400, MYR: 50, IDR: 150000, VND: 250000, PHP: 600, KHR: 40000, LAK: 200000, MMK: 40000 },
+    ...{ AED: 40, SAR: 40, QAR: 40, ILS: 40, TRY: 400, EGP: 500, MAD: 100, ZAR: 200, KES: 1500, NGN: 15000, TZS: 25000, GEL: 30 },
+    ...{ SEK: 200, NOK: 200, DKK: 150, ISK: 2000, PLN: 40, CZK: 250, HUF: 4000, RON: 50 },
+    ...{ BRL: 60, MXN: 200, ARS: 15000, CLP: 10000, COP: 40000, PEN: 40 },
+  };
   return formatMoney((round[cur] ?? 20) * 100, cur);
 }
 
