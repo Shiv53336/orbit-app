@@ -198,6 +198,12 @@ function countriesOf(c: LatLng): string[] {
   return near.length === 1 && far.every((iso) => anyHelp(iso, "112")) ? near : far;
 }
 
+/** The one country a place is surely in, as "IN"; null near a border or where Orbit has no numbers. */
+export function landOf(c: LatLng): string | null {
+  const lands = countriesOf(c);
+  return lands.length === 1 && lands[0] !== "?" ? lands[0] : null;
+}
+
 /**
  * The numbers to ring where the trip is on this day, from the places on its plan, never from the phone (the desk may
  * be in another country). None when the country is not known or not sure: a day that crosses a border, or a place so
