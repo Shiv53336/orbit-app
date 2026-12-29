@@ -3,7 +3,7 @@
 import { useMemo, type Ref } from "react";
 import { hasDates, minutesOf, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
 import { ticketSays } from "@/lib/cutoff";
-import { todayOver } from "@/lib/homeTrip";
+import { oneLine, todayOver } from "@/lib/homeTrip";
 import { tripTotals } from "@/lib/dayNumbers";
 import { dayRoute, fmtKm, mapsPlaceUrl } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
@@ -119,6 +119,8 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
 
   // Before the trip: where it starts
   if (phase.phase === "upcoming" && first) {
+    // Counted to the stop's own day: the first days may still be empty
+    const toFirst = phase.inDays + firstDay;
     return (
       <Ticket
         row
@@ -139,7 +141,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
         <button type="button" className="pl-tk-open" onClick={() => acts.openStop(first, firstDay + 1)}>
           {pic}
           <span className="pl-tk-body block">
-            <Kick tint={!hasDates(trip) ? undefined : phase.inDays === 1 ? "tomorrow" : `in ${phase.inDays} days`}>First stop</Kick>
+            <Kick tint={!hasDates(trip) ? undefined : toFirst === 1 ? "tomorrow" : `in ${toFirst} days`}>First stop</Kick>
             <span className="pp-tk-title pl-tk-3">{stopPlace(first, en)}</span>
             <span className="pp-note block">
               {sayDay(dayDate(trip, firstDay + 1))}, {fmtTime(first.time)}
@@ -183,9 +185,9 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
       >
         {pic}
         <div className="pl-tk-body">
-          <Kick tint={next ? fmtTime(next.time) : undefined}>{next ? "Tomorrow" : last ? "Last day" : "Today"}</Kick>
+          <Kick>{last ? "Last day" : "Today"}</Kick>
           <h2 className="pp-tk-title">{live.count ? todayOver(trip.days[day - 1].stops) : "A free day"}</h2>
-          <p className="pp-note">{next ? `You start at ${stopPlace(next, en)}.` : last ? "That was the last stop of the trip." : "Nothing is planned for tomorrow yet."}</p>
+          <p className="pp-note">{next ? `Tomorrow at ${oneLine(fmtTime(next.time))}: ${stopPlace(next, en)}` : !last ? "Nothing is planned for tomorrow yet." : live.count ? "That was the last stop of the trip." : "Nothing is planned for the last day."}</p>
         </div>
       </Ticket>
     );
@@ -261,7 +263,8 @@ function LiveTicket({ stop, day, here, earlier, nowMin, en, pic, far, docs, acts
           <Kick tint={here || earlier ? undefined : `in ${fmtClimbTime(at - nowMin)}`}>{kick}</Kick>
           <span className="pp-tk-title pl-tk-3">{place}</span>
           <span className="pp-note block">
-            {[fmtTime(stop.time), far].filter(Boolean).join(", ")}
+            {/* The way there is news only while the group still has to go it */}
+            {[oneLine(fmtTime(stop.time)), here || earlier ? "" : oneLine(far)].filter(Boolean).join(", ")}
             {(closes || (rule && !pass)) && (
               <span className="pl-tk-warn block font-bold">{[closes ? `Closes ${fmtTime(stop.closesAt!)}` : "", rule && !pass ? chipParts(rule.text).label.trim() : ""].filter(Boolean).join(", ")}</span>
             )}

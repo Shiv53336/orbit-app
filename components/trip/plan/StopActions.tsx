@@ -10,6 +10,7 @@ import { dayTitle, stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import { sayDay, sayTripDay } from "@/lib/planWords";
 import { switchTab } from "@/lib/router";
 import { edgeOfDay, nudgeTime } from "@/lib/stopTime";
+import { closingSaid, saysClosingTime } from "@/lib/closingWords";
 import { VAULT_STYLE } from "@/lib/theme";
 import type { Stop } from "@/lib/types";
 import { saveScroll, useTripUI } from "@/lib/ui-state";
@@ -47,8 +48,8 @@ export function StopActions({ stop, day, acts, onClose }: { stop: Stop; day: num
   const stops = useMemo(() => sortStops(trip.days[day - 1]?.stops ?? []), [trip.days, day]);
   const linked = docs.filter((d) => d.stopId === stop.id);
   // The closing time stands with the stop's own, unless its note already says it
-  const said = !!stop.closesAt && note.includes(fmtTime(stop.closesAt).replace(/\s?[AP]M$/, ""));
-  const chips = (stop.chips ?? []).filter((c) => !(stop.closesAt && /^(?:⏰\s*)?closes\b/i.test(c.text)));
+  const said = !!stop.closesAt && closingSaid(note, stop.closesAt);
+  const chips = (stop.chips ?? []).filter((c) => !(stop.closesAt && saysClosingTime(c.text)));
 
   function change(to: NonNullable<ReturnType<typeof step>>) {
     onClose();

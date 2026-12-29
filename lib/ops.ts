@@ -6,6 +6,7 @@ import { same } from "./merge";
 import { photosForNewDates } from "./photoDay";
 import { withTimes } from "./reorder";
 import { repo } from "./repo";
+import { autoTitle } from "./planText";
 import type { TripPatch } from "./repo/types";
 import type { Booking, CollectionMap, CollectionName, Day, Expense, Photo, Stop, Trip, TripDoc } from "./types";
 
@@ -55,7 +56,7 @@ export function withStop(days: Day[], day: number, stop: Stop): Day[] {
 /** The trip's days at a new length: kept from the start, with empty days added at the end. */
 export function resizeDays(days: Day[], n: number): Day[] {
   if (n <= days.length) return days.slice(0, n);
-  return [...days, ...Array.from({ length: n - days.length }, (_, i) => ({ title: `Day ${days.length + i + 1} Highlights`, stops: [] }))];
+  return [...days, ...Array.from({ length: n - days.length }, (_, i) => ({ title: autoTitle(days.length + i + 1), stops: [] }))];
 }
 
 /** True when a day after `n` still has stops, photos, expenses or docs, so the trip can't be cut to `n` days. */

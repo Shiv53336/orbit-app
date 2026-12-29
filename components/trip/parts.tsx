@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { dayProgress, fmtTime, tripPhase, tripSpan, tripStatusText } from "@/lib/dates";
+import { saysClosingTime } from "@/lib/closingWords";
 import { useNow, useOnline } from "@/lib/hooks";
 import { navigate, switchTab, useRoute } from "@/lib/router";
 import { CHIP_CLASS, chipParts, chipToneFor, dayColor } from "@/lib/theme";
@@ -243,7 +244,7 @@ export function pinsToCheck(n: number): string {
 /** A stop's rule chips: the group's own tags, plus the closing time when one is set. */
 export function stopChips(stop: Stop): StopChip[] {
   const chips = [...(stop.chips ?? [])];
-  if (stop.closesAt && !chips.some((c) => /close|exit|⏰/i.test(c.text))) chips.push({ text: `⏰ Closes ${fmtTime(stop.closesAt)}`, tone: "amber" });
+  if (stop.closesAt && !chips.some((c) => saysClosingTime(c.text) || /exit|⏰/i.test(c.text))) chips.push({ text: `⏰ Closes ${fmtTime(stop.closesAt)}`, tone: "amber" });
   return chips;
 }
 

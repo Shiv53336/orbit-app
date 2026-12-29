@@ -7,7 +7,7 @@
   --pl-soon: #e0b13c;
   --pl-soon-ink: #7a5a00;
   --pl-dots: #aaa28e;
-  --pl-ring: #a8a192;
+  --pl-ring: #878072;
   --pl-soft: #eef1f7;
   --pl-bad: #a3261b;
   --pl-shadow: 0 6px 18px -8px rgba(20, 33, 61, 0.2);
@@ -62,12 +62,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  /* With large text the button goes under the heading: neither breaks its words */
+  flex-wrap: wrap;
+  gap: 2px 10px;
   min-height: 52px;
   padding: 8px 4px 2px;
 }
+.pl-sec .pp-quiet {
+  white-space: nowrap;
+}
 .pl-sec h2 {
-  min-width: 0;
+  min-width: min-content;
   font-size: 1.125rem;
   line-height: 1.35;
   font-weight: 800;
@@ -236,8 +241,9 @@
   position: relative;
   z-index: 1;
   flex: none;
-  width: 68px;
-  padding-left: 5px;
+  /* The date keeps clear of the name however large the text is */
+  min-width: 68px;
+  padding: 0 9px 0 14px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -283,6 +289,10 @@
   color: var(--pl-ct);
 }
 .pl-dx h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
   font-size: 1rem;
   line-height: 1.25;
   font-weight: 700;
@@ -320,10 +330,29 @@
 .pl-say-bad {
   color: var(--pp-warn-ink);
 }
+/* Where the day is, and where the group sleeps */
+.pl-say-at {
+  color: var(--color-orbit-600);
+}
+.dark .pl-say-at {
+  color: var(--color-orbit-300);
+}
+.pl-say-night {
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.pl-say-night > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .pl-dp {
   flex: none;
   position: relative;
-  width: 98px;
+  /* Narrower on a small phone, and with larger text (1em grows with it). Under 40 px it goes: a sliver shows nothing. */
+  font-size: 1rem;
+  width: max(0px, min(23.8vw, 200px - 6.4em, (160px - 6.4em) * 99));
   overflow: hidden;
   background: var(--color-well);
   -webkit-mask: linear-gradient(90deg, #0000, #000 34%);
@@ -343,6 +372,25 @@
   display: grid;
   place-items: center;
   color: var(--color-orbit-600);
+}
+/* On an empty day a second one opens the day's own menu; the rest of the card adds a stop */
+.pl-plus:has(+ .pl-plus) {
+  width: 40px;
+  padding: 0;
+}
+.pl-plus-dots {
+  position: relative;
+  z-index: 1;
+  width: 48px;
+  padding: 0 4px 0 0;
+}
+.pl-full {
+  padding: 0 9px 8px 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
 }
 .pl-ls {
   margin-left: 5px;
@@ -484,18 +532,15 @@
   height: 15px;
   opacity: 0;
 }
-.pl-ck[aria-pressed="true"] i {
+:is(.pl-ck[aria-pressed="true"], .pl-ck-on) i {
   background: var(--color-success);
   border-color: var(--color-success);
 }
-.dark .pl-ck[aria-pressed="true"] i {
+.dark :is(.pl-ck[aria-pressed="true"], .pl-ck-on) i {
   color: var(--color-navy);
 }
-.pl-ck[aria-pressed="true"] svg {
+:is(.pl-ck[aria-pressed="true"], .pl-ck-on) svg {
   opacity: 1;
-}
-.pl-ck:disabled {
-  cursor: default;
 }
 /* The way to the next stop: a dotted line under the picture, and how far */
 .pl-km {
@@ -543,6 +588,13 @@
   font-size: 0.875rem;
   font-weight: 700;
   color: var(--color-orbit-600);
+}
+/* Words that take two lines keep their sign beside them */
+.pl-da button > span {
+  min-width: 0;
+  text-align: left;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .pl-da svg {
   flex: none;
@@ -615,6 +667,7 @@
 .pl-wrn {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin-top: 12px;
@@ -625,9 +678,10 @@
   color: var(--color-ink);
   box-shadow: var(--pl-shadow);
 }
+/* The button goes under the words when they would be left with less than seven letters to a line */
 .pl-wrn > span {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 7em;
+  min-width: min(100%, 7em);
   font-size: 0.9375rem;
   line-height: 1.35;
   font-weight: 600;
