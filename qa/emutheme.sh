@@ -6,6 +6,6 @@ const fs=require("fs");const s=fs.readFileSync(process.argv[1]).toString("base64
 start() { adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep "${1:-8}"; P=$(adb shell pidof $PKG | tr -d '\r'); adb forward tcp:9222 localabstract:webview_devtools_remote_$P >/dev/null; }
 js() { echo "RES $1: $(node qa/cdp.mjs js qa/emujs/theme.js "" "")"; }
 adb install -r "$1" > /dev/null; adb shell cmd uimode night no; start 10; node qa/cdp.mjs seed tirth; sleep 2; node qa/cdp.mjs js qa/emujs/nopick.js "" ""; start 8; js "phone light"; snap light
-adb shell cmd uimode night yes; sleep 3; js "phone turned dark while open"; snap turned-dark; start 8; js "started on a dark phone"; snap dark
+adb shell cmd uimode night yes; sleep 3; js "phone turned dark while open"; snap turned-dark; adb shell cmd uimode night no; sleep 3; js "and light again"; adb shell cmd uimode night yes; sleep 3; js "and dark again"; start 8; js "started on a dark phone"; snap dark
 node qa/cdp.mjs tap "Your profile"; sleep 2; snap profile-dark; adb shell cmd uimode night no; sleep 3; js "phone turned light while open"; snap profile-light
 exit 0
