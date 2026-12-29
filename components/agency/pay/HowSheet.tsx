@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { patchAgency, type Agency } from "@/lib/agency";
-import { currencyForLocale } from "@/lib/money";
+import { phoneCurrency } from "@/lib/money";
 import { BANK_MAX, LINK_MAX, hasHow, tidyHow, tidyLink } from "@/lib/pay/remind";
 import { repo } from "@/lib/repo";
 import type { PayHow, UserId } from "@/lib/types";
@@ -79,7 +79,7 @@ export function TripHowSheet({ onClose }: { onClose: () => void }) {
 
 /** The agency's usual way to be paid, from agency settings: new trips start with it. */
 export function AgencyHowSheet({ uid, agency, onClose }: { uid: UserId; agency: Agency; onClose: () => void }) {
-  const rupees = currencyForLocale(typeof navigator === "undefined" ? undefined : navigator.language) === "INR";
+  const rupees = phoneCurrency() === "INR";
   return (
     <HowForm
       title="How travellers pay you"

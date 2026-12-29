@@ -25,6 +25,16 @@ export function upiPayUrl(opts: { upiId: string; name: string; amountPaise: numb
   return `upi://pay?${params.toString().replace(/\+/g, "%20")}`;
 }
 
+/** Between two people UPI carries one lakh rupees in a payment, and most banks stop at that for the whole day. In paise. */
+export const UPI_MOST = 1_00_000_00;
+
+/** An amount in the payments UPI can carry: ₹1,50,000 is ₹1,00,000 and ₹50,000. */
+export function upiParts(amountPaise: number): number[] {
+  const out: number[] = [];
+  for (let left = amountPaise; left > 0; left -= UPI_MOST) out.push(Math.min(left, UPI_MOST));
+  return out;
+}
+
 /**
  * The first `max` characters of a text as a person counts them. Cutting by position could stop in the
  * middle of an emoji or an accented letter and leave half a character in the note the bank shows.

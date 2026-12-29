@@ -220,7 +220,7 @@ export class VideoRenderer {
     ctx.textBaseline = "alphabetic";
     if (seg.kind === "end") {
       // the last map frame under the fade-in
-      if (u < 0.6 && k > 0) this.drawMapFrame(ctx, k - 1, segs[k - 1].t1 - segs[k - 1].t0 - 0.001);
+      if (u < 0.55 && k > 0) this.drawMapFrame(ctx, k - 1, segs[k - 1].t1 - segs[k - 1].t0 - 0.001);
       this.drawEnd(ctx, u, easeOut(prog(u, 0, 0.55)));
     } else this.drawScene(ctx, seg, k, u);
     if (this.mark) this.drawMark(ctx);
@@ -883,7 +883,8 @@ export class VideoRenderer {
     const st = this.story;
     ctx.globalAlpha = alpha;
     this.backdrop(ctx, 560, 1.02, 0.5);
-    this.logo(ctx, 34, 40, 1);
+    // Once the picture has covered the map: the day's own label stands in the same corner
+    this.logo(ctx, 34, 40, easeOut(prog(u, 0.35, 0.75)));
     const top = easeOut(prog(u, 0.2, 0.8));
     ctx.save();
     ctx.globalAlpha = alpha * top;

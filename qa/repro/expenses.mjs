@@ -89,4 +89,5 @@ add("expenses-n9", { world: "empty", patch: only([ex("Hotel, two nights", 6000, 
   await page.reload(); await h.wait(1500); await h.see("Just for you");
   return `before: ${said}; after a friend joined: ${await lines(h, /Just for you|All square|Nobody owes|split between/)}`;
 }, ["Just for you", "css:.mn-sq@@0"], "#trip-empty-expenses");
+export { NOW, HR, T, I, ALL, ex, only, crowd, named, lines, cur, pick, chosenType, jpeg, EXP };
 export default list;
