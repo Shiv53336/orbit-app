@@ -52,7 +52,7 @@ function useWriteTo(trip: Trip) {
       const r = await send(outFor(a, text), { title: `${trip.name}: your feedback`, text });
       if (r === "copied") toast(`Message copied: paste it in your chat with ${a.who}`);
       if (r === "failed") toastError("Couldn't copy the message");
-      return r !== "failed";
+      return r !== "failed" && r !== "closed";
     },
   };
 }

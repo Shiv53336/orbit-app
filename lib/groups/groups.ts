@@ -106,7 +106,9 @@ export function splitEvenly(groups: SubGroup[], people: Member[], kind: GroupKin
   units.sort((a, b) => b.length - a.length);
   for (const id of free) if (!inUnit.has(id)) units.push([id]);
 
-  const size = new Map(targets.map((g) => [g.id, g.members.length]));
+  // Someone who leads now, or has left, still stands on the bus they were on and takes no seat of the ones counted here
+  const counted = new Set(people.map((m) => m.id));
+  const size = new Map(targets.map((g) => [g.id, g.members.filter((id) => counted.has(id)).length]));
   const add = new Map<string, string[]>(targets.map((g) => [g.id, []]));
   for (const unit of units) {
     // The emptiest group; the first of equals, so Bus A fills before Bus B
@@ -115,6 +117,15 @@ export function splitEvenly(groups: SubGroup[], people: Member[], kind: GroupKin
     size.set(to.id, size.get(to.id)! + unit.length);
   }
   return groups.map((g) => (add.get(g.id)?.length ? { ...g, members: [...g.members, ...add.get(g.id)!] } : g));
+}
+
+/** "Bus A 20, Bus B 19": how many of `people` each group of this kind holds, as the list on the screen counts them. */
+export function sizesLine(groups: SubGroup[], people: Pick<Member, "id">[], kind: GroupKind = "bus"): string {
+  const counted = new Set(people.map((m) => m.id));
+  return groups
+    .filter((g) => g.kind === kind)
+    .map((g) => `${g.name} ${g.members.filter((id) => counted.has(id)).length}`)
+    .join(", ");
 }
 
 export interface PastedMatch {

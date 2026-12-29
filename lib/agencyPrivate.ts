@@ -2,6 +2,9 @@ import { canManage } from "./agency";
 import { same } from "./merge";
 import type { TravellerRecord, Trip, TripFeedback, TripPay, UserId } from "./types";
 
+/** What a traveller's own copy holds beside their payments: whether their photo ID came in, and that the trip has no price. */
+export type OwnCopy = TripPay & { paperIn?: boolean; noPrice?: boolean };
+
 /**
  * What only the people who run an agency trip may see: who has paid, and what each traveller answered.
  *
@@ -16,7 +19,7 @@ import type { TravellerRecord, Trip, TripFeedback, TripPay, UserId } from "./typ
 export interface AgencyPrivate {
   pay: TripPay | null;
   /** A traveller's own copy of the payments (lib/pay/copies.ts): what they are to pay and have paid, nobody else's */
-  mine?: TripPay | null;
+  mine?: OwnCopy | null;
   people?: Record<string, TravellerRecord>;
   /** By document id: a user id, or "m-<member id>" for old answers from someone who has left */
   feedback: Record<string, TripFeedback>;
@@ -36,8 +39,10 @@ export function withPrivate(trip: Trip, priv: AgencyPrivate | null, uid: UserId)
     const member = id.startsWith(LEFT) ? id.slice(LEFT.length) : trip.members.find((m) => m.userId === id)?.id;
     if (member && (runs || member === meId)) feedback[member] = f;
   }
-  const pay = runs ? joinPay(oldPay, priv?.pay) : (priv?.mine ?? null);
-  const people = runs ? (priv?.people ?? oldPeople) : undefined;
+  const { paperIn, noPrice, ...mine } = (priv?.mine ?? {}) as Partial<OwnCopy>;
+  const pay = runs ? joinPay(oldPay, priv?.pay) : priv?.mine && !noPrice ? (mine as TripPay) : null;
+  // A traveller knows of the agency's record only whether their own paper came in, never anyone else's
+  const people = runs ? (priv?.people ?? oldPeople) : meId && paperIn !== undefined ? { [meId]: { phone: "", food: "", emergency: "", idReceived: paperIn } } : undefined;
   return { ...rest, ...(pay ? { pay } : {}), ...(people ? { people } : {}), ...(Object.keys(feedback).length ? { feedback } : {}) };
 }
 

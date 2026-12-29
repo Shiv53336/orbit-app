@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { departureRows, filterRows, type DepartureRow } from "@/lib/desk";
-import { fmtSpan } from "@/lib/dates";
+import { tripWhen } from "@/lib/dates";
 import { navigate } from "@/lib/router";
 import type { Trip } from "@/lib/types";
 import { Img, useTripPicture } from "../../paper";
@@ -27,8 +27,11 @@ function Thumb({ trip }: { trip: Trip }) {
 
 /** How much of the money has come in: "75% paid" */
 function paidPart(row: DepartureRow): string {
-  if (!row.pay || !row.pay.total) return "";
-  return row.pay.received >= row.pay.total ? ", all paid" : `, ${Math.floor((row.pay.received / row.pay.total) * 100)}% paid`;
+  const pay = row.pay;
+  if (!pay || !pay.people) return "";
+  if (!pay.total) return pay.over ? "" : ", nothing to pay";
+  // What someone paid too much does not cover what another still owes
+  return pay.due === 0 ? ", all paid" : `, ${Math.floor(((pay.received - pay.over) / pay.total) * 100)}% paid`;
 }
 
 /**
@@ -51,11 +54,16 @@ export function AllTrips({ trips, now, onCopy, onClose }: { trips: Trip[]; now: 
         <label className="ah-find">
           <Icon name="search" className="w-5 h-5 shrink-0" strokeWidth={2} />
           <span className="sr-only">Search trips and travellers</span>
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="A trip, a place or a traveller" enterKeyHint="search" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a trip" aria-describedby="ah-find-by" enterKeyHint="search" />
         </label>
       }
     >
       <div className="space-y-5 pb-2">
+        {!query && (
+          <p id="ah-find-by" className="t-label text-muted px-1">
+            Search by a trip, a place or a traveller.
+          </p>
+        )}
         {shown.length === 0 && (
           <p role="status" className="t-body text-muted">
             No trip or traveller matches. Check the spelling, or clear the search to see every trip.
@@ -90,14 +98,14 @@ export function AllTrips({ trips, now, onCopy, onClose }: { trips: Trip[]; now: 
                         </button>
                         <small>
                           {done ? "" : `${r.status}, `}
-                          {fmtSpan(r.startISO, r.endISO)}
+                          {tripWhen(trip, now, done)}
                         </small>
                         <em>{done ? finishedLine(trip, now) : `${joinedLine(trip)}${paidPart(r)}`}</em>
                         {!done && <small>{r.leader ? `${r.leaders.length > 1 ? "Leaders" : "Leader"}: ${r.leader}` : "No leader yet"}</small>}
                         {!done && !!r.pay?.overdue && <em className="ah-late">{`${r.pay.overdue} overdue`}</em>}
                       </div>
                       {done && (
-                        <button type="button" onClick={() => onCopy(r.id)} aria-label={`Copy ${r.name} as a new trip`} title="Copy as a new trip" className="ah-mini-do">
+                        <button type="button" onClick={() => onCopy(r.id)} aria-label={`Copy this trip: ${r.name}`} title="Copy this trip" className="ah-mini-do">
                           <Icon name="copy" strokeWidth={1.9} />
                         </button>
                       )}

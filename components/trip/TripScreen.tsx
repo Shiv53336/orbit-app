@@ -212,6 +212,8 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
           className={cn(
             "flex-1 flex flex-col min-h-0 animate-fade-up [animation-duration:0.18s]",
             WIDE_COLUMN,
+            // The navy line above already leaves room for the phone's clock: once is enough
+            view.preview && "[--safe-t:0px]",
             "md:bg-warmbg @2xl/trip:border-x @2xl/trip:border-line md:has-[[data-plan-aside]]:max-w-[68rem] md:has-[[data-plan-aside]]:flex-row",
           )}
         >

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { UPDATE_LABEL, updateMessage, withUpdate } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
 import { fmtTime, minutesOf, sortStops, tripPhase } from "@/lib/dates";
+import { useOnline } from "@/lib/hooks";
 import { meetingMessage } from "@/lib/location/meetingOps";
 import { currentMeetingPoint } from "@/lib/location/meetingPoint";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -28,6 +29,11 @@ const EXAMPLE: Record<UpdateKind, string> = {
   note: "Carry your passport tomorrow: the gate checks it.",
 };
 
+/** What a message to the group did: it is with them, or it is still on this phone. */
+export function toldLine(tripId: string, joined: number, sent: string): string {
+  return joined && repo().unsent(tripId) ? `No signal. ${joined === 1 ? "Your traveller gets" : `${joined} travellers get`} it when this phone is online` : sent;
+}
+
 /** What the trip already knows, to start the message from: today's meeting point, the next stop and its time. Nothing is made up. */
 function starter(trip: Trip, kind: UpdateKind, now: Date, en: boolean): string {
   if (kind === "meeting") {
@@ -38,7 +44,8 @@ function starter(trip: Trip, kind: UpdateKind, now: Date, en: boolean): string {
     const p = tripPhase(trip, now);
     const today = p.phase === "live" ? trip.days[p.day - 1] : p.phase === "upcoming" ? trip.days[0] : null;
     const stop = sortStops(today?.stops ?? []).find((s) => s.time && !s.done && (p.phase !== "live" || minutesOf(s.time) > tripMinutes(trip, now)));
-    return stop ? `${stopPlace(stop, en)} is now at ${fmtTime(stop.time)}.` : "";
+    // The time on the plan is the old one: the new one is for the person to add
+    return stop ? `${stopPlace(stop, en)} was planned for ${fmtTime(stop.time)}. It is now at ` : "";
   }
   return "";
 }
@@ -54,8 +61,12 @@ export function UpdateSheet({ start, text: given, onClose }: { start?: UpdateKin
   const [busy, setBusy] = useState(false);
   const device = useDevice();
   const shares = useShares();
+  const online = useOnline();
   const { joined, total } = guestsJoined(trip);
-  const valid = text.trim().length >= 3;
+  /** "Lunch was planned for 1:00 PM. It is now at", with no new time yet */
+  const unfinished = kind === "time" && !!offered && text.trim() === offered.trim();
+  const valid = text.trim().length >= 3 && !unfinished;
+  const box = useRef<HTMLTextAreaElement>(null);
 
   function pick(k: UpdateKind) {
     setKind(k);
@@ -63,6 +74,11 @@ export function UpdateSheet({ start, text: given, onClose }: { start?: UpdateKin
     const next = starter(trip, k, new Date(), en);
     setText(next);
     setOffered(next);
+    if (k === "time" && next)
+      requestAnimationFrame(() => {
+        box.current?.focus();
+        box.current?.setSelectionRange(next.length, next.length);
+      });
   }
 
   async function send(share: boolean) {
@@ -74,9 +90,9 @@ export function UpdateSheet({ start, text: given, onClose }: { start?: UpdateKin
       notifyTrip(trip.id, "update");
       if (share) {
         const r = await shareOut(device, { title: `${trip.name}: ${UPDATE_LABEL[what].toLowerCase()}`, text: updateMessage(trip, what, text) });
-        if (r === "copied") toast("Update sent. Message copied: paste it in your group");
-        else toast("Update sent");
-      } else toast(joined ? `Sent to ${many(joined, "traveller")}` : "Update saved on the trip");
+        const sent = toldLine(trip.id, joined, "Update sent");
+        toast(r === "copied" ? `${sent}. Message copied: paste it in your group` : sent);
+      } else toast(joined ? toldLine(trip.id, joined, `Sent to ${many(joined, "traveller")}`) : "Update saved on the trip");
       onClose();
     } catch (err) {
       toastError((err as Error).message || "Couldn't send the update");
@@ -85,8 +101,11 @@ export function UpdateSheet({ start, text: given, onClose }: { start?: UpdateKin
     }
   }
 
-  const hint =
-    joined === 0
+  const hint = unfinished
+    ? "Add the new time at the end."
+    : !online && joined > 0
+      ? `No signal now. It waits on this phone and goes to ${many(joined, "traveller")} when you are online.`
+      : joined === 0
       ? "Nobody has joined yet, so share this in your group chat. It also waits on the trip for when they join."
       : joined < total
         ? `Goes to ${joined} in Orbit. Share it too, to reach the other ${total - joined}.`
@@ -111,6 +130,7 @@ export function UpdateSheet({ start, text: given, onClose }: { start?: UpdateKin
         <div className="space-y-2.5">
           <textarea
             id="up-text"
+            ref={box}
             aria-label="Your message"
             className="mg-text"
             rows={4}

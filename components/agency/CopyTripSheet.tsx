@@ -6,7 +6,7 @@ import { openNewTrip } from "./newtrip/open";
 
 /**
  * The same plan for new dates: the stops, bookings to make, checklists, price, contacts and hotels come along;
- * travellers, tickets and what was paid don't. "Copy as template" on a trip's Manage tab and on a finished trip
+ * travellers, tickets and what was paid don't. "Copy this trip" on a trip's Manage tab and on a finished trip
  * open New client trip with that trip already picked, so the dates are the first thing asked. Draws nothing
  * itself: the page stands beside the screens (newtrip/open.tsx).
  */

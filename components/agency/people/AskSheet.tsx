@@ -19,6 +19,7 @@ import { PaperButton } from "../../paper";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { SearchBox } from "../People";
+import { paperOf } from "@/lib/paperAsked";
 import { firstName } from "../kit";
 import { deliver, outgoing, shareOut, useDevice, useDialCountries, useShares } from "../share";
 import { Face, SheetTitle, SoftButton, people, type SentLog } from "./parts";
@@ -48,8 +49,8 @@ export function useAskId(log: SentLog) {
   const countries = useDialCountries(trip);
   const invite = useInvite();
   return async (m: Member) => {
-    const text = `Hi ${firstName(m.name)}, please send us a photo of your photo ID for ${trip.name}. Thank you!${!m.userId && invite ? `\n\n${invite.text}` : ""}${signOff(trip)}`;
-    const r = await deliver(outgoing(recordOf(trip, m.id).phone, text, countries, device), { title: "Photo ID", text });
+    const text = `Hi ${firstName(m.name)}, please send us ${paperOf(trip).please} for ${trip.name}. Thank you!${!m.userId && invite ? `\n\n${invite.text}` : ""}${signOff(trip)}`;
+    const r = await deliver(outgoing(recordOf(trip, m.id).phone, text, countries, device), { title: paperOf(trip).One, text });
     if (r === "failed") return toastError("Couldn't open the message. Try again.");
     log.mark(m.id, r);
     if (r === "copied") toast("Message copied: paste it in your chat");
@@ -67,6 +68,7 @@ export function AskSheet({ what, list, log, onClose }: { what: "id" | "invite"; 
   const now = useNow(60_000);
   const invite = useInvite();
   const askId = useAskId(log);
+  const paper = paperOf(trip);
   const [query, setQuery] = useState("");
   // Whoever is asked stays on the list while it is open, also when their ID comes in meanwhile
   const [ids] = useState(() => list.map((m) => m.id));
@@ -89,8 +91,8 @@ export function AskSheet({ what, list, log, onClose }: { what: "id" | "invite"; 
       inviteSent(await shareOut(device, i), i.code);
       return;
     }
-    const text = `Hello everyone, if you have not sent us your photo ID for ${trip.name} yet, please send a photo of it to us, not to the group. Thank you!${signOff(trip)}`;
-    if ((await shareOut(device, { title: "Photo ID", text })) === "copied") toast("Message copied: paste it in your group");
+    const text = `Hello everyone, if you have not sent us your ${paper.one} for ${trip.name} yet, please send it to us, not to the group. Thank you!${signOff(trip)}`;
+    if ((await shareOut(device, { title: paperOf(trip).One, text })) === "copied") toast("Message copied: paste it in your group");
   }
 
   return (
@@ -112,7 +114,7 @@ export function AskSheet({ what, list, log, onClose }: { what: "id" | "invite"; 
         </div>
       }
     >
-      <p className="tv-p">{what === "id" ? "They send a photo to your chat. When it comes in, tap Received beside their name." : "They won't see your updates or their tickets until they join."}</p>
+      <p className="tv-p">{what === "id" ? "They send it to your chat. When it comes in, tap Received beside their name." : "They won't see your updates or their tickets until they join."}</p>
       <div className="pp-card tv-in">
         {shown.map((m) => {
           const phone = recordOf(trip, m.id).phone;
@@ -125,7 +127,7 @@ export function AskSheet({ what, list, log, onClose }: { what: "id" | "invite"; 
               <Face name={m.name} />
               <span className="flex-1 min-w-0">
                 <b className="tv-name">{m.name}</b>
-                <span className="tv-sub">{[hasId ? "Photo ID is in" : what === "invite" && m.userId ? "Joined" : (log.words(m.id, now) ?? (what === "invite" ? "Not joined yet" : m.userId ? "Photo ID missing" : "Also gets the invite")), twins.get(m.id) ?? (phone ? "" : "no number")].filter(Boolean).join(", ")}</span>
+                <span className="tv-sub">{[hasId ? `${paper.One} is in` : what === "invite" && m.userId ? "Joined" : (log.words(m.id, now) ?? (what === "invite" ? "Not joined yet" : m.userId ? `${paper.One} missing` : "Also gets the invite")), twins.get(m.id) ?? (phone ? "" : "no number")].filter(Boolean).join(", ")}</span>
                 {unsure && (
                   <button type="button" className="tv-lnk tv-said" onClick={() => log.mark(m.id, "sent")} aria-label={`I sent it to ${m.name}`}>
                     I sent it

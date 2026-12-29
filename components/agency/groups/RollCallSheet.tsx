@@ -10,6 +10,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { fmtTime, tripPhase } from "@/lib/dates";
 import { NO_GROUP, beginCount, carriesOn, countsByGroup, groupStatus, myGroups, rollByGroup, rollSummary, setAway, tickAll, toggleTick, undoCount, untickAll, withTicks, type GroupRoll } from "@/lib/groups/roll";
+import { nameFit } from "@/lib/groups/nameFit";
 import { SEATS_MAX, doneByLeaving, labelFor, seatOrder, shortNames } from "@/lib/groups/seats";
 import { useNow, useOnline } from "@/lib/hooks";
 import { liveStop } from "@/lib/liveStop";
@@ -351,7 +352,7 @@ export function RollCallSheet({ place, onClose }: { place?: string; onClose: () 
                     <u aria-hidden>
                       <Icon name="check" className="w-[13px] h-[13px]" strokeWidth={3.4} />
                     </u>
-                    <span>{names.get(m.id)}</span>
+                    <span style={nameFit(names.get(m.id) ?? "")}>{names.get(m.id)}</span>
                   </button>
                 ))}
               </div>

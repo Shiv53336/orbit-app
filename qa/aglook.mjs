@@ -1,0 +1,15 @@
+// The agency screens as a whole: pictures and measured faults. node qa/aglook.mjs <before|after> <0|1>
+import { serve, launch, phone, audit, out, b64 } from "./lib.mjs";
+const [tag, part] = process.argv.slice(2), br = await launch(), res = [], S = {};
+const sizes = [{ w: 412, h: 892, z: 1 }, { w: 360, h: 780, z: 2 }, { w: 360, h: 780, z: 2, dark: true }, { w: 412, h: 892, z: 1, dark: true }];
+const tap = (page, s) => page.evaluate((s) => { const x = new RegExp(s, "i"); const d = [...document.querySelectorAll("[role=dialog]")].pop() ?? document; const e = [...d.querySelectorAll("button")].find((e) => e.getClientRects().length && (x.test((e.getAttribute("aria-label") || "").trim()) || x.test(e.innerText.replace(/\s+/g, " ").trim()))); if (!e) return false; e.scrollIntoView({ block: "center" }); e.click(); return true; }, s);
+const V = "#trip-varan-manage", K = "#trip-kashm-manage", G = "#trip-goaag-manage";
+const views = [["home", "#orbits"], ["all", "#orbits", "^See all"], ["menu", "#orbits", "^Your agency"], ["new", "#orbits", "^New client trip"], ["live", V], ["next", K], ["done", G], ["pay", V, "^Payments"], ["trav", V, "^Travellers"], ["rooms", V, "^Rooms"], ["tix", V, "^Tickets"], ["lead", V, "^Tour leader"], ["roll", V, "^Roll call"], ["feed", G, "^See feedback"], ["groups", V, "^(Groups|Buses)"], ["safety", V, "^Safety"], ["contacts", V, "^Contacts and"], ["info", V, "^Good to know"], ["help", V, "^Emergency help"], ["see", K, "^See it as a traveller"]];
+const q = sizes.flatMap((o) => views.map((v) => ({ ...o, v }))).filter((_, i) => i % 2 === +part);
+await Promise.all([0, 1, 2, 3].map(async () => { while (q.length) { const { v: [name, hash, open], ...o } = q.shift(), id = `${o.w}-${o.z}-${o.dark ? "dark" : "light"}-${name}`; let p;
+  try { const s = await (S[o.z] ??= serve(o.z)); p = await phone(br, s.url, { world: "agency", ...o, dpr: 1.25 }); const { page } = p; await page.route(/photon|wikipedia|osrm/, (r) => r.abort()); await p.fresh(hash); await page.waitForTimeout(700);
+    if (open && !(await tap(page, open))) throw new Error("nothing to tap: " + open); await page.waitForTimeout(900);
+    await page.evaluate(() => { const l = [...document.querySelectorAll("[role=dialog]")].pop() ?? document.querySelector("main"); const b = [l, ...l.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.clientHeight > 200).pop(); b?.setAttribute("data-qa-s", ""); });
+    const issues = []; for (let n = 0; n < 3; n++) { if (n && !(await page.evaluate(() => { const e = document.querySelector("[data-qa-s]"); if (!e) return false; const b = e.scrollTop; e.scrollTop += e.clientHeight * 0.75; return e.scrollTop > b + 20; }))) break; await page.waitForTimeout(250); issues.push(...(await page.evaluate(audit)).issues.map((x) => ({ n, ...x }))); b64("P", `${tag}-ag-${id}-${n}`, await page.screenshot({ type: "jpeg", quality: 60 })); }
+    res.push({ id, issues, errs: p.errs }); } catch (e) { res.push({ id, err: String(e.message).slice(0, 200) }); } await p?.ctx.close().catch(() => {}); } }));
+out(`${tag}-aglook-${part}`, res); process.exit(0);

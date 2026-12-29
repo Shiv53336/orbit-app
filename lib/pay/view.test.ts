@@ -7,7 +7,7 @@ import { ownPay } from "./copies";
 import { payCsv } from "./export";
 import { recordsOf, standing, withOwnPrice, withRecord } from "./plan";
 import { receiptText } from "./remind";
-import { amountText, bottomLine, leadingBottom, leadingLine, owingGroups, owingLine, ownView, paidLine, payDay, payTotals, receiptOf, stampDay, typedAmount, typedNote, typedZero } from "./view";
+import { amountText, bottomLine, byName, paidAndFree, leadingBottom, leadingLine, owingGroups, owingLine, ownView, paidLine, payDay, payTotals, receiptOf, stampDay, typedAmount, typedNote, typedZero } from "./view";
 
 const TODAY = "2026-12-28";
 const fmt = (n: number) => formatMoney(n, "INR");
@@ -268,5 +268,21 @@ describe("days and amounts as they are written", () => {
       }
     expect(amountText(1850050, "INR")).toBe("18,500.50");
     expect(parseRupees("18,500.50")).toBe(1850050);
+  });
+});
+
+describe("who paid, who had nothing to pay, and the order of the list (AGP-7, AGP-12)", () => {
+  const people = ["Ravi", "Asha", "Meera"].map((name, i) => ({ id: name, name, color: i, userId: null, role: "member" }) as unknown as Member);
+  const trip = (pay: Partial<TripPay>) => ({ ownerId: "o", agency: null, members: people, pay: { price: 1000, currency: "INR", paid: {}, ...pay } }) as unknown as Trip;
+
+  it("a price of 0 is not a payment", () => {
+    const own = Object.fromEntries(people.map((p) => [p.id, { price: 0, why: "Cancelled" }]));
+    expect(paidAndFree(payState(trip({ own }), "2026-12-29")).paid).toEqual([]);
+    const some = paidAndFree(payState(trip({ own: { Ravi: { price: 0, why: "" } }, paid: { Asha: 1000 } }), "2026-12-29"));
+    expect([some.paid, some.free].map((l) => l.map((r) => r.member.name))).toEqual([["Asha"], ["Ravi"]]);
+  });
+
+  it("those who owe stand from A to Z", () => {
+    expect(byName(payState(trip({}), "2026-12-29").pending).map((r) => r.member.name)).toEqual(["Asha", "Meera", "Ravi"]);
   });
 });

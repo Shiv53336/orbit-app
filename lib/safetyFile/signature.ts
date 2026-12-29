@@ -49,6 +49,18 @@ export function strokesToPath(strokes: Stroke[], pad: { w: number; h: number }):
   return scaled.map((s) => (s.length === 1 ? `M${s[0].x} ${s[0].y} L${s[0].x} ${s[0].y}` : s.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join(" "))).join(" ");
 }
 
+/** The other way round: a kept drawing back into its strokes, in box units, so signing can go on where it stopped. */
+export function pathToStrokes(path: string): Stroke[] {
+  if (!isSignaturePath(path)) return [];
+  const out: Stroke[] = [];
+  for (const m of path.matchAll(/([ML])(\d+) (\d+)/g)) {
+    const p = { x: Number(m[2]), y: Number(m[3]) };
+    if (m[1] === "M") out.push([p]);
+    else out[out.length - 1].push(p);
+  }
+  return out;
+}
+
 const PATH = /^M\d{1,3} \d{1,3}(?: [ML]\d{1,3} \d{1,3})*$/;
 
 /** Only moves and lines with whole numbers: safe to put in a page as it is. */

@@ -21,6 +21,7 @@ import { useTripData } from "../../trip/TripContext";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
+import { toldLine } from "../UpdateSheet";
 import { SheetTitle, many } from "./bits";
 
 /** The points with these times instead of their own */
@@ -89,7 +90,7 @@ export function LateSheet({ day, onMessage, onClose }: { day: number; /** Tell p
       await repo().updateTrip(trip.id, { days: withTimes(fresh.days, day, times), lastShift: shift, updates, ...(points ? { meetingPoints: withLeaves(fresh.meetingPoints, leaves) } : {}) }, fresh);
       notifyTrip(trip.id, "update");
       onClose();
-      toast(joined ? "Plan moved, and everyone told" : "Plan moved", {
+      toast(!joined ? "Plan moved" : repo().unsent(trip.id) ? `Plan moved on this phone. ${toldLine(trip.id, joined, "")}` : "Plan moved, and everyone told", {
         label: "Undo",
         run: async () => {
           const now = await currentTrip(trip.id);

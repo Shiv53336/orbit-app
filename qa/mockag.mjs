@@ -1,0 +1,8 @@
+// The approved agency screens, to stand beside the app: the top of each and one scroll down.
+import http from "node:http"; import fs from "node:fs"; import { launch, b64 } from "./lib.mjs";
+const srv = http.createServer((q, a) => { const p = new URL("." + q.url.split("?")[0], new URL("./mock/", import.meta.url)); if (!fs.existsSync(p)) { a.statusCode = 404; return a.end(); } a.setHeader("content-type", p.pathname.endsWith("html") ? "text/html" : "image/jpeg"); a.end(fs.readFileSync(p)); }).listen(0); await new Promise((r) => srv.once("listening", r));
+const br = await launch(), q = ["home", "new", "manage", "pay", "trav", "rooms", "tix", "lead", "roll", "feed", "see", "agency"];
+await Promise.all([0, 1, 2].map(async () => { while (q.length) { const s = q.shift(), c = await br.newContext({ viewport: { width: 412, height: 892 }, deviceScaleFactor: 1.5, isMobile: true, hasTouch: true, reducedMotion: "reduce" }), p = await c.newPage();
+  await p.goto(`http://localhost:${srv.address().port}/agency.html#${s}`); await p.waitForTimeout(1500); b64("P", `mockag-${s}`, await p.screenshot({ type: "jpeg", quality: 64 }));
+  const more = await p.evaluate(() => { const e = [...document.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 40 && e.clientHeight > 300 && e.offsetParent)[0]; if (!e) return false; e.scrollTop += e.clientHeight * 0.75; return true; }); if (more) { await p.waitForTimeout(400); b64("P", `mockag-${s}-2`, await p.screenshot({ type: "jpeg", quality: 64 })); } await c.close(); } }));
+process.exit(0);

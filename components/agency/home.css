@@ -349,3 +349,14 @@
 .dark :is(.ah-ways svg:not(.ah-red), .ah-more, .ah-row em:not(.ah-late), .ah-find) {
   color: var(--color-orbit-300);
 }
+
+/* The dates of the ticket: side by side while they fit, one under the other at the largest text */
+.ah-leg {
+  flex-wrap: wrap;
+}
+.ah-leg i {
+  flex: 1 1 24px;
+}
+.ah-leg div:last-child:not(:first-child) {
+  margin-left: auto;
+}

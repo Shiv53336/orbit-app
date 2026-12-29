@@ -8,15 +8,17 @@ import { LONG_LIST } from "@/lib/people";
 import { safetyStore } from "@/lib/safetyFile/cloud";
 import { DONE_MAX, NOTE_MAX, OTHERS_MAX, PLACE_MAX, WHAT_MAX, incidentLog, involved, newIncident, newNote } from "@/lib/safetyFile/incidents";
 import type { Incident, IncidentItem } from "@/lib/safetyFile/types";
+import { PaperButton } from "../../paper";
 import { useTripData } from "../../trip/TripContext";
-import { Button } from "../../ui/Button";
 import { TextArea, TextField, fieldLabelCls } from "../../ui/Field";
+import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
-import { CARD, CHOICE } from "../kit";
+import { CHOICE } from "../kit";
 import { SearchBox } from "../People";
-import { Note, fmtWhen } from "./parts";
+import { SheetTitle, SoftButton } from "../people/parts";
+import { CARD, DrawnCard, Note, fmtWhen } from "./parts";
 
 /** "2027-02-06T14:05" for a date-and-time field, in the phone's own time */
 function toField(ms: number): string {
@@ -29,7 +31,7 @@ function toField(ms: number): string {
 export function IncidentList({ items, unsent }: { items: IncidentItem[]; unsent: string[] }) {
   const [noting, setNoting] = useState<Incident | null>(null);
   const log = incidentLog(items);
-  if (!log.length) return <p className={cn(CARD, "px-4 py-3.5 t-label text-muted")}>Nothing written down. If something happens on the trip, a slip, an illness, a lost bag, write it here while it is fresh.</p>;
+  if (!log.length) return <DrawnCard pic="sos" title="Nothing written down" text="If something happens on the trip, a slip, an illness, a lost bag, write it here while it is fresh." />;
   return (
     <>
       <ul className="space-y-2.5">
@@ -56,7 +58,7 @@ export function IncidentList({ items, unsent }: { items: IncidentItem[]; unsent:
                 {unsent.includes(i.id) ? " · On this phone, sends when you have signal" : ""}
               </p>
               {notes.map((n) => (
-                <div key={n.id} className="rounded-2xl bg-well border border-line p-3">
+                <div key={n.id} className="rounded-2xl bg-well p-3">
                   <p className="t-body text-ink whitespace-pre-line [overflow-wrap:anywhere]">{n.text}</p>
                   <p className="t-caption font-medium text-muted mt-1 [overflow-wrap:anywhere]">
                     Follow-up by {n.byName || "a tour leader"}, <span className="tabular-nums">{fmtWhen(n.savedAt)}</span>
@@ -64,9 +66,10 @@ export function IncidentList({ items, unsent }: { items: IncidentItem[]; unsent:
                   </p>
                 </div>
               ))}
-              <Button variant="secondary" size="md" icon="plus" onClick={() => setNoting(i)} aria-label={`Add a follow-up note to the entry of ${fmtWhen(i.at)}`}>
+              <SoftButton onClick={() => setNoting(i)} aria-label={`Add a follow-up note to the entry of ${fmtWhen(i.at)}`}>
+                <Icon name="plus" className="w-4 h-4" strokeWidth={2.4} />
                 Add a follow-up note
-              </Button>
+              </SoftButton>
             </li>
           );
         })}
@@ -118,14 +121,14 @@ export function IncidentSheet({ onClose }: { onClose: () => void }) {
     <Sheet
       open
       onClose={onClose}
-      title="Write down an incident"
+      title={<SheetTitle>Write down an incident</SheetTitle>}
       guard
       snapPoints={["full"]}
       initialSnap="full"
       footer={
-        <Button type="submit" form="incident-form" size="lg" full loading={busy}>
+        <PaperButton tone="navy" className="w-full" type="submit" form="incident-form" loading={busy}>
           Save in the log
-        </Button>
+        </PaperButton>
       }
     >
       <form id="incident-form" onSubmit={(e) => void submit(e)} className="space-y-3.5">
@@ -183,12 +186,12 @@ function NoteSheet({ incident, onClose }: { incident: Incident; onClose: () => v
     <Sheet
       open
       onClose={onClose}
-      title="Follow-up note"
+      title={<SheetTitle>Follow-up note</SheetTitle>}
       guard
       footer={
-        <Button type="submit" form="incident-note" size="lg" full loading={busy}>
+        <PaperButton tone="navy" className="w-full" type="submit" form="incident-note" loading={busy}>
           Add the note
-        </Button>
+        </PaperButton>
       }
     >
       <form id="incident-note" onSubmit={(e) => void submit(e)} className="space-y-3">

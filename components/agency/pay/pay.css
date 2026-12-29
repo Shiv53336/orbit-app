@@ -10,6 +10,22 @@
 }
 
 /* ---------- The page ---------- */
+/* With large text the words need more room than the picture has: it grows, and they stay clear of the buttons on top */
+.py-page .pp-hero-sm {
+  height: auto;
+  min-height: clamp(236px, 37dvh, 268px);
+}
+.py-page .pp-hero-text {
+  padding-top: 66px;
+}
+.py-fit {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.py-fit > span {
+  display: inline-block;
+}
 .py-total {
   display: block;
   font-size: 2.875rem;
@@ -24,20 +40,32 @@
 .py-total[data-size="s"] {
   font-size: 1.75rem;
 }
-/* Still due on the left, paid in full on the right */
+/*
+ * Still due on the left, paid in full on the right. An amount stays on one line, so with a large amount or large text
+ * the second number goes under the first. Its dotted line is then outside the box on the left, and not drawn.
+ */
 .py-two {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px 38px;
+  overflow: hidden;
 }
 .py-two > div {
-  flex: 1;
+  flex: 1 1 auto;
+  max-width: 100%;
   min-width: 0;
 }
 .py-two > div:first-child {
-  flex: 1.2;
+  flex-grow: 1.2;
 }
 .py-two > div + div {
+  position: relative;
+}
+.py-two > div + div::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -20px;
   border-left: 2px dotted var(--pp-dash);
-  padding-left: 18px;
 }
 .py-two dt {
   font-size: 0.875rem;
@@ -45,6 +73,7 @@
   color: var(--color-muted);
 }
 .py-two dd {
+  overflow-wrap: anywhere;
   font-size: 1.6875rem;
   line-height: 1.2;
   font-weight: 800;
@@ -57,7 +86,10 @@
 .py-two dd[data-size="s"] {
   font-size: 1.125rem;
 }
+/* As wide as the amount over it leaves room for: the words wrap, and never push the two numbers apart */
 .py-two dd.py-sub {
+  width: 0;
+  min-width: 100%;
   font-size: 0.875rem;
   line-height: 1.45;
   font-weight: 500;
@@ -271,7 +303,7 @@
   color: var(--color-muted);
 }
 
-/* A person's initial on their own colour, in the deep tones of the design */
+/* A person's initial on their own colour: mg-h0 to mg-h4 in ../manage.css, the same as in Travellers and Roll call */
 .py-av {
   flex: none;
   width: 46px;
@@ -279,7 +311,6 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--py-who, #3f5a8a);
   color: #fff;
   font-size: 1.0625rem;
   font-weight: 700;
@@ -288,27 +319,6 @@
   width: 40px;
   height: 40px;
   font-size: 0.9375rem;
-}
-.py-av[data-c="violet"] {
-  --py-who: #6a4a8c;
-}
-.py-av[data-c="sky"] {
-  --py-who: #2f6787;
-}
-.py-av[data-c="rose"] {
-  --py-who: #8d3a4d;
-}
-.py-av[data-c="amber"] {
-  --py-who: #9a5a14;
-}
-.py-av[data-c="emerald"] {
-  --py-who: #1d6b4a;
-}
-.py-av[data-c="pink"] {
-  --py-who: #96407c;
-}
-.py-av[data-c="teal"] {
-  --py-who: #a04a22;
 }
 
 /* Where someone stands, in a word, beside the heading on their own page */
@@ -485,7 +495,7 @@
   width: 100%;
   min-height: 54px;
   padding: 12px 16px;
-  border: 1.5px solid var(--pp-edge);
+  border: 1.5px solid var(--color-control);
   border-radius: 16px;
   background: var(--color-card);
   color: var(--color-ink);

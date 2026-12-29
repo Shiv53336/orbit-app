@@ -10,7 +10,7 @@ import { signOff } from "../agency";
 import { andList } from "../crew";
 import { fmtMonthDay, parseISODate } from "../dates";
 import { greetName } from "../names";
-import { isValidUpi, normalizeUpi, upiPayUrl } from "../upi";
+import { clipText, isValidUpi, normalizeUpi, upiPayUrl } from "../upi";
 import type { CurrencyCode, PayHow, PayMethod, PayRecord, Trip } from "../types";
 import { situationOf, type Situation, type Standing } from "./plan";
 
@@ -285,11 +285,12 @@ export function withHow<P extends { how?: PayHow | null }>(pay: P, usual: PayHow
 export function upiNote(travellerName: string, tripName: string): string {
   const plain = (s: string) =>
     s
-      .replace(/[^\p{L}\p{N} .'-]/gu, " ")
+      // The vowel signs of Hindi, Tamil or Thai (\p{M}) are part of the word: सुनीता, not "स न त"
+      .replace(/[^\p{L}\p{M}\p{N} .'-]/gu, " ")
       .replace(/\s+/g, " ")
       .trim();
-  const name = plain(travellerName).slice(0, 30).trim();
-  return `${name}, ${plain(tripName)}`.slice(0, 50).trim();
+  const name = clipText(plain(travellerName), 30).trim();
+  return clipText(`${name}, ${plain(tripName)}`, 50).trim();
 }
 
 export interface HowToPay {

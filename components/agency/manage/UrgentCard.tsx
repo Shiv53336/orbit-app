@@ -5,21 +5,14 @@ import { bookingStatus, statusPatch } from "@/lib/bookings";
 import { dayDate, fmtMonthDay } from "@/lib/dates";
 import { dayOfStop } from "@/lib/ops";
 import { repo } from "@/lib/repo";
+import { bookingArt } from "@/lib/stopArt";
 import type { Booking } from "@/lib/types";
 import { guests } from "@/lib/agency";
 import { useTripData } from "../../trip/TripContext";
 import { Icon } from "../../ui/Icon";
 import { reducedMotion } from "../../ui/motion";
 import { toast, toastError } from "../../ui/Toast";
-import { drawing, many, type Drawing } from "./bits";
-
-/** The drawing that fits what has to be booked */
-function pictureOf(b: Booking): Drawing {
-  if (/\b(train|rail|express)\b/i.test(b.title)) return "s-train";
-  if (/\b(bus|coach|car|cab|taxi|jeep|van)\b/i.test(b.title)) return "m-bus";
-  if (b.category === "Hotels & Stays") return "m-room";
-  return "m-tkt";
-}
+import { drawing, many } from "./bits";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -77,7 +70,7 @@ export function UrgentCard({ booking, more, onAttach, onMore }: { booking: Booki
     <section ref={root} className="mg-urg" aria-label={`Urgent booking: ${booking.title}`}>
       <button type="button" onClick={onMore} className="mg-urg-h" aria-label={`${booking.title}, urgent. Open it on To-do`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={drawing(pictureOf(booking))} alt="" width={62} height={62} draggable={false} />
+        <img src={bookingArt(booking, trip) ?? drawing(booking.category === "Hotels & Stays" ? "m-room" : "m-tkt")} alt="" width={62} height={62} draggable={false} />
         <span>
           <em>
             <Icon name="clock" className="w-4 h-4" strokeWidth={2.3} />

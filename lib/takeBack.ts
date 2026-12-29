@@ -39,6 +39,9 @@ export function takenBack(now: Trip, steps: Step[]): Partial<Trip> {
       }
       patch.people = people;
     }
+    // A list the trip did not have before is empty again, not missing: a change that waits for a signal is kept as
+    // text on the phone, where a missing field is lost and the hotel would stay
+    for (const k of Object.keys(patch) as (keyof Trip)[]) if (patch[k] === undefined && Array.isArray(is[k as keyof typeof is])) Object.assign(patch, { [k]: [] });
     Object.assign(out, patch);
     trip = { ...trip, ...patch };
   }

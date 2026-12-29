@@ -230,7 +230,13 @@ export interface TripAgency {
    * no rights at all: it only keeps them out of the count of travellers who pay and are counted at roll call.
    */
   toLead?: { id: string; member: string; added?: boolean; uid?: UserId; not?: UserId[] }[];
+  /** How many travellers the trip is sold for. Missing: the agency has not said. */
+  seats?: number;
+  /** What each traveller sends the agency before the trip. Missing: it follows from where the trip goes (lib/paperAsked.ts) */
+  paper?: PaperAsked;
 }
+
+export type PaperAsked = "id" | "passport" | "consent";
 
 /** The latest head count. `here` holds member ids, so it works for travellers who never joined the app. */
 export interface RollCall {
@@ -482,7 +488,7 @@ export interface Trip {
   contacts?: TripContact[];
   info?: InfoSection[];
   pay?: TripPay | null;
-  /** Member id → the agency's own record; travellers never receive it */
+  /** Member id → the agency's own record. A traveller gets one line of it, their own: whether their paper came in (lib/agencyPrivate.ts) */
   people?: Record<string, TravellerRecord>;
   /** Member id → that traveller's answers after the trip */
   feedback?: Record<string, TripFeedback>;

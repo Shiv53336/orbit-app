@@ -13,7 +13,7 @@
  * Pure: no storage and no browser APIs.
  */
 import { agencyTrips, guests } from "./agency";
-import { addDays, diffDays, parseISODate, tripPhase } from "./dates";
+import { addDays, diffDays, hasDates, parseISODate, tripPhase } from "./dates";
 import { newId } from "./ids";
 import { linkMember, nextColor, withoutMember } from "./members";
 import { sameName, NAME_MAX } from "./names";
@@ -113,6 +113,11 @@ export function andList(names: string[]): string {
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
+/** "Kashi yatra", "Kashi yatra and Goa", "Kashi yatra and 2 more trips": all of a leader's trips, in a line */
+export function tripList(names: string[]): string {
+  return names.length < 3 ? andList(names) : `${names[0]} and ${names.length - 1} more trips`;
+}
+
 /* ---------- The agency's list ---------- */
 
 /** The agency's trips that still have to be led: live or coming up, soonest first. */
@@ -170,6 +175,8 @@ export function withLeader(crew: CrewLeader[], draft: { name: string; phone: str
 
 /** Whether two trips share a day */
 export function overlap(a: Pick<Trip, "startDate" | "days">, b: Pick<Trip, "startDate" | "days">): boolean {
+  // Trips whose dates nobody has picked yet clash with nothing
+  if (!hasDates(a) || !hasDates(b)) return false;
   const from = (t: Pick<Trip, "startDate" | "days">) => parseISODate(t.startDate);
   const to = (t: Pick<Trip, "startDate" | "days">) => addDays(from(t), Math.max(1, t.days.length) - 1);
   return diffDays(to(a), from(b)) >= 0 && diffDays(to(b), from(a)) >= 0;

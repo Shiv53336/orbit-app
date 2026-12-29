@@ -3,7 +3,7 @@
 import { guests } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
 import { longDuration } from "@/lib/clientTrip";
-import { fmtTime, fmtWeekdayMonthDay, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase } from "@/lib/dates";
+import { fmtTime, fmtWeekdayMonthDay, hasDates, minutesOf, parseISODate, sortStops, tripEndISO, tripPhase, tripSpan } from "@/lib/dates";
 import { liveStop } from "@/lib/liveStop";
 import { stopNote, stopPlace, usePlanEnglish } from "@/lib/planText";
 import type { Trip } from "@/lib/types";
@@ -78,6 +78,7 @@ export function CountdownTicket({ trip, now, onRemind, onOpen }: { trip: Trip; n
   const phase = tripPhase(trip, now);
   const days = phase.phase === "upcoming" ? phase.inDays : 0;
   const { joined, total } = guestsJoined(trip);
+  const dated = hasDates(trip);
   const out = total - joined;
   return (
     <Ticket
@@ -90,8 +91,9 @@ export function CountdownTicket({ trip, now, onRemind, onOpen }: { trip: Trip; n
             </PaperButton>
           ) : (
             out > 0 && (
-              <PaperButton tone="gold" onClick={onRemind} aria-label={`Remind the ${out} who ${out === 1 ? "hasn't" : "haven't"} joined`}>
-                Remind {out}
+              // Nobody has been asked before the first one joins: that is an invite, as on Manage
+              <PaperButton tone="gold" onClick={onRemind} aria-label={joined ? `Remind the ${out} who ${out === 1 ? "hasn't" : "haven't"} joined` : `Invite ${out === 1 ? "your traveller" : `your ${out} travellers`}`}>
+                {joined ? "Remind" : "Invite"} {out}
               </PaperButton>
             )
           )}
@@ -102,13 +104,13 @@ export function CountdownTicket({ trip, now, onRemind, onOpen }: { trip: Trip; n
       }
     >
       <div className="ah-count">
-        <strong>{days}</strong>
+        {dated && <strong>{days}</strong>}
         <span>
-          {days === 1 ? "day to go" : "days to go"}
+          {!dated ? tripSpan(trip) : days === 1 ? "day to go" : "days to go"}
           <small>{total === 0 ? "No travellers yet" : out === 0 ? `All ${total} joined` : `${joined} of ${total} joined`}</small>
         </span>
       </div>
-      <FromTo start={trip.startDate} end={tripEndISO(trip)} />
+      {dated && <FromTo start={trip.startDate} end={tripEndISO(trip)} />}
     </Ticket>
   );
 }

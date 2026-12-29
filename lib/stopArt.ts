@@ -81,6 +81,12 @@ export function sightCard(sight: StopInput, place?: Scene): string {
 export const sightArt = (sight: StopInput, place?: Scene): string =>
   sceneFile(sightScene(sight, place));
 
+/** The picture of a booking, the same in Manage, To-do and Notifications: a boat for "Boat for 40, sunrise". */
+export function bookingArt(booking: { title: string; category?: string; stopId?: string | null }, trip: Pick<Trip, "days" | "destinations">): string | null {
+  const stop = booking.stopId ? trip.days.flatMap((d) => d.stops).find((s) => s.id === booking.stopId) : null;
+  return filedArt(booking, stop, aroundOf(trip));
+}
+
 /**
  * The picture beside a booking or an expense: the stop it is for, else what its own name or the kind it was filed as
  * says. Null when neither does: the row keeps the sign of its kind.

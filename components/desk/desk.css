@@ -100,3 +100,13 @@
     animation: none;
   }
 }
+
+/* Keyboard tips: only where there is a mouse, so most likely a keyboard. A tablet held in the hand has neither. */
+.desk-keys {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .desk-keys {
+    display: block;
+  }
+}

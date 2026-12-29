@@ -56,26 +56,31 @@
   font-weight: 700;
   color: var(--color-ink);
 }
-.ah-ntk input {
+/* The name takes the lines it needs */
+.ah-ntk textarea {
   display: block;
   width: 100%;
-  height: 44px;
+  min-height: 44px;
   margin: -6px 0 -4px;
-  padding: 0;
+  padding: 9px 0;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
   border: 0;
   outline: 0;
   background: none;
   font-size: 1.25rem;
   font-weight: 800;
   letter-spacing: -0.02em;
-  text-overflow: ellipsis;
   color: var(--color-ink);
 }
-.ah-ntk input::placeholder {
+.ah-ntk textarea::placeholder {
   color: var(--color-control);
   opacity: 1;
 }
-.ah-ntk input:focus {
+.ah-ntk textarea:focus {
   background: repeating-linear-gradient(90deg, var(--color-orbit-600) 0 4px, #0000 4px 7px) 0 calc(100% - 6px) / 100% 1.5px no-repeat;
 }
 .ah-ntk p {
@@ -275,7 +280,9 @@
   position: relative;
   display: flex;
   align-items: flex-end;
-  height: 126px;
+  /* As high as the longest name beside it needs, under the tick */
+  min-height: 126px;
+  padding-top: 26px;
   border-radius: 20px;
   overflow: hidden;
   background: var(--color-navy);
@@ -293,19 +300,14 @@
   height: 100%;
   object-fit: cover;
 }
-.ah-pick::before {
-  content: "";
-  position: absolute;
-  z-index: 1;
-  inset: 16% 0 0;
-  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.92) 74%);
-}
 .ah-pick span {
   position: relative;
   z-index: 2;
   flex: 1;
   min-width: 0;
-  padding: 0 13px 11px;
+  /* The dark behind the words is as high as the words */
+  padding: 20px 13px 11px;
+  background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.74) 22px, rgba(20, 33, 61, 0.92) 64px);
   font-size: 0.875rem;
   line-height: 1.3;
   color: #e6ecf7;
@@ -516,6 +518,23 @@
   line-height: 1.45;
   color: var(--color-muted);
 }
+/* What is typed gets a line of its own when it does not fit beside its name */
+.ah-line-wrap {
+  flex-wrap: wrap;
+}
+.ah-line-wrap > :first-child {
+  flex: 1 1 6em;
+  font-size: 1rem;
+}
+.ah-line-wrap input {
+  max-width: 100%;
+}
+.ah-switch {
+  padding: 13px 16px;
+}
+.ah-switch + .ah-line {
+  border-top: 1px solid var(--color-line);
+}
 .ah-stepper {
   flex: none;
   display: flex;
@@ -558,10 +577,10 @@
 }
 .ah-line input {
   flex: none;
-  width: 118px;
+  width: max(118px, calc(max(var(--n, 8), 8) * 1ch + 34px));
   height: 46px;
   padding: 0 13px;
-  border: 1.5px solid var(--pp-edge);
+  border: 1.5px solid var(--color-control);
   border-radius: 14px;
   background: var(--color-card);
   font-weight: 700;
@@ -569,7 +588,7 @@
   color: var(--color-ink);
 }
 .ah-line input[type="date"] {
-  width: 160px;
+  width: max(160px, 9.4em);
   padding: 0 10px 0 13px;
   text-align: left;
 }

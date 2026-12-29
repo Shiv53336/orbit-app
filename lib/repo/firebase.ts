@@ -23,7 +23,7 @@ import {
   type Query,
 } from "firebase/firestore";
 import { canManage } from "../agency";
-import { moveOut, payChange, peopleChange, withPrivate, type AgencyPrivate } from "../agencyPrivate";
+import { moveOut, payChange, peopleChange, withPrivate, type AgencyPrivate, type OwnCopy } from "../agencyPrivate";
 import { callFunction } from "../cloud";
 import { firebaseAuth, firebaseDb } from "../firebase";
 import { makeInviteCode, newId } from "../ids";
@@ -56,7 +56,7 @@ const TRIP_COLLECTIONS: readonly CollectionName[] = ["photos", "expenses", "paym
 const LEGACY_COLLECTIONS = ["polls", "pollNotes", "ideas"] as const;
 import { CloudBlobs } from "./cloudBlobs";
 import { SAVE_FAILED, saved } from "./saved";
-import { TripWrites } from "./tripWrites";
+import { TripWrites, forServer } from "./tripWrites";
 import type { NewTripInput, PendingFiles, Repository, ShareAnswer, TripPatch, Unsubscribe } from "./types";
 
 const LOCAL_DB_KEY = "orbit.v1.db";
@@ -180,7 +180,7 @@ export class FirebaseRepository implements Repository {
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) throw Object.assign(new Error("This trip no longer exists"), { code: "not-found" });
-      tx.update(ref, clean(merge(snap.data() as Trip)) as Record<string, unknown>);
+      tx.update(ref, forServer(merge(snap.data() as Trip), clean, deleteField()));
     });
   }
 
@@ -208,7 +208,7 @@ export class FirebaseRepository implements Repository {
     if (!entry) {
       const db = this.db();
       const made = { data: { pay: null, feedback: {} } as AgencyPrivate, users: new Set<() => void>(), stop: (() => {}) as Unsubscribe, copies: undefined as (() => void) | undefined };
-      const fresh = { pay: false, feedback: false };
+      const fresh = { pay: false, feedback: false, people: false };
       const got = (part: "pay" | "feedback", fromCache: boolean) => {
         if (!fromCache) fresh[part] = true;
         made.users.forEach((u) => u());
@@ -217,13 +217,13 @@ export class FirebaseRepository implements Repository {
       if (key.endsWith("runs")) {
         // Each traveller's own copy of their payments (lib/pay/copies.ts): kept in step from this phone,
         // once the record and the copies have both come from the server
-        let copies: Record<string, TripPay> | null = null;
+        let copies: Record<string, OwnCopy> | null = null;
         const sent = new Map<string, string>();
         let sending = false;
         made.copies = () => {
           const now = this.raw.get(trip.id);
-          if (!fresh.pay || !copies || sending || !now?.agency) return;
-          const { set, drop } = copiesToSend({ ...now, pay: made.data.pay }, copies);
+          if (!fresh.pay || !fresh.people || !copies || sending || !now?.agency) return;
+          const { set, drop } = copiesToSend({ ...now, pay: made.data.pay, people: made.data.people ?? now.people }, copies);
           // Sent once already and still not there: refused, so it is left for the next time the trip opens
           const todo = [...Object.entries(set).filter(([id, c]) => sent.get(id) !== JSON.stringify(c)), ...drop.filter((id) => sent.get(id) !== "").map((id) => [id, null] as const)].slice(0, 400);
           if (!todo.length) return;
@@ -250,7 +250,7 @@ export class FirebaseRepository implements Repository {
                 { includeMetadataChanges: true },
                 (s) => {
                   if (s.metadata.fromCache && !copies) return;
-                  copies = Object.fromEntries(s.docs.map((d) => [d.id, d.data() as TripPay]));
+                  copies = Object.fromEntries(s.docs.map((d) => [d.id, d.data() as OwnCopy]));
                   made.copies?.();
                 },
                 onError,
@@ -275,9 +275,12 @@ export class FirebaseRepository implements Repository {
             (onError) =>
               onSnapshot(
                 doc(db, "trips", trip.id, "private", "people"),
+                { includeMetadataChanges: true },
                 (s) => {
                   made.data = { ...made.data, people: (s.data() as Pick<AgencyPrivate, "people"> | undefined)?.people ?? {} };
+                  if (!s.metadata.fromCache) fresh.people = true;
                   made.users.forEach((u) => u());
+                  made.copies?.();
                 },
                 onError,
               ),
@@ -318,7 +321,7 @@ export class FirebaseRepository implements Repository {
               onSnapshot(
                 doc(db, "trips", trip.id, "statements", uid),
                 (s) => {
-                  made.data = { ...made.data, mine: (s.data() as TripPay | undefined) ?? null };
+                  made.data = { ...made.data, mine: (s.data() as OwnCopy | undefined) ?? null };
                   made.users.forEach((u) => u());
                 },
                 onError,
@@ -562,6 +565,10 @@ export class FirebaseRepository implements Repository {
    * Saves what changed between `base` (the trip the person was looking at) and `patch`, merged into
    * whatever the trip has become on the server (lib/merge.ts). Never overwrites other people's edits.
    */
+  unsent(tripId: string): boolean {
+    return this.writes.waiting(tripId) > 0;
+  }
+
   async updateTrip(tripId: string, patch: TripPatch, base?: Trip): Promise<void> {
     const from = base ?? (await this.latest(tripId));
     if (!from) throw new Error("This trip isn't on this phone yet. Connect to the internet and try again.");

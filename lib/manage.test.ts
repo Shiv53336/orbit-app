@@ -33,13 +33,21 @@ describe("where a trip's papers stand", () => {
     expect(roomStand(base({ stays: [stay("x", ["a", "b", "c"])] }))).toMatchObject({ pill: "Done", tone: "good" });
   });
   it("tickets: nothing, one for the group, one each", () => {
-    const doc = (forMemberId?: string): TripDoc => ({ visibility: "shared", file: { blobKey: "k", name: "n", mime: "", bytes: 1 }, category: "Tickets & Darshan", ...(forMemberId ? { forMemberId } : {}) }) as TripDoc;
+    const doc = (forMemberId?: string): TripDoc => ({ title: "Entry", code: "", createdAt: 1, visibility: "shared", file: { blobKey: "k", name: "n", mime: "", bytes: 1 }, category: "Tickets & Darshan", ...(forMemberId ? { forMemberId } : {}) }) as TripDoc;
     expect(ticketStand(base(), [], false)).toEqual({ text: "Nothing shared yet" });
     expect(ticketStand(base(), [], true)).toMatchObject({ pill: "To share" });
     expect(ticketStand(base(), [doc()], false)).toMatchObject({ pill: "Shared", tone: "good" });
     expect(ticketStand(base(), [doc("a")], false)).toEqual({ text: "2 people without one", pill: "2 missing", tone: "warn" });
     // A hotel voucher is not a ticket
     expect(ticketStand(base(), [{ ...doc(), category: "Hotels & Stays" }], false)).toEqual({ text: "Nothing shared yet" });
+  });
+  it("tickets: a booking number without a file counts, and a flight that only some have is said", () => {
+    const doc = (id: string, x: Partial<TripDoc> = {}): TripDoc => ({ id, tripId: "t", title: id, stopId: null, day: null, code: "", details: "", createdAt: 1, createdBy: "o", visibility: "shared", file: { blobKey: "k", name: "n", mime: "", bytes: 1 }, category: "Tickets & Darshan", ...x }) as TripDoc;
+    expect(ticketStand(base(), [doc("Entry", { file: null, code: "AB1" })], true)).toEqual({ text: "Everyone has theirs", pill: "Shared", tone: "good" });
+    expect(ticketStand(base(), [doc("empty", { file: null })], false)).toEqual({ text: "Nothing shared yet" });
+    const some = [doc("1", { title: "Flight", forMemberId: "a" }), doc("2", { title: "Flight", forMemberId: "b" }), doc("Bus pass")];
+    expect(ticketStand(base(), some, false)).toEqual({ text: "Flight: 2 of 3 have one", pill: "1 without", tone: "warn" });
+    expect(ticketStand(base(), [...some, doc("3", { title: "Flight", forMemberId: "c" })], false)).toMatchObject({ pill: "Shared", tone: "good" });
   });
   it("tour leaders: nobody, invited, to confirm, leading", () => {
     expect(leadStand(base())).toMatchObject({ title: "Tour leader", text: "Nobody yet", pill: "To choose" });
@@ -120,7 +128,9 @@ describe("the emergency numbers", () => {
     expect(at("Europe/Zurich")).toEqual(["144 Ambulance", "117 Police", "118 Fire"]);
     expect(at("Europe/Rome")).toEqual(["112 Emergency number"]);
     expect(at("Europe/London")).toEqual(["112 Police, ambulance, fire"]);
-    for (const zone of ["Asia/Tokyo", "America/New_York", "Asia/Kathmandu", "Asia/Dhaka", "Europe/Vienna", null]) expect(at(zone)).toEqual([]);
+    expect(at("America/New_York")).toEqual(["911 Police, ambulance, fire"]);
+    expect(at("Asia/Tokyo")).toEqual(["119 Ambulance, fire", "110 Police"]);
+    for (const zone of ["Africa/Windhoek", "America/Havana", null]) expect(at(zone)).toEqual([]);
     expect(emergencyNumbers(base(), 0)).toEqual([]);
   });
   it("with the app's own table of places: India's cities, and nothing where the country is not sure", async () => {
@@ -154,5 +164,21 @@ describe("the emergency numbers", () => {
     expect(says(on([47.55, 7.59]))).toEqual(["112 Emergency number"]);
     expect(says(on([43.7, 7.27]))).toEqual(["112 Emergency number"]);
     expect(on([46.69, 7.86])[0].number).toBe("144");
+  });
+});
+
+describe("the Payments line on Manage (AGP-7, AGL-1)", () => {
+  const people = ["a", "b", "c"].map((id, i) => ({ id, name: id, color: i, userId: null, role: "member" }) as unknown as Member);
+  const say = (pay: object) => payStand({ ownerId: "o", agency: null, members: people, pay: { price: 1000, currency: "INR", paid: {}, ...pay } } as unknown as Trip, "2026-12-29", (n) => `₹${n}`);
+
+  it("nothing to pay is not paid", () => {
+    const own = Object.fromEntries(people.map((p) => [p.id, { price: 0, why: "Cancelled" }]));
+    expect(say({ own })).toEqual({ text: "Nothing to pay" });
+    expect(say({ own: { a: { price: 0, why: "" } }, paid: { b: 1000, c: 1000 } })).toMatchObject({ text: "2 of 2 paid", pill: "All paid" });
+  });
+
+  it("what one paid too much hides nobody's debt, and is said when nobody owes", () => {
+    expect(say({ paid: { a: 2000, b: 1000 } })).toMatchObject({ text: "2 of 3 paid", pill: "₹1000 due" });
+    expect(say({ paid: { a: 2000, b: 1000, c: 1000 } })).toMatchObject({ pill: "₹1000 to give back" });
   });
 });
