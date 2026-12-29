@@ -38,7 +38,7 @@ describe("joining", () => {
 
   it("approval trips: joinTrip is refused, a request is recorded instead", async () => {
     const t = await newTrip("approval");
-    await expect(repo.joinTrip(t.id, aarav, null)).rejects.toThrow(/approval/);
+    await expect(repo.joinTrip(t.id, aarav, null)).rejects.toThrow(/Ask to join/);
     await repo.requestToJoin(t.id, aarav);
     await repo.requestToJoin(t.id, aarav); // idempotent
     const after = await tripOf(t.id);

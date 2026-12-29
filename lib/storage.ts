@@ -45,6 +45,8 @@ export interface Prefs {
   planEnglish?: Record<string, boolean>;
   /** Trips (by id) where this person closed the "Invite your group" card on the Plan */
   inviteCardDismissed?: Record<string, boolean>;
+  /** Phone alerts were turned off in Orbit on this phone (the phone itself still allows them) */
+  alertsOff?: boolean;
   /** "Not now" on the notifications card */
   pushCardDismissed?: boolean;
   /** "Not now" on the notifications card: when it may show again, and how often it was said (lib/pushAsk.ts) */

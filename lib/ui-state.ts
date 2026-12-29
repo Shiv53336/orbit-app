@@ -59,6 +59,11 @@ export interface TripUI {
   packOpen: boolean;
   /** "See the bill" in Notifications: Expenses opens Settle up, then clears this */
   settleOpen: boolean;
+  /** An alert that someone asked to join was tapped: Trip info opens, as soon as this phone has their request */
+  askOpen: boolean;
+  /** A line in Notifications about one expense or one paper: its tab opens it, then clears this */
+  openExpense: string | null;
+  openDoc: string | null;
   /** "Near this stop" is open for this stop, with the places pinned on the map behind it (MapView) */
   nearStop: string | null;
   /** Made by "Import a plan" on Home: the import gives this trip its name; closing it without one removes the trip */
@@ -95,6 +100,9 @@ const DEFAULT_UI: TripUI = {
   trackOpen: false,
   packOpen: false,
   settleOpen: false,
+  askOpen: false,
+  openExpense: null,
+  openDoc: null,
   nearStop: null,
   nameFromPlan: false,
   asTraveller: false,

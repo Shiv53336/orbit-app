@@ -16,7 +16,7 @@ async function announce(event: InviteEvent, tripId: string, subject: string): Pr
     const trip = (await db().collection("trips").doc(tripId).get()).data() as Trip | undefined;
     const msg = trip && invitePush(event, trip, subject);
     if (!msg) return;
-    const sent = await pushTo(msg.to, { title: msg.title, body: msg.body, data: { tripId, tab: msg.tab }, tag: `${tripId}-${event}` });
+    const sent = await pushTo(msg.to, { title: msg.title, body: msg.body, data: { tripId, tab: msg.tab, open: msg.open ?? "" }, tag: `${tripId}-${event}` });
     if (sent === 0) console.warn(`invite: "${event}" on trip ${tripId} reached no phone: none of ${msg.to.length} people has notifications turned on`);
   } catch (e) {
     console.error(`invite: announcing "${event}" on trip ${tripId} failed`, e);

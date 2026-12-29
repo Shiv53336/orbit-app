@@ -36,14 +36,14 @@ export function slotFor(members: Member[], name: string): Member | undefined {
  * a name there carries that client's tickets, payments and room. They join beside the list and the agency
  * links them (linkMember).
  */
-export function addMember(t: Trip, user: Pick<AppUser, "id" | "name" | "upiId">, claimMemberId: string | null): Trip {
+export function addMember(t: Trip, user: Pick<AppUser, "id" | "name" | "upiId">, claimMemberId: string | null, now = Date.now()): Trip {
   if (t.memberUserIds.includes(user.id)) return t;
   const free = (m: Member) => m.userId === null;
   const slot = t.agency ? undefined : ((claimMemberId ? t.members.find((m) => m.id === claimMemberId && free(m)) : undefined) ?? slotFor(t.members, user.name));
   const upiId = user.upiId ?? null;
   const members = slot
-    ? t.members.map((m) => (m.id === slot.id ? { ...m, userId: user.id, upiId: upiId ?? m.upiId ?? null } : m))
-    : [...t.members, { id: newId(), name: user.name.slice(0, NAME_MAX), color: nextColor(t.members), userId: user.id, role: "member" as const, upiId }];
+    ? t.members.map((m) => (m.id === slot.id ? { ...m, userId: user.id, upiId: upiId ?? m.upiId ?? null, joinedAt: now } : m))
+    : [...t.members, { id: newId(), name: user.name.slice(0, NAME_MAX), color: nextColor(t.members), userId: user.id, role: "member" as const, upiId, joinedAt: now }];
   return { ...t, members, memberUserIds: [...t.memberUserIds, user.id] };
 }
 
@@ -117,7 +117,7 @@ export function linkMember(trip: Pick<Trip, "members" | "people" | "pay" | "stay
 
 /** The trip after its admin removes someone, or they leave: their slot stays (so old expenses and photos still show a name), their access goes. A tour leader stops being one, or joining again would hand them back the group's payments and health answers. */
 export function withoutMemberAccess(trip: Pick<Trip, "members" | "memberUserIds" | "ownerId" | "agency">, userId: UserId): Pick<Trip, "members" | "memberUserIds"> & Partial<Pick<Trip, "agency">> {
-  if (userId === trip.ownerId) throw new Error("The trip's admin can't be removed");
+  if (userId === trip.ownerId) throw new Error("The organiser can't be removed");
   return {
     members: trip.members.map((m) => (m.userId === userId ? { ...m, userId: null, upiId: null } : m)),
     memberUserIds: trip.memberUserIds.filter((id) => id !== userId),

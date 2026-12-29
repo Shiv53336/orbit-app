@@ -6,7 +6,8 @@ import { PaymentRequired, useEntitlement } from "@/lib/billing";
 import { addDays, nextLongWeekend, sortTripsByPhase, toISODate, tripEndISO, tripPhase } from "@/lib/dates";
 import { leadFirst } from "@/lib/homeTrip";
 import { useMyJoinRequests, useMyTrips, useNow, useStuck } from "@/lib/hooks";
-import type { FacedItem } from "@/lib/activityFaces";
+import { unreadOf } from "@/lib/activity";
+import { asksOn, type FacedItem } from "@/lib/activityFaces";
 import { repo } from "@/lib/repo";
 import { localTripsForMigration, migrateLocalTripsToCloud } from "@/lib/repo/firebase";
 import { getPrefs, setPrefs, subscribePrefs } from "@/lib/storage";
@@ -44,6 +45,8 @@ function weekendDraft(now: Date, place: string): TripDraft {
 }
 
 /** The picture before there is a trip to show on it: plain navy, with the greeting already there */
+/** As many trips are followed in full: each listens to its expenses, photos and papers. Someone who asks to join is seen on every trip. */
+const FOLLOWED = 12;
 const NO_PICTURE = { sources: [], photo: false };
 
 export function HubScreen({ user }: { user: AppUser }) {
@@ -112,15 +115,16 @@ export function HubScreen({ user }: { user: AppUser }) {
   const past = sorted.filter((t) => tripPhase(t, now).phase === "done");
   const hero = live.length ? null : upcoming[0];
   const later = hero ? upcoming.slice(1) : upcoming;
-  // Notifications follow the trips that matter now: live ones and the next couple coming up
+  // Notifications follow the trips that matter now: live ones, everything that is coming up, and the last two
   const feedTrips = useMemo(() => {
     const cutoff = toISODate(addDays(now, -30));
     const recent = past.filter((t) => tripEndISO(t) >= cutoff).slice(0, 2);
-    return [...live, ...upcoming.slice(0, 2), ...recent].slice(0, 5);
+    return [...live, ...upcoming, ...recent].slice(0, FOLLOWED);
   }, [live, upcoming, past, now]);
+  const news = useMemo(() => [...activity, ...asksOn(sorted, feedTrips, user.id, now.getTime())].sort((a, b) => b.at - a.at), [activity, sorted, feedTrips, user.id, now]);
   // The trip that has just ended: money, a video, the next one. During another trip it can wait.
   const wrapUp = !live.length ? past.find((t) => tripEndISO(t) >= toISODate(addDays(now, -30))) : undefined;
-  const unread = activity.filter((a) => a.at > seenAt).length;
+  const unread = unreadOf(news, seenAt);
 
   // The status bar: clear, navy as soon as the picture's words move under it, or the page's own colour once the picture has gone
   const [strip, setStrip] = useState<"clear" | "photo" | "page">("clear");
@@ -282,7 +286,7 @@ export function HubScreen({ user }: { user: AppUser }) {
       {profileOpen && <ProfileSheet user={user} onClose={() => setProfileOpen(false)} />}
       {notifOpen && (
         <NotificationsScreen
-          items={activity}
+          items={news}
           trips={feedTrips}
           now={now}
           userId={user.id}
@@ -291,7 +295,7 @@ export function HubScreen({ user }: { user: AppUser }) {
           onClose={() => setNotifOpen(false)}
         />
       )}
-      <ActivityFeeds trips={feedTrips} userId={user.id} onChange={setActivity} />
+      <ActivityFeeds trips={feedTrips} userId={user.id} seenAt={notifOpen ? seenAtOpen : seenAt} onChange={setActivity} />
     </section>
   );
 }

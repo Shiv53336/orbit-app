@@ -1,6 +1,7 @@
 import { makeInviteCode, newId } from "../ids";
 import { DB_VERSION, defaultBadge, migrateDB } from "../migrate";
 import { readJSON, writeJSON } from "../storage";
+import { planLogAfter } from "../planLog";
 import { addMember, nextColor, withoutMemberAccess } from "../members";
 import {
   type AppUser,
@@ -171,7 +172,11 @@ export class LocalRepository implements Repository {
   }
 
   async updateTrip(tripId: string, patch: TripPatch): Promise<void> {
-    this.patchTrip(tripId, (t) => ({ ...t, ...patch }));
+    const uid = readJSON<{ id?: string } | null>("orbit.v1.session", null)?.id ?? null;
+    this.patchTrip(tripId, (t) => {
+      const planLog = planLogAfter(t, patch, uid);
+      return { ...t, ...patch, ...(planLog ? { planLog } : {}) };
+    });
   }
 
   async resetInviteCode(tripId: string): Promise<string> {
@@ -216,7 +221,7 @@ export class LocalRepository implements Repository {
   async joinTrip(tripId: string, user: AppUser, claimMemberId: string | null): Promise<void> {
     const t = this.requireTrip(tripId);
     if (t.memberUserIds.includes(user.id)) return;
-    if ((t.joinPolicy ?? "open") === "approval") throw new Error("This trip needs the admin's approval to join");
+    if ((t.joinPolicy ?? "open") === "approval") throw new Error("The organiser says yes to each new person on this trip. Ask to join instead");
     this.patchTrip(tripId, (trip) => addMember(trip, user, claimMemberId));
   }
 

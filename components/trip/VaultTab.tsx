@@ -92,6 +92,13 @@ export function VaultTab() {
   const [view, setView] = useState<TripDoc | null>(null);
   const [stopSheet, setStopSheet] = useState<TripDoc | null>(null);
   const [persisted, persist] = usePersisted();
+  // A line in Notifications about one paper opens that one, once the papers are here
+  useEffect(() => {
+    const d = ui.openDoc && docs.find((x) => x.id === ui.openDoc);
+    if (!d) return;
+    setView(d);
+    setUI({ openDoc: null });
+  }, [ui.openDoc, docs, setUI]);
 
   const fileKeys = useMemo(() => docs.filter((d) => d.file).map((d) => d.file!.blobKey), [docs]);
   const cached = useCachedKeys(fileKeys);
