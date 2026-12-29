@@ -186,6 +186,14 @@ describe("money that is still to come in", () => {
   });
 });
 
+it("reads a number in Arabic, Persian or Hindi figures (STP-3)", () => {
+  expect(parsePeople("أحمد السيد, ٠٥٠١٢٣٤٥٦٧\nسارة علي، +٩٧١ ٥٠ ١٢٣ ٤٥٦٧\nरवि, ९८२२०१११११")).toEqual([
+    { name: "أحمد السيد", phone: "0501234567" },
+    { name: "سارة علي", phone: "+971501234567" },
+    { name: "रवि", phone: "9822011111" },
+  ]);
+});
+
 describe("a pasted list never loses a person unseen", () => {
   it("two travellers with the same name and different numbers are both added", () => {
     const { people, skipped } = readPeople("Rahul Sharma, 98220 11111\nPriya Nair\nRahul Sharma, 98220 22222");

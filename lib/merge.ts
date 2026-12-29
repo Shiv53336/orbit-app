@@ -86,6 +86,10 @@ function byId(days: Day[]): Map<string, { day: number; stop: Stop }> {
   return m;
 }
 
+/** What a person writes on a stop. A tick, a shifted time or a pin found by the search does not bring a removed stop back. */
+const WRITTEN: (keyof Stop)[] = ["place", "note", "chips", "closesAt", "stayMin"];
+const wroteOn = (before: Stop, after: Stop): boolean => WRITTEN.some((k) => !same(before[k] || null, after[k] || null));
+
 /** The plan: stops are followed by id across days, so a tick, a move and three new stops can all land. */
 export function mergeDays(before: Day[], after: Day[], theirs: Day[]): Day[] {
   if (same(before, after)) return theirs;
@@ -111,7 +115,9 @@ export function mergeDays(before: Day[], after: Day[], theirs: Day[]): Day[] {
     place(day, stop);
   }
   for (const [id, a] of A)
-    if (!B.has(id) && !T_.has(id)) {
+    // New from me, or removed by someone else while I wrote on it: what was typed is not lost, so the stop stays, as it
+    // does when both phones are online (lib/ops.ts editStop)
+    if (!T_.has(id) && (!B.has(id) || wroteOn(B.get(id)!.stop, a.stop))) {
       place(a.day, a.stop);
       resort.add(a.day);
     }

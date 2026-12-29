@@ -5,6 +5,7 @@
  */
 import { guests, payState, rollCallState } from "./agency";
 import { addDays, tripPhase, toISODate } from "./dates";
+import { asciiDigits } from "./digits";
 import { NAME_MAX } from "./names";
 import { deviceRegion, dialCountries, hasCountryCode, intlNumber } from "./phone";
 import type { Member, TravellerRecord, Trip } from "./types";
@@ -61,7 +62,8 @@ export function readPeople(text: string, existing: string[] = []): { people: Pas
   const out: PastedPerson[] = [];
   /** The last person read, for an email on a line of its own */
   let above: PastedPerson | null = null;
-  for (const line of text.split(/\n+/)) {
+  // "أحمد السيد، ٠٥٠١٢٣٤٥٦٧": figures of any script are read as 0 to 9, and the Arabic and Chinese commas as commas
+  for (const line of asciiDigits(text).replace(/[،，、]/g, ",").split(/\n+/)) {
     let waiting = "";
     let waitingEmail = "";
     let last: PastedPerson | null = null;
@@ -142,7 +144,8 @@ function surnameFirst(parts: string[]): string[] {
 }
 
 /** "+91 98220-11111" → "+919822011111", "+44 (0)7700 900789" → "+447700900789" */
-export function tidyPhone(phone: string): string {
+export function tidyPhone(typed: string): string {
+  const phone = asciiDigits(typed);
   const digits = (hasCountryCode(phone) ? phone.replace(/\(\s*0\s*\)/g, "") : phone).replace(/\D/g, "");
   return digits ? (/^\s*\(?\s*\+/.test(phone) ? "+" : "") + digits : "";
 }

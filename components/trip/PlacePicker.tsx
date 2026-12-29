@@ -2,9 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { addPlaces, type ArrangeMode } from "@/lib/arrange";
+import { tripPhase } from "@/lib/dates";
 import { daysWords } from "@/lib/newTrip";
+import { dropStops } from "@/lib/ops";
 import { repo } from "@/lib/repo";
 import { placeScene } from "@/lib/silhouette";
+import { tripMinutes } from "@/lib/tripClock";
 import type { LatLng, Trip } from "@/lib/types";
 import type { Sight } from "@/lib/wikiPlaces";
 import { PaperButton } from "../paper";
@@ -38,9 +41,12 @@ export function PlacePicker({ trip, place, range, onClose }: { trip: Trip; place
     setBusy(true);
     try {
       // In the order they were ticked, so "do it myself" keeps the person's own order
-      const r = addPlaces(trip.days, picked, dayCount > 1 ? mode : "day1", range);
+      const now = new Date();
+      const phase = tripPhase(trip, now);
+      const r = addPlaces(trip.days, picked, dayCount > 1 ? mode : "day1", range, phase.phase === "live" ? { day: phase.day, nowMin: tripMinutes(trip, now) } : null);
       await repo().updateTrip(trip.id, { days: r.days }, trip);
-      toast(r.added ? `Added ${r.added} ${r.added === 1 ? "place" : "places"} to your plan` : "Those places are already in your plan");
+      if (r.added) toast(`Added ${r.added} ${r.added === 1 ? "place" : "places"} to your plan`, { label: "Undo", run: () => void dropStops(trip.id, r.ids) });
+      else toast("Those places are already in your plan");
       onClose();
     } catch (e) {
       toastError((e as Error).message);

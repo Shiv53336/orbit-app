@@ -3,8 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { Map as MLMap, Marker } from "maplibre-gl";
 import { useOnline } from "@/lib/hooks";
+import { pickLabels, type Box } from "@/lib/mapMarkers";
+import { homeSpot } from "@/lib/pinName";
 import { useSavedMap } from "@/lib/tripPack/useSavedMap";
 import type { LatLng } from "@/lib/types";
+import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { CenterModal } from "../ui/Sheet";
@@ -14,6 +17,14 @@ import { STYLE_URL, applyEnglishLabels, closeCredits, loadMapLibre } from "./Rou
 export function roundPin(c: LatLng): LatLng {
   return { lat: Math.round(c.lat * 1e6) / 1e6, lng: Math.round(c.lng * 1e6) / 1e6 };
 }
+
+const phoneZone = (): string | null => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
+  } catch {
+    return null;
+  }
+};
 
 const PIN_SVG =
   '<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path d="M24 46C24 46 9 30.5 9 19a15 15 0 0 1 30 0c0 11.500-15 27-15 27z" fill="#14213d" stroke="#fff" stroke-width="2.5"/><circle cx="24" cy="19" r="5.500" fill="#fff"/></svg>';
@@ -30,7 +41,7 @@ export function PinDrop({
   others = [],
   tripId,
   what = "the stop",
-  otherWay = "You can still type the coordinates (lat, lng) in the stop's Map location box.",
+  otherWay = "You can still give its coordinates (lat, lng): on the stop's Edit page, More, in the Find box under On the map.",
   onPick,
   onClose,
 }: {
@@ -52,6 +63,7 @@ export function PinDrop({
   onClose: () => void;
 }) {
   const online = useOnline();
+  const unit = useDistanceUnit();
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const [at, setAt] = useState<LatLng | null>(start);
@@ -62,6 +74,11 @@ export function PinDrop({
   const [state, setState] = useState<"loading" | "ready" | "failed">(can ? "loading" : "failed");
   const pinned = useRef(start);
   pinned.current = at;
+  /** Which names of the other stops have room, worked out again when the pin or the map moves */
+  const tidy = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (at) requestAnimationFrame(() => tidy.current?.());
+  }, [at]);
 
   useEffect(() => {
     if (!can) return setState("failed");
@@ -76,12 +93,13 @@ export function PinDrop({
         const ml = await loadMapLibre();
         if (cancelled || !el.current) return;
         const here = pinned.current;
-        const centre = here ?? near;
+        const home = here || near ? null : homeSpot(phoneZone());
+        const centre = here ?? near ?? home?.at;
         const map = new ml.Map({
           container: el.current,
           style: fromPack && saved ? (saved.style(ml as never, { dark: document.documentElement.classList.contains("dark") }) as never) : STYLE_URL,
-          center: centre ? [centre.lng, centre.lat] : [78.4, 22],
-          zoom: here ? 14 : near ? 10 : 3.5,
+          center: centre ? [centre.lng, centre.lat] : [15, 20],
+          zoom: here ? 14 : near ? 10 : (home?.zoom ?? 0.6),
           attributionControl: { compact: true },
           dragRotate: false,
           pitchWithRotate: false,
@@ -106,7 +124,8 @@ export function PinDrop({
           if (cancelled) return;
           applyEnglishLabels(map);
           closeCredits(el.current);
-          map.addControl(new ml.ScaleControl({ maxWidth: 80 }), "bottom-left");
+          map.addControl(new ml.ScaleControl({ maxWidth: 80, unit: unit === "mi" ? "imperial" : "metric" }), "bottom-left");
+          const names: { dot: HTMLElement; label: HTMLElement }[] = [];
           for (const o of others) {
             const node = document.createElement("div");
             node.className = "orbit-pin";
@@ -118,9 +137,25 @@ export function PinDrop({
             label.className = "orbit-pin-label";
             label.textContent = o.name;
             node.append(dot, label);
+            names.push({ dot, label });
             new ml.Marker({ element: node, anchor: "top", offset: [0, -5] }).setLngLat([o.coords.lng, o.coords.lat]).addTo(map);
           }
           if (here) place(here);
+          // In one old town the names would lie on each other: one that has no room waits until the map is zoomed in, and
+          // its dot stays. A name never covers the pin that is being placed either.
+          const rectOf = (e: Element): Box => {
+            const r = e.getBoundingClientRect();
+            return { x: r.x, y: r.y, w: r.width, h: r.height };
+          };
+          const declutter = () => {
+            const mine = el.current?.querySelector(".orbit-drop-pin");
+            const blocked = [...names.map((n) => rectOf(n.dot)), ...(mine ? [rectOf(mine)] : [])];
+            const fits = pickLabels(names.map((n) => rectOf(n.label)), blocked);
+            names.forEach((n, i) => n.label.classList.toggle("orbit-pin-label-off", !fits[i]));
+          };
+          tidy.current = declutter;
+          declutter();
+          map.on("moveend", declutter);
           setState("ready");
         });
         map.on("click", (e) => {
@@ -141,6 +176,7 @@ export function PinDrop({
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      tidy.current = null;
       mapRef.current?.remove();
       mapRef.current = null;
     };

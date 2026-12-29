@@ -9,8 +9,7 @@
  *
  * Pure: no storage, and no browser API beyond Intl.
  */
-import { amountChars, numberStyle } from "./money";
-import type { CurrencyCode } from "./types";
+import { amountChars } from "./money";
 
 export interface AmountMarks {
   /** What the region puts between units and hundredths */
@@ -19,9 +18,7 @@ export interface AmountMarks {
   group: (digits: string) => string;
 }
 
-/** `currency`: rupees are grouped in lakhs here as everywhere else (lib/money.ts numberStyle), so the box and the button agree. */
-export function amountMarks(language: string | undefined = typeof navigator === "undefined" ? undefined : navigator.language, currency?: CurrencyCode): AmountMarks {
-  if (currency && language) language = numberStyle(currency, language);
+export function amountMarks(language: string | undefined = typeof navigator === "undefined" ? undefined : navigator.language): AmountMarks {
   let nf: Intl.NumberFormat;
   try {
     // Figures as 0 to 9 everywhere: that is what the box keeps (lib/digits.ts)

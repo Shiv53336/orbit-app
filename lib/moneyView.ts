@@ -5,25 +5,19 @@
  * Pure: no storage and no browser APIs beyond the phone's language (lib/dates.ts dateStyle).
  */
 import { dayWithoutDate, dateStyle } from "./dates";
-import { collectionLine, settlePlan } from "./groups/bigSplit";
-import { computeLedger, currencyName, currencyOf, expenseShares, formatMoney, formerNames, idNow, memberNow, stillOwed, type Transfer } from "./money";
+import { settlePlan } from "./groups/bigSplit";
+import { computeLedger, currencyMeta, currencyOf, expenseShares, formatMoney, idNow, memberNow, type Transfer } from "./money";
 import type { CurrencyCode, Expense, Member, Payment } from "./types";
 
 /* ---------- Names ---------- */
 
 /**
  * The short name for each person: the first name, or "Asha R." when two people on the trip share it, or the
- * whole name when that is still the same for both. "Ravi (cousin)" has no second name to take a letter of.
+ * whole name when that is still the same for both.
  */
 export function shortNames(members: Pick<Member, "id" | "name">[]): (id: string) => string | undefined {
   const words = (m: Pick<Member, "name">) => m.name.trim().split(/\s+/);
-  const forms = [(m: Pick<Member, "name">) => words(m)[0], (m: Pick<Member, "name">) => {
-    const last = words(m).at(-1)!;
-    if (words(m).length < 2) return words(m)[0];
-    // One letter as people count them, with the marks that belong to it
-    const initial = /^\p{L}\p{M}*/u.exec(last)?.[0];
-    return initial ? `${words(m)[0]} ${initial}.` : m.name.trim();
-  }, (m: Pick<Member, "name">) => m.name.trim()];
+  const forms = [(m: Pick<Member, "name">) => words(m)[0], (m: Pick<Member, "name">) => (words(m).length > 1 ? `${words(m)[0]} ${Array.from(words(m).at(-1)!)[0]}.` : words(m)[0]), (m: Pick<Member, "name">) => m.name.trim()];
   const out = new Map<string, string>();
   for (const m of members) {
     // The shortest form nobody else on the trip has too
@@ -54,13 +48,9 @@ export function dayLabel(d: Date, loc: string = here()): string {
   return loc === "en-US" ? `${weekday}, ${date}` : `${weekday} ${date}`;
 }
 
-/** The short form, where the month is clear from the screen: "Monday 28". On a trip of four weeks and more it isn't: "Monday 1 Feb". */
-export function dayShort(d: Date, days = 0, loc: string = here()): string {
+/** The short form, where the month is clear from the screen: "Monday 28". */
+export function dayShort(d: Date, loc: string = here()): string {
   if (dayWithoutDate(d)) return `Day ${dayWithoutDate(d)}`;
-  if (days > 28) {
-    const weekday = d.toLocaleDateString(loc, { weekday: "long" });
-    return `${weekday}${loc === "en-US" ? "," : ""} ${d.toLocaleDateString(loc, { day: "numeric", month: "short" })}`;
-  }
   return `${d.toLocaleDateString(loc, { weekday: "long" })} ${d.getDate()}`;
 }
 
@@ -119,8 +109,7 @@ export interface Bill {
 export function tripBill(members: Member[], expenses: Expense[], payments: Payment[], currencies: CurrencyCode[], meId: string): Bill {
   const now = idNow(members);
   const short = shortNames(members);
-  const former = formerNames(members, expenses);
-  const name = (id: string) => short(id) ?? memberNow(members, id)?.name ?? former.get(id) ?? "Former member";
+  const name = (id: string) => short(id) ?? memberNow(members, id)?.name ?? "Former member";
   const sections: BillSection[] = [];
   const dues: BillDue[] = [];
   let lastPaid: number | null = null;
@@ -164,13 +153,11 @@ export function billText(bill: Bill, trip: string, whose: string): string {
   for (const s of bill.sections) {
     const fm = (n: number) => formatMoney(n, s.currency);
     out.push("");
-    if (bill.sections.length > 1) out.push(`${currencyName(s.currency)} (${s.currency})`);
+    if (bill.sections.length > 1) out.push(`${currencyMeta(s.currency).name} (${s.currency})`);
     for (const l of s.lines) out.push(`${l.label}: ${fm(l.amount)}`);
     out.push(`Share: ${fm(s.share)}`, `Paid for the group: ${fm(s.paid)}`);
     for (const l of s.sent) out.push(`Sent to ${l.label}: ${fm(l.amount)}`);
     for (const l of s.got) out.push(`Received from ${l.label}: ${fm(l.amount)}`);
-    // As on the screen: without it the figures above don't add up to what is left
-    if (s.small) out.push(`Small change, left out: ${s.small < 0 ? "− " : ""}${fm(Math.abs(s.small))}`);
   }
   out.push("");
   if (bill.square) out.push("Nothing left to pay");
@@ -178,47 +165,6 @@ export function billText(bill: Bill, trip: string, whose: string): string {
   for (const d of bill.dues) {
     const amount = formatMoney(d.amount, d.currency);
     out.push(d.kind === "owe" ? `${whose} owes ${d.who} ${amount}` : `${d.who} ${d.transfer ? "owes" : "owe"} ${whose} ${amount}`);
-  }
-  out.push("", "Made with Orbit");
-  return out.join("\n");
-}
-
-/* ---------- The trip's money as a message ---------- */
-
-const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
-/**
- * A name set so that the words around it stay in their order. With two names in Arabic, "A pays B" was turned round
- * on the screen: the message told the group that the wrong one pays.
- */
-const apart = (name: string) => (RTL.test(name) ? `\u2068${name}\u2069` : name);
-/** The line itself reads from left to right, whichever name it opens with. */
-const line = (text: string) => (RTL.test(text) ? `\u200e${text}` : text);
-
-/**
- * What the trip cost and who pays whom, for the group's chat. Plain words: the stars and underscores that WhatsApp
- * turns into bold are clutter everywhere else. `among`: how many people share the costs, on an agency trip without
- * the agency's own.
- */
-export function summaryText(trip: string, members: Member[], expenses: Expense[], payments: Payment[], currencies: CurrencyCode[], among = members.length): string {
-  const alone = members.length < 2;
-  const former = formerNames(members, expenses);
-  const name = (id: string) => apart(memberNow(members, id)?.name ?? former.get(id) ?? "Former member");
-  const out = [line(`${apart(trip)}: what ${alone ? "I" : "we"} spent`)];
-  for (const c of currencies) {
-    const l = computeLedger(members, expenses, payments, c);
-    const fm = (minor: number) => formatMoney(minor, c);
-    out.push("");
-    if (currencies.length > 1) out.push(currencyName(c));
-    out.push(`${alone ? "Total" : "Trip total"}: ${fm(l.totalPaise)}`);
-    if (alone) continue;
-    out.push(`Per person: ${fm(Math.round(l.totalPaise / Math.max(1, among)))}`, "");
-    const plan = settlePlan(l.transfers);
-    const left = stillOwed(l.balances, l.transfers);
-    if (l.transfers.length) out.push("Who pays whom");
-    for (const g of plan.collections) out.push(line(`${collectionLine(g, fm).replace(" owe ", ` pay ${name(g.to)} `)}`));
-    for (const t of plan.rest) out.push(line(`${name(t.from)} pays ${name(t.to)} ${fm(t.amountPaise)}`));
-    for (const o of left) out.push(line(`${name(o.id)} is still owed ${fm(o.amountPaise)}, in shares too small to pay one by one.`));
-    if (!l.transfers.length && !left.length) out.push("Everyone is settled up.");
   }
   out.push("", "Made with Orbit");
   return out.join("\n");

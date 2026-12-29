@@ -1262,7 +1262,7 @@
   display: flex;
   align-items: center;
   gap: 11px;
-  height: 56px;
+  min-height: 56px;
   margin-top: 5px;
   padding: 0 16px;
   border-radius: 18px;
@@ -1285,6 +1285,23 @@
   font-weight: 600;
   color: var(--color-ink);
   outline: none;
+}
+/* The hint lies under the box and may take two lines; the box is as high as the hint */
+.pl-srch-in {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  align-items: center;
+}
+.pl-srch-in > * {
+  grid-area: 1 / 1;
+}
+.pl-srch-in > span {
+  padding: 8px 0;
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--color-placeholder);
 }
 .pl-srch input::placeholder {
   color: var(--color-placeholder);
@@ -1582,41 +1599,44 @@
 }
 .pl-dck h3 {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 0 10px;
   margin: 0 2px 8px;
   font-size: 1rem;
   font-weight: 800;
   letter-spacing: -0.01em;
 }
 .pl-dck h3 small {
-  flex: 1;
-  text-align: right;
+  max-width: 100%;
   font-size: 0.875rem;
   font-weight: 600;
   letter-spacing: 0;
   color: var(--color-muted);
 }
+/* Sized by the letters: with large text the name goes under its time instead of through it */
 .pl-dck li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 0 12px;
   min-height: 40px;
-  padding: 0 10px;
+  padding: 3px 10px;
   border-radius: 12px;
   font-size: 0.9375rem;
   color: var(--color-muted);
 }
 .pl-dck li b {
   flex: none;
-  width: 76px;
+  min-width: 5.45em;
   font-size: 0.875rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .pl-dck li span {
-  flex: 1;
+  flex: 1 1 8em;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1655,6 +1675,69 @@
 select.pl-wf {
   appearance: none;
   -webkit-appearance: none;
+}
+/* The note grows with what is written in it */
+.pl-note {
+  display: block;
+  padding-block: 14px;
+  line-height: 1.45;
+  resize: none;
+  overflow: hidden;
+}
+/* Hours, minutes, km: boxes side by side, each with its unit, and one under the other when the letters are large */
+.pl-nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pl-num {
+  flex: 1 1 5.6em;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 54px;
+  padding: 0 14px;
+  border: 1.5px solid var(--pp-edge);
+  border-radius: 16px;
+  background: var(--color-card);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.pl-num:focus-within {
+  outline: 2px solid var(--color-orbit-600);
+  outline-offset: -1px;
+}
+.pl-num input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  min-height: 50px;
+  background: none;
+  outline: none;
+}
+.pl-num input::placeholder {
+  color: var(--color-placeholder);
+  font-weight: 500;
+}
+.pl-num span {
+  flex: none;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+/* The name of the place under a pin, with its numbers small under it */
+.pl-at > span {
+  padding: 6px 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.pl-at small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
 }
 .pl-lab {
   display: block;

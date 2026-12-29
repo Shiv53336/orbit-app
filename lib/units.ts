@@ -61,9 +61,9 @@ export function fmtWhole(km: number, unit: DistanceUnit = getDistanceUnit(), loc
   return `${Math.round(unit === "mi" ? km / KM_PER_MILE : km).toLocaleString(locale)} ${unitWord(unit)}`;
 }
 
-/** A number typed in the unit, as whole km for saving. */
+/** A number typed in the unit, as km for saving: to the metre, so that 2 miles come back as 2 and not as 1.9. */
 export function toKm(value: number, unit: DistanceUnit): number {
-  return Math.round(unit === "mi" ? value * KM_PER_MILE : value);
+  return Math.round((unit === "mi" ? value * KM_PER_MILE : value) * 1000) / 1000;
 }
 
 export const unitWord = (unit: DistanceUnit, long = false): string => (unit === "mi" ? (long ? "miles" : "mi") : "km");

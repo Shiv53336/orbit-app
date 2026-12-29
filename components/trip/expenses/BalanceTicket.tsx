@@ -8,7 +8,8 @@ import { PaperButton, Ticket } from "../../paper";
 import { Icon } from "../../ui/Icon";
 import { RollingNumber } from "../../ui/SlidingTabs";
 import { useTripData } from "../TripContext";
-import { useFit, useNames } from "./parts";
+import { len } from "./look";
+import { useNames } from "./parts";
 
 const sum = (l: { amountPaise: number }[]) => l.reduce((n, t) => n + t.amountPaise, 0);
 
@@ -22,7 +23,6 @@ export function BalanceTicket({
   count,
   many,
   open,
-  emptied = false,
   onSettle,
   onAdd,
   onInvite,
@@ -35,8 +35,6 @@ export function BalanceTicket({
   many: boolean;
   /** Something is still to be paid by you or to you, in this or another currency: the bill has the way to do it */
   open: boolean;
-  /** There were expenses, and every one was deleted */
-  emptied?: boolean;
   onSettle: () => void;
   onAdd: () => void;
   onInvite: () => void;
@@ -44,12 +42,9 @@ export function BalanceTicket({
   const { trip, me, expenses, payments } = useTripData();
   const names = useNames();
   const solo = trip.members.length === 1;
-  const figures = useFit<HTMLDivElement>(ledger, cur);
   const add = (
-    <PaperButton icon="plus" onClick={onAdd} aria-label="Add expense">
-      <span>
-        Add<span className="mn-wide"> expense</span>
-      </span>
+    <PaperButton icon="plus" onClick={onAdd}>
+      Add expense
     </PaperButton>
   );
 
@@ -57,7 +52,7 @@ export function BalanceTicket({
     return (
       <Ticket
         className="mn-tk"
-        label={emptied ? "No expenses left" : "No expenses yet"}
+        label="No expenses yet"
         stub={
           <>
             <PaperButton tone="gold" icon="plus" onClick={onAdd} className="w-full">
@@ -72,8 +67,8 @@ export function BalanceTicket({
           </>
         }
       >
-        <h2 className="mn-h3">{emptied ? "No expenses left" : "No expenses yet"}</h2>
-        <p className="pp-note">{emptied ? "What was deleted, and by whom, is below." : "Add what you spend and Orbit works out who owes whom."}</p>
+        <h2 className="mn-h3">No expenses yet</h2>
+        <p className="pp-note">Add what you spend and Orbit works out who owes whom.</p>
       </Ticket>
     );
 
@@ -94,7 +89,7 @@ export function BalanceTicket({
         <h2 className="mn-h3">
           {count} {count === 1 ? "expense" : "expenses"} so far
         </h2>
-        <p className="pp-note">Just you on this trip. When others join, Orbit asks if you want to share these.</p>
+        <p className="pp-note">Just you on this trip. When others join, Orbit splits the costs.</p>
       </Ticket>
     );
 
@@ -145,11 +140,12 @@ export function BalanceTicket({
   const crowd = settlePlan(owed).collections[0];
   const side = (label: string, list: typeof owe, tone: string, who: string) => {
     const total = sum(list);
+    const text = formatMoney(total, cur);
     return (
       <div>
         <span className="mn-k">{label}</span>
         <span className="mn-fit">
-          <b data-fit className={total ? tone : "mn-nil"}>
+          <b className={total ? tone : "mn-nil"} style={len(text)}>
             {/* key: another currency starts fresh instead of rolling from this one's figure */}
             <RollingNumber key={cur} value={total} format={(n) => formatMoney(Math.round(n), cur)} />
           </b>
@@ -160,7 +156,7 @@ export function BalanceTicket({
   };
   return (
     <Ticket className="mn-tk" label="Your balance" live stub={stub}>
-      <div ref={figures} className="mn-two">
+      <div className="mn-two">
         {side("You owe", owe, "mn-neg", owe.length ? `to ${listNames(owe.map((t) => names.plain(t.to)))}` : "nothing to pay")}
         {side("You're owed", owed, "mn-pos", !owed.length ? "by nobody" : crowd ? `by ${crowd.count} people` : `by ${listNames(owed.map((t) => names.plain(t.from)))}`)}
       </div>
