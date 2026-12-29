@@ -1,5 +1,6 @@
 "use client";
 
+import { useOverlayStatusIcons } from "../ui/statusIcons";
 import { setAgencyIntent } from "@/lib/agency";
 import { sampleOwed } from "@/lib/money";
 import { track } from "@/lib/analytics";
@@ -124,6 +125,7 @@ export function LoginFlow({ user, inviteCode }: { user: AppUser | null; inviteCo
 
 
 function LoginStep({ invite, inviteCode, openCode = false, emailAgain = null, onRetry }: { onRetry: () => void; invite: InviteState; inviteCode: string | null; openCode?: boolean; emailAgain?: string | null }) {
+  useOverlayStatusIcons("page");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(emailAgain !== null);
   // The invite being joined travels in the link, so the join carries on after sign-in, on another phone too

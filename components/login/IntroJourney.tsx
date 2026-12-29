@@ -1,5 +1,6 @@
 "use client";
 
+import { useOverlayStatusIcons } from "../ui/statusIcons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setAgencyIntent } from "@/lib/agency";
 import { LANDMARKS, WHO, homeLandmark, landmarkOrder, leadsToAgency, openingLayout, type WhoId } from "@/lib/intro";
@@ -117,6 +118,8 @@ interface Geo {
 }
 
 export function IntroJourney({ onDone }: { onDone: (next: { code: boolean }) => void }) {
+  // Navy to the top edge: the phone's clock and battery are white on it
+  useOverlayStatusIcons("light");
   const stage = useRef<HTMLDivElement>(null);
   const cam = useRef<HTMLDivElement>(null);
   const intro = useRef<HTMLDivElement>(null);

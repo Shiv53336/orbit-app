@@ -295,16 +295,23 @@ export function RouteMap({ days: given, focus, selected, tapped = false, onSelec
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size, focus, about, viewKey, bottom, trouble, tapped]);
 
-  // Somewhere a button of the page sends the map, and back again when that is over
+  // Somewhere a button of the page sends the map, and back again when that is over. Near a stop the places come one
+  // after the other, each with a view of its own: the way back is to where the map was before the first of them.
+  const came = useRef<{ cam: typeof stage.cam; moved: boolean } | null>(null);
   useEffect(() => {
-    if (!view || !viewKey || !stage.size.w) return;
-    const before = view.back ? stage.cam : null;
+    if (!stage.size.w) return;
+    if (came.current && !view?.back) {
+      const { cam, moved: was } = came.current;
+      came.current = null;
+      stage.go(cam, 400);
+      setMoved(was);
+      return;
+    }
+    if (!view || !viewKey) return;
+    if (view.back) came.current ??= { cam: stage.cam, moved };
     const to = fit(view.points, stage.size, insets(view.bottom), NEAR_ZOOM);
     if (to) stage.go(to);
     setMoved(true);
-    return () => {
-      if (before) stage.go(before, 400);
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewKey, stage, size.w > 0]);
 
