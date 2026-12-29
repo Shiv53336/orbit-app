@@ -7,7 +7,7 @@ eval_() { node qa/cdp.mjs "$@"; }
 adb install -r "$1"; adb shell settings put global window_animation_scale 1; adb shell settings put system time_12_24 12
 adb root >/dev/null 2>&1; sleep 2; adb shell cmd uimode night no
 start() { adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep "${1:-7}"; P=$(adb shell pidof $PKG | tr -d '\r'); adb forward tcp:9222 localabstract:webview_devtools_remote_$P >/dev/null; }
-sudo apt-get install -y -q libheif-examples > /dev/null 2>&1; convert public/art/palace.jpg /tmp/p.png && heif-enc -q 80 -o /tmp/p.heic /tmp/p.png > /dev/null 2>&1; ls -la /tmp/p.heic
+sudo apt-get install -y -q libheif-examples libheif-plugin-x265 > /dev/null 2>&1 || sudo apt-get install -y -q libheif-examples > /dev/null 2>&1; convert public/art/palace.jpg /tmp/p.png && heif-enc -q 80 -o /tmp/p.heic /tmp/p.png > /dev/null 2>&1; ls -la /tmp/p.heic
 js() { eval_ js qa/emujs/$1.js "${2:-}" "${3:-}"; }
 media() { echo "@gallery $(adb shell content query --uri content://media/external/images/media --projection _display_name:relative_path:_size:is_pending 2>&1 | tr '\r\n' '  ')"; }
 files() { echo "@cache $(adb shell "ls -R /data/data/$PKG/cache/shared 2>&1" | tr '\r\n' '  ')"; }
