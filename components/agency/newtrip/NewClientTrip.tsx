@@ -82,7 +82,7 @@ export function NewClientTrip({ user, stamp, trips, start = {}, onClose }: { use
   const now = useNow(60_000);
   const today = toISODate(now);
   const first = trips.find((t) => t.id === start.copy);
-  // Opened from a trip ("Copy as a new trip"): the first question is answered, the dates come next
+  // Opened from a trip ("Copy this trip"): the first question is answered, the dates come next
   const [step, setStep] = useState<Step>(first ? "when" : "plan");
   const [plan, setPlan] = useState<Plan | null>(first ? { src: "copy", trip: first } : start.how === "blank" ? { src: "blank" } : null);
   const [name, setName] = useState(first?.name ?? "");

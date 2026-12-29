@@ -51,7 +51,7 @@ export function DeparturesTable({ rows, openId, onOpen, onCopy, label }: { rows:
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    // Only from a row's own button: the arrow keys keep their meaning inside "Copy as template" and the like
+    // Only from a row's own button: the arrow keys keep their meaning inside "Copy this trip" and the like
     const from = (e.target as HTMLElement).closest<HTMLElement>("[data-row-open]");
     if (!from) return;
     const i = rows.findIndex((r) => r.id === from.dataset.rowOpen);
@@ -113,11 +113,11 @@ export function DeparturesTable({ rows, openId, onOpen, onCopy, label }: { rows:
                   <button
                     type="button"
                     onClick={() => onCopy(row.id)}
-                    aria-label={`Copy ${row.name} as a new trip`}
+                    aria-label={`Copy this trip: ${row.name}`}
                     className="relative z-[1] mt-1.5 min-h-12 -mb-1.5 inline-flex items-center gap-1.5 t-label font-bold text-orbit-600 hover:text-ink transition-colors"
                   >
                     <Icon name="copy" className="w-4 h-4" strokeWidth={2.2} />
-                    Copy as template
+                    Copy this trip
                   </button>
                 )}
               </span>

@@ -46,7 +46,7 @@ describe("needs you today", () => {
     const trips = [live, soon, far, past];
     const todo = doToday(trips, NOW, String);
     const list = homeNeeds(todo, trips, { Kashi: [booking("Return train", "Urgent"), booking("Boat", "Optional")], Jaipur: [booking("Fort", "Urgent")] }, NOW);
-    expect(list.map((n) => `${n.kind} ${n.trip.id}`)).toEqual(["roll Tirupati", "book Kashi", "ids Kashi"]);
+    expect(list.map((n) => `${n.kind} ${n.trip.id}`)).toEqual(["roll Tirupati", "book Kashi", "ids Tirupati", "ids Kashi"]);
     expect(list[1]).toMatchObject({ title: "Book: Return train", text: "Kashi", urgent: true });
     // Nothing of doToday is dropped or changed
     expect(list.filter((n) => n.kind !== "book")).toEqual(todo);

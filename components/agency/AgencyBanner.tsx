@@ -7,14 +7,18 @@ import { leadersOf } from "@/lib/feedback";
 import { roomIn } from "@/lib/groups/rooming";
 import { useBlobUrl, useCollection, useNow } from "@/lib/hooks";
 import { greetName } from "@/lib/names";
+import { paperOf, type PaperWords } from "@/lib/paperAsked";
 import { standing } from "@/lib/pay/plan";
+import { recordOf, whatsappUrl } from "@/lib/people";
 import { switchTab } from "@/lib/router";
 import { notYetClients } from "@/lib/toLead";
 import { papersOf, papersRow, seenAs } from "@/lib/travellerView";
 import type { Member, Trip, TripAgency, TripDoc } from "@/lib/types";
+import { thisDevice } from "@/lib/share";
 import { useTripUI } from "@/lib/ui-state";
 import { TripThumb } from "../paper";
 import { useTripData } from "../trip/TripContext";
+import { Icon } from "../ui/Icon";
 import { toast } from "../ui/Toast";
 import { AgencyLogo } from "./AgencyLogo";
 import { MyPayment } from "./pay/MyPayment";
@@ -23,6 +27,14 @@ import { useSafety } from "./safety/useSafety";
 import { LookingAs, OnlyALook, pickedOn } from "./see/Look";
 import { KnowList, RowPic, SeeBox, SeeRow, type Known } from "./see/parts";
 import { RateTicket, useRateAsk } from "./see/RateTicket";
+
+/** Opens the chat with the agency, where the photo is added: Orbit itself never gets it. With no number to write to, says what to do. */
+async function sendPaper(agency: TripAgency, tripName: string, paper: PaperWords) {
+  const text = `Hello, here is my ${paper.one} for ${tripName}.`;
+  const url = agency.phone ? whatsappUrl(agency.phone, text, [], thisDevice() === "computer") : null;
+  if (url) window.open(url, "_blank", "noopener");
+  else toast(`Send ${paper.please} to ${agency.name} in your chat with them`);
+}
 
 /** "Asha", "Asha and Ravi", "Asha, Ravi and Meera" */
 const and = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
@@ -74,6 +86,30 @@ function Banner({ agency, rateAbove }: { agency: TripAgency; rateAbove?: boolean
       key: "form",
       ok: stand.ok,
       row: <div className="see-slot">{look ? <SafetyRow form={safety.form} agency={agency.name} stand={stand} onTap={() => toast("Only a look. Your traveller taps this on their own phone")} /> : <SafetyCard />}</div>,
+    });
+  }
+  // The paper the agency waits for. Known only once the agency's phone has said so (lib/pay/copies.ts)
+  const rec = asks && phase !== "done" ? (look ? recordOf(trip, who.id) : trip.people?.[who.id]) : undefined;
+  if (rec) {
+    const paper = paperOf(trip);
+    own.push({
+      key: "paper",
+      ok: rec.idReceived,
+      row: (
+        <div className="see-slot">
+          <SeeRow pic={<RowPic name="id" />} title={rec.idReceived ? `${paper.One} received` : `Send your ${paper.one}`} text={rec.idReceived ? `${agency.name} has it` : `${agency.name} waits for ${paper.please}`}>
+            {rec.idReceived ? (
+              <span className="see-tick" role="img" aria-label="Done">
+                <Icon name="check" className="w-[17px] h-[17px]" strokeWidth={3} />
+              </span>
+            ) : (
+              <button type="button" className="see-do see-go" onClick={() => (look ? toast("Only a look. Your traveller taps this on their own phone") : void sendPaper(agency, trip.name, paper))}>
+                Send
+              </button>
+            )}
+          </SeeRow>
+        </div>
+      ),
     });
   }
   own.sort((a, b) => Number(a.ok) - Number(b.ok));
@@ -157,7 +193,7 @@ function Banner({ agency, rateAbove }: { agency: TripAgency; rateAbove?: boolean
 
   const before = phase === "upcoming";
   const todo = own.length > 0 && (
-    <SeeBox title={before ? "Before you go" : left ? "Still to do" : undefined} label="Payment and form" side={`${own.length - left} of ${own.length} done`}>
+    <SeeBox title={before ? "Before you go" : left ? "Still to do" : undefined} label="Payment, papers and form" side={`${own.length - left} of ${own.length} done`}>
       {slots}
     </SeeBox>
   );

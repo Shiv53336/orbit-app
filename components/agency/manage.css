@@ -325,7 +325,7 @@
   overflow: hidden;
   background: var(--color-well);
 }
-.mg-row-pic > img {
+.mg-row-pic > :is(img, svg) {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -335,6 +335,23 @@
 .mg-row-t {
   flex: 1;
   min-width: 0;
+}
+/* A long amount goes under the words before it takes their room: "Payments" is never broken in two */
+.mg-row {
+  flex-wrap: wrap;
+}
+.mg-row > .mg-row-t {
+  flex: 1 1 6em;
+  min-width: min(6em, 100% - 66px);
+  font-size: 0.96875rem;
+}
+.mg-row > .mg-pill {
+  max-width: 100%;
+  margin-left: auto;
+}
+/* Two buttons whose words stay on one line each: beside each other, or one under the other */
+.mg-one-line .pp-btn {
+  white-space: nowrap;
 }
 .mg-row-t b {
   display: block;

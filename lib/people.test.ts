@@ -147,6 +147,8 @@ describe("traveller records", () => {
     expect(doToday([trip({ people }), live], now, String).map((d) => [d.kind, d.title])).toEqual([
       ["roll", "1 not here yet"],
       ["ids", "1 photo ID missing"],
+      // The trip that is on now still waits for its two (AGH-8)
+      ["ids", "2 photo IDs missing"],
     ]);
   });
 });

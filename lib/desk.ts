@@ -10,7 +10,7 @@
  */
 import { joinedCount, payState, travellers, type PayState } from "./agency";
 import { andList } from "./crew";
-import { parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
+import { hasDates, parseISODate, toISODate, tripEndISO, tripPhase } from "./dates";
 import { payTotals } from "./pay/view";
 import type { DoToday } from "./people";
 import type { CurrencyCode, Trip } from "./types";
@@ -108,6 +108,7 @@ export interface DepartureRow {
 function statusText(trip: Pick<Trip, "startDate" | "days">, now: Date): { phase: DeparturePhase; status: string } {
   const p = tripPhase(trip, now);
   if (p.phase === "live") return { phase: "live", status: `Day ${p.day} of ${trip.days.length}` };
+  if (!hasDates(trip)) return { phase: "upcoming", status: "No dates yet" };
   if (p.phase === "upcoming") return { phase: "upcoming", status: p.inDays === 1 ? "Tomorrow" : `In ${p.inDays} days` };
   return { phase: "done", status: "Finished" };
 }

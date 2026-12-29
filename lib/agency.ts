@@ -7,7 +7,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { bookingStatus } from "./bookings";
-import { addDays, diffDays, parseISODate, toISODate, tripPhase } from "./dates";
+import { addDays, diffDays, hasDates, parseISODate, toISODate, tripPhase } from "./dates";
 import { newId } from "./ids";
 import { paidIndex, standing, type Standing } from "./pay/plan";
 import { readJSON, writeJSON } from "./storage";
@@ -300,7 +300,7 @@ export function tripsToRefresh<T extends Pick<Trip, "agency" | "startDate" | "da
   for (const trip of trips) {
     if (!isAgencyOwner(trip, uid) || tripPhase(trip, now).phase === "done") continue;
     const was = trip.agency!;
-    const next: TripAgency = { ...tripAgency(agency, uid), ...(was.leaders ? { leaders: was.leaders } : {}), ...(was.toLead ? { toLead: was.toLead } : {}) };
+    const next: TripAgency = { ...tripAgency(agency, uid), ...(was.leaders ? { leaders: was.leaders } : {}), ...(was.toLead ? { toLead: was.toLead } : {}), ...(was.seats ? { seats: was.seats } : {}), ...(was.paper ? { paper: was.paper } : {}) };
     const same = was.name === next.name && (was.city ?? "") === (next.city ?? "") && (was.phone ?? "") === (next.phone ?? "") && (was.logo ?? null) === (next.logo ?? null);
     if (!same) out.push({ trip, agency: next });
   }
@@ -439,7 +439,9 @@ export function fmtAgo(at: number, now: number): string {
  */
 export function copyExtras(src: Pick<Trip, "startDate" | "pay" | "contacts" | "stays" | "info">, newStart: string): Partial<Pick<Trip, "pay" | "contacts" | "stays" | "info">> {
   const shift = diffDays(parseISODate(newStart), parseISODate(src.startDate));
-  const move = (iso: string | null | undefined) => (iso ? toISODate(addDays(parseISODate(iso), shift)) : null);
+  // From or to a trip without dates there is no number of days to move by
+  const dated = hasDates(src) && hasDates({ startDate: newStart });
+  const move = (iso: string | null | undefined) => (iso && dated ? toISODate(addDays(parseISODate(iso), shift)) : null);
   const out: Partial<Pick<Trip, "pay" | "contacts" | "stays" | "info">> = {};
   if (src.pay) {
     const { paid: _paid, own: _own, records: _records, tallied: _tallied, ...plan } = src.pay;
@@ -663,7 +665,9 @@ export function feedbackSummary(trip: Pick<Trip, "members" | "agency" | "ownerId
     .filter(([, f]) => f.text.trim())
     .map(([id, f]) => ({ member: trip.members.find((m) => m.id === id) ?? null, text: f.text.trim(), stars: f.overall, at: f.at }))
     .sort((a, b) => b.at - a.at);
-  return { answered: entries.length, total: all.filter((m) => m.userId).length, avg, comments };
+  // Someone who answered and has left the app since was asked too
+  const said = new Set(entries.map(([id]) => id));
+  return { answered: entries.length, total: all.filter((m) => m.userId || said.has(m.id)).length, avg, comments };
 }
 
 /** Travellers are asked on the last day of the trip and for two weeks after it. */

@@ -67,7 +67,7 @@ function One({ row, formTitle, onClose }: { row: SignRow; formTitle: string; onC
     const r = copy ? ((await copyText(text)) ? "copied" : "failed") : await send(out, { title, text });
     if (r === "copied") toast("Reminder copied: paste it in your chat");
     if (r === "failed") toastError("Couldn't copy the reminder");
-    else onClose();
+    else if (r !== "closed") onClose();
   }
 
   return (
@@ -111,6 +111,8 @@ function Many({ rows, formTitle, onClose }: { rows: SignRow[]; formTitle: string
 
   async function sendTo(r: SignRow) {
     const result = await send(outFor(r), { title, text: textFor(r) });
+    // Closed without choosing anyone: they still have no reminder
+    if (result === "closed") return;
     if (result === "failed") {
       toastError("Couldn't copy the reminder");
       return;

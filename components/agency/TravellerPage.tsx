@@ -16,6 +16,7 @@ import { useTripData } from "../trip/TripContext";
 import { PaperButton } from "../paper";
 import { Sheet } from "../ui/Sheet";
 import { cn } from "../ui/cn";
+import { paperOf } from "@/lib/paperAsked";
 import { reducedMotion } from "../ui/motion";
 import { LinkSheet } from "./Linking";
 import { TripLeaders } from "./leaders/LeadSheet";
@@ -51,6 +52,7 @@ export function TravellerPage({ memberId, onClose, asked }: { memberId: string; 
   const member = trip.members.find((m) => m.id === memberId);
   if (!member) return null;
 
+  const paper = paperOf(trip);
   const rec = recordOf(trip, member.id);
   const rooms = roomsOf(trip, member.id);
   /** Only the paying travellers have payments, and only they are asked for an ID: the agency's own people are not */
@@ -165,7 +167,7 @@ export function TravellerPage({ memberId, onClose, asked }: { memberId: string; 
               <div className="tv-card-top">
                 <div className="tv-band">
                   <div>
-                    <h2>{isGuest ? "Photo ID" : "Tour leader"}</h2>
+                    <h2>{isGuest ? paper.One : "Tour leader"}</h2>
                     <small>{trip.name}</small>
                   </div>
                   {!rec.idReceived && isGuest && <span className="tv-miss">Missing</span>}
@@ -206,7 +208,7 @@ export function TravellerPage({ memberId, onClose, asked }: { memberId: string; 
                       <PaperButton tone="gold" icon="check" onClick={() => void received()}>
                         Received
                       </PaperButton>
-                      <PaperButton icon="chat" onClick={() => void askId(member)} aria-label={said ? `${log.words(member.id, now)}. Ask ${member.name} again` : `Ask ${member.name} for their photo ID`}>
+                      <PaperButton icon="chat" onClick={() => void askId(member)} aria-label={said ? `${log.words(member.id, now)}. Ask ${member.name} again` : `Ask ${member.name} for their ${paper.one}`}>
                         {said ? "Ask again" : "Ask"}
                       </PaperButton>
                     </div>

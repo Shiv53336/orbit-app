@@ -95,7 +95,8 @@ export async function inviteLeader(trip: Trip, leader: Pick<CrewLeader, "name" |
   const { title, text, code } = await inviteShare(trip);
   const words = `${firstName(leader.name)}, you are the tour leader for ${trip.name}${hasDates(trip) ? `, ${fmtSpan(trip.startDate, tripEndISO(trip))}` : ""}. Please join the trip in Orbit first.\n\n${text}`;
   const r = await send(outgoing(leader.phone, words, tripDialCountries(trip), device), { title, text: words });
-  inviteSent(r === "opened" ? "shared" : r, code, saved);
+  // Closed without choosing anyone: there is nothing to say or to count
+  if (r !== "closed") inviteSent(r === "opened" ? "shared" : r, code, saved);
 }
 
 const fail = (e: unknown) => toastError((e as Error)?.message || "Couldn't save the tour leaders");

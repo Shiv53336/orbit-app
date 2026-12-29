@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import { feedbackSummary, payState } from "@/lib/agency";
 import { guestsJoined } from "@/lib/crew";
-import { fmtSpan, toISODate, tripEndISO } from "@/lib/dates";
+import { toISODate, tripWhen } from "@/lib/dates";
+import { useNow } from "@/lib/hooks";
 import { paidAndFree } from "@/lib/pay/view";
 import type { Trip } from "@/lib/types";
 import { Img, useTripPicture } from "../../paper";
@@ -30,6 +31,7 @@ export function finishedLine(trip: Trip, now: Date): string {
 /** A trip as a small ticket lying on its side. `act`: one more thing to tap on its right. */
 export function MiniTicket({ trip, day, line, live, act, onOpen }: { trip: Trip; /** Today's day of the trip, for a trip to several places */ day?: number; line: ReactNode; live?: boolean; act?: { icon: IconName; label: string; onClick: () => void }; onOpen: () => void }) {
   const picture = useTripPicture(trip, day);
+  const now = useNow(60_000);
   return (
     <div className={cn("ah-mini", act && "ah-mini-act")}>
       <button type="button" onClick={onOpen} className="pp-mini">
@@ -40,7 +42,7 @@ export function MiniTicket({ trip, day, line, live, act, onOpen }: { trip: Trip;
           <b>
             <span className="line-clamp-2">{trip.name}</span>
           </b>
-          <small>{fmtSpan(trip.startDate, tripEndISO(trip))}</small>
+          <small>{tripWhen(trip, now)}</small>
           <em className={cn(live && "ah-live")}>
             {live && <i aria-hidden />}
             <span>{line}</span>

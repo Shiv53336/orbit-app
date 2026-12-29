@@ -8,6 +8,7 @@ import { addDays, tripPhase, toISODate } from "./dates";
 import { headingRow, isDetail, isIberianFirstName, startsAsSurname, type Column } from "./listWords";
 import { NAME_MAX, fold } from "./names";
 import { deviceRegion, dialCountries, hasCountryCode, intlNumber } from "./phone";
+import { paperOf } from "./paperAsked";
 import type { Member, TravellerRecord, Trip } from "./types";
 
 export interface PastedPerson {
@@ -320,12 +321,15 @@ export function doToday(trips: Trip[], now: Date, fmt: (minor: number, trip: Tri
     const part = late + soon < pay.due ? `, of ${fmt(pay.due, trip)} still to come in` : "";
     if (late) out.push({ key: `${trip.id}:pay`, kind: "pay", trip, title: `${fmt(late, trip)} overdue`, text: `${trip.name}, ${people(pay.overdue.length)}${soon ? "" : part}`, action: "Remind", urgent: false });
     if (soon) out.push({ key: `${trip.id}:due`, kind: "due", trip, title: `${fmt(soon, trip)} ${part ? "due soon" : "still to come in"}`, text: `${trip.name}, from ${near.length} ${near.length === 1 ? "person" : "people"}${part}`, action: "Remind", urgent: false });
-    if (p.phase === "upcoming" && p.inDays <= ID_DAYS) {
-      const soon = p.inDays === 1 ? "leaves tomorrow" : `leaves in ${p.inDays} days`;
+    // The first morning is when a missing paper matters most: it stays here until the trip is over, as on Manage
+    if ((p.phase === "upcoming" && p.inDays <= ID_DAYS) || p.phase === "live") {
+      const left = p.phase === "upcoming" ? p.inDays : 0;
+      const soon = p.phase === "live" ? (p.day === 1 ? "starts today" : `is on day ${p.day}`) : left === 1 ? "leaves tomorrow" : `leaves in ${left} days`;
       const ids = idsMissing(trip);
-      if (ids.length) out.push({ key: `${trip.id}:ids`, kind: "ids", trip, title: `${ids.length} photo ID${ids.length === 1 ? "" : "s"} missing`, text: `${trip.name} ${soon}`, action: "Ask", urgent: false });
+      const paper = paperOf(trip);
+      if (ids.length) out.push({ key: `${trip.id}:ids`, kind: "ids", trip, title: `${ids.length} ${ids.length === 1 ? paper.one : paper.more} missing`, text: `${trip.name} ${soon}`, action: "Ask", urgent: false });
       const out2 = guests(trip).filter((m) => !m.userId).length;
-      if (out2 && p.inDays <= 7) out.push({ key: `${trip.id}:join`, kind: "join", trip, title: `${out2} haven't joined`, text: `${trip.name} ${soon}`, action: "Invite", urgent: false });
+      if (out2 && p.phase === "upcoming" && left <= 7) out.push({ key: `${trip.id}:join`, kind: "join", trip, title: `${out2} ${out2 === 1 ? "hasn't" : "haven't"} joined`, text: `${trip.name} ${soon}`, action: "Invite", urgent: false });
     }
   }
   const order: Record<DoToday["kind"], number> = { roll: 0, book: 1, pay: 2, due: 3, ids: 4, join: 5 };
