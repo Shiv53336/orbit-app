@@ -21,7 +21,7 @@ import { ReorderSheet } from "../ReorderSheet";
 import { useTripData } from "../TripContext";
 import type { PlanActs } from "./acts";
 import { AddStop } from "./AddStop";
-import { DayMenu } from "./DayMenu";
+import { DayMenu, DayNotesSheet } from "./DayMenu";
 import { LateSheet } from "./LateSheet";
 import { StopActions } from "./StopActions";
 
@@ -30,7 +30,7 @@ type OpenSheet =
   | { kind: "add"; day: number }
   | { kind: "edit"; stop: Stop; day: number; pin?: boolean; timing?: boolean; note?: boolean }
   | { kind: "stop"; stop: Stop; day: number }
-  | { kind: "day" | "late" | "fit" | "many"; day: number }
+  | { kind: "day" | "notes" | "late" | "fit" | "many"; day: number }
   | { kind: "pick"; title: string; at: LatLng; range?: { from: number; to: number } }
   | { kind: "doc" | "docEdit"; doc: TripDoc };
 
@@ -136,6 +136,7 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
     late: (day) => setOpen({ kind: "late", day }),
     fit: (day) => setOpen({ kind: "fit", day }),
     dayMenu: (day) => setOpen({ kind: "day", day }),
+    dayNotes: (day) => setOpen({ kind: "notes", day }),
     pick: (p) => setOpen({ kind: "pick", ...p }),
     showDay: (day) => reveal(day),
     map: onMap,
@@ -151,7 +152,7 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
       <K extends keyof PlanActs>(k: K) =>
       (...args: unknown[]) =>
         (now.current![k] as (...a: unknown[]) => void)(...args);
-    const keys: (keyof PlanActs)[] = ["addStop", "openStop", "editStop", "viewDoc", "toggleDone", "late", "fit", "dayMenu", "pick", "showDay", "map", "photos", "importPlan"];
+    const keys: (keyof PlanActs)[] = ["addStop", "openStop", "editStop", "viewDoc", "toggleDone", "late", "fit", "dayMenu", "dayNotes", "pick", "showDay", "map", "photos", "importPlan"];
     return Object.fromEntries(keys.map((k) => [k, call(k)])) as unknown as PlanActs;
   }, []);
 
@@ -164,6 +165,7 @@ export function usePlanSheets({ ticket, reveal, saved, onMap, onImport }: { tick
   else if (open?.kind === "edit" && canEdit) sheet = <AddStop key={open.stop.id} stop={open.stop} day={open.day} checkPin={open.pin} timing={open.timing} toNote={open.note} nearby={nearby} onSaved={saved} onClose={close} />;
   else if (open?.kind === "stop" && fresh) sheet = <StopActions key={open.stop.id} stop={fresh} day={open.day} acts={acts} onClose={() => setOpen((o) => (o === open ? null : o))} />;
   else if (open?.kind === "day") sheet = <DayMenu key={open.day} day={open.day} acts={acts} onMoveMany={() => setOpen({ kind: "many", day: open.day })} onClose={() => setOpen((o) => (o === open ? null : o))} />;
+  else if (open?.kind === "notes") sheet = <DayNotesSheet key={open.day} day={open.day} onClose={close} />;
   else if (open?.kind === "many") sheet = <ReorderSheet key={open.day} day={open.day} onClose={close} />;
   else if (open?.kind === "fit")
     sheet = <DayFitSheet key={open.day} trip={trip} day={open.day} en={en} onClose={() => setOpen((o) => (o === open ? null : o))} onEditStop={(stop) => setOpen({ kind: "edit", stop, day: open.day, timing: true })} />;

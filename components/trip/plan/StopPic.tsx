@@ -6,7 +6,7 @@ import { cn } from "../../ui/cn";
 import { useTripData } from "../TripContext";
 
 /** A stop's picture: Orbit's drawing of what it is, or the map with a pin for a stop no drawing fits. */
-export function StopPic({ stop, className }: { stop: Pick<Stop, "place" | "placeEn" | "coords" | "leg">; className?: string }) {
+export function StopPic({ stop, className }: { stop: Pick<Stop, "place" | "placeEn" | "coords" | "leg"> & Partial<Pick<Stop, "chips">>; className?: string }) {
   const { trip } = useTripData();
   return (
     <span className={cn("pl-pic", className)} aria-hidden>

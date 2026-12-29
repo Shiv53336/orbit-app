@@ -58,7 +58,7 @@ const flies = (s: Stop) => FLIES.test(`${s.place} ${s.note} ${(s.chips ?? []).ma
  * Such a time only keeps the stop's place in the day: the AI spaces them an hour apart, whatever the distance.
  */
 const GUESSED_TIME = /time estimated|no time in the plan/i;
-export const timeIsGuessed = (s: Pick<Stop, "chips">): boolean => (s.chips ?? []).some((c) => GUESSED_TIME.test(c.text));
+export const timeIsGuessed = (s: Pick<Stop, "chips" | "said">): boolean => !!s.said || (s.chips ?? []).some((c) => GUESSED_TIME.test(c.text));
 
 /**
  * True when km between a and b can't be covered in the time between them by road.
@@ -163,9 +163,27 @@ export interface DayRoute {
   known: boolean;
   /** Legs left out of km because a pin looks wrong */
   suspect: number;
+  /** The plan's own drives with stops on the way, from stop `from` to stop `to`: each counts once, in place of the legs in it */
+  drives: { from: number; to: number; km: number; minutes: number }[];
+}
+
+/** The plan's drives that run past one stop or more, while the stop each ends at still comes later that day. */
+export function planDrives(stops: Pick<Stop, "id" | "drive">[]): DayRoute["drives"] {
+  const out: DayRoute["drives"] = [];
+  let done = 0;
+  stops.forEach((s, i) => {
+    if (!s.drive || i < done) return;
+    const to = stops.findIndex((x) => x.id === s.drive!.toStopId);
+    if (to <= i) return;
+    out.push({ from: i, to, km: s.drive.km, minutes: s.drive.minutes });
+    done = to;
+  });
+  return out;
 }
 
 export function dayRoute(stops: Stop[]): DayRoute {
+  const drives = planDrives(stops);
+  const inDrive = (i: number) => drives.some((d) => i >= d.from && i < d.to);
   const legs: (LegInfo | null)[] = [];
   let km = 0;
   let minutes = 0;
@@ -180,6 +198,7 @@ export function dayRoute(stops: Stop[]): DayRoute {
   for (let i = 0; i < stops.length - 1; i++) {
     const leg = legBetween(stops[i], stops[i + 1]);
     legs.push(leg);
+    if (inDrive(i)) continue;
     if (leg?.suspect) suspect++;
     else if (leg) {
       km += leg.km;
@@ -199,7 +218,7 @@ export function dayRoute(stops: Stop[]): DayRoute {
   let from = -1;
   stops.forEach((s, i) => {
     if (!s.coords) return;
-    if (from >= 0 && i - from > 1 && legs.slice(from, i).every((l) => l === null)) {
+    if (from >= 0 && i - from > 1 && !Array.from({ length: i - from }, (_, k) => from + k).some(inDrive) && legs.slice(from, i).every((l) => l === null)) {
       const across = legBetween(stops[from], s);
       if (across && !across.suspect) {
         km += across.km;
@@ -211,7 +230,16 @@ export function dayRoute(stops: Stop[]): DayRoute {
     }
     from = i;
   });
-  return { legs, km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect };
+  for (const d of drives) {
+    km += d.km;
+    minutes += d.minutes;
+    if (d.minutes) {
+      travelMinutes += d.minutes;
+      about += d.minutes;
+    } else timeUnknown = aboutUnknown = true;
+    known = true;
+  }
+  return { legs, drives, km: Math.round(km), minutes, travelMinutes: timeUnknown ? 0 : travelMinutes, ...(ruled && !aboutUnknown && about > 0 ? { aboutMinutes: about } : {}), estimated, known, suspect };
 }
 
 /** "212 km · 4h 30m" for a day or the trip, "about 5h" with a trek in it; the time is left out when none is known. */

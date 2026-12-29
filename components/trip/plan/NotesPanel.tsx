@@ -24,6 +24,7 @@ export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop
       ),
     [trip.days],
   );
+  const ofDays = trip.days.flatMap((d, i) => (d.notes?.length || d.late || d.stayNote ? [{ d, day: i + 1 }] : []));
   const hasStops = trip.days.some((d) => d.stops.length > 0);
   return (
     <>
@@ -36,6 +37,18 @@ export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop
           </button>
         )}
       </div>
+      {ofDays.map(({ d, day }) => (
+        <button key={`day-${day}`} type="button" className="pl-nt" onClick={() => acts.dayNotes(day)}>
+          <span className="pl-pic pl-pic-tile pl-nd" aria-hidden>
+            {day}
+          </span>
+          <span>
+            <b className="line-clamp-4">{d.notes?.join("\n") || d.late || d.stayNote}</b>
+            <small>Day {day}, the whole day</small>
+          </span>
+          <Icon name="chevronRight" strokeWidth={1.9} />
+        </button>
+      ))}
       {notes.map(({ s, day }) => (
         <button key={s.id} type="button" data-note={s.id} className="pl-nt" onClick={() => acts.openStop(s, day)}>
           <StopPic stop={s} className="pl-pic-tile" />
@@ -48,7 +61,7 @@ export function NotesPanel({ acts, onAdd }: { acts: PlanActs; onAdd: (stop: Stop
           <Icon name="chevronRight" strokeWidth={1.9} />
         </button>
       ))}
-      {!notes.length && (
+      {!notes.length && !ofDays.length && (
         <div className="pp-card mt-2.5 p-5">
           <p className="t-title text-ink">No notes yet</p>
           <p className="pl-p mt-1">Notes you add to a stop, like what to carry or a dress code, show up here.</p>

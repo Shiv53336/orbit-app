@@ -20,6 +20,8 @@ export interface PlanActs {
   fit: (day: number) => void;
   /** Everything else about a day */
   dayMenu: (day: number) => void;
+  /** What the plan says for the whole day: warnings, the night stay, leaving late */
+  dayNotes: (day: number) => void;
   /** Well-known places around a spot, to tick and add to some days */
   pick: (p: { title: string; at: LatLng; range?: { from: number; to: number } }) => void;
   /** Open a day in the list and bring it into view */

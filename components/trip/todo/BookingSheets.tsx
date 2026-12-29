@@ -116,7 +116,7 @@ export function BookingForm({ booking, draft, onAdded, onClose }: { booking: Boo
           <label className="td-lab" htmlFor="bk-title">
             What needs booking
           </label>
-          <input id="bk-title" required autoFocus={!booking && !draft?.title} maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Hotel for day 3" className="td-wf" />
+          <input id="bk-title" required autoFocus={!booking && !draft?.title} maxLength={240} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Hotel for day 3" className="td-wf" />
         </div>
         <div>
           <span className="td-lab">Priority</span>

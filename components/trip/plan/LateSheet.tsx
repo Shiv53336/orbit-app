@@ -54,6 +54,9 @@ export function LateSheet({ day, onClose }: { day: number; onClose: () => void }
   }, [stops, nowMin, en]);
   const [picked, setPicked] = useState<number | null>(null);
   const delay = picked && options.includes(picked) ? picked : firstChoice(options, late);
+  /** What the group's own plan says about leaving late that day */
+  const says = trip.days[day - 1]?.late?.trim() ?? "";
+  const [allSaid, setAllSaid] = useState(false);
   const [applied, setApplied] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const nextDay = day < trip.days.length ? day + 1 : null;
@@ -202,6 +205,19 @@ export function LateSheet({ day, onClose }: { day: number; onClose: () => void }
                 {fmtDuration(m)}
               </button>
             ))}
+          </div>
+        )}
+
+        {says && (
+          <div className="pl-tip pl-tsay">
+            <p className={cn("whitespace-pre-line", !allSaid && "line-clamp-3")}>
+              <b>The plan says:</b> {says}
+            </p>
+            {says.length > 130 && (
+              <button type="button" onClick={() => setAllSaid(!allSaid)} aria-expanded={allSaid}>
+                {allSaid ? "Less" : "More"}
+              </button>
+            )}
           </div>
         )}
 

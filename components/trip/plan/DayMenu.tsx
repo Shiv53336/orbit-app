@@ -8,6 +8,7 @@ import { dayStay, dayTitle, editedDay, stopPlace, usePlanEnglish } from "@/lib/p
 import { sayDay } from "@/lib/planWords";
 import { currentTrip } from "@/lib/ops";
 import { repo } from "@/lib/repo";
+import { LIMITS } from "@/lib/import/draft";
 import { tripMinutes } from "@/lib/tripClock";
 import type { Day } from "@/lib/types";
 import { PaperButton } from "../../paper";
@@ -53,19 +54,20 @@ export function DayMenu({ day, acts, onMoveMany, onClose }: { day: number; acts:
     >
       <div>
         {canEdit ? (
-          <Row icon="bed" label="Night stay" sub={stay || "Not set"} onClick={() => setEditing(true)} />
+          <Row icon="bed" label="Night stay" sub={[stay || "Not set", d.stayNote].filter(Boolean).join(". ")} onClick={() => setEditing(true)} />
         ) : (
           stay && (
             <div className="pl-o">
               <Icon name="bed" strokeWidth={1.9} />
               <span>
                 Night stay
-                <small>{stay}</small>
+                <small className="line-clamp-3">{[stay, d.stayNote].filter(Boolean).join(". ")}</small>
               </span>
             </div>
           )
         )}
         {canEdit && <Row icon="pencil" label="Name this day" sub={title && !DEFAULT_TITLE.test(title) ? title : "Not named yet"} onClick={() => setEditing(true)} />}
+        {(d.notes?.length || d.late || canEdit) && <Row icon="alert" label="Notes for the day" sub={d.notes?.join(" ") || (d.late ? "If you leave late" : "None yet")} onClick={d.notes?.length || d.late ? go(() => acts.dayNotes(day)) : () => setEditing(true)} />}
         <Row icon="map" label="See it on the map" onClick={go(() => acts.map(day))} />
         {over && <Row icon="image" label="Photos from this day" onClick={go(() => acts.photos(day))} />}
         {canEdit && over && <Row icon="plus" label="Add a stop" onClick={go(() => acts.addStop(day))} />}
@@ -82,10 +84,57 @@ function Row({ icon, label, sub, onClick }: { icon: IconName; label: string; sub
       <Icon name={icon} strokeWidth={1.9} />
       <span>
         {label}
-        {sub && <small>{sub}</small>}
+        {sub && <small className="line-clamp-3">{sub}</small>}
       </span>
       <Icon name="chevronRight" className="pl-end" strokeWidth={2} />
     </button>
+  );
+}
+
+/** What the plan says for the whole day, to read: the warnings, the night stay and what to do when leaving late. */
+export function DayNotesSheet({ day, onClose }: { day: number; onClose: () => void }) {
+  const { trip, canEdit } = useTripData();
+  const [en] = usePlanEnglish(trip);
+  const [editing, setEditing] = useState(false);
+  const d = trip.days[day - 1];
+  if (!d) return null;
+  if (editing) return <DaySheet day={day} onClose={onClose} />;
+  const part = (icon: IconName, title: string, texts: string[]) =>
+    texts.length > 0 && (
+      <section className="pl-say2">
+        <h3>
+          <Icon name={icon} strokeWidth={1.9} />
+          {title}
+        </h3>
+        {texts.map((t, i) => (
+          <p key={i}>{t}</p>
+        ))}
+      </section>
+    );
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={
+        <span className="pl-sht">
+          Notes for the day
+          <small>{sayDay(dayDate(trip, day))}</small>
+        </span>
+      }
+      footer={
+        canEdit ? (
+          <PaperButton className="w-full" onClick={() => setEditing(true)}>
+            Change them
+          </PaperButton>
+        ) : undefined
+      }
+    >
+      <div>
+        {part("alert", "Good to know", d.notes ?? [])}
+        {part("timer", "If you leave late", d.late?.split("\n").filter(Boolean) ?? [])}
+        {part("bed", dayStay(d, en) ? `Night stay, ${dayStay(d, en)}` : "Night stay", d.stayNote ? [d.stayNote] : [])}
+      </div>
+    </Sheet>
   );
 }
 
@@ -98,7 +147,21 @@ function DaySheet({ day, onClose }: { day: number; onClose: () => void }) {
   const [began] = useState({ title: titleOf(trip.days[day - 1]), stay: trip.days[day - 1]?.stay ?? "" });
   const [title, setTitle] = useState(began.title);
   const [stay, setStay] = useState(began.stay);
+  const old = trip.days[day - 1];
+  const [was] = useState({ stayNote: old?.stayNote ?? "", notes: (old?.notes ?? []).join("\n"), late: old?.late ?? "" });
+  const [facts, setFacts] = useState(was);
   const [busy, setBusy] = useState(false);
+
+  /** The day with the notes that were changed here; an emptied one goes */
+  function noted(d: Day): Day {
+    const { stayNote, notes, late, ...rest } = d;
+    const kept = {
+      stayNote: facts.stayNote === was.stayNote ? stayNote : facts.stayNote.trim(),
+      notes: facts.notes === was.notes ? notes : facts.notes.split("\n").map((n) => n.trim()).filter(Boolean),
+      late: facts.late === was.late ? late : facts.late.trim(),
+    };
+    return { ...rest, ...(kept.stayNote ? { stayNote: kept.stayNote } : {}), ...(kept.notes?.length ? { notes: kept.notes } : {}), ...(kept.late ? { late: kept.late } : {}) };
+  }
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -108,7 +171,7 @@ function DaySheet({ day, onClose }: { day: number; onClose: () => void }) {
       const now = (await currentTrip(trip.id)) ?? trip;
       const titled = (d: Day) => (title === began.title ? d.title : title.trim() || (DEFAULT_TITLE.test(d.title) ? d.title : `Day ${day}`));
       const slept = (d: Day) => (stay === began.stay ? d.stay : stay.trim() || undefined);
-      await repo().updateTrip(trip.id, { days: now.days.map((d, i) => (i === day - 1 ? editedDay(d, titled(d), slept(d)) : d)) }, now);
+      await repo().updateTrip(trip.id, { days: now.days.map((d, i) => (i === day - 1 ? noted(editedDay(d, titled(d), slept(d))) : d)) }, now);
       onClose();
     } catch (err) {
       setBusy(false);
@@ -123,18 +186,32 @@ function DaySheet({ day, onClose }: { day: number; onClose: () => void }) {
           <label className="pl-lab" htmlFor="day-title">
             Name of the day
           </label>
-          <input id="day-title" maxLength={70} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Old town and the harbour" className="pl-wf" />
+          <input id="day-title" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Old town and the harbour" className="pl-wf" />
         </div>
         <div>
           <label className="pl-lab" htmlFor="day-stay">
             Night stay
           </label>
-          <input id="day-stay" maxLength={50} value={stay} onChange={(e) => setStay(e.target.value)} placeholder="Harbour hotel" className="pl-wf" />
+          <input id="day-stay" maxLength={60} value={stay} onChange={(e) => setStay(e.target.value)} placeholder="Harbour hotel" className="pl-wf" />
         </div>
+        <Words id="day-stay-note" label="About the stay" placeholder="Book ahead, parking" value={facts.stayNote} max={500} onChange={(stayNote) => setFacts({ ...facts, stayNote })} />
+        <Words id="day-notes" label="Notes for the day, one to a line" placeholder="What everyone should know" value={facts.notes} max={6000} onChange={(notes) => setFacts({ ...facts, notes })} />
+        <Words id="day-late" label="If you leave late" placeholder="What to skip, and by when to leave" value={facts.late} max={LIMITS.late} onChange={(late) => setFacts({ ...facts, late })} />
         <PaperButton type="submit" tone="navy" loading={busy}>
           Save
         </PaperButton>
       </form>
     </Sheet>
+  );
+}
+
+function Words({ id, label, placeholder, value, max, onChange }: { id: string; label: string; placeholder: string; value: string; max: number; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <label className="pl-lab" htmlFor={id}>
+        {label}
+      </label>
+      <textarea id={id} maxLength={max} rows={Math.min(7, Math.max(2, Math.ceil(value.length / 40)))} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="pl-wf pl-wt" />
+    </div>
   );
 }

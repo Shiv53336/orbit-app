@@ -89,7 +89,8 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
   const n = stops.length;
   const done = stops.filter((s) => s.done).length;
   // The live day counts down: once a leg is behind the group, the km still to go (to a stop that isn't done yet)
-  const left = isToday ? route.legs.reduce((t, l, i) => t + (l && !l.suspect && !stops[i + 1]?.done ? l.km : 0), 0) : 0;
+  const inDrive = (i: number) => route.drives.some((d) => i >= d.from && i < d.to);
+  const left = isToday ? route.legs.reduce((t, l, i) => t + (l && !l.suspect && !inDrive(i) && !stops[i + 1]?.done ? l.km : 0), 0) + route.drives.reduce((t, d) => t + (stops[d.to].done ? 0 : d.km), 0) : 0;
   const total = dayTotals(day);
   const under = isToday && done < n && route.known && left < route.km - 0.5;
   // A day gone by is told by its stops; its km are in the Map view
@@ -190,6 +191,7 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
             {seen && (
               <div>
                 <div className="pl-ls">
+                  {!sorting && <DayNotes day={day} onOpen={() => acts.dayNotes(dayNum)} />}
                   {fit && <DayFitBanner fit={fit} onOpen={() => acts.fit(dayNum)} className="pl-wrn-in !mt-0" />}
                   {n > 0 ? (
                     <DayStops
@@ -258,6 +260,23 @@ export const DayCard = memo(function DayCard(p: DayCardProps) {
     </section>
   );
 }, same);
+
+/** The day's own notes over its stops: a road that shuts at night, a holiday crowd. The whole of each is a tap away. */
+function DayNotes({ day, onOpen }: { day: Day; onOpen: () => void }) {
+  const notes = day.notes ?? [];
+  if (!notes.length) return null;
+  return (
+    <button type="button" className="pl-dn" onClick={onOpen} aria-label={`Notes for the day: ${notes.join(" ")}`}>
+      {notes.slice(0, 2).map((n, i) => (
+        <span key={i}>
+          <Icon name="alert" strokeWidth={1.9} />
+          <span>{n}</span>
+        </span>
+      ))}
+      {notes.length > 2 && <b>{notes.length - 2} more</b>}
+    </button>
+  );
+}
 
 /** A card draws again only when something it shows has changed */
 function same(a: DayCardProps, b: DayCardProps): boolean {

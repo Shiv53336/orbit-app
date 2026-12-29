@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { closingAlert } from "@/lib/cutoff";
 import { fmtTime } from "@/lib/dates";
-import { mapsDirectionsUrl, type dayRoute, type LegInfo } from "@/lib/geo";
+import { fmtKm, mapsDirectionsUrl, type dayRoute, type LegInfo } from "@/lib/geo";
+import { clock as clockOf, toMin } from "@/lib/dayTimes";
+import { fmtClimbTime } from "@/lib/track";
 import { closingTrouble, fixedStops, movable, movedOrder, newTimes, staying } from "@/lib/planOrder";
 import { oneLine } from "@/lib/homeTrip";
 import { stopNote, stopPlace } from "@/lib/planText";
@@ -87,7 +89,7 @@ export function DayStops(p: DayStopsProps) {
         {list.map((stop, i) => (
           <li key={stop.id} data-stop={stop.id} data-open-stop={sorting && !stop.done && !locked.includes(stop.id) ? "" : undefined} className={cn("pl-stp", stop.done && "pl-over", stop.id === p.nextId && "pl-next")}>
             <Row {...p} stop={stop} next={list[i + 1]} hold={hold} grip={!sorting || stop.done ? null : locked.includes(stop.id) ? <Lock time={stop.time} /> : drag.grip(stop)} />
-            {!sorting && i < list.length - 1 && <Way from={stop} to={list[i + 1]} leg={p.route.legs[i]} before={p.route.legs[i - 1]} {...p} />}
+            {!sorting && i < list.length - 1 && <Way from={stop} to={list[i + 1]} leg={p.route.legs[i]} drive={p.route.drives.find((d) => d.from === i)} before={p.route.legs[i - 1]} {...p} />}
           </li>
         ))}
       </ol>
@@ -133,6 +135,8 @@ function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsBy
   // The closing time stands beside the stop's own, unless its note already says it
   const said = stop.closesAt ? `${note} ${chips.map((c) => c.text).join(" ")}`.includes(fmtTime(stop.closesAt).replace(/\s?[AP]M$/, "")) : false;
   const tight = closingAlert(stop, isToday ? nowMin : null);
+  // How long the group stays, while it ends the same day
+  const stay = stop.stayMin && toMin(stop.time) + stop.stayMin < 24 * 60 ? stop.stayMin : 0;
   return (
     <>
       {/* On the live day a stop can be swiped right to mark it done (the circle does the same) */}
@@ -143,7 +147,10 @@ function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsBy
               <StopPic stop={stop} />
             </span>
             <span>
-              <span className="pl-tm">{fmtTime(stop.time)}</span>
+              <span className="pl-tm">
+                {fmtTime(stop.time)}
+                {stay > 0 && ` to ${fmtTime(clockOf(toMin(stop.time) + stay))}`}
+              </span>
               {stop.closesAt && (!said || tight) && <span className={cn("pl-shut", tight && "pl-shut-bad")}>closes {fmtTime(stop.closesAt)}</span>}
               <b>{place}</b>
               {note && <small>{note}</small>}
@@ -196,12 +203,12 @@ function Tags({ chips }: { chips: StopChip[] }) {
 }
 
 /** How far to the next stop, on the dotted line between the two: a tap opens the way there. A distance that can't be right for the times asks to check the pin instead. */
-function Way({ from, to, leg, before, dayNum, en, canEdit, acts }: DayStopsProps & { from: Stop; to: Stop; leg: LegInfo | null | undefined; before: LegInfo | null | undefined }) {
+function Way({ from, to, leg, drive, before, dayNum, en, canEdit, acts }: DayStopsProps & { from: Stop; to: Stop; leg: LegInfo | null | undefined; /** The plan's own drive that starts here and runs past the next stop */ drive: { km: number; minutes: number } | undefined; before: LegInfo | null | undefined }) {
   const unit = useDistanceUnit();
-  const words = legWords(from, to, leg, unit);
+  const words = drive && from.drive ? `${fmtKm(drive.km, false, unit)}${drive.minutes ? `, ${fmtClimbTime(drive.minutes)}` : ""} to ${from.drive.to}` : legWords(from, to, leg, unit);
   // Which pin to check: when the ways on both sides of this stop look wrong, it's this stop's pin; otherwise the next one's
   const pinOf = before?.suspect ? from : to;
-  if (leg?.suspect && canEdit)
+  if (leg?.suspect && canEdit && !drive)
     return (
       <div className="pl-km">
         {words && `${words}, `}
