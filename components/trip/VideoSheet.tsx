@@ -299,7 +299,7 @@ export function VideoSheet({ onClose, initialDay }: { onClose: () => void; initi
           totals.photos ? many(totals.photos, "photo") : "",
         ]
           .filter(Boolean)
-          .join(", ") + (totals.stops < totals.planned ? `. ${totals.planned - totals.stops === 1 ? "1 stop isn't" : `${totals.planned - totals.stops} stops aren't`} on the map yet, so the drive leaves ${totals.planned - totals.stops === 1 ? "it" : "them"} out.` : ". Upright, ready for Status and Reels");
+          .join(", ") + (totals.stops < totals.planned ? `. ${totals.planned - totals.stops === 1 ? "1 stop isn't" : `${totals.planned - totals.stops} stops aren't`} on the map yet, so the drive leaves ${totals.planned - totals.stops === 1 ? "it" : "them"} out.` : able === false ? "" : ". Upright, ready for Status and Reels");
 
   // Paused: the video keeps its shape in what the controls leave of the room
   const open = !story || !playing || phase.kind !== "setup";

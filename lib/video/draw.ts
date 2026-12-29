@@ -522,8 +522,8 @@ export class VideoRenderer {
     ctx.textAlign = "right";
     ctx.font = `800 26px ${this.font}`;
     ctx.fillText(fmtClock(clock), VW - 34, 134);
-    if (g.day.km < 1) return;
     ctx.textAlign = "left";
+    if (g.day.km < 1) return;
     ctx.fillText(this.far(km, g.day.estimated), 34, 134);
   }
 
@@ -547,7 +547,7 @@ export class VideoRenderer {
       [this.mainWay(), st.totals.km >= 1 ? this.far(st.totals.km, st.totals.estimated) : ""],
       ["people", `${st.members.length} traveller${st.members.length === 1 ? "" : "s"}`],
     ];
-    const chips = facts.flatMap(([icon, text]) => (text ? [{ icon, text, w: ctx.measureText(text).width + (icon ? 66 : 34) }] : []));
+    const chips = facts.flatMap(([icon, text]) => (text ? [{ icon, text, w: ctx.measureText(text).width + (icon ? 72 : 34) }] : []));
     const rows: (typeof chips)[] = [[]];
     for (const c of chips) {
       const row = rows[rows.length - 1];
@@ -603,7 +603,7 @@ export class VideoRenderer {
             if (c.icon) sign(ctx, c.icon, x + 28, chipsAt + r * 52 + 21, "#FFFFFF", 0.8);
             ctx.fillStyle = "#FFFFFF";
             ctx.font = `700 20px ${this.font}`;
-            ctx.fillText(c.text, x + (c.icon ? 49 : 17), chipsAt + r * 52 + 28);
+            ctx.fillText(c.text, x + (c.icon ? 55 : 17), chipsAt + r * 52 + 28);
             x += c.w + 10;
           }
         });
@@ -633,6 +633,8 @@ export class VideoRenderer {
     ctx.fillRect(0, 0, VW, VH);
     const img = this.images.get(COVER_KEY);
     if (!img) return;
+    // Fading in or out, the picture and its shade are two more layers over the navy: as many under it, or a line shows where it ends
+    for (let i = 0; i < 2; i++) ctx.fillRect(0, h, VW, VH - h);
     const s = Math.max(VW / img.width, h / img.height) * zoom;
     ctx.save();
     ctx.beginPath();
@@ -894,11 +896,14 @@ export class VideoRenderer {
     // ---------- Numbers: only those that are known
     const c = ease(prog(u, 0.8, 2.0));
     const n = st.totals;
+    // Counting up; the word follows the figure. With no pins at all, the days' cards named the places instead of a drive
+    const count = (of: number, one: string) => [String(Math.round(of * c)), Math.round(of * c) === 1 ? one : `${one}s`];
+    const stops = n.km < 1 && !this.tripBox ? n.planned : n.stops;
     const tiles = [
       ...(n.km >= 1 ? [[n.km < 10 ? fmtDistance(Math.max(1, n.km * c), n.estimated, this.unit) : this.far(n.km * c, n.estimated), "on the way"]] : []),
       ...(n.minutes > 0 ? [[fmtDuration(n.minutes * c), "on the road"]] : []),
-      ...(n.stops > 0 ? [[String(Math.round(n.stops * c)), n.stops === 1 ? "stop" : "stops"]] : []),
-      ...(n.photos > 0 ? [[String(Math.round(n.photos * c)), n.photos === 1 ? "photo" : "photos"]] : []),
+      ...(stops > 0 ? [count(stops, "stop")] : []),
+      ...(n.photos > 0 ? [count(n.photos, "photo")] : []),
       ...(n.km < 1 && n.minutes === 0 ? [[String(n.days), n.days === 1 ? "day" : "days"]] : []),
     ].slice(0, 4);
     const rows = Math.ceil(tiles.length / 2);
