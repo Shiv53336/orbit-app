@@ -46,35 +46,6 @@ export function useSettle() {
   };
 }
 
-/**
- * Takes back many payments that were marked in one tap (BigSettle.tsx). Written to the money log as one line: 85 of
- * them would push everything else out of sight.
- */
-export function useTakeBackAll() {
-  const { trip, user } = useTripData();
-  return async function takeBackAll(list: Payment[]): Promise<void> {
-    holdTaps();
-    waitForQuiet();
-    const title = `${list.length} payments`;
-    const total = { ...list[0], amountPaise: list.reduce((n, p) => n + p.amountPaise, 0) };
-    const log = (restored = false) => void repo().add(trip.id, "moneyLog", { ...removalEntry(newId(), user.id, Date.now(), { payment: total }, restored), title }).catch(() => undefined);
-    try {
-      await Promise.all(list.map((p) => repo().remove(trip.id, "payments", p.id)));
-    } catch (e) {
-      toastError((e as Error).message || "Couldn't take them back");
-      return;
-    }
-    log();
-    toast(`${title} taken back, balances updated`, {
-      label: "Undo",
-      run: () => {
-        void Promise.all(list.map((p) => repo().add(trip.id, "payments", p)));
-        log(true);
-      },
-    });
-  };
-}
-
 /** Takes a recorded payment back. It is written to the money log, unless it was made only a moment ago (a plain Undo). */
 export function useTakeBack() {
   const { trip, user } = useTripData();

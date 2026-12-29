@@ -104,6 +104,27 @@ const PATHS: Record<string, ReactNode> = {
       <circle cx="17" cy="17" r="2" />
     </>
   ),
+  // The ways to travel, for the tags an imported plan carries
+  plane: <path d="M12 3c.9 0 1.5 1 1.5 2.5V9l7.5 4.5V16l-7.5-2.3v4L16 19.5V21l-4-1-4 1v-1.5l2.5-1.8v-4L3 16v-2.5L10.5 9V5.5C10.5 4 11.1 3 12 3z" />,
+  train: (
+    <>
+      <rect x="5" y="3" width="14" height="14" rx="3" />
+      <path d="M5 11h14M12 3v8M8.5 17 6.5 21M15.5 17l2 4M9 14h.01M15 14h.01" />
+    </>
+  ),
+  bus: (
+    <>
+      <rect x="4" y="4" width="16" height="13" rx="2.5" />
+      <path d="M4 11h16M8 14h.01M16 14h.01M7 17v3M17 17v3M9 7h6" />
+    </>
+  ),
+  boat: <path d="M4 14h16l-2.5 4.5h-11zM11 3v11M11 4l6.5 7H11M3 21.5h18" />,
+  walk: (
+    <>
+      <circle cx="13" cy="4.2" r="1.7" />
+      <path d="m9 21 2.5-5.5L10 12l1.5-4.5L14.5 10l3 1M11.5 7.5 8 9.5l-.5 3M11.5 15.5 14 17.5l1 3.5" />
+    </>
+  ),
   wifiOff: (
     <>
       <line x1="2" y1="2" x2="22" y2="22" />
@@ -448,12 +469,12 @@ export function Icon({ name, className = "w-4 h-4", strokeWidth = 2.2 }: { name:
 }
 
 /** Orbit mark: a gold world inside an open orbit, the white moon leading (same drawing as public/icons/icon.svg). */
-export function OrbitMark({ className = "w-9 h-9", moon = true, onPaper = false }: { className?: string; moon?: boolean; /** On a light ground: its moon is navy, as white can't be seen there */ onPaper?: boolean }) {
+export function OrbitMark({ className = "w-9 h-9", moon = true }: { className?: string; moon?: boolean }) {
   return (
     <svg className={className} viewBox="0 0 40 40" fill="none" aria-hidden="true">
       <path d="M35.96 11.51A18.08 18.08 0 1 1 19.37 1.93" stroke="#E9C46A" strokeWidth="3.84" strokeLinecap="round" />
       <circle cx="20" cy="20" r="10.17" fill="#E9C46A" />
-      {moon && <circle cx="29.04" cy="4.34" r="3.39" fill={onPaper ? "#14213d" : "#fff"} />}
+      {moon && <circle cx="29.04" cy="4.34" r="3.39" fill="#fff" />}
     </svg>
   );
 }

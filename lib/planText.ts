@@ -42,11 +42,50 @@ export function stopNote(s: Pick<Stop, "note" | "noteEn" | "placeEn">, en: boole
   return en && s.placeEn ? s.noteEn || s.note : s.note;
 }
 
-/** The title a new day gets ("Day 4 Highlights"): nobody wrote it, so it is never shown as the day's name */
-export const AUTO_TITLE = /^Day \d+ Highlights$/;
+/** The title a new day gets: nobody wrote it, so it is never shown as the day's name */
+export const autoTitle = (day: number): string => `Day ${day} Highlights`;
+/** The same, with what older versions of the app wrote ("Arrival & Kickoff"), and "Day 2", which a cleared name was saved as */
+export const AUTO_TITLE = /^(?:Day \d+(?: Highlights)?|Arrival & Kickoff|Wrap-up & Departure)$/;
 
+/** The day's own name, or "" while nobody has given it one */
 export function dayTitle(d: Pick<Day, "title" | "titleEn">, en: boolean): string {
-  return en && d.titleEn ? d.titleEn : d.title;
+  const title = en && d.titleEn ? d.titleEn : d.title;
+  return AUTO_TITLE.test(title) ? "" : title;
+}
+
+/** Longer than this, a day's name takes a third line on its card */
+const CARD_NAME = 30;
+/** A name that is not a route is cut here, after a whole word */
+const CARD_WORDS = 44;
+
+/**
+ * A day's name as its card says it, in one or two lines: "Hosur to Anantapur" for "Hosur → Bhoga Nandeeshwara → Adiyogi
+ * → Lepakshi → Anantapur". What stands in brackets goes first. The whole name is on the opened day.
+ */
+export function shortDayTitle(title: string): string {
+  const whole = title.trim();
+  if (whole.length <= CARD_NAME) return whole;
+  const bare = whole.replace(/\s*[([][^)\]]*[)\]]/g, "").replace(/\s+/g, " ").trim() || whole;
+  const stops = bare.split(/\s*(?:→|➔|➜|->|=>|–>)\s*/).filter(Boolean);
+  if (stops.length > 1) {
+    const [from, to] = [stops[0], stops[stops.length - 1]];
+    return cut(from === to ? `${from} and back` : `${from} to ${to}`);
+  }
+  return cut(bare);
+}
+function cut(s: string): string {
+  if (s.length <= CARD_WORDS) return s;
+  const head = s.slice(0, CARD_WORDS + 1);
+  const end = head.lastIndexOf(" ");
+  return `${(end > CARD_WORDS / 2 ? head.slice(0, end) : s.slice(0, CARD_WORDS)).replace(/[\s,;:&–—-]+$/, "")}…`;
+}
+
+/**
+ * Where a very long name may break when it has no room: "Thiruvanantha-puram" rather than a lone "m" on the next line.
+ * A soft hyphen after a vowel, at least four letters from either end; nothing shows while the name fits.
+ */
+export function softBreaks(text: string): string {
+  return text.replace(/[A-Za-z]{12,}/g, (w) => w.replace(/(?<=^.{3,}[aeiou])(?=[bcdfghjklmnpqrstvwxyz]{1,2}[aeiou].{2,}$)/gi, "\u00ad"));
 }
 
 export function dayStay(d: Pick<Day, "stay" | "stayEn">, en: boolean): string {

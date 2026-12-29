@@ -198,7 +198,7 @@ describe("shares split", () => {
   it("leaves out people with 0 shares and ignores ex-members", () => {
     const e = { ...base, shareUnits: { shiv: 3, aarav: 0, ghost: 4, priya: 1 } };
     expect(expenseShares(e, members)).toEqual({ shiv: 93750, priya: 31250 });
-    expect(splitLabel(e, members).text).toBe("By shares");
+    expect(splitLabel(e, members).text).toBe("By shares (3:1)");
   });
 
   it("falls back to an equal split when no one has a share", () => {
@@ -257,10 +257,8 @@ describe("currencies around the world", () => {
   it("a phone outside the first twelve countries starts in its own currency, not in rupees", () => {
     const want: Record<string, string> = { "en-CA": "CAD", "de-CH": "CHF", "zh-CN": "CNY", "id-ID": "IDR", "vi-VN": "VND", "ko-KR": "KRW", "pt-BR": "BRL", "ar-SA": "SAR", "en-NZ": "NZD", "es-MX": "MXN", "en-ZA": "ZAR", "tr-TR": "TRY" };
     for (const [locale, code] of Object.entries(want)) expect([locale, currencyForLocale(locale)]).toEqual([locale, code]);
-    expect(currencyForLocale("ar-KW")).toBe("KWD");
-    for (const l of ["bg-BG", "sr-ME", "sq-XK", "fr-MC", "ca-AD"]) expect([l, currencyForLocale(l)]).toEqual([l, "EUR"]);
-    // A country Orbit has no currency for: dollars, never rupees
-    expect(currencyForLocale("en-AQ")).toBe("USD");
+    // A country Orbit has no currency for yet (three decimals): dollars, never rupees
+    expect(currencyForLocale("ar-KW")).toBe("USD");
     expect(currencyForLocale("en-IN")).toBe("INR");
   });
 
@@ -281,14 +279,14 @@ describe("currencies around the world", () => {
   });
 
   it("a code this build doesn't know keeps its own balance and its own name, and is never read as rupees", () => {
-    const newer = { currency: "QQQ" as never };
-    expect(currencyOf(newer)).toBe("QQQ");
+    const newer = { currency: "KWD" as never };
+    expect(currencyOf(newer)).toBe("KWD");
     expect(currencyOf({})).toBe("INR");
     expect(currencyOf({ currency: "not a code" as never })).toBe("INR");
-    expect(formatMoney(125050, "QQQ" as never)).toBe("QQQ 1,250.50");
-    expect(currencyMeta("QQQ")).toMatchObject({ name: "QQQ", decimals: 2 });
+    expect(formatMoney(125050, "KWD" as never)).toBe("KWD 1,250.50");
+    expect(currencyMeta("KWD")).toMatchObject({ name: "KWD", decimals: 2 });
     // Its expenses stay out of the rupee ledger
-    expect(tripCurrencies([{ currency: "INR" }, { currency: "INR" }, { currency: "QQQ" as never }])).toEqual(["INR", "QQQ"]);
+    expect(tripCurrencies([{ currency: "INR" }, { currency: "INR" }, { currency: "KWD" as never }])).toEqual(["INR", "KWD"]);
   });
 });
 
@@ -455,15 +453,8 @@ describe("the sample on the first screen", () => {
       ...{ INR: 88, USD: 1, EUR: 0.86, GBP: 0.75, AED: 3.67, THB: 32, SGD: 1.3, MYR: 4.2, LKR: 300, NPR: 140, AUD: 1.5, JPY: 150, CAD: 1.4, NZD: 1.7, CHF: 0.8, CNY: 7.1, HKD: 7.8, TWD: 31, KRW: 1400, IDR: 16500, VND: 26000, PHP: 58 },
       ...{ KHR: 4000, LAK: 21700, MMK: 4000, BDT: 122, PKR: 282, BTN: 88, MVR: 15.4, MUR: 45, SAR: 3.75, QAR: 3.64, ILS: 3.3, TRY: 42, EGP: 48, MAD: 9.1, ZAR: 17.3, KES: 129, TZS: 2450, NGN: 1450, GEL: 2.7, SEK: 9.4, NOK: 10, DKK: 6.4, ISK: 125 },
       ...{ PLN: 3.65, CZK: 21, HUF: 335, RON: 4.4, BRL: 5.4, MXN: 18.4, ARS: 1450, CLP: 950, COP: 3900, PEN: 3.4 },
-      ...{ AFN: 68, ALL: 83, AMD: 385, AOA: 915, AWG: 1.8, AZN: 1.7, BAM: 1.68, BBD: 2, BHD: 0.376, BIF: 2950, BMD: 1, BND: 1.3, BOB: 6.9, BSD: 1, BWP: 13.4 },
-      ...{ BYN: 3, BZD: 2, CDF: 2300, CRC: 505, CUP: 24, CVE: 95, DJF: 178, DOP: 63, DZD: 130, ERN: 15, ETB: 150, FJD: 2.27, GHS: 11, GMD: 72, GNF: 8700 },
-      ...{ GTQ: 7.66, GYD: 209, HNL: 26.2, HTG: 131, IQD: 1310, IRR: 600000, JMD: 160, JOD: 0.709, KGS: 87.4, KMF: 423, KWD: 0.307, KYD: 0.83, KZT: 520, LBP: 89500, LRD: 180 },
-      ...{ LSL: 17.3, LYD: 5.45, MDL: 17, MGA: 4480, MKD: 53, MNT: 3570, MOP: 8, MRU: 39.8, MWK: 1734, MZN: 63.9, NAD: 17.3, NIO: 36.8, OMR: 0.385, PAB: 1, PGK: 4.2 },
-      ...{ PYG: 7000, RSD: 101, RUB: 80, RWF: 1453, SBD: 8.2, SCR: 14, SDG: 600, SLE: 23, SOS: 571, SRD: 38, STN: 21, SYP: 11000, SZL: 17.3, TJS: 9.3, TMT: 3.5 },
-      ...{ TND: 2.95, TOP: 2.4, TTD: 6.8, UAH: 42, UGX: 3580, UYU: 39.8, UZS: 11950, VES: 230, VUV: 121, WST: 2.75, XAF: 564, XCD: 2.7, XCG: 1.8, XOF: 564, XPF: 102.6 },
-      ...{ YER: 238, ZMW: 22.5 },
     };
-    const regions = "IN US FR GB AE TH SG MY LK NP AU JP CA NZ CH CN HK TW KR ID VN PH KH LA MM BD PK BT MV MU SA QA IL TR EG MA ZA KE TZ NG GE SE NO DK IS PL CZ HU RO BR MX AR CL CO PE AF AL AM AO AW AZ BA BB BH BI BM BN BO BS BW BY BZ CD CR CU CV DJ DO DZ ER ET FJ GH GM GN GT GY HN HT IQ IR JM JO KG KM KW KY KZ LB LR LS LY MD MG MK MN MO MR MW MZ NA NI OM PA PG PY RS RU RW SB SC SD SL SO SR ST SY SZ TJ TM TN TO TT UA UG UY UZ VE VU WS CM AG CW SN PF YE ZM".split(" ");
+    const regions = "IN US FR GB AE TH SG MY LK NP AU JP CA NZ CH CN HK TW KR ID VN PH KH LA MM BD PK BT MV MU SA QA IL TR EG MA ZA KE TZ NG GE SE NO DK IS PL CZ HU RO BR MX AR CL CO PE".split(" ");
     expect(new Set(regions.map((r) => currencyForLocale(`en-${r}`)))).toEqual(new Set(CURRENCIES));
     for (const r of regions) {
       const dollars = Number(sampleOwed(`en-${r}`).replace(/[^0-9]/g, "")) / perDollar[currencyForLocale(`en-${r}`)];

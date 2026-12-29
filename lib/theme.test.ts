@@ -34,6 +34,8 @@ describe("chipParts", () => {
 
   it("leaves other text as it is", () => {
     expect(chipParts("🌲 Gate opens 6 AM")).toEqual({ icon: null, label: "🌲 Gate opens 6 AM" });
+    // Every way to travel an import writes (lib/import/draft.ts MODE_META)
+    expect(["✈️ Flight", "🚆 Train", "🚌 Bus", "🚕 Cab", "🚤 Boat", "🥾 Walk"].map((t) => chipParts(t).icon)).toEqual(["plane", "train", "bus", "car", "boat", "walk"]);
     expect(chipParts("30 km/h limit")).toEqual({ icon: null, label: "30 km/h limit" });
   });
 });

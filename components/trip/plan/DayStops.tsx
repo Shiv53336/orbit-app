@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { closingSaid, saysClosingTime } from "@/lib/closingWords";
 import { closingAlert } from "@/lib/cutoff";
 import { fmtTime } from "@/lib/dates";
 import { fmtKm, mapsDirectionsUrl, type dayRoute, type LegInfo } from "@/lib/geo";
@@ -131,9 +132,9 @@ function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsBy
   // "Car" on a stop says how the group gets to the next one: it goes on the line between them
   const ride = travelChip(stop.chips);
   const onward = ride && next && legMode(stop, next) === ride.mode ? ride.chip : null;
-  const chips = (stop.chips ?? []).filter((c) => c !== onward && !(stop.closesAt && /^(?:⏰\s*)?closes\b/i.test(c.text)));
+  const chips = (stop.chips ?? []).filter((c) => c !== onward && !(stop.closesAt && saysClosingTime(c.text)));
   // The closing time stands beside the stop's own, unless its note already says it
-  const said = stop.closesAt ? `${note} ${chips.map((c) => c.text).join(" ")}`.includes(fmtTime(stop.closesAt).replace(/\s?[AP]M$/, "")) : false;
+  const said = !!stop.closesAt && [note, ...chips.map((c) => c.text)].some((t) => closingSaid(t, stop.closesAt!));
   const tight = closingAlert(stop, isToday ? nowMin : null);
   // How long the group stays, while it ends the same day
   const stay = stop.stayMin && toMin(stop.time) + stop.stayMin < 24 * 60 ? stop.stayMin : 0;
@@ -148,21 +149,31 @@ function Row({ stop, next, dayNum, isToday, nowMin, en, canEdit, sorting, docsBy
             </span>
             <span>
               <span className="pl-tm">
-                {fmtTime(stop.time)}
-                {stay > 0 && ` to ${fmtTime(clockOf(toMin(stop.time) + stay))}`}
+                {oneLine(fmtTime(stop.time))}
+                {stay > 0 && ` to ${oneLine(fmtTime(clockOf(toMin(stop.time) + stay)))}`}
               </span>
-              {stop.closesAt && (!said || tight) && <span className={cn("pl-shut", tight && "pl-shut-bad")}>closes {fmtTime(stop.closesAt)}</span>}
+              {stop.closesAt && (!said || tight) && <span className={cn("pl-shut", tight && "pl-shut-bad")}>closes {oneLine(fmtTime(stop.closesAt))}</span>}
               <b>{place}</b>
               {note && <small>{note}</small>}
             </span>
           </button>
-          {grip ?? (
-            <button type="button" className="pl-ck" onClick={() => acts.toggleDone(stop)} aria-label={stop.done ? `Mark ${place} not done` : `Mark ${place} done`} aria-pressed={!!stop.done} disabled={!canEdit}>
-              <i>
-                <Icon name="check" strokeWidth={3} />
-              </i>
-            </button>
-          )}
+          {grip ??
+            (canEdit ? (
+              <button type="button" className="pl-ck" onClick={() => acts.toggleDone(stop)} aria-label={stop.done ? `Mark ${place} not done` : `Mark ${place} done`} aria-pressed={!!stop.done}>
+                <i>
+                  <Icon name="check" strokeWidth={3} />
+                </i>
+              </button>
+            ) : (
+              // Someone who can't tick sees what is done, and no empty circle that does nothing
+              stop.done && (
+                <span className="pl-ck pl-ck-on" role="img" aria-label="Done">
+                  <i>
+                    <Icon name="check" strokeWidth={3} />
+                  </i>
+                </span>
+              )
+            ))}
         </div>
       </SwipeDone>
       {!sorting && (chips.length > 0 || docs.length > 0) && (

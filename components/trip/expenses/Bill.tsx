@@ -13,18 +13,19 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { shareOrCopy } from "@/lib/clipboard";
 import { tripSpan } from "@/lib/dates";
-import { currencyName, currencyOf, formatMoney, type Transfer } from "@/lib/money";
+import { currencyMeta, currencyOf, formatMoney, type Transfer } from "@/lib/money";
 import { billText, dueWords, remindText, stampDate, tripBill, type BillDue } from "@/lib/moneyView";
 import { canShareText, shareLabel } from "@/lib/share";
 import type { CurrencyCode } from "@/lib/types";
 import { PaperButton, RoundButton } from "../../paper";
-import { Icon, OrbitMark } from "../../ui/Icon";
+import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 import { reducedMotion } from "../../ui/motion";
 import { OVERLAY_ROOT_ID, Overlay, useEscape } from "../../ui/Sheet";
 import { toast } from "../../ui/Toast";
 import { useOverlayStatusIcons } from "../parts";
 import { useTripData } from "../TripContext";
+import { sentenceCase } from "./CurrencyWallet";
 import { holdTaps, waitForQuiet } from "./holdTaps";
 import { len } from "./look";
 import { useNames } from "./parts";
@@ -186,8 +187,7 @@ export function BillScreen({
   // ---- A payment recorded with the bill open: the PAID stamp comes down, it is read out, and focus goes on.
   // One made in the UPI sheet waits until the sheet has gone, so the stamp is seen.
   const stamp = useRef<HTMLDivElement>(null);
-  // PAID over the whole bill only once nothing is left on it. Until then the payment's own line is ticked.
-  const stamped = bill.square && bill.lastPaid !== null;
+  const stamped = resting || (bill.square && bill.lastPaid !== null);
   const known = useRef<{ key: string | null; at: number }>({ key: null, at: 0 });
   useLayoutEffect(() => {
     if (covered || known.current.key === lastKey) return;
@@ -196,8 +196,7 @@ export function BillScreen({
     setSaid(fresh ? lastWords : "Payment taken back");
     if (fresh) holdTaps();
     focusNext();
-    if (!fresh || reducedMotion()) return;
-    if (!stamp.current) return void pap.current?.querySelector(".mn-ln-new")?.animate([{ transform: "none" }, { transform: "scale(1.06)" }, { transform: "none" }], { duration: 420, easing: "ease-out" });
+    if (!fresh || reducedMotion() || !stamp.current?.animate) return;
     stamp.current.animate(
       [
         { transform: "rotate(4deg) scale(2.3)", opacity: 0 },
@@ -263,8 +262,7 @@ export function BillScreen({
               Undo
             </button>
           )}
-          {/* One word beside the title at a time: on a small phone both left it no room */}
-          {!calm && !last && (
+          {!calm && (
             <button type="button" className="mn-again" onClick={() => setPrinting(true)}>
               Print again
             </button>
@@ -278,40 +276,37 @@ export function BillScreen({
 
         <div ref={out} className="mn-out" tabIndex={printing ? -1 : 0} role="region" aria-label="The bill">
           <div ref={pap} className={cn("mn-pap", bill.dues.length > 3 && "mn-many")}>
-            <span className="mn-lg" aria-hidden>
-              <OrbitMark className="w-9 h-9" onPaper />
-            </span>
+            <svg className="mn-lg" width="44" height="36" viewBox="0 0 44 36" aria-hidden="true">
+              <circle cx="19" cy="18" r="13" fill="none" stroke="#e0b13c" strokeWidth="4.5" />
+              <circle cx="19" cy="18" r="5" fill="#14213d" />
+              <circle cx="39" cy="18" r="3.5" fill="#14213d" />
+            </svg>
             <h3>{trip.name}</h3>
             <p>
               {tripSpan(trip)}, {mine}&apos;s share
             </p>
             <hr />
             {bill.sections.map((s) => {
-              // One of them has paise: then all do, so the column can be added up by eye
-              const cents = [s.share, s.paid, s.small, ...s.lines.map((l) => l.amount), ...s.sent.map((l) => l.amount), ...s.got.map((l) => l.amount)].some((n) => n % 100 !== 0);
-              const fm = (n: number) => formatMoney(n, s.currency, cents);
+              const fm = (n: number) => formatMoney(n, s.currency);
               // "line-" keeps an expense's own id apart from the names used here for the fixed rows and the rules
-              const line = (key: string, label: string, amount: string, strong = false, fresh = false) => (
-                <div key={`${s.currency}-line-${key}`} className={cn("mn-ln", strong && "mn-ln-t", fresh && "mn-ln-new")}>
-                  <span>
-                    {fresh && <Icon name="check" className="inline w-4 h-4 mr-1 -mt-0.5" strokeWidth={2.8} />}
-                    {label}
-                  </span>
+              const line = (key: string, label: string, amount: string, strong = false) => (
+                <div key={`${s.currency}-line-${key}`} className={cn("mn-ln", strong && "mn-ln-t")}>
+                  <span>{label}</span>
                   <b>{amount}</b>
                 </div>
               );
               return [
                 many && (
                   <p key={`${s.currency}-in`} className="mn-in">
-                    {currencyName(s.currency)}
+                    {sentenceCase(currencyMeta(s.currency).name)}
                   </p>
                 ),
                 ...s.lines.map((l) => line(`x-${l.id}`, l.label, fm(l.amount))),
                 s.lines.length > 0 && <hr key={`${s.currency}-a`} />,
                 line("share", "Your share", fm(s.share), true),
                 line("paid", "You paid for the group", s.paid ? `− ${fm(s.paid)}` : fm(0)),
-                ...s.sent.map((l) => line(`s-${l.id}`, `Sent to ${l.label}`, `− ${fm(l.amount)}`, false, resting && l.id === last?.id)),
-                ...s.got.map((l) => line(`g-${l.id}`, `Received from ${l.label}`, fm(l.amount), false, resting && l.id === last?.id)),
+                ...s.sent.map((l) => line(`s-${l.id}`, `Sent to ${l.label}`, `− ${fm(l.amount)}`)),
+                ...s.got.map((l) => line(`g-${l.id}`, `Received from ${l.label}`, fm(l.amount))),
                 // Too little for anyone to pay, and said, so that the bill still adds up
                 s.small !== 0 && line("small", "Small change, left out", s.small < 0 ? `− ${fm(-s.small)}` : fm(s.small)),
                 <hr key={`${s.currency}-b`} />,
@@ -320,7 +315,7 @@ export function BillScreen({
             {bill.square ? (
               <div className="mn-due">
                 <span>Nothing left to pay</span>
-                <b className="mn-zero">{formatMoney(0, total?.currency)}</b>
+                <b>{formatMoney(0, total?.currency)}</b>
               </div>
             ) : (
               bill.dues.map((d) => (
@@ -335,7 +330,7 @@ export function BillScreen({
             {stamped && (
               <div ref={stamp} className="mn-stamp">
                 PAID
-                <small>{stampDate(bill.lastPaid!)}</small>
+                <small>{resting ? lastWords.replace(/^\w+ /, "") : stampDate(bill.lastPaid!)}</small>
               </div>
             )}
           </div>
@@ -379,7 +374,7 @@ export function BillScreen({
                   }}
                 />
               )}
-              <DueActions due={due} canUpi={!!(due.transfer && names.member(due.transfer.to)?.upiId)} saving={saving} shares={shares} onUpi={onUpi} onDone={() => void paid()} onShare={() => void share()} onRemind={() => void remind(due)} onCrowd={onCrowd} />
+              <DueActions due={due} saving={saving} shares={shares} onUpi={onUpi} onDone={() => void paid()} onShare={() => void share()} onRemind={() => void remind(due)} onCrowd={onCrowd} />
             </>
           )}
         </div>
@@ -391,7 +386,6 @@ export function BillScreen({
 /** What can be done about one line of the bill. UPI carries rupees only; other currencies are settled any way the two like. */
 function DueActions({
   due,
-  canUpi,
   saving,
   shares,
   onUpi,
@@ -401,8 +395,6 @@ function DueActions({
   onCrowd,
 }: {
   due: BillDue;
-  /** You owe someone whose UPI ID Orbit knows: the payment can be filled in */
-  canUpi: boolean;
   saving: boolean;
   /** This device has a share menu: without one the words are copied, and the button says so */
   shares: boolean;
@@ -435,7 +427,7 @@ function DueActions({
     </PaperButton>
   );
   if (due.kind === "owe")
-    return upi && canUpi ? (
+    return upi ? (
       <>
         <div className="pp-acts">
           <PaperButton key="upi" data-next data-money tone="gold" onClick={() => onUpi(t, "pay")}>
@@ -455,7 +447,7 @@ function DueActions({
             {shares ? "Share receipt" : "Copy receipt"}
           </PaperButton>
         </div>
-        <p>{upi ? `${due.who} hasn't added a UPI ID. ` : ""}Pay any way you like, then mark it paid.</p>
+        <p>Pay any way you like, then mark it paid.</p>
       </>
     );
   const words = shares ? `Remind ${due.who}` : `Copy a reminder for ${due.who}`;
@@ -469,7 +461,7 @@ function DueActions({
       </div>
       <button type="button" className="mn-remind" onClick={onRemind}>
         <Icon name={toShare} className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
-        <span className="min-w-0">{words}</span>
+        <span className="min-w-0 truncate">{words}</span>
       </button>
     </>
   ) : (

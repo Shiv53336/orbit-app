@@ -4,7 +4,7 @@ import { asTravellerView, canEditPlan, canManage, canSeeDoc } from "@/lib/agency
 import { blockedMemberIds, syncBlocked, useBlocked } from "@/lib/safety";
 import { useCallback, useMemo, useRef, useState, useEffect } from "react";
 import { tripPhase } from "@/lib/dates";
-import { useCollection, useLoadedCollection, useStuck, useTrip } from "@/lib/hooks";
+import { useCollection, useStuck, useTrip } from "@/lib/hooks";
 import { navigate, switchTab } from "@/lib/router";
 import { patchTripUI, useTripUI } from "@/lib/ui-state";
 import { photosNow } from "@/lib/album";
@@ -68,7 +68,7 @@ function TripLoading({ stuck, onRetry }: { stuck: boolean; onRetry: () => void }
         <div className="px-3 pt-2">
           <RoundButton label="Back to Home" icon="chevronLeft" onClick={() => navigate({ name: "hub" }, { replace: true })} />
         </div>
-        <div className="pp-hero-text space-y-2.5">
+        <div className="pp-hero-text space-y-2.5 !pt-0">
           <div className="h-7 w-52 rounded-lg bg-white/15 animate-pulse" />
           <div className="h-4 w-32 rounded-lg bg-white/15 animate-pulse" />
         </div>
@@ -101,9 +101,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
   const trip = useTrip(tripId, attempt);
   const stuck = useStuck(trip === undefined, attempt);
   const allPhotos = useCollection(tripId, "photos");
-  // null until the first answer: an empty list and one still on its way say different things in Expenses
-  const loaded = useLoadedCollection(tripId, "expenses");
-  const expenses = useMemo(() => loaded ?? [], [loaded]);
+  const expenses = useCollection(tripId, "expenses");
   const payments = useCollection(tripId, "payments");
   const allDocs = useCollection(tripId, "docs");
   const allBookings = useCollection(tripId, "bookings");
@@ -168,7 +166,6 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
       photos,
       photoCount: allPhotos.length,
       expenses,
-      expensesLoading: !loaded,
       payments,
       docs,
       bookings,
@@ -177,7 +174,7 @@ export function TripScreen({ tripId, tab, user }: { tripId: string; tab: TabKey;
       pendingRequests: isOwner ? (trip.joinRequests ?? []).length : 0,
       openSettings,
     };
-  }, [trip, user, me, photos, allPhotos.length, expenses, loaded, payments, docs, bookings, checklist, roadsBusy, openSettings, view.canEdit]);
+  }, [trip, user, me, photos, allPhotos.length, expenses, payments, docs, bookings, checklist, roadsBusy, openSettings, view.canEdit]);
 
   if (trip === undefined) return <TripLoading stuck={stuck} onRetry={() => setAttempt((n) => n + 1)} />;
   // Isolation boundary: only members ever render a trip.

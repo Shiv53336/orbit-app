@@ -2,9 +2,9 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { namesRead, namesSkipped } from "@/lib/clientTrip";
-import { amountChars, amountNote, currencyChoices, currencyMeta, formatMoney, parseRupees } from "@/lib/money";
+import { amountChars, amountNote, currencyMeta, formatMoney, parseRupees } from "@/lib/money";
 import type { PastedPerson, SkippedPerson } from "@/lib/people";
-import { type CurrencyCode } from "@/lib/types";
+import { CURRENCIES, type CurrencyCode } from "@/lib/types";
 import { cn } from "../../ui/cn";
 
 const LISTED = 12;
@@ -89,7 +89,7 @@ export function WhoStep({
         <label className="ah-money">
           <span>In</span>
           <select value={currency} onChange={(e) => onCurrency(e.target.value as CurrencyCode)} aria-label="Currency">
-            {currencyChoices().rest.map((c) => (
+            {CURRENCIES.map((c) => (
               <option key={c} value={c}>
                 {currencyMeta(c).name} ({c})
               </option>
