@@ -495,7 +495,7 @@
   width: 100%;
   min-height: 54px;
   padding: 12px 16px;
-  border: 1.5px solid var(--pp-edge);
+  border: 1.5px solid var(--color-control);
   border-radius: 16px;
   background: var(--color-card);
   color: var(--color-ink);

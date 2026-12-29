@@ -20,7 +20,7 @@ import type { UserId } from "../types";
  * The simple parts a form is made of.
  *   text     the operator's own words to read (terms, cancellation)
  *   agree    a statement the traveller ticks
- *   yesno    a health question, with a details box when the answer is yes
+ *   yesno    a yes or no question, with a details box when the answer is yes
  *   short    a short answer (medicines, blood group)
  *   contact  a name and a phone number (emergency contact)
  */

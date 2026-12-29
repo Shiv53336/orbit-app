@@ -166,7 +166,7 @@ export interface SignOverview {
   notSigned: SignRow[];
   /** Signed an earlier wording: asked to sign again */
   old: SignRow[];
-  /** Anyone whose answers need a look: a yes on a health question */
+  /** Anyone whose answers need a look: a yes to any question */
   look: SignRow[];
   total: number;
 }

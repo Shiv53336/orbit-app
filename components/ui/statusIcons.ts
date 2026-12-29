@@ -9,10 +9,14 @@ import { setStatusIcons } from "@/lib/native";
  */
 const isDarkTheme = () => typeof document !== "undefined" && document.documentElement.classList.contains("dark");
 let pageIcons: "light" | "dark" | null = null;
-const overlays: ("light" | "dark")[] = [];
+/** "page": a full screen in the page's own colour, so dark icons on the light theme and white on the dark one */
+export type OverlayIcons = "light" | "dark" | "page";
+const overlays: OverlayIcons[] = [];
+export function iconsFor(top: OverlayIcons | null, darkTheme: boolean): "light" | "dark" {
+  return top && top !== "page" ? top : darkTheme ? "light" : "dark";
+}
 function applyIcons() {
-  const top = overlays[overlays.length - 1] ?? pageIcons;
-  setStatusIcons(top ?? (isDarkTheme() ? "light" : "dark"));
+  setStatusIcons(iconsFor(overlays[overlays.length - 1] ?? pageIcons, isDarkTheme()));
 }
 /** The trip page's own header: "photo" (hero) or "page" (the light bar) */
 export function setPageIcons(kind: "photo" | "page") {
@@ -26,7 +30,7 @@ export function resetTripStatusIcons() {
   setStatusIcons(isDarkTheme() ? "light" : "dark");
 }
 /** A full-screen viewer over the trip: its own icons while it's open, the page's again after */
-export function useOverlayStatusIcons(icons: "light" | "dark") {
+export function useOverlayStatusIcons(icons: OverlayIcons) {
   useEffect(() => {
     overlays.push(icons);
     applyIcons();

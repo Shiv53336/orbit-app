@@ -580,7 +580,7 @@
   width: max(118px, calc(max(var(--n, 8), 8) * 1ch + 34px));
   height: 46px;
   padding: 0 13px;
-  border: 1.5px solid var(--pp-edge);
+  border: 1.5px solid var(--color-control);
   border-radius: 14px;
   background: var(--color-card);
   font-weight: 700;
