@@ -67,6 +67,10 @@ export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip:
             Share plan
           </button>
         )}
+        <button type="button" onClick={run(() => openTrip(trip, { videoOpen: true }))}>
+          <Icon name="video" strokeWidth={1.9} />
+          Trip video
+        </button>
         <button type="button" onClick={run(() => openTrip(trip, { packOpen: true }))} className={saved ? "in-quick-on" : undefined}>
           <Icon name={saved ? "check" : "download"} strokeWidth={1.9} />
           {saved ? "Saved offline" : "Save offline"}

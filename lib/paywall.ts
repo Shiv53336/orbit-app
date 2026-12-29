@@ -4,10 +4,10 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Opens the "Unlock this trip" paywall from anywhere inside a trip (AI import, Running late,
- * photos). PaywallHost in TripScreen shows it.
+ * trip video). PaywallHost in TripScreen shows it.
  */
 
-export type ProFeature = "ai_import" | "late_ai" | "photos" | "people" | "menu";
+export type ProFeature = "ai_import" | "late_ai" | "video_hd" | "photos" | "people" | "menu";
 
 let current: { tripId: string; feature: ProFeature } | null = null;
 const subs = new Set<() => void>();

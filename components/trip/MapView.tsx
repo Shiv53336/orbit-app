@@ -51,6 +51,7 @@ import { PinDrop } from "./PinDrop";
 import { OffMapSheet, type OffMapStop } from "./map/OffMapSheet";
 import { RouteMap, type MapDay, type MapTool } from "./RouteMap";
 import { TrackSheet } from "./TrackSheet";
+import { VideoSheet } from "./VideoSheet";
 import { pinsToCheck, Segmented } from "./parts";
 import { photoPlace, shortPlace } from "./placeName";
 import { useTripData } from "./TripContext";
@@ -94,6 +95,7 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
   /** The stops whose pins are being placed, one after the other, and the one that is up */
   const [placing, setPlacing] = useState<{ ids: string[]; at: number } | null>(null);
   const [offMap, setOffMap] = useState(false);
+  const [video, setVideo] = useState(false);
   const mapCard = useRef<HTMLDivElement>(null);
   const [host] = useState(() => {
     if (typeof document === "undefined") return null;
@@ -637,7 +639,30 @@ export function MapView({ onPlan }: { onPlan: (day: number, stopId?: string) => 
           <Icon name="chevronRight" strokeWidth={1.9} />
         </button>
       )}
-      {picture && journey && <JourneySheet journey={journey} onClose={() => setPicture(false)} />}
+      {picture && journey && (
+        <JourneySheet
+          journey={journey}
+          onClose={() => setPicture(false)}
+          onVideo={() => {
+            setPicture(false);
+            setVideo(true);
+          }}
+        />
+      )}
+      {total.stops > 0 && (
+        <button type="button" onClick={() => setVideo(true)} className="pl-nt !mt-0">
+          <span className="pl-pic pl-pic-tile" aria-hidden>
+            <Icon name="video" strokeWidth={1.8} />
+          </span>
+          <span>
+            <b>Make a trip video</b>
+            <small>Your route, the drive and photos at each stop, for WhatsApp Status and Reels</small>
+          </span>
+          <Icon name="chevronRight" strokeWidth={1.9} />
+        </button>
+      )}
+      {video && <VideoSheet initialDay={ui.mapDay} onClose={() => setVideo(false)} />}
+
       <section className="pp-card overflow-hidden" aria-labelledby="pl-days-h">
         <h2 id="pl-days-h" className="px-4 pt-3.5 pb-1 t-title text-ink">
           Day by day

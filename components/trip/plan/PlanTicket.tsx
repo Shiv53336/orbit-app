@@ -14,6 +14,7 @@ import { switchTab } from "@/lib/router";
 import { chipParts, chipToneFor, VAULT_STYLE } from "@/lib/theme";
 import { fmtClimbTime } from "@/lib/track";
 import type { Stop, TripDoc } from "@/lib/types";
+import { useTripUI } from "@/lib/ui-state";
 import { useDistanceUnit } from "@/lib/useDistanceUnit";
 import { useTripSpot } from "@/lib/useTripSpot";
 import { Kick, PaperButton, paperBtn, Ticket, type TicketHandle } from "../../paper";
@@ -37,6 +38,7 @@ function ago(days: number): string {
 export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<TicketHandle> }) {
   const { trip, docs, canEdit } = useTripData();
   const [en] = usePlanEnglish(trip);
+  const [, setUI] = useTripUI(trip.id);
   const unit = useDistanceUnit();
   const online = useOnline();
   const now = useNow();
@@ -100,8 +102,11 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
         label="The trip is over"
         stub={
           <div className="pp-acts">
-            <PaperButton tone="gold" icon="image" onClick={() => switchTab(trip.id, "photos")}>
-              See the photos
+            <PaperButton tone="gold" icon="video" onClick={() => setUI({ videoOpen: true })}>
+              Trip video
+            </PaperButton>
+            <PaperButton tone="line" icon="image" onClick={() => switchTab(trip.id, "photos")}>
+              Photos
             </PaperButton>
           </div>
         }

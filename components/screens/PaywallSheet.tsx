@@ -44,6 +44,7 @@ function whyOpen(reason: PaywallReason, feature: ProFeature | undefined, only: T
   if (feature === "ai_import") return { title: "Your free imports are used", line: `Each free trip gets ${FREE_AI_IMPORTS_PER_TRIP} AI imports. A ticket gives everyone on the trip more.` };
   if (feature === "photos") return { title: "Room for more photos" };
   if (feature === "late_ai") return { title: "AI help when you're late" };
+  if (feature === "video_hd") return { title: "Your trip video in full HD" };
   return { title: "Pick your ticket" };
 }
 

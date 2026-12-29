@@ -6,7 +6,7 @@ What's in the code (`lib/plans.ts`):
 - **Trip Pass** (one-time, ₹99, for the whole group): one trip gets the Pro features and 200 photos, kept online 6 months.
 - **Big Group Pass** (one-time, ₹499): the same for up to 150 people. Agency trips need it, after the agency's free first one.
 - **Orbit Pro** (subscription): monthly ₹149 or yearly ₹799 with a 7-day free trial. Every trip has the Pro features, 1,500 photos in all.
-- Pro features: AI import beyond 2 per trip and AI help in Running late.
+- Pro features: AI import beyond 2 per trip, AI help in Running late, trip video in 1080p without "Made with Orbit".
 - Trips from before these terms have no limits and their photos are never removed.
 
 Until the `billing` function is deployed, the app keeps everything free, so test builds work before the steps below.
