@@ -46,6 +46,7 @@ const DOC_CATEGORY: Record<DocType, VaultCategory> = {
 const EXPENSE_CATEGORY: Record<string, ExpenseCategory> = {
   Transport: "Car/Parking",
   Activities: "Tickets",
+  Shopping: "Misc",
   Other: "Misc",
 };
 

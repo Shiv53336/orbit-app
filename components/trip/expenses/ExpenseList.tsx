@@ -11,14 +11,14 @@ import { Icon } from "../../ui/Icon";
 import { cn } from "../../ui/cn";
 import { useFlip } from "../../ui/motion";
 import { useTripData } from "../TripContext";
-import { CATEGORY_ORDER, longest } from "./look";
+import { CATEGORY_ORDER } from "./look";
 import { Picture, useNames, type useExpenseArt } from "./parts";
 
 /** From this many expenses on, the types are offered over the list. Below it, a type is one tap away in Breakdown. */
 const FILTER_FROM = 7;
 
-/** Too long to stand beside its amount: the name has the whole line. Any other amount goes under it by itself where there is no room (money.css .mn-ex). */
-const isLong = (title: string) => title.length > 36;
+/** Too long to stand beside its amount on a small phone: every name is shown whole */
+const isLong = (title: string) => title.length > 36 || title.split(/\s+/).some((w) => w.length > 11);
 
 /** The expenses by day, the latest day first, each day with its own total. */
 export function ExpenseList({ cur, many, artOf, onOpen, onAll }: { cur: CurrencyCode; many: boolean; artOf: ReturnType<typeof useExpenseArt>; onOpen: (e: Expense) => void; onAll: () => void }) {
@@ -78,7 +78,7 @@ function Day({ group: g, cur, artOf, onOpen, style }: { group: ReturnType<typeof
     <section style={style}>
       <div className="mn-gh">
         <h3>
-          {g.day ? dayLabel(dayDate(trip, g.day)) : "No day"}
+          {g.day ? dayLabel(dayDate(trip, g.day)) : "Outside the trip days"}
           {g.day && <span className="sr-only">{[`, day ${g.day}`, trip.days[g.day - 1]?.title].filter(Boolean).join(", ")}</span>}
         </h3>
         <b>{formatMoney(g.total, cur)}</b>
@@ -95,39 +95,37 @@ function Day({ group: g, cur, artOf, onOpen, style }: { group: ReturnType<typeof
           return (
             <button key={e.id} data-flip={e.id} type="button" onClick={() => onOpen(e)} className={cn("mn-ex", isLong(e.title) && "mn-ex-long")}>
               <Picture category={e.category} art={artOf(e)} className="mn-pic" />
-              <span className="mn-ex-in">
-                <span style={longest([e.title])}>
-                  <b>{e.title}</b>
-                  <small>
-                    {/* Alone on the trip everything is paid by you: its type says more */}
-                    {solo ? expenseCategoryLabel(e.category) : `Paid by ${names.you(e.paidBy)}${how}`}
-                    {e.receipt && (
-                      <span className="mn-nb">
-                        {" "}
-                        <Icon name="paperclip" className="inline w-3.5 h-3.5 -mt-0.5" strokeWidth={2} />
-                        <span className="sr-only">, with a receipt</span>
-                      </span>
-                    )}
-                  </small>
-                </span>
-                <span className="mn-amt">
-                  <b className="mn-nb">{formatMoney(e.amountPaise, c)}</b>
-                  {solo ? null : names.mine(e.paidBy) ? (
-                    lent > 0 ? (
-                      <small className="mn-pos">
-                        You lent <span className="mn-nb">{formatMoney(lent, c)}</span>
-                      </small>
-                    ) : (
-                      <small>Just for you</small>
-                    )
-                  ) : mine ? (
-                    <small>
-                      Your share <span className="mn-nb">{formatMoney(mine, c)}</span>
+              <span>
+                <b>{e.title}</b>
+                <small>
+                  {/* Alone on the trip everything is paid by you: its type says more */}
+                  {solo ? expenseCategoryLabel(e.category) : `Paid by ${names.you(e.paidBy)}${how}`}
+                  {e.receipt && (
+                    <span className="mn-nb">
+                      {" "}
+                      <Icon name="paperclip" className="inline w-3.5 h-3.5 -mt-0.5" strokeWidth={2} />
+                      <span className="sr-only">, with a receipt</span>
+                    </span>
+                  )}
+                </small>
+              </span>
+              <span className="mn-amt">
+                <b className="mn-nb">{formatMoney(e.amountPaise, c)}</b>
+                {solo ? null : names.mine(e.paidBy) ? (
+                  lent > 0 ? (
+                    <small className="mn-pos">
+                      You lent <span className="mn-nb">{formatMoney(lent, c)}</span>
                     </small>
                   ) : (
-                    <small>Not yours</small>
-                  )}
-                </span>
+                    <small>Just for you</small>
+                  )
+                ) : mine ? (
+                  <small>
+                    Your share <span className="mn-nb">{formatMoney(mine, c)}</span>
+                  </small>
+                ) : (
+                  <small>Not yours</small>
+                )}
               </span>
             </button>
           );
