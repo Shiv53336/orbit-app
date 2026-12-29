@@ -12,11 +12,11 @@ export const zoomed = (z) => z === 1 ? raw : raw.replace(/<style>([\s\S]*?)<\/st
 const MIME = { ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".pbf": "application/x-protobuf", ".css": "text/css", ".mp3": "audio/mpeg" };
 export const missing = new Set();
 export function serve(z = 1) {
-  const html = zoomed(z);
+  const html = zoomed(z).replace(/<head[^>]*>/, (m) => `${m}<script type="importmap">{"imports":{"mediabunny":"/_mb/mediabunny.min.mjs"}}</script>`);
   return new Promise((r) => { const s = http.createServer((q, a) => {
     const p = decodeURIComponent(q.url.split(/[?#]/)[0]);
     if (p === "/" || p === "/index.html") { a.setHeader("content-type", "text/html"); return a.end(html); }
-    const f = path.join(ROOT, "public", path.normalize(p));
+    const f = p.startsWith("/_mb/") ? path.join(ROOT, "node_modules/mediabunny/dist/bundles", path.basename(p)) : path.join(ROOT, "public", path.normalize(p));
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { missing.add(p); a.statusCode = 404; return a.end(); }
     a.setHeader("content-type", MIME[path.extname(f)] ?? "application/octet-stream"); fs.createReadStream(f).pipe(a);
   }).listen(0, () => r({ url: `http://localhost:${s.address().port}/`, close: () => s.close() })); });

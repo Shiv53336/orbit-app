@@ -216,6 +216,7 @@ export class VideoRenderer {
     const seg = segs[k];
     const u = t - seg.t0;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     if (seg.kind === "end") {
       // the last map frame under the fade-in
@@ -535,6 +536,8 @@ export class VideoRenderer {
   private drawTitle(ctx: Ctx, u: number, alpha: number) {
     const st = this.story;
     ctx.globalAlpha = alpha;
+    // The map under it leaves its own setting
+    ctx.textAlign = "left";
     // The trip's own picture, drifting slowly, under the words
     this.backdrop(ctx, 660, 1.02 + u * 0.012, 0.1);
     this.logo(ctx, 34, 40, easeOut(prog(u, 0, 0.6)));
