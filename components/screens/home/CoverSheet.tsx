@@ -1,19 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { DRAWN_COVERS } from "@/lib/cover-scene";
 import { useBlobUrl, useCollection } from "@/lib/hooks";
 import { defaultBadge } from "@/lib/migrate";
 import { swapCover } from "@/lib/tripCover";
 import type { BadgeIcon, Photo, Trip } from "@/lib/types";
-import { artFor, Img, isDrawnCover, ownCover, paperBtn, useTripPicture } from "../../paper";
+import { Img, isDrawnCover, ownCover, useTripPicture } from "../../paper";
 import { SheetTitle } from "../../trip/info/rows";
 import { coverChanged, ownPlaceCover, photoCover, pictureCover, type CoverUndo } from "../../trip/photos/cover";
-import { Icon } from "../../ui/Icon";
 import { Sheet } from "../../ui/Sheet";
 import { toast, toastError } from "../../ui/Toast";
-
-const artOf = (icon: BadgeIcon) => artFor({ name: "", days: [], badge: { kind: "icon", icon, color: "indigo" } });
+import { CoverChoices, drawingOf } from "../newtrip/CoverChoices";
 
 /** One of Orbit's drawings becomes the trip's picture for everyone. */
 function drawnCover(trip: Trip, icon: BadgeIcon): Promise<CoverUndo> {
@@ -42,8 +39,6 @@ export function CoverSheet({ trip, onClose }: { trip: Trip; onClose: () => void 
   const now = useTripPicture(trip);
   const place = useTripPicture({ ...trip, badge: undefined });
   const drawn = isDrawnCover(trip) ? now.sources[0] : null;
-  // The drawing of the place is offered already, as the place itself: not a second time below
-  const others = DRAWN_COVERS.filter((d) => artOf(d.icon) !== place.sources[0]);
   const asPlace = !own && now.sources[0] === place.sources[0];
   const best = useMemo(() => [...photos].sort((a, b) => (b.favBy?.length ?? 0) - (a.favBy?.length ?? 0) || b.uploadedAt - a.uploadedAt).slice(0, own ? 4 : 5), [photos, own]);
 
@@ -65,44 +60,24 @@ export function CoverSheet({ trip, onClose }: { trip: Trip; onClose: () => void 
 
   return (
     <Sheet open onClose={onClose} title={<SheetTitle>Trip cover</SheetTitle>}>
-      <div className="in-covers hm-covers">
-        {own && (
-          <button type="button" aria-pressed="true" onClick={onClose}>
-            <Img sources={now.sources} eager />
-            <span>The cover now</span>
-          </button>
-        )}
-        <button type="button" aria-pressed={asPlace} disabled={busy} onClick={() => (asPlace ? onClose() : void use(() => ownPlaceCover(trip)))}>
-          <Img sources={place.sources} eager />
-          <span dir="auto">{trip.destinations?.[0]?.name || "The place"}</span>
-        </button>
-        {best.map((p) => (
+      <CoverChoices
+        before={
+          own && (
+            <button type="button" aria-pressed="true" onClick={onClose}>
+              <Img sources={now.sources} eager />
+              <span>The cover now</span>
+            </button>
+          )
+        }
+        place={{ sources: place.sources, name: trip.destinations?.[0]?.name, on: asPlace, onPick: () => (asPlace ? onClose() : void use(() => ownPlaceCover(trip))) }}
+        photos={best.map((p) => (
           <Choice key={p.id} photo={p} disabled={busy} onPick={() => void use(() => photoCover(trip, p))} />
         ))}
-      </div>
-      <label className={`${paperBtn("line")} in-full my-3`}>
-        <input
-          type="file"
-          accept="image/*"
-          className="sr-only"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (f) void use(() => pictureCover(trip, f));
-          }}
-        />
-        <Icon name="image" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
-        Choose from your phone
-      </label>
-      <h3 className="hm-sub">Orbit&apos;s drawings</h3>
-      <div className="in-covers hm-covers pb-1">
-        {others.map((d) => (
-          <button key={d.icon} type="button" aria-pressed={drawn === artOf(d.icon)} disabled={busy} onClick={() => (drawn === artOf(d.icon) ? onClose() : void use(() => drawnCover(trip, d.icon)))}>
-            <Img sources={[artOf(d.icon)]} eager />
-            <span>{d.label}</span>
-          </button>
-        ))}
-      </div>
+        onFile={(f) => void use(() => pictureCover(trip, f))}
+        drawn={drawn}
+        onDrawing={(icon) => (drawn === drawingOf(icon) ? onClose() : void use(() => drawnCover(trip, icon)))}
+        disabled={busy}
+      />
     </Sheet>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { track } from "@/lib/analytics";
-import { fmtSpan, tripEndISO } from "@/lib/dates";
+import { tripSpan } from "@/lib/dates";
 import { slotFor } from "@/lib/members";
 import { setOutcome } from "@/lib/onboarding";
 import { repo } from "@/lib/repo";
@@ -120,7 +120,7 @@ export function JoinOrbitSheet({ user, onClose }: { user: AppUser; onClose: () =
             <span className="min-w-0 flex-1 border-0">
               <span className="block t-title [overflow-wrap:anywhere]">{found.name}</span>
               <span className="block t-label text-muted">
-                {fmtSpan(found.startDate, tripEndISO(found))}, run by {admin}
+                {tripSpan(found)}, run by {admin}
               </span>
               <span className="block t-label text-muted">{found.code}</span>
             </span>

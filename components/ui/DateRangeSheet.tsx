@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { MAX_TRIP_DAYS, fmtSpan, spanDays } from "@/lib/dates";
+import { MAX_TRIP_DAYS, NO_DATES, addDays, fmtSpan, spanDays, toISODate } from "@/lib/dates";
+import { lastDay } from "@/lib/newTrip";
 import { PaperButton } from "../paper";
 import { LengthChips, RangeCalendar, type DayRange } from "./RangeCalendar";
 import { Sheet } from "./Sheet";
@@ -23,7 +24,12 @@ export function DateRangeSheet({
   onConfirm: (start: string, end: string) => void | boolean | Promise<void | boolean>;
   onClose: () => void;
 }) {
-  const [{ from, to }, setRange] = useState<DayRange>({ from: start, to: end });
+  const [{ from, to }, setRange] = useState<DayRange>(() => {
+    if (start < NO_DATES) return { from: start, to: end };
+    // A trip without dates: a week from now, as long as it is
+    const from = toISODate(addDays(new Date(), 7));
+    return { from, to: lastDay(from, spanDays(start, end)) };
+  });
   const [busy, setBusy] = useState(false);
 
   async function confirm() {

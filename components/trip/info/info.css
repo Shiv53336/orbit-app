@@ -545,6 +545,12 @@ button.in-row:disabled {
 .in-covers button:disabled {
   opacity: 0.6;
 }
+.in-covers-h {
+  margin: 4px 0 10px;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--color-ink);
+}
 
 /* ---------- The invite: the code to scan is the ticket ---------- */
 .in-invite .pp-hero-title {

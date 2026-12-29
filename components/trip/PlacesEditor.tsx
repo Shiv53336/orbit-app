@@ -5,7 +5,7 @@ import { toDestinations, type PlaceStay } from "@/lib/destinations";
 import { newId } from "@/lib/ids";
 import { daysWords, moveDay, placeCase, shareDays, sharedEvenly } from "@/lib/newTrip";
 import { placeScene, sceneFile } from "@/lib/silhouette";
-import { DaysStepper, PlaceThumb } from "../screens/newtrip/pieces";
+import { DaysStepper, PlaceThumb, SearchFailed } from "../screens/newtrip/pieces";
 import { Icon } from "../ui/Icon";
 import { byNameHint, usePlaceSearch } from "./usePlaceSearch";
 import { useStaySpots } from "./useStaySpots";
@@ -24,10 +24,10 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
   const field = useRef<HTMLInputElement>(null);
   /** The days were set by a person: here, or before (they are too far apart to have been shared out) */
   const [byHand, setByHand] = useState(() => !sharedEvenly(stays.map((s) => s.days)));
-  const spots = useStaySpots(stays, online);
+  const { spots } = useStaySpots(stays, online);
   const artOf = (name: string, coords: PlaceStay["coords"]) => sceneFile(placeScene({ name, coords }));
   const near = [...stays].reverse().find((x) => x.coords)?.coords ?? null;
-  const { hits: found, searching, slow, byName } = usePlaceSearch(q, near, online);
+  const { hits: found, searching, slow, failed, retry, byName } = usePlaceSearch(q, near, online);
   const hits = found.filter((h) => !stays.some((x) => x.name === h.label)).slice(0, 5);
   const typed = q.trim();
   const offerByName = byName && !stays.some((x) => x.name.toLowerCase() === typed.toLowerCase());
@@ -98,7 +98,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
           enterKeyHint="done"
           autoComplete="off"
           autoCorrect="off"
-          placeholder={stays.length ? "Add another place" : "City, town or country"}
+          placeholder={stays.length ? "Add a place" : "City or place"}
           aria-label="Add a place"
           aria-controls={`${idPrefix}-hits`}
         />
@@ -109,6 +109,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
           {slow ? "Still searching. The map search is slow right now" : "Searching places"}
         </p>
       )}
+      {failed && <SearchFailed onRetry={retry} />}
       {(hits.length > 0 || offerByName) && (
         <div id={`${idPrefix}-hits`} className="nt-box mt-2.5">
           {hits.map((h, i) => (
@@ -125,7 +126,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
             <button type="button" onClick={() => add(typed, null)} className="nt-hit">
               <span className="nt-grow pl-1.5">
                 <b>Use “{typed}”</b>
-                <small>{byNameHint(online, searching)}</small>
+                <small>{byNameHint(online, searching, failed)}</small>
               </span>
               <span className="nt-hit-add">Add</span>
             </button>
@@ -142,7 +143,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
             <h4 className="nt-h">Days in each place</h4>
             <ol className="nt-box">
               {toDestinations(stays).map((d, i) => (
-                <li key={d.id} className="nt-row">
+                <li key={d.id} className="nt-row nt-row-days">
                   <PlaceThumb art={artOf(d.name, d.coords ?? spots[i]?.at)} />
                   <span className="nt-grow">
                     <b>{d.name}</b>

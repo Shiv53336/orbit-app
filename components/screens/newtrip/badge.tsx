@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DRAWN_COVERS } from "@/lib/cover-scene";
 import { useBlobUrl } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
 import { squareCover } from "@/lib/image";
@@ -10,11 +9,11 @@ import { repo } from "@/lib/repo";
 import { BADGE_COLOR_CLASS } from "@/lib/theme";
 import { BADGE_COLORS, BADGE_ICONS, type BadgeColor, type BadgeIcon, type Photo, type Trip, type TripBadge, type TripTheme } from "@/lib/types";
 import { artFor, Img, isDrawnCover, ownCover } from "../../paper";
-import { Icon } from "../../ui/Icon";
 import { Segmented } from "../../ui/Segmented";
 import { toastError } from "../../ui/Toast";
-import { BADGE_ICON_META, BadgeGlyph } from "../../ui/TripBadge";
+import { BADGE_ICON_META, BadgeGlyph, BadgeTile } from "../../ui/TripBadge";
 import { cn } from "../../ui/cn";
+import { CoverChoices, drawingOf } from "./CoverChoices";
 
 const COLOR_THEME: Record<BadgeColor, TripTheme> = { indigo: "orbit", amber: "sunset", emerald: "forest", sky: "ocean", rose: "blossom", violet: "orbit" };
 export const themeOf = (color: BadgeColor): TripTheme => COLOR_THEME[color];
@@ -143,6 +142,20 @@ export function CoverPreview({ badge, of }: { badge: BadgeDraft; of: CoverOf }) 
   );
 }
 
+/** Where the icon and its colour show: not on the cover, but to the people who are invited. */
+export function OnTheInvite({ badge }: { badge: TripBadge }) {
+  if (badge.kind !== "icon") return null;
+  return (
+    <div className="pp-card flex items-center gap-3 p-3">
+      <BadgeTile badge={badge} className="w-12 h-12 rounded-2xl" />
+      <p className="min-w-0 flex-1 t-label text-muted">
+        <b className="block t-body font-bold text-ink">On the invite</b>
+        The icon and its colour show to people as they join.
+      </p>
+    </div>
+  );
+}
+
 /** One of the trip's own photos, to use as its cover. */
 function TripPhoto({ photo, on, onPick }: { photo: Photo; on: boolean; onPick: (blob: Blob) => void }) {
   const url = useBlobUrl(photo.thumbKey);
@@ -156,7 +169,6 @@ function TripPhoto({ photo, on, onPick }: { photo: Photo; on: boolean; onPick: (
         if (b) onPick(b);
         else toastError("That photo isn't on this phone yet");
       }}
-      className={cn("bg-well", on && "nt-own-pick")}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url && <img src={url} alt="" />}
@@ -166,6 +178,8 @@ function TripPhoto({ photo, on, onPick }: { photo: Photo; on: boolean; onPick: (
 
 /** Choosing the cover: the place, a photo from the phone or the trip, another of Orbit's drawings, or its icon and colour. */
 export function CoverFields({ badge, of, photos = [] }: { badge: BadgeDraft; of: CoverOf; photos?: Photo[] }) {
+  const keptUrl = useBlobUrl(badge.kept?.blobKey ?? null);
+  const place = artFor(of);
   return (
     <div className="space-y-3.5">
       <Segmented
@@ -196,42 +210,27 @@ export function CoverFields({ badge, of, photos = [] }: { badge: BadgeDraft; of:
           </div>
         </>
       ) : (
-        <>
-          <div className="nt-own">
-            <button type="button" aria-pressed={badge.source === "place"} aria-label="Use Orbit's drawing of the place" onClick={badge.pickPlace} className={cn("bg-well", badge.source === "place" && "nt-own-pick")}>
-              <Img sources={[artFor(of)]} eager />
-            </button>
-            <label className={cn("bg-card text-orbit-600 shadow-lift cursor-pointer focus-within:ring-2 focus-within:ring-orbit-600", badge.source === "device" && "nt-own-pick")}>
-              <input
-                type="file"
-                accept="image/*"
-                className="sr-only"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = "";
-                  if (f) void badge.pickPhoto(f, "device");
-                }}
-              />
-              <Icon name="image" className="w-[22px] h-[22px]" strokeWidth={1.9} />
-              From your phone
-            </label>
-            {DRAWN_COVERS.map((d) => {
-              const on = !badge.shown && !badge.kept && badge.icon === d.icon;
-              return (
-                <button key={d.icon} type="button" onClick={() => badge.pickIcon(d.icon)} aria-pressed={on} aria-label={`${d.label}, one of Orbit's drawings`} className={cn("bg-well", on && "nt-own-pick")}>
-                  <Img sources={[artFor({ name: "", days: [], badge: { kind: "icon", icon: d.icon, color: "indigo" } })]} />
+        <div>
+          <CoverChoices
+            before={
+              (badge.shown || badge.kept) &&
+              !photos.some((p) => p.id === badge.source) && (
+                <button type="button" aria-pressed="true">
+                  <Img sources={[badge.shown?.url ?? keptUrl ?? place]} eager />
+                  <span>{badge.shown ? "Your photo" : "The cover now"}</span>
                 </button>
-              );
-            })}
-            {photos.slice(0, 6).map((p) => (
+              )
+            }
+            place={{ sources: [place], name: of.destinations?.[0]?.name, on: badge.source === "place", onPick: badge.pickPlace }}
+            photos={photos.slice(0, 6).map((p) => (
               <TripPhoto key={p.id} photo={p} on={badge.source === p.id} onPick={(b) => void badge.pickPhoto(b, p.id)} />
             ))}
-          </div>
-          <p className="t-label text-muted px-1">
-            {badge.shown || badge.kept ? `Cut to a square${badge.shown ? `, ${formatBytes(badge.shown.bytes)}` : ""}. ` : "The first one is Orbit's drawing of the place. "}
-            {photos.length ? "The last ones are from this trip." : ""}
-          </p>
-        </>
+            onFile={(f) => void badge.pickPhoto(f, "device")}
+            drawn={!badge.shown && !badge.kept && hasDrawing(badge.icon) ? drawingOf(badge.icon) : null}
+            onDrawing={badge.pickIcon}
+          />
+          {badge.shown && <p className="t-label text-muted px-1">Cut to a square, {formatBytes(badge.shown.bytes)}.</p>}
+        </div>
       )}
     </div>
   );

@@ -12,6 +12,9 @@ export interface PlaceSearch {
   searching: boolean;
   /** Taking long (slow network): offer adding the place by name meanwhile */
   slow: boolean;
+  /** The search itself broke off: that says nothing about whether the place is on the map */
+  failed: boolean;
+  retry: () => void;
   /** Offer to add what was typed as it is: offline, slow, or not on the map under exactly that name */
   byName: boolean;
 }
@@ -25,10 +28,13 @@ export function usePlaceSearch(q: string, near: LatLng | null, online: boolean):
   const [searched, setSearched] = useState("");
   const [searching, setSearching] = useState(false);
   const [slow, setSlow] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const text = q.trim();
     setSlow(false);
+    setFailed(false);
     if (!online || text.length < 2) {
       setHits([]);
       setSearched("");
@@ -55,7 +61,9 @@ export function usePlaceSearch(q: string, near: LatLng | null, online: boolean):
           if (!ctrl.signal.aborted) setHits(res.slice(0, MAX_HITS));
         })
         .catch(() => {
-          if (!ctrl.signal.aborted) setHits([]);
+          if (ctrl.signal.aborted) return;
+          setHits([]);
+          setFailed(true);
         })
         .finally(() => {
           if (ctrl.signal.aborted) return;
@@ -70,15 +78,15 @@ export function usePlaceSearch(q: string, near: LatLng | null, online: boolean):
       ctrl.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, online]);
+  }, [q, online, attempt]);
 
   const typed = q.trim();
   const exact = hits.some((h) => h.label.toLowerCase() === typed.toLowerCase());
-  return { hits, searching: searching && typed.length >= 2, slow, byName: typed.length >= 2 && !exact && (!online || slow || searched === typed) };
+  return { hits, searching: searching && typed.length >= 2, slow, failed, retry: () => setAttempt((n) => n + 1), byName: typed.length >= 2 && !exact && (!online || slow || searched === typed) };
 }
 
 /** What the "add it by name" row says under the name, so nobody wonders where the pin is. */
-export function byNameHint(online: boolean, searching: boolean): string {
+export function byNameHint(online: boolean, searching: boolean, failed = false): string {
   if (!online) return "You're offline. Its photo and pin come later";
-  return searching ? "Add it by name now. Its pin comes later" : "Not found on the map. Add it by name";
+  return searching || failed ? "Add it by name now. Its pin comes later" : "Not found on the map. Add it by name";
 }

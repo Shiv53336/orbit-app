@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { PlaceHit } from "@/lib/geo";
+import type { NearPlace } from "@/lib/nearPlaces";
 import { TRIP_IDEAS, countryOf } from "@/lib/newTrip";
 import { placeScene, sceneFile } from "@/lib/silhouette";
 import type { LatLng } from "@/lib/types";
@@ -10,7 +11,7 @@ import { Icon } from "../../ui/Icon";
 import { reducedMotion } from "../../ui/motion";
 import { cn } from "../../ui/cn";
 import type { TripPlace } from "./NewTripFlow";
-import { PicCard, PlaceThumb } from "./pieces";
+import { PicCard, PlaceThumb, SearchFailed } from "./pieces";
 
 /** Countries, states and islands: their middle is a wide area, so the place people go to may stand far from the pin */
 const WIDE = /^(?:boundary:|place:(?:country|state|region|province|county|district|island|archipelago)$)/;
@@ -24,6 +25,7 @@ const artOf = (p: { name: string; coords: LatLng | null }) => sceneFile(placeSce
 export function StepWhere({
   stays,
   placed,
+  nearby,
   arts,
   online,
   hint,
@@ -36,6 +38,8 @@ export function StepWhere({
   stays: TripPlace[];
   /** Which of them are on the map */
   placed: boolean[];
+  /** Well-known places a short way from them */
+  nearby: NearPlace[];
   /** Each one's drawing */
   arts: string[];
   online: boolean;
@@ -51,15 +55,18 @@ export function StepWhere({
   const field = useRef<HTMLInputElement>(null);
   const route = useRef<HTMLHeadingElement>(null);
   const near = [...stays].reverse().find((s) => s.coords)?.coords ?? null;
-  const { hits, searching, slow, byName } = usePlaceSearch(q, near, online);
+  const { hits, searching, slow, failed, retry, byName } = usePlaceSearch(q, near, online);
   const ideas = !stays.length;
   const typed = q.trim();
-  const stayOf = (name: string, coords: LatLng | null) => stays.find((s) => s.name.toLowerCase() === name.toLowerCase() && (!coords || !s.coords || (Math.abs(s.coords.lat - coords.lat) < 0.5 && Math.abs(s.coords.lng - coords.lng) < 0.5)));
+  const isStay = (s: TripPlace, name: string, coords: LatLng | null) => s.name.toLowerCase() === name.toLowerCase() && (!coords || !s.coords || (Math.abs(s.coords.lat - coords.lat) < 0.5 && Math.abs(s.coords.lng - coords.lng) < 0.5));
+  const last = stays[stays.length - 1];
+  /** Tapping the place that was added last takes it out again. An earlier one is added once more: a round trip ends where it began. */
+  const added = (name: string, coords: LatLng | null) => !!last && isStay(last, name, coords);
+  const addWord = (name: string, coords: LatLng | null) => (added(name, coords) ? "Added" : stays.some((s) => isStay(s, name, coords)) ? "Add again" : "Add");
 
   /** Adds or takes out what was tapped, and brings the ticket back into view: that is where it lands */
   function choose(p: Parameters<typeof onAdd>[0], byKey = false) {
-    const on = stayOf(p.name, p.coords);
-    if (on) onRemove(on.id);
+    if (added(p.name, p.coords)) onRemove(last.id);
     else onAdd(p);
     setQ("");
     if (byKey) return;
@@ -96,7 +103,7 @@ export function StepWhere({
           enterKeyHint="done"
           autoComplete="off"
           autoCorrect="off"
-          placeholder={stays.length ? "Add another place" : "City, town or country"}
+          placeholder={stays.length ? "Add a place" : "City or place"}
           aria-label="Search for a place"
           aria-controls="nt-hits"
         />
@@ -114,10 +121,11 @@ export function StepWhere({
       {typed.length >= 2 ? (
         <div id="nt-hits" className="nt-hits">
           {searching && !hits.length && !byName && <p className="nt-note">{slow ? "Still searching. The map search is slow right now" : "Searching places"}</p>}
+          {failed && <SearchFailed onRetry={retry} />}
           {(hits.length > 0 || byName) && (
             <div className="nt-box mt-2.5">
               {hits.map((h, i) => {
-                const on = !!stayOf(h.label, h.coords);
+                const on = added(h.label, h.coords);
                 return (
                   <button key={`${h.label}-${i}`} type="button" className="nt-hit" onClick={() => pickHit(h)}>
                     <PlaceThumb art={artOf({ name: h.label, coords: h.coords })} />
@@ -125,7 +133,7 @@ export function StepWhere({
                       <b>{h.label}</b>
                       {h.detail && <small>{h.detail}</small>}
                     </span>
-                    <span className={cn("nt-hit-add", on && "nt-hit-on")}>{on ? "Added" : "Add"}</span>
+                    <span className={cn("nt-hit-add", on && "nt-hit-on")}>{addWord(h.label, h.coords)}</span>
                   </button>
                 );
               })}
@@ -133,9 +141,9 @@ export function StepWhere({
                 <button type="button" className="nt-hit" onClick={() => choose({ name: typed, coords: null })}>
                   <span className="nt-grow pl-1.5">
                     <b>Use “{typed}”</b>
-                    <small>{byNameHint(online, searching)}</small>
+                    <small>{byNameHint(online, searching, failed)}</small>
                   </span>
-                  <span className={cn("nt-hit-add", stayOf(typed, null) && "nt-hit-on")}>{stayOf(typed, null) ? "Added" : "Add"}</span>
+                  <span className={cn("nt-hit-add", added(typed, null) && "nt-hit-on")}>{addWord(typed, null)}</span>
                 </button>
               )}
             </div>
@@ -171,7 +179,18 @@ export function StepWhere({
                   </li>
                 ))}
               </ol>
-              <p className="nt-note">Going to more than one place? Search and add it too.</p>
+              {nearby.length > 0 ? (
+                <>
+                  <h3 className="nt-h">Easy to add nearby</h3>
+                  <div className="nt-cards">
+                    {nearby.map((p) => (
+                      <PicCard key={p.name} sources={[artOf(p)]} title={p.name} sub={p.country} on={false} onToggle={() => choose({ name: p.name, coords: p.coords, detail: p.country })} />
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p className="nt-note">Going to more than one place? Search and add it too.</p>
+              )}
             </>
           ) : (
             <>

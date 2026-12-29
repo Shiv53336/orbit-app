@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { track } from "@/lib/analytics";
-import { tripEndISO } from "@/lib/dates";
+import { hasDates, toISODate, tripEndISO } from "@/lib/dates";
 import { nearestKnownCoords } from "@/lib/geo";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
@@ -175,7 +175,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
       let wait: Trouble["wait"] = useAi ? undefined : navigator.onLine ? "today" : "soon";
       if (useAi && (pdfText || images.length)) {
         try {
-          result = await aiExtract(images.length ? { images, text: pdfText || undefined } : { text: pdfText }, { startDate: trip.startDate, tripName: trip.name, tripId: trip.id }, ctrl.signal);
+          result = await aiExtract(images.length ? { images, text: pdfText || undefined } : { text: pdfText }, { startDate: hasDates(trip) ? trip.startDate : undefined, tripName: trip.name, tripId: trip.id }, ctrl.signal);
           by = "ai";
           track("ai_import_used", { plan: trip.plan ?? "none" });
         } catch (e) {
@@ -192,7 +192,7 @@ export function ImportFlow({ onClose, onRead, fromDoc, shared }: { onClose: () =
       }
       const hasStops = (d: ImportDraft | null) => !!d?.days.some((x) => x.stops.length);
       if (!hasStops(result) && pdfText) {
-        const local = parseItineraryText(pdfText, trip.startDate, { end: tripEndISO(trip) });
+        const local = hasDates(trip) ? parseItineraryText(pdfText, trip.startDate, { end: tripEndISO(trip) }) : parseItineraryText(pdfText, toISODate(new Date()));
         if (hasStops(local)) {
           result = local;
           by = "offline";

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { canEditPlan, travellers } from "@/lib/agency";
-import { fmtSpan, fmtTime, tripEndISO, tripPhase } from "@/lib/dates";
+import { fmtTime, tripPhase, tripSpan } from "@/lib/dates";
 import { liveStop } from "@/lib/liveStop";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
 import { initialPack, packLine } from "@/lib/tripPack/machine";
@@ -32,7 +32,7 @@ export function TripMenu({ trip, now, user, onClose, onCover, onDates }: { trip:
   const phase = tripPhase(trip, now);
   const tomorrow = phase.phase === "live" ? liveStop(trip, now)?.tomorrow : null;
   const n = travellers(trip).length;
-  const span = fmtSpan(trip.startDate, tripEndISO(trip));
+  const span = tripSpan(trip);
   const pack = loadPack(trip.id)?.state ?? initialPack();
   const saved = pack.phase === "ready";
   const track = trip.days.some((d) => d.track);

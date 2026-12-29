@@ -4,7 +4,7 @@
  *
  * Pure: no storage and no browser APIs beyond the phone's language (lib/dates.ts dateStyle).
  */
-import { dateStyle } from "./dates";
+import { dayWithoutDate, dateStyle } from "./dates";
 import { settlePlan } from "./groups/bigSplit";
 import { computeLedger, currencyMeta, currencyOf, expenseShares, formatMoney, idNow, memberNow, type Transfer } from "./money";
 import type { CurrencyCode, Expense, Member, Payment } from "./types";
@@ -42,6 +42,7 @@ const here = () => (locale ??= dateStyle().locale);
 
 /** A day in full, in the phone's order: "Monday 28 December", "Monday, December 28". */
 export function dayLabel(d: Date, loc: string = here()): string {
+  if (dayWithoutDate(d)) return `Day ${dayWithoutDate(d)}`;
   const weekday = d.toLocaleDateString(loc, { weekday: "long" });
   const date = d.toLocaleDateString(loc, { day: "numeric", month: "long" });
   return loc === "en-US" ? `${weekday}, ${date}` : `${weekday} ${date}`;
@@ -49,6 +50,7 @@ export function dayLabel(d: Date, loc: string = here()): string {
 
 /** The short form, where the month is clear from the screen: "Monday 28". */
 export function dayShort(d: Date, loc: string = here()): string {
+  if (dayWithoutDate(d)) return `Day ${dayWithoutDate(d)}`;
   return `${d.toLocaleDateString(loc, { weekday: "long" })} ${d.getDate()}`;
 }
 

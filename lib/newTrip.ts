@@ -26,8 +26,13 @@ export const TRIP_IDEAS: TripIdea[] = [
   { name: "Siem Reap", country: "Cambodia", coords: { lat: 13.3633, lng: 103.8564 } },
 ];
 
+/** Words inside a place's name that stay small: "Rio de Janeiro", "Isle of Man", "Stratford-upon-Avon" */
+const SMALL = new Set("a am an and au aux da das de del della delle den der des di do dos du e en et i in la las le les of on sur the und upon van von y".split(" "));
 /** A place typed in small letters gets its capitals: "new delhi" → "New Delhi". Anything with a capital of its own is left alone. */
-export const placeCase = (name: string): string => (name === name.toLowerCase() ? name.replace(/(^|[\s-])(\p{Ll})/gu, (_, gap: string, c: string) => gap + c.toUpperCase()) : name);
+export function placeCase(name: string): string {
+  if (name !== name.toLowerCase()) return name;
+  return name.replace(/(^|[\s-])([\p{L}\p{M}'’]+)/gu, (all, gap: string, word: string) => (gap && SMALL.has(word) ? all : gap + word[0].toUpperCase() + word.slice(1)));
+}
 
 /** The country at the end of a search result's second line ("Kyoto Prefecture, Japan" → "Japan"). */
 export const countryOf = (detail: string | undefined): string => (detail ?? "").split(",").pop()!.trim();
@@ -36,7 +41,9 @@ export const countryOf = (detail: string | undefined): string => (detail ?? "").
  * The name a trip gets until somebody types one: "Kyoto trip", "Kyoto and Nara", "Japan trip" for three or more
  * places in one country, else "Kyoto and 2 more". Never longer than a trip's name may be.
  */
-export function autoTripName(places: { name: string; detail?: string }[]): string {
+export function autoTripName(route: { name: string; detail?: string }[]): string {
+  // A round trip ends where it began: that place is named once
+  const places = route.filter((p, i) => route.findIndex((x) => x.name === p.name) === i);
   if (!places.length) return "";
   const [first, second] = places;
   const countries = new Set(places.map((p) => countryOf(p.detail)));

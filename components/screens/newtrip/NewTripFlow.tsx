@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { track } from "@/lib/analytics";
 import type { ArrangeMode } from "@/lib/arrange";
-import { PaymentRequired, reserveTrip, tripMade, useEntitlement } from "@/lib/billing";
-import { MAX_TRIP_DAYS, fmtSpan, spanDays } from "@/lib/dates";
+import { PaymentRequired, paidPlansEnabled, reserveTrip, tripMade, useEntitlement } from "@/lib/billing";
+import { MAX_TRIP_DAYS, NO_DATES, fmtSpan, spanDays } from "@/lib/dates";
 import { toDestinations, type PlaceStay } from "@/lib/destinations";
 import { useOnline } from "@/lib/hooks";
 import { newId } from "@/lib/ids";
-import { MAX_TRIP_NAME, autoTripName, daysWithSights, daysWords, moveDay, placeCase, shareDays } from "@/lib/newTrip";
+import { MAX_TRIP_NAME, autoTripName, countryOf, daysWithSights, daysWords, moveDay, placeCase, shareDays } from "@/lib/newTrip";
+import { placesNearby } from "@/lib/nearPlaces";
 import { repo } from "@/lib/repo";
 import { defaultDays } from "@/lib/repo/local";
 import { navigate } from "@/lib/router";
@@ -19,6 +20,7 @@ import { cachedPlace, placeKey, type Sight } from "@/lib/wikiPlaces";
 import { artFor, PaperButton, RoundButton, Ticket } from "../../paper";
 import { useStaySpots } from "../../trip/useStaySpots";
 import type { DayRange } from "../../ui/RangeCalendar";
+import { Icon } from "../../ui/Icon";
 import { toast, toastError } from "../../ui/Toast";
 import { cn } from "../../ui/cn";
 import { reducedMotion } from "../../ui/motion";
@@ -56,6 +58,8 @@ const many = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
  */
 export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, onClose }: { user: AppUser; draft?: TripDraft; agency?: TripAgency; thenImport: boolean; onImport?: () => void; onClose: () => void }) {
   const online = useOnline();
+  /** The server gives a new trip its plan, so without a connection it can be filled in but not made */
+  const needsSignal = !online && paidPlansEnabled();
   const steps: Step[] = thenImport ? ["where", "when"] : ["where", "when", "see"];
   // Where it starts: with what was filled in before it was closed, unless somebody comes with another place now
   const key = keptKey(user.id, !!agency);
@@ -94,13 +98,16 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   }, [typed, stays.length]);
   const looked = useMemo(() => (stays.length ? stays : named ? [{ name: named }] : []), [stays, named]);
   /** Where the places are that came without a pin, and the place a name alone may stand for */
-  const spots = useStaySpots(looked, online);
+  const { spots, looks, retry: lookAgain } = useStaySpots(looked, online);
   const main = stays.length ? null : (spots[0] ?? null);
+  /** Places a short way from the route, to tick */
+  const nearby = useMemo(() => placesNearby(stays.map((s, i) => ({ name: s.name, country: countryOf(s.detail) || undefined, coords: s.coords ?? spots[i]?.at ?? null }))), [stays, spots.map((s) => s?.title).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Each place's scene: the one its trip will show */
   const scenes = stays.map((s, i) => placeScene({ name: s.name, coords: s.coords ?? spots[i]?.at }));
 
   // ---- When ----
   const suggested = range.from === blank.range.from && range.to === blank.range.to;
+  const [unsure, setUnsure] = useState(start.unsure);
   /** The suggested dates count as the trip's only once they have been seen */
   const [dated, setDated] = useState(start.dated);
   const days = Math.min(MAX_TRIP_DAYS, range.to ? spanDays(range.from, range.to) : 1);
@@ -111,14 +118,25 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
     if (next.to) setStays(shareDays(stays, spanDays(next.from, next.to), daysByHand));
     setRange(next);
   }
+  function changeUnsure(on: boolean) {
+    // Between two taps on the calendar there is no length: then it is one day
+    if (on && !range.to) changeRange({ from: range.from, to: range.from });
+    setError(null);
+    setUnsure(on);
+  }
 
   // ---- What to see ----
   const [picked, setPicked] = useState<Record<string, Sight[]>>(start.picked);
   const [mode, setMode] = useState<ArrangeMode>(start.mode);
   /** The sights were shown here (or there are none), so an empty plan needn't open the same list again */
   const seenSights = useRef(false);
+  /** "Days 1 to 2", and for a place the route comes back to "Days 1 to 2 and day 5" */
+  const daysIn = (i: number) => {
+    const words = toDestinations(stays).flatMap((d, j) => (stays[j].name === stays[i].name ? [daysWords(d.fromDay, d.toDay)] : []));
+    return [words[0], ...words.slice(1).map((w) => w.toLowerCase())].join(" and ");
+  };
   const places: SeePlace[] = stays.length
-    ? toDestinations(stays).map((d, i) => ({ id: d.id, name: d.name, at: (stays[i].wide ? spots[i]?.at : null) ?? stays[i].coords ?? spots[i]?.at ?? null, scene: scenes[i], days: stays.length > 1 ? daysWords(d.fromDay, d.toDay) : undefined }))
+    ? toDestinations(stays).map((d, i) => ({ id: d.id, name: d.name, look: stays[i].coords ? null : looks[i], at: (stays[i].wide ? spots[i]?.at : null) ?? stays[i].coords ?? spots[i]?.at ?? null, scene: scenes[i], again: stays.findIndex((s) => s.name === d.name) < i, days: stays.length > 1 ? daysIn(i) : undefined }))
     : main
       ? [{ id: "name", name: main.title, at: main.at, scene: placeScene({ name: name || main.title, coords: main.at }) }]
       : [];
@@ -137,7 +155,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   const entitlement = useEntitlement(user.id);
 
   // ---- Kept while the app is open ----
-  const now: TripInMaking = { draft, step, stays, daysByHand, typed, range, dated, picked, mode, approve: approveSet, coming, badge: badge.choice };
+  const now: TripInMaking = { draft, step, stays, daysByHand, typed, range, unsure, dated, picked, mode, approve: approveSet, coming, badge: badge.choice };
   const work = hasWork(now, blank);
   const kept = useRef(start === keptTrip(key));
   const over = useRef(false);
@@ -155,6 +173,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
     setDaysByHand(t.daysByHand);
     setTyped(t.typed);
     setRange(t.range);
+    setUnsure(t.unsure);
     setDated(t.dated);
     setPicked(t.picked);
     setMode(t.mode);
@@ -283,6 +302,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
   }
 
   async function create() {
+    if (needsSignal) return setError("You're offline. Connect to the internet to create the trip. What you filled in stays here.");
     setBusy(true);
     setError(null);
     try {
@@ -309,7 +329,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
         {
           ...slot,
           name: (name.trim() || "My trip").slice(0, MAX_TRIP_NAME),
-          startDate: range.from,
+          startDate: unsure ? NO_DATES : range.from,
           dayCount: n,
           ...(sights ? { days: daysWithSights(defaultDays(n), pinned, chosen, mode) } : {}),
           travelerNames: coming,
@@ -401,8 +421,8 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
             className="nt-tk"
             stub={
               <p className="nt-facts" aria-live="polite">
-                <b>{!dated ? "No dates yet" : range.to ? fmtSpan(range.from, range.to) : `From ${fmtSpan(range.from, range.from)}`}</b>
-                {dated && range.to && <span>{many(days, "day")}</span>}
+                <b>{!dated ? "No dates yet" : unsure ? `${many(days, "day")}, dates to pick` : range.to ? fmtSpan(range.from, range.to) : `From ${fmtSpan(range.from, range.from)}`}</b>
+                {dated && !unsure && range.to && <span>{many(days, "day")}</span>}
                 {sights > 0 && <span>{many(sights, "sight")}</span>}
               </p>
             }
@@ -415,11 +435,20 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
           </Ticket>
         </div>
         <div className="nt-body">
-          {step === "where" && <StepWhere stays={stays} placed={stays.map((s, i) => !!(s.coords || spots[i]))} arts={scenes.map(sceneFile)} online={online} hint={draft?.hint} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onStartOver={work ? startOver : undefined} />}
+          {needsSignal && (
+            <p className="nt-note nt-offline" role="status">
+              <Icon name="wifiOff" className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
+              You&apos;re offline. You can fill this in now, but the trip can only be made once you&apos;re connected.
+            </p>
+          )}
+          {step === "where" && <StepWhere stays={stays} placed={stays.map((s, i) => !!(s.coords || spots[i]))} nearby={nearby} arts={scenes.map(sceneFile)} online={online} hint={draft?.hint} onAdd={addPlace} onRemove={removePlace} onEarlier={earlier} onImport={onImport} onStartOver={work ? startOver : undefined} />}
           {step === "when" && (
             <StepWhen
               range={range}
               onRange={changeRange}
+              unsure={unsure}
+              // A client trip is sold with its dates
+              onUnsure={agency ? undefined : changeUnsure}
               note={!range.to ? "Now tap the last day." : `${suggested ? `${draft?.datesHint ?? "Suggested dates: tap to change them."} ` : ""}Not sure yet? You can change the dates any time.`}
               stays={stays}
               arts={scenes.map(sceneFile)}
@@ -438,7 +467,7 @@ export function NewTripFlow({ user, draft: asked, agency, thenImport, onImport, 
             />
           )}
           {step === "see" && (
-            <StepSee places={places} online={online} picked={picked} onToggle={toggleSight} mode={mode} onMode={setMode} days={days} onSeen={onSeen} more={moreRow} />
+            <StepSee places={places} online={online} picked={picked} onToggle={toggleSight} mode={mode} onMode={setMode} days={days} onLookAgain={lookAgain} onSeen={onSeen} more={moreRow} />
           )}
         </div>
       </div>

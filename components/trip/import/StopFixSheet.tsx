@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fmtTime, parseISODate } from "@/lib/dates";
+import { dateOf as dayOfMonth, sayDay, weekdayOf } from "@/lib/planWords";
 import { clockOf, minutesOfClock, MODE_META, TRANSPORT_MODES } from "@/lib/import/draft";
 import { PaperButton } from "../../paper";
 import { Icon } from "../../ui/Icon";
@@ -65,9 +66,9 @@ export function StopFixSheet({
         {Array.from({ length: days }, (_, i) => i + 1).map((n) => {
           const d = parseISODate(dateOf(n));
           return (
-            <button key={n} type="button" aria-pressed={n === day} aria-label={`Day ${n}, ${d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}`} onClick={() => onChange({ onDay: n })}>
-              {d.toLocaleDateString("en-US", { weekday: "short" })}
-              <b>{d.getDate()}</b>
+            <button key={n} type="button" aria-pressed={n === day} aria-label={`Day ${n}, ${sayDay(d)}`} onClick={() => onChange({ onDay: n })}>
+              {weekdayOf(d)}
+              <b>{dayOfMonth(d)}</b>
             </button>
           );
         })}

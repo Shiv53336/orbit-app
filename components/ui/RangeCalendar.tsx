@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { MAX_TRIP_DAYS, addDays, parseISODate, spanDays, toISODate } from "@/lib/dates";
 import { calendarMonths, lastDay } from "@/lib/newTrip";
 import { cellsBefore, firstWeekday, weekdayNames } from "@/lib/week";
@@ -50,6 +50,21 @@ export function RangeCalendar({ from, to, onChange, steady }: DayRange & { onCha
     row.scrollLeft = thisMonth ? on.offsetLeft - row.offsetLeft - pad : on.offsetLeft - row.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.y, view.m, months.length]);
+
+  // With large text "Wed" is wider than its column, and the row reads as one word: then one letter each
+  const [tight, setTight] = useState(false);
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const fit = () => {
+      const names = [...el.querySelectorAll<HTMLElement>("[data-wd]")];
+      setTight(names.some((n) => n.offsetWidth + 4 > n.parentElement!.clientWidth));
+    };
+    fit();
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    watch?.observe(el);
+    return () => watch?.disconnect();
+  }, []);
 
   const pick = (iso: string) => onChange(to !== null || iso < from ? { from: iso, to: null } : { from, to: iso });
   const step = (n: number) =>
@@ -104,8 +119,9 @@ export function RangeCalendar({ from, to, onChange, steady }: DayRange & { onCha
         <h3 aria-live="polite">{monthName}</h3>
         <div ref={grid} className="rc-grid" role="group" aria-label={monthName} onKeyDown={onKey}>
           {weekdayNames(weekStart).map((w) => (
-            <span key={w} aria-hidden>
-              {w}
+            <span key={w} aria-hidden className={cn(tight && "rc-tight")}>
+              <b data-wd>{w}</b>
+              {tight && [...w][0]}
             </span>
           ))}
           {Array.from({ length: cells }, (_, i) => {

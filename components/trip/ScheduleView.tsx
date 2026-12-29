@@ -10,7 +10,7 @@ import { liveStop } from "@/lib/liveStop";
 import { meetingPointsOn } from "@/lib/location/meetingPoint";
 import { currentTrip, setTripDates } from "@/lib/ops";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
-import { sayDay, weekdayOf } from "@/lib/planWords";
+import { dateOf, sayDay, weekdayOf } from "@/lib/planWords";
 import { takeTripOpening } from "@/lib/router";
 import { tripMinutes } from "@/lib/tripClock";
 import type { Destination, Stop, TripDoc } from "@/lib/types";
@@ -252,7 +252,7 @@ export const ScheduleView = forwardRef<PlanListHandle, { acts: PlanActs }>(funct
               day={trip.days[n - 1]}
               sig={daySigs[n - 1]}
               wd={weekdayOf(date)}
-              dn={String(date.getDate())}
+              dn={String(dateOf(date))}
               date={fmtWeekdayMonthDay(date)}
               state={phase.phase === "done" || (today !== null && n < today) ? "done" : isToday ? "live" : "upcoming"}
               last={n === total}

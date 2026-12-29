@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { dayDate, fmtTime, sortStops } from "@/lib/dates";
-import { sayDay, weekdayOf } from "@/lib/planWords";
+import { dateOf, sayDay, weekdayOf } from "@/lib/planWords";
 import { moveStopToDay, setTimes, undoAll } from "@/lib/ops";
 import { closingTrouble, fixedStops, movable, movedOrder, newTimes } from "@/lib/planOrder";
 import { stopPlace, usePlanEnglish } from "@/lib/planText";
@@ -113,7 +113,7 @@ export function ReorderSheet({ day, onClose }: { day: number; onClose: () => voi
               {otherDays.map((n) => (
                 <button key={n} type="button" disabled={busy} onClick={() => void moveSelected(n)} aria-label={`Day ${n}, ${sayDay(dayDate(trip, n))}`}>
                   {weekdayOf(dayDate(trip, n))}
-                  <b>{dayDate(trip, n).getDate()}</b>
+                  <b>{dateOf(dayDate(trip, n))}</b>
                 </button>
               ))}
             </div>

@@ -176,6 +176,9 @@ function places(): Map<string, Known> {
   return book;
 }
 
+/** Where a well-known place is, or null for one that isn't in the list (or is a whole country) */
+export const knownPin = (name: string): LatLng | null => places().get(plain(name))?.at ?? null;
+
 /** Words around a place's name that say nothing about where it is */
 const FILLER = /\b(?:trip|trips|weekend|long|holiday|holidays|vacation|getaway|tour|visit|days?|nights?|in|the|a|my|our|\d+)\b/g;
 const MOST_WORDS = 4;

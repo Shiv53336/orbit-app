@@ -26,7 +26,7 @@ const DAYS: [title: string, ...Line[]][] = [
     ["08:00", "Drive to Palolem", "Fill up on the way", 15.2832, 73.9862],
     ["10:30", "Palolem Beach", "Kayaks at the north end", 15.01, 74.0232],
     ["13:00", "Lunch by the bay", "Asha has the booking", 15.0089, 74.0227],
-    ["17:45", "Flight home", "At the airport by 15:45", 15.3803, 73.835],
+    ["17:45", "Flight home", "At the airport two hours before", 15.3803, 73.835],
   ],
 ];
 

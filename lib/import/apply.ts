@@ -1,4 +1,4 @@
-import { MAX_TRIP_DAYS, addDays, dayDate, diffDays, fmtMonthDay, parseISODate, sortStops, toISODate } from "../dates";
+import { MAX_TRIP_DAYS, addDays, dayDate, dayWithoutDate, diffDays, fmtMonthDay, hasDates, parseISODate, sortStops, toISODate } from "../dates";
 import { haversineKm } from "../geo";
 import { newId } from "../ids";
 import type { Day, LatLng, Stop, StopChip, Trip } from "../types";
@@ -39,8 +39,10 @@ export function planImport(trip: Pick<Trip, "startDate" | "days">, draft: Import
   };
 
   // An empty trip whose dates don't fit the PDF can take the PDF's dates instead.
-  const canMoveStart = !!draftStart && empty && draftStart !== trip.startDate && byDates(trip.startDate) === null;
-  const startDate = moveStart && canMoveStart ? draftStart! : trip.startDate;
+  // A trip without dates takes them from the PDF, whatever is on it already.
+  const open = !hasDates(trip);
+  const canMoveStart = !open && !!draftStart && empty && draftStart !== trip.startDate && byDates(trip.startDate) === null;
+  const startDate = draftStart && (open || (moveStart && canMoveStart)) ? draftStart : trip.startDate;
   const dated = byDates(startDate);
   const targets = (dated ?? draft.days.map((d) => d.day)).map((n) => Math.max(1, Math.min(MAX_TRIP_DAYS, n)));
   const last = Math.max(trip.days.length, ...targets);
@@ -220,5 +222,5 @@ export function applyImport(
 /** "Day 3 • Dec 4" for the trip day a draft day lands on. */
 export function targetLabel(trip: Pick<Trip, "startDate" | "days">, plan: ImportPlan, n: number): string {
   const d = dayDate({ ...trip, startDate: plan.startDate }, n);
-  return `Day ${n} • ${fmtMonthDay(d)}`;
+  return dayWithoutDate(d) ? `Day ${n}` : `Day ${n} • ${fmtMonthDay(d)}`;
 }

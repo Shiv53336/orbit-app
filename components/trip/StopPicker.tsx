@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { dayDate, fmtTime, sortStops } from "@/lib/dates";
+import { dayDate, fmtTime, hasDates, sortStops } from "@/lib/dates";
 import { sayDay } from "@/lib/planWords";
 import type { Trip } from "@/lib/types";
 import { Icon } from "../ui/Icon";
@@ -97,7 +97,7 @@ export function StopPickerSheet({
     () =>
       trip.days.map((d, i) => {
         const n = i + 1;
-        const header = `Day ${n}, ${sayDay(dayDate(trip, n))}`;
+        const header = hasDates(trip) ? `Day ${n}, ${sayDay(dayDate(trip, n))}` : `Day ${n}`;
         // "day 2" / "nov 29" finds the whole day; anything else matches stop names.
         const dayHit = !query || header.toLowerCase().includes(query);
         const stops = sortStops(d.stops).filter((s) => dayHit || s.place.toLowerCase().includes(query));

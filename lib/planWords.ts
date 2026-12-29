@@ -1,4 +1,4 @@
-import { fmtSpan, fmtTime, toISODate } from "./dates";
+import { dayWithoutDate, fmtSpan, fmtTime, toISODate } from "./dates";
 import { shortPlace } from "../components/trip/placeName";
 import type { IconName } from "../components/ui/Icon";
 import type { Stop } from "./types";
@@ -8,11 +8,18 @@ import type { Stop } from "./types";
 /** "Mon 28 December": the weekday, then the day and month in the order the phone uses (lib/dates.ts fmtSpan) */
 export function sayDay(d: Date): string {
   const iso = toISODate(d);
+  if (dayWithoutDate(d)) return fmtSpan(iso, iso);
   return `${weekdayOf(d)} ${fmtSpan(iso, iso)}`;
 }
 
-/** "Mon", or "Monday" */
-export const weekdayOf = (d: Date, form: "short" | "long" = "short"): string => d.toLocaleDateString("en-US", { weekday: form });
+/** "Mon", or "Monday". On a trip without dates "Day" (dateOf has its number), or "Day 2" */
+export function weekdayOf(d: Date, form: "short" | "long" = "short"): string {
+  const day = dayWithoutDate(d);
+  if (day) return form === "short" ? "Day" : `Day ${day}`;
+  return d.toLocaleDateString("en-US", { weekday: form });
+}
+/** The number under it: the day of the month, or of the trip while it has no dates */
+export const dateOf = (d: Date): number => dayWithoutDate(d) || d.getDate();
 
 const MEAL = /\b(breakfast|brunch|lunch|dinner)\b/i;
 

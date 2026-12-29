@@ -63,6 +63,18 @@
   color: var(--color-muted);
   text-align: center;
 }
+.rc-grid > span > b {
+  display: inline-block;
+  font-weight: inherit;
+}
+/* Kept to be measured, out of sight */
+.rc-grid > .rc-tight {
+  position: relative;
+}
+.rc-grid > .rc-tight > b {
+  position: absolute;
+  visibility: hidden;
+}
 .rc-grid > .rc-none {
   height: 44px;
   padding: 0;
@@ -94,6 +106,13 @@
   background: var(--rc-in);
   color: var(--color-ink);
   font-weight: 600;
+}
+/* The band is round where a week begins and ends */
+.rc-grid :is(.rc-in, .rc-to):nth-child(7n + 1) {
+  border-radius: 14px 0 0 14px;
+}
+.rc-grid :is(.rc-in, .rc-from):nth-child(7n) {
+  border-radius: 0 14px 14px 0;
 }
 .rc-grid .rc-end {
   z-index: 0;

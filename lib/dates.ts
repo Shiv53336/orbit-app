@@ -42,6 +42,15 @@ export function todayIndex(trip: Pick<Trip, "startDate"> & { days?: Day[] }, now
   return diffDays(tripClock(trip, now), parseISODate(trip.startDate)) + 1;
 }
 
+/**
+ * Day 1 of a trip whose dates nobody has picked yet. It is a real date, so far off that the trip is never live, over or
+ * due for a reminder, here or on the server. It is not shown to anyone: the words below say "Day 2" and "No dates yet".
+ */
+export const NO_DATES = "2999-01-01";
+export const hasDates = (trip: Pick<Trip, "startDate">): boolean => trip.startDate < NO_DATES;
+/** Which day of a trip without dates this is, or 0 for a date like any other */
+export const dayWithoutDate = (d: Date): number => (d.getFullYear() >= 2999 ? diffDays(d, parseISODate(NO_DATES)) + 1 : 0);
+
 export type TripPhase =
   | { phase: "upcoming"; inDays: number }
   | { phase: "live"; day: number }
@@ -55,10 +64,14 @@ export function tripPhase(trip: Pick<Trip, "startDate" | "days">, now: Date): Tr
 }
 
 export function phaseLabel(p: TripPhase): { label: string; tone: "live" | "soon" | "done" } {
+  if (p.phase === "upcoming" && isOpen(p.inDays)) return { label: "No dates yet", tone: "soon" };
   if (p.phase === "live") return { label: `Live · Day ${p.day}`, tone: "live" };
   if (p.phase === "upcoming") return { label: p.inDays === 1 ? "Starts tomorrow" : `Starts in ${p.inDays} days`, tone: "soon" };
   return { label: "Completed", tone: "done" };
 }
+
+/** So many days ahead that it can only be a trip without dates */
+const isOpen = (inDays: number) => inDays > 300_000;
 
 /** Live trips first, then upcoming (soonest first), then finished (most recent first). */
 export function sortTripsByPhase<T extends Pick<Trip, "startDate" | "days">>(trips: T[], now: Date): T[] {
@@ -107,12 +120,17 @@ export function forgetDateStyle() {
 }
 
 export function fmtMonthDay(d: Date): string {
+  if (dayWithoutDate(d)) return `Day ${dayWithoutDate(d)}`;
   return d.toLocaleDateString(fmtStyle().locale, { month: "short", day: "numeric" });
 }
 
 export function fmtWeekdayMonthDay(d: Date): string {
+  if (dayWithoutDate(d)) return `Day ${dayWithoutDate(d)}`;
   return d.toLocaleDateString(fmtStyle().locale, { weekday: "short", month: "short", day: "numeric" });
 }
+
+/** The first and last day on a ticket: "Tue 5 Jan", or "Tue Jan 5", never with a comma */
+export const ticketDay = (d: Date): string => fmtWeekdayMonthDay(d).replace(",", "");
 
 /**
  * Longest trip Orbit plans: the calendar stops a range here, and an imported plan can't run past it.
@@ -141,11 +159,13 @@ export function tripStatusText(trip: Pick<Trip, "startDate" | "days">, now: Date
   const p = tripPhase(trip, now);
   if (p.phase === "live") return `Live · Day ${p.day} of ${trip.days.length}`;
   if (p.phase === "done") return "Trip done";
+  if (!hasDates(trip)) return "No dates yet";
   return p.inDays === 1 ? "Starts tomorrow" : `Starts in ${p.inDays} days`;
 }
 
 /** "Dec 13 – Dec 16", or with the year "Dec 13 – Dec 16, 2026" ("Dec 30, 2026 – Jan 2, 2027" across a new year). */
 export function fmtDateRange(startISO: string, endISO: string, withYear = false): string {
+  if (startISO >= NO_DATES) return "No dates yet";
   const a = parseISODate(startISO);
   const b = parseISODate(endISO);
   const md = (d: Date) => fmtMonthDay(d);
@@ -156,6 +176,7 @@ export function fmtDateRange(startISO: string, endISO: string, withYear = false)
 
 export function fmtTripRange(trip: Pick<Trip, "startDate" | "days">): string {
   const n = trip.days.length;
+  if (!hasDates(trip)) return `${n} ${n === 1 ? "day" : "days"}, no dates yet`;
   const start = parseISODate(trip.startDate);
   const end = addDays(start, n - 1);
   const range = n === 1 ? fmtMonthDay(start) : `${fmtMonthDay(start)} – ${fmtMonthDay(end)}`;
@@ -243,12 +264,20 @@ export function fmtCountdown(fromMin: number, toMin: number): string {
 export function fmtSpan(startISO: string, endISO: string): string {
   const a = parseISODate(startISO);
   const b = parseISODate(endISO);
+  const day = dayWithoutDate(a);
+  if (day) return startISO === endISO ? `Day ${day}` : `Days ${day} to ${dayWithoutDate(b)}`;
   const sameMonth = a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
   const { locale } = fmtStyle();
   const word = (d: Date, month: "long" | "short") => d.toLocaleDateString(locale, { day: "numeric", month });
   if (startISO === endISO) return word(a, "long");
   if (!sameMonth) return `${word(a, "short")} to ${word(b, "short")}`;
   return locale === "en-GB" ? `${a.getDate()} to ${word(b, "long")}` : `${word(a, "long")} to ${b.getDate()}`;
+}
+
+/** The dates of a whole trip: "27 to 30 December", or "4 days, dates to pick" */
+export function tripSpan(trip: Pick<Trip, "startDate" | "days">): string {
+  const n = trip.days.length;
+  return hasDates(trip) ? fmtSpan(trip.startDate, tripEndISO(trip)) : `${n} ${n === 1 ? "day" : "days"}, dates to pick`;
 }
 
 /** "30 Dec 2025", or "Dec 30, 2025" where the month comes first */

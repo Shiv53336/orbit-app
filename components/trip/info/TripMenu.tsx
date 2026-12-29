@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { guests } from "@/lib/agency";
-import { fmtSpan, tripEndISO } from "@/lib/dates";
+import { tripSpan } from "@/lib/dates";
 import { initialPack, packLine } from "@/lib/tripPack/machine";
 import { loadPack } from "@/lib/tripPack/records";
 import { TripThumb } from "../../paper";
@@ -42,7 +42,7 @@ export function TripMenu({ open, onClose, onInvite, onVideo, onPack, onInfo, onI
             <span>
               <b>{trip.name}</b>
               <small>
-                {fmtSpan(trip.startDate, tripEndISO(trip))}, {n} {who}
+                {tripSpan(trip)}, {n} {who}
               </small>
             </span>
           </span>

@@ -20,6 +20,10 @@ export interface SeePlace {
   at: LatLng | null;
   /** The place's own drawing: it stands for the sights no other one fits */
   scene: Scene;
+  /** Whether the map is still being asked where it is, or couldn't be. Null: it is known, or not on the map */
+  look?: "looking" | "failed" | null;
+  /** The route comes back here: its sights are shown where it is first */
+  again?: boolean;
   /** "Days 1 to 2", in a trip to several places */
   days?: string;
 }
@@ -45,7 +49,7 @@ export function SightCards({ list, picked, onToggle, scene, inPlan }: { list: Si
 }
 
 /** One place with its sights, or why there are none to show. */
-function PlaceSights({ place, own, online, picked, onToggle, onList }: { place: SeePlace; /** Its sights without the ones that are nearer to another place */ own?: Sight[]; online: boolean; picked: string[]; onToggle: (s: Sight) => void; onList: (id: string, list: Sight[]) => void }) {
+function PlaceSights({ place, own, online, picked, onToggle, onList, onLookAgain }: { place: SeePlace; /** Its sights without the ones that are nearer to another place */ own?: Sight[]; online: boolean; picked: string[]; onToggle: (s: Sight) => void; onList: (id: string, list: Sight[]) => void; onLookAgain: () => void }) {
   const { list: all, failed, retry } = useSights(place.name, place.at, online);
   useEffect(() => {
     if (all) onList(place.id, all);
@@ -65,6 +69,21 @@ function PlaceSights({ place, own, online, picked, onToggle, onList }: { place: 
         <p className="nt-note !mt-0">No well-known places found near {place.name}. Add your own stops on the plan.</p>
       ) : !online ? (
         <p className="nt-note !mt-0">You&apos;re offline. Orbit shows sights here with a connection, and you can pick them later on the plan.</p>
+      ) : !place.at && place.look === "failed" ? (
+        <div className="nt-box" role="alert">
+          <div className="nt-sorry">
+            <b>Couldn&apos;t look up {place.name}</b>
+            <p>Check your connection, or go on and pick sights later.</p>
+            <PaperButton className="w-full" onClick={onLookAgain}>
+              Try again
+            </PaperButton>
+          </div>
+        </div>
+      ) : !place.at && place.look ? (
+        <>
+          <p className="nt-note !mt-0 !mb-2.5">Looking for {place.name} on the map</p>
+          <WaitingCards label={`Looking for ${place.name}`} />
+        </>
       ) : !place.at ? (
         <p className="nt-note !mt-0">{place.name} isn&apos;t on the map yet, so there are no sights to show. Add your own stops on the plan.</p>
       ) : failed ? (
@@ -86,13 +105,14 @@ function PlaceSights({ place, own, online, picked, onToggle, onList }: { place: 
 
 /** Step 3: what to see, place by place, and who puts it on the days. */
 export function StepSee({
-  places,
+  places: route,
   online,
   picked,
   onToggle,
   mode,
   onMode,
   days,
+  onLookAgain,
   onSeen,
   more,
 }: {
@@ -103,11 +123,14 @@ export function StepSee({
   mode: ArrangeMode;
   onMode: (m: ArrangeMode) => void;
   days: number;
+  /** Looks up the places again that couldn't be found on the map */
+  onLookAgain: () => void;
   /** The answer about sights has come, whatever it was */
   onSeen: () => void;
   /** The row that leads to "More options" */
   more: ReactNode;
 }) {
+  const places = route.filter((p) => !p.again);
   const [lists, setLists] = useState<Record<string, Sight[]>>({});
   const own = useMemo(() => ownSights(places, lists), [places, lists]);
   const sights = places.flatMap((p) => own[p.id] ?? []);
@@ -119,6 +142,7 @@ export function StepSee({
           place={p}
           own={own[p.id]}
           online={online}
+          onLookAgain={onLookAgain}
           picked={(picked[p.id] ?? []).map((s) => s.title)}
           onToggle={(s) => onToggle(p.id, s)}
           onList={(id, list) => {

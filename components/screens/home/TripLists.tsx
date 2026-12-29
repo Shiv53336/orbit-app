@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { tripPhase } from "@/lib/dates";
+import { hasDates, tripPhase } from "@/lib/dates";
 import { spanOf } from "@/lib/homeTrip";
 import type { AppUser, Trip } from "@/lib/types";
 import { Img, PaperHead, PaperRow, useTripPicture } from "../../paper";
@@ -32,7 +32,7 @@ function MiniTicket({ trip, now, user, onDates }: { trip: Trip; now: Date; user:
               span
             )}
           </small>
-          {phase.phase === "upcoming" && <em>{phase.inDays === 1 ? "Tomorrow" : `In ${phase.inDays} days`}</em>}
+          {phase.phase === "upcoming" && <em>{!hasDates(trip) ? "No dates yet" : phase.inDays === 1 ? "Tomorrow" : `In ${phase.inDays} days`}</em>}
         </span>
       </div>
     </li>
