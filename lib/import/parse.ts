@@ -102,7 +102,7 @@ function namedDate(s: string, ref: string): { date: string; match: string } | nu
 const RANGE_JOIN = "\\s*(?:-|–|—|to|till|until|bis|al|au)\\s*";
 const ORD = "(?:st|nd|rd|th)?";
 const YEAR = "(?:,?\\s*(\\d{4}))?";
-/** "14 to 16 June 2027", "23 – 31 January" */
+/** "14 to 16 June 2027", "14 – 20 March" */
 const DAYS_MONTH_RE = new RegExp(`\\b(\\d{1,2})${ORD}${RANGE_JOIN}(\\d{1,2})${ORD}\\s*(?:of\\s+)?${MONTH_RE}\\b\\.?${YEAR}`);
 /** "June 14 to 16, 2027" */
 const MONTH_DAYS_RE = new RegExp(`\\b${MONTH_RE}\\b\\.?\\s*(\\d{1,2})${ORD}${RANGE_JOIN}(\\d{1,2})${ORD}\\b(?!\\s*(?::|am|pm))${YEAR}`);
@@ -464,7 +464,7 @@ export function detectMode(text: string): TransportMode {
   return "stop";
 }
 
-/** One row of a table of leaving times, in words: "Leaving at 5:00 AM. Reach Srisailam: ~10:15. …" */
+/** One row of a table of leaving times, in words: "Leaving at 5:00 AM. Reach Chandrapur: ~10:15. …" */
 function leaveLine(cells: string[], names: string[], foot = ""): string {
   const told = foot.includes(" ") && names.length === cells.length - 1 ? [names[0], foot, ...names.slice(1)] : names.length === cells.length ? names : [];
   const when = `Leaving ${/^\d/.test(cells[0]) ? "at " : ""}${cells[0].charAt(0).toLowerCase()}${cells[0].slice(1)}`;
@@ -481,12 +481,12 @@ function splitPlace(rest: string): { place: string; note: string } {
   }
   // Not a dash inside brackets: "Darshan slot (11:45 AM – 12:00 PM)"
   const m = rest.match(/^((?:[^()]|\([^()]*\))+?)\s+(?:—|–|-|\||•)\s+(.+)$/);
-  // "Kadapa — tea stop" is a name; "Srisailam — parking; Sheeghra (quick) darshan ticket" is a place and what to do there
+  // "Karimnagar — tea stop" is a name; "Chandrapur — parking; express entry ticket" is a place and what to do there
   if (m && (m[1].trim().split(/\s+/).length >= 2 || (m[2].length > 25 && /^[\p{Ll}\d]/u.test(m[2])))) return { place: m[1].trim(), note: m[2].trim() };
-  // "…darshan; for Rahu-Ketu puja, do it before 6 PM", "Veerabhadra temple: hanging pillar, ceiling paintings"
+  // "…the fort; for the boat, be there before 6 PM", "Old palace: stone gate, painted ceilings"
   const more = rest.match(/^([^;]{4,70}?)(?:;\s+|:\s+(?=\p{Ll}))(.{8,})$/u);
   if (more && (more[1].match(/\(/g) ?? []).length === (more[1].match(/\)/g) ?? []).length) return { place: more[1].trim(), note: more[2].trim() };
-  // "To Tirupati (39 km)", "Sakshi Ganapati darshan (on the way back)"; a height or a route belongs to the name
+  // "To Tirupati (39 km)", "Varad Vinayak darshan (on the way back)"; a height or a route belongs to the name
   const aside = rest.match(/^(.{3,}?)\s*\(([^()]*)\)$/);
   if (aside && /^(?:(?:on|near|at|in|for|from|with|by|the|parking|if|book|open|closed?|opens|free|quick|best|optional|only|about|early|late|before|after|short|carry|darshan|ticket|tickets|via)\b|\d[\d.,–-]*\s*(?:km|mi|hours?|h|min)|[₹$€£])/.test(aside[2]) && !/^\d[\d,.]*\s*(?:m|ft)\b/i.test(aside[2])) return { place: aside[1].trim(), note: aside[2].trim() };
   return { place: rest, note: "" };
@@ -643,7 +643,7 @@ export function parseItineraryText(text: string, ref: string, opts: { end?: stri
 
   const startDay = (n: number | null, date: string | null, title: string, line = title): WorkDay => {
     const prev = days[days.length - 1];
-    // "23 January, Saturday", then "Day 1" under it: one day
+    // "13 March, Saturday", then "Day 1" under it: one day
     if (n !== null && prev?.auto && !prev.title && !prev.stops.length && !prev.loose.length) {
       days.pop();
       date ??= prev.date;
@@ -741,7 +741,7 @@ export function parseItineraryText(text: string, ref: string, opts: { end?: stri
       return true;
     }
     if (table?.kind === "leave") {
-      // "7:00 – 8:00 AM … Mahanandi darshan early tomorrow": when the group leaves, and what it changes.
+      // "7:00 – 8:00 AM … Asifabad darshan early tomorrow": when the group leaves, and what it changes.
       // Each time is a line of its own, every column under its own name
       const going = leaving.at(-1);
       if (going && (!cells[0] || /^\(/.test(cells[0]))) going.cells = going.cells.map((c, i) => [c, cells[i]].filter(Boolean).join(" "));
@@ -784,7 +784,7 @@ export function parseItineraryText(text: string, ref: string, opts: { end?: stri
       continue;
     }
     let cells = raw.includes("\t") ? raw.split("\t").map((c) => c.replace(/\s+/g, " ").trim()) : [];
-    // A map's label beside a list of the days: "Rameswaram    Day 5 · 27 January"
+    // A map's label beside a list of the days: "Ratnagiri    Day 5 · 17 March"
     const beside = !table && cells.length > 1 && !stopHead(cells[0]) ? cells.findIndex((c, i) => i > 0 && !!dayHead(c, c)) : -1;
     if (beside > 0) {
       raw = line = cells[beside];
@@ -811,7 +811,7 @@ export function parseItineraryText(text: string, ref: string, opts: { end?: stri
         // The line over a table is its name, not something the plan says
         const named = unused.at(-1) === before && !/[.!?]$/.test(before) ? unused.pop() : "";
         if (head.kind === "leave") {
-          // "Reach / Leave at … / Srisailam": a narrow column's name is on the lines above and under the others
+          // "Reach / Leave at … / Chandrapur": a narrow column's name is on the lines above and under the others
           if (named && /^\p{L}+$/u.test(named)) {
             head.foot = named;
             if (unused.at(-1) && unused.at(-1) === beforeThat && !/[.!?]$/.test(beforeThat)) unused.pop();
@@ -896,7 +896,7 @@ export function parseItineraryText(text: string, ref: string, opts: { end?: stri
         else if (section === "legs" && cur) {
           const m = line.match(/^(.+?)\s+~?(\d[\d,.]*)\s*(?:km)?\s+~?(\d{1,2}\s*h.*|\d{1,3}\s*min.*)$/i);
           if (m) {
-            // "Hyderabad Srisailam": one name each, or the last drive's end is this one's start
+            // "Nagpur Chandrapur": one name each, or the last drive's end is this one's start
             const before = cur.legs?.[cur.legs.length - 1]?.to ?? "";
             const [from, to] = before && m[1].startsWith(`${before} `) ? [before, m[1].slice(before.length + 1)] : [m[1].split(" ").slice(0, -1).join(" "), m[1].split(" ").at(-1)!];
             (cur.legs ??= []).push({ from, to, km: Number(m[2].replace(/,/g, "")), minutes: minutesSaid(m[3]), drive: true });
@@ -980,7 +980,7 @@ export function parseItineraryText(text: string, ref: string, opts: { end?: stri
 
     const stay = line.match(STAY_RE);
     if (stay && cur) {
-      // "AP Tourism's Haritha Hotel (near the bus stand; parking and meals available)": the name, and what is said of it
+      // "State Tourism's Tadoba Hotel (near the bus stand; parking and meals available)": the name, and what is said of it
       const aside = stay[1].length > LIMITS.stay ? stay[1].match(/^([^(;]{3,60}?)\s*(?:\((.+)\)\.?|;\s*(.+))$/) : null;
       const [name, more] = aside ? [aside[1], aside[2] ?? aside[3]] : stay[1].length > LIMITS.stay ? [shorten(stay[1], LIMITS.stay), stay[1]] : [stay[1], ""];
       if (cur.stay) cur.stayNote = [cur.stayNote, stay[1]].filter(Boolean).join(" ");

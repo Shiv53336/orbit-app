@@ -199,11 +199,11 @@ export function PinDrop({ id = "", title, start, near, others = [], tripId, what
               {short ? (
                 <p>A short link holds no place. Open it in your maps app and copy the name or the coordinates.</p>
               ) : !online && words && !spot ? (
-                <p>No signal, so names can&apos;t be looked up. Coordinates work, like 16.07, 78.86.</p>
+                <p>No signal, so names can&apos;t be looked up. Coordinates work, like 18.92, 72.83.</p>
               ) : state === "looking" && !list.length ? (
                 <p>Looking…</p>
               ) : state === "failed" ? (
-                <p>The place search isn&apos;t answering. Move the map instead, or type coordinates, like 16.07, 78.86.</p>
+                <p>The place search isn&apos;t answering. Move the map instead, or type coordinates, like 18.92, 72.83.</p>
               ) : (
                 nothing && <p>Nothing found. Try a town close by, then move the map.</p>
               )}

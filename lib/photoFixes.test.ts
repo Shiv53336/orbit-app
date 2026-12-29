@@ -73,22 +73,22 @@ describe("the day and the stop (PHO-29, 33, 34, 59)", () => {
 
 describe("the words on a print (PHO-4, 38)", () => {
   it("names a place, or nothing", () => {
-    for (const none of ["Leave for Mahanandi", "Leave after breakfast", "Sleep early", "Check-in", "To Madurai", "Lunch", "Back to hotel", "Tea stop on the way", "Dinner, rest", "Lunch, check-out"]) expect(photoPlace(none), none).toBe("");
-    expect(photoPlace("Leave Hyderabad")).toBe("Hyderabad");
-    expect(photoPlace("Mahanandi, check-in")).toBe("Mahanandi");
-    expect(photoPlace("Lunch at Sakshi Ganapati")).toBe("Sakshi Ganapati");
+    for (const none of ["Leave for Asifabad", "Leave after breakfast", "Sleep early", "Check-in", "To Nashik", "Lunch", "Back to hotel", "Tea stop on the way", "Dinner, rest", "Lunch, check-out"]) expect(photoPlace(none), none).toBe("");
+    expect(photoPlace("Leave Nagpur")).toBe("Nagpur");
+    expect(photoPlace("Asifabad, check-in")).toBe("Asifabad");
+    expect(photoPlace("Lunch at Varad Vinayak")).toBe("Varad Vinayak");
     expect(photoPlace("Temple of the Golden Pavilion")).toBe("Temple of the Golden Pavilion");
     expect(photoPlace("Train museum")).toBe("Train museum");
-    expect(onTheWay("Leave for Mahanandi")).toBe(true);
+    expect(onTheWay("Leave for Asifabad")).toBe(true);
     expect(onTheWay("Goa")).toBe(false);
   });
 });
 
 describe("finding a photo (PHO-8, 36, 40)", () => {
-  const t = { startDate: "2026-12-28", days: Array.from({ length: 12 }, (_, i) => ({ title: i ? "" : "Hyderabad → Srisailam" })) };
+  const t = { startDate: "2026-12-28", days: Array.from({ length: 12 }, (_, i) => ({ title: i ? "" : "Nagpur → Chandrapur" })) };
   const hit = (q: string, over: Partial<Parameters<typeof photoMatches>[1]> = {}) => photoMatches(q, { day: 1, texts: ["At the ghat", "José"], mine: false, ...over }, t);
   it("by weekday, date and day title", () => {
-    for (const q of ["Monday", "mon", "28 Dec", "Dec 28", "28 december", "mon 28 dec", "28th December", "srisailam", "Jose", "JOSÉ", "ghat"]) expect(hit(q), q).toBe(true);
+    for (const q of ["Monday", "mon", "28 Dec", "Dec 28", "28 december", "mon 28 dec", "28th December", "chandrapur", "Jose", "JOSÉ", "ghat"]) expect(hit(q), q).toBe(true);
     for (const q of ["Tuesday", "27 Dec", "28 Nov", "zzz"]) expect(hit(q), q).toBe(false);
   });
   it("day 1 is day 1 only, and you are you", () => {
@@ -123,7 +123,7 @@ describe("what is said after saving (PHO-3, 12, 17, 41, 42)", () => {
 
 describe("file names (PHO-7, 37)", () => {
   it("keeps every script, and gives two photos of one name a file each", () => {
-    expect(safeName("तीर्थ यात्रा-photos.zip")).toBe("तीर्थ_यात्रा-photos.zip");
+    expect(safeName("कोकण सहल-photos.zip")).toBe("कोकण_सहल-photos.zip");
     expect(safeName("../a/b?.jpg")).not.toMatch(/[/?]|^\./);
     const used = new Set<string>();
     expect([freeName("IMG-WA0001.jpg", used), freeName("IMG-WA0001.jpg", used), freeName("照片.jpg", used), freeName("صورة.jpg", used)]).toEqual(["IMG-WA0001.jpg", "IMG-WA0001-2.jpg", "照片.jpg", "صورة.jpg"]);
@@ -141,6 +141,6 @@ describe("who took it (PHO-39, 53)", () => {
   it("follows a traveller who was linked to an earlier name, and never reads a file name out", () => {
     const [a, b] = photosNow([photo({ uploaderMemberId: "old" }), photo({ uploaderMemberId: "m2" })], members);
     expect([a.uploaderMemberId, b.uploaderMemberId]).toEqual(["new", "m2"]);
-    expect(photoSays(photo({ uploaderMemberId: "m2", fileName: "IMG_1.jpg" }), "Srisailam", members, "new")).toBe("Photo at Srisailam, by Ravi");
+    expect(photoSays(photo({ uploaderMemberId: "m2", fileName: "IMG_1.jpg" }), "Chandrapur", members, "new")).toBe("Photo at Chandrapur, by Ravi");
   });
 });

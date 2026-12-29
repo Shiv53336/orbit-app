@@ -13,9 +13,9 @@ const askedForPictures = (calls: unknown[][]) => calls.some(([url]) => /pageimag
 describe("what to search for", () => {
   it("tries the name as written, then its parts without activity words", () => {
     expect(placeQueries("Kashi Vishwanath Darshan (Gate 4)")).toEqual(["Kashi Vishwanath Darshan", "Kashi Vishwanath"]);
-    expect(placeQueries("Night stay · Mahanandi")).toEqual(["Night stay · Mahanandi", "Mahanandi"]);
+    expect(placeQueries("Night stay · Asifabad")).toEqual(["Night stay · Asifabad", "Asifabad"]);
     expect(placeQueries("Goa with friends 2027")).toEqual(["Goa with friends 2027", "Goa"]);
-    expect(placeQueries("Tirupati → Srirangam")).toEqual(["Tirupati → Srirangam", "Tirupati", "Srirangam"]);
+    expect(placeQueries("Tirupati → Pandharpur")).toEqual(["Tirupati → Pandharpur", "Tirupati", "Pandharpur"]);
     expect(placeQueries("Varanasi")).toEqual(["Varanasi"]);
   });
 

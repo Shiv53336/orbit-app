@@ -131,7 +131,7 @@ describe("what an expense was for (EXP-12, 28, 40)", () => {
   it("reads ordinary names", () => {
     const want: Record<string, string | null> = {
       "Parking ticket": "Car/Parking", "Water taxi": "Travel", "Uber Eats": "Food", "Taxi to hotel": "Travel", "Gas station": "Fuel & FASTag", Subway: "Travel", Tram: "Travel", Beer: "Food",
-      "Diesel at Nandyal": "Fuel & FASTag", "Hotel breakfast": "Food", "Airport taxi": "Travel", "Bus ticket": "Travel", "Entry tickets": "Tickets", "Flight to Delhi": "Travel", "Metro card": "Travel",
+      "Diesel at Wardha": "Fuel & FASTag", "Hotel breakfast": "Food", "Airport taxi": "Travel", "Bus ticket": "Travel", "Entry tickets": "Tickets", "Flight to Delhi": "Travel", "Metro card": "Travel",
       "Lunch at hotel": "Food", "Museum cafe": "Food", Souvenirs: "Shopping", Bangles: "Shopping", "Car rental": "Car/Parking", "Cable car": "Tickets", "Sunrise boat": "Tickets", "Hotel Sunrise": "Stay", Xyz: null, Carpet: null,
     };
     expect(Object.fromEntries(Object.keys(want).map((k) => [k, guessCategory(k)]))).toEqual(want);

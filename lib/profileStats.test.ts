@@ -17,7 +17,7 @@ describe("the numbers on Profile", () => {
     expect(profileStats([], NOW).next).toBe("Nothing yet");
     expect(profileStats([t("a", "2026-01-01", 2)], NOW).next).toBe("Nothing yet");
     expect(profileStats([t("a", "2026-12-30", 2)], NOW).next).toBe("Tomorrow");
-    expect(profileStats([t("a", "2027-01-23", 2), t("b", NO_DATES, 2)], NOW).next).toBe("In 25 days");
+    expect(profileStats([t("a", "2027-01-22", 2), t("b", NO_DATES, 2)], NOW).next).toBe("In 24 days");
     expect(profileStats([t("b", NO_DATES, 2)], NOW).next).toBe("No dates yet");
   });
   it("names a few and counts the rest", () => {

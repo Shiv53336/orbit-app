@@ -6,7 +6,7 @@ const names = (stops: Parameters<typeof dayPlaces>[0]) => dayPlaces(stops).map((
 
 describe("dayPlaces: which of a day's stops can stand for the day", () => {
   it("puts sights first, in the order they are visited, then travel, meals and beds", () => {
-    expect(names([{ place: "Depart Hyderabad" }, { place: "Srisailam Temple" }, { place: "Check-in Haritha Hotel", coords: at }, { place: "Mahanandi" }])).toEqual(["Srisailam Temple", "Mahanandi", "Depart Hyderabad", "Check-in Haritha Hotel"]);
+    expect(names([{ place: "Depart Nagpur" }, { place: "Chandrapur Temple" }, { place: "Check-in Tadoba Hotel", coords: at }, { place: "Asifabad" }])).toEqual(["Chandrapur Temple", "Asifabad", "Depart Nagpur", "Check-in Tadoba Hotel"]);
   });
 
   it("knows a stop by its name only, without the note after a dash, comma or bracket", () => {
@@ -40,8 +40,8 @@ describe("dayArt: the drawing on a day's card", () => {
   });
 
   it("is the same picture the stop has in the list, and never the drive before it", () => {
-    const pilgrims = [{ place: "Leave Hyderabad" }, { place: "Mannanur checkpost" }, { place: "Mallikarjuna Swamy darshan" }, { place: "Mahanandi — check-in" }];
-    expect(dayArt(pilgrims, { lat: 16.07, lng: 78.87 })).toBe("/art/p-temple-4.jpg");
+    const pilgrims = [{ place: "Leave Nagpur" }, { place: "Warora checkpost" }, { place: "Kapaleeshwarar darshan" }, { place: "Asifabad — check-in" }];
+    expect(dayArt(pilgrims, { lat: 13.03, lng: 80.27 })).toBe("/art/p-temple-15.jpg");
     expect(dayArt([{ place: "Castle visit" }], { lat: 51.5, lng: -0.12 })).toBe("/art/p-castle.jpg");
     expect(dayArt([{ place: "किल्ला", placeEn: "The fort" }])).toBe("/art/p-fort.jpg");
   });

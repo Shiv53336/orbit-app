@@ -3,7 +3,7 @@ import { nameFromFile, namesFor } from "./paperName";
 
 describe("a paper's name from its file", () => {
   it("keeps the words and drops the stamps", () => {
-    expect(nameFromFile("Tirth_Yatra_Detailed_Plan_English_261208_103135.pdf")).toBe("Tirth Yatra Detailed Plan English");
+    expect(nameFromFile("Konkan_Trip_Detailed_Plan_English_260914_181204.pdf")).toBe("Konkan Trip Detailed Plan English");
     expect(nameFromFile("Asha ticket.pdf")).toBe("Asha ticket");
     expect(nameFromFile("boarding-pass-6E-412.pdf")).toBe("Boarding pass 6E 412");
     expect(nameFromFile("hotel voucher (2).pdf")).toBe("Hotel voucher");

@@ -22,7 +22,7 @@ const RIDES: [RegExp, StopKind][] = [
   [/^(?:🚕\s*)?(?:cab|taxi)$/iu, "car"],
   [/^(?:🚤\s*)?boat$/iu, "ship"],
 ];
-/** A name that says the group is on its way: "Leave Hyderabad", "To Madurai", "IndiGo 6E-412 Pune → Varanasi". A temple with a "Car" tag is a temple. */
+/** A name that says the group is on its way: "Leave Nagpur", "To Nashik", "IndiGo 6E-412 Pune → Varanasi". A temple with a "Car" tag is a temple. */
 const ON_THE_WAY =
   /^(?:(?:after|post) \p{L}+,? )?(?:leave|leaving|depart\w*|drive|driving|set off|head|start|to|fly|flight|train|bus|cab|taxi|car|ferry|boat|cruise|transfer|pick-?up|drop)\b|→|->|\b(?:flight|express|ferry|boat ride|transfer|airways|airlines|indigo|volvo)\b|\b[A-Z0-9]{2}-?\d{3,4}\b/iu;
 const rideOf = (stop: Drawn): StopKind | null => {

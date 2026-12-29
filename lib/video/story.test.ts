@@ -5,7 +5,7 @@ import { buildStory, driveSeconds, videoDays } from "./story";
 
 const trip: Trip = {
   id: "t",
-  name: "South India Circuit",
+  name: "Vidarbha Circuit",
   code: "ORB-X",
   startDate: "2026-12-02",
   theme: "orbit",
@@ -19,15 +19,15 @@ const trip: Trip = {
   updatedAt: 0,
   days: [
     {
-      title: "Hyderabad → Srisailam",
+      title: "Nagpur → Chandrapur",
       stops: [
-        { id: "s2", time: "10:00", place: "Srisailam — Mallikarjuna Jyotirlinga", note: "", coords: { lat: 16.0726, lng: 78.8686 }, legOverride: { km: 75, minutes: 120 } },
-        { id: "s1", time: "05:30", place: "Hyderabad", note: "", coords: { lat: 17.385, lng: 78.4867 }, legOverride: { km: 213, minutes: 270 } },
-        { id: "s3", time: "16:00", place: "Mahanandi", note: "", coords: { lat: 15.47, lng: 78.62 } },
+        { id: "s2", time: "10:00", place: "Chandrapur — Mahakali Temple", note: "", coords: { lat: 19.8326, lng: 79.4686 }, legOverride: { km: 75, minutes: 120 } },
+        { id: "s1", time: "05:30", place: "Nagpur", note: "", coords: { lat: 21.145, lng: 79.0867 }, legOverride: { km: 213, minutes: 270 } },
+        { id: "s3", time: "16:00", place: "Asifabad", note: "", coords: { lat: 19.23, lng: 79.22 } },
       ],
     },
     { title: "", stops: [] },
-    { title: "", stops: [{ id: "x1", time: "09:00", place: "Tirupati (Alipiri)", note: "", coords: null }] },
+    { title: "", stops: [{ id: "x1", time: "09:00", place: "Nashik (North gate)", note: "", coords: null }] },
   ],
 };
 
@@ -62,7 +62,7 @@ describe("trip video storyboard", () => {
     const photos = [photo("p1", "s2", 1, 10), photo("p2", "s2", 1, 11, { favBy: ["u1"], caption: "Darshan" }), photo("p3", "s2", 1, 12), photo("p4", "s2", 1, 13), photo("p5", null, 1, 18), photo("p6", "x1", 3, 9)];
     const s = buildStory(trip, photos, { scope: 1, photos: true, userId: "u1" });
     expect(s.heading).toBe("Day 1");
-    expect(s.subtitle).toBe("Hyderabad → Srisailam");
+    expect(s.subtitle).toBe("Nagpur → Chandrapur");
     expect(s.segments.map((x) => x.kind)).toEqual(["title", "arrive", "drive", "arrive", "photos", "drive", "arrive", "photos", "end"]);
     const drives = s.segments.filter((x) => x.kind === "drive");
     expect(drives.map((d) => (d.kind === "drive" ? [d.from, d.to, d.km] : null))).toEqual([
@@ -74,7 +74,7 @@ describe("trip video storyboard", () => {
     expect(s.duration).toBeCloseTo(s.segments[s.segments.length - 1].t1);
     // the most loved first, then as they were taken; the photo of no stop is shown with no place
     const [sri, own] = s.days[0].photos;
-    expect(sri).toMatchObject({ name: "Srisailam", number: 2 });
+    expect(sri).toMatchObject({ name: "Chandrapur", number: 2 });
     expect(sri.photos.map((p) => p.id)).toEqual(["p2", "p1", "p3"]);
     expect(sri.photos[0]).toMatchObject({ caption: "Darshan", by: { initial: "P", name: "Priya", color: "#EC003F" }, time: "11:15 AM" });
     expect(own).toMatchObject({ name: "", photos: [{ id: "p5" }] });
@@ -85,7 +85,7 @@ describe("trip video storyboard", () => {
 
   it("whole trip adds a card per day, photo-only stops without pins, and no photos when off", () => {
     const s = buildStory(trip, [photo("p6", "x1", 3, 9)], { scope: "trip", photos: true });
-    expect(s.heading).toBe("South India Circuit");
+    expect(s.heading).toBe("Vidarbha Circuit");
     expect(s.subtitle).toMatch(/2.*4/);
     expect(s.segments.filter((x) => x.kind === "day").map((x) => (x.kind === "day" ? x.day : 0))).toEqual([1, 3]);
     expect(s.segments.slice(-2).map((x) => x.kind)).toEqual(["photos", "end"]);
@@ -124,15 +124,15 @@ describe("trip video storyboard", () => {
     const part = soFar(t, new Date(2026, 11, 4, 12), photos)!;
     const s = buildStory(part, photos, { scope: "trip", photos: true, plan: t });
     expect(s.days.map((d) => d.n)).toEqual([1, 3]);
-    expect(s.days[0].photos).toMatchObject([{ name: "Srisailam", number: 0 }]);
-    expect(s.days[1].photos).toMatchObject([{ name: "Tirupati" }]);
+    expect(s.days[0].photos).toMatchObject([{ name: "Chandrapur", number: 0 }]);
+    expect(s.days[1].photos).toMatchObject([{ name: "Nashik" }]);
     expect(s.totals.days).toBe(3); // VID-29: the empty day in between counts
   });
 
   it("VID-16, 30: no title nobody wrote, and the album's own short names", () => {
-    const s = buildStory(only(stop("a", "06:00", "Leave Hyderabad", 17.4, 78.5), stop("b", "08:00", "Mannanur checkpost", 16.4, 78.7)), [], { scope: 1, photos: true });
-    expect(s.days[0].title).toBe("Hyderabad → Mannanur");
-    expect(s.days[0].stops.map((x) => x.name)).toEqual(["Hyderabad", "Mannanur"]);
+    const s = buildStory(only(stop("a", "06:00", "Leave Nagpur", 21.16, 79.1), stop("b", "08:00", "Warora checkpost", 20.16, 79.3)), [], { scope: 1, photos: true });
+    expect(s.days[0].title).toBe("Nagpur → Warora");
+    expect(s.days[0].stops.map((x) => x.name)).toEqual(["Nagpur", "Warora"]);
   });
 
   it("VID-17: the counter ends on the day's own km when a pin is in the wrong town", () => {

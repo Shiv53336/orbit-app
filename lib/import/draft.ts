@@ -50,7 +50,7 @@ export interface DraftStop {
   drive?: { km: number; minutes: number; to: string; over: number };
 }
 
-/** A line of the plan's table of drives: "Hyderabad, Srisailam, 210, 4 h 50 min" */
+/** A line of the plan's table of drives: "Nagpur, Chandrapur, 155, 3 h 30 min" */
 export interface PlanLeg {
   from: string;
   to: string;

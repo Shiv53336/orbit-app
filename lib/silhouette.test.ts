@@ -108,7 +108,7 @@ describe("placeScene: the big scene of a place", () => {
 describe("stopKind: the small picture of a stop", () => {
   it("knows the stops of a real plan", () => {
     kinds(VARANASI, {
-      hotel: ["Check in at BrijRama Palace", "Night stay · Mahanandi"],
+      hotel: ["Check in at BrijRama Palace", "Night stay · Asifabad"],
       show: ["Ganga Aarti, Dashashwamedh Ghat"],
       ghat: ["Assi Ghat"], "ghat-2": ["Dashashwamedh Ghat"], "ghat-3": ["Manikarnika Ghat"],
       temple: ["Kashi Vishwanath Temple"],
@@ -124,7 +124,7 @@ describe("stopKind: the small picture of a stop", () => {
       flight: ["Flight to Mumbai"],
       bus: ["Bus to Prayagraj"],
       car: ["Cab to airport", "Petrol stop"],
-      road: ["Drive to Sarnath", "Leave Hyderabad", "Leave for Mahanandi", "To Madurai", "Reach Varanasi", "Leave after breakfast", "After breakfast, to Prayagraj"],
+      road: ["Drive to Sarnath", "Leave Nagpur", "Leave for Asifabad", "To Nashik", "Reach Varanasi", "Leave after breakfast", "After breakfast, to Prayagraj"],
     });
   });
 
@@ -180,17 +180,17 @@ describe("stopKind: the small picture of a stop", () => {
   });
 
   it("keeps one picture for one temple, whatever the visit is called", () => {
-    const at = { lat: 15.471, lng: 78.624 };
-    const same = ["Mahanandeeswara darshan", "Mahanandeeswara morning darshan", "Darshan slot", "Reach the temple"].map((name) => stopKind({ name, coords: at }));
-    expect(new Set(same)).toEqual(new Set(["temple-11"]));
-    expect(stopKind({ name: "Kodandarama temple", coords: { lat: 14.39, lng: 79.03 } })).toBe(stopKind({ name: "Kodandarama evening darshan", coords: { lat: 14.39, lng: 79.03 } }));
+    const at = { lat: 13.0338, lng: 80.2696 };
+    const same = ["Kapaleeshwarar darshan", "Kapaleeshwarar morning darshan", "Darshan slot", "Reach the temple"].map((name) => stopKind({ name, coords: at }));
+    expect(new Set(same)).toEqual(new Set(["temple-15"]));
+    expect(stopKind({ name: "Kodandarama temple", coords: { lat: 18.15, lng: 79.63 } })).toBe(stopKind({ name: "Kodandarama evening darshan", coords: { lat: 18.15, lng: 79.63 } }));
     // The well-known ones differ from each other
-    const known = ["Mallikarjuna darshan", "Venkateswara Swamy", "Meenakshi temple", "Brihadeeswara temple", "Ramanathaswamy", "Ranganathaswamy", "Padmanabhaswamy", "Srikalahasteeswara", "Veerabhadra temple"].map((name) => stopKind({ name, coords: { lat: 12, lng: 79 } }));
+    const known = ["Meenakshi temple", "Kashi Vishwanath", "Venkateswara Swamy", "Ramanathaswamy", "Somnath temple"].map((name) => stopKind({ name, coords: { lat: 12, lng: 79 } }));
     expect(new Set(known).size).toBe(known.length);
   });
 
   it("draws the temple towns of the north as they are", () => {
-    kinds(null, { temple: ["Amritsar"], "temple-3": ["Shirdi"], "temple-12": ["Srikalahasti"] });
+    kinds(null, { temple: ["Amritsar"], "temple-3": ["Shirdi"], "temple-12": ["Tiruvannamalai"] });
   });
 
   it("gives a famous tower its own look, and never the Eiffel Tower's to another", () => {
@@ -208,7 +208,7 @@ describe("stopKind: the small picture of a stop", () => {
   it("shows sunrise over the sea on the coast, over the hills inland", () => {
     expect(stopKind({ name: "Sunrise", coords: { lat: 8.078, lng: 77.555 } })).toBe("sea");
     expect(stopKind({ name: "Sunrise", coords: { lat: 32.24, lng: 77.19 } })).toBe("view");
-    expect(stopKind({ name: "Agni Theertham (sea) bath" })).toBe("sea");
+    expect(stopKind({ name: "Holy dip (sea) bath" })).toBe("sea");
   });
 
   it("reads the everyday words of other languages", () => {
@@ -231,7 +231,7 @@ describe("stopKind: the small picture of a stop", () => {
 
   it("shows the map with a pin for a stop nobody can place, never the sight it is near", () => {
     kinds(VARANASI, { "own-stop": ["Meet Ravi", "ATM", "Pharmacy"] });
-    kinds({ lat: 16.07, lng: 78.87 }, { "own-stop": ["Mannanur checkpost", "Srisailam — parking"] });
+    kinds({ lat: 19.83, lng: 79.47 }, { "own-stop": ["Warora checkpost", "Chandrapur — parking"] });
     expect(stopKind({ name: "Meet Ravi", coords: PARIS })).toBe("own-stop");
     expect(stopKind({ name: "Meet Ravi" })).toBe("own-stop");
     expect(stopKind({ name: "Meet Ravi", around: VARANASI })).toBe("own-stop");

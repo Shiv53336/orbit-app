@@ -9,8 +9,8 @@ import type { Day, LatLng } from "../types";
  * A pin in the wrong place is worse than none: it bends the route, the km and Navigate. So a hit counts only when its
  * name says what the plan says (lib/placeMatch.ts) and it stands where the plan is:
  *
- * 1. The import gives most stops a search with the town and the state ("Sakshi Ganapati Temple, Srisailam, Andhra
- *    Pradesh, India"). The whole of it is asked first. A hit in that town is the one, however far the last stop was: a
+ * 1. The import gives most stops a search with the town and the state ("Varad Vinayak Temple, Chandrapur,
+ *    Maharashtra, India"). The whole of it is asked first. A hit in that town is the one, however far the last stop was: a
  *    flight, a night train, the next country.
  * 2. Else the town is looked up, once, and the place by its name alone in the area round it.
  * 3. Else the town is all that is known: the pin stands there and says so (`town`), for somebody to put right.
@@ -84,7 +84,7 @@ function kindFit(h: PlaceHit, wanted: string): number {
 const GETS_THERE = /^(?:(?:fly|flight|trek|hike|walk|climb|train|bus|ferry|boat|cruise)\s+to|reach|arrive\s+(?:at|in))\s+(\S.*)$/i;
 const ascii = (s: string) => /[a-z]/i.test(s);
 
-/** The towns a day goes through, from its title and where it sleeps: "Hyderabad → Srisailam → Mahanandi" */
+/** The towns a day goes through, from its title and where it sleeps: "Nagpur → Chandrapur → Asifabad" */
 export function townsOf(day: Pick<Day, "title" | "titleEn" | "stay" | "stayEn"> | undefined, more: string[] = []): string[] {
   const title = day?.titleEn || day?.title || "";
   const parts = /^Day \d+/.test(title) ? [] : title.split(/→|->|›|—|–|\s-\s|[,;:|/()]|\s(?:and|&|to|via)\s/i);
@@ -116,7 +116,7 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
     const area = `${h.area ?? h.detail}, ${isTown(h) ? h.label : ""}`;
     const hit = context.map((c) => inArea(area, c));
     const score = hit.reduce((t, yes, i) => t + (yes ? (context.length - i) / context.length : 0), 0);
-    // "…, Telangana, India" and a hit in Kerala
+    // "…, Maharashtra, India" and a hit in Kerala
     return context.length > 1 && !hit.slice(0, -1).some(Boolean) ? -1 : score;
   };
 
@@ -127,7 +127,7 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
       .filter((x) => x.fit >= least && x.is >= least - 0.15 && x.agree >= 0 && ok(x.h))
       .sort((a, b) => b.is + b.agree * 0.3 - (a.is + a.agree * 0.3) || (near ? haversineKm(near, a.h.coords) - haversineKm(near, b.h.coords) : a.i - b.i))[0]?.h ?? null;
 
-  /** The town a search names, looked up once: "Srisailam, Andhra Pradesh, India". "Telangana, India" is a state. */
+  /** The town a search names, looked up once: "Chandrapur, Maharashtra, India". "Maharashtra, India" is a state. */
   const locate = async (context: string[]): Promise<PlaceHit | null> => {
     const text = context.join(", ");
     const key = text.toLowerCase();
@@ -140,7 +140,7 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
   };
 
   /**
-   * The towns a day's title names, all at once: there are a dozen Alampurs, and the one between Anantapur and Hyderabad
+   * The towns a day's title names, all at once: there are a dozen Rampurs, and the one between Akola and Nagpur
    * is the one on the shortest way through all of them.
    */
   const alongDay = async (names: string[]): Promise<Map<string, PlaceHit>> => {
@@ -199,7 +199,7 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
 
   const byName = async (q: PinQuery): Promise<FoundPin | null> => {
     const said = (q.query || q.place).trim();
-    // "Leave for Mahanandi", "To Madurai": the group is still where the stop before was. "Trek to Phakding" is at its end.
+    // "Leave for Asifabad", "To Nashik": the group is still where the stop before was. "Trek to Phakding" is at its end.
     const over = GETS_THERE.exec(said)?.[1];
     if (!over && onTheWay(said)) return before && !/\bon the way\b/i.test(said) ? { coords: before } : null;
     const name = photoPlace(over ?? said);
@@ -238,7 +238,7 @@ export async function matchPins(queries: PinQuery[], start: LatLng | null, onPin
       onPin(q.key, null, true);
       continue;
     }
-    // "Hosur, check-in, rest" is a name with what is done there, not a place with its town and state
+    // "Satpur, check-in, rest" is a name with what is done there, not a place with its town and state
     const parts = q.query.split(",").map((s) => s.trim()).filter((s) => s && photoPlace(s));
     try {
       const direct = parts.length > 1 && !/^\s*-?\d/.test(q.query) && photoPlace(q.query.split(",")[0]) ? await withTown(q, parts[0], parts.slice(1)) : await byName(q);

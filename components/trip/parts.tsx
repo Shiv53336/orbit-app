@@ -268,7 +268,7 @@ export function Chips({ chips, className }: { chips: StopChip[]; className?: str
   );
 }
 
-/** "Day 3 · Tirumala Darshan" for a stop id, or null. */
+/** "Day 3 · Temple visit" for a stop id, or null. */
 export function useStopIndex() {
   const { trip } = useTripData();
   return useMemo(() => {

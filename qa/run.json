@@ -1,1 +1,1 @@
-{"phone": "", "jobs": [{"name": "map", "cmd": "MOVES=1 TAG=moves node qa/repro.mjs mapfix"}]}
+{"phone": "", "jobs": [{"name": "day1", "cmd": "node qa/day1live.mjs"}]}

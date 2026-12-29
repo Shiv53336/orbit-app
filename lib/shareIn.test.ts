@@ -4,7 +4,7 @@ import { base64ToBlob, holdShared, labelOfText, shareKind, takeHeldShared } from
 
 describe("share to Orbit", () => {
   it("names shared text by its subject or first words", () => {
-    expect(labelOfText("Day 1 Srisailam darshan at 6am then drive to Mahanandi for lunch")).toBe("Day 1 Srisailam darshan at 6am then drive…");
+    expect(labelOfText("Day 1 Chandrapur darshan at 6am then drive to Asifabad for lunch")).toBe("Day 1 Chandrapur darshan at 6am then drive…");
     expect(labelOfText("Goa plan", "  Trip plan from Ravi ")).toBe("Trip plan from Ravi");
   });
 

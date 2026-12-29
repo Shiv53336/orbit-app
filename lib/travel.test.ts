@@ -189,9 +189,9 @@ describe("flights, trains, boats and walks are kept away from the car router", (
 });
 
 describe("drive time, per leg and per day", () => {
-  const a = stop("a", "06:00", "Hyderabad", { lat: 17.385, lng: 78.4867 });
-  const b = stop("b", "09:00", "Kalwakurthy", { lat: 16.665, lng: 78.497 });
-  const c = stop("c", "12:00", "Srisailam", { lat: 16.0726, lng: 78.8686 });
+  const a = stop("a", "06:00", "Nagpur", { lat: 21.145, lng: 79.0867 });
+  const b = stop("b", "09:00", "Butibori", { lat: 20.425, lng: 79.097 });
+  const c = stop("c", "12:00", "Chandrapur", { lat: 19.8326, lng: 79.4686 });
 
   it("a leg measured on the road shows km and time", () => {
     const from = { ...a, road: { key: roadKey(a, b), km: 212, minutes: 270, line: encodePolyline([a.coords!, b.coords!]) } };
@@ -225,7 +225,7 @@ describe("drive time, per leg and per day", () => {
   });
 
   it("stops next to each other show no time", () => {
-    const near = stop("n", "07:00", "Next door", { lat: 17.3851, lng: 78.4868 });
+    const near = stop("n", "07:00", "Next door", { lat: 21.1451, lng: 79.0868 });
     expect(fmtLeg(legBetween(a, near)!, "km")).toBe("under 1\u00a0km");
   });
 });

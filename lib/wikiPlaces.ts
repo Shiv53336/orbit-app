@@ -48,7 +48,7 @@ const NOISE = /\b(?:darshan|check-?in|check-?out|visit|tour|sightseeing|morning|
 /**
  * What to search for, most specific first: the name as written, then its parts
  * without activity words ("Kashi Vishwanath Darshan (Gate 4)" → "Kashi Vishwanath",
- * "Night stay · Mahanandi" → "Mahanandi", "Goa with friends 2027" → "Goa").
+ * "Night stay · Asifabad" → "Asifabad", "Goa with friends 2027" → "Goa").
  */
 export function placeQueries(name: string): string[] {
   const base = name.replace(/\(.*?\)/g, " ").replace(/\s+/g, " ").trim();

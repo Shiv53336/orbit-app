@@ -73,7 +73,7 @@ export function guessCategory(text: string): VaultCategory {
 }
 
 /**
- * A name for a hotel booking nobody has named yet, from the stop picked for it: "Hotel in Madurai" for "Madurai,
+ * A name for a hotel booking nobody has named yet, from the stop picked for it: "Hotel in Nashik" for "Nashik,
  * check-in", "Hotel near Eiffel Tower", and the hotel's own name for a stop that has it. `whole` is the stop as the plan
  * has it, `place` its short name.
  */

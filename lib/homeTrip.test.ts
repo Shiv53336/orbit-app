@@ -83,8 +83,8 @@ describe("words", () => {
   it("adds the year to a trip from an earlier one, or more than a year ahead", () => {
     expect(spanOf(trip([]), now(8))).not.toContain("2026");
     expect(spanOf(trip([]), new Date(2027, 3, 1))).toMatch(/, 2026$/);
-    expect(spanOf({ ...trip([]), startDate: "2027-01-23" }, now(8))).not.toContain("2027");
-    expect(spanOf({ ...trip([]), startDate: "2028-01-23" }, now(8))).toMatch(/, 2028$/);
+    expect(spanOf({ ...trip([]), startDate: "2027-02-06" }, now(8))).not.toContain("2027");
+    expect(spanOf({ ...trip([]), startDate: "2028-02-06" }, now(8))).toMatch(/, 2028$/);
   });
   it("gives each end of a trip over New Year its own year", () => {
     const over = { ...trip([], [], []), startDate: "2025-12-30" };

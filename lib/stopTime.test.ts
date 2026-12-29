@@ -13,8 +13,8 @@ describe("time for a new stop", () => {
     expect(suggestTime([stop("13:40")]).time).toBe("14:45"); // rounded up to 15 minutes
   });
   it("adds the drive when both places are on the map", () => {
-    const last = stop("13:30", { coords: { lat: 13.75, lng: 79.7 } });
-    const s = suggestTime([last], { lat: 13.65, lng: 79.42 });
+    const last = stop("13:30", { coords: { lat: 17.51, lng: 80.3 } });
+    const s = suggestTime([last], { lat: 17.41, lng: 80.02 });
     expect(s.driveMin).toBeGreaterThan(0);
     expect(s.time > "14:30").toBe(true);
   });

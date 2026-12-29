@@ -77,8 +77,8 @@ const CARD_NAME = 30;
 const CARD_WORDS = 44;
 
 /**
- * A day's name as its card says it, in one or two lines: "Hosur to Anantapur" for "Hosur → Bhoga Nandeeshwara → Adiyogi
- * → Lepakshi → Anantapur". What stands in brackets goes first. The whole name is on the opened day.
+ * A day's name as its card says it, in one or two lines: "Satpur to Akola" for "Satpur → Someshwar → Trimbak
+ * → Igatpuri → Akola". What stands in brackets goes first. The whole name is on the opened day.
  */
 export function shortDayTitle(title: string): string {
   const whole = title.trim();

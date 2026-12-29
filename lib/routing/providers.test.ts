@@ -251,22 +251,22 @@ describe("OpenRouteService", () => {
 
 describe("OSRM", () => {
   const router: Router = { kind: "osrm", url: "https://router.project-osrm.org" };
-  const A = { lat: 17.385, lng: 78.4867 };
-  const B = { lat: 16.665, lng: 78.497 };
-  const C = { lat: 16.0726, lng: 78.8686 };
-  const mid = { lat: 17.0, lng: 78.45 };
-  const mid2 = { lat: 16.4, lng: 78.7 };
+  const A = { lat: 21.145, lng: 79.0867 };
+  const B = { lat: 20.425, lng: 79.097 };
+  const C = { lat: 19.8326, lng: 79.4686 };
+  const mid = { lat: 20.76, lng: 79.05 };
+  const mid2 = { lat: 20.16, lng: 79.3 };
 
   it("is car only, and asks exactly what Orbit asked before", () => {
     expect(osrm.kinds).toEqual(["drive"]);
-    expect(osrm.ask(router, [A, B], "drive")).toEqual({ url: "https://router.project-osrm.org/route/v1/driving/78.486700,17.385000;78.497000,16.665000?overview=full&geometries=polyline&steps=false", headers: undefined });
+    expect(osrm.ask(router, [A, B], "drive")).toEqual({ url: "https://router.project-osrm.org/route/v1/driving/79.086700,21.145000;79.097000,20.425000?overview=full&geometries=polyline&steps=false", headers: undefined });
   });
 
   it("cuts the drive into legs at the snapped stops, with exact metres and seconds", () => {
     const reply = {
       code: "Ok",
       routes: [{ geometry: encodePolyline([A, mid, B, mid2, C]), legs: [{ distance: 91234.5, duration: 6300.4 }, { distance: 80120, duration: 7200 }], distance: 171354.5, duration: 13500.4 }],
-      waypoints: [{ location: [78.4867, 17.385] }, { location: [78.497, 16.665] }, { location: [78.8686, 16.0726] }],
+      waypoints: [{ location: [79.0867, 21.145] }, { location: [79.097, 20.425] }, { location: [79.4686, 19.8326] }],
     };
     const legs = osrm.read(reply, [A, B, C], "drive");
     expect(legs.map((l) => [l.line.length, l.metres, l.seconds])).toEqual([
@@ -284,7 +284,7 @@ describe("OSRM", () => {
   });
 
   it("asks the table for a matrix", () => {
-    expect(osrm.askMatrix!(router, [A, B], "drive").url).toBe("https://router.project-osrm.org/table/v1/driving/78.486700,17.385000;78.497000,16.665000?annotations=duration,distance");
+    expect(osrm.askMatrix!(router, [A, B], "drive").url).toBe("https://router.project-osrm.org/table/v1/driving/79.086700,21.145000;79.097000,20.425000?annotations=duration,distance");
     expect(osrm.readMatrix!({ code: "Ok", durations: [[0, 6300], [6400, 0]], distances: [[0, 91234], [91500, 0]] }, 2).seconds).toEqual([[0, 6300], [6400, 0]]);
     expect(reason(() => osrm.readMatrix!({ code: "InvalidQuery" }, 2))).toBe("bad-reply");
   });

@@ -32,7 +32,7 @@ export function coreOf(name: string): string[] {
   return core.length ? core : all.filter((w) => KIND.has(w) && w !== "temple" && w !== "mandir");
 }
 
-/** How a name sounds: Srikalahasteeswara and Srikalahastiswara are one temple, Kanniyakumari and Kanyakumari one town. */
+/** How a name sounds: Meenakshi and Minakshi are one temple, Mathura and Matura one town. */
 export function soundOf(word: string): string {
   return word
     .replace(/ph/g, "f")
@@ -65,7 +65,7 @@ export function likeness(a: string, b: string): number {
   if (x === y && x.length >= 3) return 0.95;
   const most = short >= 9 ? 2 : short >= 5 ? 1 : 0;
   if (most && a[0] === b[0] && apart(a, b, most) <= most) return 0.9;
-  // Ranganatha and Ranganathaswamy, Mahanandi and Mahanandeeswara are not one word, but their long beginnings are shared
+  // Vishwanath and Vishwanathan, Siddhivinayak and Siddhivinayaka are not one word, but their long beginnings are shared
   let same = 0;
   while (same < short && a[same] === b[same]) same++;
   return same >= 7 && same / Math.max(a.length, b.length) >= 0.6 ? 0.9 : 0;
@@ -75,7 +75,7 @@ export const sameWord = (a: string, b: string): boolean => likeness(a, b) > 0;
 
 /**
  * How well a map place's name says what the plan calls it, 0 to 1: the share of the plan's telling words that are in it,
- * a little less for each telling word of its own ("Srisailam Dam" is not Srisailam), a little more for the same kind.
+ * a little less for each telling word of its own ("Koyna Dam" is not Koyna), a little more for the same kind.
  */
 export function nameFit(hit: string, wanted: string): number {
   const want = coreOf(wanted);

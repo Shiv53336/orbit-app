@@ -1,26 +1,26 @@
 /**
  * A stop's place in a few words, for tiles, chips and map labels:
- *   "Leave Hyderabad"                        -> "Hyderabad"
- *   "Mannanur checkpost"                     -> "Mannanur"
- *   "Srisailam — Mallikarjuna Jyotirlinga"   -> "Srisailam"
- *   "Check out at Hotel Haritha Srisailam"   -> "Hotel Haritha Srisailam"
- *   "Visit Mahanandi Temple - parking"       -> "Mahanandi Temple"
- *   "Mahanandi Check-in & Darshan"           -> "Mahanandi"
- *   "Mahanandeeswara morning darshan"        -> "Mahanandeeswara"
- *   "Trek to Namche Bazaar (3,440m)"         -> "Namche Bazaar"
- *   "Srirangam → Thanjavur → Rameswaram"     -> "Rameswaram"
- *   "India Gate", "Church of the Holy Sepulchre", "Sakshi Ganapati" stay as they are
+ *   "Leave Nagpur"                         -> "Nagpur"
+ *   "Warora checkpost"                     -> "Warora"
+ *   "Chandrapur — Mahakali Temple"         -> "Chandrapur"
+ *   "Check out at Hotel Tadoba Chandrapur" -> "Hotel Tadoba Chandrapur"
+ *   "Visit Asifabad Temple - parking"      -> "Asifabad Temple"
+ *   "Asifabad Check-in & Darshan"          -> "Asifabad"
+ *   "Shivkeshav morning darshan"           -> "Shivkeshav"
+ *   "Trek to Namche Bazaar (3,440m)"       -> "Namche Bazaar"
+ *   "Pandharpur → Kolhapur → Ratnagiri"    -> "Ratnagiri"
+ *   "India Gate", "Church of the Holy Sepulchre", "Varad Vinayak" stay as they are
  * It picks a shorter name; it never cuts one with "…". Callers let it wrap to two lines.
  */
 const LEAD =
   /^(?:(?:leave|leaving|depart(?:ure)?|departing|start|starting|arrive|arrival|arriving|reach|reaching|visit|visiting|drive|head|go|return|back|halt|stop|check[\s-]?in|check[\s-]?out|checkout|checkin)\b(?:\s+(?:at|in|to|from|of|for))?)[:\s—–-]*/i;
 /** "Trek to Namche Bazaar": the place, not the way there */
 const TRAVEL = /^(?:trek|hike|walk|climb|fly|flight|train|bus|ferry|boat)\s+to\s+/i;
-/** Words that name the spot at a place rather than the place: "Mannanur checkpost", "… - parking" */
+/** Words that name the spot at a place rather than the place: "Warora checkpost", "… - parking" */
 const TAIL =
   /\s+(?:forest\s+)?(?:check[\s-]?post|checkpoint|parking(?:\s+lot)?|toll(?:\s+plaza|\s+gate)?|check[\s-]?in|check[\s-]?out|darshan|night\s+stay|stay|halt|stop)$/i;
 
-/** "Mannanur forest gate", "Taj Main Gate" are spots at a place; India Gate and the Golden Gate are the place */
+/** "Warora forest gate", "Taj Main Gate" are spots at a place; India Gate and the Golden Gate are the place */
 const GATE = /\s+(?:(?:[Ff]orest|[Ee]ntry|[Ee]ntrance|[Mm]ain|[Tt]oll)\s+[Gg]ate|gate)$/;
 /** "9:15 Before the crowd builds", "09.30 am: Darshan" */
 const CLOCK = /^\d{1,2}[:.]\d{2}(?:\s*[ap]\.?m\.?)?(?=\s|[-–—:,])[\s:,–—-]*/i;
@@ -33,12 +33,12 @@ export function shortPlace(place: string, max = 24): string {
   // A route is named after the place it goes to, where its pin is
   const goal = full.split(/→|➔|->|=>/).at(-1)!.trim() || full;
   let p = (goal.replace(CLOCK, "") || goal).replace(TRAVEL, "").replace(LEAD, "").replace(/^(?:at|in|to|from)\s+/i, "");
-  // The place before a spaced dash, a comma or a bracket: "Srisailam — Mallikarjuna…", "Goa Airport (GOI)"
+  // The place before a spaced dash, a comma or a bracket: "Chandrapur — Mahakali…", "Goa Airport (GOI)"
   p = p.split(/\s[—–-]\s|\s[—–]|[—–]\s|,|\(|:(?!\d)/)[0].trim();
-  // "Mahanandi Check-in & Darshan": drop what is done there, then the spot words at the end
+  // "Asifabad Check-in & Darshan": drop what is done there, then the spot words at the end
   p = p.replace(/\s*&.*$/, (m) => (/(check|darshan|stay|lunch|dinner|breakfast|tea)/i.test(m) ? "" : m)).trim();
   for (let i = 0; i < 3 && (TAIL.test(p) || GATE.test(p)); i++) p = p.replace(TAIL, "").replace(GATE, "").replace(/\s+(?:early\s+|late\s+)?(?:morning|evening)$/i, "").trim();
-  // Still long: the first of two places ("Mallikarjuna Swamy and Bhramaramba Devi"), then the first three words
+  // Still long: the first of two places ("Mahakali Temple and Ganga Devi"), then the first three words
   if (p.length > max) p = p.split(/\s+(?:and|&|\/|with|via)\s+/i)[0].trim();
   if (p.length > max) {
     const words = p.split(/\s+/);
@@ -51,7 +51,7 @@ export function shortPlace(place: string, max = 24): string {
   return p.charAt(0).toUpperCase() + p.slice(1);
 }
 
-/** On the way to somewhere: "Leave for Mahanandi", "Drive to Goa", "Flight to Delhi", "To Madurai", "Tea stop on the way" */
+/** On the way to somewhere: "Leave for Asifabad", "Drive to Goa", "Flight to Delhi", "To Nashik", "Tea stop on the way" */
 const ON_THE_WAY = /\bon the way\b|^to\s+\S|^(?:leave|leaving|depart(?:ure)?|departing|start|starting|set\s+off|head(?:ing)?|proceed(?:ing)?|drive|driving|go(?:ing)?|return(?:ing)?|back|travel(?:l?ing)?|transfer|trek|hike|walk|climb|fly|flight|train|bus|ferry|boat|taxi|cab|auto)\b.*?\s(?:for|to|towards?)\s+(?=\S)/i;
 /** Words for what is done or when, not where: a name made only of these is no place */
 const NO_PLACE =
@@ -63,7 +63,7 @@ export const onTheWay = (place: string): boolean => ON_THE_WAY.test(place.trim()
 
 /**
  * The words a photo taken at this stop is signed with: the place it was taken at, or nothing. On the way ("Leave for
- * Mahanandi") nobody is there yet, and "After breakfast", "Sleep early" and "Check-in" are no places.
+ * Asifabad") nobody is there yet, and "After breakfast", "Sleep early" and "Check-in" are no places.
  */
 export function photoPlace(place: string): string {
   const full = place.trim();

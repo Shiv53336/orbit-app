@@ -22,7 +22,7 @@ export function attachedWords(b: Pick<Booking, "category">, n: number): string {
   return n === 1 ? `${noun} attached` : `${n} ${noun}s attached`;
 }
 
-/** Under a booking's name: "Madurai, Tuesday 29 December", "Today, optional", "Wednesday, 2 tickets attached". */
+/** Under a booking's name: "Nashik, Tuesday 29 December", "Today, optional", "Wednesday, 2 tickets attached". */
 export function bookingLine(trip: Trip, b: Booking, at: StopAt | undefined, tickets: number, now: Date): string {
   const more = [b.tag === "Optional" ? "optional" : "", attachedWords(b, tickets)].filter(Boolean);
   const day = !at ? "Whole trip" : more.length ? dayBrief(trip, at.day, now) : dayLong(trip, at.day, now);

@@ -39,7 +39,7 @@ describe("the km between stops on a view-only link", () => {
   });
 
   it("say a drive with stops on the way once, with where it ends", () => {
-    const drive = [{ ...day[0], drive: { km: 210, minutes: 300, to: "Srisailam", toStopId: "Ramnagar" } }, day[1], day[2]];
-    expect(waysTo(drive)).toEqual([{}, { km: 210, to: "Srisailam" }, {}]);
+    const drive = [{ ...day[0], drive: { km: 210, minutes: 300, to: "Chandrapur", toStopId: "Ramnagar" } }, day[1], day[2]];
+    expect(waysTo(drive)).toEqual([{}, { km: 210, to: "Chandrapur" }, {}]);
   });
 });

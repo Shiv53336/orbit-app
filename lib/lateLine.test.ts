@@ -6,10 +6,10 @@ const at = (h: number, m = 0) => h * 60 + m;
 
 describe("lateLine", () => {
   it("says when to leave while there is time", () => {
-    expect(lateLine(next, "Srirangam", 405, at(12))).toEqual({ tone: "ok", late: 0, text: "Leave by 1:45 PM for Srirangam" });
+    expect(lateLine(next, "Pandharpur", 405, at(12))).toEqual({ tone: "ok", late: 0, text: "Leave by 1:45 PM for Pandharpur" });
   });
   it("says how late you'd be when there isn't", () => {
-    expect(lateLine(next, "Srirangam", 405, at(15, 42))).toEqual({ tone: "late", late: 117, text: "Leave now: Srirangam around 10:27 PM, 1 h 57 min late" });
+    expect(lateLine(next, "Pandharpur", 405, at(15, 42))).toEqual({ tone: "late", late: 117, text: "Leave now: Pandharpur around 10:27 PM, 1 h 57 min late" });
   });
   it("goes by the closing time when there is one", () => {
     // An hour there before 6:00 PM: the last moment to arrive is 5:00 PM, an hour behind the plan
@@ -22,7 +22,7 @@ describe("lateLine", () => {
   });
   it("never gives a clock time for tomorrow, and nothing without a drive", () => {
     expect(lateLine({ time: "22:00" }, "the hotel", 240, at(21))?.text).toBe("Leave now: the hotel after midnight, 3 h late");
-    expect(lateLine(next, "Srirangam", null, at(12))).toBeNull();
+    expect(lateLine(next, "Pandharpur", null, at(12))).toBeNull();
     expect(lateLine(undefined, "", 10, at(12))).toBeNull();
   });
 });
