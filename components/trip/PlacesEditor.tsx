@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { toDestinations, type PlaceStay } from "@/lib/destinations";
 import { newId } from "@/lib/ids";
 import { daysWords, moveDay, placeCase, shareDays, sharedEvenly } from "@/lib/newTrip";
+import { softBreaks } from "@/lib/planText";
 import { placeScene, sceneFile } from "@/lib/silhouette";
 import { DaysStepper, PlaceThumb, SearchFailed } from "../screens/newtrip/pieces";
 import { Icon } from "../ui/Icon";
@@ -52,7 +53,7 @@ export function PlacesEditor({ stays, onChange, days, online, idPrefix = "places
               <PlaceThumb art={artOf(s.name, s.coords ?? spots[i]?.at)} />
               <span className="nt-grow">
                 <b>
-                  {i + 1}. {s.name}
+                  {i + 1}. {softBreaks(s.name)}
                 </b>
                 {!s.coords && !spots[i] && <small>Not on the map yet</small>}
               </span>

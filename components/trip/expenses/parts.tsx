@@ -123,7 +123,10 @@ export function useFit<T extends HTMLElement>(...deps: unknown[]): RefObject<T |
     };
     fit();
     void document.fonts?.ready.then(fit);
-    if (typeof ResizeObserver === "undefined") return;
+    // A weight of the font that is used here for the first time comes later than that, and is wider
+    document.fonts?.addEventListener?.("loadingdone", fit);
+    const done = () => document.fonts?.removeEventListener?.("loadingdone", fit);
+    if (typeof ResizeObserver === "undefined") return done;
     let w = el.clientWidth;
     const ro = new ResizeObserver(() => {
       if (el.clientWidth === w) return;
@@ -131,7 +134,10 @@ export function useFit<T extends HTMLElement>(...deps: unknown[]): RefObject<T |
       fit();
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      done();
+      ro.disconnect();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return box;

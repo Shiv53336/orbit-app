@@ -295,6 +295,17 @@ describe("a trip pack, end to end with a stand-in server and vault", () => {
     expect(JSON.parse(await (await readWhole(w.store, "t1/plan.json"))!.text()).days).toHaveLength(3);
   });
 
+  it("saves the plan again when it changed while it was being saved", async () => {
+    const { pack } = await world({ server: false });
+    await pack.setInput(input());
+    const saving = pack.save();
+    // The road between two stops comes in while the first copy is being written
+    await pack.setInput(input({ trip: trip({ days: trip().days.map((d) => ({ ...d, stops: d.stops.map((x) => ({ ...x, note: "By road" })) })) }) }));
+    await saving;
+    expect(pack.state.phase).toBe("ready");
+    expect(pack.state.parts.plan.status).toBe("saved");
+  });
+
   it("asks for a new map when a stop moves outside the saved one", async () => {
     const { pack, w } = await world();
     await pack.setInput(input());

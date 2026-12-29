@@ -526,11 +526,19 @@ button.in-row:disabled {
 /* As large as its longest word leaves room for beside the picture and the X */
 .in-menu-t b {
   display: block;
-  font-size: clamp(0.9375rem, calc((min(100vw, 40rem) - 168px) / (var(--w, 1) * 0.58)), 1.1875rem);
+  font-size: calc(clamp(0.9375rem, calc((min(100vw, 40rem) - 168px) / (var(--w, 1) * 0.58)), 1.1875rem) * var(--k, 1));
   line-height: 1.2;
   font-weight: 800;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+}
+/* Its longest word on one line, only to be measured (MenuHead) */
+.in-menu-w {
+  display: none;
+  position: absolute;
+  visibility: hidden;
+  white-space: nowrap;
+  font-style: normal;
 }
 .in-menu-t small {
   display: block;
