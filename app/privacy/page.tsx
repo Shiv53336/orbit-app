@@ -157,7 +157,11 @@ export default function PrivacyPage() {
             <ul className="list-[circle] pl-5 mt-1 space-y-1">
               <li>Google Firebase (sign-in{emailLink ? " and the sign-in emails" : ""}, database, file storage, server functions, Analytics and Crashlytics).</li>
               <li>Google Play, which handles payments for the passes and Orbit Pro.</li>
-              <li>Google Gemini API, which reads files you send to AI import.</li>
+              <li>
+                Google Gemini API, which reads files you send to AI import and, on trips with the paid features, suggests what to change when your group
+                is running late. For that it gets the day&apos;s stops with their times and closing times, how late you are, where you stay that night
+                and when the next day starts. Not your name or account.
+              </li>
               {mapServices().map((line) => (
                 <li key={line}>{line}</li>
               ))}
