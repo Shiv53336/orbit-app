@@ -557,6 +557,13 @@
   height: 100%;
   object-fit: cover;
 }
+/* The last card is as wide as the page: a small square picture stands whole on its right, sharp, and fades into the navy (as .pl-g2 in plan.css) */
+.nt-cards > :last-child:nth-child(odd) > img:is([src*="/art/p-"], [src*="/art/own-stop"]) {
+  left: auto;
+  width: min(58%, 240px);
+  -webkit-mask: linear-gradient(90deg, #0000, #000 45%);
+  mask: linear-gradient(90deg, #0000, #000 45%);
+}
 .nt-card > span {
   flex: 1;
   min-width: 0;

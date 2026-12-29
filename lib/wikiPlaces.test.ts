@@ -186,6 +186,13 @@ describe("places to see near a destination", () => {
     expect(rankSights(pages, "Varanasi").map((p) => p.title)).toEqual(["Kashi Vishwanath Temple", "Ramnagar Fort", "Assi Ghat", "Bharat Mata Mandir"]);
   });
 
+  it("leaves out areas and names that say nothing, and keeps a temple in a mandal", () => {
+    const at = [{ lat: 13.6, lon: 79.4 }];
+    const page = (title: string, description?: string) => ({ title, description, coordinates: at });
+    const list = [page("India", "Country in South Asia"), page("Tirupati Urban mandal", "Mandal in Andhra Pradesh, India"), page("Andhra Pradesh", "State in southern India"), page("Jhangirpur"), page("Padmavathi Temple", "Temple in Tirupati Rural mandal, India"), page("Chandragiri Fort"), page("Point Lobos", "State park in California")];
+    expect(rankSights(list, "Tirupati").map((p) => p.title)).toEqual(["Padmavathi Temple", "Chandragiri Fort", "Point Lobos"]);
+  });
+
   it("keeps the nearest first when Wikipedia sends no read counts, and caps the list", () => {
     const pages = Array.from({ length: 40 }, (_, i) => sight(i + 1, `Temple ${i + 1}`, "Hindu temple", null, 40 - i));
     const got = rankSights(pages, "Varanasi");

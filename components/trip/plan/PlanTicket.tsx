@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, type Ref } from "react";
-import { hasDates, minutesOf, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
+import { hasDates, fmtTime, sortStops, tripPhase, dayDate } from "@/lib/dates";
 import { ticketSays } from "@/lib/cutoff";
-import { todayOver } from "@/lib/homeTrip";
+import { oneLine, todayOver } from "@/lib/homeTrip";
 import { tripTotals } from "@/lib/dayNumbers";
-import { dayRoute, fmtKm, mapsPlaceUrl } from "@/lib/geo";
+import { dayRoute, fmtKm, navigateUrl } from "@/lib/geo";
 import { useNow, useOnline } from "@/lib/hooks";
 import { liveStop } from "@/lib/liveStop";
 import { sayDay } from "@/lib/planWords";
@@ -22,6 +22,7 @@ import { Icon } from "../../ui/Icon";
 import { useTripData } from "../TripContext";
 import type { PlanActs } from "./acts";
 import { StopPic } from "./StopPic";
+import { going } from "@/lib/skipped";
 
 /** "3 days ago", "2 months ago": how long the trip has been over */
 function ago(days: number): string {
@@ -46,8 +47,8 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
   const empty = trip.days.every((d) => !d.stops.length);
   const place = useTripSpot(trip, online && empty);
 
-  const firstDay = trip.days.findIndex((d) => d.stops.length > 0);
-  const first = firstDay >= 0 ? sortStops(trip.days[firstDay].stops)[0] : null;
+  const firstDay = trip.days.findIndex((d) => going(d.stops).length > 0);
+  const first = firstDay >= 0 ? sortStops(going(trip.days[firstDay].stops))[0] : null;
   const stop = live ? (live.stop ?? live.tomorrow) : phase.phase === "done" ? null : first;
   const pic = stop && <StopPic key={stop.id} stop={stop} className="pl-pic-tile pl-pic-big" />;
 
@@ -119,16 +120,21 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
 
   // Before the trip: where it starts
   if (phase.phase === "upcoming" && first) {
+    // Counted to the stop's own day: the first days may still be empty
+    const toFirst = phase.inDays + firstDay;
+    const way = navigateUrl(first);
     return (
       <Ticket
         row
         label="First stop"
         stub={
           <div className="pp-acts">
-            <a href={mapsPlaceUrl(first)} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
-              <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
-              Navigate
-            </a>
+            {way && (
+              <a href={way} target="_blank" rel="noopener noreferrer" className={paperBtn("gold")}>
+                <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
+                Navigate
+              </a>
+            )}
             <PaperButton tone="line" icon="map" className="whitespace-nowrap !px-2" onClick={() => acts.map(null)}>
               See the map
             </PaperButton>
@@ -139,7 +145,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
         <button type="button" className="pl-tk-open" onClick={() => acts.openStop(first, firstDay + 1)}>
           {pic}
           <span className="pl-tk-body block">
-            <Kick tint={!hasDates(trip) ? undefined : phase.inDays === 1 ? "tomorrow" : `in ${phase.inDays} days`}>First stop</Kick>
+            <Kick tint={!hasDates(trip) ? undefined : toFirst === 1 ? "tomorrow" : `in ${toFirst} days`}>First stop</Kick>
             <span className="pp-tk-title pl-tk-3">{stopPlace(first, en)}</span>
             <span className="pp-note block">
               {sayDay(dayDate(trip, firstDay + 1))}, {fmtTime(first.time)}
@@ -183,9 +189,9 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
       >
         {pic}
         <div className="pl-tk-body">
-          <Kick tint={next ? fmtTime(next.time) : undefined}>{next ? "Tomorrow" : last ? "Last day" : "Today"}</Kick>
-          <h2 className="pp-tk-title">{live.count ? todayOver(trip.days[day - 1].stops) : "A free day"}</h2>
-          <p className="pp-note">{next ? `You start at ${stopPlace(next, en)}.` : last ? "That was the last stop of the trip." : "Nothing is planned for tomorrow yet."}</p>
+          <Kick>{last ? "Last day" : "Today"}</Kick>
+          <h2 className="pp-tk-title">{live.count ? todayOver(going(trip.days[day - 1].stops)) : "A free day"}</h2>
+          <p className="pp-note">{next ? `Tomorrow at ${oneLine(fmtTime(next.time))}: ${stopPlace(next, en)}` : !last ? "Nothing is planned for tomorrow yet." : live.count ? "That was the last stop of the trip." : "Nothing is planned for the last day."}</p>
         </div>
       </Ticket>
     );
@@ -197,6 +203,7 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
       stop={s}
       day={day}
       here={live.here}
+      wait={live.wait}
       earlier={live.earlier}
       nowMin={live.nowMin}
       en={en}
@@ -212,20 +219,21 @@ export function PlanTicket({ acts, ticket }: { acts: PlanActs; ticket: Ref<Ticke
 
 /** "3 km": how far a stop is from the one before it that day; "" for the first, or when it isn't known */
 function wayTo(dayStops: Stop[], stop: Stop, unit: ReturnType<typeof useDistanceUnit>): string {
-  const stops = sortStops(dayStops);
+  const stops = sortStops(going(dayStops));
   const leg = dayRoute(stops).legs[stops.findIndex((s) => s.id === stop.id) - 1];
   return leg && !leg.suspect ? fmtKm(leg.km, leg.estimated, unit) : "";
 }
 
-function LiveTicket({ stop, day, here, earlier, nowMin, en, pic, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; earlier: boolean; nowMin: number; en: boolean; pic: React.ReactNode; far: string; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
+function LiveTicket({ stop, day, here, wait, earlier, nowMin, en, pic, far, docs, acts, canEdit, ticket }: { stop: Stop; day: number; here: boolean; wait: number; earlier: boolean; nowMin: number; en: boolean; pic: React.ReactNode; far: string; docs: TripDoc[]; acts: PlanActs; canEdit: boolean; ticket: Ref<TicketHandle> }) {
   const { over, closes, kick } = ticketSays(stop, here, nowMin, canEdit, earlier);
   const place = stopPlace(stop, en);
-  const at = minutesOf(stop.time);
   // One thing that can't wait stays in view: the booking to show at the gate, a closing time close by, a rule ("No phones")
   const pass = docs.find((d) => d.code) ?? docs[0];
   const rule = (stop.chips ?? []).find((c) => (c.tone ?? chipToneFor(c.text)) === "rose");
-  const go = (
-    <a key="go" href={mapsPlaceUrl(stop)} target="_blank" rel="noopener noreferrer" className={paperBtn(over ? "line" : "gold")}>
+  // "Dinner, rest" with no pin is nowhere to navigate to
+  const way = navigateUrl(stop);
+  const go = way && (
+    <a key="go" href={way} target="_blank" rel="noopener noreferrer" className={paperBtn(over ? "line" : "gold")}>
       <Icon name="navigate" className="w-5 h-5 shrink-0" strokeWidth={1.9} />
       Navigate
     </a>
@@ -258,10 +266,11 @@ function LiveTicket({ stop, day, here, earlier, nowMin, en, pic, far, docs, acts
       <button type="button" className="pl-tk-open" onClick={() => acts.openStop(stop, day)}>
         {pic}
         <span className="pl-tk-body block">
-          <Kick tint={here || earlier ? undefined : `in ${fmtClimbTime(at - nowMin)}`}>{kick}</Kick>
+          <Kick tint={here || earlier ? undefined : `in ${fmtClimbTime(wait)}`}>{kick}</Kick>
           <span className="pp-tk-title pl-tk-3">{place}</span>
           <span className="pp-note block">
-            {[fmtTime(stop.time), far].filter(Boolean).join(", ")}
+            {/* The way there is news only while the group still has to go it */}
+            {[oneLine(fmtTime(stop.time)), here || earlier ? "" : oneLine(far)].filter(Boolean).join(", ")}
             {(closes || (rule && !pass)) && (
               <span className="pl-tk-warn block font-bold">{[closes ? `Closes ${fmtTime(stop.closesAt!)}` : "", rule && !pass ? chipParts(rule.text).label.trim() : ""].filter(Boolean).join(", ")}</span>
             )}

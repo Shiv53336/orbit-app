@@ -1,9 +1,10 @@
 import { clock, closesTooSoon, closingMin, fitDay, lastArrival, visitMin } from "./dayTimes";
 import { fmtDuration, fmtMinutes, minutesOf } from "./dates";
-import { dueAt, isRide, keepsTime, RIDES } from "./fixedTime";
+import { dueAt, isRide, keepsTimeBefore, RIDES } from "./fixedTime";
 import { legBetween } from "./geo";
 import type { LateFix, LateSuggestion } from "./late/fix";
 import { isRoadMode, legMode, travelChip } from "./travel";
+import { comeIndex, untilOf } from "./tripClock";
 import type { Stop } from "./types";
 
 /**
@@ -26,6 +27,9 @@ export interface CutoffCheck {
 /** A closing time that needs a warning: the place is closed by then, or closes before the group is done. */
 export const atRisk = (c: Pick<CutoffCheck, "spare">): boolean => c.spare < 0;
 
+/** The doors are shut by the time the group gets there. At the very minute they close it is too late as well. */
+export const shutBy = (c: Pick<CutoffCheck, "buffer">): boolean => c.buffer <= 0;
+
 /**
  * Whether a stop's closing time is worth a warning on its row. Ahead of its time: the place closes before the group
  * would be done. Once its time has come (`nowMin`, today only): less than half an hour is left.
@@ -37,7 +41,7 @@ export function closingAlert(stop: Pick<Stop, "time" | "closesAt" | "stayMin" | 
 }
 
 /** The closing times that need a warning, the worst first: closed by then, then the least time to be done. */
-export const worstFirst = (checks: CutoffCheck[]): CutoffCheck[] => checks.filter(atRisk).sort((a, b) => Number(a.buffer >= 0) - Number(b.buffer >= 0) || a.spare - b.spare);
+export const worstFirst = (checks: CutoffCheck[]): CutoffCheck[] => checks.filter(atRisk).sort((a, b) => Number(!shutBy(a)) - Number(!shutBy(b)) || a.spare - b.spare);
 
 export type Level = "green" | "amber" | "red";
 
@@ -95,7 +99,7 @@ const reachFixed = (last: Stop, at: number, fixed: Stop, lessStay = 0): number =
  */
 export function latestSafeExit(stops: Stop[]): { minutes: number; bottleneck: Stop; fixed: boolean } | null {
   const rest = remaining(stops);
-  const hold = rest.findIndex(keepsTime);
+  const hold = rest.findIndex((s, i) => keepsTimeBefore(s, rest[i + 1]));
   const free = hold < 0 ? rest : rest.slice(0, hold);
   if (!free.length) return null;
   const limits = checksFor(free, 0).map((c) => ({ spare: c.spare, bottleneck: c.stop, fixed: false }));
@@ -125,15 +129,15 @@ export function delayOutcome(stops: Stop[], delay: number, nextDayNumber: number
     };
   }
 
-  const missed = checks.filter((c) => c.buffer < 0);
-  const tight = checks.filter((c) => c.buffer >= 0 && atRisk(c));
+  const missed = checks.filter(shutBy);
+  const tight = checks.filter((c) => !shutBy(c) && atRisk(c));
   if (missed.length) {
     const c = missed[0];
     const move = nextDayNumber ? ` Move it to Day ${nextDayNumber} or cut a halt before it.` : " Cut a halt before it or skip it.";
     return {
       level: "red",
       title: `Cutoff risk · ${c.stop.place}`,
-      detail: `It closes at ${fmtMinutes(c.closes)} but you'd reach ~${fmtMinutes(c.eta)} (${fmtDuration(-c.buffer)} too late).${move}`,
+      detail: `It closes at ${fmtMinutes(c.closes)} but you'd reach ~${fmtMinutes(c.eta)} (${c.buffer < 0 ? `${fmtDuration(-c.buffer)} too late` : "just too late"}).${move}`,
       checks,
       last,
     };
@@ -226,9 +230,9 @@ const BEFORE_FIXED = 5;
  * the way there. `stops` is the whole day, ticked stops too: they say where the group is.
  */
 export function shiftPlan(stops: Stop[], delay: number, fixes: LateFix[], nextDayNumber: number | null, nowMin: number | null = null): ShiftPlan {
-  const come = nowMin === null ? -1 : stops.reduce((at, s, i) => (minutesOf(s.time) <= nowMin ? i : at), -1);
+  const come = nowMin === null ? -1 : comeIndex(stops, nowMin);
   const here = come >= 0 && !stops[come].done ? stops[come] : null;
-  if (nowMin !== null && here && !keepsTime(here) && !fixes.some((f) => f.stopId === here.id && f.kind !== "shorten")) {
+  if (nowMin !== null && here && !keepsTimeBefore(here, stops[come + 1]) && !fixes.some((f) => f.stopId === here.id && f.kind !== "shorten")) {
     const onTheWay = come > 0 ? (wayTo(stops[come - 1], here) ?? 0) : 0;
     if (minutesOf(here.time) + delay >= nowMin + onTheWay) {
       const plan = shifted(stops, delay, fixes, nextDayNumber, nowMin, come, false);
@@ -265,7 +269,7 @@ function shifted(stops: Stop[], delay: number, fixes: LateFix[], nextDayNumber: 
       return;
     }
     const planned = minutesOf(s.time);
-    const fixed = keepsTime(s);
+    const fixed = keepsTimeBefore(s, stops[i + 1]);
     if (i === come && stands) {
       at = s;
       kept.push({ stop: s, eta: planned, fixed, stays: true });
@@ -326,8 +330,8 @@ function shifted(stops: Stop[], delay: number, fixes: LateFix[], nextDayNumber: 
 /** A new time that has gone by while the sheet was open */
 export const timePassed = (plan: Pick<ShiftPlan, "kept">, nowMin: number): boolean => plan.kept.some((k) => !k.stays && k.eta < nowMin);
 
-/** The minutes to choose from */
-const ROUND = [15, 30, 60, 90];
+/** The minutes to choose from. The last three are only for a group that is more than an hour behind. */
+const ROUND = [15, 30, 60, 90, 120, 180, 240];
 /** Nobody waits longer than this for a stop to begin: after that its time has come and the group is there */
 const WAIT_MAX = 90;
 
@@ -344,11 +348,14 @@ export function canShift(plan: ShiftPlan): boolean {
  * overdue, and round ones. Never less than how late it really is, and none the day has no room for.
  */
 export function lateChoices(stops: Stop[], late: number, nowMin: number, round: number[] = ROUND): number[] {
-  const come = stops.filter((s) => minutesOf(s.time) <= nowMin).at(-1);
-  const over = come && !come.done && !keepsTime(come) ? Math.ceil((nowMin - minutesOf(come.time)) / 5) * 5 : 0;
+  const at = comeIndex(stops, nowMin);
+  const come = stops[at];
+  const over = come && !come.done && !keepsTimeBefore(come, stops[at + 1]) ? Math.ceil((nowMin - minutesOf(come.time)) / 5) * 5 : 0;
   const can = (m: number) => m > 0 && m >= late && canShift(shiftPlan(stops, m, [], null, nowMin));
   const own = [late, over <= WAIT_MAX ? over : 0].filter(can);
-  const all = [...new Set([...own, ...round.filter(can)])];
+  // A few minutes more than Orbit's own number is no choice of its own
+  const far = Math.max(0, ...own) > 60 ? Math.max(...own) + 15 : 0;
+  const all = [...new Set([...own, ...round.filter((m) => (far ? m >= far : m <= 90) && can(m))])];
   // Room for four on a phone: the round ones give way, the longest first
   while (all.length > 4) all.splice(all.lastIndexOf(all.filter((m) => !own.includes(m)).at(-1) ?? all[all.length - 1]), 1);
   return all.sort((a, b) => a - b);
@@ -374,31 +381,36 @@ export function firstRisk({ outcome, missed }: Pick<ShiftPlan, "outcome" | "miss
  * or spend 30 minutes less at the stop just before it. For a train the group may miss: skip the stop before it.
  * At most three, for the stop Running late names first; the train always has one of them.
  */
-export function ruleSuggestions(stops: Stop[], delay: number, nextDayNumber: number | null, nowMin: number | null = null): LateSuggestion[] {
+export function ruleSuggestions(stops: Stop[], delay: number, nextDayNumber: number | null, nowMin: number | null = null, name: (s: Stop) => string = (s) => s.place): LateSuggestion[] {
   const plan = shiftPlan(stops, delay, [], nextDayNumber, nowMin);
-  const closing = worstFirst(plan.outcome.checks).flatMap((risk) => fixesFor(risk, stops, plan, nextDayNumber));
-  const train = plan.missed ? skipsBefore(plan.missed.stop, stops, delay, nowMin) : [];
+  const closing = worstFirst(plan.outcome.checks).flatMap((risk) => fixesFor(risk, stops, plan, nextDayNumber, name));
+  const train = plan.missed ? skipsBefore(plan.missed.stop, stops, delay, nowMin, name) : [];
   const all = firstRisk(plan)?.kind === "fixed" ? [...train, ...closing] : [...closing.slice(0, train.length ? 2 : 3), ...train];
   return all.filter((x, i) => all.findIndex((y) => y.id === x.id) === i).slice(0, 3);
 }
 
+/** Setting off, getting there and checking in: the day can't go on without them, and there is no time to win back at them */
+const NOT_SKIPPED = /^(?:(?:early|late|morning|evening|after \p{L}+,?)\s+)?(?:leave|leaving|depart\p{L}*|set(?:ting)?\s+(?:off|out)|start|starting|drive|driving|head|heading|proceed|to|go|going|travel|travell?ing|transfer|reach|reaching|arrive|arriving|arrival|return|returning|back|pick[\s-]?up|drop)(?=\s|$|[,:])|\bcheck[\s-]?(?:in|out)\b/iu;
+/** Whether leaving this stop out is something a group can do: not a train, and not the way there (`placeEn`: a plan in another language) */
+export const canSkip = (s: Pick<Stop, "place" | "placeEn" | "leg" | "chips">): boolean => !isRide(s) && !NOT_SKIPPED.test((s.placeEn || s.place).trim());
+
 /** The stops to skip to be in time for a fixed one: the last before it, and one more when that is not enough. */
-function skipsBefore(fixed: Stop, stops: Stop[], delay: number, nowMin: number | null): LateSuggestion[] {
+function skipsBefore(fixed: Stop, stops: Stop[], delay: number, nowMin: number | null, name: (s: Stop) => string): LateSuggestion[] {
   const out: (LateSuggestion & { kind: "skip" })[] = [];
   for (let i = 0; i < 2; i++) {
     const { missed } = shiftPlan(stops, delay, out, null, nowMin);
-    if (!missed?.before) break;
+    if (!missed?.before || !canSkip(missed.before)) break;
     const minutes = freedMinutes(stops, missed.before.id);
-    out.push({ id: `skip-${missed.before.id}`, kind: "skip", stopId: missed.before.id, minutes, title: `Skip ${missed.before.place}`, why: `Wins back about ${fmtDuration(minutes)} before ${fixed.place} at ${fmtMinutes(minutesOf(fixed.time))}.` });
+    out.push({ id: `skip-${missed.before.id}`, kind: "skip", stopId: missed.before.id, minutes, title: `Skip ${name(missed.before)}`, why: `Wins back about ${fmtDuration(minutes)} before ${name(fixed)} at ${fmtMinutes(minutesOf(fixed.time))}.` });
   }
   return out;
 }
 
-function fixesFor(risk: CutoffCheck, stops: Stop[], { kept }: ShiftPlan, nextDayNumber: number | null): LateSuggestion[] {
+function fixesFor(risk: CutoffCheck, stops: Stop[], { kept }: ShiftPlan, nextDayNumber: number | null, name: (s: Stop) => string): LateSuggestion[] {
   const at = kept.findIndex((k) => k.stop.id === risk.stop.id);
   // After a train the day runs as planned, so time won back before it is no help there. Nobody spends less time at a train.
-  const before = kept[at].stays ? [] : kept.slice(0, at).flatMap((k) => (k.stays || isRide(k.stop) ? [] : [k.stop]));
-  const missed = risk.buffer < 0;
+  const before = kept[at].stays ? [] : kept.slice(0, at).flatMap((k) => (k.stays || !canSkip(k.stop) ? [] : [k.stop]));
+  const missed = shutBy(risk);
   const move: LateSuggestion | null = nextDayNumber && !kept[at].fixed
     ? {
         id: `move-${risk.stop.id}`,
@@ -406,7 +418,7 @@ function fixesFor(risk: CutoffCheck, stops: Stop[], { kept }: ShiftPlan, nextDay
         stopId: risk.stop.id,
         toDay: nextDayNumber,
         minutes: freedMinutes(stops, risk.stop.id),
-        title: `Move ${risk.stop.place} to Day ${nextDayNumber}`,
+        title: `Move ${name(risk.stop)} to Day ${nextDayNumber}`,
         why: `It closes at ${fmtMinutes(risk.closes)}, and you'd get there around ${fmtMinutes(risk.eta)}. Same time on Day ${nextDayNumber}.`,
       }
     : null;
@@ -417,14 +429,14 @@ function fixesFor(risk: CutoffCheck, stops: Stop[], { kept }: ShiftPlan, nextDay
         kind: "skip",
         stopId: halt.id,
         minutes: freedMinutes(stops, halt.id),
-        title: `Skip ${halt.place}`,
-        why: `Wins back about ${fmtDuration(freedMinutes(stops, halt.id))} before ${risk.stop.place} closes.`,
+        title: `Skip ${name(halt)}`,
+        why: `Wins back about ${fmtDuration(freedMinutes(stops, halt.id))} before ${name(risk.stop)} closes.`,
       }
     : null;
   const lastBefore = before[before.length - 1];
   const shorten: LateSuggestion | null =
     lastBefore && lastBefore.id !== halt?.id
-      ? { id: `shorten-${lastBefore.id}`, kind: "shorten", stopId: lastBefore.id, minutes: 30, title: `Spend 30 min less at ${lastBefore.place}`, why: `Gives ${risk.stop.place} 30 more minutes.` }
+      ? { id: `shorten-${lastBefore.id}`, kind: "shorten", stopId: lastBefore.id, minutes: 30, title: `Spend 30 min less at ${name(lastBefore)}`, why: `Gives ${name(risk.stop)} 30 more minutes.` }
       : null;
   return (missed ? [move, skip, shorten] : [skip, shorten, move]).filter((s) => s !== null);
 }
@@ -485,5 +497,6 @@ export function ticketSays(stop: Pick<Stop, "time" | "closesAt" | "stayMin" | "d
  * sent the group a notification about a place they had left hours ago.
  */
 export function aheadNow(stops: Stop[], nowMin: number): Stop[] {
-  return stops.map((s) => (minutesOf(s.time) <= nowMin && probablyOver(s, nowMin) ? { ...s, done: true } : s));
+  const until = untilOf(stops, nowMin);
+  return stops.map((s) => (until(s) <= 0 && probablyOver(s, nowMin) ? { ...s, done: true } : s));
 }

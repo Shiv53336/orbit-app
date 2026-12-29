@@ -1,3 +1,4 @@
+import { kindFile, type StopKind } from "./silhouette";
 import { stopArt } from "./stopArt";
 import type { LatLng, Stop, TripDoc } from "./types";
 
@@ -29,11 +30,17 @@ export function dayPlaces(stops: { place: string; coords?: LatLng | null; marked
 /** What a day is planned around: the stop closes at some time, or has a ticket in the Vault. A hotel's voucher says nothing about the day. */
 export const markedStop = (stop: Pick<Stop, "closesAt">, docs: Pick<TripDoc, "category">[] = []): boolean => !!stop.closesAt || docs.some((d) => d.category === "Tickets & Darshan");
 
-/** The drawing on a day's card: the first of its places Orbit can draw. Null when it can draw none of them (or there are none). */
-export function dayArt(stops: Parameters<typeof dayPlaces>[0]): string | null {
-  for (const p of dayPlaces(stops)) {
-    const art = stopArt({ place: p.name, coords: p.coords });
-    if (art) return art;
-  }
-  return null;
+/** Pictures of the way, a meal or a bed: a day shows one of them only when it has nothing else */
+const NOT_THE_DAY = new Set((["hotel", "food", "thali", "chaat", "cafe", "drink", "road", "car", "bus", "train", "flight", "ship"] satisfies StopKind[]).map(kindFile));
+
+type DayStop = Parameters<typeof stopArt>[0] & { marked?: boolean };
+
+/**
+ * The drawing on a day's card: the very picture its main stop has in the list under it. That is the first sight Orbit
+ * can draw, one with a ticket or a closing time before the rest; else the first of the others. Null when none can be drawn.
+ * `around`: where the day is, for stops without a pin (lib/stopArt.ts aroundOf).
+ */
+export function dayArt(stops: DayStop[], around?: LatLng | null): string | null {
+  const drawn = [...stops.filter((s) => s.marked), ...stops.filter((s) => !s.marked)].flatMap((s) => stopArt(s, around) ?? []);
+  return drawn.find((art) => !NOT_THE_DAY.has(art)) ?? drawn[0] ?? null;
 }

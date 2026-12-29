@@ -2,6 +2,7 @@ import { tripPhase } from "./dates";
 import { memberNow } from "./money";
 import { greetName } from "./names";
 import type { Member, Photo, Trip } from "./types";
+import { going } from "./skipped";
 
 /**
  * The photo album as pages of taped prints: which prints share a row, how each one is tilted, and the words
@@ -90,8 +91,8 @@ export function albumFrom(photos: Pick<Photo, "uploaderMemberId">[], meId: strin
  */
 export function soFar<T extends Pick<Trip, "startDate" | "days">>(trip: T, now: Date, photos: Pick<Photo, "day">[] = []): T | null {
   if (tripPhase(trip, now).phase !== "live") return null;
-  const all = trip.days.reduce((n, d) => n + d.stops.length, 0);
-  const days = trip.days.map((d) => ({ ...d, stops: d.stops.filter((s) => s.done) }));
+  const all = trip.days.reduce((n, d) => n + going(d.stops).length, 0);
+  const days = trip.days.map((d) => ({ ...d, stops: going(d.stops).filter((s) => s.done) }));
   const seen = days.reduce((n, d) => n + d.stops.length, 0);
   return (seen > 0 || photos.some((p) => p.day !== null)) && seen < all ? { ...trip, days } : null;
 }
