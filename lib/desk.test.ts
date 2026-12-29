@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { departureRows, deskShortcut, filterRows, joinedText, nextRowIndex, paidText, sectionOf, shellLayout, shortRange, type ShellFacts } from "./desk";
+import { departureRows, deskShortcut, filterRows, joinedText, nextRowIndex, paidText, sectionOf, shellLayout, shortRange, type DeparturePay, type ShellFacts } from "./desk";
 import { formatMoney } from "./money";
 import { doToday } from "./people";
 import type { Member, Trip } from "./types";
@@ -72,7 +72,7 @@ describe("the departures table", () => {
   it("adds up what was paid from the trip's own records, and counts who is late", () => {
     const pay = { price: 420000, currency: "USD" as const, due: "2027-01-20", paid: { m1: 420000, m2: 100000 } };
     const [row] = departureRows([trip({ pay })], NOW);
-    expect(row.pay).toEqual({ received: 520000, total: 1260000, currency: "USD", overdue: 2 });
+    expect(row.pay).toEqual({ received: 520000, due: 740000, over: 0, total: 1260000, people: 3, currency: "USD", overdue: 2 });
     expect(paidText(row.pay, formatMoney)).toBe("$5,200 of $12,600");
     // Not yet due: nobody is late
     expect(departureRows([trip({ pay: { ...pay, due: "2027-02-01" } })], NOW)[0].pay?.overdue).toBe(0);
@@ -80,11 +80,21 @@ describe("the departures table", () => {
 
   it("words the paid column without inventing a figure", () => {
     const fmt = (n: number) => `$${n / 100}`;
+    const pay = (over: Partial<DeparturePay>): DeparturePay => ({ received: 0, due: 0, over: 0, total: 0, people: 0, currency: "USD", overdue: 0, ...over });
     expect(paidText(null, fmt)).toBe("No price set");
-    expect(paidText({ received: 0, total: 0, currency: "USD", overdue: 0 }, fmt)).toBe("No one to pay yet");
-    expect(paidText({ received: 0, total: 900, currency: "USD", overdue: 0 }, fmt)).toBe("Nothing of $9");
-    expect(paidText({ received: 400, total: 900, currency: "USD", overdue: 0 }, fmt)).toBe("$4 of $9");
-    expect(paidText({ received: 900, total: 900, currency: "USD", overdue: 0 }, fmt)).toBe("Paid in full");
+    expect(paidText(pay({}), fmt)).toBe("No one to pay yet");
+    expect(paidText(pay({ people: 3 }), fmt)).toBe("Nothing to pay");
+    expect(paidText(pay({ due: 900, total: 900, people: 2 }), fmt)).toBe("Nothing of $9");
+    expect(paidText(pay({ received: 400, due: 500, total: 900, people: 2 }), fmt)).toBe("$4 of $9");
+    expect(paidText(pay({ received: 900, total: 900, people: 2 }), fmt)).toBe("Paid in full");
+    expect(paidText(pay({ received: 1000, over: 100, total: 900, people: 2 }), fmt)).toBe("Paid in full, $1 to give back");
+  });
+
+  it("one traveller who paid twice never makes up for another who paid nothing", () => {
+    const [row] = departureRows([trip({ pay: { price: 420000, currency: "USD", due: null, paid: { m1: 840000, m2: 420000 } } })], NOW);
+    expect(row.pay).toMatchObject({ received: 1260000, total: 1260000, due: 420000, over: 420000 });
+    expect(paidText(row.pay, formatMoney)).toBe("$8,400 of $12,600, $4,200 to give back");
+    expect(paidText(departureRows([trip({ pay: { price: 0, currency: "USD", due: null, paid: {} } })], NOW)[0].pay, formatMoney)).toBe("Nothing to pay");
   });
 
   it("lists what needs attention from the same list as Do today, on the right trip only", () => {

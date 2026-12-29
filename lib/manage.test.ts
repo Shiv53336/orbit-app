@@ -164,3 +164,19 @@ describe("the emergency numbers", () => {
     expect(on([46.69, 7.86])[0].number).toBe("144");
   });
 });
+
+describe("the Payments line on Manage (AGP-7, AGL-1)", () => {
+  const people = ["a", "b", "c"].map((id, i) => ({ id, name: id, color: i, userId: null, role: "member" }) as unknown as Member);
+  const say = (pay: object) => payStand({ ownerId: "o", agency: null, members: people, pay: { price: 1000, currency: "INR", paid: {}, ...pay } } as unknown as Trip, "2026-12-29", (n) => `₹${n}`);
+
+  it("nothing to pay is not paid", () => {
+    const own = Object.fromEntries(people.map((p) => [p.id, { price: 0, why: "Cancelled" }]));
+    expect(say({ own })).toEqual({ text: "Nothing to pay" });
+    expect(say({ own: { a: { price: 0, why: "" } }, paid: { b: 1000, c: 1000 } })).toMatchObject({ text: "2 of 2 paid", pill: "All paid" });
+  });
+
+  it("what one paid too much hides nobody's debt, and is said when nobody owes", () => {
+    expect(say({ paid: { a: 2000, b: 1000 } })).toMatchObject({ text: "2 of 3 paid", pill: "₹1000 due" });
+    expect(say({ paid: { a: 2000, b: 1000, c: 1000 } })).toMatchObject({ pill: "₹1000 to give back" });
+  });
+});

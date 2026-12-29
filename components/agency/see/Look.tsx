@@ -5,9 +5,9 @@ import { findsPerson } from "@/lib/names";
 import { recordOf } from "@/lib/people";
 import type { Member } from "@/lib/types";
 import { TripProvider, useTripData } from "../../trip/TripContext";
-import { Avatar } from "../../ui/Avatar";
 import { Sheet } from "../../ui/Sheet";
 import { toast } from "../../ui/Toast";
+import { Face } from "../manage/bits";
 import { useListSearch } from "../People";
 import "./see.css";
 
@@ -57,7 +57,7 @@ export function LookingAs({ who, people, onPick }: { who: Member; people: Member
                       setOpen(false);
                     }}
                   >
-                    <Avatar member={m} className="t-body" />
+                    <Face name={m.name} />
                     <span className="see-words">
                       <b>{m.name}</b>
                     </span>

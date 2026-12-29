@@ -176,7 +176,7 @@ export interface SentLog {
   words: (memberId: string, now: Date) => string | null;
 }
 
-export function useSentLog(tripId: string, what: "id" | "invite"): SentLog {
+export function useSentLog(tripId: string, what: "id" | "invite" | "pay"): SentLog {
   const key = `orbit.v1.asked.${what}.${tripId}`;
   const [log, setLog] = useState<Record<string, unknown>>(() => readJSON<Record<string, unknown>>(key, {}));
   const of = (id: string) => readMark(log[id]);

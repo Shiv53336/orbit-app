@@ -10,6 +10,7 @@ import { useNow } from "@/lib/hooks";
 import { formatMoney } from "@/lib/money";
 import { findsPerson } from "@/lib/names";
 import { saveFile } from "@/lib/native";
+import { fileStem } from "@/lib/pay/export";
 import { LONG_LIST, idsMissing, recordOf } from "@/lib/people";
 import type { Member } from "@/lib/types";
 import { useTripData } from "../trip/TripContext";
@@ -107,7 +108,7 @@ export function TravellersPage({ start, onClose }: { start: Show; onClose: () =>
   }
 
   async function saveList() {
-    const r = await saveFile(new Blob([namesCsv(trip)], { type: "text/csv;charset=utf-8" }), `${trip.name.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 40) || "trip"}-travellers.csv`, `${trip.name}: travellers`);
+    const r = await saveFile(new Blob([namesCsv(trip)], { type: "text/csv;charset=utf-8" }), `${fileStem(trip.name)}-travellers.csv`, `${trip.name}: travellers`);
     if (r === "failed") toastError("Couldn't save the list");
     else if (r === "downloaded") toast("List saved. Names only.");
   }

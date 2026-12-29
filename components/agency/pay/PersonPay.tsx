@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import type { PayRow } from "@/lib/agency";
+import { twinNotes } from "@/lib/groups/twins";
 import { recordAmount, recordLine } from "@/lib/pay/lines";
 import { WHY_MAX, ownOf, recordsOf, standing, withOwnPrice } from "@/lib/pay/plan";
 import { amountText, bottomLine, isClient, leadingBottom, typedAmount, typedNote, typedZero } from "@/lib/pay/view";
@@ -258,9 +259,11 @@ export function PersonPaySheet({ memberId, onClose }: { memberId: string; onClos
   const { trip } = usePay();
   const member = trip.members.find((m) => m.id === memberId);
   if (!member) return null;
+  const twin = twinNotes(trip).get(member.id);
   return (
     <Sheet open onClose={onClose} title={member.name}>
       <div>
+        {twin && <p className="py-hint py-hint-top mb-2.5">{twin[0].toUpperCase() + twin.slice(1)}</p>}
         <Account memberId={memberId} sheet />
       </div>
     </Sheet>

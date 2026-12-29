@@ -27,8 +27,11 @@ function Thumb({ trip }: { trip: Trip }) {
 
 /** How much of the money has come in: "75% paid" */
 function paidPart(row: DepartureRow): string {
-  if (!row.pay || !row.pay.total) return "";
-  return row.pay.received >= row.pay.total ? ", all paid" : `, ${Math.floor((row.pay.received / row.pay.total) * 100)}% paid`;
+  const pay = row.pay;
+  if (!pay || !pay.people) return "";
+  if (!pay.total) return pay.over ? "" : ", nothing to pay";
+  // What someone paid too much does not cover what another still owes
+  return pay.due === 0 ? ", all paid" : `, ${Math.floor(((pay.received - pay.over) / pay.total) * 100)}% paid`;
 }
 
 /**

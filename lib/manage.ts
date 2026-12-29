@@ -11,6 +11,7 @@ import { forEveryone, ticketSets, type TicketSet } from "./groups/ticketSets";
 import type { LiveStop } from "./liveStop";
 import { currentMeetingPoint, fmtWait } from "./location/meetingPoint";
 import { greetName } from "./names";
+import { paidAndFree, payTotals } from "./pay/view";
 import { idsMissing } from "./people";
 import type { Day, MeetingPoint, Stay, Trip, TripContact, TripDoc } from "./types";
 
@@ -28,12 +29,17 @@ const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one
 export function payStand(trip: People & Pick<Trip, "pay">, today: string, fmt: (minor: number) => string): Stand {
   if (!trip.pay) return { text: "No price set" };
   const s = payState(trip, today);
-  const payers = s.full.length + s.pending.length + s.overdue.length;
+  const { paid, free } = paidAndFree(s);
+  const payers = paid.length + s.pending.length + s.overdue.length;
+  // Every price is 0: nobody paid, and nobody has to
+  if (!payers && free.length) return { text: "Nothing to pay" };
   if (!payers) return { text: trip.pay.price ? `${fmt(trip.pay.price)} each` : "No price set" };
   const late = s.overdue.reduce((n, r) => n + r.late, 0);
-  const text = `${s.full.length} of ${payers} paid`;
+  const text = `${paid.length} of ${payers} paid`;
   if (late > 0) return { text: `${text}, ${fmt(late)} late`, pill: `${fmt(s.due)} due`, tone: "bad" };
-  return s.due > 0 ? { text, pill: `${fmt(s.due)} due`, tone: "warn" } : { text, pill: "All paid", tone: "good" };
+  if (s.due > 0) return { text, pill: `${fmt(s.due)} due`, tone: "warn" };
+  const { over } = payTotals(s);
+  return over > 0 ? { text, pill: `${fmt(over)} to give back`, tone: "warn" } : { text, pill: "All paid", tone: "good" };
 }
 
 export function idStand(trip: People & Pick<Trip, "people">): Stand {
