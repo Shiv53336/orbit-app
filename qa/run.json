@@ -1,1 +1,1 @@
-{"phone": "", "jobs": [{"name": "fix-after", "cmd": "TAG=after node qa/repro.mjs newfix"}, {"name": "new-after-0", "cmd": "node qa/newlook.mjs after 0"}, {"name": "new-after-1", "cmd": "node qa/newlook.mjs after 1"}, {"name": "tabs-after", "cmd": "node qa/othertabs.mjs after"}]}
+{"phone": "", "jobs": [{"name": "new-after-0", "cmd": "node qa/newlook.mjs after 0"}, {"name": "new-after-1", "cmd": "node qa/newlook.mjs after 1"}]}

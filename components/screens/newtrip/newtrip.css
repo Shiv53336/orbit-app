@@ -562,7 +562,7 @@
   min-width: 0;
   /* The shade is as tall as the words, and begins above their first line */
   margin-top: -40px;
-  padding: 40px 10px 11px 13px;
+  padding: 40px 6px 11px 13px;
   background: linear-gradient(rgba(20, 33, 61, 0), rgba(20, 33, 61, 0.74) 40px, rgba(20, 33, 61, 0.94));
   font-size: 0.875rem;
   line-height: 1.3;
